@@ -75,7 +75,6 @@ object FileShareScreen : AppScreenRoute {
 
         val scope = rememberCoroutineScope()
 
-        val mainState = koinInject<MainState>()
         val deviceState = koinInject<DeviceState>()
 
         val fileShareState = koinInject<FileShareState>()

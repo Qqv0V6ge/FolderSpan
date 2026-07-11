@@ -16,7 +16,6 @@ import app.filemanager.ui.state.main.NotificationState
 import app.filemanager.ui.state.main.NotificationType
 import org.koin.compose.koinInject
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppScaffold(
     modifier: Modifier = Modifier,
@@ -45,9 +44,8 @@ fun AppScaffold(
             .maxByOrNull { item -> item.timestamp }
     }
     val showBanner = latestUnread != null && latestUnread.id !in notificationState.ignoredBannerIds
-    val hasBanner = showBanner
-    val hasFloatingContent = floatingActionButton != null || hasBanner
-    val effectiveFabPosition = if (hasBanner) FabPosition.Center else floatingActionButtonPosition
+    val hasFloatingContent = floatingActionButton != null || showBanner
+    val effectiveFabPosition = if (showBanner) FabPosition.Center else floatingActionButtonPosition
 
     Scaffold(
         modifier = modifier,
@@ -61,7 +59,7 @@ fun AppScaffold(
         floatingActionButton = {
             if (hasFloatingContent) {
                 Column(
-                    modifier = if (hasBanner) {
+                    modifier = if (showBanner) {
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp)
                     } else {
                         Modifier

@@ -610,7 +610,7 @@ fun FileRenameDialog(
         confirmButton = {
             TextButton(
                 { onCancel(text) },
-                enabled = if (text.isEmpty()) false else !verify.first
+                enabled = text.isNotEmpty() && !verify.first
             ) {
                 Text("确认")
             }
@@ -683,7 +683,7 @@ fun TextFieldDialog(
         confirmButton = {
             TextButton(
                 { onCancel(textFieldValue.text) },
-                enabled = if (textFieldValue.text.isEmpty()) false else !verify.first
+                enabled = textFieldValue.text.isNotEmpty() && !verify.first
             ) {
                 Text("确认")
             }
@@ -704,7 +704,6 @@ enum class FileType {
     FILE, FOLDER
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 // 文本输入 + 类型选择弹窗
 @Composable
 fun TextFieldWithTypeDialog(
@@ -829,7 +828,6 @@ fun TextFieldWithTypeDialog(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 // 文件冲突处理弹窗
 @Composable
 fun FileWarningOperationDialog() {

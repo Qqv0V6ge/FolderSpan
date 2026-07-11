@@ -65,10 +65,6 @@ object DesktopDpiSupport {
         return systemScale
     }
 
-    fun readSystemScaleOrDefault(): Float {
-        return readSystemScale() ?: 1f
-    }
-
     fun readScreenDpi(): Int? {
         return runCatching { Toolkit.getDefaultToolkit().screenResolution }
             .getOrNull()
@@ -117,7 +113,7 @@ object DesktopDpiSupport {
 
     internal fun scaleFromRawDpi(screenDpi: Float): Float? {
         if (!screenDpi.isFinite()) return null
-        if (screenDpi < MIN_REASONABLE_DPI || screenDpi > MAX_REASONABLE_DPI) return null
+        if (screenDpi !in 72.0..768.0) return null
         return sanitizeScale(screenDpi / BASELINE_DPI)
     }
 
@@ -128,8 +124,7 @@ object DesktopDpiSupport {
     }
 
     internal fun shouldOverrideScale(currentScale: Float, targetScale: Float): Boolean {
-        if (!currentScale.isFinite() || !targetScale.isFinite()) return false
-        return abs(targetScale - 1f) > SCALE_EPSILON && abs(targetScale - currentScale) > SCALE_EPSILON
+        return !(!currentScale.isFinite() || !targetScale.isFinite()) && abs(targetScale - 1f) > SCALE_EPSILON && abs(targetScale - currentScale) > SCALE_EPSILON
     }
 
     internal fun formatScale(scale: Float): String {

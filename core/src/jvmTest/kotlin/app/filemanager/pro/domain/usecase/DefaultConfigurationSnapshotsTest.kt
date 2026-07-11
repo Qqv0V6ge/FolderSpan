@@ -123,7 +123,7 @@ class DefaultConfigurationSnapshotsTest {
 
         provider.apply(
             json.encodeToJsonElement(
-                NetworkConfigurationSnapshotCodec(json).encode(
+                NetworkConfigurationSnapshotCodec().encode(
                     listOf(
                         EncryptedNetworkSnapshotItem(
                             name = "SFTP",
@@ -145,7 +145,7 @@ class DefaultConfigurationSnapshotsTest {
         assertEquals(encryptedExtras.toList(), stored.extras.toList())
 
         val snapshot = json.decodeFromJsonElement<NetworkConfigurationSnapshot>(provider.read())
-        val encrypted = NetworkConfigurationSnapshotCodec(json).decode(snapshot).single()
+        val encrypted = NetworkConfigurationSnapshotCodec().decode(snapshot).single()
         assertEquals(encryptedPassword, encrypted.encryptedPassword)
         assertEquals(encryptedExtras.toList(), encrypted.encryptedExtras.toList())
     }
@@ -160,7 +160,7 @@ class DefaultConfigurationSnapshotsTest {
             json.encodeToJsonElement(
                 WebRtcRoomConfigurationSnapshot(
                     rooms = listOf(
-                        app.filemanager.pro.domain.model.WebRtcRoomSnapshotItem(
+                        WebRtcRoomSnapshotItem(
                             name = "Office",
                             wssUrl = "wss://signal.example/ws",
                             roomId = "office-room",

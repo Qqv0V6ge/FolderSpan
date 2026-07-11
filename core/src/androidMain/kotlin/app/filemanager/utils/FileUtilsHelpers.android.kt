@@ -9,8 +9,11 @@ import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVI
 import app.filemanager.privileged.PrivilegedFileAccess
 import app.filemanager.privileged.PrivilegedFileBackends
 import app.filemanager.privileged.PrivilegedFileClient
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.withContext
 import okio.BufferedSource
 import okio.FileSystem
 import okio.Path.Companion.toPath
@@ -78,7 +81,7 @@ fun localDeleteFile(path: String): Result<Boolean> {
     if (!file.exists()) return Result.failure(Exception("找不到文件"))
     return try {
         if (file.delete()) Result.success(true) else Result.failure(Exception("删除失败"))
-    } catch (e: SecurityException) {
+    } catch (_: SecurityException) {
         Result.failure(AuthorityException("没有权限"))
     } catch (e: Exception) {
         Result.failure(Exception(e.message))
@@ -102,7 +105,7 @@ fun localCreateFolder(path: String): Result<Boolean> {
     if (file.exists()) return Result.success(true)
     return try {
         Result.success(file.mkdir())
-    } catch (e: SecurityException) {
+    } catch (_: SecurityException) {
         Result.failure(AuthorityException("没有权限"))
     } catch (e: Exception) {
         Result.failure(AuthorityException(e.message))
@@ -116,7 +119,7 @@ fun localRename(path: String, oldName: String, newName: String): Result<Boolean>
     if (newFile.exists()) return Result.failure(Exception("目标文件名已存在，无法重命名"))
     return try {
         if (oldFile.renameTo(newFile)) Result.success(true) else Result.failure(Exception("重命名失败"))
-    } catch (e: SecurityException) {
+    } catch (_: SecurityException) {
         Result.failure(AuthorityException("没有权限"))
     } catch (e: Exception) {
         Result.failure(Exception(e.message))
@@ -133,7 +136,7 @@ fun localReadFile(path: String): Result<ByteArray> = try {
             Result.success(fileSystem.source(path.toOkioPath()).buffer().use { source -> source.readByteArray() })
         }
     }
-} catch (e: SecurityException) {
+} catch (_: SecurityException) {
     Result.failure(AuthorityException("没有权限"))
 } catch (e: Exception) {
     Result.failure(Exception(e.message))
@@ -304,7 +307,7 @@ fun readFileChunksWithFallback(
             }
         }
     }
-}
+}.flowOn(Dispatchers.IO)
 
 fun readFileRangeChunksWithFallback(
     path: String,
@@ -382,7 +385,7 @@ fun readFileRangeChunksWithFallback(
             emitChunks(input.channel, input.channel.size())
         }
     }
-}
+}.flowOn(Dispatchers.IO)
 
 fun localWriteBytes(
     path: String,
@@ -410,7 +413,7 @@ fun localWriteBytes(
             output.channel.writeFully(data, offset)
         }
         Result.success(true)
-    } catch (e: SecurityException) {
+    } catch (_: SecurityException) {
         Result.failure(AuthorityException("没有权限写入文件"))
     } catch (e: Exception) {
         Result.failure(Exception(e.messageWithType(), e))
@@ -422,12 +425,12 @@ suspend fun localWriteByteRanges(
     fileSize: Long,
     ranges: Flow<Pair<Long, ByteArray>>,
     onRangeWritten: suspend (offset: Long, bytesWritten: Int) -> Unit
-): Result<Boolean> {
-    return try {
+): Result<Boolean> = withContext(Dispatchers.IO) {
+    try {
         val file = File(path)
         file.parentFile?.let { parent ->
             if (!parent.exists() && !parent.mkdirs()) {
-                return Result.failure(Exception("无法创建父目录"))
+                return@withContext Result.failure(Exception("无法创建父目录"))
             }
         }
         if (!file.exists()) {
@@ -437,7 +440,7 @@ suspend fun localWriteByteRanges(
             RandomAccessFile(file, "rw").use { output ->
                 output.setLength(0L)
             }
-            return Result.success(true)
+            return@withContext Result.success(true)
         }
         RandomAccessFile(file, "rw").use { output ->
             if (output.length() != fileSize) {
@@ -453,7 +456,7 @@ suspend fun localWriteByteRanges(
             }
         }
         Result.success(true)
-    } catch (e: SecurityException) {
+    } catch (_: SecurityException) {
         Result.failure(AuthorityException("没有权限写入文件"))
     } catch (e: Exception) {
         Result.failure(Exception(e.messageWithType(), e))
@@ -488,13 +491,15 @@ suspend fun remoteWriteByteRanges(
     fileSize: Long,
     ranges: Flow<Pair<Long, ByteArray>>,
     onRangeWritten: suspend (offset: Long, bytesWritten: Int) -> Unit
-): Result<Boolean> {
+): Result<Boolean> = withContext(Dispatchers.IO) {
     val mode = ParcelFileDescriptor.MODE_READ_WRITE or ParcelFileDescriptor.MODE_CREATE
     val openResult = client.openFile(path, mode)
     if (openResult.isFailure) {
-        return Result.failure(openResult.exceptionOrNull() ?: AuthorityException("没有权限写入文件"))
+        return@withContext Result.failure(
+            openResult.exceptionOrNull() ?: AuthorityException("没有权限写入文件")
+        )
     }
-    return try {
+    try {
         val descriptor = openResult.getOrThrow()
         descriptor.use { item ->
             ParcelFileDescriptor.AutoCloseOutputStream(item).use { stream ->
@@ -525,15 +530,15 @@ suspend fun localWriteByteStream(
     bufferSize: Int,
     readNext: suspend (buffer: ByteArray, length: Int) -> Int,
     onBytesWritten: suspend (offset: Long, bytesWritten: Int) -> Unit
-): Result<Boolean> {
-    return try {
+): Result<Boolean> = withContext(Dispatchers.IO) {
+    try {
         if (startOffset < 0L || expectedBytes < 0L || startOffset + expectedBytes > fileSize) {
-            return Result.failure(IllegalArgumentException("写入范围无效"))
+            return@withContext Result.failure(IllegalArgumentException("写入范围无效"))
         }
         val file = File(path)
         file.parentFile?.let { parent ->
             if (!parent.exists() && !parent.mkdirs()) {
-                return Result.failure(Exception("无法创建父目录"))
+                return@withContext Result.failure(Exception("无法创建父目录"))
             }
         }
         if (!file.exists()) {
@@ -543,7 +548,7 @@ suspend fun localWriteByteStream(
             RandomAccessFile(file, "rw").use { output ->
                 output.setLength(0L)
             }
-            return Result.success(true)
+            return@withContext Result.success(true)
         }
         RandomAccessFile(file, "rw").use { output ->
             if (output.length() != fileSize) {
@@ -566,7 +571,7 @@ suspend fun localWriteByteStream(
             }
         }
         Result.success(true)
-    } catch (e: SecurityException) {
+    } catch (_: SecurityException) {
         Result.failure(AuthorityException("没有权限写入文件"))
     } catch (e: Exception) {
         Result.failure(Exception(e.messageWithType(), e))
@@ -582,15 +587,17 @@ suspend fun remoteWriteByteStream(
     bufferSize: Int,
     readNext: suspend (buffer: ByteArray, length: Int) -> Int,
     onBytesWritten: suspend (offset: Long, bytesWritten: Int) -> Unit
-): Result<Boolean> {
+): Result<Boolean> = withContext(Dispatchers.IO) {
     val mode = ParcelFileDescriptor.MODE_READ_WRITE or ParcelFileDescriptor.MODE_CREATE
     val openResult = client.openFile(path, mode)
     if (openResult.isFailure) {
-        return Result.failure(openResult.exceptionOrNull() ?: AuthorityException("没有权限写入文件"))
+        return@withContext Result.failure(
+            openResult.exceptionOrNull() ?: AuthorityException("没有权限写入文件")
+        )
     }
-    return try {
+    try {
         if (startOffset < 0L || expectedBytes < 0L || startOffset + expectedBytes > fileSize) {
-            return Result.failure(IllegalArgumentException("写入范围无效"))
+            return@withContext Result.failure(IllegalArgumentException("写入范围无效"))
         }
         val descriptor = openResult.getOrThrow()
         descriptor.use { item ->

@@ -365,7 +365,7 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
         )
     }
 
-    private suspend fun handleTransportFrame(
+    private fun handleTransportFrame(
         session: PeerSession,
         payload: ByteArray,
         role: ChannelRole,
@@ -962,13 +962,9 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
         }
 
         val decoded = WebRtcChunkCodec.decodeView(payload, startIndex = 1)
-        val knownTransfer = if (decoded != null) {
-            session.receiveMutex.withLock {
-                session.receiveTransfers.containsKey(decoded.transferId) ||
+        val knownTransfer = decoded != null && session.receiveMutex.withLock {
+            session.receiveTransfers.containsKey(decoded.transferId) ||
                     session.pendingStripedRanges.containsKey(decoded.transferId)
-            }
-        } else {
-            false
         }
         if (decoded != null && knownTransfer) {
             handleStripedChunk(session, decoded, payload)

@@ -59,7 +59,7 @@ fun ColorScheme.withCustomColors(
     val tokens = MaterialDynamicColors()
 
     fun toColor(role: (MaterialDynamicColors) -> DynamicColor): Color {
-        return role(tokens).getArgb(scheme).let { item -> argbColor(item) }
+        return argbColor(role(tokens).getArgb(scheme))
     }
 
     return copy(

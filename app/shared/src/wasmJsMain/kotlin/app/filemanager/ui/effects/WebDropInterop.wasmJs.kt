@@ -18,14 +18,5 @@ internal fun webkitGetAsEntry(item: DataTransferItem): FileSystemEntry? =
 @JsFun("(item) => item && item.webkitGetAsEntry ? item.webkitGetAsEntry() : null")
 private external fun webkitGetAsEntryJs(item: DataTransferItem): FileSystemEntry?
 
-internal fun webkitRelativePath(file: File): String =
-    webkitRelativePathJs(file)
-
 @JsFun("(file) => file && file.webkitRelativePath ? file.webkitRelativePath : ''")
 private external fun webkitRelativePathJs(file: File): String
-
-internal fun fileSystemEntriesFromJs(value: JsAny?): Array<FileSystemEntry> {
-    if (value == null) return emptyArray()
-    val jsArray = value.unsafeCast<JsArray<FileSystemEntry>>()
-    return jsArray.toArray()
-}

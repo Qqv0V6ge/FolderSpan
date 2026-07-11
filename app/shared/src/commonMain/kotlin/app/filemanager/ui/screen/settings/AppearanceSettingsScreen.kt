@@ -1,8 +1,6 @@
 package app.filemanager.ui.screen.settings
 
 import androidx.compose.foundation.*
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.shape.CircleShape
@@ -14,11 +12,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -34,7 +27,6 @@ import app.filemanager.ui.navigation.AppScreenRoute
 import app.filemanager.ui.navigation.LocalAppNavigator
 import app.filemanager.ui.navigation.currentOrThrow
 import org.koin.compose.koinInject
-import kotlin.math.*
 
 class AppearanceSettingsScreen : AppScreenRoute {
     @OptIn(ExperimentalMaterial3Api::class)

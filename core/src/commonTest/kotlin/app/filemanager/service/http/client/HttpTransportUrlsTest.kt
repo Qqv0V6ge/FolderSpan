@@ -41,19 +41,10 @@ class HttpTransportUrlsTest {
 
     @Test
     fun deviceApiProtocolUsesHttpForBrowserTransport() {
-        val device = SocketDevice(
-            id = "device-3",
-            name = "Device",
-            pathSeparator = "/",
-            host = "192.168.1.20",
-            port = 12040,
-            httpsPort = 12040,
-            type = DeviceType.JVM,
-        )
 
         assertEquals(
             URLProtocol.HTTP,
-            device.deviceApiProtocol(
+            deviceApiProtocol(
                 browserHttpTransport = true,
                 plainHttpTransport = false,
             )
@@ -62,19 +53,10 @@ class HttpTransportUrlsTest {
 
     @Test
     fun deviceApiProtocolUsesHttpsForNativeDefaultTransport() {
-        val device = SocketDevice(
-            id = "device-4",
-            name = "Device",
-            pathSeparator = "/",
-            host = "192.168.1.20",
-            port = 12040,
-            httpsPort = 12040,
-            type = DeviceType.JVM,
-        )
 
         assertEquals(
             URLProtocol.HTTPS,
-            device.deviceApiProtocol(
+            deviceApiProtocol(
                 browserHttpTransport = false,
                 plainHttpTransport = false,
             )

@@ -16,7 +16,6 @@ import kotlinx.serialization.descriptors.element
 import kotlinx.serialization.encoding.*
 import kotlinx.serialization.protobuf.ProtoBuf
 import kotlin.io.encoding.Base64
-import kotlin.io.encoding.ExperimentalEncodingApi
 
 class SocketDeviceSerializer : KSerializer<SocketDevice> {
     private val mapSerializer = MapSerializer(String.serializer(), String.serializer())
@@ -25,7 +24,7 @@ class SocketDeviceSerializer : KSerializer<SocketDevice> {
         element<String>("encryptedData")
     }
 
-    @OptIn(ExperimentalSerializationApi::class, ExperimentalEncodingApi::class)
+    @OptIn(ExperimentalSerializationApi::class)
     override fun serialize(encoder: Encoder, value: SocketDevice) {
         val map = mapOf(
             "id" to value.id,
@@ -48,7 +47,7 @@ class SocketDeviceSerializer : KSerializer<SocketDevice> {
         }
     }
 
-    @OptIn(ExperimentalSerializationApi::class, ExperimentalEncodingApi::class)
+    @OptIn(ExperimentalSerializationApi::class)
     override fun deserialize(decoder: Decoder): SocketDevice {
         var encryptedString = ""
 

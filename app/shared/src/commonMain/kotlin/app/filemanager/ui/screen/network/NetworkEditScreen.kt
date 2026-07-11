@@ -632,10 +632,10 @@ internal fun NetworkEditSectionTitle(text: String) {
 
 private fun List<WebDavHeaderEntry>.toHeaderMap(): Map<String, String> {
     val result = LinkedHashMap<String, String>()
-    for (entry in this) {
-        val key = entry.key.trim()
+    for ((key1, value) in this) {
+        val key = key1.trim()
         if (key.isNotEmpty()) {
-            result[key] = entry.value
+            result[key] = value
         }
     }
     return result

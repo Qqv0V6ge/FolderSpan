@@ -21,7 +21,6 @@ import kotlinx.serialization.protobuf.ProtoBuf
 /**
  * 探测目标设备是否在线（轻量 Ping）。
  *
- * @param client 复用的 HttpClient
  * @return 返回 true 表示目标可达且响应可解析，否则返回 false
  */
 internal suspend fun SocketDevice.probeAlive(client: HttpClient): Boolean {

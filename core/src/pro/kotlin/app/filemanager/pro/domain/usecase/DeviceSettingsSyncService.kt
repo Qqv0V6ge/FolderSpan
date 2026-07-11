@@ -13,7 +13,6 @@ import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.*
 import kotlin.time.Clock
-import kotlin.time.ExperimentalTime
 
 class DeviceSettingsSyncService(
     private val repository: SettingRepository,
@@ -296,8 +295,7 @@ class DeviceSettingsSyncService(
                 entry.recordAppliedTimestamp(appliedTimestamps)
                 return@forEach
             }
-            val syncable = SettingsUtils.syncableSettingOrNull(entry.key)
-            if (syncable == null) return@forEach
+            val syncable = SettingsUtils.syncableSettingOrNull(entry.key) ?: return@forEach
             if (settings.writeJsonValue(syncable, entry.value)) {
                 settingsApplied = true
                 entry.recordAppliedTimestamp(appliedTimestamps)
@@ -645,9 +643,7 @@ private fun JsonArray.maxOfUpdatedAtOrNull(): Long? =
         .filter { it > 0L }
         .maxOrNull()
 
-@OptIn(ExperimentalTime::class)
 private fun currentTimestampMillis(): Long =
     Clock.System.now().toEpochMilliseconds()
 
 private const val InitialSettingsSyncTimestamp = 1L
-private const val DeviceSettingType = "device"

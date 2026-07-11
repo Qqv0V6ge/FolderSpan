@@ -37,17 +37,6 @@ class PermissionController(
             }
         }
 
-    private val notificationPermissionLauncher =
-        activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { isGranted ->
-            if (isGranted) {
-                backgroundServiceStarter()
-            } else {
-                Toast.makeText(activity, "建议开启通知权限以显示后台运行状态", Toast.LENGTH_LONG).show()
-                // 即使没有通知权限也尝试启动服务
-                backgroundServiceStarter()
-            }
-        }
-
     private val manageAllFilesPermissionLauncher =
         activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) {
@@ -69,33 +58,6 @@ class PermissionController(
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) {
             requestManageAllFilesPermission()
-        }
-    }
-
-    /**
-     * Android 13+ 请求通知权限，旧版本直接启动后台服务。
-     */
-    fun checkAndRequestNotificationPermission() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            when {
-                ContextCompat.checkSelfPermission(
-                    activity,
-                    Manifest.permission.POST_NOTIFICATIONS
-                ) == PackageManager.PERMISSION_GRANTED -> {
-                    backgroundServiceStarter()
-                }
-
-                activity.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) -> {
-                    Toast.makeText(activity, "建议开启通知权限以显示后台运行状态", Toast.LENGTH_LONG).show()
-                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                }
-
-                else -> {
-                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                }
-            }
-        } else {
-            backgroundServiceStarter()
         }
     }
 
@@ -162,8 +124,7 @@ class PermissionController(
 
     private fun shouldOpenAppSettings(permissions: Map<String, Boolean>): Boolean {
         val denied = permissions.filterValues { item ->  !item }
-        if (denied.isEmpty()) return false
-        return denied.keys.any { item ->  !activity.shouldShowRequestPermissionRationale(item) }
+        return denied.isNotEmpty() && denied.keys.any { item ->  !activity.shouldShowRequestPermissionRationale(item) }
     }
 
     private fun openAppDetailsSettings() {

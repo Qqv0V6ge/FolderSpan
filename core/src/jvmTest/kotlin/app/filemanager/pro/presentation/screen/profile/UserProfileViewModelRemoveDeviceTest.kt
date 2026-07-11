@@ -137,7 +137,7 @@ class UserProfileViewModelRemoveDeviceTest {
         assertEquals(true, cachedState.isRefreshingPage)
         assertEquals(1, repository.cachedMeCallCount)
 
-        advanceTimeBy(1_000)
+        advanceTimeBy(1_000.milliseconds)
         advanceUntilIdle()
 
         val refreshedState = viewModel.state.value
@@ -231,7 +231,7 @@ class UserProfileViewModelRemoveDeviceTest {
         override suspend fun me(token: String): JsonResult {
             meCallCount += 1
             if (profileDelayMillis > 0) {
-                delay(profileDelayMillis)
+                delay(profileDelayMillis.milliseconds)
             }
             return profileResult
         }

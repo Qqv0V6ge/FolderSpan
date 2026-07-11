@@ -9,7 +9,6 @@ import io.ktor.http.content.isEmpty
 import io.ktor.util.generateNonceBlocking
 import io.ktor.utils.io.InternalAPI
 import kotlin.time.Clock
-import kotlin.time.ExperimentalTime
 
 internal const val PRO_API_APP_KEY = "desktop-app"
 internal const val PRO_API_SIGNING_SECRET = "desktop-secret"
@@ -21,7 +20,6 @@ internal const val PRO_API_SIGNATURE_HEADER = "X-Signature"
 internal class RequestSigningPluginConfig {
     var appKey: String = PRO_API_APP_KEY
     var secret: String = PRO_API_SIGNING_SECRET
-    @OptIn(ExperimentalTime::class)
     var timestampProvider: () -> String = { Clock.System.now().epochSeconds.toString() }
     var nonceProvider: () -> String = { generateNonceBlocking() }
 }
@@ -29,7 +27,6 @@ internal class RequestSigningPluginConfig {
 internal data class RequestSigningConfig(
     val appKey: String = PRO_API_APP_KEY,
     val secret: String = PRO_API_SIGNING_SECRET,
-    @OptIn(ExperimentalTime::class)
     val timestampProvider: () -> String = { Clock.System.now().epochSeconds.toString() },
     val nonceProvider: () -> String = { generateNonceBlocking() },
 )

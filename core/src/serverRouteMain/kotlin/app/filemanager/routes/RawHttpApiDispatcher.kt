@@ -17,13 +17,9 @@ import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.state.main.MainState
 import app.filemanager.utils.LogKit
 import kotlinx.coroutines.CancellationException
-import kotlinx.serialization.ExperimentalSerializationApi
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
-import kotlin.io.encoding.ExperimentalEncodingApi
-import kotlin.time.ExperimentalTime
 
-@OptIn(ExperimentalSerializationApi::class, ExperimentalEncodingApi::class, ExperimentalTime::class)
 class RawHttpApiDispatcher : KoinComponent {
     internal val settings = createSettings()
     internal val database by inject<FileManagerDatabase>()

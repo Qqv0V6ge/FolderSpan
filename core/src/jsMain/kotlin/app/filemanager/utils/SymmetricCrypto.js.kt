@@ -1,5 +1,3 @@
-@file:OptIn(ExperimentalEncodingApi::class)
-
 package app.filemanager.utils
 
 import org.khronos.webgl.Uint8Array
@@ -70,7 +68,7 @@ actual object SymmetricCrypto : SymmetricCryptoInterface {
             null
         }
 
-        if (crypto != null && crypto.getRandomValues != null) {
+        if (crypto?.getRandomValues != null) {
             val uintArray = Uint8Array(target.size)
             crypto.getRandomValues(uintArray)
             val uintArrayDynamic = uintArray.asDynamic()

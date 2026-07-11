@@ -1,6 +1,5 @@
 package app.filemanager.service.webrtc.signaling
 
-import app.filemanager.service.webrtc.WebRtcRoomConnectionProbeClient
 import app.filemanager.service.webrtc.models.WebRtcConfig
 import app.filemanager.service.webrtc.models.buildWebRtcIceServers
 
@@ -17,24 +16,9 @@ fun resolveWebRtcSignalingTransport(url: String): WebRtcSignalingTransport {
     }
 }
 
-fun isWebRtcHttpSignalingUrl(url: String): Boolean {
-    return resolveWebRtcSignalingTransport(url) == WebRtcSignalingTransport.Http
-}
-
-fun isWebRtcConfigRoomIdValidForTransport(url: String, roomId: String): Boolean {
+fun isWebRtcConfigRoomIdValidForTransport(roomId: String): Boolean {
     val normalizedRoomId = roomId.trim()
     return normalizedRoomId.isNotBlank() && isValidRoomId(normalizedRoomId)
-}
-
-fun createWebRtcSignalingClient(
-    url: String,
-    headers: Map<String, String> = emptyMap(),
-    httpRole: HttpWebRtcSignalingRole = HttpWebRtcSignalingRole.Browser
-): WebRtcRoomConnectionProbeClient {
-    return when (resolveWebRtcSignalingTransport(url)) {
-        WebRtcSignalingTransport.Http -> HttpWebRtcSignalingClient(url, role = httpRole)
-        WebRtcSignalingTransport.WebSocket -> WebRtcSignalingClient(url, headers)
-    }
 }
 
 fun buildBrowserWebRtcConfig(baseUrl: String): WebRtcConfig {
@@ -56,9 +40,8 @@ fun isAllowedBrowserWebRtcSignalingBaseUrl(baseUrl: String): Boolean {
     val normalized = baseUrl.trim()
     if (normalized.isBlank()) return false
     val schemeSeparator = normalized.indexOf("://")
-    if (schemeSeparator <= 0) return false
-    return normalized.substring(0, schemeSeparator).equals("http", ignoreCase = true) &&
-        normalized.length > schemeSeparator + 3
+    return schemeSeparator > 0 && normalized.substring(0, schemeSeparator).equals("http", ignoreCase = true) &&
+            normalized.length > schemeSeparator + 3
 }
 
 fun canEnableBrowserWebRtcSignaling(baseUrl: String, browserSecureContext: Boolean): Boolean =

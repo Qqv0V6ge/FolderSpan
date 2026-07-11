@@ -14,7 +14,7 @@ import kotlinx.coroutines.runBlocking
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "secure_settings")
 
-class DataStoreSettings(private val context: Context, private val aead: Aead) : Settings {
+class DataStoreSettings(context: Context, private val aead: Aead) : Settings {
     private val dataStore = context.dataStore
 
     private fun encrypt(plaintext: String): String {

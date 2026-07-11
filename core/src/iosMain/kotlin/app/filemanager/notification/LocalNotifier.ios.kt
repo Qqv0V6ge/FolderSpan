@@ -1,8 +1,6 @@
 package app.filemanager.notification
 
-import app.filemanager.notification.NotificationActionKeys
 import app.filemanager.notification.RequestNotificationFactory.META_REQUEST_KIND
-import app.filemanager.notification.RequestNotificationKind
 import app.filemanager.utils.LogKit
 import platform.Foundation.NSError
 import platform.UserNotifications.UNAuthorizationOptionAlert

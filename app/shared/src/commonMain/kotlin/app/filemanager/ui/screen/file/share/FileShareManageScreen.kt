@@ -4,7 +4,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -121,7 +120,7 @@ private enum class ShareReceivePathFilter {
 }
 
 class FileShareManageScreen : AppScreenRoute {
-    @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+    @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
         val navigator = LocalAppNavigator.currentOrThrow
@@ -143,6 +142,7 @@ class FileShareManageScreen : AppScreenRoute {
 
         val displayDevices = remember(devices, selectedDeviceType, searchQuery, statusFilter, pathFilter) {
             devices
+                .asSequence()
                 .filter { device -> selectedDeviceType == null || device.type == selectedDeviceType }
                 .filter { device -> statusFilter.matches(device.connectionType) }
                 .filter { device -> pathFilter.matches(device.path) }
@@ -158,6 +158,7 @@ class FileShareManageScreen : AppScreenRoute {
                         }
                     }.thenBy { device -> device.name.lowercase() }
                 )
+                .toList()
         }
         val visibleDeviceIds = displayDevices.map { device -> device.id }.toSet()
         val selectedDevices = displayDevices.filter { device -> device.id in selectedDeviceIds }

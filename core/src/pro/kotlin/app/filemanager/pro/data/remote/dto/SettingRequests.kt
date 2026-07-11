@@ -1,11 +1,7 @@
 package app.filemanager.pro.data.remote.dto
 
-import app.filemanager.pro.core.network.defaultJson
-import kotlinx.serialization.SerializationStrategy
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.encodeToJsonElement
 
 @Serializable
 data class SettingEntryKey(
@@ -20,24 +16,7 @@ data class SettingSaveRequest(
     val targetId: String,
     val key: String,
     val value: JsonElement,
-) {
-    companion object {
-        fun <T> fromSerializable(
-            type: String,
-            targetId: String,
-            key: String,
-            value: T,
-            serializer: SerializationStrategy<T>,
-            json: Json = defaultJson,
-        ): SettingSaveRequest =
-            SettingSaveRequest(
-                type = type,
-                targetId = targetId,
-                key = key,
-                value = json.encodeToJsonElement(serializer, value),
-            )
-    }
-}
+)
 
 @Serializable
 data class SettingBatchSaveRequest(

@@ -18,7 +18,7 @@ class TaskFailureSupportTest {
         taskState.putResult(task, "/target/file.txt", "开始传输")
         taskState.putResult(task, "/target/file.txt", "传输进度 50% (1/2), 速度 1 MB/s, 剩余 1 秒")
 
-        assertTrue(taskState.getTask(task.key)?.result?.isEmpty() == true)
+        assertEquals(true, taskState.getTask(task.key)?.result?.isEmpty())
         assertEquals("传输进度 50% (1/2), 速度 1 MB/s, 剩余 1 秒", taskState.getTask(task.key)?.transientResultMessage())
         assertEquals(
             mapOf("/target/file.txt" to "传输进度 50% (1/2), 速度 1 MB/s, 剩余 1 秒"),

@@ -4,7 +4,7 @@ import kotlinx.browser.window
 import kotlinx.coroutines.await
 
 actual suspend fun readClipboardContent(): ClipboardContent? {
-    val clipboard = window.navigator.clipboard ?: return null
+    val clipboard = window.navigator.clipboard
     val text = runCatching { clipboard.readText().await() }.getOrNull() ?: return null
     if (text.isBlank()) return null
     return ClipboardContent(texts = listOf(text))

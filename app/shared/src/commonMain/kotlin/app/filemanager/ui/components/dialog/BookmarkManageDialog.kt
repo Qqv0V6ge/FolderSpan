@@ -14,7 +14,7 @@ fun BookmarkBatchDeleteDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("批量删除书签") },
-        text = { Text("确认删除选中的 ${selectedCount} 个书签吗？") },
+        text = { Text("确认删除选中的 $selectedCount 个书签吗？") },
         confirmButton = {
             TextButton(onClick = onConfirm) {
                 Text("删除")

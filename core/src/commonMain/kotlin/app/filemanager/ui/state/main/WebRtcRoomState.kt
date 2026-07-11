@@ -1,5 +1,3 @@
-@file:OptIn(ExperimentalTime::class)
-
 package app.filemanager.ui.state.main
 
 import androidx.compose.runtime.mutableStateListOf
@@ -12,7 +10,6 @@ import app.filemanager.utils.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.time.Clock
-import kotlin.time.ExperimentalTime
 
 class WebRtcRoomState(
     private val database: FileManagerDatabase
@@ -66,9 +63,7 @@ class WebRtcRoomState(
     suspend fun updateRoom(id: Long, input: WebRtcRoomInput): Boolean {
         ensureLoaded()
         val normalized = input.normalized()
-        if (!normalized.canSave()) return false
-
-        return try {
+        return normalized.canSave() && try {
             withContext(Dispatchers.Default) {
                 database.webRtcRoomQueries.updateById(
                     name = normalized.name,

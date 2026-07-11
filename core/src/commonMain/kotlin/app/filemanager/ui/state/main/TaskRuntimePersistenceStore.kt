@@ -7,9 +7,7 @@ import app.filemanager.utils.PathUtils
 import app.filemanager.utils.ProtoBufCodec
 import kotlinx.serialization.Serializable
 import kotlin.io.encoding.Base64
-import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.time.Clock
-import kotlin.time.ExperimentalTime
 
 private const val TASK_RUNTIME_BASE_DIR_NAME = "task-runtime"
 private const val TASK_RUNTIME_META_FILE_NAME = "meta.pb64"
@@ -201,7 +199,6 @@ internal expect class TaskRuntimeStoreLock() {
     fun unlock()
 }
 
-@OptIn(ExperimentalTime::class, ExperimentalEncodingApi::class)
 class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
     private val queueLineCache = mutableMapOf<RuntimeQueueFileKey, List<String>>()
 
@@ -559,7 +556,7 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
         taskKey: Long,
     ) {
         ensureParentDirectory(path)
-        val tempPath = path + ".tmp"
+        val tempPath = "$path.tmp"
         runCatching {
             if (PathUtils.exists(tempPath)) {
                 FileUtils.deleteFile(tempPath).getOrElse { failure -> throw failure }
@@ -786,7 +783,6 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
     }
 }
 
-@OptIn(ExperimentalTime::class)
 fun buildTaskRuntimeRunId(taskKey: Long): String {
     return "${taskKey}-${Clock.System.now().toEpochMilliseconds()}"
 }

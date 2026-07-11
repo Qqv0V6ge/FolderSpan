@@ -4,25 +4,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import app.filemanager.data.StatusEnum
-import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.main.DiskBase
 import app.filemanager.data.main.Local
-import app.filemanager.data.main.device.Device
 import app.filemanager.data.main.network.buildProtocolId
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.utils.PathUtils
 import app.filemanager.utils.SyncSnapshotChangeNotifier
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.serialization.EncodeDefault
-import kotlinx.serialization.ExperimentalSerializationApi
-import kotlinx.serialization.Serializable
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
-import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.ExperimentalTime
 
 private const val TARGET_ENDPOINT_CONNECT_WAIT_MS = 5_000L
 
@@ -187,7 +180,6 @@ class SyncState(
         return null
     }
 
-    @OptIn(ExperimentalTime::class)
     suspend fun createOrUpdateTask(task: SyncTask): Result<SyncTask> {
         val error = validateTask(
             name = task.name,
@@ -221,7 +213,6 @@ class SyncState(
         return Result.success(saved)
     }
 
-    @OptIn(ExperimentalTime::class)
     fun newTaskTemplate(): SyncTask {
         val now = nowMillis()
         return SyncTask(
@@ -281,35 +272,6 @@ class SyncState(
             enabled = enabled,
             updatedAt = now,
             nextRunAt = computeNextRun(current.copy(enabled = enabled), now)
-        )
-        saveTaskToStoreAsync(tasks[index])
-        notifyChanged()
-        SyncSnapshotChangeNotifier.onSyncTasksConfigurationChanged()
-    }
-
-    fun updateSchedule(
-        taskId: Long,
-        scheduleType: SyncScheduleType,
-        intervalMinutes: Long,
-    ) {
-        val index = tasks.indexOfFirst { item -> item.id == taskId }
-        if (index < 0) return
-
-        val current = tasks[index]
-        val now = nowMillis()
-        val interval = intervalMinutes.coerceAtLeast(0)
-        tasks[index] = current.copy(
-            scheduleType = scheduleType,
-            intervalMinutes = interval,
-            updatedAt = now,
-            nextRunAt = computeNextRun(
-                current.copy(
-                    scheduleType = scheduleType,
-                    intervalMinutes = interval,
-                    updatedAt = now,
-                ),
-                now
-            )
         )
         saveTaskToStoreAsync(tasks[index])
         notifyChanged()
@@ -427,7 +389,6 @@ class SyncState(
         }
     }
 
-    @OptIn(ExperimentalTime::class)
     private fun skippedRunRecord(
         task: SyncTask,
         trigger: String,
@@ -747,7 +708,6 @@ class SyncState(
         task: SyncTask,
         sourceDesk: DiskBase,
         targetDesk: DiskBase,
-        sourceRoot: FileSimpleInfo,
         sourceSnapshot: SyncSourceSnapshot,
         operationTask: Task,
     ): SyncExecutionSummary {
@@ -883,7 +843,7 @@ class SyncState(
         }
 
         if (!canceled) {
-            for (entry in sourceSnapshot.files) {
+            for ((relativePath, file) in sourceSnapshot.files) {
                 try {
                     ensureOperationRunning(operationTask.key)
                 } catch (_: CancellationException) {
@@ -891,7 +851,7 @@ class SyncState(
                     break
                 }
 
-                val targetRelative = entry.relativePath.replace('/', targetSeparator.first())
+                val targetRelative = relativePath.replace('/', targetSeparator.first())
                 val preferredTargetPath = joinPath(targetRootPath, targetRelative, targetSeparator)
                 var finalTargetPath = preferredTargetPath
                 val preferredAbsolute = normalizePathForCompare(preferredTargetPath, targetSeparator)
@@ -899,7 +859,7 @@ class SyncState(
                 val existingFile = targetSnapshot.filesByAbsolute[preferredAbsolute]
                 val existingDirectory = targetSnapshot.directoryPaths.contains(preferredAbsolute)
 
-                if (existingFile != null && !syncFileChanged(entry.file, existingFile)) {
+                if (existingFile != null && !syncFileChanged(file, existingFile)) {
                     appendRunItem(items, preferredTargetPath, true, "无变更，已跳过")
                     successCount++
                     progress++
@@ -973,7 +933,7 @@ class SyncState(
                     operationTask = operationTask,
                     sourceDesk = sourceDesk,
                     targetDesk = targetDesk,
-                    sourceFile = entry.file,
+                    sourceFile = file,
                     destinationPath = finalTargetPath,
                 )
 
@@ -982,13 +942,13 @@ class SyncState(
                     successCount++
                     val finalAbsolute = normalizePathForCompare(finalTargetPath, targetSeparator)
                     targetSnapshot.occupiedPaths.add(finalAbsolute)
-                    targetSnapshot.filesByAbsolute[finalAbsolute] = entry.file.withCopy(
+                    targetSnapshot.filesByAbsolute[finalAbsolute] = file.withCopy(
                         path = finalTargetPath,
                         protocol = toProtocol(task.targetType),
                         protocolId = task.targetRef,
                     )
                     if (finalAbsolute == preferredAbsolute) {
-                        targetSnapshot.filesByRelative[entry.relativePath] = entry.file.withCopy(
+                        targetSnapshot.filesByRelative[relativePath] = file.withCopy(
                             path = finalTargetPath,
                             protocol = toProtocol(task.targetType),
                             protocolId = task.targetRef,
@@ -1078,7 +1038,7 @@ class SyncState(
             }
         }
 
-        var preferredTargetPath = if (targetRootInfo?.isDirectory == true) {
+        val preferredTargetPath = if (targetRootInfo?.isDirectory == true) {
             joinPath(targetRootPath, sourceFile.name, targetSeparator)
         } else {
             targetRootPath
@@ -1216,7 +1176,6 @@ class SyncState(
         }
     }
 
-    @OptIn(ExperimentalTime::class)
     private suspend fun executeTask(
         task: SyncTask,
         trigger: String,
@@ -1286,22 +1245,19 @@ class SyncState(
                 )
             }
 
-            val sourceRoot = sourceInfoResult.getOrNull()
-            if (sourceRoot == null) {
-                return SyncRunRecord(
-                    runId = startedAt,
-                    taskId = task.id,
-                    trigger = trigger,
-                    startedAt = startedAt,
-                    endedAt = nowMillis(),
-                    status = SyncRunStatus.Failure,
-                    totalCount = 1,
-                    successCount = 0,
-                    failureCount = 1,
-                    message = "来源路径不存在",
-                    items = listOf(SyncRunItem(path = task.sourcePath, success = false, message = "来源路径不存在")),
-                )
-            }
+            val sourceRoot = sourceInfoResult.getOrNull() ?: return SyncRunRecord(
+                runId = startedAt,
+                taskId = task.id,
+                trigger = trigger,
+                startedAt = startedAt,
+                endedAt = nowMillis(),
+                status = SyncRunStatus.Failure,
+                totalCount = 1,
+                successCount = 0,
+                failureCount = 1,
+                message = "来源路径不存在",
+                items = listOf(SyncRunItem(path = task.sourcePath, success = false, message = "来源路径不存在")),
+            )
             if (sourceRoot.isDirectory && task.sourceType == task.targetType && task.sourceRef == task.targetRef) {
                 val separator = endpointFiles.endpointSeparator(task.sourceType, sourceDesk)
                 if (syncTargetInsideSourcePath(task.sourcePath, task.targetPath, separator)) {
@@ -1364,7 +1320,6 @@ class SyncState(
                     task = task,
                     sourceDesk = sourceDesk,
                     targetDesk = targetDesk,
-                    sourceRoot = sourceRoot,
                     sourceSnapshot = sourceSnapshot,
                     operationTask = operationTask,
                 )
@@ -1424,7 +1379,6 @@ class SyncState(
         }
     }
 
-    @OptIn(ExperimentalTime::class)
     private suspend fun onTaskFinished(task: SyncTask, record: SyncRunRecord) {
         var updatedTask: SyncTask? = null
         withContext(Dispatchers.Main) {
@@ -1526,8 +1480,9 @@ class SyncState(
     }
 
     private suspend fun waitForTargetEndpoint(task: SyncTask): Boolean {
-        if (resolveEndpoint(task.targetType, task.targetRef) != null) return true
-        return withTimeoutOrNull(TARGET_ENDPOINT_CONNECT_WAIT_MS) {
+        return resolveEndpoint(task.targetType, task.targetRef) != null || withTimeoutOrNull(
+            TARGET_ENDPOINT_CONNECT_WAIT_MS.milliseconds
+        ) {
             while (resolveEndpoint(task.targetType, task.targetRef) == null) {
                 delay(100.milliseconds)
             }

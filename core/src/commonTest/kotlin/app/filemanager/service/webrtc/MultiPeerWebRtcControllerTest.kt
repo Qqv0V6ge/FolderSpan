@@ -13,6 +13,7 @@ import app.filemanager.service.webrtc.download.WebRtcBrowserZipSession
 import app.filemanager.service.webrtc.download.isAllowedWebRtcBrowserDownloadContext
 import app.filemanager.service.webrtc.download.webRtcBrowserZipExpectedEntryCount
 import app.filemanager.service.webrtc.models.*
+import app.filemanager.service.webrtc.signaling.SignalingDevice
 import app.filemanager.service.webrtc.signaling.buildBrowserWebRtcConfig
 import app.filemanager.service.webrtc.transfer.*
 import app.filemanager.test.createInMemorySettings
@@ -203,6 +204,32 @@ class MultiPeerWebRtcControllerTest {
         val formatted = formatWebRtcFileReadFailure(null)
 
         assertEquals("读取文件失败", formatted)
+    }
+
+    @Test
+    fun sendFilePreservesExistingOutgoingTransferCountWhenPeerIsNotReady() = runSuspendTest {
+        val scope = CoroutineScope(SupervisorJob())
+        val controller = MultiPeerWebRtcController(scope)
+        val session = controller.PeerSession(SignalingDevice(id = "peer-a", name = "Peer A"))
+        session.activeOutgoingTransferCount = 1
+        val file = FileSimpleInfo(
+            name = "hello.txt",
+            isDirectory = false,
+            isHidden = false,
+            path = "/tmp/hello.txt",
+            mineType = "text/plain",
+            size = 5L,
+            createdDate = 0L,
+            updatedDate = 0L,
+        )
+
+        try {
+            controller.sendFile(session, file)
+
+            assertEquals(1, session.activeOutgoingTransferCount)
+        } finally {
+            scope.cancel()
+        }
     }
 
     @Test

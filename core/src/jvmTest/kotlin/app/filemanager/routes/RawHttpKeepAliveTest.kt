@@ -172,7 +172,6 @@ class RawHttpKeepAliveTest {
                 path = "/api/files/archive-upload",
                 contentLength = 4096L,
                 isChunked = false,
-                isEncryptedPayload = false,
             )
         )
         assertTrue(
@@ -180,7 +179,6 @@ class RawHttpKeepAliveTest {
                 path = "/api/files/stream-upload",
                 contentLength = 4096L,
                 isChunked = false,
-                isEncryptedPayload = false,
             )
         )
         assertTrue(
@@ -188,7 +186,6 @@ class RawHttpKeepAliveTest {
                 path = "/api/files/write-bytes",
                 contentLength = 4096L,
                 isChunked = false,
-                isEncryptedPayload = false,
             )
         )
         assertFalse(
@@ -196,7 +193,6 @@ class RawHttpKeepAliveTest {
                 path = "/api/files/archive-download",
                 contentLength = 4096L,
                 isChunked = false,
-                isEncryptedPayload = false,
             )
         )
         assertFalse(
@@ -204,15 +200,6 @@ class RawHttpKeepAliveTest {
                 path = "/api/files/archive-upload",
                 contentLength = 4096L,
                 isChunked = true,
-                isEncryptedPayload = false,
-            )
-        )
-        assertTrue(
-            shouldStreamRawHttpRequestBody(
-                path = "/api/files/archive-upload",
-                contentLength = 4096L,
-                isChunked = false,
-                isEncryptedPayload = true,
             )
         )
     }

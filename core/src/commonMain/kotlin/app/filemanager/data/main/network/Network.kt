@@ -192,9 +192,9 @@ open class Network(
             val listResult = getList(currentPath, requestId, batchId)
             emit(listResult)
             val entries = listResult.getOrNull() ?: return
-            for (entry in entries) {
-                if (entry.isDirectory) {
-                    walk(entry.path)
+            for ((_, _, isDirectory, _, path1) in entries) {
+                if (isDirectory) {
+                    walk(path1)
                 }
             }
         }
@@ -249,9 +249,8 @@ open class Network(
         }
 
         return try {
-            when {
-                srcFileSimpleInfo.protocol == FileProtocol.Local &&
-                        destFileSimpleInfo.protocol == FileProtocol.Network -> {
+            when (srcFileSimpleInfo.protocol) {
+                FileProtocol.Local if destFileSimpleInfo.protocol == FileProtocol.Network -> {
                     updateTaskDetails(task, srcFileSimpleInfo.path, destFileSimpleInfo.path)
                     if (!srcFileSimpleInfo.isDirectory) {
                         ensureRunning()
@@ -469,7 +468,7 @@ open class Network(
                                 localPath = entry.path,
                                 remotePath = remotePath,
                                 size = entry.size,
-                                onProgress = { doneBytes, total ->
+                                onProgress = { doneBytes, _ ->
                                     if (taskState.isTaskCancelled(task.key)) {
                                         throw cancellation
                                     }
@@ -562,9 +561,7 @@ open class Network(
                         }
                     }
                 }
-
-                srcFileSimpleInfo.protocol == FileProtocol.Network &&
-                        destFileSimpleInfo.protocol == FileProtocol.Local -> {
+                FileProtocol.Network if destFileSimpleInfo.protocol == FileProtocol.Local -> {
                     updateTaskDetails(task, srcFileSimpleInfo.path, destFileSimpleInfo.path)
                     if (!srcFileSimpleInfo.isDirectory) {
                         ensureRunning()
@@ -785,7 +782,7 @@ open class Network(
                                 remotePath = entry.path,
                                 localPath = localPath,
                                 size = entry.size,
-                                onProgress = { doneBytes, total ->
+                                onProgress = { doneBytes, _ ->
                                     if (taskState.isTaskCancelled(task.key)) {
                                         throw cancellation
                                     }
@@ -878,7 +875,6 @@ open class Network(
                         }
                     }
                 }
-
                 else -> Result.failure(Exception("复制失败"))
             }
         } catch (cancel: CancellationException) {

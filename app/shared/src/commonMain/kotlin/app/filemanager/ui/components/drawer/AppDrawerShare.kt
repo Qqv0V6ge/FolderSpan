@@ -48,7 +48,7 @@ fun AppDrawerShare() {
         }
     ) {
         if (!isExpandShare) return@AppDrawerItem
-        for ((index, share) in deviceState.shares.withIndex()) {
+        for ((_, share) in deviceState.shares.withIndex()) {
             NavigationDrawerItem(
                 icon = {
                     if (share.protocol == ShareProtocol.System) {

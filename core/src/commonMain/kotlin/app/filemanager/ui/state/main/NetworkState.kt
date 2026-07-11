@@ -8,8 +8,6 @@ import app.filemanager.data.main.network.NetworkShare
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.utils.*
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.protobuf.ProtoBuf
@@ -17,12 +15,6 @@ import kotlinx.serialization.protobuf.ProtoBuf
 class NetworkState(private val database: FileManagerDatabase) {
     private fun defaultPathSeparator(protocol: String): String {
         return if (protocol == "SMB") "\\" else "/"
-    }
-
-    private val _isNetworkAdd: MutableStateFlow<Boolean> = MutableStateFlow(false)
-    val isNetworkAdd: StateFlow<Boolean> = _isNetworkAdd
-    fun updateNetworkAdd(value: Boolean) {
-        _isNetworkAdd.value = value
     }
 
     val entries = mutableStateListOf<NetworkEntry>()

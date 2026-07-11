@@ -1,5 +1,3 @@
-@file:OptIn(kotlinx.serialization.ExperimentalSerializationApi::class, kotlin.io.encoding.ExperimentalEncodingApi::class, kotlin.time.ExperimentalTime::class)
-
 package app.filemanager.routes
 
 import app.filemanager.exception.AuthorityException
@@ -138,7 +136,7 @@ internal fun protobufFailure(
     extraHeaders: Map<String, String> = emptyMap(),
 ): RawHttpResponse {
     return rawBytes(
-        ProtoBufCodec.encode(SerializableResult.failure<Unit>(error)),
+        ProtoBufCodec.encode(SerializableResult.failure(error)),
         contentType = PROTOBUF_CONTENT_TYPE,
         headers = commonHeaders() + extraHeaders
     ).copy(statusCode = statusCode, reasonPhrase = reasonPhrase(statusCode))
@@ -315,16 +313,6 @@ private val DEVICE_API_CORS_EXPOSED_HEADERS = listOf(
     HttpTransferStatusHeaders.RETRY_AFTER_MILLIS,
     HttpTransferStatusHeaders.SAMPLED_AT_MILLIS,
 )
-
-internal fun ByteArray.toIntBytes(): ByteArray {
-    val value = size
-    return byteArrayOf(
-        (value ushr 24).toByte(),
-        (value ushr 16).toByte(),
-        (value ushr 8).toByte(),
-        value.toByte()
-    )
-}
 
 internal fun Int.toIntBytes(): ByteArray {
     return byteArrayOf(

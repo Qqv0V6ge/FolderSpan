@@ -3,37 +3,23 @@ package app.filemanager.service.http.client
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.file.PathInfo
-import app.filemanager.extensions.*
 import app.filemanager.service.data.*
-import app.filemanager.service.file.DeviceTransportPipelineConfig
-import app.filemanager.service.file.runDeviceTransportPipeline
-import app.filemanager.service.file.sameTargetFileWriteParallelism
-import app.filemanager.service.http.archive.SmallFileArchiveBatch
-import app.filemanager.service.http.archive.selectSmallFileArchiveBatches
 import app.filemanager.service.operation.*
 import app.filemanager.service.path.DevicePathClient
 import app.filemanager.service.path.normalizeDeviceTraversePath
 import app.filemanager.ui.state.main.*
-import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
-import app.filemanager.utils.PathUtils
 import app.filemanager.utils.ProtoBufCodec
 import io.ktor.client.*
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
-import io.ktor.util.date.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.sync.withPermit
-import kotlinx.serialization.ExperimentalSerializationApi
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
-import kotlin.time.Duration.Companion.milliseconds
 
 class PathRouteClient(
     private val httpClient: HttpClient,
@@ -131,7 +117,6 @@ class PathRouteClient(
         }
     }
 
-    @OptIn(ExperimentalSerializationApi::class)
     suspend fun listPath(
         request: ListRequest,
     ): Result<List<FileSimpleInfo>> {

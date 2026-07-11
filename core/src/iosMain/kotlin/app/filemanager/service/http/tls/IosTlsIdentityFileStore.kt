@@ -76,7 +76,7 @@ internal object DeviceTlsIdentityFileStore {
 
 internal class IosTlsIdentityFileStore(
     private val directory: String,
-    private val keyMaterial: String,
+    keyMaterial: String,
     private val random: TlsIdentityStorageRandom = SecureTlsIdentityStorageRandom()
 ) {
     private val cipher = AesCbcTlsIdentitySegmentCipher(keyMaterial.encodeToByteArray())
@@ -187,7 +187,7 @@ private fun ByteArray.sha256(): ByteArray {
             CC_SHA256(
                 inputPinned.addressOf(0),
                 size.convert(),
-                digestPinned.addressOf(0).reinterpret<UByteVar>()
+                digestPinned.addressOf(0).reinterpret()
             )
         }
     }

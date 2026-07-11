@@ -18,8 +18,8 @@ actual fun shareSystemItems(items: List<SystemShareItem>): Boolean {
     val uris = ArrayList<Uri>(items.size)
     val mimeTypes = LinkedHashSet<String>()
 
-    for (item in items) {
-        val path = item.path.trim()
+    for ((path1, _, mimeType) in items) {
+        val path = path1.trim()
         if (path.isBlank()) continue
         val uri = if (path.startsWith("content://")) {
             path.toUri()
@@ -31,7 +31,7 @@ actual fun shareSystemItems(items: List<SystemShareItem>): Boolean {
         uris.add(uri)
 
         val resolvedMime = run {
-            val rawMime = item.mimeType.trim()
+            val rawMime = mimeType.trim()
             val file = File(path)
             when {
                 rawMime.contains("/") -> rawMime

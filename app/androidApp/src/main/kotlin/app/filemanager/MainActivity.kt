@@ -153,11 +153,7 @@ class MainActivity : ComponentActivity() {
     private fun handleShortcutIntent(intent: Intent?) {
         val actionMatches = intent?.action == ACTION_OPEN_FILE_SHARE
         val extraMatches = intent?.getBooleanExtra(EXTRA_OPEN_FILE_SHARE, false) == true
-        val shortcutIdMatches = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            intent?.getStringExtra(Intent.EXTRA_SHORTCUT_ID) == SHORTCUT_ID_OPEN_FILE_SHARE
-        } else {
-            false
-        }
+        val shortcutIdMatches = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && intent?.getStringExtra(Intent.EXTRA_SHORTCUT_ID) == SHORTCUT_ID_OPEN_FILE_SHARE
         if (actionMatches || extraMatches || shortcutIdMatches) {
             mainState.requestOpenScreen(FileShareScreen)
         }

@@ -47,7 +47,7 @@ class TaskRuntimeMetricModeTest {
         assertEquals("items", storedTask.values["__runtime_metric_kind"])
         assertEquals("1", storedTask.values["__runtime_metric_completed"])
         assertEquals("4", storedTask.values["__runtime_metric_total"])
-        assertTrue(storedTask.runtimeMetricSpeedText()?.endsWith(" 项/s") == true)
+        assertEquals(true, storedTask.runtimeMetricSpeedText()?.endsWith(" 项/s"))
     }
 
     @Test
@@ -95,7 +95,7 @@ class TaskRuntimeMetricModeTest {
         assertEquals("items", directoryTask.values["__runtime_metric_kind"])
         assertEquals("1", directoryTask.values["__runtime_metric_completed"])
         assertEquals("4", directoryTask.values["__runtime_metric_total"])
-        assertTrue(directoryTask.runtimeMetricSpeedText()?.endsWith(" 项/s") == true)
+        assertEquals(true, directoryTask.runtimeMetricSpeedText()?.endsWith(" 项/s"))
         assertNull(directoryTask.runtimeMetricRemainingText())
         assertEquals(taskStartedAt.toString(), directoryTask.values["__runtime_metric_started_at"])
 

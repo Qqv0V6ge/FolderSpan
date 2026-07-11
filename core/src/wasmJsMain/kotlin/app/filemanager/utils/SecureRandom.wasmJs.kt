@@ -1,9 +1,8 @@
-@file:OptIn(ExperimentalEncodingApi::class, ExperimentalWasmJsInterop::class)
+@file:OptIn(ExperimentalWasmJsInterop::class)
 
 package app.filemanager.utils
 
 import kotlin.io.encoding.Base64
-import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.js.ExperimentalWasmJsInterop
 
 actual fun secureRandomBytes(size: Int): ByteArray {

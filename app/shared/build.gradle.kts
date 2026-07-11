@@ -114,7 +114,7 @@ configurations.all {
 }
 
 kotlin {
-    androidLibrary {
+    android {
         namespace = "app.filemanager.shared"
         compileSdk = libs.versions.android.compileSdk.get().toInt()
         minSdk = libs.versions.android.minSdk.get().toInt()
@@ -153,7 +153,11 @@ kotlin {
         }
     }
 
-    jvm()
+    jvm {
+        compilerOptions {
+            jvmTarget.set(JvmTarget.JVM_11)
+        }
+    }
 
     js {
         browser()
@@ -169,24 +173,17 @@ kotlin {
         }
     }
 
+    applyDefaultHierarchyTemplate()
+
     sourceSets {
         val commonMain = getByName("commonMain")
         val commonTest = getByName("commonTest")
         val androidMain = getByName("androidMain")
-        val iosMain = maybeCreate("iosMain")
-        val iosArm64Main = getByName("iosArm64Main")
-        val iosSimulatorArm64Main = getByName("iosSimulatorArm64Main")
+        val iosMain = getByName("iosMain")
         val jsMain = getByName("jsMain")
         val jvmMain = getByName("jvmMain")
-        val webMain = maybeCreate("webMain")
         val wasmJsMain = getByName("wasmJsMain")
 
-        iosMain.dependsOn(commonMain)
-        iosArm64Main.dependsOn(iosMain)
-        iosSimulatorArm64Main.dependsOn(iosMain)
-        webMain.dependsOn(commonMain)
-        jsMain.dependsOn(webMain)
-        wasmJsMain.dependsOn(webMain)
         androidMain.kotlin.srcDir(layout.buildDirectory.dir("generated/libres/jvm/src"))
         androidMain.resources.srcDir(layout.buildDirectory.dir("generated/libres/jvm/resources"))
 
@@ -256,6 +253,7 @@ val iosSimulatorWebRtcFramework = composeIosNativeFrameworks("iosSimulatorArm64"
     .firstOrNull { it.name == "WebRTC.framework" }
 
 val copyIosSimulatorWebRtcFrameworkForTests by tasks.registering(Sync::class) {
+    description = "Copies the WebRTC framework into the iOS simulator test bundle."
     onlyIf { iosSimulatorWebRtcFramework != null }
     iosSimulatorWebRtcFramework?.let { framework ->
         from(framework)

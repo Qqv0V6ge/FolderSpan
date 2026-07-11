@@ -214,7 +214,7 @@ internal class FileStateWebRtcBrowserZipDownloader(
                                 completed = transferredBytes,
                                 total = normalizedTotal,
                                 now = now,
-                                force = normalizedTotal > 0L && transferredBytes >= normalizedTotal,
+                                force = normalizedTotal in 1..transferredBytes,
                             )
                             taskState.putRuntimeByteProgress(task, source.path, transferredBytes)
                             taskState.putResult(
@@ -359,7 +359,7 @@ internal class FileStateWebRtcBrowserZipDownloader(
                                 completed = transferredBytes,
                                 total = normalizedTotal,
                                 now = now,
-                                force = normalizedTotal > 0L && transferredBytes >= normalizedTotal,
+                                force = normalizedTotal in 1..transferredBytes,
                             )
                             taskState.putRuntimeByteProgress(task, source.path, transferredBytes)
                             taskState.putResult(

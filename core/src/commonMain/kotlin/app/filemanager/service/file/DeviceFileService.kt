@@ -354,11 +354,6 @@ class DeviceFileService(
         if (request.path.isEmpty()) {
             return Result.failure(IllegalArgumentException("路径不能为空"))
         }
-        val fileInfo = withContext(Dispatchers.Default) {
-            FileUtils.getFile(request.path)
-        }.getOrElse { error ->
-            return Result.failure(error)
-        }
         return withContext(Dispatchers.Default) {
             runCatching { FileUtils.readFileLines(request.path) }
         }.onFailure { error ->

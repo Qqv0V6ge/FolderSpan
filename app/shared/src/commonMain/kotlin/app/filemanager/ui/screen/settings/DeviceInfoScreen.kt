@@ -32,7 +32,7 @@ class DeviceInfoScreen : AppScreenRoute {
         val deviceId by settingsState.deviceId.collectAsState()
         val deviceType by settingsState.deviceType.collectAsState()
 
-        var showEditNameDialog = remember { mutableStateOf(false) }
+        val showEditNameDialog = remember { mutableStateOf(false) }
 
         AppScaffold(
             topBar = {

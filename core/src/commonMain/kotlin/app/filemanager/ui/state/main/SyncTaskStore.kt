@@ -36,7 +36,6 @@ private data class SyncTaskStoreMeta(
     val nextTaskId: Long = 1L,
 )
 
-@OptIn(ExperimentalEncodingApi::class)
 class TempSyncTaskStore(
     private val baseDir: String = buildDefaultSyncTaskStoreDir(),
 ) : SyncTaskStore {
@@ -88,7 +87,6 @@ class TempSyncTaskStore(
             LogKit.e("追加同步运行记录失败: taskId=${record.taskId}", error)
         }
         trimRunsLocked(record.taskId)
-        Unit
     }
 
     override fun loadRuns(taskId: Long): List<SyncRunRecord> = withOperationLock {

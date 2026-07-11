@@ -86,7 +86,7 @@ class BookmarkRouteClient(
             }
 
             val bytes = response.fileManagerBodyBytes()
-            val result = ProtoBufCodec.decode<SerializableResult<Boolean>>(bytes).toResult()
+            val result = ProtoBufCodec.decode<SerializableResult>(bytes).toResult<Boolean>()
 
             if (result.isSuccess) {
                 LogKit.d("创建书签成功")
@@ -144,7 +144,7 @@ class BookmarkRouteClient(
             }
 
             val bytes = response.fileManagerBodyBytes()
-            val result = ProtoBufCodec.decode<SerializableResult<Boolean>>(bytes).toResult()
+            val result = ProtoBufCodec.decode<SerializableResult>(bytes).toResult<Boolean>()
 
             if (result.isSuccess) {
                 LogKit.d("更新书签成功: id=$id")
@@ -183,7 +183,7 @@ class BookmarkRouteClient(
             }
 
             val bytes = response.fileManagerBodyBytes()
-            val result = ProtoBufCodec.decode<SerializableResult<Boolean>>(bytes).toResult()
+            val result = ProtoBufCodec.decode<SerializableResult>(bytes).toResult<Boolean>()
 
             if (result.isSuccess) {
                 LogKit.d("删除书签成功: id=$id")

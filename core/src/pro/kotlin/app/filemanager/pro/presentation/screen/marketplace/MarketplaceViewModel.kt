@@ -4,8 +4,6 @@ import app.filemanager.pro.data.remote.PluginPagingSource
 import app.filemanager.pro.domain.repository.PluginRepository
 import app.filemanager.pro.domain.model.MarketplaceQuery
 import app.filemanager.pro.domain.model.PluginCardUi
-import app.filemanager.pro.presentation.screen.marketplace.MarketplaceEvent
-import app.filemanager.pro.presentation.screen.marketplace.MarketplaceUiState
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -23,6 +21,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.update
+import kotlin.time.Duration.Companion.milliseconds
 
 class MarketplaceViewModel(
     private val repository: PluginRepository,
@@ -32,7 +31,7 @@ class MarketplaceViewModel(
 
     @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
     val plugins: Flow<PagingData<PluginCardUi>> = state
-        .debounce(250)
+        .debounce(250.milliseconds)
         .distinctUntilChanged()
         .flatMapLatest { state ->
             Pager(

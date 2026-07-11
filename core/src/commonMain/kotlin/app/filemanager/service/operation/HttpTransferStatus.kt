@@ -7,7 +7,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlin.math.max
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.ExperimentalTime
 
 private const val STATUS_VERSION = 1
 private const val MIN_CHUNK_BYTES = 64 * 1024
@@ -239,7 +238,6 @@ object HttpTransferStatusHeaders {
     }
 }
 
-@OptIn(ExperimentalTime::class)
 object HttpTransferStatusProvider {
     private val mutex = Mutex()
     private var activeRequests = 0

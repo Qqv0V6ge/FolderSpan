@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.serialization.json.Json
+import kotlin.time.Duration.Companion.milliseconds
 
 class HttpWebRtcSignalingClient(
     private val baseUrl: String,
@@ -65,7 +66,7 @@ class HttpWebRtcSignalingClient(
                         _messages.tryEmit(message)
                     }
                     if (pollResponse.messages.isEmpty()) {
-                        delay(POLL_IDLE_DELAY_MS)
+                        delay(POLL_IDLE_DELAY_MS.milliseconds)
                     }
                 }
             } catch (error: Throwable) {

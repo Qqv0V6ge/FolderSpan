@@ -43,13 +43,6 @@ class DeviceRequestLogUtils(private val device: Device) {
     }
 
     /**
-     * 获取路径数量
-     */
-    suspend fun getCount(): Int = mutex.withLock {
-        memoryLogs.size + getFileLineCount()
-    }
-
-    /**
      * 清除所有日志
      */
     suspend fun clear() = withContext(Dispatchers.Default) {
@@ -84,21 +77,6 @@ class DeviceRequestLogUtils(private val device: Device) {
         } catch (e: Exception) {
             e.printStackTrace()
             emptyList()
-        }
-    }
-
-    /**
-     * 获取文件中的行数
-     */
-    private fun getFileLineCount(): Int {
-        return try {
-            if (!PathUtils.exists(logFilePath)) {
-                return 0
-            }
-            FileUtils.readFileLines(logFilePath).size
-        } catch (e: Exception) {
-            e.printStackTrace()
-            0
         }
     }
 

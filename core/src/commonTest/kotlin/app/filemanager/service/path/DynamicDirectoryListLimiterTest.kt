@@ -14,6 +14,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 
 class DynamicDirectoryListLimiterTest {
     @Test
@@ -36,7 +37,7 @@ class DynamicDirectoryListLimiterTest {
                             activeRequests++
                             maxActiveRequests = maxOf(maxActiveRequests, activeRequests)
                         }
-                        delay(20)
+                        delay(20.milliseconds)
                         mutex.withLock { activeRequests-- }
                     }
                 }
@@ -79,7 +80,7 @@ class DynamicDirectoryListLimiterTest {
         )
 
         limiter.withPermit {
-            delay(20)
+            delay(20.milliseconds)
         }
 
         assertEquals(3, limiter.snapshot().currentLimit)
@@ -122,7 +123,7 @@ class DynamicDirectoryListLimiterTest {
                             activeRequests++
                             maxActiveRequests = maxOf(maxActiveRequests, activeRequests)
                         }
-                        delay(20)
+                        delay(20.milliseconds)
                         mutex.withLock { activeRequests-- }
                     }
                 }
@@ -146,7 +147,7 @@ class DynamicDirectoryListLimiterTest {
             val job = launch {
                 limiter.withPermit {
                     started.complete(Unit)
-                    delay(Long.MAX_VALUE)
+                    delay(Long.MAX_VALUE.milliseconds)
                 }
             }
 

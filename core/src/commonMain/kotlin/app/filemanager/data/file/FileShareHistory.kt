@@ -1,10 +1,7 @@
-@file:OptIn(kotlin.time.ExperimentalTime::class)
-
 package app.filemanager.data.file
 
 import app.filemanager.data.main.device.DeviceType
 import app.filemanager.ui.state.file.FileShareStatus
-import kotlin.time.Instant
 
 /**
  * 表示文件分享历史记录的数据类
@@ -33,27 +30,5 @@ data class FileShareHistory(
     val targetDeviceName: String,
     val targetDeviceType: DeviceType
 ) {
-    /**
-     * 获取格式化的时间
-     */
-    val formattedTime: String
-        get() = Instant.fromEpochMilliseconds(timestamp).toString()
 
-    /**
-     * 判断是否为成功的传输
-     */
-    val isSuccessful: Boolean
-        get() = status == FileShareStatus.COMPLETED
-
-    /**
-     * 判断是否为正在进行中的传输
-     */
-    val isInProgress: Boolean
-        get() = status == FileShareStatus.SENDING || status == FileShareStatus.WAITING
-
-    /**
-     * 获取传输方向的描述
-     */
-    val transferDirection: String
-        get() = if (isOutgoing) "发送到" else "接收自"
 }

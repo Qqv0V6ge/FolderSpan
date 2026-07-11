@@ -6,7 +6,6 @@ import kotlinx.serialization.json.Json
 import kotlin.collections.Map
 import kotlin.collections.component1
 import kotlin.collections.component2
-import kotlin.collections.copy
 import kotlin.collections.firstOrNull
 
 const val KEY_PRO_API_HEADER_OVERRIDE = "pro.api.headerOverride"

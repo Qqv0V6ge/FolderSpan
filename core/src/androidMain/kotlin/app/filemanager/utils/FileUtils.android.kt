@@ -540,7 +540,7 @@ actual object FileUtils {
                 }
             }
         ).getOrElse { error -> throw error }
-        Unit
+        return
     }
 
     private fun contentUriReadOnlyFailure(): Result<Boolean> = Result.failure(contentUriReadOnlyException())

@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalWasmJsInterop::class, kotlin.io.encoding.ExperimentalEncodingApi::class)
+@file:OptIn(ExperimentalWasmJsInterop::class)
 
 package app.filemanager.ui.effects
 
@@ -131,7 +131,7 @@ private class BrowserFileSource(
     private val source: JsAny,
 ) : WebExternalFileSource {
     override suspend fun readRange(start: Long, endExclusive: Long): Result<ByteArray> {
-        if (start < 0L || endExclusive < start) return Result.failure(Exception("无效的范围"))
+        if (start !in 0L..endExclusive) return Result.failure(Exception("无效的范围"))
         val base64 = runCatching {
             readBrowserFileRangeBase64(source, start.toDouble(), endExclusive.toDouble()).await()
         }.getOrElse { error ->

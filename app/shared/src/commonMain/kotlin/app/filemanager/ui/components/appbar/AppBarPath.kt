@@ -167,12 +167,12 @@ fun RootPathSwitch() {
             expanded = expanded,
             onDismissRequest = { expanded = false },
         ) {
-            for (fileInfo in rootPaths) {
+            for ((path) in rootPaths) {
                 DropdownMenuItem(
-                    text = { Text(fileInfo.path) },
+                    text = { Text(path) },
                     onClick = {
                         scope.launch(Dispatchers.Default) {
-                            fileState.updatePath(fileInfo.path)
+                            fileState.updatePath(path)
                         }
                         expanded = false
                     })
@@ -272,7 +272,6 @@ fun PathSwitch(
  * 渲染路径切换组件
  *
  * @param name 组件显示的名称
- * @param fileInfos 路径信息列表
  * @param selected 是否选中状态
  * @param onClick 点击事件回调函数
  * @param onSelected 选中回调函数，参数为选中的路径
@@ -317,11 +316,11 @@ internal fun RenderPathSwitch(
             expanded = expanded,
             onDismissRequest = { expanded = false },
         ) {
-            for (fileInfo in dropdownUiState.items) {
+            for ((pathName, path) in dropdownUiState.items) {
                 DropdownMenuItem(
-                    text = { Text(fileInfo.name) },
+                    text = { Text(pathName) },
                     onClick = {
-                        onSelected(fileInfo.path)
+                        onSelected(path)
                         expanded = false
                     })
             }

@@ -19,9 +19,9 @@ class SerializableResultTest {
         )
 
         val encoded = ProtoBuf.encodeToByteArray(result.toSerializableResult())
-        val decoded = ProtoBuf.decodeFromByteArray<SerializableResult<Map<Pair<FileProtocol, String>, MutableList<FileSimpleInfo>>>>(
+        val decoded = ProtoBuf.decodeFromByteArray<SerializableResult>(
             encoded
-        ).toResult()
+        ).toResult<Map<Pair<FileProtocol, String>, MutableList<FileSimpleInfo>>>()
 
         assertTrue(decoded.isSuccess)
         assertTrue(decoded.getOrThrow().isEmpty())
@@ -30,7 +30,7 @@ class SerializableResultTest {
     @Test
     fun roundTripsFalseBooleanSuccess() {
         val encoded = ProtoBuf.encodeToByteArray(Result.success(false).toSerializableResult())
-        val decoded = ProtoBuf.decodeFromByteArray<SerializableResult<Boolean>>(encoded).toResult()
+        val decoded = ProtoBuf.decodeFromByteArray<SerializableResult>(encoded).toResult<Boolean>()
 
         assertTrue(decoded.isSuccess)
         assertEquals(false, decoded.getOrThrow())

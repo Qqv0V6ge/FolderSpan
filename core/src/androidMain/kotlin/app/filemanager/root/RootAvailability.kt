@@ -16,8 +16,7 @@ object RootAvailability {
         pathExists: (String) -> Boolean = { path -> File(path).exists() },
         commandLookup: () -> String? = ::lookupSuOnPath
     ): Boolean {
-        if (commonSuPaths.any(pathExists)) return true
-        return !commandLookup().orEmpty().trim().isBlank()
+        return commonSuPaths.any(pathExists) || commandLookup().orEmpty().trim().isNotBlank()
     }
 
     private fun lookupSuOnPath(): String? {

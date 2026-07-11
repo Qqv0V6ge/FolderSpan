@@ -1,13 +1,8 @@
-@file:OptIn(ExperimentalSerializationApi::class, ExperimentalEncodingApi::class, ExperimentalTime::class)
-
 package app.filemanager.routes
 
 import app.filemanager.exception.AuthorityException
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.service.data.*
-import kotlinx.serialization.ExperimentalSerializationApi
-import kotlin.io.encoding.ExperimentalEncodingApi
-import kotlin.time.ExperimentalTime
 
 internal suspend fun RawHttpApiDispatcher.handlePath(request: RawHttpRequest): RawHttpResponse {
     requireProtobuf(request)?.let { return it }
@@ -52,7 +47,7 @@ internal fun RawHttpApiDispatcher.booleanPath(result: Result<Boolean>): RawHttpR
     }
 }
 
-internal fun RawHttpApiDispatcher.pathFailure(
+internal fun pathFailure(
     result: Result<*>,
     extraHeaders: Map<String, String> = emptyMap(),
 ): RawHttpResponse {
@@ -93,11 +88,11 @@ internal suspend fun RawHttpApiDispatcher.handleBookmark(request: RawHttpRequest
     }
 }
 
-internal fun RawHttpApiDispatcher.bookmarkMutation(result: Result<Boolean>): RawHttpResponse {
+internal fun bookmarkMutation(result: Result<Boolean>): RawHttpResponse {
     return if (result.isSuccess) protobuf(result.toSerializableResult()) else bookmarkFailure(result)
 }
 
-internal fun RawHttpApiDispatcher.bookmarkFailure(result: Result<*>): RawHttpResponse {
+internal fun bookmarkFailure(result: Result<*>): RawHttpResponse {
     return when (val error = result.exceptionOrNull()) {
         is AuthorityException -> protobufFailure(403, error)
         else -> protobufFailure(500, error ?: Exception("书签操作失败"))

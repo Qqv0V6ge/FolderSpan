@@ -27,17 +27,4 @@ data class RenameInfo(
         return path.isBlank() || oldName.isBlank() || newName.isBlank()
     }
 
-    /**
-     * 拼接原始完整路径
-     * 
-     * @return 原始文件的完整路径
-     */
-    fun joinOldPath(): String = path + oldName
-
-    /**
-     * 拼接新的完整路径
-     * 
-     * @return 重命名后文件的完整路径
-     */
-    fun joinNewPath(): String = path + newName
 }

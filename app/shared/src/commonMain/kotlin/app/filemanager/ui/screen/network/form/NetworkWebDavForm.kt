@@ -24,7 +24,7 @@ internal data class WebDavHeaderEntry(
     val value: String,
 )
 
-internal val WebDavHeaderEntryListSaver = listSaver<List<WebDavHeaderEntry>, String>(
+internal val WebDavHeaderEntryListSaver = listSaver(
     save = { headers -> headers.flatMap { header -> listOf(header.key, header.value) } },
     restore = { values ->
         values.chunked(2).map { chunk ->

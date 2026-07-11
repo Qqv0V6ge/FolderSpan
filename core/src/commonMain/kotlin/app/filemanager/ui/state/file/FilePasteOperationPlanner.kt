@@ -31,19 +31,19 @@ internal class FilePasteOperationPlanner(
     ): List<PendingFileOperation> {
         val fileOperations = mutableListOf<PendingFileOperation>()
 
-        for (file in selectedOperations) {
-            if (file.isConflict) {
-                when (file.type) {
+        for ((isConflict, src, dest, _, type) in selectedOperations) {
+            if (isConflict) {
+                when (type) {
                     Replace -> fileOperations.add(
                         PendingFileOperation(
-                            src = file.src,
-                            dest = file.src.toPasteDestination(
-                                target = file.dest,
-                                targetPath = file.dest.path,
-                                targetName = file.src.name,
+                            src = src,
+                            dest = src.toPasteDestination(
+                                target = dest,
+                                targetPath = dest.path,
+                                targetName = src.name,
                             ),
-                            replaceTarget = file.dest.takeIf { target ->
-                                target.isDirectory != file.src.isDirectory
+                            replaceTarget = dest.takeIf { target ->
+                                target.isDirectory != src.isDirectory
                             },
                         )
                     )
@@ -51,7 +51,7 @@ internal class FilePasteOperationPlanner(
                     Jump -> {}
 
                     Reserve -> {
-                        val reservedName = buildReservedName(file.src, fileAndFolders)
+                        val reservedName = buildReservedName(src, fileAndFolders)
                         val reservedPath = joinDestinationPath(
                             parentPath = destFileInfo.path,
                             childName = reservedName,
@@ -61,8 +61,8 @@ internal class FilePasteOperationPlanner(
 
                         fileOperations.add(
                             PendingFileOperation(
-                                src = file.src,
-                                dest = file.src.toPasteDestination(
+                                src = src,
+                                dest = src.toPasteDestination(
                                     target = destFileInfo,
                                     targetPath = reservedPath,
                                     targetName = reservedName,
@@ -76,11 +76,11 @@ internal class FilePasteOperationPlanner(
 
             fileOperations.add(
                 PendingFileOperation(
-                    src = file.src,
-                    dest = file.src.toPasteDestination(
-                        target = file.dest,
-                        targetPath = buildDefaultPasteTargetPath(file.src, file.dest),
-                        targetName = file.src.name,
+                    src = src,
+                    dest = src.toPasteDestination(
+                        target = dest,
+                        targetPath = buildDefaultPasteTargetPath(src, dest),
+                        targetName = src.name,
                     )
                 )
             )
@@ -174,8 +174,7 @@ internal class FilePasteOperationPlanner(
         val maxIndex = existingFiles
             .asSequence()
             .mapNotNull { item -> nameRegex.matchEntire(item.name) }
-            .map { match -> match.groups[1]?.value?.toIntOrNull() ?: 1 }
-            .maxOrNull() ?: 1
+            .maxOfOrNull { match -> match.groups[1]?.value?.toIntOrNull() ?: 1 } ?: 1
         return "$baseName(${maxIndex + 1})$extension"
     }
 

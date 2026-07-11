@@ -42,7 +42,7 @@ class TaskResultScreen(
         val currentTask = remember(revision) { taskState.tasks.firstOrNull { item ->  item.key == task.key } }
         val displayTask = currentTask ?: task
         val displayResults by produceState(
-            initialValue = emptyList<Pair<String, String>>(),
+            initialValue = emptyList(),
             key1 = displayTask.key,
             key2 = revision,
         ) {

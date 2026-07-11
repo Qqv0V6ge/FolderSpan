@@ -117,13 +117,13 @@ fun DiskSwitchButton(
     }
 
     fun isSameDesk(previous: DiskBase, current: DiskBase): Boolean {
-        return when {
-            previous is Local && current is Local -> true
-            previous is Device && current is Device -> previous.id == current.id
-            previous is Share && current is Share ->
+        return when (previous) {
+            is Local if current is Local -> true
+            is Device if current is Device -> previous.id == current.id
+            is Share if current is Share ->
                 previous.id == current.id && previous.protocol == current.protocol
 
-            previous is Network && current is Network -> previous.protocolId == current.protocolId
+            is Network if current is Network -> previous.protocolId == current.protocolId
             else -> false
         }
     }
@@ -340,11 +340,11 @@ private fun DiskSwitchMenuButton(
             expanded = expanded,
             onDismissRequest = { onDismissRequest(false) }
         ) {
-            for (item in uiState.items) {
+            for ((id, title) in uiState.items) {
                 DropdownMenuItem(
-                    text = { Text(item.title) },
+                    text = { Text(title) },
                     onClick = {
-                        onSelect(item.id)
+                        onSelect(id)
                         onDismissRequest(false)
                     }
                 )

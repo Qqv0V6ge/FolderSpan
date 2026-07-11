@@ -3,10 +3,6 @@ package app.filemanager.pro.presentation.screen.auth
 import app.filemanager.pro.core.common.sanitizeUserInput
 import app.filemanager.pro.domain.repository.AuthRepository
 import app.filemanager.pro.data.mapper.displaySuccessMessageOrNull
-import app.filemanager.pro.presentation.screen.auth.AuthEffect
-import app.filemanager.pro.presentation.screen.auth.RegistrationEvent
-import app.filemanager.pro.presentation.screen.auth.RegistrationUiState
-import app.filemanager.pro.presentation.screen.auth.validateRegistration
 import app.filemanager.pro.core.common.ApiResult
 import app.filemanager.pro.core.datastore.SessionManager
 import app.filemanager.pro.core.datastore.parseAuthSession

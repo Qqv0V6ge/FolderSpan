@@ -34,7 +34,7 @@ fun SocketDevice.deviceApiBaseUrl(): String {
     return if (useBrowserHttpDeviceTransport()) httpBaseUrl() else httpsBaseUrl()
 }
 
-fun SocketDevice.deviceApiProtocol(
+fun deviceApiProtocol(
     browserHttpTransport: Boolean = useBrowserHttpDeviceTransport(),
     plainHttpTransport: Boolean = usePlainHttpDeviceTransport(),
 ): URLProtocol {

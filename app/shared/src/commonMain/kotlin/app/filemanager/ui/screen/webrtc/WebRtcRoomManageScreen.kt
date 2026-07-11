@@ -544,7 +544,7 @@ private fun WebRtcRoomListContent(
                     )
                 }
                 if (isActiveRoom) {
-                    Text("在线 ${deviceCount} 台")
+                    Text("在线 $deviceCount 台")
                 }
             }
         },
@@ -827,13 +827,11 @@ internal fun webRtcRoomMatchesSearch(
     keyword: String
 ): Boolean {
     val normalizedKeyword = keyword.trim()
-    if (normalizedKeyword.isBlank()) return true
-
-    return name.contains(normalizedKeyword, ignoreCase = true) ||
-        wssUrl.contains(normalizedKeyword, ignoreCase = true) ||
-        roomId.contains(normalizedKeyword, ignoreCase = true) ||
-        source.label.contains(normalizedKeyword, ignoreCase = true) ||
-        source.name.contains(normalizedKeyword, ignoreCase = true)
+    return normalizedKeyword.isBlank() || name.contains(normalizedKeyword, ignoreCase = true) ||
+            wssUrl.contains(normalizedKeyword, ignoreCase = true) ||
+            roomId.contains(normalizedKeyword, ignoreCase = true) ||
+            source.label.contains(normalizedKeyword, ignoreCase = true) ||
+            source.name.contains(normalizedKeyword, ignoreCase = true)
 }
 
 private fun WebRtcRoomProfile.matchesConnectedState(

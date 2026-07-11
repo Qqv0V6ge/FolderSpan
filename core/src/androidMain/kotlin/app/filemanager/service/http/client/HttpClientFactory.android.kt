@@ -86,8 +86,7 @@ private class FingerprintTrustManager(
     override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
 
     fun matches(certificate: X509Certificate): Boolean {
-        if (expected.isBlank()) return false
-        return certificate.encoded.sha256Hex() == expected
+        return expected.isNotBlank() && certificate.encoded.sha256Hex() == expected
     }
 }
 

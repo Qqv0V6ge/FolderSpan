@@ -88,12 +88,8 @@ class BookmarkManageScreen : AppScreenRoute {
                     .sortedBy { item -> item.sort }
                     .filter { bookmark ->
                         val matchesType = selectedType?.let { item -> bookmark.type == item } ?: true
-                        val matchesQuery = if (query.isEmpty()) {
-                            true
-                        } else {
-                            bookmark.name.contains(query, ignoreCase = true) ||
-                                    bookmark.path.contains(query, ignoreCase = true)
-                        }
+                        val matchesQuery = query.isEmpty() || bookmark.name.contains(query, ignoreCase = true) ||
+                                bookmark.path.contains(query, ignoreCase = true)
                         matchesType && matchesQuery
                     }
             }

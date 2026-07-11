@@ -65,8 +65,7 @@ private class JvmDataChannel(private val channel: RTCDataChannel) : WebRtcDataCh
         get() = _onMessage.receiveAsFlow()
 
     override fun send(data: ByteArray): Boolean {
-        if (released || closing) return false
-        return try {
+        return !(released || closing) && try {
             channel.send(RTCDataChannelBuffer(ByteBuffer.wrap(data), true))
             true
         } catch (e: Exception) {

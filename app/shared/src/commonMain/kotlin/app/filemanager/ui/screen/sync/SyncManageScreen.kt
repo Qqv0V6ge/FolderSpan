@@ -280,18 +280,17 @@ object SyncManageScreen : AppScreenRoute {
                                 }
                             },
                             onBatchToggleEnabled = {
-                                val targets = selectedScheduledTasks
-                                if (targets.isEmpty()) return@SyncBatchActionsFab
-                                val nextEnabled = targets.any { task -> !task.enabled }
-                                targets.forEach { task ->
+                                if (selectedScheduledTasks.isEmpty()) return@SyncBatchActionsFab
+                                val nextEnabled = selectedScheduledTasks.any { task -> !task.enabled }
+                                selectedScheduledTasks.forEach { task ->
                                     syncState.updateEnabled(task.id, nextEnabled)
                                 }
                                 scope.launch {
                                     snackbarHostState.showSnackbar(
                                         if (nextEnabled) {
-                                            "已开启 ${targets.size} 个任务的定时执行"
+                                            "已开启 ${selectedScheduledTasks.size} 个任务的定时执行"
                                         } else {
-                                            "已关闭 ${targets.size} 个任务的定时执行"
+                                            "已关闭 ${selectedScheduledTasks.size} 个任务的定时执行"
                                         }
                                     )
                                 }
@@ -460,7 +459,6 @@ object SyncManageScreen : AppScreenRoute {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SyncTaskCard(
     task: SyncTask,
@@ -661,7 +659,6 @@ private fun SyncMetaLabel(text: String, color: androidx.compose.ui.graphics.Colo
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SyncBatchActionsFab(
     showAutoToggle: Boolean,
@@ -703,7 +700,7 @@ private fun SyncBatchActionsFab(
 }
 
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SyncFilterSheet(
     sheetState: SheetState,

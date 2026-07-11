@@ -15,7 +15,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlin.io.encoding.Base64
-import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -116,9 +115,8 @@ class ConfigurationSnapshotsTest {
     }
 
     @Test
-    @OptIn(ExperimentalEncodingApi::class)
     fun networkSnapshotPreservesLocalEncryptedCredentialsAndExcludesPlaintext() = runTest {
-        val codec = NetworkConfigurationSnapshotCodec(json)
+        val codec = NetworkConfigurationSnapshotCodec()
         val encryptedPassword = "encrypted-password-from-local-store"
         val encryptedExtras = "encrypted-extras-from-local-store".encodeToByteArray()
         val encodedExtras = Base64.encode(encryptedExtras)
@@ -153,7 +151,7 @@ class ConfigurationSnapshotsTest {
 
     @Test
     fun networkSnapshotKeepsOpaqueEncryptedCredentialValues() = runTest {
-        val codec = NetworkConfigurationSnapshotCodec(json)
+        val codec = NetworkConfigurationSnapshotCodec()
         val encryptedExtras = "not-valid-extras-ciphertext".encodeToByteArray()
         val valid = codec.encode(
             listOf(
@@ -188,12 +186,12 @@ class ConfigurationSnapshotsTest {
         val settings = MapSettings()
         val repository = RecordingSettingRepository(
             remoteEntries = listOf(
-                app.filemanager.pro.domain.model.DeviceSettingEntry(
+                DeviceSettingEntry(
                     key = ProConfigurationSnapshotKeys.DEVICES,
                     value = JsonObject(emptyMap()),
                     updatedAt = 100,
                 ),
-                app.filemanager.pro.domain.model.DeviceSettingEntry(
+                DeviceSettingEntry(
                     key = ProConfigurationSnapshotKeys.ROLES,
                     value = JsonObject(emptyMap()),
                     updatedAt = 120,
@@ -280,9 +278,9 @@ class ConfigurationSnapshotsTest {
     }
 
     private class RecordingSettingRepository(
-        private val remoteEntries: List<app.filemanager.pro.domain.model.DeviceSettingEntry>,
+        private val remoteEntries: List<DeviceSettingEntry>,
     ) : SettingRepository {
-        val savedEntries = mutableListOf<app.filemanager.pro.domain.model.DeviceSettingEntry>()
+        val savedEntries = mutableListOf<DeviceSettingEntry>()
         var saveSettingCalls = 0
         var batchSaveSettingCalls = 0
 
@@ -291,13 +289,13 @@ class ConfigurationSnapshotsTest {
             targetId: String,
             timestamp: Long,
             token: String,
-        ): ApiResult<List<app.filemanager.pro.domain.model.DeviceSettingEntry>> =
+        ): ApiResult<List<DeviceSettingEntry>> =
             ApiResult.Success(remoteEntries)
 
         override suspend fun saveSetting(
             type: String,
             targetId: String,
-            entry: app.filemanager.pro.domain.model.DeviceSettingEntry,
+            entry: DeviceSettingEntry,
             token: String,
         ): app.filemanager.pro.core.common.JsonResult {
             saveSettingCalls += 1
@@ -306,12 +304,12 @@ class ConfigurationSnapshotsTest {
         }
 
         override suspend fun batchSaveSettings(
-            items: List<app.filemanager.pro.domain.model.RemoteSettingSave>,
+            items: List<RemoteSettingSave>,
             token: String,
         ): app.filemanager.pro.core.common.JsonResult {
             batchSaveSettingCalls += 1
             savedEntries += items.map { item ->
-                app.filemanager.pro.domain.model.DeviceSettingEntry(
+                DeviceSettingEntry(
                     key = item.key,
                     value = item.value,
                 )

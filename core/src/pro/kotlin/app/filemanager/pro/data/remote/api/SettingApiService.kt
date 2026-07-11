@@ -8,7 +8,6 @@ import app.filemanager.pro.core.network.cache.FileApiResponseCacheStore
 import app.filemanager.pro.data.remote.dto.*
 import io.ktor.client.*
 import io.ktor.client.request.*
-import io.ktor.client.request.forms.*
 import io.ktor.http.*
 
 /**
@@ -147,69 +146,6 @@ class SettingApiService(
         }
     }
 
-    suspend fun getSetting(
-        type: String,
-        targetId: String,
-        key: String,
-        token: String,
-        cachePolicy: ApiCachePolicy? = null,
-    ): JsonResult {
-        val url = routes.settings("/entry")
-        val queryParameters = settingEntryQueryPairs(type = type, targetId = targetId, key = key)
-        return jsonCall(
-            cachePolicy = cachePolicy,
-            cacheKey = cachePolicy?.let {
-                cacheKey(
-                    method = "GET",
-                    url = url,
-                    queryParameters = queryParameters,
-                    userScope = token,
-                )
-            },
-        ) {
-            client.get(url) {
-                settingsAuth(token)
-                parameter("type", type)
-                parameter("targetId", targetId)
-                parameter("key", key)
-            }
-        }
-    }
-
-    suspend fun deleteSetting(
-        key: SettingEntryKey,
-        token: String,
-        cachePolicy: ApiCachePolicy? = null,
-    ): JsonResult {
-        val url = routes.settings("/entry")
-        val body = settingEntryFormBody(key)
-        return jsonCall(
-            cachePolicy = cachePolicy?.withoutFallback(),
-            cacheKey = cachePolicy?.let {
-                cacheKey(
-                    method = "DELETE",
-                    url = url,
-                    body = body,
-                    userScope = token,
-                )
-            },
-        ) {
-            client.delete(url) {
-                settingsAuth(token)
-                header(HttpHeaders.ContentType, ContentType.Application.FormUrlEncoded)
-                setBody(
-                    FormDataContent(
-                        Parameters.build {
-                            append("type", key.type)
-                            append("targetId", key.targetId)
-                            append("key", key.key)
-                        },
-                    ),
-                )
-            }
-        }
-    }
-
     suspend fun listTargets(
         query: SettingTargetQuery,
         token: String,
@@ -328,18 +264,6 @@ class SettingApiService(
         page?.let { add("page" to it.toString()) }
         pageSize?.let { add("pageSize" to it.toString()) }
     }
-
-    private fun settingEntryQueryPairs(type: String, targetId: String, key: String): List<Pair<String, String>> =
-        listOf(
-            "type" to type,
-            "targetId" to targetId,
-            "key" to key,
-        )
-
-    private fun settingEntryFormBody(key: SettingEntryKey): ByteArray =
-        settingEntryQueryPairs(type = key.type, targetId = key.targetId, key = key.key)
-            .joinToString("&") { (name, value) -> "$name=$value" }
-            .encodeToByteArray()
 
     private fun ApiCachePolicy.withoutFallback(): ApiCachePolicy =
         if (allowFallback) copy(allowFallback = false) else this

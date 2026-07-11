@@ -6,6 +6,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.test.*
+import kotlin.time.Duration.Companion.milliseconds
 
 class TaskFileTransferRecoveryTest {
     @Test
@@ -160,7 +161,7 @@ class TaskFileTransferRecoveryTest {
                     maxActiveReads = maxOf(maxActiveReads, activeReads)
                 }
                 try {
-                    delay(50)
+                    delay(50.milliseconds)
                     Result.success(sourceBytes.copyOfRange(startOffset.toInt(), endOffset.toInt()))
                 } finally {
                     activityMutex.withLock {

@@ -6,7 +6,6 @@ import app.filemanager.ui.state.main.NotificationDisplayOptions
 import app.filemanager.ui.state.main.NotificationType
 import kotlin.math.absoluteValue
 import kotlin.time.Clock
-import kotlin.time.ExperimentalTime
 
 enum class RequestNotificationKind {
     DeviceConnect,
@@ -72,7 +71,6 @@ object RequestNotificationFactory {
             metadata[META_OPEN_TARGET] == OPEN_TARGET_PERMISSION_SETTINGS
     }
 
-    @OptIn(ExperimentalTime::class)
     fun buildDeviceConnectNotification(
         deviceId: String,
         deviceName: String,
@@ -92,7 +90,6 @@ object RequestNotificationFactory {
         )
     }
 
-    @OptIn(ExperimentalTime::class)
     fun buildDeviceShareNotification(
         deviceId: String,
         deviceName: String,
@@ -112,7 +109,6 @@ object RequestNotificationFactory {
         )
     }
 
-    @OptIn(ExperimentalTime::class)
     fun buildLinkShareNotification(
         deviceId: String,
         deviceName: String,
@@ -132,7 +128,6 @@ object RequestNotificationFactory {
         )
     }
 
-    @OptIn(ExperimentalTime::class)
     fun buildLinkShareUploadNotification(
         deviceId: String,
         deviceName: String,
@@ -152,7 +147,6 @@ object RequestNotificationFactory {
         )
     }
 
-    @OptIn(ExperimentalTime::class)
     fun buildCustomNotification(
         kind: String,
         title: String,
@@ -190,7 +184,6 @@ object RequestNotificationFactory {
         return RequestNotificationBundle(requestId, notification, systemNotification)
     }
 
-    @OptIn(ExperimentalTime::class)
     fun buildPermissionReminderNotification(
         missingPermissions: List<PlatformPermission>,
         timestamp: Long = Clock.System.now().toEpochMilliseconds(),

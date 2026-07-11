@@ -13,7 +13,7 @@ import kotlinx.serialization.protobuf.ProtoBuf
 
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
-data class SerializableResult<T>(
+data class SerializableResult(
     @ProtoNumber(1) val isSuccess: Boolean,
     @ProtoNumber(2) val data: ByteArray = byteArrayOf(),
     @ProtoNumber(3) val errorMessage: String? = null,
@@ -21,7 +21,7 @@ data class SerializableResult<T>(
     @ProtoNumber(5) val hasData: Boolean = false,
 ) {
     companion object {
-        inline fun <reified T> success(data: T): SerializableResult<T> {
+        inline fun <reified T> success(data: T): SerializableResult {
             return SerializableResult(
                 isSuccess = true,
                 data = ProtoBuf.encodeToByteArray<T>(data),
@@ -29,11 +29,11 @@ data class SerializableResult<T>(
             )
         }
 
-        fun <T> failure(errorMessage: String, errorType: String? = null): SerializableResult<T> {
+        fun failure(errorMessage: String, errorType: String? = null): SerializableResult {
             return SerializableResult(isSuccess = false, errorMessage = errorMessage, errorType = errorType)
         }
 
-        fun <T> failure(exception: Throwable): SerializableResult<T> {
+        fun failure(exception: Throwable): SerializableResult {
             return SerializableResult(
                 isSuccess = false, 
                 errorMessage = exception.message ?: "Unknown error",
@@ -43,8 +43,7 @@ data class SerializableResult<T>(
     }
 }
 
-@OptIn(ExperimentalSerializationApi::class)
-inline fun <reified T> Result<T>.toSerializableResult(): SerializableResult<T> {
+inline fun <reified T> Result<T>.toSerializableResult(): SerializableResult {
     return if (isSuccess) {
         SerializableResult.success(getOrThrow())
     } else {
@@ -57,7 +56,7 @@ inline fun <reified T> Result<T>.toSerializableResult(): SerializableResult<T> {
 }
 
 @OptIn(ExperimentalSerializationApi::class)
-inline fun <reified T> SerializableResult<T>.toResult(): Result<T> {
+inline fun <reified T> SerializableResult.toResult(): Result<T> {
     return if (isSuccess) {
         if (!hasData) {
             Result.failure(IllegalStateException("缺少返回数据"))

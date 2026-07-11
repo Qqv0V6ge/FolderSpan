@@ -132,13 +132,6 @@ data class ReadBytesRequest(
 
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
-data class ReadFileChunksRequest(
-    @ProtoNumber(1) val path: String,
-    @ProtoNumber(2) val chunkSize: Long
-)
-
-@OptIn(ExperimentalSerializationApi::class)
-@Serializable
 data class GetFileByPathRequest(
     @ProtoNumber(1) val path: String
 )
@@ -215,7 +208,6 @@ data class CopyPathRequest(
     @ProtoNumber(3) val requestId: String = "",
 )
 
-@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 enum class CopyPathControlAction {
     Pause,

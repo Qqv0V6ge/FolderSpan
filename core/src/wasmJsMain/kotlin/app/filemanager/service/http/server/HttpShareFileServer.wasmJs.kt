@@ -3,7 +3,6 @@ package app.filemanager.service.http.server
 import app.filemanager.ui.state.file.FileShareState
 import app.filemanager.utils.LogKit
 
-@Suppress("UNUSED_PARAMETER")
 actual class HttpShareFileServer private actual constructor(
     private val fileShareState: FileShareState
 ) : HttpShareFileServerInterface {

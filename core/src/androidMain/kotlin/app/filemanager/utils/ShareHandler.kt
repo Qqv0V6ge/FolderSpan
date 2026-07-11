@@ -3,7 +3,6 @@ package app.filemanager.utils
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.ContentResolver
-import android.content.Intent
 import android.net.Uri
 import android.os.Environment
 import android.provider.DocumentsContract
@@ -181,33 +180,6 @@ object ShareHandler : KoinComponent {
             e.printStackTrace()
             null
         }
-    }
-
-    /**
-     * 使用系统默认应用打开 URI
-     *
-     * 创建一个 ACTION_VIEW Intent 来打开指定的 URI，
-     * 并通过选择器让用户选择合适的应用程序。
-     *
-     * @param activity 当前活动上下文
-     * @param uri 要打开的 URI
-     * @param mimeType 文件的 MIME 类型，可为 null
-     */
-    private fun openUri(activity: Activity, uri: Uri, mimeType: String?) {
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            if (mimeType != null) {
-                setDataAndType(uri, mimeType)
-            } else {
-                data = uri
-            }
-            // 在新任务中启动
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            // 授予读取 URI 权限
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-
-        // 使用选择器让用户选择打开方式
-        activity.startActivity(Intent.createChooser(intent, null))
     }
 
     /**
@@ -446,8 +418,7 @@ object ShareHandler : KoinComponent {
         }
 
         val info = getFileInfoFromUri(resolver, uri) ?: return emptyList()
-        val isDirectory = info.mimeType == DocumentsContract.Document.MIME_TYPE_DIR ||
-                info.mimeType == "vnd.android.document/directory"
+        val isDirectory = info.mimeType == DocumentsContract.Document.MIME_TYPE_DIR
         val resolvedLocalPath = resolveExternalStorageDocumentPath(activity, uri)
 
         if (isDirectory && resolvedLocalPath != null) {
@@ -784,8 +755,7 @@ object ShareHandler : KoinComponent {
         val entries = mutableListOf<DroppedFileEntry>()
 
         fun walk(directory: File, relativePath: String) {
-            val children = directory.listFiles()
-            if (children == null) return
+            val children = directory.listFiles() ?: return
 
             if (children.isEmpty()) {
                 entries += DroppedFileEntry(

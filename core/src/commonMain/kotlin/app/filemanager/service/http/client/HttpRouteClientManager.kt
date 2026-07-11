@@ -1,7 +1,6 @@
 package app.filemanager.service.http.client
 
 import app.filemanager.data.main.device.DeviceConnectType
-import app.filemanager.db.FileManagerDatabase
 import app.filemanager.getSocketDevice
 import app.filemanager.service.data.ConnectType
 import app.filemanager.service.data.DeviceConnectRequest
@@ -28,7 +27,6 @@ internal enum class HttpRouteDisconnectReason {
 
 class HttpRouteClientManager : KoinComponent {
     private val deviceState by inject<DeviceState>()
-    private val database by inject<FileManagerDatabase>()
 
     internal val requestRegistry = HttpClientRequestRegistry()
 
@@ -159,7 +157,6 @@ class HttpRouteClientManager : KoinComponent {
      * @param connectDevice 要连接的设备信息
      * @throws Exception 当连接失败或认证失败时抛出异常
      */
-    @OptIn(ExperimentalSerializationApi::class)
     suspend fun connect(
         connectDevice: SocketDevice,
         allowChangedTrustedCertificate: Boolean = false,
@@ -275,16 +272,6 @@ class HttpRouteClientManager : KoinComponent {
      */
     suspend fun cancelBatch(batchId: String, reason: String = "取消请求批次"): Int {
         return requestRegistry.cancelBatch(batchId, reason)
-    }
-
-    /**
-     * 取消所有正在进行的请求
-     *
-     * @param reason 取消原因，默认为"取消所有请求"
-     * @return 成功取消的请求总数
-     */
-    suspend fun cancelAllRequests(reason: String = "取消所有请求"): Int {
-        return requestRegistry.cancelAll(reason)
     }
 
     companion object {

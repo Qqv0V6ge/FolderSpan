@@ -62,7 +62,8 @@ abstract class MultiPeerWebRtcControllerDeviceRpcFile(
             if (envelope.errorMessage.isNotBlank()) {
                 Result.failure(IllegalStateException(envelope.errorMessage))
             } else {
-                val result = ProtoBuf.decodeFromByteArray<SerializableResult<DevicePathEntries>>(envelope.payload).toResult()
+                val result = ProtoBuf.decodeFromByteArray<SerializableResult>(envelope.payload)
+                    .toResult<DevicePathEntries>()
                 result.map { entries ->
                     restoreDevicePathEntries(request.path, entries)
                         .map { info -> info.normalizeWebRtcRemoteProtocolId(remoteId) }

@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalWasmJsInterop::class, ExperimentalEncodingApi::class)
+@file:OptIn(ExperimentalWasmJsInterop::class)
 
 package app.filemanager.utils
 
@@ -7,7 +7,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.await
 import kotlinx.coroutines.launch
 import kotlin.io.encoding.Base64
-import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.js.ExperimentalWasmJsInterop
 import kotlin.js.JsAny
 import kotlin.js.Promise
@@ -37,7 +36,7 @@ internal object WebFileSystemApiStore {
         scope.launch {
             try {
                 ensureOpfsApi()
-                val resultAny = opfsReadBase64(normalized).await<JsAny?>()
+                val resultAny = opfsReadBase64(normalized).await()
                 val result = resultAny?.toString()
                 val decoded = result?.takeIf { item -> item.isNotEmpty() }?.let { item ->
                     runCatching { Base64.decode(item) }.getOrNull()
@@ -66,7 +65,7 @@ internal object WebFileSystemApiStore {
             try {
                 ensureOpfsApi()
                 val base64 = Base64.encode(snapshot)
-                opfsWriteBase64(normalized, base64).await<JsAny?>()
+                opfsWriteBase64(normalized, base64).await()
             } catch (error: Throwable) {
                 LogKit.e("Web File System API 写入失败: $normalized", error)
             }
@@ -87,7 +86,7 @@ internal object WebFileSystemApiStore {
         scope.launch {
             try {
                 ensureOpfsApi()
-                opfsDeleteEntry(normalized).await<JsAny?>()
+                opfsDeleteEntry(normalized).await()
             } catch (error: Throwable) {
                 LogKit.e("Web File System API 删除失败: $normalized", error)
             }
@@ -99,7 +98,7 @@ internal object WebFileSystemApiStore {
         scope.launch {
             try {
                 ensureOpfsApi()
-                opfsEnsureDirectory(normalized).await<JsAny?>()
+                opfsEnsureDirectory(normalized).await()
             } catch (error: Throwable) {
                 LogKit.e("Web File System API 创建目录失败: $normalized", error)
             }
@@ -134,7 +133,7 @@ internal object WebFileSystemApiStore {
                     base64 = base64,
                     fileSize = fileSize,
                     offset = offset
-                ).await<JsAny?>()
+                ).await()
             } catch (error: Throwable) {
                 LogKit.e("Web Local File API 写入失败: $normalized", error)
             }

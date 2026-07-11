@@ -440,7 +440,7 @@ private fun WelcomeAgreementDocumentDialog(
         text = {
             Column(
                 modifier = Modifier
-                    .height(320.dp)
+                    .heightIn(max = 320.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {

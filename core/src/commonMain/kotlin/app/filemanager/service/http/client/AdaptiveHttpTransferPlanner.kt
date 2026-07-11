@@ -59,7 +59,6 @@ internal class AdaptiveHttpTransferPlanner {
             .coerceIn(MIN_BYTE_CHUNK_BYTES, requestedByteChunkBytes)
         val readParallelism = runtime.recommendedParallelRequests
             .coerceIn(1, requestedParallelism)
-        val writeParallelism = readParallelism
         val queueDepth = minOf(
             HttpRouteClientManager.DEVICE_DIRECT_PREFETCH_QUEUE_DEPTH,
             readParallelism,
@@ -73,7 +72,7 @@ internal class AdaptiveHttpTransferPlanner {
             byteChunkBytes = byteChunkBytes,
             streamRangeBytes = streamRangeBytes,
             readParallelism = readParallelism,
-            writeParallelism = writeParallelism,
+            writeParallelism = readParallelism,
             queueDepth = queueDepth,
             requestTimeoutMillis = adaptiveHttpTransferTimeoutMillis(
                 rangeBytes = byteChunkBytes.toLong(),

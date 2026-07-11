@@ -84,8 +84,8 @@ actual object PathUtils {
             val result = getFileAndFolder(current)
             emit(result)
             val children = result.getOrNull().orEmpty().filter { item -> item.isDirectory }
-            for (child in children) {
-                walk(child.path)
+            for ((_, _, _, _, path1) in children) {
+                walk(path1)
             }
         }
         walk(path)
@@ -93,8 +93,7 @@ actual object PathUtils {
 
     actual fun exists(path: String): Boolean {
         val normalizedPath = path.trim()
-        if (normalizedPath == OPEN_IN_PLACE_ROOT) return true
-        return fileManager.fileExistsAtPath(normalizedPath)
+        return normalizedPath == OPEN_IN_PLACE_ROOT || fileManager.fileExistsAtPath(normalizedPath)
     }
 
     actual fun createDirectoryIfNotExists(path: String) {

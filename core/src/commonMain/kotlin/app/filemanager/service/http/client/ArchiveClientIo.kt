@@ -35,7 +35,7 @@ internal suspend fun extractFileManagerArchiveToLocal(
         while (true) {
             val headerSize = FileManagerArchiveCodec.readHeaderLength(channel.readArchiveExactBytes(4))
             if (headerSize == 0) return completed
-            require(headerSize > 0 && headerSize <= FILE_MANAGER_ARCHIVE_BUFFER_BYTES) { "归档头长度无效" }
+            require(headerSize in 1..FILE_MANAGER_ARCHIVE_BUFFER_BYTES) { "归档头长度无效" }
             entryCount++
             require(entryCount <= FILE_MANAGER_ARCHIVE_MAX_ENTRIES) { "归档条目数量超过限制" }
 

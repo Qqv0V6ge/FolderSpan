@@ -10,6 +10,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.milliseconds
 
 internal interface DirectoryListLimiter {
     suspend fun <T> withPermit(block: suspend () -> T): T
@@ -83,7 +84,7 @@ internal class DynamicDirectoryListLimiter(
                     return
                 }
             }
-            delay(acquirePollMillis)
+            delay(acquirePollMillis.milliseconds)
         }
     }
 

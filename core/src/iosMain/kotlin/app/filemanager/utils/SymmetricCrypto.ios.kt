@@ -1,9 +1,8 @@
-@file:OptIn(ExperimentalEncodingApi::class, ExperimentalForeignApi::class)
+@file:OptIn(ExperimentalForeignApi::class)
 
 package app.filemanager.utils
 
 import kotlin.io.encoding.Base64
-import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.alloc
@@ -12,7 +11,6 @@ import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.usePinned
-import kotlinx.cinterop.UByteVar
 import platform.CoreCrypto.CCOperation
 import platform.CoreCrypto.CC_SHA256
 import platform.CoreCrypto.CCCrypt
@@ -36,7 +34,7 @@ actual object SymmetricCrypto : SymmetricCryptoInterface {
                 CC_SHA256(
                     inputPinned.addressOf(0),
                     input.size.convert(),
-                    digestPinned.addressOf(0).reinterpret<UByteVar>()
+                    digestPinned.addressOf(0).reinterpret()
                 )
             }
         }

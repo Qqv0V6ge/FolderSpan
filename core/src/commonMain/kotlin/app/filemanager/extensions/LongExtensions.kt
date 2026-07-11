@@ -1,5 +1,3 @@
-@file:OptIn(ExperimentalTime::class)
-
 package app.filemanager.extensions
 
 import kotlinx.datetime.LocalDateTime
@@ -7,19 +5,7 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlin.math.abs
 import kotlin.time.Clock
-import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
-
-/**
- * 将毫秒时间戳格式化为月日文本，如 "3月12号"。
- */
-fun Long.timestampToMonthDay(): String {
-    val instant = Instant.fromEpochMilliseconds(this)
-    val localDateTime = instant.toLocalDateTime(TimeZone.currentSystemDefault())
-    val month = localDateTime.month.ordinal + 1
-    val day = localDateTime.day
-    return "${month}月${day}号"
-}
 
 /**
  * 将毫秒时间戳格式化为年月日，如 "2024-3-12"。
@@ -28,15 +14,6 @@ fun Long.timestampToYearMonthDay(): String {
     val instant = Instant.fromEpochMilliseconds(this)
     val localDateTime = instant.toLocalDateTime(TimeZone.currentSystemDefault())
     return "${localDateTime.year}-${localDateTime.month.ordinal + 1}-${localDateTime.day}"
-}
-
-/**
- * 将毫秒时间戳格式化为时分，如 "9:05"。
- */
-fun Long.timestampToHourMinute(): String {
-    val instant = Instant.fromEpochMilliseconds(this)
-    val localDateTime = instant.toLocalDateTime(TimeZone.currentSystemDefault())
-    return "${localDateTime.hour}:${localDateTime.minute}"
 }
 
 /**
@@ -104,22 +81,6 @@ fun Long.timestampToAdaptiveDateTime(): String {
 }
 
 /**
- * 格式化为相对时间描述，如 "刚刚"、"3分钟前"。
- */
-fun Long.formatTimestamp(): String {
-    val now = Clock.System.now().toEpochMilliseconds()
-    val diff = now - this
-
-    return when {
-        diff < 60_000 -> "刚刚"
-        diff < 3_600_000 -> "${diff / 60_000}分钟前"
-        diff < 86_400_000 -> "${diff / 3_600_000}小时前"
-        diff < 2_592_000_000 -> "${diff / 86_400_000}天前"
-        else -> "${diff / 2_592_000_000}个月前"
-    }
-}
-
-/**
  * 将字节数格式化为 B/KB/MB/GB。
  */
 fun Long.formatFileSize(): String {
@@ -134,29 +95,6 @@ fun Long.formatFileSize(): String {
     } else {
         val gigabytes = this / (1024 * 1024 * 1024)
         "$gigabytes GB"
-    }
-}
-
-/**
- * 将数值转换为布尔值，0 为 false，其余为 true。
- */
-fun Long.toBoolean(): Boolean = this != 0L
-
-/**
- * 将毫秒时间戳转换为可读的连接时长。
- */
-fun Long.formatConnectionDuration(): String {
-    val duration = Clock.System.now().toEpochMilliseconds() - this
-    val seconds = (duration / 1000) % 60
-    val minutes = (duration / (1000 * 60)) % 60
-    val hours = (duration / (1000 * 60 * 60)) % 24
-    val days = duration / (1000 * 60 * 60 * 24)
-
-    return when {
-        days > 0 -> "${days}天${hours}小时"
-        hours > 0 -> "${hours}小时${minutes}分钟"
-        minutes > 0 -> "${minutes}分钟${seconds}秒"
-        else -> "${seconds}秒"
     }
 }
 

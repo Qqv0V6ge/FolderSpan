@@ -1,4 +1,4 @@
-importScripts("/sql-wasm.js");
+importScripts("sql-wasm.js");
 
 const DB_NAME = "filemanager-sqljs";
 const STORE_NAME = "databases";
@@ -81,7 +81,7 @@ function scheduleSave() {
 
 async function createDatabase() {
   const SQL = await self.initSqlJs({
-    locateFile: () => "/sql-wasm.wasm"
+    locateFile: () => "sql-wasm.wasm"
   });
   const saved = await loadDatabase();
   if (saved) {

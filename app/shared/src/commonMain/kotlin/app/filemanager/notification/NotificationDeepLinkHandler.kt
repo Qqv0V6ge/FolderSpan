@@ -119,7 +119,7 @@ object NotificationDeepLinkHandler : KoinComponent {
                 }
                 handlerScope.launch {
                     when (
-                        val result = handleDeviceConnectRequest(
+                        handleDeviceConnectRequest(
                             socketDevice = socketDevice,
                             connectionType = DeviceConnectType.APPROVED,
                             database = database,
@@ -245,7 +245,7 @@ object NotificationDeepLinkHandler : KoinComponent {
         val deviceName = data[RequestNotificationFactory.META_DEVICE_NAME]?.trim().orEmpty()
         if (requestId.isEmpty() || kindName.isEmpty() || deviceId.isEmpty()) return null
         val kind = runCatching { RequestNotificationKind.valueOf(kindName) }.getOrNull() ?: return null
-        return RequestInfo(requestId, kind, deviceId, if (deviceName.isEmpty()) deviceId else deviceName)
+        return RequestInfo(requestId, kind, deviceId, deviceName.ifEmpty { deviceId })
     }
 
     private fun handleShareAction(

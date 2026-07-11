@@ -4,7 +4,6 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import app.filemanager.PlatformType
 import app.filemanager.data.file.FileProtocol
-import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.file.ShareHistoryInput
 import app.filemanager.data.file.ShareHistoryStore
 import app.filemanager.data.main.Local
@@ -72,7 +71,6 @@ import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.ExperimentalTime
 
 data class HttpDeviceConnectionFailure(
     val device: SocketDevice,
@@ -112,7 +110,7 @@ class DeviceState : KoinComponent {
     private val database by inject<FileManagerDatabase>()
     private val shareHistoryStore by inject<ShareHistoryStore>()
     private val deviceCertificateState by inject<DeviceCertificateState>()
-    private val fileShareState = inject<FileShareState>()
+    private val fileShareState by inject<FileShareState>()
     private val notificationState by inject<NotificationState>()
     private val mainState by inject<MainState>()
     private val mainScope = MainScope()
@@ -218,12 +216,8 @@ class DeviceState : KoinComponent {
     val webRtcLastError = webRtcController.lastError
     val webRtcRoomConfig = webRtcController.activeRoomConfig
     val webRtcPeerSessionStates = webRtcController.peerSessionStates
-    val webRtcSelectedTransferPeerId = webRtcController.selectedTransferPeerId
-    val webRtcSuggestedRemoteId = webRtcController.suggestedRemoteId
     val browserWebRtcConnectionStatus: StateFlow<WebRtcConnectionStatus> = browserWebRtcController.connectionStatus
-    val browserWebRtcLastError = browserWebRtcController.lastError
     val browserWebRtcPeerSessionStates = browserWebRtcController.peerSessionStates
-    val browserWebRtcSelectedTransferPeerId = browserWebRtcController.selectedTransferPeerId
 
     // 存储已连接的远程设备ID和连接时间的映射，key为设备ID，value为连接时间戳
     val remoteDeviceConnections = mutableStateMapOf<String, Long>()
@@ -248,7 +242,6 @@ class DeviceState : KoinComponent {
     private val pendingWebRtcConnectRequests = mutableMapOf<String, PendingWebRtcConnectRequest>()
     private val webRtcIssuedTokens = mutableMapOf<String, String>()
 
-    @OptIn(ExperimentalTime::class)
     fun updateConnectionRequest(
         deviceId: String,
         connectionType: DeviceConnectType,
@@ -486,10 +479,7 @@ class DeviceState : KoinComponent {
         } catch (_: Exception) {
             null
         }
-        val host = hostResult?.getOrNull()
-        if (host == null) {
-            return null
-        }
+        val host = hostResult?.getOrNull() ?: return null
 
         val device = host.toWebRtcSocketDevice(ConnectType.UnConnect).withCopy(
             host = ip,
@@ -532,51 +522,6 @@ class DeviceState : KoinComponent {
         webRtcController.disconnect()
     }
 
-    fun startBrowserWebRtcHost(baseUrl: String) {
-        val normalizedBaseUrl = baseUrl.trim()
-        if (!canEnableBrowserWebRtc(normalizedBaseUrl)) {
-            browserWebRtcController.disconnect()
-            return
-        }
-        browserWebRtcController.connectBrowserHttpSignalingHost(normalizedBaseUrl)
-    }
-
-    fun startBrowserWebRtcHostForPort(port: Int) {
-        if (port <= 0) return
-        startBrowserWebRtcHost(buildBrowserWebRtcDeviceBaseUrl("127.0.0.1", port))
-    }
-
-    fun stopBrowserWebRtcHost() {
-        pendingWebRtcConnectRequests.entries.removeAll { item ->
-            item.value.controller === browserWebRtcController
-        }
-        browserWebRtcController.disconnect()
-    }
-
-    fun connectBrowserWebRtcServer(baseUrl: String) {
-        val normalizedBaseUrl = baseUrl.trim()
-        if (normalizedBaseUrl.isBlank()) {
-            return
-        }
-        if (!canEnableBrowserWebRtc(normalizedBaseUrl)) {
-            browserWebRtcController.disconnect()
-            return
-        }
-        browserWebRtcController.connectBrowserHttpSignalingClient(normalizedBaseUrl)
-    }
-
-    fun disconnectBrowserWebRtc() {
-        stopBrowserWebRtcHost()
-    }
-
-    fun connectBrowserWebRtcPeer(remoteId: String) {
-        browserWebRtcController.requestPeerConnection(remoteId)
-    }
-
-    fun disconnectBrowserWebRtcPeer(remoteId: String) {
-        browserWebRtcController.disconnectPeer(remoteId)
-    }
-
     fun connectWebRtcPeer(remoteId: String) {
         webRtcController.requestPeerConnection(remoteId)
     }
@@ -585,20 +530,8 @@ class DeviceState : KoinComponent {
         webRtcController.disconnectPeer(remoteId)
     }
 
-    fun sendWebRtcFiles(files: List<FileSimpleInfo>) {
-        webRtcController.sendFiles(files)
-    }
-
-    fun sendWebRtcRandomData(sizeBytes: Long) {
-        webRtcController.sendRandomData(sizeBytes)
-    }
-
     suspend fun getWebRtcDeviceTheme(deviceId: String, isDark: Boolean): Result<DeviceThemeResponse> {
         return resolveWebRtcControllerForPeer(deviceId).getPeerTheme(deviceId, isDark)
-    }
-
-    fun hasPendingWebRtcConnectRequest(deviceId: String): Boolean {
-        return pendingWebRtcConnectRequests.containsKey(deviceId)
     }
 
     fun updateSocketDeviceConnectType(device: SocketDevice, connectType: ConnectType) {
@@ -694,7 +627,7 @@ class DeviceState : KoinComponent {
                     host = ip
                     path("/ping")
                     this.port = port
-                    protocol = requestDevice.deviceApiProtocol(plainHttpTransport = encryptedTransport)
+                    protocol = deviceApiProtocol(plainHttpTransport = encryptedTransport)
                 }
 
                 contentType(ContentType.Application.ProtoBuf)
@@ -746,7 +679,7 @@ class DeviceState : KoinComponent {
                         device.connectType = ConnectType.Loading
                         try {
                             connect(device)
-                        } catch (e: Exception) {
+                        } catch (_: Exception) {
                             device.connectType = Fail
                         }
                     }
@@ -812,7 +745,7 @@ class DeviceState : KoinComponent {
     }
 
     private suspend fun waitForBrowserWebRtcPeer(deviceId: String) {
-        withTimeout(CONNECT_TIMEOUT * 1000L) {
+        withTimeout((CONNECT_TIMEOUT * 1000L).milliseconds) {
             while (browserWebRtcPeerSessionStates.value.none { item -> item.peer.id == deviceId }) {
                 delay(100.milliseconds)
             }
@@ -862,7 +795,7 @@ class DeviceState : KoinComponent {
         }
     }
 
-    private suspend fun connectWebRtcDevice(connectDevice: SocketDevice) {
+    private fun connectWebRtcDevice(connectDevice: SocketDevice) {
         val controller = resolveWebRtcControllerForPeer(connectDevice.id)
         if (controller.connectionStatus.value != WebRtcConnectionStatus.Connected) {
             throw IllegalStateException("请先加入 WebRTC 房间")
@@ -1148,7 +1081,6 @@ class DeviceState : KoinComponent {
                 )
     }
 
-    @OptIn(ExperimentalTime::class)
     private suspend fun handleIncomingWebRtcConnectRequest(
         event: WebRtcConnectRequestEvent,
         controller: MultiPeerWebRtcController
@@ -1274,7 +1206,6 @@ class DeviceState : KoinComponent {
     // Map<设备id, Pair<设备链接类型, 结束倒计时>>
     val shareRequest = mutableStateMapOf<String, Pair<DeviceConnectType, Long>>()
 
-    @OptIn(ExperimentalTime::class)
     fun updateShareRequest(
         deviceId: String,
         connectionType: DeviceConnectType,
@@ -1324,7 +1255,6 @@ class DeviceState : KoinComponent {
             ?: socketDevices.firstOrNull { item -> item.id == deviceId }
     }
 
-    @OptIn(ExperimentalTime::class)
     private fun allowDeviceShareConnection(device: SocketDevice, nonce: String) {
         if (device.id.isBlank() || nonce.isBlank()) return
         allowDeviceShareConnection[device.id] = DeviceShareConnectionGrant(
@@ -1335,7 +1265,6 @@ class DeviceState : KoinComponent {
         )
     }
 
-    @OptIn(ExperimentalTime::class)
     fun consumeAllowedDeviceShareConnection(device: SocketDevice, nonce: String): Boolean {
         val grant = allowDeviceShareConnection[device.id] ?: return false
         val now = Clock.System.now().toEpochMilliseconds()
@@ -1350,7 +1279,6 @@ class DeviceState : KoinComponent {
         return true
     }
 
-    @OptIn(ExperimentalTime::class)
     private fun postConnectionRequestNotification(
         deviceId: String,
         deviceName: String?,
@@ -1371,7 +1299,6 @@ class DeviceState : KoinComponent {
         RequestNotificationDispatcher.remove(notificationState, requestId)
     }
 
-    @OptIn(ExperimentalTime::class)
     private fun postShareRequestNotification(deviceId: String, deviceName: String?, requestedAt: Long) {
         val resolvedName = resolveDeviceName(deviceId, deviceName)
         val bundle = RequestNotificationFactory.buildDeviceShareNotification(
@@ -1388,7 +1315,6 @@ class DeviceState : KoinComponent {
         RequestNotificationDispatcher.remove(notificationState, requestId)
     }
 
-    @OptIn(ExperimentalTime::class)
     private fun scheduleConnectionTimeout(deviceId: String, requestedAt: Long) {
         connectionTimeoutJobs.remove(deviceId)?.cancel()
         val deadline = requestedAt + CONNECT_TIMEOUT * 1000L
@@ -1414,7 +1340,6 @@ class DeviceState : KoinComponent {
         connectionTimeoutJobs.remove(deviceId)?.cancel()
     }
 
-    @OptIn(ExperimentalTime::class)
     private fun scheduleShareTimeout(deviceId: String, requestedAt: Long) {
         shareTimeoutJobs.remove(deviceId)?.cancel()
         val deadline = requestedAt + CONNECT_TIMEOUT * 1000L
@@ -1440,11 +1365,10 @@ class DeviceState : KoinComponent {
         shareTimeoutJobs.remove(deviceId)?.cancel()
     }
 
-    @OptIn(ExperimentalSerializationApi::class)
     fun share(device: SocketDevice) {
         // 若已存在任务则先取消，确保最新会话
         shareJobs.remove(device.id)?.cancel()
-        fileShareState.value.sendFileMessage.remove(device.id)
+        fileShareState.sendFileMessage.remove(device.id)
 
         shareJobs[device.id] = mainScope.launch {
             var httpClient: HttpClient? = null
@@ -1489,7 +1413,7 @@ class DeviceState : KoinComponent {
                             markShareDisconnected(device.id)
                             return@launch
                         }
-                        fileShareState.value.sendFile[device.id] = FileShareStatus.ERROR
+                        fileShareState.sendFile[device.id] = FileShareStatus.ERROR
                         break
                     }
 
@@ -1503,7 +1427,7 @@ class DeviceState : KoinComponent {
                             markShareDisconnected(device.id)
                             return@launch
                         }
-                        fileShareState.value.sendFile[device.id] = FileShareStatus.ERROR
+                        fileShareState.sendFile[device.id] = FileShareStatus.ERROR
                         break
                     }
 
@@ -1527,7 +1451,7 @@ class DeviceState : KoinComponent {
                         FileShareStatus.SENDING -> {}
                         FileShareStatus.ERROR -> {
                             if (responseMessage.isNotBlank()) {
-                                fileShareState.value.sendFileMessage[device.id] = responseMessage
+                                fileShareState.sendFileMessage[device.id] = responseMessage
                             }
                         }
 
@@ -1545,7 +1469,7 @@ class DeviceState : KoinComponent {
                             if (!recordedWaiting) {
                                 recordedWaiting = true
                                 withContext(Dispatchers.Default) {
-                                    fileShareState.value.shareToDevices[device.id]?.second?.forEach { fileSimpleInfo ->
+                                    fileShareState.shareToDevices[device.id]?.second?.forEach { fileSimpleInfo ->
                                         shareHistoryStore.add(
                                             ShareHistoryInput(
                                                 fileName = fileSimpleInfo.name,
@@ -1569,7 +1493,7 @@ class DeviceState : KoinComponent {
                             }
                         }
                     }
-                    fileShareState.value.sendFile[device.id] = fileShareStatus
+                    fileShareState.sendFile[device.id] = fileShareStatus
 
                     if (!completedOnce &&
                         fileShareStatus != FileShareStatus.WAITING &&
@@ -1584,7 +1508,7 @@ class DeviceState : KoinComponent {
                 LogKit.d("共享短轮询会话已取消: deviceId=${device.id}")
             } catch (e: Exception) {
                 LogKit.e("共享短轮询会话异常: ${e.message}", e)
-                fileShareState.value.sendFile[device.id] = FileShareStatus.ERROR
+                fileShareState.sendFile[device.id] = FileShareStatus.ERROR
             } finally {
                 // 关闭本次会话的 HttpClient
                 runCatching { httpClient?.close() }
@@ -1600,7 +1524,7 @@ class DeviceState : KoinComponent {
         allowDeviceShareConnection.remove(deviceId)
         shareRequestDevices.remove(deviceId)
         // 清理状态与数据，恢复为未开始
-        val shareState = fileShareState.value
+        val shareState = fileShareState
         shareState.sendFileMessage.remove(deviceId)
         val tokensToRemove = shareState.deviceToken
             .filterValues { item -> item.deviceId == deviceId }
@@ -1615,14 +1539,14 @@ class DeviceState : KoinComponent {
 
     fun markShareDisconnected(deviceId: String, message: String = "用户断开") {
         cancelShare(deviceId)
-        val shareState = fileShareState.value
+        val shareState = fileShareState
         shareState.sendFile[deviceId] = FileShareStatus.ERROR
         shareState.sendFileMessage[deviceId] = message
     }
 
     fun markShareRejected(deviceId: String, message: String = "对方拒绝接收") {
         cancelShare(deviceId)
-        val shareState = fileShareState.value
+        val shareState = fileShareState
         shareState.sendFile[deviceId] = FileShareStatus.REJECTED
         if (message.isNotBlank()) {
             shareState.sendFileMessage[deviceId] = message
@@ -1656,10 +1580,7 @@ data class DeviceShareConnectionGrant(
         if (device.id != deviceId || nowMillis > expiresAtMillis) return false
         val expectedFingerprint = normalizeTlsFingerprintSha256(tlsFingerprintSha256)
         val actualFingerprint = device.normalizedTlsFingerprint()
-        if (expectedFingerprint.isBlank() || actualFingerprint.isBlank() || expectedFingerprint != actualFingerprint) {
-            return false
-        }
-        return nonce.constantTimeEquals(requestNonce)
+        return !(expectedFingerprint.isBlank() || actualFingerprint.isBlank() || expectedFingerprint != actualFingerprint) && nonce.constantTimeEquals(requestNonce)
     }
 }
 

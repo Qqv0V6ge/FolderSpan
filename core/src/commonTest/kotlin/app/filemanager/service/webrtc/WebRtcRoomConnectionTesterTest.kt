@@ -9,13 +9,14 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlin.test.*
+import kotlin.time.Duration.Companion.milliseconds
 
 class WebRtcRoomConnectionTesterTest {
     @Test
     fun blankWebSocketUrlFailsWithoutCreatingClient() = runSuspendTest {
         var factoryCalls = 0
         val tester = WebRtcRoomConnectionTester(
-            clientFactory = WebRtcRoomConnectionProbeClientFactory { _, _ ->
+            clientFactory = { _, _ ->
                 factoryCalls += 1
                 FakeProbeClient()
             }
@@ -36,7 +37,7 @@ class WebRtcRoomConnectionTesterTest {
             }
         )
         val tester = WebRtcRoomConnectionTester(
-            clientFactory = WebRtcRoomConnectionProbeClientFactory { _, _ -> client }
+            clientFactory = { _, _ -> client }
         )
 
         val result = tester.testWebSocketConnection("wss://example.com/ws")
@@ -55,10 +56,10 @@ class WebRtcRoomConnectionTesterTest {
             }
         )
         val tester = WebRtcRoomConnectionTester(
-            clientFactory = WebRtcRoomConnectionProbeClientFactory { _, _ -> client }
+            clientFactory = { _, _ -> client }
         )
 
-        val result = withTimeout(200L) {
+        val result = withTimeout(200L.milliseconds) {
             tester.testWebSocketConnection("wss://example.com/ws")
         }
 
@@ -74,7 +75,7 @@ class WebRtcRoomConnectionTesterTest {
             }
         )
         val tester = WebRtcRoomConnectionTester(
-            clientFactory = WebRtcRoomConnectionProbeClientFactory { _, _ -> client }
+            clientFactory = { _, _ -> client }
         )
 
         val result = tester.testWebSocketConnection("wss://example.com/ws")
@@ -88,7 +89,7 @@ class WebRtcRoomConnectionTesterTest {
     fun timeoutReturnsFailure() = runSuspendTest {
         val client = FakeProbeClient()
         val tester = WebRtcRoomConnectionTester(
-            clientFactory = WebRtcRoomConnectionProbeClientFactory { _, _ -> client }
+            clientFactory = { _, _ -> client }
         )
 
         val result = tester.testWebSocketConnection(
@@ -98,7 +99,7 @@ class WebRtcRoomConnectionTesterTest {
 
         val failure = assertIs<WebRtcRoomConnectionTestResult.Failure>(result)
         assertTrue(failure.message.contains("超时"))
-        assertFalse(client.connectCalls == 0)
+        assertNotEquals(0, client.connectCalls)
     }
 
     @Test
@@ -111,7 +112,7 @@ class WebRtcRoomConnectionTesterTest {
         var capturedUrl = ""
         var capturedHeaders = emptyMap<String, String>()
         val tester = WebRtcRoomConnectionTester(
-            clientFactory = WebRtcRoomConnectionProbeClientFactory { url, headers ->
+            clientFactory = { url, headers ->
                 capturedUrl = url
                 capturedHeaders = headers
                 client

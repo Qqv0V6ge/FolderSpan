@@ -172,7 +172,11 @@ class FileFilterState(private val settings: Settings) : KoinComponent {
         _updateKey.value++
     }
 
-    fun filter(fileInfos: List<FileSimpleInfo>, updateKey: Int): List<FileSimpleInfo> {
+    // updateKey 是 Compose 失效令牌：调用方读取它，以便筛选状态变化后重新执行过滤。
+    fun filter(
+        fileInfos: List<FileSimpleInfo>,
+        @Suppress("UNUSED_PARAMETER") updateKey: Int,
+    ): List<FileSimpleInfo> {
         return markIgnoredFiles(fileInfos).filter(
             isHidden = _isHideFile.value,
             filterFileExtensions = filterFileExtensions,
@@ -183,10 +187,8 @@ class FileFilterState(private val settings: Settings) : KoinComponent {
     }
 
     private val _currentPathIgnoreFiles: MutableStateFlow<List<String>> = MutableStateFlow(emptyList())
-    val currentPathIgnoreFiles: StateFlow<List<String>> = _currentPathIgnoreFiles
 
     private val _activeIgnoreFiles: MutableStateFlow<List<String>> = MutableStateFlow(emptyList())
-    val activeIgnoreFiles: StateFlow<List<String>> = _activeIgnoreFiles
 
     private val _ignoreFileMenuItems: MutableStateFlow<List<IgnoreFileMenuItem>> = MutableStateFlow(emptyList())
     val ignoreFileMenuItems: StateFlow<List<IgnoreFileMenuItem>> = _ignoreFileMenuItems

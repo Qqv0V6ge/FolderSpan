@@ -1,8 +1,6 @@
 package app.filemanager.ui.screen.file
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -52,7 +50,6 @@ import app.filemanager.data.main.DiskBase
 import app.filemanager.data.main.Local
 import app.filemanager.data.main.network.NetworkAccess
 import app.filemanager.db.FileRecent
-import app.filemanager.exception.EmptyDataException
 import app.filemanager.extensions.replaceLast
 import app.filemanager.extensions.timestampToYearMonthDay
 import app.filemanager.service.data.ConnectType
@@ -80,7 +77,7 @@ import org.koin.compose.koinInject
 import kotlin.time.Clock
 
 class RecentScreen : AppScreenRoute {
-    @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
+    @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
         val navigator = LocalAppNavigator.currentOrThrow
@@ -145,12 +142,8 @@ class RecentScreen : AppScreenRoute {
             .filter(::matchesEntryType)
             .filter { recent -> matchesTimeFilter(recent, nowMs) }
             .filter { recent ->
-                if (query.isEmpty()) {
-                    true
-                } else {
-                    recent.name.contains(query, ignoreCase = true) ||
-                            recent.path.contains(query, ignoreCase = true)
-                }
+                query.isEmpty() || recent.name.contains(query, ignoreCase = true) ||
+                        recent.path.contains(query, ignoreCase = true)
             }
             .toList()
         val activeFilterCount =
@@ -170,11 +163,10 @@ class RecentScreen : AppScreenRoute {
         }
 
         fun isSameDesk(target: DiskBase): Boolean {
-            val desk = fileState.deskType.value
-            return when {
-                desk is Local && target is Local -> true
-                desk is Device && target is Device -> desk.id == target.id
-                desk is NetworkAccess && target is NetworkAccess -> desk.protocolId == target.protocolId
+            return when (val desk = fileState.deskType.value) {
+                is Local if target is Local -> true
+                is Device if target is Device -> desk.id == target.id
+                is NetworkAccess if target is NetworkAccess -> desk.protocolId == target.protocolId
                 else -> desk == target
             }
         }

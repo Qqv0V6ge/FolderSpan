@@ -35,15 +35,6 @@ actual object DeviceTlsIdentity {
         }
     }
 
-    internal fun createServerKeyStoreConfig(): DeviceTlsServerKeyStoreConfig {
-        val identity = loadOrCreateCached()
-        return DeviceTlsServerKeyStoreConfig(
-            keyStore = identity.keyStore,
-            keyAlias = ALIAS,
-            password = PASSWORD
-        )
-    }
-
     private fun loadOrCreateCached(): CachedIdentity {
         cached?.let { return it }
         return synchronized(this) {
@@ -139,12 +130,4 @@ actual object DeviceTlsIdentity {
         val keyStore: KeyStore,
         val info: DeviceTlsIdentityInfo
     )
-}
-
-internal data class DeviceTlsServerKeyStoreConfig(
-    val keyStore: KeyStore,
-    val keyAlias: String,
-    private val password: String,
-) {
-    fun passwordChars(): CharArray = password.toCharArray()
 }

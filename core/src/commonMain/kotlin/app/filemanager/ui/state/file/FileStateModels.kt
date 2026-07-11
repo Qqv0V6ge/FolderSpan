@@ -1,57 +1,25 @@
 package app.filemanager.ui.state.file
 
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateMapOf
-import app.filemanager.data.StatusEnum
-import app.filemanager.data.file.FileInfo
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
-import app.filemanager.data.file.PathInfo
 import app.filemanager.data.main.DiskBase
 import app.filemanager.data.main.Local
 import app.filemanager.data.main.device.Device
-import app.filemanager.data.main.device.DeviceType
-import app.filemanager.data.main.network.ChunkReadableNetworkAccess
 import app.filemanager.data.main.network.Network
 import app.filemanager.data.main.network.NetworkAccess
 import app.filemanager.data.main.network.buildProtocolId
-import app.filemanager.data.main.share.SYSTEM_SHARE_DESK_ID
 import app.filemanager.data.main.share.Share
-import app.filemanager.data.main.share.ShareProtocol
-import app.filemanager.db.FileManagerDatabase
-import app.filemanager.exception.AuthorityException
-import app.filemanager.exception.EmptyDataException
-import app.filemanager.exception.NetworkUnsupportedException
 import app.filemanager.extensions.*
-import app.filemanager.PlatformType
 import app.filemanager.ignore.ResolvedIgnoreMatcher
 import app.filemanager.ignore.filterIgnoredOperationEntries
-import app.filemanager.ignore.loadOperationIgnoreMatcher
-import app.filemanager.service.data.RenameInfo
 import app.filemanager.service.file.*
 import app.filemanager.service.http.archive.FileManagerArchiveEntryRequest
 import app.filemanager.service.http.archive.selectSmallFileArchiveBatches
 import app.filemanager.service.http.client.*
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_LENGTH
 import app.filemanager.service.operation.*
-import app.filemanager.service.webrtc.client.WebRtcDeviceFileClient
-import app.filemanager.service.webrtc.download.WebRtcBrowserDownloadRegistry
-import app.filemanager.service.webrtc.download.WebRtcBrowserZipFileWriter
-import app.filemanager.service.webrtc.download.webRtcBrowserZipExpectedEntryCount
-import app.filemanager.ui.state.file.FileOperationType.*
 import app.filemanager.ui.state.main.*
-import app.filemanager.ui.theme.toColorScheme
-import app.filemanager.utils.FileUtils
-import app.filemanager.utils.LogKit
-import app.filemanager.utils.PathUtils
 import kotlinx.coroutines.*
-import kotlinx.coroutines.flow.*
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
-import kotlin.time.Clock
-import kotlin.time.Duration.Companion.milliseconds
 
 // 每个磁盘的稳定键（不包含敏感信息），用于会话内路径记忆。
 internal fun buildDiskPathKey(desk: DiskBase): String = when (desk) {
@@ -509,10 +477,10 @@ internal fun TaskRuntimeQueueEntry.toOperationSourceFileSimpleInfo(): FileSimple
 internal fun normalizeQueuePath(path: String, separator: String): String {
     val normalizedSeparator = separator.ifBlank { "/" }
     var normalized = path.trim()
-    if (normalizedSeparator == "/") {
-        normalized = normalized.replace('\\', '/')
+    normalized = if (normalizedSeparator == "/") {
+        normalized.replace('\\', '/')
     } else {
-        normalized = normalized.replace("/", normalizedSeparator)
+        normalized.replace("/", normalizedSeparator)
     }
     while (normalized.length > normalizedSeparator.length && normalized.endsWith(normalizedSeparator)) {
         normalized = normalized.dropLast(normalizedSeparator.length)

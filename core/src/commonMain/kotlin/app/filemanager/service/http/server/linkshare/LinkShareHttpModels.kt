@@ -16,8 +16,6 @@ data class LinkShareHttpRequest(
 ) {
     fun header(name: String): String? = headers[name.lowercase()]?.firstOrNull()
 
-    fun headerValues(name: String): List<String> = headers[name.lowercase()].orEmpty()
-
     fun query(name: String): String? = queryParameters[name]?.firstOrNull()
 
     fun queryValues(name: String): List<String> = queryParameters[name].orEmpty()
@@ -370,9 +368,8 @@ fun decodeLinkShareUrlComponent(value: String, plusAsSpace: Boolean): String {
     val bytes = mutableListOf<Byte>()
     var index = 0
     while (index < value.length) {
-        val char = value[index]
-        when {
-            char == '%' && index + 2 < value.length -> {
+        when (val char = value[index]) {
+            '%' if index + 2 < value.length -> {
                 val decoded = hexToInt(value[index + 1], value[index + 2])
                 if (decoded != null) {
                     bytes += decoded.toByte()
@@ -382,12 +379,10 @@ fun decodeLinkShareUrlComponent(value: String, plusAsSpace: Boolean): String {
                     index++
                 }
             }
-
-            char == '+' && plusAsSpace -> {
+            '+' if plusAsSpace -> {
                 bytes += ' '.code.toByte()
                 index++
             }
-
             else -> {
                 bytes += char.toString().encodeToByteArray().toList()
                 index++

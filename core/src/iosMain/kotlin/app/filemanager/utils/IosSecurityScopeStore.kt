@@ -1,5 +1,3 @@
-@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class, kotlinx.cinterop.BetaInteropApi::class)
-
 package app.filemanager.utils
 
 import platform.Foundation.NSLock
@@ -21,17 +19,6 @@ object IosSecurityScopeStore {
         try {
             urlsByPath.remove(path)
             urlsByPath[path] = url
-        } finally {
-            lock.unlock()
-        }
-    }
-
-    fun unregister(path: String) {
-        val key = path.trim()
-        if (key.isEmpty()) return
-        lock.lock()
-        try {
-            urlsByPath.remove(key)
         } finally {
             lock.unlock()
         }
@@ -67,10 +54,7 @@ object IosSecurityScopeStore {
     }
 
     inline fun <T> withSecurityScopeIfNeeded(path: String, block: () -> T): T {
-        val url = resolve(path)
-        if (url == null) {
-            return block()
-        }
+        val url = resolve(path) ?: return block()
         val accessed = url.startAccessingSecurityScopedResource()
         return try {
             block()

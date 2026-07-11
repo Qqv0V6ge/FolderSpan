@@ -204,7 +204,6 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
                 }
                 Unit
             }
-            val onToggleSelect = toggleSelection
             val onClick = {
                 if (isSelectionMode && !item.isDirectory) {
                     toggleSelection()
@@ -257,7 +256,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(0.95f),
-                    onToggleSelect = onToggleSelect,
+                    onToggleSelect = toggleSelection,
                     onClick = onClick,
                     onRemove = onRemove
                 )
@@ -269,7 +268,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
                     isFavorite = currentFavorites.contains(item.path),
                     operationStatus = operationStatus,
                     modifier = Modifier,
-                    onToggleSelect = onToggleSelect,
+                    onToggleSelect = toggleSelection,
                     onClick = onClick,
                     onRemove = onRemove
                 )

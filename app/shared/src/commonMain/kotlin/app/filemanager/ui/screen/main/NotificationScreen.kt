@@ -560,7 +560,6 @@ internal fun RequestAction.toShareRequestAction(): DeviceShareRequestAction? {
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun NotificationItem(
     notification: Notification,
@@ -947,7 +946,6 @@ internal fun RequestActionRow(
     }
 }
 
-@OptIn(ExperimentalTime::class)
 internal fun buildAutoRejectHint(
     requestInfo: RequestNotificationInfo,
     requestTimestamp: Long

@@ -22,7 +22,6 @@ sealed class RootServiceState {
 enum class RootPermissionResult {
     Granted,
     Denied,
-    Cancelled,
     Unavailable
 }
 

@@ -21,8 +21,7 @@ class WebRtcSignalingTransportTest {
 
     @Test
     fun `room config never accepts empty room id`() {
-        assertFalse(isWebRtcConfigRoomIdValidForTransport("http://127.0.0.1:12040", ""))
-        assertFalse(isWebRtcConfigRoomIdValidForTransport("ws://127.0.0.1:8443/ws", ""))
+        assertFalse(isWebRtcConfigRoomIdValidForTransport(""))
     }
 
     @Test

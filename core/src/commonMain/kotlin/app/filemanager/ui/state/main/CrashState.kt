@@ -102,10 +102,6 @@ class CrashState(private val settings: Settings) {
         settings.putString(SettingsUtils.KEY_LAST_CRASH, json.encodeToString(info))
     }
 
-    fun recordCrash(throwable: Throwable) {
-        recordCrash(CrashInfo.fromThrowable(throwable))
-    }
-
     fun clearCrash() {
         _crashInfo.value = null
         settings.remove(SettingsUtils.KEY_LAST_CRASH)

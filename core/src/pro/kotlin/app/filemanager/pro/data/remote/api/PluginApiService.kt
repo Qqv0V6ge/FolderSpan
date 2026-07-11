@@ -5,16 +5,12 @@ import app.filemanager.pro.core.network.GatewayConfig
 import app.filemanager.pro.core.network.cache.ApiCachePolicy
 import app.filemanager.pro.core.network.cache.ApiResponseCacheStore
 import app.filemanager.pro.core.network.cache.FileApiResponseCacheStore
-import app.filemanager.pro.data.remote.dto.CreateRatingRequest
 import app.filemanager.pro.data.remote.dto.PluginListQuery
 import app.filemanager.pro.data.remote.dto.PluginVersionQuery
-import app.filemanager.pro.data.remote.dto.PluginVersionRatingQuery
 import io.ktor.client.HttpClient
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
-import io.ktor.client.request.post
-import io.ktor.client.request.setBody
 
 /**
  * plugin-api wrapper for requests defined under http/plugin-api.
@@ -106,57 +102,6 @@ class PluginApiService(
         }
     }
 
-    suspend fun versionRating(
-        pluginId: String,
-        versionId: Long,
-        query: PluginVersionRatingQuery = PluginVersionRatingQuery(),
-        cachePolicy: ApiCachePolicy? = null,
-    ): JsonResult {
-        val url = routes.plugin("/$pluginId/versions/$versionId/rating")
-        val queryParameters = query.toCachePairs()
-        return jsonCall(
-            cachePolicy = cachePolicy,
-            cacheKey = cachePolicy?.let {
-                cacheKey(
-                    method = "GET",
-                    url = url,
-                    queryParameters = queryParameters,
-                )
-            },
-        ) {
-            client.get(url) {
-                applyRatingQuery(query)
-            }
-        }
-    }
-
-    suspend fun createRating(
-        pluginId: String,
-        versionId: Long,
-        token: String,
-        request: CreateRatingRequest,
-        cachePolicy: ApiCachePolicy? = null,
-    ): JsonResult {
-        val url = routes.plugin("/$pluginId/versions/$versionId/rating")
-        val body = cacheBody(CreateRatingRequest.serializer(), request)
-        return jsonCall(
-            cachePolicy = cachePolicy?.withoutFallback(),
-            cacheKey = cachePolicy?.let {
-                cacheKey(
-                    method = "POST",
-                    url = url,
-                    body = body,
-                    userScope = token,
-                )
-            },
-        ) {
-            client.post(url) {
-                auth(token)
-                setBody(request)
-            }
-        }
-    }
-
     private fun HttpRequestBuilder.applyListQuery(query: PluginListQuery) {
         query.page?.let { parameter("page", it) }
         query.pageSize?.let { parameter("pageSize", it) }
@@ -180,17 +125,6 @@ class PluginApiService(
         query.status?.let { parameter("status", it) }
         query.platform?.let { parameter("platform", it) }
         query.keyword?.let { parameter("keyword", it) }
-    }
-
-    private fun HttpRequestBuilder.applyRatingQuery(query: PluginVersionRatingQuery) {
-        query.page?.let { parameter("page", it) }
-        query.pageSize?.let { parameter("pageSize", it) }
-        query.minScore?.let { parameter("minScore", it) }
-        query.maxScore?.let { parameter("maxScore", it) }
-        query.startTime?.let { parameter("startTime", it) }
-        query.endTime?.let { parameter("endTime", it) }
-        query.orderBy?.let { parameter("orderBy", it) }
-        query.sort?.let { parameter("sort", it) }
     }
 
     private fun PluginListQuery.toCachePairs(): List<Pair<String, String>> = buildList {
@@ -218,17 +152,4 @@ class PluginApiService(
         keyword?.let { add("keyword" to it) }
     }
 
-    private fun PluginVersionRatingQuery.toCachePairs(): List<Pair<String, String>> = buildList {
-        page?.let { add("page" to it.toString()) }
-        pageSize?.let { add("pageSize" to it.toString()) }
-        minScore?.let { add("minScore" to it.toString()) }
-        maxScore?.let { add("maxScore" to it.toString()) }
-        startTime?.let { add("startTime" to it) }
-        endTime?.let { add("endTime" to it) }
-        orderBy?.let { add("orderBy" to it) }
-        sort?.let { add("sort" to it) }
-    }
-
-    private fun ApiCachePolicy.withoutFallback(): ApiCachePolicy =
-        if (allowFallback) copy(allowFallback = false) else this
 }

@@ -57,7 +57,7 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
         val easyFileShareAllowDeviceShare by settingsState.easyFileShareAllowDeviceShare.collectAsState()
         val easyFileShareAllowUpload by settingsState.easyFileShareAllowUpload.collectAsState()
 
-        var showEditPortDialog = remember { mutableStateOf(false) }
+        val showEditPortDialog = remember { mutableStateOf(false) }
         var showSharePathSelector by remember { mutableStateOf(false) }
         val shouldShowSharePaths = easyFileShareAutoStart || easyFileShareAutoStartOnOpen
 

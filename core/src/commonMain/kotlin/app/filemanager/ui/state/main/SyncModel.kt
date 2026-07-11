@@ -1,31 +1,10 @@
 package app.filemanager.ui.state.main
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.setValue
-import app.filemanager.data.StatusEnum
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
-import app.filemanager.data.main.DiskBase
-import app.filemanager.data.main.Local
-import app.filemanager.data.main.device.Device
-import app.filemanager.data.main.network.Network
-import app.filemanager.data.main.network.NetworkAccess
-import app.filemanager.data.main.network.buildProtocolId
-import app.filemanager.exception.EmptyDataException
-import app.filemanager.ui.state.file.FileState
-import app.filemanager.utils.FileUtils
-import app.filemanager.utils.PathUtils
-import kotlinx.coroutines.*
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.serialization.EncodeDefault
-import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
 import kotlin.time.Clock
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.ExperimentalTime
 
 enum class SyncEndpointType {
     Local,
@@ -57,7 +36,6 @@ enum class SyncRunStatus {
 internal const val RUN_HISTORY_LIMIT = 30
 internal const val RUN_ITEM_LIMIT = 200
 
-@OptIn(ExperimentalTime::class)
 internal fun nowMillis(): Long = Clock.System.now().toEpochMilliseconds()
 
 internal fun parseSyncFilterPatterns(filterRaw: String): List<String> {
@@ -101,11 +79,7 @@ internal fun syncFileChanged(source: FileSimpleInfo, target: FileSimpleInfo): Bo
 
     val sourceUpdated = source.updatedDate
     val targetUpdated = target.updatedDate
-    if (sourceUpdated > 0L && targetUpdated > 0L) {
-        return sourceUpdated > targetUpdated
-    }
-
-    return false
+    return sourceUpdated > 0L && targetUpdated > 0L && sourceUpdated > targetUpdated
 }
 
 internal fun splitFileNameAndExt(fileName: String): Pair<String, String> {
@@ -229,7 +203,7 @@ internal fun syncTargetInsideSourcePath(
 internal fun sanitizeSyncMessage(rawMessage: String?): String {
     if (rawMessage.isNullOrBlank()) return ""
 
-    var message = rawMessage.orEmpty()
+    var message: String = rawMessage
     val sensitivePatterns = listOf(
         Regex("(?i)(password\\s*[:=]\\s*)([^\\s,;]+)"),
         Regex("(?i)(token\\s*[:=]\\s*)([^\\s,;]+)"),
@@ -239,7 +213,7 @@ internal fun sanitizeSyncMessage(rawMessage: String?): String {
     sensitivePatterns.forEach { pattern ->
         message = pattern.replace(message) { match ->
             val prefix = match.groupValues.getOrElse(1) { "" }
-            prefix + "***"
+            "$prefix***"
         }
     }
 
@@ -302,7 +276,6 @@ internal fun syncSkippedMessage(reason: String): String {
     return if (normalized.isBlank()) "已跳过" else "已跳过：$normalized"
 }
 
-@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class SyncTask(
     @EncodeDefault val id: Long,
@@ -328,7 +301,6 @@ data class SyncTask(
     @EncodeDefault val updatedAt: Long = nowMillis(),
 )
 
-@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class SyncRunItem(
     @EncodeDefault val path: String,
@@ -336,7 +308,6 @@ data class SyncRunItem(
     @EncodeDefault val message: String = "",
 )
 
-@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class SyncRunRecord(
     @EncodeDefault val runId: Long,

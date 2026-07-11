@@ -7,9 +7,8 @@ internal fun shouldUseDevicePathArchiveTransfer(
     destinationProtocol: FileProtocol,
     encryptedHttpTransport: Boolean,
 ): Boolean {
-    if (encryptedHttpTransport) return false
-    return (sourceProtocol == FileProtocol.Device && destinationProtocol == FileProtocol.Local) ||
-        (sourceProtocol == FileProtocol.Local && destinationProtocol == FileProtocol.Device)
+    return !encryptedHttpTransport && ((sourceProtocol == FileProtocol.Device && destinationProtocol == FileProtocol.Local) ||
+            (sourceProtocol == FileProtocol.Local && destinationProtocol == FileProtocol.Device))
 }
 
 internal fun shouldUseShareArchiveTransfer(encryptedHttpTransport: Boolean): Boolean =

@@ -138,8 +138,6 @@ actual object PlatformPermissionProvider {
             PermissionIds.BatteryOptimization -> requester.requestBatteryOptimization {
                 onResult(batteryOptimizationStatus(context))
             }
-            PermissionIds.Shizuku -> onResult(shizukuStatus())
-            PermissionIds.Root -> onResult(rootStatus())
             else -> onResult(PermissionStatus.Unsupported)
         }
     }
@@ -271,8 +269,7 @@ private class AndroidPermissionRequester(private val activity: ComponentActivity
 
     private fun shouldOpenAppSettings(permissions: Map<String, Boolean>): Boolean {
         val denied = permissions.filterValues { item ->  !item }
-        if (denied.isEmpty()) return false
-        return denied.keys.any { item ->  !activity.shouldShowRequestPermissionRationale(item) }
+        return denied.isNotEmpty() && denied.keys.any { item ->  !activity.shouldShowRequestPermissionRationale(item) }
     }
 
     private fun openAppDetailsSettings() {
@@ -324,13 +321,10 @@ private fun buildAllFilesAccessIntent(context: Context): Intent? {
 }
 
 private fun notificationSettingsIntent(context: Context): Intent {
-    val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+    val intent =
         Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
             putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
         }
-    } else {
-        appDetailsIntent(context)
-    }
     return intent
 }
 

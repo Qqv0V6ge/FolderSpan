@@ -1,5 +1,3 @@
-@file:OptIn(kotlin.time.ExperimentalTime::class)
-
 package app.filemanager.ui.screen.device
 
 import androidx.compose.foundation.clickable
@@ -22,7 +20,6 @@ import androidx.compose.ui.unit.dp
 import app.filemanager.data.device.DeviceRole
 import app.filemanager.db.DevicePermission
 import app.filemanager.db.FileManagerDatabase
-import app.filemanager.exception.EmptyDataException
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.grid.GridListErrorState
 import app.filemanager.ui.components.grid.GridListFabPadding
@@ -30,7 +27,6 @@ import app.filemanager.ui.components.dialog.SearchDialog
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.state.device.DevicePermissionState
 import app.filemanager.ui.state.device.DeviceRoleState
-import app.filemanager.ui.state.main.MainState
 import app.filemanager.utils.awaitDatabaseReady
 import app.filemanager.utils.calculateGridColumnCount
 import app.filemanager.utils.executeAsListAwait
@@ -209,7 +205,6 @@ class EditRoleScreen(
     override fun Content() {
         val navigator = LocalAppNavigator.currentOrThrow
         val database = koinInject<FileManagerDatabase>()
-        val mainState = koinInject<MainState>()
         val permissionState = koinInject<DevicePermissionState>()
         val scope = rememberCoroutineScope()
         val snackbarHostState = remember { SnackbarHostState() }
@@ -412,7 +407,6 @@ class EditRoleScreen(
         }
     }
 
-    @OptIn(ExperimentalLayoutApi::class)
     @Composable
     fun PermissionItem(
         isChecked: Boolean,

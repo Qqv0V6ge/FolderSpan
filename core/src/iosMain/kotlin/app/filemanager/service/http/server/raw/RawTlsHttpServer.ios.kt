@@ -18,7 +18,6 @@ import platform.openssl.SSL_read
 import platform.openssl.SSL_set_fd
 import platform.openssl.SSL_write
 import platform.posix.*
-import kotlin.coroutines.coroutineContext
 
 @OptIn(ExperimentalForeignApi::class)
 class RawTlsHttpServer {
@@ -108,7 +107,7 @@ class RawTlsHttpServer {
             }
             val activeConnection = SslRawHttpConnection(ssl)
             connection = activeConnection
-            while (coroutineContext.isActive) {
+            while (currentCoroutineContext().isActive) {
                 val request = try {
                     parseRequest(activeConnection, remoteHost)
                 } catch (_: RawTlsEofException) {
@@ -198,11 +197,11 @@ class RawTlsHttpServer {
         } else {
             bufferedRequestBodyLimitBytes()
         }
-        if (contentLength < 0L || contentLength > maxRequestBodyBytes) {
+        if (contentLength !in 0L..maxRequestBodyBytes) {
             throw IllegalArgumentException("请求体过大")
         }
         val isEncryptedPayload = headers[HTTP_ENCRYPTED_PAYLOAD_HEADER.lowercase()] == HTTP_ENCRYPTED_PAYLOAD_VERSION
-        val bodyReader = if (shouldStreamRawHttpRequestBody(path, contentLength, isChunked, isEncryptedPayload)) {
+        val bodyReader = if (shouldStreamRawHttpRequestBody(path, contentLength, isChunked)) {
             ConnectionRawHttpRequestBodyReader(connection, contentLength)
         } else {
             null
@@ -229,7 +228,7 @@ class RawTlsHttpServer {
         val addressLength = alloc<socklen_tVar>()
         addressLength.value = sizeOf<sockaddr_in6>().convert()
         memset(address.ptr, 0, sizeOf<sockaddr_in6>().convert())
-        val fd = accept(serverFd, address.ptr.reinterpret<sockaddr>(), addressLength.ptr)
+        val fd = accept(serverFd, address.ptr.reinterpret(), addressLength.ptr)
         if (fd < 0) {
             return@memScoped AcceptedClient(fd, null)
         }
@@ -382,7 +381,7 @@ class RawTlsHttpServer {
             address.sin_family = AF_INET.convert()
             address.sin_port = port.toNetworkOrderPort()
             address.sin_addr.s_addr = 0u
-            if (bind(fd, address.ptr.reinterpret<sockaddr>(), sizeOf<sockaddr_in>().convert()) != 0) {
+            if (bind(fd, address.ptr.reinterpret(), sizeOf<sockaddr_in>().convert()) != 0) {
                 throw posixException("绑定端口 $port 失败")
             }
             if (listen(fd, BACKLOG) != 0) {

@@ -5,7 +5,6 @@ import app.filemanager.data.file.FileSimpleInfo
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 
-@Suppress("UNUSED_PARAMETER")
 actual object FileUtils {
     actual fun getFile(path: String): Result<FileSimpleInfo> = WebInMemoryFileStore.get(path)
 
@@ -69,7 +68,7 @@ actual object FileUtils {
 
     actual fun readFileRange(path: String, start: Long, end: Long): Result<ByteArray> =
         run {
-            if (start < 0 || end < start) return@run Result.failure(Exception("无效的范围"))
+            if (start !in 0..end) return@run Result.failure(Exception("无效的范围"))
             val bytes = readFile(path).getOrElse { item -> return@run Result.failure(item) }
             if (end > bytes.size.toLong()) return@run Result.failure(Exception("无效的范围"))
             Result.success(bytes.copyOfRange(start.toInt(), end.toInt()))

@@ -2,7 +2,6 @@ package app.filemanager.service.http.server
 
 import filemanager.shared.generated.resources.Res
 import kotlinx.coroutines.runBlocking
-import org.jetbrains.compose.resources.ExperimentalResourceApi
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertFalse
@@ -10,7 +9,6 @@ import kotlin.test.assertTrue
 
 class ShareDownloadScriptResourceTest {
 
-    @OptIn(ExperimentalResourceApi::class)
     @Test
     fun cmdDownloadScriptResourceIsAvailable() = runBlocking {
         val content = Res.readBytes("files/share-file/shell/script.bat").decodeToString()

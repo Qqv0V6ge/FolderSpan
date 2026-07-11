@@ -32,7 +32,7 @@ val iosHeaderRequirements = listOf(
     NativeHeaderRequirement("openssl", listOf("openssl/ssl.h", "openssl/x509.h"))
 )
 
-val iosNativeLibsRootDefault = (findProperty("iosNativeLibsRoot") as String?)
+val iosNativeLibsRootDefault: String? = (findProperty("iosNativeLibsRoot") as String?)
     ?: System.getenv("IOS_NATIVE_LIBS_ROOT")
 
 val iosNativeXcframeworksRootDefault = (findProperty("iosNativeXcframeworksRoot") as String?)
@@ -202,11 +202,9 @@ fun resolveMacSdkIncludeDir(): File? {
                 ?.asSequence()
                 ?.filter { it.isDirectory && it.name.startsWith("MacOSX") && it.name.endsWith(".sdk") }
                 ?: emptySequence()
-        }
-        .mapNotNull { sdkDir ->
+        }.firstNotNullOfOrNull { sdkDir ->
             sdkDir.resolve("usr/include").takeIf { it.exists() }
         }
-        .firstOrNull()
 }
 
 fun fallbackIosInteropIncludeDirs(): List<File> {
@@ -247,11 +245,10 @@ fun iosNativeXcframeworksEnvFor(targetName: String): String? = when (targetName)
 fun taskNamesLowercase(): List<String> = gradle.startParameter.taskNames.map { it.lowercase() }
 
 fun shouldValidateIosNativeDeps(taskNames: List<String>): Boolean {
-    if (taskNames.isEmpty()) return false
-    return taskNames.any { taskName ->
+    return taskNames.isNotEmpty() && taskNames.any { taskName ->
         taskName.contains("ios") ||
-            taskName.contains("xcode") ||
-            taskName.contains("appleframework")
+                taskName.contains("xcode") ||
+                taskName.contains("appleframework")
     }
 }
 
@@ -310,7 +307,7 @@ configurations.all {
 }
 
 kotlin {
-    androidLibrary {
+    android {
         namespace = "app.filemanager.core"
         compileSdk = libs.versions.android.compileSdk.get().toInt()
         minSdk = libs.versions.android.minSdk.get().toInt()
@@ -467,7 +464,11 @@ kotlin {
         }
     }
 
-    jvm()
+    jvm {
+        compilerOptions {
+            jvmTarget.set(JvmTarget.JVM_11)
+        }
+    }
 
     js {
         browser()
@@ -481,16 +482,15 @@ kotlin {
         }
     }
 
+    applyDefaultHierarchyTemplate()
+
     sourceSets {
         val commonMain = getByName("commonMain")
         val androidMain = getByName("androidMain")
         val jvmMain = getByName("jvmMain")
         val jsMain = getByName("jsMain")
         val wasmJsMain = getByName("wasmJsMain")
-        val iosMain = maybeCreate("iosMain")
-//        val iosX64Main = getByName("iosX64Main")
-        val iosArm64Main = getByName("iosArm64Main")
-        val iosSimulatorArm64Main = getByName("iosSimulatorArm64Main")
+        val iosMain = getByName("iosMain")
 
         val serverRouteMain = maybeCreate("serverRouteMain").apply {
             dependsOn(commonMain)
@@ -515,9 +515,6 @@ kotlin {
         jsMain.dependsOn(proMain)
         wasmJsMain.dependsOn(nonJvmMain)
         wasmJsMain.dependsOn(proMain)
-//        iosX64Main.dependsOn(iosMain)
-        iosArm64Main.dependsOn(iosMain)
-        iosSimulatorArm64Main.dependsOn(iosMain)
 
         commonMain.dependencies {
             // put your Multiplatform dependencies here
@@ -544,7 +541,6 @@ kotlin {
             implementation(libs.kotlinx.html)
             implementation(libs.multiplatform.settings)
             implementation(libs.koin.core)
-            implementation(libs.koin.test)
             implementation(libs.koin.compose)
             implementation(libs.sqldelight.driver.adapters)
 
@@ -679,6 +675,7 @@ val iosSimulatorWebRtcFramework = iosNativeFrameworksFor("iosSimulatorArm64")
     .firstOrNull { it.name == "WebRTC.framework" }
 
 val copyIosSimulatorWebRtcFrameworkForTests by tasks.registering(Sync::class) {
+    description = "Copies the WebRTC framework into the iOS simulator test bundle."
     onlyIf { iosSimulatorWebRtcFramework != null }
     iosSimulatorWebRtcFramework?.let { framework ->
         from(framework)

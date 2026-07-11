@@ -12,6 +12,7 @@ import java.net.ServerSocket
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 
 class RawHttpWebRtcRoutesTest {
     private val json = Json { ignoreUnknownKeys = true }
@@ -283,7 +284,7 @@ class RawHttpWebRtcRoutesTest {
                 }
             }
             hostClient.connect(this)
-            withTimeout(3_000) {
+            withTimeout(3_000.milliseconds) {
                 hostClient.openedEvents.first()
             }
             failure.cancelAndJoin()
@@ -463,10 +464,6 @@ class RawHttpWebRtcRoutesTest {
 
     private fun decodeDiscover(response: RawHttpResponse): HttpWebRtcDiscoverResponse {
         return json.decodeFromString(HttpWebRtcDiscoverResponse.serializer(), bodyText(response))
-    }
-
-    private fun decodeSignal(response: RawHttpResponse): HttpWebRtcSignalResponse {
-        return json.decodeFromString(HttpWebRtcSignalResponse.serializer(), bodyText(response))
     }
 
     private fun bodyText(response: RawHttpResponse): String {

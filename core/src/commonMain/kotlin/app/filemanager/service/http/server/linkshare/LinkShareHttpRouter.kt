@@ -72,10 +72,6 @@ class LinkShareHttpRouter private constructor(
             )
         }
 
-        fun notFound(handler: LinkShareHttpHandler) {
-            notFoundHandler = handler
-        }
-
         fun build(): LinkShareHttpRouter {
             return LinkShareHttpRouter(routes.toList(), notFoundHandler)
         }
@@ -87,8 +83,7 @@ class LinkShareHttpRouter private constructor(
         val handler: LinkShareHttpHandler,
     ) {
         fun matches(request: LinkShareHttpRequest): Boolean {
-            if (!request.method.equals(method, ignoreCase = true)) return false
-            return matcher.matches(request.path)
+            return request.method.equals(method, ignoreCase = true) && matcher.matches(request.path)
         }
     }
 

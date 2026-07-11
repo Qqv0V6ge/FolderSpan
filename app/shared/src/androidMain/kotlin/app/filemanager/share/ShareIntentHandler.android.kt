@@ -21,8 +21,7 @@ class ShareIntentHandler(
     private var preparedShareIntent: Intent? = null
 
     fun hasShareData(intent: Intent?): Boolean {
-        if (intent == null) return false
-        return when (intent.action) {
+        return intent != null && when (intent.action) {
             Intent.ACTION_SEND -> hasSendData(intent)
             Intent.ACTION_SEND_MULTIPLE -> hasSendMultipleData(intent)
             Intent.ACTION_VIEW -> intent.data != null
@@ -140,7 +139,6 @@ class ShareIntentHandler(
     }
 
     private fun requestDropPermissions(event: DragEvent): DragAndDropPermissions? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return null
         return runCatching { activity.requestDragAndDropPermissions(event) }.getOrNull()
     }
 

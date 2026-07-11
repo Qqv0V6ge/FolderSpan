@@ -27,7 +27,6 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
@@ -317,7 +316,7 @@ class ShareNetworkRouteClient(
                                 onChunk = { chunk, offset, _ ->
                                     ensureRunning()
                                     val writeResult = FileUtils.writeBytes(destPath, entry.info.size, chunk, offset)
-                                    if (writeResult.isFailure || writeResult.getOrDefault(false) != true) {
+                                    if (writeResult.isFailure || !writeResult.getOrDefault(false)) {
                                         return@writeBytes Result.failure(
                                             writeResult.exceptionOrNull() ?: Exception("写入失败")
                                         )
@@ -335,7 +334,7 @@ class ShareNetworkRouteClient(
                                             completed = doneBytes,
                                             total = totalBytes,
                                             now = now,
-                                            force = totalBytes > 0L && doneBytes >= totalBytes,
+                                            force = totalBytes in 1..doneBytes,
                                         )
                                         val resultText =
                                             "下载进度 ${doneBytes.formatPercent(totalBytes)} (${completedBlocks}/${totalBlocks}), 速度 ${rateSample.speedPerSecond.formatSpeed()}, 剩余 ${rateSample.etaMs.formatDuration()}"
@@ -421,15 +420,15 @@ class ShareNetworkRouteClient(
 
                         if (dirEntries.isNotEmpty()) {
                             for (chunk in dirEntries.chunked(30)) {
-                                for (entry in chunk) {
+                                for ((info, relativePath) in chunk) {
                                     ensureRunning()
-                                    val destPath = buildDestPath(destFileSimpleInfo.path, entry.relativePath)
+                                    val destPath = buildDestPath(destFileSimpleInfo.path, relativePath)
                                     taskState.putCreatingFolderProgress(task, destPath)
                                     val result = withBlockingFileIo { FileUtils.createFolder(destPath) }
                                     result.fold(
                                         onSuccess = { created ->
                                             if (created) {
-                                                val sourcePath = normalizeSharePath(entry.info.path)
+                                                val sourcePath = normalizeSharePath(info.path)
                                                 markCopySuccess(
                                                     src = buildRetryFileSimpleInfo(
                                                         path = sourcePath,
@@ -450,7 +449,7 @@ class ShareNetworkRouteClient(
                                         onFailure = { failure ->
                                             markCopyFailure(
                                                 src = buildRetryFileSimpleInfo(
-                                                    path = normalizeSharePath(entry.info.path),
+                                                    path = normalizeSharePath(info.path),
                                                     protocol = srcFileSimpleInfo.protocol,
                                                     protocolId = srcFileSimpleInfo.protocolId,
                                                     isDirectory = true,
@@ -546,7 +545,7 @@ class ShareNetworkRouteClient(
                     ensureRunning()
                     val writeResult =
                         FileUtils.writeBytes(destFileSimpleInfo.path, srcFileSimpleInfo.size, chunk, offset)
-                    if (writeResult.isFailure || writeResult.getOrDefault(false) != true) {
+                    if (writeResult.isFailure || !writeResult.getOrDefault(false)) {
                         return@writeBytes Result.failure(writeResult.exceptionOrNull() ?: Exception("写入失败"))
                     }
                     doneBytes += chunk.size
@@ -562,7 +561,7 @@ class ShareNetworkRouteClient(
                             completed = doneBytes,
                             total = totalBytes,
                             now = now,
-                            force = totalBytes > 0L && doneBytes >= totalBytes,
+                            force = totalBytes in 1..doneBytes,
                         )
                         val resultText =
                             "下载进度 ${doneBytes.formatPercent(totalBytes)} (${completedBlocks}/${totalChunks}), 速度 ${rateSample.speedPerSecond.formatSpeed()}, 剩余 ${rateSample.etaMs.formatDuration()}"
@@ -736,7 +735,7 @@ class ShareNetworkRouteClient(
     private fun buildDestPath(basePath: String, relativePath: String): String {
         val separator = PathUtils.getPathSeparator()
         val baseTrimmed = basePath.trimEnd('/', '\\')
-        val normalizedBase = if (baseTrimmed.isEmpty()) separator else baseTrimmed
+        val normalizedBase = baseTrimmed.ifEmpty { separator }
         val normalizedRelative = relativePath
             .trimStart('/', '\\')
             .replace("/", separator)

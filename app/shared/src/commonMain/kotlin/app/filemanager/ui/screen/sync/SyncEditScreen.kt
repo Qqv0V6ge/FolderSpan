@@ -154,14 +154,13 @@ class SyncEditScreen(
                 }
                 return
             }
-            val sourceDesk = sourceSelectorDesk
-            if (sourceDesk == null) {
+            if (sourceSelectorDesk == null) {
                 coroutineScope.launch {
                     snackbarHostState.showSnackbar("来源端点不可用，无法选择路径")
                 }
                 return
             }
-            selectedSourcePath = sourcePath.ifBlank { sourceDesk.pathSeparator }
+            selectedSourcePath = sourcePath.ifBlank { sourceSelectorDesk.pathSeparator }
             showSourcePathSelector = true
         }
 
@@ -172,14 +171,13 @@ class SyncEditScreen(
                 }
                 return
             }
-            val targetDesk = targetSelectorDesk
-            if (targetDesk == null) {
+            if (targetSelectorDesk == null) {
                 coroutineScope.launch {
                     snackbarHostState.showSnackbar("目标端点不可用，无法选择路径")
                 }
                 return
             }
-            selectedTargetPath = targetPath.ifBlank { targetDesk.pathSeparator }
+            selectedTargetPath = targetPath.ifBlank { targetSelectorDesk.pathSeparator }
             showTargetPathSelector = true
         }
 

@@ -5,10 +5,8 @@ import app.filemanager.data.file.FileProtocol
 import app.filemanager.utils.ProtoBufCodec
 import java.io.File
 import kotlin.io.encoding.Base64
-import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.test.*
 
-@OptIn(ExperimentalEncodingApi::class)
 class TaskRuntimePersistenceStoreFileFormatTest {
     private val store = TempTaskRuntimePersistenceStore()
 

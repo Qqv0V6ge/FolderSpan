@@ -39,7 +39,7 @@ internal object DeviceTlsIdentityFileStore {
 
 internal class AndroidTlsIdentityFileStore(
     private val directory: File,
-    private val keyMaterial: String,
+    keyMaterial: String,
     private val random: TlsIdentityStorageRandom = SecureTlsIdentityStorageRandom()
 ) {
     private val cipher = AesCbcTlsIdentitySegmentCipher(keyMaterial.encodeToByteArray())
