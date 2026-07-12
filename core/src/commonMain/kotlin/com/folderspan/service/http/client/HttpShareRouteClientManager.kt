@@ -16,6 +16,7 @@ import com.folderspan.notification.RequestNotificationDispatcher
 import com.folderspan.notification.RequestNotificationFactory
 import com.folderspan.service.data.*
 import com.folderspan.service.http.archive.*
+import com.folderspan.service.http.server.getLocalIpv4Set
 import com.folderspan.service.http.tls.SHARE_DEVICE_CERTIFICATE_FINGERPRINT_MISMATCH_MESSAGE
 import com.folderspan.service.http.tls.TrustedDeviceCertificateStore
 import com.folderspan.service.operation.*
@@ -48,6 +49,7 @@ private const val SHARE_COPY_STREAM_MAX_PARALLEL_REQUESTS = HttpRouteClientManag
 private const val SHARE_COPY_STREAM_TIMEOUT_MS = 120_000L
 private const val SHARE_COPY_BLOCK_TIMEOUT_MS = 20_000L
 private const val SHARE_COPY_PROGRESS_BYTES = 1024 * 1024
+internal const val SHARE_ENDPOINT_POINTS_TO_LOCAL_ERROR = "共享端点指向本机"
 
 private fun shareArchiveRelativePath(path: String): String = path.trimStart('/', '\\')
 
@@ -63,6 +65,44 @@ internal fun tagRemoteShareEntries(
             protocolId = shareId,
         )
     }
+}
+
+internal fun validateRemoteShareEndpoint(
+    connectDeviceId: String,
+    localDeviceId: String,
+    endpointHost: String,
+    localHosts: Set<String>,
+) {
+    if (connectDeviceId == localDeviceId) return
+    val normalizedHost = endpointHost.normalizedShareEndpointHost()
+    val normalizedLocalHosts = localHosts
+        .mapTo(mutableSetOf()) { host -> host.normalizedShareEndpointHost() }
+    if (normalizedHost.isLoopbackOrUnspecifiedShareEndpoint() || normalizedHost in normalizedLocalHosts) {
+        throw IllegalStateException(
+            "$SHARE_ENDPOINT_POINTS_TO_LOCAL_ERROR: deviceId=$connectDeviceId, host=$endpointHost"
+        )
+    }
+}
+
+private fun String.normalizedShareEndpointHost(): String {
+    return trim()
+        .removePrefix("[")
+        .removeSuffix("]")
+        .lowercase()
+}
+
+private fun String.isLoopbackOrUnspecifiedShareEndpoint(): Boolean {
+    return isBlank() ||
+        this == "localhost" ||
+        endsWith(".localhost") ||
+        this == "0.0.0.0" ||
+        this == "::" ||
+        this == "::1" ||
+        this == "0:0:0:0:0:0:0:0" ||
+        this == "0:0:0:0:0:0:0:1" ||
+        startsWith("127.") ||
+        startsWith("::ffff:127.") ||
+        this == "::ffff:0.0.0.0"
 }
 
 private class ShareCopyProgressState {
@@ -180,6 +220,13 @@ class HttpShareRouteClientManager : KoinComponent {
             LogKit.w("共享连接已跳过: action=$action, deviceId=${connectDevice.id}")
             return
         }
+        val localDevice = getSocketDevice()
+        validateRemoteShareEndpoint(
+            connectDeviceId = connectDevice.id,
+            localDeviceId = localDevice.id,
+            endpointHost = connectDevice.host,
+            localHosts = getLocalIpv4Set(extra = listOf(localDevice.host)),
+        )
         val shouldAutoSave = action == DeviceShareRequestAction.Save || action == DeviceShareRequestAction.AutoSave
         val resolvedSavePath = if (shouldAutoSave) {
             resolveAutoSavePath(connectDevice.id, savePath)
@@ -208,7 +255,7 @@ class HttpShareRouteClientManager : KoinComponent {
                         setFolderSpanRequestBody(
                             ProtoBufCodec.encode(
                                 DeviceConnectRequest(
-                                    device = getSocketDevice(),
+                                    device = localDevice,
                                     shareNonce = connectDevice.shareConnectNonce
                                 )
                             ),

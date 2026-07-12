@@ -4,6 +4,11 @@ import com.folderspan.androidContext
 import com.folderspan.createSettings
 import com.folderspan.utils.SettingsUtils
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.security.SecureRandom
 import javax.crypto.Cipher
@@ -47,16 +52,28 @@ internal class AndroidTlsIdentityFileStore(
     fun readIdentityPayload(): ByteArray? {
         val file = identityFile()
         if (!file.isFile) return null
-        return runCatching {
-            SegmentedTlsIdentityContainer.decodeIdentityPayloadOrNull(file.readBytes(), cipher)
-        }.getOrNull()
+        return SegmentedTlsIdentityContainer.decodeIdentityPayloadOrNull(file.readBytes(), cipher)
+            ?: throw IOException("Android TLS 身份文件无效或已损坏")
     }
 
     fun writeIdentityPayload(payload: ByteArray) {
-        directory.mkdirs()
+        ensureDirectoryExists()
         val file = identityFile()
         val encoded = SegmentedTlsIdentityContainer.encodeIdentityPayload(payload, cipher, random)
-        file.writeBytes(encoded)
+        val temporaryFile = File.createTempFile(".${file.name}.", TEMPORARY_FILE_SUFFIX, directory)
+
+        try {
+            FileOutputStream(temporaryFile).use { output ->
+                output.write(encoded)
+                output.fd.sync()
+            }
+            verifyEncodedPayload(temporaryFile, payload)
+            replaceAtomically(temporaryFile, file)
+        } finally {
+            if (temporaryFile.exists() && !temporaryFile.delete()) {
+                temporaryFile.deleteOnExit()
+            }
+        }
     }
 
     internal fun identityFileName(): String {
@@ -65,6 +82,40 @@ internal class AndroidTlsIdentityFileStore(
     }
 
     private fun identityFile(): File = File(directory, identityFileName())
+
+    private fun ensureDirectoryExists() {
+        if (!directory.isDirectory && !directory.mkdirs()) {
+            throw IOException("无法创建 Android TLS 身份存储目录")
+        }
+        if (!directory.isDirectory) {
+            throw IOException("Android TLS 身份存储路径不是目录")
+        }
+    }
+
+    private fun verifyEncodedPayload(file: File, expectedPayload: ByteArray) {
+        val actualPayload = SegmentedTlsIdentityContainer.decodeIdentityPayloadOrNull(file.readBytes(), cipher)
+            ?: throw IOException("写入后的 Android TLS 身份文件校验失败")
+        if (!MessageDigest.isEqual(expectedPayload, actualPayload)) {
+            throw IOException("写入后的 Android TLS 身份内容不一致")
+        }
+    }
+
+    private fun replaceAtomically(source: File, destination: File) {
+        try {
+            Files.move(
+                source.toPath(),
+                destination.toPath(),
+                StandardCopyOption.ATOMIC_MOVE,
+                StandardCopyOption.REPLACE_EXISTING
+            )
+        } catch (_: AtomicMoveNotSupportedException) {
+            Files.move(
+                source.toPath(),
+                destination.toPath(),
+                StandardCopyOption.REPLACE_EXISTING
+            )
+        }
+    }
 }
 
 private class AesCbcTlsIdentitySegmentCipher(keyMaterial: ByteArray) : TlsIdentitySegmentCipher {
@@ -111,3 +162,4 @@ private fun ByteArray.toHex(): String {
 
 private const val STORAGE_SALT = "FolderSpan.DeviceTlsIdentity.FileStore.v1"
 private const val FILE_NAME_PLAINTEXT = "FolderSpan.DeviceTlsIdentity.ActiveIdentityFile.v1"
+private const val TEMPORARY_FILE_SUFFIX = ".tmp"

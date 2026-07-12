@@ -1,5 +1,6 @@
 package com.folderspan.service.http.tls
 
+import com.folderspan.utils.LogKit
 import kotlinx.cinterop.*
 import platform.openssl.EVP_PKEY_free
 import platform.openssl.SSL_CTX
@@ -38,19 +39,19 @@ actual object DeviceTlsIdentity {
     }
 
     private fun loadOrCreateIdentity(): CachedIdentity {
-        readFileIdentityPayloadOrNull()?.let { stored ->
-            runCatching { decodePemPayload(stored) }
-                .getOrNull()
-                ?.let { identity -> return identity }
-        }
-
-        return generateAndPersistIdentity()
-    }
-
-    private fun readFileIdentityPayloadOrNull(): ByteArray? {
-        return runCatching {
+        val stored = try {
             DeviceTlsIdentityFileStore.readIdentityPayload()
-        }.getOrNull()
+        } catch (error: Exception) {
+            LogKit.w("读取持久化的 iOS TLS 身份失败，将重新生成", error)
+            return generateAndPersistIdentity()
+        }
+        if (stored == null) return generateAndPersistIdentity()
+        return try {
+            decodePemPayload(stored)
+        } catch (error: Exception) {
+            LogKit.w("解析持久化的 iOS TLS 身份失败，将重新生成", error)
+            generateAndPersistIdentity()
+        }
     }
 
     private fun generateAndPersistIdentity(): CachedIdentity {
@@ -79,10 +80,17 @@ actual object DeviceTlsIdentity {
                     generatedPrivateKeyPem,
                     DeviceTlsIdentityInfo(fingerprint)
                 )
-                runCatching {
-                    DeviceTlsIdentityFileStore.writeIdentityPayload(
-                        encodePemPayload(generatedCertPem, generatedPrivateKeyPem)
-                    )
+                val encodedIdentity = try {
+                    encodePemPayload(generatedCertPem, generatedPrivateKeyPem)
+                } catch (error: Exception) {
+                    LogKit.e("编码新生成的 iOS TLS 身份失败", error)
+                    throw IllegalStateException("无法编码新生成的 iOS TLS 身份", error)
+                }
+                try {
+                    DeviceTlsIdentityFileStore.writeIdentityPayload(encodedIdentity)
+                } catch (error: Exception) {
+                    LogKit.e("持久化新生成的 iOS TLS 身份失败", error)
+                    throw IllegalStateException("持久化新生成的 iOS TLS 身份失败", error)
                 }
                 return identity
             } finally {

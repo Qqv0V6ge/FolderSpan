@@ -1,5 +1,6 @@
 package com.folderspan.service.http.tls
 
+import com.folderspan.utils.LogKit
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter
 import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder
 import org.bouncycastle.jce.provider.BouncyCastleProvider
@@ -22,6 +23,8 @@ actual object DeviceTlsIdentity {
     @Volatile
     private var cached: CachedIdentity? = null
 
+    private val keyStoreProvider: Provider by lazy(::BouncyCastleProvider)
+
     actual fun loadOrCreate(): DeviceTlsIdentityInfo {
         return loadOrCreateCached().info
     }
@@ -43,33 +46,61 @@ actual object DeviceTlsIdentity {
     }
 
     private fun loadOrCreateKeyStore(): CachedIdentity {
-        readFileIdentityPayloadOrNull()?.let { stored ->
-            runCatching { decodeKeyStore(stored) }
-                .getOrNull()
-                ?.let { return it }
+        return loadOrCreateKeyStore(
+            readIdentityPayload = DeviceTlsIdentityFileStore::readIdentityPayload,
+            writeIdentityPayload = DeviceTlsIdentityFileStore::writeIdentityPayload
+        )
+    }
+
+    internal fun loadOrCreateUncached(fileStore: AndroidTlsIdentityFileStore): DeviceTlsIdentityInfo {
+        return loadOrCreateKeyStore(
+            readIdentityPayload = fileStore::readIdentityPayload,
+            writeIdentityPayload = fileStore::writeIdentityPayload
+        ).info
+    }
+
+    private fun loadOrCreateKeyStore(
+        readIdentityPayload: () -> ByteArray?,
+        writeIdentityPayload: (ByteArray) -> Unit
+    ): CachedIdentity {
+        val stored = try {
+            readIdentityPayload()
+        } catch (error: Exception) {
+            LogKit.e("读取 Android TLS 身份失败，将重新生成", error)
+            null
+        }
+        if (stored != null) {
+            try {
+                return decodeKeyStore(stored)
+            } catch (error: Exception) {
+                LogKit.e("解析 Android TLS 身份失败，将重新生成", error)
+            }
         }
 
-        return generateAndPersistKeyStore()
+        return generateAndPersistKeyStore(writeIdentityPayload)
     }
 
-    private fun readFileIdentityPayloadOrNull(): ByteArray? {
-        return runCatching {
-            DeviceTlsIdentityFileStore.readIdentityPayload()
-        }.getOrNull()
-    }
-
-    private fun generateAndPersistKeyStore(): CachedIdentity {
+    private fun generateAndPersistKeyStore(writeIdentityPayload: (ByteArray) -> Unit): CachedIdentity {
         val keyStore = generateKeyStore()
         val cert = keyStore.getCertificate(ALIAS) as X509Certificate
         val identity = CachedIdentity(keyStore, DeviceTlsIdentityInfo(cert.encoded.sha256Hex()))
-        runCatching {
-            DeviceTlsIdentityFileStore.writeIdentityPayload(encodeKeyStore(keyStore))
+        val encoded = try {
+            encodeKeyStore(keyStore)
+        } catch (error: Exception) {
+            LogKit.e("编码 Android TLS 身份失败", error)
+            throw IllegalStateException("无法编码 Android TLS 身份", error)
+        }
+        try {
+            writeIdentityPayload(encoded)
+        } catch (error: Exception) {
+            LogKit.e("持久化 Android TLS 身份失败", error)
+            throw IllegalStateException("无法持久化 Android TLS 身份", error)
         }
         return identity
     }
 
     private fun decodeKeyStore(bytes: ByteArray): CachedIdentity {
-        val keyStore = KeyStore.getInstance(STORE_TYPE)
+        val keyStore = KeyStore.getInstance(STORE_TYPE, keyStoreProvider)
         keyStore.load(ByteArrayInputStream(bytes), PASSWORD.toCharArray())
         val cert = keyStore.getCertificate(ALIAS) as X509Certificate
         return CachedIdentity(keyStore, DeviceTlsIdentityInfo(cert.encoded.sha256Hex()))
@@ -82,17 +113,16 @@ actual object DeviceTlsIdentity {
     }
 
     private fun generateKeyStore(): KeyStore {
-        ensureBouncyCastleProvider()
         val keyPair = KeyPairGenerator.getInstance("RSA").apply {
             initialize(2048, SecureRandom())
         }.generateKeyPair()
         val now = System.currentTimeMillis()
         val principal = X500Principal("CN=FolderSpan Device")
         val signer = JcaContentSignerBuilder("SHA256withRSA")
-            .setProvider(BouncyCastleProvider.PROVIDER_NAME)
+            .setProvider(keyStoreProvider)
             .build(keyPair.private)
         val certificate = JcaX509CertificateConverter()
-            .setProvider(BouncyCastleProvider.PROVIDER_NAME)
+            .setProvider(keyStoreProvider)
             .getCertificate(
                 JcaX509v3CertificateBuilder(
                     principal,
@@ -104,20 +134,9 @@ actual object DeviceTlsIdentity {
                 ).build(signer)
             )
 
-        return KeyStore.getInstance(STORE_TYPE).apply {
+        return KeyStore.getInstance(STORE_TYPE, keyStoreProvider).apply {
             load(null, PASSWORD.toCharArray())
             setKeyEntry(ALIAS, keyPair.private, PASSWORD.toCharArray(), arrayOf(certificate))
-        }
-    }
-
-    private fun ensureBouncyCastleProvider() {
-        val existing = Security.getProvider(BouncyCastleProvider.PROVIDER_NAME)
-        if (existing != null && existing.javaClass.name == BouncyCastleProvider::class.java.name) {
-            return
-        }
-        runCatching { Security.removeProvider(BouncyCastleProvider.PROVIDER_NAME) }
-        runCatching {
-            Security.insertProviderAt(BouncyCastleProvider(), 1)
         }
     }
 

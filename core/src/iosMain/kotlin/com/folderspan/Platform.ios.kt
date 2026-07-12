@@ -3,8 +3,8 @@ package com.folderspan
 import com.folderspan.data.main.device.DeviceType
 import com.folderspan.service.data.ConnectType
 import com.folderspan.service.data.SocketDevice
-import com.folderspan.service.http.server.SocketClientIPEnum
-import com.folderspan.service.http.server.getAllIPAddresses
+import com.folderspan.service.http.getNetworkInterfacesInfo
+import com.folderspan.service.http.server.selectPreferredAdvertisedIpv4Host
 import com.folderspan.service.http.tls.currentDeviceTlsFingerprint
 import com.folderspan.utils.PathUtils
 import com.folderspan.utils.SettingsUtils
@@ -29,7 +29,10 @@ actual val PlatformType: DeviceType = DeviceType.IOS
 
 actual fun getSocketDevice(): SocketDevice {
     val settings = createSettings()
-    val host = getAllIPAddresses(SocketClientIPEnum.IPV4_UP).firstOrNull() ?: "127.0.0.1"
+    val host = selectPreferredAdvertisedIpv4Host(
+        currentHost = "127.0.0.1",
+        interfaces = runCatching { getNetworkInterfacesInfo() }.getOrDefault(emptyList()),
+    )
     return SocketDevice(
         id = settings.getString(SettingsUtils.KEY_DEVICE_ID, ""),
         name = settings.getString(SettingsUtils.KEY_DEVICE_NAME, ""),

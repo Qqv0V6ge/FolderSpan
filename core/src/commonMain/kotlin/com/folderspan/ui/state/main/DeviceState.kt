@@ -1375,7 +1375,14 @@ class DeviceState : KoinComponent {
             try {
                 LogKit.i("发起共享短轮询: deviceId=${device.id}, host=${device.host}:${device.port}")
                 val shareConnectNonce = 32.randomString(includeSpecial = false)
-                val requestDevice = getSocketDevice()
+                val selfDevice = getSocketDevice()
+                val requestDevice = selfDevice.withCopy(
+                    host = selectAdvertisedHttpHost(
+                        currentHost = selfDevice.host,
+                        targetHost = device.host,
+                        candidateHosts = getAllIPAddresses(SocketClientIPEnum.IPV4_UP),
+                    )
+                )
                 val tlsFingerprint = device.normalizedTlsFingerprint()
                 val encryptedTransport = usePlainHttpDeviceTransport()
                 val baseUrl = device.deviceApiBaseUrl()

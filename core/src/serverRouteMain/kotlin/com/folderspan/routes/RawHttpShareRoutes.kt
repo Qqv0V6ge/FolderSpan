@@ -12,6 +12,8 @@ import com.folderspan.extensions.randomString
 import com.folderspan.notification.DeviceShareRequestAction
 import com.folderspan.service.data.*
 import com.folderspan.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
+import com.folderspan.service.http.client.httpsPortOrFallback
+import com.folderspan.service.http.server.getLocalIpv4Set
 import com.folderspan.service.path.DevicePathEntries
 import com.folderspan.service.path.buildProtocolPathEntries
 import com.folderspan.service.path.defaultDirectoryListLimiter
@@ -321,7 +323,11 @@ internal fun RawHttpApiDispatcher.handleShareDisconnect(request: RawHttpRequest)
 
 internal suspend fun RawHttpApiDispatcher.handleShareHeartbeat(request: RawHttpRequest): RawHttpResponse {
     val body = request.decodeProtobuf<ShareRequestPollRequest>()
-    val socketDevice = body.device.withCopy(shareConnectNonce = body.connectNonce)
+    val socketDevice = resolveShareCallbackDevice(
+        advertisedDevice = body.device,
+        remoteHost = request.remoteHost,
+        localHosts = getLocalIpv4Set(),
+    ).withCopy(shareConnectNonce = body.connectNonce)
     deviceState.rememberShareRequestDevice(socketDevice, body.connectNonce)
     if (body.checkOnly) {
         val isConnected = deviceState.shares.any { item -> item.id == socketDevice.id }
@@ -361,6 +367,59 @@ internal suspend fun RawHttpApiDispatcher.handleShareHeartbeat(request: RawHttpR
         )
     }
     return protobuf(ShareRequestPollResponse(FileShareStatus.WAITING, "等待对方同意"))
+}
+
+internal fun resolveShareCallbackDevice(
+    advertisedDevice: SocketDevice,
+    remoteHost: String?,
+    localHosts: Set<String>,
+): SocketDevice {
+    return advertisedDevice.withCopy(
+        host = resolveShareCallbackHost(
+            advertisedHost = advertisedDevice.host,
+            remoteHost = remoteHost,
+            localHosts = localHosts,
+        ),
+        httpsPort = advertisedDevice.httpsPortOrFallback(),
+    )
+}
+
+internal fun resolveShareCallbackHost(
+    advertisedHost: String,
+    remoteHost: String?,
+    localHosts: Set<String>,
+): String {
+    val advertised = advertisedHost.trim()
+    val remote = remoteHost?.trim().orEmpty()
+    val normalizedLocalHosts = localHosts
+        .mapTo(mutableSetOf()) { host -> host.normalizedShareHost() }
+    val advertisedPointsToReceiver = advertised.isLocalShareHost(normalizedLocalHosts)
+    val remotePointsToReceiver = remote.isLocalShareHost(normalizedLocalHosts)
+    return if (advertisedPointsToReceiver && remote.isNotBlank() && !remotePointsToReceiver) {
+        remote
+    } else {
+        advertised
+    }
+}
+
+private fun String.isLocalShareHost(normalizedLocalHosts: Set<String>): Boolean {
+    val normalized = normalizedShareHost()
+    return normalized in normalizedLocalHosts ||
+        normalized == "localhost" ||
+        normalized.endsWith(".localhost") ||
+        normalized == "0.0.0.0" ||
+        normalized == "::" ||
+        normalized == "::1" ||
+        normalized == "0:0:0:0:0:0:0:0" ||
+        normalized == "0:0:0:0:0:0:0:1" ||
+        normalized.startsWith("127.")
+}
+
+private fun String.normalizedShareHost(): String {
+    return trim()
+        .removePrefix("[")
+        .removeSuffix("]")
+        .lowercase()
 }
 
 internal fun RawHttpApiDispatcher.handleShareConnect(request: RawHttpRequest): RawHttpResponse {
