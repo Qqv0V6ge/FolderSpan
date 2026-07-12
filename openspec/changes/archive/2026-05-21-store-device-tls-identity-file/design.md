@@ -18,7 +18,7 @@ The existing HTTPS device transport already uses per-device self-signed TLS cert
 Each supported native platform resolves an app-private TLS identity directory:
 
 - Android: under `androidContext().filesDir`.
-- JVM desktop: under the same per-user FileManager application data area used for durable app files.
+- JVM desktop: under the same per-user FolderSpan application data area used for durable app files.
 - iOS: under the app sandbox home/application-support area.
 
 The directory contains a single active identity file. The logical identity file name is encrypted or otherwise non-readable using an internal storage key and encoded as a filesystem-safe name. The clear text name must not appear on disk.

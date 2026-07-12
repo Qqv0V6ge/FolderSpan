@@ -23,8 +23,8 @@ The app currently uses Voyager `Screen` and `Navigator` throughout shared Compos
 
 - Affected code:
   - Version catalog and Gradle dependencies in `gradle/libs.versions.toml`, `composeApp/build.gradle.kts`, and `shared/build.gradle.kts`.
-  - Navigation entry points under `composeApp/src/commonMain/kotlin/app/filemanager/ui/navigator/`.
-  - Shared navigation state in `shared/src/commonMain/kotlin/app/filemanager/ui/state/main/MainState.kt`.
+  - Navigation entry points under `composeApp/src/commonMain/kotlin/com/folderspan/ui/navigator/`.
+  - Shared navigation state in `shared/src/commonMain/kotlin/com/folderspan/ui/state/main/MainState.kt`.
   - Screens and UI components that import Voyager `Screen`, `LocalNavigator`, `Navigator`, or `pushSafe`.
   - Platform entry points that open screens from Android back handling, iOS quick actions, desktop tray actions, notifications, and drawer actions.
 - Affected tests:

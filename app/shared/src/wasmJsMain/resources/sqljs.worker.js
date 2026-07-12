@@ -1,6 +1,6 @@
 importScripts("sql-wasm.js");
 
-const DB_NAME = "filemanager-sqljs";
+const DB_NAME = "folderspan-sqljs";
 const STORE_NAME = "databases";
 const DB_KEY = "main";
 

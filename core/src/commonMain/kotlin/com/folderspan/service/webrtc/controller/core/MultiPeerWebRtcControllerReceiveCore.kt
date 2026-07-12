@@ -1,0 +1,1463 @@
+package com.folderspan.service.webrtc.controller.core
+
+import com.folderspan.data.file.FileInfo
+import com.folderspan.data.file.FileSimpleInfo
+import com.folderspan.service.bookmark.DeviceBookmarkService
+import com.folderspan.service.data.*
+import com.folderspan.service.file.DeviceFileCopyService
+import com.folderspan.service.file.DeviceFileService
+import com.folderspan.service.path.DevicePathService
+import com.folderspan.service.webrtc.models.*
+import com.folderspan.service.webrtc.transfer.*
+import com.folderspan.utils.FileUtils
+import com.folderspan.utils.LogKit
+import com.folderspan.utils.PathUtils
+import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.decodeFromByteArray
+import kotlinx.serialization.encodeToByteArray
+import kotlinx.serialization.protobuf.ProtoBuf
+import kotlin.time.Duration.Companion.milliseconds
+
+@OptIn(ExperimentalSerializationApi::class)
+abstract class MultiPeerWebRtcControllerReceiveCore(
+    scope: CoroutineScope,
+    pathService: DevicePathService? = null,
+    bookmarkService: DeviceBookmarkService? = null,
+    fileService: DeviceFileService? = null,
+    fileCopyService: DeviceFileCopyService? = null,
+    themeProvider: ((Boolean) -> DeviceThemeResponse)? = null,
+    incomingFileChunkWriterFactory: IncomingFileChunkWriterFactory? = null,
+) : MultiPeerWebRtcControllerSendCore(
+    scope = scope,
+    pathService = pathService,
+    bookmarkService = bookmarkService,
+    fileService = fileService,
+    fileCopyService = fileCopyService,
+    themeProvider = themeProvider,
+    incomingFileChunkWriterFactory = incomingFileChunkWriterFactory,
+) {
+    override suspend fun handleIncomingData(
+        session: PeerSession,
+        payload: ByteArray,
+        role: ChannelRole,
+        label: String,
+        streamInfo: StreamLabelInfo?
+    ) {
+        if (payload.isEmpty()) return
+        when (payload[0]) {
+            frameKeepAlive -> return
+            frameMeta -> handleMetaFrame(session, payload)
+            frameChunk -> handleChunkFrame(session, payload, role, label, streamInfo)
+            frameDeviceRpc -> handleDeviceRpcFrame(session, payload)
+            frameCopyProgress -> handleCopyProgressFrame(payload)
+            frameTransport -> handleTransportFrame(session, payload, role, label)
+            frameFileStreamControl -> handleFileStreamControlFrame(session, payload)
+        }
+    }
+
+    private suspend fun handleCopyProgressFrame(payload: ByteArray) {
+        val envelope = runCatching {
+            decodeWebRtcCopyProgressEnvelope(payload.copyOfRange(1, payload.size))
+        }.getOrElse { error ->
+            LogKit.w("复制进度帧解码失败: ${error.message}")
+            return
+        }
+        val channel = pendingCopyProgressMutex.withLock {
+            pendingCopyProgressChannels[envelope.requestId]
+        } ?: return
+        channel.trySend(envelope.progress)
+        if (envelope.progress.done) {
+            pendingCopyProgressMutex.withLock {
+                pendingCopyProgressChannels.remove(envelope.requestId)
+            }
+            channel.close()
+        }
+    }
+
+    private suspend fun handleFileStreamControlFrame(session: PeerSession, payload: ByteArray) {
+        val envelope = runCatching {
+            decodeWebRtcFileStreamControlEnvelope(payload.copyOfRange(1, payload.size))
+        }.getOrElse { error ->
+            LogKit.w("文件流控制帧解码失败: remote=${session.remoteId} msg=${error.message}")
+            return
+        }
+        if (
+            envelope.type == WebRtcFileStreamControlType.PayloadReady ||
+            envelope.type == WebRtcFileStreamControlType.TransferResult ||
+            envelope.type == WebRtcFileStreamControlType.PayloadComplete ||
+            envelope.type.isTransferControlCommand() ||
+            envelope.type.isTransferControlResult()
+        ) {
+            LogKit.i(
+                "文件流控制帧接收: remote=${session.remoteId} transferId=${envelope.transferId} " +
+                    "type=${envelope.type} success=${envelope.success} error=${envelope.errorMessage}"
+            )
+        }
+
+        when (envelope.type) {
+            WebRtcFileStreamControlType.PrepareReceive -> handlePrepareReceiveFileRequest(session, envelope)
+            WebRtcFileStreamControlType.PrepareReceiveResult,
+            WebRtcFileStreamControlType.RequestSendResult -> {
+                pendingFileStreamReadyMutex.withLock {
+                    pendingFileStreamReady.remove(envelope.transferId)
+                }?.complete(envelope)
+            }
+            WebRtcFileStreamControlType.PayloadReady -> {
+                pendingFileStreamPayloadReadyMutex.withLock {
+                    pendingFileStreamPayloadReady.remove(envelope.transferId)
+                }?.complete(envelope)
+            }
+            WebRtcFileStreamControlType.RequestSend -> handleRequestSendFile(session, envelope)
+            WebRtcFileStreamControlType.PayloadComplete -> handlePayloadComplete(session, envelope)
+            WebRtcFileStreamControlType.TransferResult -> {
+                pendingFileStreamResultMutex.withLock {
+                    pendingFileStreamResults[envelope.transferId]
+                }?.trySend(envelope)
+            }
+            WebRtcFileStreamControlType.PauseTransfer,
+            WebRtcFileStreamControlType.ResumeTransfer,
+            WebRtcFileStreamControlType.CancelTransfer -> handleTransferControlCommand(session, envelope)
+            WebRtcFileStreamControlType.PauseTransferResult,
+            WebRtcFileStreamControlType.ResumeTransferResult,
+            WebRtcFileStreamControlType.CancelTransferResult -> {
+                pendingFileStreamControlResultMutex.withLock {
+                    pendingFileStreamControlResults.remove(
+                        buildWebRtcFileStreamControlResultKey(envelope.transferId, envelope.type)
+                    )
+                }?.complete(envelope)
+            }
+        }
+    }
+
+    private suspend fun handlePrepareReceiveFileRequest(
+        session: PeerSession,
+        envelope: WebRtcFileStreamControlEnvelope,
+    ) {
+        val service = fileService ?: run {
+            sendFileStreamControlEnvelope(
+                session,
+                WebRtcFileStreamControlEnvelope(
+                    type = WebRtcFileStreamControlType.PrepareReceiveResult,
+                    transferId = envelope.transferId,
+                    success = false,
+                    errorMessage = "当前设备未启用文件 RPC"
+                )
+            )
+            return
+        }
+        val validation = service.prepareStreamWrite(
+            authToken = envelope.authToken,
+            path = envelope.path,
+            fileSize = envelope.fileSize,
+        )
+        if (validation.isFailure || !validation.getOrDefault(false)) {
+            sendFileStreamControlEnvelope(
+                session,
+                WebRtcFileStreamControlEnvelope(
+                    type = WebRtcFileStreamControlType.PrepareReceiveResult,
+                    transferId = envelope.transferId,
+                    success = false,
+                    errorMessage = validation.exceptionOrNull()?.message ?: "准备接收失败"
+                )
+            )
+            return
+        }
+        val target = prepareIncomingFileTarget(
+            finalPath = envelope.path,
+            totalBytes = envelope.fileSize.coerceAtLeast(0L),
+            transferId = envelope.transferId,
+        )
+        registerFileStreamTransferControl(
+            transferId = envelope.transferId,
+            remoteId = session.remoteId,
+            direction = TransferDirection.Receive,
+            localSendsPayload = false,
+        )
+        session.receiveMutex.withLock {
+            session.pendingIncomingFileTargets[envelope.transferId] = target
+        }
+        LogKit.i(
+            "准备接收文件成功: remote=${session.remoteId} transferId=${envelope.transferId} " +
+                "path=${envelope.path} size=${envelope.fileSize}"
+        )
+        sendFileStreamControlEnvelope(
+            session,
+            WebRtcFileStreamControlEnvelope(
+                type = WebRtcFileStreamControlType.PrepareReceiveResult,
+                transferId = envelope.transferId,
+                success = true
+            )
+        )
+    }
+
+    private suspend fun handleRequestSendFile(
+        session: PeerSession,
+        envelope: WebRtcFileStreamControlEnvelope,
+    ) {
+        val service = fileService ?: run {
+            sendFileStreamControlEnvelope(
+                session,
+                WebRtcFileStreamControlEnvelope(
+                    type = WebRtcFileStreamControlType.RequestSendResult,
+                    transferId = envelope.transferId,
+                    success = false,
+                    errorMessage = "当前设备未启用文件 RPC"
+                )
+            )
+            return
+        }
+        val sourceResult = service.prepareStreamRead(envelope.authToken, envelope.path)
+        val file = sourceResult.getOrElse { error ->
+            sendFileStreamControlEnvelope(
+                session,
+                WebRtcFileStreamControlEnvelope(
+                    type = WebRtcFileStreamControlType.RequestSendResult,
+                    transferId = envelope.transferId,
+                    success = false,
+                    errorMessage = error.message ?: "准备发送失败"
+                )
+            )
+            return
+        }
+        val controlState = registerFileStreamTransferControl(
+            transferId = envelope.transferId,
+            remoteId = session.remoteId,
+            direction = TransferDirection.Send,
+            localSendsPayload = true,
+        )
+        sendFileStreamControlEnvelope(
+            session,
+            WebRtcFileStreamControlEnvelope(
+                type = WebRtcFileStreamControlType.RequestSendResult,
+                transferId = envelope.transferId,
+                success = true,
+                name = file.name,
+                fileSize = file.size,
+                mimeType = file.mineType
+            )
+        )
+        val payloadReadyDeferred = registerPendingFileStreamPayloadReady(envelope.transferId)
+        val resultChannel = registerPendingFileStreamResult(envelope.transferId)
+        scope.launch(Dispatchers.Default) {
+            try {
+                val result = session.sendSemaphore.withPermit {
+                    beginOutgoingTransfer(session)
+                    try {
+                        sendPreparedFile(
+                            session = session,
+                            file = file,
+                            transferId = envelope.transferId,
+                            awaitReceiverPayloadReady = payloadReadyDeferred,
+                            awaitReceiverResult = resultChannel,
+                            controlState = controlState,
+                        )
+                    } finally {
+                        endOutgoingTransfer(session)
+                    }
+                }
+                if (result.isFailure) {
+                    LogKit.w(
+                        "按需发送远端文件失败: remote=${session.remoteId} path=${envelope.path} " +
+                            "transferId=${envelope.transferId} msg=${result.exceptionOrNull()?.message}"
+                    )
+                }
+            } finally {
+                pendingFileStreamPayloadReadyMutex.withLock {
+                    pendingFileStreamPayloadReady.remove(envelope.transferId)
+                }
+                pendingFileStreamResultMutex.withLock {
+                    pendingFileStreamResults.remove(envelope.transferId)
+                }?.close()
+                unregisterFileStreamTransferControl(envelope.transferId)
+            }
+        }
+    }
+
+    private suspend fun handleTransferControlCommand(
+        session: PeerSession,
+        envelope: WebRtcFileStreamControlEnvelope,
+    ) {
+        val resultType = envelope.type.resultTypeForControl() ?: return
+        val result = runCatching {
+            applyTransferControlCommand(session, envelope)
+        }.getOrElse { error ->
+            Result.failure(error)
+        }
+        sendFileStreamControlEnvelope(
+            session,
+            WebRtcFileStreamControlEnvelope(
+                type = resultType,
+                transferId = envelope.transferId,
+                success = result.isSuccess && result.getOrDefault(false),
+                errorMessage = result.exceptionOrNull()?.message ?: ""
+            )
+        )
+    }
+
+    private suspend fun applyTransferControlCommand(
+        session: PeerSession,
+        envelope: WebRtcFileStreamControlEnvelope,
+    ): Result<Boolean> {
+        val reason = envelope.errorMessage.ifBlank { "任务已取消" }
+        return when (envelope.type) {
+            WebRtcFileStreamControlType.PauseTransfer -> {
+                setFileStreamTransferPaused(envelope.transferId, paused = true)
+                Result.success(true)
+            }
+
+            WebRtcFileStreamControlType.ResumeTransfer -> {
+                setFileStreamTransferPaused(envelope.transferId, paused = false)
+                Result.success(true)
+            }
+
+            WebRtcFileStreamControlType.CancelTransfer -> {
+                cancelFileStreamTransferControl(envelope.transferId, reason)
+                cancelIncomingFileStreamTransfer(
+                    session = session,
+                    transferId = envelope.transferId,
+                    reason = reason,
+                )
+                Result.success(true)
+            }
+
+            else -> Result.failure(IllegalArgumentException("不支持的文件流控制类型"))
+        }
+    }
+
+    private suspend fun handlePayloadComplete(
+        session: PeerSession,
+        envelope: WebRtcFileStreamControlEnvelope,
+    ) {
+        val state = session.receiveMutex.withLock { session.receiveTransfers[envelope.transferId] } ?: return
+        val completion = state.mutex.withLock {
+            val missingRanges = state.receivedRangeTracker?.missingRanges(state.totalBytes).orEmpty()
+            PayloadCompletionState(
+                receivedBytes = state.receivedBytes,
+                totalBytes = state.totalBytes,
+                missingRanges = buildWebRtcFileStreamMissingRanges(missingRanges, state.totalBytes),
+            )
+        }
+        if (completion.receivedBytes >= completion.totalBytes || completion.missingRanges.isEmpty()) {
+            finalizeIncomingFileTransfer(
+                session = session,
+                state = state,
+                success = true,
+                closeStreams = true,
+            )
+            return
+        }
+        LogKit.w(
+            "文件缺块等待重传: remote=${session.remoteId} transferId=${state.rawTransferId} " +
+                "received=${completion.receivedBytes}/${completion.totalBytes} missing=${completion.missingRanges.size}"
+        )
+        sendFileStreamControlEnvelope(
+            session,
+            WebRtcFileStreamControlEnvelope(
+                type = WebRtcFileStreamControlType.TransferResult,
+                transferId = state.rawTransferId,
+                success = false,
+                errorMessage = "缺少数据块",
+                missingRanges = completion.missingRanges,
+            )
+        )
+    }
+
+    private fun handleTransportFrame(
+        session: PeerSession,
+        payload: ByteArray,
+        role: ChannelRole,
+        label: String
+    ) {
+        if (role != ChannelRole.Control && role != ChannelRole.Legacy) {
+            LogKit.w("Ignore transport frame on non-control channel: remote=${session.remoteId} label=$label role=$role")
+            return
+        }
+        val capabilities = runCatching {
+            json.decodeFromString(
+                WebRtcTransportCapabilities.serializer(),
+                payload.decodeToString(startIndex = 1, endIndex = payload.size)
+            )
+        }.getOrNull()
+        if (capabilities == null) {
+            LogKit.w("Ignore invalid transport frame: remote=${session.remoteId} label=$label role=$role size=${payload.size}")
+            return
+        }
+        val sanitized = sanitizeWebRtcTransportCapabilities(capabilities)
+        session.remoteTransportCapabilities = sanitized
+        LogKit.i(
+            "Transport capabilities recv: remote=${session.remoteId} platform=${sanitized.platformType} " +
+                "profile=${sanitized.profileLabel} streams=${sanitized.maxStreams} " +
+                "chunk=${sanitized.maxChunkPayloadBytes} queue=${sanitized.maxStreamQueueCapacity} " +
+                "buffered=${sanitized.maxBufferedAmountLimit}/${sanitized.maxTotalBufferedAmountLimit} " +
+                "delay=${sanitized.bufferedAmountDelayMs}ms frame=${sanitized.maxFrameBytes}"
+        )
+    }
+
+    private suspend fun handleDeviceRpcFrame(session: PeerSession, payload: ByteArray) {
+        val envelope = runCatching {
+            decodeWebRtcDeviceRpcEnvelope(
+                payload.copyOfRange(1, payload.size)
+            )
+        }.getOrElse { error ->
+            LogKit.w("RPC 帧解码失败: remote=${session.remoteId} msg=${error.message}")
+            return
+        }
+
+        if (envelope.isResponse) {
+            val pending = pendingDeviceRpcMutex.withLock {
+                pendingDeviceRpcRequests.remove(envelope.requestId)
+            }
+            pending?.complete(envelope)
+            return
+        }
+
+        val response = try {
+            when (envelope.method) {
+                WebRtcDeviceRpcMethod.RootPaths -> {
+                    val service = pathService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用路径 RPC")
+                    val result = service.rootPaths(envelope.authToken)
+                    if (result.isFailure) {
+                        WebRtcDeviceRpcEnvelope(
+                            requestId = envelope.requestId,
+                            method = envelope.method,
+                            isResponse = true,
+                            errorMessage = result.exceptionOrNull()?.message ?: "获取根路径失败"
+                        )
+                    } else {
+                        WebRtcDeviceRpcEnvelope(
+                            requestId = envelope.requestId,
+                            method = envelope.method,
+                            isResponse = true,
+                            payload = ProtoBuf.encodeToByteArray(result.getOrDefault(emptyList()))
+                        )
+                    }
+                }
+
+                WebRtcDeviceRpcMethod.List -> {
+                    val service = pathService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用路径 RPC")
+                    val request = ProtoBuf.decodeFromByteArray<ListRequest>(envelope.payload)
+                    val result = service.list(envelope.authToken, request).toSerializableResult()
+                    WebRtcDeviceRpcEnvelope(
+                        requestId = envelope.requestId,
+                        method = envelope.method,
+                        isResponse = true,
+                        payload = ProtoBuf.encodeToByteArray(result)
+                    )
+                }
+
+                WebRtcDeviceRpcMethod.Exists -> {
+                    val service = pathService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用路径 RPC")
+                    val request = ProtoBuf.decodeFromByteArray<PathExistsRequest>(envelope.payload)
+                    encodeBooleanDeviceRpcResponse(envelope, service.exists(envelope.authToken, request))
+                }
+
+                WebRtcDeviceRpcMethod.CreateDirectory -> {
+                    val service = pathService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用路径 RPC")
+                    val request = ProtoBuf.decodeFromByteArray<CreateDirectoryRequest>(envelope.payload)
+                    encodeBooleanDeviceRpcResponse(envelope, service.createDirectory(envelope.authToken, request))
+                }
+
+                WebRtcDeviceRpcMethod.DeleteDirectory -> {
+                    val service = pathService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用路径 RPC")
+                    val request = ProtoBuf.decodeFromByteArray<DeleteDirectoryRequest>(envelope.payload)
+                    encodeBooleanDeviceRpcResponse(envelope, service.deleteDirectory(envelope.authToken, request))
+                }
+
+                WebRtcDeviceRpcMethod.GetBookmarks -> {
+                    val service = bookmarkService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用书签 RPC")
+                    val result = service.getBookmarks(envelope.authToken)
+                    if (result.isFailure) {
+                        WebRtcDeviceRpcEnvelope(
+                            requestId = envelope.requestId,
+                            method = envelope.method,
+                            isResponse = true,
+                            errorMessage = result.exceptionOrNull()?.message ?: "获取书签失败"
+                        )
+                    } else {
+                        WebRtcDeviceRpcEnvelope(
+                            requestId = envelope.requestId,
+                            method = envelope.method,
+                            isResponse = true,
+                            payload = ProtoBuf.encodeToByteArray(result.getOrDefault(emptyList()))
+                        )
+                    }
+                }
+
+                WebRtcDeviceRpcMethod.CreateBookmark -> {
+                    val service = bookmarkService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用书签 RPC")
+                    val request = ProtoBuf.decodeFromByteArray<CreateBookmarkRequest>(envelope.payload)
+                    encodeBooleanDeviceRpcResponse(envelope, service.createBookmark(envelope.authToken, request))
+                }
+
+                WebRtcDeviceRpcMethod.UpdateBookmark -> {
+                    val service = bookmarkService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用书签 RPC")
+                    val request = ProtoBuf.decodeFromByteArray<UpdateBookmarkRequest>(envelope.payload)
+                    encodeBooleanDeviceRpcResponse(envelope, service.updateBookmark(envelope.authToken, request))
+                }
+
+                WebRtcDeviceRpcMethod.DeleteBookmark -> {
+                    val service = bookmarkService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用书签 RPC")
+                    val request = ProtoBuf.decodeFromByteArray<DeleteBookmarkRequest>(envelope.payload)
+                    encodeBooleanDeviceRpcResponse(envelope, service.deleteBookmark(envelope.authToken, request))
+                }
+
+                WebRtcDeviceRpcMethod.RenameFiles -> {
+                    val service = fileService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用文件 RPC")
+                    val request = ProtoBuf.decodeFromByteArray<RenameRequest>(envelope.payload)
+                    encodeBatchBooleanDeviceRpcResponse(envelope, service.renames(envelope.authToken, request))
+                }
+
+                WebRtcDeviceRpcMethod.CreateFolders -> {
+                    val service = fileService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用文件 RPC")
+                    val request = ProtoBuf.decodeFromByteArray<CreateFolderRequest>(envelope.payload)
+                    encodeBatchBooleanDeviceRpcResponse(envelope, service.createFolders(envelope.authToken, request))
+                }
+
+                WebRtcDeviceRpcMethod.CreateFiles -> {
+                    val service = fileService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用文件 RPC")
+                    val request = ProtoBuf.decodeFromByteArray<CreateFileRequest>(envelope.payload)
+                    encodeBatchBooleanDeviceRpcResponse(envelope, service.createFiles(envelope.authToken, request))
+                }
+
+                WebRtcDeviceRpcMethod.DeleteFiles -> {
+                    val service = fileService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用文件 RPC")
+                    val request = ProtoBuf.decodeFromByteArray<DeleteRequest>(envelope.payload)
+                    encodeBatchBooleanDeviceRpcResponse(envelope, service.deletes(envelope.authToken, request))
+                }
+
+                WebRtcDeviceRpcMethod.WriteBytes -> {
+                    val service = fileService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用文件 RPC")
+                    val request = ProtoBuf.decodeFromByteArray<WriteBytesRequest>(envelope.payload)
+                    encodeBooleanDeviceRpcResponse(envelope, service.writeBytes(envelope.authToken, request))
+                }
+
+                WebRtcDeviceRpcMethod.ReadBytes -> {
+                    val service = fileService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用文件 RPC")
+                    val request = ProtoBuf.decodeFromByteArray<ReadBytesRequest>(envelope.payload)
+                    val result = service.readBytes(envelope.authToken, request)
+                    if (result.isFailure) {
+                        WebRtcDeviceRpcEnvelope(
+                            requestId = envelope.requestId,
+                            method = envelope.method,
+                            isResponse = true,
+                            errorMessage = result.exceptionOrNull()?.message ?: "读取文件失败"
+                        )
+                    } else {
+                        WebRtcDeviceRpcEnvelope(
+                            requestId = envelope.requestId,
+                            method = envelope.method,
+                            isResponse = true,
+                            payload = ProtoBuf.encodeToByteArray(result.getOrThrow())
+                        )
+                    }
+                }
+
+                WebRtcDeviceRpcMethod.GetFileByPath -> {
+                    val service = fileService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用文件 RPC")
+                    val request = ProtoBuf.decodeFromByteArray<GetFileByPathRequest>(envelope.payload)
+                    encodeFileSimpleInfoDeviceRpcResponse(envelope, service.getFileByPath(envelope.authToken, request))
+                }
+
+                WebRtcDeviceRpcMethod.GetFileByPathAndName -> {
+                    val service = fileService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用文件 RPC")
+                    val request = ProtoBuf.decodeFromByteArray<GetFileByPathAndNameRequest>(envelope.payload)
+                    encodeFileSimpleInfoDeviceRpcResponse(envelope, service.getFileByPathAndName(envelope.authToken, request))
+                }
+
+                WebRtcDeviceRpcMethod.GetFileInfoByPath -> {
+                    val service = fileService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用文件 RPC")
+                    val request = ProtoBuf.decodeFromByteArray<GetFileByPathRequest>(envelope.payload)
+                    encodeFileInfoDeviceRpcResponse(envelope, service.getFileInfoByPath(envelope.authToken, request))
+                }
+
+                WebRtcDeviceRpcMethod.GetFileInfoByPathAndName -> {
+                    val service = fileService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用文件 RPC")
+                    val request = ProtoBuf.decodeFromByteArray<GetFileByPathAndNameRequest>(envelope.payload)
+                    encodeFileInfoDeviceRpcResponse(envelope, service.getFileInfoByPathAndName(envelope.authToken, request))
+                }
+
+                WebRtcDeviceRpcMethod.ReadFileLines -> {
+                    val service = fileService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用文件 RPC")
+                    val request = ProtoBuf.decodeFromByteArray<ReadFileLinesRequest>(envelope.payload)
+                    val result = service.readFileLines(envelope.authToken, request)
+                    if (result.isFailure) {
+                        WebRtcDeviceRpcEnvelope(
+                            requestId = envelope.requestId,
+                            method = envelope.method,
+                            isResponse = true,
+                            errorMessage = result.exceptionOrNull()?.message ?: "读取文件行失败"
+                        )
+                    } else {
+                        WebRtcDeviceRpcEnvelope(
+                            requestId = envelope.requestId,
+                            method = envelope.method,
+                            isResponse = true,
+                            payload = ProtoBuf.encodeToByteArray(result.getOrDefault(emptyList()))
+                        )
+                    }
+                }
+
+                WebRtcDeviceRpcMethod.AppendToFile -> {
+                    val service = fileService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用文件 RPC")
+                    val request = ProtoBuf.decodeFromByteArray<AppendToFileRequest>(envelope.payload)
+                    encodeBooleanDeviceRpcResponse(envelope, service.appendToFile(envelope.authToken, request))
+                }
+
+                WebRtcDeviceRpcMethod.CopyPath -> {
+                    val service = fileCopyService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用复制 RPC")
+                    val request = ProtoBuf.decodeFromByteArray<CopyPathRequest>(envelope.payload)
+                    scope.launch {
+                        service.copyPath(envelope.authToken, request) { progress ->
+                            sendCopyProgressEnvelope(
+                                session = session,
+                                envelope = WebRtcCopyProgressEnvelope(
+                                    requestId = request.requestId,
+                                    progress = progress,
+                                )
+                            )
+                        }
+                    }
+                    encodeBooleanDeviceRpcResponse(envelope, Result.success(true))
+                }
+
+                WebRtcDeviceRpcMethod.ControlCopy -> {
+                    val service = fileCopyService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用复制 RPC")
+                    val request = ProtoBuf.decodeFromByteArray<CopyPathControlRequest>(envelope.payload)
+                    encodeBooleanDeviceRpcResponse(envelope, service.controlCopy(envelope.authToken, request))
+                }
+
+                WebRtcDeviceRpcMethod.GetTheme -> {
+                    val provider = themeProvider ?: return sendDeviceRpcError(session, envelope, "当前设备未启用主题 RPC")
+                    val request = ProtoBuf.decodeFromByteArray<DeviceThemeRequest>(envelope.payload)
+                    WebRtcDeviceRpcEnvelope(
+                        requestId = envelope.requestId,
+                        method = envelope.method,
+                        isResponse = true,
+                        payload = ProtoBuf.encodeToByteArray(provider(request.isDark))
+                    )
+                }
+            }
+        } catch (error: Throwable) {
+            WebRtcDeviceRpcEnvelope(
+                requestId = envelope.requestId,
+                method = envelope.method,
+                isResponse = true,
+                errorMessage = error.message ?: "设备 RPC 处理失败"
+            )
+        }
+
+        sendDeviceRpcEnvelope(session, response)
+    }
+
+    private fun encodeBooleanDeviceRpcResponse(
+        requestEnvelope: WebRtcDeviceRpcEnvelope,
+        result: Result<Boolean>,
+    ): WebRtcDeviceRpcEnvelope {
+        return WebRtcDeviceRpcEnvelope(
+            requestId = requestEnvelope.requestId,
+            method = requestEnvelope.method,
+            isResponse = true,
+            payload = ProtoBuf.encodeToByteArray(result.toSerializableResult())
+        )
+    }
+
+    private fun encodeBatchBooleanDeviceRpcResponse(
+        requestEnvelope: WebRtcDeviceRpcEnvelope,
+        result: Result<List<Result<Boolean>>>,
+    ): WebRtcDeviceRpcEnvelope {
+        return if (result.isFailure) {
+            WebRtcDeviceRpcEnvelope(
+                requestId = requestEnvelope.requestId,
+                method = requestEnvelope.method,
+                isResponse = true,
+                errorMessage = result.exceptionOrNull()?.message ?: "文件操作失败"
+            )
+        } else {
+            WebRtcDeviceRpcEnvelope(
+                requestId = requestEnvelope.requestId,
+                method = requestEnvelope.method,
+                isResponse = true,
+                payload = ProtoBuf.encodeToByteArray(
+                    result.getOrDefault(emptyList()).map { item -> item.toSerializableResult() }
+                )
+            )
+        }
+    }
+
+    private fun encodeFileSimpleInfoDeviceRpcResponse(
+        requestEnvelope: WebRtcDeviceRpcEnvelope,
+        result: Result<FileSimpleInfo>,
+    ): WebRtcDeviceRpcEnvelope {
+        return if (result.isFailure) {
+            WebRtcDeviceRpcEnvelope(
+                requestId = requestEnvelope.requestId,
+                method = requestEnvelope.method,
+                isResponse = true,
+                errorMessage = result.exceptionOrNull()?.message ?: "获取文件信息失败"
+            )
+        } else {
+            WebRtcDeviceRpcEnvelope(
+                requestId = requestEnvelope.requestId,
+                method = requestEnvelope.method,
+                isResponse = true,
+                payload = ProtoBuf.encodeToByteArray(result.getOrThrow())
+            )
+        }
+    }
+
+    private fun encodeFileInfoDeviceRpcResponse(
+        requestEnvelope: WebRtcDeviceRpcEnvelope,
+        result: Result<FileInfo>,
+    ): WebRtcDeviceRpcEnvelope {
+        return if (result.isFailure) {
+            WebRtcDeviceRpcEnvelope(
+                requestId = requestEnvelope.requestId,
+                method = requestEnvelope.method,
+                isResponse = true,
+                errorMessage = result.exceptionOrNull()?.message ?: "获取文件详情失败"
+            )
+        } else {
+            WebRtcDeviceRpcEnvelope(
+                requestId = requestEnvelope.requestId,
+                method = requestEnvelope.method,
+                isResponse = true,
+                payload = ProtoBuf.encodeToByteArray(result.getOrThrow())
+            )
+        }
+    }
+
+    private suspend fun sendDeviceRpcEnvelope(session: PeerSession, envelope: WebRtcDeviceRpcEnvelope) {
+        val channel = session.primaryChannel() ?: return
+        val frame = buildDeviceRpcFrame(envelope).getOrElse { error ->
+            LogKit.w(
+                "丢弃超限设备 RPC 响应: remote=${session.remoteId} requestId=${envelope.requestId} " +
+                    "method=${envelope.method} error=${error.message}"
+            )
+            return
+        }
+        if (!sendFrameWithBackpressure(channel, frame)) {
+            LogKit.w("发送设备 RPC 响应失败: remote=${session.remoteId} requestId=${envelope.requestId}")
+        }
+    }
+
+    private suspend fun sendCopyProgressEnvelope(session: PeerSession, envelope: WebRtcCopyProgressEnvelope) {
+        val channel = session.primaryChannel() ?: return
+        val frame = wrapFrame(frameCopyProgress, encodeWebRtcCopyProgressEnvelope(envelope))
+        if (!sendFrameWithBackpressure(channel, frame)) {
+            LogKit.w("发送复制进度失败: remote=${session.remoteId} requestId=${envelope.requestId}")
+        }
+    }
+
+    override suspend fun sendFileStreamControlEnvelope(
+        session: PeerSession,
+        envelope: WebRtcFileStreamControlEnvelope,
+    ): Boolean {
+        val channel = session.primaryChannel()
+        if (channel == null) {
+            LogKit.w(
+                "发送文件流控制消息失败: remote=${session.remoteId} transferId=${envelope.transferId} " +
+                    "type=${envelope.type} reason=no-primary-channel"
+            )
+            return false
+        }
+        val frame = wrapFrame(frameFileStreamControl, encodeWebRtcFileStreamControlEnvelope(envelope))
+        if (!sendFrameWithBackpressure(channel, frame)) {
+            LogKit.w(
+                "发送文件流控制消息失败: remote=${session.remoteId} transferId=${envelope.transferId} type=${envelope.type}"
+            )
+            return false
+        } else if (
+            envelope.type == WebRtcFileStreamControlType.PayloadReady ||
+            envelope.type == WebRtcFileStreamControlType.TransferResult ||
+            envelope.type == WebRtcFileStreamControlType.PayloadComplete
+        ) {
+            LogKit.i(
+                "发送文件流控制消息成功: remote=${session.remoteId} transferId=${envelope.transferId} " +
+                    "type=${envelope.type} success=${envelope.success} error=${envelope.errorMessage}"
+            )
+        }
+        return true
+    }
+
+    private suspend fun sendDeviceRpcError(
+        session: PeerSession,
+        requestEnvelope: WebRtcDeviceRpcEnvelope,
+        message: String,
+    ) {
+        sendDeviceRpcEnvelope(
+            session,
+            WebRtcDeviceRpcEnvelope(
+                requestId = requestEnvelope.requestId,
+                method = requestEnvelope.method,
+                isResponse = true,
+                errorMessage = message
+            )
+        )
+    }
+
+    private suspend fun handleMetaFrame(session: PeerSession, payload: ByteArray) {
+        val meta = runCatching {
+            json.decodeFromString(
+                FileMeta.serializer(),
+                payload.decodeToString(startIndex = 1, endIndex = payload.size)
+            )
+        }.getOrNull() ?: return
+        if (isFileStreamTransferCancelled(meta.id)) {
+            LogKit.i("忽略已取消传输的元信息: remote=${session.remoteId} transferId=${meta.id}")
+            return
+        }
+
+        val state = session.receiveMutex.withLock {
+            if (session.receiveTransfers.containsKey(meta.id)) {
+                return@withLock null
+            }
+            val incomingFileTarget = session.pendingIncomingFileTargets.remove(meta.id)
+            val striped = meta.streams != null
+            val rangeTracker = if (striped) {
+                session.pendingStripedRanges.remove(meta.id)?.also { it.clampTo(meta.size) }
+                    ?: ReceivedByteRangeTracker().apply { clampTo(meta.size) }
+            } else {
+                null
+            }
+            val receivedBytes = if (striped) rangeTracker?.totalBytes ?: 0L else 0L
+            val tracker = SpeedTracker(::nowMs)
+            tracker.start(receivedBytes)
+            val newState = ReceiveTransferState(
+                progressId = buildWebRtcTransferProgressId(session.remoteId, meta.id),
+                rawTransferId = meta.id,
+                name = meta.name,
+                totalBytes = meta.size,
+                tracker = tracker,
+                striped = striped,
+                incomingFileTarget = incomingFileTarget,
+                receivedRangeTracker = rangeTracker,
+                receivedBytes = receivedBytes,
+                lastProgressBytes = receivedBytes,
+                lastProgressAtMs = nowMs()
+            )
+            session.receiveTransfers[meta.id] = newState
+            if (!striped) {
+                session.receiveOrder.add(meta.id)
+            }
+            newState
+        } ?: return
+
+        registerFileStreamTransferControl(
+            transferId = meta.id,
+            remoteId = session.remoteId,
+            direction = TransferDirection.Receive,
+            localSendsPayload = false,
+        )
+
+        val (receivedBytes, snapshot) = state.mutex.withLock {
+            state.receivedBytes to state.tracker.snapshot()
+        }
+        LogKit.i(
+            "接收文件元信息: remote=${session.remoteId} transferId=${meta.id} striped=${state.striped} " +
+                "target=${state.incomingFileTarget?.finalPath ?: "<memory>"} pending=$receivedBytes/${meta.size}"
+        )
+        val prepareResult = state.incomingFileTarget?.prepare()
+        if (prepareResult != null && (prepareResult.isFailure || !prepareResult.getOrDefault(false))) {
+            val message = prepareResult.exceptionOrNull()?.message ?: "准备接收失败"
+            finalizeIncomingFileTransfer(
+                session = session,
+                state = state,
+                success = false,
+                errorMessage = message,
+                closeStreams = true,
+            )
+            if (state.striped) {
+                sendFileStreamControlEnvelope(
+                    session,
+                    WebRtcFileStreamControlEnvelope(
+                        type = WebRtcFileStreamControlType.PayloadReady,
+                        transferId = meta.id,
+                        success = false,
+                        errorMessage = message,
+                    )
+                )
+            }
+            return
+        }
+        if (state.striped) {
+            sendFileStreamControlEnvelope(
+                session,
+                WebRtcFileStreamControlEnvelope(
+                    type = WebRtcFileStreamControlType.PayloadReady,
+                    transferId = meta.id,
+                    success = true
+                )
+            )
+        }
+        logTransferMeta(TransferDirection.Receive, meta, session, pendingBytes = receivedBytes)
+        updateTransfer(
+            TransferProgress(
+                id = state.progressId,
+                name = meta.name,
+                totalBytes = meta.size,
+                transferredBytes = receivedBytes,
+                speedBytesPerSec = snapshot.instantBytesPerSec,
+                direction = TransferDirection.Receive,
+                status = TransferStatus.InProgress,
+                averageSpeedBytesPerSec = snapshot.averageBytesPerSec,
+                elapsedMs = snapshot.elapsedMs,
+                peerId = session.remoteId,
+                peerName = session.peer.name
+            )
+        )
+        if (meta.size == 0L || receivedBytes >= meta.size) {
+            if (state.incomingFileTarget != null) {
+                finalizeIncomingFileTransfer(
+                    session = session,
+                    state = state,
+                    success = true,
+                    closeStreams = true,
+                )
+            } else {
+                markTransferCompleted(state.progressId, receivedBytes)
+                closeInboundStreams(session, meta.id)
+                session.receiveMutex.withLock {
+                    session.receiveTransfers.remove(meta.id)
+                    session.receiveOrder.remove(meta.id)
+                }
+            }
+        }
+    }
+
+    private suspend fun handleChunkFrame(
+        session: PeerSession,
+        payload: ByteArray,
+        role: ChannelRole,
+        label: String,
+        streamInfo: StreamLabelInfo?
+    ) {
+        if (role == ChannelRole.Stream) {
+            if (streamInfo != null) {
+                val decoded = WebRtcChunkCodec.decodeViewForKnownStream(
+                    buffer = payload,
+                    transferId = streamInfo.transferId,
+                    transferIdBytes = streamInfo.transferIdBytes,
+                    streamIndex = streamInfo.streamIndex,
+                    startIndex = 1
+                )
+                if (decoded != null) {
+                    handleStripedChunk(session, decoded, payload)
+                    return
+                }
+                LogKit.w("Striped chunk decode failed: remote=${session.remoteId} label=$label")
+                return
+            }
+            if (isWebRtcPersistentPayloadChannelLabel(label)) {
+                val decoded = WebRtcChunkCodec.decodeView(payload, startIndex = 1)
+                if (decoded != null) {
+                    handleStripedChunk(session, decoded, payload)
+                } else {
+                    LogKit.w("Persistent payload chunk decode failed: remote=${session.remoteId} label=$label")
+                }
+                return
+            }
+        }
+
+        val decoded = WebRtcChunkCodec.decodeView(payload, startIndex = 1)
+        val knownTransfer = decoded != null && session.receiveMutex.withLock {
+            session.receiveTransfers.containsKey(decoded.transferId) ||
+                    session.pendingStripedRanges.containsKey(decoded.transferId)
+        }
+        if (decoded != null && knownTransfer) {
+            handleStripedChunk(session, decoded, payload)
+            return
+        }
+        handleLegacyChunk(session, payload)
+    }
+
+    private suspend fun handleStripedChunk(
+        session: PeerSession,
+        chunk: WebRtcChunkCodec.DecodedChunkView,
+        frame: ByteArray,
+    ) {
+        val payloadSize = chunk.payloadSize.toLong()
+        if (payloadSize <= 0L) return
+        val state = session.receiveMutex.withLock { session.receiveTransfers[chunk.transferId] }
+        if (state == null) {
+            if (isFileStreamTransferCancelled(chunk.transferId)) {
+                return
+            }
+            session.receiveMutex.withLock {
+                session.pendingStripedRanges.getOrPut(chunk.transferId) { ReceivedByteRangeTracker() }
+                    .add(chunk.offset, payloadSize)
+            }
+            return
+        }
+        val rangeTracker = state.receivedRangeTracker ?: return
+        val incomingFileTarget = state.incomingFileTarget
+        if (incomingFileTarget != null) {
+            val chunkBytes = frame.copyOfRange(chunk.payloadOffset, chunk.payloadOffset + chunk.payloadSize)
+            val writeResult = incomingFileTarget.writeMutex.withLock {
+                incomingFileTarget.writeChunk(chunkBytes, chunk.offset)
+            }
+            if (writeResult.isFailure || !writeResult.getOrDefault(false)) {
+                val message = writeResult.exceptionOrNull()?.message ?: "写入接收文件失败"
+                finalizeIncomingFileTransfer(
+                    session = session,
+                    state = state,
+                    success = false,
+                    errorMessage = message,
+                    closeStreams = true,
+                )
+                return
+            }
+        }
+        val decision = state.mutex.withLock {
+            val added = rangeTracker.add(chunk.offset, payloadSize)
+            if (added <= 0L) {
+                return@withLock ReceiveProgressDecision(
+                    receivedBytes = state.receivedBytes,
+                    snapshot = state.tracker.snapshot(state.receivedBytes),
+                    addedBytes = 0L,
+                    shouldPublish = false
+                )
+            }
+            state.receivedBytes = rangeTracker.totalBytes.coerceAtMost(state.totalBytes)
+            val now = nowMs()
+            val shouldPublish =
+                state.receivedBytes >= state.totalBytes ||
+                    shouldRefreshTransferProgress(
+                        lastProgressBytes = state.lastProgressBytes,
+                        currentBytes = state.receivedBytes,
+                        lastProgressAtMs = state.lastProgressAtMs,
+                        now = now
+                    )
+            val snapshot = if (shouldPublish) {
+                state.lastProgressBytes = state.receivedBytes
+                state.lastProgressAtMs = now
+                state.tracker.update(state.receivedBytes)
+            } else {
+                state.tracker.snapshot(state.receivedBytes)
+            }
+            ReceiveProgressDecision(
+                receivedBytes = state.receivedBytes,
+                snapshot = snapshot,
+                addedBytes = added,
+                shouldPublish = shouldPublish
+            )
+        }
+        if (decision.addedBytes <= 0L) return
+        incomingFileTarget?.onProgress?.invoke(decision.receivedBytes, state.totalBytes)
+        if (decision.shouldPublish) {
+            updateTransfer(
+                TransferProgress(
+                    id = state.progressId,
+                    name = state.name,
+                    totalBytes = state.totalBytes,
+                    transferredBytes = decision.receivedBytes,
+                    speedBytesPerSec = decision.snapshot.instantBytesPerSec,
+                    direction = TransferDirection.Receive,
+                    status = TransferStatus.InProgress,
+                    averageSpeedBytesPerSec = decision.snapshot.averageBytesPerSec,
+                    elapsedMs = decision.snapshot.elapsedMs,
+                    peerId = session.remoteId,
+                    peerName = session.peer.name
+                )
+            )
+        }
+        if (decision.receivedBytes >= state.totalBytes) {
+            finalizeIncomingFileTransfer(
+                session = session,
+                state = state,
+                success = true,
+                closeStreams = true,
+            )
+        }
+    }
+
+    private suspend fun handleLegacyChunk(session: PeerSession, payload: ByteArray) {
+        val bodySize = (payload.size - 1).coerceAtLeast(0)
+        if (bodySize <= 0) return
+        val currentId = session.receiveMutex.withLock { session.receiveOrder.firstOrNull() } ?: return
+        val state = session.receiveMutex.withLock { session.receiveTransfers[currentId] } ?: return
+        val incomingFileTarget = state.incomingFileTarget
+        if (incomingFileTarget != null) {
+            val currentOffset = state.mutex.withLock { state.receivedBytes }
+            val chunkBytes = payload.copyOfRange(1, payload.size)
+            val writeResult = incomingFileTarget.writeMutex.withLock {
+                incomingFileTarget.writeChunk(chunkBytes, currentOffset)
+            }
+            if (writeResult.isFailure || !writeResult.getOrDefault(false)) {
+                val message = writeResult.exceptionOrNull()?.message ?: "写入接收文件失败"
+                finalizeIncomingFileTransfer(
+                    session = session,
+                    state = state,
+                    success = false,
+                    errorMessage = message,
+                    closeStreams = true,
+                )
+                return
+            }
+        }
+        val decision = state.mutex.withLock {
+            state.receivedBytes += bodySize
+            val now = nowMs()
+            val shouldPublish =
+                state.receivedBytes >= state.totalBytes ||
+                    shouldRefreshTransferProgress(
+                        lastProgressBytes = state.lastProgressBytes,
+                        currentBytes = state.receivedBytes,
+                        lastProgressAtMs = state.lastProgressAtMs,
+                        now = now
+                    )
+            val snapshot = if (shouldPublish) {
+                state.lastProgressBytes = state.receivedBytes
+                state.lastProgressAtMs = now
+                state.tracker.update(state.receivedBytes)
+            } else {
+                state.tracker.snapshot(state.receivedBytes)
+            }
+            ReceiveProgressDecision(
+                receivedBytes = state.receivedBytes,
+                snapshot = snapshot,
+                addedBytes = bodySize.toLong(),
+                shouldPublish = shouldPublish
+            )
+        }
+        if (decision.shouldPublish) {
+            updateTransfer(
+                TransferProgress(
+                    id = state.progressId,
+                    name = state.name,
+                    totalBytes = state.totalBytes,
+                    transferredBytes = decision.receivedBytes,
+                    speedBytesPerSec = decision.snapshot.instantBytesPerSec,
+                    direction = TransferDirection.Receive,
+                    status = TransferStatus.InProgress,
+                    averageSpeedBytesPerSec = decision.snapshot.averageBytesPerSec,
+                    elapsedMs = decision.snapshot.elapsedMs,
+                    peerId = session.remoteId,
+                    peerName = session.peer.name
+                )
+            )
+        }
+        if (decision.receivedBytes >= state.totalBytes) {
+            if (incomingFileTarget != null) {
+                finalizeIncomingFileTransfer(
+                    session = session,
+                    state = state,
+                    success = true,
+                    closeStreams = true,
+                )
+            } else {
+                markTransferCompleted(state.progressId, decision.receivedBytes)
+                session.receiveMutex.withLock {
+                    session.receiveTransfers.remove(state.rawTransferId)
+                    if (session.receiveOrder.isNotEmpty()) {
+                        session.receiveOrder.removeFirst()
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun finalizeIncomingFileTransfer(
+        session: PeerSession,
+        state: ReceiveTransferState,
+        success: Boolean,
+        errorMessage: String = "",
+        closeStreams: Boolean = false,
+        notifyTransferResult: Boolean = true,
+    ) {
+        val target = state.incomingFileTarget
+        val finalResult = if (target != null && success) {
+            commitIncomingFileTarget(target)
+        } else if (target != null) {
+            cleanupIncomingFileTarget(target)
+            Result.failure(IllegalStateException(errorMessage.ifBlank { "接收文件失败" }))
+        } else if (success) {
+            Result.success(true)
+        } else {
+            Result.failure(IllegalStateException(errorMessage.ifBlank { "接收文件失败" }))
+        }
+
+        if (finalResult.isSuccess && finalResult.getOrDefault(false)) {
+            markTransferCompleted(state.progressId, state.totalBytes)
+        } else {
+            markTransferFailed(
+                state.progressId,
+                finalResult.exceptionOrNull()?.message ?: errorMessage.ifBlank { "接收文件失败" }
+            )
+        }
+
+        if (closeStreams) {
+            closeInboundStreams(session, state.rawTransferId)
+        }
+        session.receiveMutex.withLock {
+            session.receiveTransfers.remove(state.rawTransferId)
+            session.receiveOrder.remove(state.rawTransferId)
+            session.pendingIncomingFileTargets.remove(state.rawTransferId)
+        }
+        target?.localResult?.complete(finalResult)
+        LogKit.i(
+            "接收文件收尾: remote=${session.remoteId} transferId=${state.rawTransferId} " +
+                "success=${finalResult.isSuccess && finalResult.getOrDefault(false)} " +
+                "target=${target?.finalPath ?: "<memory>"} " +
+                "control=${session.controlChannel?.state}:${session.controlChannel?.bufferedAmount ?: 0L} " +
+                "legacy=${session.legacyChannel?.state}:${session.legacyChannel?.bufferedAmount ?: 0L} " +
+                "payload=${session.payloadChannel?.state}:${session.payloadChannel?.bufferedAmount ?: 0L}"
+        )
+        if (target != null && notifyTransferResult) {
+            sendFileStreamControlEnvelope(
+                session,
+                WebRtcFileStreamControlEnvelope(
+                    type = WebRtcFileStreamControlType.TransferResult,
+                    transferId = state.rawTransferId,
+                    success = finalResult.isSuccess && finalResult.getOrDefault(false),
+                    errorMessage = finalResult.exceptionOrNull()?.message ?: errorMessage
+                )
+            )
+        }
+    }
+
+    internal suspend fun cancelIncomingFileStreamTransfer(
+        session: PeerSession,
+        transferId: String,
+        reason: String,
+    ): Boolean {
+        val state = session.receiveMutex.withLock { session.receiveTransfers[transferId] }
+        if (state != null) {
+            finalizeIncomingFileTransfer(
+                session = session,
+                state = state,
+                success = false,
+                errorMessage = reason,
+                closeStreams = true,
+                notifyTransferResult = false,
+            )
+            return true
+        }
+
+        val target = session.receiveMutex.withLock {
+            session.pendingIncomingFileTargets.remove(transferId).also {
+                session.pendingStripedRanges.remove(transferId)
+                session.receiveOrder.remove(transferId)
+            }
+        } ?: return false
+
+        cleanupIncomingFileTarget(target)
+        target.localResult?.complete(Result.failure(CancellationException(reason)))
+        return true
+    }
+
+    private suspend fun commitIncomingFileTarget(target: IncomingFileTarget): Result<Boolean> =
+        target.commit()
+
+    override suspend fun handleStreamClosed(
+        session: PeerSession,
+        label: String,
+        isPersistentPayloadChannel: Boolean
+    ) {
+        if (isPersistentPayloadChannel) {
+            val activeTransferIds = session.receiveMutex.withLock {
+                session.receiveTransfers.values
+                    .filter { it.striped }
+                    .map { it.rawTransferId }
+            }
+            activeTransferIds.forEach { transferId ->
+                val state = session.receiveMutex.withLock { session.receiveTransfers[transferId] } ?: return@forEach
+                repeat(3) {
+                    yield()
+                    delay(50.milliseconds)
+                    val done = state.mutex.withLock { state.receivedBytes >= state.totalBytes }
+                    if (done) return@forEach
+                }
+                val stillTracked = session.receiveMutex.withLock { session.receiveTransfers.containsKey(transferId) }
+                if (!stillTracked) return@forEach
+                val incomplete = state.mutex.withLock { state.receivedBytes < state.totalBytes }
+                if (incomplete) {
+                    finalizeIncomingFileTransfer(
+                        session = session,
+                        state = state,
+                        success = false,
+                        errorMessage = "数据通道已关闭",
+                        closeStreams = false,
+                    )
+                }
+            }
+            return
+        }
+        val info = parseStreamLabel(label) ?: return
+        val remainingStreams = session.receiveMutex.withLock {
+            session.inboundStreamChannels[info.transferId]?.let { list ->
+                list.removeAll { it.label == label }
+                if (list.isEmpty()) {
+                    session.inboundStreamChannels.remove(info.transferId)
+                    0
+                } else {
+                    list.size
+                }
+            } ?: 0
+        }
+        if (remainingStreams > 0) return
+        val state = session.receiveMutex.withLock { session.receiveTransfers[info.transferId] } ?: return
+        // Grace period: onClose can race with pending onMessage data still in the flow buffer.
+        // Yield and delay briefly so chunk handlers can finish processing before we declare failure.
+        repeat(3) {
+            yield()
+            delay(50.milliseconds)
+            val done = state.mutex.withLock { state.receivedBytes >= state.totalBytes }
+            if (done) return
+        }
+        val stillTracked = session.receiveMutex.withLock { session.receiveTransfers.containsKey(info.transferId) }
+        if (!stillTracked) return
+        val incomplete = state.mutex.withLock { state.receivedBytes < state.totalBytes }
+        if (incomplete) {
+            finalizeIncomingFileTransfer(
+                session = session,
+                state = state,
+                success = false,
+                errorMessage = "数据通道已关闭",
+                closeStreams = true,
+            )
+        }
+    }
+
+    private suspend fun closeInboundStreams(session: PeerSession, transferId: String) {
+        val channels = session.receiveMutex.withLock { session.inboundStreamChannels.remove(transferId) } ?: return
+        channels.forEach { channel ->
+            runCatching { channel.close() }
+        }
+        val deadline = nowMs() + 2000L
+        while (nowMs() < deadline) {
+            if (channels.all { it.state == WebRtcDataChannelState.Closed }) return
+            delay(20.milliseconds)
+        }
+    }
+
+    override fun startKeepAlive(session: PeerSession, channel: WebRtcDataChannel, generation: Int) {
+        stopKeepAlive(session)
+        session.keepAliveJob = scope.launch {
+            val ping = byteArrayOf(frameKeepAlive)
+            while (generation == session.generation && channel.state == WebRtcDataChannelState.Open) {
+                channel.send(ping)
+                delay(keepAliveIntervalMs.milliseconds)
+            }
+        }
+    }
+
+    override fun stopKeepAlive(session: PeerSession) {
+        session.keepAliveJob?.cancel()
+        session.keepAliveJob = null
+    }
+
+    override fun closeSessionResources(session: PeerSession, reason: String) {
+        stopKeepAlive(session)
+        session.remoteTransportCapabilities = null
+        closeSessionPeerConnection(session)
+        clearSessionReceiveState(session, reason)
+    }
+
+    override fun closeSessionPeerConnection(session: PeerSession) {
+        // 先推进代际，再关闭旧连接，避免旧 onClose/onConnectionStateChange 事件污染新会话状态。
+        session.generation += 1
+        val pc = session.peerConnection
+        val channels = session.activeChannels.toList()
+        session.peerConnection = null
+        session.peerConnectionState = null
+        session.controlChannel = null
+        session.legacyChannel = null
+        session.payloadChannel = null
+        session.remoteTransportCapabilities = null
+        session.remoteIceCandidates.clear()
+        session.isRelayConnection = false
+        session.activeChannels.clear()
+        session.started = false
+        channels.forEach { channel ->
+            runCatching { channel.close() }
+        }
+        pc?.close()
+    }
+
+    private fun clearSessionReceiveState(session: PeerSession, reason: String) {
+        session.receiveTransfers.values.forEach { state ->
+            markTransferFailed(state.progressId, reason)
+            state.incomingFileTarget?.let { target ->
+                cleanupIncomingFileTarget(target)
+                target.localResult?.complete(Result.failure(IllegalStateException(reason)))
+            }
+        }
+        val pendingTargets = session.pendingIncomingFileTargets.values.toList()
+        pendingTargets.forEach { target ->
+            cleanupIncomingFileTarget(target)
+            target.localResult?.complete(Result.failure(IllegalStateException(reason)))
+        }
+        val pendingChannels = session.inboundStreamChannels.values.flatten()
+        pendingChannels.forEach { channel ->
+            runCatching { channel.close() }
+        }
+        session.inboundStreamChannels.clear()
+        session.receiveTransfers.clear()
+        session.pendingIncomingFileTargets.clear()
+        session.pendingStripedRanges.clear()
+        session.receiveOrder.clear()
+    }
+
+    override fun prepareIncomingFileTarget(
+        finalPath: String,
+        totalBytes: Long,
+        transferId: String,
+        onProgress: (suspend (Long, Long) -> Unit)?,
+        localResult: CompletableDeferred<Result<Boolean>>?,
+        writer: IncomingFileChunkWriter,
+    ): IncomingFileTarget {
+        val resolvedWriter = if (writer === FileSystemIncomingFileChunkWriter) {
+            incomingFileChunkWriterFactory?.invoke(finalPath, totalBytes, transferId, onProgress)
+                ?: writer
+        } else {
+            writer
+        }
+        return IncomingFileTarget(
+            transferId = transferId,
+            finalPath = finalPath,
+            totalBytes = totalBytes,
+            onProgress = onProgress,
+            localResult = localResult,
+            writer = resolvedWriter,
+        )
+    }
+
+    private fun cleanupPath(path: String) {
+        if (!PathUtils.exists(path)) return
+        val file = FileUtils.getFile(path).getOrNull() ?: return
+        if (file.isDirectory) {
+            PathUtils.deleteDirectory(path)
+        } else {
+            runCatching { FileUtils.deleteFile(path) }.getOrNull()
+        }
+    }
+
+    override fun cleanupIncomingFileTarget(target: IncomingFileTarget) {
+        target.cleanup()
+        runCatching { cleanupPath(target.finalPath) }
+    }
+
+    override fun failActiveTransfersForPeer(peerId: String, reason: String) {
+        val active = buildMap {
+            latestTransfers.values.forEach { progress ->
+                if (progress.peerId == peerId) {
+                    put(progress.id, progress)
+                }
+            }
+            _transfers.value.values.forEach { progress ->
+                if (progress.peerId == peerId) {
+                    put(progress.id, progress)
+                }
+            }
+        }
+        active.values
+            .filter { it.status == TransferStatus.InProgress }
+            .forEach { progress ->
+                markTransferFailed(progress.id, reason)
+            }
+    }
+
+}

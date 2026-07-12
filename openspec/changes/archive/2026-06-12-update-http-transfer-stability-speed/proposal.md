@@ -28,12 +28,12 @@ Large JVM-to-Android and Android-to-JVM HTTP file copies can time out or tempora
 ## Impact
 
 - Affected code:
-  - `shared/src/commonMain/kotlin/app/filemanager/service/http/client/FileRouteClient.kt`
-  - `shared/src/commonMain/kotlin/app/filemanager/service/http/client/PathRouteClient.kt`
-  - `shared/src/commonMain/kotlin/app/filemanager/service/http/client/HttpRangeTransfer.kt`
-  - `shared/src/commonMain/kotlin/app/filemanager/service/operation/*`
-  - `shared/src/commonMain/kotlin/app/filemanager/ui/state/file/FileState.kt`
-  - platform Raw HTTP servers under `shared/src/{androidMain,jvmMain,iosMain}/kotlin/app/filemanager/service/http/server/raw/`
+  - `shared/src/commonMain/kotlin/com/folderspan/service/http/client/FileRouteClient.kt`
+  - `shared/src/commonMain/kotlin/com/folderspan/service/http/client/PathRouteClient.kt`
+  - `shared/src/commonMain/kotlin/com/folderspan/service/http/client/HttpRangeTransfer.kt`
+  - `shared/src/commonMain/kotlin/com/folderspan/service/operation/*`
+  - `shared/src/commonMain/kotlin/com/folderspan/ui/state/file/FileState.kt`
+  - platform Raw HTTP servers under `shared/src/{androidMain,jvmMain,iosMain}/kotlin/com/folderspan/service/http/server/raw/`
 - Affected tests:
   - HTTP transfer tuning, range copy, cancellation, keep-alive, and task recovery tests.
 - No API-breaking change is intended for existing request/response payloads.

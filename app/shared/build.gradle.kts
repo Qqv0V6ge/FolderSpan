@@ -115,7 +115,7 @@ configurations.all {
 
 kotlin {
     android {
-        namespace = "app.filemanager.shared"
+        namespace = "com.folderspan.shared"
         compileSdk = libs.versions.android.compileSdk.get().toInt()
         minSdk = libs.versions.android.minSdk.get().toInt()
 
@@ -147,7 +147,7 @@ kotlin {
             baseName = "ComposeApp"
             isStatic = true
             freeCompilerArgs += listOf(
-                "-Xbinary=bundleId=app.filemanager",
+                "-Xbinary=bundleId=com.folderspan",
                 "-Xdisable-phases=DevirtualizationAnalysisPhase",
             )
         }
@@ -245,7 +245,7 @@ kotlin {
 }
 
 compose.resources {
-    packageOfResClass = "filemanager.composeapp.generated.resources"
+    packageOfResClass = "com.folderspan.composeapp.generated.resources"
     publicResClass = true
 }
 

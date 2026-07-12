@@ -24,12 +24,12 @@
 ## Impact
 
 - Affected code:
-  - `shared/src/commonMain/kotlin/app/filemanager/service/http/server/HttpShareFileServerCommon.kt`
-  - `shared/src/jvmMain/kotlin/app/filemanager/service/http/server/HttpShareFileServer.kt`
-  - `shared/src/androidMain/kotlin/app/filemanager/service/http/server/HttpShareFileServer.kt`
-  - `shared/src/iosMain/kotlin/app/filemanager/service/http/server/HttpShareFileServer.ios.kt`
-  - `shared/src/*Main/kotlin/app/filemanager/service/http/server/raw/*`
-  - `shared/src/commonMain/kotlin/app/filemanager/service/http/server/templates/*`
+  - `shared/src/commonMain/kotlin/com/folderspan/service/http/server/HttpShareFileServerCommon.kt`
+  - `shared/src/jvmMain/kotlin/com/folderspan/service/http/server/HttpShareFileServer.kt`
+  - `shared/src/androidMain/kotlin/com/folderspan/service/http/server/HttpShareFileServer.kt`
+  - `shared/src/iosMain/kotlin/com/folderspan/service/http/server/HttpShareFileServer.ios.kt`
+  - `shared/src/*Main/kotlin/com/folderspan/service/http/server/raw/*`
+  - `shared/src/commonMain/kotlin/com/folderspan/service/http/server/templates/*`
   - `shared/build.gradle.kts`
 - Affected dependencies:
   - `ktor-server-cio` and `ktor-server-netty` become removable from native link-share server source sets after the replacement is complete.

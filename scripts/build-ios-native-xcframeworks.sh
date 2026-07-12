@@ -4,7 +4,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 MIN_IOS_VERSION="${MIN_IOS_VERSION:-14.0}"
-WORK_DIR="${WORK_DIR:-$HOME/.cache/filemanager-ios-native}"
+WORK_DIR="${WORK_DIR:-$HOME/.cache/folderspan-ios-native}"
 OUT_DIR="${OUT_DIR:-$HOME/ios-native-xcframeworks}"
 JOBS="${JOBS:-$(sysctl -n hw.ncpu)}"
 SKIP_DOWNLOAD="${SKIP_DOWNLOAD:-0}"

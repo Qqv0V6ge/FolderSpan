@@ -11,4 +11,4 @@ Users want fast access to recently opened files and folders from FileScreen. Rec
 
 ## Impact
 - Affected specs: track-recent-files
-- Affected code: `composeApp/src/commonMain/kotlin/app/filemanager/ui/components/drawer/AppDrawerBookmark.kt`, `composeApp/src/commonMain/kotlin/app/filemanager/ui/screen/file/FileScreen.kt`, shared SQLDelight schema/state.
+- Affected code: `composeApp/src/commonMain/kotlin/com/folderspan/ui/components/drawer/AppDrawerBookmark.kt`, `composeApp/src/commonMain/kotlin/com/folderspan/ui/screen/file/FileScreen.kt`, shared SQLDelight schema/state.

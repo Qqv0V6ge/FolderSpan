@@ -22,12 +22,12 @@
 
 ## Impact
 - Affected code:
-  - `shared/src/commonMain/kotlin/app/filemanager/service/webrtc/controller/**`
-  - `shared/src/commonMain/kotlin/app/filemanager/service/webrtc/transfer/WebRtcFileStreamModels.kt`
-  - `shared/src/commonMain/kotlin/app/filemanager/service/webrtc/client/WebRtcDeviceFileClient.kt`
-  - `shared/src/commonMain/kotlin/app/filemanager/data/main/device/Device.kt`
-  - `shared/src/commonMain/kotlin/app/filemanager/ui/state/file/FileState.kt`
-  - `shared/src/commonTest/kotlin/app/filemanager/service/webrtc/**`
+  - `shared/src/commonMain/kotlin/com/folderspan/service/webrtc/controller/**`
+  - `shared/src/commonMain/kotlin/com/folderspan/service/webrtc/transfer/WebRtcFileStreamModels.kt`
+  - `shared/src/commonMain/kotlin/com/folderspan/service/webrtc/client/WebRtcDeviceFileClient.kt`
+  - `shared/src/commonMain/kotlin/com/folderspan/data/main/device/Device.kt`
+  - `shared/src/commonMain/kotlin/com/folderspan/ui/state/file/FileState.kt`
+  - `shared/src/commonTest/kotlin/com/folderspan/service/webrtc/**`
 - Affected specs: `webrtc-device-file-transfer-performance`, `manage-file-operation-tasks`
 - Out of scope:
   - WebRTC 房间连接本身的暂停/取消语义

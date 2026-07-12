@@ -17,7 +17,7 @@ The selected routes currently return raw protobuf bodies: `Boolean` for writes/a
 ## Decisions
 
 - Add one shared transfer-status model and header codec in `commonMain`.
-- Use explicit `X-FileManager-Transfer-*` headers for version, recommended chunk bytes, recommended/max parallel requests, active requests, busy flag, retry delay, and sample time.
+- Use explicit `X-FolderSpan-Transfer-*` headers for version, recommended chunk bytes, recommended/max parallel requests, active requests, busy flag, retry delay, and sample time.
 - Track active HTTP transfer requests on the server through a lightweight singleton status provider; routes record request start/end and append a fresh snapshot before responding.
 - Clients parse headers after successful and handled-error responses, update per-client status, and use the latest snapshot when choosing chunk size, pipeline depth, share-download concurrency, and optional busy backoff for subsequent chunks.
 - Clamp all parsed values to safe existing limits, falling back to `MAX_LENGTH`, `DEVICE_TRANSPORT_PIPELINE_DEPTH`, and `MAX_CONCURRENT_FILE_CHUNKS`.

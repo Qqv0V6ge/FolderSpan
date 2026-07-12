@@ -11,4 +11,4 @@ A dedicated requirement is needed so the UI and network client provide consisten
 
 ## Impact
 - Affected specs: `manage-network-drives`
-- Affected code: `composeApp/src/commonMain/kotlin/app/filemanager/ui/screen/network/NetworkAddScreens.kt`, `shared/src/commonMain/kotlin/app/filemanager/service/network/KtorS3NetworkClient.kt`, S3 protocol docs
+- Affected code: `composeApp/src/commonMain/kotlin/com/folderspan/ui/screen/network/NetworkAddScreens.kt`, `shared/src/commonMain/kotlin/com/folderspan/service/network/KtorS3NetworkClient.kt`, S3 protocol docs

@@ -1,0 +1,1559 @@
+package com.folderspan.service.http.client
+
+import com.folderspan.data.StatusEnum
+import com.folderspan.data.file.FileProtocol
+import com.folderspan.data.file.FileSimpleInfo
+import com.folderspan.data.file.ShareHistoryInput
+import com.folderspan.data.file.ShareHistoryStore
+import com.folderspan.data.main.device.DeviceConnectType
+import com.folderspan.data.main.device.DeviceType
+import com.folderspan.db.FolderSpanDatabase
+import com.folderspan.extensions.*
+import com.folderspan.getSocketDevice
+import com.folderspan.notification.DeviceShareRequestAction
+import com.folderspan.notification.NotificationFactoryConfig
+import com.folderspan.notification.RequestNotificationDispatcher
+import com.folderspan.notification.RequestNotificationFactory
+import com.folderspan.service.data.*
+import com.folderspan.service.http.archive.*
+import com.folderspan.service.http.tls.SHARE_DEVICE_CERTIFICATE_FINGERPRINT_MISMATCH_MESSAGE
+import com.folderspan.service.http.tls.TrustedDeviceCertificateStore
+import com.folderspan.service.operation.*
+import com.folderspan.ui.state.file.FileShareStatus
+import com.folderspan.ui.state.file.FileState
+import com.folderspan.ui.state.main.*
+import com.folderspan.utils.*
+import io.ktor.client.*
+import io.ktor.client.plugins.*
+import io.ktor.client.plugins.contentnegotiation.*
+import io.ktor.client.request.*
+import io.ktor.client.statement.*
+import io.ktor.http.*
+import io.ktor.serialization.kotlinx.protobuf.*
+import io.ktor.util.date.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.ExperimentalSerializationApi
+import org.koin.core.component.KoinComponent
+import org.koin.core.component.inject
+import kotlin.math.max
+
+private const val SHARE_COPY_STREAM_BUFFER_BYTES = HttpRouteClientManager.DEVICE_DIRECT_STREAM_BUFFER_BYTES
+private const val SHARE_COPY_STREAM_RANGE_BYTES = HttpRouteClientManager.DEVICE_DIRECT_STREAM_RANGE_BYTES.toLong()
+private const val SHARE_COPY_STREAM_TARGET_RANGE_BYTES = HttpRouteClientManager.DEVICE_DIRECT_STREAM_TARGET_RANGE_BYTES
+private const val SHARE_COPY_STREAM_MAX_PARALLEL_REQUESTS = HttpRouteClientManager.DEVICE_DIRECT_STREAM_PARALLEL_REQUESTS
+private const val SHARE_COPY_STREAM_TIMEOUT_MS = 120_000L
+private const val SHARE_COPY_BLOCK_TIMEOUT_MS = 20_000L
+private const val SHARE_COPY_PROGRESS_BYTES = 1024 * 1024
+
+private fun shareArchiveRelativePath(path: String): String = path.trimStart('/', '\\')
+
+internal fun tagRemoteShareEntries(
+    parentPath: String,
+    shareId: String,
+    entries: List<FileSimpleInfo>,
+): List<FileSimpleInfo> {
+    return entries.map { entry ->
+        entry.withCopy(
+            path = parentPath + entry.path,
+            protocol = FileProtocol.Share,
+            protocolId = shareId,
+        )
+    }
+}
+
+private class ShareCopyProgressState {
+    var processed: Int = 0
+    var plannedEntries: Int = 0
+    var plannedBytes: Long = 0L
+    var successCount: Int = 0
+    var failureCount: Int = 0
+    var firstFailedPath: String? = null
+    var firstError: String? = null
+}
+
+//基于 HTTP 的共享路由客户端管理器（对应服务端 ShareRoutes）。
+//
+//功能与 RpcShareClientManager 类似，但通过 HTTP 路由（/api/share/*）进行通信：
+//- 连接认证：/api/share/connect
+//- 列表获取：/api/share/list
+//- 目录遍历：客户端递归调用 /api/share/list
+//- 高吞吐复制：/api/share/read-bytes
+//- 低内存流式端点：/api/share/stream-file
+
+class HttpShareRouteClientManager : KoinComponent {
+    private val deviceState by inject<DeviceState>()
+    private val fileState by inject<FileState>()
+    private val taskState by inject<TaskState>()
+    private val database by inject<FolderSpanDatabase>()
+    private val shareHistoryStore by inject<ShareHistoryStore>()
+    private val notificationState by inject<NotificationState>()
+    private val notificationConfig = NotificationFactoryConfig()
+
+    internal val requestRegistry = HttpClientRequestRegistry()
+    private val transferStatusCache = HttpTransferStatusCache()
+
+    private fun updateTransferStatus(response: HttpResponse) {
+        HttpTransferStatusHeaders.parse { name -> response.headers[name] }?.let { status ->
+            transferStatusCache.update(status)
+        }
+    }
+
+    private fun transferStatus() = transferStatusCache.current()
+
+    private fun verifyPlainByteStream(response: HttpResponse, expectedPlainLength: Long) {
+        val contentLength = response.headers[HttpHeaders.ContentLength]?.toLongOrNull()
+        if (contentLength != null && contentLength != expectedPlainLength) {
+            throw Exception("共享读取长度不匹配: expect=$expectedPlainLength, header=$contentLength")
+        }
+    }
+
+    private suspend fun <T> withBlockingFileIo(block: () -> T): T = withContext(Dispatchers.Default) {
+        block()
+    }
+
+    private lateinit var httpClient: HttpClient
+    var token: String = ""
+    private var encryptedHttpTransport: Boolean = false
+    private var currentShareId: String = ""
+
+    private fun ensureShareSessionActive(shareId: String) {
+        if (shareId.isBlank()) return
+        if (deviceState.shares.none { share -> share.id == shareId }) {
+            throw ShareSessionUnavailableException()
+        }
+    }
+
+    /**
+     * 创建 HttpClient（可选带鉴权 Header）。
+     * @param baseUrl 目标设备的基础地址（含协议与端口）
+     * @param token 鉴权令牌，非空将自动附加到 Authorization 头
+     */
+    @OptIn(ExperimentalSerializationApi::class)
+    private fun createHttpClient(
+        baseUrl: String,
+        tlsFingerprintSha256: String,
+        token: String = "",
+    ): HttpClient {
+        return createPinnedNoProxyHttpClient(tlsFingerprintSha256) {
+            install(ContentNegotiation) { protobuf() }
+            install(HttpTimeout)
+
+            defaultRequest {
+                url(baseUrl)
+                contentType(ContentType.Application.ProtoBuf)
+                accept(ContentType.Application.ProtoBuf)
+                if (token.isNotEmpty()) {
+                    header("Authorization", "Bearer $token")
+                }
+            }
+        }
+    }
+
+    /**
+     * 发起共享连接，向远端请求令牌，并在获批后创建带鉴权的 HttpClient
+     *
+     * 执行流程：
+     * 1. 向服务器发送连接请求获取认证令牌
+     * 2. 根据 action 决定操作类型：查看或自动保存
+     * 3. 如果是自动保存，执行文件传输并发送通知后断开连接
+     * 4. 如果是查看模式，将共享连接添加到桌面
+     *
+     * @param connectDevice 要连接的设备信息
+     * @param requestId 可选的请求 ID，用于追踪
+     * @param batchId 可选的批次 ID，用于批量操作追踪
+     * @param action 操作类型：查看、保存、自动保存或拒绝
+     * @param savePath 保存路径，仅在保存模式下使用
+     * @throws Exception 当连接失败、认证失败或传输失败时抛出异常
+     */
+    suspend fun share(
+        connectDevice: SocketDevice,
+        requestId: String? = null,
+        batchId: String? = null,
+        action: DeviceShareRequestAction = DeviceShareRequestAction.View,
+        savePath: String? = null,
+    ) {
+        if (action == DeviceShareRequestAction.Reject || action == DeviceShareRequestAction.AutoReject) {
+            LogKit.w("共享连接已跳过: action=$action, deviceId=${connectDevice.id}")
+            return
+        }
+        val shouldAutoSave = action == DeviceShareRequestAction.Save || action == DeviceShareRequestAction.AutoSave
+        val resolvedSavePath = if (shouldAutoSave) {
+            resolveAutoSavePath(connectDevice.id, savePath)
+        } else {
+            ""
+        }
+        val tlsFingerprint = connectDevice.normalizedTlsFingerprint()
+        if (tlsFingerprint.isBlank()) {
+            throw IllegalStateException("共享设备缺少 TLS 证书指纹，无法建立 HTTPS 连接")
+        }
+        if (TrustedDeviceCertificateStore.has(connectDevice.id) &&
+            !TrustedDeviceCertificateStore.verify(connectDevice.id, tlsFingerprint)
+        ) {
+            throw IllegalStateException(SHARE_DEVICE_CERTIFICATE_FINGERPRINT_MISMATCH_MESSAGE)
+        }
+        encryptedHttpTransport = usePlainHttpDeviceTransport()
+        val baseUrl = connectDevice.deviceApiBaseUrl()
+        LogKit.i("发起共享连接: deviceId=${connectDevice.id}, baseUrl=$baseUrl")
+
+        try {
+            // 第一步：无鉴权临时客户端请求令牌
+            val tempClient = createHttpClient(baseUrl, tlsFingerprint)
+            val connectResponse = requestRegistry.trackResult(requestId, batchId) {
+                runCatching {
+                    val response = tempClient.post("/api/share/connect") {
+                        setFolderSpanRequestBody(
+                            ProtoBufCodec.encode(
+                                DeviceConnectRequest(
+                                    device = getSocketDevice(),
+                                    shareNonce = connectDevice.shareConnectNonce
+                                )
+                            ),
+                            encryptedHttpTransport
+                        )
+                    }
+                    if (!response.status.isSuccess()) {
+                        val error = readHttpResponseException(response)
+                        LogKit.w("共享连接失败: HTTP ${response.status.value} ${error.message}")
+                        throw error
+                    }
+                    val bytes = response.folderSpanBodyBytes()
+                    decodeHttpSuccessBody<Pair<DeviceConnectType, String>>(bytes)
+                }
+            }
+            tempClient.close()
+
+            val (connectType, t) = connectResponse.getOrElse { item -> throw item }
+            token =
+                if (connectType == DeviceConnectType.APPROVED || connectType == DeviceConnectType.AUTO_CONNECT) t else ""
+            LogKit.d("共享连接结果: type=$connectType, tokenLen=${token.length}")
+
+            if (token.isEmpty()) {
+                val reason = if (connectType == DeviceConnectType.REJECTED ||
+                    connectType == DeviceConnectType.PERMANENTLY_BANNED
+                ) {
+                    "对方拒绝连接"
+                } else {
+                    "连接未获批准"
+                }
+                throw Exception(reason)
+            }
+            TrustedDeviceCertificateStore.save(connectDevice.id, tlsFingerprint)
+
+            // 第二步：如果获批，则用 token 创建带鉴权客户端
+            httpClient = createHttpClient(baseUrl, tlsFingerprint, token)
+            currentShareId = connectDevice.id
+            LogKit.i("共享连接建立成功: shareId=${connectDevice.id}")
+
+            val share = connectDevice.toShare(this)
+            deviceState.shares.add(share)
+            LogKit.i("共享连接建立成功，已加入桌面: shareId=${share.id}")
+
+            if (shouldAutoSave) {
+                val autoSaveResult = runAutoSaveTransfers(connectDevice, resolvedSavePath)
+                postShareSaveNotification(
+                    deviceName = connectDevice.name,
+                    savePath = resolvedSavePath,
+                    isAutoSave = action == DeviceShareRequestAction.AutoSave,
+                    success = autoSaveResult.success,
+                    errorMessage = autoSaveResult.message
+                )
+                deviceState.shares.remove(share)
+                return
+            }
+
+            fileState.updateDesk(FileProtocol.Share, share)
+            postShareViewNotification(connectDevice.name, success = true, errorMessage = null)
+        } catch (e: Exception) {
+            if (shouldAutoSave) {
+                postShareSaveNotification(
+                    deviceName = connectDevice.name,
+                    savePath = resolvedSavePath,
+                    isAutoSave = action == DeviceShareRequestAction.AutoSave,
+                    success = false,
+                    errorMessage = e.message
+                )
+            } else if (action == DeviceShareRequestAction.View) {
+                postShareViewNotification(connectDevice.name, success = false, errorMessage = e.message)
+            }
+            LogKit.e("共享连接异常: ${e.message}", e)
+            throw e
+        } finally {
+            if (shouldAutoSave) {
+                disconnect()
+            }
+        }
+    }
+
+    private data class AutoSaveResult(
+        val success: Boolean,
+        val message: String?
+    )
+
+    /**
+     * 解析自动保存路径
+     *
+     * 优先级：
+     * 1. 使用传入的 preferredPath（如果非空）
+     * 2. 从数据库中读取该设备上次保存的路径
+     * 3. 默认使用用户主目录
+     *
+     * @param deviceId 设备 ID
+     * @param preferredPath 首选保存路径
+     * @return 解析后的保存路径
+     */
+    private suspend fun resolveAutoSavePath(deviceId: String, preferredPath: String?): String {
+        val trimmedPreferred = preferredPath?.trim().orEmpty()
+        if (trimmedPreferred.isNotEmpty()) {
+            return trimmedPreferred
+        }
+        val cachedPath = database.deviceReceiveShareQueries.selectById(deviceId)
+            .executeAsOneOrNullAwait()
+            ?.path
+            .orEmpty()
+        return cachedPath.ifBlank { PathUtils.getHomePath() }
+    }
+
+    /**
+     * 执行自动保存传输
+     *
+     * 获取共享列表中的所有文件，并依次复制到本地保存路径。
+     * 为每个文件创建任务并注册处理器，完成后根据结果更新任务状态。
+     *
+     * @param connectDevice 连接的设备信息
+     * @param savePath 保存目标路径
+     * @return AutoSaveResult 包含成功状态和错误信息
+     */
+    private suspend fun runAutoSaveTransfers(
+        connectDevice: SocketDevice,
+        savePath: String
+    ): AutoSaveResult {
+        val destFileSimpleInfo = withBlockingFileIo {
+            FileUtils.getFile(savePath)
+        }.getOrElse { failure ->
+            val message = failure.message ?: "保存路径不可用"
+            LogKit.e("自动接收目标路径获取失败: $message", failure)
+            return AutoSaveResult(false, message)
+        }
+
+        val listDeferred = CompletableDeferred<Result<List<FileSimpleInfo>>>()
+        getList("/") { result ->
+            if (!listDeferred.isCompleted) {
+                listDeferred.complete(result)
+            }
+        }
+        val listResult = listDeferred.await()
+        if (listResult.isFailure) {
+            val message = listResult.exceptionOrNull()?.message ?: "获取共享列表失败"
+            LogKit.w("共享自动保存获取根列表失败: deviceId=${connectDevice.id}, message=$message")
+            return AutoSaveResult(false, message)
+        }
+        val files = listResult.getOrDefault(emptyList())
+        if (files.isEmpty()) {
+            return AutoSaveResult(true, null)
+        }
+
+        val resultDeferreds = files.map { file ->
+            val completion = CompletableDeferred<Result<Boolean>>()
+            val targetPath = buildAutoSaveTargetPath(destFileSimpleInfo.path, file.path)
+            val task = Task(
+                taskType = TaskType.Copy,
+                status = StatusEnum.LOADING,
+                values = mapOf("path" to file.path),
+                protocol = FileProtocol.Share,
+                protocolId = connectDevice.id
+            )
+            taskState.addOrUpdate(task)
+            taskState.registerTaskHandler(task) {
+                val result = runCatching {
+                    copyTo(
+                        task,
+                        file,
+                        destFileSimpleInfo.copy(
+                            name = file.name,
+                            path = targetPath
+                        )
+                    )
+                }.getOrElse { failure ->
+                    Result.failure(failure)
+                }
+                if (result.isSuccess && result.getOrDefault(false)) {
+                    taskState.delete(task)
+                } else {
+                    taskState.updateStatus(task, StatusEnum.FAILURE)
+                    LogKit.w(
+                        "共享自动保存复制任务失败: task=${task.key}, dest=$targetPath, " +
+                            "error=${result.exceptionOrNull()?.message.orEmpty()}"
+                    )
+                }
+                if (!completion.isCompleted) {
+                    completion.complete(result)
+                }
+            }
+            completion
+        }
+
+        val results = resultDeferreds.awaitAll()
+        val failureCount = results.count { item -> item.isFailure || !item.getOrDefault(false) }
+        return if (failureCount == 0) {
+            AutoSaveResult(true, null)
+        } else {
+            AutoSaveResult(false, "共有${failureCount}个文件保存失败")
+        }
+    }
+
+    private fun buildAutoSaveTargetPath(basePath: String, sharePath: String): String {
+        val separator = PathUtils.getPathSeparator()
+        val normalizedBase = if (basePath.endsWith(separator) && basePath.length > separator.length) {
+            basePath.dropLast(separator.length)
+        } else {
+            basePath
+        }
+        val relativePath = sharePath
+            .replace('\\', '/')
+            .trimStart('/')
+            .split('/')
+            .filter { item -> item.isNotBlank() }
+            .joinToString(separator)
+        if (relativePath.isBlank()) return normalizedBase
+        return when {
+            normalizedBase.isBlank() -> relativePath
+            normalizedBase.endsWith(separator) -> normalizedBase + relativePath
+            normalizedBase == separator -> normalizedBase + relativePath
+            else -> normalizedBase + separator + relativePath
+        }
+    }
+
+    /**
+     * 发送共享保存通知
+     *
+     * @param deviceName 设备名称
+     * @param savePath 保存路径
+     * @param isAutoSave 是否为自动保存
+     * @param success 操作是否成功
+     * @param errorMessage 错误信息（仅失败时）
+     */
+    private fun postShareSaveNotification(
+        deviceName: String,
+        savePath: String,
+        isAutoSave: Boolean,
+        success: Boolean,
+        errorMessage: String?
+    ) {
+        val title = if (success) {
+            if (isAutoSave) "设备分享自动保存完成" else "设备分享保存完成"
+        } else {
+            if (isAutoSave) "设备分享自动保存失败" else "设备分享保存失败"
+        }
+        val message = if (success) {
+            "来自 $deviceName 的文件已保存到: $savePath"
+        } else {
+            val reason = errorMessage?.takeIf { item -> item.isNotBlank() } ?: "保存失败"
+            "来自 $deviceName 的文件保存失败: $reason\n保存路径: $savePath"
+        }
+        val bundle = RequestNotificationFactory.buildCustomNotification(
+            kind = if (isAutoSave) "device_share_auto_save" else "device_share_save",
+            title = title,
+            message = message,
+            type = if (success) NotificationType.Success else NotificationType.Error,
+            category = "分享",
+            config = NotificationFactoryConfig(sendSystemNotification = false)
+        )
+        RequestNotificationDispatcher.post(notificationState, bundle)
+    }
+
+    /**
+     * 发送共享查看模式连接通知
+     *
+     * @param deviceName 设备名称
+     * @param success 连接是否成功
+     * @param errorMessage 错误信息（仅失败时）
+     */
+    private fun postShareViewNotification(
+        deviceName: String,
+        success: Boolean,
+        errorMessage: String?
+    ) {
+        val title = if (success) "设备分享连接成功" else "设备分享连接失败"
+        val message = if (success) {
+            "已连接到 $deviceName 的共享内容。"
+        } else {
+            val reason = errorMessage?.takeIf { item -> item.isNotBlank() } ?: "连接失败"
+            "无法连接到 $deviceName: $reason"
+        }
+        val bundle = RequestNotificationFactory.buildCustomNotification(
+            kind = "device_share_view",
+            title = title,
+            message = message,
+            type = if (success) NotificationType.Success else NotificationType.Error,
+            category = "分享",
+            config = notificationConfig
+        )
+        RequestNotificationDispatcher.post(notificationState, bundle)
+    }
+
+    /**
+     * 断开共享连接
+     *
+     * 向服务器发送断开通知并关闭 HttpClient。
+     * 采用异步方式执行，不阻塞调用者。
+     *
+     * @return 始终返回 true 表示断开操作已启动
+     */
+    fun disconnect(): Boolean {
+        LogKit.d("断开共享连接")
+        if (::httpClient.isInitialized) {
+            CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
+                runCatching {
+                    httpClient.post("/api/share/disconnect") {
+                        setFolderSpanRequestBody(ProtoBufCodec.encode(EmptyRequest()), encryptedHttpTransport)
+                    }
+                }
+                    .onFailure { failure ->
+                        LogKit.w("共享断开通知失败: ${failure.message}", failure)
+                    }
+                runCatching { httpClient.close() }
+            }
+        }
+        return true
+    }
+
+    /**
+     * 取消指定批次的所有请求
+     *
+     * @param batchId 批次 ID
+     * @param reason 取消原因，默认为"取消请求批次"
+     * @return 成功取消的请求数量
+     */
+    suspend fun cancelBatch(batchId: String, reason: String = "取消请求批次"): Int {
+        return requestRegistry.cancelBatch(batchId, reason)
+    }
+
+    // ------------ 共享列表 / 遍历 API ------------
+
+    /**
+     * 获取共享路径下的文件/文件夹列表（一次性返回）
+     *
+     * @param path 共享路径（如 "/" 或 "/Movies"）
+     * @param requestId 可选的请求 ID，用于追踪
+     * @param batchId 可选的批次 ID，用于批量操作追踪
+     * @param replyCallback 回调函数，接收文件列表结果
+     */
+    suspend fun getList(
+        path: String,
+        requestId: String? = null,
+        batchId: String? = null,
+        replyCallback: (Result<List<FileSimpleInfo>>) -> Unit,
+    ) {
+        val reply = requestRegistry.trackResult(requestId, batchId) {
+            try {
+                LogKit.i("共享列表请求（客户端）: path=$path")
+                val response = httpClient.post("/api/share/list") {
+                    setFolderSpanRequestBody(ProtoBufCodec.encode(ListRequest(path)), encryptedHttpTransport)
+                }
+                if (!response.status.isSuccess()) {
+                    val error = readHttpResponseException(response)
+                    LogKit.w("共享列表失败: HTTP ${response.status.value} ${error.message}")
+                    throw error
+                }
+
+                val body = response.folderSpanBodyBytes()
+                val result = decodeHttpResultBody<Map<Pair<FileProtocol, String>, MutableList<FileSimpleInfo>>>(body)
+
+                if (result.isFailure) {
+                    LogKit.w(
+                        "共享列表业务失败: path=$path, " +
+                            "error=${result.exceptionOrNull()?.message.orEmpty()}"
+                    )
+                    return@trackResult Result.failure(result.exceptionOrNull()!!)
+                }
+
+                val fileSimpleInfos = mutableListOf<FileSimpleInfo>()
+                result.getOrDefault(mapOf()).forEach { (_, fileInfos) ->
+                    fileSimpleInfos.addAll(
+                        tagRemoteShareEntries(
+                            parentPath = path,
+                            shareId = currentShareId,
+                            entries = fileInfos,
+                        )
+                    )
+                }
+                LogKit.d("共享列表成功: count=${fileSimpleInfos.size}")
+                Result.success(fileSimpleInfos)
+            } catch (e: CancellationException) {
+                Result.failure(e)
+            } catch (e: Exception) {
+                LogKit.e("共享列表异常: ${e.message}", e)
+                Result.failure(e)
+            }
+        }
+
+        replyCallback(reply)
+    }
+
+    private suspend fun getListResult(
+        path: String,
+        batchId: String? = null,
+    ): Result<List<FileSimpleInfo>> {
+        val deferred = CompletableDeferred<Result<List<FileSimpleInfo>>>()
+        getList(path, batchId = batchId) { result ->
+            if (!deferred.isCompleted) {
+                deferred.complete(result)
+            }
+        }
+        return deferred.await()
+    }
+
+    /**
+     * 遍历共享路径，客户端递归请求列表接口并逐批返回结果。
+     *
+     * @param path 共享路径
+     * @param requestId 可选的请求 ID，用于追踪
+     * @param batchId 可选的批次 ID，用于批量操作追踪
+     * @return Flow<Result<List<FileSimpleInfo>>> 文件信息流
+     */
+    fun traversePath(
+        path: String,
+        requestId: String? = null,
+        batchId: String? = null,
+    ): Flow<Result<List<FileSimpleInfo>>> = traversePathInternal(
+        path = path,
+        requestId = requestId,
+        batchId = batchId,
+    )
+
+    private fun traversePathInternal(
+        path: String,
+        requestId: String? = null,
+        batchId: String? = null,
+        onScanProgress: suspend (TraversalScanProgress) -> Unit = {},
+    ): Flow<Result<List<FileSimpleInfo>>> {
+        return channelFlow {
+            val rootPath = normalizeSharePath(path)
+
+            requestRegistry.track(requestId, batchId) {
+                try {
+                    LogKit.i("共享遍历请求（客户端）: path=$path")
+                    collectDirectoryEntriesAdaptive(
+                        root = FileSimpleInfo.pathFileSimpleInfo(rootPath).withCopy(
+                            protocol = FileProtocol.Share,
+                            protocolId = currentShareId,
+                        ),
+                        config = resolveTraversalParallelism(TraversalEndpointKind.Share),
+                        pathSeparator = "/",
+                        ensureRunning = {
+                            currentCoroutineContext().ensureActive()
+                        },
+                        onScanProgress = onScanProgress,
+                        onEntriesDiscovered = { entries ->
+                            if (entries.isNotEmpty()) {
+                                send(Result.success(entries))
+                            }
+                        },
+                        dynamicMaxParallelismProvider = {
+                            resolveTraversalRuntimeMaxParallelism(TraversalEndpointKind.Share)
+                        },
+                    ) { directory ->
+                        getListResult(directory.path, batchId = batchId)
+                            .map { entries ->
+                                entries.map { entry -> entry.withCopy(protocol = FileProtocol.Share) }
+                            }
+                        }
+                } catch (e: CancellationException) {
+                    withContext(NonCancellable) {
+                        runCatching { send(Result.failure(e)) }
+                    }
+                } catch (e: Exception) {
+                    LogKit.e("共享遍历异常: ${e.message}", e)
+                    send(Result.failure(e))
+                }
+            }
+        }
+    }
+
+    private fun normalizeSharePath(path: String): String {
+        val trimmed = path.trim()
+        if (trimmed.isEmpty() || trimmed == "/") return "/"
+        val normalized = if (trimmed.startsWith("/")) trimmed else "/$trimmed"
+        return if (normalized.length > 1) normalized.trimEnd('/') else normalized
+    }
+
+    private fun transferStreamWorkerCount(chunkCount: Int): Int {
+        return httpStreamWorkerCount(
+            chunkCount = chunkCount,
+            recommendedParallelRequests = null,
+            maxParallelRequests = SHARE_COPY_STREAM_MAX_PARALLEL_REQUESTS,
+        )
+    }
+
+    private fun shareStreamHardMax(chunkCount: Int): Int =
+        minOf(SHARE_COPY_STREAM_MAX_PARALLEL_REQUESTS, chunkCount).coerceAtLeast(1)
+
+    private fun shareStreamOperationConfig(chunkCount: Int): OperationParallelismConfig {
+        val hardMax = shareStreamHardMax(chunkCount)
+        val baseConfig = resolveOperationParallelism(TraversalEndpointKind.Share)
+        return baseConfig.copy(
+            initialParallelism = minOf(baseConfig.initialParallelism, hardMax),
+            maxParallelism = hardMax,
+            queueCapacity = maxOf(4, hardMax * 4),
+            hardMaxParallelism = hardMax,
+        ).normalized()
+    }
+
+    // ------------ 复制辅助（共享 -> 本地） ------------
+
+    /**
+     * 读取远端共享文件的字节区间
+     *
+     * 从服务器读取指定文件的指定字节范围，返回解密后的数据。
+     *
+     * @param path 文件路径
+     * @param startOffset 起始偏移量（包含）
+     * @param endOffset 结束偏移量（不包含）
+     * @param requestId 可选的请求 ID，用于追踪
+     * @param batchId 可选的批次 ID，用于批量操作追踪
+     * @return Result<ByteArray> 包含读取到的字节数据
+     */
+    suspend fun readBytes(
+        path: String,
+        startOffset: Long,
+        endOffset: Long,
+        requestId: String? = null,
+        batchId: String? = null,
+    ): Result<ByteArray> {
+        suspend fun execute(): Result<ByteArray> =
+            try {
+                val response = httpClient.post("/api/share/read-bytes") {
+                    accept(ContentType.Application.OctetStream)
+                    setFolderSpanRequestBody(
+                        ProtoBufCodec.encode(ReadBytesRequest(path, startOffset, endOffset)),
+                        encryptedHttpTransport
+                    )
+                }
+                if (!response.status.isSuccess()) {
+                    updateTransferStatus(response)
+                    val error = readHttpResponseException(response)
+                    LogKit.w("共享读取范围失败: HTTP ${response.status.value} ${error.message}")
+                    throw error
+                }
+                updateTransferStatus(response)
+                val expectedSize = (endOffset - startOffset).coerceAtLeast(0L)
+                if (expectedSize > HttpRouteClientManager.DEVICE_DIRECT_MAX_LENGTH.toLong()) {
+                    throw Exception("共享读取范围超过单块限制: ${HttpRouteClientManager.DEVICE_DIRECT_MAX_LENGTH}")
+                }
+                verifyPlainByteStream(response, expectedSize)
+                val data = ByteArray(expectedSize.toInt())
+                val channel = response.bodyAsChannel()
+                var writeOffset = 0
+                channel.readHttpRawByteRange(
+                    expectedLength = expectedSize,
+                    bufferBytes = HttpRouteClientManager.RAW_BYTE_READ_BUFFER_BYTES,
+                    endOfStreamMessage = "共享字节流提前结束",
+                ) { chunk ->
+                    chunk.copyInto(data, destinationOffset = writeOffset)
+                    writeOffset += chunk.size
+                }
+                Result.success(data)
+            } catch (e: Exception) {
+                LogKit.e("共享读取范围异常: ${e.message}", e)
+                Result.failure(e)
+            }
+
+        if (requestId.isNullOrBlank() && batchId.isNullOrBlank()) {
+            return execute()
+        }
+        return requestRegistry.trackResult(requestId, batchId) {
+            execute()
+        }
+    }
+
+    private suspend fun streamShareFileRangeToFile(
+        remotePath: String,
+        startOffset: Long,
+        endOffset: Long,
+        localPath: String,
+        fileSize: Long,
+        localOffset: Long = startOffset,
+        onBytesWritten: suspend (offset: Long, bytesWritten: Int) -> Unit,
+    ): Result<Boolean> {
+        return streamHttpRangeToFile(
+            httpClient = httpClient,
+            endpoint = "/api/share/stream-file",
+            requestBody = ProtoBufCodec.encode(ShareStreamFileRequest(remotePath, startOffset, endOffset)),
+            expectedSize = (endOffset - startOffset).coerceAtLeast(0L),
+            maxExpectedSize = SHARE_COPY_STREAM_RANGE_BYTES,
+            maxExpectedSizeError = "共享流式读取范围超过长流限制: $SHARE_COPY_STREAM_RANGE_BYTES",
+            localPath = localPath,
+            fileSize = fileSize,
+            localOffset = localOffset,
+            bufferSize = SHARE_COPY_STREAM_BUFFER_BYTES,
+            requestTimeoutMs = SHARE_COPY_STREAM_TIMEOUT_MS,
+            connectTimeoutMs = SHARE_COPY_BLOCK_TIMEOUT_MS,
+            socketTimeoutMs = SHARE_COPY_STREAM_TIMEOUT_MS,
+            updateTransferStatus = ::updateTransferStatus,
+            verifyByteStream = ::verifyPlainByteStream,
+            encryptedTransport = encryptedHttpTransport,
+            failureLogMessage = { response, error ->
+                "共享长流下载失败: HTTP ${response.status.value} ${error.message}"
+            },
+            exceptionLogMessage = { error -> "共享长流下载异常: ${error.message}" },
+            onBytesWritten = onBytesWritten,
+        )
+    }
+
+    private suspend fun downloadShareArchiveToLocal(
+        requestEntries: List<FolderSpanArchiveEntryRequest>,
+        destinationRootPath: String,
+        batchId: String? = null,
+    ): Result<Set<String>> {
+        suspend fun execute(): Result<Set<String>> =
+            try {
+                val request = FolderSpanArchiveDownloadRequest(requestEntries)
+                FolderSpanArchiveCodec.validateDownloadRequest(request)
+                val response = httpClient.post("/api/share/archive-download") {
+                    timeout {
+                        requestTimeoutMillis = SHARE_COPY_STREAM_TIMEOUT_MS
+                        connectTimeoutMillis = SHARE_COPY_BLOCK_TIMEOUT_MS
+                        socketTimeoutMillis = SHARE_COPY_STREAM_TIMEOUT_MS
+                    }
+                    accept(ContentType.Application.OctetStream)
+                    setFolderSpanRequestBody(
+                        ProtoBufCodec.encode(request),
+                        encryptedHttpTransport,
+                    )
+                }
+
+                if (!response.status.isSuccess()) {
+                    updateTransferStatus(response)
+                    val error = readHttpResponseException(response)
+                    LogKit.w("共享小文件归档下载失败: HTTP ${response.status.value} ${error.message}")
+                    throw error
+                }
+
+                updateTransferStatus(response)
+                Result.success(
+                    extractFolderSpanArchiveToLocal(
+                        channel = response.bodyAsChannel(),
+                        destinationRootPath = destinationRootPath,
+                    )
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                LogKit.e("共享小文件归档下载异常: ${e.message}", e)
+                Result.failure(e)
+            }
+
+        if (batchId.isNullOrBlank()) {
+            return execute()
+        }
+        return requestRegistry.trackResult(batchId = batchId) {
+            execute()
+        }
+    }
+
+    /**
+     * 从共享源复制文件或文件夹到本地目标
+     *
+     * 处理逻辑：
+     * - 单文件：按并发 read-bytes 大块拉取并写入本地
+     * - 空文件夹：直接创建目录
+     * - 非空文件夹：先遍历获取结构，创建目录树，再并发复制所有文件
+     *
+     * 支持任务暂停/取消，并将操作记录到历史数据库。
+     *
+     * @param task 任务对象，用于进度跟踪
+     * @param srcFileSimpleInfo 源文件信息
+     * @param destFileSimpleInfo 目标文件信息
+     * @return Result<Boolean> 复制是否成功
+     */
+    suspend fun copyTo(
+        task: Task,
+        srcFileSimpleInfo: FileSimpleInfo,
+        destFileSimpleInfo: FileSimpleInfo
+    ): Result<Boolean> {
+        try {
+            LogKit.d("共享复制: $srcFileSimpleInfo -> $destFileSimpleInfo")
+            taskState.putValue(task, "path", destFileSimpleInfo.path)
+            taskState.putValue(task, "progressCur", "0")
+
+            fun markCopySuccess(src: FileSimpleInfo, dest: FileSimpleInfo) {
+                taskState.removeResult(task, dest.path)
+            }
+
+            fun markCopyFailure(src: FileSimpleInfo, dest: FileSimpleInfo, message: String, fallback: String): String {
+                return taskState.recordRetryFailure(
+                    task = task,
+                    entry = buildCopyRetryEntry(task.taskType, src, dest),
+                    message = message,
+                    fallback = fallback,
+                )
+            }
+
+            val cancellation = CancellationException("任务已取消")
+            suspend fun ensureActive() {
+                if (!taskState.awaitIfPaused(task.key)) {
+                    throw cancellation
+                }
+                if (taskState.isTaskCancelled(task.key)) {
+                    throw cancellation
+                }
+                ensureShareSessionActive(srcFileSimpleInfo.protocolId)
+            }
+
+            suspend fun recordHistory(success: Boolean, message: String = "") {
+                val sourceShare = deviceState.shares.firstOrNull { share -> share.id == srcFileSimpleInfo.protocolId }
+                withContext(Dispatchers.Default) {
+                    shareHistoryStore.add(
+                        ShareHistoryInput(
+                            fileName = srcFileSimpleInfo.name,
+                            filePath = srcFileSimpleInfo.path,
+                            fileSize = srcFileSimpleInfo.size,
+                            isDirectory = srcFileSimpleInfo.isDirectory,
+                            sourceDeviceId = srcFileSimpleInfo.protocolId,
+                            sourceDeviceName = sourceShare?.name ?: srcFileSimpleInfo.protocolId.ifBlank { "未知设备" },
+                            sourceDeviceType = sourceShare?.type ?: DeviceType.JS,
+                            targetDeviceId = "",
+                            targetDeviceName = "我",
+                            targetDeviceType = DeviceType.JS,
+                            isOutgoing = false,
+                            status = if (success) FileShareStatus.COMPLETED else FileShareStatus.ERROR,
+                            errorMessage = message,
+                            savePath = destFileSimpleInfo.path,
+                        )
+                    )
+                }
+            }
+
+            suspend fun completeDirectCopy(): Result<Boolean> {
+                ensureActive()
+                taskState.putResult(task, destFileSimpleInfo.path, "正在完成复制结果")
+                return try {
+                    taskState.removeResult(task, destFileSimpleInfo.path)
+                    Result.success(true)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    LogKit.w(
+                        "共享复制收尾异常: task=${task.key}, dest=${destFileSimpleInfo.path}, " +
+                            "error=${e.message.orEmpty()}"
+                    )
+                    Result.failure(e)
+                }
+            }
+
+            // 单文件场景
+            if (!srcFileSimpleInfo.isDirectory) {
+                val totalProgressUnits = max(1, srcFileSimpleInfo.getChunkCount(SHARE_COPY_PROGRESS_BYTES))
+                taskState.ensureRuntimeByteMetrics(task, srcFileSimpleInfo.size.coerceAtLeast(0L))
+                taskState.putValue(task, "progressMax", totalProgressUnits.toString())
+                ensureActive()
+                val result = copyFileToLocalFast(
+                    task,
+                    srcFileSimpleInfo,
+                    destFileSimpleInfo,
+                    FileSimpleInfo.nullFileSimpleInfo().copy(
+                        name = srcFileSimpleInfo.name,
+                        description = srcFileSimpleInfo.description,
+                        isDirectory = srcFileSimpleInfo.isDirectory,
+                        isHidden = srcFileSimpleInfo.isHidden,
+                        mineType = srcFileSimpleInfo.mineType,
+                        size = srcFileSimpleInfo.size,
+                        createdDate = srcFileSimpleInfo.createdDate,
+                        updatedDate = srcFileSimpleInfo.updatedDate,
+                    ),
+                ) { current, _ ->
+                    taskState.putValue(task, "progressCur", current.toString())
+                }
+
+                val finalResult = if (result.isSuccess && result.getOrDefault(false)) {
+                    completeDirectCopy()
+                } else {
+                    result
+                }
+                val success = finalResult.isSuccess && finalResult.getOrDefault(false)
+                val message = if (success) "" else finalResult.exceptionOrNull().toTaskFailureMessage("复制失败")
+                if (success) {
+                    markCopySuccess(srcFileSimpleInfo, destFileSimpleInfo)
+                } else {
+                    markCopyFailure(srcFileSimpleInfo, destFileSimpleInfo, message, "复制失败")
+                }
+                recordHistory(success, message)
+                return finalResult
+            }
+
+            // 空文件夹单独处理
+            if (srcFileSimpleInfo.size == 0L) {
+                taskState.putValue(task, "progressMax", "1")
+                ensureActive()
+                taskState.putCreatingFolderProgress(task, destFileSimpleInfo.path)
+                val result = withBlockingFileIo { FileUtils.createFolder(destFileSimpleInfo.path) }
+                val finalResult = if (result.isSuccess && result.getOrDefault(false)) {
+                    completeDirectCopy()
+                } else {
+                    result
+                }
+                taskState.putValue(task, "progressCur", "1")
+                finalResult.onSuccess { created ->
+                    if (created) {
+                        taskState.removeResult(task, "")
+                        markCopySuccess(srcFileSimpleInfo, destFileSimpleInfo)
+                    } else {
+                        markCopyFailure(srcFileSimpleInfo, destFileSimpleInfo, "创建失败", "创建失败")
+                    }
+                }.onFailure { failure ->
+                    markCopyFailure(srcFileSimpleInfo, destFileSimpleInfo, failure.message.orEmpty(), "创建失败")
+                }
+                val success = finalResult.isSuccess && finalResult.getOrDefault(false)
+                val message = if (success) "" else finalResult.exceptionOrNull().toTaskFailureMessage("创建失败")
+                recordHistory(success, message)
+                return finalResult
+            }
+
+            taskState.putCopyScanProgress(task)
+            taskState.ensureRuntimeByteMetrics(task, 0L)
+            taskState.putValue(task, "progressCur", "0")
+            val progressMutex = Mutex()
+            val progressState = ShareCopyProgressState()
+
+            suspend fun updateProgress(success: Boolean, path: String, message: String = "") {
+                progressMutex.withLock {
+                    progressState.processed++
+                    if (success) {
+                        progressState.successCount++
+                        if (message.isNotEmpty()) {
+                            taskState.putResult(task, path, message)
+                        } else {
+                            taskState.removeResult(task, path)
+                        }
+                    } else {
+                        progressState.failureCount++
+                        val errorText = message.ifEmpty { "复制失败" }
+                        taskState.putResult(task, path, errorText)
+                        if (progressState.firstFailedPath == null) {
+                            progressState.firstFailedPath = path
+                        }
+                        if (progressState.firstError == null) {
+                            progressState.firstError = errorText
+                        }
+                    }
+                    taskState.putValue(task, "progressCur", progressState.processed.toString())
+                }
+            }
+
+            suspend fun registerPlannedEntries(count: Int) {
+                if (count <= 0) return
+                progressMutex.withLock {
+                    progressState.plannedEntries += count
+                    taskState.putCopyScanProgress(task, progressState.plannedEntries)
+                }
+            }
+
+            taskState.putCreatingFolderProgress(task, destFileSimpleInfo.path)
+            val rootResult = withBlockingFileIo { FileUtils.createFolder(destFileSimpleInfo.path) }
+            if (rootResult.isFailure || !rootResult.getOrDefault(false)) {
+                val message = rootResult.exceptionOrNull().toTaskFailureMessage("文件夹创建失败")
+                markCopyFailure(srcFileSimpleInfo, destFileSimpleInfo, message.ifEmpty { "文件夹创建失败" }, "文件夹创建失败")
+                recordHistory(false, message)
+                return Result.failure(rootResult.exceptionOrNull() ?: Exception("文件夹创建失败"))
+            }
+
+            suspend fun processDirectoryEntry(entry: FileSimpleInfo) {
+                ensureActive()
+                val normalizedEntry = entry.withCopy(path = entry.path.replaceFirst(srcFileSimpleInfo.path, ""))
+                val destPath = destFileSimpleInfo.path + normalizedEntry.path
+                val visibleDestPath = destFileSimpleInfo.path + normalizedEntry.path
+                taskState.putCreatingFolderProgress(task, visibleDestPath)
+                val result = withBlockingFileIo { FileUtils.createFolder(destPath) }
+                result.fold(
+                    onSuccess = { created ->
+                        if (created) {
+                            markCopySuccess(
+                                src = buildRetryFileSimpleInfo(
+                                    path = srcFileSimpleInfo.path + normalizedEntry.path,
+                                    protocol = srcFileSimpleInfo.protocol,
+                                    protocolId = srcFileSimpleInfo.protocolId,
+                                    isDirectory = true,
+                                ),
+                                dest = buildRetryFileSimpleInfo(
+                                    path = visibleDestPath,
+                                    protocol = destFileSimpleInfo.protocol,
+                                    protocolId = destFileSimpleInfo.protocolId,
+                                    isDirectory = true,
+                                ),
+                            )
+                        } else {
+                            markCopyFailure(
+                                src = buildRetryFileSimpleInfo(
+                                    path = srcFileSimpleInfo.path + normalizedEntry.path,
+                                    protocol = srcFileSimpleInfo.protocol,
+                                    protocolId = srcFileSimpleInfo.protocolId,
+                                    isDirectory = true,
+                                ),
+                                dest = buildRetryFileSimpleInfo(
+                                    path = visibleDestPath,
+                                    protocol = destFileSimpleInfo.protocol,
+                                    protocolId = destFileSimpleInfo.protocolId,
+                                    isDirectory = true,
+                                ),
+                                message = "创建失败",
+                                fallback = "创建失败",
+                            )
+                        }
+                        updateProgress(created, visibleDestPath, if (created) "" else "创建失败")
+                    },
+                    onFailure = { failure ->
+                        markCopyFailure(
+                            src = buildRetryFileSimpleInfo(
+                                path = srcFileSimpleInfo.path + normalizedEntry.path,
+                                protocol = srcFileSimpleInfo.protocol,
+                                protocolId = srcFileSimpleInfo.protocolId,
+                                isDirectory = true,
+                            ),
+                            dest = buildRetryFileSimpleInfo(
+                                path = visibleDestPath,
+                                protocol = destFileSimpleInfo.protocol,
+                                protocolId = destFileSimpleInfo.protocolId,
+                                isDirectory = true,
+                            ),
+                            message = failure.message.orEmpty(),
+                            fallback = "创建失败",
+                        )
+                        updateProgress(false, visibleDestPath, failure.message.orEmpty())
+                    }
+                )
+            }
+
+            suspend fun copyFileEntry(entry: FileSimpleInfo) {
+                ensureActive()
+                val normalizedEntry = entry.withCopy(path = entry.path.replaceFirst(srcFileSimpleInfo.path, ""))
+                val destPath = destFileSimpleInfo.path + normalizedEntry.path
+                val result = copyFileToLocalFast(
+                    task = task,
+                    srcFileSimpleInfo = srcFileSimpleInfo,
+                    destFileSimpleInfo = destFileSimpleInfo,
+                    fileSimpleInfo = normalizedEntry,
+                )
+                val success = result.isSuccess && result.getOrDefault(false)
+                val message = if (success) "" else result.exceptionOrNull().toTaskFailureMessage("复制失败")
+                if (success) {
+                    markCopySuccess(
+                        src = normalizedEntry.copy(
+                            path = srcFileSimpleInfo.path + normalizedEntry.path,
+                            protocol = srcFileSimpleInfo.protocol,
+                            protocolId = srcFileSimpleInfo.protocolId,
+                        ),
+                        dest = buildRetryFileSimpleInfo(
+                            path = destPath,
+                            protocol = destFileSimpleInfo.protocol,
+                            protocolId = destFileSimpleInfo.protocolId,
+                            isDirectory = false,
+                        ),
+                    )
+                } else {
+                    markCopyFailure(
+                        src = normalizedEntry.copy(
+                            path = srcFileSimpleInfo.path + normalizedEntry.path,
+                            protocol = srcFileSimpleInfo.protocol,
+                            protocolId = srcFileSimpleInfo.protocolId,
+                        ),
+                        dest = buildRetryFileSimpleInfo(
+                            path = destPath,
+                            protocol = destFileSimpleInfo.protocol,
+                            protocolId = destFileSimpleInfo.protocolId,
+                            isDirectory = false,
+                        ),
+                        message = message,
+                        fallback = "复制失败",
+                    )
+                }
+                updateProgress(success, destPath, message)
+            }
+
+            suspend fun copyArchiveBatchToLocal(batch: SmallFileArchiveBatch<FileSimpleInfo>) {
+                ensureActive()
+                val result = downloadShareArchiveToLocal(
+                    requestEntries = batch.requestEntries,
+                    destinationRootPath = destFileSimpleInfo.path,
+                    batchId = "share-copy-archive-download:${task.key}",
+                )
+                if (result.isFailure) {
+                    LogKit.w("共享小文件归档下载失败，回退未完成条目逐文件复制: ${result.exceptionOrNull()?.message.orEmpty()}")
+                }
+                val completed = result.getOrDefault(emptySet()) +
+                    result.exceptionOrNull()?.completedArchiveRelativePaths().orEmpty()
+                batch.items.forEach { entry ->
+                    ensureActive()
+                    val normalizedEntry = entry.withCopy(path = entry.path.replaceFirst(srcFileSimpleInfo.path, ""))
+                    val relativePath = shareArchiveRelativePath(normalizedEntry.path)
+                    val destPath = destFileSimpleInfo.path + normalizedEntry.path
+                    if (relativePath in completed) {
+                        markCopySuccess(
+                            src = normalizedEntry.copy(
+                                path = srcFileSimpleInfo.path + normalizedEntry.path,
+                                protocol = srcFileSimpleInfo.protocol,
+                                protocolId = srcFileSimpleInfo.protocolId,
+                            ),
+                            dest = buildRetryFileSimpleInfo(
+                                path = destPath,
+                                protocol = destFileSimpleInfo.protocol,
+                                protocolId = destFileSimpleInfo.protocolId,
+                                isDirectory = false,
+                            ),
+                        )
+                        updateProgress(true, destPath)
+                    } else {
+                        copyFileEntry(entry)
+                    }
+                }
+            }
+
+            suspend fun enqueueTraversalBatch(
+                entries: List<FileSimpleInfo>,
+            ) {
+                if (entries.isEmpty()) return
+                val normalizedEntries = entries.sortedWith(
+                    compareBy<FileSimpleInfo> { item -> !item.isDirectory }
+                        .thenBy { item -> item.path.pathLevel() }
+                )
+                registerPlannedEntries(normalizedEntries.size)
+                normalizedEntries.filter { it.isDirectory }.forEach { entry ->
+                    processDirectoryEntry(entry)
+                }
+                val files = normalizedEntries.filterNot { it.isDirectory }
+                files.forEach { entry ->
+                    ensureActive()
+                    progressState.plannedBytes += entry.size.coerceAtLeast(0L)
+                    taskState.updateRuntimeByteMetrics(task, progressState.plannedBytes)
+                }
+                taskState.removeResult(task, "")
+                val archiveSelection = if (shouldUseShareArchiveTransfer(encryptedHttpTransport)) {
+                    selectSmallFileArchiveBatches(
+                        items = files,
+                        sourcePath = { entry ->
+                            val normalizedEntry = entry.withCopy(path = entry.path.replaceFirst(srcFileSimpleInfo.path, ""))
+                            srcFileSimpleInfo.path + normalizedEntry.path
+                        },
+                        relativePath = { entry ->
+                            val normalizedEntry = entry.withCopy(path = entry.path.replaceFirst(srcFileSimpleInfo.path, ""))
+                            shareArchiveRelativePath(normalizedEntry.path)
+                        },
+                        size = { entry -> entry.size },
+                        hidden = { entry -> entry.isHidden },
+                        mimeType = { entry -> entry.mineType },
+                        modifiedTimeMillis = { entry -> entry.updatedDate },
+                    )
+                } else {
+                    null
+                }
+                val baseOperationConfig = resolveOperationParallelism(TraversalEndpointKind.Share)
+                archiveSelection?.let { selection ->
+                    val batchCount = selection.batches.size
+                    if (batchCount > 0) {
+                        val archivedFileCount = selection.batches.sumOf { batch -> batch.items.size }
+                        val archivedBytes = selection.batches.sumOf { batch ->
+                            batch.items.sumOf { entry -> entry.size.coerceAtLeast(0L) }
+                        }
+                        val batchConfig = archiveTransferBatchOperationConfig(baseOperationConfig, batchCount)
+                        LogKit.i(
+                            "共享小文件归档批次计划: files=${files.size}, archived=$archivedFileCount, " +
+                                "remaining=${selection.remainingItems.size}, batches=$batchCount, bytes=$archivedBytes, " +
+                                "parallel=${batchConfig.initialParallelism}/${batchConfig.hardMaxParallelism}, encrypted=$encryptedHttpTransport"
+                        )
+                        processItemsAdaptive(
+                            items = selection.batches,
+                            config = batchConfig,
+                            ensureRunning = { ensureActive() },
+                            dynamicMaxParallelismProvider = {
+                                archiveTransferBatchRuntimeMax(
+                                    runtimeMaxParallelism = resolveOperationRuntimeMaxParallelism(TraversalEndpointKind.Share),
+                                    batchCount = batchCount,
+                                )
+                            },
+                        ) { batch ->
+                            copyArchiveBatchToLocal(batch)
+                        }
+                    } else if (files.size >= 2) {
+                        LogKit.i(
+                            "共享小文件归档未命中: files=${files.size}, remaining=${selection.remainingItems.size}, " +
+                                "encrypted=$encryptedHttpTransport"
+                        )
+                    }
+                } ?: run {
+                    if (files.size >= 2) {
+                        LogKit.i("共享小文件归档未启用: files=${files.size}, encrypted=$encryptedHttpTransport")
+                    }
+                }
+                processItemsAdaptive(
+                    items = archiveSelection?.remainingItems ?: files,
+                    config = baseOperationConfig,
+                    ensureRunning = { ensureActive() },
+                    dynamicMaxParallelismProvider = {
+                        resolveOperationRuntimeMaxParallelism(TraversalEndpointKind.Share)
+                    },
+                ) { entry ->
+                    copyFileEntry(entry)
+                }
+            }
+
+            try {
+                val traversalEntries = mutableListOf<FileSimpleInfo>()
+                traversePathInternal(
+                    path = srcFileSimpleInfo.path,
+                    onScanProgress = taskState.buildCopyScanProgressPublisher(task),
+                ).collect { result ->
+                    ensureActive()
+                    if (result.isSuccess) {
+                        traversalEntries += result.getOrDefault(emptyList())
+                    } else {
+                        throw (result.exceptionOrNull() ?: Exception("遍历源目录失败"))
+                    }
+                }
+                enqueueTraversalBatch(traversalEntries)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val message = e.toTaskFailureMessage("遍历源目录失败")
+                markCopyFailure(srcFileSimpleInfo, destFileSimpleInfo, message, "遍历源目录失败")
+                recordHistory(false, message)
+                return Result.failure(e)
+            }
+
+            taskState.removeResult(task, "")
+            if (progressState.plannedEntries == 0) {
+                taskState.putValue(task, "progressMax", "1")
+                taskState.putValue(task, "progressCur", "1")
+                val completeResult = completeDirectCopy()
+                val success = completeResult.isSuccess && completeResult.getOrDefault(false)
+                val message = if (success) "" else completeResult.exceptionOrNull().toTaskFailureMessage("完成复制结果失败")
+                if (success) {
+                    markCopySuccess(srcFileSimpleInfo, destFileSimpleInfo)
+                } else {
+                    markCopyFailure(srcFileSimpleInfo, destFileSimpleInfo, message, "完成复制结果失败")
+                }
+                recordHistory(success, message)
+                return completeResult
+            }
+            val historySuccess = progressState.failureCount == 0 && progressState.successCount == progressState.plannedEntries
+            if (!historySuccess) {
+                val summary = buildBatchTaskFailureMessage(
+                    operation = "复制",
+                    failureCount = progressState.failureCount,
+                    firstFailedPath = progressState.firstFailedPath,
+                    firstError = progressState.firstError,
+                )
+                taskState.putResult(task, destFileSimpleInfo.path, summary)
+                recordHistory(false, summary)
+                return Result.failure(Exception(summary))
+            }
+            val completeResult = completeDirectCopy()
+            if (completeResult.isFailure || !completeResult.getOrDefault(false)) {
+                val message = completeResult.exceptionOrNull().toTaskFailureMessage("完成复制结果失败")
+                markCopyFailure(srcFileSimpleInfo, destFileSimpleInfo, message, "完成复制结果失败")
+                recordHistory(false, message)
+                return completeResult
+            }
+            markCopySuccess(srcFileSimpleInfo, destFileSimpleInfo)
+            recordHistory(true, "")
+            return completeResult
+        } catch (e: CancellationException) {
+            return Result.failure(e)
+        }
+    }
+
+    /**
+     * 复制单个文件（支持目录模式下的子文件）
+     *
+     * 采用并发大段流式拉取 + 单文件句柄偏移写入。
+     * 每条流读取 4MB 连续范围，流内用 1MB 缓冲，任务内最多 16 条流并发。
+     *
+     * @param task 任务对象，用于进度跟踪
+     * @param srcFileSimpleInfo 源文件根路径信息
+     * @param destFileSimpleInfo 目标文件根路径信息
+     * @param fileSimpleInfo 要复制的文件信息（相对路径）
+     * @param onProgress 可选的进度回调函数，参数为 (当前块数, 总块数)
+     * @return Result<Boolean> 写入是否成功
+     */
+    private suspend fun copyFileToLocalFast(
+        task: Task,
+        srcFileSimpleInfo: FileSimpleInfo,
+        destFileSimpleInfo: FileSimpleInfo,
+        fileSimpleInfo: FileSimpleInfo,
+        visibleDestFileSimpleInfo: FileSimpleInfo = destFileSimpleInfo,
+        onProgress: ((current: Int, total: Int) -> Unit)? = null
+    ): Result<Boolean> {
+        val srcPath = srcFileSimpleInfo.path + fileSimpleInfo.path
+        val destPath = destFileSimpleInfo.path + fileSimpleInfo.path
+        val visibleDestPath = visibleDestFileSimpleInfo.path + fileSimpleInfo.path
+        try {
+            taskState.putValue(task, "path", visibleDestPath)
+
+            val cancellation = CancellationException("任务已取消")
+            suspend fun ensureActive() {
+                if (!taskState.awaitIfPaused(task.key)) {
+                    throw cancellation
+                }
+                if (taskState.isTaskCancelled(task.key)) {
+                    throw cancellation
+                }
+                ensureShareSessionActive(srcFileSimpleInfo.protocolId)
+            }
+
+            val totalBytes = fileSimpleInfo.size.coerceAtLeast(0L)
+            taskState.startRuntimeByteItem(task, visibleDestPath, totalBytes)
+
+            if (fileSimpleInfo.size == 0L) {
+                ensureActive()
+                val result = withBlockingFileIo { FileUtils.createFile(destPath) }
+                result.onSuccess { created ->
+                    if (created) {
+                        taskState.finishRuntimeByteItem(task, visibleDestPath, totalBytes)
+                        taskState.removeResult(task, visibleDestPath)
+                    } else {
+                        taskState.clearRuntimeByteItem(task, visibleDestPath)
+                        taskState.putResult(task, visibleDestPath, "创建失败")
+                    }
+                    onProgress?.invoke(1, 1)
+                }.onFailure { failure ->
+                    taskState.clearRuntimeByteItem(task, visibleDestPath)
+                    taskState.putResult(task, visibleDestPath, failure.toTaskFailureMessage("创建失败"))
+                }
+                return result
+            }
+            val totalUnits = max(1, fileSimpleInfo.getChunkCount(SHARE_COPY_PROGRESS_BYTES))
+
+            val progressMutex = Mutex()
+            val startMs = getTimeMillis()
+            val rateSampler = TaskProgressRateSampler(initialAt = startMs)
+            var lastLogMs = startMs
+            var doneBytes = 0L
+
+            suspend fun emitProgress(bytesProcessed: Long = 0L, force: Boolean = false) {
+                progressMutex.withLock {
+                    doneBytes = (doneBytes + bytesProcessed).coerceAtMost(totalBytes)
+                    val currentUnits = if (doneBytes <= 0L) {
+                        0
+                    } else {
+                        ((doneBytes + SHARE_COPY_PROGRESS_BYTES - 1L) / SHARE_COPY_PROGRESS_BYTES)
+                            .toInt()
+                            .coerceAtMost(totalUnits)
+                    }
+                    val now = getTimeMillis()
+                    val isComplete = doneBytes >= totalBytes
+                    if (force || isComplete || now - lastLogMs >= 1000) {
+                        val rateSample = rateSampler.update(
+                            completed = doneBytes,
+                            total = totalBytes,
+                            now = now,
+                            force = force || isComplete,
+                        )
+                        val resultText =
+                            "下载进度 ${doneBytes.formatPercent(totalBytes)} (${doneBytes.formatBytes()}/${totalBytes.formatBytes()}), 速度 ${rateSample.speedPerSecond.formatSpeed()}, 剩余 ${rateSample.etaMs.formatDuration()}"
+                        LogKit.i(resultText)
+                        taskState.putResult(task, visibleDestPath, resultText)
+                        taskState.putRuntimeByteProgress(task, visibleDestPath, doneBytes)
+                        onProgress?.invoke(if (force || isComplete) totalUnits else currentUnits, totalUnits)
+                        lastLogMs = now
+                    }
+                }
+            }
+
+            taskState.putResult(task, visibleDestPath, "开始下载")
+
+            val prepareResult = withBlockingFileIo { FileUtils.createFile(destPath) }
+            if (prepareResult.isFailure || !prepareResult.getOrDefault(false)) {
+                val error = prepareResult.exceptionOrNull() ?: Exception("创建失败")
+                taskState.putResult(task, visibleDestPath, error.toTaskFailureMessage("创建失败"))
+                return Result.failure(error)
+            }
+
+            val streamChunkSize = SHARE_COPY_STREAM_TARGET_RANGE_BYTES
+            val streamChunkCount = httpSegmentCount(totalBytes, streamChunkSize)
+            val streamWorkerCount = transferStreamWorkerCount(streamChunkCount)
+            val streamWrittenBytes = LongArray(streamChunkCount)
+            val failureMutex = Mutex()
+            var firstFailure: Throwable? = null
+
+            suspend fun recordFailure(error: Throwable) {
+                failureMutex.withLock {
+                    if (firstFailure == null) {
+                        firstFailure = error
+                    }
+                }
+            }
+
+            val streamOk = processHttpChunksUntilFailure(
+                chunkCount = streamChunkCount,
+                parallelism = streamWorkerCount,
+                ensureActive = { ensureActive() },
+                operationConfig = shareStreamOperationConfig(streamChunkCount),
+                dynamicMaxParallelismProvider = {
+                    minOf(
+                        shareStreamHardMax(streamChunkCount),
+                        resolveOperationRuntimeMaxParallelism(TraversalEndpointKind.Share),
+                    ).coerceAtLeast(1)
+                },
+            ) { segmentIndex ->
+                ensureActive()
+                val startOffset = segmentIndex * streamChunkSize.toLong()
+                val endOffset = (startOffset + streamChunkSize.toLong()).coerceAtMost(totalBytes)
+                val expectedBytes = endOffset - startOffset
+                delayForHttpTransferBackoff(transferStatus())
+                val streamResult = streamShareFileRangeToFile(
+                    remotePath = srcPath,
+                    startOffset = startOffset,
+                    endOffset = endOffset,
+                    localPath = destPath,
+                    fileSize = totalBytes,
+                    localOffset = startOffset,
+                ) { offset, bytesWritten ->
+                    ensureActive()
+                    val segmentProgress = ((offset - startOffset) + bytesWritten)
+                        .coerceAtLeast(0L)
+                        .coerceAtMost(expectedBytes)
+                    val delta = segmentProgress - streamWrittenBytes[segmentIndex]
+                    if (delta > 0L) {
+                        streamWrittenBytes[segmentIndex] = segmentProgress
+                        emitProgress(delta)
+                    }
+                }
+                if (streamResult.isFailure || !streamResult.getOrDefault(false)) {
+                    val error = streamResult.exceptionOrNull() ?: Exception("读取失败")
+                    recordFailure(error)
+                    taskState.putResult(task, visibleDestPath, error.toTaskFailureMessage("读取失败"))
+                    LogKit.w("共享长流下载分段失败: task=${task.key}, dest=$visibleDestPath, error=${error.message}")
+                    return@processHttpChunksUntilFailure false
+                }
+                val missingProgress = expectedBytes - streamWrittenBytes[segmentIndex]
+                if (missingProgress > 0L) {
+                    streamWrittenBytes[segmentIndex] = expectedBytes
+                    emitProgress(missingProgress)
+                }
+                true
+            }
+
+            if (!streamOk) {
+                val error = firstFailure ?: Exception("读取失败")
+                taskState.clearRuntimeByteItem(task, visibleDestPath)
+                taskState.putResult(task, visibleDestPath, error.toTaskFailureMessage("读取失败"))
+                return Result.failure(error)
+            }
+
+            emitProgress(force = true)
+            taskState.finishRuntimeByteItem(task, visibleDestPath, totalBytes)
+            taskState.removeResult(task, visibleDestPath)
+            return Result.success(true)
+        } catch (e: CancellationException) {
+            taskState.clearRuntimeByteItem(task, visibleDestPath)
+            return Result.failure(e)
+        } catch (e: Exception) {
+            taskState.clearRuntimeByteItem(task, visibleDestPath)
+            taskState.putResult(task, visibleDestPath, e.toTaskFailureMessage("下载失败"))
+            LogKit.e("共享文件下载异常: task=${task.key}, dest=$visibleDestPath, error=${e.message}", e)
+            return Result.failure(e)
+        }
+    }
+}

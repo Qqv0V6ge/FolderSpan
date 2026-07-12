@@ -11,5 +11,5 @@ WebDav is listed as a selectable protocol, but there is no protocol client imple
 
 ## Impact
 - Affected specs: `specs/manage-network-drives/spec.md` (WebDav form fields and validation), new `specs/webdav-network-io/spec.md`.
-- Affected code: `shared/src/commonMain/kotlin/app/filemanager/data/main/network`, `composeApp/src/commonMain/kotlin/app/filemanager/ui/screen/network`, Gradle Ktor client deps.
+- Affected code: `shared/src/commonMain/kotlin/com/folderspan/data/main/network`, `composeApp/src/commonMain/kotlin/com/folderspan/ui/screen/network`, Gradle Ktor client deps.
 - Data: `NetworkDriveExtras` gains WebDav fields; no DB migration required per project policy.

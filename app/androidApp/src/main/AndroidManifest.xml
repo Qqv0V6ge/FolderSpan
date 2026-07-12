@@ -92,7 +92,7 @@
 
 		<provider
 				android:name="androidx.core.content.FileProvider"
-				android:authorities="app.filemanager.provider"
+				android:authorities="com.folderspan.provider"
 				android:exported="false"
 				android:grantUriPermissions="true">
 			<meta-data
@@ -115,7 +115,7 @@
 				android:foregroundServiceType="dataSync"/>
 
 		<service
-				android:name="app.filemanager.root.RootFileService"
+				android:name="com.folderspan.root.RootFileService"
 				android:enabled="true"
 				android:exported="false"/>
 

@@ -7,11 +7,11 @@
         android:shortcutShortLabel="@string/shortcut_quick_share"
         android:shortcutLongLabel="@string/shortcut_quick_share">
         <intent
-            android:action="app.filemanager.action.OPEN_FILE_SHARE"
-            android:targetPackage="app.filemanager"
-            android:targetClass="app.filemanager.MainActivity">
+            android:action="com.folderspan.action.OPEN_FILE_SHARE"
+            android:targetPackage="com.folderspan"
+            android:targetClass="com.folderspan.MainActivity">
             <extra
-                android:name="app.filemanager.extra.OPEN_FILE_SHARE"
+                android:name="com.folderspan.extra.OPEN_FILE_SHARE"
                 android:value="true" />
         </intent>
     </shortcut>

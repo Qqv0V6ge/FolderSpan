@@ -2,5 +2,5 @@ plugins {
     alias(libs.plugins.kotlinJvm)
 }
 
-group = "app.filemanager"
+group = "com.folderspan"
 version = "1.0.0"

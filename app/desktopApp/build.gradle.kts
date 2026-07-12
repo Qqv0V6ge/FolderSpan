@@ -11,14 +11,14 @@ plugins {
     alias(libs.plugins.composeCompiler)
 }
 
-val desktopPackageName = "app.filemanager"
-val desktopAppName = "File Manager"
+val desktopPackageName = "com.folderspan"
+val desktopAppName = "FolderSpan"
 val desktopPackageVersion = "1.0.0"
-val desktopPackageDescription = "File Manager"
-val desktopPackageVendor = "FileManager"
+val desktopPackageDescription = "FolderSpan"
+val desktopPackageVendor = "FolderSpan"
 val macLocalNetworkUsagePlist = """
     <key>NSLocalNetworkUsageDescription</key>
-    <string>File Manager scans and connects to devices on your local network for file sharing.</string>
+    <string>FolderSpan scans and connects to devices on your local network for file sharing.</string>
 """.trimIndent()
 val desktopNoProxyJvmArgs = listOf(
     "-Djava.net.useSystemProxies=false",
@@ -78,7 +78,7 @@ dependencies {
 
 compose.desktop {
     application {
-        mainClass = "app.filemanager.MainKt"
+        mainClass = "com.folderspan.MainKt"
         desktopJavaHome?.let { item -> javaHome = item }
         jvmArgs += "--enable-native-access=ALL-UNNAMED"
         jvmArgs += desktopNoProxyJvmArgs
@@ -101,16 +101,16 @@ compose.desktop {
                 iconFile.set(packagingResourcesDir.file("icon-512.png"))
                 installationPath = "/opt/$desktopPackageName"
                 shortcut = true
-                menuGroup = "File Manager"
+                menuGroup = "FolderSpan"
                 appCategory = "Utility"
                 packageName = desktopPackageName
             }
 
             windows {
                 iconFile.set(packagingResourcesDir.file("icon.ico"))
-                installationPath = """C:\Program Files\FileManager"""
+                installationPath = """C:\Program Files\FolderSpan"""
                 shortcut = true
-                menuGroup = "File Manager"
+                menuGroup = "FolderSpan"
             }
 
             macOS {

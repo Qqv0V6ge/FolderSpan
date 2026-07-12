@@ -16,12 +16,12 @@ A dedicated onboarding guide is needed to explain `Local`/`Share`/`Network`, the
 ## Impact
 - Affected specs: `view-onboarding-guide` (new)
 - Affected code:
-  - `composeApp/src/commonMain/kotlin/app/filemanager/ui/navigator/HomeNavigator.kt`
-  - `composeApp/src/commonMain/kotlin/app/filemanager/ui/screen/main/HomeScreen.kt`
-  - `composeApp/src/commonMain/kotlin/app/filemanager/ui/screen/file/FileScreen.kt`
-  - `composeApp/src/commonMain/kotlin/app/filemanager/ui/screen/file/share/FileShareScreen.kt`
-  - `shared/src/commonMain/kotlin/app/filemanager/data/main/Disk.kt`
-  - `shared/src/commonMain/kotlin/app/filemanager/data/main/share/Share.kt`
-  - `shared/src/commonMain/kotlin/app/filemanager/data/main/network/Network.kt`
-  - `shared/src/commonMain/kotlin/app/filemanager/ui/theme/Theme.kt`
+  - `composeApp/src/commonMain/kotlin/com/folderspan/ui/navigator/HomeNavigator.kt`
+  - `composeApp/src/commonMain/kotlin/com/folderspan/ui/screen/main/HomeScreen.kt`
+  - `composeApp/src/commonMain/kotlin/com/folderspan/ui/screen/file/FileScreen.kt`
+  - `composeApp/src/commonMain/kotlin/com/folderspan/ui/screen/file/share/FileShareScreen.kt`
+  - `shared/src/commonMain/kotlin/com/folderspan/data/main/Disk.kt`
+  - `shared/src/commonMain/kotlin/com/folderspan/data/main/share/Share.kt`
+  - `shared/src/commonMain/kotlin/com/folderspan/data/main/network/Network.kt`
+  - `shared/src/commonMain/kotlin/com/folderspan/ui/theme/Theme.kt`
 - Non-breaking: yes (additive UI/documentation flow)

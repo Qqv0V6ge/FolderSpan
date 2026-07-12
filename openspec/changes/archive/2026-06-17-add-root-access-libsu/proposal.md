@@ -1,6 +1,6 @@
 ## Why
 
-Android file management currently relies on normal app storage permissions with Shizuku as the privileged fallback. Users with rooted devices should be able to grant File Manager root access directly through topjohnwu/libsu and get the same restricted-path file management behavior without requiring a running Shizuku service.
+Android file management currently relies on normal app storage permissions with Shizuku as the privileged fallback. Users with rooted devices should be able to grant FolderSpan root access directly through topjohnwu/libsu and get the same restricted-path file management behavior without requiring a running Shizuku service.
 
 ## What Changes
 
@@ -20,6 +20,6 @@ Android file management currently relies on normal app storage permissions with 
 
 ## Impact
 
-- Affected code: Android source sets in `shared/src/androidMain/kotlin/app/filemanager/root`, existing Shizuku/file utility paths under `shared/src/androidMain/kotlin/app/filemanager/utils`, Android permission provider, and `composeApp/src/androidMain/kotlin/app/filemanager/MainActivity.kt`.
+- Affected code: Android source sets in `shared/src/androidMain/kotlin/com/folderspan/root`, existing Shizuku/file utility paths under `shared/src/androidMain/kotlin/com/folderspan/utils`, Android permission provider, and `composeApp/src/androidMain/kotlin/com/folderspan/MainActivity.kt`.
 - Affected build: Gradle version catalog and Android dependencies for topjohnwu/libsu.
 - Affected tests: Android/JVM-compatible unit coverage around permission status mapping, privileged backend selection, and root command/file operation adapters where feasible.

@@ -1,7 +1,7 @@
 ## ADDED Requirements
 ### Requirement: JVM login startup permission
 The system SHALL expose a JVM desktop "开机启动" permission in the permissions settings page on Windows, macOS, and Linux.
-The permission SHALL register File Manager to start after the current user logs in only after explicit user action.
+The permission SHALL register FolderSpan to start after the current user logs in only after explicit user action.
 The permission SHALL report `Unsupported` when the current desktop platform or current app executable cannot be registered safely.
 
 #### Scenario: Login startup permission visible on supported JVM desktop
@@ -10,7 +10,7 @@ The permission SHALL report `Unsupported` when the current desktop platform or c
 
 #### Scenario: User enables login startup
 - **WHEN** the user requests the "开机启动" permission
-- **THEN** the JVM provider creates or updates the current-user login startup entry for File Manager
+- **THEN** the JVM provider creates or updates the current-user login startup entry for FolderSpan
 - **AND** the permission status refreshes after the request completes
 
 #### Scenario: Development runtime is not registered

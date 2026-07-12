@@ -20,11 +20,11 @@ Large-file HTTP transfer already uses adaptive chunks and long streams. Small-fi
 
 ## Decisions
 
-### Use a FileManager archive stream v1
+### Use a FolderSpan archive stream v1
 
 Create a common archive-stream codec with this wire shape:
 
-- magic bytes: `FMAR1`;
+- magic bytes: `FSAR1`;
 - repeated frames:
   - 4-byte big-endian protobuf header length;
   - protobuf `ArchiveEntryHeader`;

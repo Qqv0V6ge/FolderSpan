@@ -9,4 +9,4 @@ The desktop tray already provides quick access to device and Easy Share actions,
 
 ## Impact
 - Affected specs: manage-tray-settings (new)
-- Affected code: composeApp/src/jvmMain/kotlin/app/filemanager/ui/tray/FileManagerTray.kt
+- Affected code: composeApp/src/jvmMain/kotlin/com/folderspan/ui/tray/FolderSpanTray.kt

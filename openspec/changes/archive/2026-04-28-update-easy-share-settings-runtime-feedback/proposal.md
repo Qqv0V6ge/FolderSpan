@@ -21,6 +21,6 @@ Easy Share settings currently persist changes, but several options do not make t
 
 ## Impact
 
-- Affected code: `composeApp/src/commonMain/kotlin/app/filemanager/ui/screen/settings/EasyFileShareSettingsScreen.kt`
+- Affected code: `composeApp/src/commonMain/kotlin/com/folderspan/ui/screen/settings/EasyFileShareSettingsScreen.kt`
 - Potential affected state/service layer: Easy Share runtime status, service stop/start or restart API, settings state persistence
 - UI impact: Material3 Snackbar messages and optional restart action from the Easy Share settings page

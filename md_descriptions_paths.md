@@ -10,11 +10,11 @@
 - docs / Local/Device/Share/Network/WebRTC 任务传输与状态提示文本说明（含目录创建路径、扫描速度/并发与传输剩余时间）：docs/transfer-task-status-texts.md
 - docs / 文件任务两阶段队列执行模型说明（含 Copy/Move/Delete/继续任务时序）：docs/file-task-queued-runtime-flow.md
 - docs / 设置与数据同步白名单（含手动同步分类、数据快照 key、单项上传、失败补推策略、允许上传的设置 key、类型、默认值与排除项）：docs/settings-sync-whitelist.md
-- data/main / DiskMenuPermission：core/src/commonMain/kotlin/app/filemanager/data/main/DiskMenuPermission.md
-- ui/components/drawer / 抽屉展开/收起：app/shared/src/commonMain/kotlin/app/filemanager/ui/components/drawer/README.md
-- service/http / AGENTS 指南（HTTP 客户端与 Raw HTTP 路由规范）：core/src/commonMain/kotlin/app/filemanager/service/http/AGENTS.md
-- service/operation / AGENTS 指南（通用操作遍历/文件执行并发与端点策略组件）：core/src/commonMain/kotlin/app/filemanager/service/operation/AGENTS.md
+- data/main / DiskMenuPermission：core/src/commonMain/kotlin/com/folderspan/data/main/DiskMenuPermission.md
+- ui/components/drawer / 抽屉展开/收起：app/shared/src/commonMain/kotlin/com/folderspan/ui/components/drawer/README.md
+- service/http / AGENTS 指南（HTTP 客户端与 Raw HTTP 路由规范）：core/src/commonMain/kotlin/com/folderspan/service/http/AGENTS.md
+- service/operation / AGENTS 指南（通用操作遍历/文件执行并发与端点策略组件）：core/src/commonMain/kotlin/com/folderspan/service/operation/AGENTS.md
 - pro / AGENTS 指南（Pro 可拆卸源码 source set、分层、网络会话、普通用户文案与 UI 状态规范）：core/src/pro/AGENTS.md
-- ui/screen/network/form / 网络表单：app/shared/src/commonMain/kotlin/app/filemanager/ui/screen/network/form/README.md
-- ui / UI Agents 概览：app/shared/src/commonMain/kotlin/app/filemanager/ui/AGENTS.md
-- ui/components / 组件规范：app/shared/src/commonMain/kotlin/app/filemanager/ui/components/README.md
+- ui/screen/network/form / 网络表单：app/shared/src/commonMain/kotlin/com/folderspan/ui/screen/network/form/README.md
+- ui / UI Agents 概览：app/shared/src/commonMain/kotlin/com/folderspan/ui/AGENTS.md
+- ui/components / 组件规范：app/shared/src/commonMain/kotlin/com/folderspan/ui/components/README.md

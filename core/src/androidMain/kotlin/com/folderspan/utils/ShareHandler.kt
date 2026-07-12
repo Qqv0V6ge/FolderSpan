@@ -1,0 +1,910 @@
+package com.folderspan.utils
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.ContentResolver
+import android.net.Uri
+import android.os.Environment
+import android.provider.DocumentsContract
+import android.provider.OpenableColumns
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import androidx.core.net.toUri
+import com.folderspan.data.file.FileProtocol
+import com.folderspan.data.file.FileSimpleInfo
+import com.folderspan.data.main.share.SYSTEM_SHARE_DESK_ID
+import com.folderspan.data.main.share.Share
+import com.folderspan.data.main.share.buildSystemShareDesk
+import com.folderspan.ui.state.file.FileState
+import com.folderspan.ui.state.main.DeviceState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import org.koin.core.component.KoinComponent
+import org.koin.core.component.inject
+import java.io.File
+
+/**
+ * 共享 Uri 的临时缓存注册表
+ *
+ * 用于存储通过系统分享接收到的文件信息，供系统分享桌面的内部 content 路径读取和展示使用。
+ * 使用 LinkedHashMap 保持插入顺序，便于按时间顺序显示分享历史。
+ */
+object SharedUriFileRegistry {
+    // 使用 LinkedHashMap 存储 URI 到文件列表的映射
+    private val cache = LinkedHashMap<Uri, List<FileSimpleInfo>>()
+
+    /**
+     * 将 URI 及其对应的文件列表添加到缓存
+     *
+     * @param uri 共享文件的 URI
+     * @param files 与该 URI 关联的文件信息列表
+     */
+    fun put(uri: Uri, files: List<FileSimpleInfo>) {
+        // 根据路径去重，避免同一文件重复出现
+        val uniqueFiles = files.distinctBy { item -> item.path }
+        synchronized(cache) {
+            cache[uri] = uniqueFiles
+        }
+    }
+
+    /**
+     * 获取所有缓存的 URI 和文件列表条目
+     *
+     * @return 所有缓存条目的列表，每个条目包含 URI 和对应的文件列表
+     */
+    fun entries(): List<Pair<Uri, List<FileSimpleInfo>>> = synchronized(cache) {
+        cache.entries.map { item -> item.key to item.value }
+    }
+
+    fun clear() = synchronized(cache) {
+        cache.clear()
+    }
+
+    /**
+     * 根据路径查找对应的文件列表
+     *
+     * @param path 要查找的路径（URI 字符串形式）
+     * @return 匹配的文件列表，如果未找到则返回 null
+     */
+    fun findByPath(path: String): List<FileSimpleInfo>? = synchronized(cache) {
+        cache.entries.firstOrNull { item -> item.key.toString() == path }?.value
+    }
+}
+
+/**
+ * 分享处理工具类
+ *
+ * 负责处理来自系统分享的各种类型内容（文本、单文件、多文件），
+ * 并提供打开、保存等操作功能。
+ */
+object ShareHandler : KoinComponent {
+    // 互斥锁，用于串行化分享处理，避免并发更新导致列表出现重复 key
+    private val shareMutex = Mutex()
+    private val deviceState: DeviceState by inject()
+
+    private data class DroppedFileEntry(
+        val sourcePath: String,
+        val relativeName: String,
+        val size: Long,
+        val mimeType: String?,
+        val isDirectory: Boolean = false
+    )
+
+    private fun ensureSystemShareDesk(): Share {
+        val existing = deviceState.shares.firstOrNull { item -> item.id == SYSTEM_SHARE_DESK_ID }
+        if (existing != null) return existing
+        return buildSystemShareDesk().also { share -> deviceState.shares.add(share) }
+    }
+
+    /**
+     * 处理打开单个文件
+     *
+     * 接收系统分享的单个文件 URI，将其注册到缓存并更新文件状态。
+     * 使用互斥锁确保线程安全。
+     *
+     * @param activity 当前活动上下文
+     * @param fileState 文件状态管理对象
+     * @param uri 要打开的文件 URI
+     */
+    fun handleOpenFile(
+        activity: Activity,
+        fileState: FileState,
+        uri: Uri,
+        onComplete: () -> Unit = {},
+    ) {
+        CoroutineScope(Dispatchers.Main).launch {
+            try {
+                shareMutex.withLock {
+                    handleOpenFileLocked(activity, fileState, uri)
+                }
+            } finally {
+                onComplete()
+            }
+        }
+    }
+
+    /**
+     * 获取文件信息的辅助数据类
+     */
+    private data class FileInfo(
+        val name: String,
+        val size: Long,
+        val mimeType: String?
+    )
+
+    private data class QueriedDocumentInfo(
+        val documentId: String,
+        val name: String,
+        val size: Long,
+        val mimeType: String?,
+        val isDirectory: Boolean
+    )
+
+    /**
+     * 从 URI 获取文件信息
+     *
+     * 通过 ContentResolver 查询 URI 的元数据，包括文件名、大小和 MIME 类型。
+     *
+     * @param contentResolver 内容解析器
+     * @param uri 要查询的 URI
+     * @return 文件信息对象，如果查询失败则返回 null
+     */
+    private fun getFileInfoFromUri(contentResolver: ContentResolver, uri: Uri): FileInfo? {
+        return try {
+            var name = "unknown"
+            var size = 0L
+            val mimeType = contentResolver.getType(uri)
+
+            contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+
+                    if (nameIndex != -1) {
+                        name = cursor.getString(nameIndex)
+                    }
+                    if (sizeIndex != -1) {
+                        size = cursor.getLong(sizeIndex)
+                    }
+                }
+            }
+
+            FileInfo(name, size, mimeType)
+        } catch (e: Exception) {
+            e.printStackTrace()
+            null
+        }
+    }
+
+    /**
+     * 处理分享的文本内容
+     *
+     * 显示一个原生对话框，展示接收到的文本内容，
+     * 并允许用户将其保存为文本文件到当前目录。
+     *
+     * @param activity 当前活动上下文
+     * @param fileState 文件状态管理对象
+     * @param text 接收到的文本内容
+     */
+    fun handleSharedText(
+        activity: Activity,
+        fileState: FileState,
+        text: String,
+        onComplete: () -> Unit = {},
+    ) {
+        // 创建对话框布局容器
+        val layout = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(60, 40, 60, 20)
+        }
+
+        // 文本内容标签
+        val textView = TextView(activity).apply {
+            this.text = "分享的文本内容:"
+            setPadding(0, 0, 0, 16)
+        }
+        layout.addView(textView)
+
+        // 文本内容显示框（只读）
+        val contentView = EditText(activity).apply {
+            setText(text)
+            minLines = 3
+            maxLines = 8
+            isEnabled = false  // 禁用编辑
+        }
+        layout.addView(contentView)
+
+        // 文件名标签
+        val fileNameLabel = TextView(activity).apply {
+            this.text = "保存为文件名:"
+            setPadding(0, 32, 0, 8)
+        }
+        layout.addView(fileNameLabel)
+
+        // 生成默认文件名（包含时间戳）
+        val fileName = "shared_text_${System.currentTimeMillis()}.txt"
+        // 文件名输入框
+        val fileNameEdit = EditText(activity).apply {
+            setText(fileName)
+            setSingleLine()
+        }
+        layout.addView(fileNameEdit)
+
+        // 显示对话框
+        AlertDialog.Builder(activity)
+            .setTitle("接收文本分享")
+            .setView(layout)
+            .setPositiveButton("保存") { dialog, _ ->
+                // 获取用户输入的文件名，如果为空则使用默认名称
+                val targetFileName = fileNameEdit.text.toString().takeIf { item -> item.isNotBlank() } ?: fileName
+                val currentPath = fileState.path.value
+
+                // 在 IO 线程中执行文件写入
+                CoroutineScope(Dispatchers.IO).launch {
+                    try {
+                        val targetFile = File(currentPath, targetFileName)
+                        targetFile.writeText(text)
+
+                        // 切换到主线程显示成功提示
+                        activity.runOnUiThread {
+                            Toast.makeText(activity, "文本已保存到: $targetFileName", Toast.LENGTH_SHORT).show()
+                        }
+
+                        // 刷新文件列表
+                        fileState.updateFileAndFolder()
+                    } catch (e: Exception) {
+                        e.printStackTrace()
+                        // 切换到主线程显示错误提示
+                        activity.runOnUiThread {
+                            Toast.makeText(activity, "保存失败: ${e.message}", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+                dialog.dismiss()
+            }
+            .setNegativeButton("取消") { dialog, _ ->
+                dialog.dismiss()
+            }
+            .setCancelable(true)
+            .show()
+        onComplete()
+    }
+
+    /**
+     * 处理分享的文件列表
+     *
+     * 接收系统分享的一个或多个文件 URI。
+     * - 单个文件：直接调用 handleOpenFile 处理
+     * - 多个文件：创建虚拟目录（bundle）来展示文件列表
+     *
+     * @param activity 当前活动上下文
+     * @param fileState 文件状态管理对象
+     * @param uris 分享的文件 URI 列表
+     */
+    fun handleSharedFiles(
+        activity: Activity,
+        fileState: FileState,
+        uris: List<Uri>,
+        onComplete: () -> Unit = {},
+    ) {
+        // 去除重复的 URI
+        val uniqueUris = uris.distinctBy { item -> item.toString() }
+        if (uniqueUris.isEmpty()) {
+            Toast.makeText(activity, "没有可处理的文件", Toast.LENGTH_SHORT).show()
+            onComplete()
+            return
+        }
+
+        // 单文件直接打开
+        if (uniqueUris.size == 1) {
+            handleOpenFile(activity, fileState, uniqueUris.first(), onComplete)
+            return
+        }
+
+        // 在主线程协程中处理
+        CoroutineScope(Dispatchers.Main).launch {
+            try {
+                // 使用互斥锁避免并发问题
+                shareMutex.withLock {
+                    // 在 IO 线程中读取所有文件的元数据
+                    val sharedFiles = withContext(Dispatchers.IO) {
+                        uniqueUris.mapNotNull { uri ->
+                            val info = getFileInfoFromUri(activity.contentResolver, uri) ?: return@mapNotNull null
+                            val now = System.currentTimeMillis()
+                            // 构建 FileSimpleInfo 对象
+                            FileSimpleInfo(
+                                name = info.name,
+                                description = "",
+                                isDirectory = false,
+                                isHidden = false,
+                                path = uri.toString(),
+                                mineType = info.mimeType ?: "",
+                                size = info.size,
+                                createdDate = now,
+                                updatedDate = now,
+                                protocol = FileProtocol.Share,
+                                protocolId = SYSTEM_SHARE_DESK_ID,
+                            )
+                        }
+                    }
+
+                    if (sharedFiles.isEmpty()) {
+                        Toast.makeText(activity, "无法读取分享的文件", Toast.LENGTH_SHORT).show()
+                        return@withLock
+                    }
+
+                    // 创建虚拟目录 URI（使用时间戳确保唯一性）
+                    // 多文件分享用虚拟目录承载，便于在列表中展示
+                    val bundleUri = "content://bundle/${System.currentTimeMillis()}".toUri()
+                    SharedUriFileRegistry.put(bundleUri, sharedFiles)
+                    fileState.updateDesk(FileProtocol.Share, ensureSystemShareDesk(), pathOverride = bundleUri.toString())
+                }
+            } finally {
+                onComplete()
+            }
+        }
+    }
+
+    /**
+     * 处理跨应用拖拽导入：
+     * - 文件：直接登记为可复制条目
+     * - 文件夹：递归展开为文件条目（保留相对路径）
+     */
+    fun handleDroppedFiles(
+        activity: Activity,
+        fileState: FileState,
+        uris: List<Uri>,
+        onComplete: () -> Unit = {}
+    ) {
+        val uniqueUris = uris.distinctBy { item -> item.toString() }
+        if (uniqueUris.isEmpty()) {
+            onComplete()
+            return
+        }
+
+        CoroutineScope(Dispatchers.Main).launch {
+            try {
+                shareMutex.withLock {
+                    val droppedEntries = withContext(Dispatchers.IO) {
+                        uniqueUris.flatMap { uri ->
+                            collectDroppedEntries(activity, uri)
+                        }
+                    }
+
+                    if (droppedEntries.isEmpty()) {
+                        Toast.makeText(activity, "未检测到可导入的文件", Toast.LENGTH_SHORT).show()
+                        return@withLock
+                    }
+
+                    val now = System.currentTimeMillis()
+                    val bundleUri = "content://bundle/${System.currentTimeMillis()}".toUri()
+                    val registryEntries = buildDroppedRegistryEntries(
+                        bundlePath = bundleUri.toString(),
+                        droppedEntries = droppedEntries,
+                        now = now
+                    )
+                    registryEntries.forEach { (path, files) ->
+                        SharedUriFileRegistry.put(path, files)
+                    }
+                    fileState.updateDesk(
+                        FileProtocol.Share,
+                        ensureSystemShareDesk(),
+                        pathOverride = bundleUri.toString()
+                    )
+                }
+            } finally {
+                onComplete()
+            }
+        }
+    }
+
+    private fun collectDroppedEntries(activity: Activity, uri: Uri): List<DroppedFileEntry> {
+        val resolver = activity.contentResolver
+
+        if (DocumentsContract.isTreeUri(uri)) {
+            val treeEntries = collectTreeUriEntries(resolver, uri)
+            if (treeEntries.isNotEmpty()) return treeEntries
+        }
+
+        if (DocumentsContract.isDocumentUri(activity, uri)) {
+            val documentEntries = collectDocumentUriEntries(activity, resolver, uri)
+            if (documentEntries.isNotEmpty()) return documentEntries
+        }
+
+        val info = getFileInfoFromUri(resolver, uri) ?: return emptyList()
+        val isDirectory = info.mimeType == DocumentsContract.Document.MIME_TYPE_DIR
+        val resolvedLocalPath = resolveExternalStorageDocumentPath(activity, uri)
+
+        if (isDirectory && resolvedLocalPath != null) {
+            val localEntries = collectLocalDirectoryEntries(
+                rootAbsolutePath = resolvedLocalPath,
+                rootRelativeName = info.name
+            )
+            if (localEntries.isNotEmpty()) return localEntries
+        }
+        val fallbackSourcePath = if (!isDirectory && resolvedLocalPath != null && File(resolvedLocalPath).isFile) {
+            resolvedLocalPath
+        } else {
+            uri.toString()
+        }
+        return listOf(
+            DroppedFileEntry(
+                sourcePath = fallbackSourcePath,
+                relativeName = info.name,
+                size = info.size.coerceAtLeast(0L),
+                mimeType = info.mimeType,
+                isDirectory = isDirectory
+            )
+        )
+    }
+
+    private fun collectTreeUriEntries(resolver: ContentResolver, treeUri: Uri): List<DroppedFileEntry> {
+        val treeDocumentId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull()
+            ?: return emptyList()
+        val authority = treeUri.authority ?: return emptyList()
+        val rootDocumentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, treeDocumentId)
+        val rootInfo = queryDocumentInfo(resolver, rootDocumentUri)
+        val rootName = rootInfo?.name?.takeIf { item -> item.isNotBlank() } ?: "dropped"
+
+        if (rootInfo != null && !rootInfo.isDirectory) {
+            return listOf(
+                DroppedFileEntry(
+                    sourcePath = rootDocumentUri.toString(),
+                    relativeName = rootName,
+                    size = rootInfo.size,
+                    mimeType = rootInfo.mimeType,
+                    isDirectory = false
+                )
+            )
+        }
+
+        return collectDocumentTreeEntries(
+            resolver = resolver,
+            rootUriForBuild = treeUri,
+            authority = authority,
+            rootDocumentId = treeDocumentId,
+            rootRelativePath = rootName,
+            useTreeContext = true
+        )
+    }
+
+    private fun buildDroppedRegistryEntries(
+        bundlePath: String,
+        droppedEntries: List<DroppedFileEntry>,
+        now: Long
+    ): Map<Uri, List<FileSimpleInfo>> {
+        val directoryChildren = linkedMapOf<String, MutableList<FileSimpleInfo>>()
+
+        fun children(path: String): MutableList<FileSimpleInfo> {
+            return directoryChildren.getOrPut(path) { mutableListOf() }
+        }
+
+        fun createDirectory(parentPath: String, name: String): String {
+            val encodedName = Uri.encode(name)
+            val normalizedParent = parentPath.trimEnd('/')
+            val directoryPath = "$normalizedParent/$encodedName"
+            val parentChildren = children(parentPath)
+            if (parentChildren.none { item ->
+                    item.isDirectory && item.name == name && item.path == directoryPath
+                }
+            ) {
+                parentChildren += FileSimpleInfo(
+                    name = name,
+                    description = "",
+                    isDirectory = true,
+                    isHidden = false,
+                    path = directoryPath,
+                    mineType = "",
+                    size = 0,
+                    createdDate = now,
+                    updatedDate = now,
+                    protocol = FileProtocol.Share,
+                    protocolId = SYSTEM_SHARE_DESK_ID,
+                )
+            }
+            children(directoryPath)
+            return directoryPath
+        }
+
+        children(bundlePath)
+
+        droppedEntries.forEach { entry ->
+            val segments = entry.relativeName
+                .split('/')
+                .map { item -> item.trim() }
+                .filter { item -> item.isNotEmpty() }
+            if (segments.isEmpty()) return@forEach
+
+            var currentDirectoryPath = bundlePath
+            val directoryDepth = if (entry.isDirectory) segments.size else segments.lastIndex
+            for (index in 0 until directoryDepth) {
+                currentDirectoryPath = createDirectory(currentDirectoryPath, segments[index])
+            }
+            if (entry.isDirectory) return@forEach
+
+            val fileName = segments.last()
+            val targetChildren = children(currentDirectoryPath)
+            val sourcePath = entry.sourcePath
+            if (targetChildren.none { item ->
+                    !item.isDirectory && item.name == fileName && item.path == sourcePath
+                }
+            ) {
+                targetChildren += FileSimpleInfo(
+                    name = fileName,
+                    description = "",
+                    isDirectory = false,
+                    isHidden = false,
+                    path = sourcePath,
+                    mineType = entry.mimeType ?: "",
+                    size = entry.size,
+                    createdDate = now,
+                    updatedDate = now,
+                    protocol = FileProtocol.Share,
+                    protocolId = SYSTEM_SHARE_DESK_ID,
+                )
+            }
+        }
+
+        return directoryChildren.mapKeys { (path, _) -> path.toUri() }
+            .mapValues { (_, files) -> files.toList() }
+    }
+
+    private fun collectDocumentUriEntries(
+        activity: Activity,
+        resolver: ContentResolver,
+        documentUri: Uri
+    ): List<DroppedFileEntry> {
+        if (!DocumentsContract.isDocumentUri(activity, documentUri)) return emptyList()
+
+        val authority = documentUri.authority ?: return emptyList()
+        val info = queryDocumentInfo(resolver, documentUri) ?: return emptyList()
+        val rootName = info.name.takeIf { item -> item.isNotBlank() } ?: "dropped"
+        if (!info.isDirectory) {
+            return listOf(
+                DroppedFileEntry(
+                    sourcePath = documentUri.toString(),
+                    relativeName = rootName,
+                    size = info.size,
+                    mimeType = info.mimeType,
+                    isDirectory = false
+                )
+            )
+        }
+
+        return collectDocumentTreeEntries(
+            resolver = resolver,
+            rootUriForBuild = documentUri,
+            authority = authority,
+            rootDocumentId = info.documentId,
+            rootRelativePath = rootName,
+            useTreeContext = false
+        )
+    }
+
+    private fun collectDocumentTreeEntries(
+        resolver: ContentResolver,
+        rootUriForBuild: Uri,
+        authority: String,
+        rootDocumentId: String,
+        rootRelativePath: String,
+        useTreeContext: Boolean
+    ): List<DroppedFileEntry> {
+        val output = mutableListOf<DroppedFileEntry>()
+        val projection = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_SIZE,
+            DocumentsContract.Document.COLUMN_MIME_TYPE
+        )
+
+        fun buildDocumentUri(documentId: String): Uri {
+            return if (useTreeContext) {
+                DocumentsContract.buildDocumentUriUsingTree(rootUriForBuild, documentId)
+            } else {
+                DocumentsContract.buildDocumentUri(authority, documentId)
+            }
+        }
+
+        fun buildChildrenUri(documentId: String): Uri {
+            return if (useTreeContext) {
+                DocumentsContract.buildChildDocumentsUriUsingTree(rootUriForBuild, documentId)
+            } else {
+                DocumentsContract.buildChildDocumentsUri(authority, documentId)
+            }
+        }
+
+        fun walk(documentId: String, relativePath: String) {
+            val childrenUri = runCatching { buildChildrenUri(documentId) }.getOrNull() ?: return
+
+            runCatching {
+                resolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+                    val idIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                    val nameIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                    val sizeIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+                    val mimeTypeIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                    if (idIndex == -1 || mimeTypeIndex == -1) return@use
+
+                    while (cursor.moveToNext()) {
+                        val childId = cursor.getString(idIndex) ?: continue
+                        val childName = if (nameIndex != -1 && !cursor.isNull(nameIndex)) {
+                            cursor.getString(nameIndex)
+                        } else {
+                            null
+                        }?.takeIf { item -> item.isNotBlank() } ?: "unknown"
+
+                        val childRelative = "$relativePath/$childName"
+                        val childMimeType = if (!cursor.isNull(mimeTypeIndex)) {
+                            cursor.getString(mimeTypeIndex)
+                        } else {
+                            null
+                        }
+
+                        if (childMimeType == DocumentsContract.Document.MIME_TYPE_DIR) {
+                            walk(childId, childRelative)
+                            continue
+                        }
+
+                        val childSize = if (sizeIndex != -1 && !cursor.isNull(sizeIndex)) {
+                            cursor.getLong(sizeIndex).coerceAtLeast(0L)
+                        } else {
+                            0L
+                        }
+                        output += DroppedFileEntry(
+                            sourcePath = buildDocumentUri(childId).toString(),
+                            relativeName = childRelative,
+                            size = childSize,
+                            mimeType = childMimeType,
+                            isDirectory = false
+                        )
+                    }
+                }
+            }
+        }
+
+        walk(rootDocumentId, rootRelativePath)
+        return output
+    }
+
+    private fun queryDocumentInfo(resolver: ContentResolver, documentUri: Uri): QueriedDocumentInfo? {
+        val projection = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_SIZE,
+            DocumentsContract.Document.COLUMN_MIME_TYPE
+        )
+        return runCatching {
+            resolver.query(documentUri, projection, null, null, null)?.use { cursor ->
+                if (!cursor.moveToFirst()) return@use null
+
+                val documentIdIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                val nameIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                val sizeIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+                val mimeTypeIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                if (documentIdIndex == -1 || mimeTypeIndex == -1) return@use null
+
+                val documentId = cursor.getString(documentIdIndex) ?: return@use null
+                val name = if (nameIndex != -1 && !cursor.isNull(nameIndex)) {
+                    cursor.getString(nameIndex)
+                } else {
+                    null
+                }?.takeIf { item -> item.isNotBlank() } ?: "unknown"
+                val size = if (sizeIndex != -1 && !cursor.isNull(sizeIndex)) {
+                    cursor.getLong(sizeIndex).coerceAtLeast(0L)
+                } else {
+                    0L
+                }
+                val mimeType = if (!cursor.isNull(mimeTypeIndex)) {
+                    cursor.getString(mimeTypeIndex)
+                } else {
+                    null
+                }
+
+                QueriedDocumentInfo(
+                    documentId = documentId,
+                    name = name,
+                    size = size,
+                    mimeType = mimeType,
+                    isDirectory = mimeType == DocumentsContract.Document.MIME_TYPE_DIR
+                )
+            }
+        }.getOrNull()
+    }
+
+    private fun resolveExternalStorageDocumentPath(activity: Activity, uri: Uri): String? {
+        if (uri.scheme == "file") return uri.path
+        if (uri.scheme != ContentResolver.SCHEME_CONTENT) return null
+        if (uri.authority != "com.android.externalstorage.documents") return null
+        if (!DocumentsContract.isDocumentUri(activity, uri)) return null
+
+        val documentId = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull() ?: return null
+        if (documentId.startsWith("raw:")) {
+            return documentId.removePrefix("raw:")
+        }
+
+        val split = documentId.split(":", limit = 2)
+        if (split.isEmpty()) return null
+
+        val volumeId = split[0]
+        val relativePath = if (split.size > 1) split[1] else ""
+        val basePath = if (volumeId.equals("primary", ignoreCase = true)) {
+            Environment.getExternalStorageDirectory().absolutePath
+        } else {
+            "/storage/$volumeId"
+        }
+
+        return if (relativePath.isBlank()) {
+            basePath
+        } else {
+            "$basePath/$relativePath"
+        }
+    }
+
+    private fun collectLocalDirectoryEntries(
+        rootAbsolutePath: String,
+        rootRelativeName: String
+    ): List<DroppedFileEntry> {
+        val root = File(rootAbsolutePath)
+        if (!root.exists() || !root.isDirectory) return emptyList()
+
+        val entries = mutableListOf<DroppedFileEntry>()
+
+        fun walk(directory: File, relativePath: String) {
+            val children = directory.listFiles() ?: return
+
+            if (children.isEmpty()) {
+                entries += DroppedFileEntry(
+                    sourcePath = directory.absolutePath,
+                    relativeName = relativePath,
+                    size = 0,
+                    mimeType = DocumentsContract.Document.MIME_TYPE_DIR,
+                    isDirectory = true
+                )
+                return
+            }
+
+            children.forEach { child ->
+                val childRelativePath = "$relativePath/${child.name}"
+                if (child.isDirectory) {
+                    walk(child, childRelativePath)
+                } else {
+                    entries += DroppedFileEntry(
+                        sourcePath = child.absolutePath,
+                        relativeName = childRelativePath,
+                        size = child.length().coerceAtLeast(0L),
+                        mimeType = null,
+                        isDirectory = false
+                    )
+                }
+            }
+        }
+
+        walk(root, rootRelativeName)
+
+        if (entries.isEmpty()) {
+            entries += DroppedFileEntry(
+                sourcePath = root.absolutePath,
+                relativeName = rootRelativeName,
+                size = 0,
+                mimeType = DocumentsContract.Document.MIME_TYPE_DIR,
+                isDirectory = true
+            )
+        }
+        return entries
+    }
+
+    /**
+     * 处理打开单个文件的内部实现（已加锁）
+     *
+     * 从 URI 读取文件信息，将其注册到缓存，并更新当前路径。
+     * 此函数在互斥锁保护下执行，确保线程安全。
+     *
+     * @param activity 当前活动上下文
+     * @param fileState 文件状态管理对象
+     * @param uri 要打开的文件 URI
+     */
+    private suspend fun handleOpenFileLocked(activity: Activity, fileState: FileState, uri: Uri) {
+        try {
+            // 在 IO 线程中获取文件信息
+            val fileInfo = withContext(Dispatchers.IO) {
+                getFileInfoFromUri(activity.contentResolver, uri)
+            }
+
+            if (fileInfo == null) {
+                Toast.makeText(activity, "无法读取文件信息", Toast.LENGTH_SHORT).show()
+                return
+            }
+
+            // 构建文件信息对象
+            val now = System.currentTimeMillis()
+            val sharedFile = FileSimpleInfo(
+                name = fileInfo.name,
+                description = "",
+                isDirectory = false,
+                isHidden = false,
+                path = uri.toString(),
+                mineType = fileInfo.mimeType ?: "",
+                size = fileInfo.size,
+                createdDate = now,
+                updatedDate = now,
+                protocol = FileProtocol.Share,
+                protocolId = SYSTEM_SHARE_DESK_ID,
+            )
+            SharedUriFileRegistry.put(uri, listOf(sharedFile))
+
+            fileState.updateDesk(FileProtocol.Share, ensureSystemShareDesk(), pathOverride = uri.toString())
+
+
+            // 以下是注释掉的旧实现代码，保留用于参考
+            // 旧版本使用对话框提供"打开"和"保存到当前目录"两个选项
+//                val currentPath = fileState.path.value
+//
+//                // 显示对话框
+//                AlertDialog.Builder(activity)
+//                    .setTitle("打开文件")
+//                    .setMessage(
+//                        "文件 \"${fileInfo.name}\" (${fileInfo.size.formatFileSize()})" +
+//                            "\n\n选择\"打开\"直接查看文件，或选择\"保存到当前目录\"复制一份后再打开。" +
+//                            "\n当前位置：$currentPath"
+//                    )
+//                    .setPositiveButton("打开") { dialog, _ ->
+//                        val type = fileInfo.mimeType ?: activity.contentResolver.getType(uri)
+//                        try {
+//                            openUri(activity, uri, type)
+//                        } catch (e: ActivityNotFoundException) {
+//                            Toast.makeText(activity, "没有可用的应用打开该文件", Toast.LENGTH_SHORT).show()
+//                        } catch (e: Exception) {
+//                            Toast.makeText(activity, "无法打开文件: ${e.message}", Toast.LENGTH_SHORT).show()
+//                        }
+//                        dialog.dismiss()
+//                    }
+//                    .setNeutralButton("保存到当前目录") { dialog, _ ->
+//                        CoroutineScope(Dispatchers.IO).launch {
+//                            try {
+//                                val targetFile = File(currentPath, fileInfo.name)
+//
+//                                // 复制文件
+//                                activity.contentResolver.openInputStream(uri)?.use { input ->
+//                                    targetFile.outputStream().use { output ->
+//                                        input.copyTo(output)
+//                                    }
+//                                }
+//
+//                                activity.runOnUiThread {
+//                                    Toast.makeText(activity, "文件已保存", Toast.LENGTH_SHORT).show()
+//
+//                                    // 打开文件
+//                                    try {
+//                                        MainActivity.openFile(targetFile.absolutePath)
+//                                    } catch (e: Exception) {
+//                                        Toast.makeText(activity, "无法打开文件: ${e.message}", Toast.LENGTH_SHORT).show()
+//                                    }
+//                                }
+//
+//                                // 刷新文件列表
+//                                fileState.updateFileAndFolder()
+//                            } catch (e: Exception) {
+//                                e.printStackTrace()
+//                                activity.runOnUiThread {
+//                                    Toast.makeText(activity, "保存失败: ${e.message}", Toast.LENGTH_LONG).show()
+//                                }
+//                            }
+//                        }
+//                        dialog.dismiss()
+//                    }
+//                    .setNegativeButton("取消") { dialog, _ ->
+//                        dialog.dismiss()
+//                    }
+//                    .setCancelable(true)
+//                    .show()
+        } catch (e: Exception) {
+            e.printStackTrace()
+            Toast.makeText(activity, "处理文件失败: ${e.message}", Toast.LENGTH_SHORT).show()
+        }
+    }
+}

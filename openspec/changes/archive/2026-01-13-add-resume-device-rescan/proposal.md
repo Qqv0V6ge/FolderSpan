@@ -10,7 +10,7 @@ Device discovery can become stale after the user leaves the app (backgrounds it 
 
 ## Impact
 - Affected specs: `refresh-device-scan` (new)
-- Affected code: `composeApp/src/commonMain/kotlin/app/filemanager/App.kt` and existing scan entrypoints (e.g. `AppDrawerDevice`)
+- Affected code: `composeApp/src/commonMain/kotlin/com/folderspan/App.kt` and existing scan entrypoints (e.g. `AppDrawerDevice`)
 
 ## Non-Goals
 - Changing device scan scope/port logic (still uses current `getAllIPAddresses(...)/SettingsUtils.fileShare.getPort()` flow).

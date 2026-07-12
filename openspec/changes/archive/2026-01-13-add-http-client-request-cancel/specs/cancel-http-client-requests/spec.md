@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Request cancellation controls
-The system SHALL allow all outbound HTTP client requests in `app.filemanager.service.http.client` to be registered with a request ID and optional batch ID, and expose cancellation by request ID, by batch ID, or for all in-flight requests via `HttpRouteClientManager` and `HttpShareRouteClientManager`.
+The system SHALL allow all outbound HTTP client requests in `com.folderspan.service.http.client` to be registered with a request ID and optional batch ID, and expose cancellation by request ID, by batch ID, or for all in-flight requests via `HttpRouteClientManager` and `HttpShareRouteClientManager`.
 
 #### Scenario: Cancel by request ID
 - **WHEN** a request is issued with a request ID

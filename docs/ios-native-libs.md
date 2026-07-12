@@ -45,7 +45,7 @@ DOWNLOAD_MAX_TIME=180 \
 FTP 在 iOS 端通过 `libcurl` 的 CInterop 接入：
 
 - `core/src/iosMain/cinterop/libcurl.def`
-- `core/src/iosMain/kotlin/app/filemanager/data/main/network/FtpNetworkClient.kt`
+- `core/src/iosMain/kotlin/com/folderspan/data/main/network/FtpNetworkClient.kt`
 
 支持能力：FTP/FTPS、主动/被动模式切换、标准错误信息回传。
 

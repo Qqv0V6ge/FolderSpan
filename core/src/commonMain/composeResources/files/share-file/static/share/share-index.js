@@ -3,7 +3,7 @@ document.addEventListener("DOMContentLoaded", function() {
 });
 
 const ZIP_DOWNLOAD_SCRIPT_URL = "/static/share/share-zip-download.js";
-const HTTPS_CONSENT_STORAGE_KEY = "FileManager.LinkShare.HttpsConsentKey";
+const HTTPS_CONSENT_STORAGE_KEY = "FolderSpan.LinkShare.HttpsConsentKey";
 const ZIP_DOWNLOAD_AUTO_START_QUERY = "fm_zip_download";
 
 function initBatchDownloadModal() {
@@ -95,7 +95,7 @@ function initBatchDownloadModal() {
   const buildUploadPermissionCheckUrl = () => {
     const url = new URL("/api/share/upload-check", window.location.origin);
     url.searchParams.set("target", window.location.pathname || "/");
-    url.searchParams.set("relativePath", ".filemanager-upload-permission-check");
+    url.searchParams.set("relativePath", ".folderspan-upload-permission-check");
     url.searchParams.set("type", "file");
     url.searchParams.set("size", "0");
     return url.toString();
@@ -140,8 +140,8 @@ function initBatchDownloadModal() {
     requestUploadBtn.addEventListener("click", requestUploadPermission);
   }
 
-  const wakeLockController = window.FileManagerWakeLock
-    ? window.FileManagerWakeLock.createController({
+  const wakeLockController = window.FolderSpanWakeLock
+    ? window.FolderSpanWakeLock.createController({
       checkboxes: zipKeepAwakeToggles,
       messages: wakeLockMessages,
       notify: setStatus
@@ -561,7 +561,7 @@ function readLinkSharePageConfig() {
     httpsAvailable: dataset.linkShareHttpsAvailable === "true",
     tlsFingerprint: dataset.linkShareTlsFingerprint || "",
     consentKey: dataset.linkShareHttpsConsentKey || "",
-    consentCookie: dataset.linkShareHttpsConsentCookie || "FileManagerLinkShareHttpsConsent"
+    consentCookie: dataset.linkShareHttpsConsentCookie || "FolderSpanLinkShareHttpsConsent"
   };
 }
 
@@ -617,7 +617,7 @@ function loadZipDownloadModule(existingPromise) {
 }
 
 function getLoadedZipDownloadModule() {
-  const zipDownload = window.FileManagerZipDownload;
+  const zipDownload = window.FolderSpanZipDownload;
   return zipDownload && typeof zipDownload.startStreamedZipDownload === "function" ? zipDownload : null;
 }
 

@@ -15,7 +15,7 @@ The system SHALL expose device HTTP APIs only over HTTPS with per-device certifi
 - **THEN** the request SHALL NOT reach the business dispatcher
 
 #### Scenario: Legacy encrypted HTTP payload rejected
-- **WHEN** a client sends a device API request with `X-FileManager-Encrypted: v1`
+- **WHEN** a client sends a device API request with `X-FolderSpan-Encrypted: v1`
 - **THEN** the server rejects the request without decrypting or forwarding it to business handlers
 
 ### Requirement: Device Certificate Pinning
@@ -34,7 +34,7 @@ Successful file byte transfer bodies SHALL be plain `application/octet-stream` b
 
 #### Scenario: Read bytes
 - **WHEN** `/api/files/read-bytes` succeeds
-- **THEN** the response body contains exactly the requested file bytes and does not include `X-FileManager-Encrypted-Stream`
+- **THEN** the response body contains exactly the requested file bytes and does not include `X-FolderSpan-Encrypted-Stream`
 
 #### Scenario: Write bytes
 - **WHEN** `/api/files/write-bytes` succeeds
@@ -107,7 +107,7 @@ The system SHALL require an explicit app-level consent step before app-initiated
 - **AND** no remembered consent exists for the current host, public port, and TLS fingerprint
 - **WHEN** the user starts streamed batch download
 - **THEN** the page explains that HTTPS is needed for stream saving
-- **AND** explains that the browser's self-signed certificate warning is expected for this FileManager share endpoint
+- **AND** explains that the browser's self-signed certificate warning is expected for this FolderSpan share endpoint
 - **AND** asks whether to continue to HTTPS before navigating.
 
 #### Scenario: User declines HTTPS

@@ -12,11 +12,11 @@ Share approval currently relies on SSE. We need to remove SSE and keep the devic
 ## Impact
 - Affected specs: device-share-requests (new)
 - Affected code:
-  - `shared/src/serverRouteMain/kotlin/app/filemanager/routes/ShareRoutes.kt`
-  - `shared/src/serverRouteMain/kotlin/app/filemanager/routes/ShareSseRoutes.kt`
-  - `shared/src/commonMain/kotlin/app/filemanager/ui/state/main/DeviceState.kt`
-  - `shared/src/commonMain/kotlin/app/filemanager/service/data/HttpRequests.kt`
-  - `shared/src/*/kotlin/app/filemanager/service/http/server/FileShareService.*.kt`
-  - `shared/src/commonMain/kotlin/app/filemanager/service/http/client/HttpShareRouteClientManager.kt`
-  - `shared/src/commonMain/kotlin/app/filemanager/service/http/AGENTS.md`
+  - `shared/src/serverRouteMain/kotlin/com/folderspan/routes/ShareRoutes.kt`
+  - `shared/src/serverRouteMain/kotlin/com/folderspan/routes/ShareSseRoutes.kt`
+  - `shared/src/commonMain/kotlin/com/folderspan/ui/state/main/DeviceState.kt`
+  - `shared/src/commonMain/kotlin/com/folderspan/service/data/HttpRequests.kt`
+  - `shared/src/*/kotlin/com/folderspan/service/http/server/FileShareService.*.kt`
+  - `shared/src/commonMain/kotlin/com/folderspan/service/http/client/HttpShareRouteClientManager.kt`
+  - `shared/src/commonMain/kotlin/com/folderspan/service/http/AGENTS.md`
   - `shared/build.gradle.kts`, `server/build.gradle.kts`

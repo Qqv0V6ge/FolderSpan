@@ -1,0 +1,169 @@
+package com.folderspan.utils
+
+import kotlinx.coroutines.runBlocking
+import okio.FileSystem
+import okio.Path.Companion.toPath
+import okio.buffer
+import java.io.File
+import java.nio.file.Files
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class FileUtilsJvmTest {
+    @Test
+    fun writeBytesCreatesFileAndWritesAtZeroOffset() = runBlocking {
+        withTempDir("fileutils-jvm-create-") { tempDir ->
+            val target = File(tempDir, "created.bin")
+
+            val result = FileUtils.writeBytes(target.absolutePath, 3L, byteArrayOf(1, 2, 3), 0L)
+
+            assertTrue(result.isSuccess, result.exceptionOrNull()?.stackTraceToString().orEmpty())
+            assertTrue(result.getOrThrow())
+            assertContentEquals(byteArrayOf(1, 2, 3), target.readBytes())
+        }
+    }
+
+    @Test
+    fun writeBytesCombinesMultipleChunks() = runBlocking {
+        withTempDir("fileutils-jvm-chunks-") { tempDir ->
+            val target = File(tempDir, "chunks.txt")
+            val path = target.absolutePath
+
+            FileUtils.writeBytes(path, 6L, "Hel".encodeToByteArray(), 0L).getOrThrow()
+            FileUtils.writeBytes(path, 6L, "lo".encodeToByteArray(), 3L).getOrThrow()
+            FileUtils.writeBytes(path, 6L, "!".encodeToByteArray(), 5L).getOrThrow()
+
+            assertEquals("Hello!", target.readText())
+        }
+    }
+
+    @Test
+    fun writeBytesSupportsNonZeroOffset() = runBlocking {
+        withTempDir("fileutils-jvm-offset-") { tempDir ->
+            val target = File(tempDir, "offset.bin")
+
+            val result = FileUtils.writeBytes(target.absolutePath, 6L, byteArrayOf(9, 8), 4L)
+
+            assertTrue(result.isSuccess, result.exceptionOrNull()?.stackTraceToString().orEmpty())
+            assertContentEquals(byteArrayOf(0, 0, 0, 0, 9, 8), target.readBytes())
+        }
+    }
+
+    @Test
+    fun writeBytesTruncatesTargetWhenItIsLargerThanDeclaredSize() = runBlocking {
+        withTempDir("fileutils-jvm-truncate-") { tempDir ->
+            val target = File(tempDir, "truncate.bin")
+            target.writeBytes(byteArrayOf(1, 2, 3, 4, 5))
+
+            val result = FileUtils.writeBytes(target.absolutePath, 3L, byteArrayOf(9), 1L)
+
+            assertTrue(result.isSuccess, result.exceptionOrNull()?.stackTraceToString().orEmpty())
+            assertContentEquals(byteArrayOf(1, 9, 3), target.readBytes())
+        }
+    }
+
+    @Test
+    fun writeBytesWithZeroFileSizeDoesNotWriteData() = runBlocking {
+        withTempDir("fileutils-jvm-zero-") { tempDir ->
+            val target = File(tempDir, "zero.bin")
+            target.writeBytes(byteArrayOf(7, 7))
+
+            val result = FileUtils.writeBytes(target.absolutePath, 0L, byteArrayOf(1, 2, 3), 0L)
+
+            assertTrue(result.isSuccess, result.exceptionOrNull()?.stackTraceToString().orEmpty())
+            assertContentEquals(byteArrayOf(7, 7), target.readBytes())
+        }
+    }
+
+    @Test
+    fun writeBytesDoesNotPreallocateWholeTargetBeforeDataArrives() = runBlocking {
+        withTempDir("fileutils-jvm-") { tempDir ->
+            val target = File(tempDir, "large.bin")
+            val path = target.absolutePath
+            val fileSize = 128L * 1024 * 1024 + 1_024L
+            val head = byteArrayOf(1, 2, 3)
+            val tail = byteArrayOf(4, 5, 6)
+            val tailOffset = fileSize - tail.size
+
+            val firstWrite = FileUtils.writeBytes(path, fileSize, head, 0L)
+            assertTrue(firstWrite.isSuccess, firstWrite.exceptionOrNull()?.stackTraceToString().orEmpty())
+            assertTrue(firstWrite.getOrThrow())
+            assertEquals(head.size.toLong(), target.length(), "首块写入后不应把最终文件大小提前铺满")
+
+            val secondWrite = FileUtils.writeBytes(path, fileSize, tail, tailOffset)
+            assertTrue(secondWrite.isSuccess, secondWrite.exceptionOrNull()?.stackTraceToString().orEmpty())
+            assertTrue(secondWrite.getOrThrow())
+
+            assertEquals(fileSize, target.length())
+            assertContentEquals(head, FileUtils.readFileRange(path, 0L, head.size.toLong()).getOrThrow())
+            assertContentEquals(tail, FileUtils.readFileRange(path, tailOffset, fileSize).getOrThrow())
+        }
+    }
+
+    @Test
+    fun writeByteStreamWritesRangeWithReusableBuffer() = runBlocking {
+        withTempDir("fileutils-jvm-stream-") { tempDir ->
+            val target = File(tempDir, "stream.bin")
+            val source = "streamed-range-data".encodeToByteArray()
+            var readOffset = 0
+            var writes = 0
+
+            val result = FileUtils.writeByteStream(
+                path = target.absolutePath,
+                fileSize = 32L,
+                startOffset = 8L,
+                expectedBytes = source.size.toLong(),
+                bufferSize = 5,
+                readNext = { buffer, length ->
+                    val count = minOf(length, source.size - readOffset)
+                    if (count <= 0) {
+                        -1
+                    } else {
+                        source.copyInto(buffer, destinationOffset = 0, startIndex = readOffset, endIndex = readOffset + count)
+                        readOffset += count
+                        count
+                    }
+                },
+                onBytesWritten = { _, _ ->
+                    writes += 1
+                },
+            )
+
+            assertTrue(result.isSuccess, result.exceptionOrNull()?.stackTraceToString().orEmpty())
+            assertTrue(result.getOrThrow())
+            assertEquals(32L, target.length())
+            assertContentEquals(source, FileUtils.readFileRange(target.absolutePath, 8L, 8L + source.size).getOrThrow())
+            assertTrue(writes > 1, "bufferSize should force multiple direct writes")
+        }
+    }
+
+    @Test
+    fun readFileRejectsLargeFilesInsteadOfLoadingWholeFileIntoMemory() {
+        withTempDir("fileutils-jvm-large-read-") { tempDir ->
+            val target = File(tempDir, "huge.bin")
+            val path = target.absolutePath.toPath()
+            FileSystem.SYSTEM.sink(path).buffer().use { }
+            FileSystem.SYSTEM.openReadWrite(path).use { handle ->
+                handle.resize(64L * 1024 * 1024 + 1L)
+            }
+
+            val result = FileUtils.readFile(target.absolutePath)
+            assertTrue(result.isFailure)
+            assertEquals(
+                "文件过大，无法一次性读入内存：${target.length()} bytes，请改用分块读取",
+                result.exceptionOrNull()?.message
+            )
+        }
+    }
+
+    private inline fun withTempDir(prefix: String, block: (File) -> Unit) {
+        val tempDir = Files.createTempDirectory(prefix).toFile()
+        try {
+            block(tempDir)
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+}

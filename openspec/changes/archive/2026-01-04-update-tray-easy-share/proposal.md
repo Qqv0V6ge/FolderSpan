@@ -11,4 +11,4 @@ The tray currently exposes a single Easy Share action with no running state or q
 
 ## Impact
 - Affected specs: manage-tray-easy-share (new)
-- Affected code: composeApp/src/jvmMain/kotlin/app/filemanager/ui/tray/FileManagerTray.kt, shared/src/commonMain/kotlin/app/filemanager/ui/state/file/FileShareState.kt (reuse), composeApp/src/commonMain/kotlin/app/filemanager/ui/screen/file/share/FileShareScreen.kt (behavior reference)
+- Affected code: composeApp/src/jvmMain/kotlin/com/folderspan/ui/tray/FolderSpanTray.kt, shared/src/commonMain/kotlin/com/folderspan/ui/state/file/FileShareState.kt (reuse), composeApp/src/commonMain/kotlin/com/folderspan/ui/screen/file/share/FileShareScreen.kt (behavior reference)

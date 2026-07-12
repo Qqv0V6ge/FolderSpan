@@ -13,9 +13,9 @@ Desktop login startup is platform-specific and can be handled without adding a n
   - No system-level/all-users startup registration.
 
 ## Decisions
-- Windows uses `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` with value name `FileManager`.
-- macOS writes `~/Library/LaunchAgents/app.filemanager.login.plist` with `RunAtLoad = true`.
-- Linux writes `~/.config/autostart/app.filemanager.desktop`.
+- Windows uses `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` with value name `FolderSpan`.
+- macOS writes `~/Library/LaunchAgents/com.folderspan.login.plist` with `RunAtLoad = true`.
+- Linux writes `~/.config/autostart/com.folderspan.desktop`.
 - The current executable is resolved from `ProcessHandle.current().info().command()` and rejected when it points to a generic JVM launcher.
 
 ## Risks / Trade-offs

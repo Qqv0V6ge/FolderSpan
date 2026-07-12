@@ -308,7 +308,7 @@ configurations.all {
 
 kotlin {
     android {
-        namespace = "app.filemanager.core"
+        namespace = "com.folderspan.core"
         compileSdk = libs.versions.android.compileSdk.get().toInt()
         minSdk = libs.versions.android.minSdk.get().toInt()
 
@@ -690,13 +690,13 @@ tasks.matching { it.name == "iosSimulatorArm64Test" }.configureEach {
 }
 
 compose.resources {
-    packageOfResClass = "filemanager.shared.generated.resources"
+    packageOfResClass = "com.folderspan.shared.generated.resources"
 }
 
 sqldelight {
     databases {
-        create("FileManagerDatabase") {
-            packageName.set("app.filemanager.db")
+        create("FolderSpanDatabase") {
+            packageName.set("com.folderspan.db")
         }
     }
 }

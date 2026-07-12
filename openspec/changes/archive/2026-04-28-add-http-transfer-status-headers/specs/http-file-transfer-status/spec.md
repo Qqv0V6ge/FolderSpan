@@ -6,7 +6,7 @@ The system SHALL include transfer tuning status headers on HTTP responses for `/
 #### Scenario: Successful byte response includes status
 - **WHEN** a selected route completes successfully
 - **THEN** the response body matches the previous route contract
-- **AND** the response includes `X-FileManager-Transfer-*` headers with recommended chunk size, recommended parallel requests, maximum limits, active request count, busy flag, retry delay, and sample time.
+- **AND** the response includes `X-FolderSpan-Transfer-*` headers with recommended chunk size, recommended parallel requests, maximum limits, active request count, busy flag, retry delay, and sample time.
 
 #### Scenario: Older clients ignore status
 - **WHEN** a client decodes only the protobuf response body

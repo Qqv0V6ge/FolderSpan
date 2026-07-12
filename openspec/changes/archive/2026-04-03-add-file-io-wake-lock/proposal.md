@@ -10,4 +10,4 @@
 
 ## Impact
 - Affected specs: `manage-file-io-wake-lock`
-- Affected code: `shared/src/*/kotlin/app/filemanager/utils/FileIoWakeLock*`、`shared/src/*/kotlin/app/filemanager/utils/FileUtils*`、`shared/src/commonMain/kotlin/app/filemanager/data/file/FileInfo.kt`、`shared/src/commonMain/kotlin/app/filemanager/service/http/client/*`
+- Affected code: `shared/src/*/kotlin/com/folderspan/utils/FileIoWakeLock*`、`shared/src/*/kotlin/com/folderspan/utils/FileUtils*`、`shared/src/commonMain/kotlin/com/folderspan/data/file/FileInfo.kt`、`shared/src/commonMain/kotlin/com/folderspan/service/http/client/*`

@@ -10,4 +10,4 @@ Switching between Local/Device/Share/Network resets the path, forcing users to n
 
 ## Impact
 - Affected specs: remember-disk-paths
-- Affected code: shared/src/commonMain/kotlin/app/filemanager/ui/state/file/FileState.kt
+- Affected code: shared/src/commonMain/kotlin/com/folderspan/ui/state/file/FileState.kt

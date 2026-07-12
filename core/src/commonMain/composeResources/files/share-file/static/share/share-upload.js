@@ -53,11 +53,11 @@ function initUploadQueue() {
 
   const isFinalStatus = (task) => ["done", "skipped", "error", "canceled"].includes(task.status);
   const isProcessedStatus = (task) => ["done", "skipped"].includes(task.status);
-  const isCanceledError = (error) => error && error.name === "FileManagerUploadCanceled";
+  const isCanceledError = (error) => error && error.name === "FolderSpanUploadCanceled";
 
   const createCanceledError = () => {
     const error = new Error("上传已取消");
-    error.name = "FileManagerUploadCanceled";
+    error.name = "FolderSpanUploadCanceled";
     return error;
   };
 
@@ -273,8 +273,8 @@ function initUploadQueue() {
   };
 
   const i18n = window.I18N || {};
-  const wakeLockController = window.FileManagerWakeLock
-    ? window.FileManagerWakeLock.createController({
+  const wakeLockController = window.FolderSpanWakeLock
+    ? window.FolderSpanWakeLock.createController({
       checkbox: keepAwakeToggle,
       messages: i18n.wakeLock || {},
       notify: showSnackbar

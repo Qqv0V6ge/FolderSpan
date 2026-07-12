@@ -62,7 +62,7 @@ dependencies {
 }
 
 android {
-    namespace = "app.filemanager"
+    namespace = "com.folderspan"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
 
     signingConfigs {
@@ -89,7 +89,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "app.filemanager"
+        applicationId = "com.folderspan"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionCode = 1

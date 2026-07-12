@@ -4,7 +4,7 @@
 ## Goals / Non-Goals
 - Goals: 设备 API 默认 HTTPS；抓包不可见 HTTP request line、headers、protobuf body 和文件内容。
 - Goals: 发现信息携带 `httpsPort` 与证书 SHA-256 指纹，批准连接后持久化指纹。
-- Goals: 文件内容只由 TLS 保护，不再套 `X-FileManager-Encrypted-Stream` 加密帧。
+- Goals: 文件内容只由 TLS 保护，不再套 `X-FolderSpan-Encrypted-Stream` 加密帧。
 - Goals: 保留现有业务 protobuf DTO 与 `CryptoProtoBuf`。
 - Non-Goals: 不兼容旧明文 HTTP 客户端、旧 Ktor route server 或旧文件加密帧 wire format。
 - Non-Goals: 不优化浏览器自签证书信任提示。

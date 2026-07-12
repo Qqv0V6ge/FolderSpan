@@ -17,14 +17,14 @@
 | `notifications` | 通知权限 | Android (T+), iOS, JS/WASM | `Request` | Web 仅在 `Notification` 可用时展示 |
 | `battery_optimization` | 电池优化 | Android (M+) | `Request` | 通过系统设置申请忽略优化 |
 | `shizuku` | Shizuku 权限 | Android (M+) | `Request` | 服务缺失时标记为 `Unsupported` |
-| `login_startup` | 开机启动 | JVM (Windows/macOS/Linux) | `Request` | 注册当前用户登录后自动启动 File Manager；开发态 JVM 启动器标记为 `Unsupported` |
+| `login_startup` | 开机启动 | JVM (Windows/macOS/Linux) | `Request` | 注册当前用户登录后自动启动 FolderSpan；开发态 JVM 启动器标记为 `Unsupported` |
 
 ## 新增权限流程（Checklist）
 1. **定义 ID**
-   - 在 `core/src/commonMain/kotlin/app/filemanager/permission/PlatformPermissionProvider.kt`
+   - 在 `core/src/commonMain/kotlin/com/folderspan/permission/PlatformPermissionProvider.kt`
      的 `PermissionIds` 中新增常量（kebab 风格的字符串）。
 2. **补齐展示文案**
-   - 在 `app/shared/src/commonMain/kotlin/app/filemanager/ui/screen/settings/PermissionSettingsScreen.kt`
+   - 在 `app/shared/src/commonMain/kotlin/com/folderspan/ui/screen/settings/PermissionSettingsScreen.kt`
      的 `permissionDisplay()` 中添加标题与描述。
 3. **平台列表入口**
    - 在各平台 `PlatformPermissionProvider.*.kt` 的 `permissions()` 中按平台与版本条件加入。

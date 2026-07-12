@@ -9,7 +9,7 @@ The system SHALL include transfer tuning status headers on HTTP responses for `/
 #### Scenario: Successful byte response includes status
 - **WHEN** a selected route completes successfully
 - **THEN** the response body matches the previous route contract
-- **AND** the response includes `X-FileManager-Transfer-*` headers with recommended chunk size, recommended parallel requests, maximum limits, active request count, busy flag, retry delay, and sample time.
+- **AND** the response includes `X-FolderSpan-Transfer-*` headers with recommended chunk size, recommended parallel requests, maximum limits, active request count, busy flag, retry delay, and sample time.
 
 #### Scenario: Older clients ignore status
 - **WHEN** a client decodes only the protobuf response body
@@ -76,12 +76,12 @@ The system SHALL include transfer tuning status headers on share byte-transfer r
 #### Scenario: Successful share read-bytes response includes status
 - **WHEN** `/api/share/read-bytes` returns a file range successfully
 - **THEN** the response body is raw octet-stream data for the requested range
-- **AND** the response includes `X-FileManager-Transfer-*` headers with the latest transfer status snapshot.
+- **AND** the response includes `X-FolderSpan-Transfer-*` headers with the latest transfer status snapshot.
 
 #### Scenario: Successful share stream response includes status
 - **WHEN** `/api/share/stream-file` returns a file range successfully
 - **THEN** the response body is raw octet-stream data for the requested range
-- **AND** the response includes `X-FileManager-Transfer-*` headers with the latest transfer status snapshot.
+- **AND** the response includes `X-FolderSpan-Transfer-*` headers with the latest transfer status snapshot.
 
 ### Requirement: HTTP device transfers SHALL adapt stability and throughput
 The system SHALL use an adaptive device-direct HTTP transfer plan that adjusts byte-route chunk size, stream range size, transfer parallelism, queue depth, and request timeout from recent transfer results, runtime memory pressure, and transfer status headers.

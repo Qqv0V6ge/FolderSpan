@@ -11,12 +11,12 @@
 
 ```bash
 keytool -genkeypair \
-  -alias filemanager \
+  -alias folderspan \
   -keyalg RSA -keysize 2048 -validity 3650 \
   -storetype PKCS12 \
   -keystore server/keystore.p12 \
   -storepass changeit -keypass changeit \
-  -dname "CN=localhost, OU=FileManager, O=FileManager, L=Local, S=Local, C=US" \
+  -dname "CN=localhost, OU=FolderSpan, O=FolderSpan, L=Local, S=Local, C=US" \
   -noprompt
 ```
 

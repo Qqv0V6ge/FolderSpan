@@ -1,0 +1,45 @@
+package com.folderspan.extensions
+
+import android.os.Build
+import androidx.compose.ui.text.intl.Locale
+import androidx.compose.ui.text.toLowerCase
+import com.folderspan.data.file.FileSimpleInfo
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.Paths
+import java.nio.file.attribute.BasicFileAttributes
+
+fun File.toFileSimpleInfo(): Result<FileSimpleInfo> {
+    val attrs = getFileAttributesCompat()
+    var mineType = ""
+    if (isFile) {
+        val extension = extension.toLowerCase(Locale.current)
+        if (extension.isNotEmpty()) {
+            mineType = ".$extension"
+        }
+    }
+
+    return Result.success(
+        FileSimpleInfo(
+            name = name,
+            description = "",
+            isDirectory = isDirectory,
+            isHidden = isHidden,
+            path = absolutePath,
+            mineType = mineType,
+            size = if (isDirectory) (listFiles() ?: emptyArray<File>()).size.toLong() else length(),
+            createdDate = attrs["creationTime"] ?: 0L,
+            updatedDate = attrs["lastModifiedTime"] ?: 0L
+        )
+    )
+}
+
+fun File.getFileAttributesCompat(): Map<String, Long> {
+    // 在 API 26+ 使用 NIO
+    val path = Paths.get(absolutePath)
+    val attrs = Files.readAttributes(path, BasicFileAttributes::class.java)
+    return mapOf(
+        "creationTime" to attrs.creationTime().toMillis(),
+        "lastModifiedTime" to attrs.lastModifiedTime().toMillis()
+    )
+}

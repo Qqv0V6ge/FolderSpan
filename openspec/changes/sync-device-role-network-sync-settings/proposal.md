@@ -26,9 +26,9 @@ Pro users can already sync selected device settings through the settings API, bu
 ## Impact
 
 - Affected code:
-  - Pro settings API repository and sync use cases under `shared/src/pro/kotlin/app/filemanager/pro/`
-  - Device role, permission, network, and sync task state/store code under `shared/src/commonMain/kotlin/app/filemanager/`
-  - App startup and local change-notification wiring in `composeApp/src/commonMain/kotlin/app/filemanager/App.kt`
+  - Pro settings API repository and sync use cases under `shared/src/pro/kotlin/com/folderspan/pro/`
+  - Device role, permission, network, and sync task state/store code under `shared/src/commonMain/kotlin/com/folderspan/`
+  - App startup and local change-notification wiring in `composeApp/src/commonMain/kotlin/com/folderspan/App.kt`
 - Affected data:
   - Remote settings entries add versioned JSON snapshot values for device, role, network, and sync task configuration.
   - Local SQLDelight device/role/network tables and the sync task store are updated from remote snapshots.

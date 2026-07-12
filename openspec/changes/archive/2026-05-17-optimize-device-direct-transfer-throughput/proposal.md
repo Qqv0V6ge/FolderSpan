@@ -9,7 +9,7 @@
 - 设备直连 HTTP 热路径将 in-flight 上限从 64MB 提高到 128MB，并把设备直连 byte-route 单块协议上限提高到 16MB；客户端大文件调度按约 10MB 实际分片填满 12 路请求，避免首批 16MB range 完成过慢。
 - 客户端 raw byte 读取缓冲提升并统一设备与 Share 读取策略，减少每个 range 的读取循环与小块复制成本。
 - Raw TLS 服务端支持 HTTP/1.1 keep-alive，让连续 range 请求复用同一个 TLS 连接，降低每个 range 的连接重建成本。
-- `X-FileManager-Transfer-*` 推荐策略在低压力时推荐更高并发，busy 回退仍保留但更晚触发。
+- `X-FolderSpan-Transfer-*` 推荐策略在低压力时推荐更高并发，busy 回退仍保留但更晚触发。
 - 设备下载到本地优先走 range streaming 写入，避免每个 8MB range 再合并成额外 `ByteArray`。
 - 传输恢复/中转等跨实现管线同步采用设备直连 16MB 上限，避免推荐值在 UI 层被重新压回 8MB。
 - 本地上传调度改为 worker queue，去掉分块调度中的轮询空窗；单个大文件设备↔设备复制使用源/目标独立请求额度，提升全双工利用率。

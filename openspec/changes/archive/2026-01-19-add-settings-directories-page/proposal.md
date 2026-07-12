@@ -12,8 +12,8 @@ Users need a simple way to see the app/system directory paths that the applicati
 ## Impact
 - Affected specs: `view-system-directories-settings` (new)
 - Affected code:
-  - `composeApp/src/commonMain/kotlin/app/filemanager/ui/screen/settings/SettingsScreen.kt` (add entry)
-  - `composeApp/src/commonMain/kotlin/app/filemanager/ui/screen/settings/` (new screen)
+  - `composeApp/src/commonMain/kotlin/com/folderspan/ui/screen/settings/SettingsScreen.kt` (add entry)
+  - `composeApp/src/commonMain/kotlin/com/folderspan/ui/screen/settings/` (new screen)
   - Platform source sets for directory provider `actual` implementations (Android/iOS/Desktop/Web as applicable)
 
 ## Non-Goals

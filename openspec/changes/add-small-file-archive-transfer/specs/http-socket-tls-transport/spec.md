@@ -5,7 +5,7 @@ Successful native file byte transfer bodies SHALL be plain `application/octet-st
 
 #### Scenario: Read bytes
 - **WHEN** `/api/files/read-bytes` succeeds
-- **THEN** the response body contains exactly the requested file bytes and does not include `X-FileManager-Encrypted-Stream`
+- **THEN** the response body contains exactly the requested file bytes and does not include `X-FolderSpan-Encrypted-Stream`
 
 #### Scenario: Write bytes
 - **WHEN** `/api/files/write-bytes` succeeds

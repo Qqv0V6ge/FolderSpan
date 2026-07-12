@@ -1,0 +1,95 @@
+package com.folderspan.service.network
+
+import com.folderspan.data.main.network.*
+
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.request.HttpRequestData
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import io.ktor.utils.io.ByteReadChannel
+import kotlinx.coroutines.runBlocking
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+class WebDavNetworkClientTest {
+    @Test
+    fun listAddsTokenAndCustomHeadersAndParsesEntries() = runBlocking {
+        var captured: HttpRequestData? = null
+        val engine = MockEngine { request ->
+            captured = request
+            respond(
+                content = ByteReadChannel(PROPFIND_RESPONSE),
+                status = HttpStatusCode.MultiStatus,
+                headers = headersOf(HttpHeaders.ContentType, "application/xml")
+            )
+        }
+        val httpClient = HttpClient(engine)
+        val network = buildNetwork(
+            WebDavDriveExtras(
+                authType = WebDavAuthType.Token,
+                token = "secret-token",
+                tokenHeaderName = "Authorization",
+                tokenPrefix = "Bearer",
+                headers = mapOf(
+                    "Authorization" to "Override",
+                    "X-Custom" to "Value"
+                )
+            )
+        )
+        val client = WebDavNetworkClient(network, httpClient)
+
+        val result = client.list("/")
+        assertTrue(result.isSuccess)
+        val entries = result.getOrDefault(emptyList())
+        assertEquals(1, entries.size)
+        assertEquals("file.txt", entries.first().name)
+        assertEquals("/file.txt", entries.first().path)
+
+        val request = captured
+        assertNotNull(request)
+        assertEquals("Override", request.headers[HttpHeaders.Authorization])
+        assertEquals("Value", request.headers["X-Custom"])
+    }
+
+    private fun buildNetwork(webdav: WebDavDriveExtras): Network {
+        return Network(
+            name = "WebDav",
+            pathSeparator = "/",
+            protocol = NetworkProtocol.WebDav.name,
+            host = "https://example.com/webdav",
+            username = "user",
+            password = "pass",
+            extras = NetworkDriveExtras(webdav = webdav)
+        )
+    }
+
+    private companion object {
+        private const val PROPFIND_RESPONSE = """
+<?xml version=\"1.0\" encoding=\"utf-8\"?>
+<d:multistatus xmlns:d=\"DAV:\">
+  <d:response>
+    <d:href>/webdav/</d:href>
+    <d:propstat>
+      <d:prop>
+        <d:resourcetype><d:collection/></d:resourcetype>
+      </d:prop>
+    </d:propstat>
+  </d:response>
+  <d:response>
+    <d:href>/webdav/file.txt</d:href>
+    <d:propstat>
+      <d:prop>
+        <d:displayname>file.txt</d:displayname>
+        <d:getcontentlength>12</d:getcontentlength>
+      </d:prop>
+    </d:propstat>
+  </d:response>
+</d:multistatus>
+"""
+    }
+}

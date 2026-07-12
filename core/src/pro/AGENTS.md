@@ -1,6 +1,6 @@
 # Pro Source Set Guide
 
-本文件适用于 `core/src/pro` 及其子目录。这里是 FileManager 的可拆卸 Pro 功能源码，会通过 `:core` 模块中的 `proMain` source set 接入多平台构建。
+本文件适用于 `core/src/pro` 及其子目录。这里是 FolderSpan 的可拆卸 Pro 功能源码，会通过 `:core` 模块中的 `proMain` source set 接入多平台构建。
 
 ## Agent 专用说明
 
@@ -20,7 +20,7 @@
 
 - 根项目模块包括 `:core`、`:app:shared`、`:app:androidApp`、`:app:desktopApp`、`:app:webApp` 和 `:server`；本目录只维护 Pro 源码，不是独立 Gradle 模块。
 - `core/build.gradle.kts` 中的 `proMain` 会把 `core/src/pro/kotlin` 加入 Kotlin Multiplatform source set，并被 Android、JVM、iOS、JS、Wasm 目标依赖。
-- Pro 代码根包为 `app.filemanager.pro`，源码位于 `kotlin/app/filemanager/pro`。
+- Pro 代码根包为 `com.folderspan.pro`，源码位于 `kotlin/app/filemanager/pro`。
 - 目录职责：``
   - `core/`：通用基础能力，例如网络配置、请求签名、会话存储、通用结果模型和 Pro 级 UI 组件。
   - `data/`：远程 API、DTO、mapper、repository 实现和分页数据源。
@@ -31,7 +31,7 @@
 ## 编码风格与命名约定
 
 - Kotlin 使用 4 空格缩进，遵循项目既有 Compose Multiplatform 写法。
-- 包名保持在 `app.filemanager.pro.*` 下，按 `core`、`data`、`domain`、`presentation`、`di` 分层放置。
+- 包名保持在 `com.folderspan.pro.*` 下，按 `core`、`data`、`domain`、`presentation`、`di` 分层放置。
 - `@Composable`、页面和类型使用 `PascalCase`；函数、属性、事件处理器使用 `camelCase`；常量使用 `UPPER_SNAKE_CASE`。
 - ViewModel、UI state、事件和 route 命名需表达业务语义，例如 `LoginViewModel`、`MarketplaceUiState`、`ProfileRoutes`。
 - Pro 逻辑应尽量保持在 `proMain` 可共享范围内；确实需要平台 API 时，先评估能否放到 `core` 既有平台 source set，再用明确边界接入。

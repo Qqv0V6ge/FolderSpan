@@ -19,7 +19,7 @@ The system SHALL provide first-party archive stream routes for eligible small-fi
 #### Scenario: Local small-file folder upload uses archive stream
 - **GIVEN** a local-to-Device folder copy contains many eligible small files
 - **WHEN** the client schedules the copy batch
-- **THEN** it SHALL upload a FileManager archive stream to `/api/files/archive-upload`
+- **THEN** it SHALL upload a FolderSpan archive stream to `/api/files/archive-upload`
 - **AND** the server SHALL extract entries under the validated destination root
 - **AND** ineligible files SHALL continue through the existing write-bytes route.
 
@@ -31,5 +31,5 @@ The system SHALL provide first-party archive stream routes for eligible small-fi
 
 #### Scenario: Archive transfer reports transfer status
 - **WHEN** an archive download or upload route returns a response
-- **THEN** it SHALL include `X-FileManager-Transfer-*` headers where the existing transfer status model applies
+- **THEN** it SHALL include `X-FolderSpan-Transfer-*` headers where the existing transfer status model applies
 - **AND** clients SHALL parse those headers for later scheduling without changing archive frame semantics.

@@ -107,7 +107,7 @@
     };
   }
 
-  global.FileManagerWakeLock = {
+  global.FolderSpanWakeLock = {
     createController: createController
   };
 })(window);

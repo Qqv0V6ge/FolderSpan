@@ -1,0 +1,537 @@
+package com.folderspan.ui.components.file
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
+import com.folderspan.data.file.FileFilterSort
+import com.folderspan.data.file.FileFilterType
+import com.folderspan.data.file.FileSimpleInfo
+import com.folderspan.data.file.PathInfo
+import com.folderspan.data.main.DiskBase
+import com.folderspan.data.main.Local
+import com.folderspan.data.main.device.Device
+import com.folderspan.data.main.network.NetworkAccess
+import com.folderspan.extensions.*
+import com.folderspan.ui.components.appbar.PathSwitch
+import com.folderspan.ui.components.buttons.FileFilterButtonGroup
+import com.folderspan.ui.components.buttons.SortButton
+import com.folderspan.ui.components.buttons.buildFileFilterButtonGroupUiState
+import com.folderspan.ui.components.grid.GridList
+import com.folderspan.ui.components.grid.GridListErrorState
+import com.folderspan.ui.components.grid.toGridListErrorState
+import com.folderspan.ui.components.model.FileFilterTypeListUiState
+import com.folderspan.ui.components.model.FileSelectionUiState
+import com.folderspan.ui.state.file.FileFilterState
+import com.folderspan.utils.PathUtils
+import com.folderspan.utils.scrollToItemAfterFrame
+import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
+
+private fun splitPathSegments(path: String): List<String> {
+    return path
+        .split('/', '\\')
+        .map { item -> item.trim() }
+        .filter { item -> item.isNotEmpty() }
+}
+
+private fun buildSelectorPath(base: String, segments: List<String>, separator: String): String {
+    val normalizedBase = when {
+        base.isBlank() -> separator
+        base.endsWith(separator) -> base
+        else -> base + separator
+    }
+    if (segments.isEmpty()) {
+        return normalizedBase.removeSuffix(separator).ifBlank { separator }
+    }
+    return normalizedBase + segments.joinToString(separator)
+}
+
+private fun findMatchedRootPath(path: String, rootFileInfos: List<PathInfo>): PathInfo? {
+    return rootFileInfos
+        .sortedByDescending { it.path.pathLevel() }
+        .firstOrNull { path.startsWith(it.path) }
+}
+
+/**
+ * 文件选择器组件，用于浏览和选择文件/文件夹
+ *
+ * @param deskType 磁盘类型，可以是本地磁盘(Local)、设备磁盘(Device)或网络磁盘(Network)
+ * @param openPath 初始打开的路径
+ * @param onFilesSelected 文件选择回调函数，返回当前选中的文件列表
+ *   - 为空数组时：所有文件类型都可以被选择
+ *   - 包含FileFilterType.Folder时：只能选择文件夹
+ *   - 包含FileFilterType.File时：只能选择文件
+ *   - 包含其他类型时：只能选择对应扩展名的文件类型
+ * @param isSingleSelection 是否为单选模式，true表示只能选择一个文件/文件夹
+ * @param onPathChanged 当前浏览路径变化回调
+ *
+ * @sample
+ * ```kotlin
+ * // 基本用法 - 选择任意文件
+ * FileSelector(
+ *     openPath = "/storage/emulated/0",
+ *     onFilesSelected = { selectedFiles ->
+ *         println("Selected: ${selectedFiles.map { fileInfo -> fileInfo.name }}")
+ *     }
+ * )
+ *
+ * // 只允许选择图片文件
+ * FileSelector(
+ *     openPath = "/storage/emulated/0/Pictures",
+ *     selectionFilterTypes = arrayOf(FileFilterType.Image),
+ *     onFilesSelected = { images ->
+ *         // 只有图片文件可以被选择
+ *     }
+ * )
+ *
+ * // 只允许选择文件夹
+ * FileSelector(
+ *     openPath = "/storage/emulated/0",
+ *     selectionFilterTypes = arrayOf(FileFilterType.Folder),
+ *     isSingleSelection = true,
+ *     onFilesSelected = { folders ->
+ *         // 只能选择一个文件夹
+ *     }
+ * )
+ *
+ * // 允许选择图片和视频文件
+ * FileSelector(
+ *     openPath = "/storage/emulated/0",
+ *     selectionFilterTypes = arrayOf(FileFilterType.Image, FileFilterType.Video),
+ *     onFilesSelected = { mediaFiles ->
+ *         // 只有图片和视频文件可以被选择
+ *     }
+ * )
+ *
+ * // 显示图片文件，但只允许选择特定格式
+ * FileSelector(
+ *     openPath = "/storage/emulated/0/Pictures",
+ *     fileFilterTypes = arrayOf(FileFilterType.Image),
+ *     selectionFilterTypes = arrayOf(FileFilterType.Image),
+ *     onFilesSelected = { selectedImages ->
+ *         // 显示所有图片，但只能选择图片文件
+ *     }
+ * )
+ * ```
+ */
+@Composable
+fun FileSelector(
+    deskType: DiskBase = Local(),
+    openPath: String,
+    initialSelectionUiState: FileSelectionUiState = FileSelectionUiState(),
+    onFilesSelected: (List<FileSimpleInfo>) -> Unit = {},
+    onPathChanged: (String) -> Unit = {},
+    fileFilterTypesUiState: FileFilterTypeListUiState = FileFilterTypeListUiState(),
+    selectionFilterTypesUiState: FileFilterTypeListUiState = FileFilterTypeListUiState(),
+    isSingleSelection: Boolean = false,
+) {
+    // 协程作用域
+    val scope = rememberCoroutineScope()
+    val defaultCheckedFiles = initialSelectionUiState.files
+    val fileFilterTypes = fileFilterTypesUiState.items
+    val selectionFilterTypes = selectionFilterTypesUiState.items
+    val currentOnPathChanged by rememberUpdatedState(onPathChanged)
+
+    val fileFilterState = koinInject<FileFilterState>()
+    val pathSeparator = remember(deskType.pathSeparator) {
+        deskType.pathSeparator.ifBlank { PathUtils.getPathSeparator() }
+    }
+    val selectorSessionKey = when (deskType) {
+        is Local -> "local:${deskType.name}:$pathSeparator"
+        is Device -> "device:${deskType.id}:$pathSeparator"
+        is NetworkAccess -> "network:${deskType.protocolId}:$pathSeparator"
+        else -> "${deskType.name}:$pathSeparator"
+    }
+
+    val rootFileInfos = remember { mutableStateListOf<PathInfo>() }
+    var rootPath by remember { mutableStateOf("") }
+    // 当前路径
+    var path by remember(selectorSessionKey) {
+        mutableStateOf(openPath.ifBlank { pathSeparator })
+    }
+    // 当前路径下的文件列表
+    var files by remember { mutableStateOf<List<FileSimpleInfo>>(emptyList()) }
+    // 加载状态
+    var isLoading by remember { mutableStateOf(false) }
+    // 异常信息
+    var exception by remember { mutableStateOf<Throwable?>(null) }
+    // 已选中的文件列表
+    val checkedFiles = remember(selectorSessionKey) {
+        mutableStateListOf<FileSimpleInfo>().apply {
+            addAll(defaultCheckedFiles)
+        }
+    }
+
+    fun updateRootPathFromPath(targetPath: String, fallbackToFirst: Boolean = false) {
+        val matchedRootPathInfo = findMatchedRootPath(targetPath, rootFileInfos)
+        if (matchedRootPathInfo != null) {
+            rootPath = matchedRootPathInfo.path
+            return
+        }
+        if (fallbackToFirst && rootFileInfos.isNotEmpty()) {
+            rootPath = rootFileInfos.first().path
+        }
+    }
+
+    LaunchedEffect(deskType, pathSeparator) {
+        rootFileInfos.clear()
+
+        when (deskType) {
+            is Local -> rootFileInfos.addAll(PathUtils.getRootPaths().getOrDefault(listOf()))
+            is Device -> rootFileInfos.addAll(deskType.paths.getRootPaths().getOrDefault(listOf()))
+            is NetworkAccess -> rootFileInfos.addAll(deskType.getRootPaths())
+        }
+
+        updateRootPathFromPath(path, fallbackToFirst = true)
+
+        if (path.isBlank()) {
+            path = rootPath
+        }
+    }
+
+    val rootSegments = remember(rootPath, pathSeparator) {
+        splitPathSegments(rootPath)
+    }
+
+    val newPath = path.replaceFirst(rootPath, "")
+
+    val allSegments = remember(newPath, pathSeparator) {
+        splitPathSegments(newPath)
+    }
+    val paths = remember(rootSegments, allSegments) {
+        if (
+            allSegments.size >= rootSegments.size &&
+            allSegments.take(rootSegments.size) == rootSegments
+        ) {
+            allSegments.drop(rootSegments.size)
+        } else {
+            allSegments
+        }
+    }
+
+    // 是否隐藏文件
+    var isHideFile by remember { mutableStateOf(false) }
+    // 文件排序类型
+    var fileFilterSortType by remember { mutableStateOf(FileFilterSort.NameAsc) }
+
+    // 过滤的文件类型
+    var filterFileExtensions by remember { mutableStateOf<List<FileFilterType>>(listOf()) }
+
+    /**
+     * 从当前路径加载文件列表
+     * 1. 清空并更新路径分段
+     * 2. 重置异常状态
+     * 3. 设置加载状态
+     * 4. 异步获取文件列表
+     * 5. 根据结果更新状态
+     */
+    suspend fun loadFilesFromPath() {
+        // 重置状态
+        exception = null
+        isLoading = true
+
+        // 异步加载文件
+        when (deskType) {
+            is Local -> {
+                path.getFileAndFolder()
+                    .onSuccess { fileList ->
+                        files = fileList
+                        isLoading = false
+                    }
+                    .onFailure { error ->
+                        exception = error
+                        files = emptyList()
+                        isLoading = false
+                    }
+            }
+
+            is Device -> {
+                deskType.paths.getList(path)
+                    .onSuccess { fileList ->
+                        files = fileList
+                        isLoading = false
+                    }
+                    .onFailure { error ->
+                        exception = error
+                        files = emptyList()
+                        isLoading = false
+                    }
+            }
+
+            is NetworkAccess -> {
+                deskType.getList(path)
+                    .onSuccess { fileList ->
+                        files = fileList
+                        isLoading = false
+                    }
+                    .onFailure { error ->
+                        exception = error
+                        files = emptyList()
+                        isLoading = false
+                    }
+            }
+
+            else -> {
+                files = emptyList()
+                isLoading = false
+            }
+        }
+    }
+
+    LaunchedEffect(path) {
+        currentOnPathChanged(path)
+        loadFilesFromPath()
+    }
+
+    Column {
+        val firstVisibleIndex = remember(paths.size) { (paths.size - 1).coerceAtLeast(0) }
+        val listState = rememberLazyListState(initialFirstVisibleItemIndex = firstVisibleIndex)
+        LazyRow(state = listState) {
+            item {
+                var expanded by remember { mutableStateOf(false) }
+                val displayRootPath = rootPath.ifBlank { pathSeparator }
+
+                Box(modifier = Modifier.wrapContentSize(Alignment.TopStart)) {
+                    ElevatedFilterChip(
+                        selected = false,
+                        label = { Text(displayRootPath) },
+                        border = null,
+                        shape = RoundedCornerShape(25.dp),
+                        trailingIcon = if (rootFileInfos.size > 1) {
+                            {
+                                Icon(
+                                    if (expanded) Icons.Default.ArrowDropUp else Icons.Default.ArrowDropDown,
+                                    null,
+                                    Modifier.clip(RoundedCornerShape(25.dp)).clickable { expanded = !expanded }
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        onClick = { path = displayRootPath }
+                    )
+
+                    DropdownMenu(
+                        expanded = expanded,
+                        onDismissRequest = { expanded = false },
+                    ) {
+                        for ((rootFileInfoPath) in rootFileInfos) {
+                            DropdownMenuItem(
+                                text = { Text(rootFileInfoPath) },
+                                onClick = {
+                                    path = rootFileInfoPath
+                                    rootPath = rootFileInfoPath
+                                    expanded = false
+                                })
+                        }
+                    }
+                }
+            }
+
+            itemsIndexed(
+                items = paths,
+                key = { index, _ ->
+                    val basePath = rootPath.ifBlank { pathSeparator }
+                    buildSelectorPath(basePath, paths.subList(0, index + 1), pathSeparator)
+                }
+            ) { index, text ->
+                val basePath = rootPath.ifBlank { pathSeparator }
+                val nowPath = buildSelectorPath(basePath, paths.subList(0, index), pathSeparator)
+                if (deskType is NetworkAccess) {
+                    FilterChip(
+                        selected = false,
+                        label = { Text(text) },
+                        border = null,
+                        shape = RoundedCornerShape(25.dp),
+                        onClick = {
+                            val newPath = buildSelectorPath(basePath, paths.subList(0, index + 1), pathSeparator)
+                            path = newPath
+                            updateRootPathFromPath(newPath)
+                        }
+                    )
+                } else {
+                    PathSwitch(
+                        text,
+                        nowPath,
+                        onClick = {
+                            val newPath = buildSelectorPath(basePath, paths.subList(0, index + 1), pathSeparator)
+                            path = newPath
+                            updateRootPathFromPath(newPath)
+                        },
+                        onSelected = { item ->
+                            path = item
+                            updateRootPathFromPath(item)
+                        }
+                    )
+                }
+            }
+        }
+
+        val filterFiles = files.filter(
+            isHidden = isHideFile,
+            sortType = fileFilterSortType,
+            filterFileTypes = fileFilterState.filterFileTypes,
+            filterFileExtensions = (filterFileExtensions + fileFilterTypes).toSet().toList(),
+        )
+        val filterButtonGroupUiState = remember(
+            filterFiles,
+            fileFilterState.filterFileTypes,
+            filterFileExtensions,
+            isHideFile,
+        ) {
+            buildFileFilterButtonGroupUiState(
+                fileAndFolder = filterFiles,
+                filterFileTypes = fileFilterState.filterFileTypes,
+                filterFileExtensions = filterFileExtensions,
+                isHide = isHideFile,
+            )
+        }
+
+        Row {
+            FileFilterButtonGroup(
+                uiState = filterButtonGroupUiState,
+                onCheckedFileFilterTypeChange = { isSelected, fileFilterType ->
+                    filterFileExtensions = if (isSelected) {
+                        filterFileExtensions - fileFilterType
+                    } else {
+                        filterFileExtensions + fileFilterType
+                    }
+                    scope.launch {
+                        loadFilesFromPath()
+                    }
+                },
+                modifier = Modifier.weight(1f)
+            )
+
+            Row(Modifier.padding(start = 16.dp, end = 12.dp)) {
+                IconButton(
+                    onClick = {
+                        isHideFile = !isHideFile
+                        scope.launch {
+                            loadFilesFromPath()
+                        }
+                    }
+                ) {
+                    Icon(
+                        imageVector = if (isHideFile) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                        contentDescription = if (isHideFile) "显示隐藏文件" else "隐藏文件",
+                        tint = if (isHideFile) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                SortButton(
+                    sortType = fileFilterSortType,
+                    onUpdateSort = { item ->
+                        fileFilterSortType = item
+                        scope.launch {
+                            loadFilesFromPath()
+                        }
+                    }
+                )
+            }
+        }
+
+        LaunchedEffect(paths.size) {
+            listState.scrollToItemAfterFrame(paths.size)
+        }
+
+        val isSelectionMode = checkedFiles.isNotEmpty()
+
+        // 检查文件是否符合选择过滤条件的辅助函数
+        fun canSelectFile(file: FileSimpleInfo): Boolean {
+            return selectionFilterTypes.isEmpty() || selectionFilterTypes.any { type ->
+                when (type) {
+                    FileFilterType.Folder -> file.isDirectory
+                    FileFilterType.File -> !file.isDirectory
+                    FileFilterType.Hidden -> file.isHidden
+                    else -> fileFilterState.filterFileTypes.getExtensions(type).contains(file.mineType)
+                }
+            }
+        }
+
+        GridList(
+            isLoading = isLoading,
+            errorState = if (filterFiles.isEmpty()) {
+                GridListErrorState.EmptyData()
+            } else {
+                exception?.toGridListErrorState()
+            }
+        ) {
+            items(filterFiles, key = { item -> item.path }) { file ->
+                val isSelected = checkedFiles.contains(file)
+                FileCard(
+                    file = file,
+                    isSelected = isSelected,
+                    isSelectionMode = false,
+                    onToggleSelect = {},
+                    onClick = {
+                        if (checkedFiles.contains(file)) {
+                            checkedFiles.remove(file)
+                            onFilesSelected(checkedFiles.toList())
+                            return@FileCard
+                        }
+                        if (file.isDirectory) {
+                            path = file.path
+                            return@FileCard
+                        }
+                        if (canSelectFile(file) && !file.isDirectory) {
+                            if (isSingleSelection) {
+                                checkedFiles.clear()
+                            }
+                            checkedFiles.add(file)
+                            onFilesSelected(checkedFiles.toList())
+                            return@FileCard
+                        }
+                        if (isSelectionMode && canSelectFile(file)) {
+                            if (!isSingleSelection) {
+                                checkedFiles.add(file)
+                                onFilesSelected(checkedFiles.toList())
+                            }
+                            return@FileCard
+                        }
+                    },
+                    onRemove = {},
+                    trailingContent = {
+                        if (canSelectFile(file)) {
+                            IconButton(
+                                onClick = {
+                                    if (isSingleSelection) {
+                                        checkedFiles.clear()
+                                        if (!isSelected) {
+                                            checkedFiles.add(file)
+                                        }
+                                        onFilesSelected(checkedFiles.toList())
+                                        return@IconButton
+                                    }
+                                    if (isSelected) {
+                                        checkedFiles.remove(file)
+                                    } else {
+                                        checkedFiles.add(file)
+                                    }
+                                    onFilesSelected(checkedFiles.toList())
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = if (isSelected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                                    contentDescription = if (isSelected) "取消选择" else "选择文件"
+                                )
+                            }
+                        }
+                    }
+                )
+            }
+        }
+    }
+}

@@ -1,4 +1,4 @@
-rootProject.name = "FileManager"
+rootProject.name = "FolderSpan"
 enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 
 pluginManagement {

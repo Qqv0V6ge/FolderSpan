@@ -11,4 +11,4 @@
 
 ## Impact
 - Affected specs: `webrtc-data-channel-file-transfer`
-- Affected code: `shared/src/commonMain/kotlin/app/filemanager/service/webrtc/*`, `shared/src/commonMain/kotlin/app/filemanager/data/main/device/Device.kt`, `shared/src/commonMain/kotlin/app/filemanager/ui/state/file/FileState.kt`
+- Affected code: `shared/src/commonMain/kotlin/com/folderspan/service/webrtc/*`, `shared/src/commonMain/kotlin/com/folderspan/data/main/device/Device.kt`, `shared/src/commonMain/kotlin/com/folderspan/ui/state/file/FileState.kt`

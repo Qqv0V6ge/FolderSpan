@@ -53,7 +53,7 @@ static inline X509 *fm_generate_self_signed_cert(EVP_PKEY *pkey) {
         name,
         "CN",
         MBSTRING_ASC,
-        (const unsigned char *)"FileManager Device",
+        (const unsigned char *)"FolderSpan Device",
         -1,
         -1,
         0

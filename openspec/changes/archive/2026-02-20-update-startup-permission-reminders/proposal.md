@@ -13,9 +13,9 @@
 ## Impact
 - Affected specs: `manage-permission-settings`（MODIFIED/ADDED）。
 - Affected code (expected):
-  - `composeApp/src/androidMain/kotlin/app/filemanager/MainActivity.kt`
-  - `shared/src/androidMain/kotlin/app/filemanager/permission/PermissionController.android.kt`
-  - `composeApp/src/{iosMain,jsMain,wasmJsMain}/kotlin/app/filemanager/notification/NotificationInitializer.*.kt`
-  - `shared/src/commonMain/kotlin/app/filemanager/notification/*`
-  - `composeApp/src/commonMain/kotlin/app/filemanager/notification/NotificationDeepLinkHandler.kt`
-  - `composeApp/src/commonMain/kotlin/app/filemanager/ui/screen/settings/PermissionSettingsScreen.kt`（导航落点）
+  - `composeApp/src/androidMain/kotlin/com/folderspan/MainActivity.kt`
+  - `shared/src/androidMain/kotlin/com/folderspan/permission/PermissionController.android.kt`
+  - `composeApp/src/{iosMain,jsMain,wasmJsMain}/kotlin/com/folderspan/notification/NotificationInitializer.*.kt`
+  - `shared/src/commonMain/kotlin/com/folderspan/notification/*`
+  - `composeApp/src/commonMain/kotlin/com/folderspan/notification/NotificationDeepLinkHandler.kt`
+  - `composeApp/src/commonMain/kotlin/com/folderspan/ui/screen/settings/PermissionSettingsScreen.kt`（导航落点）

@@ -11,7 +11,7 @@
 			<string>Editor</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>app.filemanager</string>
+				<string>com.folderspan</string>
 			</array>
 		</dict>
 	</array>
@@ -35,7 +35,7 @@
 	<array>
 		<dict>
 			<key>UIApplicationShortcutItemType</key>
-			<string>app.filemanager.openFileShare</string>
+			<string>com.folderspan.openFileShare</string>
 			<key>UIApplicationShortcutItemTitle</key>
 			<string>快捷分享</string>
 			<key>UIApplicationShortcutItemIconType</key>

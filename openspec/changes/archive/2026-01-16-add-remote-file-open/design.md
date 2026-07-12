@@ -6,7 +6,7 @@ The new flow must keep local behavior unchanged while guiding remote opens throu
 - Goals:
   - Provide a clear confirmation flow for remote file opens with a configurable download directory.
   - Allow users to suppress the confirmation prompt via a persisted setting.
-  - Expose the settings inside `composeApp/src/commonMain/kotlin/app/filemanager/ui/screen/settings/FileShareSettingsScreen.kt` without adding a new settings page.
+  - Expose the settings inside `composeApp/src/commonMain/kotlin/com/folderspan/ui/screen/settings/FileShareSettingsScreen.kt` without adding a new settings page.
   - Reuse existing transfer and task infrastructure for downloads.
 - Non-Goals:
   - Background download management or per-file default destinations.

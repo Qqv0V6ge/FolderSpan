@@ -10,4 +10,4 @@ The desktop tray currently exposes only quick share and exit. Adding device acti
 
 ## Impact
 - Affected specs: manage-tray-devices (new)
-- Affected code: composeApp/src/jvmMain/kotlin/app/filemanager/main.kt
+- Affected code: composeApp/src/jvmMain/kotlin/com/folderspan/main.kt

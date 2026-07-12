@@ -14,9 +14,9 @@
 ## Impact
 - Affected specs: `manage-file-operation-tasks`
 - Affected code:
-  - `shared/src/commonMain/kotlin/app/filemanager/ui/state/main/TaskState.kt`
-  - `shared/src/commonMain/kotlin/app/filemanager/ui/state/main/TaskRuntimePersistenceStore.kt`
-  - `shared/src/commonMain/kotlin/app/filemanager/ui/state/file/FileState.kt`
-  - `composeApp/src/commonMain/kotlin/app/filemanager/ui/screen/task/TaskListScreen.kt`
-  - `composeApp/src/commonMain/kotlin/app/filemanager/ui/components/dialog/TaskDialog.kt`
-  - `composeApp/src/commonMain/kotlin/app/filemanager/ui/screen/task/TaskResultScreen.kt`
+  - `shared/src/commonMain/kotlin/com/folderspan/ui/state/main/TaskState.kt`
+  - `shared/src/commonMain/kotlin/com/folderspan/ui/state/main/TaskRuntimePersistenceStore.kt`
+  - `shared/src/commonMain/kotlin/com/folderspan/ui/state/file/FileState.kt`
+  - `composeApp/src/commonMain/kotlin/com/folderspan/ui/screen/task/TaskListScreen.kt`
+  - `composeApp/src/commonMain/kotlin/com/folderspan/ui/components/dialog/TaskDialog.kt`
+  - `composeApp/src/commonMain/kotlin/com/folderspan/ui/screen/task/TaskResultScreen.kt`

@@ -20,7 +20,7 @@
 
 ```shell
 DEVICE=emulator-5554
-ANDROID_SERIAL=$DEVICE ./gradlew :app:androidApp:installDebug && adb -s $DEVICE shell monkey -p app.filemanager 1
+ANDROID_SERIAL=$DEVICE ./gradlew :app:androidApp:installDebug && adb -s $DEVICE shell monkey -p com.folderspan 1
 ```
 
 ## 构建和运行桌面应用

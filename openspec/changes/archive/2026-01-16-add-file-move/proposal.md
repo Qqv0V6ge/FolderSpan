@@ -9,4 +9,4 @@ Move is exposed in the UI but has no implementation, so users cannot complete mo
 
 ## Impact
 - Affected specs: move-files (new)
-- Affected code: shared/src/commonMain/kotlin/app/filemanager/ui/state/file/FileState.kt
+- Affected code: shared/src/commonMain/kotlin/com/folderspan/ui/state/file/FileState.kt

@@ -27,8 +27,8 @@ Batch transfers with many small files are slow because each file currently pays 
 ## Impact
 
 - Affected code:
-  - Raw HTTP routes and models under `shared/src/serverRouteMain/kotlin/app/filemanager/routes/`
-  - HTTP clients under `shared/src/commonMain/kotlin/app/filemanager/service/http/client/`
+  - Raw HTTP routes and models under `shared/src/serverRouteMain/kotlin/com/folderspan/routes/`
+  - HTTP clients under `shared/src/commonMain/kotlin/com/folderspan/service/http/client/`
   - File operation copy execution in `PathRouteClient` and `HttpShareRouteClientManager`
   - Platform Raw HTTP servers that decide whether request bodies are streamed
 - Affected tests:
