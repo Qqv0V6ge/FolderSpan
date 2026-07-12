@@ -22,6 +22,17 @@ object TrustedDeviceCertificateStore {
         return expectedFingerprint(deviceId).isNotBlank()
     }
 
+    fun remove(deviceId: String) {
+        if (deviceId.isBlank()) return
+        val settings = createSettings()
+        settings.remove(settingsKey(deviceId))
+
+        val legacyKey = legacySettingsKey(deviceId)
+        if (legacyKey.length <= MAX_SETTINGS_KEY_LENGTH) {
+            settings.remove(legacyKey)
+        }
+    }
+
     fun expectedFingerprint(deviceId: String): String {
         if (deviceId.isBlank()) return ""
         val settings = createSettings()

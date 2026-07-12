@@ -34,6 +34,7 @@ import com.folderspan.extensions.DeviceIcon
 import com.folderspan.service.data.ConnectType
 import com.folderspan.service.data.ConnectType.*
 import com.folderspan.service.data.SocketDevice
+import com.folderspan.service.http.tls.TrustedDeviceCertificateStore
 import com.folderspan.ui.components.dialog.*
 import com.folderspan.ui.components.drawer.DeviceConnectNewDialog
 import com.folderspan.ui.components.drawer.appDrawerSocketDevicesInDisplayOrder
@@ -270,6 +271,7 @@ class DeviceScreen : AppScreenRoute {
             deviceState.devices.removeAll { item -> item.id == deviceId }
             deviceState.shares.removeAll { item -> item.id == deviceId }
             deviceCertificateState.removeDeviceToken(deviceId)
+            TrustedDeviceCertificateStore.remove(deviceId)
 
             val currentDevice = deskType as? Device
             if (currentDevice?.id == deviceId) {

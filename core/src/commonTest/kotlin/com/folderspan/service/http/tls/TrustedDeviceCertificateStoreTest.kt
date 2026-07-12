@@ -1,7 +1,10 @@
 package com.folderspan.service.http.tls
 
+import com.folderspan.test.createInMemorySettings
+import com.folderspan.utils.SettingsUtils
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class TrustedDeviceCertificateStoreTest {
@@ -23,5 +26,18 @@ class TrustedDeviceCertificateStoreTest {
             TrustedDeviceCertificateStore.settingsKey(deviceId),
             TrustedDeviceCertificateStore.settingsKey(deviceId)
         )
+    }
+
+    @Test
+    fun removeClearsSavedFingerprint() {
+        SettingsUtils.init(createInMemorySettings())
+        val deviceId = "device-1"
+        val fingerprint = "AA:BB:CC"
+        TrustedDeviceCertificateStore.save(deviceId, fingerprint)
+
+        TrustedDeviceCertificateStore.remove(deviceId)
+
+        assertFalse(TrustedDeviceCertificateStore.has(deviceId))
+        assertFalse(TrustedDeviceCertificateStore.verify(deviceId, fingerprint))
     }
 }
