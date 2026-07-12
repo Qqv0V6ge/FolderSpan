@@ -1,10 +1,10 @@
 package com.folderspan.ui.screen.onboarding
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -17,12 +17,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.folderspan.composeapp.generated.resources.Res
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.utils.SettingsUtils
+import com.seiko.imageloader.model.ImageRequest
+import com.seiko.imageloader.rememberImagePainter
 
 class WelcomeAgreementScreen(
     private val onAccepted: () -> Unit,
@@ -166,18 +168,11 @@ private fun WelcomeAgreementHero(
                 modifier = Modifier.padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                ) {
-                    Text(
-                        text = "FM",
-                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+                FolderSpanLogo(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                )
                 Text(
                     text = welcomeAgreementTitle(),
                     style = MaterialTheme.typography.displaySmall,
@@ -192,6 +187,30 @@ private fun WelcomeAgreementHero(
             }
         }
         WelcomeAgreementPolicySummary()
+    }
+}
+
+@Composable
+private fun FolderSpanLogo(
+    modifier: Modifier = Modifier,
+) {
+    val svgBytes by produceState<ByteArray?>(initialValue = null) {
+        value = Res.readBytes("files/icon.svg")
+    }
+
+    Box(modifier = modifier) {
+        svgBytes?.let { bytes ->
+            val request = remember(bytes) {
+                ImageRequest {
+                    data(bytes)
+                }
+            }
+            Image(
+                painter = rememberImagePainter(request),
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
     }
 }
 
