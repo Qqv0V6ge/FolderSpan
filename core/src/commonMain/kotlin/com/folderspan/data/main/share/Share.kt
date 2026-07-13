@@ -52,6 +52,7 @@ data class Share(
     val token: String = "",
 ) : DiskBase(), KoinComponent {
     override val menuPermission: DiskMenuPermission = DiskMenuPermission(
+        read = true,
         copy = true,
         share = true,
         info = true

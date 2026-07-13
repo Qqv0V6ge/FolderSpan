@@ -10,7 +10,9 @@ import com.folderspan.data.main.DiskBase
 import com.folderspan.data.main.Local
 import com.folderspan.data.main.device.Device
 import com.folderspan.data.main.network.NetworkAccess
+import com.folderspan.data.main.share.SYSTEM_SHARE_DESK_ID
 import com.folderspan.db.FolderSpanDatabase
+import com.folderspan.editor.FileEditorContentSource
 import com.folderspan.exception.EmptyDataException
 import com.folderspan.extensions.*
 import com.folderspan.service.operation.TraversalScanProgress
@@ -465,6 +467,49 @@ class FileState : KoinComponent {
         files: List<FileSimpleInfo>,
         onProgress: suspend (FilePropertySummary) -> Unit = {},
     ): Result<FilePropertySummary> = propertySummarizer.summarizeFileProperties(files, onProgress)
+
+    /**
+     * 为文件编辑器创建协议无关、内存有界的内容源。
+     *
+     * 本地、设备和远端共享直接按范围读取；常规网络存储先流式落盘到缓存，
+     * 后续分页读取与保存均不会把完整文件聚合到内存。
+     */
+    suspend fun openEditorContent(
+        file: FileSimpleInfo,
+        canWrite: Boolean,
+    ): Result<FileEditorContentSource> = when (file.protocol) {
+        FileProtocol.Local -> createFileEditorContentSource(
+            file = file,
+            requestedCanWrite = canWrite,
+        )
+
+        FileProtocol.Device -> createFileEditorContentSource(
+            file = file,
+            requestedCanWrite = canWrite,
+            device = resolveDevice(_deskType.value, file.protocolId),
+        )
+
+        FileProtocol.Share -> {
+            if (file.protocolId == SYSTEM_SHARE_DESK_ID) {
+                createFileEditorContentSource(
+                    file = file.withCopy(protocol = FileProtocol.Local, protocolId = ""),
+                    requestedCanWrite = false,
+                )
+            } else {
+                createFileEditorContentSource(
+                    file = file,
+                    requestedCanWrite = false,
+                    share = deviceState.shares.firstOrNull { item -> item.id == file.protocolId },
+                )
+            }
+        }
+
+        FileProtocol.Network -> createFileEditorContentSource(
+            file = file,
+            requestedCanWrite = canWrite,
+            networkAccess = resolveNetworkAccess(_deskType.value, file.protocolId),
+        )
+    }
 
     private suspend fun collectDirectoryEntries(
         root: FileSimpleInfo,

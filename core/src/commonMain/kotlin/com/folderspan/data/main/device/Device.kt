@@ -133,6 +133,7 @@ data class Device(
     val fileClient: DeviceFileClient? = null,
 ) : DiskBase(), KoinComponent {
     override val menuPermission: DiskMenuPermission = DiskMenuPermission(
+        read = true,
         write = true,
         paste = true,
         copy = true,
@@ -1207,6 +1208,28 @@ data class Device(
                 getFileClient().readBytes(path, startOffset, endOffset)
             } catch (e: Exception) {
                 LogKit.e("设备读取文件范围失败: ${e.message}", e)
+                Result.failure(e)
+            }
+        }
+
+        suspend fun writeBytes(
+            path: String,
+            fileSize: Long,
+            data: ByteArray,
+            offset: Long,
+            blockIndex: Long = 0L,
+        ): Result<Boolean> {
+            return try {
+                getFileClient().writeBytes(
+                    fileSize = fileSize,
+                    blockIndex = blockIndex,
+                    blockLength = data.size.toLong(),
+                    path = path,
+                    byteArray = data,
+                    startOffset = offset,
+                )
+            } catch (e: Exception) {
+                LogKit.e("设备写入文件范围失败: ${e.message}", e)
                 Result.failure(e)
             }
         }

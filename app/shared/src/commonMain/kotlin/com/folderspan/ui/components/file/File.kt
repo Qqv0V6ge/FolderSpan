@@ -31,6 +31,7 @@ import com.folderspan.extensions.timestampToSyncDate
 import com.folderspan.ui.components.combinedClickableWithContextClick
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
+import com.folderspan.ui.screen.file.FileEditorScreen
 import com.folderspan.ui.screen.file.share.FileShareScreen
 import com.folderspan.ui.state.file.FileFavoriteState
 import com.folderspan.ui.state.file.FileFilterState
@@ -533,6 +534,14 @@ fun FileCardMenu(
             homeState.moveFile()
         },
         onDelete = { onRemove() },
+        onRead = {
+            navigator?.push(
+                FileEditorScreen(
+                    file = file,
+                    canWrite = menuPermission.write,
+                )
+            )
+        },
         onRename = {
             homeState.updateFileInfo(file)
             homeState.updateRenameFile(true)
@@ -575,8 +584,11 @@ internal fun resolveFileCardMenuPermission(
     val applyPasteState = file.protocol != FileProtocol.Share
     val currentSelectionDisallowsPaste =
         selectedFiles.size > 1 || selectedFiles.any { item -> item.isDirectory }
+    val canReadFile = basePermission.read && !file.isDirectory && hasNavigator
 
     return DiskMenuPermission(
+        read = canReadFile,
+        write = canReadFile && basePermission.write,
         paste = basePermission.paste &&
                 applyPasteState &&
                 (isPasteCopyFile || isPasteMoveFile) &&
@@ -622,6 +634,8 @@ fun FileBottomAppMenu(
     // TODO: 批量重命名能力未实现，完成后恢复菜单入口。
     // TODO: 批量设置能力未实现，完成后恢复菜单入口。
     val menuPermission = DiskMenuPermission(
+        read = false,
+        write = false,
         paste = false,
         copy = basePermission.copy && (!applyPasteState || (!isPasteCopyFile && !isPasteMoveFile)),
         move = basePermission.move && (!applyPasteState || (!isPasteCopyFile && !isPasteMoveFile)),
@@ -690,6 +704,7 @@ fun FileMenu(
     onCopy: () -> Unit = {},
     onMove: () -> Unit = {},
     onDelete: () -> Unit = {},
+    onRead: () -> Unit = {},
     onRename: () -> Unit = {},
     onSetting: () -> Unit = {},
     onFavorite: () -> Unit = {},
@@ -729,6 +744,7 @@ fun FileMenu(
                 onCopy = onCopy,
                 onMove = onMove,
                 onDelete = onDelete,
+                onRead = onRead,
                 onRename = onRename,
                 onSetting = onSetting,
                 onFavorite = onFavorite,
@@ -748,6 +764,7 @@ internal fun FileMenuItems(
     onCopy: () -> Unit = {},
     onMove: () -> Unit = {},
     onDelete: () -> Unit = {},
+    onRead: () -> Unit = {},
     onRename: () -> Unit = {},
     onSetting: () -> Unit = {},
     onFavorite: () -> Unit = {},
@@ -755,7 +772,7 @@ internal fun FileMenuItems(
     onInfo: () -> Unit = {},
 ) {
     val hasFileOperations = permission.copy || permission.move || permission.delete
-    val hasConfigOperations = permission.rename || permission.setting
+    val hasConfigOperations = permission.read || permission.rename || permission.setting
     val hasShareOperations = permission.favorite || permission.share
     val hasItemsBeforeConfig = permission.paste || hasFileOperations
     val hasItemsBeforeShare = hasItemsBeforeConfig || hasConfigOperations
@@ -817,6 +834,22 @@ internal fun FileMenuItems(
         HorizontalDivider()
     }
 
+    if (permission.read) {
+        DropdownMenuItem(
+            text = { Text(if (permission.write) "编辑" else "查看") },
+            onClick = {
+                onMenuDismiss()
+                onRead()
+            },
+            leadingIcon = {
+                Icon(
+                    if (permission.write) Icons.Outlined.Edit else Icons.Outlined.Visibility,
+                    contentDescription = null,
+                )
+            }
+        )
+    }
+
     if (permission.rename) {
         DropdownMenuItem(
             text = { Text("重命名") },
@@ -825,7 +858,7 @@ internal fun FileMenuItems(
                 onRename()
             },
             leadingIcon = {
-                Icon(Icons.Outlined.Edit, null)
+                Icon(Icons.Outlined.DriveFileRenameOutline, null)
             })
     }
 

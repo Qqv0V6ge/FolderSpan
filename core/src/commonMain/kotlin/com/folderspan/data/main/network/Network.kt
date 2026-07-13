@@ -61,6 +61,7 @@ open class Network(
             NetworkProtocol.SMB.name,
             NetworkProtocol.WebDav.name,
             NetworkProtocol.S3.name -> DiskMenuPermission(
+                read = true,
                 write = true,
                 paste = true,
                 copy = true,
@@ -886,6 +887,42 @@ open class Network(
         val oldPath = joinPath(path, oldName)
         val newPath = joinPath(path, newName)
         return client.rename(oldPath, newPath)
+    }
+
+    override suspend fun downloadFileToLocal(
+        file: FileSimpleInfo,
+        localPath: String,
+        onProgress: (completedBytes: Long, totalBytes: Long) -> Unit,
+    ): Result<Boolean> {
+        if (file.isDirectory) {
+            return Result.failure(NetworkUnsupportedException("目录不支持作为编辑器内容源"))
+        }
+        if (file.size == 0L) {
+            return FileUtils.createFile(localPath)
+        }
+        return client.download(
+            remotePath = file.path,
+            localPath = localPath,
+            size = file.size,
+            onProgress = onProgress,
+        )
+    }
+
+    override suspend fun uploadFileFromLocal(
+        localPath: String,
+        remotePath: String,
+        size: Long,
+        onProgress: (completedBytes: Long, totalBytes: Long) -> Unit,
+    ): Result<Boolean> {
+        if (menuPermission.write.not()) {
+            return Result.failure(NetworkUnsupportedException("当前协议不支持写入文件"))
+        }
+        return client.upload(
+            localPath = localPath,
+            remotePath = remotePath,
+            size = size,
+            onProgress = onProgress,
+        )
     }
 
     override suspend fun delete(path: String, isDirectory: Boolean): Result<Boolean> {

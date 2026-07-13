@@ -122,6 +122,8 @@ private fun FileMenuPreview() {
     MaterialTheme {
         FileMenu(
             permission = DiskMenuPermission(
+                read = true,
+                write = true,
                 paste = true,
                 copy = true,
                 move = true,

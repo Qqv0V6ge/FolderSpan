@@ -10,6 +10,11 @@ import kotlin.test.assertTrue
 
 class FileCardMenuTest {
     @Test
+    fun readPermissionCountsAsMenuPermission() {
+        assertTrue(DiskMenuPermission(read = true).hasAnyPermission())
+    }
+
+    @Test
     fun fileCardMenuCompositionDoesNotRequireNavigator() {
         assertEquals(false, shouldRequireNavigatorForFileCardMenuComposition())
     }
@@ -76,7 +81,69 @@ class FileCardMenuTest {
         assertTrue(permission.paste)
     }
 
+    @Test
+    fun fileCardMenuPermissionAllowsWritableFileEditingWithNavigator() {
+        val permission = resolveFileCardMenuPermission(
+            basePermission = allMenuPermissions,
+            file = file(path = "/document.txt"),
+            selectedFiles = emptyList(),
+            isPasteCopyFile = false,
+            isPasteMoveFile = false,
+            hasNavigator = true
+        )
+
+        assertTrue(permission.read)
+        assertTrue(permission.write)
+    }
+
+    @Test
+    fun fileCardMenuPermissionAllowsReadOnlyFileViewingWithNavigator() {
+        val permission = resolveFileCardMenuPermission(
+            basePermission = DiskMenuPermission(read = true, write = false),
+            file = file(path = "/document.txt"),
+            selectedFiles = emptyList(),
+            isPasteCopyFile = false,
+            isPasteMoveFile = false,
+            hasNavigator = true
+        )
+
+        assertTrue(permission.read)
+        assertFalse(permission.write)
+    }
+
+    @Test
+    fun fileCardMenuPermissionOmitsContentEntryForDirectory() {
+        val permission = resolveFileCardMenuPermission(
+            basePermission = allMenuPermissions,
+            file = file(path = "/folder", isDirectory = true),
+            selectedFiles = emptyList(),
+            isPasteCopyFile = false,
+            isPasteMoveFile = false,
+            hasNavigator = true
+        )
+
+        assertFalse(permission.read)
+        assertFalse(permission.write)
+    }
+
+    @Test
+    fun fileCardMenuPermissionOmitsContentEntryWithoutNavigator() {
+        val permission = resolveFileCardMenuPermission(
+            basePermission = allMenuPermissions,
+            file = file(path = "/document.txt"),
+            selectedFiles = emptyList(),
+            isPasteCopyFile = false,
+            isPasteMoveFile = false,
+            hasNavigator = false
+        )
+
+        assertFalse(permission.read)
+        assertFalse(permission.write)
+    }
+
     private val allMenuPermissions = DiskMenuPermission(
+        read = true,
+        write = true,
         paste = true,
         copy = true,
         move = true,

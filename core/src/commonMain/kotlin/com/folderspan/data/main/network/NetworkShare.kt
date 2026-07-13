@@ -9,6 +9,7 @@ import com.folderspan.exception.NetworkUnsupportedException
 import com.folderspan.getSocketDevice
 import com.folderspan.service.http.client.ShareNetworkRouteClient
 import com.folderspan.ui.state.main.Task
+import com.folderspan.utils.FileUtils
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import org.koin.core.component.KoinComponent
@@ -31,6 +32,7 @@ class NetworkShare(
     pinned = pinned,
 ), KoinComponent {
     override val menuPermission: DiskMenuPermission = DiskMenuPermission(
+        read = true,
         copy = true,
         favorite = true,
         info = true,
@@ -81,6 +83,48 @@ class NetworkShare(
     ): Result<Boolean> {
         return routeClient.copyTo(task, srcFileSimpleInfo, destFileSimpleInfo)
     }
+
+    override suspend fun downloadFileToLocal(
+        file: FileSimpleInfo,
+        localPath: String,
+        onProgress: (completedBytes: Long, totalBytes: Long) -> Unit,
+    ): Result<Boolean> {
+        if (file.isDirectory) {
+            return Result.failure(NetworkUnsupportedException("目录不支持作为编辑器内容源"))
+        }
+        if (file.size == 0L) {
+            return FileUtils.createFile(localPath)
+        }
+        var completedBytes = 0L
+        return routeClient.writeBytes(
+            path = file.path,
+            requestId = "network-share-editor:${file.protocolId}:${file.path.hashCode()}",
+        ) { chunk, offset, contentLength ->
+            val totalBytes = contentLength
+                ?.takeIf { value -> value >= 0L }
+                ?: maxOf(file.size, offset + chunk.size)
+            val write = FileUtils.writeBytes(
+                path = localPath,
+                fileSize = totalBytes,
+                data = chunk,
+                offset = offset,
+            )
+            if (write.isSuccess && write.getOrDefault(false)) {
+                completedBytes = maxOf(completedBytes, offset + chunk.size)
+                onProgress(completedBytes, totalBytes)
+                Result.success(Unit)
+            } else {
+                Result.failure(write.exceptionOrNull() ?: Exception("写入编辑器缓存失败"))
+            }
+        }
+    }
+
+    override suspend fun uploadFileFromLocal(
+        localPath: String,
+        remotePath: String,
+        size: Long,
+        onProgress: (completedBytes: Long, totalBytes: Long) -> Unit,
+    ): Result<Boolean> = Result.failure(NetworkUnsupportedException("LinkShare 不支持写入文件"))
 
     override suspend fun downloadFileByChunks(
         task: Task,

@@ -29,6 +29,27 @@ interface NetworkAccess {
         destFileSimpleInfo: FileSimpleInfo,
     ): Result<Boolean>
 
+    /**
+     * 将单个远端文件流式下载到本地路径。
+     *
+     * 实现必须直接写入 [localPath]，不得先把完整文件聚合为 ByteArray。
+     */
+    suspend fun downloadFileToLocal(
+        file: FileSimpleInfo,
+        localPath: String,
+        onProgress: (completedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> },
+    ): Result<Boolean>
+
+    /**
+     * 将本地暂存文件完整上传并替换远端文件。
+     */
+    suspend fun uploadFileFromLocal(
+        localPath: String,
+        remotePath: String,
+        size: Long,
+        onProgress: (completedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> },
+    ): Result<Boolean>
+
     suspend fun rename(path: String, oldName: String, newName: String): Result<Boolean>
 
     suspend fun delete(path: String, isDirectory: Boolean): Result<Boolean>

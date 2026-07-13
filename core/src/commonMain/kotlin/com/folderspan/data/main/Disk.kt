@@ -3,6 +3,7 @@ package com.folderspan.data.main
 import com.folderspan.utils.PathUtils
 
 data class DiskMenuPermission(
+    val read: Boolean = false,
     val write: Boolean = false,
     val paste: Boolean = false,
     val copy: Boolean = false,
@@ -15,7 +16,7 @@ data class DiskMenuPermission(
     val info: Boolean = false,
 ) {
     fun hasAnyPermission(): Boolean {
-        return write || paste || copy || move || delete || rename || setting || favorite || share || info
+        return read || write || paste || copy || move || delete || rename || setting || favorite || share || info
     }
 }
 
@@ -30,6 +31,7 @@ data class Local(
     override val pathSeparator: String = PathUtils.getPathSeparator(),
 ) : DiskBase() {
     override val menuPermission: DiskMenuPermission = DiskMenuPermission(
+        read = true,
         write = true,
         paste = true,
         copy = true,
