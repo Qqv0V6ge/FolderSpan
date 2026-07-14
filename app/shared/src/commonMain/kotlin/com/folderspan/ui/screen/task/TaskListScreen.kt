@@ -31,9 +31,67 @@ import com.folderspan.ui.state.main.TaskType
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
-import kotlin.time.Duration.Companion.milliseconds
+
+private data class TaskListSnapshot(
+    val tasks: List<Task>,
+    val tasksByKey: Map<Long, Task>,
+    val loadingCount: Int,
+    val pauseCount: Int,
+    val failureCount: Int,
+)
+
+private data class TaskFailureCountInput(
+    val taskKey: Long,
+    val summaryCount: Int,
+    val failureRevision: Int,
+)
+
+private data class TaskRecoverySnapshot(
+    val taskByKey: Map<Long, Task> = emptyMap(),
+    val canContinueByKey: Map<Long, Boolean> = emptyMap(),
+)
+
+private fun buildTaskListSnapshot(source: List<Task>): TaskListSnapshot {
+    val loadingTasks = ArrayList<Task>()
+    val otherTasks = ArrayList<Task>()
+    val tasksByKey = HashMap<Long, Task>(source.size)
+    var pauseCount = 0
+    var failureCount = 0
+
+    source.forEach { task ->
+        tasksByKey[task.key] = task
+        when (task.status) {
+            StatusEnum.LOADING -> loadingTasks += task
+            StatusEnum.PAUSE -> {
+                pauseCount++
+                otherTasks += task
+            }
+
+            StatusEnum.FAILURE -> {
+                failureCount++
+                otherTasks += task
+            }
+
+            StatusEnum.SUCCESS -> otherTasks += task
+        }
+    }
+
+    return TaskListSnapshot(
+        tasks = buildList(source.size) {
+            addAll(loadingTasks)
+            addAll(otherTasks)
+        },
+        tasksByKey = tasksByKey,
+        loadingCount = loadingTasks.size,
+        pauseCount = pauseCount,
+        failureCount = failureCount,
+    )
+}
 
 object TaskListScreen : AppScreenRoute {
     @OptIn(ExperimentalMaterial3Api::class)
@@ -49,21 +107,95 @@ object TaskListScreen : AppScreenRoute {
         var selectedTasks by remember { mutableStateOf(setOf<Long>()) }
 
         val revision = taskState.revision
-        val tasks = remember(revision) {
-            val (loadingTasks, otherTasks) = taskState.tasks.toList()
-                .partition { item -> item.status == StatusEnum.LOADING }
-            loadingTasks + otherTasks
+        val taskListSnapshot = remember(revision) {
+            buildTaskListSnapshot(taskState.tasks)
         }
-
-        val filteredTasks = if (selectedFilter == null) {
-            tasks
-        } else {
-            tasks.filter { item -> item.status == selectedFilter }
+        val tasks = taskListSnapshot.tasks
+        val failureCountInputs = tasks.map { task ->
+            TaskFailureCountInput(
+                taskKey = task.key,
+                summaryCount = task.failureCount(),
+                failureRevision = taskState.getFailureRevision(task.key),
+            )
         }
-
-        val loadingCount = tasks.count { item -> item.status == StatusEnum.LOADING }
-        val pauseCount = tasks.count { item -> item.status == StatusEnum.PAUSE }
-        val failureCount = tasks.count { item -> item.status == StatusEnum.FAILURE }
+        val failureCountInputByTaskKey = remember(failureCountInputs) {
+            failureCountInputs.associateBy(TaskFailureCountInput::taskKey)
+        }
+        val loadedFailureCounts by produceState<Map<TaskFailureCountInput, Int>>(
+            initialValue = emptyMap(),
+            key1 = failureCountInputs,
+        ) {
+            val taskByKey = taskListSnapshot.tasksByKey
+            val activeInputs = failureCountInputs.toSet()
+            val retainedCounts = value.filterKeys { input -> input in activeInputs }
+            value = retainedCounts
+            val missingInputs = failureCountInputs.filterNot(retainedCounts::containsKey)
+            val loadedCounts = withContext(Dispatchers.Default) {
+                buildMap {
+                    missingInputs.forEach { input ->
+                        currentCoroutineContext().ensureActive()
+                        val count = input.summaryCount.takeIf { summary -> summary > 0 } ?: run {
+                            val currentTask = taskByKey[input.taskKey]
+                            if (currentTask == null) {
+                                input.summaryCount
+                            } else {
+                                taskState.getFailureCountSnapshot(currentTask)
+                            }
+                        }
+                        put(input, count)
+                    }
+                }
+            }
+            value = retainedCounts + loadedCounts
+        }
+        val recoverableTasks = remember(tasks) {
+            tasks.filter { task -> task.status == StatusEnum.FAILURE }
+        }
+        val taskRecoverySnapshot by produceState(
+            initialValue = TaskRecoverySnapshot(),
+            key1 = recoverableTasks,
+        ) {
+            val currentTaskByKey = recoverableTasks.associateBy(Task::key)
+            val retainedCanContinue = currentTaskByKey.mapNotNull { (taskKey, task) ->
+                value.canContinueByKey[taskKey]
+                    ?.takeIf { value.taskByKey[taskKey] == task }
+                    ?.let { canContinue -> taskKey to canContinue }
+            }.toMap()
+            value = TaskRecoverySnapshot(
+                taskByKey = currentTaskByKey,
+                canContinueByKey = retainedCanContinue,
+            )
+            val missingTasks = recoverableTasks.filter { task -> task.key !in retainedCanContinue }
+            val loadedCanContinue = withContext(Dispatchers.Default) {
+                buildMap {
+                    missingTasks.forEach { task ->
+                        currentCoroutineContext().ensureActive()
+                        put(task.key, taskState.canContinueTask(task))
+                    }
+                }
+            }
+            value = TaskRecoverySnapshot(
+                taskByKey = currentTaskByKey,
+                canContinueByKey = retainedCanContinue + loadedCanContinue,
+            )
+        }
+        val filteredTasks = remember(tasks, selectedFilter) {
+            selectedFilter?.let { filter ->
+                tasks.filter { item -> item.status == filter }
+            } ?: tasks
+        }
+        val selectedTaskItems = remember(taskListSnapshot.tasksByKey, selectedTasks) {
+            selectedTasks.mapNotNull(taskListSnapshot.tasksByKey::get)
+        }
+        val canPauseSelectedTasks = remember(selectedTaskItems) {
+            selectedTaskItems.any { item -> item.status == StatusEnum.LOADING }
+        }
+        val canResumeSelectedTasks = remember(selectedTaskItems) {
+            selectedTaskItems.any { item -> item.status == StatusEnum.PAUSE }
+        }
+        val canContinueSelectedTasks = remember(selectedTaskItems, taskRecoverySnapshot.canContinueByKey) {
+            selectedTaskItems.any { task -> taskRecoverySnapshot.canContinueByKey[task.key] == true }
+        }
 
         // 当进入选择模式但过滤后没有任务时，退出选择模式
         LaunchedEffect(filteredTasks.size, selectionMode) {
@@ -126,17 +258,12 @@ object TaskListScreen : AppScreenRoute {
                         modifier = Modifier.padding(8.dp)
                     ) {
                         // 暂停按钮
-                        val canPause = selectedTasks.any { key ->
-                            tasks.find { item -> item.key == key }?.status == StatusEnum.LOADING
-                        }
-                        if (canPause) {
+                        if (canPauseSelectedTasks) {
                             FloatingActionButton(
                                 onClick = {
-                                    selectedTasks.forEach { key ->
-                                        tasks.find { item -> item.key == key }?.let { task ->
-                                            if (task.status == StatusEnum.LOADING) {
-                                                taskState.requestPause(task)
-                                            }
+                                    selectedTaskItems.forEach { task ->
+                                        if (task.status == StatusEnum.LOADING) {
+                                            taskState.requestPause(task)
                                         }
                                     }
                                 },
@@ -147,17 +274,12 @@ object TaskListScreen : AppScreenRoute {
                         }
 
                         // 继续按钮
-                        val canResume = selectedTasks.any { key ->
-                            tasks.find { item -> item.key == key }?.status == StatusEnum.PAUSE
-                        }
-                        if (canResume) {
+                        if (canResumeSelectedTasks) {
                             FloatingActionButton(
                                 onClick = {
-                                    selectedTasks.forEach { key ->
-                                        tasks.find { item -> item.key == key }?.let { task ->
-                                            if (task.status == StatusEnum.PAUSE) {
-                                                taskState.requestResume(task)
-                                            }
+                                    selectedTaskItems.forEach { task ->
+                                        if (task.status == StatusEnum.PAUSE) {
+                                            taskState.requestResume(task)
                                         }
                                     }
                                 },
@@ -167,17 +289,12 @@ object TaskListScreen : AppScreenRoute {
                             }
                         }
 
-                        val canContinue = selectedTasks.any { key ->
-                            tasks.find { item -> item.key == key }?.let(taskState::canContinueTask) == true
-                        }
-                        if (canContinue) {
+                        if (canContinueSelectedTasks) {
                             FloatingActionButton(
                                 onClick = {
-                                    selectedTasks.forEach { key ->
-                                        tasks.find { item -> item.key == key }?.let { task ->
-                                            if (task.status == StatusEnum.FAILURE && taskState.canContinueTask(task)) {
-                                                fileState.continueTask(task)
-                                            }
+                                    selectedTaskItems.forEach { task ->
+                                        if (task.status == StatusEnum.FAILURE && taskState.canContinueTask(task)) {
+                                            fileState.continueTask(task)
                                         }
                                     }
                                 },
@@ -190,12 +307,10 @@ object TaskListScreen : AppScreenRoute {
                         // 删除按钮
                         FloatingActionButton(
                             onClick = {
-                                selectedTasks.forEach { key ->
-                                    tasks.find { item -> item.key == key }?.let { task ->
-                                        when (task.status) {
-                                            StatusEnum.LOADING, StatusEnum.PAUSE -> taskState.requestCancel(task)
-                                            else -> taskState.delete(task)
-                                        }
+                                selectedTaskItems.forEach { task ->
+                                    when (task.status) {
+                                        StatusEnum.LOADING, StatusEnum.PAUSE -> taskState.requestCancel(task)
+                                        else -> taskState.delete(task)
                                     }
                                 }
                                 selectedTasks = emptySet()
@@ -234,7 +349,7 @@ object TaskListScreen : AppScreenRoute {
                         },
                         shape = SegmentedButtonDefaults.itemShape(index = 1, count = 4)
                     ) {
-                        Text("执行中 ($loadingCount)")
+                        Text("执行中 (${taskListSnapshot.loadingCount})")
                     }
                     SegmentedButton(
                         selected = selectedFilter == StatusEnum.PAUSE,
@@ -243,7 +358,7 @@ object TaskListScreen : AppScreenRoute {
                         },
                         shape = SegmentedButtonDefaults.itemShape(index = 2, count = 4)
                     ) {
-                        Text("暂停 ($pauseCount)")
+                        Text("暂停 (${taskListSnapshot.pauseCount})")
                     }
                     SegmentedButton(
                         selected = selectedFilter == StatusEnum.FAILURE,
@@ -252,7 +367,7 @@ object TaskListScreen : AppScreenRoute {
                         },
                         shape = SegmentedButtonDefaults.itemShape(index = 3, count = 4)
                     ) {
-                        Text("失败 ($failureCount)")
+                        Text("失败 (${taskListSnapshot.failureCount})")
                     }
                 }
 
@@ -268,8 +383,15 @@ object TaskListScreen : AppScreenRoute {
                     }
                 ) {
                     items(filteredTasks, key = { item -> item.key }) { task ->
+                        val canContinueTask = taskRecoverySnapshot.canContinueByKey[task.key] == true
+                        val failureCountInput = failureCountInputByTaskKey.getValue(task.key)
+                        val failedResultCount = failureCountInput.summaryCount.takeIf { count -> count > 0 }
+                            ?: loadedFailureCounts[failureCountInput]
+                            ?: 0
                         TaskListItem(
                             task = task,
+                            canContinueTask = canContinueTask,
+                            failedResultCount = failedResultCount,
                             onClick = { clickedTask ->
                                 if (selectionMode) {
                                     selectedTasks = if (clickedTask.key in selectedTasks) {
@@ -316,6 +438,8 @@ object TaskListScreen : AppScreenRoute {
 @Composable
 private fun TaskListItem(
     task: Task,
+    canContinueTask: Boolean,
+    failedResultCount: Int,
     onClick: (Task) -> Unit,
     selected: Boolean,
     selectionMode: Boolean,
@@ -325,24 +449,8 @@ private fun TaskListItem(
     onDelete: (Task) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val taskState = koinInject<TaskState>()
-    var currentTask by remember(task.key) { mutableStateOf(task) }
-
-    LaunchedEffect(task) {
-        currentTask = task
-    }
-
-    LaunchedEffect(task.key) {
-        while (true) {
-            val refreshedTask = taskState.tasks.firstOrNull { item -> item.key == task.key } ?: break
-            currentTask = refreshedTask
-            delay(500.milliseconds)
-        }
-    }
-
-    val canContinueTask = remember(currentTask, taskState.revision) { taskState.canContinueTask(currentTask) }
-    val currentIndex = currentTask.currentProgressCur()
-    val total = currentTask.currentProgressMax()
+    val currentIndex = task.currentProgressCur()
+    val total = task.currentProgressMax()
     val progress = if (total > 0) (currentIndex.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
 
     val containerColor = when {
@@ -363,7 +471,7 @@ private fun TaskListItem(
     ) {
         Box(
             Modifier.combinedClickable(
-                onClick = { onClick(currentTask) },
+                onClick = { onClick(task) },
             )
         ) {
             Column(
@@ -380,7 +488,7 @@ private fun TaskListItem(
                     if (selectionMode) {
                         Checkbox(
                             checked = selected,
-                            onCheckedChange = { onClick(currentTask) },
+                            onCheckedChange = { onClick(task) },
                             modifier = Modifier.padding(end = 8.dp)
                         )
                     } else {
@@ -389,7 +497,7 @@ private fun TaskListItem(
                                 .padding(end = 8.dp)
                                 .size(48.dp),
                             shape = RoundedCornerShape(12.dp),
-                            color = when (currentTask.taskType) {
+                            color = when (task.taskType) {
                                 TaskType.Copy -> colorScheme.primaryContainer
                                 TaskType.Move -> colorScheme.tertiaryContainer
                                 TaskType.Delete -> colorScheme.errorContainer.copy(alpha = 0.7f)
@@ -401,13 +509,13 @@ private fun TaskListItem(
                                 modifier = Modifier.fillMaxSize()
                             ) {
                                 CompositionLocalProvider(
-                                    LocalContentColor provides when (currentTask.taskType) {
+                                    LocalContentColor provides when (task.taskType) {
                                         TaskType.Copy -> colorScheme.onPrimaryContainer
                                         TaskType.Move -> colorScheme.onTertiaryContainer
                                         TaskType.Delete -> colorScheme.onErrorContainer
                                     }
                                 ) {
-                                    currentTask.ToIcon()
+                                    task.ToIcon()
                                 }
                             }
                         }
@@ -415,13 +523,13 @@ private fun TaskListItem(
 
                     // 中间：任务信息
                     Column(modifier = Modifier.weight(1f)) {
-                        currentTask.ToTitle(style = typography.titleMedium)
+                        task.ToTitle(style = typography.titleMedium)
                         Spacer(Modifier.height(4.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            currentTask.protocol.toIcon()
+                            task.protocol.toIcon()
                             Spacer(Modifier.width(4.dp))
                             Text(
-                                text = currentTask.values["path"] ?: "",
+                                text = task.values["path"] ?: "",
                                 style = typography.bodySmall,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -431,7 +539,7 @@ private fun TaskListItem(
                     }
 
                     // 右侧：状态图标
-                    currentTask.ToStatusIcon()
+                    task.ToStatusIcon()
                 }
 
                 // 操作按钮行（非选择模式时显示）
@@ -442,10 +550,10 @@ private fun TaskListItem(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         // 暂停/继续按钮
-                        when (currentTask.status) {
+                        when (task.status) {
                             StatusEnum.LOADING -> {
                                 FilledTonalButton(
-                                    onClick = { onPause(currentTask) },
+                                    onClick = { onPause(task) },
                                     modifier = Modifier.weight(1f),
                                     colors = ButtonDefaults.filledTonalButtonColors(
                                         containerColor = colorScheme.secondaryContainer,
@@ -464,7 +572,7 @@ private fun TaskListItem(
 
                             StatusEnum.PAUSE -> {
                                 FilledTonalButton(
-                                    onClick = { onResume(currentTask) },
+                                    onClick = { onResume(task) },
                                     modifier = Modifier.weight(1f),
                                     colors = ButtonDefaults.filledTonalButtonColors(
                                         containerColor = colorScheme.primaryContainer,
@@ -483,7 +591,7 @@ private fun TaskListItem(
 
                             StatusEnum.FAILURE if canContinueTask -> {
                                 FilledTonalButton(
-                                    onClick = { onContinue(currentTask) },
+                                    onClick = { onContinue(task) },
                                     modifier = Modifier.weight(1f),
                                     colors = ButtonDefaults.filledTonalButtonColors(
                                         containerColor = colorScheme.primaryContainer,
@@ -507,13 +615,13 @@ private fun TaskListItem(
                         }
 
                         // 删除按钮
-                        val deleteLabel = if (currentTask.status == StatusEnum.LOADING || currentTask.status == StatusEnum.PAUSE) {
+                        val deleteLabel = if (task.status == StatusEnum.LOADING || task.status == StatusEnum.PAUSE) {
                             "取消任务"
                         } else {
                             "删除任务"
                         }
                         FilledTonalButton(
-                            onClick = { onDelete(currentTask) },
+                            onClick = { onDelete(task) },
                             modifier = Modifier.weight(1f),
                             colors = ButtonDefaults.filledTonalButtonColors(
                                 containerColor = colorScheme.errorContainer,
@@ -532,7 +640,7 @@ private fun TaskListItem(
                 }
 
                 // 进度条
-                if (currentTask.status == StatusEnum.LOADING || currentTask.status == StatusEnum.PAUSE) {
+                if (task.status == StatusEnum.LOADING || task.status == StatusEnum.PAUSE) {
                     Spacer(Modifier.height(12.dp))
                     Column {
                         LinearProgressIndicator(
@@ -541,7 +649,7 @@ private fun TaskListItem(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(4.dp))
                                 .height(8.dp),
-                            color = when (currentTask.status) {
+                            color = when (task.status) {
                                 StatusEnum.PAUSE -> colorScheme.secondary
                                 else -> colorScheme.primary
                             },
@@ -569,7 +677,7 @@ private fun TaskListItem(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = "速度 ${currentTask.runtimeMetricSpeedText() ?: "--"}",
+                                text = "速度 ${task.runtimeMetricSpeedText() ?: "--"}",
                                 style = typography.bodySmall,
                                 color = colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -577,7 +685,7 @@ private fun TaskListItem(
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
-                                text = "剩余 ${currentTask.runtimeMetricRemainingText() ?: "--"}",
+                                text = "剩余 ${task.runtimeMetricRemainingText() ?: "--"}",
                                 style = typography.bodySmall,
                                 color = colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -585,7 +693,7 @@ private fun TaskListItem(
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
-                                text = "并行 ${currentTask.activeParallelCount()}",
+                                text = "并行 ${task.activeParallelCount()}",
                                 style = typography.bodySmall,
                                 color = colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -596,7 +704,6 @@ private fun TaskListItem(
                 }
 
                 // 错误信息
-                val failedResultCount = remember(currentTask, taskState.revision) { taskState.getFailureCount(currentTask) }
                 if (failedResultCount > 0) {
                     Spacer(Modifier.height(8.dp))
                     Surface(
@@ -625,10 +732,10 @@ private fun TaskListItem(
                 }
 
                 // 成功信息
-                if (currentTask.status == StatusEnum.SUCCESS && currentTask.result.isNotEmpty()) {
+                if (task.status == StatusEnum.SUCCESS && task.result.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = currentTask.result.values.firstOrNull() ?: "完成",
+                        text = task.result.values.firstOrNull() ?: "完成",
                         style = typography.bodySmall,
                         color = colorScheme.primary
                     )

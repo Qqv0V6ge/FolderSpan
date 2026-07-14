@@ -49,6 +49,7 @@ import com.folderspan.ui.components.grid.GridListFabPadding
 import com.folderspan.ui.components.model.FileSelectionUiState
 import com.folderspan.ui.components.model.StringListUiState
 import com.folderspan.ui.components.scaffold.AppScaffold
+import com.folderspan.ui.state.file.FileFilterState
 import com.folderspan.ui.state.file.FileShareLikeCategory
 import com.folderspan.ui.state.file.FileShareLikeCategory.*
 import com.folderspan.ui.state.file.FileShareState
@@ -78,6 +79,8 @@ object FileShareScreen : AppScreenRoute {
         val deviceState = koinInject<DeviceState>()
 
         val fileShareState = koinInject<FileShareState>()
+        val fileFilterState = koinInject<FileFilterState>()
+        var localIpAddresses by remember { mutableStateOf<List<String>>(emptyList()) }
         var pendingIncomingFiles by remember { mutableStateOf<List<FileSimpleInfo>?>(null) }
         var showFileMergeDialog by remember { mutableStateOf(false) }
 
@@ -198,9 +201,13 @@ object FileShareScreen : AppScreenRoute {
         }
 
         LaunchedEffect(Unit) {
+            val addresses = withContext(Dispatchers.Default) {
+                getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP)
+            }
+            localIpAddresses = addresses
             withContext(Dispatchers.Default) {
                 deviceState.scanner(
-                    getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP),
+                    addresses,
                     SettingsUtils.fileShare.getPort(),
                 )
             }
@@ -347,6 +354,7 @@ object FileShareScreen : AppScreenRoute {
                                 FileShareLinkCard(
                                     fileShareState = fileShareState,
                                     httpShareFileServer = httpShareFileServer,
+                                    ipAddresses = localIpAddresses,
                                     onClickOpenQRCode = { item -> openQrCodeDialog = item },
                                     onShowMessage = { message ->
                                         scope.launch {
@@ -488,17 +496,23 @@ object FileShareScreen : AppScreenRoute {
                                                     deviceState.pauseScanner()
                                                     return@clickable
                                                 }
-                                                scope.launch(Dispatchers.Default) {
-                                                    deviceState.scanner(
-                                                        getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP),
-                                                        SettingsUtils.fileShare.getPort(),
-                                                        resumeIfPaused = true
-                                                    )
+                                                scope.launch {
+                                                    val addresses = withContext(Dispatchers.Default) {
+                                                        getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP)
+                                                    }
+                                                    localIpAddresses = addresses
+                                                    withContext(Dispatchers.Default) {
+                                                        deviceState.scanner(
+                                                            addresses,
+                                                            SettingsUtils.fileShare.getPort(),
+                                                            resumeIfPaused = true
+                                                        )
+                                                    }
                                                 }
                                             }
                                     )
                                     Spacer(Modifier.width(8.dp))
-                                    IpsButton()
+                                    IpsButton(localIpAddresses)
                                     Spacer(Modifier.width(8.dp))
                                     Icon(
                                         Icons.Default.Settings,
@@ -521,7 +535,8 @@ object FileShareScreen : AppScreenRoute {
                     }
                     items(
                         items = socketDevices,
-                        key = { device -> device.id }
+                        key = { device -> "${device.transportType}:${device.id}" },
+                        contentType = { "share-device" },
                     ) { device ->
                         ShareToDeviceListItem(
                             device = device,
@@ -823,26 +838,22 @@ object FileShareScreen : AppScreenRoute {
                             items = files,
                             key = { file -> "${file.protocol}:${file.protocolId}:${file.path}" }
                         ) { file ->
+                            val sizeText = remember(file.size, file.isDirectory) {
+                                if (file.isDirectory) "${file.size}项" else file.size.formatFileSize()
+                            }
+                            val createdDateText = remember(file.createdDate) {
+                                file.createdDate.timestampToSyncDate()
+                            }
                             ListItem(
                                 headlineContent = { Text(file.name) },
                                 supportingContent = {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         file.protocol.toIcon()
 
-                                        if (file.isDirectory) {
-                                            Text(
-                                                "${file.size}项",
-                                                style = typography.bodySmall
-                                            )
-                                        } else {
-                                            Text(
-                                                file.size.formatFileSize(),
-                                                style = typography.bodySmall
-                                            )
-                                        }
+                                        Text(sizeText, style = typography.bodySmall)
                                         Spacer(Modifier.width(8.dp))
                                         Text(
-                                            file.createdDate.timestampToSyncDate(),
+                                            createdDateText,
                                             style = typography.bodySmall
                                         )
                                     }
@@ -853,11 +864,11 @@ object FileShareScreen : AppScreenRoute {
                                         contentAlignment = Alignment.Center
                                     ) {
                                         if (!isFileShareReady) {
-                                            FileIcon(file)
+                                            FileIcon(file, fileFilterState = fileFilterState)
                                             return@Box
                                         }
                                         if (!checkedFiles.contains(file)) {
-                                            FileIcon(file)
+                                            FileIcon(file, fileFilterState = fileFilterState)
                                         } else {
                                             Checkbox(checkedFiles.contains(file), onCheckedChange = null)
                                         }

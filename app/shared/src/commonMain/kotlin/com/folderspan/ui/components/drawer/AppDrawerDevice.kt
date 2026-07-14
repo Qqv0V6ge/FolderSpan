@@ -3,6 +3,8 @@ package com.folderspan.ui.components.drawer
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -38,6 +40,7 @@ import com.folderspan.utils.awaitDatabaseReady
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 
 internal fun appDrawerSocketDevicesInDisplayOrder(devices: List<SocketDevice>): List<SocketDevice> {
@@ -78,8 +81,25 @@ private fun updateDeviceStateAndConnect(
     }
 }
 
+internal data class AppDrawerDeviceUiState(
+    val mainState: MainState,
+    val fileState: FileState,
+    val deviceState: DeviceState,
+    val drawerState: DrawerState,
+    val currentDesk: DiskBase,
+    val isExpanded: Boolean,
+    val loadingDevices: Boolean,
+    val scanIpAddresses: List<String>,
+    val socketDeviceCount: Int,
+    val httpDevices: List<SocketDevice>,
+    val webRtcDevices: List<SocketDevice>,
+    val pendingSocketDevice: SocketDevice?,
+    val onRequireNewDeviceDialog: (SocketDevice) -> Unit,
+    val onDismissNewDeviceDialog: () -> Unit,
+)
+
 @Composable
-fun AppDrawerDevice() {
+internal fun rememberAppDrawerDeviceUiState(): AppDrawerDeviceUiState {
     val mainState = koinInject<MainState>()
     val fileState = koinInject<FileState>()
     val currentDesk by fileState.deskType.collectAsState()
@@ -90,13 +110,117 @@ fun AppDrawerDevice() {
     val deviceState = koinInject<DeviceState>()
     val networkState = koinInject<NetworkState>()
     val loadingDevices by deviceState.loadingDevices.collectAsState()
-    val scanIpAddresses = getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP)
-    val showNetworkActions = appDrawerDeviceNetworkActionsVisible(scanIpAddresses)
+    val scanIpAddresses by produceState<List<String>>(
+        initialValue = emptyList(),
+        key1 = isExpandDevice,
+    ) {
+        value = withContext(Dispatchers.Default) {
+            getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP)
+        }
+    }
 
+    LaunchedEffect(networkState) {
+        networkState.loadPersisted()
+    }
+
+    var pendingSocketDevice by remember {
+        mutableStateOf<SocketDevice?>(null)
+    }
+    val socketDevices = deviceState.socketDevices.toList()
+    val groupedDevices = remember(socketDevices) {
+        val sortedDevices = appDrawerSocketDevicesInDisplayOrder(socketDevices)
+        sortedDevices.filter { item -> item.transportType == DeviceTransportType.Http } to
+            sortedDevices.filter { item -> item.transportType == DeviceTransportType.WebRtc }
+    }
+
+    return AppDrawerDeviceUiState(
+        mainState = mainState,
+        fileState = fileState,
+        deviceState = deviceState,
+        drawerState = drawerState,
+        currentDesk = currentDesk,
+        isExpanded = isExpandDevice,
+        loadingDevices = loadingDevices,
+        scanIpAddresses = scanIpAddresses,
+        socketDeviceCount = socketDevices.size,
+        httpDevices = groupedDevices.first,
+        webRtcDevices = groupedDevices.second,
+        pendingSocketDevice = pendingSocketDevice,
+        onRequireNewDeviceDialog = { device -> pendingSocketDevice = device },
+        onDismissNewDeviceDialog = { pendingSocketDevice = null },
+    )
+}
+
+internal fun LazyListScope.appDrawerDevice(uiState: AppDrawerDeviceUiState) {
+    item(
+        key = "drawer_device_header",
+        contentType = "drawer_group_header",
+    ) {
+        AppDrawerHeader(
+            title = "设备(${uiState.socketDeviceCount})",
+            actions = { AppDrawerDeviceActions(uiState) },
+        )
+    }
+
+    if (uiState.isExpanded && uiState.httpDevices.isNotEmpty()) {
+        item(
+            key = "drawer_device_http_label",
+            contentType = "drawer_device_section_label",
+        ) {
+            DeviceTransportSectionLabel("HTTP")
+        }
+        items(
+            items = uiState.httpDevices,
+            key = { device -> "drawer_device_http_${device.id}" },
+            contentType = { "drawer_device_row" },
+        ) { device ->
+            DeviceDrawerStateListItem(
+                device = device,
+                selected = isSelectedDevice(uiState.currentDesk, device),
+                fileState = uiState.fileState,
+                deviceState = uiState.deviceState,
+                onRequireNewDeviceDialog = uiState.onRequireNewDeviceDialog,
+            )
+        }
+    }
+
+    if (uiState.isExpanded && uiState.webRtcDevices.isNotEmpty()) {
+        item(
+            key = "drawer_device_webrtc_label",
+            contentType = "drawer_device_section_label",
+        ) {
+            DeviceTransportSectionLabel("WebRTC")
+        }
+        items(
+            items = uiState.webRtcDevices,
+            key = { device -> "drawer_device_webrtc_${device.id}" },
+            contentType = { "drawer_device_row" },
+        ) { device ->
+            DeviceDrawerStateListItem(
+                device = device,
+                selected = isSelectedDevice(uiState.currentDesk, device),
+                fileState = uiState.fileState,
+                deviceState = uiState.deviceState,
+                onRequireNewDeviceDialog = uiState.onRequireNewDeviceDialog,
+            )
+        }
+    }
+
+    item(
+        key = "drawer_device_footer",
+        contentType = "drawer_group_spacing",
+    ) {
+        Spacer(Modifier.height(12.dp))
+    }
+}
+
+@Composable
+private fun AppDrawerDeviceActions(uiState: AppDrawerDeviceUiState) {
+    val showNetworkActions = appDrawerDeviceNetworkActionsVisible(uiState.scanIpAddresses)
     val infiniteTransition = rememberInfiniteTransition()
     val rotation by infiniteTransition.animateFloat(
         initialValue = 360f,
-        targetValue = if (loadingDevices) 0f else 360f,
+        targetValue = if (uiState.loadingDevices) 0f else 360f,
         animationSpec = infiniteRepeatable(
             animation = tween(
                 durationMillis = 1500,
@@ -107,7 +231,7 @@ fun AppDrawerDevice() {
     )
     val scannerScale by infiniteTransition.animateFloat(
         initialValue = 1f,
-        targetValue = if (loadingDevices) 1.35f else 1f,
+        targetValue = if (uiState.loadingDevices) 1.35f else 1f,
         animationSpec = infiniteRepeatable(
             animation = tween(
                 durationMillis = 650,
@@ -116,112 +240,73 @@ fun AppDrawerDevice() {
             repeatMode = RepeatMode.Reverse
         )
     )
-
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(Unit) {
-        networkState.loadPersisted()
-    }
-
-    var socketDevice by remember {
-        mutableStateOf<SocketDevice?>(null)
-    }
-
-    AppDrawerItem(
-        "设备(${deviceState.socketDevices.size})",
-        actions = {
-            Row {
-                Icon(
-                    Icons.Default.Add,
-                    null,
-                    Modifier.clip(RoundedCornerShape(25.dp)).clickable {
-                        deviceState.updateDeviceAdd(true)
+    Row {
+        Icon(
+            Icons.Default.Add,
+            null,
+            Modifier.clip(RoundedCornerShape(25.dp)).clickable {
+                uiState.deviceState.updateDeviceAdd(true)
+            }
+        )
+        if (showNetworkActions) {
+            Spacer(Modifier.width(8.dp))
+            Icon(
+                if (uiState.loadingDevices) Icons.Default.Pause else Icons.Default.Sync,
+                if (uiState.loadingDevices) "暂停扫描" else "扫描设备",
+                Modifier
+                    .clip(RoundedCornerShape(25.dp))
+                    .graphicsLayer {
+                        rotationZ = if (uiState.loadingDevices) 0f else rotation
+                        scaleX = scannerScale
+                        scaleY = scannerScale
                     }
-                )
-                if (showNetworkActions) {
-                    Spacer(Modifier.width(8.dp))
-                    Icon(
-                        if (loadingDevices) Icons.Default.Pause else Icons.Default.Sync,
-                        if (loadingDevices) "暂停扫描" else "扫描设备",
-                        Modifier
-                            .clip(RoundedCornerShape(25.dp))
-                            .graphicsLayer {
-                                rotationZ = if (loadingDevices) 0f else rotation
-                                scaleX = scannerScale
-                                scaleY = scannerScale
-                            }
-                            .clickable {
-                                if (loadingDevices) {
-                                    deviceState.pauseScanner()
-                                    return@clickable
-                                }
-                                scope.launch(Dispatchers.Default) {
-                                    deviceState.scanner(
-                                        scanIpAddresses,
-                                        SettingsUtils.fileShare.getPort(),
-                                        resumeIfPaused = true
-                                    )
-                                }
-                            }
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    IpsButton(scanIpAddresses)
-                }
-                Spacer(Modifier.width(8.dp))
-                Icon(
-                    Icons.Default.Settings,
-                    null,
-                    Modifier.clip(RoundedCornerShape(25.dp))
-                        .clickable {
-                            mainState.pushScreen(DeviceScreen())
+                    .clickable {
+                        if (uiState.loadingDevices) {
+                            uiState.deviceState.pauseScanner()
+                            return@clickable
                         }
-                )
-                Spacer(Modifier.width(8.dp))
-                Icon(
-                    if (isExpandDevice) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                    null,
-                    Modifier.clip(RoundedCornerShape(25.dp))
-                        .clickable { drawerState.updateExpandDevice(!isExpandDevice) }
-                )
-            }
+                        scope.launch(Dispatchers.Default) {
+                            val latestIpAddresses = getAllIPAddresses(
+                                type = SocketClientIPEnum.IPV4_UP
+                            )
+                            uiState.deviceState.scanner(
+                                latestIpAddresses,
+                                SettingsUtils.fileShare.getPort(),
+                                resumeIfPaused = true
+                            )
+                        }
+                    }
+            )
+            Spacer(Modifier.width(8.dp))
+            IpsButton(uiState.scanIpAddresses)
         }
-    ) {
-        if (!isExpandDevice) return@AppDrawerItem
-        val sortedDevices = appDrawerSocketDevicesInDisplayOrder(deviceState.socketDevices)
-        val httpDevices = sortedDevices.filter { item -> item.transportType == DeviceTransportType.Http }
-        val webRtcDevices = sortedDevices.filter { item -> item.transportType == DeviceTransportType.WebRtc }
-
-        if (httpDevices.isNotEmpty()) {
-            DeviceTransportSectionLabel("HTTP")
-            for (device in httpDevices) {
-                DeviceDrawerStateListItem(
-                    device = device,
-                    selected = isSelectedDevice(currentDesk, device),
-                    fileState = fileState,
-                    deviceState = deviceState,
-                    onRequireNewDeviceDialog = { socketDevice = it }
-                )
-            }
-        }
-
-        if (webRtcDevices.isNotEmpty()) {
-            DeviceTransportSectionLabel("WebRTC")
-            for (device in webRtcDevices) {
-                DeviceDrawerStateListItem(
-                    device = device,
-                    selected = isSelectedDevice(currentDesk, device),
-                    fileState = fileState,
-                    deviceState = deviceState,
-                    onRequireNewDeviceDialog = { socketDevice = it }
-                )
-            }
-        }
+        Spacer(Modifier.width(8.dp))
+        Icon(
+            Icons.Default.Settings,
+            null,
+            Modifier.clip(RoundedCornerShape(25.dp))
+                .clickable {
+                    uiState.mainState.pushScreen(DeviceScreen())
+                }
+        )
+        Spacer(Modifier.width(8.dp))
+        Icon(
+            if (uiState.isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+            null,
+            Modifier.clip(RoundedCornerShape(25.dp))
+                .clickable { uiState.drawerState.updateExpandDevice(!uiState.isExpanded) }
+        )
     }
+}
 
-    if (socketDevice != null) {
+@Composable
+internal fun AppDrawerDeviceDialog(uiState: AppDrawerDeviceUiState) {
+    uiState.pendingSocketDevice?.let { socketDevice ->
         DeviceConnectNewDialog(
-            socketDevice!!,
-            onCancel = { socketDevice = null },
+            socketDevice,
+            onCancel = uiState.onDismissNewDeviceDialog,
         )
     }
 }

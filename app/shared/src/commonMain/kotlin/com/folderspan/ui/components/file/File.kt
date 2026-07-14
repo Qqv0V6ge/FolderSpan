@@ -100,6 +100,11 @@ fun FileCard(
     val createdDateText = remember(file.createdDate) {
         file.createdDate.takeIf { timestamp -> timestamp >= 0 }?.timestampToSyncDate()
     }
+    val sizeText = remember(file.size, file.isDirectory) {
+        file.size.takeIf { size -> size >= 0 }?.let { size ->
+            if (file.isDirectory) "${size}项" else size.formatFileSize()
+        }
+    }
     val itemModifier = if (itemAlpha < 1f) modifier.alpha(itemAlpha) else modifier
     val resolvedTrailingContent: @Composable (() -> Unit)? = when {
         trailingContent != null -> trailingContent
@@ -179,13 +184,8 @@ fun FileCard(
                     Spacer(Modifier.width(12.dp))
                 }
 
-                if (file.size >= 0) {
-                    if (file.isDirectory) {
-                        Text("${file.size}项", style = MaterialTheme.typography.bodySmall)
-                    } else {
-                        Text(file.size.formatFileSize(), style = MaterialTheme.typography.bodySmall)
-                    }
-
+                if (sizeText != null) {
+                    Text(sizeText, style = MaterialTheme.typography.bodySmall)
                     Spacer(Modifier.width(8.dp))
                 }
                 if (createdDateText != null) {
@@ -392,9 +392,31 @@ fun FileFavoriteCard(
     onRemove: () -> Unit,
     isSelectionMode: Boolean = false,
     isSelected: Boolean = false,
-    onToggleSelect: () -> Unit = {}
+    onToggleSelect: () -> Unit = {},
+    fileFilterState: FileFilterState? = null,
 ) {
     val isSelectedHighlight = isSelectionMode && isSelected
+    val sizeText = remember(favorite.size, favorite.isDirectory) {
+        favorite.size.takeIf { size -> size >= 0 }?.let { size ->
+            if (favorite.isDirectory) "${size}项" else size.formatFileSize()
+        }
+    }
+    val createdDateText = remember(favorite.createdDate) {
+        favorite.createdDate.takeIf { timestamp -> timestamp >= 0 }?.timestampToSyncDate()
+    }
+    val iconFile = remember(favorite.isDirectory, favorite.mineType) {
+        FileSimpleInfo(
+            name = "",
+            description = "",
+            isDirectory = favorite.isDirectory,
+            isHidden = false,
+            path = "",
+            mineType = favorite.mineType,
+            size = 0,
+            createdDate = 0,
+            updatedDate = 0,
+        )
+    }
     val (containerColor, headlineColor, supportingColor) = when {
         isSelectedHighlight -> Triple(
             colorScheme.secondaryContainer,
@@ -424,17 +446,12 @@ fun FileFavoriteCard(
 //                    Spacer(Modifier.width(8.dp))
 //                    Text(favorite.userGroup, style = MaterialTheme.typography.bodySmall)
 //                    Spacer(Modifier.width(8.dp))
-                    if (favorite.size >= 0) {
-                        if (favorite.isDirectory) {
-                            Text("${favorite.size}项", style = MaterialTheme.typography.bodySmall)
-                        } else {
-                            Text(favorite.size.formatFileSize(), style = MaterialTheme.typography.bodySmall)
-                        }
-
+                    if (sizeText != null) {
+                        Text(sizeText, style = MaterialTheme.typography.bodySmall)
                         Spacer(Modifier.width(8.dp))
                     }
-                    if (favorite.createdDate >= 0) {
-                        Text(favorite.createdDate.timestampToSyncDate(), style = MaterialTheme.typography.bodySmall)
+                    if (createdDateText != null) {
+                        Text(createdDateText, style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -462,17 +479,8 @@ fun FileFavoriteCard(
                     )
                 } else {
                     FileIcon(
-                        FileSimpleInfo(
-                            name = "",
-                            description = "",
-                            isDirectory = favorite.isDirectory,
-                            isHidden = false,
-                            path = "",
-                            mineType = favorite.mineType,
-                            size = 0,
-                            createdDate = 0,
-                            updatedDate = 0
-                        )
+                        file = iconFile,
+                        fileFilterState = fileFilterState,
                     )
                 }
             }

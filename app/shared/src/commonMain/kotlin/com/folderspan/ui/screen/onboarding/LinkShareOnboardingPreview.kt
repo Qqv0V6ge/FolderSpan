@@ -76,6 +76,7 @@ internal fun LinkSharePageWidgetPreview(
             FileShareLinkCard(
                 fileShareState = fileShareState,
                 httpShareFileServer = httpShareFileServer,
+                ipAddresses = listOf("192.168.1.100"),
                 onClickOpenQRCode = {},
                 runtimeSideEffectsEnabled = false,
                 serverControlsEnabled = false,

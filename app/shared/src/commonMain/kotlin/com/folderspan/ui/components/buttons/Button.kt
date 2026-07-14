@@ -20,8 +20,6 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.unit.dp
 import com.folderspan.data.file.FileFilterSort
 import com.folderspan.ignore.IgnoreFileMenuItem
-import com.folderspan.service.http.server.SocketClientIPEnum
-import com.folderspan.service.http.server.getAllIPAddresses
 import com.folderspan.ui.state.main.DeviceState
 import com.folderspan.utils.SettingsUtils
 import kotlinx.coroutines.Dispatchers
@@ -243,7 +241,7 @@ fun SortButton(
 
 @Composable
 fun IpsButton(
-    ipAddresses: List<String> = getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP)
+    ipAddresses: List<String>,
 ) {
     val deviceState = koinInject<DeviceState>()
     val loadingDevices by deviceState.loadingDevices.collectAsState()

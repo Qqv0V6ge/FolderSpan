@@ -45,6 +45,7 @@ import com.seiko.imageloader.rememberImagePainter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -62,12 +63,36 @@ fun AppDrawer() {
     val homeState = koinInject<HomeState>()
     val notificationState = koinInject<NotificationState>()
     val isDeviceAdd by deviceState.isDeviceAdd.collectAsState()
+    val localIpAddressState by produceState(
+        initialValue = LocalIpAddressState(),
+        key1 = isDeviceAdd,
+    ) {
+        if (!isDeviceAdd) {
+            value = LocalIpAddressState()
+            return@produceState
+        }
+        value = LocalIpAddressState()
+        value = withContext(Dispatchers.Default) {
+            LocalIpAddressState(
+                isLoaded = true,
+                addresses = runCatching {
+                    getAllIPAddresses(type = SocketClientIPEnum.ALL)
+                }.getOrDefault(emptyList()),
+            )
+        }
+    }
     val isShowDevice by drawerState.isShowDevice.collectAsState()
     val isShowWebRtc by drawerState.isShowWebRtc.collectAsState()
     val isShowNetwork by drawerState.isShowNetwork.collectAsState()
     val isShowSync by drawerState.isShowSync.collectAsState()
     val session by SessionManager.session.collectAsState()
     val accountHeader = remember(session) { appDrawerAccountHeader(session) }
+    val bookmarkUiState = rememberAppDrawerBookmarkUiState()
+    val deviceUiState = if (isShowDevice) rememberAppDrawerDeviceUiState() else null
+    val webRtcUiState = if (isShowWebRtc) AppDrawerWebRtc() else null
+    val shareUiState = rememberAppDrawerShareUiState()
+    val networkUiState = if (isShowNetwork) rememberAppDrawerNetworkUiState() else null
+    val syncUiState = if (isShowSync) rememberAppDrawerSyncUiState() else null
 
     val scope = rememberCoroutineScope()
     val revision = notificationState.revision
@@ -113,7 +138,10 @@ fun AppDrawer() {
         )
         HorizontalDivider()
         LazyColumn {
-            item {
+            item(
+                key = "drawer_toolbox",
+                contentType = "drawer_toolbox_row",
+            ) {
                 NavigationDrawerItem(
                     icon = { Icon(Icons.Default.Build, contentDescription = null) },
                     label = { Text("工具箱") },
@@ -123,47 +151,89 @@ fun AppDrawer() {
                     badge = { Icon(Icons.Default.ChevronRight, contentDescription = null) }
                 )
             }
-            item { HorizontalDivider() }
-            if (taskState.tasks.isNotEmpty()) {
-                item { AppDrawerTask() }
-                item { HorizontalDivider() }
+            item(
+                key = "drawer_toolbox_divider",
+                contentType = "drawer_divider",
+            ) {
+                HorizontalDivider()
             }
-            item { AppDrawerBookmark() }
-            item { HorizontalDivider() }
+            if (taskState.tasks.isNotEmpty()) {
+                item(
+                    key = "drawer_task_group",
+                    contentType = "drawer_task_group",
+                ) {
+                    AppDrawerTask()
+                }
+                item(
+                    key = "drawer_task_divider",
+                    contentType = "drawer_divider",
+                ) {
+                    HorizontalDivider()
+                }
+            }
+            appDrawerBookmark(bookmarkUiState)
+            item(
+                key = "drawer_bookmark_divider",
+                contentType = "drawer_divider",
+            ) {
+                HorizontalDivider()
+            }
             if (isShowDevice) {
-                item { AppDrawerDevice() }
-                item { HorizontalDivider() }
+                deviceUiState?.let { state -> appDrawerDevice(state) }
+                item(
+                    key = "drawer_device_divider",
+                    contentType = "drawer_divider",
+                ) {
+                    HorizontalDivider()
+                }
             }
             if (isShowWebRtc) {
-                item { AppDrawerWebRtc() }
-                item { HorizontalDivider() }
+                webRtcUiState?.let { state -> appDrawerWebRtc(state) }
+                item(
+                    key = "drawer_webrtc_divider",
+                    contentType = "drawer_divider",
+                ) {
+                    HorizontalDivider()
+                }
             }
             // 展示文件共享服务状态
-            item { AppDrawerFileShare() }
-            item { AppDrawerShare() }
+            item(
+                key = "drawer_file_share_group",
+                contentType = "drawer_file_share_group",
+            ) {
+                AppDrawerFileShare()
+            }
+            appDrawerShare(shareUiState)
             if (isShowNetwork) {
-                item { AppDrawerNetwork() }
+                networkUiState?.let { state -> appDrawerNetwork(state) }
             }
             if (isShowNetwork || isShowSync) {
-                item { HorizontalDivider() }
+                item(
+                    key = "drawer_network_sync_divider",
+                    contentType = "drawer_divider",
+                ) {
+                    HorizontalDivider()
+                }
             }
             if (isShowSync) {
-                item { AppDrawerSync() }
+                syncUiState?.let { state -> appDrawerSync(state) }
             }
         }
     }
 
+    deviceUiState?.let { state -> AppDrawerDeviceDialog(state) }
+    networkUiState?.let { state -> AppDrawerNetworkDialog(state) }
+
     if (isDeviceAdd) {
-        val allIPAddresses = getAllIPAddresses(
-            type = SocketClientIPEnum.ALL
-        )
         TextFieldDialog(
             "添加设备", label = "IP地址 或 IP地址:端口",
             verifyFun = { text ->
                 if (text.isEmpty()) {
                     Pair(true, "请输入IP地址 或 IP地址:端口")
                 } else {
-                    if (allIPAddresses.any { item -> text.indexOf(item) == 0 }) {
+                    if (!localIpAddressState.isLoaded) {
+                        Pair(true, "正在读取本机地址，请稍候")
+                    } else if (localIpAddressState.addresses.any { item -> text.indexOf(item) == 0 }) {
                         Pair(true, "禁止使用本地地址")
                     } else {
                         val regex = Regex(
@@ -231,6 +301,11 @@ fun AppDrawer() {
         )
     }
 }
+
+private data class LocalIpAddressState(
+    val isLoaded: Boolean = false,
+    val addresses: List<String> = emptyList(),
+)
 
 data class AppDrawerAccountHeader(
     val title: String,

@@ -503,6 +503,7 @@ fun FileSelector(
                         }
                     },
                     onRemove = {},
+                    fileFilterState = fileFilterState,
                     trailingContent = {
                         if (canSelectFile(file)) {
                             IconButton(

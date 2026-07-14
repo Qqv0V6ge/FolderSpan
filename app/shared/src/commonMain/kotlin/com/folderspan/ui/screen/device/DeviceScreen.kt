@@ -1009,6 +1009,9 @@ internal fun DeviceAccessBlock(
     onForceClose: () -> Unit
 ) {
     val status = rememberAccessStatus(category, device)
+    val lastConnectionText = remember(device?.lastConnection) {
+        formatAccessTime(device?.lastConnection)
+    }
     val directionIcon = when (category) {
         DeviceCategory.SERVER -> Icons.AutoMirrored.Filled.ArrowBack
         DeviceCategory.CLIENT -> Icons.AutoMirrored.Filled.ArrowForward
@@ -1135,7 +1138,7 @@ internal fun DeviceAccessBlock(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "上次连接: ${formatAccessTime(device?.lastConnection)}",
+                    text = "上次连接: $lastConnectionText",
                     style = typography.bodySmall,
                     color = colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f)
