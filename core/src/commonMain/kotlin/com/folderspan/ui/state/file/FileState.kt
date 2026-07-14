@@ -238,7 +238,10 @@ class FileState : KoinComponent {
 
     // 记录目录滚动位置
     fun updateScrollPosition(path: String, index: Int, offset: Int) {
-        scrollPositions[path] = FileScrollPosition(index, offset)
+        val position = FileScrollPosition(index, offset)
+        if (scrollPositions[path] != position) {
+            scrollPositions[path] = position
+        }
     }
 
     // 获取目录滚动位置

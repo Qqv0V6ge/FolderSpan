@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.FileFilterSort
 import com.folderspan.data.file.FileSimpleInfo
+import com.folderspan.data.main.DiskMenuPermission
 import com.folderspan.data.main.share.Share
 import com.folderspan.extensions.fileOperationKey
 import com.folderspan.ui.components.buttons.FileFilterButtonGroup
@@ -22,12 +23,15 @@ import com.folderspan.ui.components.buttons.SortButton
 import com.folderspan.ui.components.buttons.buildFileFilterButtonGroupUiState
 import com.folderspan.ui.components.dialog.*
 import com.folderspan.ui.components.file.FileCard
+import com.folderspan.ui.components.file.FileCardMenu
 import com.folderspan.ui.components.file.FileGridCard
 import com.folderspan.ui.components.file.FileItemOperationStatus
+import com.folderspan.ui.components.file.resolveFileCardMenuPermission
 import com.folderspan.ui.components.grid.GridList
 import com.folderspan.ui.components.grid.GridListFabPadding
 import com.folderspan.ui.components.grid.toGridListErrorState
 import com.folderspan.ui.components.model.FileListUiState
+import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.state.file.FileFavoriteState
 import com.folderspan.ui.state.file.FileFilterState
 import com.folderspan.ui.state.file.FileRecentState
@@ -75,7 +79,9 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
 
     val fileRecentState = koinInject<FileRecentState>()
 
-    val currentEntries = fileState.fileAndFolder.toList()
+    val currentEntries by remember(fileState) {
+        derivedStateOf { fileState.fileAndFolder.toList() }
+    }
     var cachedEntries by remember(path) { mutableStateOf<List<FileSimpleInfo>>(emptyList()) }
     LaunchedEffect(currentEntries, isLoading) {
         if (!isLoading) {
@@ -86,8 +92,13 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
     LaunchedEffect(displayEntries) {
         fileFilterState.updateCurrentDirectoryFiles(displayEntries)
     }
-    val files = fileFilterState.filter(displayEntries, updateKey)
-    val selectedFiles = homeState.checkedFileSimpleInfo.toList()
+    val files = remember(displayEntries, updateKey) {
+        fileFilterState.filter(displayEntries, updateKey)
+    }
+    val selectedFiles by remember(homeState) {
+        derivedStateOf { homeState.checkedFileSimpleInfo.toList() }
+    }
+    val selectedFileSet = remember(selectedFiles) { selectedFiles.toSet() }
     val selectedOperationKeys = remember(selectedFiles) {
         selectedFiles.map { item -> item.fileOperationKey() }.toSet()
     }
@@ -103,6 +114,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
     val scope = rememberCoroutineScope()
     val lazyGridState = rememberLazyGridState()
     var isScrollRestored by remember(path) { mutableStateOf(false) }
+    var menuTargetKey by remember(path) { mutableStateOf<String?>(null) }
     var autoShowHiddenApplied by remember { mutableStateOf(false) }
     var userOverrideHideFile by remember { mutableStateOf(false) }
 
@@ -129,15 +141,46 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
     }
 
     val canTrackScroll = isScrollRestored && !isLoading && files.isNotEmpty()
-    LaunchedEffect(path, lazyGridState, canTrackScroll) {
+    LaunchedEffect(path, lazyGridState, canTrackScroll, fileState) {
         if (!canTrackScroll) return@LaunchedEffect
-        snapshotFlow {
-            lazyGridState.firstVisibleItemIndex to lazyGridState.firstVisibleItemScrollOffset
-        }
+        var hasObservedScrolling = false
+        snapshotFlow { lazyGridState.isScrollInProgress }
             .distinctUntilChanged()
-            .collect { (index, offset) ->
-                fileState.updateScrollPosition(path, index, offset)
+            .collect { isScrolling ->
+                if (isScrolling) {
+                    hasObservedScrolling = true
+                    menuTargetKey = null
+                } else if (hasObservedScrolling) {
+                    fileState.updateScrollPosition(
+                        path = path,
+                        index = lazyGridState.firstVisibleItemIndex,
+                        offset = lazyGridState.firstVisibleItemScrollOffset,
+                    )
+                }
             }
+    }
+
+    DisposableEffect(path, lazyGridState, canTrackScroll, fileState) {
+        onDispose {
+            if (canTrackScroll && fileState.path.value == path) {
+                fileState.updateScrollPosition(
+                    path = path,
+                    index = lazyGridState.firstVisibleItemIndex,
+                    offset = lazyGridState.firstVisibleItemScrollOffset,
+                )
+            }
+        }
+    }
+
+    LaunchedEffect(files, menuTargetKey) {
+        val targetKey = menuTargetKey ?: return@LaunchedEffect
+        if (files.none { item -> item.fileOperationKey() == targetKey }) {
+            menuTargetKey = null
+        }
+    }
+
+    LaunchedEffect(isFileGridView) {
+        menuTargetKey = null
     }
 
     LaunchedEffect(currentEntries, isLoading, autoHighlightPaths) {
@@ -173,6 +216,12 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
         }
     )
 
+    val navigator = LocalAppNavigator.current
+    val baseMenuPermission = deskType.menuPermission ?: DiskMenuPermission()
+    val selectionDisallowsPaste = remember(selectedFiles) {
+        selectedFiles.size > 1 || selectedFiles.any { item -> item.isDirectory }
+    }
+
     GridList(
         isLoading = isLoading && cachedEntries.isEmpty(),
         errorState = exception?.toGridListErrorState(),
@@ -192,6 +241,21 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
                 isSelected && isPasteMoveFile -> FileItemOperationStatus.Move
                 else -> null
             }
+            val menuPermission = resolveFileCardMenuPermission(
+                basePermission = baseMenuPermission,
+                file = item,
+                isFileChecked = item in selectedFileSet,
+                currentSelectionDisallowsPaste = selectionDisallowsPaste,
+                isPasteCopyFile = isPasteCopyFile,
+                isPasteMoveFile = isPasteMoveFile,
+                hasNavigator = navigator != null,
+            )
+            val onMenuRequest: (() -> Unit)? = if (menuPermission.hasAnyPermission()) {
+                { menuTargetKey = itemOperationKey }
+            } else {
+                null
+            }
+            val isMenuTarget = menuTargetKey == itemOperationKey
             val toggleSelection = {
                 homeState.clearAutoHighlightIfNeeded()
                 val selectedIndex = homeState.checkedFileSimpleInfo.indexOfFirst { selectedItem ->
@@ -246,6 +310,24 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
                 }
                 Unit
             }
+            val anchoredMenuContent: @Composable (() -> Unit)? = if (isMenuTarget) {
+                {
+                    FileCardMenu(
+                        file = item,
+                        onRemove = onRemove,
+                        showTrigger = false,
+                        expanded = true,
+                        onExpandedChange = { expanded ->
+                            if (!expanded && menuTargetKey == itemOperationKey) {
+                                menuTargetKey = null
+                            }
+                        },
+                        actionScope = scope,
+                    )
+                }
+            } else {
+                null
+            }
 
             if (isFileGridView) {
                 FileGridCard(
@@ -258,7 +340,11 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
                         .aspectRatio(0.95f),
                     onToggleSelect = toggleSelection,
                     onClick = onClick,
-                    onRemove = onRemove
+                    onRemove = onRemove,
+                    fileFilterState = fileFilterState,
+                    manageMenuExternally = true,
+                    onMenuRequest = onMenuRequest,
+                    menuContent = anchoredMenuContent,
                 )
             } else {
                 FileCard(
@@ -270,7 +356,11 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
                     modifier = Modifier,
                     onToggleSelect = toggleSelection,
                     onClick = onClick,
-                    onRemove = onRemove
+                    onRemove = onRemove,
+                    fileFilterState = fileFilterState,
+                    manageMenuExternally = true,
+                    onMenuRequest = onMenuRequest,
+                    menuContent = anchoredMenuContent,
                 )
             }
         }
