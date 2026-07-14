@@ -40,8 +40,14 @@ actual object FileUtils {
 
     actual fun getFile(path: String): Result<FileSimpleInfo> {
         val normalizedPath = path.trim()
-        return IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
-            buildFileSimpleInfo(normalizedPath)
+        return try {
+            IosSecurityScopeStore.withCoordinatedReadIfNeeded(normalizedPath) { coordinatedPath ->
+                buildFileSimpleInfo(coordinatedPath).map { file ->
+                    file.copy(path = normalizedPath)
+                }
+            }
+        } catch (error: Throwable) {
+            Result.failure(mapFileError(error))
         }
     }
 
@@ -148,88 +154,81 @@ actual object FileUtils {
 
     actual fun readFile(path: String): Result<ByteArray> {
         val normalizedPath = path.trim()
-        return IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
-            if (!fileManager.fileExistsAtPath(normalizedPath)) {
-                return@withSecurityScopeIfNeeded Result.failure(Exception("File not found"))
-            }
-            val size = existingFileSize(normalizedPath)
-                ?: return@withSecurityScopeIfNeeded Result.failure(Exception("File not found"))
-            if (size <= 0L) return@withSecurityScopeIfNeeded Result.success(ByteArray(0))
-            if (size > MAX_IN_MEMORY_READ_BYTES) {
-                return@withSecurityScopeIfNeeded Result.failure(
-                    Exception("文件过大，无法一次性读入内存：${size} bytes，请改用分块读取")
+        return try {
+            IosSecurityScopeStore.withCoordinatedReadIfNeeded(normalizedPath) { coordinatedPath ->
+                if (!fileManager.fileExistsAtPath(coordinatedPath)) {
+                    return@withCoordinatedReadIfNeeded Result.failure(Exception("File not found"))
+                }
+                val size = existingFileSize(coordinatedPath)
+                    ?: return@withCoordinatedReadIfNeeded Result.failure(Exception("File not found"))
+                if (size <= 0L) return@withCoordinatedReadIfNeeded Result.success(ByteArray(0))
+                if (size > MAX_IN_MEMORY_READ_BYTES) {
+                    return@withCoordinatedReadIfNeeded Result.failure(
+                        Exception("文件过大，无法一次性读入内存：${size} bytes，请改用分块读取")
+                    )
+                }
+                runCatching {
+                    fileSystem.source(coordinatedPath.toOkioPath()).buffer().use { source ->
+                        source.readByteArray()
+                    }
+                }.fold(
+                    onSuccess = { Result.success(it) },
+                    onFailure = { Result.failure(mapFileError(it)) }
                 )
             }
-            runCatching {
-                fileSystem.source(normalizedPath.toOkioPath()).buffer().use { source ->
-                    source.readByteArray()
-                }
-            }.fold(
-                onSuccess = { Result.success(it) },
-                onFailure = { Result.failure(mapFileError(it)) }
-            )
+        } catch (error: Throwable) {
+            Result.failure(mapFileError(error))
         }
     }
 
     actual fun readFileRange(path: String, start: Long, end: Long): Result<ByteArray> =
         run {
             val normalizedPath = path.trim()
-            IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
-                if (!fileManager.fileExistsAtPath(normalizedPath)) return@withSecurityScopeIfNeeded Result.failure(Exception("File not found"))
-                if (start !in 0..end) return@withSecurityScopeIfNeeded Result.failure(Exception("Invalid range"))
-                val fileSize = existingFileSize(normalizedPath)
-                    ?: return@withSecurityScopeIfNeeded Result.failure(Exception("File not found"))
-                if (end > fileSize) return@withSecurityScopeIfNeeded Result.failure(Exception("Invalid range"))
-                val length = (end - start).coerceAtLeast(0)
-                if (length == 0L) return@withSecurityScopeIfNeeded Result.success(ByteArray(0))
-                if (length > Int.MAX_VALUE) return@withSecurityScopeIfNeeded Result.failure(Exception("Range too large"))
+            try {
+                IosSecurityScopeStore.withCoordinatedReadIfNeeded(normalizedPath) { coordinatedPath ->
+                    if (!fileManager.fileExistsAtPath(coordinatedPath)) return@withCoordinatedReadIfNeeded Result.failure(Exception("File not found"))
+                    if (start !in 0..end) return@withCoordinatedReadIfNeeded Result.failure(Exception("Invalid range"))
+                    val fileSize = existingFileSize(coordinatedPath)
+                        ?: return@withCoordinatedReadIfNeeded Result.failure(Exception("File not found"))
+                    if (end > fileSize) return@withCoordinatedReadIfNeeded Result.failure(Exception("Invalid range"))
+                    val length = (end - start).coerceAtLeast(0)
+                    if (length == 0L) return@withCoordinatedReadIfNeeded Result.success(ByteArray(0))
+                    if (length > Int.MAX_VALUE) return@withCoordinatedReadIfNeeded Result.failure(Exception("Range too large"))
 
-                runCatching {
-                    readBytesAt(normalizedPath, start, length.toInt())
-                }.fold(
-                    onSuccess = { Result.success(it) },
-                    onFailure = { Result.failure(mapFileError(it)) }
-                )
+                    runCatching {
+                        readBytesAt(coordinatedPath, start, length.toInt())
+                    }.fold(
+                        onSuccess = { Result.success(it) },
+                        onFailure = { Result.failure(mapFileError(it)) }
+                    )
+                }
+            } catch (error: Throwable) {
+                Result.failure(mapFileError(error))
             }
         }
 
     actual fun readFileChunks(path: String, chunkSize: Long): Flow<Result<Pair<Long, ByteArray>>> = flow {
-        val normalizedPath = path.trim()
-        IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
-            if (!fileManager.fileExistsAtPath(normalizedPath)) {
-                emit(Result.failure(Exception("File not found")))
-                return@withSecurityScopeIfNeeded
-            }
-            if (chunkSize <= 0) {
-                emit(Result.failure(Exception("Invalid chunk size")))
-                return@withSecurityScopeIfNeeded
-            }
-            if (chunkSize > Int.MAX_VALUE) {
-                emit(Result.failure(Exception("Chunk size too large")))
-                return@withSecurityScopeIfNeeded
-            }
+        if (chunkSize <= 0L) {
+            emit(Result.failure(Exception("Invalid chunk size")))
+            return@flow
+        }
+        if (chunkSize > Int.MAX_VALUE) {
+            emit(Result.failure(Exception("Chunk size too large")))
+            return@flow
+        }
 
-            val bufferSize = chunkSize.toInt()
-            val source = try {
-                fileSystem.source(normalizedPath.toOkioPath()).buffer()
-            } catch (error: Throwable) {
-                emit(Result.failure(mapFileError(error)))
-                return@withSecurityScopeIfNeeded
-            }
-
-            source.use { bufferedSource ->
-                var index = 0L
-                while (true) {
-                    val chunk = try {
-                        bufferedSource.readChunkOrNull(bufferSize)
-                    } catch (error: Throwable) {
-                        emit(Result.failure(mapFileError(error)))
-                        return@withSecurityScopeIfNeeded
-                    } ?: break
-                    emit(Result.success(index to chunk))
-                    index++
-                }
-            }
+        val file = getFile(path).getOrElse { error ->
+            emit(Result.failure(error))
+            return@flow
+        }
+        var index = 0L
+        readFileRangeChunks(
+            path = file.path,
+            start = 0L,
+            end = file.size,
+            chunkSize = chunkSize,
+        ).collect { result ->
+            emit(result.map { (_, bytes) -> index++ to bytes })
         }
     }.flowOn(Dispatchers.Default)
 
@@ -240,46 +239,50 @@ actual object FileUtils {
         chunkSize: Long
     ): Flow<Result<Pair<Long, ByteArray>>> = flow {
         val normalizedPath = path.trim()
-        IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
-            if (!fileManager.fileExistsAtPath(normalizedPath)) {
-                emit(Result.failure(Exception("File not found")))
-                return@withSecurityScopeIfNeeded
-            }
-            if (chunkSize <= 0 || chunkSize > Int.MAX_VALUE || start < 0L || end < start) {
-                emit(Result.failure(Exception("Invalid range")))
-                return@withSecurityScopeIfNeeded
-            }
-            val fileSize = existingFileSize(normalizedPath)
-            if (fileSize == null) {
-                emit(Result.failure(Exception("File not found")))
-                return@withSecurityScopeIfNeeded
-            }
-            if (end > fileSize) {
-                emit(Result.failure(Exception("Invalid range")))
-                return@withSecurityScopeIfNeeded
-            }
-            if (start == end) return@withSecurityScopeIfNeeded
+        if (chunkSize <= 0 || chunkSize > Int.MAX_VALUE || start < 0L || end < start) {
+            emit(Result.failure(Exception("Invalid range")))
+            return@flow
+        }
 
-            runCatching {
-                val fd = openFileDescriptor(normalizedPath, O_RDONLY)
-                try {
-                    var offset = start
-                    while (offset < end) {
-                        val expectedSize = minOf(chunkSize, end - offset).toInt()
-                        val chunk = readBytesAt(fd, offset, expectedSize)
-                        if (chunk.size != expectedSize) {
-                            emit(Result.failure(Exception("Range read length mismatch")))
-                            return@withSecurityScopeIfNeeded
-                        }
-                        emit(Result.success(offset to chunk))
-                        offset += chunk.size
-                    }
-                } finally {
-                    close(fd)
+        val fileSize = try {
+            IosSecurityScopeStore.withCoordinatedReadIfNeeded(normalizedPath) { coordinatedPath ->
+                if (!fileManager.fileExistsAtPath(coordinatedPath)) {
+                    throw Exception("File not found")
                 }
-            }.onFailure { error ->
-                emit(Result.failure(mapFileError(error)))
+                existingFileSize(coordinatedPath) ?: throw Exception("File not found")
             }
+        } catch (error: Throwable) {
+            emit(Result.failure(mapFileError(error)))
+            return@flow
+        }
+        if (end > fileSize) {
+            emit(Result.failure(Exception("Invalid range")))
+            return@flow
+        }
+        if (start == end) return@flow
+
+        var offset = start
+        while (offset < end) {
+            val expectedSize = minOf(chunkSize, end - offset).toInt()
+            val chunk = try {
+                IosSecurityScopeStore.withCoordinatedReadIfNeeded(normalizedPath) { coordinatedPath ->
+                    val fd = openFileDescriptor(coordinatedPath, O_RDONLY)
+                    try {
+                        readBytesAt(fd, offset, expectedSize)
+                    } finally {
+                        close(fd)
+                    }
+                }
+            } catch (error: Throwable) {
+                emit(Result.failure(mapFileError(error)))
+                return@flow
+            }
+            if (chunk.size != expectedSize) {
+                emit(Result.failure(Exception("Range read length mismatch")))
+                return@flow
+            }
+            emit(Result.success(offset to chunk))
+            offset += chunk.size
         }
     }.flowOn(Dispatchers.Default)
 
@@ -446,22 +449,6 @@ actual object FileUtils {
             }
         }
         return Unit
-    }
-
-    private fun BufferedSource.readChunkOrNull(chunkSize: Int): ByteArray? {
-        if (chunkSize <= 0) return null
-        val buffer = ByteArray(chunkSize)
-        var totalRead = 0
-        while (totalRead < chunkSize) {
-            val bytesRead = read(buffer, totalRead, chunkSize - totalRead)
-            if (bytesRead <= 0) break
-            totalRead += bytesRead
-        }
-        return when {
-            totalRead <= 0 -> null
-            totalRead == chunkSize -> buffer
-            else -> buffer.copyOf(totalRead)
-        }
     }
 
     private fun BufferedSource.readAllLines(): List<String> {

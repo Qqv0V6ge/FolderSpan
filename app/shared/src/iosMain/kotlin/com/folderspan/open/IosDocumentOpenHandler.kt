@@ -18,15 +18,33 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.mp.KoinPlatformTools
+import platform.Foundation.NSArray
 import platform.Foundation.NSURL
 
 private val openScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 private const val OPEN_IN_PLACE_ROOT = "open://"
 
 fun handleIosDocumentOpen(url: NSURL?) {
-    val sourceUrl = url ?: return
-    val sourcePath = sourceUrl.path?.trim().orEmpty()
-    if (sourcePath.isEmpty()) return
+    handleIosDocumentOpenSources(listOfNotNull(url))
+}
+
+fun handleIosDocumentOpenUrls(urls: NSArray) {
+    val sourceUrls = buildList {
+        repeat(urls.count.toInt()) { index ->
+            (urls.objectAtIndex(index.toULong()) as? NSURL)?.let(::add)
+        }
+    }
+    handleIosDocumentOpenSources(sourceUrls)
+}
+
+private fun handleIosDocumentOpenSources(urls: List<NSURL>) {
+    val sources = urls.mapNotNull { sourceUrl ->
+        val sourcePath = sourceUrl.path?.trim().orEmpty()
+        sourcePath.takeIf { it.isNotEmpty() }?.let { path ->
+            IosDocumentSource(sourceUrl, path)
+        }
+    }.distinctBy { source -> source.path }
+    if (sources.isEmpty()) return
 
     initKoin()
     val koin = KoinPlatformTools.defaultContext().get()
@@ -35,34 +53,43 @@ fun handleIosDocumentOpen(url: NSURL?) {
 
     openScope.launch {
         val home = PathUtils.getHomePath().trimEnd('/')
-        val isInSandbox = sourcePath == home || sourcePath.startsWith("$home/")
 
         val isLocalDesk = fileState.deskType.value is Local
         if (!isLocalDesk) {
             fileState.updateDesk(FileProtocol.Local, Local(), isRefresh = false)
         }
 
-        if (isInSandbox) {
+        val singleSource = sources.singleOrNull()
+        val isSingleSourceInSandbox = singleSource != null &&
+            (singleSource.path == home || singleSource.path.startsWith("$home/"))
+        if (isSingleSourceInSandbox) {
             val localRoot = PathUtils.getRootPaths()
                 .getOrNull()
-                ?.firstOrNull { item ->  item.path != OPEN_IN_PLACE_ROOT }
+                ?.firstOrNull { item -> item.path != OPEN_IN_PLACE_ROOT }
                 ?: PathInfo(home, 0, 0)
 
             fileState.updateRootPath(localRoot)
-            homeState.openPathWithHighlight(sourcePath)
+            homeState.openPathWithHighlight(singleSource.path)
             return@launch
         }
 
         val openedFileInfo = withContext(Dispatchers.Default) {
-            IosSecurityScopeStore.register(sourceUrl)
-            FileUtils.getFile(sourcePath)
-        }.getOrElse { error ->
-            LogKit.e("iOS 原地打开文件失败: ${error.message}", error)
-            return@launch
+            sources.mapNotNull { source ->
+                IosSecurityScopeStore.register(source.url)
+                FileUtils.getFile(source.path).onFailure { error ->
+                    LogKit.e("iOS 原地打开文件失败 (${source.path}): ${error.message}", error)
+                }.getOrNull()
+            }
         }
+        if (openedFileInfo.isEmpty()) return@launch
 
-        homeState.applyAutoHighlight(listOf(openedFileInfo))
+        fileState.getRootPaths()
+        homeState.applyAutoHighlight(openedFileInfo)
         fileState.updatePath(OPEN_IN_PLACE_ROOT)
-        fileState.updateRootPath(PathInfo(OPEN_IN_PLACE_ROOT, 0, 0))
     }
 }
+
+private data class IosDocumentSource(
+    val url: NSURL,
+    val path: String,
+)

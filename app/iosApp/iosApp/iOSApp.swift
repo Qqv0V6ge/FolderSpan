@@ -4,31 +4,26 @@ import UserNotifications
 import ComposeApp
 
 @main
-struct iOSApp: App {
-    @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
-
-    var body: some Scene {
-        WindowGroup {
-            ContentView()
-                .onAppear {
-                    appDelegate.handlePendingShortcut()
-                }
-        }
-    }
-}
-
-class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
-    private var pendingShortcutItem: UIApplicationShortcutItem?
-
+class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     func application(
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         UNUserNotificationCenter.current().delegate = self
-        if let shortcutItem = launchOptions?[.shortcutItem] as? UIApplicationShortcutItem {
-            pendingShortcutItem = shortcutItem
-        }
         return true
+    }
+
+    func application(
+        _ application: UIApplication,
+        configurationForConnecting connectingSceneSession: UISceneSession,
+        options: UIScene.ConnectionOptions
+    ) -> UISceneConfiguration {
+        let configuration = UISceneConfiguration(
+            name: "Default Configuration",
+            sessionRole: connectingSceneSession.role
+        )
+        configuration.delegateClass = SceneDelegate.self
+        return configuration
     }
 
     func userNotificationCenter(
@@ -73,10 +68,59 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         let handled = QuickActionHandlerKt.handleQuickAction(type: shortcutItem.type)
         completionHandler(handled)
     }
+}
 
-    func handlePendingShortcut() {
-        guard let shortcutItem = pendingShortcutItem else { return }
-        pendingShortcutItem = nil
-        _ = QuickActionHandlerKt.handleQuickAction(type: shortcutItem.type)
+class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+    var window: UIWindow?
+
+    func scene(
+        _ scene: UIScene,
+        willConnectTo session: UISceneSession,
+        options connectionOptions: UIScene.ConnectionOptions
+    ) {
+        guard let windowScene = scene as? UIWindowScene else { return }
+
+        let window = UIWindow(windowScene: windowScene)
+        window.rootViewController = UIHostingController(rootView: ContentView())
+        self.window = window
+        window.makeKeyAndVisible()
+
+        handle(connectionOptions.urlContexts)
+        IosSharedImportCoordinator.importPendingFiles()
+        if let shortcutItem = connectionOptions.shortcutItem {
+            _ = QuickActionHandlerKt.handleQuickAction(type: shortcutItem.type)
+        }
+    }
+
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        IosSharedImportCoordinator.importPendingFiles()
+    }
+
+    func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+        handle(URLContexts)
+    }
+
+    func windowScene(
+        _ windowScene: UIWindowScene,
+        performActionFor shortcutItem: UIApplicationShortcutItem,
+        completionHandler: @escaping (Bool) -> Void
+    ) {
+        let handled = QuickActionHandlerKt.handleQuickAction(type: shortcutItem.type)
+        completionHandler(handled)
+    }
+
+    private func handle(_ urlContexts: Set<UIOpenURLContext>) {
+        IosDocumentOpenCoordinator.handle(urlContexts.map(\.url))
+    }
+}
+
+enum IosDocumentOpenCoordinator {
+    static func handle(_ urls: [URL]) {
+        let fileURLs = urls.filter(\.isFileURL)
+        guard !fileURLs.isEmpty else { return }
+
+        IosDocumentOpenHandlerKt.handleIosDocumentOpenUrls(
+            urls: fileURLs.map { $0 as Any }
+        )
     }
 }

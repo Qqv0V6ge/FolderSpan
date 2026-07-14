@@ -23,10 +23,5 @@ struct ContentView: View {
         ComposeView()
             .ignoresSafeArea()
             .onDrop(of: acceptedDropTypes, isTargeted: nil, perform: IosDropImportCoordinator.handle)
-            .onOpenURL { url in
-                if url.isFileURL {
-                    IosDocumentOpenHandlerKt.handleIosDocumentOpen(url: url)
-                }
-            }
     }
 }
