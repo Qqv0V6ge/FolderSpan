@@ -1,6 +1,7 @@
 package com.folderspan.pro.domain.model
 
 import com.folderspan.data.file.FileProtocol
+import com.folderspan.editor.EditorSearchHistoryEntry
 import com.folderspan.ui.state.file.DrawerBookmarkType
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
@@ -185,4 +186,6 @@ interface SyncSnapshots {
     suspend fun replaceBookmarks(items: List<SyncBookmarkSnapshotItem>)
     suspend fun readFavorites(): List<SyncFavoriteSnapshotItem>
     suspend fun replaceFavorites(items: List<SyncFavoriteSnapshotItem>)
+    suspend fun readEditorSearchHistory(): List<EditorSearchHistoryEntry> = emptyList()
+    suspend fun replaceEditorSearchHistory(items: List<EditorSearchHistoryEntry>) = Unit
 }

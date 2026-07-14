@@ -62,7 +62,11 @@ object SettingsUtils {
     const val KEY_SETTINGS_SYNC_PENDING_SETTING_KEYS = "settings.sync.pendingSettingKeys"
     const val KEY_SETTINGS_SYNC_PENDING_SNAPSHOT_KEYS = "settings.sync.pendingSnapshotKeys"
     const val KEY_MANUAL_DATA_SYNC_SELECTED_CATEGORIES = "settings.sync.manualData.selectedCategories"
+    const val KEY_EDITOR_SEARCH_HISTORY = "settings.editor.searchHistory"
+    const val KEY_EDITOR_SHOW_LINE_NUMBERS = "settings.editor.showLineNumbers"
+    const val KEY_EDITOR_AUTOMATIC_WRAP = "settings.editor.automaticWrap"
     const val KEY_BOOKMARKS_SYNC_SNAPSHOT = "app.bookmarks.snapshot"
+    const val KEY_EDITOR_SEARCH_HISTORY_SYNC_SNAPSHOT = "app.editorSearchHistory.snapshot"
     const val KEY_FAVORITES_SYNC_SNAPSHOT = "app.favorites.snapshot"
 
     enum class SettingValueType {

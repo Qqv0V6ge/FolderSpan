@@ -24,6 +24,7 @@ class ProChangeSyncRegistrationTest {
         SettingsChangeSync.setHandler(null)
         SyncSnapshotChangeNotifier.setBookmarkHandler(null)
         SyncSnapshotChangeNotifier.setFavoriteHandler(null)
+        SyncSnapshotChangeNotifier.setEditorSearchHistoryHandler(null)
         SyncSnapshotChangeNotifier.setDeviceConfigurationHandler(null)
         SyncSnapshotChangeNotifier.setRoleConfigurationHandler(null)
         SyncSnapshotChangeNotifier.setNetworkConfigurationHandler(null)
@@ -89,11 +90,13 @@ class ProChangeSyncRegistrationTest {
         SyncSnapshotChangeNotifier.onBookmarksChanged()
         SyncSnapshotChangeNotifier.onRoleConfigurationChanged()
         SyncSnapshotChangeNotifier.onWebRtcConfigurationChanged()
+        SyncSnapshotChangeNotifier.onEditorSearchHistoryChanged()
         testScheduler.advanceTimeBy(TEST_SNAPSHOT_UPLOAD_DEBOUNCE_MS)
         testScheduler.advanceUntilIdle()
 
         assertEquals(
             listOf(
+                setOf(ManualSyncCategory.Settings, ManualSyncCategory.Networks),
                 setOf(ManualSyncCategory.Settings, ManualSyncCategory.Networks),
                 setOf(ManualSyncCategory.Settings, ManualSyncCategory.Networks),
                 setOf(ManualSyncCategory.Settings, ManualSyncCategory.Networks),
@@ -105,6 +108,7 @@ class ProChangeSyncRegistrationTest {
                 SyncSnapshotKey.Bookmarks.remoteKey,
                 SyncSnapshotKey.Roles.remoteKey,
                 SyncSnapshotKey.WebRtc.remoteKey,
+                SyncSnapshotKey.EditorSearchHistory.remoteKey,
             ).sorted(),
             Json.decodeFromString<List<String>>(
                 settings.getString(SettingsUtils.KEY_SETTINGS_SYNC_PENDING_SNAPSHOT_KEYS, "[]"),

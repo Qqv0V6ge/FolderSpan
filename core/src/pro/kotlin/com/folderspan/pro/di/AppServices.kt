@@ -40,7 +40,7 @@ class AppServices(
     val userRepository: UserRepository = DefaultUserRepository(userApiService)
     val pluginRepository: PluginRepository = DefaultPluginRepository(pluginApiService)
     val settingRepository: SettingRepository = DefaultSettingRepository(settingApiService)
-    val syncSnapshots: DefaultSyncSnapshots = DefaultSyncSnapshots()
+    val syncSnapshots: DefaultSyncSnapshots = DefaultSyncSnapshots(settings)
     val configurationSnapshots: DefaultConfigurationSnapshots = DefaultConfigurationSnapshots()
     val deviceSettingsSyncService: DeviceSettingsSyncService = DeviceSettingsSyncService(
         repository = settingRepository,

@@ -3,6 +3,7 @@ package com.folderspan.utils
 object SyncSnapshotChangeNotifier {
     private var bookmarkHandler: (() -> Unit)? = null
     private var favoriteHandler: (() -> Unit)? = null
+    private var editorSearchHistoryHandler: (() -> Unit)? = null
     private var deviceConfigurationHandler: (() -> Unit)? = null
     private var roleConfigurationHandler: (() -> Unit)? = null
     private var networkConfigurationHandler: (() -> Unit)? = null
@@ -15,6 +16,10 @@ object SyncSnapshotChangeNotifier {
 
     fun setFavoriteHandler(handler: (() -> Unit)?) {
         favoriteHandler = handler
+    }
+
+    fun setEditorSearchHistoryHandler(handler: (() -> Unit)?) {
+        editorSearchHistoryHandler = handler
     }
 
     fun setDeviceConfigurationHandler(handler: (() -> Unit)?) {
@@ -43,6 +48,10 @@ object SyncSnapshotChangeNotifier {
 
     fun onFavoritesChanged() {
         favoriteHandler?.invoke()
+    }
+
+    fun onEditorSearchHistoryChanged() {
+        editorSearchHistoryHandler?.invoke()
     }
 
     fun onDeviceConfigurationChanged() {

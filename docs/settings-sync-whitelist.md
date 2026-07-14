@@ -78,3 +78,4 @@
 | `settings.sync.entryTimestamps` | 按配置/快照条目维护的本机增量游标表；普通设置项直接使用对应设置 key 记录，不上传到服务器。 |
 | `settings.sync.pendingSettingKeys`、`settings.sync.pendingSnapshotKeys` | 本机失败补推队列，不上传到服务器。 |
 | `settings.sync.manualData.selectedCategories` | 手动数据同步页分类开关状态，仅用于本机记住勾选项，不上传到服务器。 |
+| `settings.editor.showLineNumbers`、`settings.editor.automaticWrap` | 编辑器本机显示偏好；自动换行与设备屏幕尺寸相关，不跨设备同步。 |

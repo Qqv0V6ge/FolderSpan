@@ -2,6 +2,7 @@ package com.folderspan.ui.state.file
 
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
+import com.folderspan.editor.FileEditorSourceChangedException
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -15,9 +16,64 @@ import kotlin.io.path.writeBytes
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class FileEditorContentAccessJvmTest {
+    @Test
+    fun localSourceReportsCapabilitiesAndSupportsVersionCheckedRangeWrite() = withTempFile(
+        initialContent = "abcdef".encodeToByteArray(),
+    ) { path ->
+        runBlocking {
+            val source = createFileEditorContentSource(
+                file = localFile(path, size = 6L),
+                requestedCanWrite = true,
+            ).getOrThrow()
+            val snapshot = source.currentSnapshot().getOrThrow()
+            val progress = mutableListOf<Pair<Long, Long>>()
+
+            val result = source.writeRange(
+                startOffset = 2L,
+                data = "XY".encodeToByteArray(),
+                expectedSnapshot = snapshot,
+            ) { completed, total -> progress += completed to total }
+
+            assertTrue(source.capabilities.supportsRangeRead)
+            assertTrue(source.capabilities.supportsRangeWrite)
+            assertTrue(source.capabilities.supportsStreamedReplace)
+            assertTrue(source.capabilities.supportsAtomicReplace)
+            assertTrue(source.capabilities.supportsSaveAs)
+            assertTrue(result.isSuccess)
+            assertContentEquals("abXYef".encodeToByteArray(), path.readBytes())
+            assertEquals(listOf(2L to 2L), progress)
+            source.close()
+        }
+    }
+
+    @Test
+    fun localSourceRejectsStaleSnapshotBeforeWriting() = withTempFile(
+        initialContent = "before".encodeToByteArray(),
+    ) { path ->
+        runBlocking {
+            val source = createFileEditorContentSource(
+                file = localFile(path, size = 6L),
+                requestedCanWrite = true,
+            ).getOrThrow()
+            val stale = source.currentSnapshot().getOrThrow()
+            path.writeBytes("outside".encodeToByteArray())
+
+            val result = source.replaceContent(
+                newSize = 3L,
+                content = flowOf("new".encodeToByteArray()),
+                expectedSnapshot = stale,
+            )
+
+            assertIs<FileEditorSourceChangedException>(result.exceptionOrNull())
+            assertContentEquals("outside".encodeToByteArray(), path.readBytes())
+            source.close()
+        }
+    }
+
     @Test
     fun localSourceReadsRangeAndReplacesContentFromChunks() = withTempFile(
         initialContent = "0123456789".encodeToByteArray(),

@@ -116,6 +116,11 @@ data class ManualDataSyncCategoryItem(
         fun defaultItems(): List<ManualDataSyncCategoryItem> = listOf(
             ManualDataSyncCategoryItem(ManualSyncCategory.Bookmarks, "书签", "同步侧边栏书签。"),
             ManualDataSyncCategoryItem(ManualSyncCategory.Favorites, "收藏", "同步文件收藏列表。"),
+            ManualDataSyncCategoryItem(
+                ManualSyncCategory.EditorSearchHistory,
+                "编辑器搜索历史",
+                "同步大文件编辑器的最近搜索。",
+            ),
             ManualDataSyncCategoryItem(ManualSyncCategory.Devices, "设备", "同步已保存设备与连接配置。"),
             ManualDataSyncCategoryItem(ManualSyncCategory.Roles, "角色", "同步设备访问角色与权限。"),
             ManualDataSyncCategoryItem(ManualSyncCategory.Settings, "设置", "同步可跨设备共享的应用设置。"),
@@ -136,4 +141,5 @@ val ManualSyncCategory.label: String
         ManualSyncCategory.Networks -> "网络盘"
         ManualSyncCategory.WebRtc -> "远程连接"
         ManualSyncCategory.SyncTasks -> "同步任务"
+        ManualSyncCategory.EditorSearchHistory -> "编辑器搜索历史"
     }

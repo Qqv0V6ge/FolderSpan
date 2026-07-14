@@ -219,6 +219,10 @@ class DeviceSettingsSyncService(
         uploadSnapshot(settings, token, SyncSnapshotKey.Favorites)
     }
 
+    suspend fun uploadEditorSearchHistorySnapshot(settings: Settings, token: String) {
+        uploadSnapshot(settings, token, SyncSnapshotKey.EditorSearchHistory)
+    }
+
     suspend fun pullMissingRemoteSettings(
         settings: Settings,
         token: String,
@@ -333,6 +337,11 @@ class DeviceSettingsSyncService(
                 json.encodeToJsonElement(snapshots.readFavorites())
             }
 
+            SyncSnapshotKey.EditorSearchHistory -> {
+                val snapshots = syncSnapshots ?: return null
+                json.encodeToJsonElement(snapshots.readEditorSearchHistory())
+            }
+
             else -> {
                 val provider = configurationSnapshots.firstOrNull { item -> item.key == snapshotKey.remoteKey }
                     ?: return null
@@ -432,6 +441,14 @@ class DeviceSettingsSyncService(
                 return true
             }
 
+            SettingsUtils.KEY_EDITOR_SEARCH_HISTORY_SYNC_SNAPSHOT -> {
+                val remoteItems = runCatching {
+                    json.decodeFromJsonElement<List<com.folderspan.editor.EditorSearchHistoryEntry>>(value)
+                }.getOrDefault(emptyList())
+                snapshots.replaceEditorSearchHistory(remoteItems)
+                return true
+            }
+
             else -> return false
         }
     }
@@ -455,6 +472,7 @@ enum class ManualSyncCategory {
     Networks,
     WebRtc,
     SyncTasks,
+    EditorSearchHistory,
 }
 
 enum class SyncSnapshotKey(
@@ -463,6 +481,10 @@ enum class SyncSnapshotKey(
 ) {
     Bookmarks(SettingsUtils.KEY_BOOKMARKS_SYNC_SNAPSHOT, ManualSyncCategory.Bookmarks),
     Favorites(SettingsUtils.KEY_FAVORITES_SYNC_SNAPSHOT, ManualSyncCategory.Favorites),
+    EditorSearchHistory(
+        SettingsUtils.KEY_EDITOR_SEARCH_HISTORY_SYNC_SNAPSHOT,
+        ManualSyncCategory.EditorSearchHistory,
+    ),
     Devices(ProConfigurationSnapshotKeys.DEVICES, ManualSyncCategory.Devices),
     Roles(ProConfigurationSnapshotKeys.ROLES, ManualSyncCategory.Roles),
     Networks(ProConfigurationSnapshotKeys.NETWORKS, ManualSyncCategory.Networks),
@@ -488,7 +510,8 @@ data class ManualSyncResult(
 
 private fun String.isSnapshotKey(): Boolean =
     this == SettingsUtils.KEY_BOOKMARKS_SYNC_SNAPSHOT ||
-        this == SettingsUtils.KEY_FAVORITES_SYNC_SNAPSHOT
+        this == SettingsUtils.KEY_FAVORITES_SYNC_SNAPSHOT ||
+        this == SettingsUtils.KEY_EDITOR_SEARCH_HISTORY_SYNC_SNAPSHOT
 
 private fun String.isConfigurationSnapshotKey(): Boolean =
     this == ProConfigurationSnapshotKeys.DEVICES ||

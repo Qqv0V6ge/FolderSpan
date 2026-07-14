@@ -1,8 +1,12 @@
 package com.folderspan.pro.domain.usecase
 
+import com.folderspan.createSettings
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.db.FileFavorite
 import com.folderspan.db.FolderSpanDatabase
+import com.folderspan.editor.EditorSearchHistoryEntry
+import com.folderspan.editor.EditorSearchHistoryStore
+import com.russhwolf.settings.Settings
 import com.folderspan.pro.domain.model.SyncBookmarkSnapshotItem
 import com.folderspan.pro.domain.model.SyncFavoriteSnapshotItem
 import com.folderspan.pro.domain.model.SyncSnapshots
@@ -15,8 +19,11 @@ import kotlinx.coroutines.withContext
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
-class DefaultSyncSnapshots : SyncSnapshots, KoinComponent {
+class DefaultSyncSnapshots(
+    settings: Settings = createSettings(),
+) : SyncSnapshots, KoinComponent {
     private val database by inject<FolderSpanDatabase>()
+    private val editorSearchHistory = EditorSearchHistoryStore(settings)
 
     override suspend fun readBookmarks(): List<SyncBookmarkSnapshotItem> =
         withContext(Dispatchers.Default) {
@@ -59,6 +66,13 @@ class DefaultSyncSnapshots : SyncSnapshots, KoinComponent {
                     ).awaitDatabaseReady()
                 }
         }
+    }
+
+    override suspend fun readEditorSearchHistory(): List<EditorSearchHistoryEntry> =
+        editorSearchHistory.list()
+
+    override suspend fun replaceEditorSearchHistory(items: List<EditorSearchHistoryEntry>) {
+        editorSearchHistory.replace(items)
     }
 }
 

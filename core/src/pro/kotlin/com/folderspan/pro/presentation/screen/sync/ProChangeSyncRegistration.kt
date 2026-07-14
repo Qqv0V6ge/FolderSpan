@@ -63,6 +63,7 @@ internal fun registerProSnapshotChangeSync(
 ) {
     var bookmarkUploadJob: Job? = null
     var favoriteUploadJob: Job? = null
+    var editorSearchHistoryUploadJob: Job? = null
     var deviceConfigurationUploadJob: Job? = null
     var roleConfigurationUploadJob: Job? = null
     var networkConfigurationUploadJob: Job? = null
@@ -77,6 +78,16 @@ internal fun registerProSnapshotChangeSync(
     SyncSnapshotChangeNotifier.setFavoriteHandler {
         favoriteUploadJob?.cancel()
         favoriteUploadJob = launchProSnapshotManualSync(settings, scope, SyncSnapshotKey.Favorites, manualSync)
+    }
+
+    SyncSnapshotChangeNotifier.setEditorSearchHistoryHandler {
+        editorSearchHistoryUploadJob?.cancel()
+        editorSearchHistoryUploadJob = launchProSnapshotManualSync(
+            settings,
+            scope,
+            SyncSnapshotKey.EditorSearchHistory,
+            manualSync,
+        )
     }
 
     SyncSnapshotChangeNotifier.setDeviceConfigurationHandler {

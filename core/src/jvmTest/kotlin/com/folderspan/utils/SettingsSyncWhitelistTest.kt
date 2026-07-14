@@ -30,6 +30,8 @@ class SettingsSyncWhitelistTest {
         assertFalse(SettingsUtils.KEY_LAST_CRASH in keys)
         assertFalse(SettingsUtils.KEY_ONBOARDING_COMPLETED in keys)
         assertFalse(SettingsUtils.KEY_REMOTE_OPEN_DOWNLOAD_DIR in keys)
+        assertFalse(SettingsUtils.KEY_EDITOR_SHOW_LINE_NUMBERS in keys)
+        assertFalse(SettingsUtils.KEY_EDITOR_AUTOMATIC_WRAP in keys)
     }
 
     @Test
@@ -52,8 +54,9 @@ class SettingsSyncWhitelistTest {
             .mapNotNull { it.get(null) as? String }
 
         val unexpected = keys.filterNot {
-            it.startsWith("settings.") ||
+                it.startsWith("settings.") ||
                 it == SettingsUtils.KEY_BOOKMARKS_SYNC_SNAPSHOT ||
+                it == SettingsUtils.KEY_EDITOR_SEARCH_HISTORY_SYNC_SNAPSHOT ||
                 it == SettingsUtils.KEY_FAVORITES_SYNC_SNAPSHOT
         }
 

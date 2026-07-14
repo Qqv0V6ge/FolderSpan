@@ -7,6 +7,10 @@ import com.folderspan.data.main.device.Device
 import com.folderspan.data.main.network.NetworkAccess
 import com.folderspan.data.main.share.Share
 import com.folderspan.editor.FileEditorContentSource
+import com.folderspan.editor.FileEditorSourceCapabilities
+import com.folderspan.editor.FileEditorSourceChangedException
+import com.folderspan.editor.FileEditorSourceSnapshot
+import com.folderspan.editor.FileEditorUnsupportedOperationException
 import com.folderspan.service.data.RenameInfo
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.PathUtils
@@ -25,6 +29,8 @@ import kotlin.time.Clock
 private const val FILE_EDITOR_CACHE_DIRECTORY = "editor-content"
 private const val FILE_EDITOR_MAX_READ_RANGE_BYTES = 4L * 1024 * 1024
 private const val FILE_EDITOR_DEVICE_WRITE_CHUNK_BYTES = 4 * 1024 * 1024
+private const val FILE_EDITOR_CACHE_MAX_ENTRIES = 16
+private const val FILE_EDITOR_CACHE_MAX_AGE_MILLIS = 24L * 60L * 60L * 1_000L
 
 internal suspend fun createFileEditorContentSource(
     file: FileSimpleInfo,
@@ -68,6 +74,10 @@ internal suspend fun createFileEditorContentSource(
                 LambdaFileEditorContentSource(
                     initialSize = file.size,
                     canWrite = false,
+                    capabilities = FileEditorSourceCapabilities(
+                        supportsSaveAs = true,
+                    ),
+                    snapshotBlock = { Result.success(file.toEditorSourceSnapshot()) },
                     readBlock = { start, end ->
                         resolvedShare.clientManager.readBytes(file.path, start, end)
                     },
@@ -97,7 +107,25 @@ private fun localEditorContentSource(
 ): FileEditorContentSource = LambdaFileEditorContentSource(
     initialSize = initialSize,
     canWrite = canWrite,
+    capabilities = FileEditorSourceCapabilities(
+        supportsRangeWrite = canWrite,
+        supportsStreamedReplace = canWrite,
+        supportsSaveAs = true,
+        supportsAtomicReplace = canWrite,
+    ),
+    snapshotBlock = {
+        withContext(Dispatchers.Default) {
+            FileUtils.getFile(path).map(FileSimpleInfo::toEditorSourceSnapshot)
+        }
+    },
     readBlock = { start, end -> readLocalRange(path, start, end) },
+    writeRangeBlock = { currentSize, start, data ->
+        withContext(Dispatchers.Default) {
+            FileUtils.writeBytes(path, currentSize, data, start).mapCatching { success ->
+                if (!success) throw IllegalStateException("写入本地文件范围失败")
+            }
+        }
+    },
     replaceBlock = { newSize, content, onProgress ->
         replaceLocalFileAtomically(
             path = path,
@@ -115,7 +143,26 @@ private fun deviceEditorContentSource(
 ): FileEditorContentSource = LambdaFileEditorContentSource(
     initialSize = file.size,
     canWrite = canWrite,
+    capabilities = FileEditorSourceCapabilities(
+        supportsRangeWrite = canWrite,
+        supportsStreamedReplace = canWrite,
+        supportsSaveAs = true,
+        supportsAtomicReplace = canWrite,
+    ),
+    snapshotBlock = {
+        device.files.get(file.path).map(FileSimpleInfo::toEditorSourceSnapshot)
+    },
     readBlock = { start, end -> device.files.readBytes(file.path, start, end) },
+    writeRangeBlock = { currentSize, start, data ->
+        device.files.writeBytes(
+            path = file.path,
+            fileSize = currentSize,
+            data = data,
+            offset = start,
+        ).mapCatching { success ->
+            if (!success) throw IllegalStateException("写入设备文件范围失败")
+        }
+    },
     replaceBlock = { newSize, content, onProgress ->
         replaceDeviceFileAtomically(
             device = device,
@@ -132,6 +179,7 @@ private suspend fun openCachedNetworkEditorContentSource(
     networkAccess: NetworkAccess,
     requestedCanWrite: Boolean,
 ): Result<FileEditorContentSource> {
+    cleanupStaleEditorContentCaches()
     val initialCachePath = buildEditorCachePath(file.name)
     val prepared = networkAccess.downloadFileToLocal(
         file = file,
@@ -155,6 +203,15 @@ private suspend fun openCachedNetworkEditorContentSource(
         LambdaFileEditorContentSource(
             initialSize = actualSize,
             canWrite = requestedCanWrite && endpointCanWrite,
+            capabilities = FileEditorSourceCapabilities(
+                supportsStreamedReplace = requestedCanWrite && endpointCanWrite,
+                supportsSaveAs = true,
+            ),
+            snapshotBlock = {
+                withContext(Dispatchers.Default) {
+                    networkAccess.getFile(file.path).map(FileSimpleInfo::toEditorSourceSnapshot)
+                }
+            },
             readBlock = { start, end -> readLocalRange(activeCachePath, start, end) },
             replaceBlock = replace@{ newSize, content, onProgress ->
                 val stagedPath = buildEditorCachePath(file.name, suffix = "save")
@@ -231,7 +288,14 @@ private suspend fun uploadCachedEditorContent(
 private class LambdaFileEditorContentSource(
     initialSize: Long,
     override val canWrite: Boolean,
+    override val capabilities: FileEditorSourceCapabilities,
+    private val snapshotBlock: suspend () -> Result<FileEditorSourceSnapshot>,
     private val readBlock: suspend (startOffset: Long, endOffsetExclusive: Long) -> Result<ByteArray>,
+    private val writeRangeBlock: (suspend (
+        currentSize: Long,
+        startOffset: Long,
+        data: ByteArray,
+    ) -> Result<Unit>)? = null,
     private val replaceBlock: suspend (
         newSize: Long,
         content: Flow<ByteArray>,
@@ -241,6 +305,12 @@ private class LambdaFileEditorContentSource(
 ) : FileEditorContentSource {
     override var size: Long = initialSize
         private set
+
+    override suspend fun currentSnapshot(): Result<FileEditorSourceSnapshot> =
+        snapshotBlock().mapCatching { snapshot ->
+            if (snapshot.size < 0L) throw IllegalStateException("内容源快照大小无效")
+            snapshot
+        }
 
     override suspend fun readRange(
         startOffset: Long,
@@ -264,16 +334,57 @@ private class LambdaFileEditorContentSource(
     override suspend fun replaceContent(
         newSize: Long,
         content: Flow<ByteArray>,
+        expectedSnapshot: FileEditorSourceSnapshot?,
         onProgress: suspend (writtenBytes: Long, totalBytes: Long) -> Unit,
     ): Result<Unit> {
-        if (!canWrite) {
+        if (!canWrite || !capabilities.supportsStreamedReplace) {
             return Result.failure(IllegalStateException("文件为只读"))
         }
         if (newSize < 0L) {
             return Result.failure(IllegalArgumentException("文件大小无效"))
         }
+        val validation = validateSnapshot(expectedSnapshot)
+        if (validation.isFailure) {
+            return Result.failure(validation.exceptionOrNull() ?: IllegalStateException("校验内容源失败"))
+        }
         return replaceBlock(newSize, content, onProgress).onSuccess {
             size = newSize
+        }
+    }
+
+    override suspend fun writeRange(
+        startOffset: Long,
+        data: ByteArray,
+        expectedSnapshot: FileEditorSourceSnapshot?,
+        onProgress: suspend (writtenBytes: Long, totalBytes: Long) -> Unit,
+    ): Result<Unit> {
+        if (!canWrite || !capabilities.supportsRangeWrite) {
+            return Result.failure(FileEditorUnsupportedOperationException("等长范围写入"))
+        }
+        if (startOffset < 0L || startOffset + data.size.toLong() > size) {
+            return Result.failure(IllegalArgumentException("写入范围无效"))
+        }
+        val validation = validateSnapshot(expectedSnapshot)
+        if (validation.isFailure) {
+            return Result.failure(validation.exceptionOrNull() ?: IllegalStateException("校验内容源失败"))
+        }
+        val writer = writeRangeBlock
+            ?: return Result.failure(FileEditorUnsupportedOperationException("等长范围写入"))
+        val result = writer(size, startOffset, data.copyOf())
+        if (result.isSuccess) {
+            onProgress(data.size.toLong(), data.size.toLong())
+        }
+        return result
+    }
+
+    private suspend fun validateSnapshot(
+        expectedSnapshot: FileEditorSourceSnapshot?,
+    ): Result<Unit> {
+        if (expectedSnapshot == null) return Result.success(Unit)
+        return currentSnapshot().mapCatching { actual ->
+            if (actual != expectedSnapshot) {
+                throw FileEditorSourceChangedException(expectedSnapshot, actual)
+            }
         }
     }
 
@@ -281,6 +392,13 @@ private class LambdaFileEditorContentSource(
         closeBlock()
     }
 }
+
+private fun FileSimpleInfo.toEditorSourceSnapshot(): FileEditorSourceSnapshot =
+    FileEditorSourceSnapshot(
+        size = size,
+        updatedAt = updatedDate.takeIf { it > 0L },
+        revision = "$size:$updatedDate",
+    )
 
 private suspend fun readLocalRange(
     path: String,
@@ -541,6 +659,41 @@ private suspend fun deleteLocalFileBestEffort(path: String) {
             if (PathUtils.exists(path)) FileUtils.deleteFile(path)
         }
     }
+}
+
+private suspend fun cleanupStaleEditorContentCaches(activePaths: Set<String> = emptySet()) {
+    withContext(Dispatchers.Default) {
+        val separator = PathUtils.getPathSeparator()
+        val cacheRoot = PathUtils.getCachePath().trimEnd('/', '\\')
+        val directory = joinEditorPath(cacheRoot, FILE_EDITOR_CACHE_DIRECTORY, separator)
+        if (!PathUtils.exists(directory)) return@withContext
+        val entries = PathUtils.getFileAndFolder(directory).getOrDefault(emptyList())
+        selectStaleEditorCachePaths(
+            entries = entries,
+            activePaths = activePaths,
+            nowMillis = Clock.System.now().toEpochMilliseconds(),
+        ).forEach { path -> runCatching { FileUtils.deleteFile(path) } }
+    }
+}
+
+internal fun selectStaleEditorCachePaths(
+    entries: List<FileSimpleInfo>,
+    activePaths: Set<String>,
+    nowMillis: Long,
+    maxAgeMillis: Long = FILE_EDITOR_CACHE_MAX_AGE_MILLIS,
+    maxEntries: Int = FILE_EDITOR_CACHE_MAX_ENTRIES,
+): List<String> {
+    require(maxAgeMillis >= 0L)
+    require(maxEntries >= 0)
+    return entries
+        .asSequence()
+        .filter { !it.isDirectory && it.path !in activePaths }
+        .sortedByDescending(FileSimpleInfo::updatedDate)
+        .mapIndexedNotNull { index, entry ->
+            val stale = entry.updatedDate <= 0L || nowMillis - entry.updatedDate > maxAgeMillis
+            entry.path.takeIf { stale || index >= maxEntries }
+        }
+        .toList()
 }
 
 private fun buildEditorCachePath(name: String, suffix: String = "source"): String {

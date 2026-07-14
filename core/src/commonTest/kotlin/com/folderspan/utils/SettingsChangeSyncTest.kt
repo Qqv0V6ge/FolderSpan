@@ -13,6 +13,7 @@ class SettingsChangeSyncTest {
         SettingsChangeSync.setHandler(null)
         SyncSnapshotChangeNotifier.setBookmarkHandler(null)
         SyncSnapshotChangeNotifier.setFavoriteHandler(null)
+        SyncSnapshotChangeNotifier.setEditorSearchHistoryHandler(null)
     }
 
     @Test
@@ -45,10 +46,12 @@ class SettingsChangeSyncTest {
         val changes = mutableListOf<String>()
         SyncSnapshotChangeNotifier.setBookmarkHandler { changes += "bookmarks" }
         SyncSnapshotChangeNotifier.setFavoriteHandler { changes += "favorites" }
+        SyncSnapshotChangeNotifier.setEditorSearchHistoryHandler { changes += "editor-search-history" }
 
         SyncSnapshotChangeNotifier.onBookmarksChanged()
         SyncSnapshotChangeNotifier.onFavoritesChanged()
+        SyncSnapshotChangeNotifier.onEditorSearchHistoryChanged()
 
-        assertEquals(listOf("bookmarks", "favorites"), changes)
+        assertEquals(listOf("bookmarks", "favorites", "editor-search-history"), changes)
     }
 }

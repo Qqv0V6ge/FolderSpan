@@ -42,6 +42,7 @@ class ManualDataSyncViewModelTest {
             listOf(
                 ManualSyncCategory.Bookmarks,
                 ManualSyncCategory.Favorites,
+                ManualSyncCategory.EditorSearchHistory,
                 ManualSyncCategory.Devices,
                 ManualSyncCategory.Roles,
                 ManualSyncCategory.Settings,

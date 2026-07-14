@@ -1,0 +1,163 @@
+package com.folderspan.editor
+
+import com.folderspan.utils.FileUtils
+import com.folderspan.utils.PathUtils
+import com.folderspan.utils.ProtoBufCodec
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+
+private const val EDITOR_BACKUP_DIRECTORY = "file-editor-backups"
+private const val EDITOR_COMPLETE_BACKUP_EXTENSION = ".full.bak"
+private const val EDITOR_RANGE_BACKUP_EXTENSION = ".ranges.pb"
+
+data class EditorBackupRange(
+    val startOffset: Long,
+    val originalBytes: ByteArray,
+)
+
+data class EditorBackupHandle(
+    val id: String,
+    val path: String,
+    val mode: EditorBackupMode,
+    val storedBytes: Long,
+)
+
+interface EditorBackupStore {
+    fun availableBytes(): Long?
+
+    suspend fun createCompleteBackup(
+        key: String,
+        snapshot: FileEditorSourceSnapshot,
+        size: Long,
+        content: Flow<ByteArray>,
+    ): Result<EditorBackupHandle>
+
+    suspend fun createRangeBackup(
+        key: String,
+        snapshot: FileEditorSourceSnapshot,
+        ranges: List<EditorBackupRange>,
+    ): Result<EditorBackupHandle>
+
+    suspend fun cleanup(maxEntries: Int = 5)
+}
+
+class ApplicationPrivateEditorBackupStore : EditorBackupStore {
+    override fun availableBytes(): Long? = runCatching {
+        FileUtils.freeSpace(backupDirectory()).takeIf { it >= 0L }
+    }.getOrNull()
+
+    override suspend fun createCompleteBackup(
+        key: String,
+        snapshot: FileEditorSourceSnapshot,
+        size: Long,
+        content: Flow<ByteArray>,
+    ): Result<EditorBackupHandle> = withContext(Dispatchers.Default) {
+        runCatching {
+            require(size >= 0L)
+            val id = backupId(key, snapshot)
+            val path = joinPath(backupDirectory(), id + EDITOR_COMPLETE_BACKUP_EXTENSION)
+            recreateFile(path)
+            var offset = 0L
+            val ranges = flow {
+                content.collect { chunk ->
+                    if (chunk.isNotEmpty()) {
+                        emit(offset to chunk)
+                        offset += chunk.size
+                    }
+                }
+                check(offset == size) { "完整备份读取长度不匹配" }
+            }
+            check(FileUtils.writeByteRanges(path, size, ranges) { _, _ -> }.getOrThrow()) {
+                "无法写入完整备份"
+            }
+            EditorBackupHandle(id, path, EditorBackupMode.CompleteFile, size)
+        }
+    }
+
+    override suspend fun createRangeBackup(
+        key: String,
+        snapshot: FileEditorSourceSnapshot,
+        ranges: List<EditorBackupRange>,
+    ): Result<EditorBackupHandle> = withContext(Dispatchers.Default) {
+        runCatching {
+            val id = backupId(key, snapshot)
+            val path = joinPath(backupDirectory(), id + EDITOR_RANGE_BACKUP_EXTENSION)
+            val payload = ProtoBufCodec.encode(
+                EditorRangeBackupEnvelope(
+                    size = snapshot.size,
+                    updatedAt = snapshot.updatedAt,
+                    revision = snapshot.revision,
+                    ranges = ranges.map { range ->
+                        EditorRangeBackupRecord(range.startOffset, range.originalBytes)
+                    },
+                )
+            )
+            recreateFile(path)
+            check(FileUtils.writeBytes(path, payload.size.toLong(), payload, 0L).getOrThrow()) {
+                "无法写入范围备份"
+            }
+            EditorBackupHandle(
+                id = id,
+                path = path,
+                mode = EditorBackupMode.ModifiedRanges,
+                storedBytes = ranges.sumOf { it.originalBytes.size.toLong() },
+            )
+        }
+    }
+
+    override suspend fun cleanup(maxEntries: Int) = withContext(Dispatchers.Default) {
+        require(maxEntries >= 0)
+        val entries = PathUtils.getFileAndFolder(backupDirectory()).getOrDefault(emptyList())
+            .filter { entry ->
+                !entry.isDirectory && (
+                    entry.name.endsWith(EDITOR_COMPLETE_BACKUP_EXTENSION) ||
+                        entry.name.endsWith(EDITOR_RANGE_BACKUP_EXTENSION)
+                    )
+            }
+            .sortedByDescending { it.updatedDate }
+        entries.drop(maxEntries).forEach { FileUtils.deleteFile(it.path) }
+    }
+
+    private fun recreateFile(path: String) {
+        if (PathUtils.exists(path)) FileUtils.deleteFile(path).getOrThrow()
+        check(FileUtils.createFile(path).getOrThrow()) { "无法创建编辑器备份" }
+    }
+
+    private fun backupId(key: String, snapshot: FileEditorSourceSnapshot): String =
+        sanitizeKey(key) + "_" + sanitizeKey(snapshot.revision ?: snapshot.updatedAt?.toString() ?: "unknown") +
+            "_${snapshot.size}"
+
+    private fun backupDirectory(): String {
+        val directory = joinPath(PathUtils.getCachePath(), EDITOR_BACKUP_DIRECTORY)
+        PathUtils.createDirectoryIfNotExists(directory)
+        return directory
+    }
+}
+
+@Serializable
+private data class EditorRangeBackupEnvelope(
+    val size: Long,
+    val updatedAt: Long? = null,
+    val revision: String? = null,
+    val ranges: List<EditorRangeBackupRecord>,
+)
+
+@Serializable
+private data class EditorRangeBackupRecord(
+    val startOffset: Long,
+    val originalBytes: ByteArray,
+)
+
+private fun sanitizeKey(value: String): String = value
+    .filter { it.isLetterOrDigit() || it == '_' || it == '-' }
+    .take(80)
+    .ifBlank { "editor" }
+
+private fun joinPath(parent: String, child: String): String {
+    val separator = PathUtils.getPathSeparator()
+    return if (parent.endsWith(separator)) parent + child else parent + separator + child
+}
