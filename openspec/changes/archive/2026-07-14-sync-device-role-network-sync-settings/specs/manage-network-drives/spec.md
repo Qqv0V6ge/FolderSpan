@@ -1,6 +1,6 @@
 # manage-network-drives Specification Delta
 
-## Modified Requirements
+## ADDED Requirements
 
 ### Requirement: Persisted network drive Pro synchronization
 

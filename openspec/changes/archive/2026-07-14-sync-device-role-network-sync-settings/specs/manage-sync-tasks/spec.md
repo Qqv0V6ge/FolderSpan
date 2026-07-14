@@ -1,6 +1,6 @@
 # manage-sync-tasks Specification Delta
 
-## Modified Requirements
+## ADDED Requirements
 
 ### Requirement: Sync task Pro synchronization
 

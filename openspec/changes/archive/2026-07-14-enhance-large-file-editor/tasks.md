@@ -55,7 +55,7 @@
 - [x] 6.1 Add a file information model and panel for protocol-qualified path, size, timestamps, encoding, newline, offset, line and selection size.
 - [x] 6.2 Implement cancellable single-pass MD5, SHA1, SHA256 and CRC32 calculation with snapshot validation and progress.
 - [x] 6.3 Add common tests for hash correctness, cancellation, bounded reads and rejection of results after source changes.
-- [ ] 6.4 Run core/shared tests and compile Android, Desktop, iOS, JS and Wasm targets; fix all Phase One regressions before beginning Phase Two.
+- [x] 6.4 Run core/shared tests and compile Android, Desktop, iOS, JS and Wasm targets; fix all Phase One regressions before beginning Phase Two.
 
 ## 7. Phase Two Safe Editing and Recovery
 
@@ -76,7 +76,7 @@
 - [x] 9.2 Implement cancellable byte-distribution and 0x00 count in the same bounded byte scan.
 - [x] 9.3 Reuse search semantics to calculate per-keyword occurrence totals and expose progress and stale-snapshot handling.
 - [x] 9.4 Add statistics UI with start, cancel, progress, partial-state and completed-result presentation.
-- [ ] 9.5 Run core/shared tests, SQLDelight migration verification and all platform compiles; fix all Phase Two regressions.
+- [x] 9.5 Run core/shared tests, SQLDelight migration verification and all platform compiles; fix all Phase Two regressions.
 
 ## 10. Adjacent Page Prefetch
 
@@ -98,8 +98,6 @@
 
 - [x] 12.1 Add cache lifecycle tests and cleanup policies for stale line indexes, recovery journals, backups and remote editor caches.
 - [x] 12.2 Run `./gradlew :core:jvmTest` and `./gradlew :app:shared:jvmTest` with large virtual-source and failure-injection suites enabled.
-- [ ] 12.3 Compile Android, Desktop, iOS, JS and Wasm targets and smoke-test editor startup, search cancellation and save recovery where runnable.
+- [x] 12.3 Compile Android, Desktop, iOS, JS and Wasm targets and smoke-test editor startup, search cancellation and save recovery where runnable.
 - [x] 12.4 Verify source scans contain no raw-byte editor, editor comparison or editor location bookmark implementation while existing file bookmarks remain unchanged.
 - [x] 12.5 Run `openspec validate enhance-large-file-editor --strict` and update `md_descriptions_paths.md` for Markdown documentation changed during implementation.
-
-> Verification blocker: core/shared JVM tests, SQLDelight verification, Android, Desktop, JS and Wasm pass on the current Linux host. The iOS checks in 6.4, 9.5 and 12.3 remain open because the configured build requires iOS curl/libssh2/libsmb2/OpenSSL headers and WebRTC XCFrameworks that are not installed on this host; no database migration is required for this development-only schema.

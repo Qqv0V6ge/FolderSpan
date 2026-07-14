@@ -17,6 +17,8 @@ Successful native file byte transfer bodies SHALL be plain `application/octet-st
 - **AND** the route SHALL NOT use legacy encrypted stream frame headers
 - **AND** JS/Wasm HTTP clients that cannot send or receive a protected archive stream SHALL use existing per-file routes.
 
+## ADDED Requirements
+
 ### Requirement: Raw HTTP data capacity SHALL cover archive routes
 Raw HTTP server admission SHALL classify bulk archive transfer routes as data routes so reserved control capacity remains available during archive downloads and uploads.
 
