@@ -30,6 +30,23 @@ internal fun buildDiskPathKey(desk: DiskBase): String = when (desk) {
     else -> "disk:${desk.name}"
 }
 
+data class FileScrollLocation(
+    val diskKey: String,
+    val path: String,
+)
+
+internal fun buildFileScrollLocation(desk: DiskBase, path: String): FileScrollLocation {
+    val separator = desk.pathSeparator.ifBlank { "/" }
+    var normalizedPath = path
+    while (normalizedPath.length > separator.length && normalizedPath.endsWith(separator)) {
+        normalizedPath = normalizedPath.dropLast(separator.length)
+    }
+    return FileScrollLocation(
+        diskKey = buildDiskPathKey(desk),
+        path = normalizedPath.ifBlank { separator },
+    )
+}
+
 // 优先使用显式覆盖路径，其次使用记忆路径。
 internal fun resolveRememberedPath(pathOverride: String?, rememberedPath: String?): String? {
     val overridePath = pathOverride?.takeIf { item -> item.isNotBlank() }
