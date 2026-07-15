@@ -31,6 +31,7 @@ import com.folderspan.ui.components.grid.GridListErrorState
 import com.folderspan.ui.components.grid.GridListFabPadding
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.state.file.FileFavoriteState
+import com.folderspan.ui.state.file.FileFilterState
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.main.DeviceState
 import com.folderspan.ui.state.main.NetworkState
@@ -57,6 +58,7 @@ class FavoriteScreen : AppScreenRoute {
         }
 
         val fileState = koinInject<FileState>()
+        val fileFilterState = koinInject<FileFilterState>()
         val deskType by fileState.deskType.collectAsState()
         val currentPath by fileState.path.collectAsState()
         val deviceState = koinInject<DeviceState>()
@@ -441,7 +443,8 @@ class FavoriteScreen : AppScreenRoute {
                         onRemove = { confirmDelete(favorite) },
                         isSelectionMode = isSelectionMode,
                         isSelected = isSelected,
-                        onToggleSelect = { toggleSelection(favorite) }
+                        onToggleSelect = { toggleSelection(favorite) },
+                        fileFilterState = fileFilterState,
                     )
                 }
             }

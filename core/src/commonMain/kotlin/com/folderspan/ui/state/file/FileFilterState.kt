@@ -1,6 +1,9 @@
 package com.folderspan.ui.state.file
 
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.FileFilterSort
 import com.folderspan.data.file.FileFilterType
@@ -16,6 +19,7 @@ import com.folderspan.data.main.share.ShareProtocol
 import com.folderspan.db.FileFilter
 import com.folderspan.db.FolderSpanDatabase
 import com.folderspan.extensions.filter
+import com.folderspan.extensions.indexByExtension
 import com.folderspan.extensions.parentPath
 import com.folderspan.ignore.*
 import com.folderspan.ui.state.main.Task
@@ -84,19 +88,20 @@ class FileFilterState(private val settings: Settings) : KoinComponent {
     private var currentDesk: DiskBase? = null
     private var currentDirectoryFiles: List<FileSimpleInfo> = emptyList()
     private var currentIgnoreMatcher: ResolvedIgnoreMatcher? = null
+    private var fileFiltersByExtension by mutableStateOf<Map<String, FileFilter>>(emptyMap())
 
     val filterFileTypes = mutableStateListOf<FileFilter>()
-
-    init {
-        scope.launch {
-            syncFilterFileTypes()
-        }
-    }
 
     private val _updateKey: MutableStateFlow<Int> = MutableStateFlow(0)
     val updateKey: StateFlow<Int> = _updateKey
     fun updateFilerKey() {
         _updateKey.value++
+    }
+
+    init {
+        scope.launch {
+            syncFilterFileTypes()
+        }
     }
 
     private val _isSearchText: MutableStateFlow<Boolean> = MutableStateFlow(false)
@@ -186,6 +191,8 @@ class FileFilterState(private val settings: Settings) : KoinComponent {
         )
     }
 
+    fun getFilterByExtension(extension: String): FileFilter? = fileFiltersByExtension[extension]
+
     private val _currentPathIgnoreFiles: MutableStateFlow<List<String>> = MutableStateFlow(emptyList())
 
     private val _activeIgnoreFiles: MutableStateFlow<List<String>> = MutableStateFlow(emptyList())
@@ -258,12 +265,15 @@ class FileFilterState(private val settings: Settings) : KoinComponent {
     }
 
     suspend fun syncFilterFileTypes() {
-        val filters = withContext(Dispatchers.Default) {
-            database.fileFilterQueries.queryAllByLimit(0, 100).executeAsListAwait()
+        val (filters, filtersByExtension) = withContext(Dispatchers.Default) {
+            val loadedFilters = database.fileFilterQueries.queryAllByLimit(0, 100).executeAsListAwait()
+            loadedFilters to loadedFilters.indexByExtension()
         }
         withContext(Dispatchers.Main) {
+            fileFiltersByExtension = filtersByExtension
             filterFileTypes.clear()
             filterFileTypes.addAll(filters)
+            updateFilerKey()
         }
     }
 

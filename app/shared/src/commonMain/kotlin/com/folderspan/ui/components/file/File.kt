@@ -26,7 +26,6 @@ import com.folderspan.data.file.toIcon
 import com.folderspan.data.main.DiskMenuPermission
 import com.folderspan.db.FileFavorite
 import com.folderspan.extensions.formatFileSize
-import com.folderspan.extensions.getFilterByExtension
 import com.folderspan.extensions.timestampToSyncDate
 import com.folderspan.ui.components.combinedClickableWithContextClick
 import com.folderspan.ui.navigation.LocalAppNavigator
@@ -38,6 +37,7 @@ import com.folderspan.ui.state.file.FileFilterState
 import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.main.HomeState
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
@@ -62,6 +62,10 @@ fun FileCard(
     onClick: () -> Unit,
     onRemove: () -> Unit,
     trailingContent: @Composable (() -> Unit)? = null,
+    fileFilterState: FileFilterState? = null,
+    manageMenuExternally: Boolean = false,
+    onMenuRequest: (() -> Unit)? = null,
+    menuContent: @Composable (() -> Unit)? = null,
 ) {
     val selectedContainerColor = when (operationStatus) {
         FileItemOperationStatus.Copy -> colorScheme.primaryContainer
@@ -93,6 +97,41 @@ fun FileCard(
         else -> 1f
     }
     var isMenuExpanded by remember(file.path) { mutableStateOf(false) }
+    val createdDateText = remember(file.createdDate) {
+        file.createdDate.takeIf { timestamp -> timestamp >= 0 }?.timestampToSyncDate()
+    }
+    val sizeText = remember(file.size, file.isDirectory) {
+        file.size.takeIf { size -> size >= 0 }?.let { size ->
+            if (file.isDirectory) "${size}项" else size.formatFileSize()
+        }
+    }
+    val itemModifier = if (itemAlpha < 1f) modifier.alpha(itemAlpha) else modifier
+    val resolvedTrailingContent: @Composable (() -> Unit)? = when {
+        trailingContent != null -> trailingContent
+        manageMenuExternally && onMenuRequest != null -> {
+            {
+                Box {
+                    FileMenuTrigger(onClick = onMenuRequest)
+                    menuContent?.invoke()
+                }
+            }
+        }
+        manageMenuExternally -> null
+        else -> {
+            {
+                FileCardMenu(
+                    file = file,
+                    onRemove = onRemove,
+                    showTrigger = shouldShowFileCardMenuTrigger(
+                        isSelectionMode = isSelectionMode,
+                        isSelected = isSelected
+                    ),
+                    expanded = isMenuExpanded,
+                    onExpandedChange = { expanded -> isMenuExpanded = expanded },
+                )
+            }
+        }
+    }
 
     ListItem(
         colors = ListItemDefaults.colors(
@@ -145,18 +184,13 @@ fun FileCard(
                     Spacer(Modifier.width(12.dp))
                 }
 
-                if (file.size >= 0) {
-                    if (file.isDirectory) {
-                        Text("${file.size}项", style = MaterialTheme.typography.bodySmall)
-                    } else {
-                        Text(file.size.formatFileSize(), style = MaterialTheme.typography.bodySmall)
-                    }
-
+                if (sizeText != null) {
+                    Text(sizeText, style = MaterialTheme.typography.bodySmall)
                     Spacer(Modifier.width(8.dp))
                 }
-                if (file.createdDate >= 0) {
+                if (createdDateText != null) {
                     Text(
-                        file.createdDate.timestampToSyncDate(),
+                        createdDateText,
                         style = MaterialTheme.typography.bodySmall,
                         color = supportingColor
                     )
@@ -173,30 +207,18 @@ fun FileCard(
                         )
                     }
 
-                    else -> FileIcon(file)
+                    else -> FileIcon(file, fileFilterState = fileFilterState)
                 }
             }
         },
-        trailingContent = trailingContent ?: {
-            FileCardMenu(
-                file = file,
-                onRemove = onRemove,
-                showTrigger = shouldShowFileCardMenuTrigger(
-                    isSelectionMode = isSelectionMode,
-                    isSelected = isSelected
-                ),
-                expanded = isMenuExpanded,
-                onExpandedChange = { expanded -> isMenuExpanded = expanded }
-            )
-        },
-        modifier = modifier
-            .alpha(itemAlpha)
+        trailingContent = resolvedTrailingContent,
+        modifier = itemModifier
             .combinedClickableWithContextClick(
                 onClick = onClick,
-                onLongClick = if (trailingContent == null) {
-                    { isMenuExpanded = true }
-                } else {
-                    null
+                onLongClick = when {
+                    trailingContent != null -> null
+                    manageMenuExternally -> onMenuRequest
+                    else -> ({ isMenuExpanded = true })
                 }
             )
     )
@@ -212,6 +234,10 @@ fun FileGridCard(
     onToggleSelect: () -> Unit,
     onClick: () -> Unit,
     onRemove: () -> Unit,
+    fileFilterState: FileFilterState? = null,
+    manageMenuExternally: Boolean = false,
+    onMenuRequest: (() -> Unit)? = null,
+    menuContent: @Composable (() -> Unit)? = null,
 ) {
     val selectedContainerColor = when (operationStatus) {
         FileItemOperationStatus.Copy -> colorScheme.primaryContainer
@@ -241,15 +267,17 @@ fun FileGridCard(
         else -> 1f
     }
     var isMenuExpanded by remember(file.path) { mutableStateOf(false) }
+    val itemModifier = if (itemAlpha < 1f) modifier.alpha(itemAlpha) else modifier
 
     Card(
-        modifier = modifier
-            .alpha(itemAlpha)
+        modifier = itemModifier
             .fillMaxWidth()
             .combinedClickableWithContextClick(
                 onClick = onClick,
-                onLongClick = {
-                    isMenuExpanded = true
+                onLongClick = if (manageMenuExternally) {
+                    onMenuRequest
+                } else {
+                    { isMenuExpanded = true }
                 }
             ),
         shape = RoundedCornerShape(0.dp),
@@ -285,7 +313,11 @@ fun FileGridCard(
                             )
                         }
 
-                        else -> FileIcon(file, modifier = Modifier.size(34.dp))
+                        else -> FileIcon(
+                            file = file,
+                            modifier = Modifier.size(34.dp),
+                            fileFilterState = fileFilterState,
+                        )
                     }
                 }
                 Spacer(Modifier.weight(1f))
@@ -305,13 +337,17 @@ fun FileGridCard(
                     .align(Alignment.TopEnd)
                     .padding(top = 1.dp, end = 1.dp)
             ) {
-                FileCardMenu(
-                    file = file,
-                    onRemove = onRemove,
-                    showTrigger = false,
-                    expanded = isMenuExpanded,
-                    onExpandedChange = { expanded -> isMenuExpanded = expanded }
-                )
+                if (manageMenuExternally) {
+                    menuContent?.invoke()
+                } else {
+                    FileCardMenu(
+                        file = file,
+                        onRemove = onRemove,
+                        showTrigger = false,
+                        expanded = isMenuExpanded,
+                        onExpandedChange = { expanded -> isMenuExpanded = expanded },
+                    )
+                }
             }
         }
     }
@@ -356,9 +392,31 @@ fun FileFavoriteCard(
     onRemove: () -> Unit,
     isSelectionMode: Boolean = false,
     isSelected: Boolean = false,
-    onToggleSelect: () -> Unit = {}
+    onToggleSelect: () -> Unit = {},
+    fileFilterState: FileFilterState? = null,
 ) {
     val isSelectedHighlight = isSelectionMode && isSelected
+    val sizeText = remember(favorite.size, favorite.isDirectory) {
+        favorite.size.takeIf { size -> size >= 0 }?.let { size ->
+            if (favorite.isDirectory) "${size}项" else size.formatFileSize()
+        }
+    }
+    val createdDateText = remember(favorite.createdDate) {
+        favorite.createdDate.takeIf { timestamp -> timestamp >= 0 }?.timestampToSyncDate()
+    }
+    val iconFile = remember(favorite.isDirectory, favorite.mineType) {
+        FileSimpleInfo(
+            name = "",
+            description = "",
+            isDirectory = favorite.isDirectory,
+            isHidden = false,
+            path = "",
+            mineType = favorite.mineType,
+            size = 0,
+            createdDate = 0,
+            updatedDate = 0,
+        )
+    }
     val (containerColor, headlineColor, supportingColor) = when {
         isSelectedHighlight -> Triple(
             colorScheme.secondaryContainer,
@@ -388,17 +446,12 @@ fun FileFavoriteCard(
 //                    Spacer(Modifier.width(8.dp))
 //                    Text(favorite.userGroup, style = MaterialTheme.typography.bodySmall)
 //                    Spacer(Modifier.width(8.dp))
-                    if (favorite.size >= 0) {
-                        if (favorite.isDirectory) {
-                            Text("${favorite.size}项", style = MaterialTheme.typography.bodySmall)
-                        } else {
-                            Text(favorite.size.formatFileSize(), style = MaterialTheme.typography.bodySmall)
-                        }
-
+                    if (sizeText != null) {
+                        Text(sizeText, style = MaterialTheme.typography.bodySmall)
                         Spacer(Modifier.width(8.dp))
                     }
-                    if (favorite.createdDate >= 0) {
-                        Text(favorite.createdDate.timestampToSyncDate(), style = MaterialTheme.typography.bodySmall)
+                    if (createdDateText != null) {
+                        Text(createdDateText, style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -426,17 +479,8 @@ fun FileFavoriteCard(
                     )
                 } else {
                     FileIcon(
-                        FileSimpleInfo(
-                            name = "",
-                            description = "",
-                            isDirectory = favorite.isDirectory,
-                            isHidden = false,
-                            path = "",
-                            mineType = favorite.mineType,
-                            size = 0,
-                            createdDate = 0,
-                            updatedDate = 0
-                        )
+                        file = iconFile,
+                        fileFilterState = fileFilterState,
                     )
                 }
             }
@@ -447,17 +491,24 @@ fun FileFavoriteCard(
 }
 
 @Composable
-fun FileIcon(file: FileSimpleInfo, modifier: Modifier = Modifier) {
-    val fileFilterState = koinInject<FileFilterState>()
-    val fileFilter = fileFilterState.filterFileTypes.getFilterByExtension(file.mineType)
-
-    when {
-        file.isDirectory -> Icon(
+fun FileIcon(
+    file: FileSimpleInfo,
+    modifier: Modifier = Modifier,
+    fileFilterState: FileFilterState? = null,
+) {
+    if (file.isDirectory) {
+        Icon(
             imageVector = Icons.Default.Folder,
             contentDescription = file.name,
             modifier = modifier
         )
+        return
+    }
 
+    val resolvedFileFilterState = fileFilterState ?: koinInject<FileFilterState>()
+    val fileFilter = resolvedFileFilterState.getFilterByExtension(file.mineType)
+
+    when {
         fileFilter == null -> Icon(
             Icons.AutoMirrored.Default.Note,
             contentDescription = file.name,
@@ -475,9 +526,11 @@ fun FileCardMenu(
     showTrigger: Boolean = true,
     expanded: Boolean? = null,
     onExpandedChange: ((Boolean) -> Unit)? = null,
+    actionScope: CoroutineScope? = null,
 ) {
     val navigator = LocalAppNavigator.current
-    val scope = rememberCoroutineScope()
+    val compositionScope = rememberCoroutineScope()
+    val scope = actionScope ?: compositionScope
 
     val homeState = koinInject<HomeState>()
     val fileState = koinInject<FileState>()
@@ -580,10 +633,29 @@ internal fun resolveFileCardMenuPermission(
     isPasteMoveFile: Boolean,
     hasNavigator: Boolean,
 ): DiskMenuPermission {
-    val isFileChecked = selectedFiles.contains(file)
-    val applyPasteState = file.protocol != FileProtocol.Share
     val currentSelectionDisallowsPaste =
         selectedFiles.size > 1 || selectedFiles.any { item -> item.isDirectory }
+    return resolveFileCardMenuPermission(
+        basePermission = basePermission,
+        file = file,
+        isFileChecked = selectedFiles.contains(file),
+        currentSelectionDisallowsPaste = currentSelectionDisallowsPaste,
+        isPasteCopyFile = isPasteCopyFile,
+        isPasteMoveFile = isPasteMoveFile,
+        hasNavigator = hasNavigator,
+    )
+}
+
+internal fun resolveFileCardMenuPermission(
+    basePermission: DiskMenuPermission,
+    file: FileSimpleInfo,
+    isFileChecked: Boolean,
+    currentSelectionDisallowsPaste: Boolean,
+    isPasteCopyFile: Boolean,
+    isPasteMoveFile: Boolean,
+    hasNavigator: Boolean,
+): DiskMenuPermission {
+    val applyPasteState = file.protocol != FileProtocol.Share
     val canReadFile = basePermission.read && !file.isDirectory && hasNavigator
 
     return DiskMenuPermission(
@@ -724,12 +796,7 @@ fun FileMenu(
 
     Box(Modifier.wrapContentSize(Alignment.TopStart)) {
         if (showTrigger) {
-            IconButton(onClick = { updateExpanded(true) }) {
-                Icon(
-                    Icons.Filled.MoreVert,
-                    null,
-                )
-            }
+            FileMenuTrigger(onClick = { updateExpanded(true) })
         }
 
         DropdownMenu(
@@ -752,6 +819,16 @@ fun FileMenu(
                 onInfo = onInfo
             )
         }
+    }
+}
+
+@Composable
+internal fun FileMenuTrigger(onClick: () -> Unit) {
+    IconButton(onClick = onClick) {
+        Icon(
+            Icons.Filled.MoreVert,
+            contentDescription = "更多操作",
+        )
     }
 }
 

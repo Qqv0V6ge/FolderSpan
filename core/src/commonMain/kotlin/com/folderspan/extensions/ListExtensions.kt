@@ -16,6 +16,22 @@ fun List<FileFilter>.getFilterByExtension(type: String): FileFilter? {
 }
 
 /**
+ * 为文件扩展名建立常量时间查询索引。
+ *
+ * 当多个过滤器声明同一个扩展名时，保持 [getFilterByExtension] 的既有语义：
+ * 列表中最先出现的过滤器优先。
+ */
+fun List<FileFilter>.indexByExtension(): Map<String, FileFilter> = buildMap {
+    this@indexByExtension.forEach { filter ->
+        filter.extensions.forEach { extension ->
+            if (extension !in this) {
+                this[extension] = filter
+            }
+        }
+    }
+}
+
+/**
  * 获取指定文件类型的所有扩展名
  * @param type 文件类型
  * @return 该类型对应的所有扩展名列表

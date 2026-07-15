@@ -3,6 +3,7 @@ package com.folderspan.ui.state.main
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.snapshots.SnapshotApplyConflictException
@@ -18,6 +19,7 @@ class TaskState(
     val tasks = mutableStateListOf<Task>()
     var revision by mutableIntStateOf(0)
         private set
+    private val failureRevisions = mutableStateMapOf<Long, Int>()
 
     private val byteMetricTrackers = mutableMapOf<Long, RuntimeByteMetricTracker>()
     private val rateMetricTrackers = mutableMapOf<Long, RuntimeMetricRateTracker>()
@@ -130,6 +132,12 @@ class TaskState(
         revision++
     }
 
+    fun getFailureRevision(taskKey: Long): Int = failureRevisions[taskKey] ?: 0
+
+    private fun notifyFailureChanged(taskKey: Long) {
+        failureRevisions[taskKey] = getFailureRevision(taskKey) + 1
+    }
+
     private fun findIndexByKey(key: Long): Int = tasks.indexOfFirst { item ->  item.key == key }
 
     private fun replaceTask(index: Int, newTask: Task): Boolean {
@@ -169,6 +177,7 @@ class TaskState(
             clearSignals(key)
             if (removed) {
                 clearRuntimeMetricTrackers(key)
+                failureRevisions.remove(key)
                 failureResultStore.deleteTask(key)
                 runtimeStore.deleteTaskSnapshot(key)
                 runtimeStore.clearTaskRuntime(key)
@@ -184,6 +193,7 @@ class TaskState(
             if (removed) {
                 clearSignals(task.key)
                 clearRuntimeMetricTrackers(task.key)
+                failureRevisions.remove(task.key)
                 failureResultStore.deleteTask(task.key)
                 runtimeStore.deleteTaskSnapshot(task.key)
                 runtimeStore.clearTaskRuntime(task.key)
@@ -1016,13 +1026,17 @@ class TaskState(
 
     fun getFailureCount(task: Task): Int {
         val currentTask = getTask(task.key) ?: task
-        val summaryCount = currentTask.failureCount()
+        return getFailureCountSnapshot(currentTask)
+    }
+
+    fun getFailureCountSnapshot(task: Task): Int {
+        val summaryCount = task.failureCount()
         if (summaryCount > 0) return summaryCount
-        val storedFailures = failureResultStore.loadFailures(currentTask.key).entries
+        val storedFailures = failureResultStore.loadFailures(task.key).entries
         if (storedFailures.isNotEmpty()) {
             return storedFailures.count { item -> item.failureMessage.isNotBlank() }
         }
-        return currentTask.failedRetryEntries().count { item -> item.failureMessage.isNotBlank() }
+        return task.failedRetryEntries().count { item -> item.failureMessage.isNotBlank() }
     }
 
     fun getFailureSummary(task: Task): Pair<String, String>? {
@@ -1184,6 +1198,7 @@ class TaskState(
                         .withRetryEntries(emptyList())
                 }
                 replaceTask(index, updated)
+                notifyFailureChanged(task.key)
             }
         }
         return normalized
@@ -1215,6 +1230,7 @@ class TaskState(
                     }
                 }
                 replaceTask(index, updated)
+                notifyFailureChanged(task.key)
             }
         }
     }
@@ -1233,7 +1249,9 @@ class TaskState(
                 .withRetryEntries(emptyList())
                 .withoutResult(entry.resultPath)
                 .withoutTransientResult(entry.resultPath)
-            replaceTask(index, updated)
+            replaceTask(index, updated).also { changed ->
+                if (changed) notifyFailureChanged(task.key)
+            }
         }
     }
 

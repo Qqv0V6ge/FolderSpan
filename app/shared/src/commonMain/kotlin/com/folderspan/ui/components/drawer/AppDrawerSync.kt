@@ -4,9 +4,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -28,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
@@ -39,82 +43,134 @@ import com.folderspan.ui.state.main.DrawerState
 import com.folderspan.ui.state.main.MainState
 import com.folderspan.ui.state.main.SyncRunStatus
 import com.folderspan.ui.state.main.SyncState
+import com.folderspan.ui.state.main.SyncTask
 import org.koin.compose.koinInject
 
+internal data class AppDrawerSyncUiState(
+    val mainState: MainState,
+    val syncState: SyncState,
+    val drawerState: DrawerState,
+    val isExpanded: Boolean,
+    val tasks: List<SyncTask>,
+)
+
 @Composable
-fun AppDrawerSync() {
+internal fun rememberAppDrawerSyncUiState(): AppDrawerSyncUiState {
     val mainState = koinInject<MainState>()
     val syncState = koinInject<SyncState>()
     val drawerState = koinInject<DrawerState>()
     val isExpandSync by drawerState.isExpandSync.collectAsState()
-    val tasks = syncState.tasks.sortedByDescending { item -> item.updatedAt }
+    val taskSnapshot = syncState.tasks.toList()
+    val tasks = remember(taskSnapshot) {
+        taskSnapshot.sortedByDescending { item -> item.updatedAt }
+    }
 
-    AppDrawerItem(
-        title = "同步",
-        actions = {
-            Row {
-                Icon(
-                    Icons.Default.Add,
-                    null,
-                    Modifier.clip(RoundedCornerShape(25.dp))
-                        .clickable { mainState.pushScreen(SyncEditScreen()) }
-                )
-                Spacer(Modifier.width(8.dp))
-                Icon(
-                    Icons.Default.Settings,
-                    null,
-                    Modifier.clip(RoundedCornerShape(25.dp))
-                        .clickable { mainState.pushScreen(SyncManageScreen) }
-                )
-                Spacer(Modifier.width(8.dp))
-                Icon(
-                    if (isExpandSync) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                    null,
-                    Modifier.clip(RoundedCornerShape(25.dp))
-                        .clickable { drawerState.updateExpandSync(!isExpandSync) }
-                )
-            }
-        }
+    return AppDrawerSyncUiState(
+        mainState = mainState,
+        syncState = syncState,
+        drawerState = drawerState,
+        isExpanded = isExpandSync,
+        tasks = tasks,
+    )
+}
+
+internal fun LazyListScope.appDrawerSync(uiState: AppDrawerSyncUiState) {
+    item(
+        key = "drawer_sync_header",
+        contentType = "drawer_group_header",
     ) {
-        if (!isExpandSync && tasks.isEmpty()) return@AppDrawerItem
+        AppDrawerHeader(
+            title = "同步",
+            actions = { AppDrawerSyncActions(uiState) },
+        )
+    }
 
-        for (task in tasks) {
-            NavigationDrawerItem(
-                icon = { SyncStatusIcon(task.lastStatus) },
-                label = {
-                    Column {
-                        Text(
-                            text = task.name.ifBlank { "未命名同步" },
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = syncStatusLabel(task.lastStatus),
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                },
-                selected = false,
-                badge = {
-                    Icon(
-                        if (task.lastStatus == SyncRunStatus.Running) Icons.Default.Stop else Icons.Default.PlayArrow,
-                        if (task.lastStatus == SyncRunStatus.Running) "停止同步" else "立即同步",
-                        Modifier
-                            .clip(RoundedCornerShape(25.dp))
-                            .clickable {
-                                if (task.lastStatus == SyncRunStatus.Running) {
-                                    syncState.cancelActiveRun(task.id)
-                                } else {
-                                    syncState.runNow(task.id)
-                                }
-                            }
-                    )
-                },
-                onClick = { mainState.pushScreen(SyncRunDetailScreen(task.id)) },
-                modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+    if (uiState.isExpanded || uiState.tasks.isNotEmpty()) {
+        items(
+            items = uiState.tasks,
+            key = { task -> "drawer_sync_${task.id}" },
+            contentType = { "drawer_sync_row" },
+        ) { task ->
+            AppDrawerSyncTaskItem(
+                task = task,
+                uiState = uiState,
             )
         }
     }
+
+    item(
+        key = "drawer_sync_footer",
+        contentType = "drawer_group_spacing",
+    ) {
+        Spacer(Modifier.height(12.dp))
+    }
+}
+
+@Composable
+private fun AppDrawerSyncActions(uiState: AppDrawerSyncUiState) {
+    Row {
+        Icon(
+            Icons.Default.Add,
+            null,
+            Modifier.clip(RoundedCornerShape(25.dp))
+                .clickable { uiState.mainState.pushScreen(SyncEditScreen()) }
+        )
+        Spacer(Modifier.width(8.dp))
+        Icon(
+            Icons.Default.Settings,
+            null,
+            Modifier.clip(RoundedCornerShape(25.dp))
+                .clickable { uiState.mainState.pushScreen(SyncManageScreen) }
+        )
+        Spacer(Modifier.width(8.dp))
+        Icon(
+            if (uiState.isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+            null,
+            Modifier.clip(RoundedCornerShape(25.dp))
+                .clickable { uiState.drawerState.updateExpandSync(!uiState.isExpanded) }
+        )
+    }
+}
+
+@Composable
+private fun AppDrawerSyncTaskItem(
+    task: SyncTask,
+    uiState: AppDrawerSyncUiState,
+) {
+    NavigationDrawerItem(
+        icon = { SyncStatusIcon(task.lastStatus) },
+        label = {
+            Column {
+                Text(
+                    text = task.name.ifBlank { "未命名同步" },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = syncStatusLabel(task.lastStatus),
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        },
+        selected = false,
+        badge = {
+            Icon(
+                if (task.lastStatus == SyncRunStatus.Running) Icons.Default.Stop else Icons.Default.PlayArrow,
+                if (task.lastStatus == SyncRunStatus.Running) "停止同步" else "立即同步",
+                Modifier
+                    .clip(RoundedCornerShape(25.dp))
+                    .clickable {
+                        if (task.lastStatus == SyncRunStatus.Running) {
+                            uiState.syncState.cancelActiveRun(task.id)
+                        } else {
+                            uiState.syncState.runNow(task.id)
+                        }
+                    }
+            )
+        },
+        onClick = { uiState.mainState.pushScreen(SyncRunDetailScreen(task.id)) },
+        modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+    )
 }
 
 @Composable

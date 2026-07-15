@@ -18,7 +18,9 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import com.folderspan.clipboard.writeClipboardText
 import com.folderspan.extensions.randomString
-import com.folderspan.service.http.server.*
+import com.folderspan.service.http.server.HttpShareFileServer
+import com.folderspan.service.http.server.notifyServerStartFailure
+import com.folderspan.service.http.server.toServerStartFailureMessage
 import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.ui.theme.Typography
 import com.folderspan.utils.LogKit
@@ -35,6 +37,7 @@ import qrcode.QRCode
 fun FileShareLinkCard(
     fileShareState: FileShareState,
     httpShareFileServer: HttpShareFileServer,
+    ipAddresses: List<String>,
     onClickOpenQRCode: (Pair<String, ImageRequest>) -> Unit,
     onShowMessage: (String) -> Unit = {},
     modifier: Modifier = Modifier.padding(start = 16.dp, end = 16.dp),
@@ -42,8 +45,13 @@ fun FileShareLinkCard(
     serverControlsEnabled: Boolean = true,
     serverRunningOverride: Boolean? = null,
 ) {
-    val allIPAddresses = getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP)
-    var address by remember { mutableStateOf(allIPAddresses.first()) }
+    var address by remember { mutableStateOf(ipAddresses.firstOrNull() ?: "localhost") }
+
+    LaunchedEffect(ipAddresses) {
+        if (address !in ipAddresses) {
+            address = ipAddresses.firstOrNull() ?: "localhost"
+        }
+    }
 
     var showAddress by remember { mutableStateOf(false) }
 
@@ -148,13 +156,18 @@ fun FileShareLinkCard(
         }
     }
 
-    LaunchedEffect(qrUrl) {
-        imageRequest = ImageRequest(
-            data = QRCode.ofSquares()
+    LaunchedEffect(qrUrl, qrCodeColor, qrCodeBackground) {
+        imageRequest = null
+        val qrCodeBytes = withContext(Dispatchers.Default) {
+            QRCode.ofSquares()
                 .withColor(qrCodeColor)
                 .withBackgroundColor(qrCodeBackground)
                 .withSize(10)
-                .build(qrUrl).renderToBytes()
+                .build(qrUrl)
+                .renderToBytes()
+        }
+        imageRequest = ImageRequest(
+            data = qrCodeBytes,
         ) {
             components {
                 add(ByteArrayFetcher.Factory())
@@ -207,7 +220,7 @@ fun FileShareLinkCard(
                         .padding(start = 8.dp, end = 8.dp, top = 8.dp),
                     horizontalArrangement = Arrangement.Start
                 ) {
-                    for (ipAddress in allIPAddresses) {
+                    for (ipAddress in ipAddresses) {
                         FilterChip(
                             selected = address == ipAddress,
                             onClick = { address = ipAddress },

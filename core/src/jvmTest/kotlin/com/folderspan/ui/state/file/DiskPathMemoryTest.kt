@@ -13,6 +13,7 @@ import com.folderspan.service.http.client.HttpShareRouteClientManager
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 
 class DiskPathMemoryTest {
@@ -90,5 +91,43 @@ class DiskPathMemoryTest {
         )
         assertNull(resolveSameDeskPathOverride("content://bundle/1", "content://bundle/1"))
         assertNull(resolveSameDeskPathOverride("content://bundle/1", "   "))
+    }
+
+    @Test
+    fun fileScrollLocationSeparatesParentAndChildPaths() {
+        val local = Local(pathSeparator = "/")
+
+        val parent = buildFileScrollLocation(local, "/storage")
+        val child = buildFileScrollLocation(local, "/storage/photos")
+
+        assertNotEquals(parent, child)
+    }
+
+    @Test
+    fun fileScrollLocationSeparatesSamePathOnDifferentDisks() {
+        val local = Local(pathSeparator = "/")
+        val device = Device(
+            id = "dev-1",
+            name = "Device",
+            pathSeparator = "/",
+            host = mutableMapOf("default" to HttpRouteClientManager()),
+            type = DeviceType.Android,
+            token = "token"
+        )
+
+        assertNotEquals(
+            buildFileScrollLocation(local, "/storage"),
+            buildFileScrollLocation(device, "/storage"),
+        )
+    }
+
+    @Test
+    fun fileScrollLocationNormalizesTrailingSeparators() {
+        val local = Local(pathSeparator = "/")
+
+        assertEquals(
+            buildFileScrollLocation(local, "/storage/photos"),
+            buildFileScrollLocation(local, "/storage/photos///"),
+        )
     }
 }

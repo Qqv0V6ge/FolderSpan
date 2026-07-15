@@ -105,6 +105,46 @@ class TaskFailureSupportTest {
     }
 
     @Test
+    fun failureRevisionChangesOnlyForAffectedTask() {
+        val taskState = TaskState(TestTaskFailureResultStore(), TestTaskRuntimePersistenceStore())
+        val affectedTask = Task(
+            taskType = TaskType.Copy,
+            key = 711L,
+            status = StatusEnum.FAILURE,
+        )
+        val unaffectedTask = Task(
+            taskType = TaskType.Copy,
+            key = 712L,
+            status = StatusEnum.FAILURE,
+        )
+        val retryEntry = TaskRetryEntry(
+            entryKey = "COPY|Local||/source.txt|Local||/target.txt",
+            taskType = TaskType.Copy,
+            stage = TaskRetryStage.COPY,
+            srcPath = "/source.txt",
+            srcProtocol = FileProtocol.Local,
+            destPath = "/target.txt",
+            destProtocol = FileProtocol.Local,
+        )
+        taskState.addOrUpdate(affectedTask)
+        taskState.addOrUpdate(unaffectedTask)
+
+        taskState.recordRetryFailure(affectedTask, retryEntry, "复制失败", "复制失败")
+
+        assertEquals(1, taskState.getFailureRevision(affectedTask.key))
+        assertEquals(0, taskState.getFailureRevision(unaffectedTask.key))
+
+        taskState.clearRetryFailureForRetry(affectedTask, retryEntry)
+
+        assertEquals(2, taskState.getFailureRevision(affectedTask.key))
+        assertEquals(0, taskState.getFailureRevision(unaffectedTask.key))
+
+        taskState.delete(affectedTask)
+
+        assertEquals(0, taskState.getFailureRevision(affectedTask.key))
+    }
+
+    @Test
     fun buildBatchTaskFailureMessageHighlightsPermissionErrors() {
         assertEquals(
             "批量复制部分失败：2 个条目失败；首个失败项：/target/.codex；错误：权限不足：没有权限。请检查远端设备授权或系统文件权限。",

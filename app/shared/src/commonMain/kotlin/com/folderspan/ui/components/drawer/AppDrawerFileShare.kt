@@ -18,9 +18,14 @@ import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.ui.state.main.MainState
 import com.folderspan.ui.state.settings.SettingsState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
+
+private const val FILE_SHARE_ADDRESS_REFRESH_INTERVAL_MS = 10_000L
+
 @Composable
 fun AppDrawerFileShare() {
     val mainState = koinInject<MainState>()
@@ -36,12 +41,24 @@ fun AppDrawerFileShare() {
     // 只有在服务运行时才显示
     if (!isServerRunning) return
 
+    val isDrawerExpanded by mainState.isExpandDrawer.collectAsState()
+
     // 关闭服务确认对话框状态
     var showStopServiceDialog by remember { mutableStateOf(false) }
     var isStoppingService by remember { mutableStateOf(false) }
 
-    val allIPAddresses = getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP)
-    val address = allIPAddresses.firstOrNull() ?: "localhost"
+    val address by produceState(
+        initialValue = "localhost",
+        key1 = isDrawerExpanded,
+    ) {
+        if (!isDrawerExpanded) return@produceState
+        while (isActive) {
+            value = withContext(Dispatchers.Default) {
+                getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP).firstOrNull() ?: "localhost"
+            }
+            delay(FILE_SHARE_ADDRESS_REFRESH_INTERVAL_MS)
+        }
+    }
     val connectedDevicesCount = fileShareState.authorizedLinkShareDevices.size
     val filesCount = fileShareState.files.size
 

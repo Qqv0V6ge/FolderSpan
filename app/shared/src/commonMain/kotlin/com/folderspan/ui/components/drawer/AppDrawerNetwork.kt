@@ -2,6 +2,8 @@ package com.folderspan.ui.components.drawer
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -11,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.folderspan.data.file.FileProtocol
+import com.folderspan.data.main.DiskBase
 import com.folderspan.data.main.Local
 import com.folderspan.data.main.network.Network
 import com.folderspan.data.main.network.NetworkEntry
@@ -24,8 +27,23 @@ import com.folderspan.ui.state.main.MainState
 import com.folderspan.ui.state.main.NetworkState
 import org.koin.compose.koinInject
 
+internal data class AppDrawerNetworkUiState(
+    val mainState: MainState,
+    val fileState: FileState,
+    val networkState: NetworkState,
+    val drawerState: DrawerState,
+    val currentDesk: DiskBase,
+    val isLoading: Boolean,
+    val isExpanded: Boolean,
+    val connectedEntries: List<NetworkEntry>,
+    val pinnedEntries: List<NetworkEntry>,
+    val pendingConnect: NetworkEntry?,
+    val onRequireConnectDialog: (NetworkEntry) -> Unit,
+    val onDismissConnectDialog: () -> Unit,
+)
+
 @Composable
-fun AppDrawerNetwork() {
+internal fun rememberAppDrawerNetworkUiState(): AppDrawerNetworkUiState {
     val mainState = koinInject<MainState>()
     val fileState = koinInject<FileState>()
     val networkState = koinInject<NetworkState>()
@@ -34,110 +52,190 @@ fun AppDrawerNetwork() {
     val currentDesk by fileState.deskType.collectAsState()
     val isLoading by fileState.isLoading.collectAsState()
     var pendingConnect by remember { mutableStateOf<NetworkEntry?>(null) }
-    val pinnedEntries = networkState.entries
-        .filter { entry ->
-            entry.network.pinned &&
-                    networkState.connectedEntries.none { connected -> connected.id == entry.id }
-        }
-        .sortedBy { entry -> entry.network.name.lowercase() }
 
-    AppDrawerItem(
-        "网络",
-        actions = {
-            Row {
-                Icon(
-                    Icons.Default.Add,
-                    null,
-                    Modifier.clip(RoundedCornerShape(25.dp))
-                        .clickable { mainState.pushScreen(NetworkAddEntryScreen()) }
-                )
-                Spacer(Modifier.width(8.dp))
-                Icon(
-                    Icons.Default.Settings,
-                    null,
-                    Modifier.clip(RoundedCornerShape(25.dp))
-                        .clickable { mainState.pushScreen(NetworkManageScreen()) }
-                )
-                Spacer(Modifier.width(8.dp))
-                Icon(
-                    if (isExpandNetwork) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                    null,
-                    Modifier.clip(RoundedCornerShape(25.dp))
-                        .clickable { drawerState.updateExpandNetwork(!isExpandNetwork) }
-                )
+    val entries = networkState.entries.toList()
+    val connectedSnapshot = networkState.connectedEntries.toList()
+    val connectedEntries = remember(connectedSnapshot) { connectedSnapshot }
+    val pinnedEntries = remember(entries, connectedEntries) {
+        val connectedIds = connectedEntries.mapTo(hashSetOf()) { entry -> entry.id }
+        entries
+            .filter { entry ->
+                entry.network.pinned && entry.id !in connectedIds
             }
-        }
+            .sortedBy { entry -> entry.network.name.lowercase() }
+    }
+
+    return AppDrawerNetworkUiState(
+        mainState = mainState,
+        fileState = fileState,
+        networkState = networkState,
+        drawerState = drawerState,
+        currentDesk = currentDesk,
+        isLoading = isLoading,
+        isExpanded = isExpandNetwork,
+        connectedEntries = connectedEntries,
+        pinnedEntries = pinnedEntries,
+        pendingConnect = pendingConnect,
+        onRequireConnectDialog = { entry -> pendingConnect = entry },
+        onDismissConnectDialog = { pendingConnect = null },
+    )
+}
+
+internal fun LazyListScope.appDrawerNetwork(uiState: AppDrawerNetworkUiState) {
+    item(
+        key = "drawer_network_header",
+        contentType = "drawer_group_header",
     ) {
-        if (!isExpandNetwork) return@AppDrawerItem
-        for ((id, network) in networkState.connectedEntries) {
-            val protocolLabel = formatProtocolLabel(network)
-            val isConnecting = currentDesk is Network && currentDesk == network && isLoading
-            NavigationDrawerItem(
-                icon = {
-                    if (isConnecting) {
-                        CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
-                    } else {
-                        Icon(Icons.Default.Language, contentDescription = null)
-                    }
-                },
-                label = { Text("${network.name} ($protocolLabel)") },
-                selected = currentDesk is Network && currentDesk == network,
-                badge = {
-                    if (isConnecting) {
-                        Badge(
-                            containerColor = MaterialTheme.colorScheme.tertiary
-                        ) { Text("连接中") }
-                    } else {
-                        Icon(
-                            Icons.Default.Close,
-                            "断开连接",
-                            Modifier
-                                .clip(RoundedCornerShape(25.dp))
-                                .clickable {
-                                    network.disconnect()
-                                    networkState.connectedEntries.removeAll { item -> item.id == id }
-                                    if (currentDesk is Network && currentDesk == network) {
-                                        fileState.updateDesk(FileProtocol.Local, Local())
-                                    }
-                                }
-                        )
-                    }
-                },
-                onClick = { fileState.updateDesk(FileProtocol.Network, network) },
-                modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+        AppDrawerHeader(
+            title = "网络",
+            actions = { AppDrawerNetworkActions(uiState) },
+        )
+    }
+
+    if (uiState.isExpanded) {
+        items(
+            items = uiState.connectedEntries,
+            key = { entry -> "drawer_network_connected_${entry.id}" },
+            contentType = { "drawer_network_connected_row" },
+        ) { entry ->
+            AppDrawerConnectedNetworkItem(
+                entry = entry,
+                uiState = uiState,
             )
         }
-        if (pinnedEntries.isNotEmpty()) {
-            Spacer(Modifier.height(6.dp))
-            for (entry in pinnedEntries) {
-                val network = entry.network
-                val protocolLabel = formatProtocolLabel(network)
-                NavigationDrawerItem(
-                    icon = { Icon(Icons.Default.Language, contentDescription = null) },
-                    label = { Text("${network.name} ($protocolLabel)") },
-                    selected = currentDesk is Network && currentDesk == network,
-                    onClick = {
-                        val isConnected = networkState.connectedEntries.any { item -> item.id == entry.id }
-                        if (isConnected) {
-                            fileState.updateDesk(FileProtocol.Network, network)
-                        } else {
-                            pendingConnect = entry
-                        }
-                    },
-                    modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+
+        if (uiState.pinnedEntries.isNotEmpty()) {
+            item(
+                key = "drawer_network_pinned_spacing",
+                contentType = "drawer_group_spacing",
+            ) {
+                Spacer(Modifier.height(6.dp))
+            }
+
+            items(
+                items = uiState.pinnedEntries,
+                key = { entry -> "drawer_network_pinned_${entry.id}" },
+                contentType = { "drawer_network_pinned_row" },
+            ) { entry ->
+                AppDrawerPinnedNetworkItem(
+                    entry = entry,
+                    uiState = uiState,
                 )
             }
         }
     }
 
-    pendingConnect?.let { entry ->
+    item(
+        key = "drawer_network_footer",
+        contentType = "drawer_group_spacing",
+    ) {
+        Spacer(Modifier.height(12.dp))
+    }
+}
+
+@Composable
+private fun AppDrawerNetworkActions(uiState: AppDrawerNetworkUiState) {
+    Row {
+        Icon(
+            Icons.Default.Add,
+            null,
+            Modifier.clip(RoundedCornerShape(25.dp))
+                .clickable { uiState.mainState.pushScreen(NetworkAddEntryScreen()) }
+        )
+        Spacer(Modifier.width(8.dp))
+        Icon(
+            Icons.Default.Settings,
+            null,
+            Modifier.clip(RoundedCornerShape(25.dp))
+                .clickable { uiState.mainState.pushScreen(NetworkManageScreen()) }
+        )
+        Spacer(Modifier.width(8.dp))
+        Icon(
+            if (uiState.isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+            null,
+            Modifier.clip(RoundedCornerShape(25.dp))
+                .clickable { uiState.drawerState.updateExpandNetwork(!uiState.isExpanded) }
+        )
+    }
+}
+
+@Composable
+private fun AppDrawerConnectedNetworkItem(
+    entry: NetworkEntry,
+    uiState: AppDrawerNetworkUiState,
+) {
+    val network = entry.network
+    val protocolLabel = formatProtocolLabel(network)
+    val isConnecting = uiState.currentDesk is Network && uiState.currentDesk == network && uiState.isLoading
+    NavigationDrawerItem(
+        icon = {
+            if (isConnecting) {
+                CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
+            } else {
+                Icon(Icons.Default.Language, contentDescription = null)
+            }
+        },
+        label = { Text("${network.name} ($protocolLabel)") },
+        selected = uiState.currentDesk is Network && uiState.currentDesk == network,
+        badge = {
+            if (isConnecting) {
+                Badge(
+                    containerColor = MaterialTheme.colorScheme.tertiary
+                ) { Text("连接中") }
+            } else {
+                Icon(
+                    Icons.Default.Close,
+                    "断开连接",
+                    Modifier
+                        .clip(RoundedCornerShape(25.dp))
+                        .clickable {
+                            network.disconnect()
+                            uiState.networkState.connectedEntries.removeAll { item -> item.id == entry.id }
+                            if (uiState.currentDesk is Network && uiState.currentDesk == network) {
+                                uiState.fileState.updateDesk(FileProtocol.Local, Local())
+                            }
+                        }
+                )
+            }
+        },
+        onClick = { uiState.fileState.updateDesk(FileProtocol.Network, network) },
+        modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+    )
+}
+
+@Composable
+private fun AppDrawerPinnedNetworkItem(
+    entry: NetworkEntry,
+    uiState: AppDrawerNetworkUiState,
+) {
+    val network = entry.network
+    val protocolLabel = formatProtocolLabel(network)
+    NavigationDrawerItem(
+        icon = { Icon(Icons.Default.Language, contentDescription = null) },
+        label = { Text("${network.name} ($protocolLabel)") },
+        selected = uiState.currentDesk is Network && uiState.currentDesk == network,
+        onClick = {
+            val isConnected = uiState.networkState.connectedEntries.any { item -> item.id == entry.id }
+            if (isConnected) {
+                uiState.fileState.updateDesk(FileProtocol.Network, network)
+            } else {
+                uiState.onRequireConnectDialog(entry)
+            }
+        },
+        modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+    )
+}
+
+@Composable
+internal fun AppDrawerNetworkDialog(uiState: AppDrawerNetworkUiState) {
+    uiState.pendingConnect?.let { entry ->
         NetworkConnectDialog(
             name = entry.network.name,
-            onDismissRequest = { pendingConnect = null },
+            onDismissRequest = uiState.onDismissConnectDialog,
             onConfirm = {
-                pendingConnect = null
-                networkState.connectEntry(entry)
-                fileState.updateDesk(FileProtocol.Network, entry.network)
+                uiState.onDismissConnectDialog()
+                uiState.networkState.connectEntry(entry)
+                uiState.fileState.updateDesk(FileProtocol.Network, entry.network)
             }
         )
     }

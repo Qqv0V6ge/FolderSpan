@@ -250,6 +250,9 @@ private fun SyncRunRecordCard(
     record: SyncRunRecord,
     onRetry: () -> Unit,
 ) {
+    val runTimeText = remember(record.startedAt, record.endedAt) {
+        "开始 ${record.startedAt.timestampToYMDHM()} · 结束 ${record.endedAt.timestampToYMDHM()}"
+    }
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
@@ -270,7 +273,7 @@ private fun SyncRunRecordCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                text = "开始 ${record.startedAt.timestampToYMDHM()} · 结束 ${record.endedAt.timestampToYMDHM()}",
+                text = runTimeText,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

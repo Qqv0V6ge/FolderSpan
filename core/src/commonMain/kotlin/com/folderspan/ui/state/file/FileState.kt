@@ -1,7 +1,6 @@
 package com.folderspan.ui.state.file
 
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateMapOf
 import com.folderspan.data.file.FileInfo
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
@@ -20,8 +19,19 @@ import com.folderspan.ui.state.main.*
 import com.folderspan.utils.PathUtils
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+
+private data class FileListRequestContext(
+    val token: Any,
+    val desk: DiskBase,
+    val path: String,
+    val location: FileScrollLocation,
+    val previousContentLocation: FileScrollLocation?,
+    val previousException: Throwable?,
+)
 
 class FileState : KoinComponent {
     val taskState: TaskState by inject()
@@ -177,7 +187,11 @@ class FileState : KoinComponent {
     private val lastPathsByDisk = mutableMapOf<String, String>()
 
     val fileAndFolder = mutableStateListOf<FileSimpleInfo>()
-    private val scrollPositions = mutableStateMapOf<String, FileScrollPosition>()
+    private val scrollPositions = mutableMapOf<FileScrollLocation, FileScrollPosition>()
+    private val _contentLocation = MutableStateFlow<FileScrollLocation?>(null)
+    val contentLocation: StateFlow<FileScrollLocation?> = _contentLocation
+    private val fileListRequestMutex = Mutex()
+    private var activeFileListRequest: Any? = null
 
     private val _rootPath: MutableStateFlow<PathInfo> = MutableStateFlow(PathInfo("", 0, 0))
     val rootPath: StateFlow<PathInfo> = _rootPath
@@ -200,16 +214,9 @@ class FileState : KoinComponent {
     private val _path: MutableStateFlow<String> = MutableStateFlow(homePath)
     val path: StateFlow<String> = _path
 
-    // 更新当前路径并处理滚动位置缓存
+    // 更新当前路径
     suspend fun updatePath(value: String) {
         cancelListRequestsForDesk(_deskType.value)
-        val oldPath = _path.value
-        if (oldPath != value) {
-            val separator = _deskType.value.pathSeparator
-            if (isParentPath(value, oldPath, separator)) {
-                clearScrollPositionsUnder(value, separator)
-            }
-        }
         _path.value = value
         val pathInfo =
             _rootPaths.value
@@ -236,44 +243,20 @@ class FileState : KoinComponent {
 
     private suspend fun cancelListRequestsForDesk(desk: DiskBase) = entryReader.cancelListRequestsForDesk(desk)
 
+    fun scrollLocation(desk: DiskBase, path: String): FileScrollLocation {
+        return buildFileScrollLocation(desk, path)
+    }
+
     // 记录目录滚动位置
-    fun updateScrollPosition(path: String, index: Int, offset: Int) {
-        scrollPositions[path] = FileScrollPosition(index, offset)
+    fun updateScrollPosition(location: FileScrollLocation, index: Int, offset: Int) {
+        val position = FileScrollPosition(index, offset)
+        if (scrollPositions[location] != position) {
+            scrollPositions[location] = position
+        }
     }
 
     // 获取目录滚动位置
-    fun getScrollPosition(path: String): FileScrollPosition? = scrollPositions[path]
-
-    // 清理子路径的滚动位置缓存
-    private fun clearScrollPositionsUnder(parentPath: String, separator: String) {
-        if (scrollPositions.isEmpty()) return
-        val normalizedParent = normalizePath(parentPath, separator)
-        val prefix = if (normalizedParent == separator) normalizedParent else normalizedParent + separator
-        val keysToRemove = scrollPositions.keys.filter { path ->
-            val normalizedPath = normalizePath(path, separator)
-            normalizedPath != normalizedParent && normalizedPath.startsWith(prefix)
-        }
-        keysToRemove.forEach(scrollPositions::remove)
-    }
-
-    // 判断是否为父路径关系
-    private fun isParentPath(parentPath: String, childPath: String, separator: String): Boolean {
-        val normalizedParent = normalizePath(parentPath, separator)
-        val normalizedChild = normalizePath(childPath, separator)
-        if (normalizedParent == normalizedChild) return false
-        val prefix = if (normalizedParent == separator) normalizedParent else normalizedParent + separator
-        return normalizedChild.startsWith(prefix)
-    }
-
-    // 归一化路径用于比较
-    private fun normalizePath(path: String, separator: String): String {
-        var normalized = path.trim()
-        if (normalized == separator) return separator
-        while (normalized.endsWith(separator) && normalized.length > separator.length) {
-            normalized = normalized.dropLast(separator.length)
-        }
-        return normalized
-    }
+    fun getScrollPosition(location: FileScrollLocation): FileScrollPosition? = scrollPositions[location]
 
     private val _deskType: MutableStateFlow<DiskBase> = MutableStateFlow(Local())
     val deskType: StateFlow<DiskBase> = _deskType
@@ -314,46 +297,98 @@ class FileState : KoinComponent {
 
     // 刷新当前路径的文件列表
     suspend fun updateFileAndFolder() {
-        cancelListRequestsForDesk(_deskType.value)
-        _isLoading.value = true
-        _exception.value = null
-        fileAndFolder.clear()
+        val request = fileListRequestMutex.withLock {
+            val desk = _deskType.value
+            val path = _path.value
+            FileListRequestContext(
+                token = Any(),
+                desk = desk,
+                path = path,
+                location = scrollLocation(desk, path),
+                previousContentLocation = _contentLocation.value,
+                previousException = _exception.value,
+            ).also { context ->
+                activeFileListRequest = context.token
+                _isLoading.value = true
+                _contentLocation.value = null
+                _exception.value = null
+            }
+        }
 
+        var wasCancelled = false
         try {
-            val fileAndFolderResult = getFileAndFolder(_path.value)
-            if (fileAndFolderResult.isSuccess) {
-                val files = fileAndFolderResult.getOrNull() ?: emptyList()
-                fileAndFolder.addAll(files)
+            cancelListRequestsForDesk(request.desk)
+            val canLoad = fileListRequestMutex.withLock {
+                isCurrentFileListRequest(request)
+            }
+            if (!canLoad) return
 
+            val fileAndFolderResult = getFileAndFolder(request.path)
+            var committedFiles: List<FileSimpleInfo>? = null
+            fileListRequestMutex.withLock {
+                if (isCurrentFileListRequest(request)) {
+                    fileAndFolder.clear()
+                    if (fileAndFolderResult.isSuccess) {
+                        val files = fileAndFolderResult.getOrNull() ?: emptyList()
+                        fileAndFolder.addAll(files)
+                        committedFiles = files
+                        if (files.isEmpty()) {
+                            _exception.value = EmptyDataException()
+                        }
+                    } else {
+                        val error = fileAndFolderResult.exceptionOrNull()
+                        if (error !is CancellationException) {
+                            _exception.value = error
+                        }
+                    }
+                    _contentLocation.value = request.location
+                }
+            }
+
+            committedFiles?.let { files ->
                 mainScope.launch {
-                    val (protocol, protocolId) = resolveFavoriteContext(_deskType.value)
+                    val (protocol, protocolId) = resolveFavoriteContext(request.desk)
                     runCatching {
                         fileFavoriteState.loadFavoritesForCurrentFiles(
                             protocol,
                             protocolId,
-                            files.map { item -> item.path }
+                            files.map { item -> item.path },
                         )
                     }
                 }
-
-                if (files.isEmpty()) {
-                    _exception.value = EmptyDataException()
-                }
             }
-
-            if (fileAndFolderResult.isFailure) {
-                val error = fileAndFolderResult.exceptionOrNull()
-                if (error !is CancellationException) {
-                    _exception.value = error
-                }
-            }
+        } catch (e: CancellationException) {
+            wasCancelled = true
+            throw e
         } catch (e: Throwable) {
-            if (e !is CancellationException) {
-                _exception.value = e
+            fileListRequestMutex.withLock {
+                if (isCurrentFileListRequest(request)) {
+                    fileAndFolder.clear()
+                    if (e !is CancellationException) {
+                        _exception.value = e
+                    }
+                    _contentLocation.value = request.location
+                }
             }
         } finally {
-            _isLoading.value = false
+            withContext(NonCancellable) {
+                fileListRequestMutex.withLock {
+                    if (activeFileListRequest === request.token) {
+                        if (wasCancelled) {
+                            _contentLocation.value = request.previousContentLocation
+                            _exception.value = request.previousException
+                        }
+                        activeFileListRequest = null
+                        _isLoading.value = false
+                    }
+                }
+            }
         }
+    }
+
+    private fun isCurrentFileListRequest(request: FileListRequestContext): Boolean {
+        return activeFileListRequest === request.token &&
+            scrollLocation(_deskType.value, _path.value) == request.location
     }
 
     // 获取当前桌面的根路径列表

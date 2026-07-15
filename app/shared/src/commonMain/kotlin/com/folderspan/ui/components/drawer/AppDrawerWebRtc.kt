@@ -2,6 +2,8 @@ package com.folderspan.ui.components.drawer
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -10,10 +12,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.folderspan.data.main.webrtc.WebRtcRoomProfile
 import com.folderspan.data.main.webrtc.matchesActiveConfig
 import com.folderspan.service.webrtc.models.WebRtcConnectionStatus
 import com.folderspan.service.webrtc.models.toRoomChineseLabel
@@ -27,8 +31,21 @@ import com.folderspan.ui.state.main.MainState
 import com.folderspan.ui.state.main.WebRtcRoomState
 import org.koin.compose.koinInject
 
+internal data class AppDrawerWebRtcUiState(
+    val mainState: MainState,
+    val deviceState: DeviceState,
+    val drawerState: DrawerState,
+    val isExpanded: Boolean,
+    val hasActiveRoomConfig: Boolean,
+    val activeRoom: WebRtcRoomProfile?,
+    val pinnedRooms: List<WebRtcRoomProfile>,
+    val isConnecting: Boolean,
+    val roomName: String,
+    val roomSummary: String,
+)
+
 @Composable
-fun AppDrawerWebRtc() {
+internal fun AppDrawerWebRtc(): AppDrawerWebRtcUiState {
     val mainState = koinInject<MainState>()
     val roomState = koinInject<WebRtcRoomState>()
     val drawerState = koinInject<DrawerState>()
@@ -39,14 +56,19 @@ fun AppDrawerWebRtc() {
     val activeRoomConfig by deviceState.webRtcRoomConfig.collectAsState()
     val peerSessionStates by deviceState.webRtcPeerSessionStates.collectAsState()
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(roomState) {
         roomState.loadPersisted()
     }
 
-    val activeRoom = roomState.rooms.firstOrNull { item -> item.matchesActiveConfig(activeRoomConfig) }
-    val pinnedRooms = roomState.rooms.filter { item ->
-        item.pinned && !item.matchesActiveConfig(activeRoomConfig)
+    val rooms = roomState.rooms.toList()
+    val roomSelection = remember(rooms, activeRoomConfig) {
+        val activeRoom = rooms.firstOrNull { item -> item.matchesActiveConfig(activeRoomConfig) }
+        val pinnedRooms = rooms.filter { item ->
+            item.pinned && !item.matchesActiveConfig(activeRoomConfig)
+        }
+        activeRoom to pinnedRooms
     }
+    val activeRoom = roomSelection.first
     val isConnecting = connectionStatus == WebRtcConnectionStatus.Connecting
     val roomName = activeRoom?.name ?: "当前房间"
     val roomSummary = when (connectionStatus) {
@@ -55,100 +77,160 @@ fun AppDrawerWebRtc() {
         else -> connectionStatus.toRoomChineseLabel()
     }
 
-    AppDrawerItem(
-        "WebRTC",
-        actions = {
-            Row {
-                Icon(
-                    Icons.Default.Add,
-                    null,
-                    Modifier
-                        .clip(RoundedCornerShape(25.dp))
-                        .clickable { mainState.pushScreen(WebRtcRoomEditScreen()) }
-                )
-                Spacer(Modifier.width(8.dp))
-                Icon(
-                    Icons.Default.Settings,
-                    null,
-                    Modifier
-                        .clip(RoundedCornerShape(25.dp))
-                        .clickable { mainState.pushScreen(WebRtcRoomManageScreen()) }
-                )
-                Spacer(Modifier.width(8.dp))
-                Icon(
-                    if (isExpandWebRtc) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                    null,
-                    Modifier
-                        .clip(RoundedCornerShape(25.dp))
-                        .clickable { drawerState.updateExpandWebRtc(!isExpandWebRtc) }
-                )
-            }
-        }
+    return AppDrawerWebRtcUiState(
+        mainState = mainState,
+        deviceState = deviceState,
+        drawerState = drawerState,
+        isExpanded = isExpandWebRtc,
+        hasActiveRoomConfig = activeRoomConfig != null,
+        activeRoom = activeRoom,
+        pinnedRooms = roomSelection.second,
+        isConnecting = isConnecting,
+        roomName = roomName,
+        roomSummary = roomSummary,
+    )
+}
+
+internal fun LazyListScope.appDrawerWebRtc(uiState: AppDrawerWebRtcUiState) {
+    item(
+        key = "drawer_webrtc_header",
+        contentType = "drawer_group_header",
     ) {
-        if (!isExpandWebRtc) return@AppDrawerItem
+        AppDrawerHeader(
+            title = "WebRTC",
+            actions = { AppDrawerWebRtcActions(uiState) },
+        )
+    }
 
-        if (activeRoomConfig != null) {
-            NavigationDrawerItem(
-                icon = {
-                    if (isConnecting) {
-                        CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
-                    } else {
-                        Icon(Icons.Default.Link, contentDescription = null)
-                    }
-                },
-                label = {
-                    WebRtcDrawerLabel(
-                        title = roomName,
-                        subtitle = roomSummary,
-                        source = activeRoom?.source
-                    )
-                },
-                selected = false,
-                badge = {
-                    if (isConnecting) {
-                        Badge(
-                            containerColor = MaterialTheme.colorScheme.tertiary
-                        ) {
-                            Text("连接中")
-                        }
-                    } else {
-                        Icon(
-                            Icons.Default.Close,
-                            "断开连接",
-                            Modifier
-                                .clip(RoundedCornerShape(25.dp))
-                                .clickable { deviceState.disconnectWebRtcRoom() }
-                        )
-                    }
-                },
-                onClick = { mainState.pushScreen(WebRtcRoomDevicesScreen()) },
-                modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
-            )
+    if (uiState.isExpanded) {
+        if (uiState.hasActiveRoomConfig) {
+            item(
+                key = "drawer_webrtc_active_room",
+                contentType = "drawer_webrtc_active_row",
+            ) {
+                AppDrawerActiveWebRtcRoomItem(uiState)
+            }
         }
 
-        if (pinnedRooms.isNotEmpty()) {
-            if (activeRoomConfig != null) {
-                Spacer(Modifier.height(6.dp))
+        if (uiState.pinnedRooms.isNotEmpty()) {
+            if (uiState.hasActiveRoomConfig) {
+                item(
+                    key = "drawer_webrtc_pinned_spacing",
+                    contentType = "drawer_group_spacing",
+                ) {
+                    Spacer(Modifier.height(6.dp))
+                }
             }
 
-            pinnedRooms.forEach { room ->
-                NavigationDrawerItem(
-                    icon = { Icon(Icons.Default.PushPin, contentDescription = null) },
-                    label = {
-                        WebRtcDrawerLabel(
-                            title = room.name,
-                            subtitle = room.wssUrl,
-                            source = room.source
-                        )
-                    },
-                    badge = { Badge { Text("未连接") } },
-                    selected = false,
-                    onClick = { deviceState.connectWebRtcRoom(room) },
-                    modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+            items(
+                items = uiState.pinnedRooms,
+                key = { room -> "drawer_webrtc_pinned_${room.id}" },
+                contentType = { "drawer_webrtc_pinned_row" },
+            ) { room ->
+                AppDrawerPinnedWebRtcRoomItem(
+                    room = room,
+                    uiState = uiState,
                 )
             }
         }
     }
+
+    item(
+        key = "drawer_webrtc_footer",
+        contentType = "drawer_group_spacing",
+    ) {
+        Spacer(Modifier.height(12.dp))
+    }
+}
+
+@Composable
+private fun AppDrawerWebRtcActions(uiState: AppDrawerWebRtcUiState) {
+    Row {
+        Icon(
+            Icons.Default.Add,
+            null,
+            Modifier
+                .clip(RoundedCornerShape(25.dp))
+                .clickable { uiState.mainState.pushScreen(WebRtcRoomEditScreen()) }
+        )
+        Spacer(Modifier.width(8.dp))
+        Icon(
+            Icons.Default.Settings,
+            null,
+            Modifier
+                .clip(RoundedCornerShape(25.dp))
+                .clickable { uiState.mainState.pushScreen(WebRtcRoomManageScreen()) }
+        )
+        Spacer(Modifier.width(8.dp))
+        Icon(
+            if (uiState.isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+            null,
+            Modifier
+                .clip(RoundedCornerShape(25.dp))
+                .clickable { uiState.drawerState.updateExpandWebRtc(!uiState.isExpanded) }
+        )
+    }
+}
+
+@Composable
+private fun AppDrawerActiveWebRtcRoomItem(uiState: AppDrawerWebRtcUiState) {
+    NavigationDrawerItem(
+        icon = {
+            if (uiState.isConnecting) {
+                CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
+            } else {
+                Icon(Icons.Default.Link, contentDescription = null)
+            }
+        },
+        label = {
+            WebRtcDrawerLabel(
+                title = uiState.roomName,
+                subtitle = uiState.roomSummary,
+                source = uiState.activeRoom?.source
+            )
+        },
+        selected = false,
+        badge = {
+            if (uiState.isConnecting) {
+                Badge(
+                    containerColor = MaterialTheme.colorScheme.tertiary
+                ) {
+                    Text("连接中")
+                }
+            } else {
+                Icon(
+                    Icons.Default.Close,
+                    "断开连接",
+                    Modifier
+                        .clip(RoundedCornerShape(25.dp))
+                        .clickable { uiState.deviceState.disconnectWebRtcRoom() }
+                )
+            }
+        },
+        onClick = { uiState.mainState.pushScreen(WebRtcRoomDevicesScreen()) },
+        modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+    )
+}
+
+@Composable
+private fun AppDrawerPinnedWebRtcRoomItem(
+    room: WebRtcRoomProfile,
+    uiState: AppDrawerWebRtcUiState,
+) {
+    NavigationDrawerItem(
+        icon = { Icon(Icons.Default.PushPin, contentDescription = null) },
+        label = {
+            WebRtcDrawerLabel(
+                title = room.name,
+                subtitle = room.wssUrl,
+                source = room.source
+            )
+        },
+        badge = { Badge { Text("未连接") } },
+        selected = false,
+        onClick = { uiState.deviceState.connectWebRtcRoom(room) },
+        modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+    )
 }
 
 @Composable

@@ -832,6 +832,7 @@ fun TextFieldWithTypeDialog(
 @Composable
 fun FileWarningOperationDialog() {
     val operationState = koinInject<FileOperationState>()
+    val fileFilterState = koinInject<FileFilterState>()
 
     AlertDialog(
         modifier = Modifier.padding(16.dp),
@@ -857,7 +858,7 @@ fun FileWarningOperationDialog() {
                                 ListItem(
                                     headlineContent = { Text(file.src.name) },
                                     supportingContent = { FileWarningDialogItem(file.src) },
-                                    leadingContent = { FileIcon(file.src) },
+                                    leadingContent = { FileIcon(file.src, fileFilterState = fileFilterState) },
                                     trailingContent = {
                                         Badge(
                                             containerColor = MaterialTheme.colorScheme.primaryContainer
@@ -872,7 +873,7 @@ fun FileWarningOperationDialog() {
                                 ListItem(
                                     headlineContent = { Text(file.dest.name) },
                                     supportingContent = { FileWarningDialogItem(file.dest) },
-                                    leadingContent = { FileIcon(file.dest) },
+                                    leadingContent = { FileIcon(file.dest, fileFilterState = fileFilterState) },
                                     trailingContent = {
                                         Badge { Text("旧") }
                                     },
@@ -965,15 +966,17 @@ fun FileWarningOperationDialog() {
 // 冲突项信息展示行
 @Composable
 internal fun FileWarningDialogItem(newFile: FileSimpleInfo) {
+    val sizeText = remember(newFile.size, newFile.isDirectory) {
+        if (newFile.isDirectory) "${newFile.size}项" else newFile.size.formatFileSize()
+    }
+    val parentPath = remember(newFile.path, newFile.name) {
+        newFile.path.replace(newFile.name, "")
+    }
     Row {
-        if (newFile.isDirectory) {
-            Text("${newFile.size}项", style = MaterialTheme.typography.bodySmall)
-        } else {
-            Text(newFile.size.formatFileSize(), style = MaterialTheme.typography.bodySmall)
-        }
+        Text(sizeText, style = MaterialTheme.typography.bodySmall)
         Spacer(Modifier.width(8.dp))
         Text(
-            newFile.path.replace(newFile.name, ""),
+            parentPath,
             maxLines = 1,
             style = MaterialTheme.typography.bodySmall
         )

@@ -9,6 +9,27 @@ import kotlin.test.assertEquals
 
 class FileListFilterTest {
     @Test
+    fun extensionIndexMatchesLinearLookupAndKeepsFirstDuplicate() {
+        val imageFilter = fileFilters().first()
+        val fallbackFilter = FileFilter(
+            id = 3L,
+            name = "备用",
+            type = FileFilterType.Misc,
+            extensions = listOf(".png", ".bin"),
+            icon = null,
+            sort = 3L,
+        )
+        val filters = fileFilters() + fallbackFilter
+
+        val index = filters.indexByExtension()
+
+        assertEquals(filters.getFilterByExtension(".png"), index[".png"])
+        assertEquals(imageFilter, index[".png"])
+        assertEquals(fallbackFilter, index[".bin"])
+        assertEquals(null, index[".unknown"])
+    }
+
+    @Test
     fun hiddenFilterCombinesWithFolderFilter() {
         val result = sampleFiles().filter(
             isHidden = true,

@@ -255,7 +255,9 @@ object HomeScreen : AppScreenRoute {
 
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         var showSelectedFilesSheet by remember { mutableStateOf(false) }
-        val selectedFiles = homeState.checkedFileSimpleInfo
+        val selectedFiles by remember(homeState) {
+            derivedStateOf { homeState.checkedFileSimpleInfo.toList() }
+        }
         var batchInfoFiles by remember { mutableStateOf<List<FileSimpleInfo>>(emptyList()) }
 
         LaunchedEffect(selectedFiles.size) {
@@ -267,11 +269,14 @@ object HomeScreen : AppScreenRoute {
             }
         }
 
-        val files = fileFilterState.filter(fileState.fileAndFolder, updateKey)
-        val isCheckedAll =
-            homeState.checkedFileSimpleInfo.size == files.count { item ->
-                homeState.checkedFileSimpleInfo.contains(item)
-            } && homeState.checkedFileSimpleInfo.size == files.size
+        val currentEntries by remember(fileState) {
+            derivedStateOf { fileState.fileAndFolder.toList() }
+        }
+        val files = remember(currentEntries, updateKey) {
+            fileFilterState.filter(currentEntries, updateKey)
+        }
+        val selectedFileSet = remember(selectedFiles) { selectedFiles.toSet() }
+        val isCheckedAll = selectedFiles.size == files.size && selectedFileSet.containsAll(files)
         if (showSelectedFilesSheet) {
             ModalBottomSheet(
                 onDismissRequest = {
@@ -307,7 +312,7 @@ object HomeScreen : AppScreenRoute {
                                         }
                                     }
                                 },
-                                leadingContent = { FileIcon(file) },
+                                leadingContent = { FileIcon(file, fileFilterState = fileFilterState) },
                                 trailingContent = {
                                     IconButton(onClick = { homeState.checkedFileSimpleInfo.remove(file) }) {
                                         Icon(Icons.Default.Delete, contentDescription = "移除")
@@ -322,7 +327,7 @@ object HomeScreen : AppScreenRoute {
 
 
         HomeBottomBarContent(
-            selectedFileCount = homeState.checkedFileSimpleInfo.size,
+            selectedFileCount = selectedFiles.size,
             isCheckedAll = isCheckedAll,
             isPasteCopyFile = isPasteCopyFile,
             isPasteMoveFile = isPasteMoveFile,

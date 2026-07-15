@@ -11,6 +11,7 @@ import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -30,6 +31,10 @@ fun FileShareHistoryListItem(
     onClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    val sizeText = remember(history.fileSize, history.isDirectory) {
+        if (history.isDirectory) "${history.fileSize}项" else history.fileSize.formatFileSize()
+    }
+    val timestampText = remember(history.timestamp) { history.timestamp.timestampToYMDHM() }
     val statusColor = when (history.status) {
         FileShareStatus.WAITING -> MaterialTheme.colorScheme.tertiary
         FileShareStatus.SENDING -> MaterialTheme.colorScheme.secondary
@@ -76,16 +81,12 @@ fun FileShareHistoryListItem(
         supportingContent = {
             Row {
                 Text(
-                    if (history.isDirectory) {
-                        "${history.fileSize}项"
-                    } else {
-                        history.fileSize.formatFileSize()
-                    },
+                    sizeText,
                     style = MaterialTheme.typography.bodySmall
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    history.timestamp.timestampToYMDHM(),
+                    timestampText,
                     style = MaterialTheme.typography.bodySmall
                 )
             }
