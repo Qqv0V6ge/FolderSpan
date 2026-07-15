@@ -15,16 +15,13 @@ final class ShareViewController: UIViewController {
         }
     }
 
+    private let appIconImageView = UIImageView()
     private let brandLabel = UILabel()
     private let stateIconContainer = UIView()
     private let stateIcon = UIImageView()
     private let statusLabel = UILabel()
     private let detailLabel = UILabel()
     private let activityIndicator = UIActivityIndicatorView(style: .medium)
-    private let destinationCard = UIView()
-    private let destinationIcon = UIImageView()
-    private let destinationTitleLabel = UILabel()
-    private let destinationValueLabel = UILabel()
     private let doneButton = UIButton(type: .system)
     private let footnoteLabel = UILabel()
 
@@ -39,11 +36,18 @@ final class ShareViewController: UIViewController {
             traits.userInterfaceStyle == .dark ? .systemBackground : UIColor(red: 0.98, green: 0.99, blue: 0.96, alpha: 1)
         }
 
-        brandLabel.font = .preferredFont(forTextStyle: .subheadline).withWeight(.semibold)
+        configureBrandIcon()
+
+        brandLabel.font = .preferredFont(forTextStyle: .title2).withWeight(.bold)
         brandLabel.textColor = Palette.brand
         brandLabel.text = "FolderSpan"
         brandLabel.textAlignment = .center
         brandLabel.adjustsFontForContentSizeCategory = true
+
+        let brandStack = UIStackView(arrangedSubviews: [appIconImageView, brandLabel])
+        brandStack.axis = .horizontal
+        brandStack.alignment = .center
+        brandStack.spacing = 14
 
         stateIconContainer.backgroundColor = Palette.brandSurface
         stateIconContainer.layer.cornerRadius = 40
@@ -72,8 +76,6 @@ final class ShareViewController: UIViewController {
         detailLabel.text = "正在读取所选文件"
         detailLabel.adjustsFontForContentSizeCategory = true
 
-        configureDestinationCard()
-
         doneButton.setTitle("完成", for: .normal)
         doneButton.backgroundColor = Palette.brand
         doneButton.tintColor = .white
@@ -94,22 +96,20 @@ final class ShareViewController: UIViewController {
         footnoteLabel.isHidden = true
 
         let stack = UIStackView(arrangedSubviews: [
-            brandLabel,
+            brandStack,
             stateIconContainer,
             statusLabel,
             detailLabel,
-            destinationCard,
             doneButton,
             footnoteLabel,
         ])
         stack.axis = .vertical
         stack.alignment = .center
         stack.spacing = 12
-        stack.setCustomSpacing(28, after: brandLabel)
+        stack.setCustomSpacing(30, after: brandStack)
         stack.setCustomSpacing(24, after: stateIconContainer)
         stack.setCustomSpacing(8, after: statusLabel)
-        stack.setCustomSpacing(24, after: detailLabel)
-        stack.setCustomSpacing(20, after: destinationCard)
+        stack.setCustomSpacing(28, after: detailLabel)
         stack.setCustomSpacing(12, after: doneButton)
         stack.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(stack)
@@ -120,8 +120,9 @@ final class ShareViewController: UIViewController {
             stack.centerYAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerYAnchor, constant: -8),
             stack.topAnchor.constraint(greaterThanOrEqualTo: view.safeAreaLayoutGuide.topAnchor, constant: 32),
             stack.bottomAnchor.constraint(lessThanOrEqualTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -24),
+            appIconImageView.widthAnchor.constraint(equalToConstant: 56),
+            appIconImageView.heightAnchor.constraint(equalToConstant: 56),
             detailLabel.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            destinationCard.widthAnchor.constraint(equalTo: stack.widthAnchor),
             doneButton.widthAnchor.constraint(equalTo: stack.widthAnchor),
             footnoteLabel.widthAnchor.constraint(equalTo: stack.widthAnchor),
             stateIconContainer.widthAnchor.constraint(equalToConstant: 80),
@@ -137,46 +138,42 @@ final class ShareViewController: UIViewController {
         ])
     }
 
-    private func configureDestinationCard() {
-        destinationCard.backgroundColor = Palette.brandSurface
-        destinationCard.layer.cornerRadius = 18
-        destinationCard.layer.cornerCurve = .continuous
-        destinationCard.isHidden = true
+    private func configureBrandIcon() {
+        appIconImageView.contentMode = .scaleAspectFill
+        appIconImageView.clipsToBounds = true
+        appIconImageView.layer.cornerRadius = 14
+        appIconImageView.layer.cornerCurve = .continuous
+        appIconImageView.isAccessibilityElement = true
+        appIconImageView.accessibilityLabel = "FolderSpan 应用图标"
 
-        destinationIcon.image = UIImage(systemName: "folder.fill")
-        destinationIcon.tintColor = Palette.brand
-        destinationIcon.contentMode = .scaleAspectFit
-        destinationIcon.setContentHuggingPriority(.required, for: .horizontal)
+        if let appIcon = Self.loadContainingAppIcon() {
+            appIconImageView.image = appIcon
+        } else {
+            appIconImageView.image = UIImage(systemName: "folder.fill")
+            appIconImageView.contentMode = .center
+            appIconImageView.backgroundColor = Palette.brand
+            appIconImageView.tintColor = .white
+            appIconImageView.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 25, weight: .semibold)
+        }
+    }
 
-        destinationTitleLabel.font = .preferredFont(forTextStyle: .caption1).withWeight(.medium)
-        destinationTitleLabel.textColor = .secondaryLabel
-        destinationTitleLabel.text = "保存位置"
-        destinationTitleLabel.adjustsFontForContentSizeCategory = true
+    private static func loadContainingAppIcon() -> UIImage? {
+        let containingAppURL = Bundle.main.bundleURL
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        guard let fileNames = try? FileManager.default.contentsOfDirectory(
+            at: containingAppURL,
+            includingPropertiesForKeys: nil
+        ) else {
+            return nil
+        }
 
-        destinationValueLabel.font = .preferredFont(forTextStyle: .body).withWeight(.semibold)
-        destinationValueLabel.textColor = .label
-        destinationValueLabel.text = "open://  收件箱"
-        destinationValueLabel.adjustsFontForContentSizeCategory = true
-
-        let labels = UIStackView(arrangedSubviews: [destinationTitleLabel, destinationValueLabel])
-        labels.axis = .vertical
-        labels.spacing = 3
-
-        let row = UIStackView(arrangedSubviews: [destinationIcon, labels])
-        row.axis = .horizontal
-        row.alignment = .center
-        row.spacing = 14
-        row.translatesAutoresizingMaskIntoConstraints = false
-        destinationCard.addSubview(row)
-
-        NSLayoutConstraint.activate([
-            destinationIcon.widthAnchor.constraint(equalToConstant: 28),
-            destinationIcon.heightAnchor.constraint(equalToConstant: 28),
-            row.leadingAnchor.constraint(equalTo: destinationCard.leadingAnchor, constant: 18),
-            row.trailingAnchor.constraint(equalTo: destinationCard.trailingAnchor, constant: -18),
-            row.topAnchor.constraint(equalTo: destinationCard.topAnchor, constant: 16),
-            row.bottomAnchor.constraint(equalTo: destinationCard.bottomAnchor, constant: -16),
-        ])
+        return fileNames
+            .filter { $0.lastPathComponent.hasPrefix("AppIcon") && $0.pathExtension.lowercased() == "png" }
+            .compactMap { UIImage(contentsOfFile: $0.path) }
+            .max { lhs, rhs in
+                lhs.size.width * lhs.size.height < rhs.size.width * rhs.size.height
+            }
     }
 
     private func importAttachments() {
@@ -239,7 +236,6 @@ final class ShareViewController: UIViewController {
         if importedCount > 0 {
             stateIcon.image = UIImage(systemName: failedCount > 0 ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
             stateIcon.tintColor = failedCount > 0 ? .systemOrange : Palette.brand
-            destinationCard.isHidden = false
             statusLabel.text = "已接收 \(importedCount) 个文件"
             detailLabel.text = failedCount > 0
                 ? "另有 \(failedCount) 个文件读取失败，其余文件已安全保存。"
@@ -248,7 +244,6 @@ final class ShareViewController: UIViewController {
         } else {
             stateIcon.image = UIImage(systemName: "xmark.circle.fill")
             stateIcon.tintColor = .systemRed
-            destinationCard.isHidden = true
             statusLabel.text = "导入失败"
             detailLabel.text = errorMessage ?? "无法读取所选文件"
             footnoteLabel.text = "请返回后重新选择文件再试。"
