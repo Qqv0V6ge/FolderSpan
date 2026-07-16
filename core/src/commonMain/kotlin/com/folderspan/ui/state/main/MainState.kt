@@ -3,6 +3,7 @@ package com.folderspan.ui.state.main
 import androidx.compose.material3.ColorScheme
 import com.folderspan.ui.navigation.AppNavigator
 import com.folderspan.ui.navigation.AppRoute
+import com.folderspan.ui.navigation.AppRoutePayloadStore
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.toAppRoute
 import com.folderspan.utils.WindowSizeClass
@@ -25,10 +26,15 @@ class MainState {
     }
 
     fun pushScreen(route: AppRoute) {
+        val activeNavigator = navigator
         if (windowSize == WindowSizeClass.Compact) {
             updateExpandDrawer(false)
         }
-        navigator?.push(route)
+        if (activeNavigator == null) {
+            queuePendingRoute(route)
+            return
+        }
+        activeNavigator.push(route)
     }
 
     fun pushScreen(screen: AppScreenRoute) {
@@ -71,30 +77,51 @@ class MainState {
     var windowSize: WindowSizeClass = WindowSizeClass.Expanded
 
     var navigator: AppNavigator? = null
+        private set
 
     val currentRoute: AppRoute?
         get() = navigator?.currentRoute
 
     private var pendingRoute: AppRoute? = null
 
-    fun updateNavigator(navigator: AppNavigator?) {
+    fun updateNavigator(navigator: AppNavigator) {
         this.navigator = navigator
         val route = pendingRoute
-        if (navigator != null && route != null) {
+        if (route != null) {
             pendingRoute = null
             pushScreen(route)
         }
     }
 
-    fun requestOpenScreen(route: AppRoute) {
-        if (navigator == null) {
-            pendingRoute = route
-        } else {
-            pushScreen(route)
+    /**
+     * 仅当 [navigator] 仍是当前挂载实例时才将其注销。
+     *
+     * Compose 重建导航宿主时，新实例可能先挂载，旧实例随后才执行 onDispose。身份校验可以避免
+     * 旧实例的延迟销毁回调误清除新实例。
+     */
+    fun clearNavigator(navigator: AppNavigator): Boolean {
+        val activeNavigator = this.navigator
+        if (activeNavigator !== navigator) {
+            return false
         }
+
+        this.navigator = null
+        return true
+    }
+
+    fun requestOpenScreen(route: AppRoute) {
+        pushScreen(route)
     }
 
     fun requestOpenScreen(screen: AppScreenRoute) {
         requestOpenScreen(screen.toAppRoute())
+    }
+
+    private fun queuePendingRoute(route: AppRoute) {
+        val replacedRoute = pendingRoute
+        if (replacedRoute != null && replacedRoute !== route) {
+            AppRoutePayloadStore.release(replacedRoute)
+        }
+        pendingRoute = route
     }
 }

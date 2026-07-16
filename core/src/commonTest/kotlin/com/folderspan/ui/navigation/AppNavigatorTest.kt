@@ -107,6 +107,50 @@ class AppNavigatorTest {
     }
 
     @Test
+    fun mainStateQueuesDirectPushUntilNavigatorRegisters() {
+        val mainState = MainState()
+        val navigator = MutableAppNavigator(RootRoute)
+
+        mainState.pushScreen(SettingsRoute)
+
+        assertNull(mainState.currentRoute)
+
+        mainState.updateNavigator(navigator)
+
+        assertSame(SettingsRoute, mainState.currentRoute)
+        assertEquals(listOf(RootRoute, SettingsRoute), navigator.routes)
+    }
+
+    @Test
+    fun staleNavigatorReleaseDoesNotClearNewNavigator() {
+        val mainState = MainState()
+        val oldNavigator = MutableAppNavigator(RootRoute)
+        val newNavigator = MutableAppNavigator(RootRoute)
+        mainState.updateNavigator(oldNavigator)
+        mainState.updateNavigator(newNavigator)
+
+        assertFalse(mainState.clearNavigator(oldNavigator))
+
+        mainState.pushScreen(SettingsRoute)
+
+        assertSame(newNavigator, mainState.navigator)
+        assertSame(SettingsRoute, newNavigator.currentRoute)
+        assertSame(RootRoute, oldNavigator.currentRoute)
+    }
+
+    @Test
+    fun currentNavigatorReleaseClearsNavigator() {
+        val mainState = MainState()
+        val navigator = MutableAppNavigator(RootRoute)
+        mainState.updateNavigator(navigator)
+
+        assertTrue(mainState.clearNavigator(navigator))
+
+        assertNull(mainState.navigator)
+        assertNull(mainState.currentRoute)
+    }
+
+    @Test
     fun mainStateCollapsesDrawerOnCompactPush() {
         val mainState = MainState().apply {
             windowSize = WindowSizeClass.Compact

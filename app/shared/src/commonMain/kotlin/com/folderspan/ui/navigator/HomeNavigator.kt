@@ -26,7 +26,7 @@ fun HomeNavigator() {
     DisposableEffect(appNavigator) {
         mainState.updateNavigator(appNavigator)
         onDispose {
-            mainState.updateNavigator(null)
+            mainState.clearNavigator(appNavigator)
         }
     }
 
