@@ -1,5 +1,16 @@
 package com.folderspan.utils
 
+import kotlinx.cinterop.BetaInteropApi
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.ObjCObjectVar
+import kotlinx.cinterop.alloc
+import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.ptr
+import kotlinx.cinterop.value
+import platform.Foundation.NSError
+import platform.Foundation.NSFileCoordinator
+import platform.Foundation.NSFileCoordinatorReadingWithoutChanges
+import platform.Foundation.NSFileManager
 import platform.Foundation.NSLock
 import platform.Foundation.NSURL
 
@@ -58,6 +69,66 @@ object IosSecurityScopeStore {
         val accessed = url.startAccessingSecurityScopedResource()
         return try {
             block()
+        } finally {
+            if (accessed) {
+                url.stopAccessingSecurityScopedResource()
+            }
+        }
+    }
+
+    /**
+     * Coordinates reads for URLs received from document providers before touching their contents.
+     * iCloud Drive and third-party providers may expose a zero-byte placeholder until a coordinated
+     * read materializes the actual file.
+     */
+    @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
+    inline fun <T> withCoordinatedReadIfNeeded(
+        path: String,
+        crossinline block: (coordinatedPath: String) -> T,
+    ): T {
+        val normalizedPath = path.trim()
+        val url = resolve(normalizedPath) ?: return block(normalizedPath)
+        val accessed = url.startAccessingSecurityScopedResource()
+
+        return try {
+            val coordinator = NSFileCoordinator(filePresenter = null)
+            var blockResult: Result<T>? = null
+
+            memScoped {
+                val coordinationError = alloc<ObjCObjectVar<NSError?>>()
+                coordinationError.value = null
+                coordinator.coordinateReadingItemAtURL(
+                    url = url,
+                    options = NSFileCoordinatorReadingWithoutChanges,
+                    error = coordinationError.ptr,
+                ) { coordinatedUrl ->
+                    val coordinatedPath = coordinatedUrl?.path?.trim().orEmpty()
+                    blockResult = runCatching {
+                        block(coordinatedPath.ifEmpty { normalizedPath })
+                    }
+                }
+
+                val result = blockResult
+                if (result != null) {
+                    result.getOrThrow()
+                } else if (
+                    !accessed ||
+                    (
+                        NSFileManager.defaultManager.fileExistsAtPath(normalizedPath) &&
+                            NSFileManager.defaultManager.isReadableFileAtPath(normalizedPath)
+                    )
+                ) {
+                    // Plain local URLs and app-group files can be directly readable even when a
+                    // coordinator refuses the URL. Keep those files visible instead of dropping
+                    // them from open://.
+                    block(normalizedPath)
+                } else {
+                    throw IllegalStateException(
+                        coordinationError.value?.localizedDescription
+                            ?: "无法协调读取外部文件"
+                    )
+                }
+            }
         } finally {
             if (accessed) {
                 url.stopAccessingSecurityScopedResource()
