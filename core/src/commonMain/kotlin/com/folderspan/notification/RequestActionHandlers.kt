@@ -103,12 +103,12 @@ suspend fun handleDeviceShareRequest(
                 path = resolvedPath
             )
             deviceState.connectShare(socketDevice, action, resolvedPath)
-            deviceState.shareConnectionStates[socketDevice.id] = FileShareStatus.COMPLETED
+            deviceState.publishShareConnectionResult(socketDevice.id, FileShareStatus.COMPLETED)
         }
 
         DeviceShareRequestAction.View -> {
             deviceState.connectShare(socketDevice, action)
-            deviceState.shareConnectionStates[socketDevice.id] = FileShareStatus.COMPLETED
+            deviceState.publishShareConnectionResult(socketDevice.id, FileShareStatus.COMPLETED)
         }
 
         DeviceShareRequestAction.AutoSave -> {
@@ -120,11 +120,15 @@ suspend fun handleDeviceShareRequest(
                 path = resolvedPath
             )
             deviceState.connectShare(socketDevice, action, resolvedPath)
-            deviceState.shareConnectionStates[socketDevice.id] = FileShareStatus.COMPLETED
+            deviceState.publishShareConnectionResult(socketDevice.id, FileShareStatus.COMPLETED)
         }
 
         DeviceShareRequestAction.Reject -> {
-            deviceState.shareConnectionStates[socketDevice.id] = FileShareStatus.REJECTED
+            deviceState.publishShareConnectionResult(
+                deviceId = socketDevice.id,
+                status = FileShareStatus.REJECTED,
+                message = "对方拒绝接收"
+            )
         }
 
         DeviceShareRequestAction.AutoReject -> {
@@ -134,7 +138,11 @@ suspend fun handleDeviceShareRequest(
                 connectionType = DeviceConnectType.PERMANENTLY_BANNED,
                 path = ""
             )
-            deviceState.shareConnectionStates[socketDevice.id] = FileShareStatus.REJECTED
+            deviceState.publishShareConnectionResult(
+                deviceId = socketDevice.id,
+                status = FileShareStatus.REJECTED,
+                message = "对方拒绝接收"
+            )
         }
     }
     deviceState.removeShareRequest(socketDevice.id)

@@ -1234,8 +1234,20 @@ class DeviceState : KoinComponent {
 
     private val shareRequestDevices = mutableStateMapOf<String, SocketDevice>()
 
-    // 设置连接状态 Map<设备Id， 设备连接类型>
-    val shareConnectionStates = mutableStateMapOf<String, FileShareStatus>()
+    // 共享连接结果 Map<设备Id, 共享连接结果>
+    private val shareConnectionResults = mutableStateMapOf<String, DeviceShareConnectionResult>()
+
+    fun publishShareConnectionResult(
+        deviceId: String,
+        status: FileShareStatus,
+        message: String = ""
+    ) {
+        shareConnectionResults[deviceId] = DeviceShareConnectionResult(status, message)
+    }
+
+    fun consumeShareConnectionResult(deviceId: String): DeviceShareConnectionResult? {
+        return shareConnectionResults.remove(deviceId)
+    }
 
     // 设备分享会话任务
     private val shareJobs = mutableMapOf<String, Job>()
@@ -1351,7 +1363,11 @@ class DeviceState : KoinComponent {
                         DeviceConnectType.REJECTED,
                         Clock.System.now().toEpochMilliseconds()
                     )
-                    shareConnectionStates[deviceId] = FileShareStatus.REJECTED
+                    publishShareConnectionResult(
+                        deviceId = deviceId,
+                        status = FileShareStatus.REJECTED,
+                        message = "对方未接收"
+                    )
                     clearShareRequestNotification(deviceId)
                     break
                 }
@@ -1450,7 +1466,7 @@ class DeviceState : KoinComponent {
                         LogKit.i("共享请求被拒绝，清理会话: deviceId=${device.id}")
                         markShareRejected(
                             deviceId = device.id,
-                            message = responseMessage.ifBlank { "对方拒绝接收" }
+                            message = responseMessage.ifBlank { "对方未接收" }
                         )
                         return@launch
                     }
@@ -1551,7 +1567,7 @@ class DeviceState : KoinComponent {
         shareState.sendFileMessage[deviceId] = message
     }
 
-    fun markShareRejected(deviceId: String, message: String = "对方拒绝接收") {
+    fun markShareRejected(deviceId: String, message: String = "对方未接收") {
         cancelShare(deviceId)
         val shareState = fileShareState
         shareState.sendFile[deviceId] = FileShareStatus.REJECTED
@@ -1590,6 +1606,11 @@ data class DeviceShareConnectionGrant(
         return !(expectedFingerprint.isBlank() || actualFingerprint.isBlank() || expectedFingerprint != actualFingerprint) && nonce.constantTimeEquals(requestNonce)
     }
 }
+
+data class DeviceShareConnectionResult(
+    val status: FileShareStatus,
+    val message: String,
+)
 
 private fun String.constantTimeEquals(other: String): Boolean {
     val expected = encodeToByteArray()

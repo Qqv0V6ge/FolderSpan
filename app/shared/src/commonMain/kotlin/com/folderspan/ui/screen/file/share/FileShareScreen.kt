@@ -1007,19 +1007,45 @@ internal fun ShareToDeviceListItem(
     ListItem(
         modifier = modifier.clickable(onClick = onClick),
         overlineContent = {
-            when (device.connectType) {
-                Connect -> Badge(
+            val statusLabel = shareToDeviceListItemStatusLabel(
+                sendStatus = sendStatus,
+                sendMessage = sendMessage,
+                connectType = device.connectType,
+            )
+            when (sendStatus) {
+                FileShareStatus.COMPLETED -> Badge(
                     containerColor = colorScheme.primary
-                ) { Text(shareToDeviceListItemConnectTypeLabel(device.connectType)) }
+                ) { Text(statusLabel) }
 
-                Fail -> Badge { Text(shareToDeviceListItemConnectTypeLabel(device.connectType)) }
-                UnConnect -> Badge { Text(shareToDeviceListItemConnectTypeLabel(device.connectType)) }
-                Loading -> Badge(
+                FileShareStatus.WAITING,
+                FileShareStatus.SENDING -> Badge(
                     containerColor = colorScheme.tertiary
-                ) { Text(shareToDeviceListItemConnectTypeLabel(device.connectType)) }
+                ) { Text(statusLabel) }
 
-                New -> Badge { Text(shareToDeviceListItemConnectTypeLabel(device.connectType)) }
-                Rejected -> Badge { Text(shareToDeviceListItemConnectTypeLabel(device.connectType)) }
+                FileShareStatus.REJECTED -> Badge(
+                    containerColor = if (sendMessage?.contains("拒绝") == true) {
+                        colorScheme.error
+                    } else {
+                        colorScheme.tertiary
+                    }
+                ) { Text(statusLabel) }
+
+                FileShareStatus.ERROR -> Badge { Text(statusLabel) }
+
+                null -> when (device.connectType) {
+                    Connect -> Badge(
+                        containerColor = colorScheme.primary
+                    ) { Text(statusLabel) }
+
+                    Loading -> Badge(
+                        containerColor = colorScheme.tertiary
+                    ) { Text(statusLabel) }
+
+                    Fail,
+                    UnConnect,
+                    New,
+                    Rejected -> Badge { Text(statusLabel) }
+                }
             }
         },
         headlineContent = {
@@ -1055,6 +1081,22 @@ internal fun shareToDeviceListItemConnectTypeLabel(connectType: ConnectType): St
         Rejected -> "拒绝连接"
     }
 
+internal fun shareToDeviceListItemStatusLabel(
+    sendStatus: FileShareStatus?,
+    sendMessage: String?,
+    connectType: ConnectType,
+): String = when (sendStatus) {
+    FileShareStatus.COMPLETED -> "已连接"
+    FileShareStatus.WAITING -> "等待接收"
+    FileShareStatus.SENDING -> "发送中"
+    FileShareStatus.REJECTED -> {
+        if (sendMessage?.contains("拒绝") == true) "已拒绝" else "未接收"
+    }
+
+    FileShareStatus.ERROR -> "未送达"
+    null -> shareToDeviceListItemConnectTypeLabel(connectType)
+}
+
 internal fun shareToDeviceListItemSupportingText(
     sendStatus: FileShareStatus?,
     sendMessage: String?,
@@ -1062,15 +1104,16 @@ internal fun shareToDeviceListItemSupportingText(
     when (sendStatus) {
         FileShareStatus.COMPLETED -> "已连接"
 
-        FileShareStatus.WAITING,
-        FileShareStatus.SENDING -> "等待中"
+        FileShareStatus.WAITING -> "等待对方接收"
+
+        FileShareStatus.SENDING -> "正在发送"
 
         FileShareStatus.REJECTED -> {
-            if (!sendMessage.isNullOrBlank()) sendMessage else "已拒绝"
+            if (!sendMessage.isNullOrBlank()) sendMessage else "对方未接收"
         }
 
         FileShareStatus.ERROR -> {
-            if (!sendMessage.isNullOrBlank()) sendMessage else "失败"
+            if (!sendMessage.isNullOrBlank()) sendMessage else "发送未完成，请重试"
         }
 
         else -> "未连接"

@@ -350,11 +350,15 @@ internal suspend fun RawHttpApiDispatcher.handleShareHeartbeat(request: RawHttpR
             return protobuf(ShareRequestPollResponse(FileShareStatus.COMPLETED, ""))
         }
 
-        PERMANENTLY_BANNED -> return protobuf(ShareRequestPollResponse(FileShareStatus.ERROR, "拒绝访问"))
+        PERMANENTLY_BANNED -> {
+            return protobuf(ShareRequestPollResponse(FileShareStatus.REJECTED, "对方拒绝接收"))
+        }
         else -> Unit
     }
-    val status = deviceState.shareConnectionStates.remove(socketDevice.id)
-    if (status != null) return protobuf(ShareRequestPollResponse(status, ""))
+    val connectionResult = deviceState.consumeShareConnectionResult(socketDevice.id)
+    if (connectionResult != null) {
+        return protobuf(ShareRequestPollResponse(connectionResult.status, connectionResult.message))
+    }
     if (deviceState.shares.any { item -> item.id == socketDevice.id }) {
         return protobuf(ShareRequestPollResponse(FileShareStatus.COMPLETED, "已连接"))
     }
