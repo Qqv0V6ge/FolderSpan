@@ -9,6 +9,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -153,6 +154,31 @@ class FileTaskDirectoryQueueExecutorTest {
         assertTrue(result.getOrThrow())
         assertEquals(emptyList(), failures)
         assertTrue(createdDirectories.containsAll(entries.map { item -> item.entry.dest.path }))
+    }
+
+    @Test
+    fun directoryCreateBatchCanStopBeforeAcknowledgingOrdinaryFailure() = runSuspendTest {
+        val failures = mutableListOf<String>()
+
+        val result = executeDirectoryCreateQueueAdaptiveBatch(
+            queuedEntries = listOf(queuedDirectory("dir-bad", "/target/bad", 0)),
+            operationConfig = OperationParallelismConfig(
+                initialParallelism = 1,
+                maxParallelism = 1,
+                queueCapacity = 1,
+                hardMaxParallelism = 1,
+            ),
+            dynamicMaxParallelismProvider = { 1 },
+            createDirectory = { Result.failure(IllegalStateException("cannot create")) },
+            onSuccess = { _, _ -> },
+            onRetryableFailure = { queuedEntry, _, _ ->
+                failures += queuedEntry.entry.entryId
+            },
+            shouldContinueAfterFailure = { false },
+        )
+
+        assertTrue(result.isFailure)
+        assertFalse(failures.isNotEmpty())
     }
 
     private fun queuedDirectory(

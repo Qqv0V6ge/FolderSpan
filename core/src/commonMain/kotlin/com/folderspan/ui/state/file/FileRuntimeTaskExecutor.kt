@@ -23,6 +23,29 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.time.Clock
 
+internal fun TaskRuntimeQueueEntry.shouldUseTransferRecoveryForCopyQueue(): Boolean {
+    if (kind != TaskRuntimeEntryKind.FILE_COPY || isDirectory) return false
+    if (!shouldUseTaskFileRecovery(size)) return false
+    if (destPath.isBlank() || srcPath.isBlank()) return false
+    if (
+        srcProtocol == FileProtocol.Device &&
+        destProtocol == FileProtocol.Device &&
+        srcProtocolId.isNotBlank() &&
+        srcProtocolId == destProtocolId
+    ) {
+        return false
+    }
+    return srcProtocol in recoverableTransferProtocols &&
+        destProtocol in recoverableTransferProtocols
+}
+
+internal fun shouldContinueRuntimeQueueAfterFailure(
+    taskType: TaskType,
+    stage: TaskRuntimeStage,
+    failure: Throwable?,
+): Boolean = !failure.isTaskLevelTransferFailure() &&
+    !(taskType == TaskType.Move && stage == TaskRuntimeStage.COPY)
+
 internal class FileRuntimeTaskExecutor(
     private val taskState: TaskState,
     private val deviceState: DeviceState,
@@ -339,6 +362,13 @@ internal class FileRuntimeTaskExecutor(
                             )
                         }
                     },
+                    shouldContinueAfterFailure = { failure ->
+                        shouldContinueRuntimeQueueAfterFailure(
+                            taskType = task.taskType,
+                            stage = currentQueue.stage,
+                            failure = failure,
+                        )
+                    },
                 )
                 if (result.isFailure) {
                     stateMutex.withLock {
@@ -451,6 +481,13 @@ internal class FileRuntimeTaskExecutor(
                             )
                         }
                     },
+                    shouldContinueAfterFailure = { failure ->
+                        shouldContinueRuntimeQueueAfterFailure(
+                            taskType = task.taskType,
+                            stage = currentQueue.stage,
+                            failure = failure,
+                        )
+                    },
                 )
                 if (result.isFailure) {
                     stateMutex.withLock {
@@ -543,7 +580,13 @@ internal class FileRuntimeTaskExecutor(
                             }
                             if (result.getOrNull() != true) {
                                 val message = failure?.message ?: "任务执行失败"
-                                if (!failure.isTaskLevelTransferFailure()) {
+                                if (
+                                    shouldContinueRuntimeQueueAfterFailure(
+                                        taskType = task.taskType,
+                                        stage = currentQueue.stage,
+                                        failure = failure,
+                                    )
+                                ) {
                                     LogKit.w("队列条目失败，已记录并继续: path=$entryPath, error=$message")
                                     stateMutex.withLock {
                                         ackQueuedEntry(
@@ -699,7 +742,13 @@ internal class FileRuntimeTaskExecutor(
                         }
                         if (result.getOrNull() != true) {
                             val message = failure?.message ?: "任务执行失败"
-                            if (!failure.isTaskLevelTransferFailure()) {
+                            if (
+                                shouldContinueRuntimeQueueAfterFailure(
+                                    taskType = task.taskType,
+                                    stage = currentQueue.stage,
+                                    failure = failure,
+                                )
+                            ) {
                                 LogKit.w("队列条目失败，已记录并继续: path=$entryPath, error=$message")
                                 stateMutex.withLock {
                                     ackQueuedEntry(
@@ -878,7 +927,13 @@ internal class FileRuntimeTaskExecutor(
                 }
                 if (result.getOrNull() != true) {
                     val message = failure?.message ?: "任务执行失败"
-                    if (!failure.isTaskLevelTransferFailure()) {
+                    if (
+                        shouldContinueRuntimeQueueAfterFailure(
+                            taskType = task.taskType,
+                            stage = currentStage,
+                            failure = failure,
+                        )
+                    ) {
                         LogKit.w("队列条目失败，已记录并继续: path=$entryPath, error=$message")
                         ackQueuedEntry(
                             currentStage = currentStage,
@@ -1711,7 +1766,7 @@ internal class FileRuntimeTaskExecutor(
         sourceDesk: DiskBase,
         targetDesk: DiskBase,
     ): Result<Boolean>? {
-        if (!entry.shouldUseTransferRecovery()) {
+        if (!entry.shouldUseTransferRecoveryForCopyQueue()) {
             taskState.deleteRuntimeTransferCheckpoint(task.key, entry.entryId)
             return null
         }
@@ -2124,14 +2179,6 @@ internal class FileRuntimeTaskExecutor(
             totalEntries = meta.totalEntries,
             stage = entry.stage,
         )
-    }
-
-    private fun TaskRuntimeQueueEntry.shouldUseTransferRecovery(): Boolean {
-        if (kind != TaskRuntimeEntryKind.FILE_COPY || isDirectory) return false
-        if (!shouldUseTaskFileRecovery(size)) return false
-        if (destPath.isBlank() || srcPath.isBlank()) return false
-        return srcProtocol in recoverableTransferProtocols &&
-            destProtocol in recoverableTransferProtocols
     }
 
     private fun resolveTransferRecoveryChunkSize(

@@ -4,6 +4,7 @@ import com.folderspan.data.main.network.Network
 import com.folderspan.data.main.network.NetworkDriveExtras
 import com.folderspan.data.main.network.NetworkProtocol
 import com.folderspan.data.main.network.S3DriveExtras
+import com.folderspan.exception.NetworkUnsupportedException
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -12,6 +13,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import io.ktor.utils.io.ByteChannel
 import io.ktor.utils.io.ByteReadChannel
 import kotlinx.coroutines.runBlocking
 import kotlin.io.path.createTempFile
@@ -21,6 +23,111 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class KtorS3NetworkClientTest {
+    @Test
+    fun copyFileUsesS3ServerSideCopyWithoutDownloadUploadOrDeleteFallback() = runBlocking {
+        val requests = mutableListOf<HttpRequestData>()
+        val engine = MockEngine { request ->
+            requests += request
+            respond(
+                content = ByteReadChannel(COPY_OBJECT_SUCCESS_RESPONSE),
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/xml"),
+            )
+        }
+        val client = KtorS3NetworkClient(buildNetwork(), HttpClient(engine))
+
+        val result = client.copyFile("/source/file.txt", "/target/file.txt")
+
+        assertTrue(result.isSuccess)
+        assertEquals(1, requests.size)
+        val request = requests.single()
+        assertEquals(HttpMethod.Put, request.method)
+        assertEquals("/demo-bucket/target/file.txt", request.url.encodedPath)
+        assertEquals("demo-bucket/source/file.txt", request.headers["x-amz-copy-source"])
+        assertEquals(
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            request.headers["x-amz-content-sha256"],
+        )
+    }
+
+    @Test
+    fun copyFileTreatsEmbeddedS3ErrorInSuccessfulHttpResponseAsFailure() = runBlocking {
+        val requests = mutableListOf<HttpRequestData>()
+        val engine = MockEngine { request ->
+            requests += request
+            respond(
+                content = ByteReadChannel(
+                    """<Error><Code>AccessDenied</Code><Message>copy denied</Message></Error>"""
+                ),
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/xml"),
+            )
+        }
+        val client = KtorS3NetworkClient(buildNetwork(), HttpClient(engine))
+
+        val result = client.copyFile("/source/file.txt", "/target/file.txt")
+
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull()?.message.orEmpty().contains("AccessDenied"))
+        assertEquals(1, requests.size)
+    }
+
+    @Test
+    fun copyFileFailsWhenSuccessfulHttpResponseBodyCannotBeRead() = runBlocking {
+        val requests = mutableListOf<HttpRequestData>()
+        val engine = MockEngine { request ->
+            requests += request
+            val brokenBody = ByteChannel().apply {
+                cancel(IllegalStateException("broken copy response"))
+            }
+            respond(
+                content = brokenBody,
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/xml"),
+            )
+        }
+        val client = KtorS3NetworkClient(buildNetwork(), HttpClient(engine))
+
+        val result = client.copyFile("/source/file.txt", "/target/file.txt")
+
+        assertTrue(result.isFailure)
+        assertEquals(1, requests.size)
+    }
+
+    @Test
+    fun copyFileRejectsEmptySuccessfulHttpResponse() = runBlocking {
+        val engine = MockEngine {
+            respond(
+                content = ByteReadChannel.Empty,
+                status = HttpStatusCode.OK,
+                headers = headersOf(),
+            )
+        }
+        val client = KtorS3NetworkClient(buildNetwork(), HttpClient(engine))
+
+        val result = client.copyFile("/source/file.txt", "/target/file.txt")
+
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull()?.message.orEmpty().contains("CopyObjectResult"))
+    }
+
+    @Test
+    fun copyFileReportsUnsupportedWhenServerDoesNotImplementCopyObject() = runBlocking {
+        val engine = MockEngine {
+            respond(
+                content = ByteReadChannel.Empty,
+                status = HttpStatusCode.NotImplemented,
+                headers = headersOf(),
+            )
+        }
+        val client = KtorS3NetworkClient(buildNetwork(), HttpClient(engine))
+
+        val result = client.copyFile("/source/file.txt", "/target/file.txt")
+
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull() is NetworkUnsupportedException)
+    }
+
     @Test
     fun createFolderPreservesTrailingSlashInRequestPath() = runBlocking {
         val requests = mutableListOf<HttpRequestData>()
@@ -204,9 +311,9 @@ class KtorS3NetworkClientTest {
                         request.headers["x-amz-content-sha256"]
                     )
                     respond(
-                        content = ByteReadChannel.Empty,
+                        content = ByteReadChannel(COPY_OBJECT_SUCCESS_RESPONSE),
                         status = HttpStatusCode.OK,
-                        headers = headersOf()
+                        headers = headersOf(HttpHeaders.ContentType, "application/xml"),
                     )
                 }
 
@@ -302,6 +409,13 @@ class KtorS3NetworkClientTest {
     }
 
     private companion object {
+        private const val COPY_OBJECT_SUCCESS_RESPONSE = """
+<CopyObjectResult>
+  <ETag>&quot;copy-etag&quot;</ETag>
+  <LastModified>2026-07-18T00:00:00.000Z</LastModified>
+</CopyObjectResult>
+"""
+
         private const val LIST_SOURCE_DIRECTORY_RESPONSE = """
 <ListBucketResult>
   <Contents>

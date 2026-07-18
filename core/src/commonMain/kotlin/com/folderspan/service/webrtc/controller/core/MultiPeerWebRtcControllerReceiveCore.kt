@@ -607,7 +607,8 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
                 }
 
                 WebRtcDeviceRpcMethod.CopyPath -> {
-                    val service = fileCopyService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用复制 RPC")
+                    val service = fileCopyService
+                        ?: return sendDeviceRpcError(session, envelope, DEVICE_COPY_RPC_UNAVAILABLE_MESSAGE)
                     val request = ProtoBuf.decodeFromByteArray<CopyPathRequest>(envelope.payload)
                     scope.launch {
                         service.copyPath(envelope.authToken, request) { progress ->

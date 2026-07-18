@@ -20,6 +20,9 @@ internal suspend fun executeDirectoryCreateQueueAdaptiveBatch(
     onActiveParallelismChanged: suspend (Int) -> Unit = {},
     onSuccess: suspend (TaskRuntimeQueuedEntry, String) -> Unit,
     onRetryableFailure: suspend (TaskRuntimeQueuedEntry, String, String) -> Unit,
+    shouldContinueAfterFailure: (Throwable?) -> Boolean = { failure ->
+        !failure.isTaskLevelTransferFailure()
+    },
 ): Result<Boolean> {
     if (queuedEntries.isEmpty()) return Result.success(true)
     val activeMutex = Mutex()
@@ -60,7 +63,7 @@ internal suspend fun executeDirectoryCreateQueueAdaptiveBatch(
                         return@processItemsAdaptive
                     }
                     val message = failure?.message ?: retryableFailureFallback
-                    if (!failure.isTaskLevelTransferFailure()) {
+                    if (shouldContinueAfterFailure(failure)) {
                         onRetryableFailure(queuedEntry, entryPath, message)
                         return@processItemsAdaptive
                     }

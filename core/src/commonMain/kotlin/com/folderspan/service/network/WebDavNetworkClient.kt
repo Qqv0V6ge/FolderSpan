@@ -3,6 +3,7 @@ package com.folderspan.service.network
 import com.folderspan.data.main.network.Network
 import com.folderspan.data.main.network.WebDavAuthType
 import com.folderspan.data.main.network.WebDavDriveExtras
+import com.folderspan.exception.NetworkUnsupportedException
 import com.folderspan.service.http.client.createNoProxyHttpClient
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
@@ -231,6 +232,42 @@ internal class WebDavNetworkClient(
             Result.success(true)
         } catch (e: Exception) {
             LogKit.w("WebDav 上传失败: ${e.message}", e)
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun copyFile(sourcePath: String, targetPath: String): Result<Boolean> {
+        val normalizedSource = normalizeRemotePath(sourcePath)
+        val normalizedTarget = normalizeRemotePath(targetPath)
+        if (normalizedSource == "/" || normalizedTarget == "/") {
+            return Result.failure(IllegalArgumentException("WebDav 文件路径不能为空"))
+        }
+        LogKit.i("WebDav 复制开始: $normalizedSource -> $normalizedTarget")
+        val baseUrlValue = baseUrlParsed ?: return Result.failure(IllegalArgumentException("链接地址格式错误"))
+        return try {
+            val response = client.request {
+                method = HttpMethod("COPY")
+                url(buildUrl(baseUrlValue, normalizedSource))
+                headers.append(HttpHeaders.Destination, buildUrl(baseUrlValue, normalizedTarget))
+                headers.append("Overwrite", "T")
+                applyWebDavHeaders(this)
+            }
+            if (!response.status.isSuccess()) {
+                val body = response.bodyAsText()
+                LogKit.w("WebDav 复制失败: HTTP ${response.status.value} $body")
+                val message = body.ifBlank { "WebDav 复制失败: HTTP ${response.status.value}" }
+                val error = when (response.status) {
+                    HttpStatusCode.MethodNotAllowed,
+                    HttpStatusCode.NotImplemented -> NetworkUnsupportedException(message)
+
+                    else -> Exception(message)
+                }
+                return Result.failure(error)
+            }
+            LogKit.i("WebDav 复制成功: $normalizedSource -> $normalizedTarget")
+            Result.success(true)
+        } catch (e: Exception) {
+            LogKit.w("WebDav 复制失败: ${e.message}", e)
             Result.failure(e)
         }
     }

@@ -1,6 +1,7 @@
 package com.folderspan.service.network
 
 import com.folderspan.data.main.network.Network
+import com.folderspan.exception.NetworkUnsupportedException
 import com.folderspan.service.http.client.createNoProxyHttpClient
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
@@ -26,6 +27,7 @@ private const val S3_MIN_MULTIPART_SIZE = 5L * 1024L * 1024L
 private const val S3_MAX_MULTIPART_PARTS = 10_000L
 private const val S3_MULTIPART_STATE_VERSION = "S3-MPU-V1"
 private const val S3_EMPTY_PAYLOAD_SHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+private val S3_ERROR_RESPONSE_REGEX = "(?is)<\\s*Error\\b".toRegex()
 
 internal class KtorS3NetworkClient(
     private val network: Network,
@@ -316,6 +318,20 @@ internal class KtorS3NetworkClient(
             val singleUpload = uploadSingleObject(localPath, key, localSize, onProgress)
             if (singleUpload.isFailure) return@runWithConfig singleUpload
             LogKit.i("S3 上传成功: $key")
+            Result.success(true)
+        }
+    }
+
+    override suspend fun copyFile(sourcePath: String, targetPath: String): Result<Boolean> {
+        val sourceKey = normalizeObjectKey(sourcePath, keepTrailingSlash = false)
+        val targetKey = normalizeObjectKey(targetPath, keepTrailingSlash = false)
+        if (sourceKey.isBlank() || targetKey.isBlank()) {
+            return Result.failure(IllegalArgumentException("S3 文件路径不能为空"))
+        }
+        return runWithConfig(operation = "复制文件", detail = "$sourceKey -> $targetKey") {
+            val result = copyObject(sourceKey, targetKey)
+            if (result.isFailure) return@runWithConfig result
+            LogKit.i("S3 复制文件成功: $sourceKey -> $targetKey")
             Result.success(true)
         }
     }
@@ -1151,11 +1167,26 @@ internal class KtorS3NetworkClient(
                 setBody(ByteArray(0))
             }
         )
-        return if (response.status.isSuccess()) {
-            Result.success(true)
-        } else {
-            failureWithResponse("S3 复制失败", response)
+        if (!response.status.isSuccess()) {
+            if (
+                response.status == HttpStatusCode.MethodNotAllowed ||
+                response.status == HttpStatusCode.NotImplemented
+            ) {
+                return Result.failure(
+                    NetworkUnsupportedException(
+                        "S3 服务器不支持 CopyObject: HTTP ${response.status.value}"
+                    )
+                )
+            }
+            return failureWithResponse("S3 复制失败", response)
         }
+        val responseBody = response.bodyAsText()
+        val validationError = validateCopyObjectResponse(responseBody)
+        if (validationError != null) {
+            LogKit.w(validationError.message.orEmpty())
+            return Result.failure(validationError)
+        }
+        return Result.success(true)
     }
 
     private suspend fun isDirectoryKey(key: String): Boolean {
@@ -1384,6 +1415,35 @@ internal class KtorS3NetworkClient(
             ?.groupValues
             ?.getOrNull(1)
             ?.trim()
+    }
+
+    private fun validateCopyObjectResponse(responseBody: String): Exception? {
+        if (S3_ERROR_RESPONSE_REGEX.containsMatchIn(responseBody)) {
+            val code = extractTagValue(responseBody, "Code")
+                ?.let(::unescapeXml)
+                ?.trim()
+                .orEmpty()
+            val detail = extractTagValue(responseBody, "Message")
+                ?.let(::unescapeXml)
+                ?.trim()
+                .orEmpty()
+            val suffix = listOf(code, detail)
+                .filter { value -> value.isNotBlank() }
+                .joinToString(": ")
+            return Exception(
+                if (suffix.isBlank()) "S3 复制失败: 服务器在成功状态中返回错误"
+                else "S3 复制失败: $suffix"
+            )
+        }
+
+        val result = extractTagValue(responseBody, "CopyObjectResult")
+            ?: return Exception("S3 复制失败: 响应缺少完整的 CopyObjectResult")
+        val eTag = extractTagValue(result, "ETag")?.trim().orEmpty()
+        val lastModified = extractTagValue(result, "LastModified")?.trim().orEmpty()
+        if (eTag.isBlank() || lastModified.isBlank()) {
+            return Exception("S3 复制失败: CopyObjectResult 不完整")
+        }
+        return null
     }
 
     private fun parseInstant(value: String): Long {

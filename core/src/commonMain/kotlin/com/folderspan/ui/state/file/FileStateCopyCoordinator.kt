@@ -9,6 +9,7 @@ import com.folderspan.data.main.network.ChunkReadableNetworkAccess
 import com.folderspan.data.main.network.Network
 import com.folderspan.data.main.network.NetworkAccess
 import com.folderspan.data.main.share.Share
+import com.folderspan.exception.DeviceCopyUnsupportedException
 import com.folderspan.exception.EmptyDataException
 import com.folderspan.exception.NetworkUnsupportedException
 import com.folderspan.extensions.formatDuration
@@ -110,8 +111,12 @@ internal class FileStateCopyCoordinator(
                                         "knownSocketDevices=$knownSocketDevices"
                             )
                         }
-                        val copyResult = device?.files?.copyTo(task, srcFileSimpleInfo, destFileSimpleInfo)
-                            ?: Result.failure(EmptyDataException())
+                        val copyResult = copyDeviceRouteWithUnsupportedFallback(
+                            task = task,
+                            source = srcFileSimpleInfo,
+                            destination = destFileSimpleInfo,
+                            device = device,
+                        )
                         if (copyResult.isFailure) {
                             LogKit.e(
                                 "设备复制失败: task=${task.key}, deviceId=${device?.id ?: ""}, " +
@@ -294,7 +299,12 @@ internal class FileStateCopyCoordinator(
 
                             else -> null
                         }
-                        device?.files?.copyTo(task, src, dest) ?: Result.failure(EmptyDataException())
+                        copyDeviceRouteWithUnsupportedFallback(
+                            task = task,
+                            source = src,
+                            destination = dest,
+                            device = device,
+                        )
                     }
 
                     CopyRoute.ShareToLocal -> {
@@ -432,6 +442,41 @@ internal class FileStateCopyCoordinator(
         }
     }
 
+    private suspend fun copyDeviceRouteWithUnsupportedFallback(
+        task: Task,
+        source: FileSimpleInfo,
+        destination: FileSimpleInfo,
+        device: Device?,
+    ): Result<Boolean> {
+        device ?: return Result.failure(EmptyDataException())
+        val isSameDeviceEndpoint =
+            source.protocol == FileProtocol.Device &&
+                destination.protocol == FileProtocol.Device &&
+                source.protocolId.isNotBlank() &&
+                source.protocolId == destination.protocolId
+        if (!isSameDeviceEndpoint) {
+            return device.files.copyTo(task, source, destination)
+        }
+
+        return copyDeviceFileWithUnsupportedFallback(
+            copyOnDevice = {
+                device.files.copyTo(task, source, destination)
+            },
+            copyViaLocal = {
+                LogKit.i(
+                    "设备端不支持直接复制，改用本地临时文件中转: " +
+                        "${source.path} -> ${destination.path}"
+                )
+                taskState.putResult(task, destination.path, "设备端不支持直接复制，正在通过本机中转")
+                copyViaLocalTemp(
+                    source = source,
+                    copyToTemp = { tempInfo -> device.files.copyTo(task, source, tempInfo) },
+                    copyFromTemp = { tempInfo -> device.files.copyTo(task, tempInfo, destination) },
+                )
+            },
+        )
+    }
+
     private suspend fun copyNetworkToNetwork(
         task: Task,
         source: FileSimpleInfo,
@@ -440,12 +485,39 @@ internal class FileStateCopyCoordinator(
         targetNetworkAccess: NetworkAccess,
     ): Result<Boolean> {
         val separator = (sourceNetworkAccess as? Network)?.pathSeparator ?: "/"
+        val isSameEndpoint = isSameNetworkEndpoint(
+            sourceProtocolId = sourceNetworkAccess.protocolId,
+            targetProtocolId = targetNetworkAccess.protocolId,
+        )
         if (
             source.isDirectory &&
-            sourceNetworkAccess.protocolId == targetNetworkAccess.protocolId &&
+            isSameEndpoint &&
             isParentPath(source.path, destination.path, separator)
         ) {
             return Result.failure(IllegalArgumentException("目标路径不能位于来源目录内"))
+        }
+        if (source.isDirectory && isSameEndpoint) {
+            return Result.failure(IllegalArgumentException("同一网络端点的目录复制必须按文件任务执行"))
+        }
+
+        if (isSameEndpoint) {
+            return copyNetworkFileWithUnsupportedFallback(
+                copyOnServer = {
+                    sourceNetworkAccess.copyFileWithinEndpoint(task, source, destination)
+                },
+                copyViaLocal = {
+                    LogKit.i(
+                        "网络端不支持直接复制，改用本地临时文件中转: " +
+                            "${source.path} -> ${destination.path}"
+                    )
+                    taskState.putResult(task, destination.path, "网络端不支持直接复制，正在通过本机中转")
+                    copyViaLocalTemp(
+                        source = source,
+                        copyToTemp = { tempInfo -> sourceNetworkAccess.copyTo(task, source, tempInfo) },
+                        copyFromTemp = { tempInfo -> targetNetworkAccess.copyTo(task, tempInfo, destination) }
+                    )
+                },
+            )
         }
 
         return copyViaLocalTemp(
@@ -978,5 +1050,37 @@ internal class FileStateCopyCoordinator(
             normalized = normalized.dropLast(separator.length)
         }
         return normalized
+    }
+}
+
+internal suspend fun copyNetworkFileWithUnsupportedFallback(
+    copyOnServer: suspend () -> Result<Boolean>,
+    copyViaLocal: suspend () -> Result<Boolean>,
+): Result<Boolean> {
+    val serverResult = try {
+        copyOnServer()
+    } catch (unsupported: NetworkUnsupportedException) {
+        Result.failure(unsupported)
+    }
+    return if (serverResult.exceptionOrNull() is NetworkUnsupportedException) {
+        copyViaLocal()
+    } else {
+        serverResult
+    }
+}
+
+internal suspend fun copyDeviceFileWithUnsupportedFallback(
+    copyOnDevice: suspend () -> Result<Boolean>,
+    copyViaLocal: suspend () -> Result<Boolean>,
+): Result<Boolean> {
+    val deviceResult = try {
+        copyOnDevice()
+    } catch (unsupported: DeviceCopyUnsupportedException) {
+        Result.failure(unsupported)
+    }
+    return if (deviceResult.exceptionOrNull() is DeviceCopyUnsupportedException) {
+        copyViaLocal()
+    } else {
+        deviceResult
     }
 }

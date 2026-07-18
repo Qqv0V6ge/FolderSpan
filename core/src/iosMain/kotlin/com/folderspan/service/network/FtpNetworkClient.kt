@@ -3,17 +3,21 @@
 package com.folderspan.service.network
 
 import com.folderspan.data.main.network.*
+import com.folderspan.exception.NetworkUnsupportedException
 import com.folderspan.utils.IosSecurityScopeStore
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.NetworkHostUtils
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.COpaquePointer
 import kotlinx.cinterop.CPointer
+import kotlinx.cinterop.LongVar
 import kotlinx.cinterop.StableRef
 import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.alloc
 import kotlinx.cinterop.asStableRef
 import kotlinx.cinterop.cstr
 import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.ptr
 import kotlinx.cinterop.readBytes
 import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.staticCFunction
@@ -28,6 +32,7 @@ import kotlinx.datetime.toLocalDateTime
 import platform.CoreFoundation.*
 import platform.Foundation.*
 import platform.curl.CURLE_OK
+import platform.curl.CURLINFO_RESPONSE_CODE
 import platform.curl.CURLOPT_CUSTOMREQUEST
 import platform.curl.CURLOPT_FTPPORT
 import platform.curl.CURLOPT_INFILESIZE_LARGE
@@ -44,6 +49,7 @@ import platform.curl.CURLOPT_WRITEDATA
 import platform.curl.CURLOPT_WRITEFUNCTION
 import platform.curl.CURL_GLOBAL_DEFAULT
 import platform.curl.curl_easy_cleanup
+import platform.curl.curl_easy_getinfo
 import platform.curl.curl_easy_init
 import platform.curl.curl_easy_perform
 import platform.curl.curl_easy_setopt
@@ -141,6 +147,24 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
                 fclose(file)
             }
         }
+    }
+
+    override suspend fun copyFile(sourcePath: String, targetPath: String): Result<Boolean> {
+        val source = normalizePath(sourcePath)
+        val target = normalizePath(targetPath)
+        if (source.isBlank() || target.isBlank()) {
+            return Result.failure(IllegalArgumentException("FTP 服务端复制路径不能为空"))
+        }
+        if (source.contains('\r') || source.contains('\n') || target.contains('\r') || target.contains('\n')) {
+            return Result.failure(IllegalArgumentException("FTP 服务端复制路径不能包含换行符"))
+        }
+        return performQuote(
+            listOf(
+                "SITE CPFR $source",
+                "SITE CPTO $target"
+            ),
+            unsupportedReplyCodes = setOf(202L, 500L, 502L, 504L),
+        )
     }
 
     override suspend fun rename(path: String, newPath: String): Result<Boolean> {
@@ -391,7 +415,10 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
         RAW_UNICODE,
     }
 
-    private suspend fun performQuote(commands: List<String>): Result<Boolean> {
+    private suspend fun performQuote(
+        commands: List<String>,
+        unsupportedReplyCodes: Set<Long> = emptySet(),
+    ): Result<Boolean> {
         var slist: CPointer<curl_slist>? = null
         return try {
             commands.forEach { cmd ->
@@ -401,7 +428,18 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
                 curl_easy_setopt(curl, CURLOPT_NOBODY, 1L)
                 curl_easy_setopt(curl, CURLOPT_QUOTE, slist)
                 val res = curl_easy_perform(curl)
-                if (res != CURLE_OK) {
+                val responseCode = memScoped {
+                    val value = alloc<LongVar>()
+                    val infoResult = curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, value.ptr)
+                    if (infoResult == CURLE_OK) value.value else 0L
+                }
+                if (responseCode in unsupportedReplyCodes) {
+                    Result.failure(
+                        NetworkUnsupportedException(
+                            "FTP 服务器不支持服务端复制: $responseCode"
+                        )
+                    )
+                } else if (res != CURLE_OK) {
                     Result.failure(Exception("FTP 命令失败: ${curlError(res)}"))
                 } else {
                     Result.success(true)

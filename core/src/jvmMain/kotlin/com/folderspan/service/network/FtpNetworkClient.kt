@@ -2,6 +2,7 @@ package com.folderspan.service.network
 
 import com.folderspan.data.main.network.FtpPathEncoding
 import com.folderspan.data.main.network.Network
+import com.folderspan.exception.NetworkUnsupportedException
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.NetworkHostUtils
 import kotlinx.coroutines.Dispatchers
@@ -140,6 +141,17 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient, C
         }
     }
 
+    override suspend fun copyFile(sourcePath: String, targetPath: String): Result<Boolean> {
+        return withClient { client ->
+            copyFileWithFtpSiteCommands(
+                client = client,
+                sourcePath = normalizePath(sourcePath),
+                targetPath = normalizePath(targetPath),
+            )
+            true
+        }
+    }
+
     override suspend fun rename(path: String, newPath: String): Result<Boolean> {
         return withClient { client ->
             client.rename(normalizePath(path), normalizePath(newPath))
@@ -180,6 +192,45 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient, C
         return normalized + file.name
     }
 }
+
+internal fun copyFileWithFtpSiteCommands(
+    client: FTPClient,
+    sourcePath: String,
+    targetPath: String,
+) {
+    require(
+        !sourcePath.contains('\r') &&
+            !sourcePath.contains('\n') &&
+            !targetPath.contains('\r') &&
+            !targetPath.contains('\n')
+    ) {
+        "FTP 服务端复制路径不能包含换行符"
+    }
+    val copyFromReply = client.sendCommand("SITE", "CPFR $sourcePath")
+    if (
+        isFtpServerCopyUnsupportedReply(copyFromReply) ||
+        !FTPReply.isPositiveIntermediate(copyFromReply) &&
+        !FTPReply.isPositiveCompletion(copyFromReply)
+    ) {
+        throwFtpServerCopyFailure("CPFR", copyFromReply, client.replyString)
+    }
+
+    val copyToReply = client.sendCommand("SITE", "CPTO $targetPath")
+    if (isFtpServerCopyUnsupportedReply(copyToReply) || !FTPReply.isPositiveCompletion(copyToReply)) {
+        throwFtpServerCopyFailure("CPTO", copyToReply, client.replyString)
+    }
+}
+
+private fun throwFtpServerCopyFailure(command: String, replyCode: Int, reply: String): Nothing {
+    val message = "FTP 服务器拒绝 SITE $command: ${reply.trim()}"
+    if (isFtpServerCopyUnsupportedReply(replyCode)) {
+        throw NetworkUnsupportedException("无法执行 FTP 服务端复制，$message")
+    }
+    throw IllegalStateException(message)
+}
+
+private fun isFtpServerCopyUnsupportedReply(replyCode: Int): Boolean =
+    replyCode == 202 || replyCode == 500 || replyCode == 502 || replyCode == 504
 
 private class ProgressInputStream(
     input: InputStream,

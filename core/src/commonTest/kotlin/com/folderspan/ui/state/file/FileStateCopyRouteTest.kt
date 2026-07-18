@@ -6,6 +6,8 @@ import com.folderspan.data.main.share.SYSTEM_SHARE_DESK_ID
 import com.folderspan.ui.state.main.TaskProgressRateSample
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class FileStateCopyRouteTest {
 
@@ -54,7 +56,7 @@ class FileStateCopyRouteTest {
     }
 
     @Test
-    fun networkToNetworkUsesStagingRoute() {
+    fun networkToNetworkUsesNetworkRoute() {
         val route = resolveCopyRoute(
             srcProtocol = FileProtocol.Network,
             destProtocol = FileProtocol.Network,
@@ -62,6 +64,17 @@ class FileStateCopyRouteTest {
         )
 
         assertEquals(CopyRoute.NetworkToNetwork, route)
+    }
+
+    @Test
+    fun matchingNonBlankNetworkIdsUseSameEndpointRoute() {
+        assertTrue(isSameNetworkEndpoint("network-1", "network-1"))
+    }
+
+    @Test
+    fun differentOrBlankNetworkIdsDoNotUseSameEndpointRoute() {
+        assertFalse(isSameNetworkEndpoint("network-1", "network-2"))
+        assertFalse(isSameNetworkEndpoint("", ""))
     }
 
     @Test

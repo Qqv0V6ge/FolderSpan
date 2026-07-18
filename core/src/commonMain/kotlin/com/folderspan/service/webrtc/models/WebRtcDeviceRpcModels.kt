@@ -6,6 +6,8 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.protobuf.ProtoNumber
 
+const val DEVICE_COPY_RPC_UNAVAILABLE_MESSAGE = "当前设备未启用复制 RPC"
+
 @Serializable
 enum class WebRtcDeviceRpcMethod {
     RootPaths,

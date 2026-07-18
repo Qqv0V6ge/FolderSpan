@@ -1,5 +1,6 @@
 package com.folderspan.service.webrtc.controller.rpc
 
+import com.folderspan.exception.DeviceCopyUnsupportedException
 import com.folderspan.extensions.randomString
 import com.folderspan.service.bookmark.DeviceBookmarkService
 import com.folderspan.service.data.*
@@ -7,6 +8,7 @@ import com.folderspan.service.file.DeviceFileCopyService
 import com.folderspan.service.file.DeviceFileService
 import com.folderspan.service.path.DevicePathService
 import com.folderspan.service.webrtc.controller.core.IncomingFileChunkWriterFactory
+import com.folderspan.service.webrtc.models.DEVICE_COPY_RPC_UNAVAILABLE_MESSAGE
 import com.folderspan.service.webrtc.models.WebRtcDeviceRpcMethod
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
@@ -46,10 +48,12 @@ abstract class MultiPeerWebRtcControllerDeviceRpcSystem(
         }
 
         return try {
-            val startResult = requestBooleanDeviceRpc(
-                remoteId = remoteId,
-                method = WebRtcDeviceRpcMethod.CopyPath,
-                requestPayload = ProtoBuf.encodeToByteArray(request.copy(requestId = copyRequestId)),
+            val startResult = mapDeviceCopyRpcUnsupportedResult(
+                requestBooleanDeviceRpc(
+                    remoteId = remoteId,
+                    method = WebRtcDeviceRpcMethod.CopyPath,
+                    requestPayload = ProtoBuf.encodeToByteArray(request.copy(requestId = copyRequestId)),
+                )
             )
             if (startResult.isFailure || !startResult.getOrDefault(false)) {
                 return startResult
@@ -96,5 +100,14 @@ abstract class MultiPeerWebRtcControllerDeviceRpcSystem(
                 Result.success(ProtoBuf.decodeFromByteArray<DeviceThemeResponse>(envelope.payload))
             }
         }
+    }
+}
+
+internal fun mapDeviceCopyRpcUnsupportedResult(result: Result<Boolean>): Result<Boolean> {
+    val error = result.exceptionOrNull() ?: return result
+    return if (error.message == DEVICE_COPY_RPC_UNAVAILABLE_MESSAGE) {
+        Result.failure(DeviceCopyUnsupportedException(DEVICE_COPY_RPC_UNAVAILABLE_MESSAGE))
+    } else {
+        result
     }
 }

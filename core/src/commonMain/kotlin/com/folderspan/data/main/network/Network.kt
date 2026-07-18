@@ -215,6 +215,53 @@ open class Network(
         return Result.success(info)
     }
 
+    override suspend fun copyFileWithinEndpoint(
+        task: Task,
+        srcFileSimpleInfo: FileSimpleInfo,
+        destFileSimpleInfo: FileSimpleInfo,
+    ): Result<Boolean> {
+        if (srcFileSimpleInfo.isDirectory || destFileSimpleInfo.isDirectory) {
+            return Result.failure(
+                NetworkUnsupportedException("同一网络端点的目录复制必须按文件任务执行")
+            )
+        }
+        if (
+            srcFileSimpleInfo.protocol != FileProtocol.Network ||
+            destFileSimpleInfo.protocol != FileProtocol.Network ||
+            srcFileSimpleInfo.protocolId.isBlank() ||
+            srcFileSimpleInfo.protocolId != destFileSimpleInfo.protocolId ||
+            srcFileSimpleInfo.protocolId != protocolId
+        ) {
+            return Result.failure(IllegalArgumentException("来源和目标不属于同一个网络端点"))
+        }
+        if (srcFileSimpleInfo.path == destFileSimpleInfo.path) {
+            return Result.failure(IllegalArgumentException("来源路径和目标路径不能相同"))
+        }
+        if (!taskState.awaitIfPaused(task.key) || taskState.isTaskCancelled(task.key)) {
+            return Result.failure(CancellationException("任务已取消"))
+        }
+
+        updateTaskDetails(task, srcFileSimpleInfo.path, destFileSimpleInfo.path)
+        updateTaskPath(task, destFileSimpleInfo.path)
+        updateTaskProgress(task, 0, 1)
+        taskState.putResult(task, destFileSimpleInfo.path, "正在网络端复制")
+
+        val result = client.copyFile(
+            sourcePath = srcFileSimpleInfo.path,
+            targetPath = destFileSimpleInfo.path,
+        )
+        if (result.isSuccess && result.getOrDefault(false)) {
+            updateTaskProgress(task, 1, 1)
+            taskState.removeResult(task, destFileSimpleInfo.path)
+        } else {
+            val message = result.exceptionOrNull()?.message
+                ?.takeIf { it.isNotBlank() }
+                ?: "网络端复制失败"
+            taskState.putResult(task, destFileSimpleInfo.path, message)
+        }
+        return result
+    }
+
     override suspend fun copyTo(
         task: Task,
         srcFileSimpleInfo: FileSimpleInfo,
@@ -251,6 +298,13 @@ open class Network(
 
         return try {
             when (srcFileSimpleInfo.protocol) {
+                FileProtocol.Network if
+                    destFileSimpleInfo.protocol == FileProtocol.Network &&
+                    srcFileSimpleInfo.protocolId.isNotBlank() &&
+                    srcFileSimpleInfo.protocolId == destFileSimpleInfo.protocolId -> {
+                    copyFileWithinEndpoint(task, srcFileSimpleInfo, destFileSimpleInfo)
+                }
+
                 FileProtocol.Local if destFileSimpleInfo.protocol == FileProtocol.Network -> {
                     updateTaskDetails(task, srcFileSimpleInfo.path, destFileSimpleInfo.path)
                     if (!srcFileSimpleInfo.isDirectory) {

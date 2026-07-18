@@ -28,7 +28,7 @@ internal enum class CopyRoute {
     // 网络存储同步到设备，需要经过本地临时文件中转。
     NetworkToDevice,
 
-    // 网络存储之间复制，使用本机临时文件中转。
+    // 网络存储之间复制；同一端点优先服务端复制，明确不支持或跨端点时使用本机中转。
     NetworkToNetwork,
 
     // 网络存储保存到本地，走 Network 专用下载逻辑。
@@ -60,3 +60,8 @@ internal fun resolveCopyRoute(
         else -> CopyRoute.Unsupported
     }
 }
+
+internal fun isSameNetworkEndpoint(
+    sourceProtocolId: String,
+    targetProtocolId: String,
+): Boolean = sourceProtocolId.isNotBlank() && sourceProtocolId == targetProtocolId

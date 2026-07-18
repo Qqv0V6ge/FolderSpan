@@ -2,6 +2,7 @@ package com.folderspan.service.http.client
 
 import com.folderspan.data.file.FileInfo
 import com.folderspan.data.file.FileSimpleInfo
+import com.folderspan.exception.DeviceCopyUnsupportedException
 import com.folderspan.service.data.*
 import com.folderspan.service.file.DeviceFileClient
 import com.folderspan.service.http.archive.*
@@ -275,7 +276,15 @@ class FileRouteClient(
                 statement.execute { response ->
                     updateTransferStatus(response)
                     if (!response.status.isSuccess()) {
-                        val error = readHttpResponseException(response)
+                        val error = when (response.status) {
+                            HttpStatusCode.NotFound,
+                            HttpStatusCode.MethodNotAllowed,
+                            HttpStatusCode.NotImplemented -> DeviceCopyUnsupportedException(
+                                "当前设备不支持设备内直接复制: HTTP ${response.status.value}"
+                            )
+
+                            else -> readHttpResponseException(response)
+                        }
                         LogKit.w("设备内复制失败: HTTP ${response.status.value} ${error.message}")
                         throw error
                     }

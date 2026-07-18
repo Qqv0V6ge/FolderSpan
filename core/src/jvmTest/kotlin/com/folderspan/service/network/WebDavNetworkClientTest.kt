@@ -1,12 +1,14 @@
 package com.folderspan.service.network
 
 import com.folderspan.data.main.network.*
+import com.folderspan.exception.NetworkUnsupportedException
 
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.request.HttpRequestData
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteReadChannel
@@ -17,6 +19,56 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class WebDavNetworkClientTest {
+    @Test
+    fun copyFileUsesWebDavCopyWithoutDownloadOrUploadFallback() = runBlocking {
+        val requests = mutableListOf<HttpRequestData>()
+        val engine = MockEngine { request ->
+            requests += request
+            respond(
+                content = ByteReadChannel.Empty,
+                status = HttpStatusCode.Created,
+                headers = headersOf()
+            )
+        }
+        val client = WebDavNetworkClient(
+            buildNetwork(WebDavDriveExtras()),
+            HttpClient(engine),
+        )
+
+        val result = client.copyFile("/source/file.txt", "/target/file.txt")
+
+        assertTrue(result.isSuccess)
+        assertEquals(1, requests.size)
+        val request = requests.single()
+        assertEquals(HttpMethod("COPY"), request.method)
+        assertEquals("/webdav/source/file.txt", request.url.encodedPath)
+        assertEquals(
+            "https://example.com/webdav/target/file.txt",
+            request.headers[HttpHeaders.Destination],
+        )
+        assertEquals("T", request.headers["Overwrite"])
+    }
+
+    @Test
+    fun copyFileReportsUnsupportedWhenServerRejectsCopyMethod() = runBlocking {
+        val engine = MockEngine {
+            respond(
+                content = ByteReadChannel.Empty,
+                status = HttpStatusCode.MethodNotAllowed,
+                headers = headersOf(),
+            )
+        }
+        val client = WebDavNetworkClient(
+            buildNetwork(WebDavDriveExtras()),
+            HttpClient(engine),
+        )
+
+        val result = client.copyFile("/source/file.txt", "/target/file.txt")
+
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull() is NetworkUnsupportedException)
+    }
+
     @Test
     fun listAddsTokenAndCustomHeadersAndParsesEntries() = runBlocking {
         var captured: HttpRequestData? = null

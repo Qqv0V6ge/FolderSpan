@@ -1,13 +1,16 @@
 package com.folderspan.service.network
 
 import com.folderspan.data.main.network.Network
+import com.folderspan.exception.NetworkUnsupportedException
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.NetworkHostUtils
 import com.hierynomus.msdtyp.AccessMask
 import com.hierynomus.msfscc.FileAttributes
+import com.hierynomus.mserref.NtStatus
 import com.hierynomus.mssmb2.SMB2CreateDisposition
 import com.hierynomus.mssmb2.SMB2CreateOptions
 import com.hierynomus.mssmb2.SMB2ShareAccess
+import com.hierynomus.mssmb2.SMBApiException
 import com.hierynomus.smbj.SMBClient
 import com.hierynomus.smbj.auth.AuthenticationContext
 import com.hierynomus.smbj.connection.Connection
@@ -151,6 +154,45 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient, C
                 FileSystem.SYSTEM.source(localPath.toPath()).buffer().use { source ->
                     opened.outputStream.use { output ->
                         copyStreamWithProgress(source.inputStream(), output, size, onProgress)
+                    }
+                }
+            }
+            true
+        }
+    }
+
+    override suspend fun copyFile(sourcePath: String, targetPath: String): Result<Boolean> {
+        return withShare { share ->
+            val sourceFile = share.openFile(
+                normalizePath(sourcePath),
+                EnumSet.of(AccessMask.GENERIC_READ),
+                null,
+                SMB2ShareAccess.ALL,
+                SMB2CreateDisposition.FILE_OPEN,
+                EnumSet.of(SMB2CreateOptions.FILE_NON_DIRECTORY_FILE)
+            )
+            sourceFile.use { source ->
+                val targetFile = share.openFile(
+                    normalizePath(targetPath),
+                    EnumSet.of(AccessMask.GENERIC_WRITE),
+                    EnumSet.of(FileAttributes.FILE_ATTRIBUTE_NORMAL),
+                    SMB2ShareAccess.ALL,
+                    SMB2CreateDisposition.FILE_OVERWRITE_IF,
+                    EnumSet.of(SMB2CreateOptions.FILE_NON_DIRECTORY_FILE)
+                )
+                targetFile.use { target ->
+                    try {
+                        source.remoteCopyTo(target)
+                    } catch (error: SMBApiException) {
+                        if (
+                            error.status == NtStatus.STATUS_NOT_SUPPORTED ||
+                            error.status == NtStatus.STATUS_NOT_IMPLEMENTED
+                        ) {
+                            throw NetworkUnsupportedException(
+                                "SMB 服务器不支持远程复制: ${error.message}"
+                            )
+                        }
+                        throw error
                     }
                 }
             }

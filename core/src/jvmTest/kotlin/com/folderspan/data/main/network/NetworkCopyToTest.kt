@@ -3,6 +3,7 @@ package com.folderspan.data.main.network
 import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
+import com.folderspan.exception.NetworkUnsupportedException
 import com.folderspan.service.network.NetworkClient
 import com.folderspan.service.network.NetworkFileEntry
 import com.folderspan.ui.state.main.Task
@@ -15,6 +16,74 @@ import kotlin.io.path.createTempDirectory
 import kotlin.test.*
 
 class NetworkCopyToTest {
+    @Test
+    fun sameNetworkFileCopyUsesServerSideCopyWithoutDownloadOrUpload() = runBlocking {
+        val localTaskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
+        val fakeClient = FakeNetworkClient()
+        val network = buildTestNetwork(fakeClient, localTaskState)
+        val task = Task(
+            taskType = TaskType.Copy,
+            status = StatusEnum.LOADING,
+            protocol = FileProtocol.Network,
+            protocolId = network.protocolId,
+        )
+        localTaskState.addOrUpdate(task)
+        val src = FileSimpleInfo.nullFileSimpleInfo().withCopy(
+            name = "source.bin",
+            isDirectory = false,
+            path = "/source/source.bin",
+            protocol = FileProtocol.Network,
+            protocolId = network.protocolId,
+            size = 512L,
+        )
+        val dest = src.withCopy(
+            path = "/target/source.bin",
+        )
+
+        val result = network.copyTo(task, src, dest)
+
+        assertTrue(result.isSuccess)
+        assertTrue(result.getOrDefault(false))
+        assertEquals(
+            listOf("/source/source.bin" to "/target/source.bin"),
+            fakeClient.copyRequests,
+        )
+        assertEquals(0, fakeClient.downloadCalls)
+        assertEquals(0, fakeClient.uploadCalls)
+    }
+
+    @Test
+    fun sameNetworkNativeCopyReturnsUnsupportedToCoordinatorWithoutInternalFallback() = runBlocking {
+        val localTaskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
+        val fakeClient = FakeNetworkClient(
+            copyResult = Result.failure(NetworkUnsupportedException("服务端不支持复制"))
+        )
+        val network = buildTestNetwork(fakeClient, localTaskState)
+        val task = Task(
+            taskType = TaskType.Copy,
+            status = StatusEnum.LOADING,
+            protocol = FileProtocol.Network,
+            protocolId = network.protocolId,
+        )
+        localTaskState.addOrUpdate(task)
+        val src = FileSimpleInfo.nullFileSimpleInfo().withCopy(
+            name = "source.bin",
+            isDirectory = false,
+            path = "/source/source.bin",
+            protocol = FileProtocol.Network,
+            protocolId = network.protocolId,
+            size = 512L,
+        )
+        val dest = src.withCopy(path = "/target/source.bin")
+
+        val result = network.copyTo(task, src, dest)
+
+        assertTrue(result.isFailure)
+        assertEquals(1, fakeClient.copyRequests.size)
+        assertEquals(0, fakeClient.downloadCalls)
+        assertEquals(0, fakeClient.uploadCalls)
+    }
+
     @Test
     fun localDirectoryUploadCreatesAllFoldersBeforeUploadingFiles() = runBlocking {
         val sourceDir = createTempDirectory(prefix = "network-copy-order-").toFile()
@@ -246,12 +315,18 @@ class NetworkCopyToTest {
     }
 
     private class FakeNetworkClient(
+        private val copyResult: Result<Boolean> = Result.success(true),
         private val uploadResult: Result<Boolean> = Result.success(true),
         private val listedEntries: Map<String, List<NetworkFileEntry>> = emptyMap(),
         private val downloadResults: Map<String, Result<Boolean>> = emptyMap(),
         private val uploadProgressSteps: List<Long> = emptyList(),
     ) : NetworkClient {
         val recordedPaths = mutableListOf<String>()
+        val copyRequests = mutableListOf<Pair<String, String>>()
+        var downloadCalls = 0
+            private set
+        var uploadCalls = 0
+            private set
 
         override suspend fun list(
             path: String,
@@ -264,7 +339,10 @@ class NetworkCopyToTest {
             localPath: String,
             size: Long,
             onProgress: (Long, Long) -> Unit
-        ): Result<Boolean> = downloadResults[remotePath] ?: Result.success(true)
+        ): Result<Boolean> {
+            downloadCalls++
+            return downloadResults[remotePath] ?: Result.success(true)
+        }
 
         override suspend fun upload(
             localPath: String,
@@ -272,11 +350,17 @@ class NetworkCopyToTest {
             size: Long,
             onProgress: (Long, Long) -> Unit
         ): Result<Boolean> {
+            uploadCalls++
             recordedPaths += remotePath
             uploadProgressSteps.forEach { doneBytes ->
                 onProgress(doneBytes, size)
             }
             return uploadResult
+        }
+
+        override suspend fun copyFile(sourcePath: String, targetPath: String): Result<Boolean> {
+            copyRequests += sourcePath to targetPath
+            return copyResult
         }
 
         override suspend fun rename(path: String, newPath: String): Result<Boolean> = Result.success(true)

@@ -3,6 +3,7 @@ package com.folderspan.service.network
 import com.folderspan.PlatformType
 import com.folderspan.data.main.device.DeviceType
 import com.folderspan.data.main.network.Network
+import com.folderspan.exception.NetworkUnsupportedException
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.NetworkHostUtils
 import kotlinx.coroutines.Dispatchers
@@ -20,6 +21,9 @@ import org.apache.sshd.common.config.keys.KeyUtils
 import org.apache.sshd.common.util.security.SecurityUtils
 import org.apache.sshd.sftp.client.SftpClient
 import org.apache.sshd.sftp.client.SftpClientFactory
+import org.apache.sshd.sftp.client.extensions.CopyFileExtension
+import org.apache.sshd.sftp.common.SftpConstants
+import org.apache.sshd.sftp.common.SftpException
 import org.bouncycastle.jce.provider.BouncyCastleProvider
 import java.io.ByteArrayInputStream
 import java.security.KeyPair
@@ -171,6 +175,17 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient, 
         }
     }
 
+    override suspend fun copyFile(sourcePath: String, targetPath: String): Result<Boolean> {
+        return withClient { client ->
+            copyFileWithSftpExtension(
+                extension = client.getExtension(CopyFileExtension::class.java),
+                sourcePath = normalizePath(sourcePath),
+                targetPath = normalizePath(targetPath),
+            )
+            true
+        }
+    }
+
     override suspend fun rename(path: String, newPath: String): Result<Boolean> {
         return withClient { client ->
             client.rename(normalizePath(path), normalizePath(newPath))
@@ -256,5 +271,25 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient, 
         val text = fileTime.toString().trim()
         if (text.isEmpty()) return 0L
         return runCatching { Instant.parse(text).toEpochMilliseconds() }.getOrDefault(0L)
+    }
+}
+
+internal fun copyFileWithSftpExtension(
+    extension: CopyFileExtension?,
+    sourcePath: String,
+    targetPath: String,
+) {
+    if (extension == null || !extension.isSupported) {
+        throw NetworkUnsupportedException("SFTP 服务器不支持 copy-file 扩展，无法执行服务端复制")
+    }
+    try {
+        extension.copyFile(sourcePath, targetPath, true)
+    } catch (error: SftpException) {
+        if (error.status == SftpConstants.SSH_FX_OP_UNSUPPORTED) {
+            throw NetworkUnsupportedException(
+                "SFTP 服务器拒绝 copy-file 扩展: ${error.message}"
+            )
+        }
+        throw error
     }
 }

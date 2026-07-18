@@ -1,6 +1,7 @@
 package com.folderspan.service.http.client
 
 import com.folderspan.createSettings
+import com.folderspan.exception.DeviceCopyUnsupportedException
 import com.folderspan.service.data.toSerializableResult
 import com.folderspan.service.file.DeviceFileClient
 import com.folderspan.service.http.archive.FOLDER_SPAN_ARCHIVE_UPLOAD_REQUEST_HEADER
@@ -27,6 +28,29 @@ import java.nio.file.Files
 import kotlin.test.*
 
 class FileRouteClientTest {
+    @Test
+    fun copyPathMapsMissingEndpointToExplicitUnsupportedError() = runBlocking {
+        var captured = null as HttpRequestData?
+        val engine = MockEngine { request ->
+            captured = request
+            respond(
+                content = ByteReadChannel(ByteArray(0)),
+                status = HttpStatusCode.NotFound,
+            )
+        }
+        val httpClient = HttpClient(engine) {
+            defaultRequest {
+                url("http://localhost")
+            }
+        }
+        val client = FileRouteClient(httpClient, HttpRouteClientManager())
+
+        val result = client.copyPath("/source.txt", "/target.txt")
+
+        assertEquals("/api/files/copy", captured?.url?.encodedPath)
+        assertTrue(result.exceptionOrNull() is DeviceCopyUnsupportedException)
+    }
+
     @Test
     fun createFoldersUpdatesFileTransferStatusFromResponseHeaders() = runBlocking {
         val transferStatus = HttpTransferStatus(

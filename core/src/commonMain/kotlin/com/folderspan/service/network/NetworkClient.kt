@@ -1,7 +1,7 @@
 package com.folderspan.service.network
 
-import com.folderspan.exception.NetworkUnsupportedException
 import com.folderspan.data.main.network.Network
+import com.folderspan.exception.NetworkUnsupportedException
 
 // Protocol-level client interface.
 data class NetworkFileEntry(
@@ -34,6 +34,13 @@ interface NetworkClient {
         size: Long,
         onProgress: (Long, Long) -> Unit = { _, _ -> },
     ): Result<Boolean>
+
+    suspend fun copyFile(sourcePath: String, targetPath: String): Result<Boolean> =
+        Result.failure(
+            NetworkUnsupportedException(
+                "当前网络协议不支持远端单文件复制: $sourcePath -> $targetPath"
+            )
+        )
 
     suspend fun rename(path: String, newPath: String): Result<Boolean>
 

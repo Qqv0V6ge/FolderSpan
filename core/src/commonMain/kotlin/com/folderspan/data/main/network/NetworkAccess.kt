@@ -2,6 +2,7 @@ package com.folderspan.data.main.network
 
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.file.PathInfo
+import com.folderspan.exception.NetworkUnsupportedException
 import com.folderspan.ui.state.main.Task
 import kotlinx.coroutines.flow.Flow
 
@@ -28,6 +29,21 @@ interface NetworkAccess {
         srcFileSimpleInfo: FileSimpleInfo,
         destFileSimpleInfo: FileSimpleInfo,
     ): Result<Boolean>
+
+    /**
+     * 在同一个网络端点内部复制单个文件。
+     *
+     * 实现必须委托给远端协议自身的复制能力，不得通过本地临时文件下载后再上传。
+     * 协议或服务器明确不支持时，应返回 [NetworkUnsupportedException]，
+     * 由上层决定是否使用本地临时文件中转。
+     */
+    suspend fun copyFileWithinEndpoint(
+        task: Task,
+        srcFileSimpleInfo: FileSimpleInfo,
+        destFileSimpleInfo: FileSimpleInfo,
+    ): Result<Boolean> = Result.failure(
+        NetworkUnsupportedException("当前网络端点不支持服务端复制")
+    )
 
     /**
      * 将单个远端文件流式下载到本地路径。
