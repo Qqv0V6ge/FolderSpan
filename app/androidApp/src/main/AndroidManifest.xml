@@ -50,15 +50,6 @@
 				android:resizeableActivity="true"
 				android:windowSoftInputMode="adjustPan"
 				android:exported="true">
-			<intent-filter>
-				<action android:name="android.intent.action.MAIN"/>
-				<category android:name="android.intent.category.LAUNCHER"/>
-			</intent-filter>
-
-			<meta-data
-					android:name="android.app.shortcuts"
-					android:resource="@xml/shortcuts"/>
-
 			<!-- 接收单个文件分享 -->
 			<intent-filter>
 				<action android:name="android.intent.action.SEND"/>
@@ -90,6 +81,40 @@
 				<data android:mimeType="*/*"/>
 			</intent-filter>
 		</activity>
+
+		<activity-alias
+				android:name=".DynamicLauncherAlias"
+				android:enabled="true"
+				android:exported="true"
+				android:icon="@mipmap/ic_launcher"
+				android:label="@string/app_name"
+				android:roundIcon="@mipmap/ic_launcher_round"
+				android:targetActivity=".MainActivity">
+			<intent-filter>
+				<action android:name="android.intent.action.MAIN"/>
+				<category android:name="android.intent.category.LAUNCHER"/>
+			</intent-filter>
+			<meta-data
+					android:name="android.app.shortcuts"
+					android:resource="@xml/shortcuts"/>
+		</activity-alias>
+
+		<activity-alias
+				android:name=".FixedLauncherAlias"
+				android:enabled="false"
+				android:exported="true"
+				android:icon="@mipmap/ic_launcher_fixed"
+				android:label="@string/app_name"
+				android:roundIcon="@mipmap/ic_launcher_fixed_round"
+				android:targetActivity=".MainActivity">
+			<intent-filter>
+				<action android:name="android.intent.action.MAIN"/>
+				<category android:name="android.intent.category.LAUNCHER"/>
+			</intent-filter>
+			<meta-data
+					android:name="android.app.shortcuts"
+					android:resource="@xml/shortcuts"/>
+		</activity-alias>
 
 		<provider
 				android:name="androidx.core.content.FileProvider"

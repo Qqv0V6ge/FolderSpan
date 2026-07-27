@@ -1,6 +1,8 @@
 <resources>
     <color name="launcher_icon_background">#3E6700</color>
     <color name="launcher_icon_foreground">#FFFFFF</color>
+    <color name="launcher_icon_fixed_background">#3E6700</color>
+    <color name="launcher_icon_fixed_foreground">#FFFFFF</color>
     <color name="md_theme_primary">#3E6700</color>
     <color name="md_theme_onPrimary">#FFFFFF</color>
     <color name="md_theme_primaryContainer">#4F8200</color>

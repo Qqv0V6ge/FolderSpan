@@ -10,6 +10,9 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.tooling.preview.Preview
 import com.folderspan.data.main.share.Share
 import com.folderspan.data.main.share.ShareProtocol
@@ -24,6 +27,7 @@ import com.folderspan.ui.navigation.AppRoute
 import com.folderspan.ui.screen.file.share.FileShareScreen
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.main.MainState
+import com.folderspan.ui.state.settings.SettingsState
 import com.folderspan.utils.PathUtils
 import com.folderspan.utils.SettingsUtils
 import io.github.aakira.napier.DebugAntilog
@@ -58,6 +62,8 @@ class MainActivity : ComponentActivity() {
 
     private val mainState: MainState by inject(MainState::class.java)
     private val fileState: FileState by inject(FileState::class.java)
+    private val settingsState: SettingsState by inject(SettingsState::class.java)
+    private val launcherIconManager by lazy { LauncherIconManager(this) }
     private lateinit var shareIntentHandler: ShareIntentHandler
     private val backPressedCallback = object : OnBackPressedCallback(true) {
         override fun handleOnBackPressed() {
@@ -109,7 +115,16 @@ class MainActivity : ComponentActivity() {
 
         onBackPressedDispatcher.addCallback(this, backPressedCallback)
         enableEdgeToEdge()
-        setContent { App() }
+        setContent {
+            val dynamicColorEnabled by settingsState.dynamicColorEnabled.collectAsState()
+            val customColorEnabled by settingsState.customColorEnabled.collectAsState()
+            val useDynamicLauncherIcon = dynamicColorEnabled && !customColorEnabled
+
+            LaunchedEffect(useDynamicLauncherIcon) {
+                launcherIconManager.setDynamicColorEnabled(useDynamicLauncherIcon)
+            }
+            App()
+        }
         setupDragAndDrop()
 
         handleEntryIntent(intent)
