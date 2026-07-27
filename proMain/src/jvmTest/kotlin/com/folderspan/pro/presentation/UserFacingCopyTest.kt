@@ -25,7 +25,7 @@ class UserFacingCopyTest {
     }
 
     private fun proSource(relativePath: String): String =
-        Files.readString(Path.of("src/pro/kotlin/com/folderspan/pro").resolve(relativePath))
+        Files.readString(Path.of("kotlin/com/folderspan/pro").resolve(relativePath))
 
     private fun quotedLiteralCount(source: String, text: String): Int =
         Regex("\"${Regex.escape(text)}\"").findAll(source).count()

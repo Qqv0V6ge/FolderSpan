@@ -189,6 +189,7 @@ kotlin {
 
         commonMain.dependencies {
             api(projects.core)
+            api(projects.proMain)
             implementation(libs.compose.components.resources)
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)

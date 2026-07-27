@@ -8,6 +8,7 @@
 - `app/webApp/`：Web (JS/Wasm) 应用入口模块，包含浏览器 `main()` 与 Web 资源。
 - `app/iosApp/iosApp`：iOS 入口工程（用 Xcode 管理）。
 - `core/`：共享领域/数据逻辑。核心代码在 `core/src/commonMain/kotlin`，SQLDelight schema 在 `core/src/commonMain/sqldelight`，资源在 `core/src/commonMain/composeResources`。
+- `proMain/`：独立的 Pro Kotlin Multiplatform 模块。共享源码位于 `proMain/kotlin`，并依赖 `:core`。
 - `server/`：保留的服务端模块骨架，包含相关文档与配置；当前不包含源码实现。
 - 构建产物位于 `build/`、各模块 `build/` 和 `kotlin-js-store/`（自动生成）。
 

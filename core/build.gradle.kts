@@ -495,26 +495,17 @@ kotlin {
         val serverRouteMain = maybeCreate("serverRouteMain").apply {
             dependsOn(commonMain)
         }
-        val proMain = maybeCreate("proMain").apply {
-            dependsOn(commonMain)
-            project.file("src/pro/kotlin").takeIf { it.exists() }?.let { kotlin.srcDir(it) }
-        }
         val nonJvmMain = maybeCreate("nonJvmMain").apply {
             dependsOn(commonMain)
         }
 
         androidMain.dependsOn(nonJvmMain)
         androidMain.dependsOn(serverRouteMain)
-        androidMain.dependsOn(proMain)
         jvmMain.dependsOn(serverRouteMain)
-        jvmMain.dependsOn(proMain)
         iosMain.dependsOn(nonJvmMain)
         iosMain.dependsOn(serverRouteMain)
-        iosMain.dependsOn(proMain)
         jsMain.dependsOn(nonJvmMain)
-        jsMain.dependsOn(proMain)
         wasmJsMain.dependsOn(nonJvmMain)
-        wasmJsMain.dependsOn(proMain)
 
         commonMain.dependencies {
             // put your Multiplatform dependencies here
@@ -540,6 +531,7 @@ kotlin {
             implementation(libs.kotlinx.datetime)
             implementation(libs.kotlinx.html)
             implementation(libs.multiplatform.settings)
+            implementation(libs.korlibs.crypto)
             implementation(libs.koin.core)
             implementation(libs.koin.compose)
             implementation(libs.sqldelight.driver.adapters)
@@ -563,26 +555,6 @@ kotlin {
 
             implementation(libs.okio)
 
-        }
-        proMain.dependencies {
-            implementation(libs.compose.runtime)
-            implementation(libs.compose.foundation)
-            implementation(libs.compose.material3)
-            implementation(libs.compose.material3WindowSizeClass)
-            implementation(libs.compose.material.icons.extended)
-            implementation(libs.compose.ui)
-            implementation(libs.compose.uiToolingPreview)
-            implementation(libs.androidx.lifecycle.viewmodel.compose)
-            implementation(libs.androidx.lifecycle.runtime.compose)
-            implementation(libs.androidx.paging.common)
-            implementation(libs.androidx.paging.compose)
-            implementation(libs.androidx.navigation3.runtime)
-            implementation(libs.ktor.client.core)
-            implementation(libs.ktor.client.content.negotiation)
-            implementation(libs.ktor.client.logging)
-            implementation(libs.ktor.serialization.kotlinx.json)
-            implementation(libs.multiplatform.settings)
-            implementation(libs.korlibs.crypto)
         }
         nonJvmMain.dependencies {
             implementation(libs.webrtc.kmp)

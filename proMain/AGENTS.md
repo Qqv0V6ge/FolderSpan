@@ -1,6 +1,6 @@
 # Pro Source Set Guide
 
-本文件适用于 `core/src/pro` 及其子目录。这里是 FolderSpan 的可拆卸 Pro 功能源码，会通过 `:core` 模块中的 `proMain` source set 接入多平台构建。
+本文件适用于仓库根目录下的 `proMain` 及其子目录。这里是 FolderSpan 的可拆卸 Pro 功能源码，通过独立的 `:proMain` Kotlin Multiplatform 模块接入多平台构建。
 
 ## Agent 专用说明
 
@@ -18,8 +18,8 @@
 
 ## 项目结构与模块组织
 
-- 根项目模块包括 `:core`、`:app:shared`、`:app:androidApp`、`:app:desktopApp`、`:app:webApp` 和 `:server`；本目录只维护 Pro 源码，不是独立 Gradle 模块。
-- `core/build.gradle.kts` 中的 `proMain` 会把 `core/src/pro/kotlin` 加入 Kotlin Multiplatform source set，并被 Android、JVM、iOS、JS、Wasm 目标依赖。
+- 根项目模块包括 `:core`、`:proMain`、`:app:shared`、`:app:androidApp`、`:app:desktopApp`、`:app:webApp` 和 `:server`；本目录是独立的 Kotlin Multiplatform 模块。
+- 根目录 `settings.gradle.kts` 通过 `include(":proMain")` 注册模块；`proMain/build.gradle.kts` 将 `proMain/kotlin` 作为 `commonMain` 源目录，并配置 Android、JVM、iOS、JS、Wasm 目标。
 - Pro 代码根包为 `com.folderspan.pro`，源码位于 `kotlin/app/filemanager/pro`。
 - 目录职责：``
   - `core/`：通用基础能力，例如网络配置、请求签名、会话存储、通用结果模型和 Pro 级 UI 组件。
@@ -58,11 +58,11 @@
 
 ## 测试指南
 
-- 纯逻辑测试放在 `core/src/commonTest/kotlin`；涉及 JVM 文件系统、平台异常或本地实现时放在 `core/src/jvmTest/kotlin`。
+- Pro 纯逻辑测试优先放在 `proMain/src/commonTest/kotlin`；涉及 JVM 文件系统、平台异常或本地实现时放在 `proMain/src/jvmTest/kotlin`。
 - 修复缺陷时优先添加聚焦回归测试，再修改生产代码。
 - 网络层测试优先使用 Ktor MockEngine 或 repository 级 fake，避免真实网络请求。
 - 测试名描述行为，例如 `loginFailureShowsHelpfulMessage`、`expiredSessionClearsStoredToken`。
-- 提交前根据改动范围从仓库根目录运行相关 `core` 或 app 级测试/编译任务；不要在 `core/src/pro` 目录内直接运行构建命令。
+- 提交前根据改动范围从仓库根目录运行相关 `core` 或 app 级测试/编译任务；不要在 `proMain` 目录内直接运行构建命令。
 
 ## 安全与配置提示
 
