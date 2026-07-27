@@ -108,6 +108,7 @@ android {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1,DEPENDENCIES}"
             excludes += "/META-INF/INDEX.LIST"
+            pickFirsts += "/META-INF/LICENSE.md"
         }
     }
     buildTypes {
