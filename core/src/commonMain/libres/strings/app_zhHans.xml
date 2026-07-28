@@ -83,6 +83,7 @@
     <string name="ui_pull_down_switch_previous_page">下拉切换到上一页</string>
     <string name="ui_don_t_prompt_again_next_time">下次不再提示</string>
     <string name="ui_download">下载</string>
+    <string name="ui_upload">上传</string>
     <string name="ui_download_catalog">下载目录</string>
     <string name="ui_don_t_create_backup">不创建备份</string>
     <string name="ui_not_available">不可用</string>

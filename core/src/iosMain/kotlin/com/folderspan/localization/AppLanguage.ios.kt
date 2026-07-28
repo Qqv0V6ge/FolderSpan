@@ -2,6 +2,8 @@ package com.folderspan.localization
 
 import platform.Foundation.NSLocale
 import platform.Foundation.NSUserDefaults
+import platform.Foundation.currentLocale
+import platform.Foundation.localeIdentifier
 
 private const val APP_GROUP_IDENTIFIER = "group.com.folderspan.FolderSpan"
 private const val APP_GROUP_LANGUAGE_KEY = "settings.appearance.language"

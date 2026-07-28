@@ -433,7 +433,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
                 val responseCode = memScoped {
                     val value = alloc<LongVar>()
                     val infoResult = curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, value.ptr)
-                    if (infoResult == CURLE_OK) value.value else 0L
+                    if (infoResult == CURLE_OK) value else 0L
                 }
                 if (responseCode in unsupportedReplyCodes) {
                     Result.failure(

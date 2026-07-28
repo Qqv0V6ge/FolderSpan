@@ -83,6 +83,7 @@
     <string name="ui_pull_down_switch_previous_page">Pull down to switch to the previous page</string>
     <string name="ui_don_t_prompt_again_next_time">Don’t prompt again next time</string>
     <string name="ui_download">Download</string>
+    <string name="ui_upload">Upload</string>
     <string name="ui_download_catalog">Download catalog</string>
     <string name="ui_don_t_create_backup">Don't create backup</string>
     <string name="ui_not_available">Not available</string>
