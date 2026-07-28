@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.drawer
 
+import strings.AppStrings
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -98,7 +100,7 @@ internal fun LazyListScope.appDrawerShare(uiState: AppDrawerShareUiState) {
         contentType = "drawer_group_header",
     ) {
         AppDrawerHeader(
-            title = "分享",
+            title = AppStrings.ui_share,
             actions = {
                 Icon(
                     if (uiState.isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
@@ -139,7 +141,7 @@ private fun AppDrawerShareItem(
     NavigationDrawerItem(
         icon = {
             if (share.protocol == ShareProtocol.System) {
-                Icon(Icons.Default.Share, contentDescription = "来自其他应用")
+                Icon(Icons.Default.Share, contentDescription = AppStrings.ui_other_apps)
             } else {
                 share.type.DeviceIcon()
             }
@@ -149,7 +151,7 @@ private fun AppDrawerShareItem(
         badge = {
             Icon(
                 Icons.Default.Close,
-                "取消连接",
+                AppStrings.ui_cancel_connection,
                 Modifier
                     .clip(RoundedCornerShape(25.dp))
                     .clickable {

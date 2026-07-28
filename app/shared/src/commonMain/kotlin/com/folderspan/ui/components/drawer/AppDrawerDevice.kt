@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.drawer
 
+import strings.AppStrings
+
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -157,7 +159,7 @@ internal fun LazyListScope.appDrawerDevice(uiState: AppDrawerDeviceUiState) {
         contentType = "drawer_group_header",
     ) {
         AppDrawerHeader(
-            title = "设备(${uiState.socketDeviceCount})",
+            title = AppStrings.ui_device_arg0.format(arg0 = (uiState.socketDeviceCount).toString()),
             actions = { AppDrawerDeviceActions(uiState) },
         )
     }
@@ -254,7 +256,7 @@ private fun AppDrawerDeviceActions(uiState: AppDrawerDeviceUiState) {
             Spacer(Modifier.width(8.dp))
             Icon(
                 if (uiState.loadingDevices) Icons.Default.Pause else Icons.Default.Sync,
-                if (uiState.loadingDevices) "暂停扫描" else "扫描设备",
+                if (uiState.loadingDevices) AppStrings.ui_pause_scanning else AppStrings.ui_scanning_device,
                 Modifier
                     .clip(RoundedCornerShape(25.dp))
                     .graphicsLayer {
@@ -344,20 +346,20 @@ internal fun DeviceDrawerListItem(
             when (device.connectType) {
                 Connect -> Icon(
                     Icons.Default.Close,
-                    "取消连接",
+                    AppStrings.ui_cancel_connection,
                     Modifier
                         .clip(RoundedCornerShape(25.dp))
                         .clickable { onCancelConnectionClick() }
                 )
 
-                Fail -> Badge { Text("连接失败") }
-                UnConnect -> Badge { Text("未连接") }
+                Fail -> Badge { Text(AppStrings.ui_connection_failed) }
+                UnConnect -> Badge { Text(AppStrings.ui_not_connected) }
                 Loading -> Badge(
                     containerColor = MaterialTheme.colorScheme.tertiary
-                ) { Text("连接中") }
+                ) { Text(AppStrings.ui_connecting) }
 
-                New -> Badge { Text("新-未连接") }
-                Rejected -> Badge { Text("拒绝连接") }
+                New -> Badge { Text(AppStrings.ui_new_not_connected) }
+                Rejected -> Badge { Text(AppStrings.ui_connection_refused) }
             }
         },
         label = { Text(device.name) },
@@ -455,22 +457,22 @@ fun DeviceConnectNewDialog(
     AlertDialog(
         onDismissRequest = { onCancel() },
         title = {
-            Text(text = "连接新设备")
+            Text(text = AppStrings.ui_connect_new_devices)
         },
         text = {
-            Text(text = "发现新设备「${socketDevice.name}」，是否要进行连接？")
+            Text(text = AppStrings.ui_new_device_arg0_was_found_do_you_want_connect.format(arg0 = (socketDevice.name).toString()))
         },
         confirmButton = {
             TextButton(onClick = { onConnect(false) }) {
-                Text("连接")
+                Text(AppStrings.ui_connect)
             }
             TextButton(onClick = { onConnect(true) }) {
-                Text("自动连接")
+                Text(AppStrings.ui_automatically_connect)
             }
         },
         dismissButton = {
             TextButton(onClick = { onCancel() }) {
-                Text("取消")
+                Text(AppStrings.ui_cancel)
             }
         },
     )

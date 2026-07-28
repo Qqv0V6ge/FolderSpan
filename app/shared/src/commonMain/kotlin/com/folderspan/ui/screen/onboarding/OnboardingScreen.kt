@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.onboarding
 
+import strings.AppStrings
+
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -53,7 +55,7 @@ class OnboardingScreen(
             topBar = {
                 if (forceView) {
                     TopAppBar(
-                        title = { Text("引导页") },
+                        title = { Text(AppStrings.ui_boot_page) },
                         navigationIcon = {
                             IconButton(onClick = { closeGuide(markCompleted = false) }) {
                                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
@@ -86,8 +88,8 @@ class OnboardingScreen(
                 OnboardingBottomBar(
                     currentIndex = pageIndex,
                     pageCount = pages.size,
-                    skipLabel = if (forceView) "关闭" else "跳过",
-                    nextLabel = if (isLastPage) "开始使用" else "下一步",
+                    skipLabel = if (forceView) AppStrings.ui_close else AppStrings.ui_skip,
+                    nextLabel = if (isLastPage) AppStrings.ui_get_started else AppStrings.ui_next_step,
                     onSkip = { closeGuide(markCompleted = !forceView) },
                     onNext = {
                         if (isLastPage) {
@@ -526,7 +528,7 @@ private fun OnboardingPreviewStepInfo(
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Text(
-                text = "步骤 $stepNumber · ${action.target}",
+                text = AppStrings.ui_step_arg0_arg1.format(arg0 = (stepNumber).toString(), arg1 = (action.target).toString()),
                 style = MaterialTheme.typography.titleSmall
             )
             Text(
@@ -539,11 +541,11 @@ private fun OnboardingPreviewStepInfo(
 
 private fun OnboardingPage.targetScreenTitle(): String =
     when (widgetType) {
-        OnboardingWidgetType.LinkShare -> "分享页面"
+        OnboardingWidgetType.LinkShare -> AppStrings.ui_share_page
         OnboardingWidgetType.DeviceShare,
-        OnboardingWidgetType.RemoteFiles -> "设备页面"
+        OnboardingWidgetType.RemoteFiles -> AppStrings.ui_device_page
 
-        OnboardingWidgetType.CloudDrive -> "添加网络位置"
+        OnboardingWidgetType.CloudDrive -> AppStrings.ui_add_network_location
     }
 
 internal fun shouldShowOnboardingActionHeader(contentLayout: OnboardingContentLayout): Boolean =
@@ -583,7 +585,7 @@ internal fun shouldShowOnboardingCompletionSummary(): Boolean = false
 
 internal fun shouldShowOnboardingStepSection(): Boolean = true
 
-internal fun onboardingStepSectionTitle(): String = "操作步骤"
+internal fun onboardingStepSectionTitle(): String = AppStrings.ui_operation_steps
 
 internal fun initialOnboardingStepIndex(): Int = 0
 

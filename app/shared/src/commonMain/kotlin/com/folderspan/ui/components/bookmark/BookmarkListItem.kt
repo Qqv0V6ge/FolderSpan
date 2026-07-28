@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.bookmark
 
+import strings.AppStrings
+
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
@@ -43,7 +45,7 @@ fun BookmarkListItem(
                 if (isSelectionMode || isSelected) {
                     Icon(
                         imageVector = if (isSelected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
-                        contentDescription = if (isSelected) "取消选择" else "选择书签"
+                        contentDescription = if (isSelected) AppStrings.ui_deselect else AppStrings.ui_select_bookmark
                     )
                 } else {
                     Icon(bookmark.icon(), contentDescription = null)

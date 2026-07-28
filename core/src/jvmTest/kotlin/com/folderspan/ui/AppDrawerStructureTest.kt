@@ -13,11 +13,11 @@ class AppDrawerStructureTest {
         val source = readProjectFile("app/shared/src/commonMain/kotlin/com/folderspan/ui/components/drawer/AppDrawer.kt")
 
         assertTrue(
-            source.contains("Icon(Icons.Default.MoreVert, contentDescription = \"更多选项\")"),
+            source.contains("Icon(Icons.Default.MoreVert, contentDescription = AppStrings.ui_more_options)"),
             "More options should use a dedicated more-options icon"
         )
         assertFalse(
-            source.contains("Icon(Icons.Default.Settings, contentDescription = \"更多选项\")"),
+            source.contains("Icon(Icons.Default.Settings, contentDescription = AppStrings.ui_more_options)"),
             "More options should not look like the settings shortcut"
         )
     }
@@ -26,8 +26,8 @@ class AppDrawerStructureTest {
     fun moreOptionsDropdownContainsBottomExitItemThatExitsApp() {
         val source = readProjectFile("app/shared/src/commonMain/kotlin/com/folderspan/ui/components/drawer/AppDrawer.kt")
         val dropdownSource = source.substringAfter("private fun MoreOptionsDropdown")
-        val settingsLabelIndex = dropdownSource.indexOf("Text(\"设置\")")
-        val exitLabelIndex = dropdownSource.indexOf("Text(\"退出软件\")")
+        val settingsLabelIndex = dropdownSource.indexOf("Text(AppStrings.settings_title)")
+        val exitLabelIndex = dropdownSource.indexOf("Text(AppStrings.ui_exit_software)")
         val exitCallIndex = dropdownSource.indexOf("exitApp()", startIndex = exitLabelIndex.coerceAtLeast(0))
 
         assertTrue(source.contains("import com.folderspan.crash.exitApp"), "AppDrawer should import exitApp")

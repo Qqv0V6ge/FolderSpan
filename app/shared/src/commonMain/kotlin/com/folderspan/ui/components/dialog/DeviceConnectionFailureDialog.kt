@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.dialog
 
+import strings.AppStrings
+
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -19,7 +21,7 @@ enum class DeviceConnectionFailureDialogAction {
 data class DeviceConnectionFailureDialogState(
     val title: String,
     val message: String,
-    val confirmText: String = "知道了",
+    val confirmText: String = AppStrings.ui_got_it,
     val dismissText: String? = null,
     val confirmAction: DeviceConnectionFailureDialogAction = DeviceConnectionFailureDialogAction.Dismiss,
 )
@@ -28,19 +30,19 @@ internal fun buildHttpDeviceConnectionFailureDialogOrNull(
     device: SocketDevice,
     error: Throwable,
 ): DeviceConnectionFailureDialogState? {
-    val deviceName = device.name.ifBlank { "未知设备" }
+    val deviceName = device.name.ifBlank { AppStrings.ui_unknown_device }
     val endpoint = if (device.host.isBlank()) {
-        "未知地址"
+        AppStrings.ui_unknown_address
     } else {
         "${device.host}:${device.httpsPort}"
     }
     if (error.containsMessage(DEVICE_CERTIFICATE_FINGERPRINT_MISMATCH_MESSAGE)) {
         return DeviceConnectionFailureDialogState(
-            title = "设备身份验证失败",
-            message = "无法连接「$deviceName」（$endpoint）：设备证书指纹已变更。" +
-                "请确认这是同一台可信设备后再信任新证书并重新连接。",
-            confirmText = "信任并连接",
-            dismissText = "取消",
+            title = AppStrings.ui_device_authentication_failed,
+            message = AppStrings.ui_unable_connect_arg0_arg1_device_certificate_fingerprint_has_changed.format(arg0 = (deviceName).toString(), arg1 = (endpoint).toString()) +
+                AppStrings.ui_please_confirm_that_this_same_trusted_device_before_trusting,
+            confirmText = AppStrings.ui_trust_connect,
+            dismissText = AppStrings.ui_cancel,
             confirmAction = DeviceConnectionFailureDialogAction.TrustNewCertificate,
         )
     }
@@ -48,9 +50,9 @@ internal fun buildHttpDeviceConnectionFailureDialogOrNull(
     if (!error.containsMessage(SERVER_CERTIFICATE_FINGERPRINT_MISMATCH_MESSAGE)) return null
 
     return DeviceConnectionFailureDialogState(
-        title = "设备身份验证失败",
-        message = "无法连接「$deviceName」（$endpoint）：$SERVER_CERTIFICATE_FINGERPRINT_MISMATCH_MESSAGE。" +
-            "请确认对方设备可信后重新扫描或重新添加设备。"
+        title = AppStrings.ui_device_authentication_failed,
+        message = AppStrings.ui_unable_connect_arg0_arg1_arg2.format(arg0 = (deviceName).toString(), arg1 = (endpoint).toString(), arg2 = (SERVER_CERTIFICATE_FINGERPRINT_MISMATCH_MESSAGE).toString()) +
+            AppStrings.ui_please_confirm_that_other_party_s_device_trustworthy_then
     )
 }
 

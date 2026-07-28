@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.device
 
+import strings.AppStrings
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -69,7 +71,7 @@ class DeviceRoleScreen : AppScreenRoute {
         AppScaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text("设备角色") },
+                    title = { Text(AppStrings.ui_device_role) },
                     navigationIcon = {
                         IconButton(
                             onClick = navigator::pop
@@ -96,7 +98,7 @@ class DeviceRoleScreen : AppScreenRoute {
                         }))
                     },
                     icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                    text = { Text("新增") }
+                    text = { Text(AppStrings.ui_new_2cd9e6ce) }
                 )
             }
         ) { paddingValues ->
@@ -130,7 +132,7 @@ class DeviceRoleScreen : AppScreenRoute {
                             scope.launch(Dispatchers.Default) {
                                 when (snackbarHostState.showSnackbar(
                                     message = role.name,
-                                    actionLabel = "删除",
+                                    actionLabel = AppStrings.ui_delete,
                                     withDismissAction = true,
                                     duration = SnackbarDuration.Short
                                 )) {
@@ -146,7 +148,7 @@ class DeviceRoleScreen : AppScreenRoute {
 
             if (showSearchDialog) {
                 SearchDialog(
-                    title = "搜索角色",
+                    title = AppStrings.ui_search_roles,
                     query = searchDraft,
                     onQueryChange = { item -> searchDraft = item },
                     onConfirm = {
@@ -154,14 +156,14 @@ class DeviceRoleScreen : AppScreenRoute {
                         showSearchDialog = false
                     },
                     onDismissRequest = { showSearchDialog = false },
-                    confirmText = "搜索",
-                    dismissText = "重置",
+                    confirmText = AppStrings.ui_search,
+                    dismissText = AppStrings.ui_reset,
                     onDismissButtonClick = {
                         searchText = ""
                         searchDraft = ""
                         showSearchDialog = false
                     },
-                    label = "角色名或备注",
+                    label = AppStrings.ui_character_name_remarks,
                     onClear = { searchDraft = "" }
                 )
             }
@@ -174,7 +176,7 @@ class DeviceRoleScreen : AppScreenRoute {
         ListItem(
             modifier = Modifier.clickable(onClick = onEdit),
             overlineContent = {
-                Text("已配置${role.permissionCount}个权限")
+                Text(AppStrings.ui_arg0_permissions_configured.format(arg0 = (role.permissionCount).toString()))
             },
             headlineContent = { Text(role.name) },
             supportingContent =
@@ -230,14 +232,16 @@ class EditRoleScreen(
         AppScaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text(if (role == null) "新增角色" else "编辑角色") },
+                    title = {
+                        Text(if (role == null) AppStrings.ui_add_role else AppStrings.ui_edit_role)
+                    },
                     navigationIcon = {
                         IconButton(onClick = {
                             if (isNotSave(name, comment)) {
                                 scope.launch(Dispatchers.Default) {
                                     when (snackbarHostState.showSnackbar(
-                                        message = "数据没有保存",
-                                        actionLabel = "舍弃",
+                                        message = AppStrings.ui_data_not_saved,
+                                        actionLabel = AppStrings.ui_abandon,
                                         withDismissAction = true,
                                         duration = SnackbarDuration.Short
                                     )) {
@@ -311,7 +315,7 @@ class EditRoleScreen(
                         }
                     },
                     icon = { Icon(Icons.Default.Done, contentDescription = null) },
-                    text = { Text("保存") }
+                    text = { Text(AppStrings.ui_save) }
                 )
             }
         ) { item ->
@@ -323,7 +327,7 @@ class EditRoleScreen(
                             TextField(
                                 value = name,
                                 onValueChange = setName,
-                                label = { Text("角色名") },
+                                label = { Text(AppStrings.ui_character_name) },
                                 modifier = Modifier.fillMaxWidth(),
                                 isError = name.isEmpty(),
                                 trailingIcon = {
@@ -335,7 +339,7 @@ class EditRoleScreen(
                                 },
                                 supportingText = {
                                     if (name.isEmpty()) {
-                                        Text("角色名不能为空")
+                                        Text(AppStrings.ui_role_name_cannot_empty)
                                     }
                                 }
                             )
@@ -343,7 +347,7 @@ class EditRoleScreen(
                             TextField(
                                 value = comment,
                                 onValueChange = setComment,
-                                label = { Text("备注") },
+                                label = { Text(AppStrings.ui_remarks) },
                                 modifier = Modifier.fillMaxWidth(),
                                 trailingIcon = {
                                     if (comment.isNotEmpty()) {
@@ -364,17 +368,17 @@ class EditRoleScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("权限")
+                                Text(AppStrings.ui_permissions)
                                 TextButton(
                                     onClick = { navigator.push(DevicePermissionScreen()) }
                                 ) {
                                     Icon(Icons.Default.Add, null)
                                     Spacer(Modifier.width(4.dp))
-                                    Text("新增权限")
+                                    Text(AppStrings.ui_add_new_permissions)
                                 }
                             }
                             Text(
-                                "点击下方权限进行选择",
+                                AppStrings.ui_click_permissions_below_select,
                                 style = typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(bottom = 8.dp)
@@ -433,7 +437,7 @@ class EditRoleScreen(
                         shape = RoundedCornerShape(25.dp),
                         modifier = Modifier.padding(horizontal = 4.dp)
                             .align(Alignment.CenterVertically),
-                        label = { Text("应用到子级") }
+                        label = { Text(AppStrings.ui_apply_children) }
                     )
                     FilterChip(
                         selected = permission.read,
@@ -442,7 +446,7 @@ class EditRoleScreen(
                         shape = RoundedCornerShape(25.dp),
                         modifier = Modifier.padding(horizontal = 4.dp)
                             .align(Alignment.CenterVertically),
-                        label = { Text("读取") }
+                        label = { Text(AppStrings.ui_read) }
                     )
                     FilterChip(
                         selected = permission.write,
@@ -451,7 +455,7 @@ class EditRoleScreen(
                         shape = RoundedCornerShape(25.dp),
                         modifier = Modifier.padding(horizontal = 4.dp)
                             .align(Alignment.CenterVertically),
-                        label = { Text("写入") }
+                        label = { Text(AppStrings.ui_write) }
                     )
                     FilterChip(
                         selected = permission.remove,
@@ -460,7 +464,7 @@ class EditRoleScreen(
                         shape = RoundedCornerShape(25.dp),
                         modifier = Modifier.padding(horizontal = 4.dp)
                             .align(Alignment.CenterVertically),
-                        label = { Text("删除") }
+                        label = { Text(AppStrings.ui_delete) }
                     )
                     FilterChip(
                         selected = permission.rename,
@@ -469,7 +473,7 @@ class EditRoleScreen(
                         shape = RoundedCornerShape(25.dp),
                         modifier = Modifier.padding(horizontal = 4.dp)
                             .align(Alignment.CenterVertically),
-                        label = { Text("重命名") }
+                        label = { Text(AppStrings.ui_rename) }
                     )
                 }
             },

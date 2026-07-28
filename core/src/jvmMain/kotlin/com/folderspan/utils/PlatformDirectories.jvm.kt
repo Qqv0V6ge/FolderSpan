@@ -1,5 +1,7 @@
 package com.folderspan.utils
 
+import strings.AppStrings
+
 actual fun getPlatformDirectories(): List<PlatformDirectoryItem> {
     val items = mutableListOf<PlatformDirectoryItem>()
     val seen = mutableSetOf<String>()
@@ -11,19 +13,19 @@ actual fun getPlatformDirectories(): List<PlatformDirectoryItem> {
         items.add(PlatformDirectoryItem(title = title, description = description, directory = value))
     }
 
-    add("用户主目录", "用户主目录", System.getProperty("user.home"))
-    add("工作目录", "应用当前工作目录", System.getProperty("user.dir"))
-    add("临时目录", "系统临时目录", System.getProperty("java.io.tmpdir"))
+    add(AppStrings.ui_user_home_directory, AppStrings.ui_user_home_directory, System.getProperty("user.home"))
+    add(AppStrings.ui_working_directory, AppStrings.ui_apply_current_working_directory, System.getProperty("user.dir"))
+    add(AppStrings.ui_temporary_directory, AppStrings.ui_system_temporary_directory, System.getProperty("java.io.tmpdir"))
 
-    add("应用目录", "应用程序目录", PathUtils.getAppPath())
-    add("Home 目录", "用户主目录", PathUtils.getHomePath())
-    add("Cache 目录", "缓存目录", PathUtils.getCachePath())
+    add(AppStrings.ui_application_catalog, AppStrings.ui_application_directory, PathUtils.getAppPath())
+    add(AppStrings.ui_home_directory_78f0d337, AppStrings.ui_user_home_directory, PathUtils.getHomePath())
+    add(AppStrings.ui_cache_directory, AppStrings.ui_cache_directory_21128183, PathUtils.getCachePath())
 
     PathUtils.getRootPaths()
         .getOrNull()
         .orEmpty()
         .forEach { root ->
-            add("根路径", "文件系统根目录", root.path)
+            add(AppStrings.ui_root_path, AppStrings.ui_file_system_root_directory, root.path)
         }
 
     return items

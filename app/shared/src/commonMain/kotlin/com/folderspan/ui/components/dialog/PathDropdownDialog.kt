@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.dialog
 
+import strings.AppStrings
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -67,7 +69,7 @@ fun PathDropdownDialog(
     val canOpenMenu = matchedDirectoryCount > 0 && !isLoadingDirectories
 
     AlertDialog(
-        title = { Text("修改目录") },
+        title = { Text(AppStrings.ui_modify_directory) },
         text = {
             ExposedDropdownMenuBox(
                 expanded = expanded,
@@ -83,7 +85,7 @@ fun PathDropdownDialog(
                         .fillMaxWidth()
                         .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable)
                         .focusRequester(focusRequester),
-                    label = { Text("目录") },
+                    label = { Text(AppStrings.ui_directory) },
                     singleLine = true,
                     trailingIcon = {
                         Box(
@@ -108,7 +110,7 @@ fun PathDropdownDialog(
                             ) {
                                 Icon(
                                     if (expanded) Icons.Default.ArrowDropUp else Icons.Default.ArrowDropDown,
-                                    contentDescription = if (expanded) "收起目录候选" else "展开目录候选"
+                                    contentDescription = if (expanded) AppStrings.ui_collapse_catalog_candidates else AppStrings.ui_expand_directory_candidates
                                 )
                             }
                         }
@@ -144,12 +146,12 @@ fun PathDropdownDialog(
                 onClick = { onConfirm(textFieldValue.text.trimTrailingPathSeparator(pathSeparator)) },
                 enabled = textFieldValue.text.isNotEmpty()
             ) {
-                Text("确认")
+                Text(AppStrings.ui_confirm)
             }
         },
         dismissButton = {
             TextButton(onClick = onCancel) {
-                Text("取消")
+                Text(AppStrings.ui_cancel)
             }
         }
     )

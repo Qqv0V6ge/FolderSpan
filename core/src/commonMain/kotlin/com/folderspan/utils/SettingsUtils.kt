@@ -32,6 +32,7 @@ object SettingsUtils {
     const val KEY_FILE_FILTER_SHOW_HIDDEN = "settings.file.filter.showHidden"
     const val KEY_FILE_VIEW_GRID = "settings.file.view.grid"
     const val KEY_APPEARANCE_THEME_MODE = "settings.appearance.themeMode"
+    const val KEY_APPEARANCE_LANGUAGE = "settings.appearance.language"
     const val KEY_APPEARANCE_DYNAMIC_COLOR = "settings.appearance.dynamicColor"
     const val KEY_APPEARANCE_CUSTOM_COLOR_ENABLED = "settings.appearance.customColor.enabled"
     const val KEY_APPEARANCE_CUSTOM_PRIMARY = "settings.appearance.customColor.seed"

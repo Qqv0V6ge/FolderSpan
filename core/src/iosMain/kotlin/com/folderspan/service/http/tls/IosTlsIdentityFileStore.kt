@@ -2,6 +2,8 @@
 
 package com.folderspan.service.http.tls
 
+import strings.AppStrings
+
 import com.folderspan.createSettings
 import com.folderspan.utils.PathUtils
 import com.folderspan.utils.SettingsUtils
@@ -119,7 +121,7 @@ internal object DeviceTlsIdentityFileStore {
             val closeFailure = if (closeResult == 0) {
                 ""
             } else {
-                "；关闭文件描述符也失败: ${posixErrorMessage(closeErrorCode)}"
+                AppStrings.ui_close_file_descriptor_also_failed_arg0.format(arg0 = (posixErrorMessage(closeErrorCode)).toString())
             }
             error("同步 iOS TLS 身份临时文件失败: ${posixErrorMessage(syncErrorCode)}$closeFailure")
         }

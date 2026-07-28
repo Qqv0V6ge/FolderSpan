@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.main
 
+import strings.AppStrings
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -199,9 +201,9 @@ class NotificationScreen : AppScreenRoute {
                 TopAppBar(
                     title = {
                         if (selectionMode) {
-                            Text("已选 ${selectedNotifications.size} 项")
+                            Text(AppStrings.ui_arg0_items_selected.format(arg0 = (selectedNotifications.size).toString()))
                         } else {
-                            Text("通知")
+                            Text(AppStrings.ui_notification)
                         }
                     },
                     navigationIcon = {
@@ -224,12 +226,12 @@ class NotificationScreen : AppScreenRoute {
                             // 全部标记为已读
                             if (unreadCount > 0) {
                                 IconButton(onClick = { notificationState.markAllAsRead() }) {
-                                    Icon(Icons.Default.DoneAll, contentDescription = "全部已读")
+                                    Icon(Icons.Default.DoneAll, contentDescription = AppStrings.ui_all_read)
                                 }
                             }
                             // 批量选择
                             IconButton(onClick = { selectionMode = true }) {
-                                Icon(Icons.Default.Checklist, contentDescription = "批量操作")
+                                Icon(Icons.Default.Checklist, contentDescription = AppStrings.ui_batch_operation)
                             }
                         }
                         if (selectionMode) {
@@ -242,7 +244,13 @@ class NotificationScreen : AppScreenRoute {
                                         selectableNotifications.map { item ->  item.id }.toSet()
                                     }
                             }) {
-                                Text(if (selectedNotifications.size == selectableNotifications.size) "取消全选" else "全选")
+                                Text(
+                                    if (selectedNotifications.size == selectableNotifications.size) {
+                                        AppStrings.ui_deselect_all
+                                    } else {
+                                        AppStrings.ui_select_all
+                                    },
+                                )
                             }
                         }
                     }
@@ -265,7 +273,7 @@ class NotificationScreen : AppScreenRoute {
                                 },
                                 containerColor = colorScheme.primary
                             ) {
-                                Icon(Icons.Default.Done, "标记已读")
+                                Icon(Icons.Default.Done, AppStrings.ui_mark_read)
                             }
                         }
 
@@ -280,7 +288,7 @@ class NotificationScreen : AppScreenRoute {
                                 },
                                 containerColor = colorScheme.secondary
                             ) {
-                                Icon(Icons.Default.Markunread, "标记未读")
+                                Icon(Icons.Default.Markunread, AppStrings.ui_mark_unread)
                             }
                         }
 
@@ -302,7 +310,7 @@ class NotificationScreen : AppScreenRoute {
                             },
                             containerColor = colorScheme.error
                         ) {
-                            Icon(Icons.Default.Delete, "删除")
+                            Icon(Icons.Default.Delete, AppStrings.ui_delete)
                         }
                     }
                 }
@@ -324,7 +332,7 @@ class NotificationScreen : AppScreenRoute {
                         onClick = { selectedFilter = null },
                         shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3)
                     ) {
-                        Text("全部 (${notifications.size})")
+                        Text(AppStrings.ui_all_arg0.format(arg0 = (notifications.size).toString()))
                     }
                     SegmentedButton(
                         selected = selectedFilter == false,
@@ -333,7 +341,7 @@ class NotificationScreen : AppScreenRoute {
                         },
                         shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3)
                     ) {
-                        Text("未读 ($unreadCount)")
+                        Text(AppStrings.ui_unread_arg0.format(arg0 = (unreadCount).toString()))
                     }
                     SegmentedButton(
                         selected = selectedFilter == true,
@@ -342,7 +350,7 @@ class NotificationScreen : AppScreenRoute {
                         },
                         shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3)
                     ) {
-                        Text("已读 ($readCount)")
+                        Text(AppStrings.ui_read_arg0.format(arg0 = (readCount).toString()))
                     }
                 }
 
@@ -363,7 +371,7 @@ class NotificationScreen : AppScreenRoute {
                                 tint = colorScheme.outline
                             )
                             Text(
-                                text = "暂无通知",
+                                text = AppStrings.ui_no_notification_yet,
                                 style = typography.bodyLarge,
                                 color = colorScheme.outline
                             )
@@ -478,7 +486,9 @@ class NotificationScreen : AppScreenRoute {
             var selectedRoleId by remember(request.socketDevice.id) { mutableStateOf<Long?>(null) }
 
             DeviceRoleSelectionDialog(
-                prompt = "请为设备 \"${request.socketDevice.name}\" 选择一个角色：",
+                prompt = AppStrings.dialog_choose_device_role.format(
+                    deviceName = request.socketDevice.name,
+                ),
                 roleOptions = roleOptions,
                 selectedRoleId = selectedRoleId,
                 onRoleSelect = { roleId -> selectedRoleId = roleId },
@@ -655,9 +665,9 @@ private fun NotificationItem(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (notification.category.isNotEmpty()) {
+                        if (notification.displayCategory().isNotEmpty()) {
                             Text(
-                                text = notification.category,
+                                text = notification.displayCategory(),
                                 style = typography.labelMedium,
                                 color = colorScheme.primary
                             )
@@ -675,7 +685,7 @@ private fun NotificationItem(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = notification.title,
+                            text = notification.displayTitle(),
                             style = typography.titleMedium,
                             fontWeight = if (!notification.isRead) {
                                 FontWeight.Bold
@@ -698,7 +708,7 @@ private fun NotificationItem(
                     // 消息内容
                     val autoRejectHint = requestInfo?.let { item ->  buildAutoRejectHint(item, notification.timestamp) }
                     Text(
-                        text = notification.message,
+                        text = notification.displayMessage(),
                         style = typography.bodyMedium,
                         color = colorScheme.onSurfaceVariant,
                         maxLines = 2,
@@ -742,7 +752,7 @@ private fun NotificationItem(
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(Modifier.width(4.dp))
-                            Text("前往")
+                            Text(AppStrings.ui_go)
                         }
                     } else {
                         // 已读/未读按钮
@@ -772,7 +782,7 @@ private fun NotificationItem(
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(Modifier.width(4.dp))
-                            Text(if (notification.isRead) "标记未读" else "标记已读")
+                            Text(if (notification.isRead) AppStrings.ui_mark_unread else AppStrings.ui_mark_read)
                         }
                     }
 
@@ -791,7 +801,7 @@ private fun NotificationItem(
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(Modifier.width(4.dp))
-                        Text("删除")
+                        Text(AppStrings.ui_delete)
                     }
                 }
             }
@@ -817,7 +827,7 @@ internal fun RequestActionRow(
                     onClick = { onAction(requestInfo, RequestAction.Approve) },
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("同意")
+                    Text(AppStrings.ui_agree)
                 }
 
                 FilledTonalButton(
@@ -828,26 +838,26 @@ internal fun RequestActionRow(
                         contentColor = colorScheme.onErrorContainer
                     )
                 ) {
-                    Text("拒绝")
+                    Text(AppStrings.ui_reject)
                 }
 
                 Box {
                     IconButton(onClick = { expanded = true }) {
-                        Icon(Icons.Default.MoreVert, contentDescription = "更多操作")
+                        Icon(Icons.Default.MoreVert, contentDescription = AppStrings.ui_more_actions)
                     }
                     DropdownMenu(
                         expanded = expanded,
                         onDismissRequest = { expanded = false }
                     ) {
                         DropdownMenuItem(
-                            text = { Text("自动同意") },
+                            text = { Text(AppStrings.ui_automatic_consent) },
                             onClick = {
                                 expanded = false
                                 onAction(requestInfo, RequestAction.AutoApprove)
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text("始终拒绝") },
+                            text = { Text(AppStrings.ui_always_refuse) },
                             onClick = {
                                 expanded = false
                                 onAction(requestInfo, RequestAction.AutoReject)
@@ -869,14 +879,14 @@ internal fun RequestActionRow(
                     onClick = { onAction(requestInfo, RequestAction.Save) },
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("保存")
+                    Text(AppStrings.ui_save)
                 }
 
                 FilledTonalButton(
                     onClick = { onAction(requestInfo, RequestAction.View) },
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("查看")
+                    Text(AppStrings.ui_view)
                 }
 
                 FilledTonalButton(
@@ -887,26 +897,26 @@ internal fun RequestActionRow(
                         contentColor = colorScheme.onErrorContainer
                     )
                 ) {
-                    Text("拒绝")
+                    Text(AppStrings.ui_reject)
                 }
 
                 Box {
                     IconButton(onClick = { expanded = true }) {
-                        Icon(Icons.Default.MoreVert, contentDescription = "更多操作")
+                        Icon(Icons.Default.MoreVert, contentDescription = AppStrings.ui_more_actions)
                     }
                     DropdownMenu(
                         expanded = expanded,
                         onDismissRequest = { expanded = false }
                     ) {
                         DropdownMenuItem(
-                            text = { Text("自动保存") },
+                            text = { Text(AppStrings.ui_auto_save) },
                             onClick = {
                                 expanded = false
                                 onAction(requestInfo, RequestAction.AutoApprove)
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text("始终拒绝") },
+                            text = { Text(AppStrings.ui_always_refuse) },
                             onClick = {
                                 expanded = false
                                 onAction(requestInfo, RequestAction.AutoReject)
@@ -919,7 +929,11 @@ internal fun RequestActionRow(
 
         RequestNotificationKind.LinkShare,
         RequestNotificationKind.LinkShareUpload -> {
-            val approveText = if (requestInfo.kind == RequestNotificationKind.LinkShareUpload) "同意" else "允许"
+            val approveText = if (requestInfo.kind == RequestNotificationKind.LinkShareUpload) {
+                AppStrings.ui_agree
+            } else {
+                AppStrings.ui_allow
+            }
             Row(
                 modifier = modifier,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -939,7 +953,7 @@ internal fun RequestActionRow(
                         contentColor = colorScheme.onErrorContainer
                     )
                 ) {
-                    Text("拒绝")
+                    Text(AppStrings.ui_reject)
                 }
             }
         }
@@ -961,8 +975,8 @@ internal fun buildAutoRejectHint(
     val isSameDay = localDateTime.year == nowDateTime.year &&
             localDateTime.month == nowDateTime.month &&
             localDateTime.day == nowDateTime.day
-    val dateText = if (isSameDay) "今天 " else "明天 "
+    val dateText = if (isSameDay) AppStrings.ui_today_af2b85af else AppStrings.ui_tomorrow
     val timeText = "${localDateTime.hour.toString().padStart(2, '0')}:" +
             localDateTime.minute.toString().padStart(2, '0')
-    return "未操作将在${dateText}${timeText}后自动拒绝。"
+    return AppStrings.ui_unoperated_items_will_automatically_rejected_after_arg0_arg1.format(arg0 = (dateText).toString(), arg1 = (timeText).toString())
 }

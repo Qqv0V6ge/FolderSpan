@@ -9,6 +9,7 @@ import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import com.folderspan.androidContext
 import androidx.core.net.toUri
+import strings.AppStrings
 
 actual object LocalNotifier {
     private val clickListeners = mutableSetOf<NotificationClickListener>()
@@ -63,8 +64,8 @@ actual object LocalNotifier {
                 actionId = NotificationActionKeys.ACTION_DELETE,
                 requestCodeOffset = 2
             )
-            builder.addAction(android.R.drawable.ic_menu_view, "前往", openIntent)
-            builder.addAction(android.R.drawable.ic_menu_delete, "删除", deleteIntent)
+            builder.addAction(android.R.drawable.ic_menu_view, AppStrings.android_action_open, openIntent)
+            builder.addAction(android.R.drawable.ic_menu_delete, AppStrings.android_action_delete, deleteIntent)
         } else if (payloadData.containsKey(RequestNotificationFactory.META_REQUEST_KIND)) {
             val kind = payloadData[RequestNotificationFactory.META_REQUEST_KIND]?.trim()?.let { kindValue ->
                 runCatching { RequestNotificationKind.valueOf(kindValue) }.getOrNull()
@@ -91,9 +92,13 @@ actual object LocalNotifier {
                     actionId = NotificationActionKeys.ACTION_REJECT,
                     requestCodeOffset = 3
                 )
-                builder.addAction(android.R.drawable.ic_menu_save, "保存", saveIntent)
-                builder.addAction(android.R.drawable.ic_menu_view, "查看", viewIntent)
-                builder.addAction(android.R.drawable.ic_menu_close_clear_cancel, "拒绝", rejectIntent)
+                builder.addAction(android.R.drawable.ic_menu_save, AppStrings.android_action_save, saveIntent)
+                builder.addAction(android.R.drawable.ic_menu_view, AppStrings.android_action_view, viewIntent)
+                builder.addAction(
+                    android.R.drawable.ic_menu_close_clear_cancel,
+                    AppStrings.android_action_reject,
+                    rejectIntent,
+                )
             } else {
                 val approveIntent = buildPendingIntent(
                     context = context,
@@ -109,8 +114,12 @@ actual object LocalNotifier {
                     actionId = NotificationActionKeys.ACTION_REJECT,
                     requestCodeOffset = 2
                 )
-                builder.addAction(android.R.drawable.ic_menu_add, "同意", approveIntent)
-                builder.addAction(android.R.drawable.ic_menu_close_clear_cancel, "拒绝", rejectIntent)
+                builder.addAction(android.R.drawable.ic_menu_add, AppStrings.android_action_approve, approveIntent)
+                builder.addAction(
+                    android.R.drawable.ic_menu_close_clear_cancel,
+                    AppStrings.android_action_reject,
+                    rejectIntent,
+                )
             }
         }
 
@@ -196,10 +205,10 @@ actual object LocalNotifier {
         val manager = notificationManager(context)
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "Request notifications",
+            AppStrings.android_request_notification_channel,
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "Device connect/share/link-share requests"
+            description = AppStrings.android_request_notification_channel_description
         }
         manager.createNotificationChannel(channel)
     }

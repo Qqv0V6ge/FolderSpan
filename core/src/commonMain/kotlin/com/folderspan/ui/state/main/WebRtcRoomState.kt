@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.main
 
+import strings.AppStrings
+
 import androidx.compose.runtime.mutableStateListOf
 import com.folderspan.data.main.webrtc.WebRtcRoomInput
 import com.folderspan.data.main.webrtc.WebRtcRoomProfile
@@ -30,7 +32,7 @@ class WebRtcRoomState(
                 database.webRtcRoomQueries.selectAll().executeAsListAwait().map { item -> item.toProfile() }
             }
         } catch (e: Exception) {
-            LogKit.w("加载 WebRTC 房间失败: ${e.message}")
+            LogKit.w(AppStrings.ui_failed_load_webrtc_room_arg0.format(arg0 = (e.message).toString()))
             emptyList()
         }
 
@@ -82,7 +84,7 @@ class WebRtcRoomState(
             SyncSnapshotChangeNotifier.onWebRtcConfigurationChanged()
             true
         } catch (e: Exception) {
-            LogKit.w("更新 WebRTC 房间失败: ${e.message}")
+            LogKit.w(AppStrings.ui_failed_update_webrtc_room_arg0.format(arg0 = (e.message).toString()))
             false
         }
     }
@@ -124,7 +126,7 @@ class WebRtcRoomState(
             SyncSnapshotChangeNotifier.onWebRtcConfigurationChanged()
             targetRooms.size
         } catch (e: Exception) {
-            LogKit.w("批量更新 WebRTC 房间置顶状态失败: ${e.message}")
+            LogKit.w(AppStrings.ui_batch_update_webrtc_room_top_status_failed_arg0.format(arg0 = (e.message).toString()))
             0
         }
     }
@@ -150,7 +152,7 @@ class WebRtcRoomState(
             SyncSnapshotChangeNotifier.onWebRtcConfigurationChanged()
             existingIds.size
         } catch (e: Exception) {
-            LogKit.w("批量删除 WebRTC 房间失败: ${e.message}")
+            LogKit.w(AppStrings.ui_batch_deletion_webrtc_rooms_failed_arg0.format(arg0 = (e.message).toString()))
             0
         }
     }
@@ -191,7 +193,7 @@ class WebRtcRoomState(
                 database.webRtcRoomQueries.lastInsertRowId().executeAsOneAwait()
             }
         } catch (e: Exception) {
-            LogKit.w("保存 WebRTC 房间失败: ${e.message}")
+            LogKit.w(AppStrings.ui_failed_save_webrtc_room_arg0.format(arg0 = (e.message).toString()))
             null
         }
     }

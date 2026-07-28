@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.file
 
+import strings.AppStrings
+
 import com.folderspan.data.file.FileInfo
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
@@ -40,16 +42,16 @@ internal class FileStateEntryReader(
         when (desk) {
             is Device -> {
                 desk.host.values.forEach { manager ->
-                    runCatching { manager.cancelBatch(batchId, "取消列表请求") }
+                    runCatching { manager.cancelBatch(batchId, AppStrings.ui_cancel_list_request) }
                 }
             }
 
             is Share -> {
-                runCatching { desk.clientManager.cancelBatch(batchId, "取消列表请求") }
+                runCatching { desk.clientManager.cancelBatch(batchId, AppStrings.ui_cancel_list_request) }
             }
 
             is NetworkAccess -> {
-                runCatching { desk.cancelBatch(batchId, "取消列表请求") }
+                runCatching { desk.cancelBatch(batchId, AppStrings.ui_cancel_list_request) }
             }
         }
     }

@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.main
 
+import strings.AppStrings
+
 import androidx.compose.runtime.mutableStateListOf
 import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.FileProtocol
@@ -219,7 +221,7 @@ class HomeState : KoinComponent {
     private suspend fun startDeviceDropUpload(request: DeviceDropUploadRequest) {
         val device = deviceState.devices.firstOrNull { item -> item.id == request.deviceId }
         if (device == null) {
-            LogKit.w("文件拖拽: 设备不存在 (${request.deviceId})")
+            LogKit.w(AppStrings.ui_file_drag_drop_device_does_not_exist_arg0.format(arg0 = (request.deviceId).toString()))
             return
         }
         val separator = device.pathSeparator.ifBlank { PathUtils.getPathSeparator() }
@@ -271,7 +273,7 @@ class HomeState : KoinComponent {
                             task = task,
                             preferredPath = dest.path,
                             error = result.exceptionOrNull(),
-                            fallback = "文件复制失败",
+                            fallback = AppStrings.ui_file_copy_failed,
                         )
                         taskState.putResult(task, dest.path, message)
                         taskState.updateStatus(task, StatusEnum.FAILURE)

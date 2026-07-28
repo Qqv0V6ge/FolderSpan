@@ -1,5 +1,7 @@
 package com.folderspan.notification
 
+import strings.AppStrings
+
 import com.folderspan.isMacAppBundle
 import com.folderspan.isMacOs
 import com.folderspan.utils.LogKit
@@ -90,7 +92,7 @@ actual object LocalNotifier {
     private fun logKNotifyUnavailableOnce() {
         if (knotifyUnavailableLogged) return
         knotifyUnavailableLogged = true
-        LogKit.w("当前进程无法使用 KNotify（macOS 需 .app 包），系统通知将不可用。")
+        LogKit.w(AppStrings.ui_knotify_cannot_used_current_process_requires_app_package_macos)
     }
 
     private fun bringAppToFront() {
@@ -148,33 +150,33 @@ actual object LocalNotifier {
                 onFailed = {
                     notifications.remove(id)
                     onPayloadConsumed(id)
-                    LogKit.w("系统通知发送失败: title=$title")
+                    LogKit.w(AppStrings.ui_system_notification_failed_send_title_arg0.format(arg0 = (title).toString()))
                 }
             ) {
                 if (hasActions) {
                     if (requestKind == RequestNotificationKind.DeviceShare) {
-                        button(title = "保存") {
+                        button(title = AppStrings.android_action_save) {
                             notifications.remove(id)
                             onClick(payloadData + (NotificationActionKeys.ACTION_ID to NotificationActionKeys.ACTION_SAVE))
                             onPayloadConsumed(id)
                         }
-                        button(title = "查看") {
+                        button(title = AppStrings.android_action_view) {
                             notifications.remove(id)
                             onClick(payloadData + (NotificationActionKeys.ACTION_ID to NotificationActionKeys.ACTION_VIEW))
                             onPayloadConsumed(id)
                         }
-                        button(title = "拒绝") {
+                        button(title = AppStrings.android_action_reject) {
                             notifications.remove(id)
                             onClick(payloadData + (NotificationActionKeys.ACTION_ID to NotificationActionKeys.ACTION_REJECT))
                             onPayloadConsumed(id)
                         }
                     } else {
-                        button(title = "同意") {
+                        button(title = AppStrings.android_action_approve) {
                             notifications.remove(id)
                             onClick(payloadData + (NotificationActionKeys.ACTION_ID to NotificationActionKeys.ACTION_APPROVE))
                             onPayloadConsumed(id)
                         }
-                        button(title = "拒绝") {
+                        button(title = AppStrings.android_action_reject) {
                             notifications.remove(id)
                             onClick(payloadData + (NotificationActionKeys.ACTION_ID to NotificationActionKeys.ACTION_REJECT))
                             onPayloadConsumed(id)

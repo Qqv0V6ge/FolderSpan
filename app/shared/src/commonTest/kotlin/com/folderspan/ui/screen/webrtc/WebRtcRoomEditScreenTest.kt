@@ -2,12 +2,13 @@ package com.folderspan.ui.screen.webrtc
 
 import com.folderspan.data.main.webrtc.WebRtcRoomSource
 import com.folderspan.service.webrtc.WebRtcRoomConnectionTestResult
+import com.folderspan.test.ChineseLocalizationTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-class WebRtcRoomEditScreenTest {
+class WebRtcRoomEditScreenTest : ChineseLocalizationTest() {
 
     @Test
     fun sourceOptionsHideOfficialWhenUserHasNotLoggedIn() {

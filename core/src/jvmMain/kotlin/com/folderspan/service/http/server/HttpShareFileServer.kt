@@ -1,5 +1,7 @@
 package com.folderspan.service.http.server
 
+import strings.AppStrings
+
 import com.folderspan.service.http.server.linkshare.LinkShareHttpHeader
 import com.folderspan.service.http.server.linkshare.LinkShareHttpRequest
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponse
@@ -31,7 +33,7 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
 
     actual override fun start(port: Int) {
         if (isRunning()) {
-            LogKit.d("HttpShareFileServer 已在运行，跳过重复启动")
+            LogKit.d(AppStrings.ui_httpsharefileserver_already_running_skip_repeated_startup)
             fileShareState.updateHttpServerRunning(true)
             return
         }
@@ -49,8 +51,8 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
             }
             configureLinkSharePorts(port, httpsPort)
             LogKit.i(
-                "启动 HttpShareFileServer(raw)，HTTP/HTTPS端口: $port, " +
-                    "内部HTTP端口: $internalHttpPort, 内部TLS端口: ${internalHttpsPort ?: "不可用"}"
+                AppStrings.ui_start_httpsharefileserver_raw_http_https_port_arg0.format(arg0 = (port).toString()) +
+                    AppStrings.ui_internal_http_port_arg0_internal_tls_port_arg1.format(arg0 = (internalHttpPort).toString(), arg1 = (internalHttpsPort ?: AppStrings.ui_not_available).toString())
             )
 
             val http = LinkShareRawHttpServer("http") { request -> dispatchLinkShareRequest(request) }
@@ -68,16 +70,16 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
             }
 
             fileShareState.updateHttpServerRunning(true)
-            LogKit.i("HttpShareFileServer(raw) 启动完成，端口: $port")
+            LogKit.i(AppStrings.ui_httpsharefileserver_raw_startup_completed_port_arg0.format(arg0 = (port).toString()))
         } catch (e: Throwable) {
             val message = e.toServerStartFailureMessage(port)
-            LogKit.e("启动 HttpShareFileServer(raw) 失败: $message", e)
+            LogKit.e(AppStrings.ui_failed_start_httpsharefileserver_raw_arg0.format(arg0 = (message).toString()), e)
             runBlocking { stopAfterStartFailure() }
             fileShareState.updateHttpServerRunning(false)
             if (e.isPortInUseFailure()) {
-                notifyServerPortInUse("简易分享服务", port)
+                notifyServerPortInUse(AppStrings.ui_simple_sharing_service, port)
             } else {
-                notifyServerStartFailure("简易分享服务", port, e)
+                notifyServerStartFailure(AppStrings.ui_simple_sharing_service, port, e)
             }
         }
     }
@@ -100,13 +102,13 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
     override suspend fun downloadLocalFile(filePath: String, request: LinkShareHttpRequest): LinkShareHttpResponse {
         val file = File(filePath)
         if (!file.exists()) {
-            return LinkShareHttpResponse.text(404, "$filePath 不存在")
+            return LinkShareHttpResponse.text(404, AppStrings.ui_arg0_does_not_exist.format(arg0 = (filePath).toString()))
         }
         return respondDownload(
             fileName = file.name,
             fileSize = file.length(),
             contentType = "application/octet-stream",
-            notFoundMessage = "$filePath 不存在",
+            notFoundMessage = AppStrings.ui_arg0_does_not_exist.format(arg0 = (filePath).toString()),
             rangeHeader = request.header("Range"),
             inputProvider = { file.inputStream() }
         )
@@ -121,7 +123,7 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
         inputProvider: () -> InputStream?,
     ): LinkShareHttpResponse {
         val input = runCatching { inputProvider() }
-            .onFailure { error -> LogKit.w("打开下载流失败: ${error.message}") }
+            .onFailure { error -> LogKit.w(AppStrings.ui_failed_open_download_stream_arg0.format(arg0 = (error.message).toString())) }
             .getOrNull()
             ?: return LinkShareHttpResponse.text(404, notFoundMessage)
 

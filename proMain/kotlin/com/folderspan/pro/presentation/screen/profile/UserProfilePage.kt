@@ -1,5 +1,7 @@
 package com.folderspan.pro.presentation.screen.profile
 
+import strings.AppStrings
+
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -40,7 +42,8 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Instant
 
-private const val DeleteTargetConfirmationText = "确认删除"
+private val DeleteTargetConfirmationText: String
+    get() = AppStrings.ui_confirm_deletion
 
 private fun SectionFeedback?.toProSnackbarPrompt() =
     proSnackbarPrompt(
@@ -91,19 +94,19 @@ fun UserProfilePage(
                     IconButton(onClick = onNavigateBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "返回"
+                            contentDescription = AppStrings.ui_return
                         )
                     }
                 },
                 title = {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = "我的账号",
+                            text = AppStrings.ui_my_account,
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "管理资料、密码和登录设备",
+                            text = AppStrings.ui_manage_profiles_passwords_login_devices,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -113,7 +116,7 @@ fun UserProfilePage(
                     IconButton(onClick = requestLogout) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.Logout,
-                            contentDescription = "退出登录"
+                            contentDescription = AppStrings.ui_log_out
                         )
                     }
                 },
@@ -198,7 +201,7 @@ fun LoginDevicesPage(
     ) ?: state.devicesFeedback.toProSnackbarPrompt()
         ?: if (state.isRefreshingPage && state.devices.isNotEmpty()) {
             proSnackbarPrompt(
-                message = "正在更新登录设备...",
+                message = AppStrings.ui_updating_login_device,
                 tone = AuthStatusTone.Info,
             )
         } else {
@@ -213,8 +216,8 @@ fun LoginDevicesPage(
     Box(modifier = modifier.fillMaxSize()) {
         AccountEditorScaffold(
             modifier = Modifier.fillMaxSize(),
-            title = "设备管理",
-            subtitle = "查看哪些设备正在使用你的账号。",
+            title = AppStrings.ui_device_management,
+            subtitle = AppStrings.ui_see_which_devices_using_your_account,
             onNavigateBack = onNavigateBack,
             onLogout = onLogout
         ) { _, maxContentWidth, requestLogout ->
@@ -233,18 +236,18 @@ fun LoginDevicesPage(
                 ) {
                     LoginDevicesContentMode.Loading -> {
                         UserProfileLoadingState(
-                            title = "正在读取登录设备",
-                            description = "正在同步账户登录设备，请稍候。",
+                            title = AppStrings.ui_reading_login_device,
+                            description = AppStrings.ui_synchronizing_account_log_device_please_wait,
                         )
                     }
 
                     LoginDevicesContentMode.Fallback -> {
                         UserProfileFallbackState(
-                            title = "暂时无法读取登录设备",
-                            description = "当前没有拿到可展示的设备记录，请稍后重试。",
-                            primaryLabel = "重新加载",
+                            title = AppStrings.ui_login_device_cannot_read_moment,
+                            description = AppStrings.ui_there_currently_no_device_record_available_display_please_try,
+                            primaryLabel = AppStrings.ui_reload,
                             onPrimary = onRefresh,
-                            secondaryLabel = "退出登录",
+                            secondaryLabel = AppStrings.ui_log_out,
                             onSecondary = requestLogout
                         )
                     }
@@ -306,7 +309,7 @@ internal fun AccountEditorScaffold(
                     IconButton(onClick = onNavigateBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "返回"
+                            contentDescription = AppStrings.ui_return
                         )
                     }
                 },
@@ -328,7 +331,7 @@ internal fun AccountEditorScaffold(
                     IconButton(onClick = requestLogout) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.Logout,
-                            contentDescription = "退出登录"
+                            contentDescription = AppStrings.ui_log_out
                         )
                     }
                 },
@@ -412,9 +415,9 @@ internal fun EditorPageContent(
                 UserProfileFallbackState(
                     title = fallbackTitle,
                     description = fallbackDescription,
-                    primaryLabel = "重新加载",
+                    primaryLabel = AppStrings.ui_reload,
                     onPrimary = onRetry,
-                    secondaryLabel = "退出登录",
+                    secondaryLabel = AppStrings.ui_log_out,
                     onSecondary = onLogout
                 )
             }
@@ -447,18 +450,18 @@ private fun UserProfileContent(
 
             UserProfileContentMode.Requesting -> {
                 UserProfileLoadingState(
-                    title = "正在读取资料",
-                    description = "正在读取你的账号资料，请稍候。",
+                    title = AppStrings.ui_reading_data,
+                    description = AppStrings.ui_loading_your_account_information_please_wait,
                 )
             }
 
             UserProfileContentMode.Fallback -> {
                 UserProfileFallbackState(
-                    title = "暂时无法读取资料",
-                    description = "当前没有可显示的资料，请稍后重试。",
-                    primaryLabel = "重新加载",
+                    title = AppStrings.ui_unable_read_data_moment,
+                    description = AppStrings.ui_there_currently_no_data_display_please_try_again_later,
+                    primaryLabel = AppStrings.ui_reload,
                     onPrimary = onRefreshAll,
-                    secondaryLabel = "退出登录",
+                    secondaryLabel = AppStrings.ui_log_out,
                     onSecondary = onLogout
                 )
             }
@@ -491,21 +494,21 @@ private fun RemoveDeviceConfirmationDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("确认移除设备？") },
+        title = { Text(AppStrings.ui_confirm_remove_device) },
         text = {
             Text(
-                text = "这是一项敏感操作。移除后，设备“${device.deviceName}”需要重新登录才能继续访问账户。请确认这不是你正在使用或仍然信任的设备。",
+                text = AppStrings.ui_this_sensitive_operation_after_removal_device_arg0_will_need.format(arg0 = (device.deviceName).toString()),
                 style = MaterialTheme.typography.bodyMedium
             )
         },
         confirmButton = {
             Button(onClick = onConfirm) {
-                Text("确认移除")
+                Text(AppStrings.ui_confirm_removal)
             }
         },
         dismissButton = {
             OutlinedButton(onClick = onDismiss) {
-                Text("取消")
+                Text(AppStrings.ui_cancel)
             }
         }
     )
@@ -518,21 +521,21 @@ private fun LogoutConfirmationDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("确认退出登录？") },
+        title = { Text(AppStrings.ui_confirm_log_out) },
         text = {
             Text(
-                text = "退出后需要重新登录才能继续访问账户和文件管理功能。",
+                text = AppStrings.ui_after_logging_out_you_need_log_again_continue_accessing,
                 style = MaterialTheme.typography.bodyMedium
             )
         },
         confirmButton = {
             Button(onClick = onConfirm) {
-                Text("确认退出")
+                Text(AppStrings.ui_confirm_exit)
             }
         },
         dismissButton = {
             OutlinedButton(onClick = onDismiss) {
-                Text("取消")
+                Text(AppStrings.ui_cancel)
             }
         }
     )
@@ -597,7 +600,7 @@ internal fun UserProfileHeroCard(
                         IconButton(onClick = onNavigateToEditProfile) {
                             Icon(
                                 imageVector = Icons.Filled.Edit,
-                                contentDescription = "进入资料编辑页",
+                                contentDescription = AppStrings.ui_enter_data_editing_page,
                                 tint = MaterialTheme.colorScheme.primary
                             )
                         }
@@ -623,21 +626,21 @@ internal fun ProfileEditorCard(
 ) {
     SettingsSectionCard(
         modifier = modifier,
-        title = "个人资料",
-        subtitle = "可以更新昵称、头像图片链接和个性签名。"
+        title = AppStrings.ui_personal_data,
+        subtitle = AppStrings.ui_nickname_avatar_picture_link_personalized_signature_can_updated
     ) {
         SettingsTextField(
-            label = "昵称",
+            label = AppStrings.ui_nickname,
             value = name,
             onValueChange = onNameChange,
-            placeholder = "输入新的昵称",
+            placeholder = AppStrings.ui_enter_new_nickname,
             leadingIcon = Icons.Filled.Edit,
             errorMessage = nameFieldError,
             enabled = !isSubmitting
         )
 
         SettingsTextField(
-            label = "头像地址",
+            label = AppStrings.ui_avatar_address,
             value = avatar,
             onValueChange = onAvatarChange,
             placeholder = "https://example.com/avatar.png",
@@ -646,10 +649,10 @@ internal fun ProfileEditorCard(
         )
 
         SettingsTextField(
-            label = "个性签名",
+            label = AppStrings.ui_personalized_signature,
             value = signature,
             onValueChange = onSignatureChange,
-            placeholder = "写一句你想展示的话",
+            placeholder = AppStrings.ui_write_sentence_that_you_want_show,
             leadingIcon = Icons.Filled.Edit,
             enabled = !isSubmitting,
             singleLine = false,
@@ -664,7 +667,7 @@ internal fun ProfileEditorCard(
                 .heightIn(min = 54.dp),
             shape = MaterialTheme.shapes.extraLarge
         ) {
-            Text(if (isSubmitting) "保存中..." else "保存资料")
+            Text(if (isSubmitting) AppStrings.ui_saving else AppStrings.ui_save_data)
         }
     }
 }
@@ -692,14 +695,14 @@ internal fun PasswordEditorCard(
 ) {
     SettingsSectionCard(
         modifier = modifier,
-        title = "设置新密码",
-        subtitle = "输入当前密码后，就可以换成新的登录密码。"
+        title = AppStrings.ui_set_new_password,
+        subtitle = AppStrings.ui_text_6fe948f2d1
     ) {
         SettingsPasswordField(
-            label = "旧密码",
+            label = AppStrings.ui_old_password,
             value = oldPassword,
             onValueChange = onOldPasswordChange,
-            placeholder = "输入当前密码",
+            placeholder = AppStrings.ui_enter_current_password,
             visible = oldPasswordVisible,
             onVisibilityToggle = onOldPasswordVisibilityToggle,
             errorMessage = oldPasswordFieldError,
@@ -707,10 +710,10 @@ internal fun PasswordEditorCard(
         )
 
         SettingsPasswordField(
-            label = "新密码",
+            label = AppStrings.ui_new_password,
             value = newPassword,
             onValueChange = onNewPasswordChange,
-            placeholder = "至少 8 位",
+            placeholder = AppStrings.ui_least_8_digits,
             visible = newPasswordVisible,
             onVisibilityToggle = onNewPasswordVisibilityToggle,
             errorMessage = newPasswordFieldError,
@@ -718,10 +721,10 @@ internal fun PasswordEditorCard(
         )
 
         SettingsPasswordField(
-            label = "确认新密码",
+            label = AppStrings.ui_confirm_new_password,
             value = confirmPassword,
             onValueChange = onConfirmPasswordChange,
-            placeholder = "再次输入新密码",
+            placeholder = AppStrings.ui_enter_new_password_again,
             visible = confirmPasswordVisible,
             onVisibilityToggle = onConfirmPasswordVisibilityToggle,
             errorMessage = confirmPasswordFieldError,
@@ -736,7 +739,7 @@ internal fun PasswordEditorCard(
                 .heightIn(min = 54.dp),
             shape = MaterialTheme.shapes.extraLarge
         ) {
-            Text(if (isSubmitting) "更新中..." else "更新密码")
+            Text(if (isSubmitting) AppStrings.ui_updating else AppStrings.ui_update_password)
         }
     }
 }
@@ -750,13 +753,13 @@ private fun DeviceListCard(
     onRemoveDeviceRequest: (UserDeviceViewData) -> Unit,
 ) {
     SettingsSectionCard(
-        title = "已登录的设备",
-        subtitle = "当前共 $total 台设备，移除前会要求确认以避免误操作。",
+        title = AppStrings.ui_signed_device,
+        subtitle = AppStrings.ui_there_currently_arg0_devices_total_confirmation_will_required_before.format(arg0 = (total).toString()),
         contentSlotHorizontalPadding = 0.dp
     ) {
         if (devices.isEmpty()) {
             ProfileInlineEmptyState(
-                text = "当前没有可展示的设备记录。",
+                text = AppStrings.ui_there_currently_no_device_records_display,
                 icon = Icons.Filled.Devices,
             )
         } else {
@@ -781,7 +784,7 @@ private fun DeviceRowCard(
     isRemoving: Boolean,
     onRemove: () -> Unit,
 ) {
-    val actionContentDescription = if (isRemoving) "移除中" else "移除"
+    val actionContentDescription = if (isRemoving) AppStrings.ui_removing else AppStrings.ui_remove
 
     ListItem(
         modifier = Modifier
@@ -824,7 +827,7 @@ private fun DeviceRowCard(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "当前设备",
+                            text = AppStrings.ui_current_device,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -861,36 +864,36 @@ private fun UserProfileActionCard(
     onLogout: () -> Unit,
 ) {
     SettingsSectionCard(
-        title = "快捷操作",
-        subtitle = "用于处理账号安全、个性化设置和退出登录。",
+        title = AppStrings.ui_quick_operation,
+        subtitle = AppStrings.ui_used_handle_account_security_personalization_logging_out,
         contentSlotHorizontalPadding = 0.dp
     ) {
         QuickActionListItem(
             icon = Icons.Filled.Devices,
-            title = "登录设备",
-            subtitle = "查看并管理当前账户已登录的设备。",
-            contentDescription = "进入登录设备页",
+            title = AppStrings.ui_log_into_device,
+            subtitle = AppStrings.ui_view_manage_devices_logged_into_current_account,
+            contentDescription = AppStrings.ui_enter_login_device_page,
             onClick = onNavigateToLoginDevices
         )
         QuickActionListItem(
             icon = Icons.Filled.Lock,
-            title = "密码管理",
-            subtitle = "进入独立页面更新登录密码。",
-            contentDescription = "进入修改密码页",
+            title = AppStrings.ui_password_management,
+            subtitle = AppStrings.ui_enter_independent_page_update_login_password,
+            contentDescription = AppStrings.ui_enter_password_change_page,
             onClick = onNavigateToChangePassword
         )
         QuickActionListItem(
             icon = Icons.Filled.Settings,
-            title = "偏好设置",
-            subtitle = "把其他设备上的偏好设置复制到这台设备。",
-            contentDescription = "进入个性化设置页",
+            title = AppStrings.ui_preferences,
+            subtitle = AppStrings.ui_copy_preferences_other_devices_this_device,
+            contentDescription = AppStrings.ui_enter_personalization_page,
             onClick = onNavigateToPersonalSettings
         )
         QuickActionListItem(
             icon = Icons.AutoMirrored.Filled.Logout,
-            title = "退出登录",
-            subtitle = "退出后需要重新登录。",
-            contentDescription = "退出登录",
+            title = AppStrings.ui_log_out,
+            subtitle = AppStrings.ui_you_need_log_again_after_logging_out,
+            contentDescription = AppStrings.ui_log_out,
             onClick = onLogout
         )
     }
@@ -956,13 +959,13 @@ internal fun PersonalSettingsTargetListCard(
     onDeleteTargetRequest: (SettingTargetViewData) -> Unit = {},
 ) {
     SettingsSectionCard(
-        title = "可用设置",
-        subtitle = "当前共 $total 份设置，可选择复制到这台设备。",
+        title = AppStrings.ui_available_settings,
+        subtitle = AppStrings.ui_there_currently_arg0_settings_that_can_copied_this_device.format(arg0 = (total).toString()),
         contentSlotHorizontalPadding = 0.dp
     ) {
         if (targets.isEmpty()) {
             ProfileInlineEmptyState(
-                text = "暂无可复制的设置。",
+                text = AppStrings.ui_there_currently_no_settings_copy,
                 icon = Icons.Filled.Settings,
             )
         } else {
@@ -1053,7 +1056,7 @@ private fun PersonalSettingsTargetRow(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.MoreVert,
-                        contentDescription = "更多操作"
+                        contentDescription = AppStrings.ui_more_actions
                     )
                 }
                 DropdownMenu(
@@ -1136,11 +1139,11 @@ internal fun DeleteTargetSettingsDialog(
                 onDismiss()
             }
         },
-        title = { Text("确认删除设置？") },
+        title = { Text(AppStrings.ui_confirm_delete_settings) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    text = "将删除“${target.name}”下的全部个性化设置。此操作无法撤销。",
+                    text = AppStrings.ui_all_personalization_settings_under_arg0_will_deleted_this_action.format(arg0 = (target.name).toString()),
                     style = MaterialTheme.typography.bodyMedium
                 )
                 OutlinedTextField(
@@ -1148,7 +1151,7 @@ internal fun DeleteTargetSettingsDialog(
                     onValueChange = { confirmationText = it },
                     enabled = !isSubmitting,
                     singleLine = true,
-                    label = { Text("输入“$DeleteTargetConfirmationText”") },
+                    label = { Text(AppStrings.ui_enter_arg0.format(arg0 = (DeleteTargetConfirmationText).toString())) },
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -1158,7 +1161,7 @@ internal fun DeleteTargetSettingsDialog(
                 onClick = onConfirm,
                 enabled = confirmationText == DeleteTargetConfirmationText && !isSubmitting
             ) {
-                Text(if (isSubmitting) "正在删除..." else "确认删除")
+                Text(if (isSubmitting) AppStrings.ui_deleting_ac8071a6 else AppStrings.ui_confirm_deletion)
             }
         },
         dismissButton = {
@@ -1166,7 +1169,7 @@ internal fun DeleteTargetSettingsDialog(
                 onClick = onDismiss,
                 enabled = !isSubmitting
             ) {
-                Text("取消")
+                Text(AppStrings.ui_cancel)
             }
         }
     )
@@ -1253,8 +1256,8 @@ private fun ProfileListTrailingAction(
 
 @Composable
 internal fun UserProfileLoadingState(
-    title: String = "正在拉取档案",
-    description: String = "第一次进入时会同步资料和设备列表。",
+    title: String = AppStrings.ui_pulling_files,
+    description: String = AppStrings.ui_data_device_list_will_synchronized_when_you_enter_first,
 ) {
     FeatureStateContent(
         state = FeatureContentState.Loading(
@@ -1287,7 +1290,7 @@ internal fun UserProfileFallbackState(
                 actionLabel = primaryLabel,
                 visual = FeatureStateVisual.Icon(
                     imageVector = Icons.Filled.ErrorOutline,
-                    contentDescription = "加载失败",
+                    contentDescription = AppStrings.ui_loading_failed,
                 ),
             ),
             onActionClick = onPrimary,
@@ -1458,7 +1461,7 @@ private fun SettingsPasswordField(
             ) {
                 Icon(
                     imageVector = if (visible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                    contentDescription = if (visible) "隐藏密码" else "显示密码",
+                    contentDescription = if (visible) AppStrings.ui_hide_password else AppStrings.ui_show_password,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -1521,10 +1524,10 @@ private fun UserProfileViewData.initials(): String {
 }
 
 internal fun loginDeviceSupportingText(device: UserDeviceViewData): String =
-    "登录时间：${formatDeviceLoginAt(device.createdAt)}"
+    AppStrings.ui_login_time_arg0.format(arg0 = (formatDeviceLoginAt(device.createdAt)).toString())
 
 internal fun settingTargetSupportingText(target: SettingTargetViewData): String? =
-    target.deviceKey?.let { "可复制到这台设备" }
+    target.deviceKey?.let { AppStrings.ui_can_copied_this_device }
 
 internal fun personalSettingsTargetMenuLabels(isTargetInUse: Boolean): List<String> =
     listOf(
@@ -1543,14 +1546,18 @@ private fun String?.toSettingTargetDeviceType(): DeviceType =
         ?.let { value -> runCatching { DeviceType.valueOf(value) }.getOrNull() }
         ?: PlatformType
 
-private const val PersonalSettingsTargetMenuLabelUse = "使用这份设置"
-private const val PersonalSettingsTargetMenuLabelCancelUse = "恢复这台设备的设置"
-private const val PersonalSettingsTargetMenuLabelCopy = "复制到这台设备"
-private const val PersonalSettingsTargetMenuLabelDelete = "删除这份设置"
+private val PersonalSettingsTargetMenuLabelUse: String
+    get() = AppStrings.profile_use_settings
+private val PersonalSettingsTargetMenuLabelCancelUse: String
+    get() = AppStrings.profile_restore_device_settings
+private val PersonalSettingsTargetMenuLabelCopy: String
+    get() = AppStrings.profile_copy_settings_to_device
+private val PersonalSettingsTargetMenuLabelDelete: String
+    get() = AppStrings.profile_delete_settings
 
 @Suppress("DEPRECATION")
 private fun formatDeviceLoginAt(createdAt: Long): String {
-    if (createdAt <= 0L) return "未知"
+    if (createdAt <= 0L) return AppStrings.ui_unknown
 
     val epochMilliseconds = if (createdAt >= 1_000_000_000_000L) {
         createdAt
@@ -1576,7 +1583,7 @@ private fun formatDeviceLoginAt(createdAt: Long): String {
             append(':')
             append(localDateTime.second.pad2())
         }
-    }.getOrElse { "未知" }
+    }.getOrElse { AppStrings.ui_unknown }
 }
 
 private fun Int.pad2(): String = toString().padStart(2, '0')

@@ -4,6 +4,7 @@ import androidx.compose.ui.unit.dp
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.notification.RequestNotificationFactory
 import com.folderspan.service.data.ConnectType
+import com.folderspan.test.ChineseLocalizationTest
 import com.folderspan.ui.screen.device.DeviceScreen
 import com.folderspan.ui.screen.file.share.FileShareScreen
 import com.folderspan.ui.screen.file.share.shareToDeviceListItemConnectTypeLabel
@@ -14,7 +15,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
-class OnboardingPagesTest {
+class OnboardingPagesTest : ChineseLocalizationTest() {
     @Test
     fun guideContainsFourWidgetPages() {
         assertEquals(4, onboardingPages.size)

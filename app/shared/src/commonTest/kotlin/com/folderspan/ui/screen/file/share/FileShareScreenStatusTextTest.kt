@@ -1,11 +1,12 @@
 package com.folderspan.ui.screen.file.share
 
 import com.folderspan.service.data.ConnectType
+import com.folderspan.test.ChineseLocalizationTest
 import com.folderspan.ui.state.file.FileShareStatus
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-class FileShareScreenStatusTextTest {
+class FileShareScreenStatusTextTest : ChineseLocalizationTest() {
     @Test
     fun unansweredShareUsesNeutralCopyInsteadOfFailure() {
         assertEquals(

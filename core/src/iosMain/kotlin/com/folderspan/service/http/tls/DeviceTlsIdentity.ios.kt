@@ -1,5 +1,7 @@
 package com.folderspan.service.http.tls
 
+import strings.AppStrings
+
 import com.folderspan.utils.LogKit
 import kotlinx.cinterop.*
 import platform.openssl.EVP_PKEY_free
@@ -42,14 +44,14 @@ actual object DeviceTlsIdentity {
         val stored = try {
             DeviceTlsIdentityFileStore.readIdentityPayload()
         } catch (error: Exception) {
-            LogKit.w("读取持久化的 iOS TLS 身份失败，将重新生成", error)
+            LogKit.w(AppStrings.ui_failed_read_persisted_ios_tls_identity_will_regenerated, error)
             return generateAndPersistIdentity()
         }
         if (stored == null) return generateAndPersistIdentity()
         return try {
             decodePemPayload(stored)
         } catch (error: Exception) {
-            LogKit.w("解析持久化的 iOS TLS 身份失败，将重新生成", error)
+            LogKit.w(AppStrings.ui_failed_resolve_persistent_ios_tls_identity_will_regenerated, error)
             generateAndPersistIdentity()
         }
     }
@@ -83,13 +85,13 @@ actual object DeviceTlsIdentity {
                 val encodedIdentity = try {
                     encodePemPayload(generatedCertPem, generatedPrivateKeyPem)
                 } catch (error: Exception) {
-                    LogKit.e("编码新生成的 iOS TLS 身份失败", error)
+                    LogKit.e(AppStrings.ui_encoding_newly_generated_ios_tls_identity_fails, error)
                     throw IllegalStateException("无法编码新生成的 iOS TLS 身份", error)
                 }
                 try {
                     DeviceTlsIdentityFileStore.writeIdentityPayload(encodedIdentity)
                 } catch (error: Exception) {
-                    LogKit.e("持久化新生成的 iOS TLS 身份失败", error)
+                    LogKit.e(AppStrings.ui_failed_persist_newly_generated_ios_tls_identity, error)
                     throw IllegalStateException("持久化新生成的 iOS TLS 身份失败", error)
                 }
                 return identity

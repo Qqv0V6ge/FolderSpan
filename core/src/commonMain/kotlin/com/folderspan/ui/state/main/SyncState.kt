@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.main
 
+import strings.AppStrings
+
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
@@ -60,7 +62,7 @@ class SyncState(
             SyncEndpoint(
                 type = SyncEndpointType.Local,
                 ref = "",
-                label = "本地",
+                label = AppStrings.ui_local,
                 canRead = true,
                 canWrite = true,
             )
@@ -132,11 +134,15 @@ class SyncState(
         targetPath: String,
         strictEndpointAvailability: Boolean = true,
     ): String? {
-        if (name.isBlank()) return "任务名称不能为空"
-        if (sourcePath.isBlank()) return "来源路径不能为空"
-        if (targetPath.isBlank()) return "目标路径不能为空"
-        if (sourceType != SyncEndpointType.Local && sourceRef.isBlank()) return "请选择来源端点"
-        if (targetType != SyncEndpointType.Local && targetRef.isBlank()) return "请选择目标端点"
+        if (name.isBlank()) return AppStrings.ui_task_name_cannot_empty
+        if (sourcePath.isBlank()) return AppStrings.ui_source_path_cannot_empty
+        if (targetPath.isBlank()) return AppStrings.ui_target_path_cannot_empty
+        if (sourceType != SyncEndpointType.Local && sourceRef.isBlank()) {
+            return AppStrings.ui_please_select_source_endpoint_first
+        }
+        if (targetType != SyncEndpointType.Local && targetRef.isBlank()) {
+            return AppStrings.ui_please_select_target_endpoint_first
+        }
 
         val normalizedSourcePath = normalizePath(sourcePath)
         val normalizedTargetPath = normalizePath(targetPath)
@@ -145,36 +151,36 @@ class SyncState(
             sourceRef == targetRef &&
             normalizedSourcePath == normalizedTargetPath
         ) {
-            return "来源与目标不能相同"
+            return AppStrings.ui_source_target_cannot_same
         }
         if (sourceType == targetType && sourceRef == targetRef) {
             val separator = endpointSeparatorForValidation(sourceType, sourceRef)
             if (syncTargetInsideSourcePath(normalizedSourcePath, normalizedTargetPath, separator)) {
-                return "目标路径不能位于来源目录内"
+                return AppStrings.ui_target_path_cannot_within_source_directory
             }
         }
 
         if (strictEndpointAvailability) {
             if (sourceType == SyncEndpointType.Device && deviceState.devices.none { item -> item.id == sourceRef }) {
-                return "来源设备不存在或未连接"
+                return AppStrings.ui_source_device_does_not_exist_not_connected
             }
             if (targetType == SyncEndpointType.Device && deviceState.devices.none { item -> item.id == targetRef }) {
-                return "目标设备不存在或未连接"
+                return AppStrings.ui_target_device_does_not_exist_not_connected
             }
             if (sourceType == SyncEndpointType.Network && networkState.networks.none { it.buildProtocolId() == sourceRef }) {
-                return "来源网络盘不存在"
+                return AppStrings.ui_source_network_disk_does_not_exist
             }
             if (targetType == SyncEndpointType.Network && networkState.networks.none { it.buildProtocolId() == targetRef }) {
-                return "目标网络盘不存在"
+                return AppStrings.ui_target_network_disk_does_not_exist
             }
 
             val sourceReadWrite = endpointReadWrite(sourceType, sourceRef)
-                ?: return "来源端点不可用"
+                ?: return AppStrings.ui_source_endpoint_unavailable
             val targetReadWrite = endpointReadWrite(targetType, targetRef)
-                ?: return "目标端点不可用"
+                ?: return AppStrings.ui_target_endpoint_unavailable
 
-            if (!sourceReadWrite.first) return "来源端点不支持读取"
-            if (!targetReadWrite.second) return "目标端点不支持写入"
+            if (!sourceReadWrite.first) return AppStrings.ui_source_endpoint_does_not_support_reading
+            if (!targetReadWrite.second) return AppStrings.ui_target_endpoint_does_not_support_writing
         }
 
         return null
@@ -238,7 +244,7 @@ class SyncState(
         val now = nowMillis()
         val duplicate = source.copy(
             id = 0,
-            name = "${source.name}-副本",
+            name = AppStrings.ui_arg0_copy_a0f3ebbc.format(arg0 = (source.name).toString()),
             lastRunAt = 0,
             nextRunAt = 0,
             lastStatus = SyncRunStatus.Idle,
@@ -320,7 +326,7 @@ class SyncState(
     fun cancelActiveRun(taskId: Long) {
         val operationTask = runningOperationTasks[taskId]
         if (operationTask != null) {
-            taskState.requestCancel(operationTask, "用户取消同步")
+            taskState.requestCancel(operationTask, AppStrings.ui_user_cancels_sync)
         }
 
         val index = tasks.indexOfFirst { item -> item.id == taskId }
@@ -330,7 +336,7 @@ class SyncState(
         if (task.lastStatus == SyncRunStatus.Running || task.lastStatus == SyncRunStatus.Queued) {
             tasks[index] = task.copy(
                 lastStatus = SyncRunStatus.Canceled,
-                lastMessage = "已取消",
+                lastMessage = AppStrings.ui_canceled,
                 updatedAt = nowMillis(),
                 nextRunAt = computeNextRun(task),
             )
@@ -342,7 +348,7 @@ class SyncState(
     private suspend fun runTaskInternal(task: SyncTask, trigger: String) {
         val lock = runLocks.getOrPut(task.id) { Mutex() }
         if (!lock.tryLock()) {
-            updateTaskStatus(task.id, SyncRunStatus.Queued, "任务已在运行，忽略重复触发")
+            updateTaskStatus(task.id, SyncRunStatus.Queued, AppStrings.ui_task_already_running_repeated_triggering_ignored)
             return
         }
 
@@ -376,7 +382,7 @@ class SyncState(
             runningOperationTasks[current.id] = operationTask
             taskState.addOrUpdate(operationTask)
 
-            updateTaskStatus(current.id, SyncRunStatus.Running, "同步执行中")
+            updateTaskStatus(current.id, SyncRunStatus.Running, AppStrings.ui_synchronously_executing)
             val record = executeTask(current, trigger, operationTask)
             onTaskFinished(current, record)
             finalizeOperationTask(operationTask, record)
@@ -434,7 +440,7 @@ class SyncState(
             SyncRunStatus.Idle,
             -> {
                 val message = when (record.status) {
-                    SyncRunStatus.Canceled -> "同步已取消"
+                    SyncRunStatus.Canceled -> AppStrings.ui_sync_canceled
                     else -> record.message
                 }
                 taskState.putResult(operationTask, "sync_result", message)
@@ -507,7 +513,7 @@ class SyncState(
             protocol = toProtocol(task.targetType),
             protocolId = task.targetRef,
         )
-        taskState.putTransientResult(operationTask, destinationPath, "开始同步")
+        taskState.putTransientResult(operationTask, destinationPath, AppStrings.ui_start_syncing)
 
         ensureOperationRunning(operationTask.key)
         val result = fileState.runCopyAcrossEndpoints(
@@ -519,7 +525,7 @@ class SyncState(
         )
 
         if (result.isSuccess && result.getOrDefault(false)) {
-            taskState.putTransientResult(operationTask, destinationPath, "同步完成")
+            taskState.putTransientResult(operationTask, destinationPath, AppStrings.ui_synchronization_completed)
             return Result.success(true)
         }
 
@@ -716,7 +722,7 @@ class SyncState(
 
         val snapshotResult = collectTargetSnapshot(task, targetDesk, targetRootPath)
         if (snapshotResult.isFailure) {
-            val error = snapshotResult.exceptionOrNull()?.message ?: "读取目标路径失败"
+            val error = snapshotResult.exceptionOrNull()?.message ?: AppStrings.ui_failed_read_target_path
             return SyncExecutionSummary(
                 status = SyncRunStatus.Failure,
                 successCount = 0,
@@ -736,7 +742,7 @@ class SyncState(
         if (targetSnapshot.rootInfo != null && !targetSnapshot.rootInfo.isDirectory) {
             when (task.conflictPolicy) {
                 SyncConflictPolicy.Skip -> {
-                    val msg = "目标路径为文件，已按策略跳过"
+                    val msg = AppStrings.ui_target_path_file_has_been_skipped_according_policy
                     appendRunItem(items, targetRootPath, true, msg)
                     return SyncExecutionSummary(
                         status = SyncRunStatus.Success,
@@ -765,7 +771,7 @@ class SyncState(
                         isDirectory = false,
                     )
                     if (deleteResult.isFailure || !deleteResult.getOrDefault(false)) {
-                        val msg = deleteResult.exceptionOrNull()?.message ?: "无法删除目标冲突文件"
+                        val msg = deleteResult.exceptionOrNull()?.message ?: AppStrings.ui_unable_delete_target_conflict_file
                         appendRunItem(items, rootAbsolute, false, msg)
                         return SyncExecutionSummary(
                             status = SyncRunStatus.Failure,
@@ -778,7 +784,7 @@ class SyncState(
 
                     targetSnapshot.filesByAbsolute.remove(rootAbsolute)
                     targetSnapshot.occupiedPaths.remove(rootAbsolute)
-                    appendRunItem(items, rootAbsolute, true, "已删除冲突文件")
+                    appendRunItem(items, rootAbsolute, true, AppStrings.ui_conflicting_files_removed)
                 }
             }
         }
@@ -792,7 +798,7 @@ class SyncState(
             occupiedPaths = targetSnapshot.occupiedPaths,
         )
         if (ensureRootResult.isFailure) {
-            val msg = ensureRootResult.exceptionOrNull()?.message ?: "创建目标根目录失败"
+            val msg = ensureRootResult.exceptionOrNull()?.message ?: AppStrings.ui_failed_create_target_root_directory
             appendRunItem(items, targetRootPath, false, msg)
             return SyncExecutionSummary(
                 status = SyncRunStatus.Failure,
@@ -829,11 +835,11 @@ class SyncState(
                 )
 
                 if (ensureDirectoryResult.isFailure) {
-                    val msg = ensureDirectoryResult.exceptionOrNull()?.message ?: "创建目录失败"
+                    val msg = ensureDirectoryResult.exceptionOrNull()?.message ?: AppStrings.ui_failed_create_directory
                     appendRunItem(items, directoryPath, false, msg)
                     failureCount++
                 } else {
-                    appendRunItem(items, directoryPath, true, "目录已就绪")
+                    appendRunItem(items, directoryPath, true, AppStrings.ui_directory_ready)
                     successCount++
                 }
 
@@ -860,7 +866,7 @@ class SyncState(
                 val existingDirectory = targetSnapshot.directoryPaths.contains(preferredAbsolute)
 
                 if (existingFile != null && !syncFileChanged(file, existingFile)) {
-                    appendRunItem(items, preferredTargetPath, true, "无变更，已跳过")
+                    appendRunItem(items, preferredTargetPath, true, AppStrings.ui_no_changes_skipped)
                     successCount++
                     progress++
                     taskState.putValue(operationTask, "progressCur", progress.toString())
@@ -870,7 +876,7 @@ class SyncState(
                 if (existingDirectory || existingFile != null) {
                     when (task.conflictPolicy) {
                         SyncConflictPolicy.Skip -> {
-                            appendRunItem(items, preferredTargetPath, true, "存在冲突，已跳过")
+                            appendRunItem(items, preferredTargetPath, true, AppStrings.ui_conflict_exists_skipped)
                             successCount++
                             progress++
                             taskState.putValue(operationTask, "progressCur", progress.toString())
@@ -895,7 +901,7 @@ class SyncState(
                                     isDirectory = true,
                                 )
                                 if (deleteResult.isFailure || !deleteResult.getOrDefault(false)) {
-                                    val msg = deleteResult.exceptionOrNull()?.message ?: "删除冲突目录失败"
+                                    val msg = deleteResult.exceptionOrNull()?.message ?: AppStrings.ui_failed_delete_conflicting_directory
                                     appendRunItem(items, preferredTargetPath, false, msg)
                                     failureCount++
                                     progress++
@@ -919,7 +925,7 @@ class SyncState(
                     occupiedPaths = targetSnapshot.occupiedPaths,
                 )
                 if (ensureParentResult.isFailure) {
-                    val msg = ensureParentResult.exceptionOrNull()?.message ?: "创建父目录失败"
+                    val msg = ensureParentResult.exceptionOrNull()?.message ?: AppStrings.ui_failed_create_parent_directory
                     appendRunItem(items, finalTargetPath, false, msg)
                     failureCount++
                     progress++
@@ -938,7 +944,7 @@ class SyncState(
                 )
 
                 if (copyResult.isSuccess && copyResult.getOrDefault(false)) {
-                    appendRunItem(items, finalTargetPath, true, "同步完成")
+                    appendRunItem(items, finalTargetPath, true, AppStrings.ui_synchronization_completed)
                     successCount++
                     val finalAbsolute = normalizePathForCompare(finalTargetPath, targetSeparator)
                     targetSnapshot.occupiedPaths.add(finalAbsolute)
@@ -955,7 +961,7 @@ class SyncState(
                         )
                     }
                 } else {
-                    val msg = copyResult.exceptionOrNull()?.message ?: "同步失败"
+                    val msg = copyResult.exceptionOrNull()?.message ?: AppStrings.ui_sync_failed
                     appendRunItem(items, finalTargetPath, false, msg)
                     failureCount++
                     taskState.putResult(operationTask, finalTargetPath, sanitizeSyncMessage(msg))
@@ -974,11 +980,15 @@ class SyncState(
         }
 
         val message = when (status) {
-            SyncRunStatus.Canceled -> "同步已取消"
-            SyncRunStatus.Success -> if (successCount == 0) "无变更" else "同步成功"
-            SyncRunStatus.PartialSuccess -> "部分成功"
-            SyncRunStatus.Failure -> "同步失败"
-            else -> "同步完成"
+            SyncRunStatus.Canceled -> AppStrings.ui_sync_canceled
+            SyncRunStatus.Success -> if (successCount == 0) {
+                AppStrings.ui_no_changes
+            } else {
+                AppStrings.ui_synchronization_successful
+            }
+            SyncRunStatus.PartialSuccess -> AppStrings.ui_partially_successful
+            SyncRunStatus.Failure -> AppStrings.ui_sync_failed
+            else -> AppStrings.ui_synchronization_completed
         }
 
         return SyncExecutionSummary(
@@ -1003,7 +1013,7 @@ class SyncState(
 
         val targetRootResult = endpointFiles.readPathInfo(task.targetType, task.targetRef, targetDesk, targetRootPath)
         if (targetRootResult.isFailure) {
-            val msg = targetRootResult.exceptionOrNull()?.message ?: "读取目标路径失败"
+            val msg = targetRootResult.exceptionOrNull()?.message ?: AppStrings.ui_failed_read_target_path
             appendRunItem(items, targetRootPath, false, msg)
             return SyncExecutionSummary(
                 status = SyncRunStatus.Failure,
@@ -1046,7 +1056,7 @@ class SyncState(
 
         val preferredResult = endpointFiles.readPathInfo(task.targetType, task.targetRef, targetDesk, preferredTargetPath)
         if (preferredResult.isFailure) {
-            val msg = preferredResult.exceptionOrNull()?.message ?: "读取目标文件失败"
+            val msg = preferredResult.exceptionOrNull()?.message ?: AppStrings.ui_failed_read_target_file
             appendRunItem(items, preferredTargetPath, false, msg)
             return SyncExecutionSummary(
                 status = SyncRunStatus.Failure,
@@ -1061,12 +1071,12 @@ class SyncState(
         var finalTargetPath = preferredTargetPath
 
         if (existing != null && !existing.isDirectory && !syncFileChanged(sourceFile, existing)) {
-            appendRunItem(items, preferredTargetPath, true, "无变更，已跳过")
+            appendRunItem(items, preferredTargetPath, true, AppStrings.ui_no_changes_skipped)
             return SyncExecutionSummary(
                 status = SyncRunStatus.Success,
                 successCount = 1,
                 failureCount = 0,
-                message = "无变更",
+                message = AppStrings.ui_no_changes,
                 items = items,
             )
         }
@@ -1074,12 +1084,12 @@ class SyncState(
         if (existing != null) {
             when (task.conflictPolicy) {
                 SyncConflictPolicy.Skip -> {
-                    appendRunItem(items, preferredTargetPath, true, "存在冲突，已跳过")
+                    appendRunItem(items, preferredTargetPath, true, AppStrings.ui_conflict_exists_skipped)
                     return SyncExecutionSummary(
                         status = SyncRunStatus.Success,
                         successCount = 1,
                         failureCount = 0,
-                        message = "冲突已跳过",
+                        message = AppStrings.ui_conflict_skipped,
                         items = items,
                     )
                 }
@@ -1102,7 +1112,7 @@ class SyncState(
                             isDirectory = true,
                         )
                         if (deleteResult.isFailure || !deleteResult.getOrDefault(false)) {
-                            val msg = deleteResult.exceptionOrNull()?.message ?: "删除冲突目录失败"
+                            val msg = deleteResult.exceptionOrNull()?.message ?: AppStrings.ui_failed_delete_conflicting_directory
                             appendRunItem(items, preferredTargetPath, false, msg)
                             return SyncExecutionSummary(
                                 status = SyncRunStatus.Failure,
@@ -1130,7 +1140,7 @@ class SyncState(
             occupiedPaths = occupiedPaths,
         )
         if (ensureParentResult.isFailure) {
-            val msg = ensureParentResult.exceptionOrNull()?.message ?: "创建父目录失败"
+            val msg = ensureParentResult.exceptionOrNull()?.message ?: AppStrings.ui_failed_create_parent_directory
             appendRunItem(items, finalTargetPath, false, msg)
             return SyncExecutionSummary(
                 status = SyncRunStatus.Failure,
@@ -1154,16 +1164,16 @@ class SyncState(
         taskState.putValue(operationTask, "progressCur", "1")
 
         return if (copyResult.isSuccess && copyResult.getOrDefault(false)) {
-            appendRunItem(items, finalTargetPath, true, "同步完成")
+            appendRunItem(items, finalTargetPath, true, AppStrings.ui_synchronization_completed)
             SyncExecutionSummary(
                 status = SyncRunStatus.Success,
                 successCount = 1,
                 failureCount = 0,
-                message = "同步成功",
+                message = AppStrings.ui_synchronization_successful,
                 items = items,
             )
         } else {
-            val msg = copyResult.exceptionOrNull()?.message ?: "同步失败"
+            val msg = copyResult.exceptionOrNull()?.message ?: AppStrings.ui_sync_failed
             appendRunItem(items, finalTargetPath, false, msg)
             taskState.putResult(operationTask, finalTargetPath, sanitizeSyncMessage(msg))
             SyncExecutionSummary(
@@ -1194,8 +1204,8 @@ class SyncState(
                 totalCount = 1,
                 successCount = 0,
                 failureCount = 1,
-                message = "来源端点不可用",
-                items = listOf(SyncRunItem(task.sourcePath, false, "来源端点不可用")),
+                message = AppStrings.ui_source_endpoint_unavailable,
+                items = listOf(SyncRunItem(task.sourcePath, false, AppStrings.ui_source_endpoint_unavailable)),
             )
 
         val targetDesk = resolveEndpoint(task.targetType, task.targetRef)
@@ -1209,8 +1219,8 @@ class SyncState(
                 totalCount = 1,
                 successCount = 0,
                 failureCount = 1,
-                message = "目标端点不可用",
-                items = listOf(SyncRunItem(task.targetPath, false, "目标端点不可用")),
+                message = AppStrings.ui_target_endpoint_unavailable,
+                items = listOf(SyncRunItem(task.targetPath, false, AppStrings.ui_target_endpoint_unavailable)),
             )
 
         return try {
@@ -1223,7 +1233,7 @@ class SyncState(
                 path = task.sourcePath,
             )
             if (sourceInfoResult.isFailure) {
-                val message = sourceInfoResult.exceptionOrNull()?.message ?: "读取来源路径失败"
+                val message = sourceInfoResult.exceptionOrNull()?.message ?: AppStrings.ui_failed_read_source_path
                 return SyncRunRecord(
                     runId = startedAt,
                     taskId = task.id,
@@ -1255,8 +1265,8 @@ class SyncState(
                 totalCount = 1,
                 successCount = 0,
                 failureCount = 1,
-                message = "来源路径不存在",
-                items = listOf(SyncRunItem(path = task.sourcePath, success = false, message = "来源路径不存在")),
+                message = AppStrings.ui_source_path_does_not_exist,
+                items = listOf(SyncRunItem(path = task.sourcePath, success = false, message = AppStrings.ui_source_path_does_not_exist)),
             )
             if (sourceRoot.isDirectory && task.sourceType == task.targetType && task.sourceRef == task.targetRef) {
                 val separator = endpointFiles.endpointSeparator(task.sourceType, sourceDesk)
@@ -1271,12 +1281,12 @@ class SyncState(
                         totalCount = 1,
                         successCount = 0,
                         failureCount = 1,
-                        message = "目标路径不能位于来源目录内",
+                        message = AppStrings.ui_target_path_cannot_within_source_directory,
                         items = listOf(
                             SyncRunItem(
                                 path = task.targetPath,
                                 success = false,
-                                message = "目标路径不能位于来源目录内",
+                                message = AppStrings.ui_target_path_cannot_within_source_directory,
                             )
                         ),
                     )
@@ -1291,7 +1301,7 @@ class SyncState(
                 filters = filters,
             )
             if (sourceSnapshotResult.isFailure) {
-                val message = sourceSnapshotResult.exceptionOrNull()?.message ?: "读取来源目录失败"
+                val message = sourceSnapshotResult.exceptionOrNull()?.message ?: AppStrings.ui_failed_read_source_directory
                 return SyncRunRecord(
                     runId = startedAt,
                     taskId = task.id,
@@ -1358,11 +1368,11 @@ class SyncState(
                 totalCount = 1,
                 successCount = 0,
                 failureCount = 1,
-                message = "同步已取消",
-                items = listOf(SyncRunItem(task.targetPath, false, "同步已取消")),
+                message = AppStrings.ui_sync_canceled,
+                items = listOf(SyncRunItem(task.targetPath, false, AppStrings.ui_sync_canceled)),
             )
         } catch (error: Throwable) {
-            val message = sanitizeSyncMessage(error.message ?: "同步异常")
+            val message = sanitizeSyncMessage(error.message ?: AppStrings.ui_synchronization_exception)
             SyncRunRecord(
                 runId = startedAt,
                 taskId = task.id,
@@ -1495,12 +1505,12 @@ class SyncState(
         error: Throwable?,
     ): String {
         val label = when (type) {
-            SyncEndpointType.Local -> "目标端点"
-            SyncEndpointType.Device -> "目标设备"
-            SyncEndpointType.Network -> "目标网络盘"
+            SyncEndpointType.Local -> AppStrings.ui_target_endpoint
+            SyncEndpointType.Device -> AppStrings.ui_target_device
+            SyncEndpointType.Network -> AppStrings.ui_target_network_disk
         }
         val detail = sanitizeSyncMessage(error?.message).trim()
-        return if (detail.isBlank()) "${label}连接失败" else "${label}连接失败：$detail"
+        return if (detail.isBlank()) AppStrings.ui_arg0_connection_failed.format(arg0 = (label).toString()) else AppStrings.ui_arg0_connection_failed_arg1.format(arg0 = (label).toString(), arg1 = (detail).toString())
     }
 
     private fun startScheduler() {

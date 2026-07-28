@@ -1,11 +1,12 @@
 package com.folderspan.ui.components.buttons
 
+import com.folderspan.test.ChineseLocalizationTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-class TestConnectionButtonTest {
+class TestConnectionButtonTest : ChineseLocalizationTest() {
     @Test
     fun contentStateUsesIdleTextWhenNotTesting() {
         val state = testConnectionButtonContentState(isTesting = false)

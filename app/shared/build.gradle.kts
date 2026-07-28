@@ -6,7 +6,6 @@ plugins {
     alias(libs.plugins.kotlinMultiplatform)
     alias(libs.plugins.androidMultiplatformLibrary)
     alias(libs.plugins.composeMultiplatform)
-    alias(libs.plugins.libres)
     alias(libs.plugins.kotlinx.serialization)
     alias(libs.plugins.composeCompiler)
 }
@@ -182,10 +181,8 @@ kotlin {
         val iosMain = getByName("iosMain")
         val jsMain = getByName("jsMain")
         val jvmMain = getByName("jvmMain")
+        val jvmTest = getByName("jvmTest")
         val wasmJsMain = getByName("wasmJsMain")
-
-        androidMain.kotlin.srcDir(layout.buildDirectory.dir("generated/libres/jvm/src"))
-        androidMain.resources.srcDir(layout.buildDirectory.dir("generated/libres/jvm/resources"))
 
         commonMain.dependencies {
             api(projects.core)
@@ -216,16 +213,20 @@ kotlin {
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
+            @OptIn(org.jetbrains.compose.ExperimentalComposeLibrary::class)
+            implementation(compose.uiTest)
         }
         androidMain.dependencies {
             implementation(libs.androidx.core.ktx)
             implementation(libs.androidx.lifecycle.runtime.compose)
-            implementation(libs.libres)
             implementation(libs.kotlinx.coroutines.android)
             implementation(libs.sqldelight.driver.android)
         }
         jvmMain.dependencies {
             implementation(libs.sqldelight.driver.sqlite)
+        }
+        jvmTest.dependencies {
+            implementation(compose.desktop.currentOs)
         }
         jsMain.dependencies {
             implementation(libs.sqldelight.driver.js)
@@ -266,26 +267,4 @@ val copyIosSimulatorWebRtcFrameworkForTests =
 
 tasks.matching { it.name == "iosSimulatorArm64Test" }.configureEach {
     dependsOn(copyIosSimulatorWebRtcFrameworkForTests)
-}
-
-tasks.matching { item -> item.name.startsWith("copyTestComposeResourcesForIos") }.configureEach {
-    dependsOn("libresGenerateResources")
-}
-
-tasks.matching { item ->
-    item.name.startsWith("process") && item.name.endsWith("NavigationResources")
-}.configureEach {
-    dependsOn("libresGenerateImages")
-}
-
-tasks.matching { item ->
-    item.name.startsWith("generate") && item.name.endsWith("Resources")
-}.configureEach {
-    dependsOn("libresGenerateImages")
-}
-
-tasks.matching { item ->
-    item.name.startsWith("map") && item.name.endsWith("SourceSetPaths")
-}.configureEach {
-    dependsOn("libresGenerateImages")
 }

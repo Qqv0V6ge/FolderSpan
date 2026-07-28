@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.settings
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
@@ -57,7 +59,7 @@ class PermissionSettingsScreen : AppScreenRoute {
             snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
                 TopAppBar(
-                    title = { Text("权限") },
+                    title = { Text(AppStrings.ui_permissions) },
                     navigationIcon = {
                         IconButton({ navigator.pop() }) {
                             Icon(Icons.AutoMirrored.Default.ArrowBack, null)
@@ -111,7 +113,7 @@ private fun PermissionListItem(
     onRootStartupRequestChange: (Boolean) -> Unit
 ) {
     val title = permission.title.ifBlank { permission.id }
-    val description = permission.description.ifBlank { "未知权限" }
+    val description = permission.description.ifBlank { AppStrings.ui_unknown_permissions }
     val action = permission.action
     val actionConfig = permissionActionConfig(
         action = action,
@@ -127,14 +129,14 @@ private fun PermissionListItem(
                 Text(description)
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "状态: ${permissionStatusLabel(status)}",
+                    text = AppStrings.ui_status_arg0.format(arg0 = (permissionStatusLabel(status)).toString()),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (permission.id == PermissionIds.Root) {
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "启动时请求 Root: ${if (rootStartupRequestEnabled) "已开启" else "已关闭"}",
+                        text = AppStrings.ui_request_root_startup_arg0.format(arg0 = (if (rootStartupRequestEnabled) AppStrings.ui_already_turned else AppStrings.ui_closed_f628761b).toString()),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -177,22 +179,22 @@ private fun permissionActionConfig(
     }
     return when {
         status == PermissionStatus.Unsupported -> PermissionActionConfig(
-            label = "不可用",
+            label = AppStrings.ui_not_available,
             enabled = false,
             onClick = {}
         )
         status == PermissionStatus.Granted -> PermissionActionConfig(
-            label = "关闭",
+            label = AppStrings.ui_close,
             enabled = true,
             onClick = onOpenSettings
         )
         action == PermissionAction.OpenSettings -> PermissionActionConfig(
-            label = "前往设置",
+            label = AppStrings.ui_go_settings,
             enabled = true,
             onClick = onOpenSettings
         )
         else -> PermissionActionConfig(
-            label = "请求",
+            label = AppStrings.ui_request,
             enabled = true,
             onClick = onRequest
         )
@@ -202,16 +204,16 @@ private fun permissionActionConfig(
 private fun permissionRequestMessage(permission: PlatformPermission, status: PermissionStatus): String? {
     val title = permission.title.ifBlank { permission.id }
     return when (status) {
-        PermissionStatus.Granted -> "已授权$title"
-        PermissionStatus.Denied -> "${title}授权被拒绝"
-        PermissionStatus.Unsupported -> "${title}在当前平台或运行方式下不可用"
-        PermissionStatus.NotDetermined -> "${title}仍未授权"
+        PermissionStatus.Granted -> AppStrings.ui_authorized_arg0.format(arg0 = (title).toString())
+        PermissionStatus.Denied -> AppStrings.ui_arg0_authorization_denied.format(arg0 = (title).toString())
+        PermissionStatus.Unsupported -> AppStrings.ui_arg0_not_available_current_platform_runtime.format(arg0 = (title).toString())
+        PermissionStatus.NotDetermined -> AppStrings.ui_arg0_still_not_authorized.format(arg0 = (title).toString())
     }
 }
 
 private fun permissionStatusLabel(status: PermissionStatus): String = when (status) {
-    PermissionStatus.Granted -> "已授权"
-    PermissionStatus.Denied -> "已拒绝"
-    PermissionStatus.NotDetermined -> "未请求"
-    PermissionStatus.Unsupported -> "不支持"
+    PermissionStatus.Granted -> AppStrings.ui_authorized
+    PermissionStatus.Denied -> AppStrings.ui_rejected
+    PermissionStatus.NotDetermined -> AppStrings.ui_not_requested
+    PermissionStatus.Unsupported -> AppStrings.ui_not_supported
 }

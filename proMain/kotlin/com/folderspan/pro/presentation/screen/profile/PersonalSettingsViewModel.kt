@@ -1,5 +1,7 @@
 package com.folderspan.pro.presentation.screen.profile
 
+import strings.AppStrings
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.folderspan.createSettings
@@ -56,7 +58,7 @@ class PersonalSettingsViewModel(
             when (
                 val result = executor.execute(
                     session = activeSession,
-                    actionLabel = "获取个性化设置目标",
+                    actionLabel = AppStrings.ui_get_personalization_goals,
                     onUnauthorized = onUnauthorized,
                 ) { token ->
                     repository.listDeviceTargets(token)
@@ -69,7 +71,7 @@ class PersonalSettingsViewModel(
                             it.copy(
                                 targets = emptyList(),
                                 targetTotal = 0,
-                                pageErrorMessage = "暂时无法显示个性化设置，请稍后重试。",
+                                pageErrorMessage = AppStrings.ui_unable_display_personalized_settings_this_time_please_try_again,
                             )
                         }
                     } else {
@@ -124,7 +126,7 @@ class PersonalSettingsViewModel(
             when (
                 val result = executor.execute(
                     session = activeSession,
-                    actionLabel = "复制个性化设置目标",
+                    actionLabel = AppStrings.ui_copy_personalization_target,
                     onUnauthorized = onUnauthorized,
                 ) { token ->
                     repository.cloneTargetSettings(command, token)
@@ -135,7 +137,7 @@ class PersonalSettingsViewModel(
                         it.copy(
                             feedback = SectionFeedback(
                                 tone = AuthStatusTone.Success,
-                                text = "已复制“${source.name}”。",
+                                text = AppStrings.ui_arg0_copied_3f93349a.format(arg0 = (source.name).toString()),
                             ),
                         )
                     }
@@ -168,7 +170,7 @@ class PersonalSettingsViewModel(
                 it.copy(
                     feedback = SectionFeedback(
                         tone = AuthStatusTone.Error,
-                        text = "这份设置暂时不能使用，请换一份设置再试。",
+                        text = AppStrings.ui_text_4a780512ed,
                     ),
                 )
             }
@@ -194,7 +196,7 @@ class PersonalSettingsViewModel(
             when (
                 val result = executor.execute(
                     session = activeSession,
-                    actionLabel = "使用个性化设置目标",
+                    actionLabel = AppStrings.ui_use_personalization_set_goals,
                     onUnauthorized = onUnauthorized,
                 ) { token ->
                     deviceSettingsSyncService.pullAllRemoteSettingsForTarget(
@@ -209,7 +211,7 @@ class PersonalSettingsViewModel(
                         it.copy(
                             feedback = SectionFeedback(
                                 tone = AuthStatusTone.Success,
-                                text = "已切换为“${source.name}”的设置。",
+                                text = AppStrings.ui_switched_setting_arg0.format(arg0 = (source.name).toString()),
                             ),
                         )
                     }
@@ -239,7 +241,7 @@ class PersonalSettingsViewModel(
             it.copy(
                 feedback = SectionFeedback(
                     tone = AuthStatusTone.Success,
-                    text = "已恢复这台设备原来的设置。",
+                    text = AppStrings.ui_this_device_has_been_restored_its_original_settings,
                 ),
             )
         }
@@ -265,7 +267,7 @@ class PersonalSettingsViewModel(
             when (
                 val result = executor.execute(
                     session = activeSession,
-                    actionLabel = "删除个性化设置目标",
+                    actionLabel = AppStrings.ui_delete_personalization_goal,
                     onUnauthorized = onUnauthorized,
                 ) { token ->
                     repository.deleteTargetSettings(
@@ -280,7 +282,7 @@ class PersonalSettingsViewModel(
                         it.copy(
                             feedback = SectionFeedback(
                                 tone = AuthStatusTone.Success,
-                                text = "已删除“${target.name}”。",
+                                text = AppStrings.ui_arg0_has_been_deleted.format(arg0 = (target.name).toString()),
                             ),
                         )
                     }
@@ -306,9 +308,9 @@ class PersonalSettingsViewModel(
 }
 
 private fun String.isMissingDeviceTargetsMessage(): Boolean =
-    contains("找不到设备") ||
-        contains("未找到设备") ||
-        contains("没有找到设备")
+    contains(AppStrings.ui_device_not_found) ||
+        contains(AppStrings.ui_device_not_found_6302de6c) ||
+        contains(AppStrings.ui_device_not_found_5976abe1)
 
 private fun String?.normalizedTargetType(): String =
     normalizedOptionalText() ?: "device"

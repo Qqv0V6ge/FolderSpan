@@ -1,5 +1,7 @@
 package com.folderspan.pro.data.remote.api
 
+import strings.AppStrings
+
 import com.folderspan.pro.core.common.*
 import com.folderspan.pro.core.network.GatewayConfig
 import com.folderspan.pro.core.network.RouteBuilder
@@ -124,7 +126,7 @@ private suspend fun parseJsonResponse(response: HttpResponse): JsonElement {
         throw ApiHttpStatusException(
             statusCode = response.status.value,
             message = parseApiMessage(response.bodyAsText())
-                ?: "操作失败，请稍后重试。",
+                ?: AppStrings.ui_operation_failed_please_try_again_later,
         )
     }
     val payload = response.body<JsonElement>()
@@ -132,7 +134,7 @@ private suspend fun parseJsonResponse(response: HttpResponse): JsonElement {
     if (code != null && code != 0) {
         throw ApiBusinessException(
             apiCode = code,
-            message = payload.apiMessage() ?: "操作失败，请稍后重试。",
+            message = payload.apiMessage() ?: AppStrings.ui_operation_failed_please_try_again_later,
         )
     }
     return payload
@@ -140,16 +142,16 @@ private suspend fun parseJsonResponse(response: HttpResponse): JsonElement {
 
 private suspend fun resolveFailureMessage(throwable: Throwable): String =
     when (throwable) {
-        is ApiBusinessException -> throwable.message ?: "操作失败，请稍后重试。"
-        is ApiHttpStatusException -> throwable.message ?: "操作失败，请稍后重试。"
+        is ApiBusinessException -> throwable.message ?: AppStrings.ui_operation_failed_please_try_again_later
+        is ApiHttpStatusException -> throwable.message ?: AppStrings.ui_operation_failed_please_try_again_later
         is ResponseException -> {
             parseApiMessage(throwable.response.bodyAsText())
                 ?: throwable.message
-                ?: "操作失败，请稍后重试。"
+                ?: AppStrings.ui_operation_failed_please_try_again_later
         }
 
-        is IOException -> "网络连接失败，请检查网络后重试。"
-        else -> throwable.message ?: "操作失败，请稍后重试。"
+        is IOException -> AppStrings.ui_network_connection_failed_please_check_network_try_again
+        else -> throwable.message ?: AppStrings.ui_operation_failed_please_try_again_later
     }
 
 private class ApiBusinessException(

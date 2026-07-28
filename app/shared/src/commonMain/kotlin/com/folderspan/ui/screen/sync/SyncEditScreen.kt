@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.sync
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.material.icons.Icons
@@ -81,9 +83,9 @@ class SyncEditScreen(
 
         fun labelForType(type: SyncEndpointType): String {
             return when (type) {
-                SyncEndpointType.Local -> "本地"
-                SyncEndpointType.Device -> "设备"
-                SyncEndpointType.Network -> "网络"
+                SyncEndpointType.Local -> AppStrings.ui_local
+                SyncEndpointType.Device -> AppStrings.ui_equipment
+                SyncEndpointType.Network -> AppStrings.ui_network
             }
         }
 
@@ -98,13 +100,13 @@ class SyncEditScreen(
 
         fun savedEndpointLabel(type: SyncEndpointType, ref: String): String {
             return when (type) {
-                SyncEndpointType.Local -> "本地"
+                SyncEndpointType.Local -> AppStrings.ui_local
                 SyncEndpointType.Device -> {
                     val name = deviceNameById[ref]
-                    if (name.isNullOrBlank()) "设备（$ref）" else "$name（离线）"
+                    if (name.isNullOrBlank()) AppStrings.ui_device_arg0_22bb5ed2.format(arg0 = (ref).toString()) else AppStrings.ui_arg0_offline.format(arg0 = (name).toString())
                 }
 
-                SyncEndpointType.Network -> "已保存网络端点（当前不可用）"
+                SyncEndpointType.Network -> AppStrings.ui_network_endpoint_saved_currently_unavailable
             }
         }
 
@@ -127,7 +129,7 @@ class SyncEditScreen(
         }
 
         fun selectedRefLabel(type: SyncEndpointType, ref: String, options: List<SyncEndpoint>): String {
-            if (type == SyncEndpointType.Local) return "本地"
+            if (type == SyncEndpointType.Local) return AppStrings.ui_local
             return options.firstOrNull { item -> item.ref == ref }?.label
                 ?: if (ref.isNotBlank()) savedEndpointLabel(type, ref) else ""
         }
@@ -150,13 +152,13 @@ class SyncEditScreen(
         fun openSourcePathSelector() {
             if (sourceType != SyncEndpointType.Local && sourceRef.isBlank()) {
                 coroutineScope.launch {
-                    snackbarHostState.showSnackbar("请先选择来源端点")
+                    snackbarHostState.showSnackbar(AppStrings.ui_please_select_source_endpoint_first)
                 }
                 return
             }
             if (sourceSelectorDesk == null) {
                 coroutineScope.launch {
-                    snackbarHostState.showSnackbar("来源端点不可用，无法选择路径")
+                    snackbarHostState.showSnackbar(AppStrings.ui_source_endpoint_unavailable_path_cannot_selected)
                 }
                 return
             }
@@ -167,13 +169,13 @@ class SyncEditScreen(
         fun openTargetPathSelector() {
             if (targetType != SyncEndpointType.Local && targetRef.isBlank()) {
                 coroutineScope.launch {
-                    snackbarHostState.showSnackbar("请先选择目标端点")
+                    snackbarHostState.showSnackbar(AppStrings.ui_please_select_target_endpoint_first)
                 }
                 return
             }
             if (targetSelectorDesk == null) {
                 coroutineScope.launch {
-                    snackbarHostState.showSnackbar("目标端点不可用，无法选择路径")
+                    snackbarHostState.showSnackbar(AppStrings.ui_target_endpoint_unavailable_path_cannot_selected)
                 }
                 return
             }
@@ -262,7 +264,9 @@ class SyncEditScreen(
             topBar = {
                 TopAppBar(
                     title = {
-                        Text(if (editingTask == null) "新增同步" else "编辑同步")
+                        Text(
+                            if (editingTask == null) AppStrings.ui_add_sync else AppStrings.ui_edit_sync,
+                        )
                     },
                     navigationIcon = {
                         IconButton(onClick = { navigator.pop() }) {
@@ -273,7 +277,7 @@ class SyncEditScreen(
             },
             floatingActionButton = {
                 ExtendedFloatingActionButton(
-                    text = { Text("保存") },
+                    text = { Text(AppStrings.ui_save) },
                     icon = { Icon(Icons.Default.Check, contentDescription = null) },
                     onClick = {
                         if (validationError != null) {
@@ -308,7 +312,7 @@ class SyncEditScreen(
                                 navigator.pop()
                             } else {
                                 snackbarHostState.showSnackbar(
-                                    result.exceptionOrNull()?.message ?: "保存失败"
+                                    result.exceptionOrNull()?.message ?: AppStrings.ui_save_failed
                                 )
                             }
                         }
@@ -327,14 +331,14 @@ class SyncEditScreen(
                 floatingActionButtonPadding = GridListFabPadding,
             ) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    NetworkEditSectionTitle("基础")
+                    NetworkEditSectionTitle(AppStrings.ui_basics)
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     OutlinedTextField(
                         value = name,
                         onValueChange = { item -> name = item },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("任务名称") },
+                        label = { Text(AppStrings.ui_task_name) },
                         supportingText = {
                             if (validationError != null) {
                                 Text(validationError, color = MaterialTheme.colorScheme.error)
@@ -345,7 +349,7 @@ class SyncEditScreen(
                     )
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    NetworkEditSectionTitle("来源")
+                    NetworkEditSectionTitle(AppStrings.ui_source)
                 }
                 item {
                     Box(modifier = Modifier.fillMaxWidth()) {
@@ -358,7 +362,7 @@ class SyncEditScreen(
                             },
                             modifier = Modifier.fillMaxWidth(),
                             readOnly = true,
-                            label = { Text("来源类型") },
+                            label = { Text(AppStrings.ui_source_type) },
                         )
                     }
                 }
@@ -369,8 +373,8 @@ class SyncEditScreen(
                                 value = sourcePath,
                                 onValueChange = { item -> sourcePath = item },
                                 modifier = Modifier.fillMaxWidth(),
-                                label = "来源路径",
-                                selectContentDescription = "选择来源路径",
+                                label = AppStrings.ui_source_path,
+                                selectContentDescription = AppStrings.ui_select_source_path,
                                 onSelectClick = { openSourcePathSelector() },
                             )
                         } else {
@@ -384,7 +388,7 @@ class SyncEditScreen(
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                                 readOnly = true,
-                                label = { Text("来源端点") },
+                                label = { Text(AppStrings.ui_source_endpoint) },
                             )
                         }
                     }
@@ -393,7 +397,7 @@ class SyncEditScreen(
                     if (sourceOptions.isEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Text(
-                                text = "暂无可用来源端点（需支持读取）",
+                                text = AppStrings.ui_no_source_endpoint_available_needs_support_reading,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -404,15 +408,15 @@ class SyncEditScreen(
                             value = sourcePath,
                             onValueChange = { item -> sourcePath = item },
                             modifier = Modifier.fillMaxWidth(),
-                            label = "来源路径",
-                            selectContentDescription = "选择来源路径",
+                            label = AppStrings.ui_source_path,
+                            selectContentDescription = AppStrings.ui_select_source_path,
                             onSelectClick = { openSourcePathSelector() },
                         )
                     }
                 }
 
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    NetworkEditSectionTitle("目标")
+                    NetworkEditSectionTitle(AppStrings.ui_target)
                 }
                 item {
                     Box(modifier = Modifier.fillMaxWidth()) {
@@ -425,7 +429,7 @@ class SyncEditScreen(
                             },
                             modifier = Modifier.fillMaxWidth(),
                             readOnly = true,
-                            label = { Text("目标类型") },
+                            label = { Text(AppStrings.ui_target_type) },
                         )
                     }
                 }
@@ -436,8 +440,8 @@ class SyncEditScreen(
                                 value = targetPath,
                                 onValueChange = { item -> targetPath = item },
                                 modifier = Modifier.fillMaxWidth(),
-                                label = "目标路径",
-                                selectContentDescription = "选择目标路径",
+                                label = AppStrings.ui_target_path,
+                                selectContentDescription = AppStrings.ui_select_target_path,
                                 onSelectClick = { openTargetPathSelector() },
                             )
                         } else {
@@ -451,7 +455,7 @@ class SyncEditScreen(
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                                 readOnly = true,
-                                label = { Text("目标端点") },
+                                label = { Text(AppStrings.ui_target_endpoint) },
                             )
                         }
                     }
@@ -460,7 +464,7 @@ class SyncEditScreen(
                     if (targetOptions.isEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Text(
-                                text = "暂无可用目标端点（需支持写入）",
+                                text = AppStrings.ui_no_target_endpoint_available_needs_support_writing,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -471,15 +475,15 @@ class SyncEditScreen(
                             value = targetPath,
                             onValueChange = { item -> targetPath = item },
                             modifier = Modifier.fillMaxWidth(),
-                            label = "目标路径",
-                            selectContentDescription = "选择目标路径",
+                            label = AppStrings.ui_target_path,
+                            selectContentDescription = AppStrings.ui_select_target_path,
                             onSelectClick = { openTargetPathSelector() },
                         )
                     }
                 }
 
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    NetworkEditSectionTitle("策略")
+                    NetworkEditSectionTitle(AppStrings.ui_strategy)
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
@@ -494,9 +498,9 @@ class SyncEditScreen(
                             ) {
                                 Text(
                                     when (policy) {
-                                        SyncConflictPolicy.Replace -> "覆盖"
-                                        SyncConflictPolicy.Skip -> "跳过"
-                                        SyncConflictPolicy.Rename -> "重命名"
+                                        SyncConflictPolicy.Replace -> AppStrings.ui_cover
+                                        SyncConflictPolicy.Skip -> AppStrings.ui_skip
+                                        SyncConflictPolicy.Rename -> AppStrings.ui_rename
                                     }
                                 )
                             }
@@ -509,7 +513,7 @@ class SyncEditScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("包含子目录")
+                        Text(AppStrings.ui_contains_subdirectories)
                         Switch(
                             checked = includeSubdirectories,
                             onCheckedChange = { item -> includeSubdirectories = item }
@@ -522,7 +526,7 @@ class SyncEditScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("同步空目录")
+                        Text(AppStrings.ui_synchronize_empty_directories)
                         Switch(
                             checked = includeEmptyDirectories,
                             onCheckedChange = { item -> includeEmptyDirectories = item }
@@ -534,15 +538,15 @@ class SyncEditScreen(
                         value = filterRaw,
                         onValueChange = { item -> filterRaw = item },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("过滤规则") },
+                        label = { Text(AppStrings.ui_filter_rules) },
                         minLines = 3,
                         maxLines = 8,
-                        supportingText = { Text("每行一个规则，例如: *.tmp\n*.log") }
+                        supportingText = { Text(AppStrings.ui_one_rule_per_line_example_tmp_log) }
                     )
                 }
 
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    NetworkEditSectionTitle("调度")
+                    NetworkEditSectionTitle(AppStrings.ui_scheduling)
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
@@ -557,8 +561,8 @@ class SyncEditScreen(
                             ) {
                                 Text(
                                     when (type) {
-                                        SyncScheduleType.Manual -> "手动"
-                                        SyncScheduleType.Interval -> "间隔"
+                                        SyncScheduleType.Manual -> AppStrings.ui_manual
+                                        SyncScheduleType.Interval -> AppStrings.ui_interval
                                     }
                                 )
                             }
@@ -572,7 +576,7 @@ class SyncEditScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text("开启定时执行")
+                            Text(AppStrings.ui_enable_scheduled_execution)
                             Switch(checked = enabled, onCheckedChange = { item -> enabled = item })
                         }
                     }
@@ -581,7 +585,7 @@ class SyncEditScreen(
                             value = intervalMinutesText,
                             onValueChange = { item -> intervalMinutesText = item },
                             modifier = Modifier.fillMaxWidth(),
-                            label = { Text("间隔分钟") },
+                            label = { Text(AppStrings.ui_interval_minutes) },
                             singleLine = true,
                         )
                     }
@@ -591,7 +595,7 @@ class SyncEditScreen(
 
         if (showSourcePathSelector && sourceSelectorDesk != null) {
             SyncPathSelectorDialog(
-                title = "选择来源路径",
+                title = AppStrings.ui_select_source_path,
                 deskType = sourceSelectorDesk,
                 selectedPath = selectedSourcePath,
                 onConfirm = { path ->
@@ -605,7 +609,7 @@ class SyncEditScreen(
 
         if (showTargetPathSelector && targetSelectorDesk != null) {
             SyncPathSelectorDialog(
-                title = "选择目标路径",
+                title = AppStrings.ui_select_target_path,
                 deskType = targetSelectorDesk,
                 selectedPath = selectedTargetPath,
                 onConfirm = { path ->

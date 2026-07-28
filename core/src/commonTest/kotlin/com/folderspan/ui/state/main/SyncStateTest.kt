@@ -1,12 +1,13 @@
 package com.folderspan.ui.state.main
 
 import com.folderspan.data.file.FileSimpleInfo
+import com.folderspan.test.ChineseLocalizationTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-class SyncStateTest {
+class SyncStateTest : ChineseLocalizationTest() {
     private val emptyTaskStore = object : SyncTaskStore {
         override fun loadTasks(): List<SyncTask> = emptyList()
 

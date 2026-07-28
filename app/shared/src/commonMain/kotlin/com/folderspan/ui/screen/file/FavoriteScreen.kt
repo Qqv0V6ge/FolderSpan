@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.file
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
@@ -202,7 +204,7 @@ class FavoriteScreen : AppScreenRoute {
                 FileProtocol.Device -> {
                     val resolvedId = protocolId.orEmpty()
                     if (resolvedId.isBlank()) {
-                        snackbarHostState.showSnackbar("目标不可用")
+                        snackbarHostState.showSnackbar(AppStrings.ui_target_unavailable)
                         return
                     }
                     val connected = deviceState.devices.firstOrNull { item -> item.id == resolvedId }
@@ -214,7 +216,7 @@ class FavoriteScreen : AppScreenRoute {
                         item.id == resolvedId && item.transportType == DeviceTransportType.Http
                     }
                     if (socketDevice == null) {
-                        snackbarHostState.showSnackbar("目标不可用")
+                        snackbarHostState.showSnackbar(AppStrings.ui_target_unavailable)
                         return
                     }
                     updateDeviceConnectType(socketDevice.id, ConnectType.Loading)
@@ -223,25 +225,25 @@ class FavoriteScreen : AppScreenRoute {
                         deviceState.devices.firstOrNull { item -> item.id == resolvedId }
                     } catch (_: Exception) {
                         updateDeviceConnectType(socketDevice.id, ConnectType.Fail)
-                        snackbarHostState.showSnackbar("目标不可用")
+                        snackbarHostState.showSnackbar(AppStrings.ui_target_unavailable)
                         return
                     }
                     if (target == null) {
-                        snackbarHostState.showSnackbar("目标不可用")
+                        snackbarHostState.showSnackbar(AppStrings.ui_target_unavailable)
                         return
                     }
                     openOnDesk(target)
                 }
 
                 FileProtocol.Share -> {
-                    snackbarHostState.showSnackbar("收藏不支持分享来源")
+                    snackbarHostState.showSnackbar(AppStrings.ui_collection_does_not_support_sharing_sources)
                     return
                 }
 
                 FileProtocol.Network -> {
                     val resolvedId = protocolId.orEmpty()
                     if (resolvedId.isBlank()) {
-                        snackbarHostState.showSnackbar("目标不可用")
+                        snackbarHostState.showSnackbar(AppStrings.ui_target_unavailable)
                         return
                     }
                     networkState.loadPersisted()
@@ -250,7 +252,7 @@ class FavoriteScreen : AppScreenRoute {
                     val entry = connectedEntry
                         ?: networkState.entries.firstOrNull { item -> item.network.protocolId == resolvedId }
                     if (entry == null) {
-                        snackbarHostState.showSnackbar("目标不可用")
+                        snackbarHostState.showSnackbar(AppStrings.ui_target_unavailable)
                         return
                     }
                     if (connectedEntry == null) {
@@ -284,9 +286,9 @@ class FavoriteScreen : AppScreenRoute {
                 clearSelection()
 
                 val message = when {
-                    updated > 0 && skipped > 0 -> "已置顶 $updated 项，$skipped 项已固定"
-                    updated > 0 -> "已置顶 $updated 项"
-                    else -> "所选项目已固定"
+                    updated > 0 && skipped > 0 -> AppStrings.ui_arg0_items_pinned_arg1_items_pinned.format(arg0 = (updated).toString(), arg1 = (skipped).toString())
+                    updated > 0 -> AppStrings.ui_pinned_arg0_items.format(arg0 = (updated).toString())
+                    else -> AppStrings.ui_selected_items_pinned
                 }
                 snackbarHostState.showSnackbar(message)
             }
@@ -295,8 +297,8 @@ class FavoriteScreen : AppScreenRoute {
         fun confirmDelete(favorite: FileFavorite) {
             scope.launch {
                 val result = snackbarHostState.showSnackbar(
-                    message = "删除收藏\"${favorite.name}\"?",
-                    actionLabel = "删除",
+                    message = AppStrings.ui_delete_collection_arg0.format(arg0 = (favorite.name).toString()),
+                    actionLabel = AppStrings.ui_delete,
                     withDismissAction = true
                 )
                 if (result == SnackbarResult.ActionPerformed) {
@@ -315,8 +317,8 @@ class FavoriteScreen : AppScreenRoute {
 
             scope.launch {
                 val result = snackbarHostState.showSnackbar(
-                    message = "删除选中的 ${selectedFavorites.size} 项?",
-                    actionLabel = "删除",
+                    message = AppStrings.ui_delete_selected_arg0_items.format(arg0 = (selectedFavorites.size).toString()),
+                    actionLabel = AppStrings.ui_delete,
                     withDismissAction = true
                 )
 
@@ -343,9 +345,9 @@ class FavoriteScreen : AppScreenRoute {
                 TopAppBar(
                     title = {
                         if (isSelectionMode) {
-                            Text("已选择 ${selectedIds.size} 项")
+                            Text(AppStrings.ui_arg0_items_selected_eeeea2a7.format(arg0 = (selectedIds.size).toString()))
                         } else {
-                            Text("收藏")
+                            Text(AppStrings.ui_collection)
                         }
                     },
                     navigationIcon = {
@@ -365,10 +367,10 @@ class FavoriteScreen : AppScreenRoute {
                     actions = {
                         if (isSelectionMode) {
                             IconButton(onClick = { performBatchPin() }, enabled = selectedIds.isNotEmpty()) {
-                                Icon(Icons.Default.PushPin, contentDescription = "批量置顶")
+                                Icon(Icons.Default.PushPin, contentDescription = AppStrings.ui_batch_pinned_top)
                             }
                             IconButton(onClick = { performBatchDelete() }, enabled = selectedIds.isNotEmpty()) {
-                                Icon(Icons.Default.Delete, contentDescription = "批量删除")
+                                Icon(Icons.Default.Delete, contentDescription = AppStrings.ui_batch_delete)
                             }
                         } else {
                             if (hasActiveFilter) {
@@ -378,7 +380,7 @@ class FavoriteScreen : AppScreenRoute {
                                 }) {
                                     Icon(
                                         Icons.Default.Search,
-                                        contentDescription = "搜索与筛选收藏，当前${activeFilterCount}个条件"
+                                        contentDescription = AppStrings.ui_search_filter_collections_current_arg0_conditions.format(arg0 = (activeFilterCount).toString())
                                     )
                                 }
                             } else {
@@ -386,7 +388,7 @@ class FavoriteScreen : AppScreenRoute {
                                     searchDraft = searchText
                                     showFilterSheet = true
                                 }) {
-                                    Icon(Icons.Default.Search, contentDescription = "搜索与筛选收藏")
+                                    Icon(Icons.Default.Search, contentDescription = AppStrings.ui_search_filter_collections)
                                 }
                             }
                         }
@@ -399,7 +401,7 @@ class FavoriteScreen : AppScreenRoute {
                     ExtendedFloatingActionButton(
                         onClick = { showAddDialog = true },
                         icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                        text = { Text("新增") }
+                        text = { Text(AppStrings.ui_new_2cd9e6ce) }
                     )
                 }
             }
@@ -457,7 +459,7 @@ class FavoriteScreen : AppScreenRoute {
                         activeFilterCount = activeFilterCount,
                         searchQuery = searchDraft,
                         onSearchQueryChange = { value -> searchDraft = value },
-                        searchPlaceholder = "搜索名称或路径",
+                        searchPlaceholder = AppStrings.ui_search_name_path,
                         onReset = { resetFilter() },
                         onApply = {
                             searchText = searchDraft.trim()
@@ -465,7 +467,7 @@ class FavoriteScreen : AppScreenRoute {
                         }
                     ) {
                         FilterSectionCard(
-                            title = "协议",
+                            title = AppStrings.ui_agreement,
                             icon = Icons.Default.Storage
                         ) {
                             FlowRow(
@@ -489,7 +491,7 @@ class FavoriteScreen : AppScreenRoute {
                         }
 
                         FilterSectionCard(
-                            title = "文件类型",
+                            title = AppStrings.ui_file_type,
                             icon = Icons.Default.Folder
                         ) {
                             FlowRow(
@@ -507,7 +509,7 @@ class FavoriteScreen : AppScreenRoute {
                         }
 
                         FilterSectionCard(
-                            title = "置顶状态",
+                            title = AppStrings.ui_pinned_status,
                             icon = Icons.Default.PushPin
                         ) {
                             FlowRow(
@@ -553,7 +555,7 @@ class FavoriteScreen : AppScreenRoute {
                             val skippedCount = selectedFiles.size - newFiles.size
 
                             if (newFiles.isEmpty()) {
-                                snackbarHostState.showSnackbar("所选项目已存在收藏中")
+                                snackbarHostState.showSnackbar(AppStrings.ui_selected_item_already_your_collection)
                                 return@launch
                             }
 
@@ -561,9 +563,9 @@ class FavoriteScreen : AppScreenRoute {
                             fileFavoriteState.sync()
 
                             val message = if (skippedCount > 0) {
-                                "已添加 ${newFiles.size} 项，${skippedCount} 项已存在"
+                                AppStrings.ui_arg0_items_added_arg1_items_already_exist.format(arg0 = (newFiles.size).toString(), arg1 = (skippedCount).toString())
                             } else {
-                                "已添加至收藏"
+                                AppStrings.ui_added_favorites
                             }
                             snackbarHostState.showSnackbar(message)
                         }

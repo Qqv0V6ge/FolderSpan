@@ -13,6 +13,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.folderspan.notification.RequestNotificationFactory
+import com.folderspan.localization.LocalizedMessage
+import com.folderspan.localization.renderOrLegacy
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.protobuf.ProtoNumber
@@ -46,7 +48,10 @@ data class Notification(
     @ProtoNumber(6) val type: NotificationType = NotificationType.Info,
     @ProtoNumber(7) val category: String = "",
     @ProtoNumber(8) val metadata: Map<String, String> = emptyMap(),
-    @ProtoNumber(9) val displayOptions: NotificationDisplayOptions = NotificationDisplayOptions()
+    @ProtoNumber(9) val displayOptions: NotificationDisplayOptions = NotificationDisplayOptions(),
+    @ProtoNumber(10) val localizedTitle: LocalizedMessage? = null,
+    @ProtoNumber(11) val localizedMessage: LocalizedMessage? = null,
+    @ProtoNumber(12) val localizedCategory: LocalizedMessage? = null,
 ) {
     fun getIcon(): ImageVector = when (type) {
         NotificationType.Info -> Icons.Default.Info
@@ -59,6 +64,12 @@ data class Notification(
     fun shouldShowInBell(): Boolean = displayOptions.showInBell
 
     fun shouldShowInBanner(): Boolean = displayOptions.showInBanner
+
+    fun displayTitle(): String = localizedTitle.renderOrLegacy(title)
+
+    fun displayMessage(): String = localizedMessage.renderOrLegacy(message)
+
+    fun displayCategory(): String = localizedCategory.renderOrLegacy(category)
 }
 
 class NotificationState {

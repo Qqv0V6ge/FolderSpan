@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.onboarding
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -151,9 +153,9 @@ internal fun deviceShareReceiverBannerTitle(): String =
 internal fun deviceShareReceiverBannerMessage(): String =
     deviceShareReceiverNotification().message
 
-internal fun deviceShareReceiverBannerActionLabel(): String = "同意"
+internal fun deviceShareReceiverBannerActionLabel(): String = AppStrings.ui_agree
 
-internal fun deviceShareReceiverBannerDismissLabel(): String = "拒绝"
+internal fun deviceShareReceiverBannerDismissLabel(): String = AppStrings.ui_reject
 
 private fun deviceShareReceiverNotification() =
     RequestNotificationFactory.buildDeviceShareNotification(

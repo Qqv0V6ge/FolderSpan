@@ -21,6 +21,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import strings.AppStrings
 
 private const val PERMISSION_READ_EXTERNAL_STORAGE = "android.permission.READ_EXTERNAL_STORAGE"
 private const val PERMISSION_WRITE_EXTERNAL_STORAGE = "android.permission.WRITE_EXTERNAL_STORAGE"
@@ -37,8 +38,8 @@ actual object PlatformPermissionProvider {
             PlatformPermission(
                 PermissionIds.ReadExternalStorage,
                 PermissionAction.Request,
-                title = "存储权限",
-                description = "用于读取、写入与管理设备文件"
+                title = AppStrings.permission_storage_title,
+                description = AppStrings.permission_storage_description,
             )
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -46,8 +47,8 @@ actual object PlatformPermissionProvider {
                 PlatformPermission(
                     PermissionIds.AllFilesAccess,
                     PermissionAction.OpenSettings,
-                    title = "所有文件访问",
-                    description = "允许访问所有路径的文件以完成管理操作"
+                    title = AppStrings.permission_all_files_title,
+                    description = AppStrings.permission_all_files_description,
                 )
             )
         }
@@ -56,8 +57,8 @@ actual object PlatformPermissionProvider {
                 PlatformPermission(
                     PermissionIds.Notifications,
                     PermissionAction.Request,
-                    title = "通知权限",
-                    description = "用于显示设备连接、分享与后台状态提示"
+                    title = AppStrings.permission_notifications_title,
+                    description = AppStrings.permission_notifications_description,
                 )
             )
         }
@@ -65,24 +66,24 @@ actual object PlatformPermissionProvider {
             PlatformPermission(
                 PermissionIds.BatteryOptimization,
                 PermissionAction.OpenSettings,
-                title = "电池优化设置",
-                description = "可在系统设置中关闭电池优化，以提升后台任务稳定性（可选）"
+                title = AppStrings.permission_battery_title,
+                description = AppStrings.permission_battery_description,
             )
         )
         add(
             PlatformPermission(
                 PermissionIds.Shizuku,
                 PermissionAction.Request,
-                title = "Shizuku 权限",
-                description = "用于通过 Shizuku 执行受限的文件管理操作"
+                title = AppStrings.permission_shizuku_title,
+                description = AppStrings.permission_shizuku_description,
             )
         )
         add(
             PlatformPermission(
                 PermissionIds.Root,
                 PermissionAction.Request,
-                title = "Root 权限",
-                description = "用于在已 root 的设备上通过 libsu 执行受限的文件管理操作"
+                title = AppStrings.permission_root_title,
+                description = AppStrings.permission_root_description,
             )
         )
     }

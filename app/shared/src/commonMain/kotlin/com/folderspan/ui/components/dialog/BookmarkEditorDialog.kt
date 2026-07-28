@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.dialog
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -55,18 +57,18 @@ fun BookmarkEditorDialog(
                         path = item
                         if (pathError) pathError = false
                     },
-                    label = { Text("路径") },
+                    label = { Text(AppStrings.ui_path) },
                     isError = pathError,
                     modifier = Modifier.fillMaxWidth(),
                     trailingIcon = {
                         IconButton(onClick = { showFileSelector = true }) {
-                            Icon(Icons.Default.FolderOpen, contentDescription = "选择路径")
+                            Icon(Icons.Default.FolderOpen, contentDescription = AppStrings.ui_select_path)
                         }
                     }
                 )
                 if (pathError) {
                     Text(
-                        "请输入有效路径",
+                        AppStrings.ui_please_enter_valid_path,
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall
                     )
@@ -78,14 +80,14 @@ fun BookmarkEditorDialog(
                         name = item
                         if (nameError) nameError = false
                     },
-                    label = { Text("名称") },
+                    label = { Text(AppStrings.ui_name) },
                     isError = nameError,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 if (nameError) {
                     Text(
-                        "请输入书签名称",
+                        AppStrings.ui_please_enter_bookmark_name,
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall
                     )
@@ -97,7 +99,7 @@ fun BookmarkEditorDialog(
                     onValueChange = { label ->
                         types.firstOrNull { item ->  typeLabels[item] == label }?.let { item ->  selectedType = item }
                     },
-                    label = { Text("类型") },
+                    label = { Text(AppStrings.ui_type) },
                     readOnly = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -116,7 +118,7 @@ fun BookmarkEditorDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("取消")
+                Text(AppStrings.ui_cancel)
             }
         }
     )
@@ -153,7 +155,7 @@ fun PathSelectorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("选择路径") },
+        title = { Text(AppStrings.ui_select_path) },
         text = {
             FileSelector(
                 deskType = deskType,
@@ -169,12 +171,12 @@ fun PathSelectorDialog(
         },
         confirmButton = {
             TextButton(onClick = { onConfirm(selected) }, enabled = selected != null) {
-                Text("确定")
+                Text(AppStrings.ui_ok)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("取消")
+                Text(AppStrings.ui_cancel)
             }
         }
     )

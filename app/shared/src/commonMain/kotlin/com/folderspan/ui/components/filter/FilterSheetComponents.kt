@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.filter
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
@@ -74,7 +76,7 @@ internal fun FilterSheetFrame(
                     IconButton(onClick = { onSearchQueryChange("") }) {
                         Icon(
                             imageVector = Icons.Default.Close,
-                            contentDescription = "清空搜索"
+                            contentDescription = AppStrings.ui_clear_search
                         )
                     }
                 }
@@ -92,13 +94,13 @@ internal fun FilterSheetFrame(
             OutlinedButton(onClick = onReset, enabled = activeFilterCount > 0) {
                 Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("重置")
+                Text(AppStrings.ui_reset)
             }
             Spacer(modifier = Modifier.width(8.dp))
             Button(onClick = onApply) {
                 Icon(Icons.Default.TaskAlt, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("应用")
+                Text(AppStrings.ui_application)
             }
         }
     }

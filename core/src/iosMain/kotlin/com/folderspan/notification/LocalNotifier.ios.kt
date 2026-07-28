@@ -1,5 +1,7 @@
 package com.folderspan.notification
 
+import strings.AppStrings
+
 import com.folderspan.notification.RequestNotificationFactory.META_REQUEST_KIND
 import com.folderspan.utils.LogKit
 import platform.Foundation.NSError
@@ -27,7 +29,7 @@ actual object LocalNotifier {
             UNAuthorizationOptionSound or
             UNAuthorizationOptionBadge
         center.requestAuthorizationWithOptions(options) { _, error ->
-            error?.let { item ->  logError("请求通知权限失败", item) }
+            error?.let { item ->  logError(AppStrings.ui_request_notification_permission_failed, item) }
         }
     }
 
@@ -49,7 +51,7 @@ actual object LocalNotifier {
         val trigger = UNTimeIntervalNotificationTrigger.triggerWithTimeInterval(1.0, repeats = false)
         val request = UNNotificationRequest.requestWithIdentifier(id.toString(), content, trigger)
         center.addNotificationRequest(request) { error ->
-            error?.let { item ->  logError("添加本地通知失败", item) }
+            error?.let { item ->  logError(AppStrings.ui_adding_local_notification_failed, item) }
         }
         return true
     }
@@ -78,7 +80,7 @@ actual object LocalNotifier {
 
     fun dispatchClick(payload: NotificationPayload) {
         if (clickListeners.isEmpty()) {
-            LogKit.d("iOS 通知点击未注册监听器")
+            LogKit.d(AppStrings.ui_ios_notification_click_does_not_register_listener)
             pendingClicks.add(payload)
             return
         }
@@ -90,22 +92,22 @@ actual object LocalNotifier {
     private fun registerCategories() {
         val approveAction = UNNotificationAction.actionWithIdentifier(
             NotificationActionKeys.ACTION_APPROVE,
-            "同意",
+            AppStrings.android_action_approve,
             UNNotificationActionOptionForeground
         )
         val saveAction = UNNotificationAction.actionWithIdentifier(
             NotificationActionKeys.ACTION_SAVE,
-            "保存",
+            AppStrings.android_action_save,
             UNNotificationActionOptionForeground
         )
         val viewAction = UNNotificationAction.actionWithIdentifier(
             NotificationActionKeys.ACTION_VIEW,
-            "查看",
+            AppStrings.android_action_view,
             UNNotificationActionOptionForeground
         )
         val rejectAction = UNNotificationAction.actionWithIdentifier(
             NotificationActionKeys.ACTION_REJECT,
-            "拒绝",
+            AppStrings.android_action_reject,
             UNNotificationActionOptionForeground or UNNotificationActionOptionDestructive
         )
         val deviceConnect = UNNotificationCategory.categoryWithIdentifier(

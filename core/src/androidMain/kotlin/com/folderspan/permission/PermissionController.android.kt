@@ -12,6 +12,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import com.folderspan.utils.LogKit
+import strings.AppStrings
 
 private const val PERMISSION_READ_EXTERNAL_STORAGE = "android.permission.READ_EXTERNAL_STORAGE"
 private const val PERMISSION_WRITE_EXTERNAL_STORAGE = "android.permission.WRITE_EXTERNAL_STORAGE"
@@ -28,7 +29,11 @@ class PermissionController(
         activity.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permissions ->
             val granted = permissions.values.all { item ->  item }
             if (!granted) {
-                Toast.makeText(activity, "需要存储权限以访问文件", Toast.LENGTH_LONG).show()
+                Toast.makeText(
+                    activity,
+                    AppStrings.permission_storage_required,
+                    Toast.LENGTH_LONG,
+                ).show()
                 if (shouldOpenAppSettings(permissions)) {
                     openAppDetailsSettings()
                 }
@@ -42,7 +47,7 @@ class PermissionController(
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) {
                 Toast.makeText(
                     activity,
-                    "仍未授予所有文件访问权限，请在系统设置中开启",
+                    AppStrings.permission_all_files_still_required,
                     Toast.LENGTH_LONG
                 ).show()
             }
@@ -118,7 +123,7 @@ class PermissionController(
         if (intentToLaunch != null) {
             manageAllFilesPermissionLauncher.launch(intentToLaunch)
         } else {
-            LogKit.w("当前设备不支持 MANAGE_EXTERNAL_STORAGE 授权入口，降级为普通存储权限逻辑")
+            LogKit.w(AppStrings.ui_current_device_does_not_support_manage_external_storage_authorization)
         }
     }
 

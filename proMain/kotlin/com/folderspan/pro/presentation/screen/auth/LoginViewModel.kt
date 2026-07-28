@@ -1,5 +1,7 @@
 package com.folderspan.pro.presentation.screen.auth
 
+import strings.AppStrings
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.folderspan.pro.core.common.ApiResult
@@ -54,7 +56,7 @@ class LoginViewModel(
                             it.copy(
                                 isSubmitting = false,
                                 errorMessage = result.data.displaySuccessMessageOrNull()
-                                    ?: "登录成功，但还没拿到完整登录信息，请稍后重试。",
+                                    ?: AppStrings.ui_login_was_successful_but_complete_login_information_has_not,
                             )
                         }
                     } else {
@@ -69,7 +71,7 @@ class LoginViewModel(
                         _state.update {
                             it.copy(
                                 isSubmitting = false,
-                                successMessage = result.data.displaySuccessMessageOrNull() ?: "登录成功。",
+                                successMessage = result.data.displaySuccessMessageOrNull() ?: AppStrings.ui_login_successful,
                             )
                         }
                         effects.send(AuthEffect.Authorized)

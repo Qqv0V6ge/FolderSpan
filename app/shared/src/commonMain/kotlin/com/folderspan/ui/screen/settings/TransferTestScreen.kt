@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.settings
 
+import strings.AppStrings
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -68,7 +70,7 @@ class TransferTestScreen : AppScreenRoute {
         AppScaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text("传输测试") },
+                    title = { Text(AppStrings.ui_transmission_test) },
                     navigationIcon = {
                         IconButton(onClick = navigator::pop) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
@@ -84,12 +86,12 @@ class TransferTestScreen : AppScreenRoute {
                     .padding(padding)
             ) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    SectionTitle("设备")
+                    SectionTitle(AppStrings.ui_equipment)
                 }
                 if (devices.isEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Text(
-                            text = "暂无已连接设备",
+                            text = AppStrings.ui_no_connected_devices_yet,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
@@ -132,31 +134,31 @@ class TransferTestScreen : AppScreenRoute {
                     HorizontalDivider(Modifier.padding(vertical = 8.dp))
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    SectionTitle("路径")
+                    SectionTitle(AppStrings.ui_path)
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     TransferTextField(
                         value = localSourcePaths,
                         onValueChange = { localSourcePaths = it },
-                        label = "本地源文件路径",
-        supportingText = "每行一个路径，或用逗号分隔；目录会先遍历展开，并按相对路径创建目标目录。"
+                        label = AppStrings.ui_local_source_file_path,
+        supportingText = AppStrings.ui_one_path_per_line_separated_commas_directory_will_traversed
                     )
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     TransferTextField(
                         value = remoteSourcePaths,
                         onValueChange = { remoteSourcePaths = it },
-                        label = "设备源/删除路径",
-        supportingText = "每行一个远端路径，或用逗号分隔；目录会先遍历展开，并按相对路径创建本地目录。"
+                        label = AppStrings.ui_device_source_delete_path,
+        supportingText = AppStrings.ui_one_remote_path_per_line_separated_commas_directory_will
                     )
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    SectionTitle("设备目标目录")
+                    SectionTitle(AppStrings.ui_device_target_directory)
                 }
                 if (selectedDevices.isEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Text(
-                            text = "选择设备后可为每台设备设置单独的复制目标目录",
+                            text = AppStrings.ui_after_selecting_device_you_can_set_separate_copy_target,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
@@ -168,8 +170,8 @@ class TransferTestScreen : AppScreenRoute {
                             SingleLineTextField(
                                 value = remoteTargetDirectories[device.id].orEmpty(),
                                 onValueChange = { value -> remoteTargetDirectories[device.id] = value },
-                                label = "${device.name.ifBlank { device.id }} 目标目录",
-                                supportingText = "复制本地文件到该设备时使用。"
+                                label = AppStrings.ui_arg0_target_directory.format(arg0 = (device.name.ifBlank { device.id }).toString()),
+                                supportingText = AppStrings.ui_used_when_copying_local_files_this_device
                             )
                         }
                     }
@@ -178,8 +180,8 @@ class TransferTestScreen : AppScreenRoute {
                     SingleLineTextField(
                         value = localTargetDirectory,
                         onValueChange = { localTargetDirectory = it },
-                        label = "本地目标目录",
-                        supportingText = "设备文件下载到本地时使用；本地删除也只删除该目录下推导出的测试目标。"
+                        label = AppStrings.ui_local_target_directory,
+                        supportingText = AppStrings.ui_used_when_downloading_device_files_local_local_deletion_will
                     )
                 }
 
@@ -187,7 +189,7 @@ class TransferTestScreen : AppScreenRoute {
                     HorizontalDivider(Modifier.padding(vertical = 8.dp))
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    SectionTitle("操作")
+                    SectionTitle(AppStrings.ui_operation)
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Column(
@@ -201,28 +203,28 @@ class TransferTestScreen : AppScreenRoute {
                             enabled = !isSubmitting,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("复制本地文件到设备")
+                            Text(AppStrings.ui_copy_local_files_device)
                         }
                         Button(
                             onClick = { pendingAction = TransferTestAction.CopyDevicesToLocal },
                             enabled = !isSubmitting,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("复制设备文件到本地")
+                            Text(AppStrings.ui_copy_device_files_local)
                         }
                         OutlinedButton(
                             onClick = { pendingAction = TransferTestAction.DeleteDeviceFiles },
                             enabled = !isSubmitting,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("删除设备文件")
+                            Text(AppStrings.ui_delete_device_files)
                         }
                         OutlinedButton(
                             onClick = { pendingAction = TransferTestAction.DeleteLocalTargets },
                             enabled = !isSubmitting,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("删除本地测试目标")
+                            Text(AppStrings.ui_delete_local_test_target)
                         }
                     }
                 }
@@ -249,7 +251,7 @@ class TransferTestScreen : AppScreenRoute {
                                 fileState = fileState,
                             )
                         }.getOrElse { error ->
-                            error.message?.ifBlank { null } ?: "测试任务提交失败"
+                            error.message?.ifBlank { null } ?: AppStrings.ui_test_task_submission_failed
                         }
                         isSubmitting = false
                         snackbarHostState.showSnackbar(message)
@@ -265,20 +267,20 @@ private enum class TransferTestAction(
     val warning: String,
 ) {
     CopyLocalToDevices(
-        title = "复制本地文件到设备",
-        warning = "将遍历本地目录，并为每个选中设备和每个展开后的条目创建复制任务。"
+        title = AppStrings.ui_copy_local_files_device,
+        warning = AppStrings.ui_local_directory_traversed_copy_task_created_each_selected_device
     ),
     CopyDevicesToLocal(
-        title = "复制设备文件到本地",
-        warning = "将遍历设备目录，并为每个选中设备和每个展开后的条目创建下载到本地的复制任务。"
+        title = AppStrings.ui_copy_device_files_local,
+        warning = AppStrings.ui_device_directory_will_traversed_local_copy_task_will_created
     ),
     DeleteDeviceFiles(
-        title = "删除设备文件",
-        warning = "将遍历设备目录，并删除每个选中设备上的展开条目，删除后不可恢复。"
+        title = AppStrings.ui_delete_device_files,
+        warning = AppStrings.ui_device_directory_will_traversed_expanded_entries_each_selected_device
     ),
     DeleteLocalTargets(
-        title = "删除本地测试目标",
-        warning = "将删除本地目标目录下按设备和远端源路径推导出的测试目标，删除后不可恢复。"
+        title = AppStrings.ui_delete_local_test_target,
+        warning = AppStrings.ui_test_targets_derived_device_remote_source_path_local_target
     )
 }
 
@@ -345,7 +347,7 @@ private fun ConfirmTransferTestDialog(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(action.warning)
                 Text(
-                    text = "已选择 $selectedDeviceCount 台设备。",
+                    text = AppStrings.ui_arg0_devices_selected.format(arg0 = (selectedDeviceCount).toString()),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -353,12 +355,12 @@ private fun ConfirmTransferTestDialog(
         },
         confirmButton = {
             TextButton(onClick = onConfirm) {
-                Text("确认")
+                Text(AppStrings.ui_confirm)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("取消")
+                Text(AppStrings.ui_cancel)
             }
         }
     )
@@ -437,7 +439,7 @@ private suspend fun copyLocalFilesToDevices(
     for (device in devices) {
         val targetDirectory = requirePathValue(
             remoteTargetDirectories[device.id].orEmpty(),
-            "${device.name.ifBlank { device.id }} 目标目录"
+            AppStrings.ui_arg0_target_directory.format(arg0 = (device.name.ifBlank { device.id }).toString())
         )
         createDeviceDirectories(
             device = device,
@@ -459,7 +461,7 @@ private suspend fun copyLocalFilesToDevices(
             count++
         }
     }
-    return "已提交 $count 个复制到设备任务"
+    return AppStrings.ui_arg0_copy_device_tasks_submitted.format(arg0 = (count).toString())
 }
 
 private suspend fun copyDeviceFilesToLocal(
@@ -469,8 +471,8 @@ private suspend fun copyDeviceFilesToLocal(
     fileState: FileState,
 ): String {
     val devices = requireSelectedDevices(selectedDevices)
-    val remotePaths = requirePathList(remoteSourcePaths, "设备源路径")
-    val localDirectory = requirePathValue(localTargetDirectory, "本地目标目录")
+    val remotePaths = requirePathList(remoteSourcePaths, AppStrings.ui_device_source_path)
+    val localDirectory = requirePathValue(localTargetDirectory, AppStrings.ui_local_target_directory)
     val localSeparator = PathUtils.getPathSeparator()
     withContext(Dispatchers.Default) {
         PathUtils.createDirectoryIfNotExists(localDirectory)
@@ -508,7 +510,7 @@ private suspend fun copyDeviceFilesToLocal(
     operations.forEach { (source, destination) ->
         fileState.enqueueCopyFile(copyTask(source), source, destination)
     }
-    return "已提交 ${operations.size} 个复制到本地任务"
+    return AppStrings.ui_arg0_copy_local_tasks_submitted.format(arg0 = (operations.size).toString())
 }
 
 private suspend fun deleteDeviceFiles(
@@ -517,7 +519,7 @@ private suspend fun deleteDeviceFiles(
     fileState: FileState,
 ): String {
     val devices = requireSelectedDevices(selectedDevices)
-    val remotePaths = requirePathList(remoteSourcePaths, "设备删除路径")
+    val remotePaths = requirePathList(remoteSourcePaths, AppStrings.ui_device_deletion_path)
 
     val targets = mutableListOf<FileSimpleInfo>()
     for (device in devices) {
@@ -531,7 +533,7 @@ private suspend fun deleteDeviceFiles(
     targets.forEach { target ->
         fileState.deleteFile(deleteTask(target), target)
     }
-    return "已提交 ${targets.size} 个设备删除任务"
+    return AppStrings.ui_arg0_device_removal_tasks_submitted.format(arg0 = (targets.size).toString())
 }
 
 private suspend fun deleteLocalTargets(
@@ -541,8 +543,8 @@ private suspend fun deleteLocalTargets(
     fileState: FileState,
 ): String {
     val devices = requireSelectedDevices(selectedDevices)
-    val remotePaths = requirePathList(remoteSourcePaths, "设备源路径")
-    val localDirectory = requirePathValue(localTargetDirectory, "本地目标目录")
+    val remotePaths = requirePathList(remoteSourcePaths, AppStrings.ui_device_source_path)
+    val localDirectory = requirePathValue(localTargetDirectory, AppStrings.ui_local_target_directory)
     val localSeparator = PathUtils.getPathSeparator()
 
     val targets = mutableListOf<FileSimpleInfo>()
@@ -564,25 +566,30 @@ private suspend fun deleteLocalTargets(
     }
 
     if (targets.isEmpty()) {
-        throw IllegalArgumentException("没有找到可删除的本地测试目标")
+        throw IllegalArgumentException(AppStrings.transfer_no_local_delete_target)
     }
 
     targets.forEach { target ->
         fileState.deleteFile(deleteTask(target), target)
     }
-    return "已提交 ${targets.size} 个本地删除任务"
+    return AppStrings.ui_arg0_local_deletion_tasks_submitted.format(arg0 = (targets.size).toString())
 }
 
 private suspend fun resolveLocalSources(
     rawPaths: String,
     includeNonEmptyDirectories: Boolean,
 ): List<TransferTraversalEntry> {
-    val paths = requirePathList(rawPaths, "本地源路径")
+    val paths = requirePathList(rawPaths, AppStrings.ui_local_source_path)
     return buildList {
         for (path in paths) {
             val source = withContext(Dispatchers.Default) {
                 FileUtils.getFile(path).getOrElse { error ->
-                    throw IllegalArgumentException("本地文件查询失败：$path：${error.message}")
+                    throw IllegalArgumentException(
+                        AppStrings.transfer_local_file_query_failed.format(
+                            path = path,
+                            detail = error.message.orEmpty(),
+                        ),
+                    )
                 }.withCopy(
                     protocol = FileProtocol.Local,
                     protocolId = "",
@@ -601,7 +608,13 @@ private suspend fun resolveDeviceSources(
     return buildList {
         for (remotePath in remotePaths) {
             val source = device.files.get(remotePath).getOrElse { error ->
-                throw IllegalArgumentException("${device.name.ifBlank { device.id }} 查询失败：$remotePath：${error.message}")
+                throw IllegalArgumentException(
+                    AppStrings.transfer_device_query_failed.format(
+                        device = device.name.ifBlank { device.id },
+                        path = remotePath,
+                        detail = error.message.orEmpty(),
+                    ),
+                )
             }.withCopy(
                 protocol = FileProtocol.Device,
                 protocolId = device.id,
@@ -622,7 +635,12 @@ private suspend fun expandLocalSource(
         listChildren = { directory ->
             withContext(Dispatchers.Default) {
                 PathUtils.getFileAndFolder(directory.path).getOrElse { error ->
-                    throw IllegalArgumentException("本地目录遍历失败：${directory.path}：${error.message}")
+                    throw IllegalArgumentException(
+                        AppStrings.transfer_local_directory_walk_failed.format(
+                            path = directory.path,
+                            detail = error.message.orEmpty(),
+                        ),
+                    )
                 }.map { entry ->
                     entry.withCopy(protocol = FileProtocol.Local, protocolId = "")
                 }
@@ -643,12 +661,23 @@ private suspend fun createDeviceDirectories(
     if (distinctPaths.isEmpty()) return
     val result = device.files.createFolders(distinctPaths)
     result.getOrElse { error ->
-        throw IllegalArgumentException("${device.name.ifBlank { device.id }} 创建目标目录失败：${error.message}")
+        throw IllegalArgumentException(
+            AppStrings.transfer_device_create_directory_failed.format(
+                device = device.name.ifBlank { device.id },
+                detail = error.message.orEmpty(),
+            ),
+        )
     }.forEachIndexed { index, item ->
         if (item.isFailure || !item.getOrDefault(false)) {
             val path = distinctPaths.getOrElse(index) { "" }
-            val message = item.exceptionOrNull()?.message ?: "创建失败"
-            throw IllegalArgumentException("${device.name.ifBlank { device.id }} 创建目标目录失败：$path：$message")
+            val message = item.exceptionOrNull()?.message ?: AppStrings.ui_creation_failed
+            throw IllegalArgumentException(
+                AppStrings.transfer_device_create_directory_at_path_failed.format(
+                    device = device.name.ifBlank { device.id },
+                    path = path,
+                    detail = message,
+                ),
+            )
         }
     }
 }
@@ -665,7 +694,11 @@ private suspend fun expandDeviceSource(
         listChildren = { directory ->
             device.paths.getList(directory.path).getOrElse { error ->
                 throw IllegalArgumentException(
-                    "${device.name.ifBlank { device.id }} 目录遍历失败：${directory.path}：${error.message}"
+                    AppStrings.transfer_device_directory_walk_failed.format(
+                        device = device.name.ifBlank { device.id },
+                        path = directory.path,
+                        detail = error.message.orEmpty(),
+                    )
                 )
             }.map { entry ->
                 entry.withCopy(protocol = FileProtocol.Device, protocolId = device.id)
@@ -723,7 +756,7 @@ private suspend fun expandSource(
 
 private fun requireSelectedDevices(devices: List<Device>): List<Device> {
     if (devices.isEmpty()) {
-        throw IllegalArgumentException("请先选择至少一台已连接设备")
+        throw IllegalArgumentException(AppStrings.transfer_select_connected_device)
     }
     return devices
 }
@@ -735,7 +768,9 @@ private fun requirePathList(raw: String, label: String): List<String> {
         .filter { path -> path.isNotEmpty() }
         .distinct()
     if (paths.isEmpty()) {
-        throw IllegalArgumentException("$label 不能为空")
+        throw IllegalArgumentException(
+            AppStrings.validation_field_required.format(field = label),
+        )
     }
     return paths
 }
@@ -743,7 +778,9 @@ private fun requirePathList(raw: String, label: String): List<String> {
 private fun requirePathValue(path: String, label: String): String {
     val value = path.trim()
     if (value.isEmpty()) {
-        throw IllegalArgumentException("$label 不能为空")
+        throw IllegalArgumentException(
+            AppStrings.validation_field_required.format(field = label),
+        )
     }
     return value
 }

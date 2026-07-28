@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.fileshare
 
+import strings.AppStrings
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -80,8 +82,8 @@ fun FileShareLinkCard(
             httpShareFileServer.start(port)
         }.onFailure { throwable ->
             val message = throwable.toServerStartFailureMessage(port)
-            LogKit.e("启动简易分享服务失败: $message", throwable)
-            notifyServerStartFailure("简易分享服务", port, throwable)
+            LogKit.e(AppStrings.ui_failed_start_simple_sharing_service_arg0.format(arg0 = (message).toString()), throwable)
+            notifyServerStartFailure(AppStrings.ui_simple_sharing_service, port, throwable)
             onShowMessage(message)
         }
     }
@@ -104,7 +106,7 @@ fun FileShareLinkCard(
 
         if (SettingsUtils.easyFileShare.isAutoStartOnOpen() && !httpShareFileServer.isRunning()) {
             if (fileShareState.files.isEmpty()) {
-                onShowMessage("请先添加要分享的文件")
+                onShowMessage(AppStrings.ui_please_add_files_you_want_share_first)
             } else {
                 launch(Dispatchers.Default) {
                     startServerWithFeedback()
@@ -194,7 +196,7 @@ fun FileShareLinkCard(
                 }
                 Column(Modifier.weight(1f).padding(16.dp)) {
                     Text(
-                        if (isRunning) "服务已启动" else "服务未启动",
+                        if (isRunning) AppStrings.ui_service_has_started else AppStrings.ui_service_not_started,
                         style = Typography.titleLarge
                     )
                     Spacer(Modifier.height(8.dp))
@@ -204,7 +206,7 @@ fun FileShareLinkCard(
                             if (passwordAccessEnabled) {
                                 Spacer(Modifier.height(4.dp))
                                 Text(
-                                    "访问密码：$password",
+                                    AppStrings.ui_access_password_arg0.format(arg0 = (password).toString()),
                                     style = MaterialTheme.typography.bodyMedium
                                 )
                             }
@@ -254,7 +256,7 @@ fun FileShareLinkCard(
                         modifier = Modifier
                             .padding(horizontal = 4.dp)
                             .align(Alignment.CenterVertically),
-                        label = { Text("自动允许") },
+                        label = { Text(AppStrings.ui_automatically_allow) },
                         leadingIcon = {
                             if (!autoApprove) return@FilterChip
                             Icon(
@@ -280,7 +282,7 @@ fun FileShareLinkCard(
                         modifier = Modifier
                             .padding(horizontal = 4.dp)
                             .align(Alignment.CenterVertically),
-                        label = { Text("密码访问") },
+                        label = { Text(AppStrings.ui_password_access) },
                         leadingIcon = {
                             if (!passwordAccessEnabled) return@FilterChip
                             Icon(
@@ -297,7 +299,7 @@ fun FileShareLinkCard(
                         modifier = Modifier
                             .padding(horizontal = 4.dp)
                             .align(Alignment.CenterVertically),
-                        label = { Text("允许上传") },
+                        label = { Text(AppStrings.ui_allow_upload) },
                         leadingIcon = {
                             if (!allowUpload) return@FilterChip
                             Icon(
@@ -316,7 +318,7 @@ fun FileShareLinkCard(
                     onClick = {
                         if (!serverControlsEnabled) return@OutlinedButton
                         if (!isRunning && fileShareState.files.isEmpty()) {
-                            onShowMessage("请先添加要分享的文件")
+                            onShowMessage(AppStrings.ui_please_add_files_you_want_share_first)
                             return@OutlinedButton
                         }
                         scope.launch {
@@ -346,9 +348,9 @@ fun FileShareLinkCard(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         when {
-                            isClosing -> Text("关闭中...")
-                            isRunning -> Text("关闭")
-                            else -> Text("启动")
+                            isClosing -> Text(AppStrings.ui_closed)
+                            isRunning -> Text(AppStrings.ui_close)
+                            else -> Text(AppStrings.ui_start)
                         }
                     }
                 }
@@ -361,16 +363,16 @@ fun FileShareLinkCard(
                         scope.launch {
                             val copied = writeClipboardText(
                                 if (passwordAccessEnabled) {
-                                    "链接：$url\n访问密码：$password"
+                                    AppStrings.ui_link_arg0_access_password_arg1.format(arg0 = (url).toString(), arg1 = (password).toString())
                                 } else {
                                     url
                                 }
                             )
-                            onShowMessage(if (copied) "已复制" else "复制失败")
+                            onShowMessage(if (copied) AppStrings.ui_copied else AppStrings.ui_copy_failed)
                         }
                     }
                 ) {
-                    Text("复制")
+                    Text(AppStrings.ui_copy)
                 }
                 Spacer(Modifier.weight(1f))
                 FilledIconToggleButton(
@@ -394,9 +396,9 @@ fun FileShareLinkCard(
     if (showPasswordAccessClearDialog) {
         AlertDialog(
             onDismissRequest = { showPasswordAccessClearDialog = false },
-            title = { Text("启用密码访问") },
+            title = { Text(AppStrings.ui_enable_password_access) },
             text = {
-                Text("启用密码后，可以清理旧授权并要求设备重新验证；也可以保留旧授权，已授权设备将继续无需输入新密码。")
+                Text(AppStrings.ui_after_enabling_password_you_can_clear_old_authorization_require)
             },
             confirmButton = {
                 TextButton(
@@ -405,7 +407,7 @@ fun FileShareLinkCard(
                         showPasswordAccessClearDialog = false
                     }
                 ) {
-                    Text("清理并启用")
+                    Text(AppStrings.ui_clean_enable)
                 }
             },
             dismissButton = {
@@ -415,7 +417,7 @@ fun FileShareLinkCard(
                         showPasswordAccessClearDialog = false
                     }
                 ) {
-                    Text("保留并启用")
+                    Text(AppStrings.ui_reserve_enable)
                 }
             }
         )

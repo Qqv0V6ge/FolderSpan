@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.drawer
 
+import strings.AppStrings
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -93,9 +95,11 @@ internal fun LazyListScope.appDrawerBookmark(uiState: AppDrawerBookmarkUiState) 
     ) {
         AppDrawerHeader(
             title = if (uiState.deskType is Device) {
-                "${uiState.deskType.name.split("-").firstOrNull() ?: ""} - 书签"
+                AppStrings.drawer_device_bookmarks.format(
+                    deviceName = uiState.deskType.name.split("-").firstOrNull().orEmpty(),
+                )
             } else {
-                "书签"
+                AppStrings.ui_bookmark_820f5b64
             },
             actions = { AppDrawerBookmarkActions(uiState) },
         )

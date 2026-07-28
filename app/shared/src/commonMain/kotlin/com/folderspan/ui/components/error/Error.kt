@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.error
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
@@ -17,7 +19,7 @@ import androidx.compose.ui.unit.dp
 // 空数据错误
 @Composable
 fun ErrorEmptyData(
-    message: String = "找不到数据！",
+    message: String = AppStrings.ui_data_not_found,
     modifier: Modifier = Modifier
 ) {
     ErrorBase(message, modifier = modifier)
@@ -30,7 +32,7 @@ fun ErrorConnection(
     modifier: Modifier = Modifier
 ) {
     ErrorBase(
-        text = message ?: "连接失败，请检查网络连接或设备状态",
+        text = message ?: AppStrings.ui_connection_failed_please_check_network_connection_device_status,
         imageVector = Icons.Default.CloudOff,
         modifier = modifier,
     )

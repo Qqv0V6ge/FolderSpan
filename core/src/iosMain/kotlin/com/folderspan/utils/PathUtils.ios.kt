@@ -2,6 +2,8 @@
 
 package com.folderspan.utils
 
+import strings.AppStrings
+
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.file.PathInfo
 import com.folderspan.exception.AuthorityException
@@ -44,7 +46,7 @@ actual object PathUtils {
                     val error = alloc<ObjCObjectVar<NSError?>>()
                     val contents =
                         fileManager.contentsOfDirectoryAtPath(normalizedPath, error.ptr)
-                            ?: throw mapFoundationError(error.value, "读取目录失败")
+                            ?: throw mapFoundationError(error.value, AppStrings.ui_failed_read_directory)
                     contents.mapNotNull { name ->
                         val fileName = name?.toString()?.trim().orEmpty()
                         if (fileName.isEmpty()) return@mapNotNull null
@@ -110,7 +112,7 @@ actual object PathUtils {
                     attributes = null,
                     error = error.ptr
                 )
-                if (!created) throw mapFoundationError(error.value, "创建目录失败")
+                if (!created) throw mapFoundationError(error.value, AppStrings.ui_failed_create_directory)
             }
         }
     }
@@ -124,7 +126,7 @@ actual object PathUtils {
             memScoped {
                 val error = alloc<ObjCObjectVar<NSError?>>()
                 val removed = fileManager.removeItemAtPath(normalizedPath, error.ptr)
-                if (!removed) throw mapFoundationError(error.value, "删除目录失败")
+                if (!removed) throw mapFoundationError(error.value, AppStrings.ui_failed_delete_directory)
             }
         }
     }

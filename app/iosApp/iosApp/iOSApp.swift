@@ -3,6 +3,55 @@ import UIKit
 import UserNotifications
 import ComposeApp
 
+private enum AppNativeLocalization {
+    private static let appGroupIdentifier = "group.com.folderspan.FolderSpan"
+    private static let languageKey = "settings.appearance.language"
+
+    private static var languageCode: String {
+        let mode = UserDefaults(suiteName: appGroupIdentifier)?.string(forKey: languageKey)
+        switch mode {
+        case "SimplifiedChinese":
+            return "zh-Hans"
+        case "English":
+            return "en"
+        default:
+            let preferred = Locale.preferredLanguages.first?.replacingOccurrences(of: "_", with: "-").lowercased() ?? ""
+            let parts = preferred.split(separator: "-").map(String.init)
+            let isSimplified = parts.first == "zh"
+                && !parts.contains("hant")
+                && !parts.contains(where: { ["tw", "hk", "mo"].contains($0) })
+                && (parts.count == 1
+                    || parts.contains("hans")
+                    || parts.contains(where: { ["cn", "sg"].contains($0) }))
+            return isSimplified ? "zh-Hans" : "en"
+        }
+    }
+
+    private static var bundle: Bundle {
+        guard let path = Bundle.main.path(forResource: languageCode, ofType: "lproj"),
+              let localizedBundle = Bundle(path: path) else {
+            return Bundle.main
+        }
+        return localizedBundle
+    }
+
+    static func text(_ key: String) -> String {
+        bundle.localizedString(forKey: key, value: key, table: nil)
+    }
+
+    static func installQuickActions(on application: UIApplication = .shared) {
+        application.shortcutItems = [
+            UIApplicationShortcutItem(
+                type: "com.folderspan.openFileShare",
+                localizedTitle: text("quick_share"),
+                localizedSubtitle: nil,
+                icon: UIApplicationShortcutIcon(type: .share),
+                userInfo: nil
+            )
+        ]
+    }
+}
+
 @main
 class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     func application(
@@ -10,6 +59,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+        AppNativeLocalization.installQuickActions(on: application)
         return true
     }
 
@@ -94,6 +144,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func sceneDidBecomeActive(_ scene: UIScene) {
         IosSharedImportCoordinator.importPendingFiles()
+        AppNativeLocalization.installQuickActions()
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {

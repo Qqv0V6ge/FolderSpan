@@ -1,5 +1,7 @@
 package com.folderspan.pro.presentation.screen.profile
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -33,7 +35,7 @@ fun PersonalSettingsPage(
         tone = state.feedback?.tone ?: AuthStatusTone.Info,
     ) ?: if (state.isLoading && state.targets.isNotEmpty()) {
         proSnackbarPrompt(
-            message = "正在更新可用设置...",
+            message = AppStrings.ui_updating_available_settings,
             tone = AuthStatusTone.Info,
         )
     } else {
@@ -47,8 +49,8 @@ fun PersonalSettingsPage(
 
     Box(modifier = modifier.fillMaxSize()) {
         AccountEditorScaffold(
-            title = "个性化设置",
-            subtitle = "把其他设备上的偏好设置复制到这台设备。",
+            title = AppStrings.ui_personalization,
+            subtitle = AppStrings.ui_copy_preferences_other_devices_this_device,
             onNavigateBack = onNavigateBack,
             onLogout = onLogout
         ) { _, maxContentWidth, requestLogout ->
@@ -61,18 +63,18 @@ fun PersonalSettingsPage(
                 when {
                     state.isLoading && state.targets.isEmpty() -> {
                         UserProfileLoadingState(
-                            title = "正在查找可用设置",
-                            description = "会先读取可以复制到这台设备的设置。",
+                            title = AppStrings.ui_looking_available_settings,
+                            description = AppStrings.ui_settings_that_can_copied_this_device_will_read_first,
                         )
                     }
 
                     state.pageErrorMessage != null -> {
                         UserProfileFallbackState(
-                            title = "暂时无法读取个性化设置",
-                            description = "当前没有可显示的设置，请稍后重试。",
-                            primaryLabel = "重试",
+                            title = AppStrings.ui_unable_read_personalized_settings_moment,
+                            description = AppStrings.ui_there_currently_no_settings_display_please_try_again_later,
+                            primaryLabel = AppStrings.ui_try_again,
                             onPrimary = onRefresh,
-                            secondaryLabel = "退出登录",
+                            secondaryLabel = AppStrings.ui_log_out,
                             onSecondary = requestLogout
                         )
                     }
@@ -88,9 +90,9 @@ fun PersonalSettingsPage(
                             onCopyTargetRequest = { target ->
                                 scope.launch {
                                     val result = snackbarHostState.showProSnackbar(
-                                        message = "把“${target.name}”复制到这台设备？",
+                                        message = AppStrings.ui_copy_arg0_this_device.format(arg0 = (target.name).toString()),
                                         tone = AuthStatusTone.Info,
-                                        actionLabel = "确认",
+                                        actionLabel = AppStrings.ui_confirm,
                                         withDismissAction = true,
                                     )
                                     if (result == SnackbarResult.ActionPerformed) {

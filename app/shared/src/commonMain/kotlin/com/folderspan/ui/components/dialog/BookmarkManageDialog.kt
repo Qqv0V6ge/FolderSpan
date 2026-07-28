@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.dialog
 
+import strings.AppStrings
+
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -13,16 +15,16 @@ fun BookmarkBatchDeleteDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("批量删除书签") },
-        text = { Text("确认删除选中的 $selectedCount 个书签吗？") },
+        title = { Text(AppStrings.ui_delete_bookmarks_batches) },
+        text = { Text(AppStrings.ui_you_sure_you_want_delete_selected_arg0_bookmarks.format(arg0 = (selectedCount).toString())) },
         confirmButton = {
             TextButton(onClick = onConfirm) {
-                Text("删除")
+                Text(AppStrings.ui_delete)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("取消")
+                Text(AppStrings.ui_cancel)
             }
         }
     )

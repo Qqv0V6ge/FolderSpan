@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.main
 
+import strings.AppStrings
+
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
@@ -222,57 +224,57 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
             .mapNotNull { item ->
                 loadProtoFile<Task>(
                     path = item.path + PathUtils.getPathSeparator() + TASK_RUNTIME_TASK_FILE_NAME,
-                    label = "任务快照",
+                    label = AppStrings.ui_task_snapshot,
                 )
             }
             .sortedBy { task -> task.key }
     }
 
     override fun loadTaskSnapshot(taskKey: Long): Task? = withOperationLock {
-        loadProtoFile<Task>(buildTaskSnapshotPath(taskKey), "任务快照", taskKey)
+        loadProtoFile<Task>(buildTaskSnapshotPath(taskKey), AppStrings.ui_task_snapshot, taskKey)
     }
 
     override fun saveTaskSnapshot(task: Task) = withOperationLock {
         writeTextFile(
             path = buildTaskSnapshotPath(task.key),
             content = encodeProtoLine(task),
-            label = "任务快照",
+            label = AppStrings.ui_task_snapshot,
             taskKey = task.key,
         )
     }
 
     override fun deleteTaskSnapshot(taskKey: Long) = withOperationLock {
-        deleteFileIfExists(buildTaskSnapshotPath(taskKey), "任务快照", taskKey)
+        deleteFileIfExists(buildTaskSnapshotPath(taskKey), AppStrings.ui_task_snapshot, taskKey)
     }
 
     override fun loadMeta(taskKey: Long): TaskRuntimeMeta? = withOperationLock {
-        loadProtoFile<TaskRuntimeMeta>(buildMetaFilePath(taskKey), "任务元数据", taskKey)
+        loadProtoFile<TaskRuntimeMeta>(buildMetaFilePath(taskKey), AppStrings.ui_task_metadata, taskKey)
     }
 
     override fun saveMeta(meta: TaskRuntimeMeta) = withOperationLock {
         writeTextFile(
             path = buildMetaFilePath(meta.taskKey),
             content = encodeProtoLine(meta),
-            label = "任务元数据",
+            label = AppStrings.ui_task_metadata,
             taskKey = meta.taskKey,
         )
     }
 
     override fun loadRunState(taskKey: Long): TaskRuntimeRunState? = withOperationLock {
-        loadProtoFile<TaskRuntimeRunState>(buildRunStateFilePath(taskKey), "任务运行状态", taskKey)
+        loadProtoFile<TaskRuntimeRunState>(buildRunStateFilePath(taskKey), AppStrings.ui_task_running_status, taskKey)
     }
 
     override fun saveRunState(runState: TaskRuntimeRunState) = withOperationLock {
         writeTextFile(
             path = buildRunStateFilePath(runState.taskKey),
             content = encodeProtoLine(runState),
-            label = "任务运行状态",
+            label = AppStrings.ui_task_running_status,
             taskKey = runState.taskKey,
         )
     }
 
     override fun deleteRunState(taskKey: Long) = withOperationLock {
-        deleteFileIfExists(buildRunStateFilePath(taskKey), "任务运行状态", taskKey)
+        deleteFileIfExists(buildRunStateFilePath(taskKey), AppStrings.ui_task_running_status, taskKey)
     }
 
     override fun appendQueueEntries(
@@ -293,7 +295,7 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
             writeTextFile(
                 path = buildQueueFilePath(taskKey, stage, category, fileName),
                 content = content,
-                label = "任务队列分片",
+                label = AppStrings.ui_task_queue_sharding,
                 taskKey = taskKey,
             )
         }
@@ -336,7 +338,7 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
         }
         val firstLine = readQueueLines(queueFileKey, path, taskKey).firstOrNull { line -> line.isNotBlank() }
         if (firstLine == null) {
-            deleteFileIfExists(path, "空队列分片", taskKey)
+            deleteFileIfExists(path, AppStrings.ui_empty_queue_sharding, taskKey)
             queueLineCache.remove(queueFileKey)
             return null
         }
@@ -381,14 +383,14 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
             }
         }
         if (remainingLines.isEmpty()) {
-            deleteFileIfExists(path, "任务队列分片", taskKey)
+            deleteFileIfExists(path, AppStrings.ui_task_queue_sharding, taskKey)
             queueLineCache.remove(queueFileKey)
             return@withOperationLock
         }
         replaceTextFile(
             path = path,
             content = remainingLines.joinToString(separator = "\n", postfix = "\n"),
-            label = "任务队列分片",
+            label = AppStrings.ui_task_queue_sharding,
             taskKey = taskKey,
         )
         queueLineCache[queueFileKey] = remainingLines
@@ -495,7 +497,7 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
     override fun loadTransferCheckpoint(taskKey: Long, entryId: String): TaskRuntimeTransferCheckpoint? = withOperationLock {
         loadProtoFile<TaskRuntimeTransferCheckpoint>(
             buildTransferCheckpointPath(taskKey, entryId),
-            "文件恢复检查点",
+            AppStrings.ui_file_recovery_checkpoint,
             taskKey,
         )
             ?.takeIf { checkpoint -> checkpoint.entryId == entryId }
@@ -505,13 +507,13 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
         writeTextFile(
             path = buildTransferCheckpointPath(checkpoint.taskKey, checkpoint.entryId),
             content = encodeProtoLine(checkpoint),
-            label = "文件恢复检查点",
+            label = AppStrings.ui_file_recovery_checkpoint,
             taskKey = checkpoint.taskKey,
         )
     }
 
     override fun deleteTransferCheckpoint(taskKey: Long, entryId: String) = withOperationLock {
-        deleteFileIfExists(buildTransferCheckpointPath(taskKey, entryId), "文件恢复检查点", taskKey)
+        deleteFileIfExists(buildTransferCheckpointPath(taskKey, entryId), AppStrings.ui_file_recovery_checkpoint, taskKey)
     }
 
     override fun clearTaskRuntime(taskKey: Long) = withOperationLock {
@@ -521,7 +523,7 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
         runCatching {
             PathUtils.deleteDirectory(taskDir)
         }.onFailure { error ->
-            LogKit.e("删除任务 runtime 目录失败: taskKey=$taskKey, path=$taskDir", error)
+            LogKit.e(AppStrings.ui_failed_delete_task_runtime_directory_taskkey_arg0_path_arg1.format(arg0 = (taskKey).toString(), arg1 = (taskDir).toString()), error)
         }
     }
 
@@ -536,7 +538,7 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
                 .decodeToString()
             decodeProtoLine<T>(content)
         }.onFailure { error ->
-            LogKit.e("读取${label}失败: path=$path, taskKey=${taskKey ?: "unknown"}", error)
+            LogKit.e(AppStrings.ui_failed_read_arg0_path_arg1_taskkey_arg2.format(arg0 = (label).toString(), arg1 = (path).toString(), arg2 = (taskKey ?: "unknown").toString()), error)
         }.getOrNull()
     }
 
@@ -568,7 +570,7 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
             }
             renameSiblingFile(tempPath, path).getOrElse { failure -> throw failure }
         }.onFailure { error ->
-            LogKit.e("替换${label}失败: path=$path, taskKey=$taskKey", error)
+            LogKit.e(AppStrings.ui_replacement_arg0_failed_path_arg1_taskkey_arg2.format(arg0 = (label).toString(), arg1 = (path).toString(), arg2 = (taskKey).toString()), error)
         }
     }
 
@@ -579,7 +581,7 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
     ) {
         if (!PathUtils.exists(path)) return
         FileUtils.deleteFile(path).onFailure { error ->
-            LogKit.e("删除${label}失败: path=$path, taskKey=$taskKey", error)
+            LogKit.e(AppStrings.ui_deletion_arg0_failed_path_arg1_taskkey_arg2.format(arg0 = (label).toString(), arg1 = (path).toString(), arg2 = (taskKey).toString()), error)
         }
     }
 
@@ -607,7 +609,7 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
         return runCatching {
             FileUtils.readFileLines(path)
         }.getOrElse { error ->
-            LogKit.e("读取任务队列分片失败: path=$path, taskKey=$taskKey", error)
+            LogKit.e(AppStrings.ui_failed_read_task_queue_shards_path_arg0_taskkey_arg1.format(arg0 = (path).toString(), arg1 = (taskKey).toString()), error)
             throw IllegalStateException("读取任务队列分片失败: taskKey=$taskKey, path=$path", error)
         }.also { lines ->
             if (useCache) {

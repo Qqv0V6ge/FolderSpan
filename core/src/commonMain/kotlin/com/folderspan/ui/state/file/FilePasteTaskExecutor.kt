@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.file
 
+import strings.AppStrings
+
 import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
@@ -57,7 +59,7 @@ internal class FilePasteTaskExecutor(
         enqueuePasteOperations(
             fileOperations = fileOperations,
             taskType = TaskType.Copy,
-            fallbackMessage = "文件复制失败",
+            fallbackMessage = AppStrings.ui_file_copy_failed,
             execute = executeCopyTask,
         )
     }
@@ -72,7 +74,7 @@ internal class FilePasteTaskExecutor(
         enqueuePasteOperations(
             fileOperations = fileOperations,
             taskType = TaskType.Move,
-            fallbackMessage = "文件移动失败",
+            fallbackMessage = AppStrings.ui_file_move_failed,
             execute = executeMoveTask,
         )
     }
@@ -128,7 +130,7 @@ internal class FilePasteTaskExecutor(
                             task = task,
                             preferredPath = operation.replaceTarget?.path ?: operation.dest.path,
                             error = replaceResult.exceptionOrNull(),
-                            fallback = "文件替换失败",
+                            fallback = AppStrings.ui_file_replacement_failed,
                         )
                         taskState.updateStatus(task, StatusEnum.FAILURE)
                         taskState.putResult(task, operation.dest.path, message)
@@ -165,11 +167,11 @@ internal class FilePasteTaskExecutor(
             return Result.failure(CancellationException("任务已取消"))
         }
 
-        taskState.putResult(task, target.path, "正在替换已有项目")
+        taskState.putResult(task, target.path, AppStrings.ui_replacing_existing_project)
         return deleteReplaceTarget(target).onSuccess {
             taskState.removeResult(task, target.path)
         }.onFailure { failure ->
-            taskState.putResult(task, target.path, failure.message.orEmpty().ifBlank { "删除旧目标失败" })
+            taskState.putResult(task, target.path, failure.message.orEmpty().ifBlank { AppStrings.ui_failed_delete_old_target })
         }
     }
 

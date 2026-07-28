@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.sync
 
+import strings.AppStrings
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.items
@@ -197,9 +199,9 @@ object SyncManageScreen : AppScreenRoute {
                 TopAppBar(
                     title = {
                         if (selectionMode) {
-                            Text("已选 ${selectedTaskIds.size} 项")
+                            Text(AppStrings.ui_arg0_items_selected.format(arg0 = (selectedTaskIds.size).toString()))
                         } else {
-                            Text("同步管理")
+                            Text(AppStrings.ui_synchronization_management)
                         }
                     },
                     navigationIcon = {
@@ -226,7 +228,7 @@ object SyncManageScreen : AppScreenRoute {
                                 }) {
                                     Icon(
                                         Icons.Default.Search,
-                                        contentDescription = "搜索与筛选同步任务，当前${activeFilterCount}个条件"
+                                        contentDescription = AppStrings.ui_search_filter_synchronization_tasks_currently_arg0_conditions.format(arg0 = (activeFilterCount).toString())
                                     )
                                 }
                             } else {
@@ -234,7 +236,7 @@ object SyncManageScreen : AppScreenRoute {
                                     filterQueryDraft = filterQuery
                                     filterDialogOpen = true
                                 }) {
-                                    Icon(Icons.Default.Search, contentDescription = "搜索与筛选同步任务")
+                                    Icon(Icons.Default.Search, contentDescription = AppStrings.ui_search_filter_synchronization_tasks)
                                 }
                             }
                         }
@@ -243,7 +245,7 @@ object SyncManageScreen : AppScreenRoute {
                                 selectionMode = true
                                 selectedTaskIds = emptySet()
                             }) {
-                                Icon(Icons.Default.Checklist, contentDescription = "批量操作")
+                                Icon(Icons.Default.Checklist, contentDescription = AppStrings.ui_batch_operation)
                             }
                         }
                         if (selectionMode && displayTasks.isNotEmpty()) {
@@ -254,7 +256,7 @@ object SyncManageScreen : AppScreenRoute {
                                     displayTasks.map { item -> item.id }.toSet()
                                 }
                             }) {
-                                Text(if (allVisibleSelected) "取消全选" else "全选")
+                                Text(if (allVisibleSelected) AppStrings.ui_deselect_all else AppStrings.ui_select_all)
                             }
                         }
                     }
@@ -276,7 +278,7 @@ object SyncManageScreen : AppScreenRoute {
                                     syncState.runNow(task.id)
                                 }
                                 scope.launch {
-                                    snackbarHostState.showSnackbar("已开始执行 ${targets.size} 个任务")
+                                    snackbarHostState.showSnackbar(AppStrings.ui_arg0_tasks_started.format(arg0 = (targets.size).toString()))
                                 }
                             },
                             onBatchToggleEnabled = {
@@ -288,9 +290,9 @@ object SyncManageScreen : AppScreenRoute {
                                 scope.launch {
                                     snackbarHostState.showSnackbar(
                                         if (nextEnabled) {
-                                            "已开启 ${selectedScheduledTasks.size} 个任务的定时执行"
+                                            AppStrings.ui_scheduled_execution_arg0_tasks_has_been_enabled.format(arg0 = (selectedScheduledTasks.size).toString())
                                         } else {
-                                            "已关闭 ${selectedScheduledTasks.size} 个任务的定时执行"
+                                            AppStrings.ui_scheduled_execution_arg0_tasks_has_been_closed.format(arg0 = (selectedScheduledTasks.size).toString())
                                         }
                                     )
                                 }
@@ -300,8 +302,8 @@ object SyncManageScreen : AppScreenRoute {
                                 if (targets.isEmpty()) return@SyncBatchActionsFab
                                 scope.launch {
                                     val snackbarResult = snackbarHostState.showSnackbar(
-                                        message = "确认删除 ${targets.size} 个任务？",
-                                        actionLabel = "删除",
+                                        message = AppStrings.ui_you_sure_you_want_delete_arg0_tasks.format(arg0 = (targets.size).toString()),
+                                        actionLabel = AppStrings.ui_delete,
                                         withDismissAction = true,
                                     )
                                     if (snackbarResult == SnackbarResult.ActionPerformed) {
@@ -310,7 +312,7 @@ object SyncManageScreen : AppScreenRoute {
                                         }
                                         selectionMode = false
                                         selectedTaskIds = emptySet()
-                                        snackbarHostState.showSnackbar("已删除 ${targets.size} 个任务")
+                                        snackbarHostState.showSnackbar(AppStrings.ui_arg0_tasks_deleted.format(arg0 = (targets.size).toString()))
                                     }
                                 }
                             }
@@ -321,7 +323,7 @@ object SyncManageScreen : AppScreenRoute {
                         ExtendedFloatingActionButton(
                             onClick = { navigator.push(SyncEditScreen()) },
                             icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                            text = { Text("新增任务") },
+                            text = { Text(AppStrings.ui_add_new_task) },
                         )
                     }
                 }
@@ -334,9 +336,9 @@ object SyncManageScreen : AppScreenRoute {
                     .padding(paddingValues),
                 errorState = if (displayTasks.isEmpty()) {
                     if (tasks.isEmpty()) {
-                        GridListErrorState.EmptyData("暂无同步任务")
+                        GridListErrorState.EmptyData(AppStrings.ui_no_sync_tasks_yet)
                     } else {
-                        GridListErrorState.EmptyData("没有匹配的同步任务")
+                        GridListErrorState.EmptyData(AppStrings.ui_no_matching_sync_task)
                     }
                 } else {
                     null
@@ -365,7 +367,7 @@ object SyncManageScreen : AppScreenRoute {
                         onRun = {
                             syncState.runNow(task.id)
                             scope.launch {
-                                snackbarHostState.showSnackbar("已开始执行：${task.name.ifBlank { "未命名同步" }}")
+                                snackbarHostState.showSnackbar(AppStrings.ui_execution_has_started_arg0.format(arg0 = (task.name.ifBlank { AppStrings.ui_unnamed_sync }).toString()))
                             }
                         },
                         onToggle = {
@@ -373,7 +375,7 @@ object SyncManageScreen : AppScreenRoute {
                             syncState.updateEnabled(task.id, nextEnabled)
                             scope.launch {
                                 snackbarHostState.showSnackbar(
-                                    if (nextEnabled) "已开启定时执行" else "已关闭定时执行"
+                                    if (nextEnabled) AppStrings.ui_scheduled_execution_enabled else AppStrings.ui_scheduled_execution_closed
                                 )
                             }
                         },
@@ -381,20 +383,20 @@ object SyncManageScreen : AppScreenRoute {
                         onDuplicate = {
                             syncState.duplicateTask(task.id)
                             scope.launch {
-                                snackbarHostState.showSnackbar("已复制任务")
+                                snackbarHostState.showSnackbar(AppStrings.ui_task_copied)
                             }
                         },
                         onDelete = {
                             scope.launch {
                                 val snackbarResult = snackbarHostState.showSnackbar(
-                                    message = "确认删除任务：${task.name.ifBlank { "未命名同步" }}？",
-                                    actionLabel = "删除",
+                                    message = AppStrings.ui_confirm_deletion_task_arg0.format(arg0 = (task.name.ifBlank { AppStrings.ui_unnamed_sync }).toString()),
+                                    actionLabel = AppStrings.ui_delete,
                                     withDismissAction = true,
                                 )
                                 if (snackbarResult == SnackbarResult.ActionPerformed) {
                                     syncState.deleteTask(task.id)
                                     snackbarHostState.showSnackbar(
-                                        "已删除任务：${task.name.ifBlank { "未命名同步" }}"
+                                        AppStrings.ui_deleted_task_arg0.format(arg0 = (task.name.ifBlank { AppStrings.ui_unnamed_sync }).toString())
                                     )
                                 }
                             }
@@ -477,12 +479,12 @@ private fun SyncTaskCard(
     val statusText = statusLabel(task.lastStatus)
     val showStatus = task.lastStatus != SyncRunStatus.Idle
     val scheduleText = when (task.scheduleType) {
-        SyncScheduleType.Manual -> "手动执行"
-        SyncScheduleType.Interval -> "每 ${task.intervalMinutes} 分钟"
+        SyncScheduleType.Manual -> AppStrings.ui_manual_execution
+        SyncScheduleType.Interval -> AppStrings.ui_every_arg0_minutes.format(arg0 = (task.intervalMinutes).toString())
     }
     val autoStateText = when (task.scheduleType) {
         SyncScheduleType.Manual -> null
-        SyncScheduleType.Interval -> if (task.enabled) "定时已开启" else "定时已关闭"
+        SyncScheduleType.Interval -> if (task.enabled) AppStrings.ui_timer else AppStrings.ui_scheduled_off
     }
     val sourceLabel = endpointText(task.sourceType.name, task.sourceRef, task.sourcePath, deviceNameByIdUiState.items)
     val targetLabel = endpointText(task.targetType.name, task.targetRef, task.targetPath, deviceNameByIdUiState.items)
@@ -530,7 +532,7 @@ private fun SyncTaskCard(
                     } else {
                         Icons.Default.RadioButtonUnchecked
                     },
-                    contentDescription = if (isSelected) "取消选择" else "选择任务",
+                    contentDescription = if (isSelected) AppStrings.ui_deselect else AppStrings.ui_select_task,
                     tint = if (isSelected) {
                         MaterialTheme.colorScheme.primary
                     } else {
@@ -546,7 +548,7 @@ private fun SyncTaskCard(
         },
         headlineContent = {
             Text(
-                text = task.name.ifBlank { "未命名同步" },
+                text = task.name.ifBlank { AppStrings.ui_unnamed_sync },
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -584,18 +586,18 @@ private fun SyncTaskCard(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     FilledTonalIconButton(onClick = onRun) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = "立即执行")
+                        Icon(Icons.Default.PlayArrow, contentDescription = AppStrings.ui_execute_immediately)
                     }
                     Box {
                         IconButton(onClick = { menuExpanded = true }) {
-                            Icon(Icons.Default.MoreVert, contentDescription = "更多操作")
+                            Icon(Icons.Default.MoreVert, contentDescription = AppStrings.ui_more_actions)
                         }
                         DropdownMenu(
                             expanded = menuExpanded,
                             onDismissRequest = { menuExpanded = false }
                         ) {
                             DropdownMenuItem(
-                                text = { Text("详情") },
+                                text = { Text(AppStrings.ui_details) },
                                 onClick = {
                                     menuExpanded = false
                                     onViewDetail()
@@ -603,7 +605,7 @@ private fun SyncTaskCard(
                                 leadingIcon = { Icon(Icons.Default.Description, contentDescription = null) }
                             )
                             DropdownMenuItem(
-                                text = { Text("编辑") },
+                                text = { Text(AppStrings.ui_edit) },
                                 onClick = {
                                     menuExpanded = false
                                     onEdit()
@@ -612,7 +614,7 @@ private fun SyncTaskCard(
                             )
                             if (task.scheduleType == SyncScheduleType.Interval) {
                                 DropdownMenuItem(
-                                    text = { Text(if (task.enabled) "关闭定时执行" else "开启定时执行") },
+                                    text = { Text(if (task.enabled) AppStrings.ui_turn_off_scheduled_execution else AppStrings.ui_enable_scheduled_execution) },
                                     onClick = {
                                         menuExpanded = false
                                         onToggle()
@@ -626,7 +628,7 @@ private fun SyncTaskCard(
                                 )
                             }
                             DropdownMenuItem(
-                                text = { Text("复制") },
+                                text = { Text(AppStrings.ui_copy) },
                                 onClick = {
                                     menuExpanded = false
                                     onDuplicate()
@@ -634,7 +636,7 @@ private fun SyncTaskCard(
                                 leadingIcon = { Icon(Icons.Default.ContentCopy, contentDescription = null) }
                             )
                             DropdownMenuItem(
-                                text = { Text("删除") },
+                                text = { Text(AppStrings.ui_delete) },
                                 onClick = {
                                     menuExpanded = false
                                     onDelete()
@@ -673,7 +675,7 @@ private fun SyncBatchActionsFab(
         modifier = Modifier.padding(8.dp)
     ) {
         FloatingActionButton(onClick = onBatchRun) {
-            Icon(Icons.Default.PlayArrow, contentDescription = "批量运行")
+            Icon(Icons.Default.PlayArrow, contentDescription = AppStrings.ui_run_batches)
         }
         if (showAutoToggle) {
             ExtendedFloatingActionButton(
@@ -685,7 +687,7 @@ private fun SyncBatchActionsFab(
                     )
                 },
                 text = {
-                    Text(if (enableSelected) "开启定时执行" else "关闭定时执行")
+                    Text(if (enableSelected) AppStrings.ui_enable_scheduled_execution else AppStrings.ui_turn_off_scheduled_execution)
                 }
             )
         }
@@ -693,8 +695,8 @@ private fun SyncBatchActionsFab(
             onClick = onBatchDelete,
             containerColor = MaterialTheme.colorScheme.error,
             contentColor = MaterialTheme.colorScheme.onError,
-            icon = { Icon(Icons.Default.Delete, contentDescription = "批量删除") },
-            text = { Text("批量删除") }
+            icon = { Icon(Icons.Default.Delete, contentDescription = AppStrings.ui_batch_delete) },
+            text = { Text(AppStrings.ui_batch_delete) }
         )
     }
 }
@@ -737,12 +739,12 @@ private fun SyncFilterSheet(
             activeFilterCount = activeFilterCount,
             searchQuery = filterQuery,
             onSearchQueryChange = onFilterQueryChange,
-            searchPlaceholder = "搜索任务名称或路径",
+            searchPlaceholder = AppStrings.ui_search_task_name_path,
             onReset = onReset,
             onApply = onApply,
         ) {
             FilterSectionCard(
-                title = "匹配字段",
+                title = AppStrings.ui_match_field,
                 icon = Icons.Default.Search,
             ) {
                 FlowRow(
@@ -751,19 +753,19 @@ private fun SyncFilterSheet(
                 ) {
                     FilterOptionChip(
                         selected = filterByName,
-                        label = "名称",
+                        label = AppStrings.ui_name,
                         onClick = { onFilterByNameChange(!filterByName) }
                     )
                     FilterOptionChip(
                         selected = filterByPath,
-                        label = "路径",
+                        label = AppStrings.ui_path,
                         onClick = { onFilterByPathChange(!filterByPath) }
                     )
                 }
             }
 
             FilterSectionCard(
-                title = "来源类型",
+                title = AppStrings.ui_source_type,
                 icon = Icons.Default.Storage,
             ) {
                 FlowRow(
@@ -781,7 +783,7 @@ private fun SyncFilterSheet(
             }
 
             FilterSectionCard(
-                title = "目标类型",
+                title = AppStrings.ui_target_type,
                 icon = Icons.Default.Storage,
             ) {
                 FlowRow(
@@ -799,7 +801,7 @@ private fun SyncFilterSheet(
             }
 
             FilterSectionCard(
-                title = "定时执行",
+                title = AppStrings.ui_scheduled_execution,
                 icon = Icons.Default.Schedule,
             ) {
                 FlowRow(
@@ -817,7 +819,7 @@ private fun SyncFilterSheet(
             }
 
             FilterSectionCard(
-                title = "运行状态",
+                title = AppStrings.ui_running_status,
                 icon = Icons.Default.Schedule,
             ) {
                 FlowRow(
@@ -835,7 +837,7 @@ private fun SyncFilterSheet(
             }
 
             FilterSectionCard(
-                title = "调度方式",
+                title = AppStrings.ui_scheduling_method,
                 icon = Icons.Default.Schedule,
             ) {
                 FlowRow(
@@ -853,7 +855,7 @@ private fun SyncFilterSheet(
             }
 
             FilterSectionCard(
-                title = "排序字段",
+                title = AppStrings.ui_sort_field,
                 icon = Icons.AutoMirrored.Default.Sort,
             ) {
                 FlowRow(
@@ -871,7 +873,7 @@ private fun SyncFilterSheet(
             }
 
             FilterSectionCard(
-                title = "排序方向",
+                title = AppStrings.ui_sorting_direction,
                 icon = Icons.AutoMirrored.Default.Sort,
             ) {
                 FlowRow(
@@ -891,40 +893,40 @@ private fun SyncFilterSheet(
     }
 }
 private enum class SyncEnabledFilter(val label: String) {
-    All("全部"),
-    Enabled("已开启"),
-    Disabled("已关闭")
+    All(AppStrings.ui_all),
+    Enabled(AppStrings.ui_already_turned),
+    Disabled(AppStrings.ui_closed_f628761b)
 }
 
 private enum class SyncStatusFilter(val label: String) {
-    All("全部"),
-    Running("执行中"),
-    Success("成功"),
-    Failure("失败")
+    All(AppStrings.ui_all),
+    Running(AppStrings.ui_executing),
+    Success(AppStrings.ui_success),
+    Failure(AppStrings.ui_failed)
 }
 
 private enum class SyncScheduleFilter(val label: String) {
-    All("全部"),
-    Manual("手动"),
-    Interval("定时")
+    All(AppStrings.ui_all),
+    Manual(AppStrings.ui_manual),
+    Interval(AppStrings.ui_timing)
 }
 
 private enum class SyncEndpointFilter(val label: String, val endpointType: SyncEndpointType?) {
-    All("全部", null),
-    Local("本地", SyncEndpointType.Local),
-    Device("设备", SyncEndpointType.Device),
-    Network("网络", SyncEndpointType.Network),
+    All(AppStrings.ui_all, null),
+    Local(AppStrings.ui_local, SyncEndpointType.Local),
+    Device(AppStrings.ui_equipment, SyncEndpointType.Device),
+    Network(AppStrings.ui_network, SyncEndpointType.Network),
 }
 
 private enum class SyncSortOption(val label: String) {
-    UpdatedAt("更新时间"),
-    Name("名称"),
-    Status("状态"),
+    UpdatedAt(AppStrings.ui_update_time),
+    Name(AppStrings.ui_name),
+    Status(AppStrings.ui_status),
 }
 
 private enum class SyncSortDirection(val label: String) {
-    Asc("升序"),
-    Desc("降序"),
+    Asc(AppStrings.ui_ascending_order),
+    Desc(AppStrings.ui_descending_order),
 }
 
 private fun SyncStatusFilter.matches(status: SyncRunStatus): Boolean {
@@ -994,13 +996,13 @@ private fun statusSortRank(status: SyncRunStatus): Int {
 
 private fun statusLabel(status: SyncRunStatus): String {
     return when (status) {
-        SyncRunStatus.Idle -> "空闲"
-        SyncRunStatus.Queued -> "排队中"
-        SyncRunStatus.Running -> "执行中"
-        SyncRunStatus.Success -> "成功"
-        SyncRunStatus.PartialSuccess -> "部分成功"
-        SyncRunStatus.Failure -> "失败"
-        SyncRunStatus.Canceled -> "已取消"
+        SyncRunStatus.Idle -> AppStrings.ui_free_837e7a10
+        SyncRunStatus.Queued -> AppStrings.ui_queuing
+        SyncRunStatus.Running -> AppStrings.ui_executing
+        SyncRunStatus.Success -> AppStrings.ui_success
+        SyncRunStatus.PartialSuccess -> AppStrings.ui_partially_successful
+        SyncRunStatus.Failure -> AppStrings.ui_failed
+        SyncRunStatus.Canceled -> AppStrings.ui_canceled
     }
 }
 
@@ -1011,12 +1013,12 @@ private fun endpointText(
     deviceNameById: Map<String, String>,
 ): String {
     val endpoint = when (type) {
-        "Local" -> "本地"
+        "Local" -> AppStrings.ui_local
         "Device" -> {
             val deviceName = deviceNameById[ref].orEmpty()
-            "设备(${deviceName.ifBlank { "?" }})"
+            AppStrings.ui_device_arg0.format(arg0 = (deviceName.ifBlank { "?" }).toString())
         }
-        "Network" -> "网络(${ref.ifBlank { "?" }})"
+        "Network" -> AppStrings.ui_network_arg0.format(arg0 = (ref.ifBlank { "?" }).toString())
         else -> type
     }
     return "$endpoint:$path"

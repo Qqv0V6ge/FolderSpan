@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.main
 
+import strings.AppStrings
+
 import com.folderspan.data.StatusEnum
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -62,7 +64,7 @@ internal class TaskSerialScheduler(
         }
     }
 
-    fun requestCancel(task: Task, reason: String = "用户取消任务") {
+    fun requestCancel(task: Task, reason: String = AppStrings.ui_user_cancels_task) {
         cancelKeys.update { item -> item + task.key }
         pauseKeys.update { item -> item - task.key }
         onCancelRequested(task, reason)

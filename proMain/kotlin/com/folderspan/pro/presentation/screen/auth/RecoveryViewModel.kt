@@ -1,5 +1,7 @@
 package com.folderspan.pro.presentation.screen.auth
 
+import strings.AppStrings
+
 import com.folderspan.pro.core.common.sanitizeUserInput
 import com.folderspan.pro.domain.repository.AuthRepository
 import com.folderspan.pro.data.mapper.displaySuccessMessageOrNull
@@ -92,7 +94,7 @@ class RecoveryViewModel(
                         isSendingCode = false,
                         hasRequestedCode = true,
                         infoMessage = result.data.displaySuccessMessageOrNull()
-                            ?: "验证码已发送，请查收邮箱邮件。",
+                            ?: AppStrings.ui_text_768dda1579,
                     )
                 }
 
@@ -154,7 +156,7 @@ class RecoveryViewModel(
                         hasRequestedCode = false,
                         isResettingPassword = false,
                         infoMessage = null,
-                        successMessage = result.data.displaySuccessMessageOrNull() ?: "密码已重置，请返回登录。",
+                        successMessage = result.data.displaySuccessMessageOrNull() ?: AppStrings.ui_password_has_been_reset_please_log_again,
                     )
                 }
 

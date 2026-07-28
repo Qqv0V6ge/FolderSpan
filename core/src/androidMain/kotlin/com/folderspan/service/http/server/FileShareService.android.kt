@@ -1,5 +1,7 @@
 package com.folderspan.service.http.server
 
+import strings.AppStrings
+
 import com.folderspan.createSettings
 import com.folderspan.service.http.server.raw.RawTlsHttpServer
 import com.folderspan.utils.LogKit
@@ -13,7 +15,7 @@ private val fileShareRawTlsServer = RawTlsHttpServer()
 
 actual suspend fun startFileShareService() {
     if (!fileShareServiceStartingOrRunning.compareAndSet(false, true)) {
-        LogKit.i("文件共享 HTTPS 服务已在运行，跳过重复启动 (Android)")
+        LogKit.i(AppStrings.ui_file_sharing_https_service_already_running_skip_repeated_startup)
         return
     }
 
@@ -21,31 +23,31 @@ actual suspend fun startFileShareService() {
         val settings = createSettings()
         SettingsUtils.init(settings)
         if (!SettingsUtils.fileShare.isEnabled()) {
-            LogKit.i("文件共享服务已禁用，跳过启动")
+            LogKit.i(AppStrings.ui_file_sharing_service_disabled_skipping_startup)
             return
         }
 
         val port = SettingsUtils.fileShare.getPort()
         try {
-            LogKit.i("启动文件共享 Raw TLS 服务端口 $port")
+            LogKit.i(AppStrings.ui_start_file_sharing_raw_tls_service_port_arg0.format(arg0 = (port).toString()))
             fileShareRawTlsServer.start(port)
             awaitCancellation()
         } catch (error: CancellationException) {
             throw error
         } catch (error: Throwable) {
             val message = error.toServerStartFailureMessage(port)
-            LogKit.e("文件共享 Raw TLS 服务启动失败 (Android): $message", error)
+            LogKit.e(AppStrings.ui_file_sharing_raw_tls_service_failed_start_android_arg0.format(arg0 = (message).toString()), error)
             if (error.isPortInUseFailure()) {
-                notifyServerPortInUse("文件共享服务", port)
+                notifyServerPortInUse(AppStrings.ui_file_sharing_service, port)
             } else {
-                notifyServerStartFailure("文件共享服务", port, error)
+                notifyServerStartFailure(AppStrings.ui_file_sharing_service, port, error)
             }
         }
     } finally {
         try {
             fileShareRawTlsServer.stop()
         } catch (error: Throwable) {
-            LogKit.w("停止文件共享 Raw TLS 服务失败: ${error.message}", error)
+            LogKit.w(AppStrings.ui_failed_stop_file_sharing_raw_tls_service_arg0.format(arg0 = (error.message).toString()), error)
         }
         fileShareServiceStartingOrRunning.set(false)
     }

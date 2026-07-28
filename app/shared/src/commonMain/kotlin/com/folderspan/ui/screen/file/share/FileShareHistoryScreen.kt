@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.file.share
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
@@ -45,12 +47,12 @@ class FileShareHistoryScreen : AppScreenRoute {
         val scope = rememberCoroutineScope()
 
         val statusOptions = mapOf(
-            null to "全部",
-            FileShareStatus.WAITING to "等待中",
-            FileShareStatus.SENDING to "传输中",
-            FileShareStatus.COMPLETED to "已完成",
-            FileShareStatus.REJECTED to "已拒绝",
-            FileShareStatus.ERROR to "错误"
+            null to AppStrings.ui_all,
+            FileShareStatus.WAITING to AppStrings.ui_waiting,
+            FileShareStatus.SENDING to AppStrings.ui_transmitting,
+            FileShareStatus.COMPLETED to AppStrings.ui_completed,
+            FileShareStatus.REJECTED to AppStrings.ui_rejected,
+            FileShareStatus.ERROR to AppStrings.ui_error
         )
 
         suspend fun reloadHistories(): List<FileShareHistory> {
@@ -71,7 +73,7 @@ class FileShareHistoryScreen : AppScreenRoute {
         AppScaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text("分享历史") },
+                    title = { Text(AppStrings.ui_share_history) },
                     navigationIcon = {
                         IconButton(navigator::pop) {
                             Icon(Icons.AutoMirrored.Default.ArrowBack, null)
@@ -81,8 +83,8 @@ class FileShareHistoryScreen : AppScreenRoute {
                         IconButton(onClick = {
                             scope.launch(Dispatchers.Default) {
                                 when (snackbarHostState.showSnackbar(
-                                    message = "确认清空所有历史记录吗？",
-                                    actionLabel = "清空"
+                                    message = AppStrings.ui_you_sure_you_want_clear_all_history,
+                                    actionLabel = AppStrings.ui_clear
                                 )) {
                                     SnackbarResult.Dismissed -> {}
                                     SnackbarResult.ActionPerformed -> {
@@ -92,7 +94,7 @@ class FileShareHistoryScreen : AppScreenRoute {
                                 }
                             }
                         }) {
-                            Icon(Icons.Default.DeleteSweep, contentDescription = "清空历史")
+                            Icon(Icons.Default.DeleteSweep, contentDescription = AppStrings.ui_clear_history)
                         }
                     }
                 )
@@ -118,7 +120,7 @@ class FileShareHistoryScreen : AppScreenRoute {
                                 showIncomingOnly = false
                             },
                             shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                        ) { Text("发送") }
+                        ) { Text(AppStrings.ui_send) }
                         SegmentedButton(
                             selected = showIncomingOnly,
                             onClick = {
@@ -126,7 +128,7 @@ class FileShareHistoryScreen : AppScreenRoute {
                                 showIncomingOnly = true
                             },
                             shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                        ) { Text("接收") }
+                        ) { Text(AppStrings.ui_receive) }
                     }
 
                     Box(modifier = Modifier.wrapContentSize(Alignment.TopStart)) {
@@ -137,9 +139,9 @@ class FileShareHistoryScreen : AppScreenRoute {
                                 contentColor = if (statusFilter != null) MaterialTheme.colorScheme.primary else LocalContentColor.current
                             )
                         ) {
-                            Text(statusOptions[statusFilter] ?: "全部")
+                            Text(statusOptions[statusFilter] ?: AppStrings.ui_all)
                             Spacer(Modifier.width(8.dp))
-                            Icon(Icons.Default.Tune, contentDescription = "状态筛选")
+                            Icon(Icons.Default.Tune, contentDescription = AppStrings.ui_status_filter)
                         }
                         DropdownMenu(
                             expanded = showStatusMenu,
@@ -175,8 +177,8 @@ class FileShareHistoryScreen : AppScreenRoute {
                             onDelete = {
                                 scope.launch(Dispatchers.Default) {
                                     when (snackbarHostState.showSnackbar(
-                                        message = "确认删除此记录吗？",
-                                        actionLabel = "删除"
+                                        message = AppStrings.ui_you_sure_delete_this_record,
+                                        actionLabel = AppStrings.ui_delete
                                     )) {
                                     SnackbarResult.Dismissed -> {}
                                     SnackbarResult.ActionPerformed -> {

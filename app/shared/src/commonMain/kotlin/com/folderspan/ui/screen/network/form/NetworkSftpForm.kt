@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.network.form
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
@@ -24,7 +26,7 @@ internal fun LazyGridScope.NetworkSftpForm(
     host: String,
     onHostChange: (String) -> Unit,
     hostError: Boolean,
-    hostErrorMessage: String = "链接地址不能为空",
+    hostErrorMessage: String = AppStrings.ui_link_address_cannot_empty,
     resolvedBaseUrl: String = "",
     authType: SftpAuthType,
     onAuthTypeChange: (SftpAuthType) -> Unit,
@@ -41,13 +43,13 @@ internal fun LazyGridScope.NetworkSftpForm(
     val authOptions = SftpAuthType.entries.map { item -> item.label() }
 
     item(span = { GridItemSpan(maxLineSpan) }) {
-        NetworkEditSectionTitle("基本信息")
+        NetworkEditSectionTitle(AppStrings.ui_basic_information)
     }
     item {
         OutlinedTextField(
             value = name,
             onValueChange = onNameChange,
-            label = { Text("名称") },
+            label = { Text(AppStrings.ui_name) },
             isError = nameError,
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
@@ -57,14 +59,14 @@ internal fun LazyGridScope.NetworkSftpForm(
         OutlinedTextField(
             value = host,
             onValueChange = onHostChange,
-            label = { Text("链接地址") },
+            label = { Text(AppStrings.ui_link_address) },
             isError = hostError,
             singleLine = true,
             supportingText = {
                 if (hostError) {
                     Text(hostErrorMessage, color = MaterialTheme.colorScheme.error)
                 } else {
-                    Text("将使用 $resolvedLabel")
+                    Text(AppStrings.ui_will_use_arg0.format(arg0 = (resolvedLabel).toString()))
                 }
             },
             modifier = Modifier.fillMaxWidth()
@@ -72,14 +74,14 @@ internal fun LazyGridScope.NetworkSftpForm(
     }
 
     item(span = { GridItemSpan(maxLineSpan) }) {
-        NetworkEditSectionTitle("认证")
+        NetworkEditSectionTitle(AppStrings.ui_certification)
     }
     item(span = { GridItemSpan(maxLineSpan) }) {
         EditableExposedOutlinedDropdownMenu(
             optionsUiState = StringListUiState(authOptions),
             value = authType.label(),
             onValueChange = { label -> onAuthTypeChange(sftpAuthTypeFromLabel(label)) },
-            label = { Text("认证方式") },
+            label = { Text(AppStrings.ui_authentication_method) },
             singleLine = true,
             readOnly = true,
             modifier = Modifier.fillMaxWidth()
@@ -89,7 +91,7 @@ internal fun LazyGridScope.NetworkSftpForm(
         OutlinedTextField(
             value = username,
             onValueChange = onUsernameChange,
-            label = { Text("用户名") },
+            label = { Text(AppStrings.ui_username) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
@@ -100,7 +102,7 @@ internal fun LazyGridScope.NetworkSftpForm(
                 PasswordOutlinedTextField(
                     value = password,
                     onValueChange = onPasswordChange,
-                    label = { Text("密码") },
+                    label = { Text(AppStrings.ui_password) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -112,7 +114,7 @@ internal fun LazyGridScope.NetworkSftpForm(
                 OutlinedTextField(
                     value = privateKey,
                     onValueChange = onPrivateKeyChange,
-                    label = { Text("私钥") },
+                    label = { Text(AppStrings.ui_private_key) },
                     minLines = 3,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -121,13 +123,13 @@ internal fun LazyGridScope.NetworkSftpForm(
     }
 
     item(span = { GridItemSpan(maxLineSpan) }) {
-        NetworkEditSectionTitle("SFTP 设置")
+        NetworkEditSectionTitle(AppStrings.ui_sftp_settings)
     }
     item(span = { GridItemSpan(maxLineSpan) }) {
         OutlinedTextField(
             value = knownHosts,
             onValueChange = onKnownHostsChange,
-            label = { Text("known_hosts(可选)") },
+            label = { Text(AppStrings.ui_known_hosts_optional) },
             minLines = 3,
             modifier = Modifier.fillMaxWidth()
         )
@@ -147,13 +149,13 @@ internal fun SftpAuthType.selectedPrivateKey(privateKey: String): String {
 }
 
 private fun SftpAuthType.label(): String = when (this) {
-    SftpAuthType.Password -> "密码"
-    SftpAuthType.PrivateKey -> "私钥"
+    SftpAuthType.Password -> AppStrings.ui_password
+    SftpAuthType.PrivateKey -> AppStrings.ui_private_key
 }
 
 private fun sftpAuthTypeFromLabel(label: String): SftpAuthType {
     return when (label) {
-        "私钥" -> SftpAuthType.PrivateKey
+        AppStrings.ui_private_key -> SftpAuthType.PrivateKey
         else -> SftpAuthType.Password
     }
 }

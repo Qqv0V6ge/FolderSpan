@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.file
 
+import strings.AppStrings
+
 import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
@@ -72,7 +74,7 @@ internal class FileStateCopyCoordinator(
                     srcProtocolId = srcFileSimpleInfo.protocolId
                 )
                 LogKit.d(
-                    "复制开始: task=${task.key}, route=$copyRoute, " +
+                    AppStrings.ui_copy_start_task_arg0_route_arg1.format(arg0 = (task.key).toString(), arg1 = (copyRoute).toString()) +
                             "src=${srcFileSimpleInfo.protocol}:${srcFileSimpleInfo.protocolId}:${srcFileSimpleInfo.path}, " +
                             "dest=${destFileSimpleInfo.protocol}:${destFileSimpleInfo.protocolId}:${destFileSimpleInfo.path}"
                 )
@@ -103,7 +105,7 @@ internal class FileStateCopyCoordinator(
                                     "${item.id}:${item.transportType}:${item.connectType}"
                                 }
                             LogKit.w(
-                                "设备复制未找到设备: task=${task.key}, " +
+                                AppStrings.ui_device_copy_not_found_device_task_arg0.format(arg0 = (task.key).toString()) +
                                         "src=${srcFileSimpleInfo.protocol}:${srcFileSimpleInfo.protocolId}:${srcFileSimpleInfo.path}, " +
                                         "dest=${destFileSimpleInfo.protocol}:${destFileSimpleInfo.protocolId}:${destFileSimpleInfo.path}, " +
                                         "currentDeskDeviceId=$currentDeskDeviceId, " +
@@ -119,7 +121,7 @@ internal class FileStateCopyCoordinator(
                         )
                         if (copyResult.isFailure) {
                             LogKit.e(
-                                "设备复制失败: task=${task.key}, deviceId=${device?.id ?: ""}, " +
+                                AppStrings.ui_device_copy_failed_task_arg0_deviceid_arg1.format(arg0 = (task.key).toString(), arg1 = (device?.id ?: "").toString()) +
                                         "src=${srcFileSimpleInfo.path}, dest=${destFileSimpleInfo.path}",
                                 copyResult.exceptionOrNull()
                             )
@@ -235,7 +237,7 @@ internal class FileStateCopyCoordinator(
                 task = task,
                 preferredPath = destFileSimpleInfo.path,
                 error = cancel,
-                fallback = "任务已取消",
+                fallback = AppStrings.message_task_cancelled,
             )
             taskState.putResult(task, destFileSimpleInfo.path, message)
             taskState.updateStatus(task, StatusEnum.FAILURE)
@@ -243,7 +245,7 @@ internal class FileStateCopyCoordinator(
             Result.failure(cancel)
         } catch (error: Exception) {
             LogKit.e(
-                "复制执行异常: task=${task.key}, " +
+                AppStrings.ui_copy_execution_exception_task_arg0.format(arg0 = (task.key).toString()) +
                     "src=${srcFileSimpleInfo.protocol}:${srcFileSimpleInfo.protocolId}:${srcFileSimpleInfo.path}, " +
                     "dest=${destFileSimpleInfo.protocol}:${destFileSimpleInfo.protocolId}:${destFileSimpleInfo.path}",
                 error,
@@ -392,7 +394,7 @@ internal class FileStateCopyCoordinator(
                 task = task,
                 preferredPath = dest.path,
                 error = cancel,
-                fallback = "任务已取消",
+                fallback = AppStrings.message_task_cancelled,
             )
             taskState.putResult(task, dest.path, message)
             taskState.updateStatus(task, StatusEnum.FAILURE)
@@ -400,7 +402,7 @@ internal class FileStateCopyCoordinator(
             Result.failure(cancel)
         } catch (error: Exception) {
             LogKit.e(
-                "跨端复制执行异常: task=${task.key}, " +
+                AppStrings.ui_cross_end_copy_execution_exception_task_arg0.format(arg0 = (task.key).toString()) +
                     "src=${src.protocol}:${src.protocolId}:${src.path}, " +
                     "dest=${dest.protocol}:${dest.protocolId}:${dest.path}",
                 error,
@@ -420,7 +422,7 @@ internal class FileStateCopyCoordinator(
         return runWithDeviceDisconnectWatcher(
             task = task,
             deviceId = device.id,
-            label = "目标设备",
+            label = AppStrings.ui_target_device,
             preferredPath = destination.path,
         ) {
             val directResult = copyNetworkFileToDeviceDirect(
@@ -464,10 +466,10 @@ internal class FileStateCopyCoordinator(
             },
             copyViaLocal = {
                 LogKit.i(
-                    "设备端不支持直接复制，改用本地临时文件中转: " +
+                    AppStrings.ui_device_does_not_support_direct_copying_uses_local_temporary +
                         "${source.path} -> ${destination.path}"
                 )
-                taskState.putResult(task, destination.path, "设备端不支持直接复制，正在通过本机中转")
+                taskState.putResult(task, destination.path, AppStrings.ui_device_does_not_support_direct_copying_being_transferred_through)
                 copyViaLocalTemp(
                     source = source,
                     copyToTemp = { tempInfo -> device.files.copyTo(task, source, tempInfo) },
@@ -507,10 +509,10 @@ internal class FileStateCopyCoordinator(
                 },
                 copyViaLocal = {
                     LogKit.i(
-                        "网络端不支持直接复制，改用本地临时文件中转: " +
+                        AppStrings.ui_network_side_does_not_support_direct_copying_so_local +
                             "${source.path} -> ${destination.path}"
                     )
-                    taskState.putResult(task, destination.path, "网络端不支持直接复制，正在通过本机中转")
+                    taskState.putResult(task, destination.path, AppStrings.ui_network_does_not_support_direct_copying_being_transferred_through)
                     copyViaLocalTemp(
                         source = source,
                         copyToTemp = { tempInfo -> sourceNetworkAccess.copyTo(task, source, tempInfo) },
@@ -538,7 +540,7 @@ internal class FileStateCopyCoordinator(
         return runWithDeviceDisconnectWatcher(
             task = task,
             deviceId = device.id,
-            label = "源设备",
+            label = AppStrings.ui_source_device,
             preferredPath = source.path,
         ) {
             if (source.isDirectory) {
@@ -592,7 +594,7 @@ internal class FileStateCopyCoordinator(
         taskState.putValue(task, "path", destination.path)
 
         fun ensureTargetDeviceConnected() {
-            ensureConnectedDevice(device.id, "目标设备")
+            ensureConnectedDevice(device.id, AppStrings.ui_target_device)
         }
 
         if (declaredSize == 0L) {
@@ -620,7 +622,7 @@ internal class FileStateCopyCoordinator(
         val pendingWrites = mutableListOf<Job>()
         taskState.putValue(task, "progressCur", "0")
         taskState.putValue(task, "progressMax", totalRelayBlocks(resolvedSize, pipelineConfig.chunkSize).toString())
-        taskState.putResult(task, destination.path, "开始传输")
+        taskState.putResult(task, destination.path, AppStrings.ui_start_transfer)
 
         fun updateRelayProgress(force: Boolean = false) {
             val now = Clock.System.now().toEpochMilliseconds()
@@ -637,7 +639,7 @@ internal class FileStateCopyCoordinator(
             val doneBlocks = ((writtenBytes + pipelineConfig.chunkSize - 1L) / pipelineConfig.chunkSize)
                 .coerceIn(0L, totalBlocks.toLong())
             val resultText =
-                "传输进度 ${writtenBytes.formatPercent(resolvedSize)} (${doneBlocks}/${totalBlocks}), 速度 ${rateSample.speedPerSecond.formatSpeed()}, 剩余 ${rateSample.etaMs.formatDuration()}"
+                AppStrings.ui_transfer_progress_arg0_arg1_arg2_speed_arg3_remaining_arg4.format(arg0 = (writtenBytes.formatPercent(resolvedSize)).toString(), arg1 = (doneBlocks).toString(), arg2 = (totalBlocks).toString(), arg3 = (rateSample.speedPerSecond.formatSpeed()).toString(), arg4 = (rateSample.etaMs.formatDuration()).toString())
             taskState.putResult(task, destination.path, resultText)
             lastLogMs = now
         }
@@ -765,7 +767,7 @@ internal class FileStateCopyCoordinator(
         taskState.putValue(task, "path", displayPath)
 
         fun ensureSourceDeviceConnected() {
-            ensureConnectedDevice(device.id, "源设备")
+            ensureConnectedDevice(device.id, AppStrings.ui_source_device)
         }
 
         if (declaredSize == 0L) {
@@ -788,7 +790,7 @@ internal class FileStateCopyCoordinator(
                 while (isActive) {
                     if (taskState.isTaskCancelled(task.key)) {
                         runCatching {
-                            webRtcClient.cancelTransfer(streamRequestId, "任务已取消")
+                            webRtcClient.cancelTransfer(streamRequestId, AppStrings.message_task_cancelled)
                         }
                         break
                     }
@@ -849,7 +851,7 @@ internal class FileStateCopyCoordinator(
                         taskState.putResult(
                             task,
                             displayPath,
-                            "传输进度 ${transferredBytes.formatPercent(totalBytes)} (${doneBlocks}/${totalBlocks}), 速度 ${rateSample.speedPerSecond.formatSpeed()}, 剩余 ${rateSample.etaMs.formatDuration()}"
+                            AppStrings.ui_transfer_progress_arg0_arg1_arg2_speed_arg3_remaining_arg4.format(arg0 = (transferredBytes.formatPercent(totalBytes)).toString(), arg1 = (doneBlocks).toString(), arg2 = (totalBlocks).toString(), arg3 = (rateSample.speedPerSecond.formatSpeed()).toString(), arg4 = (rateSample.etaMs.formatDuration()).toString())
                         )
                     },
                     requestId = streamRequestId,
@@ -873,7 +875,7 @@ internal class FileStateCopyCoordinator(
         val rateSampler = TaskProgressRateSampler(initialAt = startMs)
         taskState.putValue(task, "progressCur", "0")
         taskState.putValue(task, "progressMax", totalBlocks.toString())
-        taskState.putResult(task, displayPath, "开始传输")
+        taskState.putResult(task, displayPath, AppStrings.ui_start_transfer)
 
         fun updateStageProgress(transferredBytes: Long, completedChunks: Int, force: Boolean = false) {
             val now = Clock.System.now().toEpochMilliseconds()
@@ -889,7 +891,7 @@ internal class FileStateCopyCoordinator(
             val doneBlocks = completedChunks.toLong().coerceIn(0L, totalBlocks.toLong())
                 .coerceIn(0L, totalBlocks.toLong())
             val resultText =
-                "传输进度 ${transferredBytes.formatPercent(declaredSize)} (${doneBlocks}/${totalBlocks}), 速度 ${rateSample.speedPerSecond.formatSpeed()}, 剩余 ${rateSample.etaMs.formatDuration()}"
+                AppStrings.ui_transfer_progress_arg0_arg1_arg2_speed_arg3_remaining_arg4.format(arg0 = (transferredBytes.formatPercent(declaredSize)).toString(), arg1 = (doneBlocks).toString(), arg2 = (totalBlocks).toString(), arg3 = (rateSample.speedPerSecond.formatSpeed()).toString(), arg4 = (rateSample.etaMs.formatDuration()).toString())
             taskState.putResult(task, displayPath, resultText)
             lastLogMs = now
         }
@@ -954,7 +956,7 @@ internal class FileStateCopyCoordinator(
         block: suspend () -> Result<T>,
     ): Result<T> = coroutineScope {
         ensureConnectedDevice(deviceId, label)
-        val disconnectMessage = "${label}已断开连接"
+        val disconnectMessage = AppStrings.ui_arg0_has_been_disconnected.format(arg0 = (label).toString())
         val watcher = launch(Dispatchers.Default) {
             while (isActive && !taskState.isTaskCancelled(task.key)) {
                 val isConnected = deviceState.socketDevices.any { device ->

@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.dialog
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -40,7 +42,13 @@ fun DevicePermissionEditDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            Text(if (initialPermission == null) "新增权限" else "编辑权限")
+            Text(
+                if (initialPermission == null) {
+                    AppStrings.ui_add_new_permissions
+                } else {
+                    AppStrings.ui_edit_permission
+                },
+            )
         },
         text = {
             Column {
@@ -48,7 +56,7 @@ fun DevicePermissionEditDialog(
                     value = path,
                     onValueChange = { value -> path = value },
                     singleLine = true,
-                    label = { Text("路径") },
+                    label = { Text(AppStrings.ui_path) },
                     isError = path.isEmpty(),
                     leadingIcon = {
                         IconButton({ showFileSelector = true }) {
@@ -70,7 +78,7 @@ fun DevicePermissionEditDialog(
                 TextField(
                     value = comment,
                     onValueChange = { value -> comment = value },
-                    label = { Text("备注") },
+                    label = { Text(AppStrings.ui_remarks) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 8.dp),
@@ -94,12 +102,12 @@ fun DevicePermissionEditDialog(
                 },
                 enabled = path.isNotEmpty(),
             ) {
-                Text("保存")
+                Text(AppStrings.ui_save)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("取消")
+                Text(AppStrings.ui_cancel)
             }
         }
     )
@@ -133,7 +141,7 @@ private fun DevicePermissionPathSelectorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("选择路径") },
+        title = { Text(AppStrings.ui_select_path) },
         text = {
             FileSelector(
                 openPath = currentPath,
@@ -163,12 +171,12 @@ private fun DevicePermissionPathSelectorDialog(
                 },
                 enabled = selectedFolderPath != null || currentPath.isNotBlank()
             ) {
-                Text("完成")
+                Text(AppStrings.ui_complete)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("取消")
+                Text(AppStrings.ui_cancel)
             }
         }
     )

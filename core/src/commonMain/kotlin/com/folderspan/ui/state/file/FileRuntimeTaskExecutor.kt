@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.file
 
+import strings.AppStrings
+
 import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
@@ -87,9 +89,9 @@ internal class FileRuntimeTaskExecutor(
                         ?: latestMeta.target?.path?.takeIf { item -> item.isNotBlank() }
                         ?: latestMeta.source.path
                     val fallback = when (latestMeta.taskType) {
-                        TaskType.Copy -> "复制失败"
-                        TaskType.Move -> "移动失败"
-                        TaskType.Delete -> "删除失败"
+                        TaskType.Copy -> AppStrings.ui_copy_failed
+                        TaskType.Move -> AppStrings.ui_move_failed
+                        TaskType.Delete -> AppStrings.ui_delete_failed
                     }
                     val message = taskState.resolveTaskFailureMessage(
                         task = currentTask,
@@ -350,7 +352,7 @@ internal class FileRuntimeTaskExecutor(
                         }
                     },
                     onRetryableFailure = { queuedEntry, entryPath, message ->
-                        LogKit.w("队列条目失败，已记录并继续: path=$entryPath, error=$message")
+                        LogKit.w(AppStrings.ui_queue_entry_failed_logged_continued_path_arg0_error_arg1.format(arg0 = (entryPath).toString(), arg1 = (message).toString()))
                         stateMutex.withLock {
                             ackQueuedEntry(
                                 currentStage = currentQueue.stage,
@@ -431,7 +433,7 @@ internal class FileRuntimeTaskExecutor(
                         }
                         result
                     },
-                    retryableFailureFallback = "创建空文件失败",
+                    retryableFailureFallback = AppStrings.ui_failed_create_empty_file,
                     onStarted = { queuedEntry, entryPath ->
                         stateMutex.withLock {
                             val startAt = Clock.System.now().toEpochMilliseconds()
@@ -469,7 +471,7 @@ internal class FileRuntimeTaskExecutor(
                         }
                     },
                     onRetryableFailure = { queuedEntry, entryPath, message ->
-                        LogKit.w("队列条目失败，已记录并继续: path=$entryPath, error=$message")
+                        LogKit.w(AppStrings.ui_queue_entry_failed_logged_continued_path_arg0_error_arg1.format(arg0 = (entryPath).toString(), arg1 = (message).toString()))
                         stateMutex.withLock {
                             ackQueuedEntry(
                                 currentStage = currentQueue.stage,
@@ -579,7 +581,7 @@ internal class FileRuntimeTaskExecutor(
                                 throw CancellationException("任务已取消")
                             }
                             if (result.getOrNull() != true) {
-                                val message = failure?.message ?: "任务执行失败"
+                                val message = failure?.message ?: AppStrings.ui_task_execution_failed
                                 if (
                                     shouldContinueRuntimeQueueAfterFailure(
                                         taskType = task.taskType,
@@ -587,7 +589,7 @@ internal class FileRuntimeTaskExecutor(
                                         failure = failure,
                                     )
                                 ) {
-                                    LogKit.w("队列条目失败，已记录并继续: path=$entryPath, error=$message")
+                                    LogKit.w(AppStrings.ui_queue_entry_failed_logged_continued_path_arg0_error_arg1.format(arg0 = (entryPath).toString(), arg1 = (message).toString()))
                                     stateMutex.withLock {
                                         ackQueuedEntry(
                                             currentStage = currentQueue.stage,
@@ -741,7 +743,7 @@ internal class FileRuntimeTaskExecutor(
                             throw CancellationException("任务已取消")
                         }
                         if (result.getOrNull() != true) {
-                            val message = failure?.message ?: "任务执行失败"
+                            val message = failure?.message ?: AppStrings.ui_task_execution_failed
                             if (
                                 shouldContinueRuntimeQueueAfterFailure(
                                     taskType = task.taskType,
@@ -749,7 +751,7 @@ internal class FileRuntimeTaskExecutor(
                                     failure = failure,
                                 )
                             ) {
-                                LogKit.w("队列条目失败，已记录并继续: path=$entryPath, error=$message")
+                                LogKit.w(AppStrings.ui_queue_entry_failed_logged_continued_path_arg0_error_arg1.format(arg0 = (entryPath).toString(), arg1 = (message).toString()))
                                 stateMutex.withLock {
                                     ackQueuedEntry(
                                         currentStage = currentQueue.stage,
@@ -926,7 +928,7 @@ internal class FileRuntimeTaskExecutor(
                     throw CancellationException("任务已取消")
                 }
                 if (result.getOrNull() != true) {
-                    val message = failure?.message ?: "任务执行失败"
+                    val message = failure?.message ?: AppStrings.ui_task_execution_failed
                     if (
                         shouldContinueRuntimeQueueAfterFailure(
                             taskType = task.taskType,
@@ -934,7 +936,7 @@ internal class FileRuntimeTaskExecutor(
                             failure = failure,
                         )
                     ) {
-                        LogKit.w("队列条目失败，已记录并继续: path=$entryPath, error=$message")
+                        LogKit.w(AppStrings.ui_queue_entry_failed_logged_continued_path_arg0_error_arg1.format(arg0 = (entryPath).toString(), arg1 = (message).toString()))
                         ackQueuedEntry(
                             currentStage = currentStage,
                             currentCategory = currentCategory,
@@ -1247,7 +1249,7 @@ internal class FileRuntimeTaskExecutor(
                 else -> Result.success(emptySet())
             }
             if (result.isFailure) {
-                LogKit.w("运行时队列小文件归档失败，回退未完成条目逐文件复制: ${result.exceptionOrNull()?.message.orEmpty()}")
+                LogKit.w(AppStrings.ui_archiving_small_files_runtime_queue_failed_unfinished_entries_were.format(arg0 = (result.exceptionOrNull()?.message.orEmpty()).toString()))
             }
             val completed = result.getOrDefault(emptySet()) +
                 result.exceptionOrNull()?.completedArchiveRelativePaths().orEmpty()
@@ -1675,7 +1677,7 @@ internal class FileRuntimeTaskExecutor(
                         task = task,
                         entry = trackedEntry,
                         message = failure?.message.orEmpty(),
-                        fallback = "文件夹创建失败",
+                        fallback = AppStrings.ui_folder_creation_failed,
                     )
                 }
             }
@@ -1694,7 +1696,7 @@ internal class FileRuntimeTaskExecutor(
                         task = task,
                         entry = trackedEntry,
                         message = failure?.message.orEmpty(),
-                        fallback = "创建空文件失败",
+                        fallback = AppStrings.ui_failed_create_empty_file,
                     )
                 }
             }
@@ -1712,7 +1714,7 @@ internal class FileRuntimeTaskExecutor(
                     task = task,
                     entry = trackedEntry,
                     message = failure.message.orEmpty(),
-                    fallback = "复制失败",
+                    fallback = AppStrings.ui_copy_failed,
                 )
             }
             return Result.failure(failure)
@@ -1727,7 +1729,7 @@ internal class FileRuntimeTaskExecutor(
                     task = task,
                     entry = trackedEntry,
                     message = failure.message.orEmpty(),
-                    fallback = "复制失败",
+                    fallback = AppStrings.ui_copy_failed,
                 )
             }
             return Result.failure(failure)
@@ -1752,7 +1754,7 @@ internal class FileRuntimeTaskExecutor(
                 task = task,
                 entry = trackedEntry,
                 message = result.exceptionOrNull()?.message.orEmpty(),
-                fallback = "复制失败",
+                fallback = AppStrings.ui_copy_failed,
             )
         } else {
             taskState.clearRuntimeByteItem(task, entry.destPath)
@@ -1950,7 +1952,7 @@ internal class FileRuntimeTaskExecutor(
                 task = task,
                 entry = retryEntry,
                 message = result.exceptionOrNull()?.message.orEmpty(),
-                fallback = "删除失败",
+                fallback = AppStrings.ui_delete_failed,
             )
         }
         return result
@@ -2160,7 +2162,7 @@ internal class FileRuntimeTaskExecutor(
         protocol: FileProtocol,
         isSource: Boolean,
     ): Throwable {
-        val label = if (isSource) "来源" else "目标"
+        val label = if (isSource) AppStrings.ui_source else AppStrings.ui_target
         return when (protocol) {
             FileProtocol.Device -> DeviceEndpointUnavailableException("${label}设备已断开连接")
             FileProtocol.Share -> ShareSessionUnavailableException("${label}共享会话已失效")

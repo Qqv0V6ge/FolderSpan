@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.dialog
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallMade
@@ -24,15 +26,15 @@ import com.folderspan.ui.state.device.DeviceRoleState
 import org.koin.compose.koinInject
 
 private val combinedServerConnectTypeNameMap = mapOf(
-    AUTO_CONNECT to "自动同意",
-    PERMANENTLY_BANNED to "始终拒绝",
-    APPROVED to "等待授权",
+    AUTO_CONNECT to AppStrings.ui_automatic_consent,
+    PERMANENTLY_BANNED to AppStrings.ui_always_refuse,
+    APPROVED to AppStrings.ui_waiting_authorization,
 )
 private val combinedServerConnectOptions = buildDeviceConnectOptionsUiState(combinedServerConnectTypeNameMap)
 
 private val combinedClientConnectTypeNameMap = mapOf(
-    AUTO_CONNECT to "自动连接",
-    APPROVED to "询问后连接",
+    AUTO_CONNECT to AppStrings.ui_automatically_connect,
+    APPROVED to AppStrings.ui_connect_after_asking,
 )
 private val combinedClientConnectOptions = buildDeviceConnectOptionsUiState(combinedClientConnectTypeNameMap)
 
@@ -127,29 +129,29 @@ fun EditCombinedDeviceDialog(
                     onDismissRequest()
                 }
             ) {
-                Text("保存")
+                Text(AppStrings.ui_save)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismissRequest) {
-                Text("取消")
+                Text(AppStrings.ui_cancel)
             }
         },
-        title = { Text("编辑设备") },
+        title = { Text(AppStrings.ui_edit_device) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 TextField(
                     value = editedDeviceName,
                     onValueChange = { value -> editedDeviceName = value },
-                    label = { Text("设备名称") },
+                    label = { Text(AppStrings.ui_device_name_4433eb13) },
                     isError = editedDeviceName.isEmpty(),
                     modifier = Modifier.fillMaxWidth()
                 )
 
                 DeviceAccessDirectionSection(
                     icon = Icons.AutoMirrored.Filled.CallReceived,
-                    title = "被访问",
-                    subtitle = "其他设备连接这台设备时",
+                    title = AppStrings.ui_visited,
+                    subtitle = AppStrings.ui_when_other_devices_connect_this_device,
                     iconTint = MaterialTheme.colorScheme.primary
                 ) {
                     EditableExposedDropdownMenu(
@@ -157,7 +159,7 @@ fun EditCombinedDeviceDialog(
                         value = serverConnectType,
                         isError = serverConnectType.isEmpty(),
                         onValueChange = { value -> serverConnectType = value },
-                        label = { Text("授权方式") },
+                        label = { Text(AppStrings.ui_authorization_method) },
                         readOnly = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -167,15 +169,15 @@ fun EditCombinedDeviceDialog(
                         value = deviceRole,
                         isError = roleNames.isNotEmpty() && deviceRole.isEmpty(),
                         onValueChange = { value -> deviceRole = value },
-                        label = { Text("访问角色") },
+                        label = { Text(AppStrings.ui_access_role) },
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
 
                 DeviceAccessDirectionSection(
                     icon = Icons.AutoMirrored.Filled.CallMade,
-                    title = "访问其他设备",
-                    subtitle = "这台设备主动连接其他设备时",
+                    title = AppStrings.ui_access_other_devices,
+                    subtitle = AppStrings.ui_when_this_device_actively_connects_other_devices,
                     iconTint = MaterialTheme.colorScheme.tertiary
                 ) {
                     EditableExposedDropdownMenu(
@@ -183,7 +185,7 @@ fun EditCombinedDeviceDialog(
                         value = clientConnectType,
                         isError = clientConnectType.isEmpty(),
                         onValueChange = { value -> clientConnectType = value },
-                        label = { Text("连接方式") },
+                        label = { Text(AppStrings.ui_connection_method) },
                         readOnly = true,
                         modifier = Modifier.fillMaxWidth()
                     )

@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.onboarding
 
+import strings.AppStrings
+
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -223,14 +225,14 @@ private fun WelcomeAgreementPolicySummary(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
-            text = "开始前请确认",
+            text = AppStrings.ui_please_confirm_before_starting,
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface
         )
         listOf(
-            "文件访问权限只用于你发起的浏览、管理和传输操作。",
-            "局域网发现和设备连接只在软件功能需要时使用。",
-            "应用默认不会主动上传本地文件。"
+            AppStrings.ui_file_access_only_used_browsing_management_transfer_operations_initiated,
+            AppStrings.ui_lan_discovery_device_connection_only_used_when_required_software,
+            AppStrings.ui_default_application_will_not_actively_upload_local_files
         ).forEach { item ->
             Row(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -314,7 +316,7 @@ private fun WelcomeAgreementDetails(
                 modifier = Modifier.size(18.dp)
             )
             Spacer(Modifier.width(8.dp))
-            Text("查看隐私政策如何覆盖这些功能")
+            Text(AppStrings.ui_see_how_these_features_covered_privacy_policy)
         }
     }
 }
@@ -356,7 +358,7 @@ private fun WelcomeAgreementBottomBar(
                         onClick = onContinue,
                         enabled = canContinueWelcomeAgreement(agreementAccepted)
                     ) {
-                        Text("同意并继续")
+                        Text(AppStrings.ui_agree_continue)
                         Spacer(Modifier.width(8.dp))
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowForward,
@@ -383,7 +385,7 @@ private fun WelcomeAgreementBottomBar(
                         enabled = canContinueWelcomeAgreement(agreementAccepted),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("同意并继续")
+                        Text(AppStrings.ui_agree_continue)
                         Spacer(Modifier.width(8.dp))
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowForward,
@@ -418,7 +420,7 @@ private fun AgreementConsent(
         )
         Column {
             Text(
-                text = "我已阅读并同意",
+                text = AppStrings.ui_i_have_read_agree,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -430,10 +432,10 @@ private fun AgreementConsent(
                     onClick = { onDocumentRequested(WelcomeAgreementDocumentType.UserAgreement) },
                     contentPadding = PaddingValues(horizontal = 0.dp)
                 ) {
-                    Text("用户协议")
+                    Text(AppStrings.ui_user_agreement)
                 }
                 Text(
-                    text = "和",
+                    text = AppStrings.ui_text_9a3eb34097,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -441,7 +443,7 @@ private fun AgreementConsent(
                     onClick = { onDocumentRequested(WelcomeAgreementDocumentType.PrivacyPolicy) },
                     contentPadding = PaddingValues(horizontal = 0.dp)
                 ) {
-                    Text("隐私政策")
+                    Text(AppStrings.ui_privacy_policy)
                 }
             }
         }
@@ -474,7 +476,7 @@ private fun WelcomeAgreementDocumentDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("知道了")
+                Text(AppStrings.ui_got_it)
             }
         }
     )

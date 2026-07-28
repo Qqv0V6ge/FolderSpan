@@ -10,6 +10,7 @@ import com.folderspan.utils.PathUtils
 import com.folderspan.utils.awaitDatabaseReady
 import com.folderspan.utils.executeAsOneOrNullAwait
 import com.folderspan.utils.SyncSnapshotChangeNotifier
+import strings.AppStrings
 import kotlin.time.Clock
 
 sealed class DeviceConnectActionResult {
@@ -127,7 +128,7 @@ suspend fun handleDeviceShareRequest(
             deviceState.publishShareConnectionResult(
                 deviceId = socketDevice.id,
                 status = FileShareStatus.REJECTED,
-                message = "对方拒绝接收"
+                message = AppStrings.ui_other_party_refused_receive
             )
         }
 
@@ -141,7 +142,7 @@ suspend fun handleDeviceShareRequest(
             deviceState.publishShareConnectionResult(
                 deviceId = socketDevice.id,
                 status = FileShareStatus.REJECTED,
-                message = "对方拒绝接收"
+                message = AppStrings.ui_other_party_refused_receive
             )
         }
     }

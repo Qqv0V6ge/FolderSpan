@@ -2,6 +2,8 @@
 
 package com.folderspan.service.network
 
+import strings.AppStrings
+
 import com.folderspan.data.main.network.*
 import com.folderspan.utils.IosSecurityScopeStore
 import com.folderspan.utils.LogKit
@@ -156,7 +158,7 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
                 }
             }
             libssh2_sftp_close_handle(handle)
-            LogKit.i("SFTP 列表: $target count=${entries.size}")
+            LogKit.i(AppStrings.ui_sftp_list_arg0_count_arg1.format(arg0 = (target).toString(), arg1 = (entries.size).toString()))
             Result.success(entries)
         }
     }
@@ -181,7 +183,7 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
                 val fd = open(localPath, O_WRONLY or O_CREAT or O_TRUNC, 420)
                 if (fd < 0) {
                     libssh2_sftp_close_handle(handle)
-                    return@withSecurityScopeIfNeeded Result.failure(posixError("无法创建本地文件"))
+                    return@withSecurityScopeIfNeeded Result.failure(posixError(AppStrings.ui_unable_create_local_file))
                 }
                 val buffer = ByteArray(8192)
                 var doneBytes = 0L
@@ -204,7 +206,7 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
                                 (readCount.toInt() - offset).toULong()
                             )
                             if (written <= 0) {
-                                return@withSecurityScopeIfNeeded Result.failure(posixError("写入本地文件失败"))
+                                return@withSecurityScopeIfNeeded Result.failure(posixError(AppStrings.ui_writing_local_file_failed))
                             }
                             offset += written.toInt()
                         }
@@ -240,7 +242,7 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
                 val fd = open(localPath, O_RDONLY)
                 if (fd < 0) {
                     libssh2_sftp_close_handle(handle)
-                    return@withSecurityScopeIfNeeded Result.failure(posixError("无法读取本地文件"))
+                    return@withSecurityScopeIfNeeded Result.failure(posixError(AppStrings.ui_unable_read_local_file))
                 }
                 val buffer = ByteArray(8192)
                 var doneBytes = 0L
@@ -249,7 +251,7 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
                         val readCount = read(fd, buffer.refTo(0), buffer.size.toULong())
                         if (readCount == 0L) break
                         if (readCount < 0L) {
-                            return@withSecurityScopeIfNeeded Result.failure(posixError("读取本地文件失败"))
+                            return@withSecurityScopeIfNeeded Result.failure(posixError(AppStrings.ui_failed_read_local_file))
                         }
                         var offset = 0
                         while (offset < readCount.toInt()) {
@@ -346,7 +348,7 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
         val sftpExtras = network.extras.sftp
         val authHint = if (sftpExtras.privateKey.isNotBlank()) "key" else "password"
         val knownHostsHint = if (sftpExtras.knownHosts.isNotBlank()) "known_hosts=provided" else "known_hosts=any"
-        LogKit.i("SFTP 连接: $host:$port user=${network.username} auth=$authHint $knownHostsHint")
+        LogKit.i(AppStrings.ui_sftp_connection_arg0_arg1_user_arg2_auth_arg3_arg4.format(arg0 = (host).toString(), arg1 = (port).toString(), arg2 = (network.username).toString(), arg3 = (authHint).toString(), arg4 = (knownHostsHint).toString()))
         try {
             if (libssh2_init(0) != 0) {
                 return@withContext Result.failure(Exception("初始化 SFTP 失败"))
@@ -427,7 +429,7 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
             LogKit.i("SFTP 已连接: $host:$port")
             block(sftp)
         } catch (e: Exception) {
-            LogKit.w("SFTP 操作失败: ${e.message}", e)
+            LogKit.w(AppStrings.ui_sftp_operation_failed_arg0.format(arg0 = (e.message).toString()), e)
             Result.failure(e)
         } finally {
             if (sftp != null) {
@@ -477,7 +479,7 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
     private fun detectLibssh2Stub(session: CPointer<LIBSSH2_SESSION>?): String? {
         val marker = sessionError(session, "").trim()
         if (!marker.contains("stub", ignoreCase = true)) return null
-        return "检测到 iOS libssh2 是 stub 占位库，请替换 ~/ios-native-xcframeworks/libssh2.xcframework 为真实 iOS 构建产物"
+        return AppStrings.ui_it_detected_that_ios_libssh2_stub_placeholder_library_please
     }
 
     private fun sessionError(session: CPointer<LIBSSH2_SESSION>?, fallback: String): String {

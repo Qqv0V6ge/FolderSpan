@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.onboarding
 
+import strings.AppStrings
+
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Devices
@@ -63,100 +65,100 @@ val onboardingPages = listOf(
     OnboardingPage(
         key = "link-share",
         widgetType = OnboardingWidgetType.LinkShare,
-        title = "快捷分享",
-        label = "生成链接",
-        description = "把当前文件或目录发布成临时访问链接，对方打开浏览器就能下载或查看。",
+        title = AppStrings.ui_quick_sharing,
+        label = AppStrings.ui_generate_link,
+        description = AppStrings.ui_publish_current_file_directory_temporary_access_link_other_party,
         icon = Icons.Default.Link,
         actions = listOf(
             OnboardingAction(
-                target = "文件",
-                action = "确认要分享的文件右侧显示菜单按钮",
+                target = AppStrings.ui_file,
+                action = AppStrings.ui_confirm_that_menu_button_appears_right_file_you_want,
             ),
             OnboardingAction(
-                target = "文件菜单",
-                action = "点击“分享”，进入快捷分享设置",
+                target = AppStrings.ui_file_menu,
+                action = AppStrings.ui_click_share_enter_quick_sharing_settings,
             ),
             OnboardingAction(
-                target = "分享入口",
-                action = "扫码或复制访问链接，在其他设备浏览器中打开分享页面",
+                target = AppStrings.ui_share_entrance,
+                action = AppStrings.ui_scan_qr_code_copy_access_link_open_sharing_page,
             ),
         ),
     ),
     OnboardingPage(
         key = "device-share",
         widgetType = OnboardingWidgetType.DeviceShare,
-        title = "设备分享",
-        label = "选择设备发送",
-        description = "在同一网络中选择一个设备发送文件。",
+        title = AppStrings.ui_device_sharing,
+        label = AppStrings.ui_select_device_send,
+        description = AppStrings.ui_select_device_same_network_send_file,
         icon = Icons.Default.Devices,
         actions = listOf(
             OnboardingAction(
-                target = "文件",
-                action = "确认要分享的文件右侧显示菜单按钮",
+                target = AppStrings.ui_file,
+                action = AppStrings.ui_confirm_that_menu_button_appears_right_file_you_want,
             ),
             OnboardingAction(
-                target = "文件菜单",
-                action = "点击“分享”，进入分享页面",
+                target = AppStrings.ui_file_menu,
+                action = AppStrings.ui_click_share_enter_sharing_page,
             ),
             OnboardingAction(
-                target = "分享到其他设备",
-                action = "选择同一网络中的设备发送文件",
+                target = AppStrings.ui_share_other_devices,
+                action = AppStrings.ui_select_device_same_network_send_files,
             ),
             OnboardingAction(
-                target = "接收方",
-                action = "对方同意设备分享请求",
+                target = AppStrings.ui_receiver,
+                action = AppStrings.ui_other_party_agrees_device_sharing_request,
             ),
         ),
     ),
     OnboardingPage(
         key = "remote-file",
         widgetType = OnboardingWidgetType.RemoteFiles,
-        title = "跨设备操作文件",
-        label = "像本地一样操作远端",
-        description = "连接设备后浏览远端目录，直接复制、移动、打开或删除文件，跨设备操作保持同一套文件体验。",
+        title = AppStrings.ui_manipulate_files_across_devices,
+        label = AppStrings.ui_operate_remote_like_local,
+        description = AppStrings.ui_after_connecting_device_browse_remote_directory_directly_copy_move,
         icon = Icons.Default.FolderOpen,
         actions = listOf(
             OnboardingAction(
-                target = "设备",
-                action = "选择已连接设备进入远端文件",
+                target = AppStrings.ui_equipment,
+                action = AppStrings.ui_select_connected_device_enter_remote_file,
             ),
             OnboardingAction(
-                target = "远端文件夹",
-                action = "选择要复制的文件夹",
+                target = AppStrings.ui_remote_folder,
+                action = AppStrings.ui_select_folder_copy,
             ),
             OnboardingAction(
-                target = "文件夹菜单",
-                action = "显示完整 Device Menu，并点击“复制”",
+                target = AppStrings.ui_folder_menu,
+                action = AppStrings.ui_display_complete_device_menu_click_copy,
             ),
             OnboardingAction(
-                target = "本地目录",
-                action = "切换到本地并点击“粘贴”",
+                target = AppStrings.ui_local_directory,
+                action = AppStrings.ui_switch_local_click_paste,
             ),
         ),
     ),
     OnboardingPage(
         key = "cloud-drive",
         widgetType = OnboardingWidgetType.CloudDrive,
-        title = "第三方网盘",
-        label = "挂载网络位置",
-        description = "添加 WebDAV、S3、SMB 等网络位置，把第三方网盘和服务器目录放进统一文件列表。",
+        title = AppStrings.ui_third_party_network_disk,
+        label = AppStrings.ui_mount_network_location,
+        description = AppStrings.ui_add_webdav_s3_smb_other_network_locations_put_third,
         icon = Icons.Default.Cloud,
         actions = listOf(
             OnboardingAction(
-                target = "网络位置",
-                action = "选择网络位置进入网盘文件",
+                target = AppStrings.ui_network_location,
+                action = AppStrings.ui_select_network_location_enter_network_disk_file,
             ),
             OnboardingAction(
-                target = "远端文件夹",
-                action = "选择要复制的文件夹",
+                target = AppStrings.ui_remote_folder,
+                action = AppStrings.ui_select_folder_copy,
             ),
             OnboardingAction(
-                target = "文件夹菜单",
-                action = "显示完整网络菜单，并点击“复制”",
+                target = AppStrings.ui_folder_menu,
+                action = AppStrings.ui_display_full_network_menu_click_copy,
             ),
             OnboardingAction(
-                target = "本地目录",
-                action = "切换到本地并点击“粘贴”",
+                target = AppStrings.ui_local_directory,
+                action = AppStrings.ui_switch_local_click_paste,
             ),
         ),
     ),

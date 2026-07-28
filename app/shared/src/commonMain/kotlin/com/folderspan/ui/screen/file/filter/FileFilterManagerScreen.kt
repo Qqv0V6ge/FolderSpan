@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.file.filter
 
+import strings.AppStrings
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.itemsIndexed
@@ -44,7 +46,7 @@ class FileFilterManagerScreen(private val filterId: Long) : AppScreenRoute {
         AppScaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text("${fileFilter?.name.orEmpty()} - 过滤类型") },
+                    title = { Text(AppStrings.ui_arg0_filter_type.format(arg0 = (fileFilter?.name.orEmpty()).toString())) },
                     navigationIcon = {
                         IconButton({
                             // TODO 这里应该是HomeNavigator文件处理
@@ -64,7 +66,7 @@ class FileFilterManagerScreen(private val filterId: Long) : AppScreenRoute {
                 ExtendedFloatingActionButton(
                     onClick = { fileFilterState.updateCreateDialog(true) },
                     icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                    text = { Text("新增") }
+                    text = { Text(AppStrings.ui_new_2cd9e6ce) }
                 )
             }
         ) { item ->
@@ -123,8 +125,8 @@ class FileFilterManagerScreen(private val filterId: Long) : AppScreenRoute {
 
         if (isCreateDialog) {
             TextFieldDialog(
-                "新增扩展名",
-                label = "名称",
+                AppStrings.ui_add_extension,
+                label = AppStrings.ui_name,
                 verifyFun = { text -> VerificationUtils.filterExtensions(text, fileFilter.extensions) }
             ) { item ->
                 fileFilterState.updateCreateDialog(false)

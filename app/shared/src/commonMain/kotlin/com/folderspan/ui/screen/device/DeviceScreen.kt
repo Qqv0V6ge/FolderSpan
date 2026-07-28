@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.device
 
+import strings.AppStrings
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -63,14 +65,14 @@ import kotlin.time.Instant
 import com.folderspan.db.Device as DbDevice
 
 internal val serverConnectTypeNameMap = mapOf(
-    AUTO_CONNECT to "自动同意",
-    PERMANENTLY_BANNED to "始终拒绝",
-    APPROVED to "等待授权",
+    AUTO_CONNECT to AppStrings.ui_automatic_consent,
+    PERMANENTLY_BANNED to AppStrings.ui_always_refuse,
+    APPROVED to AppStrings.ui_waiting_authorization,
 )
 
 internal val clientConnectTypeNameMap = mapOf(
-    AUTO_CONNECT to "自动连接",
-    APPROVED to "询问后连接",
+    AUTO_CONNECT to AppStrings.ui_automatically_connect,
+    APPROVED to AppStrings.ui_connect_after_asking,
 )
 
 
@@ -368,7 +370,7 @@ class DeviceScreen : AppScreenRoute {
 
         if (showSearchDialog) {
             SearchDialog(
-                title = "搜索设备",
+                title = AppStrings.ui_search_device,
                 query = searchDraft,
                 onQueryChange = { value -> searchDraft = value },
                 onConfirm = {
@@ -378,8 +380,8 @@ class DeviceScreen : AppScreenRoute {
                     showSearchDialog = false
                 },
                 onDismissRequest = { showSearchDialog = false },
-                confirmText = "搜索",
-                dismissText = "重置",
+                confirmText = AppStrings.ui_search,
+                dismissText = AppStrings.ui_reset,
                 onDismissButtonClick = {
                     clearSelection()
                     searchQuery = ""
@@ -387,7 +389,7 @@ class DeviceScreen : AppScreenRoute {
                     scope.launch { refreshDevices() }
                     showSearchDialog = false
                 },
-                label = "设备名",
+                label = AppStrings.ui_device_name,
                 onClear = { searchDraft = "" }
             )
         }
@@ -515,7 +517,7 @@ class DeviceScreen : AppScreenRoute {
             topBar = {
                 TopAppBar(
                     title = {
-                        Text(if (selectionMode) "已选 ${selectedDeviceIds.size} 项" else "设备")
+                        Text(if (selectionMode) AppStrings.ui_arg0_items_selected.format(arg0 = (selectedDeviceIds.size).toString()) else AppStrings.ui_equipment)
                     },
                     navigationIcon = {
                         IconButton(
@@ -541,7 +543,7 @@ class DeviceScreen : AppScreenRoute {
                                 showSearchDialog = true
                             }
                         ) {
-                            Icon(Icons.Default.Search, contentDescription = "搜索设备")
+                            Icon(Icons.Default.Search, contentDescription = AppStrings.ui_search_device)
                         }
 
                         if (selectionMode && displayItems.isNotEmpty()) {
@@ -552,14 +554,14 @@ class DeviceScreen : AppScreenRoute {
                             ) {
                                 Icon(
                                     Icons.Default.DoneAll,
-                                    contentDescription = if (hasAllVisibleSelected) "取消全选" else "全选"
+                                    contentDescription = if (hasAllVisibleSelected) AppStrings.ui_deselect_all else AppStrings.ui_select_all
                                 )
                             }
                         }
 
                         if (!selectionMode && selectableDeviceIds.isNotEmpty()) {
                             IconButton(onClick = { selectionMode = true }) {
-                                Icon(Icons.Default.Checklist, contentDescription = "批量操作")
+                                Icon(Icons.Default.Checklist, contentDescription = AppStrings.ui_batch_operation)
                             }
                         }
                     }
@@ -579,7 +581,7 @@ class DeviceScreen : AppScreenRoute {
                         ExtendedFloatingActionButton(
                             onClick = { navigator.push(DeviceRoleScreen()) },
                             icon = { Icon(Icons.Default.Person, contentDescription = null) },
-                            text = { Text("角色") }
+                            text = { Text(AppStrings.ui_role) }
                         )
                     }
                 }
@@ -619,7 +621,7 @@ class DeviceScreen : AppScreenRoute {
 
                 if (displayItems.isEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        DeviceSectionPlaceholder("暂无设备")
+                        DeviceSectionPlaceholder(AppStrings.ui_no_equipment_yet)
                     }
                 } else {
                     items(displayItems, key = { item -> item.id }) { item ->
@@ -813,7 +815,7 @@ class DeviceScreen : AppScreenRoute {
                 if (item.isManageable) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         DeviceAccessBlock(
-                            label = "被访问",
+                            label = AppStrings.ui_visited,
                             category = DeviceCategory.SERVER,
                             device = item.serverAccess,
                             enabled = !selectionMode,
@@ -827,7 +829,7 @@ class DeviceScreen : AppScreenRoute {
                         )
 
                         DeviceAccessBlock(
-                            label = "访问其他设备",
+                            label = AppStrings.ui_access_other_devices,
                             category = DeviceCategory.CLIENT,
                             device = item.clientAccess,
                             enabled = !selectionMode,
@@ -869,12 +871,12 @@ private fun rememberSocketConnectionStatus(
     connection: SocketDevice
 ): AccessStatusUi {
     return when (connection.connectType) {
-        Connect -> AccessStatusUi(Icons.Default.CheckCircle, "已连接", colorScheme.primary)
-        Fail -> AccessStatusUi(Icons.Default.Cancel, "连接失败", colorScheme.error)
-        Rejected -> AccessStatusUi(Icons.Default.Cancel, "拒绝连接", colorScheme.error)
-        Loading -> AccessStatusUi(Icons.Default.Schedule, "连接中", colorScheme.tertiary)
-        New -> AccessStatusUi(Icons.Default.Schedule, "新设备待处理", colorScheme.secondary)
-        UnConnect -> AccessStatusUi(Icons.Default.Schedule, "未连接", colorScheme.onSurfaceVariant)
+        Connect -> AccessStatusUi(Icons.Default.CheckCircle, AppStrings.ui_connected, colorScheme.primary)
+        Fail -> AccessStatusUi(Icons.Default.Cancel, AppStrings.ui_connection_failed, colorScheme.error)
+        Rejected -> AccessStatusUi(Icons.Default.Cancel, AppStrings.ui_connection_refused, colorScheme.error)
+        Loading -> AccessStatusUi(Icons.Default.Schedule, AppStrings.ui_connecting, colorScheme.tertiary)
+        New -> AccessStatusUi(Icons.Default.Schedule, AppStrings.ui_new_device_pending, colorScheme.secondary)
+        UnConnect -> AccessStatusUi(Icons.Default.Schedule, AppStrings.ui_not_connected, colorScheme.onSurfaceVariant)
     }
 }
 
@@ -888,9 +890,9 @@ private fun DeviceOutgoingConnectionBlock(
     val status = rememberSocketConnectionStatus(connection)
     val actionLabel = when (connection.connectType) {
         Connect -> null
-        Loading -> "取消"
-        New -> "处理"
-        else -> "连接"
+        Loading -> AppStrings.ui_cancel
+        New -> AppStrings.ui_process
+        else -> AppStrings.ui_connect
     }
 
     Surface(
@@ -919,7 +921,7 @@ private fun DeviceOutgoingConnectionBlock(
                 ConnectionStatusIndicator(status)
             }
 
-            actionLabel?.takeIf { label -> label != "连接" }?.let { label ->
+            actionLabel?.takeIf { label -> label != AppStrings.ui_connect }?.let { label ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -949,16 +951,16 @@ private fun DeviceBatchActionsFab(
         modifier = Modifier.padding(8.dp)
     ) {
         FloatingActionButton(onClick = onBatchServerAccess) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "批量修改被访问")
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = AppStrings.ui_batch_modification_accessed)
         }
         FloatingActionButton(onClick = onBatchClientAccess) {
-            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "批量修改访问其他设备")
+            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = AppStrings.ui_modify_access_other_devices_batches)
         }
         ExtendedFloatingActionButton(
             onClick = onBatchDelete,
             containerColor = colorScheme.error,
-            icon = { Icon(Icons.Default.Delete, contentDescription = "批量删除设备") },
-            text = { Text("删除") }
+            icon = { Icon(Icons.Default.Delete, contentDescription = AppStrings.ui_delete_devices_batches) },
+            text = { Text(AppStrings.ui_delete) }
         )
     }
 }
@@ -972,7 +974,7 @@ private fun DeviceListItemMenu(
 
     Box {
         IconButton(onClick = { expanded = true }) {
-            Icon(Icons.Default.MoreVert, contentDescription = "更多操作")
+            Icon(Icons.Default.MoreVert, contentDescription = AppStrings.ui_more_actions)
         }
 
         DropdownMenu(
@@ -980,7 +982,7 @@ private fun DeviceListItemMenu(
             onDismissRequest = { expanded = false }
         ) {
             DropdownMenuItem(
-                text = { Text("编辑") },
+                text = { Text(AppStrings.ui_edit) },
                 onClick = {
                     expanded = false
                     onEditClick()
@@ -988,7 +990,7 @@ private fun DeviceListItemMenu(
             )
 
             DropdownMenuItem(
-                text = { Text("删除设备") },
+                text = { Text(AppStrings.ui_remove_device) },
                 onClick = {
                     expanded = false
                     onDeleteClick()
@@ -1098,7 +1100,7 @@ internal fun DeviceAccessBlock(
                         if (enabled) {
                             Icon(
                                 imageVector = if (expanded) Icons.Default.ArrowDropUp else Icons.Default.ArrowDropDown,
-                                contentDescription = "修改$label",
+                                contentDescription = AppStrings.ui_modify_arg0.format(arg0 = (label).toString()),
                                 modifier = Modifier.size(18.dp),
                                 tint = colorScheme.onSurfaceVariant
                             )
@@ -1126,7 +1128,7 @@ internal fun DeviceAccessBlock(
 
             if (category == DeviceCategory.SERVER) {
                 Text(
-                    text = "角色: ${device?.roleName?.takeIf { roleName -> roleName.isNotBlank() } ?: "未设置"}",
+                    text = AppStrings.ui_role_arg0.format(arg0 = (device?.roleName?.takeIf { roleName -> roleName.isNotBlank() } ?: AppStrings.ui_not_set).toString()),
                     style = typography.bodySmall,
                     color = colorScheme.onSurfaceVariant
                 )
@@ -1138,7 +1140,7 @@ internal fun DeviceAccessBlock(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "上次连接: $lastConnectionText",
+                    text = AppStrings.ui_last_connection_arg0.format(arg0 = (lastConnectionText).toString()),
                     style = typography.bodySmall,
                     color = colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f)
@@ -1157,12 +1159,12 @@ internal fun DeviceAccessBlock(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Close,
-                                contentDescription = "关闭",
+                                contentDescription = AppStrings.ui_close,
                                 modifier = Modifier.size(16.dp),
                                 tint = colorScheme.onErrorContainer
                             )
                             Text(
-                                text = "关闭",
+                                text = AppStrings.ui_close,
                                 style = typography.bodySmall,
                                 color = colorScheme.onErrorContainer
                             )
@@ -1204,16 +1206,16 @@ private fun rememberAccessStatus(
     return when (category) {
         DeviceCategory.SERVER -> {
             when (device?.connectionType) {
-                AUTO_CONNECT -> AccessStatusUi(Icons.Default.CheckCircle, "自动同意", colorScheme.primary)
-                PERMANENTLY_BANNED -> AccessStatusUi(Icons.Default.Cancel, "始终拒绝", colorScheme.error)
-                else -> AccessStatusUi(Icons.Default.Schedule, "等待授权", colorScheme.tertiary)
+                AUTO_CONNECT -> AccessStatusUi(Icons.Default.CheckCircle, AppStrings.ui_automatic_consent, colorScheme.primary)
+                PERMANENTLY_BANNED -> AccessStatusUi(Icons.Default.Cancel, AppStrings.ui_always_refuse, colorScheme.error)
+                else -> AccessStatusUi(Icons.Default.Schedule, AppStrings.ui_waiting_authorization, colorScheme.tertiary)
             }
         }
 
         DeviceCategory.CLIENT -> {
             when (device?.connectionType) {
-                AUTO_CONNECT -> AccessStatusUi(Icons.Default.CheckCircle, "自动连接", colorScheme.primary)
-                else -> AccessStatusUi(Icons.Default.Schedule, "询问后连接", colorScheme.tertiary)
+                AUTO_CONNECT -> AccessStatusUi(Icons.Default.CheckCircle, AppStrings.ui_automatically_connect, colorScheme.primary)
+                else -> AccessStatusUi(Icons.Default.Schedule, AppStrings.ui_connect_after_asking, colorScheme.tertiary)
             }
         }
     }
@@ -1221,7 +1223,7 @@ private fun rememberAccessStatus(
 
 private fun formatAccessTime(epochSeconds: Long?): String {
     if (epochSeconds == null || epochSeconds <= 0L) {
-        return "未连接"
+        return AppStrings.ui_not_connected
     }
 
     return Instant.fromEpochSeconds(epochSeconds)

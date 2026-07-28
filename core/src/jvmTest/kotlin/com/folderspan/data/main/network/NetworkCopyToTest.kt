@@ -1,5 +1,6 @@
 package com.folderspan.data.main.network
 
+import com.folderspan.test.ChineseLocalizationTest
 import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
@@ -15,7 +16,7 @@ import java.io.File
 import kotlin.io.path.createTempDirectory
 import kotlin.test.*
 
-class NetworkCopyToTest {
+class NetworkCopyToTest : ChineseLocalizationTest() {
     @Test
     fun sameNetworkFileCopyUsesServerSideCopyWithoutDownloadOrUpload() = runBlocking {
         val localTaskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())

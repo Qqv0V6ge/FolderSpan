@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.dialog
 
+import strings.AppStrings
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -59,7 +61,7 @@ fun TaskInfoDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
             TextButton(onDismiss) {
-                Text("取消")
+                Text(AppStrings.ui_cancel)
             }
         },
         dismissButton = {
@@ -70,11 +72,11 @@ fun TaskInfoDialog(
                         TextButton(
                             onClick = { fileState.continueTask(latestTask) }
                         ) {
-                            Text("继续任务")
+                            Text(AppStrings.ui_continue_task)
                         }
                     }
                     TextButton(onToResult) {
-                        Text("查看结果")
+                        Text(AppStrings.ui_view_results)
                     }
                     TextButton(
                         {
@@ -82,7 +84,7 @@ fun TaskInfoDialog(
                             onDismiss()
                         }
                     ) {
-                        Text("删除任务")
+                        Text(AppStrings.ui_delete_task)
                     }
                 }
 
@@ -93,12 +95,12 @@ fun TaskInfoDialog(
                             onDismiss()
                         }
                     ) {
-                        Text("取消任务")
+                        Text(AppStrings.ui_cancel_task)
                     }
                     TextButton(
                         { taskState.requestPause(latestTask) }
                     ) {
-                        Text("暂停任务")
+                        Text(AppStrings.ui_pause_task)
                     }
                 }
 
@@ -109,12 +111,12 @@ fun TaskInfoDialog(
                             onDismiss()
                         }
                     ) {
-                        Text("取消任务")
+                        Text(AppStrings.ui_cancel_task)
                     }
                     TextButton(
                         { taskState.requestResume(latestTask) }
                     ) {
-                        Text("继续任务")
+                        Text(AppStrings.ui_continue_task)
                     }
                 }
             }
@@ -191,7 +193,10 @@ private fun FileOperation(task: Task) {
     }
     val summaryResults = remember(task.result) {
         task.result.entries.take(1).map { entry ->
-            normalizeTaskResultDisplay(entry.key, entry.value)
+            normalizeTaskResultDisplay(
+                entry.key,
+                task.resultMessage(entry.key, entry.value),
+            )
         }
     }
     val isActiveTask = task.status == StatusEnum.LOADING || task.status == StatusEnum.PAUSE
@@ -210,7 +215,7 @@ private fun FileOperation(task: Task) {
             horizontalArrangement = Arrangement.Center,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("$total 总计")
+            Text(AppStrings.ui_arg0_total.format(arg0 = (total).toString()))
             Spacer(Modifier.width(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Spacer(
@@ -220,7 +225,7 @@ private fun FileOperation(task: Task) {
                         .background(ProgressIndicatorDefaults.linearColor)
                 )
                 Spacer(Modifier.width(4.dp))
-                Text("$currentIndex 完成")
+                Text(AppStrings.ui_arg0_complete.format(arg0 = (currentIndex).toString()))
             }
             Spacer(Modifier.width(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -231,7 +236,7 @@ private fun FileOperation(task: Task) {
                         .background(ProgressIndicatorDefaults.linearTrackColor)
                 )
                 Spacer(Modifier.width(4.dp))
-                Text("${(total - currentIndex).coerceAtLeast(0)} 剩余")
+                Text(AppStrings.ui_arg0_remaining.format(arg0 = ((total - currentIndex).coerceAtLeast(0)).toString()))
             }
         }
         if (task.status == StatusEnum.LOADING || task.status == StatusEnum.PAUSE) {
@@ -240,11 +245,11 @@ private fun FileOperation(task: Task) {
                 horizontalArrangement = Arrangement.Center,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("速度 ${task.runtimeMetricSpeedText() ?: "--"}")
+                Text(AppStrings.ui_speed_arg0.format(arg0 = (task.runtimeMetricSpeedText() ?: "--").toString()))
                 Spacer(Modifier.width(8.dp))
-                Text("预计剩余 ${task.runtimeMetricRemainingText() ?: "--"}")
+                Text(AppStrings.ui_estimated_remaining_arg0.format(arg0 = (task.runtimeMetricRemainingText() ?: "--").toString()))
                 Spacer(Modifier.width(8.dp))
-                Text("并行 ${task.activeParallelCount()}")
+                Text(AppStrings.ui_parallel_arg0.format(arg0 = (task.activeParallelCount()).toString()))
             }
         }
         Spacer(Modifier.height(16.dp))
@@ -297,7 +302,7 @@ private fun FileOperation(task: Task) {
             }
             if (failureCount > 1) {
                 Spacer(Modifier.height(8.dp))
-                Text("其余失败详情请点击“查看结果”")
+                Text(AppStrings.ui_other_failure_details_please_click_view_results)
             }
         }
         if (failureCount == 0 && summaryResults.isNotEmpty()) {

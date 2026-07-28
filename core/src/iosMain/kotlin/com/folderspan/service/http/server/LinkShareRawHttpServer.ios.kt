@@ -1,5 +1,7 @@
 package com.folderspan.service.http.server
 
+import strings.AppStrings
+
 import com.folderspan.service.http.server.linkshare.LinkShareHttpHeader
 import com.folderspan.service.http.server.linkshare.LinkShareHttpRequest
 import com.folderspan.service.http.server.linkshare.LinkShareHttpRequestBody
@@ -92,7 +94,7 @@ internal class LinkShareRawHttpServer(
 
     fun start(port: Int) {
         if (acceptJob?.isActive == true || serverFd >= 0) {
-            LogKit.i("iOS LinkShareRawHttpServer($scheme) 已在运行，跳过重复启动")
+            LogKit.i(AppStrings.ui_ios_linksharerawhttpserver_arg0_already_running_skip_repeated_startup.format(arg0 = (scheme).toString()))
             return
         }
         val context = if (usesTlsContext()) {
@@ -110,7 +112,7 @@ internal class LinkShareRawHttpServer(
         serverFd = fd
         acceptJob = scope.launch {
             try {
-                LogKit.i("iOS LinkShareRawHttpServer($scheme) 开始监听: $port")
+                LogKit.i(AppStrings.ui_ios_linksharerawhttpserver_arg0_starts_listening_arg1.format(arg0 = (scheme).toString(), arg1 = (port).toString()))
                 while (isActive) {
                     val client = withContext(Dispatchers.Default) { acceptClient(fd) }
                     if (client.fd < 0) {
@@ -118,7 +120,7 @@ internal class LinkShareRawHttpServer(
                         break
                     }
                     if (!clientSemaphore.tryAcquire()) {
-                        LogKit.w("iOS LinkShareRawHttpServer($scheme) 连接数已达上限，拒绝新连接")
+                        LogKit.w(AppStrings.ui_ios_linksharerawhttpserver_arg0_number_connections_has_reached_upper_limit.format(arg0 = (scheme).toString()))
                         close(client.fd)
                         continue
                     }
@@ -136,7 +138,7 @@ internal class LinkShareRawHttpServer(
                 throw CancellationException("iOS LinkShareRawHttpServer($scheme) 已停止")
             } catch (error: Throwable) {
                 if (isActive) {
-                    LogKit.e("iOS LinkShareRawHttpServer($scheme) accept 异常: ${error.message}", error)
+                    LogKit.e(AppStrings.ui_ios_linksharerawhttpserver_arg0_accept_exception_arg1.format(arg0 = (scheme).toString(), arg1 = (error.message).toString()), error)
                 }
             } finally {
                 closeServerSocket(fd, context)
@@ -216,7 +218,7 @@ internal class LinkShareRawHttpServer(
             }
         } catch (error: Throwable) {
             if (!error.isExpectedClientDisconnect()) {
-                LogKit.e("iOS LinkShareRawHttpServer($scheme/$requestScheme) 请求处理异常: ${error.message}", error)
+                LogKit.e(AppStrings.ui_ios_linksharerawhttpserver_arg0_arg1_request_processing_exception_arg2.format(arg0 = (scheme).toString(), arg1 = (requestScheme).toString(), arg2 = (error.message).toString()), error)
                 runCatching { connection?.let { writeResponse(it, LinkShareHttpResponse.bytes(500), keepAlive = false) } }
             }
         } finally {

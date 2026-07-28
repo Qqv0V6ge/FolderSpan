@@ -1,5 +1,7 @@
 package com.folderspan.pro.presentation.screen.auth
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -96,12 +98,12 @@ private fun LoginFormSection(
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         FeatureFormHeader(
-            title = "登录账号",
-            description = "输入邮箱和密码，继续访问你的个人空间。",
+            title = AppStrings.ui_login_account,
+            description = AppStrings.ui_text_bb0110439f,
         )
 
         FeatureTextField(
-            label = "邮箱",
+            label = AppStrings.ui_email,
             value = email,
             onValueChange = onEmailChange,
             placeholder = "name@example.com",
@@ -111,8 +113,8 @@ private fun LoginFormSection(
         )
 
         FeaturePasswordField(
-            label = "密码",
-            placeholder = "请输入你的密码",
+            label = AppStrings.ui_password,
+            placeholder = AppStrings.ui_please_enter_your_password,
             password = password,
             passwordVisible = passwordVisible,
             onPasswordChange = onPasswordChange,
@@ -127,20 +129,20 @@ private fun LoginFormSection(
         )
 
         FeatureSubmitButton(
-            text = if (isSubmitting) "登录中..." else "登录",
+            text = if (isSubmitting) AppStrings.ui_login_ec507ddf else AppStrings.ui_login,
             onClick = onSubmit,
             enabled = !isSubmitting,
         )
 
         FeatureFullWidthTextButton(
-            text = "忘记密码？",
+            text = AppStrings.ui_forgot_your_password,
             onClick = onNavigateToRecovery,
             enabled = !isSubmitting,
         )
 
         FeatureAuthSwitchRow(
-            prompt = "还没有账号？",
-            actionLabel = "立即注册",
+            prompt = AppStrings.ui_don_t_have_account_yet,
+            actionLabel = AppStrings.ui_register_now,
             onActionClick = onNavigateToRegistration,
             enabled = !isSubmitting,
         )

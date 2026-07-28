@@ -1,6 +1,7 @@
 package com.folderspan.extensions
 
 import com.folderspan.utils.secureRandomBytes
+import strings.AppStrings
 
 /**
  * 将整型 [Int] 作为扩展，用于生成指定长度的随机密码。
@@ -32,7 +33,7 @@ fun Int.randomString(
 
     // 若没有选择任何字符类型，则抛出异常
     require(characterPool.isNotEmpty()) {
-        "没有选择任何可用的字符类型！请至少启用一种字符组。"
+        AppStrings.ui_select_at_least_one_character_group
     }
 
     return buildString(this) {

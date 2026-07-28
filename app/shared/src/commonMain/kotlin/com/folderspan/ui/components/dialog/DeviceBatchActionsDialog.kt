@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.dialog
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallMade
@@ -49,28 +51,28 @@ fun DeviceBatchServerAccessDialog(
 
     AlertDialog(
         onDismissRequest = onDismissRequest,
-        title = { Text("批量修改被访问") },
+        title = { Text(AppStrings.ui_batch_modification_accessed) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
                     if (eligibleCount == count) {
-                        "将修改已选 $count 台设备的被访问设置。"
+                        AppStrings.ui_accessed_settings_selected_arg0_devices_will_modified.format(arg0 = (count).toString())
                     } else {
-                        "将修改 $eligibleCount / $count 台已选设备的被访问设置。"
+                        AppStrings.ui_accessed_settings_arg0_arg1_selected_devices_will_modified.format(arg0 = (eligibleCount).toString(), arg1 = (count).toString())
                     }
                 )
 
                 DeviceBatchConnectionSection(
                     icon = Icons.AutoMirrored.Filled.CallReceived,
-                    title = "被访问",
-                    subtitle = "其他设备连接这些设备时",
+                    title = AppStrings.ui_visited,
+                    subtitle = AppStrings.ui_when_other_devices_connect_these_devices,
                     iconTint = MaterialTheme.colorScheme.primary
                 ) {
                     EditableExposedDropdownMenu(
                         optionsUiState = StringListUiState(connectionOptions.labels),
                         value = selectedConnection,
                         onValueChange = { value -> selectedConnection = value },
-                        label = { Text("授权方式") },
+                        label = { Text(AppStrings.ui_authorization_method) },
                         modifier = Modifier.fillMaxWidth(),
                         readOnly = true,
                         isError = selectedConnection.isEmpty()
@@ -80,7 +82,7 @@ fun DeviceBatchServerAccessDialog(
                         optionsUiState = StringListUiState(roleNames),
                         value = selectedRoleName,
                         onValueChange = { value -> selectedRoleName = value },
-                        label = { Text("访问角色") },
+                        label = { Text(AppStrings.ui_access_role) },
                         modifier = Modifier.fillMaxWidth(),
                         isError = roleNames.isNotEmpty() && selectedRoleName.isEmpty()
                     )
@@ -102,12 +104,12 @@ fun DeviceBatchServerAccessDialog(
                     )
                 }
             ) {
-                Text("保存")
+                Text(AppStrings.ui_save)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismissRequest) {
-                Text("取消")
+                Text(AppStrings.ui_cancel)
             }
         }
     )
@@ -128,28 +130,28 @@ fun DeviceBatchClientAccessDialog(
 
     AlertDialog(
         onDismissRequest = onDismissRequest,
-        title = { Text("批量修改访问其他设备") },
+        title = { Text(AppStrings.ui_modify_access_other_devices_batches) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
                     if (eligibleCount == count) {
-                        "将修改已选 $count 台设备访问其他设备时的连接方式。"
+                        AppStrings.ui_connection_method_selected_arg0_devices_when_accessing_other_devices.format(arg0 = (count).toString())
                     } else {
-                        "将修改 $eligibleCount / $count 台已选设备访问其他设备时的连接方式。"
+                        AppStrings.ui_connection_method_arg0_arg1_selected_devices_when_accessing_other.format(arg0 = (eligibleCount).toString(), arg1 = (count).toString())
                     }
                 )
 
                 DeviceBatchConnectionSection(
                     icon = Icons.AutoMirrored.Filled.CallMade,
-                    title = "访问其他设备",
-                    subtitle = "这些设备主动连接其他设备时",
+                    title = AppStrings.ui_access_other_devices,
+                    subtitle = AppStrings.ui_when_these_devices_actively_connect_other_devices,
                     iconTint = MaterialTheme.colorScheme.tertiary
                 ) {
                     EditableExposedDropdownMenu(
                         optionsUiState = StringListUiState(connectionOptions.labels),
                         value = selectedConnection,
                         onValueChange = { value -> selectedConnection = value },
-                        label = { Text("连接方式") },
+                        label = { Text(AppStrings.ui_connection_method) },
                         modifier = Modifier.fillMaxWidth(),
                         readOnly = true,
                         isError = selectedConnection.isEmpty()
@@ -165,12 +167,12 @@ fun DeviceBatchClientAccessDialog(
                     onConfirm(connectionType)
                 }
             ) {
-                Text("保存")
+                Text(AppStrings.ui_save)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismissRequest) {
-                Text("取消")
+                Text(AppStrings.ui_cancel)
             }
         }
     )
@@ -229,16 +231,16 @@ fun DeviceBatchDeleteDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismissRequest,
-        title = { Text("批量删除设备") },
-        text = { Text("确定要删除已选 $count 台设备吗？") },
+        title = { Text(AppStrings.ui_delete_devices_batches) },
+        text = { Text(AppStrings.ui_you_sure_you_want_delete_selected_arg0_devices.format(arg0 = (count).toString())) },
         confirmButton = {
             TextButton(onClick = onConfirm) {
-                Text("删除")
+                Text(AppStrings.ui_delete)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismissRequest) {
-                Text("取消")
+                Text(AppStrings.ui_cancel)
             }
         }
     )

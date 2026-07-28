@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.dialog
 
+import strings.AppStrings
+
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -13,16 +15,22 @@ fun NetworkConnectDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismissRequest,
-        title = { Text("连接网络设备") },
-        text = { Text("是否连接 \"$name\"？") },
+        title = { Text(AppStrings.ui_connect_network_devices) },
+        text = {
+            Text(
+                AppStrings.dialog_connect_network_device.format(
+                    deviceName = name,
+                ),
+            )
+        },
         confirmButton = {
             TextButton(onClick = onConfirm) {
-                Text("连接")
+                Text(AppStrings.ui_connect)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismissRequest) {
-                Text("取消")
+                Text(AppStrings.ui_cancel)
             }
         }
     )
@@ -36,16 +44,22 @@ fun NetworkDeleteDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismissRequest,
-        title = { Text("确认删除") },
-        text = { Text("确定要删除 \"$name\" 吗？") },
+        title = { Text(AppStrings.ui_confirm_deletion) },
+        text = {
+            Text(
+                AppStrings.dialog_delete_device.format(
+                    deviceName = name,
+                ),
+            )
+        },
         confirmButton = {
             TextButton(onClick = onConfirm) {
-                Text("删除")
+                Text(AppStrings.ui_delete)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismissRequest) {
-                Text("取消")
+                Text(AppStrings.ui_cancel)
             }
         }
     )
@@ -59,16 +73,22 @@ fun NetworkBatchConnectDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismissRequest,
-        title = { Text("批量连接") },
-        text = { Text("是否连接已选 $count 项网络设备？") },
+        title = { Text(AppStrings.ui_batch_connection) },
+        text = {
+            Text(
+                AppStrings.dialog_connect_selected_network_devices.format(
+                    count = count.toString(),
+                ),
+            )
+        },
         confirmButton = {
             TextButton(onClick = onConfirm) {
-                Text("连接")
+                Text(AppStrings.ui_connect)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismissRequest) {
-                Text("取消")
+                Text(AppStrings.ui_cancel)
             }
         }
     )
@@ -82,16 +102,22 @@ fun NetworkBatchDeleteDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismissRequest,
-        title = { Text("批量删除") },
-        text = { Text("确定要删除已选 $count 项网络设备吗？") },
+        title = { Text(AppStrings.ui_batch_delete) },
+        text = {
+            Text(
+                AppStrings.dialog_delete_selected_network_devices.format(
+                    count = count.toString(),
+                ),
+            )
+        },
         confirmButton = {
             TextButton(onClick = onConfirm) {
-                Text("删除")
+                Text(AppStrings.ui_delete)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismissRequest) {
-                Text("取消")
+                Text(AppStrings.ui_cancel)
             }
         }
     )
@@ -105,16 +131,22 @@ fun NetworkBatchPinDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismissRequest,
-        title = { Text("批量置顶") },
-        text = { Text("是否置顶已选 $count 项网络设备？") },
+        title = { Text(AppStrings.ui_batch_pinned_top) },
+        text = {
+            Text(
+                AppStrings.dialog_pin_selected_network_devices.format(
+                    count = count.toString(),
+                ),
+            )
+        },
         confirmButton = {
             TextButton(onClick = onConfirm) {
-                Text("置顶")
+                Text(AppStrings.ui_pin_top)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismissRequest) {
-                Text("取消")
+                Text(AppStrings.ui_cancel)
             }
         }
     )

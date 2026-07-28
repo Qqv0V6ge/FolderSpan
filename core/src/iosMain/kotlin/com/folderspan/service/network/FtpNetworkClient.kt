@@ -2,6 +2,8 @@
 
 package com.folderspan.service.network
 
+import strings.AppStrings
+
 import com.folderspan.data.main.network.*
 import com.folderspan.exception.NetworkUnsupportedException
 import com.folderspan.utils.IosSecurityScopeStore
@@ -73,12 +75,12 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
         val mlsdResult = fetchListing(normalized, useMlsd = true)
         val parsed = mlsdResult.getOrNull()?.let { parseListing(it, path) }
         if (!parsed.isNullOrEmpty()) {
-            LogKit.i("FTP 列表: $normalized count=${parsed.size}")
+            LogKit.i(AppStrings.ui_ftp_list_arg0_count_arg1.format(arg0 = (normalized).toString(), arg1 = (parsed.size).toString()))
             return Result.success(parsed)
         }
         return fetchListing(normalized, useMlsd = false).map { list ->
             val result = parseListing(list, path)
-            LogKit.i("FTP 列表: $normalized count=${result.size}")
+            LogKit.i(AppStrings.ui_ftp_list_arg0_count_arg1.format(arg0 = (normalized).toString(), arg1 = (result.size).toString()))
             result
         }
     }
@@ -93,7 +95,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
             val file =
                 fopen(localPath, "wb") ?: return@withSecurityScopeIfNeeded Result.failure(Exception("无法写入本地文件"))
             try {
-                withCurl("下载", buildUrl(remotePath)) { curl ->
+                withCurl(AppStrings.ui_download, buildUrl(remotePath)) { curl ->
                     val context = CurlTransferContext(file, size, onProgress)
                     val ref = StableRef.create(context)
                     try {
@@ -125,7 +127,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
             val file =
                 fopen(localPath, "rb") ?: return@withSecurityScopeIfNeeded Result.failure(Exception("无法读取本地文件"))
             try {
-                withCurl("上传", buildUrl(remotePath)) { curl ->
+                withCurl(AppStrings.ui_upload, buildUrl(remotePath)) { curl ->
                     curl_easy_setopt(curl, CURLOPT_UPLOAD, 1L)
                     curl_easy_setopt(curl, CURLOPT_INFILESIZE_LARGE, size)
                     val context = CurlTransferContext(file, size, onProgress)
@@ -186,7 +188,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
     }
 
     override suspend fun createFile(path: String): Result<Boolean> {
-        return withCurl("创建文件", buildUrl(path)) { curl ->
+        return withCurl(AppStrings.ui_create_file, buildUrl(path)) { curl ->
             curl_easy_setopt(curl, CURLOPT_UPLOAD, 1L)
             curl_easy_setopt(curl, CURLOPT_INFILESIZE_LARGE, 0L)
             curl_easy_setopt(curl, CURLOPT_READFUNCTION, staticCFunction(::curlEmptyReadCallback))
@@ -222,7 +224,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
             if (!shouldRetryWithFallback(lastErrorMessage)) {
                 return@forEach
             }
-            LogKit.i("FTP 列表重试(${mode.retryLabel()}): ${buildUrl(listingPath, urlPathMode = mode)}")
+            LogKit.i(AppStrings.ui_ftp_list_retry_arg0_arg1.format(arg0 = (mode.retryLabel()).toString(), arg1 = (buildUrl(listingPath, urlPathMode = mode)).toString()))
             val retried = fetchListingOnce(
                 path = listingPath,
                 useMlsd = useMlsd,
@@ -238,7 +240,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
 
         val cwdPath = listingPath.trim('/')
         if (hasNonAsciiPath && cwdPath.isNotBlank() && shouldRetryWithFallback(lastErrorMessage)) {
-            LogKit.i("FTP 列表重试(CWD): $cwdPath")
+            LogKit.i(AppStrings.ui_ftp_list_retry_cwd_arg0.format(arg0 = (cwdPath).toString()))
             val cwdRetry = fetchListingViaCwd(
                 path = cwdPath,
                 useMlsd = useMlsd,
@@ -253,7 +255,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
         }
 
         if (!useMlsd && hasNonAsciiPath) {
-            LogKit.w("FTP 列表(LIST) 失败: $lastErrorMessage")
+            LogKit.w(AppStrings.ui_ftp_list_list_failed_arg0.format(arg0 = (lastErrorMessage).toString()))
         }
         return lastResult
     }
@@ -282,7 +284,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
             UrlPathMode.SHIFT_JIS_PERCENT -> "Shift_JIS URL"
             UrlPathMode.CP949_PERCENT -> "CP949 URL"
             UrlPathMode.WINDOWS_1251_PERCENT -> "Windows-1251 URL"
-            UrlPathMode.RAW_UNICODE -> "原始路径URL"
+            UrlPathMode.RAW_UNICODE -> AppStrings.ui_original_path_url
         }
     }
 
@@ -308,7 +310,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
         var quoteList: CPointer<curl_slist>? = null
         return try {
             withCurl(
-                if (useMlsd) "列表(MLSD)" else "列表(LIST)",
+                if (useMlsd) AppStrings.ui_list_mlsd else AppStrings.ui_list_list,
                 buildUrl(path, urlPathMode = urlPathMode),
                 warnOnFailure = warnOnFailure
             ) { curl ->
@@ -351,7 +353,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
         var quoteList: CPointer<curl_slist>? = null
         return try {
             withCurl(
-                if (useMlsd) "列表(MLSD,CWD)" else "列表(LIST,CWD)",
+                if (useMlsd) AppStrings.ui_list_mlsd_cwd else AppStrings.ui_list_list_cwd,
                 buildUrl(""),
                 warnOnFailure = warnOnFailure
             ) { curl ->
@@ -424,7 +426,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
             commands.forEach { cmd ->
                 slist = curl_slist_append(slist, cmd)
             }
-            withCurl("命令", buildUrl("")) { curl ->
+            withCurl(AppStrings.ui_command, buildUrl("")) { curl ->
                 curl_easy_setopt(curl, CURLOPT_NOBODY, 1L)
                 curl_easy_setopt(curl, CURLOPT_QUOTE, slist)
                 val res = curl_easy_perform(curl)
@@ -461,24 +463,24 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
         LogKit.i("FTP $label: $url")
         val globalInit = curl_global_init(CURL_GLOBAL_DEFAULT.toLong())
         if (globalInit != CURLE_OK) {
-            LogKit.w("FTP 初始化失败: $label")
+            LogKit.w(AppStrings.ui_ftp_initialization_failed_arg0.format(arg0 = (label).toString()))
             return@withContext Result.failure(Exception("初始化 FTP 客户端失败"))
         }
         val curl = curl_easy_init() ?: run {
             curl_global_cleanup()
-            LogKit.w("FTP 初始化失败: $label")
+            LogKit.w(AppStrings.ui_ftp_initialization_failed_arg0.format(arg0 = (label).toString()))
             return@withContext Result.failure(Exception("初始化 FTP 客户端失败"))
         }
         try {
             configureCommon(curl, url)
             val result = runCatching { block(curl) }.getOrElse { error ->
-                LogKit.w("FTP $label 异常: ${error.message}", error)
+                LogKit.w(AppStrings.ui_ftp_arg0_exception_arg1.format(arg0 = (label).toString(), arg1 = (error.message).toString()), error)
                 Result.failure(error)
             }
             if (result.isSuccess) {
-                LogKit.i("FTP $label 成功: ${network.host}")
+                LogKit.i(AppStrings.ui_ftp_arg0_success_arg1.format(arg0 = (label).toString(), arg1 = (network.host).toString()))
             } else {
-                val message = "FTP $label 失败: ${result.exceptionOrNull()?.message}"
+                val message = AppStrings.ui_ftp_arg0_failed_arg1.format(arg0 = (label).toString(), arg1 = (result.exceptionOrNull()?.message).toString())
                 if (warnOnFailure) {
                     LogKit.w(message)
                 }

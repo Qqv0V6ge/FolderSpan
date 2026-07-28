@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.device
 
+import strings.AppStrings
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.itemsIndexed
@@ -62,7 +64,7 @@ class DevicePermissionScreen : AppScreenRoute {
         AppScaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text("权限") },
+                    title = { Text(AppStrings.ui_permissions) },
                     navigationIcon = {
                         IconButton(
                             onClick = { navigator.pop() }
@@ -84,7 +86,7 @@ class DevicePermissionScreen : AppScreenRoute {
                 ExtendedFloatingActionButton(
                     onClick = { openDialog = true },
                     icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                    text = { Text("新增") }
+                    text = { Text(AppStrings.ui_new_2cd9e6ce) }
                 )
             },
             snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -114,7 +116,7 @@ class DevicePermissionScreen : AppScreenRoute {
                             scope.launch(Dispatchers.Default) {
                                 when (snackbarHostState.showSnackbar(
                                     message = permission.path,
-                                    actionLabel = "删除",
+                                    actionLabel = AppStrings.ui_delete,
                                     withDismissAction = true,
                                     duration = SnackbarDuration.Short
                                 )) {
@@ -158,7 +160,7 @@ class DevicePermissionScreen : AppScreenRoute {
 
             if (showSearchDialog) {
                 SearchDialog(
-                    title = "搜索权限",
+                    title = AppStrings.ui_search_permissions,
                     query = searchDraft,
                     onQueryChange = { item -> searchDraft = item },
                     onConfirm = {
@@ -166,14 +168,14 @@ class DevicePermissionScreen : AppScreenRoute {
                         showSearchDialog = false
                     },
                     onDismissRequest = { showSearchDialog = false },
-                    confirmText = "搜索",
-                    dismissText = "重置",
+                    confirmText = AppStrings.ui_search,
+                    dismissText = AppStrings.ui_reset,
                     onDismissButtonClick = {
                         searchText = ""
                         searchDraft = ""
                         showSearchDialog = false
                     },
-                    label = "路径或备注",
+                    label = AppStrings.ui_path_notes,
                     onClear = { searchDraft = "" },
                     clearIcon = Icons.Default.Close
                 )
@@ -224,7 +226,7 @@ class DevicePermissionScreen : AppScreenRoute {
                 Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
                     HorizontalDivider()
                     Spacer(modifier = Modifier.height(16.dp))
-                    Text("权限列表")
+                    Text(AppStrings.ui_permission_list)
                     FlowRow {
                         FilterChip(
                             selected = permission.useAll,
@@ -232,7 +234,7 @@ class DevicePermissionScreen : AppScreenRoute {
                             shape = RoundedCornerShape(25.dp),
                             modifier = Modifier.padding(horizontal = 4.dp)
                                 .align(Alignment.CenterVertically),
-                            label = { Text("应用到子级") }
+                            label = { Text(AppStrings.ui_apply_children) }
                         )
                         FilterChip(
                             selected = permission.read,
@@ -240,7 +242,7 @@ class DevicePermissionScreen : AppScreenRoute {
                             shape = RoundedCornerShape(25.dp),
                             modifier = Modifier.padding(horizontal = 4.dp)
                                 .align(Alignment.CenterVertically),
-                            label = { Text("读取") }
+                            label = { Text(AppStrings.ui_read) }
                         )
                         FilterChip(
                             selected = permission.write,
@@ -248,7 +250,7 @@ class DevicePermissionScreen : AppScreenRoute {
                             shape = RoundedCornerShape(25.dp),
                             modifier = Modifier.padding(horizontal = 4.dp)
                                 .align(Alignment.CenterVertically),
-                            label = { Text("写入") }
+                            label = { Text(AppStrings.ui_write) }
                         )
                         FilterChip(
                             selected = permission.remove,
@@ -256,7 +258,7 @@ class DevicePermissionScreen : AppScreenRoute {
                             shape = RoundedCornerShape(25.dp),
                             modifier = Modifier.padding(horizontal = 4.dp)
                                 .align(Alignment.CenterVertically),
-                            label = { Text("删除") }
+                            label = { Text(AppStrings.ui_delete) }
                         )
                         FilterChip(
                             selected = permission.rename,
@@ -264,7 +266,7 @@ class DevicePermissionScreen : AppScreenRoute {
                             shape = RoundedCornerShape(25.dp),
                             modifier = Modifier.padding(horizontal = 4.dp)
                                 .align(Alignment.CenterVertically),
-                            label = { Text("重命名") }
+                            label = { Text(AppStrings.ui_rename) }
                         )
                     }
                 }

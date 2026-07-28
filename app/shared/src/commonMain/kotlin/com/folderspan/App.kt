@@ -58,6 +58,7 @@ fun FolderSpanAppTheme(
 
     val remoteColorScheme by mainState.remoteColorScheme.collectAsState()
     val themeMode by settingsState.themeMode.collectAsState()
+    val resolvedAppLanguage by settingsState.resolvedAppLanguage.collectAsState()
     val dynamicColorEnabled by settingsState.dynamicColorEnabled.collectAsState()
     val customColorEnabled by settingsState.customColorEnabled.collectAsState()
     val customSeedHex by settingsState.customSeedColor.collectAsState()
@@ -108,12 +109,14 @@ fun FolderSpanAppTheme(
         mainState.setCurrentColorSchemes(ColorSchemes(lightColorScheme, darkColorScheme))
     }
 
-    FolderSpanTheme(
-        darkTheme = resolvedDarkTheme,
-        dynamicColor = allowDynamicColor,
-        overrideColorScheme = overrideColorScheme
-    ) {
-        content()
+    key(resolvedAppLanguage) {
+        FolderSpanTheme(
+            darkTheme = resolvedDarkTheme,
+            dynamicColor = allowDynamicColor,
+            overrideColorScheme = overrideColorScheme
+        ) {
+            content()
+        }
     }
 }
 

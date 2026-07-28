@@ -1,5 +1,7 @@
 package com.folderspan.pro.presentation.screen.auth
 
+import strings.AppStrings
+
 import com.folderspan.pro.core.common.sanitizeUserInput
 import com.folderspan.pro.domain.repository.AuthRepository
 import com.folderspan.pro.data.mapper.displaySuccessMessageOrNull
@@ -70,7 +72,7 @@ class RegistrationViewModel(
                                 password = "",
                                 confirmPassword = "",
                                 isSubmitting = false,
-                                successMessage = result.data.displaySuccessMessageOrNull() ?: "注册成功，请返回登录。",
+                                successMessage = result.data.displaySuccessMessageOrNull() ?: AppStrings.ui_registration_successful_please_return_log,
                             )
                         }
                     } else {
@@ -81,7 +83,7 @@ class RegistrationViewModel(
                         _state.update {
                             it.copy(
                                 isSubmitting = false,
-                                successMessage = result.data.displaySuccessMessageOrNull() ?: "注册成功，已自动登录。",
+                                successMessage = result.data.displaySuccessMessageOrNull() ?: AppStrings.ui_registration_successful_you_have_automatically_logged,
                             )
                         }
                         effects.send(AuthEffect.Authorized)

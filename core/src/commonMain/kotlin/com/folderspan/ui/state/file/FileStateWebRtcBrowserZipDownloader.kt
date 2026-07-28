@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.file
 
+import strings.AppStrings
+
 import com.folderspan.PlatformType
 import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.FileProtocol
@@ -95,7 +97,7 @@ internal class FileStateWebRtcBrowserZipDownloader(
                         task = task,
                         preferredPath = destDirectory,
                         error = result.exceptionOrNull(),
-                        fallback = "文件夹下载失败",
+                        fallback = AppStrings.ui_folder_download_failed,
                     )
                     taskState.updateStatus(task, StatusEnum.FAILURE)
                     taskState.putResult(task, destDirectory, message)
@@ -130,7 +132,7 @@ internal class FileStateWebRtcBrowserZipDownloader(
                         task = task,
                         preferredPath = destDirectory,
                         error = result.exceptionOrNull(),
-                        fallback = "文件下载失败",
+                        fallback = AppStrings.ui_file_download_failed,
                     )
                     taskState.updateStatus(task, StatusEnum.FAILURE)
                     taskState.putResult(task, destDirectory, message)
@@ -150,7 +152,7 @@ internal class FileStateWebRtcBrowserZipDownloader(
         val webRtcClient = device.fileClient as? WebRtcDeviceFileClient
             ?: return Result.failure(DeviceEndpointUnavailableException("源设备未启用 WebRTC 文件传输"))
         return try {
-            taskState.putResult(task, root.path, "正在扫描文件夹")
+            taskState.putResult(task, root.path, AppStrings.ui_scanning_folder)
             val scanProgressPublisher = taskState.buildCopyScanProgressPublisher(task)
             val entries = collectDirectoryEntries(root, task) { progress ->
                     scanProgressPublisher(progress)
@@ -197,7 +199,7 @@ internal class FileStateWebRtcBrowserZipDownloader(
                 files.forEach { source ->
                     ensureTaskRunning(task)
                     val relativePath = webRtcZipRelativePath(root, source, separator).ifBlank { source.name }
-                    taskState.putResult(task, source.path, "正在打包")
+                    taskState.putResult(task, source.path, AppStrings.ui_packing)
                     taskState.startRuntimeByteItem(task, source.path, source.size.coerceAtLeast(0L))
                     val streamRequestId = "webrtc-zip:${task.key}:${source.path.hashCode()}"
                     val writer = WebRtcBrowserZipFileWriter(zipSession, relativePath)
@@ -239,7 +241,7 @@ internal class FileStateWebRtcBrowserZipDownloader(
                     taskState.putValue(task, "progressCur", transferredFiles.toString())
                     taskState.removeResult(task, source.path)
                 }
-                taskState.putResult(task, root.path, "正在完成 ZIP 打包")
+                taskState.putResult(task, root.path, AppStrings.ui_completing_zip_packaging)
                 val finalizeResult = zipSession.finalize()
                 if (finalizeResult.isFailure || !finalizeResult.getOrDefault(false)) {
                     return finalizeResult
@@ -247,7 +249,7 @@ internal class FileStateWebRtcBrowserZipDownloader(
                 taskState.removeResult(task, root.path)
                 Result.success(true)
             } catch (error: Throwable) {
-                zipSession.abort(error.message ?: "任务已取消")
+                zipSession.abort(error.message ?: AppStrings.message_task_cancelled)
                 Result.failure(error)
             } finally {
                 taskState.putRuntimeParallelCount(task, 0)
@@ -267,7 +269,7 @@ internal class FileStateWebRtcBrowserZipDownloader(
         val webRtcClient = device.fileClient as? WebRtcDeviceFileClient
             ?: return Result.failure(DeviceEndpointUnavailableException("源设备未启用 WebRTC 文件传输"))
         return try {
-            taskState.putResult(task, plan.fileName, "正在扫描文件")
+            taskState.putResult(task, plan.fileName, AppStrings.ui_scanning_files)
             val separator = device.pathSeparator.ifBlank { "/" }
             val directoryEntriesByRoot = mutableMapOf<String, List<FileSimpleInfo>>()
             var scannedEntries = 0
@@ -342,7 +344,7 @@ internal class FileStateWebRtcBrowserZipDownloader(
                 }
                 fileEntries.forEach { (source, relativePath) ->
                     ensureTaskRunning(task)
-                    taskState.putResult(task, source.path, "正在打包")
+                    taskState.putResult(task, source.path, AppStrings.ui_packing)
                     taskState.startRuntimeByteItem(task, source.path, source.size.coerceAtLeast(0L))
                     val streamRequestId = "webrtc-zip:${task.key}:${source.path.hashCode()}:${relativePath.hashCode()}"
                     val writer = WebRtcBrowserZipFileWriter(zipSession, relativePath)
@@ -384,7 +386,7 @@ internal class FileStateWebRtcBrowserZipDownloader(
                     taskState.putValue(task, "progressCur", transferredFiles.toString())
                     taskState.removeResult(task, source.path)
                 }
-                taskState.putResult(task, plan.fileName, "正在完成 ZIP 打包")
+                taskState.putResult(task, plan.fileName, AppStrings.ui_completing_zip_packaging)
                 val finalizeResult = zipSession.finalize()
                 if (finalizeResult.isFailure || !finalizeResult.getOrDefault(false)) {
                     return finalizeResult
@@ -392,7 +394,7 @@ internal class FileStateWebRtcBrowserZipDownloader(
                 taskState.removeResult(task, plan.fileName)
                 Result.success(true)
             } catch (error: Throwable) {
-                zipSession.abort(error.message ?: "任务已取消")
+                zipSession.abort(error.message ?: AppStrings.message_task_cancelled)
                 Result.failure(error)
             } finally {
                 taskState.putRuntimeParallelCount(task, 0)

@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.crash
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -62,14 +64,14 @@ fun CrashScreen(
                     tint = MaterialTheme.colorScheme.error
                 )
                 Text(
-                    text = "应用发生异常",
+                    text = AppStrings.ui_exception_occurred_application,
                     style = MaterialTheme.typography.headlineSmall,
                     color = MaterialTheme.colorScheme.error
                 )
             }
 
             Text(
-                text = "应用发生未处理异常，已进入崩溃页面。你可以复制错误信息、重启应用或退出。",
+                text = AppStrings.ui_unhandled_exception_occurred_application_crash_page_has_been_entered,
                 style = MaterialTheme.typography.bodyMedium
             )
 
@@ -103,7 +105,7 @@ fun CrashScreen(
                     enabled = state.canRestart,
                     onClick = onRestart
                 ) {
-                    Text("重启应用")
+                    Text(AppStrings.ui_restart_application)
                 }
                 OutlinedButton(
                     enabled = state.canCopy,
@@ -111,18 +113,18 @@ fun CrashScreen(
                         scope.launch {
                             val copied = writeClipboardText(state.reportText)
                             snackbarHostState.showSnackbar(
-                                if (copied) "已复制错误信息" else "复制失败"
+                                if (copied) AppStrings.ui_error_message_copied else AppStrings.ui_copy_failed
                             )
                         }
                     }
                 ) {
-                    Text("复制错误")
+                    Text(AppStrings.ui_copy_error)
                 }
                 TextButton(
                     enabled = state.canExit,
                     onClick = { exitApp() }
                 ) {
-                    Text("退出")
+                    Text(AppStrings.ui_exit)
                 }
             }
         }

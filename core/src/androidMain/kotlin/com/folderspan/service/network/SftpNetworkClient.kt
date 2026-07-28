@@ -1,5 +1,7 @@
 package com.folderspan.service.network
 
+import strings.AppStrings
+
 import com.folderspan.PlatformType
 import com.folderspan.data.main.device.DeviceType
 import com.folderspan.data.main.network.Network
@@ -42,7 +44,7 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient, 
         val sftpExtras = network.extras.sftp
         val authHint = if (sftpExtras.privateKey.isNotBlank()) "key" else "password"
         val knownHostsHint = if (sftpExtras.knownHosts.isNotBlank()) "known_hosts=provided" else "known_hosts=any"
-        LogKit.i("SFTP 连接: $host:$port user=${network.username} auth=$authHint $knownHostsHint")
+        LogKit.i(AppStrings.ui_sftp_connection_arg0_arg1_user_arg2_auth_arg3_arg4.format(arg0 = (host).toString(), arg1 = (port).toString(), arg2 = (network.username).toString(), arg3 = (authHint).toString(), arg4 = (knownHostsHint).toString()))
         try {
             client = SshClient.setUpDefaultClient()
             client.start()
@@ -51,7 +53,7 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient, 
                 if (entries.isNotEmpty()) {
                     client.serverKeyVerifier = buildKnownHostsVerifier(entries, host, port)
                 } else {
-                    LogKit.w("SFTP known_hosts 解析失败，回退为接受所有主机")
+                    LogKit.w(AppStrings.ui_sftp_known_hosts_resolution_failed_falling_back_accepting_all)
                     client.serverKeyVerifier = AcceptAllServerKeyVerifier.INSTANCE
                 }
             } else {
@@ -72,13 +74,13 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient, 
 
             session!!.auth().verify(10_000)
             sftp = SftpClientFactory.instance().createSftpClient(session)
-            LogKit.i("SFTP 已连接: $host:$port")
+            LogKit.i(AppStrings.ui_sftp_connected_arg0_arg1.format(arg0 = (host).toString(), arg1 = (port).toString()))
             Result.success(block(sftp!!))
         } catch (e: ExceptionInInitializerError) {
-            LogKit.w("SFTP 初始化失败: ${e.cause?.message ?: e.message}", e)
+            LogKit.w(AppStrings.ui_sftp_initialization_failed_arg0.format(arg0 = (e.cause?.message ?: e.message).toString()), e)
             Result.failure(e)
         } catch (e: Exception) {
-            LogKit.w("SFTP 操作失败: ${e.message}", e)
+            LogKit.w(AppStrings.ui_sftp_operation_failed_arg0.format(arg0 = (e.message).toString()), e)
             Result.failure(e)
         } finally {
             runCatching { sftp?.close() }
@@ -97,7 +99,7 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient, 
         runCatching {
             Security.insertProviderAt(BouncyCastleProvider(), 1)
         }.onFailure { error ->
-            LogKit.w("SFTP 注入 BouncyCastle 失败: ${error.message}", error)
+            LogKit.w(AppStrings.ui_sftp_injection_into_bouncycastle_failed_arg0.format(arg0 = (error.message).toString()), error)
         }
     }
 
@@ -123,7 +125,7 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient, 
                         isHidden = entry.filename.startsWith(".")
                     )
                 }
-            LogKit.i("SFTP 列表: $target count=${entries.size}")
+            LogKit.i(AppStrings.ui_sftp_list_arg0_count_arg1.format(arg0 = (target).toString(), arg1 = (entries.size).toString()))
             entries
         }
     }

@@ -1,5 +1,7 @@
 package com.folderspan.pro.data.mapper
 
+import strings.AppStrings
+
 import com.folderspan.pro.core.common.apiDataOrSelf
 import com.folderspan.pro.presentation.screen.profile.UserDeviceViewData
 import com.folderspan.pro.presentation.screen.profile.UserDevicesPayload
@@ -10,9 +12,9 @@ import kotlinx.serialization.json.JsonObject
 
 fun JsonElement.toUserProfileViewData(): UserProfileViewData? {
     val data = apiDataOrSelf() as? JsonObject ?: return null
-    val name = data.stringValue("name").orEmpty().ifBlank { "未命名用户" }
-    val email = data.stringValue("email").orEmpty().ifBlank { "未提供邮箱" }
-    val uuid = data.stringValue("uuid").orEmpty().ifBlank { "未提供账号编号" }
+    val name = data.stringValue("name").orEmpty().ifBlank { AppStrings.ui_unnamed_user }
+    val email = data.stringValue("email").orEmpty().ifBlank { AppStrings.ui_no_email_provided }
+    val uuid = data.stringValue("uuid").orEmpty().ifBlank { AppStrings.ui_no_account_number_provided }
 
     return UserProfileViewData(
         uuid = uuid,

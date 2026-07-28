@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.dialog
 
+import strings.AppStrings
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.AlertDialog
@@ -25,7 +27,7 @@ fun DeviceShareSavePathDialog(
     onCancel: () -> Unit,
     onDismissRequest: () -> Unit = {},
     openPath: String = PathUtils.getHomePath(),
-    title: String = "请选择要保存的目录"
+    title: String = AppStrings.ui_please_select_directory_save
 ) {
     var selectedFolder by remember { mutableStateOf<FileSimpleInfo?>(null) }
     var currentPath by remember(openPath) { mutableStateOf(openPath) }
@@ -58,12 +60,12 @@ fun DeviceShareSavePathDialog(
                 },
                 enabled = selectedFolder != null || currentPath.isNotBlank()
             ) {
-                Text("确认")
+                Text(AppStrings.ui_confirm)
             }
         },
         dismissButton = {
             TextButton(onClick = onCancel) {
-                Text("取消")
+                Text(AppStrings.ui_cancel)
             }
         }
     )
@@ -71,7 +73,7 @@ fun DeviceShareSavePathDialog(
 
 @Composable
 fun DeviceRoleSelectionDialog(
-    title: String = "选择设备角色",
+    title: String = AppStrings.ui_select_device_role,
     prompt: String,
     roleOptions: DeviceRoleOptionsUiState,
     selectedRoleId: Long?,
@@ -80,8 +82,8 @@ fun DeviceRoleSelectionDialog(
     onCancel: () -> Unit,
     onDismissRequest: () -> Unit = {},
     emptyHint: String? = null,
-    confirmText: String = "确认",
-    cancelText: String = "取消"
+    confirmText: String = AppStrings.ui_confirm,
+    cancelText: String = AppStrings.ui_cancel
 ) {
     AlertDialog(
         title = { Text(title) },

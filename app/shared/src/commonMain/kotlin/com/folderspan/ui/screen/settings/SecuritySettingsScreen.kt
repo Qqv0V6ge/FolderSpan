@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.settings
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -64,7 +66,7 @@ class SecuritySettingsScreen : AppScreenRoute {
         AppScaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text("安全") },
+                    title = { Text(AppStrings.ui_safe) },
                     navigationIcon = {
                         IconButton(onClick = navigator::pop) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
@@ -81,7 +83,7 @@ class SecuritySettingsScreen : AppScreenRoute {
             ) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Text(
-                        text = "本地数据加密",
+                        text = AppStrings.ui_local_data_encryption,
                         style = MaterialTheme.typography.titleSmall,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                         color = MaterialTheme.colorScheme.primary
@@ -90,11 +92,11 @@ class SecuritySettingsScreen : AppScreenRoute {
 
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     ListItem(
-                        headlineContent = { Text("加密密钥") },
-                        supportingContent = { Text("用于本地保存的敏感数据，不影响 HTTPS 文件共享传输") },
+                        headlineContent = { Text(AppStrings.ui_encryption_key) },
+                        supportingContent = { Text(AppStrings.ui_used_locally_saved_sensitive_data_without_affecting_https_file) },
                         trailingContent = {
                             IconButton(onClick = { showEditKeyDialog.value = true }) {
-                                Icon(Icons.Filled.Edit, contentDescription = "编辑密钥")
+                                Icon(Icons.Filled.Edit, contentDescription = AppStrings.ui_edit_key)
                             }
                         },
                         modifier = Modifier
@@ -105,36 +107,36 @@ class SecuritySettingsScreen : AppScreenRoute {
 
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     SecuritySettingItem(
-                        title = "加密算法",
-                        subtitle = "当前算法: $cryptoAlgorithm",
-                        contentDescription = "编辑算法",
+                        title = AppStrings.ui_encryption_algorithm,
+                        subtitle = AppStrings.ui_current_algorithm_arg0.format(arg0 = (cryptoAlgorithm).toString()),
+                        contentDescription = AppStrings.ui_editing_algorithm,
                         onClick = { showEditAlgorithmDialog.value = true }
                     )
                 }
 
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     SecuritySettingItem(
-                        title = "密钥算法",
-                        subtitle = "当前算法: $cryptoKeyAlgorithm",
-                        contentDescription = "编辑密钥算法",
+                        title = AppStrings.ui_key_algorithm,
+                        subtitle = AppStrings.ui_current_algorithm_arg0.format(arg0 = (cryptoKeyAlgorithm).toString()),
+                        contentDescription = AppStrings.ui_edit_key_algorithm,
                         onClick = { showEditKeyAlgorithmDialog.value = true }
                     )
                 }
 
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     SecuritySettingItem(
-                        title = "摘要算法",
-                        subtitle = "当前算法: $cryptoKeyDigestAlgorithm",
-                        contentDescription = "编辑摘要算法",
+                        title = AppStrings.ui_summary_algorithm,
+                        subtitle = AppStrings.ui_current_algorithm_arg0.format(arg0 = (cryptoKeyDigestAlgorithm).toString()),
+                        contentDescription = AppStrings.ui_edit_summary_algorithm,
                         onClick = { showEditKeyDigestAlgorithmDialog.value = true }
                     )
                 }
 
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     SecuritySettingItem(
-                        title = "初始化向量大小",
-                        subtitle = "当前大小: $cryptoIvSize 字节",
-                        contentDescription = "编辑IV大小",
+                        title = AppStrings.ui_initialization_vector_size,
+                        subtitle = AppStrings.ui_current_size_arg0_bytes.format(arg0 = (cryptoIvSize).toString()),
+                        contentDescription = AppStrings.ui_edit_iv_size,
                         onClick = { showEditIvSizeDialog.value = true }
                     )
                 }
@@ -151,8 +153,8 @@ class SecuritySettingsScreen : AppScreenRoute {
                     showEditKeyDialog.value = false
                     scope.launch {
                         val result = snackbarHostState.showSnackbar(
-                            message = "密钥修改需要重启应用才能生效",
-                            actionLabel = "确定",
+                            message = AppStrings.ui_key_modifications_need_restart_application_take_effect,
+                            actionLabel = AppStrings.ui_ok,
                             withDismissAction = true,
                             duration = SnackbarDuration.Long
                         )
@@ -166,12 +168,12 @@ class SecuritySettingsScreen : AppScreenRoute {
 
         if (showEditAlgorithmDialog.value) {
             TextFieldDialog(
-                title = "修改加密算法",
-                label = "算法",
+                title = AppStrings.ui_modify_encryption_algorithm,
+                label = AppStrings.ui_algorithm,
                 initText = cryptoAlgorithm,
                 verifyFun = { text ->
                     when {
-                        text.isBlank() -> Pair(true, "算法不能为空")
+                        text.isBlank() -> Pair(true, AppStrings.ui_algorithm_cannot_empty)
                         else -> Pair(false, "")
                     }
                 }
@@ -180,8 +182,8 @@ class SecuritySettingsScreen : AppScreenRoute {
                 if (text.isNotBlank()) {
                     scope.launch {
                         val result = snackbarHostState.showSnackbar(
-                            message = "算法修改需要重启应用才能生效",
-                            actionLabel = "确定",
+                            message = AppStrings.ui_algorithm_modifications_require_restarting_application_take_effect,
+                            actionLabel = AppStrings.ui_ok,
                             withDismissAction = true,
                             duration = SnackbarDuration.Long
                         )
@@ -195,12 +197,12 @@ class SecuritySettingsScreen : AppScreenRoute {
 
         if (showEditKeyAlgorithmDialog.value) {
             TextFieldDialog(
-                title = "修改密钥算法",
-                label = "密钥算法",
+                title = AppStrings.ui_modify_key_algorithm,
+                label = AppStrings.ui_key_algorithm,
                 initText = cryptoKeyAlgorithm,
                 verifyFun = { text ->
                     when {
-                        text.isBlank() -> Pair(true, "密钥算法不能为空")
+                        text.isBlank() -> Pair(true, AppStrings.ui_key_algorithm_cannot_empty)
                         else -> Pair(false, "")
                     }
                 }
@@ -209,8 +211,8 @@ class SecuritySettingsScreen : AppScreenRoute {
                 if (text.isNotBlank()) {
                     scope.launch {
                         val result = snackbarHostState.showSnackbar(
-                            message = "密钥算法修改需要重启应用才能生效",
-                            actionLabel = "确定",
+                            message = AppStrings.ui_key_algorithm_modifications_require_restarting_application_take_effect,
+                            actionLabel = AppStrings.ui_ok,
                             withDismissAction = true,
                             duration = SnackbarDuration.Long
                         )
@@ -224,12 +226,12 @@ class SecuritySettingsScreen : AppScreenRoute {
 
         if (showEditKeyDigestAlgorithmDialog.value) {
             TextFieldDialog(
-                title = "修改摘要算法",
-                label = "摘要算法",
+                title = AppStrings.ui_modify_summary_algorithm,
+                label = AppStrings.ui_summary_algorithm,
                 initText = cryptoKeyDigestAlgorithm,
                 verifyFun = { text ->
                     when {
-                        text.isBlank() -> Pair(true, "摘要算法不能为空")
+                        text.isBlank() -> Pair(true, AppStrings.ui_digest_algorithm_cannot_empty)
                         else -> Pair(false, "")
                     }
                 }
@@ -238,8 +240,8 @@ class SecuritySettingsScreen : AppScreenRoute {
                 if (text.isNotBlank()) {
                     scope.launch {
                         val result = snackbarHostState.showSnackbar(
-                            message = "摘要算法修改需要重启应用才能生效",
-                            actionLabel = "确定",
+                            message = AppStrings.ui_summary_algorithm_modifications_need_restart_application_take_effect,
+                            actionLabel = AppStrings.ui_ok,
                             withDismissAction = true,
                             duration = SnackbarDuration.Long
                         )
@@ -253,15 +255,15 @@ class SecuritySettingsScreen : AppScreenRoute {
 
         if (showEditIvSizeDialog.value) {
             TextFieldDialog(
-                title = "修改初始化向量大小",
-                label = "IV大小（字节）",
+                title = AppStrings.ui_modify_initialization_vector_size,
+                label = AppStrings.ui_iv_size_bytes,
                 initText = cryptoIvSize.toString(),
                 verifyFun = { text ->
                     val size = text.toIntOrNull()
                     when {
-                        text.isBlank() -> Pair(true, "IV大小不能为空")
-                        size == null -> Pair(true, "请输入有效的数字")
-                        size !in 8..32 -> Pair(true, "IV大小范围: 8-32字节")
+                        text.isBlank() -> Pair(true, AppStrings.ui_iv_size_cannot_empty)
+                        size == null -> Pair(true, AppStrings.ui_invalid_number)
+                        size !in 8..32 -> Pair(true, AppStrings.ui_iv_size_range_8_32_bytes)
                         else -> Pair(false, "")
                     }
                 }
@@ -271,8 +273,8 @@ class SecuritySettingsScreen : AppScreenRoute {
                 if (size != null && size in 8..32) {
                     scope.launch {
                         val result = snackbarHostState.showSnackbar(
-                            message = "IV大小修改需要重启应用才能生效",
-                            actionLabel = "确定",
+                            message = AppStrings.ui_modifying_iv_size_requires_restarting_application_take_effect,
+                            actionLabel = AppStrings.ui_ok,
                             withDismissAction = true,
                             duration = SnackbarDuration.Long
                         )

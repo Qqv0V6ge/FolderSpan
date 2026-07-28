@@ -1,5 +1,7 @@
 package com.folderspan.service.http.server
 
+import strings.AppStrings
+
 import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.utils.LogKit
 
@@ -8,7 +10,7 @@ actual class HttpShareFileServer private actual constructor(
 ) : HttpShareFileServerInterface {
 
     actual override fun start(port: Int) {
-        LogKit.w("HttpShareFileServer 在 JS 平台暂不可用")
+        LogKit.w(AppStrings.ui_httpsharefileserver_currently_not_available_js_platform)
     }
 
     actual override suspend fun stop() {

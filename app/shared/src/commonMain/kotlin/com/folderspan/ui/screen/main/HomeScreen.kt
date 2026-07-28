@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.main
 
+import strings.AppStrings
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -64,7 +66,7 @@ object HomeScreen : AppScreenRoute {
                     ExtendedFloatingActionButton(
                         onClick = { homeState.updateCreateFolder(true) },
                         icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                        text = { Text("新增") }
+                        text = { Text(AppStrings.ui_new_2cd9e6ce) }
                     )
                 }
             }
@@ -76,8 +78,8 @@ object HomeScreen : AppScreenRoute {
 
         if (isCreateFolder) {
             TextFieldWithTypeDialog(
-                title = "新增项目",
-                label = "名称",
+                title = AppStrings.ui_add_new_items,
+                label = AppStrings.ui_name,
                 initType = FileType.FOLDER,
                 verifyFun = { text, type ->
                     when (type) {
@@ -96,7 +98,7 @@ object HomeScreen : AppScreenRoute {
                                     }
                                     .onFailure { throwable ->
                                         snackbarHostState.showSnackbar(
-                                            message = throwable.message ?: "创建失败",
+                                            message = throwable.message ?: AppStrings.ui_creation_failed,
                                             withDismissAction = true,
                                             duration = SnackbarDuration.Short
                                         )
@@ -110,7 +112,7 @@ object HomeScreen : AppScreenRoute {
                                     }
                                     .onFailure { throwable ->
                                         snackbarHostState.showSnackbar(
-                                            message = throwable.message ?: "创建失败",
+                                            message = throwable.message ?: AppStrings.ui_creation_failed,
                                             withDismissAction = true,
                                             duration = SnackbarDuration.Short
                                         )
@@ -290,7 +292,7 @@ object HomeScreen : AppScreenRoute {
                 sheetState = sheetState
             ) {
                 Column(Modifier.fillMaxWidth()) {
-                    Text(text = "已选择 ${selectedFiles.size} 项", modifier = Modifier.padding(horizontal = 16.dp))
+                    Text(text = AppStrings.ui_arg0_items_selected_eeeea2a7.format(arg0 = (selectedFiles.size).toString()), modifier = Modifier.padding(horizontal = 16.dp))
                     Spacer(Modifier.height(16.dp))
                     LazyColumn(modifier = Modifier.fillMaxWidth()) {
                         items(
@@ -315,7 +317,7 @@ object HomeScreen : AppScreenRoute {
                                 leadingContent = { FileIcon(file, fileFilterState = fileFilterState) },
                                 trailingContent = {
                                     IconButton(onClick = { homeState.checkedFileSimpleInfo.remove(file) }) {
-                                        Icon(Icons.Default.Delete, contentDescription = "移除")
+                                        Icon(Icons.Default.Delete, contentDescription = AppStrings.ui_remove)
                                     }
                                 }
                             )
@@ -381,8 +383,8 @@ object HomeScreen : AppScreenRoute {
 
                         scope.launch(Dispatchers.Default) {
                             when (snackbarHostState.showSnackbar(
-                                message = "确认要删除选择文件或文件夹吗？",
-                                actionLabel = "删除",
+                                message = AppStrings.ui_you_sure_you_want_delete_selected_files_folders,
+                                actionLabel = AppStrings.ui_delete,
                                 withDismissAction = true,
                                 duration = SnackbarDuration.Short
                             )) {

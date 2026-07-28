@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.text
 
+import strings.AppStrings
+
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 
@@ -7,7 +9,7 @@ import androidx.compose.ui.tooling.preview.Preview
 @Composable
 private fun HighlightedTextPreview() {
     HighlightedText(
-        text = "文件管理器支持快速搜索",
-        keyword = "搜索"
+        text = AppStrings.ui_file_manager_supports_quick_search,
+        keyword = AppStrings.ui_search
     )
 }

@@ -1,5 +1,7 @@
 package com.folderspan.utils
 
+import strings.AppStrings
+
 import androidx.compose.ui.awt.ComposeWindow
 import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.FileProtocol
@@ -46,9 +48,9 @@ object DesktopFileDropHandler {
             override fun dragEnter(dtde: DropTargetDragEvent) {
                 if (dtde.isFileDrag()) {
                     dtde.acceptDrag(DnDConstants.ACTION_COPY)
-                    LogKit.d("文件拖拽: dragEnter 接受")
+                    LogKit.d(AppStrings.ui_file_drag_dragenter_accepted)
                 } else {
-                    LogKit.d("文件拖拽: dragEnter 拒绝，非文件类型")
+                    LogKit.d(AppStrings.ui_file_drag_dragenter_rejected_non_file_type)
                     dtde.rejectDrag()
                 }
             }
@@ -63,7 +65,7 @@ object DesktopFileDropHandler {
 
             override fun drop(dtde: DropTargetDropEvent) {
                 if (!dtde.isFileDrop()) {
-                    LogKit.d("文件拖拽: drop 拒绝，非文件类型")
+                    LogKit.d(AppStrings.ui_file_drag_drop_drop_rejected_non_file_type)
                     dtde.rejectDrop()
                     return
                 }
@@ -84,11 +86,11 @@ object DesktopFileDropHandler {
                                 }
 
                                 if (targetPath.isNullOrBlank()) {
-                                    LogKit.d("文件拖拽: 无法识别拖拽目标 ${target.path}")
+                                    LogKit.d(AppStrings.ui_file_drag_drop_unable_identify_drag_target_arg0.format(arg0 = (target.path).toString()))
                                     return@launch
                                 }
 
-                                LogKit.i("文件拖拽: 打开路径 $targetPath")
+                                LogKit.i(AppStrings.ui_file_drag_drop_open_path_arg0.format(arg0 = (targetPath).toString()))
                                 fileState.updatePath(targetPath)
                             }
 
@@ -107,19 +109,19 @@ object DesktopFileDropHandler {
                                         .map { item -> item.absolutePath }
                                     val dropTarget = resolveDropTarget(desk)
                                     if (dropTarget == null) {
-                                        LogKit.d("文件拖拽: 无法识别拖拽目标 (${desk::class.simpleName})")
+                                        LogKit.d(AppStrings.ui_file_drag_drop_unable_identify_drag_target_arg0_4a4ddb37.format(arg0 = (desk::class.simpleName).toString()))
                                         return@launch
                                     }
                                     startDropUpload(fileState, dropTarget, targetPath, sourcePaths)
                                 } else {
-                                    LogKit.d("文件拖拽: 当前磁盘类型不支持拖拽打开 (${desk::class.simpleName})")
+                                    LogKit.d(AppStrings.ui_file_drag_drop_current_disk_type_does_not_support.format(arg0 = (desk::class.simpleName).toString()))
                                 }
                             }
                         }
                     }
                     true
                 }.onFailure { item ->
-                    LogKit.e("文件拖拽失败", item)
+                    LogKit.e(AppStrings.ui_file_drag_failed, item)
                 }.getOrDefault(false)
 
                 dtde.dropComplete(success)
@@ -235,8 +237,8 @@ private suspend fun startDropUpload(
                     fileState.updateFileAndFolder()
                 } else {
                     val message = when (val exception = result.exceptionOrNull()) {
-                        is CancellationException -> "任务已取消"
-                        else -> exception?.message ?: "文件复制失败"
+                        is CancellationException -> AppStrings.message_task_cancelled
+                        else -> exception?.message ?: AppStrings.ui_file_copy_failed
                     }
                     taskState.putResult(task, dest.path, message)
                     taskState.updateStatus(task, StatusEnum.FAILURE)

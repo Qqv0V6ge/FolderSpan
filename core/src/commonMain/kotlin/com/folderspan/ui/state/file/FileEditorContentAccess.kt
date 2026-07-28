@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.file
 
+import strings.AppStrings
+
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.DiskBase
@@ -489,7 +491,7 @@ private suspend fun replaceDeviceFileAtomically(
 
     val backup = firstDeviceOperation(
         device.files.rename(listOf(RenameInfo(parts.parent, parts.name, backupName))),
-        "创建远端文件备份失败",
+        AppStrings.ui_failed_create_remote_file_backup,
     )
     if (backup.isFailure) {
         deleteDeviceFileBestEffort(device, stagedPath)
@@ -498,12 +500,12 @@ private suspend fun replaceDeviceFileAtomically(
 
     val activate = firstDeviceOperation(
         device.files.rename(listOf(RenameInfo(parts.parent, stagedName, parts.name))),
-        "替换远端文件失败",
+        AppStrings.ui_failed_replace_remote_file,
     )
     if (activate.isFailure) {
         firstDeviceOperation(
             device.files.rename(listOf(RenameInfo(parts.parent, backupName, parts.name))),
-            "恢复远端文件失败",
+            AppStrings.ui_failed_restore_remote_files,
         )
         deleteDeviceFileBestEffort(device, stagedPath)
         return activate
@@ -531,7 +533,7 @@ private suspend fun writeFlowToLocalFile(
                     )
                 }
             }
-            FileUtils.createFile(path).flatMapBoolean("创建空文件失败")
+            FileUtils.createFile(path).flatMapBoolean(AppStrings.ui_failed_create_empty_file)
         }
         if (created.isSuccess) {
             onProgress(0L, 0L)
@@ -561,7 +563,7 @@ private suspend fun writeFlowToLocalFile(
         onRangeWritten = { offset, bytesWritten ->
             onProgress(offset + bytesWritten, newSize)
         },
-    ).flatMapBoolean("写入文件失败")
+    ).flatMapBoolean(AppStrings.ui_writing_file_failed)
 }
 
 private suspend fun writeFlowToDeviceFile(
@@ -574,7 +576,7 @@ private suspend fun writeFlowToDeviceFile(
     if (newSize == 0L) {
         val validation = validateEmptyContent(content)
         if (validation.isFailure) return validation
-        val created = firstDeviceOperation(device.files.createFiles(listOf(path)), "创建远端空文件失败")
+        val created = firstDeviceOperation(device.files.createFiles(listOf(path)), AppStrings.ui_failed_create_remote_empty_file)
         if (created.isSuccess) {
             onProgress(0L, 0L)
         }

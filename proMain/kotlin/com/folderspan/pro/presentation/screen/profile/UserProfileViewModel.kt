@@ -1,5 +1,7 @@
 package com.folderspan.pro.presentation.screen.profile
 
+import strings.AppStrings
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.folderspan.pro.core.common.ApiResult
@@ -55,7 +57,7 @@ class UserProfileViewModel(
             when (
                 val profileResult = executor.execute(
                     session = activeSession,
-                    actionLabel = "获取我的资料",
+                    actionLabel = AppStrings.ui_get_my_information,
                     onUnauthorized = ::emitLoggedOut,
                 ) { token ->
                     repository.me(token)
@@ -66,7 +68,7 @@ class UserProfileViewModel(
                     if (parsedProfile == null) {
                         _state.update {
                             it.copy(
-                                pageErrorMessage = "暂时无法显示资料，请稍后重试。",
+                                pageErrorMessage = AppStrings.ui_data_cannot_displayed_moment_please_try_again_later,
                             )
                         }
                     } else {
@@ -104,7 +106,7 @@ class UserProfileViewModel(
             when (
                 val devicesResult = executor.execute(
                     session = activeSession,
-                    actionLabel = "获取登录设备",
+                    actionLabel = AppStrings.ui_get_login_device,
                     onUnauthorized = ::emitLoggedOut,
                 ) { token ->
                     repository.listDevices(token)
@@ -115,7 +117,7 @@ class UserProfileViewModel(
                     if (payload == null) {
                         _state.update {
                             it.copy(
-                                pageErrorMessage = "暂时无法显示登录设备，请稍后重试。",
+                                pageErrorMessage = AppStrings.ui_login_device_cannot_displayed_moment_please_try_again_later,
                             )
                         }
                     } else {
@@ -162,7 +164,7 @@ class UserProfileViewModel(
             when (
                 val result = executor.execute(
                     session = activeSession,
-                    actionLabel = "移除设备",
+                    actionLabel = AppStrings.ui_remove_device_9064c223,
                     onUnauthorized = ::emitLoggedOut,
                 ) { token ->
                     repository.deleteDevice(deviceId, token)
@@ -176,7 +178,7 @@ class UserProfileViewModel(
                             deviceTotal = (it.deviceTotal - 1).coerceAtLeast(devices.size),
                             devicesFeedback = SectionFeedback(
                                 tone = AuthStatusTone.Success,
-                                text = result.data.displaySuccessMessageOrNull() ?: "设备已移除。",
+                                text = result.data.displaySuccessMessageOrNull() ?: AppStrings.ui_device_removed,
                             ),
                         )
                     }

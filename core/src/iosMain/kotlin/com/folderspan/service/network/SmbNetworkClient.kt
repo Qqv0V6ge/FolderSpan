@@ -2,6 +2,8 @@
 
 package com.folderspan.service.network
 
+import strings.AppStrings
+
 import com.folderspan.data.main.network.*
 import com.folderspan.utils.IosSecurityScopeStore
 import com.folderspan.utils.LogKit
@@ -65,7 +67,7 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient {
                 )
             }
             smb2_closedir(ctx, dir)
-            LogKit.i("SMB 列表: $normalized count=${entries.size}")
+            LogKit.i(AppStrings.ui_smb_list_arg0_count_arg1.format(arg0 = (normalized).toString(), arg1 = (entries.size).toString()))
             Result.success(entries)
         }
     }
@@ -219,7 +221,7 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient {
             val smbExtras = network.extras.smb
             val sharePreview = smbExtras.share.ifBlank { "<empty>" }
             val domainPreview = smbExtras.domain.ifBlank { "default" }
-            LogKit.i("SMB 连接: $host:$port share=$sharePreview domain=$domainPreview user=${network.username}")
+            LogKit.i(AppStrings.ui_smb_connection_arg0_arg1_share_arg2_domain_arg3_user.format(arg0 = (host).toString(), arg1 = (port).toString(), arg2 = (sharePreview).toString(), arg3 = (domainPreview).toString(), arg4 = (network.username).toString()))
             smb2_set_user(ctx, network.username)
             smb2_set_password(ctx, network.password)
             if (smbExtras.domain.isNotBlank()) {
@@ -230,7 +232,7 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient {
             val rc = smb2_connect_share(ctx, hostPort, share, network.username)
             if (rc != 0) {
                 val error = smbError(ctx)
-                LogKit.w("SMB 连接失败: $error")
+                LogKit.w(AppStrings.ui_smb_connection_failed_arg0.format(arg0 = (error).toString()))
                 return@withContext Result.failure(Exception(error))
             }
             LogKit.i("SMB 已连接: $hostPort share=$share")

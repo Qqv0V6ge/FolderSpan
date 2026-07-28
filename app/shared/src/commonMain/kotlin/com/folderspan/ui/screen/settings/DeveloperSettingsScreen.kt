@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.settings
 
+import strings.AppStrings
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,7 +30,7 @@ class DeveloperSettingsScreen : AppScreenRoute {
         AppScaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text("开发者设置") },
+                    title = { Text(AppStrings.ui_developer_settings) },
                     navigationIcon = {
                         IconButton(onClick = navigator::pop) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
@@ -44,8 +46,8 @@ class DeveloperSettingsScreen : AppScreenRoute {
             ) {
                 item {
                     ListItem(
-                        headlineContent = { Text("传输测试") },
-                        supportingContent = { Text("测试多文件与多设备之间的复制、下载和删除任务") },
+                        headlineContent = { Text(AppStrings.ui_transmission_test) },
+                        supportingContent = { Text(AppStrings.ui_test_copy_download_delete_tasks_between_multiple_files_multiple) },
                         trailingContent = {
                             Icon(Icons.Filled.ChevronRight, contentDescription = null)
                         },

@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.file
 
+import strings.AppStrings
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -426,7 +428,7 @@ fun FileSelector(
                 ) {
                     Icon(
                         imageVector = if (isHideFile) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-                        contentDescription = if (isHideFile) "显示隐藏文件" else "隐藏文件",
+                        contentDescription = if (isHideFile) AppStrings.ui_show_hidden_files else AppStrings.ui_hidden_files,
                         tint = if (isHideFile) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -526,7 +528,7 @@ fun FileSelector(
                             ) {
                                 Icon(
                                     imageVector = if (isSelected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
-                                    contentDescription = if (isSelected) "取消选择" else "选择文件"
+                                    contentDescription = if (isSelected) AppStrings.ui_deselect else AppStrings.ui_select_file
                                 )
                             }
                         }

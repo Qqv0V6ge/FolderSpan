@@ -1,5 +1,7 @@
 package com.folderspan.service
 
+import strings.AppStrings
+
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -15,11 +17,11 @@ class BootCompletedReceiver : BroadcastReceiver() {
         when (intent.action) {
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_MY_PACKAGE_REPLACED -> {
-                LogKit.i("接收到自启动广播：${intent.action}")
+                LogKit.i(AppStrings.ui_received_auto_start_broadcast_arg0.format(arg0 = (intent.action).toString()))
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
                     intent.action == Intent.ACTION_BOOT_COMPLETED
                 ) {
-                    LogKit.w("Android 14+ 禁止 BOOT_COMPLETED 启动 dataSync 前台服务，跳过自启动")
+                    LogKit.w(AppStrings.ui_android_14_prohibits_boot_completed_starting_datasync_foreground_service)
                     return
                 }
                 BackgroundService.start(context.applicationContext)

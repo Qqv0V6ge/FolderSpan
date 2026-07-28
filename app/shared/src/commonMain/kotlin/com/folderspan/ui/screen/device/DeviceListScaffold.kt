@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.device
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,17 +21,17 @@ import com.folderspan.ui.components.grid.GridListErrorState
 import com.folderspan.ui.components.scaffold.AppScaffold
 
 internal val defaultDeviceTypeOptions: List<Pair<DeviceType?, String>> = listOf(
-    null to "全部",
+    null to AppStrings.ui_all,
     DeviceType.JVM to "PC",
     DeviceType.IOS to "IOS",
-    DeviceType.Android to "安卓",
-    DeviceType.JS to "浏览器",
+    DeviceType.Android to AppStrings.ui_android,
+    DeviceType.JS to AppStrings.ui_browser,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DeviceListScaffold(
-    title: String = "设备",
+    title: String = AppStrings.ui_equipment,
     showSearchDialog: Boolean,
     searchQuery: String,
     searchDraft: String,
@@ -46,14 +48,14 @@ internal fun DeviceListScaffold(
 ) {
     if (showSearchDialog) {
         SearchDialog(
-            title = "搜索设备",
+            title = AppStrings.ui_search_device,
             query = searchDraft,
             onQueryChange = onSearchDraftChange,
             onConfirm = onSearchConfirm,
             onDismissRequest = onSearchDismiss,
-            confirmText = "搜索",
-            dismissText = "取消",
-            label = "输入设备名称",
+            confirmText = AppStrings.ui_search,
+            dismissText = AppStrings.ui_cancel,
+            label = AppStrings.ui_enter_device_name,
             onClear = { onSearchDraftChange("") }
         )
     }
@@ -74,7 +76,7 @@ internal fun DeviceListScaffold(
                             onSearchOpen()
                         }
                     ) {
-                        Icon(Icons.Default.Search, contentDescription = "搜索设备")
+                        Icon(Icons.Default.Search, contentDescription = AppStrings.ui_search_device)
                     }
                 }
             )

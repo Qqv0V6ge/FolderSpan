@@ -13,6 +13,7 @@ import platform.UserNotifications.UNAuthorizationStatusEphemeral
 import platform.UserNotifications.UNAuthorizationStatusNotDetermined
 import platform.UserNotifications.UNAuthorizationStatusProvisional
 import platform.UserNotifications.UNUserNotificationCenter
+import strings.AppStrings
 import kotlin.coroutines.resume
 
 actual object PlatformPermissionProvider {
@@ -23,8 +24,8 @@ actual object PlatformPermissionProvider {
             PlatformPermission(
                 PermissionIds.Notifications,
                 PermissionAction.Request,
-                title = "通知权限",
-                description = "用于显示设备连接、分享与后台状态提示"
+                title = AppStrings.permission_notifications_title,
+                description = AppStrings.permission_notifications_description,
             )
         )
 

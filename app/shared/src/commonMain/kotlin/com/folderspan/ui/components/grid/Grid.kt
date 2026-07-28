@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.grid
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.runtime.Composable
@@ -73,7 +75,7 @@ fun GridList(
         when (errorState) {
             is GridListErrorState.EmptyData -> {
                 ErrorEmptyData(
-                    message = errorState.message ?: "找不到数据！",
+                    message = errorState.message ?: AppStrings.ui_data_not_found,
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -84,15 +86,15 @@ fun GridList(
                 }
 
                 GridListErrorType.Cancellation -> {
-                    ErrorBlock("连接断开", modifier = Modifier.fillMaxSize())
+                    ErrorBlock(AppStrings.ui_lost_connection, modifier = Modifier.fillMaxSize())
                 }
 
                 GridListErrorType.Connection -> {
-                    ErrorConnection("连接被拒绝，请重新连接。", modifier = Modifier.fillMaxSize())
+                    ErrorConnection(AppStrings.ui_connection_refused_please_reconnect, modifier = Modifier.fillMaxSize())
                 }
 
                 GridListErrorType.General -> {
-                    ErrorBase("出现异常：\n${errorState.message}", modifier = Modifier.fillMaxSize())
+                    ErrorBase(AppStrings.ui_exception_occurs_arg0.format(arg0 = (errorState.message).toString()), modifier = Modifier.fillMaxSize())
                 }
             }
         }

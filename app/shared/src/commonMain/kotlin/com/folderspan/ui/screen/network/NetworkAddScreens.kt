@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.network
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.material.icons.Icons
@@ -111,8 +113,8 @@ class NetworkAddEntryScreen : AppScreenRoute {
         val shareError = shareAddress.isBlank() || parsedShare == null
         val resolvedBaseUrl = parsedShare?.baseUrl.orEmpty()
         val shareErrorMessage = when {
-            shareAddress.isBlank() -> "链接地址不能为空"
-            parsedShare == null -> "链接地址格式错误"
+            shareAddress.isBlank() -> AppStrings.ui_link_address_cannot_empty
+            parsedShare == null -> AppStrings.ui_link_address_invalid
             else -> ""
         }
         val ftpHostError = hostEmpty || ftpParsedHost == null
@@ -127,29 +129,29 @@ class NetworkAddEntryScreen : AppScreenRoute {
         val s3BucketError = s3Bucket.isBlank()
         val s3RegionError = s3Region.isBlank()
         val ftpHostErrorMessage = when {
-            hostEmpty -> "链接地址不能为空"
-            ftpParsedHost == null -> "链接地址格式错误"
+            hostEmpty -> AppStrings.ui_link_address_cannot_empty
+            ftpParsedHost == null -> AppStrings.ui_link_address_invalid
             else -> ""
         }
         val sftpHostErrorMessage = when {
-            hostEmpty -> "链接地址不能为空"
-            sftpParsedHost == null -> "链接地址格式错误"
+            hostEmpty -> AppStrings.ui_link_address_cannot_empty
+            sftpParsedHost == null -> AppStrings.ui_link_address_invalid
             else -> ""
         }
         val smbHostErrorMessage = when {
-            hostEmpty -> "链接地址不能为空"
-            smbParsedHost == null -> "链接地址格式错误"
+            hostEmpty -> AppStrings.ui_link_address_cannot_empty
+            smbParsedHost == null -> AppStrings.ui_link_address_invalid
             else -> ""
         }
-        val smbShareErrorMessage = "请输入共享名，或在链接地址中包含共享名"
+        val smbShareErrorMessage = AppStrings.ui_please_enter_share_name_include_share_name_link_address
         val webDavHostErrorMessage = when {
-            hostEmpty -> "链接地址不能为空"
-            webDavParsedHost == null -> "链接地址格式错误"
+            hostEmpty -> AppStrings.ui_link_address_cannot_empty
+            webDavParsedHost == null -> AppStrings.ui_link_address_invalid
             else -> ""
         }
         val s3HostErrorMessage = when {
-            hostEmpty -> "Endpoint 不能为空"
-            s3ParsedEndpoint == null -> "链接地址格式错误"
+            hostEmpty -> AppStrings.ui_endpoint_cannot_empty
+            s3ParsedEndpoint == null -> AppStrings.ui_link_address_invalid
             else -> ""
         }
         val canSave = when (protocol) {
@@ -319,7 +321,7 @@ class NetworkAddEntryScreen : AppScreenRoute {
                 NetworkAddProtocol.Share -> {
                     val link = parsedShare ?: return@test
                     NetworkShare(
-                        name = shareName.trim().ifBlank { "临时连接" },
+                        name = shareName.trim().ifBlank { AppStrings.ui_temporary_connection },
                         baseUrl = link.baseUrl,
                         password = sharePassword.trim().ifBlank { link.password.orEmpty() }
                     )
@@ -327,7 +329,7 @@ class NetworkAddEntryScreen : AppScreenRoute {
                 NetworkAddProtocol.FTP -> {
                     val parsedHost = ftpParsedHost ?: return@test
                     Network(
-                        name = networkName.trim().ifBlank { "临时连接" },
+                        name = networkName.trim().ifBlank { AppStrings.ui_temporary_connection },
                         pathSeparator = "/",
                         protocol = NetworkProtocol.FTP.name,
                         host = parsedHost.normalizedHost,
@@ -345,7 +347,7 @@ class NetworkAddEntryScreen : AppScreenRoute {
                 NetworkAddProtocol.SFTP -> {
                     val parsedHost = sftpParsedHost ?: return@test
                     Network(
-                        name = networkName.trim().ifBlank { "临时连接" },
+                        name = networkName.trim().ifBlank { AppStrings.ui_temporary_connection },
                         pathSeparator = "/",
                         protocol = NetworkProtocol.SFTP.name,
                         host = parsedHost.normalizedHost,
@@ -362,7 +364,7 @@ class NetworkAddEntryScreen : AppScreenRoute {
                 NetworkAddProtocol.SMB -> {
                     val parsedHost = smbParsedHost ?: return@test
                     Network(
-                        name = networkName.trim().ifBlank { "临时连接" },
+                        name = networkName.trim().ifBlank { AppStrings.ui_temporary_connection },
                         pathSeparator = "\\",
                         protocol = NetworkProtocol.SMB.name,
                         host = parsedHost.normalizedHost,
@@ -379,7 +381,7 @@ class NetworkAddEntryScreen : AppScreenRoute {
                 NetworkAddProtocol.WebDav -> {
                     val resolvedHost = webDavParsedHost?.normalizedBaseUrl ?: return@test
                     Network(
-                        name = networkName.trim().ifBlank { "临时连接" },
+                        name = networkName.trim().ifBlank { AppStrings.ui_temporary_connection },
                         pathSeparator = "/",
                         protocol = NetworkProtocol.WebDav.name,
                         host = resolvedHost,
@@ -400,7 +402,7 @@ class NetworkAddEntryScreen : AppScreenRoute {
                     val parsedEndpoint = s3ParsedEndpoint ?: return@test
                     val resolvedEndpoint = parsedEndpoint.normalizedBaseUrl
                     Network(
-                        name = networkName.trim().ifBlank { "临时连接" },
+                        name = networkName.trim().ifBlank { AppStrings.ui_temporary_connection },
                         pathSeparator = "/",
                         protocol = NetworkProtocol.S3.name,
                         host = resolvedEndpoint,
@@ -427,10 +429,10 @@ class NetworkAddEntryScreen : AppScreenRoute {
                         testNetwork.getList(rootPath)
                     }
                     val message = if (result.isSuccess) {
-                        "连接成功"
+                        AppStrings.ui_connection_successful
                     } else {
                         val reason = result.exceptionOrNull()?.message?.ifBlank { null }
-                        reason?.let { "连接失败：$it" } ?: "连接失败"
+                        reason?.let { AppStrings.ui_connection_failed_arg0.format(arg0 = (it).toString()) } ?: AppStrings.ui_connection_failed
                     }
                     snackbarHostState.showSnackbar(message)
                 } catch (t: Throwable) {
@@ -438,8 +440,8 @@ class NetworkAddEntryScreen : AppScreenRoute {
                     val message = when {
                         reason?.contains("Fail to fetch", ignoreCase = true) == true ||
                                 reason?.contains("Failed to fetch", ignoreCase = true) == true ->
-                            "连接失败：浏览器无法访问目标服务（请检查 endpoint / CORS / HTTPS 证书）"
-                        else -> reason?.let { "连接失败：$it" } ?: "连接失败"
+                            AppStrings.ui_connection_failed_browser_cannot_access_target_service_check_endpoint
+                        else -> reason?.let { AppStrings.ui_connection_failed_arg0.format(arg0 = (it).toString()) } ?: AppStrings.ui_connection_failed
                     }
                     snackbarHostState.showSnackbar(message)
                 } finally {
@@ -452,7 +454,7 @@ class NetworkAddEntryScreen : AppScreenRoute {
         AppScaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text("新增网络") },
+                    title = { Text(AppStrings.ui_add_network) },
                     navigationIcon = {
                         IconButton(onClick = navigator::pop) {
                             Icon(Icons.AutoMirrored.Default.ArrowBack, null)
@@ -494,7 +496,7 @@ class NetworkAddEntryScreen : AppScreenRoute {
                         value = protocol.label,
                         readOnly = true,
                         onValueChange = { label -> protocol = NetworkAddProtocol.fromLabel(label) },
-                        label = { Text("协议") },
+                        label = { Text(AppStrings.ui_agreement) },
                         optionContent = { label -> Text(label) },
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -514,7 +516,7 @@ class NetworkAddEntryScreen : AppScreenRoute {
                             resolvedBaseUrl = resolvedBaseUrl,
                             password = sharePassword,
                             onPasswordChange = { sharePassword = it },
-                            passwordLabel = "访问密码(可选)",
+                            passwordLabel = AppStrings.ui_access_password_optional,
                             parsedShare = parsedShare
                         )
                     }
@@ -670,7 +672,7 @@ class NetworkAddEntryScreen : AppScreenRoute {
 
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     ListItem(
-                        headlineContent = { Text("保存到数据库") },
+                        headlineContent = { Text(AppStrings.ui_save_database) },
                         trailingContent = {
                             Switch(
                                 checked = saveToDatabase,
@@ -694,7 +696,7 @@ private enum class NetworkAddProtocol(
     SMB("SMB", 445),
     S3("S3", null),
     WebDav("WebDav", 80),
-    Share("链接分享", 1204);
+    Share(AppStrings.ui_link_sharing, 1204);
 
     companion object {
         fun fromLabel(label: String): NetworkAddProtocol {

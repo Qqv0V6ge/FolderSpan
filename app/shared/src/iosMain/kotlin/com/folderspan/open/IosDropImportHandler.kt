@@ -1,5 +1,7 @@
 package com.folderspan.open
 
+import strings.AppStrings
+
 import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
@@ -51,7 +53,7 @@ fun handleIosDroppedFile(url: NSURL?) {
         }
 
         if (sourceFile == null) {
-            LogKit.e("iOS 拖拽导入失败: 无法读取暂存文件 $sourcePath")
+            LogKit.e(AppStrings.ui_ios_drag_drop_import_failed_unable_read_temporary_file.format(arg0 = (sourcePath).toString()))
             cleanupStagedDropSource(sourcePath)
             return@launch
         }
@@ -187,8 +189,8 @@ private fun enqueueDropImport(
                 fileState.updateFileAndFolder()
             } else {
                 val message = when (val error = result.exceptionOrNull()) {
-                    is CancellationException -> "任务已取消"
-                    else -> error?.message ?: "文件导入失败"
+                    is CancellationException -> AppStrings.message_task_cancelled
+                    else -> error?.message ?: AppStrings.ui_file_import_failed
                 }
                 taskState.putResult(task, destinationFile.path, message)
                 taskState.updateStatus(task, StatusEnum.FAILURE)
@@ -210,7 +212,7 @@ private fun cleanupStagedDropSource(path: String) {
     runCatching {
         FileUtils.deleteFile(normalizedPath).getOrThrow()
     }.onFailure { error ->
-        LogKit.w("iOS 拖拽导入清理失败: ${error.message}", error)
+        LogKit.w(AppStrings.ui_ios_drag_import_cleanup_failed_arg0.format(arg0 = (error.message).toString()), error)
     }
 
     val separator = PathUtils.getPathSeparator()

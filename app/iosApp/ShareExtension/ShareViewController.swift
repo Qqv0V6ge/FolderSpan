@@ -1,6 +1,51 @@
 import UIKit
 import UniformTypeIdentifiers
 
+private enum ShareLocalization {
+    private static let appGroupIdentifier = "group.com.folderspan.FolderSpan"
+    private static let languageKey = "settings.appearance.language"
+
+    private static var languageCode: String {
+        let mode = UserDefaults(suiteName: appGroupIdentifier)?.string(forKey: languageKey)
+        switch mode {
+        case "SimplifiedChinese":
+            return "zh-Hans"
+        case "English":
+            return "en"
+        default:
+            let preferred = Locale.preferredLanguages.first?.replacingOccurrences(of: "_", with: "-").lowercased() ?? ""
+            let components = preferred.split(separator: "-").map(String.init)
+            let isSimplified = components.first == "zh"
+                && !components.contains("hant")
+                && !components.contains(where: { ["tw", "hk", "mo"].contains($0) })
+                && (components.count == 1
+                    || components.contains("hans")
+                    || components.contains(where: { ["cn", "sg"].contains($0) }))
+            return isSimplified ? "zh-Hans" : "en"
+        }
+    }
+
+    private static var bundle: Bundle {
+        guard let path = Bundle.main.path(forResource: languageCode, ofType: "lproj"),
+              let localizedBundle = Bundle(path: path) else {
+            return Bundle.main
+        }
+        return localizedBundle
+    }
+
+    static func text(_ key: String) -> String {
+        bundle.localizedString(forKey: key, value: key, table: nil)
+    }
+
+    static func format(_ key: String, _ arguments: CVarArg...) -> String {
+        String(
+            format: text(key),
+            locale: Locale(identifier: languageCode),
+            arguments: arguments
+        )
+    }
+}
+
 final class ShareViewController: UIViewController {
     private enum Palette {
         static let brand = UIColor { traits in
@@ -65,7 +110,7 @@ final class ShareViewController: UIViewController {
         activityIndicator.startAnimating()
 
         statusLabel.font = .preferredFont(forTextStyle: .title2).withWeight(.bold)
-        statusLabel.text = "正在导入文件"
+        statusLabel.text = ShareLocalization.text("share_importing_title")
         statusLabel.textAlignment = .center
         statusLabel.adjustsFontForContentSizeCategory = true
 
@@ -73,10 +118,10 @@ final class ShareViewController: UIViewController {
         detailLabel.textColor = .secondaryLabel
         detailLabel.numberOfLines = 0
         detailLabel.textAlignment = .center
-        detailLabel.text = "正在读取所选文件"
+        detailLabel.text = ShareLocalization.text("share_reading_files")
         detailLabel.adjustsFontForContentSizeCategory = true
 
-        doneButton.setTitle("完成", for: .normal)
+        doneButton.setTitle(ShareLocalization.text("share_done"), for: .normal)
         doneButton.backgroundColor = Palette.brand
         doneButton.tintColor = .white
         doneButton.setTitleColor(.white, for: .normal)
@@ -144,7 +189,7 @@ final class ShareViewController: UIViewController {
         appIconImageView.layer.cornerRadius = 14
         appIconImageView.layer.cornerCurve = .continuous
         appIconImageView.isAccessibilityElement = true
-        appIconImageView.accessibilityLabel = "FolderSpan 应用图标"
+        appIconImageView.accessibilityLabel = ShareLocalization.text("share_app_icon")
 
         if let appIcon = Self.loadContainingAppIcon() {
             appIconImageView.image = appIcon
@@ -183,13 +228,21 @@ final class ShareViewController: UIViewController {
             .filter { ShareAttachmentLoader.typeIdentifier(for: $0) != nil } ?? []
 
         guard !providers.isEmpty else {
-            showResult(importedCount: 0, failedCount: 0, errorMessage: "没有找到可导入的文件")
+            showResult(
+                importedCount: 0,
+                failedCount: 0,
+                errorMessage: ShareLocalization.text("share_no_files")
+            )
             return
         }
 
-        detailLabel.text = "正在读取 \(providers.count) 个文件"
+        detailLabel.text = ShareLocalization.format("share_reading_count", providers.count)
         guard let writer = SharedImportBatchWriter() else {
-            showResult(importedCount: 0, failedCount: providers.count, errorMessage: "无法访问共享存储，请检查 App Group 配置")
+            showResult(
+                importedCount: 0,
+                failedCount: providers.count,
+                errorMessage: ShareLocalization.text("share_group_unavailable")
+            )
             return
         }
 
@@ -221,7 +274,7 @@ final class ShareViewController: UIViewController {
                 self?.showResult(
                     importedCount: finalized ? importedCount : 0,
                     failedCount: finalized ? failedCount : providers.count,
-                    errorMessage: finalized ? nil : "文件暂存失败"
+                    errorMessage: finalized ? nil : ShareLocalization.text("share_staging_failed")
                 )
             }
         }
@@ -236,17 +289,17 @@ final class ShareViewController: UIViewController {
         if importedCount > 0 {
             stateIcon.image = UIImage(systemName: failedCount > 0 ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
             stateIcon.tintColor = failedCount > 0 ? .systemOrange : Palette.brand
-            statusLabel.text = "已接收 \(importedCount) 个文件"
+            statusLabel.text = ShareLocalization.format("share_received_count", importedCount)
             detailLabel.text = failedCount > 0
-                ? "另有 \(failedCount) 个文件读取失败，其余文件已安全保存。"
-                : "文件已安全保存，打开 FolderSpan 后即可查看。"
-            footnoteLabel.text = "点击“完成”返回，然后打开 FolderSpan。"
+                ? ShareLocalization.format("share_partial_failure", failedCount)
+                : ShareLocalization.text("share_saved")
+            footnoteLabel.text = ShareLocalization.text("share_finish_hint")
         } else {
             stateIcon.image = UIImage(systemName: "xmark.circle.fill")
             stateIcon.tintColor = .systemRed
-            statusLabel.text = "导入失败"
-            detailLabel.text = errorMessage ?? "无法读取所选文件"
-            footnoteLabel.text = "请返回后重新选择文件再试。"
+            statusLabel.text = ShareLocalization.text("share_import_failed")
+            detailLabel.text = errorMessage ?? ShareLocalization.text("share_read_failed")
+            footnoteLabel.text = ShareLocalization.text("share_retry_hint")
         }
 
         UIAccessibility.post(notification: .screenChanged, argument: statusLabel)

@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.settings
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -51,7 +53,7 @@ class DirectoriesSettingsScreen : AppScreenRoute {
         AppScaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text("目录") },
+                    title = { Text(AppStrings.ui_directory) },
                     navigationIcon = {
                         IconButton({ navigator.pop() }) {
                             Icon(Icons.AutoMirrored.Default.ArrowBack, null)
@@ -67,7 +69,7 @@ class DirectoriesSettingsScreen : AppScreenRoute {
                         .padding(padding),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("暂无可用目录", style = MaterialTheme.typography.bodyMedium)
+                    Text(AppStrings.ui_no_directory_available_yet, style = MaterialTheme.typography.bodyMedium)
                 }
                 return@AppScaffold
             }
@@ -110,7 +112,7 @@ class DirectoriesSettingsScreen : AppScreenRoute {
                             ) {
                                 Icon(
                                     Icons.Outlined.Folder,
-                                    contentDescription = "打开${item.title}"
+                                    contentDescription = AppStrings.ui_open_arg0.format(arg0 = (item.title).toString())
                                 )
                             }
                         },

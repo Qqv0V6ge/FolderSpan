@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.main
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -168,7 +170,7 @@ data class NotificationDetailScreen(
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text("通知详情") },
+                    title = { Text(AppStrings.ui_notification_details) },
                     navigationIcon = {
                         IconButton(onClick = { navigator.pop() }) {
                             Icon(Icons.AutoMirrored.Default.ArrowBack, contentDescription = null)
@@ -180,7 +182,7 @@ data class NotificationDetailScreen(
                                 notificationState.delete(notification.id)
                                 navigator.pop()
                             }) {
-                                Icon(Icons.Default.Delete, contentDescription = "删除")
+                                Icon(Icons.Default.Delete, contentDescription = AppStrings.ui_delete)
                             }
                         }
                     }
@@ -231,9 +233,9 @@ data class NotificationDetailScreen(
                         }
 
                         Column {
-                            if (notification.category.isNotEmpty()) {
+                            if (notification.displayCategory().isNotEmpty()) {
                                 Text(
-                                    text = notification.category,
+                                    text = notification.displayCategory(),
                                     style = typography.labelLarge,
                                     color = colorScheme.primary
                                 )
@@ -247,7 +249,7 @@ data class NotificationDetailScreen(
                     }
 
                     Text(
-                        text = notification.title,
+                        text = notification.displayTitle(),
                         style = typography.headlineMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -292,7 +294,7 @@ data class NotificationDetailScreen(
                             contentDescription = null
                         )
                         Spacer(Modifier.width(8.dp))
-                        Text(if (notification.isRead) "标记未读" else "标记已读")
+                        Text(if (notification.isRead) AppStrings.ui_mark_unread else AppStrings.ui_mark_read)
                     }
                 }
             }
@@ -326,7 +328,9 @@ data class NotificationDetailScreen(
             var selectedRoleId by remember(request.socketDevice.id) { mutableStateOf<Long?>(null) }
 
             DeviceRoleSelectionDialog(
-                prompt = "请为设备 \"${request.socketDevice.name}\" 选择一个角色：",
+                prompt = AppStrings.dialog_choose_device_role.format(
+                    deviceName = request.socketDevice.name,
+                ),
                 roleOptions = roleOptions,
                 selectedRoleId = selectedRoleId,
                 onRoleSelect = { roleId -> selectedRoleId = roleId },
@@ -366,11 +370,11 @@ private fun buildNotificationMessage(
     requestInfo: RequestNotificationInfo?,
     shareSavePath: String?
 ): String {
-    val lines = mutableListOf(notification.message)
+    val lines = mutableListOf(notification.displayMessage())
     if (requestInfo?.kind == RequestNotificationKind.DeviceShare) {
         val resolvedPath = shareSavePath?.takeIf { item ->  item.isNotBlank() } ?: PathUtils.getHomePath()
-        lines.add("保存：使用保存路径 $resolvedPath")
-        lines.add("查看：仅打开共享，不会自动保存")
+        lines.add(AppStrings.ui_save_use_save_path_arg0.format(arg0 = (resolvedPath).toString()))
+        lines.add(AppStrings.ui_view_only_open_sharing_no_automatic_saving)
     }
     val autoRejectHint = requestInfo?.let { item ->  buildAutoRejectHint(item, notification.timestamp) }
     if (!autoRejectHint.isNullOrBlank()) {

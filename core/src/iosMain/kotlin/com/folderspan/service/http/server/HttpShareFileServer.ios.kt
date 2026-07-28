@@ -1,5 +1,7 @@
 package com.folderspan.service.http.server
 
+import strings.AppStrings
+
 import com.folderspan.extensions.classNames
 import com.folderspan.service.http.server.linkshare.LinkShareHttpHeader
 import com.folderspan.service.http.server.linkshare.LinkShareHttpRequest
@@ -45,7 +47,7 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
             val message = error.toServerStartFailureMessage(port)
             LogKit.e("启动 HttpShareFileServer(iOS raw) 失败: $message", error)
             fileShareState.updateHttpServerRunning(false)
-            notifyServerStartFailure("简易分享服务", port, error)
+            notifyServerStartFailure(AppStrings.ui_simple_sharing_service, port, error)
             return
         }
 
@@ -53,29 +55,29 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
             serverStateLock.lock()
             try {
                 if (httpServer != null) {
-                    LogKit.d("HttpShareFileServer(iOS raw) 已在运行，跳过重复启动")
+                    LogKit.d(AppStrings.ui_httpsharefileserver_ios_raw_already_running_skip_repeated_startup)
                     fileShareState.updateHttpServerRunning(true)
                     return
                 }
 
-                LogKit.i("启动 HttpShareFileServer(iOS raw)，HTTP/HTTPS端口: $port")
+                LogKit.i(AppStrings.ui_start_httpsharefileserver_ios_raw_http_https_port_arg0.format(arg0 = (port).toString()))
                 configureLinkSharePorts(port, httpsPort)
                 val http = LinkShareRawHttpServer("auto") { request -> dispatchLinkShareRequest(request) }
                 http.start(port)
                 httpServer = http
                 fileShareState.updateHttpServerRunning(true)
-                LogKit.i("HttpShareFileServer(iOS raw) 启动完成，端口: $port")
+                LogKit.i(AppStrings.ui_httpsharefileserver_ios_raw_startup_completed_port_arg0.format(arg0 = (port).toString()))
             } finally {
                 serverStateLock.unlock()
             }
         } catch (e: Throwable) {
             val message = e.toServerStartFailureMessage(port)
-            LogKit.e("启动 HttpShareFileServer(iOS raw) 失败: $message", e)
+            LogKit.e(AppStrings.ui_failed_start_httpsharefileserver_ios_raw_arg0.format(arg0 = (message).toString()), e)
             runBlocking { stop() }
             if (e.isPortInUseFailure()) {
-                notifyServerPortInUse("简易分享服务", port)
+                notifyServerPortInUse(AppStrings.ui_simple_sharing_service, port)
             } else {
-                notifyServerStartFailure("简易分享服务", port, e)
+                notifyServerStartFailure(AppStrings.ui_simple_sharing_service, port, e)
             }
         }
     }
@@ -106,7 +108,7 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
 
     override suspend fun downloadLocalFile(filePath: String, request: LinkShareHttpRequest): LinkShareHttpResponse {
         val fileInfo = FileUtils.getFile(filePath).getOrNull()
-            ?: return LinkShareHttpResponse.text(404, "$filePath 不存在")
+            ?: return LinkShareHttpResponse.text(404, AppStrings.ui_arg0_does_not_exist.format(arg0 = (filePath).toString()))
         val fileSize = fileInfo.size
         val range = parseRangeHeader(request.header("Range"), fileSize)
         val headers = mutableListOf(
@@ -157,7 +159,7 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
                 }
             }.onFailure { error ->
                 if (!error.isExpectedClientDisconnect()) {
-                    LogKit.w("读取分享文件失败: ${error.message}", error)
+                    LogKit.w(AppStrings.ui_failed_read_shared_file_arg0.format(arg0 = (error.message).toString()), error)
                 }
             }
         }

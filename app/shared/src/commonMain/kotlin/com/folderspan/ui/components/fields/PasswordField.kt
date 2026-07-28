@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.fields
 
+import strings.AppStrings
+
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -23,7 +25,7 @@ internal fun PasswordOutlinedTextField(
 ) {
     var visible by remember { mutableStateOf(false) }
     val icon = if (visible) Icons.Default.VisibilityOff else Icons.Default.Visibility
-    val description = if (visible) "隐藏密码" else "显示密码"
+    val description = if (visible) AppStrings.ui_hide_password else AppStrings.ui_show_password
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,

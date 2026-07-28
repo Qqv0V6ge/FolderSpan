@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.drawer
 
+import strings.AppStrings
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -168,7 +170,7 @@ internal fun ClipboardPathDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("选择要打开的目录") },
+        title = { Text(AppStrings.ui_select_directory_open) },
         text = {
             LazyColumn(
                 modifier = Modifier
@@ -217,7 +219,7 @@ internal fun ClipboardPathDialog(
         confirmButton = {},
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("取消")
+                Text(AppStrings.ui_cancel)
             }
         }
     )

@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.drawer
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -62,14 +64,14 @@ fun AppDrawerFileShare() {
     val connectedDevicesCount = fileShareState.authorizedLinkShareDevices.size
     val filesCount = fileShareState.files.size
 
-    AppDrawerItem("链接分享", actions = {}) {
+    AppDrawerItem(AppStrings.ui_link_sharing, actions = {}) {
         NavigationDrawerItem(
             icon = { Icon(Icons.Default.Share, null) },
             label = {
                 Column {
                     Text("$address:$fileSharePort")
                     Text(
-                        "分享数量: ${filesCount}个 • 连接: ${connectedDevicesCount}个",
+                        AppStrings.ui_number_shares_arg0_connections_arg1.format(arg0 = (filesCount).toString(), arg1 = (connectedDevicesCount).toString()),
                         style = typography.bodySmall
                     )
                 }
@@ -86,7 +88,7 @@ fun AppDrawerFileShare() {
                 ) {
                     Icon(
                         Icons.Default.Close,
-                        "关闭服务"
+                        AppStrings.ui_close_service
                     )
                 }
             },
@@ -102,8 +104,8 @@ fun AppDrawerFileShare() {
                     showStopServiceDialog = false
                 }
             },
-            title = { Text("确认关闭服务") },
-            text = { Text("确定要关闭文件共享服务吗？这将断开所有连接的设备。") },
+            title = { Text(AppStrings.ui_confirm_close_service) },
+            text = { Text(AppStrings.ui_you_sure_you_want_turn_off_file_sharing_service) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -127,10 +129,10 @@ fun AppDrawerFileShare() {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                             Spacer(Modifier.width(8.dp))
-                            Text("关闭中...")
+                            Text(AppStrings.ui_closed)
                         }
                     } else {
-                        Text("关闭服务")
+                        Text(AppStrings.ui_close_service)
                     }
                 }
             },
@@ -139,7 +141,7 @@ fun AppDrawerFileShare() {
                     onClick = { showStopServiceDialog = false },
                     enabled = !isStoppingService
                 ) {
-                    Text("取消")
+                    Text(AppStrings.ui_cancel)
                 }
             }
         )

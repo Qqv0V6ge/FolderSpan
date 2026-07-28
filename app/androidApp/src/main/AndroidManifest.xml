@@ -42,10 +42,11 @@
 			android:supportsRtl="true"
 			android:name=".AndroidApp"
 			android:theme="@style/AppTheme"
+			android:localeConfig="@xml/locales_config"
 			android:networkSecurityConfig="@xml/network_security_config">
 		<activity
 				android:name=".MainActivity"
-				android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
+				android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|locale|layoutDirection"
 				android:launchMode="singleTask"
 				android:resizeableActivity="true"
 				android:windowSoftInputMode="adjustPan"

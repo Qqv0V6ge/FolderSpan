@@ -1,5 +1,7 @@
 package com.folderspan.utils
 
+import strings.AppStrings
+
 import java.awt.GraphicsEnvironment
 import java.awt.Toolkit
 import kotlin.math.abs
@@ -19,21 +21,21 @@ object DesktopDpiSupport {
         systemScale: Float? = readSystemScale()
     ) {
         if (!uiScalePropertyValue.isNullOrBlank()) {
-            LogKit.i("桌面 UI 缩放: 使用现有 JVM 配置 uiScale=$uiScalePropertyValue")
+            LogKit.i(AppStrings.ui_desktop_ui_scaling_use_existing_jvm_configuration_uiscale_arg0.format(arg0 = (uiScalePropertyValue).toString()))
             return
         }
 
-        LogKit.i("桌面缩放自动检测: scale=${systemScale?.let(::formatScale) ?: "unknown"}")
+        LogKit.i(AppStrings.ui_desktop_scale_automatic_detection_scale_arg0.format(arg0 = (systemScale?.let(::formatScale) ?: "unknown").toString()))
 
         val targetScale = systemScale ?: return
         if (!shouldOverrideScale(currentScale = 1f, targetScale = targetScale)) {
-            LogKit.i("桌面 UI 缩放: 系统缩放为 ${formatScale(targetScale)}，无需覆盖 JVM 缩放")
+            LogKit.i(AppStrings.ui_desktop_ui_scaling_system_scaling_arg0_no_need_override.format(arg0 = (formatScale(targetScale)).toString()))
             return
         }
 
         val scaleText = formatScale(targetScale)
         System.setProperty(UI_SCALE_PROPERTY, scaleText)
-        LogKit.i("桌面 UI 缩放(自动) 设置为 $scaleText")
+        LogKit.i(AppStrings.ui_desktop_ui_scaling_auto_set_arg0.format(arg0 = (scaleText).toString()))
     }
 
     fun readSystemScale(): Float? {
@@ -57,7 +59,7 @@ object DesktopDpiSupport {
             ?: macDetection?.asLogFields()
             ?: "platform=unsupported"
         LogKit.i(
-            "桌面缩放检测: os=$osName, $platformFields, " +
+            AppStrings.ui_desktop_scaling_detection_os_arg0_arg1.format(arg0 = (osName).toString(), arg1 = (platformFields).toString()) +
                 "transform=${transformScale?.let(::formatScale) ?: "unknown"}, " +
                 "dpi=${screenDpi ?: "unknown"}, dpiScale=${dpiScale?.let(::formatScale) ?: "unknown"}, " +
                 "selected=${systemScale?.let(::formatScale) ?: "unknown"}"
@@ -77,12 +79,12 @@ object DesktopDpiSupport {
         osName: String = System.getProperty("os.name").orEmpty()
     ): Float? {
         LogKit.i(
-            "Compose 缩放检测: os=$osName, current=${formatScale(currentDensity)}, target=${systemScale?.let(::formatScale) ?: "unknown"}"
+            AppStrings.ui_compose_scaling_detection_os_arg0_current_arg1_target_arg2.format(arg0 = (osName).toString(), arg1 = (formatScale(currentDensity)).toString(), arg2 = (systemScale?.let(::formatScale) ?: "unknown").toString())
         )
 
         val targetScale = systemScale ?: return null
         if (!shouldOverrideScale(currentScale = currentDensity, targetScale = targetScale)) {
-            LogKit.i("Compose 缩放检测: 当前无需覆盖 density")
+            LogKit.i(AppStrings.ui_compose_scaling_detection_currently_no_need_override_density)
             return null
         }
         return targetScale

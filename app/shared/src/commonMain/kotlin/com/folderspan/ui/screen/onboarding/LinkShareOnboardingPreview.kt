@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.onboarding
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -220,12 +222,12 @@ internal fun shouldUseRealShareToDeviceListWidget(): Boolean = false
 internal fun shouldShowLinkSharePreviewStatusTabs(): Boolean = false
 
 internal fun linkSharePreviewStatusOptions(): List<String> =
-    listOf("等待(1)", "允许(0)", "拒绝(0)")
+    listOf(AppStrings.ui_wait_1, AppStrings.ui_allow_0, AppStrings.ui_reject_0)
 
 internal fun selectedLinkSharePreviewStatusIndex(): Int = 0
 
 internal fun shouldShowLinkSharePreviewDeviceList(): Boolean = false
 
-internal fun linkSharePreviewDeviceListHeaderTitle(): String = "链接方式分享"
+internal fun linkSharePreviewDeviceListHeaderTitle(): String = AppStrings.ui_share_link
 
 internal fun linkSharePreviewDeviceName(): String = "Pixel 8"

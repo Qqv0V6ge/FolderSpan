@@ -1,34 +1,36 @@
 package com.folderspan.ui.state.main
 
+import strings.AppStrings
+
 import com.folderspan.service.operation.TraversalScanProgress
 import kotlin.time.Clock
 
-internal const val TASK_COPY_SCAN_MESSAGE = "正在获取需要复制的数据"
-internal const val TASK_DELETE_SCAN_MESSAGE = "正在获取需要删除的数据"
-internal const val TASK_REMOTE_PAUSE_REQUEST_MESSAGE = "正在请求远端暂停"
-internal const val TASK_REMOTE_PAUSE_WAITING_MESSAGE = "暂停请求已发送，等待远端就绪"
-internal const val TASK_REMOTE_PAUSE_FAILURE_MESSAGE = "远端暂停请求失败"
-internal const val TASK_REMOTE_RESUME_REQUEST_MESSAGE = "正在请求远端继续"
-internal const val TASK_REMOTE_RESUME_WAITING_MESSAGE = "已恢复，等待继续复制"
-internal const val TASK_REMOTE_RESUME_FAILURE_MESSAGE = "远端继续请求失败"
+internal val TASK_COPY_SCAN_MESSAGE: String get() = AppStrings.message_task_scanning_copy_data
+internal val TASK_DELETE_SCAN_MESSAGE: String get() = AppStrings.message_task_scanning_delete_data
+internal val TASK_REMOTE_PAUSE_REQUEST_MESSAGE: String get() = AppStrings.message_task_requesting_remote_pause
+internal val TASK_REMOTE_PAUSE_WAITING_MESSAGE: String get() = AppStrings.message_task_remote_pause_waiting
+internal val TASK_REMOTE_PAUSE_FAILURE_MESSAGE: String get() = AppStrings.ui_remote_pause_request_failed
+internal val TASK_REMOTE_RESUME_REQUEST_MESSAGE: String get() = AppStrings.message_task_requesting_remote_resume
+internal val TASK_REMOTE_RESUME_WAITING_MESSAGE: String get() = AppStrings.message_task_remote_resume_waiting
+internal val TASK_REMOTE_RESUME_FAILURE_MESSAGE: String get() = AppStrings.ui_remote_continued_request_failed
 private const val TASK_DIRECTORY_SCAN_PROGRESS_MIN_DELTA = 50
 private const val TASK_DIRECTORY_SCAN_PROGRESS_MIN_INTERVAL_MS = 300L
 
 internal fun buildCreatingFolderMessage(path: String): String {
     val normalizedPath = path.trim()
     return if (normalizedPath.isEmpty()) {
-        "正在创建文件夹中..."
+        AppStrings.ui_creating_folder
     } else {
-        "正在创建文件夹：$normalizedPath"
+        AppStrings.ui_creating_folder_arg0.format(arg0 = (normalizedPath).toString())
     }
 }
 
 internal fun buildCreatingEmptyFileMessage(path: String): String {
     val normalizedPath = path.trim()
     return if (normalizedPath.isEmpty()) {
-        "正在创建空文件中..."
+        AppStrings.ui_creating_empty_file
     } else {
-        "正在创建空文件：$normalizedPath"
+        AppStrings.ui_creating_empty_file_arg0.format(arg0 = (normalizedPath).toString())
     }
 }
 
@@ -196,7 +198,7 @@ private fun buildScanMessage(
     val details = mutableListOf<String>()
     val normalizedCount = discoveredEntries.coerceAtLeast(0)
     if (normalizedCount > 0) {
-        details += "已发现 $normalizedCount 项"
+        details += AppStrings.ui_arg0_items_found.format(arg0 = (normalizedCount).toString())
     }
     return if (details.isEmpty()) {
         prefix

@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.file
 
+import strings.AppStrings
+
 import androidx.compose.runtime.mutableStateListOf
 import com.folderspan.data.file.FileSimpleInfo
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,7 +24,7 @@ enum class FileOperationType {
      */
     Jump,
     /**
-     * 枚举类 FileOperationType 中的一个枚举常量，表示 "保留" 这一操作类型。
+     * 枚举类 FileOperationType 中的一个枚举常量，表示 AppStrings.ui_reserve 这一操作类型。
      * 通常用于表示无需修改或替换的文件操作，保持原样不变。
      */
     Reserve

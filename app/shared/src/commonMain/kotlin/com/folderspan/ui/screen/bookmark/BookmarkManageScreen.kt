@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.bookmark
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -117,10 +119,10 @@ class BookmarkManageScreen : AppScreenRoute {
                     title = {
                         Text(
                             when {
-                                isSelectionMode -> "已选择 ${selectedIds.size} 项"
-                                isSortMode -> "拖动排序"
-                                deskType is Device -> "${(deskType as Device).name} - 书签管理"
-                                else -> "书签管理"
+                                isSelectionMode -> AppStrings.ui_arg0_items_selected_eeeea2a7.format(arg0 = (selectedIds.size).toString())
+                                isSortMode -> AppStrings.ui_drag_sort
+                                deskType is Device -> AppStrings.ui_arg0_bookmark_management.format(arg0 = ((deskType as Device).name).toString())
+                                else -> AppStrings.ui_bookmark_management
                             },
                         )
                     },
@@ -161,33 +163,33 @@ class BookmarkManageScreen : AppScreenRoute {
                                         .onFailure { error ->
                                             withContext(Dispatchers.Main) {
                                                 snackbarHostState.showSnackbar(
-                                                    message = error.message ?: "保存排序失败"
+                                                    message = error.message ?: AppStrings.ui_failed_save_sort
                                                 )
                                             }
                                         }
                                 }
                                 isSortMode = false
                             }) {
-                                Icon(Icons.Default.Check, contentDescription = "完成排序")
+                                Icon(Icons.Default.Check, contentDescription = AppStrings.ui_complete_sorting)
                             }
                         }
                         if (!isSortMode) {
                             IconButton({
                                 isSortMode = true
                             }) {
-                                Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = "排序")
+                                Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = AppStrings.ui_sort)
                             }
                         }
                         if (isSelectionMode) {
                             IconButton(onClick = { showBatchDeleteDialog = true }) {
-                                Icon(Icons.Default.Delete, contentDescription = "批量删除书签")
+                                Icon(Icons.Default.Delete, contentDescription = AppStrings.ui_delete_bookmarks_batches)
                             }
                         } else if (!isSortMode) {
                             IconButton(onClick = {
                                 searchDraft = searchText
                                 showFilters = true
                             }) {
-                                Icon(Icons.Default.Search, contentDescription = "筛选书签")
+                                Icon(Icons.Default.Search, contentDescription = AppStrings.ui_filter_bookmarks)
                             }
                         }
                     }
@@ -197,8 +199,8 @@ class BookmarkManageScreen : AppScreenRoute {
                 if (!isSelectionMode && !isSortMode) {
                     ExtendedFloatingActionButton(
                         onClick = { showAddDialog = true },
-                        icon = { Icon(Icons.Default.Add, contentDescription = "新增书签") },
-                        text = { Text("新增") }
+                        icon = { Icon(Icons.Default.Add, contentDescription = AppStrings.ui_add_bookmark) },
+                        text = { Text(AppStrings.ui_new_2cd9e6ce) }
                     )
                 }
             },
@@ -256,13 +258,15 @@ class BookmarkManageScreen : AppScreenRoute {
                                     IconButton(onClick = {
                                         editing = bookmark
                                     }) {
-                                        Icon(Icons.Default.Edit, contentDescription = "编辑书签")
+                                        Icon(Icons.Default.Edit, contentDescription = AppStrings.ui_edit_bookmark)
                                     }
                                     IconButton(onClick = {
                                         scope.launch(Dispatchers.Default) {
                                             val result = snackbarHostState.showSnackbar(
-                                                message = "确认要删除书签\"${bookmark.name}\"吗？",
-                                                actionLabel = "删除",
+                                                message = AppStrings.dialog_delete_bookmark.format(
+                                                    bookmarkName = bookmark.name,
+                                                ),
+                                                actionLabel = AppStrings.ui_delete,
                                                 withDismissAction = true,
                                                 duration = SnackbarDuration.Short
                                             )
@@ -271,7 +275,7 @@ class BookmarkManageScreen : AppScreenRoute {
                                                     .onFailure { error ->
                                                         scope.launch(Dispatchers.Default) {
                                                             snackbarHostState.showSnackbar(
-                                                                message = error.message ?: "删除失败"
+                                                                message = error.message ?: AppStrings.ui_delete_failed
                                                             )
                                                         }
                                                     }
@@ -283,7 +287,7 @@ class BookmarkManageScreen : AppScreenRoute {
                                             }
                                         }
                                     }) {
-                                        Icon(Icons.Default.Delete, contentDescription = "删除书签")
+                                        Icon(Icons.Default.Delete, contentDescription = AppStrings.ui_delete_bookmark)
                                     }
                                 }
                             }
@@ -307,14 +311,14 @@ class BookmarkManageScreen : AppScreenRoute {
                     TextField(
                         value = searchDraft,
                         onValueChange = { item -> searchDraft = item },
-                        label = { Text("搜索书签") },
+                        label = { Text(AppStrings.ui_search_bookmarks) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
 
                     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                         typeOptions.forEachIndexed { index, type ->
-                            val label = type?.displayName() ?: "全部"
+                            val label = type?.displayName() ?: AppStrings.ui_all
                             SegmentedButton(
                                 selected = selectedType == type,
                                 onClick = { selectedType = type },
@@ -337,13 +341,13 @@ class BookmarkManageScreen : AppScreenRoute {
                             },
                             modifier = Modifier.padding(end = 8.dp)
                         ) {
-                            Text("重置")
+                            Text(AppStrings.ui_reset)
                         }
                         TextButton(onClick = {
                             searchText = searchDraft.trim()
                             showFilters = false
                         }) {
-                            Text("搜索")
+                            Text(AppStrings.ui_search)
                         }
                     }
                 }
@@ -353,8 +357,8 @@ class BookmarkManageScreen : AppScreenRoute {
         if (showAddDialog) {
             BookmarkEditorDialog(
                 deskType = deskType,
-                title = "新增书签",
-                confirmText = "保存",
+                title = AppStrings.ui_add_bookmark,
+                confirmText = AppStrings.ui_save,
                 initialPath = currentPath,
                 onDismiss = { showAddDialog = false },
                 onConfirm = { name, path, type ->
@@ -363,7 +367,7 @@ class BookmarkManageScreen : AppScreenRoute {
                             .onFailure { error ->
                                 scope.launch {
                                     snackbarHostState.showSnackbar(
-                                        message = error.message ?: "新增失败",
+                                        message = error.message ?: AppStrings.ui_failed_add,
                                     )
                                 }
                             }
@@ -381,8 +385,8 @@ class BookmarkManageScreen : AppScreenRoute {
         editing?.let { bookmark ->
             BookmarkEditorDialog(
                 deskType = deskType,
-                title = "编辑书签",
-                confirmText = "更新",
+                title = AppStrings.ui_edit_bookmark,
+                confirmText = AppStrings.ui_update,
                 initialName = bookmark.name,
                 initialPath = bookmark.path,
                 initialType = bookmark.type,
@@ -393,7 +397,7 @@ class BookmarkManageScreen : AppScreenRoute {
                             .onFailure { error ->
                                 scope.launch {
                                     snackbarHostState.showSnackbar(
-                                        message = error.message ?: "更新失败",
+                                        message = error.message ?: AppStrings.ui_update_failed,
                                     )
                                 }
                             }
@@ -426,11 +430,11 @@ class BookmarkManageScreen : AppScreenRoute {
                         if (failure == null) {
                             selectedIds.clear()
                             withContext(Dispatchers.Main) {
-                                snackbarHostState.showSnackbar("已删除 ${idsToDelete.size} 个书签")
+                                snackbarHostState.showSnackbar(AppStrings.ui_arg0_bookmarks_deleted.format(arg0 = (idsToDelete.size).toString()))
                             }
                         } else {
                             withContext(Dispatchers.Main) {
-                                snackbarHostState.showSnackbar(failure.message ?: "删除失败")
+                                snackbarHostState.showSnackbar(failure.message ?: AppStrings.ui_delete_failed)
                             }
                         }
                     }

@@ -3,6 +3,7 @@ package com.folderspan.ui.state.main
 import com.folderspan.data.StatusEnum
 import com.folderspan.service.operation.TraversalScanProgress
 import com.folderspan.test.runSuspendTest
+import com.folderspan.test.ChineseLocalizationTest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -10,7 +11,7 @@ import kotlinx.coroutines.launch
 import kotlin.test.*
 import kotlin.time.Duration.Companion.milliseconds
 
-class TaskProgressSupportTest {
+class TaskProgressSupportTest : ChineseLocalizationTest() {
     @Test
     fun progressUpdateGateThrottlesIntermediateUpdatesAndAllowsForcedCompletion() {
         var now = 1_000L

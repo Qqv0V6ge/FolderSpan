@@ -1,5 +1,7 @@
 package com.folderspan.utils
 
+import strings.AppStrings
+
 import platform.Foundation.NSApplicationSupportDirectory
 import platform.Foundation.NSCachesDirectory
 import platform.Foundation.NSDocumentDirectory
@@ -25,18 +27,18 @@ actual fun getPlatformDirectories(): List<PlatformDirectoryItem> {
         return paths.firstOrNull()?.toString()
     }
 
-    add("应用沙盒目录", "应用沙盒根目录", NSHomeDirectory())
-    add("文档目录", "应用文档目录", searchPath(NSDocumentDirectory))
-    add("缓存目录", "应用缓存目录", searchPath(NSCachesDirectory))
-    add("应用支持目录", "应用支持目录", searchPath(NSApplicationSupportDirectory))
-    add("库目录", "应用库目录", searchPath(NSLibraryDirectory))
-    add("临时目录", "系统临时目录", NSTemporaryDirectory())
+    add(AppStrings.ui_application_sandbox_directory, AppStrings.ui_application_sandbox_root_directory, NSHomeDirectory())
+    add(AppStrings.ui_document_directory, AppStrings.ui_application_documentation_directory, searchPath(NSDocumentDirectory))
+    add(AppStrings.ui_cache_directory_21128183, AppStrings.ui_application_cache_directory, searchPath(NSCachesDirectory))
+    add(AppStrings.ui_application_support_catalog, AppStrings.ui_application_support_catalog, searchPath(NSApplicationSupportDirectory))
+    add(AppStrings.ui_library_directory, AppStrings.ui_application_library_directory, searchPath(NSLibraryDirectory))
+    add(AppStrings.ui_temporary_directory, AppStrings.ui_system_temporary_directory, NSTemporaryDirectory())
 
     PathUtils.getRootPaths()
         .getOrNull()
         .orEmpty()
         .forEach { root ->
-            add("根目录", "可访问根目录", root.path)
+            add(AppStrings.ui_root_directory, AppStrings.ui_root_directory_accessible, root.path)
         }
 
     return items

@@ -1,6 +1,7 @@
 package com.folderspan.ui.state.main
 
 import com.folderspan.data.StatusEnum
+import com.folderspan.test.ChineseLocalizationTest
 import com.folderspan.test.runSuspendTest
 import kotlinx.coroutines.delay
 import kotlin.test.Test
@@ -10,7 +11,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
-class TaskRuntimeMetricModeTest {
+class TaskRuntimeMetricModeTest : ChineseLocalizationTest() {
     @Test
     fun ensureRuntimeByteMetricsDoesNotResetExistingTaskTotal() {
         val taskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())

@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.dialog
 
+import strings.AppStrings
+
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -48,7 +50,7 @@ fun FileShareSelectFilesDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("选择分享文件") },
+        title = { Text(AppStrings.ui_choose_share_files) },
         text = {
             FileSelector(
                 openPath = openPath,
@@ -64,12 +66,12 @@ fun FileShareSelectFilesDialog(
                 onClick = { onConfirm(FileSelectionUiState(selectedFiles.toList())) },
                 enabled = selectedFiles.isNotEmpty()
             ) {
-                Text("添加")
+                Text(AppStrings.ui_add)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("取消")
+                Text(AppStrings.ui_cancel)
             }
         }
     )
@@ -85,32 +87,32 @@ fun FileShareMergeDialog(
 ) {
     AlertDialog(
         onDismissRequest = {},
-        title = { Text("更新分享列表") },
+        title = { Text(AppStrings.ui_update_sharing_list) },
         text = {
             Column {
-                Text("检测到新的分享文件。")
+                Text(AppStrings.ui_new_shared_file_detected)
                 Spacer(Modifier.height(8.dp))
-                Text("当前列表: $existingCount 项")
-                Text("新选择: $uniqueIncomingCount 项")
+                Text(AppStrings.ui_current_list_arg0_items.format(arg0 = (existingCount).toString()))
+                Text(AppStrings.ui_new_selection_arg0_items.format(arg0 = (uniqueIncomingCount).toString()))
                 Spacer(Modifier.height(8.dp))
-                Text("请选择如何处理新数据：")
+                Text(AppStrings.ui_please_choose_how_handle_new_data)
                 Spacer(Modifier.height(4.dp))
-                Text("- 替换列表：清空当前分享列表并使用新选择。", style = MaterialTheme.typography.bodySmall)
-                Text("- 追加文件：仅追加列表中不存在的文件。", style = MaterialTheme.typography.bodySmall)
+                Text(AppStrings.ui_replace_list_clear_current_share_list_use_new_selections, style = MaterialTheme.typography.bodySmall)
+                Text(AppStrings.ui_append_files_append_only_files_that_do_not_exist, style = MaterialTheme.typography.bodySmall)
             }
         },
         confirmButton = {
             TextButton(onClick = onReplace) {
-                Text("替换列表")
+                Text(AppStrings.ui_replacement_list)
             }
         },
         dismissButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = onCancel) {
-                    Text("取消")
+                    Text(AppStrings.ui_cancel)
                 }
                 TextButton(onClick = onAppend) {
-                    Text("追加文件")
+                    Text(AppStrings.ui_append_file)
                 }
             }
         }
@@ -151,14 +153,14 @@ fun FileShareDeviceLogDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("访问日志") },
+        title = { Text(AppStrings.ui_access_log) },
         text = {
             Column {
-                Text("设备: ${device.name}")
+                Text(AppStrings.ui_device_arg0_02329aa6.format(arg0 = (device.name).toString()))
                 Spacer(Modifier.height(8.dp))
-                Text("设备ID: ${device.id}")
+                Text(AppStrings.ui_device_id_arg0.format(arg0 = (device.id).toString()))
                 Spacer(Modifier.height(8.dp))
-                Text("请求路径 (${pathsUiState.items.size}):")
+                Text(AppStrings.ui_request_path_arg0.format(arg0 = (pathsUiState.items.size).toString()))
                 Spacer(Modifier.height(4.dp))
                 val listState = rememberLazyListState()
                 LaunchedEffect(pathsUiState.items.size) {
@@ -181,7 +183,7 @@ fun FileShareDeviceLogDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("确定")
+                Text(AppStrings.ui_ok)
             }
         }
     )

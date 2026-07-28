@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.dialog
 
+import strings.AppStrings
+
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -43,12 +45,12 @@ fun SyncPathSelectorDialog(
                 onClick = { onConfirm(selectedItemPath ?: currentPath) },
                 enabled = selectedItemPath != null || currentPath.isNotBlank(),
             ) {
-                Text("完成")
+                Text(AppStrings.ui_complete)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("取消")
+                Text(AppStrings.ui_cancel)
             }
         }
     )

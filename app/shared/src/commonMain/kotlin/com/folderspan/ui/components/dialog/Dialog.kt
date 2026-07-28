@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.dialog
 
+import strings.AppStrings
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -120,7 +122,7 @@ fun FileInfoDialog(fileInfo: FileSimpleInfo, onCancel: () -> Unit) {
                     DisableSelection {
                         if (errorText.isNotEmpty()) {
                             Text(
-                                "获取大小失败：$errorText",
+                                AppStrings.ui_failed_get_size_arg0.format(arg0 = (errorText).toString()),
                                 modifier = Modifier.fillMaxWidth(),
                                 textAlign = TextAlign.Center
                             )
@@ -141,7 +143,7 @@ fun FileInfoDialog(fileInfo: FileSimpleInfo, onCancel: () -> Unit) {
                                                 .background(ProgressIndicatorDefaults.linearColor)
                                         )
                                         Spacer(Modifier.width(6.dp))
-                                        Text("已用", style = MaterialTheme.typography.labelSmall)
+                                        Text(AppStrings.ui_used, style = MaterialTheme.typography.labelSmall)
                                     }
                                     Spacer(Modifier.height(2.dp))
                                     Text(
@@ -162,7 +164,7 @@ fun FileInfoDialog(fileInfo: FileSimpleInfo, onCancel: () -> Unit) {
                                                 .background(ProgressIndicatorDefaults.linearTrackColor)
                                         )
                                         Spacer(Modifier.width(6.dp))
-                                        Text("剩余", style = MaterialTheme.typography.labelSmall)
+                                        Text(AppStrings.ui_remaining, style = MaterialTheme.typography.labelSmall)
                                     }
                                     Spacer(Modifier.height(2.dp))
                                     Text(
@@ -183,7 +185,7 @@ fun FileInfoDialog(fileInfo: FileSimpleInfo, onCancel: () -> Unit) {
                                                 .background(MaterialTheme.colorScheme.outlineVariant)
                                         )
                                         Spacer(Modifier.width(6.dp))
-                                        Text("总计", style = MaterialTheme.typography.labelSmall)
+                                        Text(AppStrings.ui_total, style = MaterialTheme.typography.labelSmall)
                                     }
                                     Spacer(Modifier.height(2.dp))
                                     Text(
@@ -207,24 +209,24 @@ fun FileInfoDialog(fileInfo: FileSimpleInfo, onCancel: () -> Unit) {
                     ) {
                         Row(Modifier.fillMaxWidth().padding(4.dp)) {
                             DisableSelection {
-                                Text("位置", Modifier.weight(0.3f))
+                                Text(AppStrings.ui_location, Modifier.weight(0.3f))
                             }
                             Spacer(Modifier.width(8.dp))
                             Text(fileInfo.path.replace(fileInfo.name, ""), Modifier.weight(0.7f))
                         }
                         Row(Modifier.fillMaxWidth().padding(4.dp)) {
                             DisableSelection {
-                                Text("类型", Modifier.weight(0.3f))
+                                Text(AppStrings.ui_type, Modifier.weight(0.3f))
                             }
                             Spacer(Modifier.width(8.dp))
                             DisableSelection {
                                 if (fileInfo.isDirectory) {
-                                    Text("文件夹", Modifier.weight(0.7f))
+                                    Text(AppStrings.ui_folder, Modifier.weight(0.7f))
                                 } else {
                                     val fileFilter =
                                         fileFilterState.filterFileTypes.getFilterByExtension(fileInfo.mineType)
                                     Text(
-                                        "文件${if (fileFilter != null) "(${fileFilter.name})" else ""}",
+                                        AppStrings.ui_file_arg0.format(arg0 = (if (fileFilter != null) "(${fileFilter.name})" else "").toString()),
                                         Modifier.weight(0.7f)
                                     )
                                 }
@@ -232,12 +234,12 @@ fun FileInfoDialog(fileInfo: FileSimpleInfo, onCancel: () -> Unit) {
                         }
                         Row(Modifier.fillMaxWidth().padding(4.dp)) {
                             DisableSelection {
-                                Text("权限", Modifier.weight(0.3f))
+                                Text(AppStrings.ui_permissions, Modifier.weight(0.3f))
                             }
                             Spacer(Modifier.width(8.dp))
                             val info = fullInfo
                             if (info == null) {
-                                Text(if (fullInfoError.isNotEmpty()) "-" else "加载中…", Modifier.weight(0.7f))
+                                Text(if (fullInfoError.isNotEmpty()) "-" else AppStrings.ui_loading_300ee3de, Modifier.weight(0.7f))
                             } else {
                                 Text(
                                     "${info.permissions.formatPermissionsOctal()} (${info.permissions.formatPermissionsRwx()})",
@@ -249,28 +251,28 @@ fun FileInfoDialog(fileInfo: FileSimpleInfo, onCancel: () -> Unit) {
                         if (info != null) {
                             if (info.user.isNotEmpty()) {
                                 Row(Modifier.fillMaxWidth().padding(4.dp)) {
-                                    DisableSelection { Text("用户", Modifier.weight(0.3f)) }
+                                    DisableSelection { Text(AppStrings.ui_user, Modifier.weight(0.3f)) }
                                     Spacer(Modifier.width(8.dp))
                                     Text(info.user, Modifier.weight(0.7f))
                                 }
                             }
                             if (info.userGroup.isNotEmpty()) {
                                 Row(Modifier.fillMaxWidth().padding(4.dp)) {
-                                    DisableSelection { Text("用户组", Modifier.weight(0.3f)) }
+                                    DisableSelection { Text(AppStrings.ui_user_group, Modifier.weight(0.3f)) }
                                     Spacer(Modifier.width(8.dp))
                                     Text(info.userGroup, Modifier.weight(0.7f))
                                 }
                             }
                         }
                         val countStatusSuffix = when {
-                            errorText.isNotEmpty() -> "（失败）"
-                            isTraversing -> "(统计中)"
+                            errorText.isNotEmpty() -> AppStrings.ui_failed_79e1b59b
+                            isTraversing -> AppStrings.ui_statistical
                             else -> ""
                         }
                         if (fileCount > 0 || fileInfo.isDirectory || errorText.isNotEmpty()) {
                             Row(Modifier.fillMaxWidth().padding(4.dp)) {
                                 DisableSelection {
-                                    Text("文件", Modifier.weight(0.3f))
+                                    Text(AppStrings.ui_file, Modifier.weight(0.3f))
                                 }
                                 Spacer(Modifier.width(8.dp))
                                 Text("$fileCount$countStatusSuffix", Modifier.weight(0.7f))
@@ -279,7 +281,7 @@ fun FileInfoDialog(fileInfo: FileSimpleInfo, onCancel: () -> Unit) {
                         if (folderCount > 0 || fileInfo.isDirectory || errorText.isNotEmpty()) {
                             Row(Modifier.fillMaxWidth().padding(4.dp)) {
                                 DisableSelection {
-                                    Text("文件夹", Modifier.weight(0.3f))
+                                    Text(AppStrings.ui_folder, Modifier.weight(0.3f))
                                 }
                                 Spacer(Modifier.width(8.dp))
                                 Text("$folderCount$countStatusSuffix", Modifier.weight(0.7f))
@@ -287,14 +289,14 @@ fun FileInfoDialog(fileInfo: FileSimpleInfo, onCancel: () -> Unit) {
                         }
                         Row(Modifier.fillMaxWidth().padding(4.dp)) {
                             DisableSelection {
-                                Text("创建时间", Modifier.weight(0.3f))
+                                Text(AppStrings.ui_creation_time, Modifier.weight(0.3f))
                             }
                             Spacer(Modifier.width(8.dp))
                             Text(fileInfo.createdDate.timestampToSyncDate(), Modifier.weight(0.7f))
                         }
                         Row(Modifier.fillMaxWidth().padding(4.dp)) {
                             DisableSelection {
-                                Text("更新时间", Modifier.weight(0.3f))
+                                Text(AppStrings.ui_update_time, Modifier.weight(0.3f))
                             }
                             Spacer(Modifier.width(8.dp))
                             Text(fileInfo.updatedDate.timestampToSyncDate(), Modifier.weight(0.7f))
@@ -352,30 +354,35 @@ fun BatchFileInfoDialog(
     val progressValue =
         if (rootPath.totalSpace <= 0) 0F else (totalSize.toFloat() / rootPath.totalSpace.toFloat())
     val countStatusSuffix = when {
-        errorText.isNotEmpty() -> "（失败）"
-        isTraversing -> "(统计中)"
+        errorText.isNotEmpty() -> AppStrings.ui_failed_79e1b59b
+        isTraversing -> AppStrings.ui_statistical
         else -> ""
     }
     val typeText = when {
         fileInfos.isEmpty() -> "-"
-        selectedFolderCount == fileInfos.size -> if (fileInfos.size == 1) "文件夹" else "文件夹（$selectedFolderCount 项）"
+        selectedFolderCount == fileInfos.size -> if (fileInfos.size == 1) {
+            AppStrings.ui_folder
+        } else {
+            AppStrings.ui_folder_arg0.format(arg0 = selectedFolderCount.toString())
+        }
         selectedFileCount == fileInfos.size -> {
             val filterNames = fileInfos.mapNotNull { item ->
                 fileFilterState.filterFileTypes.getFilterByExtension(item.mineType)?.name
             }.distinct()
             when {
-                filterNames.size == 1 -> "文件(${filterNames.first()})"
-                fileInfos.size == 1 -> "文件"
-                else -> "文件（$selectedFileCount 项）"
+                filterNames.size == 1 ->
+                    AppStrings.ui_file_arg0_92fcc6ae.format(arg0 = filterNames.first())
+                fileInfos.size == 1 -> AppStrings.ui_file
+                else -> AppStrings.ui_file_arg0_item.format(arg0 = (selectedFileCount).toString())
             }
         }
 
-        else -> "混合（$selectedFileCount 个文件，$selectedFolderCount 个文件夹）"
+        else -> AppStrings.ui_mixed_arg0_files_arg1_folders.format(arg0 = (selectedFileCount).toString(), arg1 = (selectedFolderCount).toString())
     }
 
     AlertDialog(
         icon = { Icon(Icons.Default.Info, null) },
-        title = { SelectionContainer { Text("属性（${fileInfos.size} 项）") } },
+        title = { SelectionContainer { Text(AppStrings.ui_properties_arg0_items.format(arg0 = (fileInfos.size).toString())) } },
         text = {
             SelectionContainer {
                 Column {
@@ -390,7 +397,7 @@ fun BatchFileInfoDialog(
                     DisableSelection {
                         if (errorText.isNotEmpty()) {
                             Text(
-                                "获取大小失败：$errorText",
+                                AppStrings.ui_failed_get_size_arg0.format(arg0 = (errorText).toString()),
                                 modifier = Modifier.fillMaxWidth(),
                                 textAlign = TextAlign.Center
                             )
@@ -410,7 +417,7 @@ fun BatchFileInfoDialog(
                                                 .background(ProgressIndicatorDefaults.linearColor)
                                         )
                                         Spacer(Modifier.width(6.dp))
-                                        Text("已用", style = MaterialTheme.typography.labelSmall)
+                                        Text(AppStrings.ui_used, style = MaterialTheme.typography.labelSmall)
                                     }
                                     Spacer(Modifier.height(2.dp))
                                     Text(
@@ -430,7 +437,7 @@ fun BatchFileInfoDialog(
                                                 .background(ProgressIndicatorDefaults.linearTrackColor)
                                         )
                                         Spacer(Modifier.width(6.dp))
-                                        Text("剩余", style = MaterialTheme.typography.labelSmall)
+                                        Text(AppStrings.ui_remaining, style = MaterialTheme.typography.labelSmall)
                                     }
                                     Spacer(Modifier.height(2.dp))
                                     Text(
@@ -450,7 +457,7 @@ fun BatchFileInfoDialog(
                                                 .background(MaterialTheme.colorScheme.outlineVariant)
                                         )
                                         Spacer(Modifier.width(6.dp))
-                                        Text("总计", style = MaterialTheme.typography.labelSmall)
+                                        Text(AppStrings.ui_total, style = MaterialTheme.typography.labelSmall)
                                     }
                                     Spacer(Modifier.height(2.dp))
                                     Text(
@@ -468,11 +475,11 @@ fun BatchFileInfoDialog(
                     Spacer(Modifier.height(12.dp))
 
                     Column(Modifier.verticalScroll(rememberScrollState())) {
-                        BatchInfoRow("位置", selectionPath)
-                        BatchInfoRow("类型", typeText)
-                        BatchInfoRow("项目", fileInfos.size.toString())
-                        BatchInfoRow("文件", "$fileCount$countStatusSuffix")
-                        BatchInfoRow("文件夹", "$folderCount$countStatusSuffix")
+                        BatchInfoRow(AppStrings.ui_location, selectionPath)
+                        BatchInfoRow(AppStrings.ui_type, typeText)
+                        BatchInfoRow(AppStrings.ui_project, fileInfos.size.toString())
+                        BatchInfoRow(AppStrings.ui_file, "$fileCount$countStatusSuffix")
+                        BatchInfoRow(AppStrings.ui_folder, "$folderCount$countStatusSuffix")
                     }
                 }
             }
@@ -505,28 +512,28 @@ fun RemoteOpenConfirmDialog(
 
     AlertDialog(
         onDismissRequest = { onCancel(dontShowAgain) },
-        title = { Text("打开远程文件") },
+        title = { Text(AppStrings.ui_open_remote_file) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("该文件位于远程设备，需要下载后才能打开。")
+                Text(AppStrings.ui_file_located_remote_device_needs_downloaded_before_it_can)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(
                         checked = dontShowAgain,
                         onCheckedChange = { item ->  dontShowAgain = item }
                     )
                     Spacer(Modifier.width(8.dp))
-                    Text("下次不再提示")
+                    Text(AppStrings.ui_don_t_prompt_again_next_time)
                 }
             }
         },
         confirmButton = {
             TextButton(onClick = { onConfirm(dontShowAgain) }) {
-                Text("确认")
+                Text(AppStrings.ui_confirm)
             }
         },
         dismissButton = {
             TextButton(onClick = { onCancel(dontShowAgain) }) {
-                Text("取消")
+                Text(AppStrings.ui_cancel)
             }
         }
     )
@@ -541,10 +548,10 @@ fun DeviceDropUploadConfirmDialog(
 ) {
     AlertDialog(
         onDismissRequest = onCancel,
-        title = { Text("复制文件") },
+        title = { Text(AppStrings.ui_copy_files) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("检测到拖拽 $fileCount 项，是否复制到当前目录？")
+                Text(AppStrings.ui_drag_drop_arg0_item_detected_copy_current_directory.format(arg0 = (fileCount).toString()))
                 if (targetPath.isNotBlank()) {
                     Text(
                         text = targetPath,
@@ -556,12 +563,12 @@ fun DeviceDropUploadConfirmDialog(
         },
         confirmButton = {
             TextButton(onClick = onConfirm) {
-                Text("确认")
+                Text(AppStrings.ui_confirm)
             }
         },
         dismissButton = {
             TextButton(onClick = onCancel) {
-                Text("取消")
+                Text(AppStrings.ui_cancel)
             }
         }
     )
@@ -579,12 +586,12 @@ fun FileRenameDialog(
 
     AlertDialog(
         icon = { Icon(Icons.Outlined.Edit, null) },
-        title = { Text("重命名") },
+        title = { Text(AppStrings.ui_rename) },
         text = {
             TextField(
                 value = text,
                 onValueChange = { item ->  text = item },
-                label = { Text("名称") },
+                label = { Text(AppStrings.ui_name) },
                 isError = verify.first,
                 leadingIcon = { FileIcon(fileInfo) },
                 modifier = Modifier.semantics { if (verify.first) verify.second },
@@ -612,12 +619,12 @@ fun FileRenameDialog(
                 { onCancel(text) },
                 enabled = text.isNotEmpty() && !verify.first
             ) {
-                Text("确认")
+                Text(AppStrings.ui_confirm)
             }
         },
         dismissButton = {
             TextButton({ onCancel("") }) {
-                Text("取消")
+                Text(AppStrings.ui_cancel)
             }
         }
     )
@@ -685,12 +692,12 @@ fun TextFieldDialog(
                 { onCancel(textFieldValue.text) },
                 enabled = textFieldValue.text.isNotEmpty() && !verify.first
             ) {
-                Text("确认")
+                Text(AppStrings.ui_confirm)
             }
         },
         dismissButton = {
             TextButton({ onCancel("") }) {
-                Text("取消")
+                Text(AppStrings.ui_cancel)
             }
         }
     )
@@ -774,7 +781,7 @@ fun TextFieldWithTypeDialog(
                     FilterChip(
                         selected = selectedType == FileType.FILE,
                         onClick = { selectedType = FileType.FILE },
-                        label = { Text("文件") },
+                        label = { Text(AppStrings.ui_file) },
                         leadingIcon = {
                             Icon(
                                 imageVector = if (selectedType == FileType.FILE) {
@@ -791,7 +798,7 @@ fun TextFieldWithTypeDialog(
                     FilterChip(
                         selected = selectedType == FileType.FOLDER,
                         onClick = { selectedType = FileType.FOLDER },
-                        label = { Text("文件夹") },
+                        label = { Text(AppStrings.ui_folder) },
                         leadingIcon = {
                             Icon(
                                 imageVector = if (selectedType == FileType.FOLDER) {
@@ -813,12 +820,12 @@ fun TextFieldWithTypeDialog(
                 onClick = { onConfirm(textFieldValue.text, selectedType) },
                 enabled = textFieldValue.text.isNotEmpty() && !verify.first
             ) {
-                Text("确认")
+                Text(AppStrings.ui_confirm)
             }
         },
         dismissButton = {
             TextButton(onClick = onCancel) {
-                Text("取消")
+                Text(AppStrings.ui_cancel)
             }
         }
     )
@@ -837,7 +844,7 @@ fun FileWarningOperationDialog() {
     AlertDialog(
         modifier = Modifier.padding(16.dp),
         onDismissRequest = {},
-        title = { Text("是否需要替换") },
+        title = { Text(AppStrings.ui_do_you_need_replace) },
         text = {
             LazyColumn {
                 val fileOperations = operationState.files.filter { item ->  item.isConflict }
@@ -862,7 +869,7 @@ fun FileWarningOperationDialog() {
                                     trailingContent = {
                                         Badge(
                                             containerColor = MaterialTheme.colorScheme.primaryContainer
-                                        ) { Text("新") }
+                                        ) { Text(AppStrings.ui_new) }
                                     },
                                 )
                             }
@@ -875,7 +882,7 @@ fun FileWarningOperationDialog() {
                                     supportingContent = { FileWarningDialogItem(file.dest) },
                                     leadingContent = { FileIcon(file.dest, fileFilterState = fileFilterState) },
                                     trailingContent = {
-                                        Badge { Text("旧") }
+                                        Badge { Text(AppStrings.ui_old) }
                                     },
                                 )
                             }
@@ -892,15 +899,15 @@ fun FileWarningOperationDialog() {
                                     label = {
                                         val labelText = when {
                                             file.dest.isDirectory && file.src.isDirectory -> when (operationType) {
-                                                FileOperationType.Replace -> "覆盖文件夹"
-                                                FileOperationType.Jump -> "跳过文件夹"
-                                                FileOperationType.Reserve -> "保留文件夹"
+                                                FileOperationType.Replace -> AppStrings.ui_overwrite_folder
+                                                FileOperationType.Jump -> AppStrings.ui_skip_folder
+                                                FileOperationType.Reserve -> AppStrings.ui_keep_folder
                                             }
 
                                             else -> when (operationType) {
-                                                FileOperationType.Replace -> "覆盖文件"
-                                                FileOperationType.Jump -> "跳过文件"
-                                                FileOperationType.Reserve -> "保留文件"
+                                                FileOperationType.Replace -> AppStrings.ui_overwrite_file
+                                                FileOperationType.Jump -> AppStrings.ui_skip_files
+                                                FileOperationType.Reserve -> AppStrings.ui_keep_files
                                             }
                                         }
                                         Text(labelText)
@@ -936,7 +943,7 @@ fun FileWarningOperationDialog() {
 //                                onCheckedChange = null
 //                            )
 //                            Text(
-//                                text = "应用此操作到所有文件夹和文件",
+//                                text = AppStrings.ui_apply_this_action_all_folders_files,
 //                                style = MaterialTheme.typography.bodyLarge,
 //                                modifier = Modifier.padding(start = 16.dp)
 //                            )
@@ -952,13 +959,13 @@ fun FileWarningOperationDialog() {
         confirmButton = {
             TextButton({
                 operationState.updateWarningOperationDialog(false)
-            }) { Text("确认") }
+            }) { Text(AppStrings.ui_confirm) }
         },
         dismissButton = {
             TextButton({
                 operationState.files.clear()
                 operationState.updateWarningOperationDialog(false)
-            }) { Text("取消") }
+            }) { Text(AppStrings.ui_cancel) }
         }
     )
 }
@@ -967,7 +974,7 @@ fun FileWarningOperationDialog() {
 @Composable
 internal fun FileWarningDialogItem(newFile: FileSimpleInfo) {
     val sizeText = remember(newFile.size, newFile.isDirectory) {
-        if (newFile.isDirectory) "${newFile.size}项" else newFile.size.formatFileSize()
+        if (newFile.isDirectory) AppStrings.ui_arg0_items.format(arg0 = (newFile.size).toString()) else newFile.size.formatFileSize()
     }
     val parentPath = remember(newFile.path, newFile.name) {
         newFile.path.replace(newFile.name, "")

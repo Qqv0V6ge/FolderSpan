@@ -1,5 +1,7 @@
 package com.folderspan.pro.presentation.screen.marketplace
 
+import strings.AppStrings
+
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -47,12 +49,12 @@ fun MarketplacePage(
                 title = {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = "插件市场",
+                            text = AppStrings.ui_plug_market,
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "像应用商店一样浏览优质插件",
+                            text = AppStrings.ui_browse_premium_plugins_like_app_store,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -62,13 +64,13 @@ fun MarketplacePage(
                     IconButton(onClick = {}) {
                         Icon(
                             imageVector = Icons.Filled.Search,
-                            contentDescription = "搜索"
+                            contentDescription = AppStrings.ui_search
                         )
                     }
                     IconButton(onClick = onNavigateToUserProfile) {
                         Icon(
                             imageVector = Icons.Filled.Person,
-                            contentDescription = "用户详情"
+                            contentDescription = AppStrings.ui_user_details
                         )
                     }
                 },
@@ -157,33 +159,33 @@ private fun MarketplaceContent(
         MarketplaceCategoryRow()
 
         MarketplaceSection(
-            title = "编辑精选",
-            actionLabel = "查看全部",
+            title = AppStrings.ui_editor_s_picks,
+            actionLabel = AppStrings.ui_view_all,
             cards = featuredCards,
             layoutMode = layoutMode
         )
         MarketplaceSection(
-            title = "新品速递",
-            actionLabel = "查看全部",
+            title = AppStrings.ui_new_product_express,
+            actionLabel = AppStrings.ui_view_all,
             cards = newCards,
             layoutMode = layoutMode
         )
         MarketplaceSection(
-            title = "趋势增长",
-            actionLabel = "查看全部",
+            title = AppStrings.ui_trend_growth,
+            actionLabel = AppStrings.ui_view_all,
             cards = trendCards,
             layoutMode = layoutMode
         )
         MarketplaceSection(
-            title = "免费必备",
-            actionLabel = "查看全部",
+            title = AppStrings.ui_free_essentials,
+            actionLabel = AppStrings.ui_view_all,
             cards = freeCards,
             layoutMode = layoutMode
         )
 
         if (pagingItems != null) {
             MarketplacePagingSection(
-                title = "全部插件",
+                title = AppStrings.ui_all_plugins,
                 pagingItems = pagingItems,
                 layoutMode = layoutMode
             )
@@ -195,7 +197,7 @@ private fun MarketplaceContent(
                     .heightIn(min = 54.dp),
                 shape = MaterialTheme.shapes.extraLarge
             ) {
-                Text("加载更多")
+                Text(AppStrings.ui_load_more)
             }
         }
     }
@@ -218,7 +220,7 @@ private fun MarketplaceSearchField(
             )
         },
         placeholder = {
-            Text("搜索插件")
+            Text(AppStrings.ui_search_plugin)
         }
     )
 }
@@ -398,9 +400,9 @@ private fun MarketplaceHeroBanner(
                     horizontalArrangement = Arrangement.spacedBy(18.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    MarketplaceMetaItem(label = "评分", value = "4.9")
-                    MarketplaceMetaItem(label = "下载", value = "12k+")
-                    MarketplaceMetaItem(label = "更新", value = "本周")
+                    MarketplaceMetaItem(label = AppStrings.ui_rating, value = "4.9")
+                    MarketplaceMetaItem(label = AppStrings.ui_download, value = "12k+")
+                    MarketplaceMetaItem(label = AppStrings.ui_update, value = AppStrings.ui_this_week)
                 }
 
                 Button(
@@ -408,7 +410,7 @@ private fun MarketplaceHeroBanner(
                     modifier = Modifier.fillMaxWidth(),
                     shape = MaterialTheme.shapes.extraLarge
                 ) {
-                    Text("查看详情")
+                    Text(AppStrings.ui_view_details)
                 }
             }
         }
@@ -441,17 +443,17 @@ private fun MarketplaceSectionIntro(layoutMode: MarketplaceLayoutMode) {
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            text = "像应用商店一样浏览",
+            text = AppStrings.ui_browse_like_app_store,
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Text(
-            text = "发现适合你的工具",
+            text = AppStrings.ui_discover_tools_that_work_you,
             style = titleStyle,
             fontWeight = FontWeight.Bold
         )
         Text(
-            text = "按用途筛选、对比评分与下载量，再决定是否安装。",
+            text = AppStrings.ui_filter_purpose_compare_ratings_downloads_then_decide_whether_install,
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -460,7 +462,7 @@ private fun MarketplaceSectionIntro(layoutMode: MarketplaceLayoutMode) {
 
 @Composable
 private fun MarketplaceCategoryRow() {
-    val categories = listOf("全部" to true, "效率工具" to false, "开发者" to false, "安全" to false)
+    val categories = listOf(AppStrings.ui_all to true, AppStrings.ui_productivity_tools to false, AppStrings.ui_developer to false, AppStrings.ui_safe to false)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -641,7 +643,7 @@ private fun MarketplacePluginCard(
                 }
 
                 OutlinedButton(onClick = {}, shape = MaterialTheme.shapes.large) {
-                    Text("获取")
+                    Text(AppStrings.ui_get)
                 }
             }
 
@@ -704,7 +706,7 @@ private fun MarketplacePluginCard(
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = "详情",
+                        text = AppStrings.ui_details,
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -752,18 +754,18 @@ private fun MarketplacePagingSection(
 
             when (val refresh = pagingItems.loadState.refresh) {
                 is LoadState.Loading -> MarketplacePagingMessage(
-                    text = "正在加载插件...",
+                    text = AppStrings.ui_loading_plugin,
                     icon = Icons.Filled.Download,
                     isLoading = true,
                 )
                 is LoadState.Error -> MarketplacePagingRetry(
-                    message = refresh.error.message ?: "插件加载失败。",
+                    message = refresh.error.message ?: AppStrings.ui_plugin_loading_failed,
                     onRetry = pagingItems::retry
                 )
                 is LoadState.NotLoading -> {
                     if (cards.isEmpty()) {
                         MarketplacePagingMessage(
-                            text = "暂无插件。",
+                            text = AppStrings.ui_there_no_plugins_yet,
                             icon = Icons.Filled.Info,
                         )
                     } else if (columns <= 1) {
@@ -780,12 +782,12 @@ private fun MarketplacePagingSection(
 
             when (val append = pagingItems.loadState.append) {
                 is LoadState.Loading -> MarketplacePagingMessage(
-                    text = "正在加载更多...",
+                    text = AppStrings.ui_loading_more,
                     icon = Icons.Filled.Download,
                     isLoading = true,
                 )
                 is LoadState.Error -> MarketplacePagingRetry(
-                    message = append.error.message ?: "加载更多失败。",
+                    message = append.error.message ?: AppStrings.ui_failed_load_more,
                     onRetry = pagingItems::retry
                 )
                 is LoadState.NotLoading -> Unit
@@ -829,8 +831,8 @@ private fun MarketplaceDynamicPluginCard(
         category = card.category,
         summary = card.summary,
         rating = card.rating,
-        ratingCount = "${card.ratingCount} 评分",
-        downloads = "${card.downloads} 下载",
+        ratingCount = AppStrings.ui_arg0_rating.format(arg0 = (card.ratingCount).toString()),
+        downloads = AppStrings.ui_arg0_download.format(arg0 = (card.downloads).toString()),
         version = card.version,
         pluginId = card.pluginId,
         authorId = card.authorId,
@@ -845,9 +847,9 @@ private fun MarketplaceDynamicPluginCard(
 private fun marketplacePublisherText(category: String): String {
     val publisher = category.substringBefore(" · ").trim()
     return if (publisher.isEmpty()) {
-        "来自插件作者"
+        AppStrings.ui_plugin_author
     } else {
-        "来自 $publisher"
+        AppStrings.ui_arg0.format(arg0 = (publisher).toString())
     }
 }
 
@@ -902,7 +904,7 @@ private fun MarketplacePagingRetry(
             color = MaterialTheme.colorScheme.error,
         )
         TextButton(onClick = onRetry) {
-            Text("重试")
+            Text(AppStrings.ui_try_again)
         }
     }
 }

@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.fileshare
 
+import strings.AppStrings
+
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.runtime.Composable
@@ -27,16 +29,16 @@ private fun FileShareHistoryDetailDialogPreview() {
 @Composable
 private fun FileShareHistoryDetailSectionPreview() {
     FileShareHistoryDetailSection(
-        title = "文件信息",
+        title = AppStrings.ui_file_information,
         icon = Icons.Default.Description
     ) {
-        FileShareHistoryLabeledText("文件名", "report.pdf")
-        FileShareHistoryLabeledText("大小", "2.0 MB")
+        FileShareHistoryLabeledText(AppStrings.ui_file_name, "report.pdf")
+        FileShareHistoryLabeledText(AppStrings.ui_size, "2.0 MB")
     }
 }
 
 @Preview
 @Composable
 private fun FileShareHistoryLabeledTextPreview() {
-    FileShareHistoryLabeledText("路径", "/Documents/report.pdf")
+    FileShareHistoryLabeledText(AppStrings.ui_path, "/Documents/report.pdf")
 }

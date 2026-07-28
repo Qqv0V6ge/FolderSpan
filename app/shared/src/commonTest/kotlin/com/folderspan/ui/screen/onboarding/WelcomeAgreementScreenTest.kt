@@ -1,12 +1,13 @@
 package com.folderspan.ui.screen.onboarding
 
 import androidx.compose.ui.unit.dp
+import com.folderspan.test.ChineseLocalizationTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-class WelcomeAgreementScreenTest {
+class WelcomeAgreementScreenTest : ChineseLocalizationTest() {
     @Test
     fun welcomeAgreementIntroducesFolderSpanCapabilities() {
         assertEquals("欢迎使用 FolderSpan", welcomeAgreementTitle())

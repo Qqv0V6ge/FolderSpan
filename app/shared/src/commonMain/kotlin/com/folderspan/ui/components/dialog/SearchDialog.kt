@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.dialog
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -26,8 +28,8 @@ fun SearchDialog(
     onQueryChange: (String) -> Unit,
     onConfirm: () -> Unit,
     onDismissRequest: () -> Unit,
-    confirmText: String = "搜索",
-    dismissText: String? = "取消",
+    confirmText: String = AppStrings.ui_search,
+    dismissText: String? = AppStrings.ui_cancel,
     onDismissButtonClick: (() -> Unit)? = null,
     label: String? = null,
     placeholder: String? = null,

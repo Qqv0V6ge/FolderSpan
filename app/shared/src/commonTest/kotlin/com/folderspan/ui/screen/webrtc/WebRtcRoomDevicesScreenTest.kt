@@ -3,10 +3,11 @@ package com.folderspan.ui.screen.webrtc
 import androidx.compose.ui.unit.dp
 import com.folderspan.service.webrtc.models.WebRtcConnectionStatus
 import com.folderspan.service.webrtc.models.WebRtcPeerSessionDisplayStatus
+import com.folderspan.test.ChineseLocalizationTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-class WebRtcRoomDevicesScreenTest {
+class WebRtcRoomDevicesScreenTest : ChineseLocalizationTest() {
 
     @Test
     fun busyProgressUsesIconButtonActionSlotSize() {

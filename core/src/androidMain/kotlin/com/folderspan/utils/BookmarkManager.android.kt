@@ -1,5 +1,7 @@
 package com.folderspan.utils
 
+import strings.AppStrings
+
 import android.os.Environment
 import com.folderspan.createSettings
 import com.folderspan.db.FolderSpanDatabase
@@ -36,12 +38,12 @@ actual object BookmarkManager : KoinComponent {
         val homePath = Environment.getExternalStorageDirectory().absolutePath
 
         val defaultBookmarks = listOf(
-            Triple("主目录", homePath, DrawerBookmarkType.Home),
-            Triple("图片", "$homePath${separator}Pictures", DrawerBookmarkType.Image),
-            Triple("音乐", "$homePath${separator}Music", DrawerBookmarkType.Audio),
-            Triple("视频", "$homePath${separator}Movies", DrawerBookmarkType.Video),
-            Triple("文档", "$homePath${separator}Documents", DrawerBookmarkType.Document),
-            Triple("下载", "$homePath${separator}Download", DrawerBookmarkType.Download),
+            Triple(AppStrings.ui_home_directory, homePath, DrawerBookmarkType.Home),
+            Triple(AppStrings.ui_pictures, "$homePath${separator}Pictures", DrawerBookmarkType.Image),
+            Triple(AppStrings.ui_music, "$homePath${separator}Music", DrawerBookmarkType.Audio),
+            Triple(AppStrings.ui_video, "$homePath${separator}Movies", DrawerBookmarkType.Video),
+            Triple(AppStrings.ui_documentation, "$homePath${separator}Documents", DrawerBookmarkType.Document),
+            Triple(AppStrings.ui_download, "$homePath${separator}Download", DrawerBookmarkType.Download),
         )
 
         defaultBookmarks.forEachIndexed { index, (name, path, type) ->

@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.drawer
 
+import strings.AppStrings
+
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -144,7 +146,7 @@ fun AppDrawer() {
             ) {
                 NavigationDrawerItem(
                     icon = { Icon(Icons.Default.Build, contentDescription = null) },
-                    label = { Text("工具箱") },
+                    label = { Text(AppStrings.ui_toolbox) },
                     selected = false,
                     shape = RoundedCornerShape(0.dp),
                     onClick = { mainState.pushScreen(ToolboxScreen()) },
@@ -226,15 +228,15 @@ fun AppDrawer() {
 
     if (isDeviceAdd) {
         TextFieldDialog(
-            "添加设备", label = "IP地址 或 IP地址:端口",
+            AppStrings.ui_add_device, label = AppStrings.ui_ip_address_ip_address_port,
             verifyFun = { text ->
                 if (text.isEmpty()) {
-                    Pair(true, "请输入IP地址 或 IP地址:端口")
+                    Pair(true, AppStrings.ui_please_enter_ip_address_ip_address_port)
                 } else {
                     if (!localIpAddressState.isLoaded) {
-                        Pair(true, "正在读取本机地址，请稍候")
+                        Pair(true, AppStrings.ui_reading_local_address_please_wait)
                     } else if (localIpAddressState.addresses.any { item -> text.indexOf(item) == 0 }) {
-                        Pair(true, "禁止使用本地地址")
+                        Pair(true, AppStrings.ui_local_addresses_prohibited)
                     } else {
                         val regex = Regex(
                             """^(([0-9]{1,3}\.){3}[0-9]{1,3}|\[([a-fA-F0-9:]+)\])(:([0-9]{1,5}))?$"""
@@ -242,7 +244,7 @@ fun AppDrawer() {
                         if (regex.matches(text)) {
                             Pair(false, "")
                         } else {
-                            Pair(true, "请输入正确的IP地址 或 IP地址:端口")
+                            Pair(true, AppStrings.ui_please_enter_correct_ip_address_ip_address_port)
                         }
                     }
                 }
@@ -331,7 +333,7 @@ fun appDrawerAccountHeader(session: AuthSession?): AppDrawerAccountHeader {
         ?: loginData.stringValue("email")
         ?: loginData.stringValue("userEmail")
         ?: loginData.objectValue("user").stringValue("email")
-    val title = name ?: email ?: "已登录用户"
+    val title = name ?: email ?: AppStrings.ui_logged_user
     val avatarUrl = loginData.stringValue("avatar")
         ?: loginData.stringValue("avatarUrl")
         ?: loginData.objectValue("user").stringValue("avatar")
@@ -404,7 +406,7 @@ private fun AppDrawerAccountNavigationIcon(header: AppDrawerAccountHeader) {
         if (avatarUrl != null) {
             Image(
                 painter = rememberImagePainter(avatarUrl),
-                contentDescription = "用户头像",
+                contentDescription = AppStrings.ui_user_avatar,
                 modifier = Modifier
                     .clip(CircleShape)
                     .size(36.dp),
@@ -435,7 +437,7 @@ private fun MoreOptionsDropdown(
         var showDropdownMenu by remember { mutableStateOf(false) }
 
         IconButton(onClick = { showDropdownMenu = true }) {
-            Icon(Icons.Default.MoreVert, contentDescription = "更多选项")
+            Icon(Icons.Default.MoreVert, contentDescription = AppStrings.ui_more_options)
         }
 
         DropdownMenu(
@@ -444,7 +446,7 @@ private fun MoreOptionsDropdown(
         ) {
             DropdownMenuItem(
                 leadingIcon = { Icon(Icons.Default.GridView, null) },
-                text = { Text("过滤类型") },
+                text = { Text(AppStrings.ui_filter_type) },
                 onClick = {
                     mainState.pushScreen(FileFilterScreen())
                     showDropdownMenu = false
@@ -452,7 +454,7 @@ private fun MoreOptionsDropdown(
             )
             DropdownMenuItem(
                 leadingIcon = { Icon(Icons.Default.Devices, null) },
-                text = { Text("设备") },
+                text = { Text(AppStrings.ui_equipment) },
                 onClick = {
                     mainState.pushScreen(DeviceScreen())
                     showDropdownMenu = false
@@ -460,7 +462,7 @@ private fun MoreOptionsDropdown(
             )
             DropdownMenuItem(
                 leadingIcon = { Icon(Icons.Default.Share, null) },
-                text = { Text("分享") },
+                text = { Text(AppStrings.ui_share) },
                 onClick = {
                     mainState.pushScreen(FileShareManageScreen())
                     showDropdownMenu = false
@@ -468,7 +470,7 @@ private fun MoreOptionsDropdown(
             )
             DropdownMenuItem(
                 leadingIcon = { Icon(Icons.Default.ContentPaste, null) },
-                text = { Text("从剪贴板打开") },
+                text = { Text(AppStrings.ui_open_clipboard) },
                 onClick = {
                     onOpenFromClipboard()
                     showDropdownMenu = false
@@ -476,7 +478,7 @@ private fun MoreOptionsDropdown(
             )
             DropdownMenuItem(
                 leadingIcon = { Icon(Icons.Default.Settings, null) },
-                text = { Text("设置") },
+                text = { Text(AppStrings.settings_title) },
                 onClick = {
                     mainState.pushScreen(SettingsScreen())
                     showDropdownMenu = false
@@ -485,7 +487,7 @@ private fun MoreOptionsDropdown(
             HorizontalDivider()
             DropdownMenuItem(
                 leadingIcon = { Icon(Icons.AutoMirrored.Filled.ExitToApp, null) },
-                text = { Text("退出软件") },
+                text = { Text(AppStrings.ui_exit_software) },
                 onClick = {
                     showDropdownMenu = false
                     exitApp()

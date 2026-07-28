@@ -8,6 +8,7 @@ import com.folderspan.editor.EditorSearchDirection
 import com.folderspan.editor.EditorSearchHistoryEntry
 import com.folderspan.editor.EditorSearchMode
 import com.folderspan.editor.EditorTextEncoding
+import com.folderspan.test.ChineseLocalizationTest
 import com.folderspan.utils.SettingsUtils
 import com.folderspan.utils.WindowSizeClass
 import kotlin.test.Test
@@ -15,7 +16,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-class FileEditorScreenTest {
+class FileEditorScreenTest : ChineseLocalizationTest() {
     @Test
     fun editorSelectionSurvivesFocusLossAndRemainsHighlighted() {
         val selected = TextRange(1, 4)

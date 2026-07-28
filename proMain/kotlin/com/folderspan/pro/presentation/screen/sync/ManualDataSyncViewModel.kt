@@ -1,5 +1,7 @@
 package com.folderspan.pro.presentation.screen.sync
 
+import strings.AppStrings
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.folderspan.pro.core.datastore.AuthSession
@@ -59,7 +61,7 @@ class ManualDataSyncViewModel(
                 it.copy(
                     feedback = SectionFeedback(
                         tone = AuthStatusTone.Error,
-                        text = "请先登录后再同步。",
+                        text = AppStrings.ui_please_log_first_then_synchronize,
                     ),
                 )
             }
@@ -79,19 +81,19 @@ class ManualDataSyncViewModel(
                             if (syncResult.failed.isEmpty()) {
                                 SectionFeedback(
                                     tone = AuthStatusTone.Success,
-                                    text = "同步完成。",
+                                    text = AppStrings.ui_synchronization_completed_9f4ba471,
                                 )
                             } else {
                                 SectionFeedback(
                                     tone = AuthStatusTone.Error,
-                                    text = "部分同步失败：${syncResult.failed.keys.joinToString("、") { item -> item.label }}。",
+                                    text = AppStrings.ui_partial_sync_failed_arg0.format(arg0 = (syncResult.failed.keys.joinToString("、") { item -> item.label }).toString()),
                                 )
                             }
                         },
                         onFailure = { throwable ->
                             SectionFeedback(
                                 tone = AuthStatusTone.Error,
-                                text = "同步失败，请稍后重试。",
+                                text = AppStrings.ui_sync_failed_please_try_again_later,
                             )
                         },
                     ),
@@ -114,32 +116,32 @@ data class ManualDataSyncCategoryItem(
 ) {
     companion object {
         fun defaultItems(): List<ManualDataSyncCategoryItem> = listOf(
-            ManualDataSyncCategoryItem(ManualSyncCategory.Bookmarks, "书签", "同步侧边栏书签。"),
-            ManualDataSyncCategoryItem(ManualSyncCategory.Favorites, "收藏", "同步文件收藏列表。"),
+            ManualDataSyncCategoryItem(ManualSyncCategory.Bookmarks, AppStrings.ui_bookmark_820f5b64, AppStrings.ui_sync_sidebar_bookmarks),
+            ManualDataSyncCategoryItem(ManualSyncCategory.Favorites, AppStrings.ui_collection, AppStrings.ui_synchronize_file_collection_list),
             ManualDataSyncCategoryItem(
                 ManualSyncCategory.EditorSearchHistory,
-                "编辑器搜索历史",
-                "同步大文件编辑器的最近搜索。",
+                AppStrings.ui_editor_search_history,
+                AppStrings.ui_sync_recent_searches_large_file_editors,
             ),
-            ManualDataSyncCategoryItem(ManualSyncCategory.Devices, "设备", "同步已保存设备与连接配置。"),
-            ManualDataSyncCategoryItem(ManualSyncCategory.Roles, "角色", "同步设备访问角色与权限。"),
-            ManualDataSyncCategoryItem(ManualSyncCategory.Settings, "设置", "同步可跨设备共享的应用设置。"),
-            ManualDataSyncCategoryItem(ManualSyncCategory.Networks, "网络盘", "同步网络存储配置。"),
-            ManualDataSyncCategoryItem(ManualSyncCategory.WebRtc, "远程连接", "同步远程连接的房间配置。"),
-            ManualDataSyncCategoryItem(ManualSyncCategory.SyncTasks, "同步任务", "同步自动同步任务配置。"),
+            ManualDataSyncCategoryItem(ManualSyncCategory.Devices, AppStrings.ui_equipment, AppStrings.ui_synchronize_saved_device_connection_configurations),
+            ManualDataSyncCategoryItem(ManualSyncCategory.Roles, AppStrings.ui_role, AppStrings.ui_synchronize_device_access_roles_permissions),
+            ManualDataSyncCategoryItem(ManualSyncCategory.Settings, AppStrings.settings_title, AppStrings.ui_sync_app_settings_that_can_shared_across_devices),
+            ManualDataSyncCategoryItem(ManualSyncCategory.Networks, AppStrings.ui_network_disk, AppStrings.ui_synchronize_network_storage_configuration),
+            ManualDataSyncCategoryItem(ManualSyncCategory.WebRtc, AppStrings.ui_remote_connection, AppStrings.ui_synchronize_room_configurations_remote_connections),
+            ManualDataSyncCategoryItem(ManualSyncCategory.SyncTasks, AppStrings.ui_sync_tasks, AppStrings.ui_synchronize_automatic_synchronization_task_configuration),
         )
     }
 }
 
 val ManualSyncCategory.label: String
     get() = when (this) {
-        ManualSyncCategory.Settings -> "设置"
-        ManualSyncCategory.Bookmarks -> "书签"
-        ManualSyncCategory.Favorites -> "收藏"
-        ManualSyncCategory.Devices -> "设备"
-        ManualSyncCategory.Roles -> "角色"
-        ManualSyncCategory.Networks -> "网络盘"
-        ManualSyncCategory.WebRtc -> "远程连接"
-        ManualSyncCategory.SyncTasks -> "同步任务"
-        ManualSyncCategory.EditorSearchHistory -> "编辑器搜索历史"
+        ManualSyncCategory.Settings -> AppStrings.settings_title
+        ManualSyncCategory.Bookmarks -> AppStrings.ui_bookmark_820f5b64
+        ManualSyncCategory.Favorites -> AppStrings.ui_collection
+        ManualSyncCategory.Devices -> AppStrings.ui_equipment
+        ManualSyncCategory.Roles -> AppStrings.ui_role
+        ManualSyncCategory.Networks -> AppStrings.ui_network_disk
+        ManualSyncCategory.WebRtc -> AppStrings.ui_remote_connection
+        ManualSyncCategory.SyncTasks -> AppStrings.ui_sync_tasks
+        ManualSyncCategory.EditorSearchHistory -> AppStrings.ui_editor_search_history
     }

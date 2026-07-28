@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.dialog
 
+import strings.AppStrings
+
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -14,16 +16,22 @@ fun DisconnectDeviceDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("确认断开连接") },
-        text = { Text("确定要断开与设备 \"${selectedDevice.name}\" 的连接吗？") },
+        title = { Text(AppStrings.ui_confirm_disconnection) },
+        text = {
+            Text(
+                AppStrings.dialog_disconnect_device.format(
+                    deviceName = selectedDevice.name,
+                ),
+            )
+        },
         confirmButton = {
             TextButton(onClick = onConfirm) {
-                Text("断开连接")
+                Text(AppStrings.ui_disconnect)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("取消")
+                Text(AppStrings.ui_cancel)
             }
         }
     )
@@ -36,16 +44,16 @@ fun DisconnectAllDevicesDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("确认断开所有连接") },
-        text = { Text("确定要断开与所有设备的连接吗？") },
+        title = { Text(AppStrings.ui_confirm_disconnect_all_connections) },
+        text = { Text(AppStrings.ui_you_sure_you_want_disconnect_all_devices) },
         confirmButton = {
             TextButton(onClick = onConfirm) {
-                Text("断开所有连接")
+                Text(AppStrings.ui_disconnect_all_connections)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("取消")
+                Text(AppStrings.ui_cancel)
             }
         }
     )

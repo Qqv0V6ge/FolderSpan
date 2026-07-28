@@ -2,6 +2,8 @@
 
 package com.folderspan.utils
 
+import strings.AppStrings
+
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.await
@@ -45,7 +47,7 @@ internal object WebFileSystemApiStore {
                     bytesCache[normalized] = decoded
                 }
             } catch (error: Throwable) {
-                LogKit.e("Web File System API 读取失败: $normalized", error)
+                LogKit.e(AppStrings.ui_web_file_system_api_read_failed_arg0.format(arg0 = (normalized).toString()), error)
             } finally {
                 loadingPaths.remove(normalized)
             }
@@ -67,7 +69,7 @@ internal object WebFileSystemApiStore {
                 val base64 = Base64.encode(snapshot)
                 opfsWriteBase64(normalized, base64).await()
             } catch (error: Throwable) {
-                LogKit.e("Web File System API 写入失败: $normalized", error)
+                LogKit.e(AppStrings.ui_web_file_system_api_write_failed_arg0.format(arg0 = (normalized).toString()), error)
             }
         }
         opfsPersistJobs[normalized] = current
@@ -88,7 +90,7 @@ internal object WebFileSystemApiStore {
                 ensureOpfsApi()
                 opfsDeleteEntry(normalized).await()
             } catch (error: Throwable) {
-                LogKit.e("Web File System API 删除失败: $normalized", error)
+                LogKit.e(AppStrings.ui_web_file_system_api_deletion_failed_arg0.format(arg0 = (normalized).toString()), error)
             }
         }
     }
@@ -100,7 +102,7 @@ internal object WebFileSystemApiStore {
                 ensureOpfsApi()
                 opfsEnsureDirectory(normalized).await()
             } catch (error: Throwable) {
-                LogKit.e("Web File System API 创建目录失败: $normalized", error)
+                LogKit.e(AppStrings.ui_web_file_system_api_failed_create_directory_arg0.format(arg0 = (normalized).toString()), error)
             }
         }
     }
@@ -135,7 +137,7 @@ internal object WebFileSystemApiStore {
                     offset = offset
                 ).await()
             } catch (error: Throwable) {
-                LogKit.e("Web Local File API 写入失败: $normalized", error)
+                LogKit.e(AppStrings.ui_web_local_file_api_write_failed_arg0.format(arg0 = (normalized).toString()), error)
             }
         }
         localPersistJobs[normalized] = current

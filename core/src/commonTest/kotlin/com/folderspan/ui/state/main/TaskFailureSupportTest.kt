@@ -3,9 +3,10 @@ package com.folderspan.ui.state.main
 import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.exception.AuthorityException
+import com.folderspan.test.ChineseLocalizationTest
 import kotlin.test.*
 
-class TaskFailureSupportTest {
+class TaskFailureSupportTest : ChineseLocalizationTest() {
     @Test
     fun resolveTaskFailureMessageIgnoresTransientProgressMessages() {
         val taskState = TaskState(TestTaskFailureResultStore(), TestTaskRuntimePersistenceStore())

@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.dialog
 
+import strings.AppStrings
+
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -22,7 +24,7 @@ fun FavoritePickerDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("选择收藏项") },
+        title = { Text(AppStrings.ui_select_favorites_e72078f3) },
         text = {
             FileSelector(
                 deskType = deskType,
@@ -39,12 +41,12 @@ fun FavoritePickerDialog(
                 onClick = { onConfirm(selectedFiles.toList()) },
                 enabled = selectedFiles.isNotEmpty()
             ) {
-                Text("添加")
+                Text(AppStrings.ui_add)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("取消")
+                Text(AppStrings.ui_cancel)
             }
         }
     )

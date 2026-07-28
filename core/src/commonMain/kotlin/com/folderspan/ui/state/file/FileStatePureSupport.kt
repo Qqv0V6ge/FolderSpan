@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.file
 
+import strings.AppStrings
+
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.extensions.formatDuration
@@ -166,9 +168,9 @@ internal fun buildWebRtcTransferProgressText(
         ((transferredBytes + safeChunkSize - 1L) / safeChunkSize)
             .coerceIn(0L, totalBlocks.toLong())
     }
-    return "传输进度 ${transferredBytes.formatPercent(totalBytes)} " +
-        "(${doneBlocks}/${totalBlocks}), 速度 ${rateSample.speedPerSecond.formatSpeed()}, " +
-        "剩余 ${rateSample.etaMs.formatDuration()}"
+    return AppStrings.ui_transfer_progress_arg0.format(arg0 = (transferredBytes.formatPercent(totalBytes)).toString()) +
+        AppStrings.ui_arg0_arg1_speed_arg2.format(arg0 = (doneBlocks).toString(), arg1 = (totalBlocks).toString(), arg2 = (rateSample.speedPerSecond.formatSpeed()).toString()) +
+        AppStrings.ui_remaining_arg0.format(arg0 = (rateSample.etaMs.formatDuration()).toString())
 }
 
 internal fun webRtcZipTotalFileBytes(files: Iterable<FileSimpleInfo>): Long {

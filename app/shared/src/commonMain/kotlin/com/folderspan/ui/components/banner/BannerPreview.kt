@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.banner
 
+import strings.AppStrings
+
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 
@@ -7,8 +9,8 @@ import androidx.compose.ui.tooling.preview.Preview
 @Composable
 private fun MaterialBannerPreview() {
     MaterialBanner(
-        title = "同步完成",
-        message = "已成功同步 12 个文件",
+        title = AppStrings.ui_synchronization_completed,
+        message = AppStrings.ui_text_b58b793d20,
         onActionClick = {},
         onDismiss = {}
     )

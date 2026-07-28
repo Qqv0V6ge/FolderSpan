@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.settings
 
+import strings.AppStrings
+
 /**
  * 主题模式设置
  */
@@ -7,9 +9,9 @@ enum class ThemeMode(
     val title: String,
     val description: String
 ) {
-    System("跟随系统", "根据系统外观自动切换浅色/深色主题"),
-    Light("浅色模式", "始终使用浅色主题"),
-    Dark("深色模式", "始终使用深色主题")
+    System(AppStrings.language_system_title, AppStrings.ui_automatically_switch_light_dark_themes_based_system_appearance),
+    Light(AppStrings.ui_light_mode, AppStrings.ui_always_use_light_theme),
+    Dark(AppStrings.ui_dark_mode, AppStrings.ui_always_use_dark_theme)
 }
 
 /**

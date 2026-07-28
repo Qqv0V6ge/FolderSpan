@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.banner
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
@@ -21,8 +23,8 @@ fun MaterialBanner(
     icon: ImageVector? = null,
     iconTint: Color = MaterialTheme.colorScheme.primary,
     iconBackground: Color = iconTint.copy(alpha = 0.2f),
-    actionLabel: String = "查看",
-    dismissLabel: String = "忽略"
+    actionLabel: String = AppStrings.ui_view,
+    dismissLabel: String = AppStrings.ui_ignore
 ) {
     OutlinedCard(
         modifier = modifier.fillMaxWidth(),

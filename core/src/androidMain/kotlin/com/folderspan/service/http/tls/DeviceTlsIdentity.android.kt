@@ -1,5 +1,7 @@
 package com.folderspan.service.http.tls
 
+import strings.AppStrings
+
 import com.folderspan.utils.LogKit
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter
 import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder
@@ -66,14 +68,14 @@ actual object DeviceTlsIdentity {
         val stored = try {
             readIdentityPayload()
         } catch (error: Exception) {
-            LogKit.e("读取 Android TLS 身份失败，将重新生成", error)
+            LogKit.e(AppStrings.ui_failed_read_android_tls_identity_will_regenerated, error)
             null
         }
         if (stored != null) {
             try {
                 return decodeKeyStore(stored)
             } catch (error: Exception) {
-                LogKit.e("解析 Android TLS 身份失败，将重新生成", error)
+                LogKit.e(AppStrings.ui_failed_resolve_android_tls_identity_will_regenerated, error)
             }
         }
 
@@ -87,13 +89,13 @@ actual object DeviceTlsIdentity {
         val encoded = try {
             encodeKeyStore(keyStore)
         } catch (error: Exception) {
-            LogKit.e("编码 Android TLS 身份失败", error)
+            LogKit.e(AppStrings.ui_encoding_android_tls_identity_failed, error)
             throw IllegalStateException("无法编码 Android TLS 身份", error)
         }
         try {
             writeIdentityPayload(encoded)
         } catch (error: Exception) {
-            LogKit.e("持久化 Android TLS 身份失败", error)
+            LogKit.e(AppStrings.ui_persisting_android_tls_identity_failed, error)
             throw IllegalStateException("无法持久化 Android TLS 身份", error)
         }
         return identity

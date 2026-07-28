@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.network
 
+import strings.AppStrings
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.items
@@ -175,9 +177,9 @@ class NetworkManageScreen : AppScreenRoute {
                 TopAppBar(
                     title = {
                         if (selectionMode) {
-                            Text("已选 ${selectedEntryIds.size} 项")
+                            Text(AppStrings.ui_arg0_items_selected.format(arg0 = (selectedEntryIds.size).toString()))
                         } else {
-                            Text("网络管理")
+                            Text(AppStrings.ui_network_management)
                         }
                     },
                     navigationIcon = {
@@ -204,7 +206,7 @@ class NetworkManageScreen : AppScreenRoute {
                                 }) {
                                     Icon(
                                         Icons.Default.Search,
-                                        contentDescription = "搜索与筛选网络，当前${activeFilterCount}个条件"
+                                        contentDescription = AppStrings.ui_search_filter_network_currently_arg0_conditions.format(arg0 = (activeFilterCount).toString())
                                     )
                                 }
                             } else {
@@ -212,19 +214,19 @@ class NetworkManageScreen : AppScreenRoute {
                                     filterQueryDraft = filterQuery
                                     filterDialogOpen = true
                                 }) {
-                                    Icon(Icons.Default.Search, contentDescription = "搜索与筛选网络")
+                                    Icon(Icons.Default.Search, contentDescription = AppStrings.ui_search_filter_web)
                                 }
                             }
                             Box {
                                 IconButton(onClick = { sortMenuExpanded = true }) {
-                                    Icon(Icons.AutoMirrored.Default.Sort, contentDescription = "排序")
+                                    Icon(Icons.AutoMirrored.Default.Sort, contentDescription = AppStrings.ui_sort)
                                 }
                                 DropdownMenu(
                                     expanded = sortMenuExpanded,
                                     onDismissRequest = { sortMenuExpanded = false }
                                 ) {
                                     DropdownMenuItem(
-                                        text = { Text("名称") },
+                                        text = { Text(AppStrings.ui_name) },
                                         onClick = {
                                             val isCurrent = sortOption == NetworkSortOption.Name
                                             sortOption = NetworkSortOption.Name
@@ -254,7 +256,7 @@ class NetworkManageScreen : AppScreenRoute {
                                         }
                                     )
                                     DropdownMenuItem(
-                                        text = { Text("协议") },
+                                        text = { Text(AppStrings.ui_agreement) },
                                         onClick = {
                                             val isCurrent = sortOption == NetworkSortOption.Protocol
                                             sortOption = NetworkSortOption.Protocol
@@ -273,7 +275,7 @@ class NetworkManageScreen : AppScreenRoute {
                         }
                         if (!selectionMode && entries.isNotEmpty()) {
                             IconButton(onClick = { selectionMode = true }) {
-                                Icon(Icons.Default.Checklist, contentDescription = "批量操作")
+                                Icon(Icons.Default.Checklist, contentDescription = AppStrings.ui_batch_operation)
                             }
                         }
                         if (selectionMode && entries.isNotEmpty()) {
@@ -284,7 +286,13 @@ class NetworkManageScreen : AppScreenRoute {
                                     entries.map { item -> item.id }.toSet()
                                 }
                             }) {
-                                Text(if (selectedEntryIds.size == entries.size) "取消全选" else "全选")
+                                Text(
+                                    if (selectedEntryIds.size == entries.size) {
+                                        AppStrings.ui_deselect_all
+                                    } else {
+                                        AppStrings.ui_select_all
+                                    },
+                                )
                             }
                         }
                     }
@@ -335,7 +343,7 @@ class NetworkManageScreen : AppScreenRoute {
                             scope.launch {
                                 val copied = duplicateNetwork(entry.network)
                                 networkState.addNetwork(copied, entry.isPersisted)
-                                snackbarHostState.showSnackbar("已复制 \"${copied.name}\"")
+                                snackbarHostState.showSnackbar(AppStrings.ui_arg0_copied.format(arg0 = (copied.name).toString()))
                             }
                         },
                         onDelete = { pendingDelete = entry },
@@ -344,8 +352,8 @@ class NetworkManageScreen : AppScreenRoute {
                             if (isConnected) {
                                 scope.launch {
                                     val result = snackbarHostState.showSnackbar(
-                                        message = "已连接 \"${entry.network.name}\"",
-                                        actionLabel = "关闭"
+                                        message = AppStrings.ui_connected_arg0.format(arg0 = (entry.network.name).toString()),
+                                        actionLabel = AppStrings.ui_close
                                     )
                                     if (result == SnackbarResult.ActionPerformed) {
                                         disconnectEntry(entry)
@@ -361,7 +369,7 @@ class NetworkManageScreen : AppScreenRoute {
                             if (!entry.isPersisted) {
                                 scope.launch {
                                     networkState.updatePersisted(entry, true)
-                                    snackbarHostState.showSnackbar("已保存 \"${entry.network.name}\"")
+                                    snackbarHostState.showSnackbar(AppStrings.ui_saved_arg0.format(arg0 = (entry.network.name).toString()))
                                 }
                             }
                         }
@@ -393,7 +401,7 @@ class NetworkManageScreen : AppScreenRoute {
                         if (currentDesk is Network && currentDesk == entry.network) {
                             fileState.updateDesk(FileProtocol.Local, Local())
                         }
-                        snackbarHostState.showSnackbar("已删除 \"${entry.network.name}\"")
+                        snackbarHostState.showSnackbar(AppStrings.ui_arg0_deleted.format(arg0 = (entry.network.name).toString()))
                     }
                 }
             )
@@ -434,7 +442,7 @@ class NetworkManageScreen : AppScreenRoute {
                         }
                         selectedEntryIds = emptySet()
                         selectionMode = false
-                        snackbarHostState.showSnackbar("已删除 ${selectedEntries.size} 项")
+                        snackbarHostState.showSnackbar(AppStrings.ui_arg0_items_deleted.format(arg0 = (selectedEntries.size).toString()))
                     }
                 }
             )
@@ -456,7 +464,7 @@ class NetworkManageScreen : AppScreenRoute {
                         }
                         selectedEntryIds = emptySet()
                         selectionMode = false
-                        snackbarHostState.showSnackbar("已置顶 ${selectedEntries.size} 项")
+                        snackbarHostState.showSnackbar(AppStrings.ui_pinned_arg0_items.format(arg0 = (selectedEntries.size).toString()))
                     }
                 }
             )
@@ -539,7 +547,7 @@ internal fun NetworkItemListContent(
                         } else {
                             Icons.Default.RadioButtonUnchecked
                         },
-                        contentDescription = if (isSelected) "取消选择" else "选择网络设备"
+                        contentDescription = if (isSelected) AppStrings.ui_deselect else AppStrings.ui_select_network_device
                     )
                 }
             }
@@ -560,14 +568,14 @@ internal fun NetworkItemListContent(
                 if (network.pinned) {
                     Icon(
                         imageVector = Icons.Default.PushPin,
-                        contentDescription = "置顶",
+                        contentDescription = AppStrings.ui_pin_top,
                         tint = colorScheme.primary,
                         modifier = Modifier.size(14.dp)
                     )
                 }
                 if (!entry.isPersisted) {
                     Text(
-                        text = "未保存",
+                        text = AppStrings.ui_not_saved,
                         style = MaterialTheme.typography.labelSmall,
                         color = colorScheme.tertiary
                     )
@@ -593,7 +601,7 @@ internal fun NetworkItemListContent(
                                 contentColor = colorScheme.error
                             )
                         ) {
-                            Icon(Icons.Default.LinkOff, contentDescription = "断开连接")
+                            Icon(Icons.Default.LinkOff, contentDescription = AppStrings.ui_disconnect)
                         }
                     }
                     if (!entry.isPersisted) {
@@ -603,19 +611,19 @@ internal fun NetworkItemListContent(
                                 contentColor = colorScheme.primary
                             )
                         ) {
-                            Icon(Icons.Default.Save, contentDescription = "保存")
+                            Icon(Icons.Default.Save, contentDescription = AppStrings.ui_save)
                         }
                     }
                     Box {
                         IconButton(onClick = { menuExpanded = true }) {
-                            Icon(Icons.Default.MoreVert, contentDescription = "更多")
+                            Icon(Icons.Default.MoreVert, contentDescription = AppStrings.ui_more)
                         }
                         DropdownMenu(
                             expanded = menuExpanded,
                             onDismissRequest = { menuExpanded = false }
                         ) {
                             DropdownMenuItem(
-                                text = { Text(if (network.pinned) "取消置顶" else "置顶") },
+                                text = { Text(if (network.pinned) AppStrings.ui_unpin else AppStrings.ui_pin_top) },
                                 onClick = {
                                     menuExpanded = false
                                     onTogglePinned()
@@ -625,7 +633,7 @@ internal fun NetworkItemListContent(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("编辑") },
+                                text = { Text(AppStrings.ui_edit) },
                                 onClick = {
                                     menuExpanded = false
                                     onEdit()
@@ -635,7 +643,7 @@ internal fun NetworkItemListContent(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("复制") },
+                                text = { Text(AppStrings.ui_copy) },
                                 onClick = {
                                     menuExpanded = false
                                     onDuplicate()
@@ -645,7 +653,7 @@ internal fun NetworkItemListContent(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("删除") },
+                                text = { Text(AppStrings.ui_delete) },
                                 onClick = {
                                     menuExpanded = false
                                     onDelete()
@@ -668,11 +676,11 @@ internal fun NetworkItemListContent(
 }
 
 private fun formatProtocolLabel(network: Network): String {
-    return if (network is NetworkShare) "链接分享" else network.protocol
+    return if (network is NetworkShare) AppStrings.ui_link_sharing else network.protocol
 }
 
 private fun duplicateNetwork(network: Network): Network {
-    val newName = "${network.name} - 复制"
+    val newName = AppStrings.ui_arg0_copy.format(arg0 = (network.name).toString())
     val separator = network.pathSeparator.ifBlank {
         if (network.protocol == NetworkProtocol.SMB.name) "\\" else "/"
     }
@@ -727,7 +735,7 @@ private fun copyNetworkWithPinned(network: Network, pinned: Boolean): Network {
 }
 
 private enum class NetworkProtocolFilter(val label: String, val protocol: String?) {
-    All("全部", null),
+    All(AppStrings.ui_all, null),
     FTP("FTP", NetworkProtocol.FTP.name),
     SFTP("SFTP", NetworkProtocol.SFTP.name),
     SMB("SMB", NetworkProtocol.SMB.name),
@@ -757,19 +765,19 @@ private fun BatchActionsFab(
             onClick = onBatchConnect,
             containerColor = colorScheme.primary
         ) {
-            Icon(Icons.Default.Link, "批量连接")
+            Icon(Icons.Default.Link, AppStrings.ui_batch_connection)
         }
         FloatingActionButton(
             onClick = onBatchPin,
             containerColor = colorScheme.secondary
         ) {
-            Icon(Icons.Default.PushPin, "批量置顶")
+            Icon(Icons.Default.PushPin, AppStrings.ui_batch_pinned_top)
         }
         ExtendedFloatingActionButton(
             onClick = onBatchDelete,
             containerColor = colorScheme.error,
-            icon = { Icon(Icons.Default.Delete, "批量删除") },
-            text = { Text("批量删除") }
+            icon = { Icon(Icons.Default.Delete, AppStrings.ui_batch_delete) },
+            text = { Text(AppStrings.ui_batch_delete) }
         )
     }
 }
@@ -779,7 +787,7 @@ private fun AddEntryFab(onClick: () -> Unit) {
     ExtendedFloatingActionButton(
         onClick = onClick,
         icon = { Icon(Icons.Default.Add, contentDescription = null) },
-        text = { Text("新增") }
+        text = { Text(AppStrings.ui_new_2cd9e6ce) }
     )
 }
 
@@ -808,18 +816,18 @@ private fun NetworkFilterSheet(
             activeFilterCount = activeFilterCount,
             searchQuery = filterQuery,
             onSearchQueryChange = onFilterQueryChange,
-            searchPlaceholder = "搜索名称或 Host",
+            searchPlaceholder = AppStrings.ui_search_name_host,
             onReset = onReset,
             onApply = onApply
         ) {
             FilterSectionCard(
-                title = "匹配字段",
+                title = AppStrings.ui_match_field,
                 icon = Icons.Default.Search
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterOptionChip(
                         selected = filterByName,
-                        label = "名称",
+                        label = AppStrings.ui_name,
                         onClick = {
                             if (filterByName && !filterByHost) return@FilterOptionChip
                             onFilterByNameChange(!filterByName)
@@ -837,7 +845,7 @@ private fun NetworkFilterSheet(
             }
 
             FilterSectionCard(
-                title = "协议",
+                title = AppStrings.ui_agreement,
                 icon = Icons.Default.Language
             ) {
                 FlowRow(

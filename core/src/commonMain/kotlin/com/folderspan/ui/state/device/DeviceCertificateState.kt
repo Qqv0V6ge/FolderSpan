@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.device
 
+import strings.AppStrings
+
 import com.folderspan.db.FolderSpanDatabase
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.PathUtils
@@ -152,7 +154,7 @@ class DeviceCertificateState(private val database: FolderSpanDatabase) {
         val matched = expectedFingerprint.matches(fingerprint)
         if (!matched) {
             LogKit.w(
-                "鉴权指纹不匹配: " +
+                AppStrings.ui_authentication_fingerprint_does_not_match +
                     "expectedDevice=${expectedFingerprint.deviceId}, actualDevice=${fingerprint.deviceId}, " +
                     "expectedIp=${expectedFingerprint.clientIp}, actualIp=${fingerprint.clientIp}, " +
                     "expectedUa=${expectedFingerprint.userAgent}, actualUa=${fingerprint.userAgent}"

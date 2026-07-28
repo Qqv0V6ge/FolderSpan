@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.file
 
+import strings.AppStrings
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -407,20 +409,20 @@ internal class EditorPageTurnGestureTracker(
 internal fun editorPageTurnIndicatorMessage(state: EditorPageTurnIndicatorState): String =
     when (state.phase) {
         EditorPageTurnPhase.Pulling -> when (state.direction) {
-            EditorPageTurnDirection.Previous -> "下拉切换到上一页"
-            EditorPageTurnDirection.Next -> "上拉切换到下一页"
+            EditorPageTurnDirection.Previous -> AppStrings.ui_pull_down_switch_previous_page
+            EditorPageTurnDirection.Next -> AppStrings.ui_pull_up_switch_next_page
             null -> ""
         }
 
         EditorPageTurnPhase.Ready -> when (state.direction) {
-            EditorPageTurnDirection.Previous -> "松开切换到上一页"
-            EditorPageTurnDirection.Next -> "松开切换到下一页"
+            EditorPageTurnDirection.Previous -> AppStrings.ui_release_switch_previous_page
+            EditorPageTurnDirection.Next -> AppStrings.ui_release_switch_next_page
             null -> ""
         }
 
         EditorPageTurnPhase.Loading -> when (state.direction) {
-            EditorPageTurnDirection.Previous -> "正在加载上一页…"
-            EditorPageTurnDirection.Next -> "正在加载下一页…"
+            EditorPageTurnDirection.Previous -> AppStrings.ui_loading_previous_page
+            EditorPageTurnDirection.Next -> AppStrings.ui_loading_next_page
             null -> ""
         }
     }
@@ -714,7 +716,7 @@ class FileEditorScreen(
                     )
                 }
                 .onFailure { error ->
-                    openingError = error.message ?: "无法打开文件"
+                    openingError = error.message ?: AppStrings.ui_unable_open_file
                 }
         }
 
@@ -762,7 +764,7 @@ private fun FileEditorOpeningScreen(
                     IconButton(onClick = onBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "返回",
+                            contentDescription = AppStrings.ui_return,
                         )
                     }
                 },
@@ -782,11 +784,11 @@ private fun FileEditorOpeningScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.semantics {
                         liveRegion = LiveRegionMode.Polite
-                        contentDescription = "正在打开文件"
+                        contentDescription = AppStrings.ui_opening_file
                     },
                 ) {
                     CircularProgressIndicator()
-                    Text("正在打开文件…")
+                    Text(AppStrings.ui_opening_file_63991bce)
                 }
             } else {
                 Column(
@@ -802,7 +804,7 @@ private fun FileEditorOpeningScreen(
                     Button(onClick = onRetry) {
                         Icon(Icons.Default.Refresh, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text("重试")
+                        Text(AppStrings.ui_try_again)
                     }
                 }
             }
@@ -838,7 +840,7 @@ private fun FileEditorDocumentScreen(
 
     fun reportFailure(result: Result<Unit>) {
         result.exceptionOrNull()?.let { error ->
-            localError = error.message ?: "操作失败"
+            localError = error.message ?: AppStrings.ui_operation_failed
         }
     }
 
@@ -859,7 +861,7 @@ private fun FileEditorDocumentScreen(
             savePreview = null
             document.save(forceOverwriteConfirmed)
                 .onSuccess {
-                    snackbarHostState.showSnackbar("文件已保存")
+                    snackbarHostState.showSnackbar(AppStrings.ui_file_saved)
                     saveSuccessAction?.invoke()
                     saveSuccessAction = null
                 }
@@ -876,9 +878,9 @@ private fun FileEditorDocumentScreen(
             if (preview != null) {
                 savePreview = preview
             } else if (!state.dirty) {
-                snackbarHostState.showSnackbar("当前没有待保存修改")
+                snackbarHostState.showSnackbar(AppStrings.ui_there_currently_no_pending_changes_save)
             } else {
-                localError = result.exceptionOrNull()?.message ?: "无法生成保存预览"
+                localError = result.exceptionOrNull()?.message ?: AppStrings.ui_unable_generate_save_preview
             }
         }
     }
@@ -947,7 +949,7 @@ private fun FileEditorDocumentScreen(
                                     localError = null
                                     document.goToPage(pageIndex)
                                         .onSuccess {
-                                            snackbarHostState.showSnackbar("已跳转到第 ${pageIndex + 1L} 页")
+                                            snackbarHostState.showSnackbar(AppStrings.ui_jumped_page_arg0.format(arg0 = (pageIndex + 1L).toString()))
                                         }
                                         .also(::reportFailure)
                                 }
@@ -957,7 +959,7 @@ private fun FileEditorDocumentScreen(
                                     localError = null
                                     document.goToLine(lineNumber)
                                         .onSuccess {
-                                            snackbarHostState.showSnackbar("已跳转到第 $lineNumber 行")
+                                            snackbarHostState.showSnackbar(AppStrings.ui_jumped_line_arg0.format(arg0 = (lineNumber).toString()))
                                         }
                                         .also(::reportFailure)
                                 }
@@ -967,7 +969,7 @@ private fun FileEditorDocumentScreen(
                                     localError = null
                                     document.goToByteOffset(offset)
                                         .onSuccess {
-                                            snackbarHostState.showSnackbar("已跳转到字节偏移 $offset")
+                                            snackbarHostState.showSnackbar(AppStrings.ui_jumped_byte_offset_arg0.format(arg0 = (offset).toString()))
                                         }
                                         .also(::reportFailure)
                                 }
@@ -977,7 +979,7 @@ private fun FileEditorDocumentScreen(
                                     localError = null
                                     document.goToPercentage(percentage)
                                         .onSuccess {
-                                            snackbarHostState.showSnackbar("已跳转到 $percentage%")
+                                            snackbarHostState.showSnackbar(AppStrings.ui_jumped_arg0.format(arg0 = (percentage).toString()))
                                         }
                                         .also(::reportFailure)
                                 }
@@ -1032,7 +1034,7 @@ private fun FileEditorDocumentScreen(
                     scope.launch {
                         localError = null
                         document.clearSearchHistory()
-                            .onSuccess { snackbarHostState.showSnackbar("已清空最近搜索") }
+                            .onSuccess { snackbarHostState.showSnackbar(AppStrings.ui_recent_searches_cleared) }
                             .also(::reportFailure)
                     }
                 },
@@ -1047,9 +1049,9 @@ private fun FileEditorDocumentScreen(
                         localError = null
                         document.replaceCurrent(request, result)
                             .onSuccess { summary ->
-                                snackbarHostState.showSnackbar("已替换 ${summary.replacedCount} 项")
+                                snackbarHostState.showSnackbar(AppStrings.ui_arg0_items_replaced.format(arg0 = (summary.replacedCount).toString()))
                             }
-                            .onFailure { localError = it.message ?: "替换失败" }
+                            .onFailure { localError = it.message ?: AppStrings.ui_replacement_failed }
                     }
                 },
                 onReplaceAll = { request ->
@@ -1058,13 +1060,13 @@ private fun FileEditorDocumentScreen(
                         document.replaceAll(request)
                             .onSuccess { summary ->
                                 val skipped = summary.skippedOverlappingCount.takeIf { it > 0 }
-                                    ?.let { "，跳过 $it 个重叠项" }
+                                    ?.let { AppStrings.ui_skipping_arg0_overlapping_items.format(arg0 = (it).toString()) }
                                     .orEmpty()
                                 snackbarHostState.showSnackbar(
-                                    "已替换 ${summary.replacedCount} 项$skipped"
+                                    AppStrings.ui_arg0_item_arg1_replaced.format(arg0 = (summary.replacedCount).toString(), arg1 = (skipped).toString())
                                 )
                             }
-                            .onFailure { localError = it.message ?: "全部替换失败" }
+                            .onFailure { localError = it.message ?: AppStrings.ui_all_replacement_failed }
                     }
                 },
                 onRetry = {
@@ -1092,22 +1094,22 @@ private fun FileEditorDocumentScreen(
 
     if (showDiscardDialog) {
         EditorDialog(
-            title = "有未保存更改",
+            title = AppStrings.ui_there_unsaved_changes,
             onDismissRequest = { showDiscardDialog = false },
             actions = {
                 EditorDialogAction(
-                    text = "继续编辑",
+                    text = AppStrings.ui_continue_editing,
                     onClick = { showDiscardDialog = false },
                 )
                 EditorDialogAction(
-                    text = "放弃更改",
+                    text = AppStrings.ui_discard_changes,
                     onClick = {
                         showDiscardDialog = false
                         onBack()
                     },
                 )
                 EditorDialogAction(
-                    text = "保存并返回",
+                    text = AppStrings.ui_save_return,
                     onClick = {
                         showDiscardDialog = false
                         requestSave(onSuccess = onBack)
@@ -1116,7 +1118,7 @@ private fun FileEditorDocumentScreen(
             },
         ) {
             Text(
-                "“${file.name}”有 ${state.modifications.size} 项未保存更改。放弃后无法恢复。",
+                AppStrings.ui_arg0_has_arg1_unsaved_changes_there_no_way_recover.format(arg0 = (file.name).toString(), arg1 = (state.modifications.size).toString()),
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
@@ -1124,15 +1126,15 @@ private fun FileEditorDocumentScreen(
 
     if (showEnableEditingDialog) {
         EditorDialog(
-            title = "启用编辑模式",
+            title = AppStrings.ui_enable_edit_mode,
             onDismissRequest = { showEnableEditingDialog = false },
             actions = {
                 EditorDialogAction(
-                    text = "保持只读",
+                    text = AppStrings.ui_keep_read_only,
                     onClick = { showEnableEditingDialog = false },
                 )
                 EditorDialogAction(
-                    text = "启用编辑",
+                    text = AppStrings.ui_enable_editing,
                     onClick = {
                         showEnableEditingDialog = false
                         localError = null
@@ -1143,18 +1145,18 @@ private fun FileEditorDocumentScreen(
         ) {
             if (state.isOversized) {
                 EditorDialogSection(
-                    title = "大文件编辑限制",
+                    title = AppStrings.ui_large_file_editing_restrictions,
                     tone = EditorDialogSectionTone.Warning,
                 ) {
                     Text(
-                        "该文件至少为 1 GiB。为控制内存和写入风险，编辑能力会受到限制。",
+                        AppStrings.ui_file_must_least_1_gib_control_memory_write_risks,
                         style = MaterialTheme.typography.bodyMedium,
                     )
-                    Text("• 支持小范围文本替换", style = MaterialTheme.typography.bodyMedium)
+                    Text(AppStrings.ui_support_small_range_text_replacement, style = MaterialTheme.typography.bodyMedium)
                 }
             } else {
                 Text(
-                    "修改可能覆盖原始内容，保存前仍可核对变更预览。",
+                    AppStrings.ui_modifications_may_overwrite_original_content_but_you_can_still,
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
@@ -1185,79 +1187,79 @@ private fun FileEditorDocumentScreen(
 
     savePreview?.let { preview ->
         EditorDialog(
-            title = "保存前预览",
+            title = AppStrings.ui_preview_before_saving,
             onDismissRequest = {
                 savePreview = null
                 saveSuccessAction = null
             },
             actions = {
                 EditorDialogAction(
-                    text = "取消",
+                    text = AppStrings.ui_cancel,
                     onClick = {
                         savePreview = null
                         saveSuccessAction = null
                     },
                 )
                 EditorDialogAction(
-                    text = "确认保存",
+                    text = AppStrings.ui_confirm_save,
                     onClick = { persistSave() },
                     enabled = preview.hasEnoughBackupSpace,
                 )
             },
         ) {
-            EditorDialogSection(title = "保存结果") {
+            EditorDialogSection(title = AppStrings.ui_save_results) {
                 EditorDialogPropertyRow(
-                    "文件大小",
+                    AppStrings.ui_file_size,
                     "${preview.originalSize.editorByteCountLabel()} → ${preview.newSize.editorByteCountLabel()}",
                 )
-                EditorDialogPropertyRow("大小变化", preview.sizeDelta.signedByteDeltaLabel())
-                EditorDialogPropertyRow("文本编码", preview.encoding.displayName())
+                EditorDialogPropertyRow(AppStrings.ui_size_changes, preview.sizeDelta.signedByteDeltaLabel())
+                EditorDialogPropertyRow(AppStrings.ui_text_encoding, preview.encoding.displayName())
                 EditorDialogPropertyRow(
-                    "换行转换",
-                    preview.newlineConversion?.displayName() ?: "保持原样",
+                    AppStrings.ui_newline_conversion,
+                    preview.newlineConversion?.displayName() ?: AppStrings.ui_stay,
                 )
             }
             EditorDialogSection(
-                title = "备份",
+                title = AppStrings.ui_backup,
                 tone = if (preview.hasEnoughBackupSpace) {
                     EditorDialogSectionTone.Neutral
                 } else {
                     EditorDialogSectionTone.Destructive
                 },
             ) {
-                EditorDialogPropertyRow("备份方式", preview.backupMode.displayName())
-                EditorDialogPropertyRow("预计占用", preview.estimatedBackupBytes.editorByteCountLabel())
+                EditorDialogPropertyRow(AppStrings.ui_backup_method, preview.backupMode.displayName())
+                EditorDialogPropertyRow(AppStrings.ui_estimated_occupancy, preview.estimatedBackupBytes.editorByteCountLabel())
                 preview.availableBackupBytes?.let { available ->
-                    EditorDialogPropertyRow("可用空间", available.editorByteCountLabel())
+                    EditorDialogPropertyRow(AppStrings.ui_available_space, available.editorByteCountLabel())
                 }
                 if (!preview.hasEnoughBackupSpace) {
                     Text(
-                        "备份空间不足。请释放空间或调整备份设置后再保存。",
+                        AppStrings.ui_insufficient_backup_space_please_free_up_space_adjust_backup,
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
             }
             if (preview.replacementCharacterCount > 0) {
                 EditorDialogSection(
-                    title = "编码风险",
+                    title = AppStrings.ui_coding_risks,
                     tone = EditorDialogSectionTone.Destructive,
                 ) {
                     Text(
-                        "有 ${preview.replacementCharacterCount} 个字符无法按当前编码保存，将被替换。",
+                        AppStrings.ui_there_arg0_characters_that_cannot_saved_current_encoding_will.format(arg0 = (preview.replacementCharacterCount).toString()),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     preview.replacementCharacterSamples.forEach { sample ->
                         Text(
-                            "第 ${sample.pageIndex + 1} 页 · 字符 ${sample.characterIndex} · " +
+                            AppStrings.ui_page_arg0_character_arg1.format(arg0 = (sample.pageIndex + 1).toString(), arg1 = (sample.characterIndex).toString()) +
                                     sample.character.toVisibleStatisticLabel(),
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
                 }
             }
-            EditorDialogSection(title = "变更范围（${preview.changedRanges.size}）") {
+            EditorDialogSection(title = AppStrings.ui_change_scope_arg0.format(arg0 = (preview.changedRanges.size).toString())) {
                 if (preview.changedRanges.isEmpty()) {
-                    Text("没有可写入的字节变更。")
+                    Text(AppStrings.ui_there_no_writable_byte_changes)
                 } else {
                     preview.changedRanges.forEachIndexed { index, change ->
                         if (index > 0) HorizontalDivider()
@@ -1266,7 +1268,7 @@ private fun FileEditorDocumentScreen(
                             style = MaterialTheme.typography.titleSmall.copy(fontFamily = FontFamily.Monospace),
                         )
                         Text(
-                            text = "${change.originalByteCount} → ${change.replacementByteCount} 字节",
+                            text = AppStrings.ui_arg0_arg1_bytes.format(arg0 = (change.originalByteCount).toString(), arg1 = (change.replacementByteCount).toString()),
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
@@ -1277,15 +1279,15 @@ private fun FileEditorDocumentScreen(
 
     state.saveConflict?.let { conflict ->
         EditorDialog(
-            title = "文件已被外部修改",
+            title = AppStrings.ui_file_has_been_modified_externally,
             onDismissRequest = document::dismissSaveConflict,
             actions = {
                 EditorDialogAction(
-                    text = "保留当前编辑",
+                    text = AppStrings.ui_keep_current_edits,
                     onClick = document::dismissSaveConflict,
                 )
                 EditorDialogAction(
-                    text = "重新加载",
+                    text = AppStrings.ui_reload,
                     onClick = {
                         scope.launch {
                             document.reload(discardChangesConfirmed = true).also(::reportFailure)
@@ -1293,29 +1295,29 @@ private fun FileEditorDocumentScreen(
                     },
                 )
                 EditorDialogAction(
-                    text = "强制覆盖",
+                    text = AppStrings.ui_force_coverage,
                     onClick = { persistSave(forceOverwriteConfirmed = true) },
                 )
             },
         ) {
-            EditorDialogSection(title = "版本信息") {
+            EditorDialogSection(title = AppStrings.ui_version_information) {
                 EditorDialogPropertyRow(
-                    "打开时版本",
-                    (conflict.expected.revision ?: conflict.expected.updatedAt ?: "未知").toString(),
+                    AppStrings.ui_open_version,
+                    (conflict.expected.revision ?: conflict.expected.updatedAt ?: AppStrings.ui_unknown).toString(),
                     monospace = true,
                 )
                 EditorDialogPropertyRow(
-                    "磁盘当前版本",
-                    (conflict.actual.revision ?: conflict.actual.updatedAt ?: "未知").toString(),
+                    AppStrings.ui_disk_current_version,
+                    (conflict.actual.revision ?: conflict.actual.updatedAt ?: AppStrings.ui_unknown).toString(),
                     monospace = true,
                 )
             }
             EditorDialogSection(
-                title = "覆盖风险",
+                title = AppStrings.ui_covering_risks,
                 tone = EditorDialogSectionTone.Destructive,
             ) {
                 Text(
-                    "强制覆盖会永久替换外部程序写入的版本。保留当前编辑只关闭提示，不会写入文件。",
+                    AppStrings.ui_forced_overwriting_permanently_replaces_version_written_external_program_keeps,
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
@@ -1324,15 +1326,15 @@ private fun FileEditorDocumentScreen(
 
     if (state.recoveryAvailable) {
         EditorDialog(
-            title = "发现未完成的编辑",
+            title = AppStrings.ui_unfinished_edits_found,
             onDismissRequest = {},
             actions = {
                 EditorDialogAction(
-                    text = "丢弃恢复记录",
+                    text = AppStrings.ui_discard_recovery_records,
                     onClick = { scope.launch { document.discardRecovery().also(::reportFailure) } },
                 )
                 EditorDialogAction(
-                    text = if (state.recoverySourceChanged) "恢复供审阅" else "恢复编辑",
+                    text = if (state.recoverySourceChanged) AppStrings.ui_restore_review else AppStrings.ui_revert_edit,
                     onClick = {
                         scope.launch {
                             document.restoreRecovery(
@@ -1345,17 +1347,17 @@ private fun FileEditorDocumentScreen(
         ) {
             if (state.recoverySourceChanged) {
                 EditorDialogSection(
-                    title = "源文件已经变化",
+                    title = AppStrings.ui_source_file_has_changed,
                     tone = EditorDialogSectionTone.Destructive,
                 ) {
                     Text(
-                        "可恢复修改供审阅或另存为，但不能直接覆盖已经变化的源文件。",
+                        AppStrings.ui_modifications_can_restored_review_saved_but_changed_source_files,
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
             } else {
                 Text(
-                    "上次编辑会话异常结束，可以恢复待保存修改或丢弃记录。",
+                    AppStrings.ui_last_editing_session_ended_abnormally_you_can_restore_changes,
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
@@ -1379,13 +1381,13 @@ private fun FileEditorTopAppBar(
     var menuExpanded by remember { mutableStateOf(false) }
     val interactionEnabled = !state.isLoading && !state.isSaving
     val documentStatusText = when {
-        state.recoveryReviewOnly -> "恢复审阅 · 禁止覆盖"
-        state.canWrite && state.isDirty -> "有未保存更改"
-        state.canWrite -> "已保存"
-        state.sourceCanWrite -> "只读 · 可启用编辑"
-        else -> "只读"
+        state.recoveryReviewOnly -> AppStrings.ui_resume_review_disable_overwriting
+        state.canWrite && state.isDirty -> AppStrings.ui_there_unsaved_changes
+        state.canWrite -> AppStrings.ui_saved
+        state.sourceCanWrite -> AppStrings.ui_read_only_editing_enabled
+        else -> AppStrings.ui_read_only
     }
-    val statusText = "$documentStatusText · 文本"
+    val statusText = AppStrings.ui_arg0_text.format(arg0 = (documentStatusText).toString())
     val statusColor = when {
         state.recoveryReviewOnly -> MaterialTheme.colorScheme.error
         state.canWrite && state.isDirty -> MaterialTheme.colorScheme.tertiary
@@ -1416,7 +1418,7 @@ private fun FileEditorTopAppBar(
             IconButton(onClick = onBack) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "返回",
+                    contentDescription = AppStrings.ui_return,
                 )
             }
         },
@@ -1427,7 +1429,7 @@ private fun FileEditorTopAppBar(
                         onClick = onRequestEditing,
                         enabled = interactionEnabled,
                     ) {
-                        Icon(Icons.Default.Edit, contentDescription = "启用编辑")
+                        Icon(Icons.Default.Edit, contentDescription = AppStrings.ui_enable_editing)
                     }
                 } else {
                     TextButton(
@@ -1440,7 +1442,7 @@ private fun FileEditorTopAppBar(
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(Modifier.width(8.dp))
-                        Text("启用编辑")
+                        Text(AppStrings.ui_enable_editing)
                     }
                 }
             }
@@ -1454,28 +1456,28 @@ private fun FileEditorTopAppBar(
                         Icons.Default.Search
                     },
                     contentDescription = if (presentationState.searchExpanded) {
-                        "关闭文件搜索"
+                        AppStrings.ui_turn_off_file_search
                     } else {
-                        "搜索文件"
+                        AppStrings.ui_search_files
                     },
                 )
             }
             Box {
                 IconButton(onClick = { menuExpanded = true }) {
-                    Icon(Icons.Default.MoreVert, contentDescription = "更多编辑器操作")
+                    Icon(Icons.Default.MoreVert, contentDescription = AppStrings.ui_more_editor_operations)
                 }
                 DropdownMenu(
                     expanded = menuExpanded,
                     onDismissRequest = { menuExpanded = false },
                 ) {
                     Text(
-                        text = "显示与格式",
+                        text = AppStrings.ui_display_format,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                     )
                     DropdownMenuItem(
-                        text = { Text("编码：${state.encoding.displayName()}") },
+                        text = { Text(AppStrings.ui_encoding_arg0.format(arg0 = (state.encoding.displayName()).toString())) },
                         onClick = {
                             menuExpanded = false
                             presentationState.showEncodingDialog = true
@@ -1487,7 +1489,7 @@ private fun FileEditorTopAppBar(
                             val conversion = state.newlineConversion
                                 ?.let { " → ${it.displayName()}" }
                                 .orEmpty()
-                            Text("换行：$current$conversion")
+                            Text(AppStrings.ui_line_break_arg0_arg1.format(arg0 = (current).toString(), arg1 = (conversion).toString()))
                         },
                         onClick = {
                             menuExpanded = false
@@ -1495,17 +1497,17 @@ private fun FileEditorTopAppBar(
                         },
                     )
                     EditorToggleMenuItem(
-                        text = "显示行号",
+                        text = AppStrings.ui_show_line_number,
                         checked = presentationState.showLineNumbers,
                         onClick = presentationState::toggleShowLineNumbers,
                     )
                     EditorToggleMenuItem(
-                        text = "自动换行",
+                        text = AppStrings.ui_automatic_line_wrapping,
                         checked = presentationState.automaticWrap,
                         onClick = presentationState::toggleAutomaticWrap,
                     )
                     EditorToggleMenuItem(
-                        text = "显示不可见字符",
+                        text = AppStrings.ui_show_invisible_characters,
                         checked = presentationState.showInvisibleCharacters,
                         onClick = {
                             presentationState.showInvisibleCharacters =
@@ -1514,14 +1516,14 @@ private fun FileEditorTopAppBar(
                     )
                     HorizontalDivider()
                     DropdownMenuItem(
-                        text = { Text("文件统计") },
+                        text = { Text(AppStrings.ui_file_statistics) },
                         onClick = {
                             menuExpanded = false
                             onShowStatistics()
                         },
                     )
                     DropdownMenuItem(
-                        text = { Text("文件信息") },
+                        text = { Text(AppStrings.ui_file_information) },
                         onClick = {
                             menuExpanded = false
                             onShowInformation()
@@ -1556,9 +1558,9 @@ private fun EditorToggleMenuItem(
 }
 
 private fun EditorStatisticsScope.displayName(): String = when (this) {
-    EditorStatisticsScope.CurrentPage -> "当前页"
-    EditorStatisticsScope.Selection -> "选区"
-    EditorStatisticsScope.WholeFile -> "整个文件"
+    EditorStatisticsScope.CurrentPage -> AppStrings.ui_current_page
+    EditorStatisticsScope.Selection -> AppStrings.ui_constituency
+    EditorStatisticsScope.WholeFile -> AppStrings.ui_entire_file
 }
 
 @Composable
@@ -1569,33 +1571,33 @@ private fun EditorFileInformationDialog(
 ) {
     val information = editorFileInformation(file, state)
     EditorDialog(
-        title = "文件信息",
+        title = AppStrings.ui_file_information,
         onDismissRequest = onDismiss,
         actions = {
             EditorDialogAction(
-                text = "关闭",
+                text = AppStrings.ui_close,
                 onClick = onDismiss,
             )
         },
     ) {
-        EditorDialogSection(title = "文件") {
-            EditorDialogPropertyRow("路径", information.protocolQualifiedPath, monospace = true)
-            EditorDialogPropertyRow("大小", information.size.editorByteCountLabel())
-            EditorDialogPropertyRow("创建时间", information.createdAt.timestampToSyncDate())
-            EditorDialogPropertyRow("修改时间", information.updatedAt.timestampToSyncDate())
+        EditorDialogSection(title = AppStrings.ui_file) {
+            EditorDialogPropertyRow(AppStrings.ui_path, information.protocolQualifiedPath, monospace = true)
+            EditorDialogPropertyRow(AppStrings.ui_size, information.size.editorByteCountLabel())
+            EditorDialogPropertyRow(AppStrings.ui_creation_time, information.createdAt.timestampToSyncDate())
+            EditorDialogPropertyRow(AppStrings.ui_modification_time, information.updatedAt.timestampToSyncDate())
         }
-        EditorDialogSection(title = "文本解析") {
-            EditorDialogPropertyRow("编码", information.encoding.displayName())
-            EditorDialogPropertyRow("换行符", information.newline.displayName())
+        EditorDialogSection(title = AppStrings.ui_text_parsing) {
+            EditorDialogPropertyRow(AppStrings.ui_encoding, information.encoding.displayName())
+            EditorDialogPropertyRow(AppStrings.ui_newline_character, information.newline.displayName())
         }
-        EditorDialogSection(title = "当前位置") {
+        EditorDialogSection(title = AppStrings.ui_current_location) {
             EditorDialogPropertyRow(
-                "字节偏移",
-                information.currentOffset?.let { "$it · 0x${it.toString(16).uppercase()}" } ?: "未知",
+                AppStrings.ui_byte_offset,
+                information.currentOffset?.let { "$it · 0x${it.toString(16).uppercase()}" } ?: AppStrings.ui_unknown,
                 monospace = true,
             )
-            EditorDialogPropertyRow("行号", information.currentLine?.toString() ?: "正在建立索引")
-            EditorDialogPropertyRow("选区大小", information.selectionSize.editorByteCountLabel())
+            EditorDialogPropertyRow(AppStrings.ui_line_number, information.currentLine?.toString() ?: AppStrings.ui_indexing)
+            EditorDialogPropertyRow(AppStrings.ui_selection_size, information.selectionSize.editorByteCountLabel())
         }
     }
 }
@@ -1621,22 +1623,22 @@ private fun EditorStatisticsDialog(
         }
     }
     EditorDialog(
-        title = "文件统计",
+        title = AppStrings.ui_file_statistics,
         onDismissRequest = { if (!state.isAnalyzing) onDismiss() },
         actions = {
             EditorDialogAction(
-                text = "关闭",
+                text = AppStrings.ui_close,
                 onClick = onDismiss,
                 enabled = !state.isAnalyzing,
             )
             if (state.isAnalyzing) {
                 EditorDialogAction(
-                    text = "停止统计",
+                    text = AppStrings.ui_stop_statistics,
                     onClick = onCancel,
                 )
             } else {
                 EditorDialogAction(
-                    text = if (state.analysisCompleted) "重新统计" else "开始统计",
+                    text = if (state.analysisCompleted) AppStrings.ui_recount else AppStrings.ui_start_statistics,
                     onClick = {
                         onStart(
                             EditorStatisticsRequest(
@@ -1656,7 +1658,7 @@ private fun EditorStatisticsDialog(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = "统计范围",
+                text = AppStrings.ui_statistical_range,
                 style = MaterialTheme.typography.titleSmall,
             )
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1674,9 +1676,9 @@ private fun EditorStatisticsDialog(
                             label = {
                                 Text(
                                     when (scope) {
-                                        EditorStatisticsScope.CurrentPage -> "当前页"
-                                        EditorStatisticsScope.Selection -> "选区"
-                                        EditorStatisticsScope.WholeFile -> "整个文件"
+                                        EditorStatisticsScope.CurrentPage -> AppStrings.ui_current_page
+                                        EditorStatisticsScope.Selection -> AppStrings.ui_constituency
+                                        EditorStatisticsScope.WholeFile -> AppStrings.ui_entire_file
                                     }
                                 )
                             },
@@ -1685,7 +1687,7 @@ private fun EditorStatisticsDialog(
                 }
                 if (!selectionAvailable) {
                     Text(
-                        "选择文本或字节后可统计选区。",
+                        AppStrings.ui_select_text_bytes_count_selection,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1693,7 +1695,7 @@ private fun EditorStatisticsDialog(
                 OutlinedTextField(
                     value = keywordInput,
                     onValueChange = { keywordInput = it.take(MAX_SEARCH_QUERY_LENGTH) },
-                    label = { Text("关键词（每行一个，可选）") },
+                    label = { Text(AppStrings.ui_keywords_one_per_line_optional) },
                     enabled = !state.isAnalyzing,
                     minLines = 1,
                     maxLines = 3,
@@ -1702,26 +1704,26 @@ private fun EditorStatisticsDialog(
             }
         }
         if (state.isAnalyzing) {
-            EditorDialogSection(title = "分析进度", tone = EditorDialogSectionTone.Accent) {
+            EditorDialogSection(title = AppStrings.ui_analyze_progress, tone = EditorDialogSectionTone.Accent) {
                 LinearProgressIndicator(
                     progress = { state.analysisProgress.coerceIn(0f, 1f) },
                     modifier = Modifier.fillMaxWidth().semantics {
                         liveRegion = LiveRegionMode.Polite
-                        contentDescription = "统计进度 ${(state.analysisProgress * 100).toInt()}%"
+                        contentDescription = AppStrings.ui_statistical_progress_arg0.format(arg0 = ((state.analysisProgress * 100).toInt()).toString())
                     },
                 )
                 Text(
                     if (statistics == null) {
-                        "正在读取文件 ${(state.analysisProgress * 100).toInt()}%"
+                        AppStrings.ui_reading_file_arg0.format(arg0 = ((state.analysisProgress * 100).toInt()).toString())
                     } else {
-                        "基础统计已完成，正在统计关键词…"
+                        AppStrings.ui_basic_statistics_have_been_completed_keywords_being_counted
                     },
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
         }
         state.analysisError?.let { error ->
-            EditorDialogSection(title = "统计失败", tone = EditorDialogSectionTone.Destructive) {
+            EditorDialogSection(title = AppStrings.ui_statistics_failed, tone = EditorDialogSectionTone.Destructive) {
                 Text(error, style = MaterialTheme.typography.bodyMedium)
             }
         }
@@ -1732,18 +1734,18 @@ private fun EditorStatisticsDialog(
                 .joinToString { (char, count) -> "${char.toVisibleStatisticLabel()}: $count" }
             val byteKinds = result.byteDistribution.count { it > 0L }
             EditorDialogSection(
-                title = "基础统计 · ${statisticsScope.displayName()}",
+                title = AppStrings.ui_basic_statistics_arg0.format(arg0 = (statisticsScope.displayName()).toString()),
             ) {
-                EditorDialogPropertyRow("行数", result.lineCount.toString())
-                EditorDialogPropertyRow("空行", result.blankLineCount.toString())
-                EditorDialogPropertyRow("0x00 字节", result.zeroByteCount.toString())
-                EditorDialogPropertyRow("替换字符", result.replacementCharacterCount.toString())
-                EditorDialogPropertyRow("高频字符", frequent.ifBlank { "无" })
-                EditorDialogPropertyRow("出现的字节值", "$byteKinds / 256")
+                EditorDialogPropertyRow(AppStrings.ui_number_lines, result.lineCount.toString())
+                EditorDialogPropertyRow(AppStrings.ui_blank_line, result.blankLineCount.toString())
+                EditorDialogPropertyRow(AppStrings.ui_text_aaf48a90c7, result.zeroByteCount.toString())
+                EditorDialogPropertyRow(AppStrings.ui_replace_character, result.replacementCharacterCount.toString())
+                EditorDialogPropertyRow(AppStrings.ui_high_frequency_characters, frequent.ifBlank { AppStrings.ui_none })
+                EditorDialogPropertyRow(AppStrings.ui_byte_value_that_appears, "$byteKinds / 256")
             }
         }
         keywordStatistics?.occurrences?.takeIf { it.isNotEmpty() }?.let { occurrences ->
-            EditorDialogSection(title = "关键词统计") {
+            EditorDialogSection(title = AppStrings.ui_keyword_statistics) {
                 occurrences.entries.forEachIndexed { index, (keyword, count) ->
                     if (index > 0) HorizontalDivider()
                     Text(
@@ -1751,7 +1753,7 @@ private fun EditorStatisticsDialog(
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     Text(
-                        "$count 次",
+                        AppStrings.ui_arg0_times.format(arg0 = (count).toString()),
                         style = MaterialTheme.typography.titleMedium,
                     )
                 }
@@ -1761,7 +1763,7 @@ private fun EditorStatisticsDialog(
 }
 
 private fun Char.toVisibleStatisticLabel(): String = when (this) {
-    ' ' -> "空格"
+    ' ' -> AppStrings.ui_space_816bea70
     '\t' -> "Tab"
     '\r' -> "CR"
     '\n' -> "LF"
@@ -1890,7 +1892,7 @@ internal fun FileEditorContent(
                         .fillMaxWidth()
                         .semantics {
                             liveRegion = LiveRegionMode.Polite
-                            contentDescription = "正在保存，进度 ${(state.saveProgress * 100).toInt()}%"
+                            contentDescription = AppStrings.ui_saving_progress_arg0.format(arg0 = ((state.saveProgress * 100).toInt()).toString())
                         },
                 ) {
                     LinearProgressIndicator(
@@ -1898,7 +1900,7 @@ internal fun FileEditorContent(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Text(
-                        text = "正在保存 ${(state.saveProgress.coerceIn(0f, 1f) * 100).toInt()}%",
+                        text = AppStrings.ui_saving_arg0.format(arg0 = ((state.saveProgress.coerceIn(0f, 1f) * 100).toInt()).toString()),
                         style = MaterialTheme.typography.labelSmall,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                     )
@@ -1912,7 +1914,7 @@ internal fun FileEditorContent(
                         .semantics {
                             liveRegion = LiveRegionMode.Polite
                             contentDescription =
-                                "正在建立行号索引，进度 ${(state.lineIndexProgress * 100).toInt()}%"
+                                AppStrings.ui_building_line_number_index_progress_arg0.format(arg0 = ((state.lineIndexProgress * 100).toInt()).toString())
                         },
                 ) {
                     LinearProgressIndicator(
@@ -1920,7 +1922,7 @@ internal fun FileEditorContent(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Text(
-                        text = "正在建立行号索引 ${(state.lineIndexProgress.coerceIn(0f, 1f) * 100).toInt()}%",
+                        text = AppStrings.ui_building_line_number_index_arg0.format(arg0 = ((state.lineIndexProgress.coerceIn(0f, 1f) * 100).toInt()).toString()),
                         style = MaterialTheme.typography.labelSmall,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                     )
@@ -1946,7 +1948,7 @@ internal fun FileEditorContent(
                             modifier = Modifier.weight(1f),
                         )
                         TextButton(onClick = onRetry, enabled = interactionEnabled) {
-                            Text("重试")
+                            Text(AppStrings.ui_try_again)
                         }
                     }
                 }
@@ -1954,7 +1956,7 @@ internal fun FileEditorContent(
 
             if (state.encodingConfidence == EditorEncodingConfidence.Low) {
                 Text(
-                    text = "编码识别置信度较低，请确认编码后再编辑。",
+                    text = AppStrings.ui_coding_recognition_confidence_low_please_confirm_coding_before_editing,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
@@ -2010,11 +2012,11 @@ internal fun FileEditorContent(
                                         verticalArrangement = Arrangement.spacedBy(12.dp),
                                         modifier = Modifier.semantics {
                                             liveRegion = LiveRegionMode.Polite
-                                            contentDescription = "正在读取文件分页"
+                                            contentDescription = AppStrings.ui_reading_file_pages
                                         },
                                     ) {
                                         CircularProgressIndicator()
-                                        Text("正在读取当前页…")
+                                        Text(AppStrings.ui_reading_current_page)
                                     }
                                 }
                             }
@@ -2157,7 +2159,7 @@ internal fun FileEditorContent(
 
         if (showSearchAsDialog) {
             EditorDialog(
-                title = "搜索和替换",
+                title = AppStrings.ui_search_replace,
                 onDismissRequest = presentationState::dismissSearch,
                 contentScrollable = false,
                 forceFullScreen = EDITOR_SEARCH_DIALOG_ALWAYS_FULL_SCREEN,
@@ -2179,7 +2181,7 @@ internal fun FileEditorContent(
                         enabled = !state.isSearching &&
                                 parseEditorSearchQueries(searchQuery, searchMode).isNotEmpty(),
                     ) {
-                        Icon(Icons.Default.Search, contentDescription = "搜索")
+                        Icon(Icons.Default.Search, contentDescription = AppStrings.ui_search)
                     }
                     IconButton(
                         onClick = {
@@ -2193,9 +2195,9 @@ internal fun FileEditorContent(
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = if (state.isSearching) {
-                                "取消搜索"
+                                AppStrings.ui_cancel_search
                             } else {
-                                "关闭搜索和替换"
+                                AppStrings.ui_turn_off_search_replace
                             },
                         )
                     }
@@ -2305,7 +2307,7 @@ internal fun FileEditorContent(
 
     if (showEncodingDialog) {
         ChoiceDialog(
-            title = "选择文本编码",
+            title = AppStrings.ui_select_text_encoding,
             options = EditorTextEncoding.entries.map { it to it.displayName() },
             selected = state.encoding,
             onSelected = { encoding ->
@@ -2317,20 +2319,20 @@ internal fun FileEditorContent(
     }
     if (showNewlineDialog) {
         ChoiceDialog(
-            title = "换行符保存方式",
+            title = AppStrings.ui_how_save_line_breaks,
             options = listOf(
-                null to "保持原换行符",
-                EditorNewlineKind.LF to "转换为 LF",
-                EditorNewlineKind.CRLF to "转换为 CRLF",
-                EditorNewlineKind.CR to "转换为 CR",
+                null to AppStrings.ui_keep_original_line_breaks,
+                EditorNewlineKind.LF to AppStrings.ui_convert_lf,
+                EditorNewlineKind.CRLF to AppStrings.ui_convert_crlf,
+                EditorNewlineKind.CR to AppStrings.ui_convert_cr,
             ),
             selected = state.newlineConversion,
             optionDescription = { newline ->
                 when (newline) {
-                    null -> "不转换，保留文件中现有的换行方式"
+                    null -> AppStrings.ui_no_conversion_retain_existing_line_breaks_file
                     EditorNewlineKind.LF -> "Unix / macOS（\\n）"
                     EditorNewlineKind.CRLF -> "Windows（\\r\\n）"
-                    EditorNewlineKind.CR -> "旧版 Mac（\\r）"
+                    EditorNewlineKind.CR -> AppStrings.ui_older_macs_r
                     EditorNewlineKind.None,
                     EditorNewlineKind.Mixed -> null
                 }
@@ -2448,7 +2450,7 @@ private fun <T> ChoiceDialog(
         onDismissRequest = onDismiss,
         actions = {
             EditorDialogAction(
-                text = "取消",
+                text = AppStrings.ui_cancel,
                 onClick = onDismiss,
             )
         },
@@ -2540,15 +2542,15 @@ private fun AdvancedSearchPanel(
     Column(modifier = modifier) {
         if (showHeader) {
             ListItem(
-                headlineContent = { Text("在文件中搜索和替换") },
-                supportingContent = { Text("支持文本与正则匹配，可搜索空格和跨行内容") },
+                headlineContent = { Text(AppStrings.ui_search_replace_files) },
+                supportingContent = { Text(AppStrings.ui_supports_text_regular_matching_can_search_spaces_cross_line) },
                 trailingContent = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         FilledIconButton(
                             onClick = onSearch,
                             enabled = !isSearching && parseEditorSearchQueries(query, mode).isNotEmpty(),
                         ) {
-                            Icon(Icons.Default.Search, contentDescription = "搜索")
+                            Icon(Icons.Default.Search, contentDescription = AppStrings.ui_search)
                         }
                         IconButton(
                             onClick = {
@@ -2562,9 +2564,9 @@ private fun AdvancedSearchPanel(
                             Icon(
                                 imageVector = Icons.Default.Close,
                                 contentDescription = if (isSearching) {
-                                    "取消搜索"
+                                    AppStrings.ui_cancel_search
                                 } else {
-                                    "关闭搜索面板"
+                                    AppStrings.ui_close_search_panel
                                 },
                             )
                         }
@@ -2592,7 +2594,13 @@ private fun AdvancedSearchPanel(
                         enabled = !isSearching,
                         shape = SegmentedButtonDefaults.itemShape(index, editorSearchUiModes.size),
                         label = {
-                            Text(if (value == EditorSearchMode.Text) "文本" else "正则")
+                            Text(
+                                if (value == EditorSearchMode.Text) {
+                                    AppStrings.ui_search_mode_text
+                                } else {
+                                    AppStrings.ui_search_mode_regex
+                                },
+                            )
                         },
                     )
                 }
@@ -2601,13 +2609,13 @@ private fun AdvancedSearchPanel(
                 value = query,
                 onValueChange = onQueryChange,
                 enabled = !isSearching,
-                label = { Text("搜索关键字") },
-                placeholder = { Text("输入关键字") },
+                label = { Text(AppStrings.ui_search_keywords) },
+                placeholder = { Text(AppStrings.ui_enter_keyword) },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 trailingIcon = if (query.isNotEmpty() && !isSearching) {
                     {
                         IconButton(onClick = { onQueryChange("") }) {
-                            Icon(Icons.Default.Close, contentDescription = "清空搜索关键字")
+                            Icon(Icons.Default.Close, contentDescription = AppStrings.ui_clear_search_keywords)
                         }
                     }
                 } else {
@@ -2617,10 +2625,11 @@ private fun AdvancedSearchPanel(
                     Text(
                         when {
                             query.isNotEmpty() && query.all(Char::isWhitespace) ->
-                                "当前搜索：${editorSearchQueryLabel(query)}"
+                                AppStrings.ui_current_search_arg0.format(arg0 = (editorSearchQueryLabel(query)).toString())
 
-                            mode == EditorSearchMode.Regex -> "完整输入作为一个正则表达式，保留换行"
-                            else -> "文本将按原样搜索，包括空格和换行"
+                            mode == EditorSearchMode.Regex ->
+                                AppStrings.ui_regex_input_preserves_newlines
+                            else -> AppStrings.ui_text_will_searched_including_spaces_newlines
                         },
                     )
                 },
@@ -2634,14 +2643,14 @@ private fun AdvancedSearchPanel(
                 value = replacement,
                 onValueChange = onReplacementChange,
                 enabled = !isSearching && canReplace,
-                label = { Text("替换为") },
-                placeholder = { Text("留空表示删除匹配内容") },
+                label = { Text(AppStrings.ui_replace) },
+                placeholder = { Text(AppStrings.ui_leave_blank_delete_matching_content) },
                 supportingText = {
                     Text(
                         if (mode == EditorSearchMode.Regex) {
-                            "支持 \$1 与 \${name} 捕获组模板"
+                            AppStrings.ui_supports_1_name_capturing_group_templates
                         } else {
-                            "替换内容按原样写入"
+                            AppStrings.ui_replacement_content_written
                         }
                     )
                 },
@@ -2657,12 +2666,12 @@ private fun AdvancedSearchPanel(
                 AssistChip(
                     onClick = { onQueryChange(query + " ") },
                     enabled = !isSearching,
-                    label = { Text("␠ 空格") },
+                    label = { Text(AppStrings.ui_space) },
                 )
                 AssistChip(
                     onClick = { onQueryChange(query + "\n") },
                     enabled = !isSearching,
-                    label = { Text("↵ 换行") },
+                    label = { Text(AppStrings.ui_newline) },
                 )
             }
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
@@ -2675,9 +2684,9 @@ private fun AdvancedSearchPanel(
                         label = {
                             Text(
                                 when (value) {
-                                    EditorSearchScope.CurrentPage -> "当前页"
-                                    EditorSearchScope.Selection -> "选区"
-                                    EditorSearchScope.WholeFile -> "整个文件"
+                                    EditorSearchScope.CurrentPage -> AppStrings.ui_current_page
+                                    EditorSearchScope.Selection -> AppStrings.ui_constituency
+                                    EditorSearchScope.WholeFile -> AppStrings.ui_entire_file
                                 }
                             )
                         },
@@ -2693,7 +2702,7 @@ private fun AdvancedSearchPanel(
                     selected = caseSensitive,
                     onClick = { onCaseSensitiveChange(!caseSensitive) },
                     enabled = !isSearching,
-                    label = { Text("区分大小写") },
+                    label = { Text(AppStrings.ui_case_sensitive) },
                     leadingIcon = if (caseSensitive) {
                         {
                             Icon(
@@ -2710,7 +2719,7 @@ private fun AdvancedSearchPanel(
                     selected = wholeWord,
                     onClick = { onWholeWordChange(!wholeWord) },
                     enabled = !isSearching,
-                    label = { Text("全字匹配") },
+                    label = { Text(AppStrings.ui_whole_word_match) },
                     leadingIcon = if (wholeWord) {
                         {
                             Icon(
@@ -2724,7 +2733,7 @@ private fun AdvancedSearchPanel(
                     },
                 )
             }
-            Text("搜索方向", style = MaterialTheme.typography.titleSmall)
+            Text(AppStrings.ui_search_direction, style = MaterialTheme.typography.titleSmall)
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                 val directions = listOf(
                     EditorSearchDirection.Forward,
@@ -2737,7 +2746,13 @@ private fun AdvancedSearchPanel(
                         enabled = !isSearching,
                         shape = SegmentedButtonDefaults.itemShape(index, directions.size),
                         label = {
-                            Text(if (value == EditorSearchDirection.Forward) "向前" else "向后")
+                            Text(
+                                if (value == EditorSearchDirection.Forward) {
+                                    AppStrings.ui_search_direction_forward
+                                } else {
+                                    AppStrings.ui_search_direction_backward
+                                },
+                            )
                         },
                     )
                 }
@@ -2752,13 +2767,13 @@ private fun AdvancedSearchPanel(
                         onClick = onReplaceCurrent,
                         enabled = canReplace && results.isNotEmpty(),
                     ) {
-                        Text("替换当前项")
+                        Text(AppStrings.ui_replace_current_item)
                     }
                     OutlinedButton(
                         onClick = onReplaceAll,
                         enabled = canReplace && results.isNotEmpty() && !detailsTruncated,
                     ) {
-                        Text("全部替换")
+                        Text(AppStrings.ui_replace_all)
                     }
                 }
             }
@@ -2770,7 +2785,7 @@ private fun AdvancedSearchPanel(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "最近搜索",
+                        text = AppStrings.ui_recent_searches,
                         style = MaterialTheme.typography.titleSmall,
                         modifier = Modifier.weight(1f),
                     )
@@ -2784,7 +2799,7 @@ private fun AdvancedSearchPanel(
                             modifier = Modifier.size(ButtonDefaults.IconSize),
                         )
                         Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                        Text("清空全部")
+                        Text(AppStrings.ui_clear_all)
                     }
                 }
                 FlowRow(
@@ -2816,12 +2831,12 @@ private fun AdvancedSearchPanel(
                             trailingIcon = {
                                 Icon(
                                     imageVector = Icons.Default.Close,
-                                    contentDescription = "删除搜索记录 $queryLabel",
+                                    contentDescription = AppStrings.ui_delete_search_history_arg0.format(arg0 = (queryLabel).toString()),
                                     modifier = Modifier
                                         .size(InputChipDefaults.IconSize)
                                         .clickable(
                                             enabled = !isSearching,
-                                            onClickLabel = "删除搜索记录 $queryLabel",
+                                            onClickLabel = AppStrings.ui_delete_search_history_arg0.format(arg0 = (queryLabel).toString()),
                                             role = Role.Button,
                                         ) { onDeleteHistory(entry) },
                                 )
@@ -2838,7 +2853,7 @@ private fun AdvancedSearchPanel(
                         .fillMaxWidth()
                         .semantics {
                             liveRegion = LiveRegionMode.Polite
-                            contentDescription = "搜索进度 ${(progress * 100).toInt()}%"
+                            contentDescription = AppStrings.ui_search_progress_arg0.format(arg0 = ((progress * 100).toInt()).toString())
                         },
                 )
             }
@@ -2851,10 +2866,10 @@ private fun AdvancedSearchPanel(
                 Text(
                     text = when {
                         error != null -> error
-                        isSearching -> "正在搜索 ${(progress * 100).toInt()}% · 已找到 $totalCount 项"
-                        totalCount == 0L -> "尚无搜索结果"
-                        detailsTruncated -> "共 $totalCount 项，仅保留前 ${results.size} 项明细"
-                        else -> "${activeMatchIndex + 1} / ${results.size} · 共 $totalCount 项"
+                        isSearching -> AppStrings.ui_searching_arg0_found_arg1_items.format(arg0 = ((progress * 100).toInt()).toString(), arg1 = (totalCount).toString())
+                        totalCount == 0L -> AppStrings.ui_no_search_results
+                        detailsTruncated -> AppStrings.ui_total_arg0_items_only_first_arg1_items_retained.format(arg0 = (totalCount).toString(), arg1 = (results.size).toString())
+                        else -> AppStrings.ui_arg0_arg1_total_arg2_items.format(arg0 = (activeMatchIndex + 1).toString(), arg1 = (results.size).toString(), arg2 = (totalCount).toString())
                     },
                     style = MaterialTheme.typography.labelLarge,
                     color = if (error != null) MaterialTheme.colorScheme.error
@@ -2866,10 +2881,10 @@ private fun AdvancedSearchPanel(
                         .semantics { liveRegion = LiveRegionMode.Polite },
                 )
                 IconButton(onClick = onPrevious, enabled = results.isNotEmpty()) {
-                    Icon(Icons.AutoMirrored.Filled.NavigateBefore, contentDescription = "上一个匹配项")
+                    Icon(Icons.AutoMirrored.Filled.NavigateBefore, contentDescription = AppStrings.ui_previous_match)
                 }
                 IconButton(onClick = onNext, enabled = results.isNotEmpty()) {
-                    Icon(Icons.AutoMirrored.Filled.NavigateNext, contentDescription = "下一个匹配项")
+                    Icon(Icons.AutoMirrored.Filled.NavigateNext, contentDescription = AppStrings.ui_next_match)
                 }
             }
             if (results.isNotEmpty()) {
@@ -2889,13 +2904,13 @@ private fun AdvancedSearchPanel(
                         ListItem(
                             headlineContent = {
                                 Text(
-                                    text = "偏移 ${result.startOffset} · ${editorSearchQueryLabel(result.keyword)}",
+                                    text = AppStrings.ui_offset_arg0_arg1.format(arg0 = (result.startOffset).toString(), arg1 = (editorSearchQueryLabel(result.keyword)).toString()),
                                     style = MaterialTheme.typography.labelLarge,
                                 )
                             },
                             supportingContent = {
                                 Text(
-                                    text = result.preview.ifBlank { "无预览" },
+                                    text = result.preview.ifBlank { AppStrings.ui_no_preview },
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     style = MaterialTheme.typography.labelSmall,
@@ -2905,7 +2920,7 @@ private fun AdvancedSearchPanel(
                                 {
                                     Icon(
                                         imageVector = Icons.Default.Check,
-                                        contentDescription = "当前匹配项",
+                                        contentDescription = AppStrings.ui_current_match,
                                     )
                                 }
                             } else {
@@ -2939,17 +2954,17 @@ private fun AdvancedSearchPanel(
     }
     if (showClearHistoryDialog) {
         EditorDialog(
-            title = "清空最近搜索？",
+            title = AppStrings.ui_clear_recent_searches,
             onDismissRequest = { showClearHistoryDialog = false },
             contentScrollable = false,
             forceFullScreen = false,
             actions = {
                 EditorDialogAction(
-                    text = "取消",
+                    text = AppStrings.ui_cancel,
                     onClick = { showClearHistoryDialog = false },
                 )
                 EditorDialogAction(
-                    text = "清空全部",
+                    text = AppStrings.ui_clear_all,
                     onClick = {
                         showClearHistoryDialog = false
                         onClearHistory()
@@ -2958,7 +2973,7 @@ private fun AdvancedSearchPanel(
             },
         ) {
             Text(
-                "将删除全部 ${history.size} 条记录，且无法恢复；当前查询和结果不受影响。",
+                AppStrings.ui_all_arg0_records_will_deleted_cannot_recovered_current_queries.format(arg0 = (history.size).toString()),
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
@@ -3095,7 +3110,7 @@ private fun TextPageEditor(
                         modifier = Modifier
                             .heightIn(min = editorViewportHeight)
                             .padding(start = 8.dp, top = 16.dp, bottom = 16.dp)
-                            .semantics { contentDescription = "当前页行号" },
+                            .semantics { contentDescription = AppStrings.ui_current_page_line_number },
                     )
                     Spacer(Modifier.width(12.dp))
                 }
@@ -3156,7 +3171,7 @@ private fun TextPageEditor(
                         }
                         .padding(top = 16.dp, end = 16.dp, bottom = 16.dp)
                         .semantics {
-                            contentDescription = if (readOnly) "文本内容，只读" else "文本内容编辑器"
+                            contentDescription = if (readOnly) AppStrings.ui_text_content_read_only else AppStrings.ui_text_content_editor
                         },
                 )
             }
@@ -3512,7 +3527,7 @@ private fun FileEditorBottomBar(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.Undo,
-                            contentDescription = "撤销",
+                            contentDescription = AppStrings.ui_cancel_9fcefd8d,
                             modifier = Modifier.size(20.dp),
                         )
                     }
@@ -3522,7 +3537,7 @@ private fun FileEditorBottomBar(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.Redo,
-                            contentDescription = "重做",
+                            contentDescription = AppStrings.ui_redo,
                             modifier = Modifier.size(20.dp),
                         )
                     }
@@ -3538,7 +3553,7 @@ private fun FileEditorBottomBar(
                         } else {
                             Icon(
                                 imageVector = Icons.Default.Save,
-                                contentDescription = "保存文件",
+                                contentDescription = AppStrings.ui_save_file,
                                 modifier = Modifier.size(20.dp),
                             )
                         }
@@ -3554,7 +3569,7 @@ private fun FileEditorBottomBar(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.NavigateBefore,
-                            contentDescription = "上一页",
+                            contentDescription = AppStrings.ui_previous_page,
                             modifier = Modifier.size(20.dp),
                         )
                     }
@@ -3564,7 +3579,7 @@ private fun FileEditorBottomBar(
                         modifier = if (compact) Modifier.weight(1f) else Modifier,
                     ) {
                         Text(
-                            text = "第 $displayPage / $normalizedPageCount 页",
+                            text = AppStrings.ui_page_arg0_arg1.format(arg0 = (displayPage).toString(), arg1 = (normalizedPageCount).toString()),
                             style = MaterialTheme.typography.labelLarge,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -3576,7 +3591,7 @@ private fun FileEditorBottomBar(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.NavigateNext,
-                            contentDescription = "下一页",
+                            contentDescription = AppStrings.ui_next_page,
                             modifier = Modifier.size(20.dp),
                         )
                     }
@@ -3624,37 +3639,37 @@ private fun FileEditorBottomBar(
             jumpFocusRequester.requestFocus()
         }
         EditorDialog(
-            title = "快速跳转",
+            title = AppStrings.ui_quick_jump,
             onDismissRequest = { showJumpDialog = false },
             actions = {
                 EditorDialogAction(
-                    text = "取消",
+                    text = AppStrings.ui_cancel,
                     onClick = { showJumpDialog = false },
                 )
                 EditorDialogAction(
-                    text = "跳转",
+                    text = AppStrings.ui_jump,
                     onClick = performJump,
                     enabled = inputValid,
                 )
             },
         ) {
             EditorDialogSection(
-                title = "当前位置",
+                title = AppStrings.ui_current_location,
                 tone = EditorDialogSectionTone.Accent,
             ) {
                 Text(
                     buildString {
-                        append("当前第 $displayPage / $normalizedPageCount 页")
+                        append(AppStrings.ui_current_page_arg0_arg1.format(arg0 = (displayPage).toString(), arg1 = (normalizedPageCount).toString()))
                         currentLineNumber?.let { line ->
                             append(" · ")
-                            if (lineNumberProvisional) append("约 ")
-                            append("第 $line 行")
+                            if (lineNumberProvisional) append(AppStrings.ui_approx)
+                            append(AppStrings.ui_line_arg0.format(arg0 = (line).toString()))
                         }
                     },
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
-            EditorDialogSection(title = "跳转目标") {
+            EditorDialogSection(title = AppStrings.ui_jump_target) {
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -3696,15 +3711,15 @@ private fun FileEditorBottomBar(
                         label = {
                             Text(
                                 when (jumpTarget) {
-                                    EditorJumpTarget.Page -> "页码（1–$normalizedPageCount）"
-                                    EditorJumpTarget.Line -> "行号（从 1 开始）"
-                                    EditorJumpTarget.ByteOffset -> "绝对字节偏移"
-                                    EditorJumpTarget.Percentage -> "文件位置（0–100%）"
+                                    EditorJumpTarget.Page -> AppStrings.ui_page_number_1_arg0.format(arg0 = (normalizedPageCount).toString())
+                                    EditorJumpTarget.Line -> AppStrings.ui_line_number_starting_1
+                                    EditorJumpTarget.ByteOffset -> AppStrings.ui_absolute_byte_offset
+                                    EditorJumpTarget.Percentage -> AppStrings.ui_file_position_0_100
                                 }
                             )
                         },
                         supportingText = if (inputValid || jumpInput.isBlank()) null else {
-                            { Text("请输入有效的跳转位置") }
+                            { Text(AppStrings.ui_please_enter_valid_jump_location) }
                         },
                         isError = jumpInput.isNotBlank() && !inputValid,
                         singleLine = true,
@@ -3819,34 +3834,34 @@ private fun EditorTextEncoding.displayName(): String = when (this) {
 }
 
 private fun EditorNewlineKind.displayName(): String = when (this) {
-    EditorNewlineKind.None -> "无"
+    EditorNewlineKind.None -> AppStrings.ui_none
     EditorNewlineKind.LF -> "LF"
     EditorNewlineKind.CRLF -> "CRLF"
     EditorNewlineKind.CR -> "CR"
-    EditorNewlineKind.Mixed -> "混合"
+    EditorNewlineKind.Mixed -> AppStrings.ui_mix
 }
 
 private fun EditorModificationKind.displayName(): String = when (this) {
-    EditorModificationKind.TextReplacement -> "文本替换"
+    EditorModificationKind.TextReplacement -> AppStrings.ui_text_replacement
 }
 
 private fun EditorModification.byteRangeLabel(): String =
-    "0x${startOffset.toString(16).uppercase()}–0x${endOffsetExclusive.toString(16).uppercase()}（不含末端）"
+    AppStrings.ui_text_276d357682.format(arg0 = (startOffset.toString(16).uppercase()).toString(), arg1 = (endOffsetExclusive.toString(16).uppercase()).toString())
 
-private fun Long.editorByteCountLabel(): String = "${formatFileSize()}（$this 字节）"
+private fun Long.editorByteCountLabel(): String = AppStrings.ui_arg0_arg1_bytes_8f1bcf9c.format(arg0 = (formatFileSize()).toString(), arg1 = (this).toString())
 
 private fun Long.signedByteDeltaLabel(): String =
-    "${if (this >= 0L) "+" else ""}$this 字节"
+    AppStrings.ui_arg0_arg1_bytes_a57d3f82.format(arg0 = (if (this >= 0L) "+" else "").toString(), arg1 = (this).toString())
 
 private fun EditorBackupMode.displayName(): String = when (this) {
-    EditorBackupMode.CompleteFile -> "完整文件备份"
-    EditorBackupMode.ModifiedRanges -> "仅备份修改范围"
-    EditorBackupMode.Disabled -> "不创建备份"
+    EditorBackupMode.CompleteFile -> AppStrings.ui_full_file_backup
+    EditorBackupMode.ModifiedRanges -> AppStrings.ui_back_up_only_modified_range
+    EditorBackupMode.Disabled -> AppStrings.ui_don_t_create_backup
 }
 
 private fun EditorJumpTarget.displayName(): String = when (this) {
-    EditorJumpTarget.Page -> "页码"
-    EditorJumpTarget.Line -> "行号"
-    EditorJumpTarget.ByteOffset -> "字节偏移"
-    EditorJumpTarget.Percentage -> "文件百分比"
+    EditorJumpTarget.Page -> AppStrings.ui_page_number
+    EditorJumpTarget.Line -> AppStrings.ui_line_number
+    EditorJumpTarget.ByteOffset -> AppStrings.ui_byte_offset
+    EditorJumpTarget.Percentage -> AppStrings.ui_file_percentage
 }

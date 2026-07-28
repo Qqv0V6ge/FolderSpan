@@ -2,6 +2,8 @@ package com.folderspan.ui.state.main
 
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
+import com.folderspan.localization.LocalizedMessage
+import com.folderspan.localization.renderOrLegacy
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.protobuf.ProtoNumber
@@ -36,6 +38,7 @@ data class TaskRetryEntry(
     @ProtoNumber(11) val size: Long = 0L,
     @ProtoNumber(12) val state: TaskRetryState = TaskRetryState.PENDING,
     @ProtoNumber(13) val failureMessage: String = "",
+    @ProtoNumber(14) val localizedFailureMessage: LocalizedMessage? = null,
 ) {
     val resultPath: String
         get() = when (stage) {
@@ -49,8 +52,19 @@ data class TaskRetryEntry(
     }
 
     fun withFailureMessage(message: String): TaskRetryEntry {
-        return if (failureMessage == message) this else copy(failureMessage = message)
+        val localized = LocalizedMessage.fromLegacy(message)
+        return if (failureMessage == message && localizedFailureMessage == localized) {
+            this
+        } else {
+            copy(
+                failureMessage = message,
+                localizedFailureMessage = localized,
+            )
+        }
     }
+
+    fun displayFailureMessage(): String =
+        localizedFailureMessage.renderOrLegacy(failureMessage)
 }
 
 fun buildTaskRetryEntryKey(

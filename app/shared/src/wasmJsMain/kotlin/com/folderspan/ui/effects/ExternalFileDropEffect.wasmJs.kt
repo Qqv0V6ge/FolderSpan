@@ -2,6 +2,8 @@
 
 package com.folderspan.ui.effects
 
+import strings.AppStrings
+
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberCoroutineScope
@@ -53,7 +55,7 @@ fun ExternalFileDropEffect(fileState: FileState) {
                         val droppedItems = extractDroppedItems(dataTransfer)
                         applyDroppedItems(fileState, droppedItems)
                     }.onFailure { error ->
-                        LogKit.e("Web 拖拽导入失败", error)
+                        LogKit.e(AppStrings.ui_web_drag_drop_import_failed, error)
                     }
                 }
             }
@@ -85,7 +87,7 @@ private suspend fun extractDroppedItems(dataTransfer: DataTransfer): List<Droppe
         val promise = promiseSource.unsafeCast<Promise<JsAny?>>()
         promise.await()
     } catch (error: Throwable) {
-        LogKit.e("Web 拖拽解析失败", error)
+        LogKit.e(AppStrings.ui_web_drag_drop_parsing_failed, error)
         return emptyList()
     }
     return droppedItemsFromJs(rawItems).toList()
@@ -167,7 +169,7 @@ private class BrowserFileSource(
       const safeStart = Math.max(0, Math.floor(Number(start) || 0));
       const safeEnd = Math.max(safeStart, Math.floor(Number(endExclusive) || safeStart));
       if (!source || !source.slice || !source.arrayBuffer) {
-        return Promise.reject(new Error("文件对象不可读"));
+        return Promise.reject(new Error(AppStrings.ui_file_object_not_readable));
       }
       return source.slice(safeStart, safeEnd)
         .arrayBuffer()

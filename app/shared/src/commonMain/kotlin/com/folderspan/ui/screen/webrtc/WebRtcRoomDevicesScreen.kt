@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.webrtc
 
+import strings.AppStrings
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
@@ -31,7 +33,8 @@ import com.folderspan.ui.state.main.DeviceState
 import org.koin.compose.koinInject
 
 internal val WebRtcRoomDeviceActionSlotSize = 48.dp
-internal const val WebRtcRoomPeerDisconnectContentDescription = "断开连接"
+internal val WebRtcRoomPeerDisconnectContentDescription: String
+    get() = AppStrings.ui_disconnect
 private val WebRtcRoomDeviceProgressIndicatorSize = 24.dp
 
 internal enum class WebRtcRoomPeerItemClickAction {
@@ -191,7 +194,7 @@ private fun RoomPeerCard(
 
                 else -> {
                     IconButton(onClick = onConnect) {
-                        Icon(Icons.Default.Link, contentDescription = "连接设备")
+                        Icon(Icons.Default.Link, contentDescription = AppStrings.ui_connect_devices)
                     }
                 }
             }

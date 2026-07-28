@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.webrtc
 
+import strings.AppStrings
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -41,11 +43,13 @@ private val WebRtcRoomIdSetSaver = listSaver<Set<Long>, Long>(
     restore = { values -> values.toSet() }
 )
 
-internal const val WebRtcRoomDeleteActionLabel = "删除"
+internal val WebRtcRoomDeleteActionLabel: String
+    get() = AppStrings.android_action_delete
 
-internal fun webRtcRoomDeleteConfirmMessage(name: String): String = "确认删除“$name”吗？"
+internal fun webRtcRoomDeleteConfirmMessage(name: String): String =
+    AppStrings.dialog_delete_named_item.format(name = name)
 
-internal fun webRtcRoomBatchDeleteConfirmMessage(count: Int): String = "确认删除已选 $count 个房间吗？"
+internal fun webRtcRoomBatchDeleteConfirmMessage(count: Int): String = AppStrings.ui_you_sure_you_want_delete_selected_arg0_rooms.format(arg0 = (count).toString())
 
 class WebRtcRoomManageScreen : AppScreenRoute {
     @OptIn(ExperimentalMaterial3Api::class)
@@ -149,10 +153,10 @@ class WebRtcRoomManageScreen : AppScreenRoute {
             clearSelection()
             snackbarHostState.showSnackbar(
                 when {
-                    updated > 0 && pinned -> "已置顶 $updated 项"
-                    updated > 0 -> "已取消置顶 $updated 项"
-                    pinned -> "所选房间已全部置顶"
-                    else -> "所选房间已全部取消置顶"
+                    updated > 0 && pinned -> AppStrings.ui_pinned_arg0_items.format(arg0 = (updated).toString())
+                    updated > 0 -> AppStrings.ui_arg0_items_unpinned.format(arg0 = (updated).toString())
+                    pinned -> AppStrings.ui_all_selected_rooms_have_been_pinned_top
+                    else -> AppStrings.ui_all_selected_rooms_have_been_unpinned
                 }
             )
         }
@@ -168,9 +172,9 @@ class WebRtcRoomManageScreen : AppScreenRoute {
             clearSelection()
             snackbarHostState.showSnackbar(
                 if (deleted > 0) {
-                    "已删除 $deleted 项"
+                    AppStrings.ui_arg0_items_deleted.format(arg0 = (deleted).toString())
                 } else {
-                    "未删除任何房间"
+                    AppStrings.ui_no_rooms_deleted
                 }
             )
         }
@@ -180,7 +184,7 @@ class WebRtcRoomManageScreen : AppScreenRoute {
                 deviceState.disconnectWebRtcRoom()
             }
             roomState.deleteRoom(room.id)
-            snackbarHostState.showSnackbar("已删除 \"${room.name}\"")
+            snackbarHostState.showSnackbar(AppStrings.ui_arg0_deleted.format(arg0 = (room.name).toString()))
         }
 
         LaunchedEffect(Unit) {
@@ -205,9 +209,9 @@ class WebRtcRoomManageScreen : AppScreenRoute {
                     title = {
                         Text(
                             if (selectionMode) {
-                                "已选 ${selectedRoomIds.size} 项"
+                                AppStrings.ui_arg0_items_selected.format(arg0 = (selectedRoomIds.size).toString())
                             } else {
-                                "WebRTC 房间"
+                                AppStrings.ui_webrtc_room
                             }
                         )
                     },
@@ -238,24 +242,24 @@ class WebRtcRoomManageScreen : AppScreenRoute {
                                 },
                                 enabled = filteredRoomIds.isNotEmpty()
                             ) {
-                                Text(if (allVisibleSelected) "取消全选" else "全选")
+                                Text(if (allVisibleSelected) AppStrings.ui_deselect_all else AppStrings.ui_select_all)
                             }
                         } else {
                             if (hasActiveFilter) {
                                 FilledTonalIconButton(onClick = { openFilterSheet() }) {
                                     Icon(
                                         Icons.Default.Search,
-                                        contentDescription = "搜索与筛选房间，当前${activeFilterCount}个条件"
+                                        contentDescription = AppStrings.ui_search_filter_rooms_current_arg0_conditions.format(arg0 = (activeFilterCount).toString())
                                     )
                                 }
                             } else {
                                 IconButton(onClick = { openFilterSheet() }) {
-                                    Icon(Icons.Default.Search, contentDescription = "搜索与筛选房间")
+                                    Icon(Icons.Default.Search, contentDescription = AppStrings.ui_search_filter_rooms)
                                 }
                             }
                             if (filteredRooms.isNotEmpty()) {
                                 IconButton(onClick = { selectionMode = true }) {
-                                    Icon(Icons.Default.Checklist, contentDescription = "批量操作")
+                                    Icon(Icons.Default.Checklist, contentDescription = AppStrings.ui_batch_operation)
                                 }
                             }
                         }
@@ -306,7 +310,7 @@ class WebRtcRoomManageScreen : AppScreenRoute {
                     ExtendedFloatingActionButton(
                         onClick = { navigator.push(WebRtcRoomEditScreen()) },
                         icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                        text = { Text("新增房间") }
+                        text = { Text(AppStrings.ui_add_new_room) }
                     )
                 }
             }
@@ -402,22 +406,22 @@ class WebRtcRoomManageScreen : AppScreenRoute {
         pendingConnectRoom?.let { room ->
             AlertDialog(
                 onDismissRequest = { pendingConnectRoom = null },
-                title = { Text("连接房间") },
+                title = { Text(AppStrings.ui_connecting_rooms) },
                 text = {
                     Text(
                         buildString {
-                            append("是否连接“")
+                            append(AppStrings.ui_whether_connect)
                             append(room.name)
                             append("”？")
                             append('\n')
                             append('\n')
-                            append("信令：")
+                            append(AppStrings.ui_signaling)
                             append(room.wssUrl)
                             append('\n')
                             append("Room ID：")
                             append(room.roomId)
                             append('\n')
-                            append("来源：")
+                            append(AppStrings.ui_source_64b3b59a)
                             append(room.source.label)
                         }
                     )
@@ -433,12 +437,12 @@ class WebRtcRoomManageScreen : AppScreenRoute {
                             deviceState.connectWebRtcRoom(room)
                         }
                     ) {
-                        Text("连接")
+                        Text(AppStrings.ui_connect)
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = { pendingConnectRoom = null }) {
-                        Text("取消")
+                        Text(AppStrings.ui_cancel)
                     }
                 }
             )
@@ -467,14 +471,14 @@ private fun WebRtcRoomListContent(
     val colorScheme = MaterialTheme.colorScheme
     val connectionLabel = when {
         isActiveRoom -> connectionStatus.toRoomChineseLabel()
-        !room.roomIdValid -> "配置异常"
-        else -> "未连接"
+        !room.roomIdValid -> AppStrings.ui_configuration_exception
+        else -> AppStrings.ui_not_connected
     }
     val supportText = buildString {
         append(room.wssUrl)
         if (!lastError.isNullOrBlank()) {
             append('\n')
-            append("错误：")
+            append(AppStrings.ui_error_43a2e1ab)
             append(lastError)
         }
     }
@@ -510,7 +514,7 @@ private fun WebRtcRoomListContent(
                             } else {
                                 Icons.Default.RadioButtonUnchecked
                             },
-                            contentDescription = if (isSelected) "取消选择" else "选择房间"
+                            contentDescription = if (isSelected) AppStrings.ui_deselect else AppStrings.ui_select_room
                         )
                     }
                 }
@@ -520,7 +524,7 @@ private fun WebRtcRoomListContent(
                 {
                     Icon(
                         imageVector = Icons.Default.PushPin,
-                        contentDescription = "置顶",
+                        contentDescription = AppStrings.ui_pin_top,
                         tint = colorScheme.primary
                     )
                 }
@@ -538,13 +542,13 @@ private fun WebRtcRoomListContent(
                 if (selectionMode && room.pinned) {
                     Icon(
                         imageVector = Icons.Default.PushPin,
-                        contentDescription = "置顶",
+                        contentDescription = AppStrings.ui_pin_top,
                         tint = colorScheme.primary,
                         modifier = Modifier.size(14.dp)
                     )
                 }
                 if (isActiveRoom) {
-                    Text("在线 $deviceCount 台")
+                    Text(AppStrings.ui_online_arg0_station.format(arg0 = (deviceCount).toString()))
                 }
             }
         },
@@ -568,14 +572,14 @@ private fun WebRtcRoomListContent(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box {
                         IconButton(onClick = { menuExpanded = true }) {
-                            Icon(Icons.Default.MoreVert, contentDescription = "更多")
+                            Icon(Icons.Default.MoreVert, contentDescription = AppStrings.ui_more)
                         }
                         DropdownMenu(
                             expanded = menuExpanded,
                             onDismissRequest = { menuExpanded = false }
                         ) {
                             DropdownMenuItem(
-                                text = { Text(if (room.pinned) "取消置顶" else "置顶") },
+                                text = { Text(if (room.pinned) AppStrings.ui_unpin else AppStrings.ui_pin_top) },
                                 onClick = {
                                     menuExpanded = false
                                     onTogglePinned()
@@ -586,7 +590,7 @@ private fun WebRtcRoomListContent(
                             )
                             if (isConnectedRoom) {
                                 DropdownMenuItem(
-                                    text = { Text("编辑") },
+                                    text = { Text(AppStrings.ui_edit) },
                                     onClick = {
                                         menuExpanded = false
                                         onEdit()
@@ -596,7 +600,7 @@ private fun WebRtcRoomListContent(
                                     }
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("设备") },
+                                    text = { Text(AppStrings.ui_equipment) },
                                     onClick = {
                                         menuExpanded = false
                                         onOpenDevices()
@@ -606,7 +610,7 @@ private fun WebRtcRoomListContent(
                                     }
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("关闭") },
+                                    text = { Text(AppStrings.ui_close) },
                                     onClick = {
                                         menuExpanded = false
                                         onDisconnect()
@@ -617,7 +621,7 @@ private fun WebRtcRoomListContent(
                                 )
                             } else {
                                 DropdownMenuItem(
-                                    text = { Text("编辑") },
+                                    text = { Text(AppStrings.ui_edit) },
                                     onClick = {
                                         menuExpanded = false
                                         onEdit()
@@ -627,7 +631,7 @@ private fun WebRtcRoomListContent(
                                     }
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("删除") },
+                                    text = { Text(AppStrings.ui_delete) },
                                     onClick = {
                                         menuExpanded = false
                                         onDelete()
@@ -660,25 +664,25 @@ private fun WebRtcRoomBatchBottomBar(
         modifier = Modifier.fillMaxWidth()
     ) {
         WebRtcRoomBottomBarAction(
-            label = "连接",
+            label = AppStrings.ui_connect,
             icon = Icons.Default.Link,
             enabled = canConnect,
             onClick = onConnect
         )
         WebRtcRoomBottomBarAction(
-            label = "置顶",
+            label = AppStrings.ui_pin_top,
             icon = Icons.Default.PushPin,
             enabled = hasSelection,
             onClick = onPin
         )
         WebRtcRoomBottomBarAction(
-            label = "取消置顶",
+            label = AppStrings.ui_unpin,
             icon = Icons.Default.PushPin,
             enabled = hasSelection,
             onClick = onUnpin
         )
         WebRtcRoomBottomBarAction(
-            label = "删除",
+            label = AppStrings.ui_delete,
             icon = Icons.Default.Delete,
             enabled = hasSelection,
             isDestructive = true,
@@ -743,12 +747,12 @@ private fun WebRtcRoomFilterSheet(
             activeFilterCount = activeFilterCount,
             searchQuery = searchQuery,
             onSearchQueryChange = onSearchQueryChange,
-            searchPlaceholder = "搜索房间名、WebSocket 地址、Room ID 或来源",
+            searchPlaceholder = AppStrings.ui_search_room_name_websocket_address_room_id_source,
             onReset = onReset,
             onApply = onApply
         ) {
             FilterSectionCard(
-                title = "来源",
+                title = AppStrings.ui_source,
                 icon = Icons.Default.Info
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -763,7 +767,7 @@ private fun WebRtcRoomFilterSheet(
             }
 
             FilterSectionCard(
-                title = "连接状态",
+                title = AppStrings.ui_connection_status,
                 icon = Icons.Default.Link
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -778,7 +782,7 @@ private fun WebRtcRoomFilterSheet(
             }
 
             FilterSectionCard(
-                title = "置顶状态",
+                title = AppStrings.ui_pinned_status,
                 icon = Icons.Default.PushPin
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -796,19 +800,19 @@ private fun WebRtcRoomFilterSheet(
 }
 
 private enum class WebRtcRoomConnectionFilter(val label: String) {
-    All("全部"),
-    Connected("已连接"),
-    Unconnected("未连接")
+    All(AppStrings.ui_all),
+    Connected(AppStrings.ui_connected),
+    Unconnected(AppStrings.ui_not_connected)
 }
 
 private enum class WebRtcRoomPinFilter(val label: String) {
-    All("全部"),
-    Pinned("已置顶"),
-    Unpinned("未置顶")
+    All(AppStrings.ui_all),
+    Pinned(AppStrings.ui_pinned),
+    Unpinned(AppStrings.ui_not_pinned)
 }
 
 internal enum class WebRtcRoomSourceFilter(val label: String) {
-    All("全部"),
+    All(AppStrings.ui_all),
     Other(WebRtcRoomSource.Other.label),
     Official(WebRtcRoomSource.Official.label);
 

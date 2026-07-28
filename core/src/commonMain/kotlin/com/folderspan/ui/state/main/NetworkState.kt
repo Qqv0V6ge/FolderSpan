@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.main
 
+import strings.AppStrings
+
 import androidx.compose.runtime.mutableStateListOf
 import com.folderspan.data.main.network.Network
 import com.folderspan.data.main.network.NetworkDriveExtras
@@ -41,7 +43,7 @@ class NetworkState(private val database: FolderSpanDatabase) {
                 database.networkDriveQueries.selectAll().executeAsListAwait()
             }
         } catch (e: Exception) {
-            LogKit.w("加载网络磁盘失败: ${e.message}")
+            LogKit.w(AppStrings.ui_failed_load_network_disk_arg0.format(arg0 = (e.message).toString()))
             return
         }
         entries.removeAll { item -> item.isPersisted }
@@ -160,7 +162,7 @@ class NetworkState(private val database: FolderSpanDatabase) {
                     ).awaitDatabaseReady()
                 }
             } catch (e: Exception) {
-                LogKit.w("更新网络磁盘失败: ${e.message}")
+                LogKit.w(AppStrings.ui_failed_update_network_disk_arg0.format(arg0 = (e.message).toString()))
             }
         }
         val updated = entry.copy(network = network)
@@ -187,7 +189,7 @@ class NetworkState(private val database: FolderSpanDatabase) {
                 database.networkDriveQueries.lastInsertRowId().executeAsOneAwait()
             }
         } catch (e: Exception) {
-            LogKit.w("保存网络磁盘失败: ${e.message}")
+            LogKit.w(AppStrings.ui_failed_save_network_disk_arg0.format(arg0 = (e.message).toString()))
             null
         }
     }
@@ -198,7 +200,7 @@ class NetworkState(private val database: FolderSpanDatabase) {
                 database.networkDriveQueries.deleteById(entry.id).awaitDatabaseReady()
             }
         } catch (e: Exception) {
-            LogKit.w("删除网络磁盘失败: ${e.message}")
+            LogKit.w(AppStrings.ui_failed_delete_network_disk_arg0.format(arg0 = (e.message).toString()))
         }
     }
 

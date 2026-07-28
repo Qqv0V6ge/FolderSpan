@@ -1,5 +1,7 @@
 package com.folderspan.pro.presentation.component
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -19,8 +21,8 @@ private fun FeatureStateLoadingPreview() {
     FeatureStatePreviewFrame {
         FeatureStateContent(
             state = FeatureContentState.Loading(
-                message = "正在同步资料",
-                description = "请稍候，马上就好。",
+                message = AppStrings.ui_synchronizing_data,
+                description = AppStrings.ui_please_wait_it_ll_ready_soon,
             ),
         ) {}
     }
@@ -32,9 +34,9 @@ private fun FeatureStateEmptyPreview() {
     FeatureStatePreviewFrame {
         FeatureStateContent(
             state = FeatureContentState.Empty(
-                title = "暂无可展示内容",
-                message = "完成同步后会显示在这里。",
-                actionLabel = "重新加载",
+                title = AppStrings.ui_no_content_display_yet,
+                message = AppStrings.ui_once_sync_complete_it_will_appear_here,
+                actionLabel = AppStrings.ui_reload,
             ),
             onActionClick = {},
         ) {}
@@ -47,9 +49,9 @@ private fun FeatureStateFailurePreview() {
     FeatureStatePreviewFrame {
         FeatureStateContent(
             state = FeatureContentState.Failure(
-                title = "暂时无法显示",
-                message = "当前网络不稳定，请稍后重试。",
-                actionLabel = "重试",
+                title = AppStrings.ui_unable_display_moment,
+                message = AppStrings.ui_current_network_unstable_please_try_again_later,
+                actionLabel = AppStrings.ui_try_again,
             ),
             onActionClick = {},
         ) {}
@@ -62,11 +64,11 @@ private fun FeatureStateCustomIconPreview() {
     FeatureStatePreviewFrame {
         FeatureStateContent(
             state = FeatureContentState.Empty(
-                title = "还没有插件",
-                message = "安装插件后会显示在这里。",
+                title = AppStrings.ui_no_plugin_yet,
+                message = AppStrings.ui_after_installing_plug_it_will_displayed_here,
                 visual = FeatureStateVisual.Icon(
                     imageVector = Icons.Filled.Info,
-                    contentDescription = "提示",
+                    contentDescription = AppStrings.ui_tips,
                 ),
             ),
         ) {}
@@ -79,12 +81,12 @@ private fun FeatureStateCustomWidgetPreview() {
     FeatureStatePreviewFrame {
         FeatureStateContent(
             state = FeatureContentState.Failure(
-                title = "操作没有完成",
-                message = "你可以稍后再试一次。",
+                title = AppStrings.ui_operation_not_completed,
+                message = AppStrings.ui_you_can_try_again_later,
                 visual = FeatureStateVisual.Widget {
                     Icon(
                         imageVector = Icons.Filled.ErrorOutline,
-                        contentDescription = "操作失败",
+                        contentDescription = AppStrings.ui_operation_failed,
                         tint = MaterialTheme.colorScheme.error,
                         modifier = Modifier.size(30.dp),
                     )

@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.file.share
 
+import strings.AppStrings
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.clickable
@@ -224,7 +226,7 @@ object FileShareScreen : AppScreenRoute {
         fun notifyShareListUpdated() {
             scope.launch {
                 snackbarHostState.showSnackbar(
-                    message = "已授权设备文件列表不会更新，请重新选择新文件。",
+                    message = AppStrings.ui_list_authorized_device_files_will_not_updated_please_select,
                     duration = SnackbarDuration.Long
                 )
             }
@@ -245,7 +247,7 @@ object FileShareScreen : AppScreenRoute {
         AppScaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text("分享") },
+                    title = { Text(AppStrings.ui_share) },
                     navigationIcon = {
                         IconButton({
                             if (httpShareFileServer.isRunning()) {
@@ -253,7 +255,7 @@ object FileShareScreen : AppScreenRoute {
                                     scope.launch {
                                         val closingSnackbar = launch {
                                             snackbarHostState.showSnackbar(
-                                                message = "服务正在关闭...",
+                                                message = AppStrings.ui_service_shutting_down,
                                                 duration = SnackbarDuration.Indefinite
                                             )
                                         }
@@ -272,8 +274,8 @@ object FileShareScreen : AppScreenRoute {
                                 } else {
                                     scope.launch {
                                         when (snackbarHostState.showSnackbar(
-                                            message = "链接方式分享文件服务仍在运行，是否继续？",
-                                            actionLabel = "确认",
+                                            message = AppStrings.ui_link_based_file_sharing_service_still_running_do_you,
+                                            actionLabel = AppStrings.ui_confirm,
                                         )) {
                                             SnackbarResult.Dismissed -> {}
                                             SnackbarResult.ActionPerformed -> {
@@ -325,7 +327,7 @@ object FileShareScreen : AppScreenRoute {
                             showBottomSheet = true
                         },
                         icon = { Icon(Icons.Default.Share, contentDescription = null) },
-                        text = { Text("打开方式") }
+                        text = { Text(AppStrings.ui_open_method) }
                     )
                 }
             },
@@ -340,7 +342,7 @@ object FileShareScreen : AppScreenRoute {
                     item(span = { GridItemSpan(columnCount) }) {
                         Column {
                             AppDrawerHeader(
-                                title = "链接方式分享",
+                                title = AppStrings.ui_share_link,
                                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 16.dp),
                                 actions = {
                                     Icon(
@@ -371,9 +373,9 @@ object FileShareScreen : AppScreenRoute {
                             modifier = Modifier.padding(16.dp),
                         ) {
                             listOf(
-                                WAITING to "等待",
-                                RUNNING to "允许",
-                                REJECTED to "拒绝",
+                                WAITING to AppStrings.ui_wait,
+                                RUNNING to AppStrings.ui_allow,
+                                REJECTED to AppStrings.ui_reject,
                             ).forEachIndexed { index, (cat, label) ->
                                 SegmentedButton(
                                     selected = category == cat,
@@ -407,10 +409,10 @@ object FileShareScreen : AppScreenRoute {
                             .any { item -> item.id == device.id }
                         val uploadStatus = if (category == RUNNING) {
                             when {
-                                authorizedAccess?.allowUpload == true -> "允许上传"
-                                isUploadPending -> "请求上传"
-                                isUploadRejected -> "已拒绝上传"
-                                else -> "未允许上传"
+                                authorizedAccess?.allowUpload == true -> AppStrings.ui_allow_upload
+                                isUploadPending -> AppStrings.ui_request_upload
+                                isUploadRejected -> AppStrings.ui_upload_rejected
+                                else -> AppStrings.ui_upload_not_allowed
                             }
                         } else {
                             null
@@ -471,7 +473,7 @@ object FileShareScreen : AppScreenRoute {
                             }
                             HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                             Spacer(Modifier.height(16.dp))
-                            AppDrawerHeader(title = "分享到其他设备", actions = {
+                            AppDrawerHeader(title = AppStrings.ui_share_other_devices, actions = {
                                 Row {
                                     Icon(
                                         Icons.Default.Add,
@@ -483,7 +485,7 @@ object FileShareScreen : AppScreenRoute {
                                     Spacer(Modifier.width(8.dp))
                                     Icon(
                                         if (loadingDevices) Icons.Default.Pause else Icons.Default.Sync,
-                                        if (loadingDevices) "暂停扫描" else "扫描设备",
+                                        if (loadingDevices) AppStrings.ui_pause_scanning else AppStrings.ui_scanning_device,
                                         Modifier
                                             .clip(RoundedCornerShape(25.dp))
                                             .graphicsLayer {
@@ -555,7 +557,7 @@ object FileShareScreen : AppScreenRoute {
                                     val selectedFiles = fileShareState.files.toList()
                                     if (selectedFiles.isEmpty()) {
                                         scope.launch {
-                                            snackbarHostState.showSnackbar("请先选择要分享的文件")
+                                            snackbarHostState.showSnackbar(AppStrings.ui_please_select_file_you_want_share_first)
                                         }
                                         return@ShareToDeviceListItem
                                     }
@@ -568,7 +570,7 @@ object FileShareScreen : AppScreenRoute {
                                         deviceState.share(device)
                                         scope.launch {
                                             snackbarHostState.showSnackbar(
-                                                "已发送${selectedFiles.size}个项目"
+                                                AppStrings.ui_sent_arg0_items.format(arg0 = (selectedFiles.size).toString())
                                             )
                                         }
                                     }
@@ -660,10 +662,10 @@ object FileShareScreen : AppScreenRoute {
                     Column(Modifier.padding(horizontal = 16.dp)) {
                         Row(Modifier.padding(bottom = 8.dp)) {
                             Column {
-                                Text("分享列表(${files.size})")
+                                Text(AppStrings.ui_share_list_arg0.format(arg0 = (files.size).toString()))
                                 if (isFileShareReady) {
                                     Spacer(Modifier.height(4.dp))
-                                    Text("请选择需要分享的文件或文件夹", style = typography.bodySmall)
+                                    Text(AppStrings.ui_please_select_file_folder_you_want_share, style = typography.bodySmall)
                                 }
                             }
 
@@ -714,13 +716,13 @@ object FileShareScreen : AppScreenRoute {
                                                 val items = resolveSystemShareItems()
                                                 if (items.isEmpty()) {
                                                     scope.launch {
-                                                        snackbarHostState.showSnackbar("没有可分享的文件")
+                                                        snackbarHostState.showSnackbar(AppStrings.ui_no_files_share)
                                                     }
                                                     return@Button
                                                 }
                                                 if (!shareSystemItems(items)) {
                                                     scope.launch {
-                                                        snackbarHostState.showSnackbar("当前平台不支持系统分享")
+                                                        snackbarHostState.showSnackbar(AppStrings.ui_current_platform_does_not_support_system_sharing)
                                                     }
                                                     return@Button
                                                 }
@@ -736,7 +738,13 @@ object FileShareScreen : AppScreenRoute {
                                     },
                                     enabled = canShareSystem
                                 ) {
-                                    Text(if (fileShareType == FileShareType.SYSTEM) "分享" else "完成")
+                                    Text(
+                                        if (fileShareType == FileShareType.SYSTEM) {
+                                            AppStrings.ui_share
+                                        } else {
+                                            AppStrings.ui_complete
+                                        },
+                                    )
                                 }
                             }
                         }
@@ -744,7 +752,7 @@ object FileShareScreen : AppScreenRoute {
                         if (isFileShareReady) {
                             val selectionButtons: @Composable () -> Unit = {
                                 SingleChoiceSegmentedButtonRow {
-                                    listOf("全选", "反选").forEachIndexed { index, label ->
+                                    listOf(AppStrings.ui_select_all, AppStrings.ui_counter_election).forEachIndexed { index, label ->
                                         SegmentedButton(
                                             selected = selectFileType == index,
                                             onClick = {
@@ -781,7 +789,7 @@ object FileShareScreen : AppScreenRoute {
                                         FilterChip(
                                             selected = isHideFile,
                                             onClick = { isHideFile = !isHideFile },
-                                            label = { Text("隐藏文件") },
+                                            label = { Text(AppStrings.ui_hidden_files) },
                                             leadingIcon = {
                                                 if (!isHideFile) return@FilterChip
                                                 Icon(Icons.Default.Done, contentDescription = null)
@@ -793,7 +801,7 @@ object FileShareScreen : AppScreenRoute {
                                             FilterChip(
                                                 selected = isAllowUpload,
                                                 onClick = { isAllowUpload = !isAllowUpload },
-                                                label = { Text("允许上传") },
+                                                label = { Text(AppStrings.ui_allow_upload) },
                                                 leadingIcon = {
                                                     if (!isAllowUpload) return@FilterChip
                                                     Icon(Icons.Default.Done, contentDescription = null)
@@ -839,7 +847,7 @@ object FileShareScreen : AppScreenRoute {
                             key = { file -> "${file.protocol}:${file.protocolId}:${file.path}" }
                         ) { file ->
                             val sizeText = remember(file.size, file.isDirectory) {
-                                if (file.isDirectory) "${file.size}项" else file.size.formatFileSize()
+                                if (file.isDirectory) AppStrings.ui_arg0_items.format(arg0 = (file.size).toString()) else file.size.formatFileSize()
                             }
                             val createdDateText = remember(file.createdDate) {
                                 file.createdDate.timestampToSyncDate()
@@ -882,7 +890,7 @@ object FileShareScreen : AppScreenRoute {
                                             refreshSelectionState()
                                         }
                                     ) {
-                                        Icon(Icons.Default.Delete, contentDescription = "移除分享文件")
+                                        Icon(Icons.Default.Delete, contentDescription = AppStrings.ui_remove_shared_files)
                                     }
                                 },
                                 modifier = Modifier.clickable {
@@ -1073,12 +1081,12 @@ internal fun ShareToDeviceListItem(
 
 internal fun shareToDeviceListItemConnectTypeLabel(connectType: ConnectType): String =
     when (connectType) {
-        Connect -> "已链接"
-        Fail -> "连接失败"
-        UnConnect -> "未连接"
-        Loading -> "连接中"
-        New -> "新-未连接"
-        Rejected -> "拒绝连接"
+        Connect -> AppStrings.ui_linked
+        Fail -> AppStrings.ui_connection_failed
+        UnConnect -> AppStrings.ui_not_connected
+        Loading -> AppStrings.ui_connecting
+        New -> AppStrings.ui_new_not_connected
+        Rejected -> AppStrings.ui_connection_refused
     }
 
 internal fun shareToDeviceListItemStatusLabel(
@@ -1086,14 +1094,18 @@ internal fun shareToDeviceListItemStatusLabel(
     sendMessage: String?,
     connectType: ConnectType,
 ): String = when (sendStatus) {
-    FileShareStatus.COMPLETED -> "已连接"
-    FileShareStatus.WAITING -> "等待接收"
-    FileShareStatus.SENDING -> "发送中"
+    FileShareStatus.COMPLETED -> AppStrings.ui_connected
+    FileShareStatus.WAITING -> AppStrings.ui_waiting_receive
+    FileShareStatus.SENDING -> AppStrings.ui_sending
     FileShareStatus.REJECTED -> {
-        if (sendMessage?.contains("拒绝") == true) "已拒绝" else "未接收"
+        if (sendMessage?.contains("拒绝") == true) {
+            AppStrings.ui_rejected
+        } else {
+            AppStrings.ui_not_received
+        }
     }
 
-    FileShareStatus.ERROR -> "未送达"
+    FileShareStatus.ERROR -> AppStrings.ui_not_delivered
     null -> shareToDeviceListItemConnectTypeLabel(connectType)
 }
 
@@ -1102,21 +1114,21 @@ internal fun shareToDeviceListItemSupportingText(
     sendMessage: String?,
 ): String =
     when (sendStatus) {
-        FileShareStatus.COMPLETED -> "已连接"
+        FileShareStatus.COMPLETED -> AppStrings.ui_connected
 
-        FileShareStatus.WAITING -> "等待对方接收"
+        FileShareStatus.WAITING -> AppStrings.ui_wait_other_party_receive
 
-        FileShareStatus.SENDING -> "正在发送"
+        FileShareStatus.SENDING -> AppStrings.ui_sending_a1121121
 
         FileShareStatus.REJECTED -> {
-            if (!sendMessage.isNullOrBlank()) sendMessage else "对方未接收"
+            if (!sendMessage.isNullOrBlank()) sendMessage else AppStrings.ui_other_party_did_not_receive
         }
 
         FileShareStatus.ERROR -> {
-            if (!sendMessage.isNullOrBlank()) sendMessage else "发送未完成，请重试"
+            if (!sendMessage.isNullOrBlank()) sendMessage else AppStrings.ui_sending_not_completed_please_try_again
         }
 
-        else -> "未连接"
+        else -> AppStrings.ui_not_connected
     }
 
 @Composable
@@ -1136,7 +1148,7 @@ internal fun LinkShareDeviceStatusListItem(
     ListItem(
         overlineContent = {
             if (category == WAITING) {
-                Text("是否允许访问")
+                Text(AppStrings.ui_whether_allow_access)
             }
         },
         headlineContent = { Text(deviceName) },

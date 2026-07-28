@@ -1,6 +1,8 @@
 package com.folderspan.ui.state.settings
 
 import com.folderspan.PlatformType
+import com.folderspan.localization.AppLanguageController
+import com.folderspan.localization.AppLanguageMode
 import com.folderspan.utils.SettingsUtils.KEY_APPEARANCE_CUSTOM_COLOR_ENABLED
 import com.folderspan.utils.SettingsUtils.KEY_APPEARANCE_CUSTOM_PRIMARY
 import com.folderspan.utils.SettingsUtils.KEY_APPEARANCE_DYNAMIC_COLOR
@@ -41,7 +43,10 @@ import kotlinx.serialization.json.Json
 /**
  * 设置页状态：设备信息
  */
-class SettingsState(private val settings: Settings) {
+class SettingsState(
+    private val settings: Settings,
+    private val appLanguageController: AppLanguageController = AppLanguageController(settings),
+) {
     private val json = Json { ignoreUnknownKeys = true }
 
     private val _deviceName = MutableStateFlow(settings.getString(KEY_DEVICE_NAME, ""))
@@ -136,6 +141,9 @@ class SettingsState(private val settings: Settings) {
     )
     val themeMode = _themeMode.asStateFlow()
 
+    val appLanguageMode = appLanguageController.mode
+    val resolvedAppLanguage = appLanguageController.resolvedLanguage
+
     private val _dynamicColorEnabled =
         MutableStateFlow(settings.getBoolean(KEY_APPEARANCE_DYNAMIC_COLOR, true))
     val dynamicColorEnabled = _dynamicColorEnabled.asStateFlow()
@@ -199,6 +207,7 @@ class SettingsState(private val settings: Settings) {
         _easyFileShareAllowDeviceShare.value = settings.getBoolean(KEY_EASY_FILE_SHARE_ALLOW_DEVICE_SHARE, true)
         _easyFileShareAllowUpload.value = settings.getBoolean(KEY_EASY_FILE_SHARE_ALLOW_UPLOAD, false)
         _themeMode.value = settings.getString(KEY_APPEARANCE_THEME_MODE, ThemeMode.System.name).toThemeMode()
+        appLanguageController.reloadFromSettings()
         _dynamicColorEnabled.value = settings.getBoolean(KEY_APPEARANCE_DYNAMIC_COLOR, true)
         _customColorEnabled.value = settings.getBoolean(KEY_APPEARANCE_CUSTOM_COLOR_ENABLED, false)
         _customSeedColor.value = settings.getStringOrNull(KEY_APPEARANCE_CUSTOM_PRIMARY) ?: "#6750A4"
@@ -360,6 +369,18 @@ class SettingsState(private val settings: Settings) {
         settings.putString(KEY_APPEARANCE_THEME_MODE, mode.name)
         _themeMode.value = mode
         notifySettingChanged(KEY_APPEARANCE_THEME_MODE)
+    }
+
+    fun setAppLanguageMode(mode: AppLanguageMode) {
+        appLanguageController.setMode(mode)
+    }
+
+    fun synchronizePlatformLanguageMode(mode: AppLanguageMode) {
+        appLanguageController.synchronizePlatformMode(mode)
+    }
+
+    fun refreshSystemLanguage() {
+        appLanguageController.refreshSystemLanguage()
     }
 
     // 保存动态取色开关

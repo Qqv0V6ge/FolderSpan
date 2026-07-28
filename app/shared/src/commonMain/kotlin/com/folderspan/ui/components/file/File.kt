@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.file
 
+import strings.AppStrings
+
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -45,9 +47,9 @@ private const val HIDDEN_FILE_ALPHA = 0.6f
 private const val IGNORED_FILE_ALPHA = 0.38f
 
 enum class FileItemOperationStatus(val label: String) {
-    Copy("复制中"),
-    Move("移动中"),
-    Delete("删除中"),
+    Copy(AppStrings.ui_copying),
+    Move(AppStrings.ui_move_bbae5839),
+    Delete(AppStrings.ui_deleting),
 }
 
 @Composable
@@ -102,7 +104,7 @@ fun FileCard(
     }
     val sizeText = remember(file.size, file.isDirectory) {
         file.size.takeIf { size -> size >= 0 }?.let { size ->
-            if (file.isDirectory) "${size}项" else size.formatFileSize()
+            if (file.isDirectory) AppStrings.ui_arg0_items.format(arg0 = (size).toString()) else size.formatFileSize()
         }
     }
     val itemModifier = if (itemAlpha < 1f) modifier.alpha(itemAlpha) else modifier
@@ -203,7 +205,7 @@ fun FileCard(
                     isSelectionMode -> {
                         Icon(
                             imageVector = if (isSelected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
-                            contentDescription = if (isSelected) "取消选择" else "选择文件"
+                            contentDescription = if (isSelected) AppStrings.ui_deselect else AppStrings.ui_select_file
                         )
                     }
 
@@ -307,7 +309,7 @@ fun FileGridCard(
                         isSelectionMode -> {
                             Icon(
                                 imageVector = if (isSelected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
-                                contentDescription = if (isSelected) "取消选择" else "选择文件",
+                                contentDescription = if (isSelected) AppStrings.ui_deselect else AppStrings.ui_select_file,
                                 modifier = Modifier.size(34.dp),
                                 tint = headlineColor
                             )
@@ -322,7 +324,7 @@ fun FileGridCard(
                 }
                 Spacer(Modifier.weight(1f))
                 Text(
-                    text = file.name.ifEmpty { "未命名" },
+                    text = file.name.ifEmpty { AppStrings.ui_unnamed },
                     style = MaterialTheme.typography.titleSmall,
                     color = headlineColor,
                     textAlign = TextAlign.Center,
@@ -398,7 +400,7 @@ fun FileFavoriteCard(
     val isSelectedHighlight = isSelectionMode && isSelected
     val sizeText = remember(favorite.size, favorite.isDirectory) {
         favorite.size.takeIf { size -> size >= 0 }?.let { size ->
-            if (favorite.isDirectory) "${size}项" else size.formatFileSize()
+            if (favorite.isDirectory) AppStrings.ui_arg0_items.format(arg0 = (size).toString()) else size.formatFileSize()
         }
     }
     val createdDateText = remember(favorite.createdDate) {
@@ -475,7 +477,7 @@ fun FileFavoriteCard(
                 if (isSelectionMode) {
                     Icon(
                         imageVector = if (isSelected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
-                        contentDescription = if (isSelected) "取消选择" else "选择收藏"
+                        contentDescription = if (isSelected) AppStrings.ui_deselect else AppStrings.ui_select_favorites
                     )
                 } else {
                     FileIcon(
@@ -827,7 +829,7 @@ internal fun FileMenuTrigger(onClick: () -> Unit) {
     IconButton(onClick = onClick) {
         Icon(
             Icons.Filled.MoreVert,
-            contentDescription = "更多操作",
+            contentDescription = AppStrings.ui_more_actions,
         )
     }
 }
@@ -857,7 +859,7 @@ internal fun FileMenuItems(
 
     if (permission.paste) {
         DropdownMenuItem(
-            text = { Text("粘贴") },
+            text = { Text(AppStrings.ui_paste) },
             onClick = {
                 onMenuDismiss()
                 onPaste()
@@ -873,7 +875,7 @@ internal fun FileMenuItems(
 
     if (permission.copy) {
         DropdownMenuItem(
-            text = { Text("复制") },
+            text = { Text(AppStrings.ui_copy) },
             onClick = {
                 onMenuDismiss()
                 onCopy()
@@ -885,7 +887,7 @@ internal fun FileMenuItems(
 
     if (permission.move) {
         DropdownMenuItem(
-            text = { Text("移动") },
+            text = { Text(AppStrings.ui_move) },
             onClick = {
                 onMenuDismiss()
                 onMove()
@@ -897,7 +899,7 @@ internal fun FileMenuItems(
 
     if (permission.delete) {
         DropdownMenuItem(
-            text = { Text("删除") },
+            text = { Text(AppStrings.ui_delete) },
             onClick = {
                 onMenuDismiss()
                 onDelete()
@@ -913,7 +915,7 @@ internal fun FileMenuItems(
 
     if (permission.read) {
         DropdownMenuItem(
-            text = { Text(if (permission.write) "编辑" else "查看") },
+            text = { Text(if (permission.write) AppStrings.ui_edit else AppStrings.ui_view) },
             onClick = {
                 onMenuDismiss()
                 onRead()
@@ -929,7 +931,7 @@ internal fun FileMenuItems(
 
     if (permission.rename) {
         DropdownMenuItem(
-            text = { Text("重命名") },
+            text = { Text(AppStrings.ui_rename) },
             onClick = {
                 onMenuDismiss()
                 onRename()
@@ -941,7 +943,7 @@ internal fun FileMenuItems(
 
     if (permission.setting) {
         DropdownMenuItem(
-            text = { Text("设置") },
+            text = { Text(AppStrings.settings_title) },
             onClick = {
                 onMenuDismiss()
                 onSetting()
@@ -957,7 +959,7 @@ internal fun FileMenuItems(
 
     if (permission.favorite) {
         DropdownMenuItem(
-            text = { Text("收藏") },
+            text = { Text(AppStrings.ui_collection) },
             onClick = {
                 onMenuDismiss()
                 onFavorite()
@@ -975,7 +977,7 @@ internal fun FileMenuItems(
 
     if (permission.share) {
         DropdownMenuItem(
-            text = { Text("分享") },
+            text = { Text(AppStrings.ui_share) },
             onClick = {
                 onMenuDismiss()
                 onShare()
@@ -991,7 +993,7 @@ internal fun FileMenuItems(
 
     if (permission.info) {
         DropdownMenuItem(
-            text = { Text("属性") },
+            text = { Text(AppStrings.ui_properties) },
             onClick = {
                 onMenuDismiss()
                 onInfo()
@@ -1025,9 +1027,9 @@ fun FileFavoriteCardMenu(
             DropdownMenuItem(
                 text = {
                     if (favorite.isFixed) {
-                        Text("取消")
+                        Text(AppStrings.ui_cancel)
                     } else {
-                        Text("固定")
+                        Text(AppStrings.ui_fixed)
                     }
                 },
                 onClick = {
@@ -1041,7 +1043,7 @@ fun FileFavoriteCardMenu(
                     )
                 })
             DropdownMenuItem(
-                text = { Text("删除") },
+                text = { Text(AppStrings.ui_delete) },
                 onClick = {
                     onRemove()
                     expanded = false

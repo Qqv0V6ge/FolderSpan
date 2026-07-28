@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.buttons
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -18,8 +20,8 @@ fun TestConnectionButton(
     modifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.tertiary,
     contentColor: Color = MaterialTheme.colorScheme.onTertiary,
-    idleText: String = "测试连接",
-    testingText: String = "测试中…",
+    idleText: String = AppStrings.ui_test_connection,
+    testingText: String = AppStrings.ui_testing,
 ) {
     val contentState = testConnectionButtonContentState(
         isTesting = isTesting,
@@ -55,8 +57,8 @@ internal data class TestConnectionButtonContentState(
 
 internal fun testConnectionButtonContentState(
     isTesting: Boolean,
-    idleText: String = "测试连接",
-    testingText: String = "测试中…",
+    idleText: String = AppStrings.ui_test_connection,
+    testingText: String = AppStrings.ui_testing,
 ): TestConnectionButtonContentState {
     return if (isTesting) {
         TestConnectionButtonContentState(

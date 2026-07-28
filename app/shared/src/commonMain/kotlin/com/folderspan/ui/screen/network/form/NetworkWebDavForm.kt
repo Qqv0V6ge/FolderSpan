@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.network.form
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -43,7 +45,7 @@ internal fun LazyGridScope.NetworkWebDavForm(
     host: String,
     onHostChange: (String) -> Unit,
     hostError: Boolean,
-    hostErrorMessage: String = "链接地址不能为空",
+    hostErrorMessage: String = AppStrings.ui_link_address_cannot_empty,
     resolvedBaseUrl: String = "",
     authType: WebDavAuthType,
     onAuthTypeChange: (WebDavAuthType) -> Unit,
@@ -67,13 +69,13 @@ internal fun LazyGridScope.NetworkWebDavForm(
     val authOptions = WebDavAuthType.entries.map { it.label() }
 
     item(span = { GridItemSpan(maxLineSpan) }) {
-        NetworkEditSectionTitle("基本信息")
+        NetworkEditSectionTitle(AppStrings.ui_basic_information)
     }
     item {
         OutlinedTextField(
             value = name,
             onValueChange = onNameChange,
-            label = { Text("名称") },
+            label = { Text(AppStrings.ui_name) },
             isError = nameError,
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
@@ -83,14 +85,14 @@ internal fun LazyGridScope.NetworkWebDavForm(
         OutlinedTextField(
             value = host,
             onValueChange = onHostChange,
-            label = { Text("链接地址") },
+            label = { Text(AppStrings.ui_link_address) },
             isError = hostError,
             singleLine = true,
             supportingText = {
                 if (hostError) {
                     Text(hostErrorMessage, color = MaterialTheme.colorScheme.error)
                 } else {
-                    Text("将使用 $resolvedLabel")
+                    Text(AppStrings.ui_will_use_arg0.format(arg0 = (resolvedLabel).toString()))
                 }
             },
             modifier = Modifier.fillMaxWidth()
@@ -98,14 +100,14 @@ internal fun LazyGridScope.NetworkWebDavForm(
     }
 
     item(span = { GridItemSpan(maxLineSpan) }) {
-        NetworkEditSectionTitle("认证")
+        NetworkEditSectionTitle(AppStrings.ui_certification)
     }
     item(span = { GridItemSpan(maxLineSpan) }) {
         EditableExposedDropdownMenu(
             optionsUiState = StringListUiState(authOptions),
             value = authType.label(),
             onValueChange = { label -> onAuthTypeChange(webDavAuthTypeFromLabel(label)) },
-            label = { Text("认证类型") },
+            label = { Text(AppStrings.ui_certification_type) },
             singleLine = true,
             readOnly = true,
             modifier = Modifier.fillMaxWidth()
@@ -116,7 +118,7 @@ internal fun LazyGridScope.NetworkWebDavForm(
             OutlinedTextField(
                 value = username,
                 onValueChange = onUsernameChange,
-                label = { Text("用户名") },
+                label = { Text(AppStrings.ui_username) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -125,7 +127,7 @@ internal fun LazyGridScope.NetworkWebDavForm(
             PasswordOutlinedTextField(
                 value = password,
                 onValueChange = onPasswordChange,
-                label = { Text("密码") },
+                label = { Text(AppStrings.ui_password) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -136,7 +138,7 @@ internal fun LazyGridScope.NetworkWebDavForm(
             OutlinedTextField(
                 value = tokenHeaderName,
                 onValueChange = onTokenHeaderNameChange,
-                label = { Text("Token Header 名称") },
+                label = { Text(AppStrings.ui_token_header_name) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -145,7 +147,7 @@ internal fun LazyGridScope.NetworkWebDavForm(
             OutlinedTextField(
                 value = tokenPrefix,
                 onValueChange = onTokenPrefixChange,
-                label = { Text("Token 前缀") },
+                label = { Text(AppStrings.ui_token_prefix) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -162,7 +164,7 @@ internal fun LazyGridScope.NetworkWebDavForm(
     }
 
     item(span = { GridItemSpan(maxLineSpan) }) {
-        NetworkEditSectionTitle("自定义 Header")
+        NetworkEditSectionTitle(AppStrings.ui_custom_header)
     }
     headers.forEachIndexed { index, header ->
         item(span = { GridItemSpan(maxLineSpan) }) {
@@ -173,14 +175,14 @@ internal fun LazyGridScope.NetworkWebDavForm(
                 OutlinedTextField(
                     value = header.key,
                     onValueChange = { onHeaderKeyChange(index, it) },
-                    label = { Text("Header 名称") },
+                    label = { Text(AppStrings.ui_header_name) },
                     singleLine = true,
                     modifier = Modifier.weight(1f)
                 )
                 OutlinedTextField(
                     value = header.value,
                     onValueChange = { onHeaderValueChange(index, it) },
-                    label = { Text("Header 值") },
+                    label = { Text(AppStrings.ui_header_value) },
                     singleLine = true,
                     modifier = Modifier.weight(1f)
                 )
@@ -188,7 +190,7 @@ internal fun LazyGridScope.NetworkWebDavForm(
                     onClick = { onRemoveHeader(index) },
                     modifier = Modifier.padding(top = 4.dp)
                 ) {
-                    Icon(Icons.Outlined.Delete, contentDescription = "删除")
+                    Icon(Icons.Outlined.Delete, contentDescription = AppStrings.ui_delete)
                 }
             }
         }
@@ -196,7 +198,7 @@ internal fun LazyGridScope.NetworkWebDavForm(
     item(span = { GridItemSpan(maxLineSpan) }) {
         TextButton(onClick = onAddHeader) {
             Icon(Icons.Default.Add, contentDescription = null)
-            Text("添加 Header")
+            Text(AppStrings.ui_add_header)
         }
     }
 }

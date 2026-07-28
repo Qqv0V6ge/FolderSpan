@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.file
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,7 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 
-@Preview(name = "文件编辑器翻页提示", widthDp = 360, heightDp = 160)
+@Preview(name = "File editor page turn indicator", widthDp = 360, heightDp = 160)
 @Composable
 private fun FileEditorPageTurnIndicatorPreview() {
     MaterialTheme {

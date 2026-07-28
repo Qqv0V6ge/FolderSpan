@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.onboarding
 
+import strings.AppStrings
+
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Devices
@@ -35,30 +37,30 @@ enum class WelcomeAgreementContentPlacement {
     Top,
 }
 
-fun welcomeAgreementTitle(): String = "欢迎使用 FolderSpan"
+fun welcomeAgreementTitle(): String = AppStrings.ui_welcome_folderspan
 
 fun welcomeAgreementSubtitle(): String =
-    "一个面向多设备文件管理、局域网传输和远端存储连接的工具。"
+    AppStrings.ui_tool_multi_device_file_management_lan_transfer_remote_storage
 
 val welcomeAgreementFeatures = listOf(
     WelcomeAgreementFeature(
-        title = "本地文件管理",
-        description = "浏览、复制、移动、重命名和删除本机文件，保持清晰的目录操作体验。",
+        title = AppStrings.ui_local_file_management,
+        description = AppStrings.ui_browse_copy_move_rename_delete_local_files_while_maintaining,
         icon = Icons.Default.FolderOpen,
     ),
     WelcomeAgreementFeature(
-        title = "快捷链接分享",
-        description = "把文件或目录发布成临时访问链接，让其他设备通过浏览器下载或查看。",
+        title = AppStrings.ui_quick_link_sharing,
+        description = AppStrings.ui_publish_files_directories_temporary_access_links_other_devices_download,
         icon = Icons.Default.Link,
     ),
     WelcomeAgreementFeature(
-        title = "同网设备传输",
-        description = "发现并连接同一局域网中的设备，经过对方确认后发送或接收文件。",
+        title = AppStrings.ui_transmission_between_devices_same_network,
+        description = AppStrings.ui_discover_connect_devices_same_lan_send_receive_files_after,
         icon = Icons.Default.Devices,
     ),
     WelcomeAgreementFeature(
-        title = "远端与网盘连接",
-        description = "添加 WebDAV、S3、SMB 等第三方网盘或服务器位置，在统一文件列表中操作。",
+        title = AppStrings.ui_remote_connection_network_disk,
+        description = AppStrings.ui_add_third_party_network_disks_server_locations_such_webdav,
         icon = Icons.Default.Cloud,
     ),
 )
@@ -66,20 +68,20 @@ val welcomeAgreementFeatures = listOf(
 fun welcomeAgreementDocument(type: WelcomeAgreementDocumentType): WelcomeAgreementDocument =
     when (type) {
         WelcomeAgreementDocumentType.UserAgreement -> WelcomeAgreementDocument(
-            title = "用户协议",
+            title = AppStrings.ui_user_agreement,
             paragraphs = listOf(
-                "你可以使用 FolderSpan 管理本地文件、连接同一局域网设备、创建文件分享链接，以及添加 WebDAV、S3、SMB 等第三方网盘或服务器位置。",
-                "你应确保自己有权访问、分享、复制、移动、删除或上传相关文件。因主动分享链接、连接设备或配置远端存储而产生的数据访问行为，由你自行确认并承担相应责任。",
-                "应用可能需要文件访问、局域网访问、通知、后台运行等权限。这些权限用于完成文件浏览、设备发现、传输提醒和分享服务，不应用于与功能无关的用途。",
+                AppStrings.ui_you_can_use_folderspan_manage_local_files_connect_devices,
+                AppStrings.ui_you_should_ensure_that_you_have_rights_access_share,
+                AppStrings.ui_apps_may_require_permissions_such_file_access_lan_access,
             )
         )
 
         WelcomeAgreementDocumentType.PrivacyPolicy -> WelcomeAgreementDocument(
-            title = "隐私政策",
+            title = AppStrings.ui_privacy_policy,
             paragraphs = listOf(
-                "FolderSpan 默认在本机保存设备名称、连接配置、分享设置、网盘配置和界面偏好等必要数据，用于维持软件功能。",
-                "应用不会主动上传你的本地文件。只有当你主动创建分享链接、同意设备连接、发送文件、上传文件，或配置第三方网盘与服务器时，相关文件和连接信息才会通过你选择的网络通道传输。",
-                "局域网设备发现、文件分享链接和第三方网盘访问会使用网络能力。请只连接可信设备和可信服务，并妥善保管分享链接、密码、密钥和远端服务凭据。",
+                AppStrings.ui_folderspan_saves_necessary_data_such_device_name_connection_configuration,
+                AppStrings.ui_app_will_not_actively_upload_your_local_files_only,
+                AppStrings.ui_network_capabilities_used_lan_device_discovery_file_sharing_links,
             )
         )
     }

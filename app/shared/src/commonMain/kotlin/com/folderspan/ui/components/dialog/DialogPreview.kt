@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.dialog
 
+import strings.AppStrings
+
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import com.folderspan.data.file.FileSimpleInfo
@@ -26,9 +28,9 @@ private fun RemoteOpenConfirmDialogPreview() {
 @Composable
 private fun TextFieldDialogPreview() {
     TextFieldDialog(
-        title = "输入名称",
-        label = "名称",
-        initText = "新建文件夹",
+        title = AppStrings.ui_enter_name,
+        label = AppStrings.ui_name,
+        initText = AppStrings.ui_create_new_folder,
         onCancel = { _ -> }
     )
 }
@@ -37,9 +39,9 @@ private fun TextFieldDialogPreview() {
 @Composable
 private fun TextFieldWithTypeDialogPreview() {
     TextFieldWithTypeDialog(
-        title = "新建",
-        label = "名称",
-        initText = "示例",
+        title = AppStrings.ui_new_0cda8d1c,
+        label = AppStrings.ui_name,
+        initText = AppStrings.ui_example,
         onConfirm = { _, _ -> },
         onCancel = {}
     )

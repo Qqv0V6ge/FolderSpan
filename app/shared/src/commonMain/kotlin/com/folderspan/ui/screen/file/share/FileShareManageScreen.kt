@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.file.share
 
+import strings.AppStrings
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -101,9 +103,9 @@ import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 
 private val shareReceiveConnectTypeNameMap = linkedMapOf(
-    AUTO_CONNECT to "自动同意",
-    WAITING to "每次确认",
-    PERMANENTLY_BANNED to "始终拒绝",
+    AUTO_CONNECT to AppStrings.ui_automatic_consent,
+    WAITING to AppStrings.ui_confirm_every_time,
+    PERMANENTLY_BANNED to AppStrings.ui_always_refuse,
 )
 
 private enum class ShareReceiveStatusFilter {
@@ -292,7 +294,7 @@ class FileShareManageScreen : AppScreenRoute {
                     activeFilterCount = activeFilterCount,
                     searchQuery = searchDraft,
                     onSearchQueryChange = { value -> searchDraft = value },
-                    searchPlaceholder = "搜索设备名称",
+                    searchPlaceholder = AppStrings.ui_search_device_name,
                     onReset = {
                         searchQuery = ""
                         searchDraft = ""
@@ -307,7 +309,7 @@ class FileShareManageScreen : AppScreenRoute {
                     }
                 ) {
                     FilterSectionCard(
-                        title = "授权方式",
+                        title = AppStrings.ui_authorization_method,
                         icon = Icons.Default.CheckCircle
                     ) {
                         FlowRow(
@@ -325,7 +327,7 @@ class FileShareManageScreen : AppScreenRoute {
                     }
 
                     FilterSectionCard(
-                        title = "接收目录",
+                        title = AppStrings.ui_receive_directory,
                         icon = Icons.Default.FolderOpen
                     ) {
                         FlowRow(
@@ -349,7 +351,7 @@ class FileShareManageScreen : AppScreenRoute {
             topBar = {
                 TopAppBar(
                     title = {
-                        Text(if (selectionMode) "已选 ${selectedDeviceIds.size} 项" else "分享管理")
+                        Text(if (selectionMode) AppStrings.ui_arg0_items_selected.format(arg0 = (selectedDeviceIds.size).toString()) else AppStrings.ui_share_management)
                     },
                     navigationIcon = {
                         IconButton(
@@ -385,7 +387,7 @@ class FileShareManageScreen : AppScreenRoute {
                                     }
                                 }
                             ) {
-                                Icon(Icons.Default.FilterList, contentDescription = "过滤设备")
+                                Icon(Icons.Default.FilterList, contentDescription = AppStrings.ui_filtration_equipment)
                             }
                         }
 
@@ -397,14 +399,14 @@ class FileShareManageScreen : AppScreenRoute {
                             ) {
                                 Icon(
                                     Icons.Default.DoneAll,
-                                    contentDescription = if (hasAllVisibleSelected) "取消全选" else "全选"
+                                    contentDescription = if (hasAllVisibleSelected) AppStrings.ui_deselect_all else AppStrings.ui_select_all
                                 )
                             }
                         }
 
                         if (!selectionMode && displayDevices.isNotEmpty()) {
                             IconButton(onClick = { selectionMode = true }) {
-                                Icon(Icons.Default.Checklist, contentDescription = "批量操作")
+                                Icon(Icons.Default.Checklist, contentDescription = AppStrings.ui_batch_operation)
                             }
                         }
                     }
@@ -454,9 +456,9 @@ class FileShareManageScreen : AppScreenRoute {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         FileShareDevicePlaceholder(
                             if (activeFilterCount == 0) {
-                                "暂无分享授权设备"
+                                AppStrings.ui_no_shared_authorized_devices_yet
                             } else {
-                                "没有匹配的分享设备"
+                                AppStrings.ui_no_matching_sharing_device
                             }
                         )
                     }
@@ -574,7 +576,7 @@ private fun FileShareDeviceItem(
                 } else {
                     Box {
                         IconButton(onClick = { expanded = true }) {
-                            Icon(Icons.Default.MoreVert, contentDescription = "更多操作")
+                            Icon(Icons.Default.MoreVert, contentDescription = AppStrings.ui_more_actions)
                         }
 
                         DropdownMenu(
@@ -582,7 +584,7 @@ private fun FileShareDeviceItem(
                             onDismissRequest = { expanded = false }
                         ) {
                             DropdownMenuItem(
-                                text = { Text("编辑") },
+                                text = { Text(AppStrings.ui_edit) },
                                 leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
                                 onClick = {
                                     expanded = false
@@ -590,7 +592,7 @@ private fun FileShareDeviceItem(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("删除设备") },
+                                text = { Text(AppStrings.ui_remove_device) },
                                 leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
                                 onClick = {
                                     expanded = false
@@ -647,7 +649,7 @@ private fun ShareReceiveAccessBlock(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "接收分享",
+                    text = AppStrings.ui_receive_share,
                     style = typography.labelLarge,
                     color = colorScheme.onSurface
                 )
@@ -672,7 +674,7 @@ private fun ShareReceiveAccessBlock(
                         if (enabled) {
                             Icon(
                                 imageVector = if (expanded) Icons.Default.ArrowDropUp else Icons.Default.ArrowDropDown,
-                                contentDescription = "修改接收分享授权",
+                                contentDescription = AppStrings.ui_modify_receiving_sharing_authorization,
                                 modifier = Modifier.size(18.dp),
                                 tint = colorScheme.onSurfaceVariant
                             )
@@ -710,7 +712,7 @@ private fun ShareReceiveAccessBlock(
                     tint = colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = path.ifBlank { "未设置接收目录" },
+                    text = path.ifBlank { AppStrings.ui_no_receiving_directory_set },
                     style = typography.bodySmall,
                     color = colorScheme.onSurfaceVariant,
                     maxLines = 2,
@@ -733,13 +735,13 @@ private fun ShareBatchActionsFab(
         modifier = Modifier.padding(8.dp)
     ) {
         FloatingActionButton(onClick = onEdit) {
-            Icon(Icons.Default.Edit, contentDescription = "批量修改分享授权")
+            Icon(Icons.Default.Edit, contentDescription = AppStrings.ui_modify_sharing_authorization_batches)
         }
         ExtendedFloatingActionButton(
             onClick = onDelete,
             containerColor = colorScheme.error,
-            icon = { Icon(Icons.Default.Delete, contentDescription = "批量删除设备") },
-            text = { Text("删除") }
+            icon = { Icon(Icons.Default.Delete, contentDescription = AppStrings.ui_delete_devices_batches) },
+            text = { Text(AppStrings.ui_delete) }
         )
     }
 }
@@ -790,17 +792,17 @@ private fun ShareDeviceEditDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("编辑分享设备") },
+        title = { Text(AppStrings.ui_edit_shared_device) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 TextField(
                     value = deviceName,
                     onValueChange = { value -> deviceName = value },
-                    label = { Text("设备名称") },
+                    label = { Text(AppStrings.ui_device_name_4433eb13) },
                     isError = deviceName.isBlank(),
                     supportingText = {
                         if (deviceName.isBlank()) {
-                            Text("设备名称不能为空")
+                            Text(AppStrings.ui_device_name_cannot_empty)
                         }
                     },
                     singleLine = true,
@@ -811,7 +813,7 @@ private fun ShareDeviceEditDialog(
                     optionsUiState = StringListUiState(shareReceiveConnectTypeNameMap.values.toList()),
                     value = connectionLabel,
                     onValueChange = { value -> connectionLabel = value },
-                    label = { Text("授权方式") },
+                    label = { Text(AppStrings.ui_authorization_method) },
                     readOnly = true,
                     isError = connectionType == null,
                     modifier = Modifier.fillMaxWidth()
@@ -821,18 +823,18 @@ private fun ShareDeviceEditDialog(
                     value = path,
                     enabled = requiresPath,
                     onValueChange = { value -> path = value },
-                    label = { Text("接收目录") },
+                    label = { Text(AppStrings.ui_receive_directory) },
                     trailingIcon = {
                         IconButton(
                             onClick = { showPathSelector = true },
                             enabled = requiresPath
                         ) {
-                            Icon(Icons.Default.FolderOpen, contentDescription = "选择接收目录")
+                            Icon(Icons.Default.FolderOpen, contentDescription = AppStrings.ui_select_receiving_directory)
                         }
                     },
                     supportingText = {
                         if (pathIsError) {
-                            Text("接收目录不能为空")
+                            Text(AppStrings.ui_receiving_directory_cannot_empty)
                         }
                     },
                     isError = pathIsError,
@@ -855,12 +857,12 @@ private fun ShareDeviceEditDialog(
                     )
                 }
             ) {
-                Text("保存")
+                Text(AppStrings.ui_save)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("取消")
+                Text(AppStrings.ui_cancel)
             }
         }
     )
@@ -894,16 +896,16 @@ private fun ShareBatchEditDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("批量修改分享授权") },
+        title = { Text(AppStrings.ui_modify_sharing_authorization_batches) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("将修改已选 $count 台设备的分享接收设置。")
+                Text(AppStrings.ui_shared_reception_settings_selected_arg0_devices_will_modified.format(arg0 = (count).toString()))
 
                 EditableExposedDropdownMenu(
                     optionsUiState = StringListUiState(shareReceiveConnectTypeNameMap.values.toList()),
                     value = connectionLabel,
                     onValueChange = { value -> connectionLabel = value },
-                    label = { Text("授权方式") },
+                    label = { Text(AppStrings.ui_authorization_method) },
                     readOnly = true,
                     isError = connectionType == null,
                     modifier = Modifier.fillMaxWidth()
@@ -913,18 +915,18 @@ private fun ShareBatchEditDialog(
                     value = path,
                     enabled = requiresPath,
                     onValueChange = { value -> path = value },
-                    label = { Text("接收目录") },
+                    label = { Text(AppStrings.ui_receive_directory) },
                     trailingIcon = {
                         IconButton(
                             onClick = { showPathSelector = true },
                             enabled = requiresPath
                         ) {
-                            Icon(Icons.Default.FolderOpen, contentDescription = "选择接收目录")
+                            Icon(Icons.Default.FolderOpen, contentDescription = AppStrings.ui_select_receiving_directory)
                         }
                     },
                     supportingText = {
                         if (pathIsError) {
-                            Text("接收目录不能为空")
+                            Text(AppStrings.ui_receiving_directory_cannot_empty)
                         }
                     },
                     isError = pathIsError,
@@ -946,12 +948,12 @@ private fun ShareBatchEditDialog(
                     )
                 }
             ) {
-                Text("保存")
+                Text(AppStrings.ui_save)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("取消")
+                Text(AppStrings.ui_cancel)
             }
         }
     )
@@ -964,23 +966,27 @@ private fun DeleteShareDevicesDialog(
     onDismiss: () -> Unit
 ) {
     val message = if (devices.size == 1) {
-        "确定要删除设备 \"${devices.first().name}\" 吗？"
+        AppStrings.dialog_delete_device.format(
+            deviceName = devices.first().name,
+        )
     } else {
-        "确定要删除已选 ${devices.size} 台设备吗？"
+        AppStrings.dialog_delete_selected_devices.format(
+            count = devices.size.toString(),
+        )
     }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("确认删除") },
+        title = { Text(AppStrings.ui_confirm_deletion) },
         text = { Text(message) },
         confirmButton = {
             TextButton(onClick = onConfirm) {
-                Text("删除")
+                Text(AppStrings.ui_delete)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("取消")
+                Text(AppStrings.ui_cancel)
             }
         }
     )
@@ -989,10 +995,10 @@ private fun DeleteShareDevicesDialog(
 @Composable
 private fun rememberShareDeviceStatus(connectionType: DeviceConnectType): ShareDeviceStatusUi {
     return when (connectionType) {
-        AUTO_CONNECT -> ShareDeviceStatusUi(Icons.Default.CheckCircle, "自动同意", colorScheme.primary)
-        PERMANENTLY_BANNED -> ShareDeviceStatusUi(Icons.Default.Cancel, "始终拒绝", colorScheme.error)
-        REJECTED -> ShareDeviceStatusUi(Icons.Default.Cancel, "已拒绝", colorScheme.error)
-        APPROVED, WAITING -> ShareDeviceStatusUi(Icons.Default.Schedule, "每次确认", colorScheme.tertiary)
+        AUTO_CONNECT -> ShareDeviceStatusUi(Icons.Default.CheckCircle, AppStrings.ui_automatic_consent, colorScheme.primary)
+        PERMANENTLY_BANNED -> ShareDeviceStatusUi(Icons.Default.Cancel, AppStrings.ui_always_refuse, colorScheme.error)
+        REJECTED -> ShareDeviceStatusUi(Icons.Default.Cancel, AppStrings.ui_rejected, colorScheme.error)
+        APPROVED, WAITING -> ShareDeviceStatusUi(Icons.Default.Schedule, AppStrings.ui_confirm_every_time, colorScheme.tertiary)
     }
 }
 
@@ -1014,10 +1020,10 @@ private fun shareReceiveConnectionTypeForLabel(label: String): DeviceConnectType
 
 private fun ShareReceiveStatusFilter.label(): String {
     return when (this) {
-        ShareReceiveStatusFilter.All -> "全部"
-        ShareReceiveStatusFilter.AutoConfirm -> "自动同意"
-        ShareReceiveStatusFilter.ConfirmEach -> "每次确认"
-        ShareReceiveStatusFilter.Banned -> "拒绝"
+        ShareReceiveStatusFilter.All -> AppStrings.ui_all
+        ShareReceiveStatusFilter.AutoConfirm -> AppStrings.ui_automatic_consent
+        ShareReceiveStatusFilter.ConfirmEach -> AppStrings.ui_confirm_every_time
+        ShareReceiveStatusFilter.Banned -> AppStrings.ui_reject
     }
 }
 
@@ -1033,9 +1039,9 @@ private fun ShareReceiveStatusFilter.matches(connectionType: DeviceConnectType):
 
 private fun ShareReceivePathFilter.label(): String {
     return when (this) {
-        ShareReceivePathFilter.All -> "全部"
-        ShareReceivePathFilter.Configured -> "已设置"
-        ShareReceivePathFilter.Missing -> "未设置"
+        ShareReceivePathFilter.All -> AppStrings.ui_all
+        ShareReceivePathFilter.Configured -> AppStrings.ui_already_set
+        ShareReceivePathFilter.Missing -> AppStrings.ui_not_set
     }
 }
 

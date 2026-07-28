@@ -2,9 +2,10 @@ package com.folderspan.ui.state.main
 
 import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.FileProtocol
+import com.folderspan.test.ChineseLocalizationTest
 import kotlin.test.*
 
-class TaskStateRecoverySupportTest {
+class TaskStateRecoverySupportTest : ChineseLocalizationTest() {
     @Test
     fun restoresInterruptedTaskAsRecoverableFailure() {
         val runtimeStore = TestTaskRuntimePersistenceStore()

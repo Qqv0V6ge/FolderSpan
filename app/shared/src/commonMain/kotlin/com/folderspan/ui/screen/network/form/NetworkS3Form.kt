@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.network.form
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
@@ -37,19 +39,19 @@ internal fun LazyGridScope.NetworkS3Form(
 ) {
     val secretAccessKeySupportingText: (@Composable () -> Unit)? =
         if (secretAccessKeyError) {
-            { Text("SecretAccessKey 不能为空", color = MaterialTheme.colorScheme.error) }
+            { Text(AppStrings.ui_secretaccesskey_cannot_empty, color = MaterialTheme.colorScheme.error) }
         } else {
             null
         }
 
     item(span = { GridItemSpan(maxLineSpan) }) {
-        NetworkEditSectionTitle("基本信息")
+        NetworkEditSectionTitle(AppStrings.ui_basic_information)
     }
     item {
         OutlinedTextField(
             value = name,
             onValueChange = onNameChange,
-            label = { Text("名称") },
+            label = { Text(AppStrings.ui_name) },
             isError = nameError,
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
@@ -66,7 +68,7 @@ internal fun LazyGridScope.NetworkS3Form(
             supportingText = {
                 when {
                     endpointError -> Text(endpointErrorMessage, color = MaterialTheme.colorScheme.error)
-                    endpoint.isNotBlank() -> Text("将使用 $resolvedEndpoint")
+                    endpoint.isNotBlank() -> Text(AppStrings.ui_will_use_arg0.format(arg0 = (resolvedEndpoint).toString()))
                 }
             },
             modifier = Modifier.fillMaxWidth()
@@ -74,7 +76,7 @@ internal fun LazyGridScope.NetworkS3Form(
     }
 
     item(span = { GridItemSpan(maxLineSpan) }) {
-        NetworkEditSectionTitle("认证")
+        NetworkEditSectionTitle(AppStrings.ui_certification)
     }
     item {
         OutlinedTextField(
@@ -101,14 +103,14 @@ internal fun LazyGridScope.NetworkS3Form(
         PasswordOutlinedTextField(
             value = sessionToken,
             onValueChange = onSessionTokenChange,
-            label = { Text("SessionToken(可选)") },
+            label = { Text(AppStrings.ui_sessiontoken_optional) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
     }
 
     item(span = { GridItemSpan(maxLineSpan) }) {
-        NetworkEditSectionTitle("S3 设置")
+        NetworkEditSectionTitle(AppStrings.ui_s3_settings)
     }
     item {
         OutlinedTextField(
@@ -129,7 +131,7 @@ internal fun LazyGridScope.NetworkS3Form(
             singleLine = true,
             supportingText = {
                 if (regionError) {
-                    Text("Region 不能为空", color = MaterialTheme.colorScheme.error)
+                    Text(AppStrings.ui_region_cannot_empty, color = MaterialTheme.colorScheme.error)
                 }
             },
             modifier = Modifier.fillMaxWidth()

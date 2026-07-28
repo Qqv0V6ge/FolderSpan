@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.main
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -50,12 +52,12 @@ internal class ToolboxScreen : AppScreenRoute {
         val navigator = LocalAppNavigator.currentOrThrow
         val tools = listOf(
             ToolboxEntry(
-                title = "同步管理",
+                title = AppStrings.ui_synchronization_management,
                 icon = Icons.Default.Sync,
                 onClick = { navigator.push(SyncManageScreen) },
             ),
             ToolboxEntry(
-                title = "网络管理",
+                title = AppStrings.ui_network_management,
                 icon = Icons.Default.Language,
                 onClick = { navigator.push(NetworkManageScreen()) },
             ),
@@ -65,7 +67,7 @@ internal class ToolboxScreen : AppScreenRoute {
                 onClick = { navigator.push(WebRtcRoomManageScreen()) },
             ),
             ToolboxEntry(
-                title = "设备管理",
+                title = AppStrings.ui_device_management,
                 icon = Icons.Default.Devices,
                 onClick = { navigator.push(DeviceScreen()) },
             ),
@@ -74,7 +76,7 @@ internal class ToolboxScreen : AppScreenRoute {
         AppScaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text("工具箱") },
+                    title = { Text(AppStrings.ui_toolbox) },
                     navigationIcon = {
                         IconButton(onClick = { navigator.pop() }) {
                             Icon(Icons.AutoMirrored.Default.ArrowBack, contentDescription = null)

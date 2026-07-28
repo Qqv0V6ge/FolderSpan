@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.buttons
 
+import strings.AppStrings
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.wrapContentSize
@@ -63,7 +65,7 @@ fun SortButton(
             }
         ) {
             DropdownMenuItem(
-                text = { Text("文件名称") },
+                text = { Text(AppStrings.ui_file_name_572c5cd9) },
                 onClick = {
                     if (sortType == FileFilterSort.NameAsc) {
                         onUpdateSort(FileFilterSort.NameDesc)
@@ -87,7 +89,7 @@ fun SortButton(
                 }
             )
             DropdownMenuItem(
-                text = { Text("文件大小") },
+                text = { Text(AppStrings.ui_file_size) },
                 onClick = {
                     if (sortType == FileFilterSort.SizeAsc) {
                         onUpdateSort(FileFilterSort.SizeDesc)
@@ -111,7 +113,7 @@ fun SortButton(
                 }
             )
             DropdownMenuItem(
-                text = { Text("文件类型") },
+                text = { Text(AppStrings.ui_file_type) },
                 onClick = {
                     if (sortType == FileFilterSort.TypeAsc) {
                         onUpdateSort(FileFilterSort.TypeDesc)
@@ -135,7 +137,7 @@ fun SortButton(
                 }
             )
             DropdownMenuItem(
-                text = { Text("文件创建时间") },
+                text = { Text(AppStrings.ui_file_creation_time) },
                 onClick = {
                     if (sortType == FileFilterSort.CreatedDateAsc) {
                         onUpdateSort(FileFilterSort.CreatedDateDesc)
@@ -159,7 +161,7 @@ fun SortButton(
                 }
             )
             DropdownMenuItem(
-                text = { Text("文件修改时间") },
+                text = { Text(AppStrings.ui_file_modification_time) },
                 onClick = {
                     if (sortType == FileFilterSort.UpdatedDateAsc) {
                         onUpdateSort(FileFilterSort.UpdatedDateDesc)
@@ -185,7 +187,7 @@ fun SortButton(
             if (onHideFileChange != null) {
                 HorizontalDivider()
                 DropdownMenuItem(
-                    text = { Text("显示隐藏文件") },
+                    text = { Text(AppStrings.ui_show_hidden_files) },
                     onClick = { onHideFileChange(!isHideFile) },
                     trailingIcon = if (isHideFile) {
                         {
@@ -203,7 +205,7 @@ fun SortButton(
                 HorizontalDivider()
                 Box {
                     DropdownMenuItem(
-                        text = { Text("ignore 文件") },
+                        text = { Text(AppStrings.ui_ignore_file) },
                         onClick = { ignoreExpanded = true },
                         trailingIcon = {
                             Icon(
@@ -253,7 +255,7 @@ fun IpsButton(
     Box(modifier = Modifier.wrapContentSize(Alignment.TopStart)) {
         Icon(
             Icons.Default.Sensors,
-            "查看 IP 列表",
+            AppStrings.ui_view_ip_list,
             Modifier
                 .clip(RoundedCornerShape(25.dp))
                 .clickable {

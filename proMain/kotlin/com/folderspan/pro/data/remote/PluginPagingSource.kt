@@ -1,5 +1,7 @@
 package com.folderspan.pro.data.remote
 
+import strings.AppStrings
+
 import com.folderspan.pro.data.mapper.arrayValue
 import com.folderspan.pro.data.mapper.intValue
 import com.folderspan.pro.data.mapper.numberString
@@ -69,9 +71,9 @@ private fun JsonElement.toPluginCardUi(): PluginCardUi? {
         ?: obj.stringValue("uuid")
         ?: return null
     return PluginCardUi(
-        title = obj.stringValue("title") ?: obj.stringValue("name") ?: "未命名插件",
-        category = obj.stringValue("category") ?: "未分类",
-        summary = obj.stringValue("summary") ?: obj.stringValue("description") ?: "暂无简介",
+        title = obj.stringValue("title") ?: obj.stringValue("name") ?: AppStrings.ui_unnamed_plugin,
+        category = obj.stringValue("category") ?: AppStrings.ui_uncategorized,
+        summary = obj.stringValue("summary") ?: obj.stringValue("description") ?: AppStrings.ui_no_profile_yet,
         rating = obj.stringValue("rating") ?: obj.numberString("score") ?: "-",
         ratingCount = obj.stringValue("ratingCount") ?: obj.numberString("rating_count") ?: "0",
         downloads = obj.stringValue("downloads") ?: obj.numberString("downloadCount") ?: "0",

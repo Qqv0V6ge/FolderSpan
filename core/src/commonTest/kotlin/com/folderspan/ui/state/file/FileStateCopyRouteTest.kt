@@ -3,13 +3,14 @@ package com.folderspan.ui.state.file
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.share.SYSTEM_SHARE_DESK_ID
+import com.folderspan.test.ChineseLocalizationTest
 import com.folderspan.ui.state.main.TaskProgressRateSample
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-class FileStateCopyRouteTest {
+class FileStateCopyRouteTest : ChineseLocalizationTest() {
 
     @Test
     fun remoteShareToLocalUsesShareRoute() {

@@ -20,6 +20,7 @@ import com.folderspan.ui.screen.onboarding.OnboardingScreen
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
+import strings.AppStrings
 
 /**
  * 设置页面
@@ -32,43 +33,57 @@ class SettingsScreen : AppScreenRoute {
         val permissions = remember { PlatformPermissionProvider.permissions() }
         val settingsItems = listOf(
             SettingItem(
-                title = "外观",
-                subtitle = "切换主题模式、动态取色与自定义主题色",
+                id = "appearance",
+                title = AppStrings.settings_appearance_title,
+                subtitle = AppStrings.settings_appearance_subtitle,
                 onClick = { navigator.push(AppearanceSettingsScreen()) }
             ),
             SettingItem(
-                title = "页面",
-                subtitle = "配置侧边栏显示开关",
+                id = "language",
+                title = AppStrings.settings_language_title,
+                subtitle = AppStrings.settings_language_subtitle,
+                onClick = { navigator.push(LanguageSettingsScreen()) }
+            ),
+            SettingItem(
+                id = "page",
+                title = AppStrings.ui_page,
+                subtitle = AppStrings.ui_configure_sidebar_display_switch,
                 onClick = { navigator.push(PageSettingsScreen()) }
             ),
             SettingItem(
-                title = "安全",
-                subtitle = "配置本地敏感数据加密参数",
+                id = "security",
+                title = AppStrings.ui_safe,
+                subtitle = AppStrings.ui_configure_local_sensitive_data_encryption_parameters,
                 onClick = { navigator.push(SecuritySettingsScreen()) }
             ),
             SettingItem(
-                title = "数据同步",
-                subtitle = "手动选择书签、设备、角色、设置等数据进行同步",
+                id = "data-sync",
+                title = AppStrings.ui_data_synchronization,
+                subtitle = AppStrings.ui_manually_select_bookmarks_devices_roles_settings_other_data_sync,
                 onClick = { navigator.push(ProRoutes.manualDataSyncScreen()) }
             ),
             SettingItem(
-                title = "文件共享",
-                subtitle = "配置文件共享服务设置",
+                id = "file-share",
+                title = AppStrings.ui_file_sharing,
+                subtitle = AppStrings.ui_configure_file_sharing_service_settings,
                 onClick = { navigator.push(FileShareSettingsScreen()) }
             ),
             SettingItem(
-                title = "快捷分享",
-                subtitle = "配置快捷分享服务设置",
+                id = "easy-file-share",
+                title = AppStrings.ui_quick_sharing,
+                subtitle = AppStrings.ui_configure_quick_sharing_service_settings,
                 onClick = { navigator.push(EasyFileShareSettingsScreen()) }
             ),
             SettingItem(
-                title = "目录",
-                subtitle = "查看系统与应用目录路径",
+                id = "directories",
+                title = AppStrings.ui_directory,
+                subtitle = AppStrings.ui_view_system_application_directory_paths,
                 onClick = { navigator.push(DirectoriesSettingsScreen()) }
             ),
             SettingItem(
-                title = "引导页",
-                subtitle = "重新查看快捷分享、设备分享、跨设备文件操作与第三方网盘介绍",
+                id = "onboarding",
+                title = AppStrings.ui_boot_page,
+                subtitle = AppStrings.ui_re_examine_introduction_quick_sharing_device_sharing_cross_device,
                 onClick = { navigator.push(OnboardingScreen(forceView = true)) }
             ),
         ).toMutableList()
@@ -76,8 +91,9 @@ class SettingsScreen : AppScreenRoute {
         if (permissions.isNotEmpty()) {
             settingsItems.add(
                 SettingItem(
-                    title = "权限",
-                    subtitle = "查看与请求平台权限",
+                    id = "permissions",
+                    title = AppStrings.ui_permissions,
+                    subtitle = AppStrings.ui_view_request_platform_permissions,
                     onClick = { navigator.push(PermissionSettingsScreen()) }
                 )
             )
@@ -85,15 +101,17 @@ class SettingsScreen : AppScreenRoute {
 
         settingsItems.add(
             SettingItem(
-                title = "设备信息",
-                subtitle = "查看与编辑当前设备信息",
+                id = "device-info",
+                title = AppStrings.ui_device_information,
+                subtitle = AppStrings.ui_view_edit_current_device_information,
                 onClick = { navigator.push(DeviceInfoScreen()) }
             )
         )
         settingsItems.add(
             SettingItem(
-                title = "开发者设置",
-                subtitle = "进入调试与测试工具",
+                id = "developer",
+                title = AppStrings.ui_developer_settings,
+                subtitle = AppStrings.ui_enter_debugging_testing_tools,
                 onClick = { navigator.push(DeveloperSettingsScreen()) }
             )
         )
@@ -101,7 +119,7 @@ class SettingsScreen : AppScreenRoute {
         AppScaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text("设置") },
+                    title = { Text(AppStrings.settings_title) },
                     navigationIcon = {
                         IconButton({ navigator.pop() }) {
                             Icon(Icons.AutoMirrored.Default.ArrowBack, null)
@@ -117,7 +135,7 @@ class SettingsScreen : AppScreenRoute {
             ) {
                 items(
                     items = settingsItems,
-                    key = { item -> item.title }
+                    key = { item -> item.id }
                 ) { item ->
                     ListItem(
                         headlineContent = { Text(item.title) },
@@ -134,6 +152,7 @@ class SettingsScreen : AppScreenRoute {
 }
 
 private data class SettingItem(
+    val id: String,
     val title: String,
     val subtitle: String,
     val onClick: () -> Unit

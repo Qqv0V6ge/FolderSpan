@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.network.form
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
@@ -19,7 +21,7 @@ internal fun LazyGridScope.NetworkFtpForm(
     host: String,
     onHostChange: (String) -> Unit,
     hostError: Boolean,
-    hostErrorMessage: String = "链接地址不能为空",
+    hostErrorMessage: String = AppStrings.ui_link_address_cannot_empty,
     resolvedBaseUrl: String = "",
     username: String,
     onUsernameChange: (String) -> Unit,
@@ -50,14 +52,14 @@ internal fun LazyGridScope.NetworkFtpForm(
     )
 
     item(span = { GridItemSpan(maxLineSpan) }) {
-        NetworkEditSectionTitle("FTP 设置")
+        NetworkEditSectionTitle(AppStrings.ui_ftp_settings)
     }
     item(span = { GridItemSpan(maxLineSpan) }) {
         EditableExposedDropdownMenu(
             optionsUiState = StringListUiState(encodingOptions),
             value = pathEncoding.label(),
             onValueChange = { label -> onPathEncodingChange(ftpPathEncodingFromLabel(label)) },
-            label = { Text("编码") },
+            label = { Text(AppStrings.ui_encoding) },
             singleLine = true,
             readOnly = true,
             modifier = Modifier.fillMaxWidth()
@@ -65,7 +67,7 @@ internal fun LazyGridScope.NetworkFtpForm(
     }
     item(span = { GridItemSpan(maxLineSpan) }) {
         ListItem(
-            headlineContent = { Text("被动模式") },
+            headlineContent = { Text(AppStrings.ui_passive_mode) },
             trailingContent = {
                 Switch(
                     checked = passiveMode,
@@ -77,7 +79,7 @@ internal fun LazyGridScope.NetworkFtpForm(
     }
     item(span = { GridItemSpan(maxLineSpan) }) {
         ListItem(
-            headlineContent = { Text("启用 FTPS") },
+            headlineContent = { Text(AppStrings.ui_enable_ftps) },
             trailingContent = {
                 Switch(
                     checked = ftpsEnabled,
@@ -90,7 +92,7 @@ internal fun LazyGridScope.NetworkFtpForm(
 }
 
 private fun FtpPathEncoding.label(): String = when (this) {
-    FtpPathEncoding.Auto -> "Auto (推荐)"
+    FtpPathEncoding.Auto -> AppStrings.ui_auto_recommended
     FtpPathEncoding.Utf8 -> "UTF-8"
     FtpPathEncoding.Gb18030 -> "GB18030"
     FtpPathEncoding.ShiftJis -> "Shift_JIS"

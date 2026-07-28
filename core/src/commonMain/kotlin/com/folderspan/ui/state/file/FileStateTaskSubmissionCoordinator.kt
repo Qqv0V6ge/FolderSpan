@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.file
 
+import strings.AppStrings
+
 import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
@@ -20,7 +22,7 @@ internal class FileStateTaskSubmissionCoordinator(
     private val updateFileAndFolder: suspend () -> Unit,
 ) {
     fun deleteFile(task: Task, deleteFileSimpleInfo: FileSimpleInfo) {
-        LogKit.i("开始删除文件: ${deleteFileSimpleInfo.path}")
+        LogKit.i(AppStrings.ui_start_deleting_files_arg0.format(arg0 = (deleteFileSimpleInfo.path).toString()))
         taskState.addOrUpdate(task)
         taskState.registerTaskHandler(task) {
             try {
@@ -32,7 +34,7 @@ internal class FileStateTaskSubmissionCoordinator(
                         task = task,
                         preferredPath = deleteFileSimpleInfo.path,
                         error = result.exceptionOrNull(),
-                        fallback = "删除失败",
+                        fallback = AppStrings.ui_delete_failed,
                     )
                     taskState.putResult(task, deleteFileSimpleInfo.path, message)
                     taskState.updateStatus(task, StatusEnum.FAILURE)
@@ -49,7 +51,7 @@ internal class FileStateTaskSubmissionCoordinator(
         srcFileSimpleInfo: FileSimpleInfo,
         destFileSimpleInfo: FileSimpleInfo,
     ) {
-        LogKit.i("开始复制文件: ${srcFileSimpleInfo.path} -> ${destFileSimpleInfo.path}")
+        LogKit.i(AppStrings.ui_start_copying_files_arg0_arg1.format(arg0 = (srcFileSimpleInfo.path).toString(), arg1 = (destFileSimpleInfo.path).toString()))
         taskState.addOrUpdate(task)
         taskState.registerTaskHandler(task) {
             try {
@@ -62,7 +64,7 @@ internal class FileStateTaskSubmissionCoordinator(
                         task = task,
                         preferredPath = destFileSimpleInfo.path,
                         error = result.exceptionOrNull(),
-                        fallback = "文件复制失败",
+                        fallback = AppStrings.ui_file_copy_failed,
                     )
                     taskState.updateStatus(task, StatusEnum.FAILURE)
                     taskState.putResult(task, destFileSimpleInfo.path, message)
@@ -118,7 +120,7 @@ internal class FileStateTaskSubmissionCoordinator(
                         task = task,
                         preferredPath = destFileInfo.path,
                         error = result.exceptionOrNull(),
-                        fallback = "文件下载失败",
+                        fallback = AppStrings.ui_file_download_failed,
                     )
                     taskState.updateStatus(task, StatusEnum.FAILURE)
                     taskState.putResult(task, destFileInfo.path, message)

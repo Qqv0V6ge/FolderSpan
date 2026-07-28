@@ -1,5 +1,7 @@
 package com.folderspan.pro.presentation.screen.profile
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.SnackbarHostState
@@ -40,8 +42,8 @@ fun EditProfilePage(
     Box(modifier = modifier.fillMaxSize()) {
         AccountEditorScaffold(
             modifier = Modifier.fillMaxSize(),
-            title = "修改资料",
-            subtitle = "更新昵称、头像图片链接和签名。",
+            title = AppStrings.ui_modify_information,
+            subtitle = AppStrings.ui_update_nickname_avatar_picture_link_signature,
             onNavigateBack = onNavigateBack,
             onLogout = onLogout
         ) { layoutMode, maxContentWidth, requestLogout ->
@@ -49,10 +51,10 @@ fun EditProfilePage(
                 maxContentWidth = maxContentWidth,
                 isLoading = state.isLoading,
                 hasContent = state.profile != null,
-                loadingTitle = "正在加载资料",
-                loadingSubtitle = "会先读取当前账号资料。",
-                fallbackTitle = "暂时无法读取资料",
-                fallbackDescription = "当前无法进入资料编辑，请先重新加载。",
+                loadingTitle = AppStrings.ui_loading_data,
+                loadingSubtitle = AppStrings.ui_current_account_information_will_read_first,
+                fallbackTitle = AppStrings.ui_unable_read_data_moment,
+                fallbackDescription = AppStrings.ui_currently_unable_enter_data_editing_please_reload_first,
                 onRetry = onRefresh,
                 onLogout = requestLogout
             ) {

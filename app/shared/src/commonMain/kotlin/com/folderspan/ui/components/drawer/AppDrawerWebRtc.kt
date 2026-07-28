@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.drawer
 
+import strings.AppStrings
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
@@ -70,10 +72,10 @@ internal fun AppDrawerWebRtc(): AppDrawerWebRtcUiState {
     }
     val activeRoom = roomSelection.first
     val isConnecting = connectionStatus == WebRtcConnectionStatus.Connecting
-    val roomName = activeRoom?.name ?: "当前房间"
+    val roomName = activeRoom?.name ?: AppStrings.ui_current_room
     val roomSummary = when (connectionStatus) {
         WebRtcConnectionStatus.Connected,
-        WebRtcConnectionStatus.Connecting -> "${peerSessionStates.size}台设备"
+        WebRtcConnectionStatus.Connecting -> AppStrings.ui_arg0_devices.format(arg0 = (peerSessionStates.size).toString())
         else -> connectionStatus.toRoomChineseLabel()
     }
 
@@ -195,12 +197,12 @@ private fun AppDrawerActiveWebRtcRoomItem(uiState: AppDrawerWebRtcUiState) {
                 Badge(
                     containerColor = MaterialTheme.colorScheme.tertiary
                 ) {
-                    Text("连接中")
+                    Text(AppStrings.ui_connecting)
                 }
             } else {
                 Icon(
                     Icons.Default.Close,
-                    "断开连接",
+                    AppStrings.ui_disconnect,
                     Modifier
                         .clip(RoundedCornerShape(25.dp))
                         .clickable { uiState.deviceState.disconnectWebRtcRoom() }
@@ -226,7 +228,7 @@ private fun AppDrawerPinnedWebRtcRoomItem(
                 source = room.source
             )
         },
-        badge = { Badge { Text("未连接") } },
+        badge = { Badge { Text(AppStrings.ui_not_connected) } },
         selected = false,
         onClick = { uiState.deviceState.connectWebRtcRoom(room) },
         modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)

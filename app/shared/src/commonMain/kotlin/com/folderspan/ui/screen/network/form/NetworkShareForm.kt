@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.network.form
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
@@ -29,25 +31,25 @@ internal fun LazyGridScope.NetworkShareForm(
 ) {
     val nameSupportingText: (@Composable () -> Unit)? =
         if (showNameHint && name.isBlank() && parsedShare != null) {
-            { Text("留空将使用 ${parsedShare.hostLabel}") }
+            { Text(AppStrings.ui_leave_blank_use_arg0.format(arg0 = (parsedShare.hostLabel).toString())) }
         } else {
             null
         }
     val passwordSupportingText: (@Composable () -> Unit)? =
         if (password.isBlank() && parsedShare?.password?.isNotBlank() == true) {
-            { Text("检测到链接内密码") }
+            { Text(AppStrings.ui_password_link_detected) }
         } else {
             null
         }
 
     item(span = { GridItemSpan(maxLineSpan) }) {
-        NetworkEditSectionTitle("基本信息")
+        NetworkEditSectionTitle(AppStrings.ui_basic_information)
     }
     item {
         OutlinedTextField(
             value = name,
             onValueChange = onNameChange,
-            label = { Text("名称") },
+            label = { Text(AppStrings.ui_name) },
             isError = nameError,
             singleLine = true,
             supportingText = nameSupportingText,
@@ -58,21 +60,21 @@ internal fun LazyGridScope.NetworkShareForm(
         OutlinedTextField(
             value = address,
             onValueChange = onAddressChange,
-            label = { Text("链接地址") },
+            label = { Text(AppStrings.ui_link_address) },
             isError = addressError,
             singleLine = true,
             supportingText = {
                 if (addressError) {
                     Text(addressErrorMessage, color = MaterialTheme.colorScheme.error)
                 } else {
-                    Text("将使用 $resolvedBaseUrl")
+                    Text(AppStrings.ui_will_use_arg0.format(arg0 = (resolvedBaseUrl).toString()))
                 }
             },
             modifier = Modifier.fillMaxWidth()
         )
     }
     item(span = { GridItemSpan(maxLineSpan) }) {
-        NetworkEditSectionTitle("访问凭证")
+        NetworkEditSectionTitle(AppStrings.ui_access_credentials)
     }
     item {
         PasswordOutlinedTextField(

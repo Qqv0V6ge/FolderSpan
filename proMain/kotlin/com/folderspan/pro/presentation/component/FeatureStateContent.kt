@@ -1,5 +1,7 @@
 package com.folderspan.pro.presentation.component
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ErrorOutline
@@ -19,7 +21,7 @@ import androidx.compose.ui.unit.dp
 
 internal sealed interface FeatureContentState {
     data class Loading(
-        val message: String = "正在加载...",
+        val message: String = AppStrings.ui_loading_30350f71,
         val description: String? = null,
         val visual: FeatureStateVisual = FeatureStateVisual.Default,
     ) : FeatureContentState
@@ -34,7 +36,7 @@ internal sealed interface FeatureContentState {
     data class Failure(
         val title: String,
         val message: String,
-        val actionLabel: String = "重试",
+        val actionLabel: String = AppStrings.ui_try_again,
         val visual: FeatureStateVisual = FeatureStateVisual.Default,
     ) : FeatureContentState
 

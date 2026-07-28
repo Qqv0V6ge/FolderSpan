@@ -5,6 +5,7 @@ import com.folderspan.data.main.webrtc.WebRtcOfficialGatewayProvider
 import com.folderspan.pro.core.common.normalizeAccessToken
 import com.folderspan.pro.core.datastore.SessionManager
 import io.ktor.http.*
+import strings.AppStrings
 
 private const val OFFICIAL_WEBRTC_WEBSOCKET_PATH = "/api/v1/webrtc/ws"
 private const val PRO_API_DEVICE_ID_HEADER = "X-Device-ID"
@@ -32,11 +33,11 @@ internal fun officialWebRtcWebSocketHeaders(
 ): Result<Map<String, String>> {
     val normalizedToken = normalizeAccessToken(token) ?: token.orEmpty().trim()
     if (normalizedToken.isBlank()) {
-        return Result.failure(IllegalStateException("请先登录后再连接官方 WebRTC 房间。"))
+        return Result.failure(IllegalStateException(AppStrings.ui_log_in_before_connecting_official_webrtc_room))
     }
     val normalizedDeviceId = deviceId.trim()
     if (normalizedDeviceId.isBlank()) {
-        return Result.failure(IllegalStateException("当前设备 ID 为空，无法连接官方 WebRTC 房间。"))
+        return Result.failure(IllegalStateException(AppStrings.ui_device_id_required_for_official_webrtc_room))
     }
 
     val timestamp = requestSigningConfig.timestampProvider()

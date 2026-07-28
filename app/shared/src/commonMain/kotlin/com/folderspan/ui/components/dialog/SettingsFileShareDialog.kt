@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.dialog
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -27,8 +29,8 @@ fun CryptoKeyDialog(
 
     fun validate(input: String): Pair<Boolean, String> {
         return when {
-            input.isBlank() -> Pair(true, "密钥不能为空")
-            input.length < 8 -> Pair(true, "密钥长度至少8位")
+            input.isBlank() -> Pair(true, AppStrings.ui_key_cannot_empty)
+            input.length < 8 -> Pair(true, AppStrings.ui_key_length_must_least_8_bits)
             else -> Pair(false, "")
         }
     }
@@ -44,13 +46,13 @@ fun CryptoKeyDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("修改加密密钥") },
+        title = { Text(AppStrings.ui_modify_encryption_key) },
         text = {
             Column {
                 OutlinedTextField(
                     value = text,
                     onValueChange = { newText -> text = newText },
-                    label = { Text("密钥") },
+                    label = { Text(AppStrings.ui_key) },
                     isError = isError,
                     supportingText = if (isError) {
                         { Text(errorMessage, color = MaterialTheme.colorScheme.error) }
@@ -66,7 +68,7 @@ fun CryptoKeyDialog(
                         .fillMaxWidth()
                         .padding(top = 8.dp)
                 ) {
-                    Text("生成随机密钥")
+                    Text(AppStrings.ui_generate_random_keys)
                 }
             }
         },
@@ -79,12 +81,12 @@ fun CryptoKeyDialog(
                 },
                 enabled = !isError && text.isNotBlank()
             ) {
-                Text("确定")
+                Text(AppStrings.ui_ok)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("取消")
+                Text(AppStrings.ui_cancel)
             }
         }
     )

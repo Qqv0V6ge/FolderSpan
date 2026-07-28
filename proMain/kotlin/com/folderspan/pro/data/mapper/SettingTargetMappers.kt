@@ -1,5 +1,7 @@
 package com.folderspan.pro.data.mapper
 
+import strings.AppStrings
+
 import com.folderspan.pro.core.common.apiDataOrSelf
 import com.folderspan.pro.presentation.screen.profile.SettingTargetViewData
 import com.folderspan.pro.presentation.screen.profile.SettingTargetsPayload
@@ -40,7 +42,7 @@ private fun JsonElement.toSettingTargetViewData(): SettingTargetViewData? {
             ?: obj.stringValue("device_name")
             ?: obj.stringValue("title")
             ?: obj.stringValue("label")
-            ?: "未命名设置",
+            ?: AppStrings.ui_unnamed_setting,
         deviceKey = obj.stringValue("deviceKey") ?: obj.stringValue("device_key"),
         type = obj.stringValue("type")
             ?: obj.stringValue("deviceType")

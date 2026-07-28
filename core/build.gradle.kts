@@ -6,6 +6,7 @@ plugins {
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
     alias(libs.plugins.androidMultiplatformLibrary)
+    alias(libs.plugins.libres)
     alias(libs.plugins.sqldelight)
     alias(libs.plugins.kotlinx.serialization)
 }
@@ -572,7 +573,6 @@ kotlin {
             implementation(libs.bouncycastle.bcprov)
             implementation(libs.bouncycastle.bcpkix)
             implementation(libs.smbj)
-            implementation(libs.androidx.appcompat)
             implementation(libs.androidx.core.ktx)
             implementation(libs.androidx.material3)
             implementation(libs.androidx.activity.compose)
@@ -663,6 +663,116 @@ tasks.matching { it.name == "iosSimulatorArm64Test" }.configureEach {
 
 compose.resources {
     packageOfResClass = "com.folderspan.shared.generated.resources"
+}
+
+libres {
+    generatedClassName = "App"
+    generateNamedArguments = true
+    baseLocaleLanguageCode = "en"
+}
+
+val validateAppStringCatalogs = tasks.register("validateAppStringCatalogs") {
+    group = "verification"
+    description = "Validates that English and Simplified Chinese string catalogs have matching keys and arguments."
+
+    val englishCatalog = layout.projectDirectory.file("src/commonMain/libres/strings/app_en.xml")
+    val simplifiedChineseCatalog = layout.projectDirectory.file("src/commonMain/libres/strings/app_zhHans.xml")
+    inputs.files(englishCatalog, simplifiedChineseCatalog)
+
+    doLast {
+        val stringPattern = Regex("""<string\s+name="([^"]+)"[^>]*>([\s\S]*?)</string>""")
+        val argumentPattern = Regex("""\$\{([A-Za-z][A-Za-z0-9_]*)}""")
+        val simplifiedChineseCharacterPattern = Regex("""[\u3400-\u9fff]""")
+        val englishCatalogText = englishCatalog.asFile.readText()
+
+        fun readCatalog(file: File): Map<String, Set<String>> =
+            stringPattern.findAll(file.readText())
+                .associate { match ->
+                    val key = match.groupValues[1]
+                    val arguments = argumentPattern.findAll(match.groupValues[2])
+                        .map { item -> item.groupValues[1] }
+                        .toSet()
+                    key to arguments
+                }
+
+        val english = readCatalog(englishCatalog.asFile)
+        val simplifiedChinese = readCatalog(simplifiedChineseCatalog.asFile)
+        check(english.keys == simplifiedChinese.keys) {
+            "Localization key mismatch. English-only=${english.keys - simplifiedChinese.keys}, " +
+                "Simplified-Chinese-only=${simplifiedChinese.keys - english.keys}"
+        }
+        english.forEach { (key, arguments) ->
+            check(simplifiedChinese.getValue(key) == arguments) {
+                "Localization argument mismatch for '$key': en=$arguments, zhHans=${simplifiedChinese.getValue(key)}"
+            }
+        }
+
+        val allowedEnglishEndonymKeys = setOf("language_simplified_chinese_title")
+        val untranslatedEnglishKeys = stringPattern
+            .findAll(englishCatalogText)
+            .filter { match ->
+                match.groupValues[1] !in allowedEnglishEndonymKeys &&
+                    simplifiedChineseCharacterPattern.containsMatchIn(match.groupValues[2])
+            }
+            .map { match -> match.groupValues[1] }
+            .toList()
+        check(untranslatedEnglishKeys.isEmpty()) {
+            "English catalog contains untranslated Simplified Chinese values: $untranslatedEnglishKeys"
+        }
+
+        val allowedLowercaseEnglishKeys = setOf(
+            "ui_text_9a3eb34097", // "and" is composed inside a sentence.
+            "ui_text_eb1e6e551f", // "are" is composed inside a sentence.
+        )
+        val allowedLowercaseEnglishPrefixes = listOf(
+            "iOS",
+            "known_hosts",
+            "openFile:",
+        )
+        val lowercaseEnglishStartKeys = stringPattern
+            .findAll(englishCatalogText)
+            .filter { match ->
+                val key = match.groupValues[1]
+                val value = match.groupValues[2].trimStart()
+                key !in allowedLowercaseEnglishKeys &&
+                    allowedLowercaseEnglishPrefixes.none(value::startsWith) &&
+                    value.firstOrNull()?.isLowerCase() == true
+            }
+            .map { match -> match.groupValues[1] }
+            .toList()
+        check(lowercaseEnglishStartKeys.isEmpty()) {
+            "English user-visible strings must use sentence case: $lowercaseEnglishStartKeys"
+        }
+    }
+}
+
+val auditUserVisibleStrings = tasks.register<Exec>("auditUserVisibleStrings") {
+    group = "verification"
+    description = "Rejects unclassified hardcoded Simplified Chinese user-visible Kotlin strings."
+    workingDir(rootProject.projectDir)
+    val pythonExecutable = if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) {
+        "python"
+    } else {
+        "python3"
+    }
+    commandLine(
+        pythonExecutable,
+        rootProject.file("scripts/audit_user_visible_strings.py").absolutePath,
+    )
+    inputs.files(
+        rootProject.fileTree("app/shared/src") { include("**/*.kt") },
+        rootProject.fileTree("app/desktopApp/src") { include("**/*.kt") },
+        rootProject.fileTree("core/src") { include("**/*.kt") },
+        rootProject.fileTree("proMain/kotlin") { include("**/*.kt") },
+        rootProject.file("scripts/audit_user_visible_strings.py"),
+    )
+}
+
+tasks.matching { item -> item.name == "libresGenerateStrings" || item.name == "check" }.configureEach {
+    dependsOn(validateAppStringCatalogs)
+    if (name == "check") {
+        dependsOn(auditUserVisibleStrings)
+    }
 }
 
 sqldelight {

@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.settings
 
+import strings.AppStrings
+
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -52,7 +54,7 @@ class AppearanceSettingsScreen : AppScreenRoute {
         AppScaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text("外观") },
+                    title = { Text(AppStrings.settings_appearance_title) },
                     navigationIcon = {
                         IconButton({ navigator.pop() }) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
@@ -68,7 +70,7 @@ class AppearanceSettingsScreen : AppScreenRoute {
             ) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Text(
-                        text = "主题模式",
+                        text = AppStrings.ui_theme_mode,
                         style = MaterialTheme.typography.titleSmall,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                         color = MaterialTheme.colorScheme.primary
@@ -106,11 +108,11 @@ class AppearanceSettingsScreen : AppScreenRoute {
 
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     ListItem(
-                        headlineContent = { Text("动态取色") },
+                        headlineContent = { Text(AppStrings.ui_dynamic_color_selection) },
                         supportingContent = {
                             Text(
-                                if (isAndroid) "在支持的平台上使用系统取色生成配色方案"
-                                else "仅限 Android 平台支持"
+                                if (isAndroid) AppStrings.ui_use_system_color_picker_generate_color_schemes_supported_platforms
+                                else AppStrings.ui_android_platform_support_only
                             )
                         },
                         trailingContent = {
@@ -130,8 +132,8 @@ class AppearanceSettingsScreen : AppScreenRoute {
 
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     ListItem(
-                        headlineContent = { Text("自定义颜色") },
-                        supportingContent = { Text("使用种子色自动生成符合 Material 3 的完整配色") },
+                        headlineContent = { Text(AppStrings.ui_custom_color) },
+                        supportingContent = { Text(AppStrings.ui_automatically_generate_complete_material_3_compliant_color_palette_using) },
                         trailingContent = {
                             Switch(
                                 checked = customColorEnabled,
@@ -182,13 +184,13 @@ class AppearanceSettingsScreen : AppScreenRoute {
 private data class SeedPreset(val name: String, val hex: String)
 
 private val presetSeedColors = listOf(
-    SeedPreset("暮紫", "#6750A4"),
-    SeedPreset("湖蓝", "#1E88E5"),
-    SeedPreset("鲜橙", "#FF6F00"),
-    SeedPreset("翠绿", "#2E7D32"),
-    SeedPreset("珊瑚", "#E64A19"),
-    SeedPreset("青荷", "#00897B"),
-    SeedPreset("月白", "#607D8B")
+    SeedPreset(AppStrings.ui_mu_zi, "#6750A4"),
+    SeedPreset(AppStrings.ui_lake_blue, "#1E88E5"),
+    SeedPreset(AppStrings.ui_fresh_orange, "#FF6F00"),
+    SeedPreset(AppStrings.ui_verdant, "#2E7D32"),
+    SeedPreset(AppStrings.ui_coral, "#E64A19"),
+    SeedPreset(AppStrings.ui_qinghe, "#00897B"),
+    SeedPreset(AppStrings.ui_white_moon, "#607D8B")
 )
 
 @Composable
@@ -199,7 +201,7 @@ private fun PresetSeedPalette(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
-            text = "快速选择",
+            text = AppStrings.ui_quick_selection,
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -255,7 +257,7 @@ private fun SeedColorRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column {
-            Text("手动调色", style = MaterialTheme.typography.bodyMedium)
+            Text(AppStrings.ui_manual_color_correction, style = MaterialTheme.typography.bodyMedium)
             Text(
                 text = colorHex,
                 style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
@@ -273,7 +275,7 @@ private fun SeedColorRow(
             Button(onClick = onEdit, enabled = enabled) {
                 Icon(Icons.Filled.ColorLens, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("调节")
+                Text(AppStrings.ui_adjust)
             }
         }
     }

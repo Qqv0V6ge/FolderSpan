@@ -1,5 +1,7 @@
 package com.folderspan.service.network
 
+import strings.AppStrings
+
 import com.folderspan.data.main.network.FtpPathEncoding
 import com.folderspan.data.main.network.Network
 import com.folderspan.exception.NetworkUnsupportedException
@@ -23,7 +25,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient, C
         val controlEncoding = ftpExtras.pathEncoding.toControlEncoding()
         val autoDetectUtf8 = ftpExtras.pathEncoding == FtpPathEncoding.Auto
         LogKit.i(
-            "FTP 连接: $host:$port passive=${ftpExtras.passiveMode} ftps=${ftpExtras.ftpsEnabled} encoding=${ftpExtras.pathEncoding}"
+            AppStrings.ui_ftp_connection_arg0_arg1_passive_arg2_ftps_arg3_encoding.format(arg0 = (host).toString(), arg1 = (port).toString(), arg2 = (ftpExtras.passiveMode).toString(), arg3 = (ftpExtras.ftpsEnabled).toString(), arg4 = (ftpExtras.pathEncoding).toString())
         )
         try {
             client.controlEncoding = controlEncoding
@@ -50,7 +52,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient, C
             }
             Result.success(block(client))
         } catch (e: Exception) {
-            LogKit.w("FTP 操作失败: ${e.message}", e)
+            LogKit.w(AppStrings.ui_ftp_operation_failed_arg0.format(arg0 = (e.message).toString()), e)
             Result.failure(e)
         } finally {
             if (client.isConnected) {
@@ -80,7 +82,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient, C
                         isHidden = file.name.startsWith(".")
                     )
                 }
-            LogKit.i("FTP 列表: $target count=${entries.size}")
+            LogKit.i(AppStrings.ui_ftp_list_arg0_count_arg1.format(arg0 = (target).toString(), arg1 = (entries.size).toString()))
             entries
         }
     }
@@ -204,7 +206,7 @@ internal fun copyFileWithFtpSiteCommands(
             !targetPath.contains('\r') &&
             !targetPath.contains('\n')
     ) {
-        "FTP 服务端复制路径不能包含换行符"
+        AppStrings.ui_ftp_server_copy_path_cannot_contain_newline_characters
     }
     val copyFromReply = client.sendCommand("SITE", "CPFR $sourcePath")
     if (
@@ -222,7 +224,7 @@ internal fun copyFileWithFtpSiteCommands(
 }
 
 private fun throwFtpServerCopyFailure(command: String, replyCode: Int, reply: String): Nothing {
-    val message = "FTP 服务器拒绝 SITE $command: ${reply.trim()}"
+    val message = AppStrings.ui_ftp_server_rejected_site_arg0_arg1.format(arg0 = (command).toString(), arg1 = (reply.trim()).toString())
     if (isFtpServerCopyUnsupportedReply(replyCode)) {
         throw NetworkUnsupportedException("无法执行 FTP 服务端复制，$message")
     }

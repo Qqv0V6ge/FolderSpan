@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.settings
 
+import strings.AppStrings
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -82,9 +84,9 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
         fun showAutoStartRestartRequired(enabled: Boolean) {
             showSnackbar(
                 message = if (enabled) {
-                    "已开启自动启动，重启应用后生效"
+                    AppStrings.ui_automatic_startup_enabled_will_take_effect_after_restarting_application
                 } else {
-                    "已关闭自动启动，重启应用后生效"
+                    AppStrings.ui_automatic_startup_turned_off_will_take_effect_after_restarting
                 }
             )
         }
@@ -94,8 +96,8 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
 
             scope.launch {
                 val result = snackbarHostState.showSnackbar(
-                    message = "端口已更新，当前服务正在运行，是否立即重启服务？",
-                    actionLabel = "重启",
+                    message = AppStrings.ui_port_has_been_updated_service_currently_running_do_you,
+                    actionLabel = AppStrings.ui_restart,
                     withDismissAction = true,
                     duration = SnackbarDuration.Long
                 )
@@ -109,9 +111,9 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
                 }
                 snackbarHostState.showSnackbar(
                     message = restartResult.fold(
-                        onSuccess = { "服务已使用新端口重启" },
+                        onSuccess = { AppStrings.ui_service_has_been_restarted_using_new_port },
                         onFailure = { throwable ->
-                            "服务重启失败：${throwable.toServerStartFailureMessage(port)}"
+                            AppStrings.ui_service_restart_failed_arg0.format(arg0 = (throwable.toServerStartFailureMessage(port)).toString())
                         }
                     ),
                     duration = if (restartResult.isSuccess) SnackbarDuration.Short else SnackbarDuration.Long
@@ -122,7 +124,7 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
         AppScaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text("快捷分享") },
+                    title = { Text(AppStrings.ui_quick_sharing) },
                     navigationIcon = {
                         IconButton({ navigator.pop() }) {
                             Icon(Icons.AutoMirrored.Default.ArrowBack, null)
@@ -140,7 +142,7 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
                 // 链接方式分享 - 子标题头部
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Text(
-                        text = "链接方式分享",
+                        text = AppStrings.ui_share_link,
                         style = MaterialTheme.typography.titleSmall,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                         color = MaterialTheme.colorScheme.primary
@@ -150,11 +152,11 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
                 // 端口设置
                 item {
                     ListItem(
-                        headlineContent = { Text("服务端口") },
-                        supportingContent = { Text("当前端口: $easyFileSharePort") },
+                        headlineContent = { Text(AppStrings.ui_service_port) },
+                        supportingContent = { Text(AppStrings.ui_current_port_arg0.format(arg0 = (easyFileSharePort).toString())) },
                         trailingContent = {
                             IconButton(onClick = { showEditPortDialog.value = true }) {
-                                Icon(Icons.Filled.Edit, contentDescription = "编辑端口")
+                                Icon(Icons.Filled.Edit, contentDescription = AppStrings.ui_edit_port)
                             }
                         },
                         modifier = Modifier
@@ -166,8 +168,8 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
                 // 自动启动开关
                 item {
                     ListItem(
-                        headlineContent = { Text("自动启动") },
-                        supportingContent = { Text("应用启动时自动启动快捷分享服务") },
+                        headlineContent = { Text(AppStrings.ui_automatic_start) },
+                        supportingContent = { Text(AppStrings.ui_automatically_start_quick_sharing_service_when_application_starts) },
                         trailingContent = {
                             Switch(
                                 checked = easyFileShareAutoStart,
@@ -187,14 +189,14 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
                     // 默认分享路径
                     item {
                         ListItem(
-                            headlineContent = { Text("默认分享路径") },
+                            headlineContent = { Text(AppStrings.ui_default_sharing_path) },
                             supportingContent = {
                                 if (easyFileShareSharePaths.isEmpty()) {
-                                    Text("未选择默认分享路径（自动启动将失效）")
+                                    Text(AppStrings.ui_no_default_sharing_path_selected_automatic_startup_will_fail)
                                 } else {
                                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Text(
-                                            "修改后仅影响新的链接分享连接",
+                                            AppStrings.ui_modification_only_affects_new_link_sharing_connections,
                                             style = MaterialTheme.typography.bodySmall
                                         )
                                         easyFileShareSharePaths.forEach { path ->
@@ -205,7 +207,7 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
                             },
                             trailingContent = {
                                 IconButton(onClick = { showSharePathSelector = true }) {
-                                    Icon(Icons.Filled.Edit, contentDescription = "编辑默认分享路径")
+                                    Icon(Icons.Filled.Edit, contentDescription = AppStrings.ui_edit_default_sharing_path)
                                 }
                             },
                             modifier = Modifier
@@ -219,8 +221,8 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
                 // 打开页面自动启动
                 item {
                     ListItem(
-                        headlineContent = { Text("打开页面自动启动") },
-                        supportingContent = { Text("进入快捷分享页面时自动启动服务（与\"自动启动\"互斥）") },
+                        headlineContent = { Text(AppStrings.ui_automatically_start_when_opening_page) },
+                        supportingContent = { Text(AppStrings.ui_text_7205f14495) },
                         trailingContent = {
                             Switch(
                                 checked = easyFileShareAutoStartOnOpen,
@@ -238,8 +240,8 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
                 // 离开页面自动关闭服务
                 item {
                     ListItem(
-                        headlineContent = { Text("关闭页面自动关闭服务") },
-                        supportingContent = { Text("离开分享页面时自动停止快捷分享服务") },
+                        headlineContent = { Text(AppStrings.ui_close_page_automatically_close_service) },
+                        supportingContent = { Text(AppStrings.ui_automatically_stop_quick_sharing_service_when_leaving_sharing_page) },
                         trailingContent = {
                             Switch(
                                 checked = easyFileShareAutoStopOnExit,
@@ -257,8 +259,8 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
                 // 默认自动允许开关
                 item {
                     ListItem(
-                        headlineContent = { Text("默认自动允许") },
-                        supportingContent = { Text("设置新连接的\"自动允许\"默认状态（与密码访问互斥）") },
+                        headlineContent = { Text(AppStrings.ui_automatically_allowed_default) },
+                        supportingContent = { Text(AppStrings.ui_set_auto_allow_default_state_new_connections_mutually_exclusive) },
                         trailingContent = {
                             Switch(
                                 checked = easyFileShareAutoApprove,
@@ -282,8 +284,8 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
                 // 默认密码访问开关
                 item {
                     ListItem(
-                        headlineContent = { Text("默认密码访问") },
-                        supportingContent = { Text("设置新连接的\"密码访问\"默认状态（与自动允许互斥）") },
+                        headlineContent = { Text(AppStrings.ui_default_password_access) },
+                        supportingContent = { Text(AppStrings.ui_set_password_access_default_state_new_connections_mutually_exclusive) },
                         trailingContent = {
                             Switch(
                                 checked = easyFileSharePasswordAccess,
@@ -305,8 +307,8 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
                 // 默认加密开关
                 item {
                     ListItem(
-                        headlineContent = { Text("默认启用加密") },
-                        supportingContent = { Text("设置\"加密\"选项的默认状态") },
+                        headlineContent = { Text(AppStrings.ui_encryption_enabled_default) },
+                        supportingContent = { Text(AppStrings.ui_set_default_state_encryption_option) },
                         trailingContent = {
                             Switch(
                                 checked = easyFileShareEncryption,
@@ -324,8 +326,8 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
                 // 默认隐藏文件开关
                 item {
                     ListItem(
-                        headlineContent = { Text("默认允许访问隐藏文件") },
-                        supportingContent = { Text("设置是否默认允许访问隐藏文件和文件夹") },
+                        headlineContent = { Text(AppStrings.ui_allow_access_hidden_files_default) },
+                        supportingContent = { Text(AppStrings.ui_set_whether_allow_access_hidden_files_folders_default) },
                         trailingContent = {
                             Switch(
                                 checked = easyFileShareHideFile,
@@ -343,8 +345,8 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
                 // 允许上传开关
                 item {
                     ListItem(
-                        headlineContent = { Text("允许上传") },
-                        supportingContent = { Text("允许已授权的链接访问者在当前浏览目录上传文件或文件夹") },
+                        headlineContent = { Text(AppStrings.ui_allow_upload) },
+                        supportingContent = { Text(AppStrings.ui_allow_authorized_link_visitors_upload_files_folders_current_browsing) },
                         trailingContent = {
                             Switch(
                                 checked = easyFileShareAllowUpload,
@@ -363,7 +365,7 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
                 // 分享到其他设备 - 子标题头部
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Text(
-                        text = "分享到其他设备",
+                        text = AppStrings.ui_share_other_devices,
                         style = MaterialTheme.typography.titleSmall,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                         color = MaterialTheme.colorScheme.primary
@@ -373,8 +375,8 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
                 // 允许其他设备分享给我
                 item {
                     ListItem(
-                        headlineContent = { Text("允许其他设备分享给我") },
-                        supportingContent = { Text("关闭后，未保存设备的分享请求将自动拒绝") },
+                        headlineContent = { Text(AppStrings.ui_allow_other_devices_share_me) },
+                        supportingContent = { Text(AppStrings.ui_when_turned_off_sharing_requests_unsaved_devices_will_automatically) },
                         trailingContent = {
                             Switch(
                                 checked = easyFileShareAllowDeviceShare,
@@ -392,8 +394,8 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
                 // 点击设备即发送
                 item {
                     ListItem(
-                        headlineContent = { Text("点击设备即发送") },
-                        supportingContent = { Text("开启后点击目标设备会立即发起文件发送，无需二次确认发送文件") },
+                        headlineContent = { Text(AppStrings.ui_click_device_send) },
+                        supportingContent = { Text(AppStrings.ui_after_turning_it_clicking_target_device_will_immediately_initiate) },
                         trailingContent = {
                             Switch(
                                 checked = easyFileShareTapToSend,
@@ -411,8 +413,8 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
                 // 默认隐藏文件开关（分享到其他设备）
                 item {
                     ListItem(
-                        headlineContent = { Text("设备默认允许隐藏文件") },
-                        supportingContent = { Text("分享到其他设备时是否允许访问隐藏文件和文件夹") },
+                        headlineContent = { Text(AppStrings.ui_device_allows_hidden_files_default) },
+                        supportingContent = { Text(AppStrings.ui_whether_allow_access_hidden_files_folders_when_sharing_other) },
                         trailingContent = {
                             Switch(
                                 checked = easyFileShareDeviceHideFile,
@@ -439,12 +441,12 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
                 onConfirm = { selectionUiState ->
                     settingsState.setEasyFileShareSharePaths(selectionUiState.files.map { item -> item.path })
                     showSharePathSelector = false
-                    showSnackbar("默认分享路径已更新，仅影响新的链接分享连接")
+                    showSnackbar(AppStrings.ui_default_sharing_path_has_been_updated_only_affecting_new)
                 },
                 onClear = {
                     settingsState.setEasyFileShareSharePaths(emptyList())
                     showSharePathSelector = false
-                    showSnackbar("默认分享路径已清空，仅影响新的链接分享连接")
+                    showSnackbar(AppStrings.ui_default_sharing_path_has_been_cleared_only_affecting_new)
                 },
                 onDismiss = { showSharePathSelector = false }
             )
@@ -453,15 +455,15 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
         // 端口编辑对话框
         if (showEditPortDialog.value) {
             TextFieldDialog(
-                title = "修改服务端口",
-                label = "端口号",
+                title = AppStrings.ui_modify_service_port,
+                label = AppStrings.ui_port_number,
                 initText = easyFileSharePort.toString(),
                 verifyFun = { text ->
                     val port = text.toIntOrNull()
                     when {
-                        text.isBlank() -> Pair(true, "端口号不能为空")
-                        port == null -> Pair(true, "请输入有效的端口号")
-                        port !in 1024..65535 -> Pair(true, "端口号范围: 1024-65535")
+                        text.isBlank() -> Pair(true, AppStrings.ui_port_number_cannot_empty)
+                        port == null -> Pair(true, AppStrings.ui_invalid_port)
+                        port !in 1024..65535 -> Pair(true, AppStrings.ui_port_number_range_1024_65535)
                         else -> Pair(false, "")
                     }
                 }

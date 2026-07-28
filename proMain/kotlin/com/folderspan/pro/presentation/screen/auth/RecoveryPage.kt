@@ -1,5 +1,7 @@
 package com.folderspan.pro.presentation.screen.auth
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -122,17 +124,17 @@ private fun RecoveryFormSection(
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         FeatureFormHeader(
-            title = if (hasRequestedCode) "修改密码" else "找回密码",
+            title = if (hasRequestedCode) AppStrings.ui_change_password else AppStrings.ui_retrieve_password,
             description = if (hasRequestedCode) {
-                "输入邮箱收到的验证码，并设置新的登录密码。"
+                AppStrings.ui_text_825309dc7c
             } else {
-                "输入注册邮箱获取验证码，再设置新的登录密码。"
+                AppStrings.ui_text_e0f26ed278
             },
         )
 
         if (!hasRequestedCode) {
             FeatureTextField(
-                label = "邮箱",
+                label = AppStrings.ui_email,
                 value = email,
                 onValueChange = onEmailChange,
                 placeholder = "name@example.com",
@@ -143,23 +145,23 @@ private fun RecoveryFormSection(
             )
 
             FeatureSubmitButton(
-                text = if (isSendingCode) "发送中..." else "发送验证码",
+                text = if (isSendingCode) AppStrings.ui_sending_6ed7650f else AppStrings.ui_send_verification_code,
                 onClick = onSendVerificationCode,
                 enabled = formEnabled,
             )
 
             FeatureHintPanel(
-                text = "验证码会发送到你注册时使用的邮箱。",
+                text = AppStrings.ui_verification_code_will_sent_email_address_you_used_when,
                 iconSize = 16.dp,
             )
         }
 
         if (hasRequestedCode) {
             FeatureTextField(
-                label = "验证码",
+                label = AppStrings.ui_verification_code,
                 value = verificationCode,
                 onValueChange = onVerificationCodeChange,
-                placeholder = "输入 6 位数字验证码",
+                placeholder = AppStrings.ui_enter_6_digit_verification_code,
                 keyboardType = KeyboardType.Number,
                 leadingIcon = Icons.Filled.Password,
                 errorMessage = verificationCodeFieldError,
@@ -167,8 +169,8 @@ private fun RecoveryFormSection(
             )
 
             FeaturePasswordField(
-                label = "新密码",
-                placeholder = "至少 8 位",
+                label = AppStrings.ui_new_password,
+                placeholder = AppStrings.ui_least_8_digits,
                 password = newPassword,
                 passwordVisible = passwordVisible,
                 onPasswordChange = onNewPasswordChange,
@@ -178,8 +180,8 @@ private fun RecoveryFormSection(
             )
 
             FeaturePasswordField(
-                label = "确认新密码",
-                placeholder = "再次输入新密码",
+                label = AppStrings.ui_confirm_new_password,
+                placeholder = AppStrings.ui_enter_new_password_again,
                 password = confirmPassword,
                 passwordVisible = confirmPasswordVisible,
                 onPasswordChange = onConfirmPasswordChange,
@@ -189,19 +191,19 @@ private fun RecoveryFormSection(
             )
 
             FeatureHintPanel(
-                text = "密码建议 8-20 位，需包含字母与数字。",
+                text = AppStrings.ui_password_recommended_8_20_characters_long_must_contain_letters,
                 iconSize = 16.dp,
             )
 
             FeatureSubmitButton(
-                text = if (isResettingPassword) "重置中..." else "重置密码",
+                text = if (isResettingPassword) AppStrings.ui_resetting else AppStrings.ui_reset_password,
                 onClick = onSubmitResetPassword,
                 enabled = formEnabled,
             )
         }
 
         FeatureFullWidthTextButton(
-            text = "返回登录",
+            text = AppStrings.ui_return_login,
             onClick = onNavigateToLogin,
             enabled = formEnabled,
         )

@@ -1,5 +1,7 @@
 package com.folderspan.pro.presentation.screen.profile
 
+import strings.AppStrings
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.folderspan.pro.core.common.ApiResult
@@ -79,11 +81,12 @@ class ChangePasswordViewModel(
     fun submit() {
         val current = _state.value
         if (current.isSubmitting) return
-        val oldPasswordError = if (current.oldPassword.isBlank()) "请输入旧密码。" else null
-        val newPasswordError = if (current.newPassword.length < 8) "新密码至少需要 8 位。" else null
+        val oldPasswordError = if (current.oldPassword.isBlank()) AppStrings.ui_please_enter_your_old_password else null
+        val newPasswordError = if (current.newPassword.length < 8) AppStrings.ui_new_password_needs_least_8_characters_long else null
         val confirmPasswordError = when {
-            current.confirmPassword.isBlank() -> "请再次输入新密码。"
-            current.newPassword != current.confirmPassword -> "两次输入的新密码不一致。"
+            current.confirmPassword.isBlank() -> AppStrings.ui_please_enter_your_new_password_again
+            current.newPassword != current.confirmPassword ->
+                AppStrings.validation_new_passwords_do_not_match
             else -> null
         }
         if (oldPasswordError != null || newPasswordError != null || confirmPasswordError != null) {
@@ -103,7 +106,7 @@ class ChangePasswordViewModel(
             when (
                 val result = executor.execute(
                     session = activeSession,
-                    actionLabel = "更新密码",
+                    actionLabel = AppStrings.ui_update_password,
                     onUnauthorized = ::emitLoggedOut,
                 ) { token ->
                     repository.changePassword(
@@ -125,7 +128,7 @@ class ChangePasswordViewModel(
                         confirmPasswordVisible = false,
                         feedback = SectionFeedback(
                             tone = AuthStatusTone.Success,
-                            text = result.data.displaySuccessMessageOrNull() ?: "密码已更新。",
+                            text = result.data.displaySuccessMessageOrNull() ?: AppStrings.ui_password_has_been_updated,
                         ),
                     )
                 }

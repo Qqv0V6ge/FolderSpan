@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.webrtc
 
+import strings.AppStrings
+
 import androidx.compose.animation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -155,7 +157,7 @@ class WebRtcRoomEditScreen(
                             )
                         },
                         onFailure = { error ->
-                            error.message ?: "WebRTC 连接参数不可用"
+                            error.message ?: AppStrings.ui_webrtc_connection_parameters_not_available
                         }
                     )
                 } finally {
@@ -168,7 +170,7 @@ class WebRtcRoomEditScreen(
         AppScaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text(if (isEdit) "编辑房间" else "新增房间") },
+                    title = { Text(if (isEdit) AppStrings.ui_edit_room else AppStrings.ui_add_new_room) },
                     navigationIcon = {
                         IconButton(onClick = navigator::pop) {
                             Icon(Icons.AutoMirrored.Default.ArrowBack, contentDescription = null)
@@ -289,11 +291,11 @@ private fun LazyGridScope.WebRtcRoomForm(
         }
     }
     item(span = { GridItemSpan(maxLineSpan) }) {
-        WebRtcFormSectionHeader("房间信息")
+        WebRtcFormSectionHeader(AppStrings.ui_room_information)
     }
     item {
         WebRtcRoomTextField(
-            label = "房间名称",
+            label = AppStrings.ui_room_name,
             value = name,
             onValueChange = onNameChange,
             isError = nameError
@@ -302,13 +304,13 @@ private fun LazyGridScope.WebRtcRoomForm(
     if (webRtcRoomShowsConnectionFields(source)) {
         item {
             WebRtcRoomTextField(
-                label = "WebSocket 地址",
+                label = AppStrings.ui_websocket_address,
                 value = wssUrl,
                 onValueChange = onWssUrlChange,
                 isError = wssUrlError,
                 supportingText = {
                     if (wssUrlError) {
-                        Text("WebSocket 地址不能为空。", color = MaterialTheme.colorScheme.error)
+                        Text(AppStrings.ui_websocket_address_cannot_empty, color = MaterialTheme.colorScheme.error)
                     }
                 }
             )
@@ -321,9 +323,9 @@ private fun LazyGridScope.WebRtcRoomForm(
                 isError = roomIdBlank || roomIdError,
                 supportingText = {
                     when {
-                        roomIdBlank -> Text("Room ID 不能为空。", color = MaterialTheme.colorScheme.error)
+                        roomIdBlank -> Text(AppStrings.ui_room_id_cannot_empty, color = MaterialTheme.colorScheme.error)
                         roomIdError -> Text(
-                            "Room ID 无效，需为 base64url 256-bit 值。",
+                            AppStrings.ui_room_id_invalid_must_base64url_256_bit_value,
                             color = MaterialTheme.colorScheme.error
                         )
                     }
@@ -331,7 +333,7 @@ private fun LazyGridScope.WebRtcRoomForm(
                 trailingIcon = {
                     TextButton(onClick = onGenerateRoomId) {
                         Icon(Icons.Default.AutoAwesome, contentDescription = null)
-                        Text("生成", modifier = Modifier.padding(start = 4.dp))
+                        Text(AppStrings.ui_generate, modifier = Modifier.padding(start = 4.dp))
                     }
                 }
             )
@@ -347,7 +349,7 @@ private fun LazyGridScope.WebRtcRoomForm(
                     IconButton(onClick = onToggleIceTurnExpanded) {
                         Icon(
                             imageVector = if (isIceTurnExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                            contentDescription = if (isIceTurnExpanded) "折叠 ICE / TURN" else "展开 ICE / TURN"
+                            contentDescription = if (isIceTurnExpanded) AppStrings.ui_folding_ice_turn else AppStrings.ui_expand_ice_turn
                         )
                     }
                 }
@@ -442,17 +444,17 @@ internal fun webRtcRoomDisplayedConnectionFields(
 
 internal fun webRtcRoomConnectionTestMessage(result: WebRtcRoomConnectionTestResult): String {
     return when (result) {
-        WebRtcRoomConnectionTestResult.Success -> "连接成功"
+        WebRtcRoomConnectionTestResult.Success -> AppStrings.ui_connection_successful
         is WebRtcRoomConnectionTestResult.Failure -> {
-            val reason = result.message.ifBlank { "连接失败" }
+            val reason = result.message.ifBlank { AppStrings.ui_connection_failed }
             when {
                 reason.contains("Fail to fetch", ignoreCase = true) ||
                     reason.contains("Failed to fetch", ignoreCase = true) -> {
-                    "连接失败：浏览器无法访问目标服务（请检查 endpoint / CORS / HTTPS 证书）"
+                    AppStrings.ui_connection_failed_browser_cannot_access_target_service_check_endpoint
                 }
 
                 reason == "连接失败" -> reason
-                else -> "连接失败：$reason"
+                else -> AppStrings.ui_connection_failed_arg0.format(arg0 = (reason).toString())
             }
         }
     }
@@ -491,12 +493,12 @@ private fun WebRtcIceTurnFields(
                     onValueChange = onTurnUrlChange
                 )
                 WebRtcRoomTextField(
-                    label = "TURN 用户名",
+                    label = AppStrings.ui_turn_username,
                     value = turnUsername,
                     onValueChange = onTurnUsernameChange
                 )
                 WebRtcRoomTextField(
-                    label = "TURN 密码",
+                    label = AppStrings.ui_turn_password,
                     value = turnPassword,
                     onValueChange = onTurnPasswordChange,
                     isPassword = true
@@ -528,13 +530,13 @@ private fun WebRtcIceTurnFields(
                     horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     WebRtcRoomTextField(
-                        label = "TURN 用户名",
+                        label = AppStrings.ui_turn_username,
                         value = turnUsername,
                         onValueChange = onTurnUsernameChange,
                         modifier = Modifier.weight(1f)
                     )
                     WebRtcRoomTextField(
-                        label = "TURN 密码",
+                        label = AppStrings.ui_turn_password,
                         value = turnPassword,
                         onValueChange = onTurnPasswordChange,
                         isPassword = true,

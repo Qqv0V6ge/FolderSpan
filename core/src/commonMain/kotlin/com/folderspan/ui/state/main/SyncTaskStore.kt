@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.main
 
+import strings.AppStrings
+
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.PathUtils
@@ -63,20 +65,20 @@ class TempSyncTaskStore(
         replaceTextFile(
             path = buildTaskFilePath(normalized.id),
             content = encodeProtoLine(normalized),
-            label = "同步任务",
+            label = AppStrings.ui_sync_tasks,
         )
         normalized
     }
 
     override fun deleteTask(taskId: Long) = withOperationLock {
-        deleteFileIfExists(buildTaskFilePath(taskId), "同步任务")
+        deleteFileIfExists(buildTaskFilePath(taskId), AppStrings.ui_sync_tasks)
         deleteRunsLocked(taskId)
     }
 
     override fun appendRun(record: SyncRunRecord) = withOperationLock {
         ensureParentDirectory(buildRunFilePath(record.taskId))
         FileUtils.createFile(buildRunFilePath(record.taskId)).onFailure { error ->
-            LogKit.e("创建同步运行记录失败: taskId=${record.taskId}", error)
+            LogKit.e(AppStrings.ui_failed_create_synchronization_running_record_taskid_arg0.format(arg0 = (record.taskId).toString()), error)
         }
         runCatching {
             FileUtils.appendToFile(
@@ -84,7 +86,7 @@ class TempSyncTaskStore(
                 encodeProtoLine(record) + "\n",
             )
         }.onFailure { error ->
-            LogKit.e("追加同步运行记录失败: taskId=${record.taskId}", error)
+            LogKit.e(AppStrings.ui_failed_append_synchronization_running_record_taskid_arg0.format(arg0 = (record.taskId).toString()), error)
         }
         trimRunsLocked(record.taskId)
     }
@@ -104,7 +106,7 @@ class TempSyncTaskStore(
             val content = FileUtils.readFile(path).getOrElse { failure -> throw failure }.decodeToString()
             decodeProtoLine<SyncTask>(content)
         }.onFailure { error ->
-            LogKit.e("读取同步任务文件失败: path=$path", error)
+            LogKit.e(AppStrings.ui_failed_read_synchronization_task_file_path_arg0.format(arg0 = (path).toString()), error)
         }.getOrNull()
     }
 
@@ -129,7 +131,7 @@ class TempSyncTaskStore(
             val content = FileUtils.readFile(path).getOrElse { failure -> throw failure }.decodeToString()
             decodeProtoLine<SyncTaskStoreMeta>(content)
         }.onFailure { error ->
-            LogKit.e("读取同步任务仓储元数据失败: path=$path", error)
+            LogKit.e(AppStrings.ui_failed_read_synchronization_task_warehouse_metadata_path_arg0.format(arg0 = (path).toString()), error)
         }.getOrDefault(SyncTaskStoreMeta())
     }
 
@@ -137,12 +139,12 @@ class TempSyncTaskStore(
         replaceTextFile(
             path = buildMetaFilePath(),
             content = encodeProtoLine(meta),
-            label = "同步任务仓储元数据",
+            label = AppStrings.ui_synchronize_task_repository_metadata,
         )
     }
 
     private fun deleteRunsLocked(taskId: Long) {
-        deleteFileIfExists(buildRunFilePath(taskId), "同步运行记录")
+        deleteFileIfExists(buildRunFilePath(taskId), AppStrings.ui_synchronize_running_records)
     }
 
     private fun loadRunRecordsLocked(taskId: Long): List<SyncRunRecord> {
@@ -153,7 +155,7 @@ class TempSyncTaskStore(
                 val trimmed = line.trim()
                 if (trimmed.isEmpty()) return@mapNotNull null
                 runCatching { decodeProtoLine<SyncRunRecord>(trimmed) }
-                    .onFailure { error -> LogKit.e("解析同步运行记录失败: taskId=$taskId", error) }
+                    .onFailure { error -> LogKit.e(AppStrings.ui_failed_parse_synchronization_running_record_taskid_arg0.format(arg0 = (taskId).toString()), error) }
                     .getOrNull()
             }
     }
@@ -171,7 +173,7 @@ class TempSyncTaskStore(
         replaceTextFile(
             path = buildRunFilePath(taskId),
             content = content,
-            label = "同步运行记录",
+            label = AppStrings.ui_synchronize_running_records,
         )
     }
 
@@ -189,14 +191,14 @@ class TempSyncTaskStore(
             }
             renameSiblingFile(tempPath, path).getOrElse { failure -> throw failure }
         }.onFailure { error ->
-            LogKit.e("替换${label}失败: path=$path", error)
+            LogKit.e(AppStrings.ui_replacement_arg0_failed_path_arg1.format(arg0 = (label).toString(), arg1 = (path).toString()), error)
         }
     }
 
     private fun deleteFileIfExists(path: String, label: String) {
         if (!PathUtils.exists(path)) return
         FileUtils.deleteFile(path).onFailure { error ->
-            LogKit.e("删除${label}失败: path=$path", error)
+            LogKit.e(AppStrings.ui_failed_delete_arg0_path_arg1.format(arg0 = (label).toString(), arg1 = (path).toString()), error)
         }
     }
 

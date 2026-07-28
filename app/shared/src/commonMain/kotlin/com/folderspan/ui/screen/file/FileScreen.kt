@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.file
 
+import strings.AppStrings
+
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -316,7 +318,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
                 scope.launch(Dispatchers.Default) {
                     val showSnackbar = snackbarHostState.showSnackbar(
                         message = item.name,
-                        actionLabel = "删除",
+                        actionLabel = AppStrings.ui_delete,
                         withDismissAction = true,
                         duration = SnackbarDuration.Short
                     )
@@ -412,7 +414,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
                     }
                     .onFailure { throwable ->
                         snackbarHostState.showSnackbar(
-                            message = throwable.message ?: "创建失败",
+                            message = throwable.message ?: AppStrings.ui_creation_failed,
                             withDismissAction = true,
                             duration = SnackbarDuration.Short
                         )
@@ -510,7 +512,7 @@ fun FileFilterButtons(
                 }) {
                     Icon(
                         imageVector = Icons.Default.Search,
-                        contentDescription = "搜索"
+                        contentDescription = AppStrings.ui_search
                     )
                 }
             } else {
@@ -520,7 +522,7 @@ fun FileFilterButtons(
                 }) {
                     Icon(
                         imageVector = Icons.Default.Search,
-                        contentDescription = "搜索"
+                        contentDescription = AppStrings.ui_search
                     )
                 }
             }
@@ -546,7 +548,7 @@ fun FileFilterButtons(
 
     if (showSearchDialog) {
         SearchDialog(
-            title = "搜索文件",
+            title = AppStrings.ui_search_files,
             query = searchDraft,
             onQueryChange = { item -> searchDraft = item },
             onConfirm = {
@@ -556,15 +558,15 @@ fun FileFilterButtons(
                 showSearchDialog = false
             },
             onDismissRequest = { showSearchDialog = false },
-            confirmText = "搜索",
-            dismissText = "重置",
+            confirmText = AppStrings.ui_search,
+            dismissText = AppStrings.ui_reset,
             onDismissButtonClick = {
                 fileFilterState.updateSearchText("")
                 fileFilterState.updateSearch(false)
                 searchDraft = ""
                 showSearchDialog = false
             },
-            label = "输入搜索关键词",
+            label = AppStrings.ui_enter_search_keywords,
             leadingIcon = null,
             onClear = { searchDraft = "" }
         )

@@ -1,11 +1,13 @@
 package com.folderspan.pro.presentation.screen.auth
 
+import strings.AppStrings
+
 fun validateLogin(email: String, password: String, agreed: Boolean): String? =
     when {
-        email.isBlank() -> "请输入邮箱。"
-        "@" !in email -> "请输入有效邮箱。"
-        password.length < 6 -> "密码至少需要 6 位。"
-        !agreed -> "请先同意服务条款。"
+        email.isBlank() -> AppStrings.ui_please_enter_your_email_address
+        "@" !in email -> AppStrings.ui_please_enter_valid_email_address
+        password.length < 6 -> AppStrings.ui_password_requires_least_6_characters
+        !agreed -> AppStrings.ui_please_agree_terms_service_first
         else -> null
     }
 
@@ -17,19 +19,19 @@ fun validateRegistration(
     agreed: Boolean,
 ): String? =
     when {
-        name.isBlank() -> "请输入昵称。"
-        email.isBlank() -> "请输入邮箱。"
-        "@" !in email -> "请输入有效邮箱。"
-        password.length < 6 -> "密码至少需要 6 位。"
-        password != confirmPassword -> "两次输入的密码不一致。"
-        !agreed -> "请先同意服务条款。"
+        name.isBlank() -> AppStrings.ui_please_enter_nickname
+        email.isBlank() -> AppStrings.ui_please_enter_your_email_address
+        "@" !in email -> AppStrings.ui_please_enter_valid_email_address
+        password.length < 6 -> AppStrings.ui_password_requires_least_6_characters
+        password != confirmPassword -> AppStrings.validation_passwords_do_not_match
+        !agreed -> AppStrings.ui_please_agree_terms_service_first
         else -> null
     }
 
 fun validateEmail(email: String): String? =
     when {
-        email.isBlank() -> "请输入邮箱。"
-        "@" !in email -> "请输入有效邮箱。"
+        email.isBlank() -> AppStrings.ui_please_enter_your_email_address
+        "@" !in email -> AppStrings.ui_please_enter_valid_email_address
         else -> null
     }
 
@@ -51,11 +53,11 @@ fun validateRecoveryFields(
 ): RecoveryFieldErrors =
     RecoveryFieldErrors(
         email = validateEmail(email),
-        verificationCode = if (verificationCode.isBlank()) "请输入验证码。" else null,
-        newPassword = if (newPassword.length < 6) "新密码至少需要 6 位。" else null,
+        verificationCode = if (verificationCode.isBlank()) AppStrings.ui_please_enter_verification_code else null,
+        newPassword = if (newPassword.length < 6) AppStrings.ui_new_password_needs_least_6_characters_long else null,
         confirmPassword = when {
-            confirmPassword.isBlank() -> "请再次输入新密码。"
-            newPassword != confirmPassword -> "两次输入的密码不一致。"
+            confirmPassword.isBlank() -> AppStrings.ui_please_enter_your_new_password_again
+            newPassword != confirmPassword -> AppStrings.validation_passwords_do_not_match
             else -> null
         },
     )

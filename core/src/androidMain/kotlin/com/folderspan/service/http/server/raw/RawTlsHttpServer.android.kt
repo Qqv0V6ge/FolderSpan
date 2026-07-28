@@ -1,5 +1,7 @@
 package com.folderspan.service.http.server.raw
 
+import strings.AppStrings
+
 import com.folderspan.routes.*
 import com.folderspan.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_HEADER
 import com.folderspan.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_VERSION
@@ -34,7 +36,7 @@ class RawTlsHttpServer {
 
     fun start(port: Int) {
         if (isRunning()) {
-            LogKit.i("Raw TLS 文件共享服务已在运行，跳过重复启动")
+            LogKit.i(AppStrings.ui_raw_tls_file_sharing_service_already_running_skip_repeated)
             return
         }
         try {
@@ -47,7 +49,7 @@ class RawTlsHttpServer {
             )
             startPlainHttpServer(internalHttpPort)
             startTlsHttpServer(internalTlsPort)
-            LogKit.i("Raw TLS/HTTP 文件共享服务开始监听: $port")
+            LogKit.i(AppStrings.ui_raw_tls_http_file_sharing_service_starts_listening_arg0.format(arg0 = (port).toString()))
         } catch (error: Throwable) {
             runBlocking { stop() }
             throw error
@@ -62,7 +64,7 @@ class RawTlsHttpServer {
                 while (isActive) {
                     val client = withContext(Dispatchers.IO) { socket.accept() }
                     if (!clientSemaphore.tryAcquire()) {
-                        LogKit.w("Raw HTTP 连接数已达上限，拒绝新连接")
+                        LogKit.w(AppStrings.ui_number_raw_http_connections_has_reached_upper_limit_new)
                         runCatching { client.close() }
                         continue
                     }
@@ -78,7 +80,7 @@ class RawTlsHttpServer {
                 throw CancellationException("Raw HTTP 文件共享服务已停止")
             } catch (error: Throwable) {
                 if (isActive) {
-                    LogKit.e("Raw HTTP 文件共享服务 accept 异常: ${error.message}", error)
+                    LogKit.e(AppStrings.ui_raw_http_file_sharing_service_accept_exception_arg0.format(arg0 = (error.message).toString()), error)
                 }
             } finally {
                 runCatching { socket.close() }
@@ -98,7 +100,7 @@ class RawTlsHttpServer {
                 while (isActive) {
                     val client = withContext(Dispatchers.IO) { socket.accept() as SSLSocket }
                     if (!clientSemaphore.tryAcquire()) {
-                        LogKit.w("Raw TLS HTTP 连接数已达上限，拒绝新连接")
+                        LogKit.w(AppStrings.ui_number_raw_tls_http_connections_has_reached_upper_limit)
                         runCatching { client.close() }
                         continue
                     }
@@ -114,7 +116,7 @@ class RawTlsHttpServer {
                 throw CancellationException("Raw TLS 文件共享服务已停止")
             } catch (error: Throwable) {
                 if (isActive) {
-                    LogKit.e("Raw TLS 文件共享服务 accept 异常: ${error.message}", error)
+                    LogKit.e(AppStrings.ui_raw_tls_file_sharing_service_accept_exception_arg0.format(arg0 = (error.message).toString()), error)
                 }
             } finally {
                 runCatching { socket.close() }
@@ -187,7 +189,7 @@ class RawTlsHttpServer {
                 if (error.isExpectedClientDisconnect()) {
                     return
                 }
-                LogKit.e("Raw TLS HTTP 请求处理异常: ${error.message}", error)
+                LogKit.e(AppStrings.ui_raw_tls_http_request_processing_exception_arg0.format(arg0 = (error.message).toString()), error)
                 runCatching {
                     writeResponse(
                         client.getOutputStream(),

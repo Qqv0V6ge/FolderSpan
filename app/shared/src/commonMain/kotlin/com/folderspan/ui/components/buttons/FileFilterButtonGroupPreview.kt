@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.buttons
 
+import strings.AppStrings
+
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import com.folderspan.data.file.FileFilterType
@@ -46,7 +48,7 @@ private fun FileFilterButtonGroupPreview() {
             filterFileTypes = listOf(
                 FileFilter(
                     id = 1L,
-                    name = "图片",
+                    name = AppStrings.ui_pictures,
                     type = FileFilterType.Image,
                     extensions = listOf(".png", ".jpg"),
                     icon = null,

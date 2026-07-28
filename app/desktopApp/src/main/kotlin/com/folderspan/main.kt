@@ -14,6 +14,7 @@ import com.folderspan.ui.components.drawer.DeviceConnectNewDialog
 import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.main.HomeState
+import com.folderspan.ui.state.settings.SettingsState
 import com.folderspan.ui.tray.FolderSpanTray
 import com.folderspan.utils.DesktopDpiSupport
 import com.folderspan.utils.DesktopFileDropHandler
@@ -29,6 +30,7 @@ import java.awt.Dimension
 import java.awt.EventQueue
 import java.awt.SystemTray
 import java.awt.Window as AwtWindow
+import strings.AppStrings
 
 fun main() {
     Napier.base(DebugAntilog())
@@ -41,6 +43,8 @@ fun main() {
         val fileState = remember { GlobalContext.get().get<FileState>() }
         val fileShareState = remember { GlobalContext.get().get<FileShareState>() }
         val homeState = remember { GlobalContext.get().get<HomeState>() }
+        val settingsState = remember { GlobalContext.get().get<SettingsState>() }
+        val resolvedLanguage by settingsState.resolvedAppLanguage.collectAsState()
         var isWindowVisible by remember { mutableStateOf(true) }
         var appWindow: AwtWindow? by remember { mutableStateOf(null) }
         var trayConnectDevice by remember { mutableStateOf<SocketDevice?>(null) }
@@ -56,17 +60,19 @@ fun main() {
             }
         }
 
-        FolderSpanTray(
-            isTraySupported = isTraySupported,
-            onOpenApp = openApp,
-            onRequestNewDevice = { item -> trayConnectDevice = item },
-            onExit = { exitApplication() }
-        )
+        key(resolvedLanguage) {
+            FolderSpanTray(
+                isTraySupported = isTraySupported,
+                onOpenApp = openApp,
+                onRequestNewDevice = { item -> trayConnectDevice = item },
+                onExit = { exitApplication() },
+            )
+        }
 
         val windowScale = remember { startupSystemScale ?: 1f }
 
         Window(
-            title = "FolderSpan",
+            title = AppStrings.app_name,
             icon = painterResource(Res.drawable.tray_icon),
             state = rememberWindowState(
                 width = 800.dp,

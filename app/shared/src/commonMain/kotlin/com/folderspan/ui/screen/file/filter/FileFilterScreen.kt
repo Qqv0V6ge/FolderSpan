@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.file.filter
 
+import strings.AppStrings
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.items
@@ -42,7 +44,7 @@ class FileFilterScreen : AppScreenRoute {
         AppScaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text("过滤类型") },
+                    title = { Text(AppStrings.ui_filter_type) },
                     navigationIcon = {
                         IconButton({ navigator.pop() }) {
                             Icon(Icons.AutoMirrored.Default.ArrowBack, null)
@@ -56,7 +58,7 @@ class FileFilterScreen : AppScreenRoute {
                 ExtendedFloatingActionButton(
                     onClick = { fileFilterState.updateCreateDialog(true) },
                     icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                    text = { Text("新增") }
+                    text = { Text(AppStrings.ui_new_2cd9e6ce) }
                 )
             }
         ) { item ->
@@ -95,7 +97,7 @@ class FileFilterScreen : AppScreenRoute {
                                         scope.launch(Dispatchers.Default) {
                                             when (snackbarHostState.showSnackbar(
                                                 message = fileFilter.name,
-                                                actionLabel = "删除",
+                                                actionLabel = AppStrings.ui_delete,
                                                 withDismissAction = true,
                                                 duration = SnackbarDuration.Short
                                             )) {
@@ -128,8 +130,8 @@ class FileFilterScreen : AppScreenRoute {
 
         if (isCreateDialog) {
             TextFieldDialog(
-                "新增类型",
-                label = "名称",
+                AppStrings.ui_new_type,
+                label = AppStrings.ui_name,
                 verifyFun = { text -> VerificationUtils.filterType(text, fileFilterState.filterFileTypes) }
             ) { item ->
                 fileFilterState.updateCreateDialog(false)

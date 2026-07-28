@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.main
 
+import strings.AppStrings
+
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -231,7 +233,7 @@ class TaskState(
         taskScheduler.requestResume(task)
     }
 
-    fun requestCancel(task: Task, reason: String = "用户取消任务") {
+    fun requestCancel(task: Task, reason: String = AppStrings.ui_user_cancels_task) {
         taskScheduler.requestCancel(task, reason)
     }
 
@@ -833,7 +835,7 @@ class TaskState(
                     updated = updated.withValue(TASK_PATH_VALUE_KEY, interruptedPath)
                 }
                 updated = if (hasPendingEntries) {
-                    updated.withResult(interruptedPath.ifBlank { "runtime" }, "任务在应用退出后中断，可继续任务")
+                    updated.withResult(interruptedPath.ifBlank { "runtime" }, AppStrings.ui_task_interrupted_after_application_exits_task_can_continued)
                 } else {
                     updated
                 }
@@ -1002,14 +1004,17 @@ class TaskState(
                 .firstOrNull { entry ->
                     entry.state == TaskRetryState.FAILURE &&
                         entry.resultPath == key &&
-                        entry.failureMessage.isMeaningfulTaskResult()
+                        entry.displayFailureMessage().isMeaningfulTaskResult()
                 }
-                ?.failureMessage
+                ?.displayFailureMessage()
                 ?.let { return it }
         }
         val result = currentTask.result
         preferredKey?.let { key ->
-            result[key]?.takeIf { it.isMeaningfulTaskResult() }?.let { return it }
+            result[key]
+                ?.let { value -> currentTask.resultMessage(key, value) }
+                ?.takeIf { it.isMeaningfulTaskResult() }
+                ?.let { return it }
         }
         currentTask.firstFailureMessage()
             ?.takeIf { item -> item.isMeaningfulTaskResult() }
@@ -1017,11 +1022,17 @@ class TaskState(
         currentTask.retryEntries
             .asReversed()
             .firstOrNull { entry ->
-                entry.state == TaskRetryState.FAILURE && entry.failureMessage.isMeaningfulTaskResult()
+                entry.state == TaskRetryState.FAILURE &&
+                    entry.displayFailureMessage().isMeaningfulTaskResult()
             }
-            ?.failureMessage
+            ?.displayFailureMessage()
             ?.let { return it }
-        return result.entries.lastOrNull { (_, value) -> value.isMeaningfulTaskResult() }?.value
+        return result.entries
+            .toList()
+            .asReversed()
+            .firstNotNullOfOrNull { (key, value) ->
+                currentTask.resultMessage(key, value).takeIf { it.isMeaningfulTaskResult() }
+            }
     }
 
     fun getFailureCount(task: Task): Int {
@@ -1034,9 +1045,9 @@ class TaskState(
         if (summaryCount > 0) return summaryCount
         val storedFailures = failureResultStore.loadFailures(task.key).entries
         if (storedFailures.isNotEmpty()) {
-            return storedFailures.count { item -> item.failureMessage.isNotBlank() }
+            return storedFailures.count { item -> item.displayFailureMessage().isNotBlank() }
         }
-        return task.failedRetryEntries().count { item -> item.failureMessage.isNotBlank() }
+        return task.failedRetryEntries().count { item -> item.displayFailureMessage().isNotBlank() }
     }
 
     fun getFailureSummary(task: Task): Pair<String, String>? {
@@ -1046,12 +1057,12 @@ class TaskState(
 
     fun getFailureSummarySnapshot(task: Task): Pair<String, String>? {
         val storedFailure = failureResultStore.loadFailures(task.key).entries
-            .firstOrNull { item -> item.failureMessage.isNotBlank() }
+            .firstOrNull { item -> item.displayFailureMessage().isNotBlank() }
         val path = task.firstFailurePath()?.takeIf { item -> item.isNotBlank() }
             ?: storedFailure?.resultPath?.takeIf { item -> item.isNotBlank() }
             ?: return null
         val message = task.firstFailureMessage()?.takeIf { item -> item.isNotBlank() }
-            ?: storedFailure?.failureMessage?.takeIf { item -> item.isNotBlank() }
+            ?: storedFailure?.displayFailureMessage()?.takeIf { item -> item.isNotBlank() }
             ?: return null
         return normalizeTaskResultDisplay(path, message)
     }
@@ -1099,7 +1110,7 @@ class TaskState(
             else -> task.failedRetryEntries()
         }
         val failedResults = failedEntries.mapNotNull { entry ->
-            entry.failureMessage.takeIf { item -> item.isNotBlank() }?.let { message ->
+            entry.displayFailureMessage().takeIf { item -> item.isNotBlank() }?.let { message ->
                 normalizeTaskResultDisplay(entry.resultPath, message)
             }
         }
@@ -1111,7 +1122,12 @@ class TaskState(
         val failedPaths = failedEntries.map { item -> item.resultPath }.toSet()
         return (failedResults + summaryFallback) + task.result.entries
             .filterNot { entry -> entry.key in failedPaths }
-            .map { entry -> normalizeTaskResultDisplay(entry.key, entry.value) }
+            .map { entry ->
+                normalizeTaskResultDisplay(
+                    entry.key,
+                    task.resultMessage(entry.key, entry.value),
+                )
+            }
     }
 
     fun loadTaskQueueDisplayResults(
@@ -1153,7 +1169,12 @@ class TaskState(
     fun loadActiveDisplayResultsSnapshot(task: Task): List<Pair<String, String>> {
         return task.activeResults.entries
             .filter { (_, value) -> value.isNotBlank() && !value.isTaskLevelRuntimeStatusMessage() }
-            .map { entry -> normalizeTaskResultDisplay(entry.key, entry.value) }
+            .map { entry ->
+                normalizeTaskResultDisplay(
+                    entry.key,
+                    task.activeResultMessage(entry.key, entry.value),
+                )
+            }
     }
 
     fun loadTaskDisplayResults(task: Task): List<Pair<String, String>> {
@@ -1272,15 +1293,15 @@ class TaskState(
         latestTask: Task?,
         error: Exception,
     ) {
-        LogKit.e("任务执行异常: taskKey=$taskKey", error)
+        LogKit.e(AppStrings.ui_task_execution_exception_taskkey_arg0.format(arg0 = (taskKey).toString()), error)
         val task = getTask(taskKey) ?: latestTask ?: return
         val preferredPath = task.values["path"]?.takeIf { item -> item.isNotBlank() }
         val fallback = when {
-            error is CancellationException -> "任务已取消"
+            error is CancellationException -> AppStrings.message_task_cancelled
             else -> when (task.taskType) {
-                TaskType.Copy -> "复制失败"
-                TaskType.Move -> "移动失败"
-                TaskType.Delete -> "删除失败"
+                TaskType.Copy -> AppStrings.ui_copy_failed
+                TaskType.Move -> AppStrings.ui_move_failed
+                TaskType.Delete -> AppStrings.ui_delete_failed
             }
         }
         val message = resolveTaskFailureMessage(

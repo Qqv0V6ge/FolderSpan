@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.sync
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.items
@@ -77,7 +79,7 @@ class SyncRunDetailScreen(
             topBar = {
                 TopAppBar(
                     title = {
-                        Text(task?.name?.ifBlank { "运行详情" } ?: "运行详情")
+                        Text(task?.name?.ifBlank { AppStrings.ui_run_details } ?: AppStrings.ui_run_details)
                     },
                     navigationIcon = {
                         IconButton(onClick = { navigator.pop() }) {
@@ -87,7 +89,7 @@ class SyncRunDetailScreen(
                     actions = {
                         if (task != null) {
                             IconButton(onClick = { navigator.push(SyncEditScreen(task.id)) }) {
-                                Icon(Icons.Default.Edit, contentDescription = "编辑")
+                                Icon(Icons.Default.Edit, contentDescription = AppStrings.ui_edit)
                             }
                         }
                     }
@@ -101,7 +103,7 @@ class SyncRunDetailScreen(
                         containerColor = MaterialTheme.colorScheme.errorContainer,
                         contentColor = MaterialTheme.colorScheme.onErrorContainer,
                         icon = { Icon(Icons.Default.Delete, contentDescription = null) },
-                        text = { Text("清空记录") },
+                        text = { Text(AppStrings.ui_clear_record) },
                     )
                 }
             } else {
@@ -126,7 +128,7 @@ class SyncRunDetailScreen(
                             )
                         ) {
                             Text(
-                                text = "任务不存在或已删除",
+                                text = AppStrings.ui_task_does_not_exist_has_been_deleted,
                                 modifier = Modifier.padding(14.dp),
                                 style = MaterialTheme.typography.bodyMedium,
                             )
@@ -146,7 +148,7 @@ class SyncRunDetailScreen(
                                 )
                             ) {
                                 Text(
-                                    text = "暂无运行记录",
+                                    text = AppStrings.ui_no_running_records_yet,
                                     modifier = Modifier.padding(14.dp),
                                     style = MaterialTheme.typography.bodyMedium,
                                 )
@@ -160,7 +162,7 @@ class SyncRunDetailScreen(
                                 onRetry = {
                                     syncState.retryFailedItems(task.id, record.runId)
                                     scope.launch {
-                                        snackbarHostState.showSnackbar("已触发重试失败项")
+                                        snackbarHostState.showSnackbar(AppStrings.ui_retry_failed_item_triggered)
                                     }
                                 }
                             )
@@ -174,9 +176,9 @@ class SyncRunDetailScreen(
             AlertDialog(
                 onDismissRequest = { confirmClearRecords = false },
                 icon = { Icon(Icons.Default.Delete, contentDescription = null) },
-                title = { Text("清空执行记录？") },
+                title = { Text(AppStrings.ui_clear_execution_records) },
                 text = {
-                    Text("将清空当前任务的 ${records.size} 条执行记录。此操作不能撤销。")
+                    Text(AppStrings.ui_arg0_execution_records_current_task_will_cleared_this_action.format(arg0 = (records.size).toString()))
                 },
                 confirmButton = {
                     TextButton(
@@ -184,19 +186,19 @@ class SyncRunDetailScreen(
                             syncState.clearRunRecords(task.id)
                             confirmClearRecords = false
                             scope.launch {
-                                snackbarHostState.showSnackbar("已清空执行记录")
+                                snackbarHostState.showSnackbar(AppStrings.ui_execution_records_cleared)
                             }
                         },
                         colors = ButtonDefaults.textButtonColors(
                             contentColor = MaterialTheme.colorScheme.error,
                         ),
                     ) {
-                        Text("清空")
+                        Text(AppStrings.ui_clear)
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = { confirmClearRecords = false }) {
-                        Text("取消")
+                        Text(AppStrings.ui_cancel)
                     }
                 },
             )
@@ -207,8 +209,8 @@ class SyncRunDetailScreen(
 @Composable
 private fun SyncTaskSummaryCard(task: SyncTask, deviceNameByIdUiState: StringMapUiState) {
     val scheduleText = when (task.scheduleType) {
-        SyncScheduleType.Manual -> "手动"
-        SyncScheduleType.Interval -> "每 ${task.intervalMinutes} 分钟"
+        SyncScheduleType.Manual -> AppStrings.ui_manual
+        SyncScheduleType.Interval -> AppStrings.ui_every_arg0_minutes.format(arg0 = (task.intervalMinutes).toString())
     }
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -222,21 +224,21 @@ private fun SyncTaskSummaryCard(task: SyncTask, deviceNameByIdUiState: StringMap
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
-                text = task.name.ifBlank { "未命名同步" },
+                text = task.name.ifBlank { AppStrings.ui_unnamed_sync },
                 style = MaterialTheme.typography.titleMedium,
             )
             Text(
-                text = "来源：${endpointText(task.sourceType.name, task.sourceRef, task.sourcePath, deviceNameByIdUiState.items)}",
+                text = AppStrings.ui_source_arg0.format(arg0 = (endpointText(task.sourceType.name, task.sourceRef, task.sourcePath, deviceNameByIdUiState.items)).toString()),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                text = "目标：${endpointText(task.targetType.name, task.targetRef, task.targetPath, deviceNameByIdUiState.items)}",
+                text = AppStrings.ui_target_arg0.format(arg0 = (endpointText(task.targetType.name, task.targetRef, task.targetPath, deviceNameByIdUiState.items)).toString()),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                text = "调度：$scheduleText",
+                text = AppStrings.ui_scheduling_arg0.format(arg0 = (scheduleText).toString()),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -251,7 +253,7 @@ private fun SyncRunRecordCard(
     onRetry: () -> Unit,
 ) {
     val runTimeText = remember(record.startedAt, record.endedAt) {
-        "开始 ${record.startedAt.timestampToYMDHM()} · 结束 ${record.endedAt.timestampToYMDHM()}"
+        AppStrings.ui_start_arg0_end_arg1.format(arg0 = (record.startedAt.timestampToYMDHM()).toString(), arg1 = (record.endedAt.timestampToYMDHM()).toString())
     }
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -268,7 +270,7 @@ private fun SyncRunRecordCard(
                 style = MaterialTheme.typography.titleSmall,
             )
             Text(
-                text = "成功 ${record.successCount}/${record.totalCount} · 失败 ${record.failureCount}",
+                text = AppStrings.ui_success_arg0_arg1_failure_arg2.format(arg0 = (record.successCount).toString(), arg1 = (record.totalCount).toString(), arg2 = (record.failureCount).toString()),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -295,7 +297,7 @@ private fun SyncRunRecordCard(
             if (record.failureCount > 0) {
                 AssistChip(
                     onClick = onRetry,
-                    label = { Text("重试失败项") },
+                    label = { Text(AppStrings.ui_retry_failed_items) },
                     leadingIcon = {
                         Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
                     }
@@ -307,13 +309,13 @@ private fun SyncRunRecordCard(
 
 private fun statusLabel(status: SyncRunStatus): String {
     return when (status) {
-        SyncRunStatus.Idle -> "空闲"
-        SyncRunStatus.Queued -> "排队中"
-        SyncRunStatus.Running -> "执行中"
-        SyncRunStatus.Success -> "成功"
-        SyncRunStatus.PartialSuccess -> "部分成功"
-        SyncRunStatus.Failure -> "失败"
-        SyncRunStatus.Canceled -> "已取消"
+        SyncRunStatus.Idle -> AppStrings.ui_free_837e7a10
+        SyncRunStatus.Queued -> AppStrings.ui_queuing
+        SyncRunStatus.Running -> AppStrings.ui_executing
+        SyncRunStatus.Success -> AppStrings.ui_success
+        SyncRunStatus.PartialSuccess -> AppStrings.ui_partially_successful
+        SyncRunStatus.Failure -> AppStrings.ui_failed
+        SyncRunStatus.Canceled -> AppStrings.ui_canceled
     }
 }
 
@@ -324,12 +326,12 @@ private fun endpointText(
     deviceNameById: Map<String, String>,
 ): String {
     val endpoint = when (type) {
-        "Local" -> "本地"
+        "Local" -> AppStrings.ui_local
         "Device" -> {
             val deviceName = deviceNameById[ref].orEmpty()
-            "设备(${deviceName.ifBlank { "?" }})"
+            AppStrings.ui_device_arg0.format(arg0 = (deviceName.ifBlank { "?" }).toString())
         }
-        "Network" -> "网络(${ref.ifBlank { "?" }})"
+        "Network" -> AppStrings.ui_network_arg0.format(arg0 = (ref.ifBlank { "?" }).toString())
         else -> type
     }
     return "$endpoint:$path"

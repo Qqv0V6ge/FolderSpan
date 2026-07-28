@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.fileshare
 
+import strings.AppStrings
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -32,7 +34,7 @@ fun FileShareHistoryListItem(
     modifier: Modifier = Modifier,
 ) {
     val sizeText = remember(history.fileSize, history.isDirectory) {
-        if (history.isDirectory) "${history.fileSize}项" else history.fileSize.formatFileSize()
+        if (history.isDirectory) AppStrings.ui_arg0_items.format(arg0 = (history.fileSize).toString()) else history.fileSize.formatFileSize()
     }
     val timestampText = remember(history.timestamp) { history.timestamp.timestampToYMDHM() }
     val statusColor = when (history.status) {
@@ -53,7 +55,7 @@ fun FileShareHistoryListItem(
                 Badge(
                     containerColor = if (history.isOutgoing) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
                 ) {
-                    Text(if (history.isOutgoing) "发送" else "接收")
+                    Text(if (history.isOutgoing) AppStrings.ui_send else AppStrings.ui_receive)
                 }
 
                 Badge(
@@ -61,11 +63,11 @@ fun FileShareHistoryListItem(
                 ) {
                     Text(
                         when (history.status) {
-                            FileShareStatus.WAITING -> "等待中"
-                            FileShareStatus.SENDING -> "传输中"
-                            FileShareStatus.COMPLETED -> "已完成"
-                            FileShareStatus.REJECTED -> "已拒绝"
-                            FileShareStatus.ERROR -> "错误"
+                            FileShareStatus.WAITING -> AppStrings.ui_waiting
+                            FileShareStatus.SENDING -> AppStrings.ui_transmitting
+                            FileShareStatus.COMPLETED -> AppStrings.ui_completed
+                            FileShareStatus.REJECTED -> AppStrings.ui_rejected
+                            FileShareStatus.ERROR -> AppStrings.ui_error
                         }
                     )
                 }
@@ -103,7 +105,7 @@ fun FileShareHistoryListItem(
                 onClick = onDelete,
                 modifier = Modifier.padding(start = 8.dp)
             ) {
-                Icon(Icons.Default.Delete, "删除记录")
+                Icon(Icons.Default.Delete, AppStrings.ui_delete_record)
             }
         }
     )
@@ -134,7 +136,7 @@ fun FileShareHistoryDetailDialog(
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary
                 )
-                Text("分享详情")
+                Text(AppStrings.ui_share_details)
             }
         },
         text = {
@@ -151,39 +153,39 @@ fun FileShareHistoryDetailDialog(
                             .verticalScroll(rememberScrollState())
                     ) {
                         FileShareHistoryDetailSection(
-                            title = "文件信息",
+                            title = AppStrings.ui_file_information,
                             icon = Icons.Default.Description
                         ) {
-                            FileShareHistoryLabeledText("文件名", history.fileName)
-                            FileShareHistoryLabeledText("类型", if (history.isDirectory) "文件夹" else "文件")
+                            FileShareHistoryLabeledText(AppStrings.ui_file_name, history.fileName)
+                            FileShareHistoryLabeledText(AppStrings.ui_type, if (history.isDirectory) AppStrings.ui_folder else AppStrings.ui_file)
                             FileShareHistoryLabeledText(
-                                "大小",
-                                if (history.isDirectory) "${history.fileSize}项" else history.fileSize.formatFileSize()
+                                AppStrings.ui_size,
+                                if (history.isDirectory) AppStrings.ui_arg0_items.format(arg0 = (history.fileSize).toString()) else history.fileSize.formatFileSize()
                             )
-                            FileShareHistoryLabeledText("路径", history.filePath)
+                            FileShareHistoryLabeledText(AppStrings.ui_path, history.filePath)
 
                             if (history.savePath != null && !history.isOutgoing) {
-                                FileShareHistoryLabeledText("保存路径", history.savePath)
+                                FileShareHistoryLabeledText(AppStrings.ui_save_path, history.savePath)
                             }
                         }
 
                         FileShareHistoryDetailSection(
-                            title = "传输信息",
+                            title = AppStrings.ui_transmit_information,
                             icon = Icons.Default.SwapHoriz
                         ) {
                             FileShareHistoryLabeledText(
-                                if (history.isOutgoing) "接收设备" else "发送设备",
+                                if (history.isOutgoing) AppStrings.ui_receiving_equipment else AppStrings.ui_sending_device,
                                 if (history.isOutgoing) history.targetDeviceName else history.sourceDeviceName
                             )
 
-                            FileShareHistoryLabeledText("时间", history.timestamp.timestampToSyncDate())
+                            FileShareHistoryLabeledText(AppStrings.ui_time, history.timestamp.timestampToSyncDate())
 
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
-                                    text = "状态",
+                                    text = AppStrings.ui_status,
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.width(80.dp)
@@ -194,11 +196,11 @@ fun FileShareHistoryDetailDialog(
                                 ) {
                                     Text(
                                         when (history.status) {
-                                            FileShareStatus.WAITING -> "等待中"
-                                            FileShareStatus.SENDING -> "传输中"
-                                            FileShareStatus.COMPLETED -> "已完成"
-                                            FileShareStatus.REJECTED -> "已拒绝"
-                                            FileShareStatus.ERROR -> "错误"
+                                            FileShareStatus.WAITING -> AppStrings.ui_waiting
+                                            FileShareStatus.SENDING -> AppStrings.ui_transmitting
+                                            FileShareStatus.COMPLETED -> AppStrings.ui_completed
+                                            FileShareStatus.REJECTED -> AppStrings.ui_rejected
+                                            FileShareStatus.ERROR -> AppStrings.ui_error
                                         },
                                         color = MaterialTheme.colorScheme.onPrimary
                                     )
@@ -238,10 +240,10 @@ fun FileShareHistoryDetailDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("关闭")
+                Text(AppStrings.ui_close)
             }
             Button(onClick = onDismiss) {
-                Text("跳转")
+                Text(AppStrings.ui_jump)
             }
         }
     )
@@ -295,7 +297,7 @@ fun FileShareHistoryLabeledText(
     label: String,
     value: String?,
     modifier: Modifier = Modifier,
-    emptyPlaceholder: String = "无",
+    emptyPlaceholder: String = AppStrings.ui_none,
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),

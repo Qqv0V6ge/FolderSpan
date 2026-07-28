@@ -1,5 +1,7 @@
 package com.folderspan.utils
 
+import strings.AppStrings
+
 import android.content.Intent
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
@@ -73,8 +75,8 @@ actual object FileUtils {
             runCatching {
                 context.startActivity(chooser)
             }.onFailure { error ->
-                Toast.makeText(context, "无法打开文件", Toast.LENGTH_SHORT).show()
-                LogKit.e("openFile: 无法打开内容Uri -> $file", error)
+                Toast.makeText(context, AppStrings.ui_unable_open_file, Toast.LENGTH_SHORT).show()
+                LogKit.e(AppStrings.ui_openfile_unable_open_content_uri_arg0.format(arg0 = (file).toString()), error)
             }
             return
         }
@@ -96,8 +98,8 @@ actual object FileUtils {
         runCatching {
             context.startActivity(chooser)
         }.onFailure { error ->
-            Toast.makeText(context, "无法打开文件: ${target.name}", Toast.LENGTH_SHORT).show()
-            LogKit.e("openFile: 无法打开文件 -> $file", error)
+            Toast.makeText(context, AppStrings.ui_unable_open_file_arg0.format(arg0 = (target.name).toString()), Toast.LENGTH_SHORT).show()
+            LogKit.e(AppStrings.ui_openfile_unable_open_file_arg0.format(arg0 = (file).toString()), error)
         }
     }
 
@@ -206,7 +208,7 @@ actual object FileUtils {
                 }
             }
         }.onFailure { error ->
-            LogKit.w("内容Uri 文件描述符读取失败，回退流读取: $path, ${error.message}")
+            LogKit.w(AppStrings.ui_content_uri_file_descriptor_read_failed_fallback_stream_read.format(arg0 = (path).toString(), arg1 = (error.message).toString()))
         }.getOrNull()
 
         if (dataByFileDescriptor != null) {
@@ -223,7 +225,7 @@ actual object FileUtils {
                 }
             }
         }.onFailure { error ->
-            LogKit.w("内容Uri 资源描述符读取失败，回退流读取: $path, ${error.message}")
+            LogKit.w(AppStrings.ui_content_uri_resource_descriptor_reading_failed_fallback_stream_reading.format(arg0 = (path).toString(), arg1 = (error.message).toString()))
         }.getOrNull()
 
         if (dataByAssetDescriptor != null) {
@@ -293,7 +295,7 @@ actual object FileUtils {
                 true
             } ?: false
         }.onFailure { error ->
-            LogKit.w("内容Uri 范围分块文件描述符读取失败，回退流读取: $path, ${error.message}")
+            LogKit.w(AppStrings.ui_content_uri_range_chunked_file_descriptor_read_failed_fallback.format(arg0 = (path).toString(), arg1 = (error.message).toString()))
         }.getOrDefault(false)
         if (descriptorRead) return@flow
 
@@ -310,7 +312,7 @@ actual object FileUtils {
                 true
             } ?: false
         }.onFailure { error ->
-            LogKit.w("内容Uri 范围分块资源描述符读取失败，回退流读取: $path, ${error.message}")
+            LogKit.w(AppStrings.ui_content_uri_range_block_resource_descriptor_read_failed_fallback.format(arg0 = (path).toString(), arg1 = (error.message).toString()))
         }.getOrDefault(false)
         if (assetDescriptorRead) return@flow
 

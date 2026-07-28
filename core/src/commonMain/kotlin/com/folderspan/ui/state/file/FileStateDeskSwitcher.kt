@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.file
 
+import strings.AppStrings
+
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.PathInfo
 import com.folderspan.data.main.DiskBase
@@ -131,20 +133,20 @@ internal class FileStateDeskSwitcher(
             }
 
             if (themeResult == null) {
-                LogKit.w("远程设备 ${type.id} 当前无可用主题通道")
+                LogKit.w(AppStrings.ui_there_currently_no_available_topic_channels_remote_device_arg0.format(arg0 = (type.id).toString()))
                 mainState.setRemoteColorScheme(null)
             } else {
                 themeResult.onSuccess { response ->
                     val colorScheme = response.colorScheme.toColorScheme()
-                    LogKit.i("获取到远程设备ColorScheme (isDark=$isDark) 并应用")
+                    LogKit.i(AppStrings.ui_get_remote_device_colorscheme_isdark_arg0_apply_it.format(arg0 = (isDark).toString()))
                     mainState.setRemoteColorScheme(colorScheme)
                 }.onFailure { e ->
-                    LogKit.w("获取远程设备主题失败: ${e.message}", e)
+                    LogKit.w(AppStrings.ui_failed_get_remote_device_topic_arg0.format(arg0 = (e.message).toString()), e)
                     mainState.setRemoteColorScheme(null)
                 }
             }
         } catch (e: Exception) {
-            LogKit.e("获取远程设备主题异常: ${e.message}", e)
+            LogKit.e(AppStrings.ui_get_remote_device_topic_exception_arg0.format(arg0 = (e.message).toString()), e)
             mainState.setRemoteColorScheme(null)
         }
     }

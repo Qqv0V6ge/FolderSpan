@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.network.form
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
@@ -22,17 +24,17 @@ internal fun LazyGridScope.NetworkStandardForm(
     password: String,
     onPasswordChange: (String) -> Unit,
     resolvedBaseUrl: String = "",
-    hostErrorMessage: String = "链接地址不能为空",
+    hostErrorMessage: String = AppStrings.ui_link_address_cannot_empty,
 ) {
     val resolvedLabel = resolvedBaseUrl.ifBlank { host }
     item(span = { GridItemSpan(maxLineSpan) }) {
-        NetworkEditSectionTitle("基本信息")
+        NetworkEditSectionTitle(AppStrings.ui_basic_information)
     }
     item {
         OutlinedTextField(
             value = name,
             onValueChange = onNameChange,
-            label = { Text("名称") },
+            label = { Text(AppStrings.ui_name) },
             isError = nameError,
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
@@ -42,27 +44,27 @@ internal fun LazyGridScope.NetworkStandardForm(
         OutlinedTextField(
             value = host,
             onValueChange = onHostChange,
-            label = { Text("链接地址") },
+            label = { Text(AppStrings.ui_link_address) },
             isError = hostError,
             singleLine = true,
             supportingText = {
                 if (hostError) {
                     Text(hostErrorMessage, color = MaterialTheme.colorScheme.error)
                 } else {
-                    Text("将使用 $resolvedLabel")
+                    Text(AppStrings.ui_will_use_arg0.format(arg0 = (resolvedLabel).toString()))
                 }
             },
             modifier = Modifier.fillMaxWidth()
         )
     }
     item(span = { GridItemSpan(maxLineSpan) }) {
-        NetworkEditSectionTitle("认证")
+        NetworkEditSectionTitle(AppStrings.ui_certification)
     }
     item {
         OutlinedTextField(
             value = username,
             onValueChange = onUsernameChange,
-            label = { Text("用户名") },
+            label = { Text(AppStrings.ui_username) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
@@ -71,7 +73,7 @@ internal fun LazyGridScope.NetworkStandardForm(
         PasswordOutlinedTextField(
             value = password,
             onValueChange = onPasswordChange,
-            label = { Text("密码") },
+            label = { Text(AppStrings.ui_password) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )

@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.drawer
 
+import strings.AppStrings
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
@@ -87,7 +89,7 @@ internal fun LazyListScope.appDrawerNetwork(uiState: AppDrawerNetworkUiState) {
         contentType = "drawer_group_header",
     ) {
         AppDrawerHeader(
-            title = "网络",
+            title = AppStrings.ui_network,
             actions = { AppDrawerNetworkActions(uiState) },
         )
     }
@@ -181,11 +183,11 @@ private fun AppDrawerConnectedNetworkItem(
             if (isConnecting) {
                 Badge(
                     containerColor = MaterialTheme.colorScheme.tertiary
-                ) { Text("连接中") }
+                ) { Text(AppStrings.ui_connecting) }
             } else {
                 Icon(
                     Icons.Default.Close,
-                    "断开连接",
+                    AppStrings.ui_disconnect,
                     Modifier
                         .clip(RoundedCornerShape(25.dp))
                         .clickable {
@@ -242,5 +244,5 @@ internal fun AppDrawerNetworkDialog(uiState: AppDrawerNetworkUiState) {
 }
 
 private fun formatProtocolLabel(network: Network): String {
-    return if (network is NetworkShare) "链接分享" else network.protocol
+    return if (network is NetworkShare) AppStrings.ui_link_sharing else network.protocol
 }

@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.file
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -203,8 +205,8 @@ class RecentScreen : AppScreenRoute {
             if (recents.isEmpty()) return
             scope.launch {
                 val result = snackbarHostState.showSnackbar(
-                    message = "清空所有最近记录？",
-                    actionLabel = "清空",
+                    message = AppStrings.ui_clear_all_recent_records,
+                    actionLabel = AppStrings.ui_clear,
                     withDismissAction = true
                 )
                 if (result == SnackbarResult.ActionPerformed) {
@@ -218,8 +220,8 @@ class RecentScreen : AppScreenRoute {
             if (selectedIds.isEmpty()) return
             scope.launch {
                 val result = snackbarHostState.showSnackbar(
-                    message = "删除选中的 ${selectedIds.size} 条记录？",
-                    actionLabel = "删除",
+                    message = AppStrings.ui_delete_selected_arg0_records.format(arg0 = (selectedIds.size).toString()),
+                    actionLabel = AppStrings.ui_delete,
                     withDismissAction = true
                 )
                 if (result == SnackbarResult.ActionPerformed) {
@@ -260,7 +262,7 @@ class RecentScreen : AppScreenRoute {
                     FileProtocol.Device -> {
                         val resolvedId = recent.protocolId
                         if (resolvedId.isBlank()) {
-                            snackbarHostState.showSnackbar("目标不可用")
+                            snackbarHostState.showSnackbar(AppStrings.ui_target_unavailable)
                             return@launch
                         }
                         val connected = deviceState.devices.firstOrNull { item -> item.id == resolvedId }
@@ -272,7 +274,7 @@ class RecentScreen : AppScreenRoute {
                             item.id == resolvedId && item.transportType == DeviceTransportType.Http
                         }
                         if (socketDevice == null) {
-                            snackbarHostState.showSnackbar("目标不可用")
+                            snackbarHostState.showSnackbar(AppStrings.ui_target_unavailable)
                             return@launch
                         }
                         updateDeviceConnectType(socketDevice.id, ConnectType.Loading)
@@ -281,25 +283,25 @@ class RecentScreen : AppScreenRoute {
                             deviceState.devices.firstOrNull { item -> item.id == resolvedId }
                         } catch (_: Exception) {
                             updateDeviceConnectType(socketDevice.id, ConnectType.Fail)
-                            snackbarHostState.showSnackbar("目标不可用")
+                            snackbarHostState.showSnackbar(AppStrings.ui_target_unavailable)
                             return@launch
                         }
                         if (target == null) {
-                            snackbarHostState.showSnackbar("目标不可用")
+                            snackbarHostState.showSnackbar(AppStrings.ui_target_unavailable)
                             return@launch
                     }
                     openOnDesk(target)
                 }
 
                 FileProtocol.Share -> {
-                    snackbarHostState.showSnackbar("最近记录不支持分享来源")
+                    snackbarHostState.showSnackbar(AppStrings.ui_recent_records_do_not_support_sharing_sources)
                     return@launch
                 }
 
                 FileProtocol.Network -> {
                     val resolvedId = recent.protocolId
                     if (resolvedId.isBlank()) {
-                        snackbarHostState.showSnackbar("目标不可用")
+                        snackbarHostState.showSnackbar(AppStrings.ui_target_unavailable)
                             return@launch
                         }
                         networkState.loadPersisted()
@@ -308,7 +310,7 @@ class RecentScreen : AppScreenRoute {
                         val entry = connectedEntry
                             ?: networkState.entries.firstOrNull { item -> item.network.protocolId == resolvedId }
                         if (entry == null) {
-                            snackbarHostState.showSnackbar("目标不可用")
+                            snackbarHostState.showSnackbar(AppStrings.ui_target_unavailable)
                             return@launch
                         }
                         if (connectedEntry == null) {
@@ -326,9 +328,9 @@ class RecentScreen : AppScreenRoute {
                 TopAppBar(
                     title = {
                         if (isSelectionMode) {
-                            Text("已选择 ${selectedIds.size} 项")
+                            Text(AppStrings.ui_arg0_items_selected_eeeea2a7.format(arg0 = (selectedIds.size).toString()))
                         } else {
-                            Text("最近")
+                            Text(AppStrings.ui_recently)
                         }
                     },
                     navigationIcon = {
@@ -351,7 +353,7 @@ class RecentScreen : AppScreenRoute {
                                 onClick = { confirmDeleteSelected() },
                                 enabled = selectedIds.isNotEmpty()
                             ) {
-                                Icon(Icons.Default.Delete, contentDescription = "删除记录")
+                                Icon(Icons.Default.Delete, contentDescription = AppStrings.ui_delete_record)
                             }
                         } else {
                             if (hasActiveFilter) {
@@ -361,7 +363,7 @@ class RecentScreen : AppScreenRoute {
                                 }) {
                                     Icon(
                                         Icons.Default.Search,
-                                        contentDescription = "搜索与筛选，当前${activeFilterCount}个条件"
+                                        contentDescription = AppStrings.ui_search_filter_current_arg0_conditions.format(arg0 = (activeFilterCount).toString())
                                     )
                                 }
                             } else {
@@ -369,12 +371,12 @@ class RecentScreen : AppScreenRoute {
                                     searchDraft = searchText
                                     showFilterSheet = true
                                 }) {
-                                    Icon(Icons.Default.Search, contentDescription = "搜索与筛选")
+                                    Icon(Icons.Default.Search, contentDescription = AppStrings.ui_search_filter)
                                 }
                             }
                             if (recents.isNotEmpty()) {
                                 IconButton(onClick = { confirmClearAll() }) {
-                                    Icon(Icons.Default.Delete, contentDescription = "清空记录")
+                                    Icon(Icons.Default.Delete, contentDescription = AppStrings.ui_clear_record)
                                 }
                             }
                         }
@@ -427,7 +429,7 @@ class RecentScreen : AppScreenRoute {
                             IconButton(onClick = { toggleSelection(recent) }) {
                                 Icon(
                                     imageVector = if (isSelected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
-                                    contentDescription = if (isSelected) "取消选择" else "选择最近"
+                                    contentDescription = if (isSelected) AppStrings.ui_deselect else AppStrings.ui_select_recent
                                 )
                             }
                         },
@@ -454,7 +456,7 @@ class RecentScreen : AppScreenRoute {
                         activeFilterCount = activeFilterCount,
                         searchQuery = searchDraft,
                         onSearchQueryChange = { value -> searchDraft = value },
-                        searchPlaceholder = "搜索名称或路径",
+                        searchPlaceholder = AppStrings.ui_search_name_path,
                         onReset = { resetFilter() },
                         onApply = {
                             searchText = searchDraft.trim()
@@ -462,7 +464,7 @@ class RecentScreen : AppScreenRoute {
                         }
                     ) {
                         FilterSectionCard(
-                            title = "协议",
+                            title = AppStrings.ui_agreement,
                             icon = Icons.Default.Storage
                         ) {
                             FlowRow(
@@ -486,7 +488,7 @@ class RecentScreen : AppScreenRoute {
                         }
 
                         FilterSectionCard(
-                            title = "文件类型",
+                            title = AppStrings.ui_file_type,
                             icon = Icons.Default.Folder
                         ) {
                             FlowRow(
@@ -504,7 +506,7 @@ class RecentScreen : AppScreenRoute {
                         }
 
                         FilterSectionCard(
-                            title = "时间范围",
+                            title = AppStrings.ui_time_range,
                             icon = Icons.Default.Schedule
                         ) {
                             FlowRow(

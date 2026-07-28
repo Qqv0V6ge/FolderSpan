@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.file
 
+import strings.AppStrings
+
 import com.folderspan.service.operation.OperationParallelismConfig
 import com.folderspan.service.operation.processItemsAdaptive
 import com.folderspan.ui.state.main.TaskRuntimeQueueEntry
@@ -15,7 +17,7 @@ internal suspend fun executeDirectoryCreateQueueAdaptiveBatch(
     ensureRunning: suspend () -> Unit = {},
     dynamicMaxParallelismProvider: () -> Int,
     createDirectory: suspend (TaskRuntimeQueueEntry) -> Result<Boolean>,
-    retryableFailureFallback: String = "文件夹创建失败",
+    retryableFailureFallback: String = AppStrings.ui_folder_creation_failed,
     onStarted: suspend (TaskRuntimeQueuedEntry, String) -> Unit = { _, _ -> },
     onActiveParallelismChanged: suspend (Int) -> Unit = {},
     onSuccess: suspend (TaskRuntimeQueuedEntry, String) -> Unit,

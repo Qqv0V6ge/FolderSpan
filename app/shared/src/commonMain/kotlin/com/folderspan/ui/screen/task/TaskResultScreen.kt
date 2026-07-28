@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.task
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -112,7 +114,7 @@ class TaskResultScreen(
             }
         }
         val searchErrorText = if (useRegexInput && searchInputText.isNotEmpty() && inputSearchRegex == null) {
-            "正则表达式错误"
+            AppStrings.ui_regular_expression_error
         } else {
             ""
         }
@@ -147,7 +149,7 @@ class TaskResultScreen(
         AppScaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text("任务结果") },
+                    title = { Text(AppStrings.ui_task_results) },
                     navigationIcon = {
                         IconButton(
                             onClick = {
@@ -178,18 +180,18 @@ class TaskResultScreen(
                             isError = searchInputText.isNotEmpty() && searchErrorText.isNotEmpty(),
                             singleLine = true,
                             onValueChange = { newText -> searchInputText = newText },
-                            label = { Text("搜索路径") },
+                            label = { Text(AppStrings.ui_search_path) },
                             leadingIcon = {
                                 IconButton(onClick = { useRegexInput = !useRegexInput }) {
                                     Icon(
                                         if (useRegexInput) Icons.Default.Code else Icons.Default.CodeOff,
-                                        contentDescription = "启用正则",
+                                        contentDescription = AppStrings.ui_enable_regex,
                                     )
                                 }
                             },
                             trailingIcon = {
                                 IconButton(onClick = { searchInputText = "" }) {
-                                    Icon(Icons.Default.Close, contentDescription = "清除")
+                                    Icon(Icons.Default.Close, contentDescription = AppStrings.ui_clear_7b15e5e8)
                                 }
                             },
                             supportingText = { Text(searchErrorText) },
@@ -208,7 +210,7 @@ class TaskResultScreen(
                                     appliedUseRegex = useRegexInput
                                 }
                             ) {
-                                Text("搜索")
+                                Text(AppStrings.ui_search)
                             }
                         }
                         // 多选 Chips：用于选择信息类型
@@ -259,12 +261,12 @@ class TaskResultScreen(
                                 .padding(horizontal = 8.dp, vertical = 4.dp)
                         ) {
                             Text(
-                                text = "路径",
+                                text = AppStrings.ui_path,
                                 modifier = Modifier.weight(1f),
                                 style = MaterialTheme.typography.titleMedium
                             )
                             Text(
-                                text = "信息",
+                                text = AppStrings.ui_information,
                                 style = MaterialTheme.typography.titleMedium
                             )
                         }

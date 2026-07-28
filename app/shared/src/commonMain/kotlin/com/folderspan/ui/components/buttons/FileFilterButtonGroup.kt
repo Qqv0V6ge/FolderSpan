@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.buttons
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
@@ -123,7 +125,7 @@ fun FileFilterButtonGroup(
 
             FilterChip(
                 selected = uiState.folderSelected,
-                label = { Text("文件夹(${uiState.folderCount})") },
+                label = { Text(AppStrings.ui_folder_arg0.format(arg0 = (uiState.folderCount).toString())) },
                 leadingIcon = { getFileFilterType(FileFilterType.Folder) },
                 shape = RoundedCornerShape(25.dp),
                 onClick = { onCheckedFileFilterTypeChange(uiState.folderSelected, FileFilterType.Folder) },
@@ -136,7 +138,7 @@ fun FileFilterButtonGroup(
 
             FilterChip(
                 selected = uiState.fileSelected,
-                label = { Text("文件(${uiState.fileCount})") },
+                label = { Text(AppStrings.ui_file_arg0_92fcc6ae.format(arg0 = (uiState.fileCount).toString())) },
                 leadingIcon = { getFileFilterType(FileFilterType.File) },
                 shape = RoundedCornerShape(25.dp),
                 onClick = { onCheckedFileFilterTypeChange(uiState.fileSelected, FileFilterType.File) },
@@ -149,7 +151,7 @@ fun FileFilterButtonGroup(
 
             FilterChip(
                 selected = uiState.hiddenSelected,
-                label = { Text("隐藏(${uiState.hiddenCount})") },
+                label = { Text(AppStrings.ui_hide_arg0.format(arg0 = (uiState.hiddenCount).toString())) },
                 leadingIcon = { getFileFilterType(FileFilterType.Hidden) },
                 shape = RoundedCornerShape(25.dp),
                 onClick = { onCheckedFileFilterTypeChange(uiState.hiddenSelected, FileFilterType.Hidden) },

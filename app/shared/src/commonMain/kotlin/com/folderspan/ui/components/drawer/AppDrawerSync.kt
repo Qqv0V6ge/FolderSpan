@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.drawer
 
+import strings.AppStrings
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -80,7 +82,7 @@ internal fun LazyListScope.appDrawerSync(uiState: AppDrawerSyncUiState) {
         contentType = "drawer_group_header",
     ) {
         AppDrawerHeader(
-            title = "同步",
+            title = AppStrings.ui_sync,
             actions = { AppDrawerSyncActions(uiState) },
         )
     }
@@ -142,7 +144,7 @@ private fun AppDrawerSyncTaskItem(
         label = {
             Column {
                 Text(
-                    text = task.name.ifBlank { "未命名同步" },
+                    text = task.name.ifBlank { AppStrings.ui_unnamed_sync },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -156,7 +158,11 @@ private fun AppDrawerSyncTaskItem(
         badge = {
             Icon(
                 if (task.lastStatus == SyncRunStatus.Running) Icons.Default.Stop else Icons.Default.PlayArrow,
-                if (task.lastStatus == SyncRunStatus.Running) "停止同步" else "立即同步",
+                if (task.lastStatus == SyncRunStatus.Running) {
+                    AppStrings.ui_stop_sync
+                } else {
+                    AppStrings.ui_sync_now
+                },
                 Modifier
                     .clip(RoundedCornerShape(25.dp))
                     .clickable {
@@ -197,12 +203,12 @@ private fun SyncStatusIcon(status: SyncRunStatus) {
 
 private fun syncStatusLabel(status: SyncRunStatus): String {
     return when (status) {
-        SyncRunStatus.Idle -> "空闲"
-        SyncRunStatus.Queued -> "排队中"
-        SyncRunStatus.Running -> "执行中"
-        SyncRunStatus.Success -> "成功"
-        SyncRunStatus.PartialSuccess -> "部分成功"
-        SyncRunStatus.Failure -> "失败"
-        SyncRunStatus.Canceled -> "已取消"
+        SyncRunStatus.Idle -> AppStrings.ui_free_837e7a10
+        SyncRunStatus.Queued -> AppStrings.ui_queuing
+        SyncRunStatus.Running -> AppStrings.ui_executing
+        SyncRunStatus.Success -> AppStrings.ui_success
+        SyncRunStatus.PartialSuccess -> AppStrings.ui_partially_successful
+        SyncRunStatus.Failure -> AppStrings.ui_failed
+        SyncRunStatus.Canceled -> AppStrings.ui_canceled
     }
 }

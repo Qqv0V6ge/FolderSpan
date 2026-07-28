@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.main
 
+import strings.AppStrings
+
 import com.folderspan.data.StatusEnum
 import kotlin.math.round
 
@@ -27,25 +29,25 @@ internal fun TaskRuntimeQueueEntry.queueDisplayMessage(
         runState.currentQueueFile == fileName &&
         runState.currentEntryPath == path
     val stateText = when {
-        isCurrent && taskStatus == StatusEnum.PAUSE -> "暂停中"
-        isCurrent -> "执行中"
-        else -> "队列中"
+        isCurrent && taskStatus == StatusEnum.PAUSE -> AppStrings.ui_paused
+        isCurrent -> AppStrings.ui_executing
+        else -> AppStrings.ui_queue
     }
     return "$stateText · ${queueActionText(category)}"
 }
 
 internal fun TaskRuntimeQueueEntry.queueActionText(category: TaskRuntimeQueueCategory): String {
     val targetType = when (category) {
-        TaskRuntimeQueueCategory.DIRECTORIES -> "目录"
-        TaskRuntimeQueueCategory.EMPTY_FILES -> "空文件"
-        TaskRuntimeQueueCategory.FILES -> "文件"
+        TaskRuntimeQueueCategory.DIRECTORIES -> AppStrings.ui_directory
+        TaskRuntimeQueueCategory.EMPTY_FILES -> AppStrings.ui_empty_file
+        TaskRuntimeQueueCategory.FILES -> AppStrings.ui_file
     }
     return when (kind) {
-        TaskRuntimeEntryKind.DIRECTORY_CREATE -> "创建目录"
-        TaskRuntimeEntryKind.EMPTY_FILE_CREATE -> "创建空文件"
-        TaskRuntimeEntryKind.FILE_COPY -> "复制$targetType"
-        TaskRuntimeEntryKind.SOURCE_DELETE -> "删除源$targetType"
-        TaskRuntimeEntryKind.TARGET_DELETE -> "删除$targetType"
+        TaskRuntimeEntryKind.DIRECTORY_CREATE -> AppStrings.ui_create_directory
+        TaskRuntimeEntryKind.EMPTY_FILE_CREATE -> AppStrings.ui_create_empty_file
+        TaskRuntimeEntryKind.FILE_COPY -> AppStrings.ui_copy_arg0.format(arg0 = (targetType).toString())
+        TaskRuntimeEntryKind.SOURCE_DELETE -> AppStrings.ui_delete_source_arg0.format(arg0 = (targetType).toString())
+        TaskRuntimeEntryKind.TARGET_DELETE -> AppStrings.ui_delete_arg0.format(arg0 = (targetType).toString())
     }
 }
 
@@ -55,7 +57,10 @@ internal fun String.isMeaningfulTaskResult(): Boolean {
 }
 
 internal fun String.isTaskLevelRuntimeStatusMessage(): Boolean {
-    return startsWith(TASK_COPY_SCAN_MESSAGE) || startsWith(TASK_DELETE_SCAN_MESSAGE)
+    return startsWith(TASK_COPY_SCAN_MESSAGE) ||
+        startsWith(TASK_DELETE_SCAN_MESSAGE) ||
+        startsWith(AppStrings.message_task_scanning_copy_data) ||
+        startsWith(AppStrings.message_task_scanning_delete_data)
 }
 
 internal fun Double.formatItemsPerSecond(): String {
@@ -66,7 +71,7 @@ internal fun Double.formatItemsPerSecond(): String {
     } else {
         rounded.toString()
     }
-    return "$text 项/s"
+    return AppStrings.ui_arg0_items_s.format(arg0 = (text).toString())
 }
 
 internal fun TaskRuntimePhase.toTaskRuntimePhaseValue(): String? {

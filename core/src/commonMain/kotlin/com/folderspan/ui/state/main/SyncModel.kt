@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.main
 
+import strings.AppStrings
+
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
 import kotlinx.serialization.EncodeDefault
@@ -250,13 +252,13 @@ internal fun syncTargetEndpointReadinessError(
 
     val label = when (type) {
         SyncEndpointType.Local -> return null
-        SyncEndpointType.Device -> "设备"
-        SyncEndpointType.Network -> "网络盘"
+        SyncEndpointType.Device -> AppStrings.notification_category_device
+        SyncEndpointType.Network -> AppStrings.ui_network_disk
     }
 
-    if (!exists) return "目标${label}不存在"
-    if (!online) return "目标${label}不在线"
-    if (!connected) return "目标${label}未连接"
+    if (!exists) return AppStrings.ui_target_arg0_does_not_exist.format(arg0 = (label).toString())
+    if (!online) return AppStrings.ui_target_arg0_not_online.format(arg0 = (label).toString())
+    if (!connected) return AppStrings.ui_target_arg0_not_connected.format(arg0 = (label).toString())
     return null
 }
 
@@ -266,14 +268,14 @@ internal fun syncTargetEndpointMissingError(
 ): String? {
     return when (type) {
         SyncEndpointType.Local -> null
-        SyncEndpointType.Device -> if (exists) null else "目标设备不存在"
-        SyncEndpointType.Network -> if (exists) null else "目标网络盘不存在"
+        SyncEndpointType.Device -> if (exists) null else AppStrings.ui_target_device_does_not_exist
+        SyncEndpointType.Network -> if (exists) null else AppStrings.ui_target_network_disk_does_not_exist
     }
 }
 
 internal fun syncSkippedMessage(reason: String): String {
     val normalized = reason.trim()
-    return if (normalized.isBlank()) "已跳过" else "已跳过：$normalized"
+    return if (normalized.isBlank()) AppStrings.ui_skipped else AppStrings.ui_skipped_arg0.format(arg0 = (normalized).toString())
 }
 
 @Serializable

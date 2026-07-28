@@ -19,6 +19,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import org.koin.core.context.GlobalContext
 import java.util.concurrent.atomic.AtomicBoolean
+import strings.AppStrings
 
 @SuppressLint("NewApi")
 class BackgroundService : Service() {
@@ -43,7 +44,7 @@ class BackgroundService : Service() {
             try {
                 startBackgroundShareServices(fileShareState)
             } finally {
-                stopForegroundService("后台分享服务结束")
+                stopForegroundService(AppStrings.ui_end_background_sharing_service)
             }
         }
     }
@@ -63,22 +64,22 @@ class BackgroundService : Service() {
     }
 
     override fun onTimeout(startId: Int) {
-        LogKit.w("前台服务超时，准备停止: startId=$startId")
-        stopForegroundService("前台服务超时")
+        LogKit.w(AppStrings.ui_foreground_service_has_timed_out_ready_stop_startid_arg0.format(arg0 = (startId).toString()))
+        stopForegroundService(AppStrings.ui_front_desk_service_timeout)
     }
 
     override fun onTimeout(startId: Int, fgsType: Int) {
-        LogKit.w("前台服务超时，准备停止: startId=$startId, fgsType=$fgsType")
-        stopForegroundService("前台服务超时")
+        LogKit.w(AppStrings.ui_foreground_service_has_timed_out_ready_stop_startid_arg0_1e9ef7e6.format(arg0 = (startId).toString(), arg1 = (fgsType).toString()))
+        stopForegroundService(AppStrings.ui_front_desk_service_timeout)
     }
 
     private fun createNotificationChannel() {
         val channel = NotificationChannel(
             channelId,
-            "文件管理器后台服务",
+            AppStrings.android_background_service_channel,
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "保持文件管理器在后台运行"
+            description = AppStrings.android_background_service_channel_description
             setShowBadge(false)
         }
 
@@ -108,12 +109,12 @@ class BackgroundService : Service() {
             }
             true
         } catch (e: SecurityException) {
-            LogKit.e("前台服务启动失败: ${e.message}", e)
+            LogKit.e(AppStrings.ui_frontend_service_failed_start_arg0.format(arg0 = (e.message).toString()), e)
             stopSelf()
             false
         } catch (e: RuntimeException) {
             if (e.javaClass.name == FGS_START_NOT_ALLOWED_EXCEPTION) {
-                LogKit.w("前台服务启动受限，停止服务: ${e.message}", e)
+                LogKit.w(AppStrings.ui_foreground_service_startup_restricted_service_stopped_arg0.format(arg0 = (e.message).toString()), e)
                 stopSelf()
                 return false
             }
@@ -145,8 +146,8 @@ class BackgroundService : Service() {
         )
 
         return NotificationCompat.Builder(this, channelId)
-            .setContentTitle("文件管理器")
-            .setContentText("正在后台运行")
+            .setContentTitle(AppStrings.app_name)
+            .setContentText(AppStrings.android_background_service_running)
             .setSmallIcon(android.R.drawable.ic_menu_compass)
             .setContentIntent(pendingIntent)
             .setOngoing(true)
@@ -181,7 +182,7 @@ class BackgroundService : Service() {
                 acquire()
             }
         } catch (e: Exception) {
-            LogKit.e("获取唤醒锁失败: ${e.message}", e)
+            LogKit.e(AppStrings.ui_failed_acquire_wake_lock_arg0.format(arg0 = (e.message).toString()), e)
         }
     }
 
@@ -189,7 +190,7 @@ class BackgroundService : Service() {
         try {
             cpuWakeLock?.let { item ->  if (item.isHeld) item.release() }
         } catch (e: Exception) {
-            LogKit.e("释放 CPU 唤醒锁失败: ${e.message}", e)
+            LogKit.e(AppStrings.ui_failed_release_cpu_wake_lock_arg0.format(arg0 = (e.message).toString()), e)
         } finally {
             cpuWakeLock = null
         }
@@ -197,7 +198,7 @@ class BackgroundService : Service() {
         try {
             wifiLock?.let { item ->  if (item.isHeld) item.release() }
         } catch (e: Exception) {
-            LogKit.e("释放 Wi-Fi 唤醒锁失败: ${e.message}", e)
+            LogKit.e(AppStrings.ui_failed_release_wi_fi_wake_lock_arg0.format(arg0 = (e.message).toString()), e)
         } finally {
             wifiLock = null
         }
@@ -207,10 +208,10 @@ class BackgroundService : Service() {
         if (!isStopping.compareAndSet(false, true)) {
             return
         }
-        LogKit.i("停止前台服务: $reason")
+        LogKit.i(AppStrings.ui_stop_foreground_service_arg0.format(arg0 = (reason).toString()))
         serviceJob.cancel()
         runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
-            .onFailure { e -> LogKit.w("停止前台通知失败: ${e.message}", e) }
+            .onFailure { e -> LogKit.w(AppStrings.ui_failed_stop_foreground_notification_arg0.format(arg0 = (e.message).toString()), e) }
         stopSelf()
     }
 

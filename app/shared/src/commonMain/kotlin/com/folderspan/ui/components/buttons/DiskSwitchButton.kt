@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.buttons
 
+import strings.AppStrings
+
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -72,7 +74,7 @@ fun DiskSwitchButton(
     }
     val deviceMenuUiState = remember(deviceItems) {
         DiskSwitchMenuUiState(
-            title = "设备",
+            title = AppStrings.ui_equipment,
             items = deviceItems.map { item ->
                 DiskSwitchMenuItemUiState(
                     id = item.id,
@@ -83,7 +85,7 @@ fun DiskSwitchButton(
     }
     val shareMenuUiState = remember(shareItems) {
         DiskSwitchMenuUiState(
-            title = "分享",
+            title = AppStrings.ui_share,
             items = shareItems.map { item ->
                 DiskSwitchMenuItemUiState(
                     id = "${item.protocol}:${item.id}",
@@ -94,7 +96,7 @@ fun DiskSwitchButton(
     }
     val networkMenuUiState = remember(connectedNetworkItems) {
         DiskSwitchMenuUiState(
-            title = "网络",
+            title = AppStrings.ui_network,
             items = connectedNetworkItems.map { item ->
                 DiskSwitchMenuItemUiState(
                     id = item.protocolId,
@@ -238,7 +240,7 @@ fun DiskSwitchButton(
                         if (deskType.protocol == ShareProtocol.System) {
                             deskType.name
                         } else {
-                            "来自${deskType.name}的分享"
+                            AppStrings.ui_share_arg0.format(arg0 = (deskType.name).toString())
                         }
                     )
                     return@FilterChip
@@ -267,7 +269,7 @@ fun DiskSwitchButton(
         }
     ) {
         DropdownMenuItem(
-            text = { Text("本地") },
+            text = { Text(AppStrings.ui_local) },
             onClick = {
                 onSelectDesk(FileProtocol.Local, Local())
                 expanded = false

@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.file
 
+import strings.AppStrings
+
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.runtime.mutableStateListOf
@@ -176,11 +178,11 @@ fun FileBookmark.toDrawerBookmark(): DrawerBookmark {
 
 
 fun DrawerBookmarkType.displayName(): String = when (this) {
-    DrawerBookmarkType.Home -> "主目录"
-    DrawerBookmarkType.Image -> "图片"
-    DrawerBookmarkType.Audio -> "音乐"
-    DrawerBookmarkType.Video -> "视频"
-    DrawerBookmarkType.Document -> "文档"
-    DrawerBookmarkType.Download -> "下载"
-    DrawerBookmarkType.Custom -> "其他"
+    DrawerBookmarkType.Home -> AppStrings.ui_home_directory
+    DrawerBookmarkType.Image -> AppStrings.ui_pictures
+    DrawerBookmarkType.Audio -> AppStrings.ui_music
+    DrawerBookmarkType.Video -> AppStrings.ui_video
+    DrawerBookmarkType.Document -> AppStrings.ui_documentation
+    DrawerBookmarkType.Download -> AppStrings.ui_download
+    DrawerBookmarkType.Custom -> AppStrings.ui_others
 }

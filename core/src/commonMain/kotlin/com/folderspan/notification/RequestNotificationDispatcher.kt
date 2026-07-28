@@ -43,8 +43,8 @@ object RequestNotificationDispatcher {
                 val postResult = runCatching {
                     LocalNotifier.notify(
                         payload.id,
-                        payload.title,
-                        payload.body,
+                        payload.displayTitle(),
+                        payload.displayBody(),
                         payload.payloadData
                     )
                 }

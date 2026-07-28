@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.task
 
+import strings.AppStrings
+
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.items
@@ -210,9 +212,9 @@ object TaskListScreen : AppScreenRoute {
                 TopAppBar(
                     title = {
                         if (selectionMode) {
-                            Text("已选 ${selectedTasks.size} 项")
+                            Text(AppStrings.ui_arg0_items_selected.format(arg0 = (selectedTasks.size).toString()))
                         } else {
-                            Text(if (tasks.isEmpty()) "任务管理" else "任务管理 (${tasks.size})")
+                            Text(if (tasks.isEmpty()) AppStrings.ui_task_management else AppStrings.ui_task_management_arg0.format(arg0 = (tasks.size).toString()))
                         }
                     },
                     navigationIcon = {
@@ -233,7 +235,7 @@ object TaskListScreen : AppScreenRoute {
                     actions = {
                         if (!selectionMode && tasks.isNotEmpty()) {
                             IconButton(onClick = { selectionMode = true }) {
-                                Icon(Icons.Default.Checklist, contentDescription = "批量操作")
+                                Icon(Icons.Default.Checklist, contentDescription = AppStrings.ui_batch_operation)
                             }
                         }
                         if (selectionMode) {
@@ -245,7 +247,13 @@ object TaskListScreen : AppScreenRoute {
                                     filteredTasks.map { item -> item.key }.toSet()
                                 }
                             }) {
-                                Text(if (selectedTasks.size == filteredTasks.size) "取消全选" else "全选")
+                                Text(
+                                    if (selectedTasks.size == filteredTasks.size) {
+                                        AppStrings.ui_deselect_all
+                                    } else {
+                                        AppStrings.ui_select_all
+                                    },
+                                )
                             }
                         }
                     }
@@ -269,7 +277,7 @@ object TaskListScreen : AppScreenRoute {
                                 },
                                 containerColor = colorScheme.secondary
                             ) {
-                                Icon(Icons.Default.Pause, "暂停")
+                                Icon(Icons.Default.Pause, AppStrings.ui_pause)
                             }
                         }
 
@@ -285,7 +293,7 @@ object TaskListScreen : AppScreenRoute {
                                 },
                                 containerColor = colorScheme.primary
                             ) {
-                                Icon(Icons.Default.PlayArrow, "继续")
+                                Icon(Icons.Default.PlayArrow, AppStrings.ui_continue)
                             }
                         }
 
@@ -300,7 +308,7 @@ object TaskListScreen : AppScreenRoute {
                                 },
                                 containerColor = colorScheme.primary
                             ) {
-                                Icon(Icons.Default.Refresh, "继续任务")
+                                Icon(Icons.Default.Refresh, AppStrings.ui_continue_task)
                             }
                         }
 
@@ -318,7 +326,7 @@ object TaskListScreen : AppScreenRoute {
                             },
                             containerColor = colorScheme.error
                         ) {
-                            Icon(Icons.Default.Delete, "删除")
+                            Icon(Icons.Default.Delete, AppStrings.ui_delete)
                         }
                     }
                 }
@@ -340,7 +348,7 @@ object TaskListScreen : AppScreenRoute {
                         onClick = { selectedFilter = null },
                         shape = SegmentedButtonDefaults.itemShape(index = 0, count = 4)
                     ) {
-                        Text("全部 (${tasks.size})")
+                        Text(AppStrings.ui_all_arg0.format(arg0 = (tasks.size).toString()))
                     }
                     SegmentedButton(
                         selected = selectedFilter == StatusEnum.LOADING,
@@ -349,7 +357,7 @@ object TaskListScreen : AppScreenRoute {
                         },
                         shape = SegmentedButtonDefaults.itemShape(index = 1, count = 4)
                     ) {
-                        Text("执行中 (${taskListSnapshot.loadingCount})")
+                        Text(AppStrings.ui_executing_arg0.format(arg0 = (taskListSnapshot.loadingCount).toString()))
                     }
                     SegmentedButton(
                         selected = selectedFilter == StatusEnum.PAUSE,
@@ -358,7 +366,7 @@ object TaskListScreen : AppScreenRoute {
                         },
                         shape = SegmentedButtonDefaults.itemShape(index = 2, count = 4)
                     ) {
-                        Text("暂停 (${taskListSnapshot.pauseCount})")
+                        Text(AppStrings.ui_pause_arg0.format(arg0 = (taskListSnapshot.pauseCount).toString()))
                     }
                     SegmentedButton(
                         selected = selectedFilter == StatusEnum.FAILURE,
@@ -367,7 +375,7 @@ object TaskListScreen : AppScreenRoute {
                         },
                         shape = SegmentedButtonDefaults.itemShape(index = 3, count = 4)
                     ) {
-                        Text("失败 (${taskListSnapshot.failureCount})")
+                        Text(AppStrings.ui_failed_arg0.format(arg0 = (taskListSnapshot.failureCount).toString()))
                     }
                 }
 
@@ -566,7 +574,7 @@ private fun TaskListItem(
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(Modifier.width(4.dp))
-                                    Text("暂停")
+                                    Text(AppStrings.ui_pause)
                                 }
                             }
 
@@ -585,7 +593,7 @@ private fun TaskListItem(
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(Modifier.width(4.dp))
-                                    Text("继续")
+                                    Text(AppStrings.ui_continue)
                                 }
                             }
 
@@ -604,7 +612,7 @@ private fun TaskListItem(
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(Modifier.width(4.dp))
-                                    Text("继续任务")
+                                    Text(AppStrings.ui_continue_task)
                                 }
                             }
 
@@ -616,9 +624,9 @@ private fun TaskListItem(
 
                         // 删除按钮
                         val deleteLabel = if (task.status == StatusEnum.LOADING || task.status == StatusEnum.PAUSE) {
-                            "取消任务"
+                            AppStrings.ui_cancel_task
                         } else {
-                            "删除任务"
+                            AppStrings.ui_delete_task
                         }
                         FilledTonalButton(
                             onClick = { onDelete(task) },
@@ -677,7 +685,7 @@ private fun TaskListItem(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = "速度 ${task.runtimeMetricSpeedText() ?: "--"}",
+                                text = AppStrings.ui_speed_arg0.format(arg0 = (task.runtimeMetricSpeedText() ?: "--").toString()),
                                 style = typography.bodySmall,
                                 color = colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -685,7 +693,7 @@ private fun TaskListItem(
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
-                                text = "剩余 ${task.runtimeMetricRemainingText() ?: "--"}",
+                                text = AppStrings.ui_remaining_arg0.format(arg0 = (task.runtimeMetricRemainingText() ?: "--").toString()),
                                 style = typography.bodySmall,
                                 color = colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -693,7 +701,7 @@ private fun TaskListItem(
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
-                                text = "并行 ${task.activeParallelCount()}",
+                                text = AppStrings.ui_parallel_arg0.format(arg0 = (task.activeParallelCount()).toString()),
                                 style = typography.bodySmall,
                                 color = colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -723,7 +731,7 @@ private fun TaskListItem(
                             )
                             Spacer(Modifier.width(4.dp))
                             Text(
-                                text = "$failedResultCount 个错误",
+                                text = AppStrings.ui_arg0_errors.format(arg0 = (failedResultCount).toString()),
                                 style = typography.bodySmall,
                                 color = colorScheme.onErrorContainer
                             )
@@ -735,7 +743,9 @@ private fun TaskListItem(
                 if (task.status == StatusEnum.SUCCESS && task.result.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = task.result.values.firstOrNull() ?: "完成",
+                        text = task.result.entries.firstOrNull()?.let { entry ->
+                            task.resultMessage(entry.key, entry.value)
+                        } ?: AppStrings.ui_complete,
                         style = typography.bodySmall,
                         color = colorScheme.primary
                     )

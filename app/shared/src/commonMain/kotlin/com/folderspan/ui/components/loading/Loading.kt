@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.loading
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
@@ -11,7 +13,7 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 fun LoadingBase(
-    loadingText: String = "加载中...",
+    loadingText: String = AppStrings.ui_loading,
     modifier: Modifier = Modifier
 ) {
     Column(

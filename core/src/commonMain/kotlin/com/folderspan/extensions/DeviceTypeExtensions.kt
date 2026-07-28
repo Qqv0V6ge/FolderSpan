@@ -1,5 +1,7 @@
 package com.folderspan.extensions
 
+import strings.AppStrings
+
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.Icon
@@ -33,10 +35,10 @@ fun DeviceType.DeviceIcon(
     Icon(
         imageVector = this.getIcon(),
         contentDescription = contentDescription ?: when (this) {
-            DeviceType.Android -> "Android设备"
-            DeviceType.IOS -> "iOS设备"
-            DeviceType.JVM -> "PC设备"
-            DeviceType.JS -> "浏览器设备"
+            DeviceType.Android -> AppStrings.ui_android_devices
+            DeviceType.IOS -> AppStrings.ui_ios_devices
+            DeviceType.JVM -> AppStrings.ui_pc_equipment
+            DeviceType.JS -> AppStrings.ui_browser_device
         },
         modifier = modifier
     )

@@ -13,6 +13,9 @@ abstract class BaseTemplate {
         meta { charset = "UTF-8" }
         meta { name = "viewport"; content = "width=device-width, initial-scale=1.0" }
         title { +title }
+        script {
+            src = "/static/i18n.js"
+        }
         val inlineStyles = assets.inlineStyles?.takeIf { item ->  item.isNotBlank() }
         if (inlineStyles != null) {
             style {

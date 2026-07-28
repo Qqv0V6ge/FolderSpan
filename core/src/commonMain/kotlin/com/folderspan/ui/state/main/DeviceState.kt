@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.main
 
+import strings.AppStrings
+
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import com.folderspan.PlatformType
@@ -255,7 +257,7 @@ class DeviceState : KoinComponent {
             if (notificationResult.needsFallbackHandling()) {
                 connectionRequestsMissingNotification[deviceId] = requestedAt
                 LogKit.w(
-                    "连接请求未建立可见通知，保持等待态: deviceId=$deviceId, " +
+                    AppStrings.ui_connection_request_does_not_establish_visible_notification_remains_waiting.format(arg0 = (deviceId).toString()) +
                         "inAppStored=${notificationResult.inAppStored}, " +
                         "inAppVisible=${notificationResult.inAppVisible}, " +
                         "systemRequested=${notificationResult.systemNotificationRequested}, " +
@@ -277,7 +279,7 @@ class DeviceState : KoinComponent {
                         mainScope.launch {
                             val authToken = issueWebRtcApprovalToken(peer.id)
                             if (authToken.isNullOrBlank()) {
-                                LogKit.w("WebRTC 连接批准失败：未能为设备 ${peer.id} 生成访问令牌")
+                                LogKit.w(AppStrings.ui_webrtc_connection_approval_failed_failed_generate_access_token_device.format(arg0 = (peer.id).toString()))
                                 updateConnectionRequest(
                                     deviceId = peer.id,
                                     connectionType = DeviceConnectType.REJECTED,
@@ -511,7 +513,7 @@ class DeviceState : KoinComponent {
 
     fun connectWebRtcRoom(room: WebRtcRoomProfile) {
         val config = room.toWebRtcConfigResult().getOrElse { error ->
-            webRtcController.setConnectionError(error.message ?: "WebRTC 房间连接参数不可用")
+            webRtcController.setConnectionError(error.message ?: AppStrings.ui_webrtc_room_connection_parameters_not_available)
             return
         }
         connectWebRtcRoom(config)
@@ -599,7 +601,7 @@ class DeviceState : KoinComponent {
     @OptIn(ExperimentalSerializationApi::class)
     suspend fun pingDevice(ip: String, port: Int, localIpSet: Set<String>? = null): SocketDevice? {
         if (PlatformType == DeviceType.JS) {
-            LogKit.w("浏览器 WebRTC 禁止发送设备 Ping: target=$ip:$port")
+            LogKit.w(AppStrings.ui_browser_webrtc_prohibits_sending_device_ping_target_arg0_arg1.format(arg0 = (ip).toString(), arg1 = (port).toString()))
             return null
         }
 
@@ -842,7 +844,7 @@ class DeviceState : KoinComponent {
             } catch (error: Throwable) {
                 if (error !is CancellationException) {
                     LogKit.e(
-                        "HTTP 设备连接失败: id=${connectDevice.id}, host=${connectDevice.host}:${connectDevice.httpsPort}, " +
+                        AppStrings.ui_http_device_connection_failed_id_arg0_host_arg1_arg2.format(arg0 = (connectDevice.id).toString(), arg1 = (connectDevice.host).toString(), arg2 = (connectDevice.httpsPort).toString()) +
                             "message=${error.message}",
                         error
                     )
@@ -908,7 +910,7 @@ class DeviceState : KoinComponent {
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {
-                    LogKit.e("HTTP 设备心跳失败，断开连接: id=$deviceId, message=${error.message}", error)
+                    LogKit.e(AppStrings.ui_http_device_heartbeat_failed_disconnected_id_arg0_message_arg1.format(arg0 = (deviceId).toString(), arg1 = (error.message).toString()), error)
                     clearHttpDeviceConnection(
                         deviceId = deviceId,
                         fileState = fileState,
@@ -1100,8 +1102,8 @@ class DeviceState : KoinComponent {
                 pendingWebRtcConnectRequests.remove(peer.id)
                 val authToken = issueWebRtcApprovalToken(peer.id)
                 if (authToken.isNullOrBlank()) {
-                    LogKit.w("WebRTC 自动批准失败：未能为设备 ${peer.id} 生成访问令牌")
-                    controller.rejectConnectRequest(peer.id, "未配置可用权限")
+                    LogKit.w(AppStrings.ui_webrtc_auto_approval_failed_failed_generate_access_token_device.format(arg0 = (peer.id).toString()))
+                    controller.rejectConnectRequest(peer.id, AppStrings.ui_no_available_permissions_configured)
                 } else {
                     controller.approveConnectRequest(peer.id, authToken)
                 }
@@ -1366,7 +1368,7 @@ class DeviceState : KoinComponent {
                     publishShareConnectionResult(
                         deviceId = deviceId,
                         status = FileShareStatus.REJECTED,
-                        message = "对方未接收"
+                        message = AppStrings.ui_other_party_did_not_receive
                     )
                     clearShareRequestNotification(deviceId)
                     break
@@ -1389,7 +1391,7 @@ class DeviceState : KoinComponent {
         shareJobs[device.id] = mainScope.launch {
             var httpClient: HttpClient? = null
             try {
-                LogKit.i("发起共享短轮询: deviceId=${device.id}, host=${device.host}:${device.port}")
+                LogKit.i(AppStrings.ui_initiate_shared_short_polling_deviceid_arg0_host_arg1_arg2.format(arg0 = (device.id).toString(), arg1 = (device.host).toString(), arg2 = (device.port).toString()))
                 val shareConnectNonce = 32.randomString(includeSpecial = false)
                 val selfDevice = getSocketDevice()
                 val requestDevice = selfDevice.withCopy(
@@ -1432,7 +1434,7 @@ class DeviceState : KoinComponent {
                         val error = readHttpResponseException(response)
                         LogKit.w("共享短轮询失败: HTTP ${response.status.value} ${error.message}")
                         if (completedOnce) {
-                            LogKit.i("共享连接异常断开，清理会话: deviceId=${device.id}")
+                            LogKit.i(AppStrings.ui_shared_connection_was_disconnected_abnormally_clean_up_session_deviceid.format(arg0 = (device.id).toString()))
                             markShareDisconnected(device.id)
                             return@launch
                         }
@@ -1444,9 +1446,9 @@ class DeviceState : KoinComponent {
                         val bytes = response.folderSpanBodyBytes()
                         ProtoBufCodec.decode<ShareRequestPollResponse>(bytes)
                     } catch (e: Exception) {
-                        LogKit.e("共享短轮询解析失败: ${e.message}", e)
+                        LogKit.e(AppStrings.ui_shared_short_poll_parsing_failed_arg0.format(arg0 = (e.message).toString()), e)
                         if (completedOnce) {
-                            LogKit.i("共享连接异常断开，清理会话: deviceId=${device.id}")
+                            LogKit.i(AppStrings.ui_shared_connection_was_disconnected_abnormally_clean_up_session_deviceid.format(arg0 = (device.id).toString()))
                             markShareDisconnected(device.id)
                             return@launch
                         }
@@ -1456,17 +1458,17 @@ class DeviceState : KoinComponent {
 
                     val fileShareStatus = pollResponse.status
                     val responseMessage = pollResponse.message
-                    LogKit.d("共享短轮询状态: status=$fileShareStatus, deviceId=${device.id}")
+                    LogKit.d(AppStrings.ui_shared_short_polling_status_status_arg0_deviceid_arg1.format(arg0 = (fileShareStatus).toString(), arg1 = (device.id).toString()))
                     if (completedOnce && fileShareStatus != FileShareStatus.COMPLETED) {
-                        LogKit.i("共享连接已断开，清理会话: deviceId=${device.id}")
+                        LogKit.i(AppStrings.ui_shared_connection_has_been_disconnected_clean_up_session_deviceid.format(arg0 = (device.id).toString()))
                         markShareDisconnected(device.id)
                         return@launch
                     }
                     if (fileShareStatus == FileShareStatus.REJECTED) {
-                        LogKit.i("共享请求被拒绝，清理会话: deviceId=${device.id}")
+                        LogKit.i(AppStrings.ui_sharing_request_denied_clearing_session_deviceid_arg0.format(arg0 = (device.id).toString()))
                         markShareRejected(
                             deviceId = device.id,
-                            message = responseMessage.ifBlank { "对方未接收" }
+                            message = responseMessage.ifBlank { AppStrings.ui_other_party_did_not_receive }
                         )
                         return@launch
                     }
@@ -1480,14 +1482,14 @@ class DeviceState : KoinComponent {
 
                         FileShareStatus.COMPLETED -> {
                             if (!completedOnce) {
-                                LogKit.i("共享短轮询完成，允许对方连接: deviceId=${device.id}")
+                                LogKit.i(AppStrings.ui_shared_short_polling_completed_other_party_allowed_connect_deviceid.format(arg0 = (device.id).toString()))
                                 allowDeviceShareConnection(device, shareConnectNonce)
                                 completedOnce = true
                             }
                         }
 
                         FileShareStatus.WAITING -> {
-                            LogKit.d("共享短轮询等待对方确认: deviceId=${device.id}")
+                            LogKit.d(AppStrings.ui_shared_short_polling_waiting_confirmation_other_party_deviceid_arg0.format(arg0 = (device.id).toString()))
                             allowDeviceShareConnection(device, shareConnectNonce)
                             if (!recordedWaiting) {
                                 recordedWaiting = true
@@ -1500,7 +1502,7 @@ class DeviceState : KoinComponent {
                                                 fileSize = fileSimpleInfo.size,
                                                 isDirectory = fileSimpleInfo.isDirectory,
                                                 sourceDeviceId = "",
-                                                sourceDeviceName = "我",
+                                                sourceDeviceName = AppStrings.ui_me,
                                                 sourceDeviceType = DeviceType.JS,
                                                 targetDeviceId = device.id,
                                                 targetDeviceName = device.name,
@@ -1528,14 +1530,14 @@ class DeviceState : KoinComponent {
                 }
             } catch (_: CancellationException) {
                 // 取消分享会话：重置状态
-                LogKit.d("共享短轮询会话已取消: deviceId=${device.id}")
+                LogKit.d(AppStrings.ui_shared_short_polling_session_canceled_deviceid_arg0.format(arg0 = (device.id).toString()))
             } catch (e: Exception) {
-                LogKit.e("共享短轮询会话异常: ${e.message}", e)
+                LogKit.e(AppStrings.ui_shared_short_polling_session_exception_arg0.format(arg0 = (e.message).toString()), e)
                 fileShareState.sendFile[device.id] = FileShareStatus.ERROR
             } finally {
                 // 关闭本次会话的 HttpClient
                 runCatching { httpClient?.close() }
-                LogKit.d("共享短轮询会话已结束并关闭: deviceId=${device.id}")
+                LogKit.d(AppStrings.ui_shared_short_polling_session_ended_closed_deviceid_arg0.format(arg0 = (device.id).toString()))
             }
         }
     }
@@ -1560,14 +1562,14 @@ class DeviceState : KoinComponent {
         shareState.sendFile.remove(deviceId)
     }
 
-    fun markShareDisconnected(deviceId: String, message: String = "用户断开") {
+    fun markShareDisconnected(deviceId: String, message: String = AppStrings.ui_user_disconnected) {
         cancelShare(deviceId)
         val shareState = fileShareState
         shareState.sendFile[deviceId] = FileShareStatus.ERROR
         shareState.sendFileMessage[deviceId] = message
     }
 
-    fun markShareRejected(deviceId: String, message: String = "对方未接收") {
+    fun markShareRejected(deviceId: String, message: String = AppStrings.ui_other_party_did_not_receive) {
         cancelShare(deviceId)
         val shareState = fileShareState
         shareState.sendFile[deviceId] = FileShareStatus.REJECTED
@@ -1587,7 +1589,7 @@ class DeviceState : KoinComponent {
                 val clientManager = HttpShareRouteClientManager()
                 clientManager.share(device, action = action, savePath = savePath)
             } catch (e: Exception) {
-                LogKit.e("连接共享失败: ${e.message}", e)
+                LogKit.e(AppStrings.ui_connection_sharing_failed_arg0.format(arg0 = (e.message).toString()), e)
             }
         }
     }

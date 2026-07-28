@@ -2,6 +2,8 @@
 
 package com.folderspan.service.webrtc.download
 
+import strings.AppStrings
+
 import com.folderspan.service.webrtc.controller.core.IncomingFileChunkWriter
 import kotlinx.coroutines.await
 import kotlin.js.Promise
@@ -156,10 +158,10 @@ object WebRtcBrowserDownloadSupport : WebRtcBrowserDownloadProvider {
           hostname === "::1" ||
           hostname.endsWith(".localhost");
         if (globalThis.isSecureContext !== true || (protocol !== "https:" && !(protocol === "http:" && local))) {
-          throw new Error("Web 版本必须通过 HTTPS 打开后才能接收文件");
+          throw new Error(AppStrings.ui_web_version_must_opened_over_https_receive_files);
         }
         if (typeof globalThis.showSaveFilePicker !== "function") {
-          throw new Error("当前浏览器不支持保存文件");
+          throw new Error(AppStrings.ui_current_browser_does_not_support_saving_files);
         }
       };
 
@@ -279,7 +281,7 @@ object WebRtcBrowserDownloadSupport : WebRtcBrowserDownloadProvider {
               });
             session.queue.catch((error) => {
               cleanupZip(key);
-              doneReject(error || new Error("ZIP 写入失败"));
+              doneReject(error || new Error(AppStrings.ui_zip_write_failed));
             });
           } else if (data.type === "FOLDER_ZIP_DONE") {
             const sessionDone = zipSessions[key];
@@ -291,16 +293,16 @@ object WebRtcBrowserDownloadSupport : WebRtcBrowserDownloadProvider {
                 doneResolve(true);
               }, (error) => {
                 cleanupZip(key);
-                doneReject(error || new Error("ZIP 写入失败"));
+                doneReject(error || new Error(AppStrings.ui_zip_write_failed));
               });
           } else if (data.type === "FOLDER_ZIP_ERROR") {
             cleanupZip(key);
-            doneReject(new Error(data.message || "ZIP 打包失败"));
+            doneReject(new Error(data.message || AppStrings.ui_zip_packaging_failed));
           }
         };
         worker.onerror = (error) => {
           cleanupZip(key);
-          doneReject(new Error(error && error.message ? error.message : "ZIP Worker 失败"));
+          doneReject(new Error(error && error.message ? error.message : AppStrings.ui_zip_worker_failed));
         };
         worker.postMessage({
           type: "INIT_FOLDER_TASK",
@@ -345,7 +347,7 @@ object WebRtcBrowserDownloadSupport : WebRtcBrowserDownloadProvider {
         const session = zipSessions[key];
         if (!session) return true;
         try {
-          session.worker.postMessage({ type: "ABORT_FOLDER_TASK", key, message: reason || "已取消" });
+          session.worker.postMessage({ type: "ABORT_FOLDER_TASK", key, message: reason || AppStrings.ui_canceled });
         } catch (_) {}
         try {
           if (session.writable && typeof session.writable.abort === "function") {

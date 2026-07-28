@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.main
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
@@ -20,6 +22,8 @@ import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.extensions.formatDuration
 import com.folderspan.extensions.formatSpeed
+import com.folderspan.localization.LocalizedMessage
+import com.folderspan.localization.renderOrLegacy
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.protobuf.ProtoNumber
@@ -114,11 +118,14 @@ data class Task(
     @ProtoNumber(7) val protocolId: String = "",
     @ProtoNumber(8) val retryEntries: List<TaskRetryEntry> = emptyList(),
     @ProtoNumber(9) val activeResults: Map<String, String> = emptyMap(),
+    @ProtoNumber(10) val resultMessages: Map<String, LocalizedMessage> = emptyMap(),
+    @ProtoNumber(11) val activeResultMessages: Map<String, LocalizedMessage> = emptyMap(),
+    @ProtoNumber(12) val localizedMessage: LocalizedMessage? = null,
 ) {
     private fun activeRuntimePhaseText(): String? {
         return when (values[TASK_RUNTIME_PHASE_VALUE_KEY]) {
-            "scan" -> "遍历"
-            "execute" -> "执行"
+            "scan" -> AppStrings.ui_traverse
+            "execute" -> AppStrings.ui_execute
             else -> null
         }
     }
@@ -158,36 +165,36 @@ data class Task(
         if (status == StatusEnum.SUCCESS) {
             if (failureCount() > 0) {
                 return when (taskType) {
-                    TaskType.Copy -> Text("复制完成（部分失败）", style = style)
-                    TaskType.Move -> Text("移动完成（部分失败）", style = style)
-                    TaskType.Delete -> Text("删除完成（部分失败）", style = style)
+                    TaskType.Copy -> Text(AppStrings.ui_copy_completed_partial_failure, style = style)
+                    TaskType.Move -> Text(AppStrings.ui_move_completed_partially_failed, style = style)
+                    TaskType.Delete -> Text(AppStrings.ui_deletion_completed_partial_failure, style = style)
                 }
             }
             return when (taskType) {
-                TaskType.Copy -> Text("复制成功", style = style)
-                TaskType.Move -> Text("移动成功", style = style)
-                TaskType.Delete -> Text("删除成功", style = style)
+                TaskType.Copy -> Text(AppStrings.ui_copied_successfully, style = style)
+                TaskType.Move -> Text(AppStrings.ui_moved_successfully, style = style)
+                TaskType.Delete -> Text(AppStrings.ui_delete_successfully, style = style)
             }
         }
         if (status == StatusEnum.PAUSE) {
             return when (taskType) {
-                TaskType.Copy -> Text("复制暂停中", style = style)
-                TaskType.Move -> Text("移动暂停中", style = style)
-                TaskType.Delete -> Text("删除暂停中", style = style)
+                TaskType.Copy -> Text(AppStrings.ui_replication_paused, style = style)
+                TaskType.Move -> Text(AppStrings.ui_mobile_hold, style = style)
+                TaskType.Delete -> Text(AppStrings.ui_delete_pending, style = style)
             }
         }
         if (status == StatusEnum.FAILURE) {
             return when (taskType) {
-                TaskType.Copy -> Text("复制失败", style = style)
-                TaskType.Move -> Text("移动失败", style = style)
-                TaskType.Delete -> Text("删除失败", style = style)
+                TaskType.Copy -> Text(AppStrings.ui_copy_failed, style = style)
+                TaskType.Move -> Text(AppStrings.ui_move_failed, style = style)
+                TaskType.Delete -> Text(AppStrings.ui_delete_failed, style = style)
             }
         }
 
         return when (taskType) {
-            TaskType.Copy -> Text("复制中", style = style)
-            TaskType.Move -> Text("移动中", style = style)
-            TaskType.Delete -> Text("删除中", style = style)
+            TaskType.Copy -> Text(AppStrings.ui_copying, style = style)
+            TaskType.Move -> Text(AppStrings.ui_move_bbae5839, style = style)
+            TaskType.Delete -> Text(AppStrings.ui_deleting, style = style)
         }
     }
 
@@ -284,12 +291,20 @@ data class Task(
             }
         }
         return when {
-            result.isEmpty() && retryEntries.isEmpty() && activeResults.isEmpty() && values == retainedValues -> this
+            result.isEmpty() &&
+                retryEntries.isEmpty() &&
+                activeResults.isEmpty() &&
+                resultMessages.isEmpty() &&
+                activeResultMessages.isEmpty() &&
+                values == retainedValues -> this
             else -> copy(
                 values = retainedValues,
                 result = emptyMap(),
                 retryEntries = emptyList(),
                 activeResults = emptyMap(),
+                resultMessages = emptyMap(),
+                activeResultMessages = emptyMap(),
+                localizedMessage = null,
             )
         }
     }
@@ -363,7 +378,7 @@ data class Task(
     fun firstFailureMessage(): String? {
         return values[FAILURE_FIRST_MESSAGE_VALUE_KEY]
             ?.takeIf { item -> item.isNotBlank() }
-            ?: failedRetryEntries().firstOrNull()?.failureMessage?.takeIf { item -> item.isNotBlank() }
+            ?: failedRetryEntries().firstOrNull()?.displayFailureMessage()?.takeIf { item -> item.isNotBlank() }
     }
 
     fun withFailureSummary(failureCount: Int, firstFailurePath: String?, firstFailureMessage: String?): Task {
@@ -403,7 +418,7 @@ data class Task(
         return withFailureSummary(
             failureCount = entries.size,
             firstFailurePath = first?.resultPath,
-            firstFailureMessage = first?.failureMessage,
+            firstFailureMessage = first?.displayFailureMessage(),
         )
     }
 
@@ -438,7 +453,15 @@ data class Task(
             }
         }
         newResult[key] = value
-        return copy(result = newResult)
+        val newLocalizedResults = LinkedHashMap(resultMessages).apply { remove(key) }
+        LocalizedMessage.fromLegacy(value)?.let { message ->
+            newLocalizedResults[key] = message
+        }
+        return copy(
+            result = newResult,
+            resultMessages = newLocalizedResults,
+            localizedMessage = LocalizedMessage.fromLegacy(value),
+        )
     }
 
     fun withActiveResult(key: String, value: String): Task {
@@ -457,22 +480,54 @@ data class Task(
             }
         }
         newResult[key] = value
-        return copy(activeResults = newResult)
+        val newLocalizedResults = LinkedHashMap(activeResultMessages).apply { remove(key) }
+        LocalizedMessage.fromLegacy(value)?.let { message ->
+            newLocalizedResults[key] = message
+        }
+        return copy(
+            activeResults = newResult,
+            activeResultMessages = newLocalizedResults,
+            localizedMessage = LocalizedMessage.fromLegacy(value),
+        )
     }
 
     fun withoutActiveResult(key: String): Task {
         if (!activeResults.containsKey(key)) return this
         val newResult = activeResults.toMutableMap().apply { remove(key) }
-        return copy(activeResults = newResult)
+        val newLocalizedResults = activeResultMessages.toMutableMap().apply { remove(key) }
+        return copy(
+            activeResults = newResult,
+            activeResultMessages = newLocalizedResults,
+        )
     }
 
     fun withoutResult(key: String): Task {
         if (!result.containsKey(key)) return this
         val newResult = result.toMutableMap().apply { remove(key) }
-        return copy(result = newResult)
+        val newLocalizedResults = resultMessages.toMutableMap().apply { remove(key) }
+        return copy(
+            result = newResult,
+            resultMessages = newLocalizedResults,
+        )
     }
 
-    fun clearActiveResults(): Task = if (activeResults.isEmpty()) this else copy(activeResults = emptyMap())
+    fun clearActiveResults(): Task =
+        if (activeResults.isEmpty() && activeResultMessages.isEmpty()) {
+            this
+        } else {
+            copy(
+                activeResults = emptyMap(),
+                activeResultMessages = emptyMap(),
+            )
+        }
+
+    fun resultMessage(key: String, legacy: String): String =
+        resultMessages[key].renderOrLegacy(legacy)
+
+    fun activeResultMessage(key: String, legacy: String): String =
+        activeResultMessages[key].renderOrLegacy(legacy)
+
+    fun displayMessage(legacy: String): String = localizedMessage.renderOrLegacy(legacy)
 
     fun clearTransientResult(): Task {
         return withoutValues(
@@ -492,4 +547,3 @@ data class Task(
         return retryEntries.filter { item -> item.state == TaskRetryState.FAILURE }
     }
 }
-

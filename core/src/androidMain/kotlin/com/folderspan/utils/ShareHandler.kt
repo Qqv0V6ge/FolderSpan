@@ -1,5 +1,7 @@
 package com.folderspan.utils
 
+import strings.AppStrings
+
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.ContentResolver
@@ -206,7 +208,7 @@ object ShareHandler : KoinComponent {
 
         // 文本内容标签
         val textView = TextView(activity).apply {
-            this.text = "分享的文本内容:"
+            this.text = AppStrings.ui_shared_text_content
             setPadding(0, 0, 0, 16)
         }
         layout.addView(textView)
@@ -222,7 +224,7 @@ object ShareHandler : KoinComponent {
 
         // 文件名标签
         val fileNameLabel = TextView(activity).apply {
-            this.text = "保存为文件名:"
+            this.text = AppStrings.ui_save_file_name
             setPadding(0, 32, 0, 8)
         }
         layout.addView(fileNameLabel)
@@ -238,9 +240,9 @@ object ShareHandler : KoinComponent {
 
         // 显示对话框
         AlertDialog.Builder(activity)
-            .setTitle("接收文本分享")
+            .setTitle(AppStrings.ui_receive_text_share)
             .setView(layout)
-            .setPositiveButton("保存") { dialog, _ ->
+            .setPositiveButton(AppStrings.android_action_save) { dialog, _ ->
                 // 获取用户输入的文件名，如果为空则使用默认名称
                 val targetFileName = fileNameEdit.text.toString().takeIf { item -> item.isNotBlank() } ?: fileName
                 val currentPath = fileState.path.value
@@ -253,7 +255,7 @@ object ShareHandler : KoinComponent {
 
                         // 切换到主线程显示成功提示
                         activity.runOnUiThread {
-                            Toast.makeText(activity, "文本已保存到: $targetFileName", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(activity, AppStrings.ui_text_saved_arg0.format(arg0 = (targetFileName).toString()), Toast.LENGTH_SHORT).show()
                         }
 
                         // 刷新文件列表
@@ -262,13 +264,13 @@ object ShareHandler : KoinComponent {
                         e.printStackTrace()
                         // 切换到主线程显示错误提示
                         activity.runOnUiThread {
-                            Toast.makeText(activity, "保存失败: ${e.message}", Toast.LENGTH_LONG).show()
+                            Toast.makeText(activity, AppStrings.ui_failed_save_arg0.format(arg0 = (e.message).toString()), Toast.LENGTH_LONG).show()
                         }
                     }
                 }
                 dialog.dismiss()
             }
-            .setNegativeButton("取消") { dialog, _ ->
+            .setNegativeButton(AppStrings.ui_cancel) { dialog, _ ->
                 dialog.dismiss()
             }
             .setCancelable(true)
@@ -296,7 +298,7 @@ object ShareHandler : KoinComponent {
         // 去除重复的 URI
         val uniqueUris = uris.distinctBy { item -> item.toString() }
         if (uniqueUris.isEmpty()) {
-            Toast.makeText(activity, "没有可处理的文件", Toast.LENGTH_SHORT).show()
+            Toast.makeText(activity, AppStrings.ui_no_files_process, Toast.LENGTH_SHORT).show()
             onComplete()
             return
         }
@@ -335,7 +337,7 @@ object ShareHandler : KoinComponent {
                     }
 
                     if (sharedFiles.isEmpty()) {
-                        Toast.makeText(activity, "无法读取分享的文件", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(activity, AppStrings.ui_unable_read_shared_file, Toast.LENGTH_SHORT).show()
                         return@withLock
                     }
 
@@ -378,7 +380,7 @@ object ShareHandler : KoinComponent {
                     }
 
                     if (droppedEntries.isEmpty()) {
-                        Toast.makeText(activity, "未检测到可导入的文件", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(activity, AppStrings.ui_no_importable_files_detected, Toast.LENGTH_SHORT).show()
                         return@withLock
                     }
 
@@ -816,7 +818,7 @@ object ShareHandler : KoinComponent {
             }
 
             if (fileInfo == null) {
-                Toast.makeText(activity, "无法读取文件信息", Toast.LENGTH_SHORT).show()
+                Toast.makeText(activity, AppStrings.ui_unable_read_file_information, Toast.LENGTH_SHORT).show()
                 return
             }
 
@@ -841,29 +843,29 @@ object ShareHandler : KoinComponent {
 
 
             // 以下是注释掉的旧实现代码，保留用于参考
-            // 旧版本使用对话框提供"打开"和"保存到当前目录"两个选项
+            // 旧版本使用对话框提供AppStrings.ui_open和AppStrings.ui_save_current_directory两个选项
 //                val currentPath = fileState.path.value
 //
 //                // 显示对话框
 //                AlertDialog.Builder(activity)
-//                    .setTitle("打开文件")
+//                    .setTitle(AppStrings.ui_open_file)
 //                    .setMessage(
-//                        "文件 \"${fileInfo.name}\" (${fileInfo.size.formatFileSize()})" +
-//                            "\n\n选择\"打开\"直接查看文件，或选择\"保存到当前目录\"复制一份后再打开。" +
-//                            "\n当前位置：$currentPath"
+//                        AppStrings.ui_file_arg0_arg1.format(arg0 = (fileInfo.name).toString(), arg1 = (fileInfo.size.formatFileSize()).toString()) +
+//                            AppStrings.ui_select_open_view_file_directly_select_save_current_directory +
+//                            AppStrings.ui_current_location_arg0.format(arg0 = (currentPath).toString())
 //                    )
-//                    .setPositiveButton("打开") { dialog, _ ->
+//                    .setPositiveButton(AppStrings.ui_open) { dialog, _ ->
 //                        val type = fileInfo.mimeType ?: activity.contentResolver.getType(uri)
 //                        try {
 //                            openUri(activity, uri, type)
 //                        } catch (e: ActivityNotFoundException) {
-//                            Toast.makeText(activity, "没有可用的应用打开该文件", Toast.LENGTH_SHORT).show()
+//                            Toast.makeText(activity, AppStrings.ui_there_no_application_available_open_file, Toast.LENGTH_SHORT).show()
 //                        } catch (e: Exception) {
-//                            Toast.makeText(activity, "无法打开文件: ${e.message}", Toast.LENGTH_SHORT).show()
+//                            Toast.makeText(activity, AppStrings.ui_unable_open_file_arg0.format(arg0 = (e.message).toString()), Toast.LENGTH_SHORT).show()
 //                        }
 //                        dialog.dismiss()
 //                    }
-//                    .setNeutralButton("保存到当前目录") { dialog, _ ->
+//                    .setNeutralButton(AppStrings.ui_save_current_directory) { dialog, _ ->
 //                        CoroutineScope(Dispatchers.IO).launch {
 //                            try {
 //                                val targetFile = File(currentPath, fileInfo.name)
@@ -876,13 +878,13 @@ object ShareHandler : KoinComponent {
 //                                }
 //
 //                                activity.runOnUiThread {
-//                                    Toast.makeText(activity, "文件已保存", Toast.LENGTH_SHORT).show()
+//                                    Toast.makeText(activity, AppStrings.ui_file_saved, Toast.LENGTH_SHORT).show()
 //
 //                                    // 打开文件
 //                                    try {
 //                                        MainActivity.openFile(targetFile.absolutePath)
 //                                    } catch (e: Exception) {
-//                                        Toast.makeText(activity, "无法打开文件: ${e.message}", Toast.LENGTH_SHORT).show()
+//                                        Toast.makeText(activity, AppStrings.ui_unable_open_file_arg0.format(arg0 = (e.message).toString()), Toast.LENGTH_SHORT).show()
 //                                    }
 //                                }
 //
@@ -897,14 +899,18 @@ object ShareHandler : KoinComponent {
 //                        }
 //                        dialog.dismiss()
 //                    }
-//                    .setNegativeButton("取消") { dialog, _ ->
+//                    .setNegativeButton(AppStrings.ui_cancel) { dialog, _ ->
 //                        dialog.dismiss()
 //                    }
 //                    .setCancelable(true)
 //                    .show()
         } catch (e: Exception) {
             e.printStackTrace()
-            Toast.makeText(activity, "处理文件失败: ${e.message}", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                activity,
+                AppStrings.ui_processing_file_failed_arg0.format(arg0 = e.message.orEmpty()),
+                Toast.LENGTH_SHORT,
+            ).show()
         }
     }
 }

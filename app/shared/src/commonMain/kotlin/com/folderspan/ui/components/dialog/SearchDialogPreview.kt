@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.dialog
 
+import strings.AppStrings
+
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 
@@ -7,12 +9,12 @@ import androidx.compose.ui.tooling.preview.Preview
 @Composable
 private fun SearchDialogPreview() {
     SearchDialog(
-        title = "搜索",
+        title = AppStrings.ui_search,
         query = "report",
         onQueryChange = { _ -> },
         onConfirm = {},
         onDismissRequest = {},
-        label = "关键字",
-        placeholder = "输入文件名"
+        label = AppStrings.ui_keywords,
+        placeholder = AppStrings.ui_enter_file_name
     )
 }

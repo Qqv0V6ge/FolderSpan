@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.onboarding
 
+import strings.AppStrings
+
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.folderspan.data.file.FileProtocol
@@ -48,7 +50,7 @@ internal fun onboardingPreviewNetworkEntry(): NetworkEntry =
     NetworkEntry(
         id = 1,
         network = Network(
-            name = "我的网盘",
+            name = AppStrings.ui_my_network_disk,
             pathSeparator = "/",
             protocol = NetworkProtocol.WebDav.name,
             host = "drive.example.com",

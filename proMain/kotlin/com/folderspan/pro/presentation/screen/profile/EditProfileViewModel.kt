@@ -1,5 +1,7 @@
 package com.folderspan.pro.presentation.screen.profile
 
+import strings.AppStrings
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.folderspan.pro.core.common.ApiResult
@@ -42,7 +44,7 @@ class EditProfileViewModel(
             when (
                 val result = executor.execute(
                     session = activeSession,
-                    actionLabel = "加载资料编辑页",
+                    actionLabel = AppStrings.ui_load_data_editing_page,
                     onUnauthorized = ::emitLoggedOut,
                 ) { token ->
                     repository.me(token)
@@ -51,7 +53,7 @@ class EditProfileViewModel(
                 is ApiResult.Success -> {
                     val parsedProfile = result.data.toUserProfileViewData()
                     if (parsedProfile == null) {
-                        _state.update { it.copy(pageErrorMessage = "暂时无法显示资料，请稍后重试。") }
+                        _state.update { it.copy(pageErrorMessage = AppStrings.ui_data_cannot_displayed_moment_please_try_again_later) }
                     } else {
                         _state.update {
                             it.copy(
@@ -97,7 +99,7 @@ class EditProfileViewModel(
         if (current.isSubmitting) return
         val trimmedName = current.name.trim()
         if (trimmedName.isBlank()) {
-            _state.update { it.copy(nameFieldError = "请输入昵称。") }
+            _state.update { it.copy(nameFieldError = AppStrings.ui_please_enter_nickname) }
             return
         }
 
@@ -107,7 +109,7 @@ class EditProfileViewModel(
             when (
                 val result = executor.execute(
                     session = activeSession,
-                    actionLabel = "更新用户资料",
+                    actionLabel = AppStrings.ui_update_user_profile,
                     onUnauthorized = ::emitLoggedOut,
                 ) { token ->
                     repository.updateProfile(
@@ -135,7 +137,7 @@ class EditProfileViewModel(
                             signature = updatedProfile?.signature ?: current.signature,
                             feedback = SectionFeedback(
                                 tone = AuthStatusTone.Success,
-                                text = result.data.displaySuccessMessageOrNull() ?: "资料已更新。",
+                                text = result.data.displaySuccessMessageOrNull() ?: AppStrings.ui_information_has_been_updated,
                             ),
                         )
                     }

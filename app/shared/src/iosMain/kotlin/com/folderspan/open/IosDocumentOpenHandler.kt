@@ -2,6 +2,8 @@
 
 package com.folderspan.open
 
+import strings.AppStrings
+
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.PathInfo
 import com.folderspan.data.main.Local
@@ -77,7 +79,7 @@ private fun handleIosDocumentOpenSources(urls: List<NSURL>) {
             sources.mapNotNull { source ->
                 IosSecurityScopeStore.register(source.url)
                 FileUtils.getFile(source.path).onFailure { error ->
-                    LogKit.e("iOS 原地打开文件失败 (${source.path}): ${error.message}", error)
+                    LogKit.e(AppStrings.ui_ios_failed_open_file_place_arg0_arg1.format(arg0 = (source.path).toString(), arg1 = (error.message).toString()), error)
                 }.getOrNull()
             }
         }

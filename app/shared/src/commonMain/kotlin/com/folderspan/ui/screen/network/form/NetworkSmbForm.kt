@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.network.form
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
@@ -16,7 +18,7 @@ internal fun LazyGridScope.NetworkSmbForm(
     host: String,
     onHostChange: (String) -> Unit,
     hostError: Boolean,
-    hostErrorMessage: String = "链接地址不能为空",
+    hostErrorMessage: String = AppStrings.ui_link_address_cannot_empty,
     resolvedBaseUrl: String = "",
     username: String,
     onUsernameChange: (String) -> Unit,
@@ -25,7 +27,7 @@ internal fun LazyGridScope.NetworkSmbForm(
     shareName: String,
     onShareNameChange: (String) -> Unit,
     shareNameError: Boolean,
-    shareNameErrorMessage: String = "共享名不能为空",
+    shareNameErrorMessage: String = AppStrings.ui_share_name_cannot_empty,
     resolvedShareName: String = "",
     domain: String,
     onDomainChange: (String) -> Unit,
@@ -46,22 +48,22 @@ internal fun LazyGridScope.NetworkSmbForm(
     )
 
     item(span = { GridItemSpan(maxLineSpan) }) {
-        NetworkEditSectionTitle("SMB 设置")
+        NetworkEditSectionTitle(AppStrings.ui_smb_settings)
     }
     item {
         OutlinedTextField(
             value = shareName,
             onValueChange = onShareNameChange,
-            label = { Text("共享名") },
+            label = { Text(AppStrings.ui_share_name) },
             isError = shareNameError,
             singleLine = true,
             supportingText = {
                 if (shareNameError) {
                     Text(shareNameErrorMessage, color = MaterialTheme.colorScheme.error)
                 } else if (shareName.isBlank() && resolvedShareName.isNotBlank()) {
-                    Text("将使用 $resolvedShareName")
+                    Text(AppStrings.ui_will_use_arg0.format(arg0 = (resolvedShareName).toString()))
                 } else if (shareName.isBlank()) {
-                    Text("链接地址包含共享名时可留空")
+                    Text(AppStrings.ui_if_link_address_contains_share_name_it_can_left)
                 }
             },
             modifier = Modifier.fillMaxWidth()
@@ -71,7 +73,7 @@ internal fun LazyGridScope.NetworkSmbForm(
         OutlinedTextField(
             value = domain,
             onValueChange = onDomainChange,
-            label = { Text("域/工作组(可选)") },
+            label = { Text(AppStrings.ui_domain_workgroup_optional) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )

@@ -2,6 +2,7 @@ package com.folderspan.notification
 
 import com.folderspan.permission.PermissionAction
 import com.folderspan.permission.PlatformPermission
+import com.folderspan.test.ChineseLocalizationTest
 import com.folderspan.ui.state.main.NotificationType
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -9,7 +10,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-class PermissionReminderNotificationTest {
+class PermissionReminderNotificationTest : ChineseLocalizationTest() {
     @Test
     fun buildPermissionReminderNotificationBuildsStableMetadata() {
         val missingPermissions = listOf(

@@ -1,5 +1,7 @@
 package com.folderspan.utils
 
+import strings.AppStrings
+
 actual fun getPlatformDirectories(): List<PlatformDirectoryItem> {
     val items = mutableListOf<PlatformDirectoryItem>()
     val seen = mutableSetOf<String>()
@@ -11,15 +13,15 @@ actual fun getPlatformDirectories(): List<PlatformDirectoryItem> {
         items.add(PlatformDirectoryItem(title = title, description = description, directory = value))
     }
 
-    add("应用目录", "Web 版本虚拟应用目录", PathUtils.getAppPath())
-    add("Home 目录", "Web 版本虚拟主目录", PathUtils.getHomePath())
-    add("缓存目录", "Web 版本虚拟缓存目录", PathUtils.getCachePath())
+    add(AppStrings.ui_application_catalog, AppStrings.ui_web_version_virtual_application_directory, PathUtils.getAppPath())
+    add(AppStrings.ui_home_directory_78f0d337, AppStrings.ui_web_version_virtual_home_directory, PathUtils.getHomePath())
+    add(AppStrings.ui_cache_directory_21128183, AppStrings.ui_web_version_virtual_cache_directory, PathUtils.getCachePath())
 
     PathUtils.getRootPaths()
         .getOrNull()
         .orEmpty()
         .forEach { root ->
-            add("根目录", "Web 版本虚拟根目录", root.path)
+            add(AppStrings.ui_root_directory, AppStrings.ui_web_version_virtual_root_directory, root.path)
         }
 
     return items

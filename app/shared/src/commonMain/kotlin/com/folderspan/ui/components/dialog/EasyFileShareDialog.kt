@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.dialog
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -26,7 +28,7 @@ fun EasyFileSharePathSelectorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("选择默认分享路径") },
+        title = { Text(AppStrings.ui_select_default_sharing_path) },
         text = {
             FileSelector(
                 openPath = openPath,
@@ -38,16 +40,16 @@ fun EasyFileSharePathSelectorDialog(
         },
         confirmButton = {
             TextButton(onClick = { onConfirm(FileSelectionUiState(selectedFiles)) }) {
-                Text("完成")
+                Text(AppStrings.ui_complete)
             }
         },
         dismissButton = {
             Row {
                 TextButton(onClick = onClear) {
-                    Text("清空")
+                    Text(AppStrings.ui_clear)
                 }
                 TextButton(onClick = onDismiss) {
-                    Text("取消")
+                    Text(AppStrings.ui_cancel)
                 }
             }
         }

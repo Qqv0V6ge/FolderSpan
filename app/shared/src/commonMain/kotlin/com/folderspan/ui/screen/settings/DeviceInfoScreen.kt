@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.settings
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -37,7 +39,7 @@ class DeviceInfoScreen : AppScreenRoute {
         AppScaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text("设备信息") },
+                    title = { Text(AppStrings.ui_device_information) },
                     navigationIcon = {
                         IconButton({ navigator.pop() }) {
                             Icon(Icons.AutoMirrored.Default.ArrowBack, null)
@@ -53,11 +55,11 @@ class DeviceInfoScreen : AppScreenRoute {
             ) {
                 item {
                     ListItem(
-                        headlineContent = { Text("设备名称") },
+                        headlineContent = { Text(AppStrings.ui_device_name_4433eb13) },
                         supportingContent = { Text(deviceName) },
                         trailingContent = {
                             IconButton(onClick = { showEditNameDialog.value = true }) {
-                                Icon(Icons.Filled.Edit, contentDescription = "编辑设备名称")
+                                Icon(Icons.Filled.Edit, contentDescription = AppStrings.ui_edit_device_name)
                             }
                         },
                         modifier = Modifier.fillMaxWidth()
@@ -65,14 +67,14 @@ class DeviceInfoScreen : AppScreenRoute {
                 }
                 item {
                     ListItem(
-                        headlineContent = { Text("设备ID") },
+                        headlineContent = { Text(AppStrings.ui_device_id) },
                         supportingContent = { Text(deviceId) },
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
                 item {
                     ListItem(
-                        headlineContent = { Text("设备类型") },
+                        headlineContent = { Text(AppStrings.ui_device_type) },
                         supportingContent = { Text(deviceType) },
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -82,11 +84,11 @@ class DeviceInfoScreen : AppScreenRoute {
 
         if (showEditNameDialog.value) {
             TextFieldDialog(
-                title = "修改设备名称",
-                label = "设备名称",
+                title = AppStrings.ui_modify_device_name,
+                label = AppStrings.ui_device_name_4433eb13,
                 initText = deviceName,
                 verifyFun = { text ->
-                    if (text.isBlank()) Pair(true, "名称不能为空") else Pair(false, "")
+                    if (text.isBlank()) Pair(true, AppStrings.ui_name_cannot_empty) else Pair(false, "")
                 }
             ) { text ->
                 showEditNameDialog.value = false

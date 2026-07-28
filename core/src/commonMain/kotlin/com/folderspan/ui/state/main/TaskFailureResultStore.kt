@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.main
 
+import strings.AppStrings
+
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.PathUtils
@@ -95,7 +97,7 @@ class TempTaskFailureResultStore : TaskFailureResultStore {
                 fileAvailable = true,
             )
         }.getOrElse { error ->
-            LogKit.e("读取任务失败项文件失败: taskKey=$taskKey, path=$filePath", error)
+            LogKit.e(AppStrings.ui_failed_read_task_failure_item_file_taskkey_arg0_path.format(arg0 = (taskKey).toString(), arg1 = (filePath).toString()), error)
             TaskFailureLoadedResult(entries = emptyList(), fileAvailable = false)
         }
     }
@@ -112,7 +114,7 @@ class TempTaskFailureResultStore : TaskFailureResultStore {
         val filePath = buildTaskFailureFilePath(taskKey)
         if (!PathUtils.exists(filePath)) return@withOperationLock
         FileUtils.deleteFile(filePath).onFailure { error ->
-            LogKit.e("删除任务失败项文件失败: taskKey=$taskKey, path=$filePath", error)
+            LogKit.e(AppStrings.ui_failed_delete_task_failure_item_file_taskkey_arg0_path.format(arg0 = (taskKey).toString(), arg1 = (filePath).toString()), error)
         }
     }
 
@@ -120,7 +122,7 @@ class TempTaskFailureResultStore : TaskFailureResultStore {
         ensureBaseDirectory()
         val filePath = buildTaskFailureFilePath(taskKey)
         FileUtils.createFile(filePath).onFailure { error ->
-            LogKit.e("创建任务失败项文件失败: taskKey=$taskKey, path=$filePath", error)
+            LogKit.e(AppStrings.ui_failed_create_task_failure_item_file_taskkey_arg0_path.format(arg0 = (taskKey).toString(), arg1 = (filePath).toString()), error)
         }
         runCatching {
             FileUtils.appendToFile(
@@ -128,7 +130,7 @@ class TempTaskFailureResultStore : TaskFailureResultStore {
                 encodeProtoLine(record) + "\n"
             )
         }.onFailure { error ->
-            LogKit.e("追加任务失败项文件失败: taskKey=$taskKey, path=$filePath", error)
+            LogKit.e(AppStrings.ui_failed_append_task_failure_item_file_taskkey_arg0_path.format(arg0 = (taskKey).toString(), arg1 = (filePath).toString()), error)
         }
     }
 

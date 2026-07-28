@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.main
 
+import strings.AppStrings
+
 import com.folderspan.exception.AuthorityException
 import com.folderspan.exception.TimeoutException
 import io.ktor.client.plugins.*
@@ -14,7 +16,7 @@ internal class DeviceEndpointUnavailableException(
 ) : TaskEndpointUnavailableException(message)
 
 internal class ShareSessionUnavailableException(
-    message: String = "共享会话已失效",
+    message: String = AppStrings.message_task_share_session_expired,
 ) : TaskEndpointUnavailableException(message)
 
 internal fun Throwable?.isTaskLevelTransferFailure(): Boolean {
@@ -36,31 +38,31 @@ internal fun buildBatchTaskFailureMessage(
     val normalizedPath = firstFailedPath?.trim().orEmpty()
     val normalizedError = firstError?.toExplicitPermissionFailureMessage()?.trim().orEmpty()
     return buildString {
-        append("批量")
+        append(AppStrings.ui_batch)
         append(operation)
-        append("部分失败：")
+        append(AppStrings.ui_partial_failure)
         append(normalizedCount)
-        append(" 个条目失败")
+        append(AppStrings.ui_entries_failed)
         if (normalizedPath.isNotEmpty()) {
-            append("；首个失败项：")
+            append(AppStrings.ui_first_failed_item)
             append(normalizedPath)
         }
         if (normalizedError.isNotEmpty()) {
-            append("；错误：")
+            append(AppStrings.ui_error_87ea07dc)
             append(normalizedError)
         }
     }
 }
 
 internal fun Throwable?.toTaskFailureMessage(fallback: String): String {
-    val defaultMessage = fallback.ifBlank { "操作失败" }
+    val defaultMessage = fallback.ifBlank { AppStrings.message_task_operation_failed }
     return when (this) {
-        is CancellationException -> message?.takeIf { it.isNotBlank() } ?: "任务已取消"
-        is DeviceEndpointUnavailableException -> "设备离线"
+        is CancellationException -> message?.takeIf { it.isNotBlank() } ?: AppStrings.message_task_cancelled
+        is DeviceEndpointUnavailableException -> AppStrings.message_task_device_offline
         is TaskEndpointUnavailableException -> message?.takeIf { it.isNotBlank() } ?: defaultMessage
-        is HttpRequestTimeoutException -> "请求超时，请检查连接状态"
-        is TimeoutException -> message.takeIf { it.isNotBlank() } ?: "请求超时，请检查连接状态"
-        is AuthorityException -> (message?.takeIf { it.isNotBlank() } ?: "没有权限")
+        is HttpRequestTimeoutException -> AppStrings.message_task_request_timeout
+        is TimeoutException -> message.takeIf { it.isNotBlank() } ?: AppStrings.message_task_request_timeout
+        is AuthorityException -> (message?.takeIf { it.isNotBlank() } ?: AppStrings.message_task_permission_denied)
             .toExplicitPermissionFailureMessage()
         else -> (this?.message?.takeIf { it.isNotBlank() } ?: defaultMessage)
             .toExplicitPermissionFailureMessage()
@@ -74,12 +76,12 @@ internal fun String?.toExplicitPermissionFailureMessage(): String {
     if (normalized.startsWith("权限不足")) return normalized
 
     val reason = normalized.trimEnd('。', '.', '；', ';')
-    return "权限不足：$reason。请检查远端设备授权或系统文件权限。"
+    return AppStrings.ui_insufficient_permissions_arg0_please_check_remote_device_authorization_system.format(arg0 = (reason).toString())
 }
 
 private fun String.isPermissionFailureMessage(): Boolean {
-    return contains("没有权限") ||
-        contains("权限不足") ||
+    return contains(AppStrings.message_task_permission_denied) ||
+        contains(AppStrings.ui_insufficient_permissions) ||
         contains("AccessDeniedException") ||
         contains("Permission denied", ignoreCase = true) ||
         contains("Operation not permitted", ignoreCase = true) ||
@@ -98,11 +100,17 @@ internal fun TaskState.resolveTaskFailureMessage(
 
 fun shouldHideTaskResultPath(message: String): Boolean {
     val normalized = message.trim()
-    return normalized.isNotEmpty() && (normalized == "设备离线" ||
+    return normalized.isNotEmpty() && (
+        normalized == AppStrings.message_task_device_offline ||
+            normalized == AppStrings.message_task_cancelled ||
+            normalized.startsWith(AppStrings.message_task_request_timeout) ||
+            normalized.endsWith(AppStrings.message_task_share_session_expired) ||
+            normalized == "设备离线" ||
             normalized == "任务已取消" ||
             normalized.startsWith("请求超时") ||
             normalized.endsWith("已断开连接") ||
-            normalized.endsWith("共享会话已失效"))
+            normalized.endsWith("共享会话已失效")
+        )
 }
 
 fun normalizeTaskResultDisplay(path: String, message: String): Pair<String, String> {
@@ -116,7 +124,7 @@ fun normalizeTaskResultDisplay(path: String, message: String): Pair<String, Stri
 }
 
 private fun normalizeRepeatedTaskResultMessage(message: String): String {
-    val packingPrefix = "正在打包"
+    val packingPrefix = AppStrings.ui_packing
     if (!message.startsWith(packingPrefix)) return message
     val packedPath = message.removePrefix(packingPrefix).trim()
     return if (packedPath.isNotEmpty()) packingPrefix else message
@@ -135,24 +143,24 @@ internal fun String.isTransientTaskResultMessage(): Boolean {
     val message = trim()
     if (message.isEmpty()) return true
     val transientPrefixes = listOf(
-        "开始",
-        "正在",
-        "复制进度",
-        "上传进度",
-        "下载进度",
-        "传输进度",
-        "长流下载降级",
-        "暂停请求",
-        "已暂停",
-        "正在请求远端",
-        "正在设备内复制",
-        "已恢复",
-        "远端暂停请求失败",
-        "远端继续请求失败",
-        "正在替换",
-        "重试中",
-        "复制完成",
-        "同步完成",
+        AppStrings.ui_start_79cc871c,
+        AppStrings.ui_text_eb1e6e551f,
+        AppStrings.ui_copy_progress,
+        AppStrings.ui_upload_progress,
+        AppStrings.ui_download_progress,
+        AppStrings.ui_transfer_progress,
+        AppStrings.ui_downgrading_long_term_downloads,
+        AppStrings.ui_pause_request,
+        AppStrings.ui_suspended,
+        AppStrings.ui_requesting_remote,
+        AppStrings.ui_copying_within_device,
+        AppStrings.ui_restored,
+        AppStrings.ui_remote_pause_request_failed,
+        AppStrings.ui_remote_continued_request_failed,
+        AppStrings.ui_replacement,
+        AppStrings.ui_retrying,
+        AppStrings.ui_copy_completed,
+        AppStrings.ui_synchronization_completed,
     )
     return transientPrefixes.any { prefix -> message.startsWith(prefix) }
 }

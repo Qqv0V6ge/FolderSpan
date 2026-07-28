@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.dialog
 
+import strings.AppStrings
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -75,11 +77,11 @@ fun SeedColorPickerDialog(
                     onConfirm(targetHex)
                 }
             ) {
-                Text("保存")
+                Text(AppStrings.ui_save)
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
-        title = { Text("选择主题颜色") },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(AppStrings.ui_cancel) } },
+        title = { Text(AppStrings.ui_choose_theme_color) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
                 Row(
@@ -119,7 +121,7 @@ fun SeedColorPickerDialog(
                 )
 
                 SliderGroup(
-                    label = "亮度",
+                    label = AppStrings.ui_brightness,
                     value = value,
                     valueRange = 0f..1f,
                     onValueChange = { v ->

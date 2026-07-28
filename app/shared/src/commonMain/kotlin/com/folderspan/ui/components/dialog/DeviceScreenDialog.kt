@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.dialog
 
+import strings.AppStrings
+
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material3.AlertDialog
@@ -27,7 +29,7 @@ fun DeviceEditDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("编辑设备名称") },
+        title = { Text(AppStrings.ui_edit_device_name) },
         text = {
             TextField(
                 value = editedName,
@@ -35,12 +37,12 @@ fun DeviceEditDialog(
                     onEditedNameChange(value)
                     isNameError = value.isBlank()
                 },
-                label = { Text("设备名称") },
+                label = { Text(AppStrings.ui_device_name_4433eb13) },
                 singleLine = true,
                 isError = isNameError,
                 supportingText = {
                     if (isNameError) {
-                        Text("设备名称不能为空")
+                        Text(AppStrings.ui_device_name_cannot_empty)
                     }
                 },
                 trailingIcon = {
@@ -48,7 +50,7 @@ fun DeviceEditDialog(
                         IconButton(onClick = { onEditedNameChange("") }) {
                             Icon(
                                 imageVector = Icons.Default.Clear,
-                                contentDescription = "清空"
+                                contentDescription = AppStrings.ui_clear
                             )
                         }
                     }
@@ -60,12 +62,12 @@ fun DeviceEditDialog(
                 enabled = editedName.isNotEmpty() && selectedDevice.name != editedName,
                 onClick = { onConfirm(selectedDevice) }
             ) {
-                Text("确定")
+                Text(AppStrings.ui_ok)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("取消")
+                Text(AppStrings.ui_cancel)
             }
         }
     )
@@ -79,16 +81,22 @@ fun DeleteDeviceDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("确认删除") },
-        text = { Text("确定要删除设备 \"$deviceName\" 吗？") },
+        title = { Text(AppStrings.ui_confirm_deletion) },
+        text = {
+            Text(
+                AppStrings.dialog_delete_device.format(
+                    deviceName = deviceName,
+                ),
+            )
+        },
         confirmButton = {
             TextButton(onClick = onConfirm) {
-                Text("删除")
+                Text(AppStrings.ui_delete)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("取消")
+                Text(AppStrings.ui_cancel)
             }
         }
     )

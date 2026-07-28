@@ -2,6 +2,7 @@ package com.folderspan
 
 import android.app.Application
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.view.View
@@ -17,6 +18,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.folderspan.data.main.share.Share
 import com.folderspan.data.main.share.ShareProtocol
 import com.folderspan.di.initKoin
+import com.folderspan.localization.AppLanguageMode
+import com.folderspan.localization.DefaultAppLanguagePlatform
 import com.folderspan.notification.LocalNotifier
 import com.folderspan.permission.PlatformPermissionProvider
 import com.folderspan.root.RootManager
@@ -135,6 +138,25 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         LocalNotifier.handleIntent(intent)
         handleEntryIntent(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        synchronizeAppLanguage()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        synchronizeAppLanguage()
+    }
+
+    private fun synchronizeAppLanguage() {
+        DefaultAppLanguagePlatform.currentApplicationMode()?.let { platformMode ->
+            settingsState.synchronizePlatformLanguageMode(platformMode)
+        }
+        if (settingsState.appLanguageMode.value == AppLanguageMode.System) {
+            settingsState.refreshSystemLanguage()
+        }
     }
 
     override fun onDestroy() {

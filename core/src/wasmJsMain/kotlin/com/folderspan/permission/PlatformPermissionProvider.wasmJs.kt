@@ -3,6 +3,7 @@
 package com.folderspan.permission
 
 import kotlinx.browser.window
+import strings.AppStrings
 
 actual object PlatformPermissionProvider {
     actual fun permissions(): List<PlatformPermission> =
@@ -11,8 +12,8 @@ actual object PlatformPermissionProvider {
                 PlatformPermission(
                     PermissionIds.Notifications,
                     PermissionAction.Request,
-                    title = "通知权限",
-                    description = "用于显示设备连接、分享与后台状态提示"
+                    title = AppStrings.permission_notifications_title,
+                    description = AppStrings.permission_notifications_description,
                 )
             )
         } else {

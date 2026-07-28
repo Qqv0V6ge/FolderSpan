@@ -1,5 +1,7 @@
 package com.folderspan.ui.tray
 
+import strings.AppStrings
+
 import androidx.compose.runtime.*
 import androidx.compose.ui.window.ApplicationScope
 import com.folderspan.data.file.FileProtocol
@@ -147,8 +149,8 @@ fun ApplicationScope.FolderSpanTray(
         tooltip = "FolderSpan",
         primaryAction = { onOpenApp() }
     ) {
-        SubMenu(label = "设备(${deviceState.socketDevices.size})") {
-            val scanLabel = if (loadingDevices) "扫描设备(扫描中)" else "扫描设备"
+        SubMenu(label = AppStrings.ui_device_arg0.format(arg0 = (deviceState.socketDevices.size).toString())) {
+            val scanLabel = if (loadingDevices) AppStrings.ui_scanning_device_scanning else AppStrings.ui_scanning_device
             Item(label = scanLabel, isEnabled = !loadingDevices) {
                 if (loadingDevices) return@Item
                 scope.launch(Dispatchers.Default) {
@@ -161,19 +163,19 @@ fun ApplicationScope.FolderSpanTray(
             }
             Divider()
             val connectedDevices = deviceState.socketDevices.filter { item ->  item.connectType == Connect }
-            SubMenu(label = "已连接设备(${connectedDevices.size})") {
+            SubMenu(label = AppStrings.ui_connected_device_arg0.format(arg0 = (connectedDevices.size).toString())) {
                 if (connectedDevices.isEmpty()) {
-                    Item(label = "暂无已连接设备", isEnabled = false)
+                    Item(label = AppStrings.ui_no_connected_devices_yet, isEnabled = false)
                 } else {
                     connectedDevices.forEach { device ->
                         SubMenu(label = device.name) {
-                            Item(label = "打开") {
+                            Item(label = AppStrings.ui_open) {
                                 onOpenApp()
                                 deviceState.devices.firstOrNull { item ->  item.id == device.id }?.let { item ->
                                     fileState.updateDesk(FileProtocol.Device, item)
                                 }
                             }
-                            Item(label = "断开连接") {
+                            Item(label = AppStrings.ui_disconnect) {
                                 if (device.httpClient?.disconnect() == true) {
                                     updateDeviceStateAndConnect(device, UnConnect)
                                     deviceState.devices.remove(
@@ -186,18 +188,18 @@ fun ApplicationScope.FolderSpanTray(
                 }
             }
             val unconnectedDevices = deviceState.socketDevices.filter { item ->  item.connectType != Connect }
-            SubMenu(label = "未连接设备(${unconnectedDevices.size})") {
+            SubMenu(label = AppStrings.ui_device_not_connected_arg0.format(arg0 = (unconnectedDevices.size).toString())) {
                 if (unconnectedDevices.isEmpty()) {
-                    Item(label = "暂无未连接设备", isEnabled = false)
+                    Item(label = AppStrings.ui_no_unconnected_devices_yet, isEnabled = false)
                 } else {
                     unconnectedDevices.forEach { device ->
                         val statusLabel = when (device.connectType) {
-                            UnConnect -> "未连接"
-                            Fail -> "连接失败"
-                            Loading -> "连接中"
-                            New -> "新-未连接"
-                            Rejected -> "拒绝连接"
-                            Connect -> "已连接"
+                            UnConnect -> AppStrings.ui_not_connected
+                            Fail -> AppStrings.ui_connection_failed
+                            Loading -> AppStrings.ui_connecting
+                            New -> AppStrings.ui_new_not_connected
+                            Rejected -> AppStrings.ui_connection_refused
+                            Connect -> AppStrings.ui_connected
                         }
                         Item(label = "${device.name} ($statusLabel)") {
                             when (device.connectType) {
@@ -227,37 +229,37 @@ fun ApplicationScope.FolderSpanTray(
             }
         }
         if (!isServerRunning) {
-            Item(label = "简易分享(未开启)") {
+            Item(label = AppStrings.ui_simple_sharing_not_turned) {
                 onOpenApp()
                 mainState.requestOpenScreen(FileShareScreen)
             }
         } else {
-            SubMenu(label = "简易分享(已开启)") {
-                Item(label = "打开页面") {
+            SubMenu(label = AppStrings.ui_easy_sharing_enabled) {
+                Item(label = AppStrings.ui_open_page) {
                     onOpenApp()
                     mainState.requestOpenScreen(FileShareScreen)
                 }
                 val addresses = getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP)
-                SubMenu(label = "访问地址") {
+                SubMenu(label = AppStrings.ui_access_address) {
                     if (addresses.isEmpty()) {
-                        Item(label = "暂无可用地址", isEnabled = false)
+                        Item(label = AppStrings.ui_no_available_address_yet, isEnabled = false)
                     } else {
                         addresses.forEach { address ->
                             val url = buildLinkShareUrl(address)
                             SubMenu(label = address) {
-                                Item(label = "用浏览器打开") {
+                                Item(label = AppStrings.ui_open_browser) {
                                     openUrl(url)
                                 }
-                                Item(label = "复制到剪贴板") {
+                                Item(label = AppStrings.ui_copy_clipboard) {
                                     copyToClipboard(url)
                                 }
                             }
                         }
                     }
                 }
-                SubMenu(label = "授权限制") {
+                SubMenu(label = AppStrings.ui_licensing_restrictions) {
                     CheckableItem(
-                        label = "自动允许",
+                        label = AppStrings.ui_automatically_allow,
                         checked = autoApprove,
                         onCheckedChange = { newValue ->
                             if (newValue && connectPassword.isNotEmpty()) {
@@ -268,7 +270,7 @@ fun ApplicationScope.FolderSpanTray(
                     )
                     if (connectPassword.isNotEmpty()) {
                         CheckableItem(
-                            label = "密码访问",
+                            label = AppStrings.ui_password_access,
                             checked = true,
                             onCheckedChange = { newValue ->
                                 if (!newValue) {
@@ -277,90 +279,90 @@ fun ApplicationScope.FolderSpanTray(
                             }
                         )
                     } else {
-                        SubMenu(label = "密码访问") {
-                            Item(label = "启用并清理旧授权") {
+                        SubMenu(label = AppStrings.ui_password_access) {
+                            Item(label = AppStrings.ui_enable_clean_old_authorizations) {
                                 enableLinkSharePasswordAccess(clearRuntimeAuthorizations = true)
                             }
-                            Item(label = "启用但保留旧授权") {
+                            Item(label = AppStrings.ui_enable_but_keep_old_authorization) {
                                 enableLinkSharePasswordAccess(clearRuntimeAuthorizations = false)
                             }
                         }
                     }
                 }
-                SubMenu(label = "授权设备") {
+                SubMenu(label = AppStrings.ui_authorized_device) {
                     val pendingDevices = fileShareState.pendingLinkShareDevices.toList()
                     val authorizedDevices = fileShareState.authorizedLinkShareDevices.keys.toList()
                     val rejectedDevices = fileShareState.rejectedLinkShareDevices.toList()
                     val pendingUploadDevices = fileShareState.pendingLinkShareUploadDevices.toList()
                     val rejectedUploadDevices = fileShareState.rejectedLinkShareUploadDevices.toList()
 
-                    SubMenu(label = "等待(${pendingDevices.size})") {
+                    SubMenu(label = AppStrings.ui_wait_arg0.format(arg0 = (pendingDevices.size).toString())) {
                         if (pendingDevices.isEmpty()) {
-                            Item(label = "暂无设备", isEnabled = false)
+                            Item(label = AppStrings.ui_no_equipment_yet, isEnabled = false)
                         } else {
                             pendingDevices.forEach { device ->
                                 SubMenu(label = "${device.name} (${device.id})") {
-                                    Item(label = "允许") { approvePendingLinkDevice(device) }
-                                    Item(label = "拒绝") { rejectPendingLinkDevice(device) }
+                                    Item(label = AppStrings.ui_allow) { approvePendingLinkDevice(device) }
+                                    Item(label = AppStrings.android_action_reject) { rejectPendingLinkDevice(device) }
                                 }
                             }
                         }
                     }
-                    SubMenu(label = "允许(${authorizedDevices.size})") {
+                    SubMenu(label = AppStrings.ui_allow_arg0.format(arg0 = (authorizedDevices.size).toString())) {
                         if (authorizedDevices.isEmpty()) {
-                            Item(label = "暂无设备", isEnabled = false)
+                            Item(label = AppStrings.ui_no_equipment_yet, isEnabled = false)
                         } else {
                             authorizedDevices.forEach { device ->
                                 SubMenu(label = "${device.name} (${device.id})") {
                                     val access = fileShareState.getAuthorizedLinkShareDevice(device.id)
                                     if (access?.allowUpload == true) {
-                                        Item(label = "禁止上传") { disableUploadForLinkDevice(device) }
+                                        Item(label = AppStrings.ui_upload_prohibited) { disableUploadForLinkDevice(device) }
                                     } else {
-                                        Item(label = "允许上传") { enableUploadForLinkDevice(device) }
+                                        Item(label = AppStrings.ui_allow_upload) { enableUploadForLinkDevice(device) }
                                     }
-                                    Item(label = "拒绝") { rejectAuthorizedLinkDevice(device) }
+                                    Item(label = AppStrings.android_action_reject) { rejectAuthorizedLinkDevice(device) }
                                 }
                             }
                         }
                     }
-                    SubMenu(label = "上传请求(${pendingUploadDevices.size})") {
+                    SubMenu(label = AppStrings.ui_upload_request_arg0.format(arg0 = (pendingUploadDevices.size).toString())) {
                         if (pendingUploadDevices.isEmpty()) {
-                            Item(label = "暂无设备", isEnabled = false)
+                            Item(label = AppStrings.ui_no_equipment_yet, isEnabled = false)
                         } else {
                             pendingUploadDevices.forEach { device ->
                                 SubMenu(label = "${device.name} (${device.id})") {
-                                    Item(label = "允许上传") { enableUploadForLinkDevice(device) }
-                                    Item(label = "拒绝上传") { rejectUploadForLinkDevice(device) }
+                                    Item(label = AppStrings.ui_allow_upload) { enableUploadForLinkDevice(device) }
+                                    Item(label = AppStrings.ui_refuse_upload) { rejectUploadForLinkDevice(device) }
                                 }
                             }
                         }
                     }
-                    SubMenu(label = "上传拒绝(${rejectedUploadDevices.size})") {
+                    SubMenu(label = AppStrings.ui_upload_rejected_arg0.format(arg0 = (rejectedUploadDevices.size).toString())) {
                         if (rejectedUploadDevices.isEmpty()) {
-                            Item(label = "暂无设备", isEnabled = false)
+                            Item(label = AppStrings.ui_no_equipment_yet, isEnabled = false)
                         } else {
                             rejectedUploadDevices.forEach { device ->
                                 SubMenu(label = "${device.name} (${device.id})") {
-                                    Item(label = "删除") { deleteRejectedUploadLinkDevice(device) }
+                                    Item(label = AppStrings.android_action_delete) { deleteRejectedUploadLinkDevice(device) }
                                 }
                             }
                         }
                     }
-                    SubMenu(label = "拒绝(${rejectedDevices.size})") {
+                    SubMenu(label = AppStrings.ui_reject_arg0.format(arg0 = (rejectedDevices.size).toString())) {
                         if (rejectedDevices.isEmpty()) {
-                            Item(label = "暂无设备", isEnabled = false)
+                            Item(label = AppStrings.ui_no_equipment_yet, isEnabled = false)
                         } else {
                             rejectedDevices.forEach { device ->
                                 SubMenu(label = "${device.name} (${device.id})") {
-                                    Item(label = "删除") { deleteRejectedLinkDevice(device) }
+                                    Item(label = AppStrings.android_action_delete) { deleteRejectedLinkDevice(device) }
                                 }
                             }
                         }
                     }
                 }
                 Divider()
-                SubMenu(label = if (isStoppingService) "关闭服务(关闭中)" else "关闭服务") {
-                    Item(label = if (isStoppingService) "关闭中..." else "确认关闭", isEnabled = !isStoppingService) {
+                SubMenu(label = if (isStoppingService) AppStrings.ui_close_service_closed else AppStrings.ui_close_service) {
+                    Item(label = if (isStoppingService) AppStrings.ui_closed else AppStrings.ui_confirm_close, isEnabled = !isStoppingService) {
                         if (isStoppingService) return@Item
                         scope.launch(Dispatchers.Default) {
                             isStoppingService = true
@@ -373,7 +375,7 @@ fun ApplicationScope.FolderSpanTray(
             }
         }
         Divider()
-        Item(label = "设置") {
+        Item(label = AppStrings.settings_title) {
             onOpenApp()
             val isSettingsContext = mainState.currentRoute?.let { route ->
                 val routeName = route::class.qualifiedName.orEmpty()
@@ -385,7 +387,7 @@ fun ApplicationScope.FolderSpanTray(
             }
         }
         Divider()
-        Item(label = "退出") {
+        Item(label = AppStrings.ui_exit) {
             dispose()
             onExit()
         }

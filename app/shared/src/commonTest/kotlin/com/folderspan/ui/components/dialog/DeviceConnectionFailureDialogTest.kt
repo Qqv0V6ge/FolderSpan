@@ -2,13 +2,14 @@ package com.folderspan.ui.components.dialog
 
 import com.folderspan.data.main.device.DeviceType
 import com.folderspan.service.data.SocketDevice
+import com.folderspan.test.ChineseLocalizationTest
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
-class DeviceConnectionFailureDialogTest {
+class DeviceConnectionFailureDialogTest : ChineseLocalizationTest() {
     @Test
     fun savedFingerprintMismatchOffersTrustNewCertificateAction() {
         val dialog = buildHttpDeviceConnectionFailureDialogOrNull(

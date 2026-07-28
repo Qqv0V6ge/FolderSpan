@@ -3,6 +3,8 @@ package com.folderspan.service.http.server.linkshare
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import com.folderspan.data.file.FileSimpleInfo
+import com.folderspan.localization.ResolvedAppLanguage
+import com.folderspan.localization.resolveBrowserLanguage
 import com.folderspan.data.main.DiskBase
 import com.folderspan.data.main.Local
 import com.folderspan.data.main.device.Device
@@ -1284,7 +1286,14 @@ class LinkShareRouteDispatcher(
         val fullUrl = "${request.scheme}://${request.host}:${request.port}"
         val paths = request.rawUri.parsePath()
         val template = loadShellTemplate(path) ?: ""
-        return template
+        val localizedTemplate = if (
+            resolveBrowserLanguage(request.header("Accept-Language")) == ResolvedAppLanguage.English
+        ) {
+            translateShellTemplateToEnglish(template)
+        } else {
+            template
+        }
+        return localizedTemplate
             .replace("#API_SERVER#", fullUrl)
             .replace("#USER_AGENT#", request.header("User-Agent").orEmpty())
             .replace("#LINK_SHARE_SESSION_HEADER#", LINK_SHARE_SESSION_HEADER)
@@ -1294,6 +1303,46 @@ class LinkShareRouteDispatcher(
             )
             .replace("#ROOT_PATH#", if (request.path == "/") "" else request.path)
             .replace("#TARGET_DIR#", if (paths.isEmpty()) "" else decodeLinkShareUrlComponent(paths.last(), plusAsSpace = true))
+    }
+
+    private fun translateShellTemplateToEnglish(template: String): String {
+        val translations = linkedMapOf(
+            "目标目录 (${'$'}TARGET_DIR) 不存在，将自动创建..." to
+                "Target directory (${'$'}TARGET_DIR) does not exist. Creating it...",
+            "目标目录(${'$'}TARGET_DIR)不存在，将自动创建..." to
+                "Target directory (${'$'}TARGET_DIR) does not exist. Creating it...",
+            "警告: 当前目录不是空目录，下载操作可能会覆盖现有文件。" to
+                "Warning: the current directory is not empty. Existing files may be overwritten.",
+            "警告: 目录非空，继续操作可能覆盖文件。" to
+                "Warning: the directory is not empty. Existing files may be overwritten.",
+            "按回车键继续，或按任意其他键取消操作..." to
+                "Press Enter to continue, or type any text then press Enter to cancel...",
+            "按回车键继续，按任何其他键取消..." to
+                "Press Enter to continue, or type any text then press Enter to cancel...",
+            "操作已取消。" to "Operation cancelled.",
+            "用户已确认，将继续覆盖下载..." to "Confirmed. Continuing download...",
+            "用户已确认，将覆盖文件继续下载..." to "Confirmed. Continuing download...",
+            "处理路径:" to "Processing path:",
+            "错误: 无法解析路径" to "Error: unable to parse the response for path",
+            "创建目录:" to "Creating directory:",
+            "错误: 无法创建目录" to "Error: unable to create directory",
+            "下载文件:" to "Downloading file:",
+            "错误: 无法下载文件" to "Error: unable to download file",
+            "开始下载文件和创建目录到当前文件夹..." to
+                "Starting recursive download into the current folder...",
+            "========== 下载统计 ==========" to "========== Download Summary ==========",
+            "总文件夹数:" to "Total directories:",
+            "成功创建的文件夹:" to "Created directories:",
+            "创建失败的文件夹:" to "Failed directories:",
+            "总文件数:" to "Total files:",
+            "成功下载的文件:" to "Downloaded files:",
+            "下载失败的文件:" to "Failed files:",
+            "总成功率:" to "Overall success rate:",
+            "完成!" to "Done!",
+        )
+        return translations.entries.fold(template) { output, (source, target) ->
+            output.replace(source, target)
+        }
     }
 
     private fun buildBreadcrumbs(path: String): List<BreadcrumbItem> {

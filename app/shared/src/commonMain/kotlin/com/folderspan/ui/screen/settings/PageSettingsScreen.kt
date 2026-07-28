@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.settings
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -45,7 +47,7 @@ class PageSettingsScreen : AppScreenRoute {
         AppScaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text("页面") },
+                    title = { Text(AppStrings.ui_page) },
                     navigationIcon = {
                         IconButton(onClick = navigator::pop) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
@@ -61,7 +63,7 @@ class PageSettingsScreen : AppScreenRoute {
             ) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Text(
-                        text = "侧边栏",
+                        text = AppStrings.ui_sidebar,
                         style = MaterialTheme.typography.titleSmall,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                         color = MaterialTheme.colorScheme.primary
@@ -70,8 +72,8 @@ class PageSettingsScreen : AppScreenRoute {
 
                 item {
                     PageVisibilitySwitchItem(
-                        title = "设备",
-                        subtitle = "显示侧边栏中的设备页面",
+                        title = AppStrings.ui_equipment,
+                        subtitle = AppStrings.ui_show_device_page_sidebar,
                         checked = isShowDevice,
                         onCheckedChange = drawerState::updateShowDevice
                     )
@@ -80,7 +82,7 @@ class PageSettingsScreen : AppScreenRoute {
                 item {
                     PageVisibilitySwitchItem(
                         title = "WebRTC",
-                        subtitle = "显示侧边栏中的 WebRTC 页面",
+                        subtitle = AppStrings.ui_show_webrtc_page_sidebar,
                         checked = isShowWebRtc,
                         onCheckedChange = drawerState::updateShowWebRtc
                     )
@@ -88,8 +90,8 @@ class PageSettingsScreen : AppScreenRoute {
 
                 item {
                     PageVisibilitySwitchItem(
-                        title = "网络",
-                        subtitle = "显示侧边栏中的网络页面",
+                        title = AppStrings.ui_network,
+                        subtitle = AppStrings.ui_show_web_pages_sidebar,
                         checked = isShowNetwork,
                         onCheckedChange = drawerState::updateShowNetwork
                     )
@@ -97,8 +99,8 @@ class PageSettingsScreen : AppScreenRoute {
 
                 item {
                     PageVisibilitySwitchItem(
-                        title = "同步",
-                        subtitle = "显示侧边栏中的同步页面",
+                        title = AppStrings.ui_sync,
+                        subtitle = AppStrings.ui_show_sync_page_sidebar,
                         checked = isShowSync,
                         onCheckedChange = drawerState::updateShowSync
                     )
@@ -106,7 +108,7 @@ class PageSettingsScreen : AppScreenRoute {
 
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Text(
-                        text = "文件",
+                        text = AppStrings.ui_file,
                         style = MaterialTheme.typography.titleSmall,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                         color = MaterialTheme.colorScheme.primary
@@ -115,8 +117,8 @@ class PageSettingsScreen : AppScreenRoute {
 
                 item {
                     PageVisibilitySwitchItem(
-                        title = "网格展示",
-                        subtitle = "文件页面使用网格布局展示文件",
+                        title = AppStrings.ui_grid_display,
+                        subtitle = AppStrings.ui_file_page_uses_grid_layout_display_files,
                         checked = isFileGridView,
                         onCheckedChange = drawerState::updateFileGridView
                     )

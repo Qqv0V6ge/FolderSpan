@@ -1,6 +1,7 @@
 package com.folderspan.ui.state.main
 
 import com.folderspan.data.StatusEnum
+import com.folderspan.test.ChineseLocalizationTest
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import com.folderspan.test.runSuspendTest
@@ -10,7 +11,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.time.Duration.Companion.milliseconds
 
-class TaskStateExecutionFailureTest {
+class TaskStateExecutionFailureTest : ChineseLocalizationTest() {
     @Test
     fun uncaughtTaskExceptionMarksTaskFailedAndReleasesQueue() = runSuspendTest {
         withTimeout(5_000.milliseconds) {

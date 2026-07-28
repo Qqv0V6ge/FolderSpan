@@ -1,5 +1,7 @@
 package com.folderspan.pro.presentation.screen.sync
 
+import strings.AppStrings
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -45,10 +47,10 @@ fun ManualDataSyncPage(
         },
         topBar = {
             TopAppBar(
-                title = { Text("数据同步") },
+                title = { Text(AppStrings.ui_data_synchronization) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack, enabled = !state.isSyncing) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = AppStrings.ui_return)
                     }
                 },
             )
@@ -75,7 +77,7 @@ fun ManualDataSyncPage(
                     Icon(Icons.Filled.Sync, contentDescription = null)
                 },
                 text = {
-                    Text(if (state.isSyncing) "同步中..." else "开始同步")
+                    Text(if (state.isSyncing) AppStrings.ui_syncing else AppStrings.ui_start_syncing)
                 },
             )
         },

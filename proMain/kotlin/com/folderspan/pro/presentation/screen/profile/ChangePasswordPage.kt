@@ -1,5 +1,7 @@
 package com.folderspan.pro.presentation.screen.profile
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.SnackbarHostState
@@ -42,8 +44,8 @@ fun ChangePasswordPage(
     Box(modifier = modifier.fillMaxSize()) {
         AccountEditorScaffold(
             modifier = Modifier.fillMaxSize(),
-            title = "修改密码",
-            subtitle = "换一个新的登录密码。",
+            title = AppStrings.ui_change_password,
+            subtitle = AppStrings.ui_change_new_login_password,
             onNavigateBack = onNavigateBack,
             onLogout = onLogout
         ) { _, maxContentWidth, requestLogout ->

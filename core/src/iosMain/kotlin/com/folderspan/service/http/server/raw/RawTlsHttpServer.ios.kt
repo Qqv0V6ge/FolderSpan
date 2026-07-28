@@ -1,5 +1,7 @@
 package com.folderspan.service.http.server.raw
 
+import strings.AppStrings
+
 import com.folderspan.routes.*
 import com.folderspan.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_HEADER
 import com.folderspan.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_VERSION
@@ -35,7 +37,7 @@ class RawTlsHttpServer {
 
     fun start(port: Int) {
         if (acceptJob?.isActive == true || serverFd >= 0) {
-            LogKit.i("iOS Raw TLS 文件共享服务已在运行，跳过重复启动")
+            LogKit.i(AppStrings.ui_ios_raw_tls_file_sharing_service_already_running_skip)
             return
         }
         val context = DeviceTlsIdentity.createServerContext()
@@ -49,7 +51,7 @@ class RawTlsHttpServer {
         serverFd = fd
         acceptJob = scope.launch {
             try {
-                LogKit.i("iOS Raw TLS 文件共享服务开始监听: $port")
+                LogKit.i(AppStrings.ui_ios_raw_tls_file_sharing_service_starts_listening_arg0.format(arg0 = (port).toString()))
                 while (isActive) {
                     val client = withContext(Dispatchers.Default) { acceptClient(fd) }
                     if (client.fd < 0) {
@@ -57,7 +59,7 @@ class RawTlsHttpServer {
                         break
                     }
                     if (!clientSemaphore.tryAcquire()) {
-                        LogKit.w("iOS Raw TLS 连接数已达上限，拒绝新连接")
+                        LogKit.w(AppStrings.ui_number_ios_raw_tls_connections_has_reached_upper_limit)
                         close(client.fd)
                         continue
                     }
@@ -73,7 +75,7 @@ class RawTlsHttpServer {
                 throw CancellationException("iOS Raw TLS 文件共享服务已停止")
             } catch (error: Throwable) {
                 if (isActive) {
-                    LogKit.e("iOS Raw TLS 文件共享服务 accept 异常: ${error.message}", error)
+                    LogKit.e(AppStrings.ui_ios_raw_tls_file_sharing_service_accept_exception_arg0.format(arg0 = (error.message).toString()), error)
                 }
             } finally {
                 closeServerSocket(fd, context)
@@ -141,7 +143,7 @@ class RawTlsHttpServer {
             }
         } catch (error: Throwable) {
             if (!error.isExpectedClientDisconnect()) {
-                LogKit.e("iOS Raw HTTP/TLS 请求处理异常: ${error.message}", error)
+                LogKit.e(AppStrings.ui_ios_raw_http_tls_request_processing_exception_arg0.format(arg0 = (error.message).toString()), error)
                 runCatching {
                     connection?.let { activeConnection ->
                         writeResponse(

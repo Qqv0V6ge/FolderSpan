@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDisplayName</key>
-	<string>导入到 FolderSpan</string>
+	<string>Import to FolderSpan</string>
 	<key>NSExtension</key>
 	<dict>
 		<key>NSExtensionAttributes</key>

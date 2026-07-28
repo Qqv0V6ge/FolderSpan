@@ -1,5 +1,7 @@
 package com.folderspan.permission
 
+import strings.AppStrings
+
 actual object PlatformPermissionProvider {
     actual fun permissions(): List<PlatformPermission> =
         if (DesktopLoginStartupManager.isCurrentPlatformSupported()) {
@@ -7,8 +9,8 @@ actual object PlatformPermissionProvider {
                 PlatformPermission(
                     PermissionIds.LoginStartup,
                     PermissionAction.Request,
-                    title = "开机启动",
-                    description = "允许 FolderSpan 在当前用户登录系统后自动启动"
+                    title = AppStrings.permission_login_startup_title,
+                    description = AppStrings.permission_login_startup_description,
                 )
             )
         } else {

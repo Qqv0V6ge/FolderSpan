@@ -1,5 +1,7 @@
 package com.folderspan.pro.presentation.screen.auth
 
+import strings.AppStrings
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -105,32 +107,32 @@ private fun RegistrationFormSection(
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         FeatureFormHeader(
-            title = "创建账号",
-            description = "输入邮箱和密码，马上就能创建你的新账号。",
+            title = AppStrings.ui_create_account,
+            description = AppStrings.ui_text_537d227290,
         )
 
         FeatureTextField(
-            label = "昵称（选填）",
+            label = AppStrings.ui_nickname_optional,
             value = name,
             onValueChange = onNameChange,
-            placeholder = "留空时默认使用邮箱名前缀",
+            placeholder = AppStrings.ui_if_left_blank_email_name_prefix_will_used_default,
             keyboardType = KeyboardType.Text,
             enabled = !isSubmitting,
         )
 
         FeatureTextField(
-            label = "邮箱",
+            label = AppStrings.ui_email,
             value = email,
             onValueChange = onEmailChange,
-            placeholder = "输入常用邮箱",
+            placeholder = AppStrings.ui_enter_your_frequently_used_email_address,
             keyboardType = KeyboardType.Email,
             leadingIcon = Icons.Filled.Email,
             enabled = !isSubmitting,
         )
 
         FeaturePasswordField(
-            label = "密码",
-            placeholder = "设置登录密码",
+            label = AppStrings.ui_password,
+            placeholder = AppStrings.ui_set_login_password,
             password = password,
             passwordVisible = passwordVisible,
             onPasswordChange = onPasswordChange,
@@ -139,8 +141,8 @@ private fun RegistrationFormSection(
         )
 
         FeaturePasswordField(
-            label = "确认密码",
-            placeholder = "再次输入登录密码",
+            label = AppStrings.ui_confirm_password,
+            placeholder = AppStrings.ui_enter_your_login_password_again,
             password = confirmPassword,
             passwordVisible = confirmPasswordVisible,
             onPasswordChange = onConfirmPasswordChange,
@@ -149,7 +151,7 @@ private fun RegistrationFormSection(
         )
 
         FeatureHintPanel(
-            text = "密码建议 8-20 位，需包含字母与数字。",
+            text = AppStrings.ui_password_recommended_8_20_characters_long_must_contain_letters,
             emphasized = true,
         )
 
@@ -160,14 +162,14 @@ private fun RegistrationFormSection(
         )
 
         FeatureSubmitButton(
-            text = if (isSubmitting) "创建中..." else "创建账号",
+            text = if (isSubmitting) AppStrings.ui_creating else AppStrings.ui_create_account,
             onClick = onSubmit,
             enabled = !isSubmitting,
         )
 
         FeatureAuthSwitchRow(
-            prompt = "已经有账号？",
-            actionLabel = "返回登录",
+            prompt = AppStrings.ui_already_have_account,
+            actionLabel = AppStrings.ui_return_login,
             onActionClick = onNavigateToLogin,
             enabled = !isSubmitting,
         )

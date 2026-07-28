@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.drawer
 
+import strings.AppStrings
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -49,10 +51,10 @@ fun AppDrawerTask() {
         return
     }
 
-    AppDrawerItem("任务", actions = {
+    AppDrawerItem(AppStrings.ui_task, actions = {
         Icon(
             Icons.Default.ChevronRight,
-            "任务列表",
+            AppStrings.ui_task_list,
             Modifier.clip(RoundedCornerShape(25.dp))
                 .clickable { mainState.pushScreen(TaskListScreen) }
         )
@@ -62,9 +64,9 @@ fun AppDrawerTask() {
                 icon = { Icon(Icons.Default.TaskAlt, null) },
                 label = {
                     Column {
-                        Text("任务(${tasks.size})")
+                        Text(AppStrings.ui_task_arg0.format(arg0 = (tasks.size).toString()))
                         Text(
-                            "执行中(${tasks.count { item -> item.status == StatusEnum.LOADING }})-暂停中(${tasks.count { item -> item.status == StatusEnum.PAUSE }})-失败(${tasks.count { item -> item.status == StatusEnum.FAILURE }})",
+                            AppStrings.ui_executing_arg0_pausing_arg1_failure_arg2.format(arg0 = (tasks.count { item -> item.status == StatusEnum.LOADING }).toString(), arg1 = (tasks.count { item -> item.status == StatusEnum.PAUSE }).toString(), arg2 = (tasks.count { item -> item.status == StatusEnum.FAILURE }).toString()),
                             style = typography.bodySmall
                         )
                     }

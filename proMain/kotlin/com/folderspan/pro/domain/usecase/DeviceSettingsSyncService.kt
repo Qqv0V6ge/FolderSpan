@@ -1,5 +1,7 @@
 package com.folderspan.pro.domain.usecase
 
+import strings.AppStrings
+
 import com.folderspan.pro.core.common.ApiResult
 import com.folderspan.pro.core.common.JsonResult
 import com.folderspan.pro.core.network.DeviceIdentity
@@ -158,8 +160,8 @@ class DeviceSettingsSyncService(
         snapshotKey: SyncSnapshotKey,
         markPendingOnFailure: Boolean = true,
     ): JsonResult {
-        val targetId = currentTargetId() ?: return ApiResult.Failure("该设备缺少可用的同步目标。")
-        val entry = snapshotEntry(snapshotKey) ?: return ApiResult.Failure("该同步分类暂不可用。")
+        val targetId = currentTargetId() ?: return ApiResult.Failure(AppStrings.ui_device_missing_available_sync_target)
+        val entry = snapshotEntry(snapshotKey) ?: return ApiResult.Failure(AppStrings.ui_this_sync_category_currently_unavailable)
         return when (val result = repository.saveDeviceSetting(targetId = targetId, entry = entry, token = token)) {
             is ApiResult.Success -> {
                 updateLocalSyncTimestamp(settings, result.data, snapshotKey.remoteKey)
@@ -184,9 +186,9 @@ class DeviceSettingsSyncService(
         token: String,
         markPendingOnFailure: Boolean = true,
     ): JsonResult {
-        val targetId = currentTargetId() ?: return ApiResult.Failure("该设备缺少可用的同步目标。")
-        val syncable = SettingsUtils.syncableSettingOrNull(key) ?: return ApiResult.Failure("该设置不支持同步。")
-        if (!settings.hasKey(syncable.key)) return ApiResult.Failure("该设置尚未写入本地。")
+        val targetId = currentTargetId() ?: return ApiResult.Failure(AppStrings.ui_device_missing_available_sync_target)
+        val syncable = SettingsUtils.syncableSettingOrNull(key) ?: return ApiResult.Failure(AppStrings.ui_this_setting_does_not_support_synchronization)
+        if (!settings.hasKey(syncable.key)) return ApiResult.Failure(AppStrings.ui_this_setting_has_not_yet_been_written_locally)
 
         return when (
             val result = repository.saveDeviceSetting(
@@ -248,7 +250,7 @@ class DeviceSettingsSyncService(
         token: String,
     ): JsonResult {
         val normalizedTargetId = targetId.trim().takeIf { it.isNotEmpty() }
-            ?: return ApiResult.Failure("这份设置暂时不能使用，请换一份设置再试。")
+            ?: return ApiResult.Failure(AppStrings.ui_text_4a780512ed)
         return when (
             val result = repository.listDeviceSettings(
                 targetId = normalizedTargetId,

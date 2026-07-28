@@ -1,5 +1,8 @@
 package com.folderspan.notification
 
+import com.folderspan.localization.LocalizedMessage
+import com.folderspan.localization.LocalizedMessageKeys
+import com.folderspan.localization.renderOrLegacy
 import com.folderspan.permission.PlatformPermission
 import com.folderspan.ui.state.main.Notification
 import com.folderspan.ui.state.main.NotificationDisplayOptions
@@ -24,8 +27,14 @@ data class SystemNotificationPayload(
     val id: Int,
     val title: String,
     val body: String,
-    val payloadData: Map<String, String>
-)
+    val payloadData: Map<String, String>,
+    val localizedTitle: LocalizedMessage? = null,
+    val localizedBody: LocalizedMessage? = null,
+) {
+    fun displayTitle(): String = localizedTitle.renderOrLegacy(title)
+
+    fun displayBody(): String = localizedBody.renderOrLegacy(body)
+}
 
 data class RequestNotificationBundle(
     val requestId: String,
@@ -81,9 +90,12 @@ object RequestNotificationFactory {
             kind = RequestNotificationKind.DeviceConnect,
             deviceId = deviceId,
             deviceName = deviceName,
-            title = "设备连接请求",
-            message = "$deviceName 请求与您建立连接。",
-            category = "设备",
+            localizedTitle = LocalizedMessage(LocalizedMessageKeys.NOTIFICATION_DEVICE_CONNECT_TITLE),
+            localizedMessage = LocalizedMessage(
+                LocalizedMessageKeys.NOTIFICATION_DEVICE_CONNECT_BODY,
+                args = mapOf("deviceName" to deviceName),
+            ),
+            localizedCategory = LocalizedMessage(LocalizedMessageKeys.CATEGORY_DEVICE),
             type = NotificationType.Info,
             timestamp = timestamp,
             config = config
@@ -100,9 +112,12 @@ object RequestNotificationFactory {
             kind = RequestNotificationKind.DeviceShare,
             deviceId = deviceId,
             deviceName = deviceName,
-            title = "设备分享请求",
-            message = "$deviceName 请求向您发送文件或文件夹。",
-            category = "分享",
+            localizedTitle = LocalizedMessage(LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_TITLE),
+            localizedMessage = LocalizedMessage(
+                LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_BODY,
+                args = mapOf("deviceName" to deviceName),
+            ),
+            localizedCategory = LocalizedMessage(LocalizedMessageKeys.CATEGORY_SHARE),
             type = NotificationType.Info,
             timestamp = timestamp,
             config = config
@@ -119,9 +134,12 @@ object RequestNotificationFactory {
             kind = RequestNotificationKind.LinkShare,
             deviceId = deviceId,
             deviceName = deviceName,
-            title = "链接访问请求",
-            message = "$deviceName 请求通过链接访问分享内容。",
-            category = "分享",
+            localizedTitle = LocalizedMessage(LocalizedMessageKeys.NOTIFICATION_LINK_SHARE_TITLE),
+            localizedMessage = LocalizedMessage(
+                LocalizedMessageKeys.NOTIFICATION_LINK_SHARE_BODY,
+                args = mapOf("deviceName" to deviceName),
+            ),
+            localizedCategory = LocalizedMessage(LocalizedMessageKeys.CATEGORY_SHARE),
             type = NotificationType.Info,
             timestamp = timestamp,
             config = config
@@ -138,9 +156,12 @@ object RequestNotificationFactory {
             kind = RequestNotificationKind.LinkShareUpload,
             deviceId = deviceId,
             deviceName = deviceName,
-            title = "上传权限请求",
-            message = "$deviceName 请求上传文件或文件夹。",
-            category = "分享",
+            localizedTitle = LocalizedMessage(LocalizedMessageKeys.NOTIFICATION_LINK_UPLOAD_TITLE),
+            localizedMessage = LocalizedMessage(
+                LocalizedMessageKeys.NOTIFICATION_LINK_UPLOAD_BODY,
+                args = mapOf("deviceName" to deviceName),
+            ),
+            localizedCategory = LocalizedMessage(LocalizedMessageKeys.CATEGORY_SHARE),
             type = NotificationType.Info,
             timestamp = timestamp,
             config = config
@@ -162,6 +183,9 @@ object RequestNotificationFactory {
             META_NOTIFICATION_KIND to kind,
             META_REQUEST_ID to requestId
         )
+        val localizedTitle = LocalizedMessage.fromLegacy(title)
+        val localizedMessage = LocalizedMessage.fromLegacy(message)
+        val localizedCategory = LocalizedMessage.fromLegacy(category)
         val displayOptions = config.toDisplayOptions()
         val notification = Notification(
             id = notificationIdFor(requestId),
@@ -171,14 +195,19 @@ object RequestNotificationFactory {
             type = type,
             category = category,
             metadata = mergedMetadata,
-            displayOptions = displayOptions
+            displayOptions = displayOptions,
+            localizedTitle = localizedTitle,
+            localizedMessage = localizedMessage,
+            localizedCategory = localizedCategory,
         )
         val systemNotification = if (displayOptions.sendSystemNotification) {
             SystemNotificationPayload(
                 id = systemNotificationIdFor(requestId),
                 title = title,
                 body = message,
-                payloadData = mergedMetadata + (META_REQUEST_ID to requestId)
+                payloadData = mergedMetadata + (META_REQUEST_ID to requestId),
+                localizedTitle = localizedTitle,
+                localizedBody = localizedMessage,
             )
         } else null
         return RequestNotificationBundle(requestId, notification, systemNotification)
@@ -201,22 +230,30 @@ object RequestNotificationFactory {
             META_MISSING_PERMISSION_IDS to missingIds.joinToString(",")
         )
         val displayOptions = config.toDisplayOptions()
+        val localizedTitle = LocalizedMessage(LocalizedMessageKeys.NOTIFICATION_PERMISSION_TITLE)
+        val localizedMessage = buildPermissionReminderLocalizedMessage(normalizedMissing)
+        val localizedCategory = LocalizedMessage(LocalizedMessageKeys.CATEGORY_PERMISSION)
         val notification = Notification(
             id = notificationIdFor(requestId),
-            title = "权限提醒",
-            message = buildPermissionReminderMessage(normalizedMissing),
+            title = localizedTitle.render(),
+            message = localizedMessage.render(),
             timestamp = timestamp,
             type = NotificationType.Warning,
-            category = "权限",
+            category = localizedCategory.render(),
             metadata = metadata,
-            displayOptions = displayOptions
+            displayOptions = displayOptions,
+            localizedTitle = localizedTitle,
+            localizedMessage = localizedMessage,
+            localizedCategory = localizedCategory,
         )
         val systemNotification = if (displayOptions.sendSystemNotification) {
             SystemNotificationPayload(
                 id = systemNotificationIdFor(requestId),
                 title = notification.title,
                 body = notification.message,
-                payloadData = metadata
+                payloadData = metadata,
+                localizedTitle = localizedTitle,
+                localizedBody = localizedMessage,
             )
         } else null
         return RequestNotificationBundle(requestId, notification, systemNotification)
@@ -226,9 +263,9 @@ object RequestNotificationFactory {
         kind: RequestNotificationKind,
         deviceId: String,
         deviceName: String,
-        title: String,
-        message: String,
-        category: String,
+        localizedTitle: LocalizedMessage,
+        localizedMessage: LocalizedMessage,
+        localizedCategory: LocalizedMessage,
         type: NotificationType,
         timestamp: Long,
         config: NotificationFactoryConfig
@@ -242,6 +279,9 @@ object RequestNotificationFactory {
             META_NOTIFICATION_KIND to kind.name
         )
         val displayOptions = config.toDisplayOptions()
+        val title = localizedTitle.render()
+        val message = localizedMessage.render()
+        val category = localizedCategory.render()
         val notification = Notification(
             id = notificationIdFor(requestId),
             title = title,
@@ -250,29 +290,37 @@ object RequestNotificationFactory {
             type = type,
             category = category,
             metadata = metadata,
-            displayOptions = displayOptions
+            displayOptions = displayOptions,
+            localizedTitle = localizedTitle,
+            localizedMessage = localizedMessage,
+            localizedCategory = localizedCategory,
         )
         val systemNotification = if (displayOptions.sendSystemNotification) {
             SystemNotificationPayload(
                 id = systemNotificationIdFor(requestId),
                 title = title,
                 body = message,
-                payloadData = metadata
+                payloadData = metadata,
+                localizedTitle = localizedTitle,
+                localizedBody = localizedMessage,
             )
         } else null
         return RequestNotificationBundle(requestId, notification, systemNotification)
     }
 
-    private fun buildPermissionReminderMessage(missingPermissions: List<PlatformPermission>): String {
-        val titles = missingPermissions
-            .map { item -> item.title.ifBlank { item.id } }
+    private fun buildPermissionReminderLocalizedMessage(
+        missingPermissions: List<PlatformPermission>,
+    ): LocalizedMessage {
+        val permissionIds = missingPermissions
+            .map { item -> item.id }
             .filter { item -> item.isNotBlank() }
-        if (titles.isEmpty()) {
-            return "检测到部分权限未开启，部分功能可能受限。请前往权限设置处理。"
+        if (permissionIds.isEmpty()) {
+            return LocalizedMessage(LocalizedMessageKeys.NOTIFICATION_PERMISSION_BODY)
         }
-        val preview = titles.take(3).joinToString("、")
-        val suffix = if (titles.size > 3) "等 ${titles.size} 项权限" else "权限"
-        return "检测到缺少 $preview$suffix，部分功能可能受限。请前往权限设置处理。"
+        return LocalizedMessage(
+            key = LocalizedMessageKeys.NOTIFICATION_PERMISSION_BODY_WITH_ITEMS,
+            args = mapOf("permissionIds" to permissionIds.joinToString(",")),
+        )
     }
 
     private fun stableIntId(input: String): Int {

@@ -1,5 +1,7 @@
 package com.folderspan.pro.presentation.component
 
+import strings.AppStrings
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -124,7 +126,7 @@ internal fun FeatureFormBackButton(
     ) {
         Icon(
             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-            contentDescription = "返回",
+            contentDescription = AppStrings.ui_return,
         )
     }
 }
@@ -187,7 +189,7 @@ internal fun FeatureTextField(
             {
                 Icon(
                     imageVector = icon,
-                    contentDescription = "$label 图标",
+                    contentDescription = AppStrings.ui_arg0_icon.format(arg0 = (label).toString()),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -230,7 +232,7 @@ internal fun FeaturePasswordField(
         leadingIcon = {
             Icon(
                 imageVector = Icons.Filled.Lock,
-                contentDescription = "$label 图标",
+                contentDescription = AppStrings.ui_arg0_icon.format(arg0 = (label).toString()),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         },
@@ -259,7 +261,7 @@ internal fun FeaturePasswordField(
                     } else {
                         Icons.Filled.Visibility
                     },
-                    contentDescription = if (passwordVisible) "隐藏密码" else "显示密码",
+                    contentDescription = if (passwordVisible) AppStrings.ui_hide_password else AppStrings.ui_show_password,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -303,7 +305,7 @@ internal fun FeatureHintPanel(
     ) {
         Icon(
             imageVector = Icons.Filled.Info,
-            contentDescription = "提示",
+            contentDescription = AppStrings.ui_tips,
             tint = contentColor,
             modifier = Modifier.size(iconSize),
         )
@@ -339,12 +341,12 @@ internal fun FeatureAgreementRow(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
-                text = "我已阅读并同意以下条款",
+                text = AppStrings.ui_i_have_read_agree_following_terms,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
-                text = "查看《服务协议》《隐私政策》",
+                text = AppStrings.ui_view_service_agreement_privacy_policy,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.clickable { onCheckedChange(true) },

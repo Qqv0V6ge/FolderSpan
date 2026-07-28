@@ -1,5 +1,7 @@
 package com.folderspan.pro.domain.usecase
 
+import strings.AppStrings
+
 import com.folderspan.pro.core.common.ApiResult
 import com.folderspan.pro.core.common.JsonResult
 import com.folderspan.pro.core.common.isUnauthorized
@@ -22,7 +24,7 @@ class AuthorizedUserRequestExecutor(
         request: suspend (String) -> ApiResult<JsonElement>,
     ): ApiResult<JsonElement> {
         val currentSession = session ?: SessionManager.currentSession()
-            ?: return ApiResult.Failure("请先登录后再继续。")
+            ?: return ApiResult.Failure(AppStrings.ui_please_log_before_continuing)
 
         val readySession = if (currentSession.shouldRefreshAccessToken(currentEpochSeconds())) {
             when (val refreshResult = refreshSession(currentSession, onUnauthorized)) {
@@ -34,7 +36,7 @@ class AuthorizedUserRequestExecutor(
         }
 
         val accessToken = readySession.accessToken.normalizedAccessTokenOrNull()
-            ?: return ApiResult.Failure("请先登录后再继续。")
+            ?: return ApiResult.Failure(AppStrings.ui_please_log_before_continuing)
 
         val firstResult = request(accessToken)
         if (firstResult !is ApiResult.Failure || !firstResult.isUnauthorized()) {
@@ -56,7 +58,7 @@ class AuthorizedUserRequestExecutor(
         if (refreshCredential == null) {
             SessionManager.clear()
             onUnauthorized()
-            return ApiResult.Failure("当前登录已失效，请重新登录。")
+            return ApiResult.Failure(AppStrings.ui_current_login_has_expired_please_log_again)
         }
 
         return when (val refreshResult = refreshToken(refreshCredential)) {
@@ -69,7 +71,7 @@ class AuthorizedUserRequestExecutor(
                 if (refreshedSession == null) {
                     SessionManager.clear()
                     onUnauthorized()
-                    ApiResult.Failure("登录信息已过期，请重新登录。")
+                    ApiResult.Failure(AppStrings.ui_login_information_has_expired_please_log_again)
                 } else {
                     SessionManager.update(refreshedSession)
                     ApiResult.Success(refreshedSession)

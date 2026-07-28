@@ -1,57 +1,59 @@
 package com.folderspan.ui.components.dialog
 
+import strings.AppStrings
+
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 
-@Preview(name = "文件信息 · 手机", widthDp = 360, heightDp = 640)
+@Preview(name = "File information - phone", widthDp = 360, heightDp = 640)
 @Composable
 private fun EditorDialogPreview() {
     MaterialTheme {
         EditorDialog(
-            title = "文件信息",
+            title = AppStrings.ui_file_information,
             onDismissRequest = {},
             actions = {
                 EditorDialogAction(
-                    text = "关闭",
+                    text = AppStrings.ui_close,
                     onClick = {},
                 )
             },
         ) {
-            EditorDialogSection(title = "文件") {
-                EditorDialogPropertyRow("路径", "/Documents/example.txt", monospace = true)
-                EditorDialogPropertyRow("大小", "24.6 KB（25,219 字节）")
+            EditorDialogSection(title = AppStrings.ui_file) {
+                EditorDialogPropertyRow(AppStrings.ui_path, "/Documents/example.txt", monospace = true)
+                EditorDialogPropertyRow(AppStrings.ui_size, AppStrings.ui_text_94894c90b1)
             }
-            EditorDialogSection(title = "当前位置") {
-                EditorDialogPropertyRow("字节偏移", "4,096")
-                EditorDialogPropertyRow("行号", "128")
+            EditorDialogSection(title = AppStrings.ui_current_location) {
+                EditorDialogPropertyRow(AppStrings.ui_byte_offset, "4,096")
+                EditorDialogPropertyRow(AppStrings.ui_line_number, "128")
             }
         }
     }
 }
 
-@Preview(name = "危险确认 · 窄屏", widthDp = 360, heightDp = 480)
+@Preview(name = "Danger confirmation - narrow", widthDp = 360, heightDp = 480)
 @Composable
 private fun EditorConfirmationDialogPreview() {
     MaterialTheme {
         EditorDialog(
-            title = "清空最近搜索？",
+            title = AppStrings.ui_clear_recent_searches,
             onDismissRequest = {},
             contentScrollable = false,
             forceFullScreen = false,
             actions = {
                 EditorDialogAction(
-                    text = "取消",
+                    text = AppStrings.ui_cancel,
                     onClick = {},
                 )
                 EditorDialogAction(
-                    text = "清空全部",
+                    text = AppStrings.ui_clear_all,
                     onClick = {},
                 )
             },
         ) {
-            Text("清空后无法恢复，但不会影响当前查询和搜索结果。")
+            Text(AppStrings.ui_it_cannot_restored_after_clearing_but_it_will_not)
         }
     }
 }

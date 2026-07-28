@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.file
 
+import strings.AppStrings
+
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.DiskBase
@@ -142,18 +144,18 @@ internal class FileStateDirectoryCollector(
             FileProtocol.Device -> {
                 val device = resolveDevice(currentDesk(), root.protocolId) ?: return
                 device.host.values.forEach { manager ->
-                    runCatching { manager.cancelBatch(batchId, "取消任务遍历列表请求") }
+                    runCatching { manager.cancelBatch(batchId, AppStrings.ui_cancel_task_traversal_list_request) }
                 }
             }
 
             FileProtocol.Share -> {
                 val share = deviceState.shares.firstOrNull { item -> item.id == root.protocolId } ?: return
-                runCatching { share.clientManager.cancelBatch(batchId, "取消任务遍历列表请求") }
+                runCatching { share.clientManager.cancelBatch(batchId, AppStrings.ui_cancel_task_traversal_list_request) }
             }
 
             FileProtocol.Network -> {
                 val networkAccess = resolveNetworkAccess(currentDesk(), root.protocolId) ?: return
-                runCatching { networkAccess.cancelBatch(batchId, "取消任务遍历列表请求") }
+                runCatching { networkAccess.cancelBatch(batchId, AppStrings.ui_cancel_task_traversal_list_request) }
             }
 
             FileProtocol.Local -> Unit

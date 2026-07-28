@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.settings
 
+import strings.AppStrings
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -53,7 +55,7 @@ class FileShareSettingsScreen : AppScreenRoute {
         val autoAuthorizeRoleName = roleState.roles
             .firstOrNull { item -> item.id == fileShareAutoAuthorizeRoleId }
             ?.name
-            ?: "游客"
+            ?: AppStrings.ui_tourists
 
         val showEditPortDialog = remember { mutableStateOf(false) }
 
@@ -63,7 +65,7 @@ class FileShareSettingsScreen : AppScreenRoute {
         AppScaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text("文件共享") },
+                    title = { Text(AppStrings.ui_file_sharing) },
                     navigationIcon = {
                         IconButton({ navigator.pop() }) {
                             Icon(Icons.AutoMirrored.Default.ArrowBack, null)
@@ -81,17 +83,17 @@ class FileShareSettingsScreen : AppScreenRoute {
                 // 启用文件共享开关
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     ListItem(
-                        headlineContent = { Text("启用文件共享") },
-                        supportingContent = { Text("开启后可通过网络访问设备文件") },
+                        headlineContent = { Text(AppStrings.ui_enable_file_sharing) },
+                        supportingContent = { Text(AppStrings.ui_once_enabled_device_files_can_accessed_through_network) },
                         trailingContent = {
                             Switch(
                                 checked = fileShareEnabled,
                                 onCheckedChange = { enabled ->
                                     scope.launch {
                                         val result = snackbarHostState.showSnackbar(
-                                            message = if (enabled) "启用文件共享后需要重启应用才能生效"
-                                                      else "关闭文件共享后需要重启应用才能生效",
-                                            actionLabel = "确定",
+                                            message = if (enabled) AppStrings.ui_after_enabling_file_sharing_you_need_restart_application_take
+                                                      else AppStrings.ui_after_turning_off_file_sharing_you_need_restart_application,
+                                            actionLabel = AppStrings.ui_ok,
                                             withDismissAction = true,
                                             duration = SnackbarDuration.Long
                                         )
@@ -111,11 +113,11 @@ class FileShareSettingsScreen : AppScreenRoute {
                 // 端口设置
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     ListItem(
-                        headlineContent = { Text("服务端口") },
-                        supportingContent = { Text("当前端口: $fileSharePort") },
+                        headlineContent = { Text(AppStrings.ui_service_port) },
+                        supportingContent = { Text(AppStrings.ui_current_port_arg0.format(arg0 = (fileSharePort).toString())) },
                         trailingContent = {
                             IconButton(onClick = { showEditPortDialog.value = true }) {
-                                Icon(Icons.Filled.Edit, contentDescription = "编辑端口")
+                                Icon(Icons.Filled.Edit, contentDescription = AppStrings.ui_edit_port)
                             }
                         },
                         modifier = Modifier
@@ -126,7 +128,7 @@ class FileShareSettingsScreen : AppScreenRoute {
 
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Text(
-                        text = "自动授权",
+                        text = AppStrings.ui_automatic_authorization,
                         style = MaterialTheme.typography.titleSmall,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                         color = MaterialTheme.colorScheme.primary
@@ -135,8 +137,8 @@ class FileShareSettingsScreen : AppScreenRoute {
 
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     ListItem(
-                        headlineContent = { Text("自动授予设备连接权限") },
-                        supportingContent = { Text("开启后自动授予设备连接。") },
+                        headlineContent = { Text(AppStrings.ui_automatically_grant_device_permission_connect) },
+                        supportingContent = { Text(AppStrings.ui_device_connection_automatically_granted_when_turned) },
                         trailingContent = {
                             Switch(
                                 checked = fileShareAutoAuthorizeDeviceConnect,
@@ -151,14 +153,14 @@ class FileShareSettingsScreen : AppScreenRoute {
 
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     ListItem(
-                        headlineContent = { Text("选择角色") },
-                        supportingContent = { Text("当前角色：$autoAuthorizeRoleName") },
+                        headlineContent = { Text(AppStrings.ui_select_role) },
+                        supportingContent = { Text(AppStrings.ui_current_role_arg0.format(arg0 = (autoAuthorizeRoleName).toString())) },
                         trailingContent = {
                             IconButton(
                                 onClick = { showAutoAuthorizeRoleDialog = true },
                                 enabled = roleState.roles.isNotEmpty()
                             ) {
-                                Icon(Icons.Filled.Edit, contentDescription = "选择角色")
+                                Icon(Icons.Filled.Edit, contentDescription = AppStrings.ui_select_role)
                             }
                         },
                         modifier = Modifier
@@ -172,7 +174,7 @@ class FileShareSettingsScreen : AppScreenRoute {
 
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Text(
-                        text = "远程文件打开",
+                        text = AppStrings.ui_remote_file_open,
                         style = MaterialTheme.typography.titleSmall,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                         color = MaterialTheme.colorScheme.primary
@@ -181,8 +183,8 @@ class FileShareSettingsScreen : AppScreenRoute {
 
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     ListItem(
-                        headlineContent = { Text("打开前提示") },
-                        supportingContent = { Text("打开远程文件前提示需要下载") },
+                        headlineContent = { Text(AppStrings.ui_tips_before_opening) },
+                        supportingContent = { Text(AppStrings.ui_prompt_download_before_opening_remote_file) },
                         trailingContent = {
                             Switch(
                                 checked = remoteOpenConfirmEnabled,
@@ -197,11 +199,11 @@ class FileShareSettingsScreen : AppScreenRoute {
 
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     ListItem(
-                        headlineContent = { Text("下载目录") },
+                        headlineContent = { Text(AppStrings.ui_download_catalog) },
                         supportingContent = { Text(displayDownloadDirectory) },
                         trailingContent = {
                             IconButton(onClick = { showRemoteOpenDirectorySelector = true }) {
-                                Icon(Icons.Filled.FolderOpen, contentDescription = "选择目录")
+                                Icon(Icons.Filled.FolderOpen, contentDescription = AppStrings.ui_select_directory)
                             }
                         },
                         modifier = Modifier
@@ -217,15 +219,15 @@ class FileShareSettingsScreen : AppScreenRoute {
         // 端口编辑对话框
         if (showEditPortDialog.value) {
             TextFieldDialog(
-                title = "修改服务端口",
-                label = "端口号",
+                title = AppStrings.ui_modify_service_port,
+                label = AppStrings.ui_port_number,
                 initText = fileSharePort.toString(),
                 verifyFun = { text ->
                     val port = text.toIntOrNull()
                     when {
-                        text.isBlank() -> Pair(true, "端口号不能为空")
-                        port == null -> Pair(true, "请输入有效的端口号")
-                        port !in 1024..65535 -> Pair(true, "端口号范围: 1024-65535")
+                        text.isBlank() -> Pair(true, AppStrings.ui_port_number_cannot_empty)
+                        port == null -> Pair(true, AppStrings.ui_invalid_port)
+                        port !in 1024..65535 -> Pair(true, AppStrings.ui_port_number_range_1024_65535)
                         else -> Pair(false, "")
                     }
                 }
@@ -236,8 +238,8 @@ class FileShareSettingsScreen : AppScreenRoute {
                     scope.launch {
                         settingsState.setFileSharePort(port)
                         val result = snackbarHostState.showSnackbar(
-                            message = "端口已更新，是否立即关闭应用？",
-                            actionLabel = "关闭",
+                            message = AppStrings.ui_port_has_been_updated_do_you_want_close_application,
+                            actionLabel = AppStrings.ui_close,
                             withDismissAction = true,
                             duration = SnackbarDuration.Long
                         )
@@ -256,7 +258,7 @@ class FileShareSettingsScreen : AppScreenRoute {
                 mutableStateOf(initialRoleId)
             }
             DeviceRoleSelectionDialog(
-                prompt = "请选择自动授权设备连接时使用的角色：",
+                prompt = AppStrings.ui_please_select_role_use_when_automatically_authorizing_devices_connect,
                 roleOptions = roleOptions,
                 selectedRoleId = selectedRoleId,
                 onRoleSelect = { roleId -> selectedRoleId = roleId },
@@ -267,7 +269,7 @@ class FileShareSettingsScreen : AppScreenRoute {
                 },
                 onCancel = { showAutoAuthorizeRoleDialog = false },
                 onDismissRequest = {},
-                emptyHint = "暂无可用角色，请先到设备角色页面添加角色"
+                emptyHint = AppStrings.ui_there_currently_no_available_roles_please_go_device_role
             )
         }
 
