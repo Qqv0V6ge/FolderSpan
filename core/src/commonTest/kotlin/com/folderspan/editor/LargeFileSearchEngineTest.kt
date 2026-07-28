@@ -80,6 +80,32 @@ class LargeFileSearchEngineTest {
     }
 
     @Test
+    fun defaultRegexScanKeepsReadAmplificationAndBuffersBounded() = runSuspendTest {
+        val codec = EditorTextCodec.load()
+        val size = DEFAULT_FILE_EDITOR_SCAN_CHUNK_SIZE.toLong() * 3L
+        val source = VirtualFileEditorContentSource(size)
+
+        LargeFileSearchEngine(source, codec).search(
+            EditorSearchRequest(
+                EditorSearchMode.Regex,
+                listOf("Z+"),
+                EditorSearchRange(0L, size),
+            ),
+            onBatch = {},
+        ).getOrThrow()
+
+        val readBytes = source.reads.sumOf(LongRange::count).toLong()
+        assertTrue(source.reads.size <= 3)
+        assertTrue(readBytes <= size * 2L)
+        assertTrue(
+            source.reads.all {
+                it.count() <= DEFAULT_FILE_EDITOR_SCAN_CHUNK_SIZE +
+                    EDITOR_SEARCH_REGEX_MAX_MATCH_BYTES
+            }
+        )
+    }
+
+    @Test
     fun supportsCaseWholeWordRangesAndOverlappingMultipleKeywords() = runSuspendTest {
         val codec = EditorTextCodec.load()
         val text = "cat scatter CAT cat ababa"

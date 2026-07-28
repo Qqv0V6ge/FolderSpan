@@ -41,8 +41,17 @@ internal class EditorContentSnapshotSource(
             segment
         }
     }
+    private val segmentStarts = LongArray(this.segments.size).also { starts ->
+        var offset = 0L
+        this.segments.forEachIndexed { index, segment ->
+            starts[index] = offset
+            offset += segment.length
+        }
+    }
     private val snapshot = FileEditorSourceSnapshot(
-        size = this.segments.sumOf(EditorContentSnapshotSegment::length),
+        size = this.segments.lastIndex.takeIf { it >= 0 }?.let { lastIndex ->
+            segmentStarts[lastIndex] + this.segments[lastIndex].length
+        } ?: 0L,
         revision = revision,
     )
 
@@ -68,9 +77,12 @@ internal class EditorContentSnapshotSource(
         if (length == 0L) return@runCatching byteArrayOf()
 
         val output = ByteArray(length.toInt())
-        var logicalStart = 0L
         var outputOffset = 0
-        segments.forEach { segment ->
+        var segmentIndex = firstOverlappingSegment(startOffset)
+        while (segmentIndex < segments.size) {
+            val segment = segments[segmentIndex]
+            val logicalStart = segmentStarts[segmentIndex]
+            if (logicalStart >= endOffsetExclusive) break
             val logicalEnd = logicalStart + segment.length
             val overlapStart = maxOf(startOffset, logicalStart)
             val overlapEnd = minOf(endOffsetExclusive, logicalEnd)
@@ -85,7 +97,7 @@ internal class EditorContentSnapshotSource(
                 bytes.copyInto(output, outputOffset)
                 outputOffset += bytes.size
             }
-            logicalStart = logicalEnd
+            segmentIndex += 1
         }
         check(outputOffset == output.size) { "编辑快照读取长度不匹配" }
         output
@@ -97,4 +109,15 @@ internal class EditorContentSnapshotSource(
         expectedSnapshot: FileEditorSourceSnapshot?,
         onProgress: suspend (writtenBytes: Long, totalBytes: Long) -> Unit,
     ): Result<Unit> = Result.failure(FileEditorUnsupportedOperationException("写入编辑快照"))
+
+    private fun firstOverlappingSegment(offset: Long): Int {
+        var low = 0
+        var high = segments.size
+        while (low < high) {
+            val middle = (low + high) ushr 1
+            val end = segmentStarts[middle] + segments[middle].length
+            if (end <= offset) low = middle + 1 else high = middle
+        }
+        return low
+    }
 }

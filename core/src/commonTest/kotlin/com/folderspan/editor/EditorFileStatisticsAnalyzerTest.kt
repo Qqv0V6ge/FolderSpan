@@ -76,6 +76,27 @@ class EditorFileStatisticsAnalyzerTest {
     }
 
     @Test
+    fun combinedStatisticsAndKeywordsUseOneBoundedScan() = runSuspendTest {
+        val codec = EditorTextCodec.load()
+        val content = "cat\nscatter\ncat".encodeToByteArray()
+        val source = RecordingFileEditorContentSource(content, canWrite = false)
+        val analyzer = EditorFileStatisticsAnalyzer(
+            source,
+            codec,
+            EditorTextEncoding.UTF8,
+            hasBom = false,
+            chunkSize = 3,
+        )
+
+        val result = analyzer.analyzeWithKeywords(listOf("cat")).getOrThrow()
+
+        assertEquals(3L, result.statistics.lineCount)
+        assertEquals(3L, result.keywordStatistics?.occurrences?.get("cat"))
+        assertEquals((content.size + 2) / 3, source.reads.size)
+        assertTrue(source.reads.all { it.count() <= 3 })
+    }
+
+    @Test
     fun statisticsAndKeywordsRespectTheRequestedRange() = runSuspendTest {
         val codec = EditorTextCodec.load()
         val source = RecordingFileEditorContentSource(

@@ -77,7 +77,7 @@ class EditorSparseLineIndexer(
     private val source: FileEditorContentSource,
     private val encoding: EditorTextEncoding,
     private val hasBom: Boolean = false,
-    private val chunkSize: Int = DEFAULT_FILE_EDITOR_PAGE_SIZE,
+    private val chunkSize: Int = DEFAULT_FILE_EDITOR_SCAN_CHUNK_SIZE,
 ) {
     init {
         require(chunkSize > 0)

@@ -6,6 +6,11 @@ import kotlinx.coroutines.ensureActive
 
 const val EDITOR_SEARCH_REGEX_MAX_MATCH_BYTES: Int = 1024 * 1024
 const val EDITOR_SEARCH_RESULT_DETAIL_LIMIT: Int = 10_000
+const val DEFAULT_FILE_EDITOR_SCAN_CHUNK_SIZE: Int = 1024 * 1024
+const val EDITOR_SEARCH_MAX_QUERY_COUNT: Int = 256
+const val EDITOR_SEARCH_MAX_TEXT_PATTERN_BYTES: Int = 256 * 1024
+const val EDITOR_SEARCH_MAX_TOTAL_PATTERN_BYTES: Int = 1024 * 1024
+const val EDITOR_SEARCH_MAX_REGEX_PATTERN_CHARS: Int = 16 * 1024
 private const val DEFAULT_SEARCH_BATCH_SIZE = 64
 
 enum class EditorSearchMode {
@@ -38,7 +43,15 @@ data class EditorSearchRequest(
 ) {
     init {
         require(queries.isNotEmpty() && queries.all { it.isNotEmpty() })
-        if (mode == EditorSearchMode.Regex) require(queries.size == 1)
+        require(queries.size <= EDITOR_SEARCH_MAX_QUERY_COUNT) {
+            "搜索关键字不能超过 $EDITOR_SEARCH_MAX_QUERY_COUNT 个"
+        }
+        if (mode == EditorSearchMode.Regex) {
+            require(queries.size == 1)
+            require(queries.single().length <= EDITOR_SEARCH_MAX_REGEX_PATTERN_CHARS) {
+                "正则表达式不能超过 $EDITOR_SEARCH_MAX_REGEX_PATTERN_CHARS 个字符"
+            }
+        }
     }
 }
 
@@ -72,7 +85,7 @@ class EditorRegexMatchLimitException(limitBytes: Int) :
 class LargeFileSearchEngine(
     private val source: FileEditorContentSource,
     private val codec: EditorTextCodec,
-    private val chunkSize: Int = DEFAULT_FILE_EDITOR_PAGE_SIZE,
+    private val chunkSize: Int = DEFAULT_FILE_EDITOR_SCAN_CHUNK_SIZE,
     private val batchSize: Int = DEFAULT_SEARCH_BATCH_SIZE,
 ) {
     init {
@@ -131,7 +144,13 @@ class LargeFileSearchEngine(
                 EditorSearchMode.Regex -> error("正则不能使用精确搜索")
             }
             require(bytes.isNotEmpty()) { "搜索关键字不能为空" }
+            require(bytes.size <= EDITOR_SEARCH_MAX_TEXT_PATTERN_BYTES) {
+                "单个搜索关键字不能超过 $EDITOR_SEARCH_MAX_TEXT_PATTERN_BYTES 字节"
+            }
             ExactPattern(query, normalizeCase(bytes, request.encoding, 0L, request.caseSensitive))
+        }
+        require(patterns.sumOf { it.bytes.size } <= EDITOR_SEARCH_MAX_TOTAL_PATTERN_BYTES) {
+            "搜索关键字总长度不能超过 $EDITOR_SEARCH_MAX_TOTAL_PATTERN_BYTES 字节"
         }
         val maxPatternSize = patterns.maxOf { it.bytes.size }
         val carryLimit = maxPatternSize + wordBoundaryByteWidth(request.encoding)
@@ -195,10 +214,11 @@ class LargeFileSearchEngine(
         val options = if (request.caseSensitive) emptySet() else setOf(RegexOption.IGNORE_CASE)
         val regex = Regex(request.queries.single(), options)
         val total = request.range.endOffsetExclusive - request.range.startOffset
+        val primaryChunkSize = maxOf(chunkSize, EDITOR_SEARCH_REGEX_MAX_MATCH_BYTES)
         var primaryStart = request.range.startOffset
         while (primaryStart < request.range.endOffsetExclusive) {
             currentCoroutineContext().ensureActive()
-            val primaryEnd = minOf(primaryStart + chunkSize, request.range.endOffsetExclusive)
+            val primaryEnd = minOf(primaryStart + primaryChunkSize, request.range.endOffsetExclusive)
             val windowEnd = minOf(
                 primaryEnd + EDITOR_SEARCH_REGEX_MAX_MATCH_BYTES.toLong(),
                 request.range.endOffsetExclusive,
@@ -206,10 +226,19 @@ class LargeFileSearchEngine(
             val bytes = source.readRange(primaryStart, windowEnd).getOrThrow()
             check(bytes.size.toLong() == windowEnd - primaryStart)
             val decoded = codec.decode(bytes, request.encoding, stripBom = primaryStart == 0L).text
+            var encodedThroughCharacter = 0
+            var encodedThroughBytes = 0
             regex.findAll(decoded).forEach { match ->
                 currentCoroutineContext().ensureActive()
-                val prefixBytes = codec.encode(decoded.substring(0, match.range.first), request.encoding).bytes.size
+                check(match.range.first >= encodedThroughCharacter)
+                encodedThroughBytes += codec.encode(
+                    decoded.substring(encodedThroughCharacter, match.range.first),
+                    request.encoding,
+                ).bytes.size
+                val prefixBytes = encodedThroughBytes
                 val matchBytes = codec.encode(match.value, request.encoding).bytes.size
+                encodedThroughCharacter = match.range.last + 1
+                encodedThroughBytes += matchBytes
                 if (matchBytes > EDITOR_SEARCH_REGEX_MAX_MATCH_BYTES ||
                     (match.range.last == decoded.lastIndex && windowEnd < request.range.endOffsetExclusive)
                 ) {

@@ -4,7 +4,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import com.folderspan.editor.EditorSearchDirection
+import com.folderspan.editor.EditorSearchHistoryEntry
 import com.folderspan.editor.EditorSearchMode
+import com.folderspan.editor.EditorTextEncoding
 import com.folderspan.utils.SettingsUtils
 import com.folderspan.utils.WindowSizeClass
 import kotlin.test.Test
@@ -243,6 +246,51 @@ class FileEditorScreenTest {
         assertEquals("␠", editorSearchQueryLabel(" "))
         assertEquals("↵", editorSearchQueryLabel("\n"))
         assertEquals("first↵second", editorSearchQueryLabel("first\r\nsecond"))
+    }
+
+    @Test
+    fun searchHistoryRecordIsSelectedOnlyWhenItsRestoredOptionsAreActive() {
+        val historyEntry = EditorSearchHistoryEntry(
+            mode = EditorSearchMode.Text,
+            queries = listOf("first", "second"),
+            encoding = EditorTextEncoding.UTF8,
+            caseSensitive = true,
+            wholeWord = false,
+            direction = EditorSearchDirection.Backward,
+            updatedAt = 1L,
+        )
+        val restoredQuery = "first\nsecond"
+
+        assertTrue(
+            isEditorSearchHistoryEntrySelected(
+                entry = historyEntry,
+                query = restoredQuery,
+                mode = EditorSearchMode.Text,
+                caseSensitive = true,
+                wholeWord = false,
+                direction = EditorSearchDirection.Backward,
+            )
+        )
+        assertFalse(
+            isEditorSearchHistoryEntrySelected(
+                entry = historyEntry,
+                query = "$restoredQuery!",
+                mode = EditorSearchMode.Text,
+                caseSensitive = true,
+                wholeWord = false,
+                direction = EditorSearchDirection.Backward,
+            )
+        )
+        assertFalse(
+            isEditorSearchHistoryEntrySelected(
+                entry = historyEntry,
+                query = restoredQuery,
+                mode = EditorSearchMode.Regex,
+                caseSensitive = true,
+                wholeWord = false,
+                direction = EditorSearchDirection.Backward,
+            )
+        )
     }
 
     @Test

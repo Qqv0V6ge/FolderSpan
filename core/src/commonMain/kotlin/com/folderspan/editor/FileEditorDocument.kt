@@ -543,16 +543,15 @@ class FileEditorDocument(
                 analysisError = null,
             )
             taskCoordinator.launch(FileEditorTaskKind.Analysis) {
-                val baseWeight = if (queries.isEmpty()) 1f else 0.7f
-                val base = analyzer.analyze(range) { completed, total ->
+                val analysis = analyzer.analyzeWithKeywords(queries, range) { completed, total ->
                     if (generation == analysisGeneration) {
                         val ratio = if (total <= 0L) 1f else completed.toFloat() / total.toFloat()
                         _state.value = _state.value.copy(
-                            analysisProgress = ratio.coerceIn(0f, 1f) * baseWeight,
+                            analysisProgress = ratio.coerceIn(0f, 1f),
                         )
                     }
                 }
-                val statistics = base.getOrElse { error ->
+                val result = analysis.getOrElse { error ->
                     if (generation == analysisGeneration) {
                         _state.value = _state.value.copy(
                             isAnalyzing = false,
@@ -562,36 +561,13 @@ class FileEditorDocument(
                     return@launch
                 }
                 if (generation != analysisGeneration) return@launch
-                _state.value = _state.value.copy(statistics = statistics)
-
-                val keywords = if (queries.isEmpty()) {
-                    null
-                } else {
-                    analyzer.analyzeKeywords(queries, range) { completed, total ->
-                        if (generation == analysisGeneration) {
-                            val ratio = if (total <= 0L) 1f else completed.toFloat() / total.toFloat()
-                            _state.value = _state.value.copy(
-                                analysisProgress = 0.7f + ratio.coerceIn(0f, 1f) * 0.3f,
-                            )
-                        }
-                    }.getOrElse { error ->
-                        if (generation == analysisGeneration) {
-                            _state.value = _state.value.copy(
-                                isAnalyzing = false,
-                                analysisError = error.message ?: "关键词统计失败",
-                            )
-                        }
-                        return@launch
-                    }
-                }
-                if (generation == analysisGeneration) {
-                    _state.value = _state.value.copy(
-                        isAnalyzing = false,
-                        analysisProgress = 1f,
-                        keywordStatistics = keywords,
-                        analysisCompleted = true,
-                    )
-                }
+                _state.value = _state.value.copy(
+                    isAnalyzing = false,
+                    analysisProgress = 1f,
+                    statistics = result.statistics,
+                    keywordStatistics = result.keywordStatistics,
+                    analysisCompleted = true,
+                )
             }
             Result.success(Unit)
         }

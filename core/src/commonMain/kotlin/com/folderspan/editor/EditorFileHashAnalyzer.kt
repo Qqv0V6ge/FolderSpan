@@ -18,7 +18,7 @@ data class EditorFileHashes(
 /** Calculates all supported hashes in one bounded pass over the content source. */
 class EditorFileHashAnalyzer(
     private val source: FileEditorContentSource,
-    private val chunkSize: Int = DEFAULT_FILE_EDITOR_PAGE_SIZE,
+    private val chunkSize: Int = DEFAULT_FILE_EDITOR_SCAN_CHUNK_SIZE,
 ) {
     init {
         require(chunkSize > 0)

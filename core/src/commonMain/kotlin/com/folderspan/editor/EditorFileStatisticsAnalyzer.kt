@@ -19,6 +19,11 @@ data class EditorKeywordStatistics(
     val sourceSnapshot: FileEditorSourceSnapshot,
 )
 
+internal data class EditorStatisticsAnalysis(
+    val statistics: EditorFileStatistics,
+    val keywordStatistics: EditorKeywordStatistics?,
+)
+
 enum class EditorStatisticsScope {
     CurrentPage,
     Selection,
@@ -36,7 +41,7 @@ class EditorFileStatisticsAnalyzer(
     private val codec: EditorTextCodec,
     private val encoding: EditorTextEncoding,
     private val hasBom: Boolean,
-    private val chunkSize: Int = DEFAULT_FILE_EDITOR_PAGE_SIZE,
+    private val chunkSize: Int = DEFAULT_FILE_EDITOR_SCAN_CHUNK_SIZE,
 ) {
     init {
         require(chunkSize > 0)
@@ -45,12 +50,24 @@ class EditorFileStatisticsAnalyzer(
     suspend fun analyze(
         range: EditorSearchRange = EditorSearchRange(0L, source.size),
         onProgress: suspend (completedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> },
-    ): Result<EditorFileStatistics> = try {
+    ): Result<EditorFileStatistics> = analyzeWithKeywords(
+        queries = emptyList(),
+        range = range,
+        onProgress = onProgress,
+    ).map(EditorStatisticsAnalysis::statistics)
+
+    internal suspend fun analyzeWithKeywords(
+        queries: List<String>,
+        range: EditorSearchRange = EditorSearchRange(0L, source.size),
+        onProgress: suspend (completedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> },
+    ): Result<EditorStatisticsAnalysis> = try {
+        val normalizedQueries = queries.map(String::trim).filter(String::isNotEmpty).distinct()
         val initialSnapshot = source.currentSnapshot().getOrThrow()
         require(range.endOffsetExclusive <= initialSnapshot.size) { "统计范围超出文件" }
         val decoder = codec.incrementalDecoder(encoding)
         val totalBytes = range.endOffsetExclusive - range.startOffset
         val textStatistics = TextStatisticsAccumulator(totalBytes > 0L)
+        val keywordCounter = ExactKeywordCounter(codec, encoding, normalizedQueries, range)
         val distribution = LongArray(256)
         var replacementCount = 0L
         var offset = range.startOffset
@@ -63,6 +80,7 @@ class EditorFileStatisticsAnalyzer(
                 "读取的数据长度与请求范围不匹配"
             }
             bytes.forEach { byte -> distribution[byte.toInt() and 0xFF] += 1L }
+            keywordCounter.accept(bytes, offset)
             val decoded = decoder.accept(bytes)
             replacementCount += decoded.replacementCount
             val text = if (firstDecodedChunk && hasBom && range.startOffset == 0L) {
@@ -90,15 +108,24 @@ class EditorFileStatisticsAnalyzer(
         if (finalSnapshot != initialSnapshot) {
             throw FileEditorSourceChangedException(initialSnapshot, finalSnapshot)
         }
+        val statistics = EditorFileStatistics(
+            lineCount = textSummary.first,
+            blankLineCount = textSummary.second,
+            characterFrequency = textStatistics.frequencies.toMap(),
+            byteDistribution = distribution.toList(),
+            zeroByteCount = distribution[0],
+            replacementCharacterCount = replacementCount,
+            sourceSnapshot = finalSnapshot,
+        )
         Result.success(
-            EditorFileStatistics(
-                lineCount = textSummary.first,
-                blankLineCount = textSummary.second,
-                characterFrequency = textStatistics.frequencies.toMap(),
-                byteDistribution = distribution.toList(),
-                zeroByteCount = distribution[0],
-                replacementCharacterCount = replacementCount,
-                sourceSnapshot = finalSnapshot,
+            EditorStatisticsAnalysis(
+                statistics = statistics,
+                keywordStatistics = normalizedQueries.takeIf { it.isNotEmpty() }?.let {
+                    EditorKeywordStatistics(
+                        occurrences = keywordCounter.occurrences(),
+                        sourceSnapshot = finalSnapshot,
+                    )
+                },
             )
         )
     } catch (cancelled: CancellationException) {
@@ -139,6 +166,90 @@ class EditorFileStatisticsAnalyzer(
             )
         }
     }
+}
+
+private class ExactKeywordCounter(
+    codec: EditorTextCodec,
+    encoding: EditorTextEncoding,
+    queries: List<String>,
+    private val range: EditorSearchRange,
+) {
+    private data class Pattern(
+        val keyword: String,
+        val bytes: ByteArray,
+    )
+
+    private val patterns = queries.map { query ->
+        Pattern(
+            keyword = query,
+            bytes = codec.encode(query, encoding).bytes.also { bytes ->
+                require(bytes.isNotEmpty()) { "关键词不能为空" }
+                require(bytes.size <= EDITOR_SEARCH_MAX_TEXT_PATTERN_BYTES) {
+                    "单个关键词不能超过 $EDITOR_SEARCH_MAX_TEXT_PATTERN_BYTES 字节"
+                }
+            },
+        )
+    }
+    init {
+        require(patterns.size <= EDITOR_SEARCH_MAX_QUERY_COUNT) {
+            "关键词不能超过 $EDITOR_SEARCH_MAX_QUERY_COUNT 个"
+        }
+        require(patterns.sumOf { it.bytes.size } <= EDITOR_SEARCH_MAX_TOTAL_PATTERN_BYTES) {
+            "关键词总长度不能超过 $EDITOR_SEARCH_MAX_TOTAL_PATTERN_BYTES 字节"
+        }
+    }
+
+    private val counts = LongArray(patterns.size)
+    private val lastEmittedStarts = LongArray(patterns.size) { Long.MIN_VALUE }
+    private val carryLimit = (patterns.maxOfOrNull { it.bytes.size } ?: 1) - 1
+    private var carry = byteArrayOf()
+
+    fun accept(bytes: ByteArray, absoluteOffset: Long) {
+        if (patterns.isEmpty()) return
+        val window = carry + bytes
+        val windowStart = absoluteOffset - carry.size
+        patterns.forEachIndexed { patternIndex, pattern ->
+            var fromIndex = 0
+            while (fromIndex <= window.size - pattern.bytes.size) {
+                val matchIndex = window.indexOfBytes(pattern.bytes, fromIndex)
+                if (matchIndex < 0) break
+                val absoluteStart = windowStart + matchIndex
+                val absoluteEnd = absoluteStart + pattern.bytes.size
+                if (
+                    absoluteStart >= range.startOffset &&
+                    absoluteEnd <= range.endOffsetExclusive &&
+                    absoluteStart > lastEmittedStarts[patternIndex]
+                ) {
+                    counts[patternIndex] += 1L
+                    lastEmittedStarts[patternIndex] = absoluteStart
+                }
+                fromIndex = matchIndex + 1
+            }
+        }
+        carry = if (carryLimit <= 0) {
+            byteArrayOf()
+        } else {
+            window.copyOfRange((window.size - carryLimit).coerceAtLeast(0), window.size)
+        }
+    }
+
+    fun occurrences(): Map<String, Long> =
+        patterns.mapIndexed { index, pattern -> pattern.keyword to counts[index] }.toMap()
+}
+
+private fun ByteArray.indexOfBytes(pattern: ByteArray, startIndex: Int): Int {
+    if (pattern.isEmpty()) return startIndex.coerceAtMost(size)
+    for (index in startIndex.coerceAtLeast(0)..size - pattern.size) {
+        var matched = true
+        for (patternIndex in pattern.indices) {
+            if (this[index + patternIndex] != pattern[patternIndex]) {
+                matched = false
+                break
+            }
+        }
+        if (matched) return index
+    }
+    return -1
 }
 
 private class TextStatisticsAccumulator(hasContent: Boolean) {

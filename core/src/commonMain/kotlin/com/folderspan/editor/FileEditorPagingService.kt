@@ -1,10 +1,10 @@
 package com.folderspan.editor
 
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.Dispatchers
 
 data class FileEditorPage(
     val index: Long,
@@ -26,12 +26,11 @@ class FileEditorPagingService(
     }
 
     private val cacheMutex = Mutex()
+    private val loadMutex = Mutex()
     private val cache = LinkedHashMap<Long, FileEditorPage>()
 
-    suspend fun readPage(index: Long, fileSize: Long): Result<FileEditorPage> {
-        taskCoordinator.cancel(FileEditorTaskKind.Prefetch)
-        return readPageDirect(index, fileSize)
-    }
+    suspend fun readPage(index: Long, fileSize: Long): Result<FileEditorPage> =
+        readPageDirect(index, fileSize)
 
     suspend fun prefetchAround(index: Long, fileSize: Long): List<Job> {
         val count = pageCount(fileSize)
@@ -60,24 +59,27 @@ class FileEditorPagingService(
         require(fileSize >= 0L)
         val normalized = index.coerceIn(0L, pageCount(fileSize) - 1L)
         cachedPage(normalized)?.let { return Result.success(it) }
-        val start = normalized * pageSize.toLong()
-        val end = minOf(start + pageSize.toLong(), fileSize)
-        val result = if (start == end) {
-            Result.success(byteArrayOf())
-        } else {
-            withContext(Dispatchers.Default) {
-                runCatching { source.readRange(start, end).getOrThrow() }
+        return loadMutex.withLock {
+            cachedPage(normalized)?.let { return@withLock Result.success(it) }
+            val start = normalized * pageSize.toLong()
+            val end = minOf(start + pageSize.toLong(), fileSize)
+            val result = if (start == end) {
+                Result.success(byteArrayOf())
+            } else {
+                withContext(Dispatchers.Default) {
+                    runCatching { source.readRange(start, end).getOrThrow() }
+                }
             }
-        }
-        return result.mapCatching { loaded ->
-            check(loaded.size.toLong() == end - start) { "读取的数据长度与请求范围不匹配" }
-            val page = FileEditorPage(normalized, start, end, loaded.copyOf())
-            cacheMutex.withLock {
-                cache.remove(normalized)
-                cache[normalized] = page
-                while (cache.size > maxCachedPages) cache.remove(cache.keys.first())
+            result.mapCatching { loaded ->
+                check(loaded.size.toLong() == end - start) { "读取的数据长度与请求范围不匹配" }
+                val page = FileEditorPage(normalized, start, end, loaded.copyOf())
+                cacheMutex.withLock {
+                    cache.remove(normalized)
+                    cache[normalized] = page
+                    while (cache.size > maxCachedPages) cache.remove(cache.keys.first())
+                }
+                page.copy(bytes = page.bytes.copyOf())
             }
-            page.copy(bytes = page.bytes.copyOf())
         }
     }
 

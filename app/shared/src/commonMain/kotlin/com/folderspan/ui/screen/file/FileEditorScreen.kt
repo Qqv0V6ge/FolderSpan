@@ -2795,7 +2795,14 @@ private fun AdvancedSearchPanel(
                     history.take(5).forEach { entry ->
                         val queryLabel = entry.queries.joinToString(" + ", transform = ::editorSearchQueryLabel)
                         InputChip(
-                            selected = false,
+                            selected = isEditorSearchHistoryEntrySelected(
+                                entry = entry,
+                                query = query,
+                                mode = mode,
+                                caseSensitive = caseSensitive,
+                                wholeWord = wholeWord,
+                                direction = direction,
+                            ),
                             onClick = { onHistorySelected(entry) },
                             enabled = !isSearching,
                             label = {
@@ -2957,6 +2964,19 @@ private fun AdvancedSearchPanel(
         }
     }
 }
+
+internal fun isEditorSearchHistoryEntrySelected(
+    entry: EditorSearchHistoryEntry,
+    query: String,
+    mode: EditorSearchMode,
+    caseSensitive: Boolean,
+    wholeWord: Boolean,
+    direction: EditorSearchDirection,
+): Boolean = query == entry.queries.joinToString("\n") &&
+    mode == entry.mode &&
+    caseSensitive == entry.caseSensitive &&
+    wholeWord == entry.wholeWord &&
+    direction == entry.direction
 
 @Composable
 private fun TextPageEditor(
