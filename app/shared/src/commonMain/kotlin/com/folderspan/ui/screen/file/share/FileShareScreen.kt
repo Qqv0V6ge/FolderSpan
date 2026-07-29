@@ -59,6 +59,7 @@ import com.folderspan.ui.state.file.FileShareStatus
 import com.folderspan.ui.state.file.FileShareType
 import com.folderspan.ui.state.main.DeviceState
 import com.folderspan.ui.state.main.MainState
+import com.folderspan.ui.state.settings.SettingsState
 import com.folderspan.utils.DeviceRequestLogUtils
 import com.folderspan.utils.PathUtils
 import com.folderspan.utils.SettingsUtils
@@ -82,6 +83,7 @@ object FileShareScreen : AppScreenRoute {
 
         val fileShareState = koinInject<FileShareState>()
         val fileFilterState = koinInject<FileFilterState>()
+        val settingsState = koinInject<SettingsState>()
         var localIpAddresses by remember { mutableStateOf<List<String>>(emptyList()) }
         var pendingIncomingFiles by remember { mutableStateOf<List<FileSimpleInfo>?>(null) }
         var showFileMergeDialog by remember { mutableStateOf(false) }
@@ -95,8 +97,47 @@ object FileShareScreen : AppScreenRoute {
 
         val files = fileShareState.files
         val checkedFiles = fileShareState.checkedFiles
+        val autoUpdateLinkShareFiles by
+            settingsState.easyFileShareAutoUpdateLinkShareFiles.collectAsState()
+        val autoUpdateDeviceShareFiles by
+            settingsState.easyFileShareAutoUpdateDeviceShareFiles.collectAsState()
+        val currentShareFiles = files.toList()
+        var previousShareFiles by remember { mutableStateOf<List<FileSimpleInfo>?>(null) }
 
         val snackbarHostState = remember { SnackbarHostState() }
+
+        fun synchronizeCurrentShareFiles() {
+            val fileSnapshot = fileShareState.files.toList()
+            if (autoUpdateLinkShareFiles) {
+                fileShareState.syncAuthorizedLinkShareFiles(fileSnapshot)
+            }
+            if (autoUpdateDeviceShareFiles) {
+                fileShareState.syncShareToDeviceFiles(fileSnapshot)
+            }
+        }
+
+        LaunchedEffect(
+            currentShareFiles,
+            autoUpdateLinkShareFiles,
+            autoUpdateDeviceShareFiles
+        ) {
+            val shareListChanged =
+                previousShareFiles != null && previousShareFiles != currentShareFiles
+
+            synchronizeCurrentShareFiles()
+
+            val hasUnsynchronizedDevices = shareListChanged && (
+                (!autoUpdateLinkShareFiles && fileShareState.authorizedLinkShareDevices.isNotEmpty()) ||
+                    (!autoUpdateDeviceShareFiles && fileShareState.shareToDevices.isNotEmpty())
+                )
+            previousShareFiles = currentShareFiles
+            if (hasUnsynchronizedDevices) {
+                snackbarHostState.showSnackbar(
+                    message = AppStrings.ui_share_list_updated_auto_update_disabled_devices_keep_previous_files,
+                    duration = SnackbarDuration.Long
+                )
+            }
+        }
 
         val socketDevices = deviceState.socketDevices.sortedBy { item -> item.httpClient != null }
 
@@ -139,6 +180,7 @@ object FileShareScreen : AppScreenRoute {
                         addAll(incomingFiles)
                     }
                     fileShareState.checkedFiles.clear()
+                    synchronizeCurrentShareFiles()
                 }
             } else {
                 fileShareState.files.apply {
@@ -221,15 +263,6 @@ object FileShareScreen : AppScreenRoute {
             fileShareType = FileShareType.NONE
             fileSelectorSelection.clear()
             showFileSelector = true
-        }
-
-        fun notifyShareListUpdated() {
-            scope.launch {
-                snackbarHostState.showSnackbar(
-                    message = AppStrings.ui_list_authorized_device_files_will_not_updated_please_select,
-                    duration = SnackbarDuration.Long
-                )
-            }
         }
 
         fun resolveSystemShareItems(): List<SystemShareItem> {
@@ -957,7 +990,6 @@ object FileShareScreen : AppScreenRoute {
                         fileShareState.checkedFiles.clear()
                         pendingIncomingFiles = null
                         showFileMergeDialog = false
-                        notifyShareListUpdated()
                     },
                     onAppend = {
                         val incoming = pendingIncomingFiles.orEmpty()
@@ -966,7 +998,6 @@ object FileShareScreen : AppScreenRoute {
                             val newItems = incoming.filterNot { item -> existing.contains(item) }
                             if (newItems.isNotEmpty()) {
                                 fileShareState.files.addAll(newItems)
-                                notifyShareListUpdated()
                             }
                         }
                         pendingIncomingFiles = null

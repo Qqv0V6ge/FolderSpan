@@ -20,6 +20,8 @@ import com.folderspan.utils.SettingsUtils.KEY_EASY_FILE_SHARE_AUTO_APPROVE
 import com.folderspan.utils.SettingsUtils.KEY_EASY_FILE_SHARE_AUTO_START
 import com.folderspan.utils.SettingsUtils.KEY_EASY_FILE_SHARE_AUTO_START_ON_OPEN
 import com.folderspan.utils.SettingsUtils.KEY_EASY_FILE_SHARE_AUTO_STOP_ON_EXIT
+import com.folderspan.utils.SettingsUtils.KEY_EASY_FILE_SHARE_AUTO_UPDATE_DEVICE_SHARE_FILES
+import com.folderspan.utils.SettingsUtils.KEY_EASY_FILE_SHARE_AUTO_UPDATE_LINK_SHARE_FILES
 import com.folderspan.utils.SettingsUtils.KEY_EASY_FILE_SHARE_DEVICE_HIDE_FILE
 import com.folderspan.utils.SettingsUtils.KEY_EASY_FILE_SHARE_ENCRYPTION
 import com.folderspan.utils.SettingsUtils.KEY_EASY_FILE_SHARE_HIDE_FILE
@@ -135,6 +137,14 @@ class SettingsState(
         MutableStateFlow(settings.getBoolean(KEY_EASY_FILE_SHARE_ALLOW_UPLOAD, false))
     val easyFileShareAllowUpload = _easyFileShareAllowUpload.asStateFlow()
 
+    private val _easyFileShareAutoUpdateLinkShareFiles =
+        MutableStateFlow(settings.getBoolean(KEY_EASY_FILE_SHARE_AUTO_UPDATE_LINK_SHARE_FILES, true))
+    val easyFileShareAutoUpdateLinkShareFiles = _easyFileShareAutoUpdateLinkShareFiles.asStateFlow()
+
+    private val _easyFileShareAutoUpdateDeviceShareFiles =
+        MutableStateFlow(settings.getBoolean(KEY_EASY_FILE_SHARE_AUTO_UPDATE_DEVICE_SHARE_FILES, true))
+    val easyFileShareAutoUpdateDeviceShareFiles = _easyFileShareAutoUpdateDeviceShareFiles.asStateFlow()
+
     // 外观设置状态
     private val _themeMode = MutableStateFlow(
         settings.getString(KEY_APPEARANCE_THEME_MODE, ThemeMode.System.name).toThemeMode()
@@ -206,6 +216,10 @@ class SettingsState(
         _easyFileShareDeviceHideFile.value = settings.getBoolean(KEY_EASY_FILE_SHARE_DEVICE_HIDE_FILE, false)
         _easyFileShareAllowDeviceShare.value = settings.getBoolean(KEY_EASY_FILE_SHARE_ALLOW_DEVICE_SHARE, true)
         _easyFileShareAllowUpload.value = settings.getBoolean(KEY_EASY_FILE_SHARE_ALLOW_UPLOAD, false)
+        _easyFileShareAutoUpdateLinkShareFiles.value =
+            settings.getBoolean(KEY_EASY_FILE_SHARE_AUTO_UPDATE_LINK_SHARE_FILES, true)
+        _easyFileShareAutoUpdateDeviceShareFiles.value =
+            settings.getBoolean(KEY_EASY_FILE_SHARE_AUTO_UPDATE_DEVICE_SHARE_FILES, true)
         _themeMode.value = settings.getString(KEY_APPEARANCE_THEME_MODE, ThemeMode.System.name).toThemeMode()
         appLanguageController.reloadFromSettings()
         _dynamicColorEnabled.value = settings.getBoolean(KEY_APPEARANCE_DYNAMIC_COLOR, true)
@@ -362,6 +376,20 @@ class SettingsState(
         settings.putBoolean(KEY_EASY_FILE_SHARE_ALLOW_UPLOAD, enabled)
         _easyFileShareAllowUpload.value = enabled
         notifySettingChanged(KEY_EASY_FILE_SHARE_ALLOW_UPLOAD)
+    }
+
+    // 保存自动更新已授权链接分享设备文件列表开关
+    fun setEasyFileShareAutoUpdateLinkShareFiles(enabled: Boolean) {
+        settings.putBoolean(KEY_EASY_FILE_SHARE_AUTO_UPDATE_LINK_SHARE_FILES, enabled)
+        _easyFileShareAutoUpdateLinkShareFiles.value = enabled
+        notifySettingChanged(KEY_EASY_FILE_SHARE_AUTO_UPDATE_LINK_SHARE_FILES)
+    }
+
+    // 保存自动更新已分享设备文件列表开关
+    fun setEasyFileShareAutoUpdateDeviceShareFiles(enabled: Boolean) {
+        settings.putBoolean(KEY_EASY_FILE_SHARE_AUTO_UPDATE_DEVICE_SHARE_FILES, enabled)
+        _easyFileShareAutoUpdateDeviceShareFiles.value = enabled
+        notifySettingChanged(KEY_EASY_FILE_SHARE_AUTO_UPDATE_DEVICE_SHARE_FILES)
     }
 
     // 保存主题模式

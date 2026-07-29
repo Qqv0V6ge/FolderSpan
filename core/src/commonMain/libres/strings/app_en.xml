@@ -170,6 +170,10 @@
     <string name="ui_allow">Allow</string>
     <string name="ui_allow_0">Allow(0)</string>
     <string name="ui_allow_upload">Allow upload</string>
+    <string name="ui_auto_update_link_share_files">Automatically update authorized device files</string>
+    <string name="ui_auto_update_link_share_files_description">Automatically update the file list for every authorized link-sharing device when the current share list changes</string>
+    <string name="ui_auto_update_device_share_files">Automatically update shared device files</string>
+    <string name="ui_auto_update_device_share_files_description">Automatically update the file list for every shared device when the current share list changes</string>
     <string name="ui_allow_other_devices_share_me">Allow other devices to share with me</string>
     <string name="ui_allow_authorized_link_visitors_upload_files_folders_current_browsing">Allow authorized link visitors to upload files or folders in the current browsing directory</string>
     <string name="ui_free">Free</string>
@@ -395,7 +399,7 @@
     <string name="ui_text_b58b793d20">12 files successfully synced</string>
     <string name="ui_upload_rejected">Upload rejected</string>
     <string name="ui_authorized">Authorized</string>
-    <string name="ui_list_authorized_device_files_will_not_updated_please_select">The list of authorized device files will not be updated, please select a new file again.</string>
+    <string name="ui_share_list_updated_auto_update_disabled_devices_keep_previous_files">The share list was updated; devices with automatic updates disabled keep their previous file list.</string>
     <string name="ui_added_favorites">Added to favorites</string>
     <string name="ui_execution_records_cleared">Execution records cleared</string>
     <string name="ui_recent_searches_cleared">Recent searches cleared</string>

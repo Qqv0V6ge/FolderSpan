@@ -423,6 +423,29 @@ class FileShareState : KoinComponent {
     // Map<设备id, Pair<是否允许访问隐藏文件, 分享文件列表>>
     val shareToDevices = mutableStateMapOf<String, Pair<Boolean, List<FileSimpleInfo>>>()
 
+    fun syncAuthorizedLinkShareFiles(files: List<FileSimpleInfo>) {
+        val filteredFiles = filterShareableFiles(files)
+
+        authorizedLinkShareDevices.entries.toList().forEach { (device, access) ->
+            authorizedLinkShareDevices[device] = access.withFiles(filteredFiles)
+        }
+        linkShareSessions.entries.toList().forEach { (token, session) ->
+            linkShareSessions[token] = session.copy(
+                access = session.access.withFiles(filteredFiles)
+            )
+        }
+
+        val defaults = linkShareDefaults ?: resolveLinkShareDefaults()
+        linkShareDefaults = defaults.copy(files = filteredFiles)
+    }
+
+    fun syncShareToDeviceFiles(files: List<FileSimpleInfo>) {
+        val fileSnapshot = files.toList()
+        shareToDevices.entries.toList().forEach { (deviceId, access) ->
+            shareToDevices[deviceId] = access.copy(second = fileSnapshot)
+        }
+    }
+
     // 链接分享默认授权配置只在新授权时快照，避免设置变更覆盖已授权客户端。
     var linkShareDefaults by mutableStateOf<LinkShareDefaults?>(null)
         private set

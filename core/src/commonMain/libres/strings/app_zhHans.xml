@@ -170,6 +170,10 @@
     <string name="ui_allow">允许</string>
     <string name="ui_allow_0">允许(0)</string>
     <string name="ui_allow_upload">允许上传</string>
+    <string name="ui_auto_update_link_share_files">自动更新已授权设备文件</string>
+    <string name="ui_auto_update_link_share_files_description">当前分享列表变化后，自动更新所有已授权链接设备的文件列表</string>
+    <string name="ui_auto_update_device_share_files">自动更新已分享设备文件</string>
+    <string name="ui_auto_update_device_share_files_description">当前分享列表变化后，自动更新所有已分享设备的文件列表</string>
     <string name="ui_allow_other_devices_share_me">允许其他设备分享给我</string>
     <string name="ui_allow_authorized_link_visitors_upload_files_folders_current_browsing">允许已授权的链接访问者在当前浏览目录上传文件或文件夹</string>
     <string name="ui_free">免费</string>
@@ -395,7 +399,7 @@
     <string name="ui_text_b58b793d20">已成功同步 12 个文件</string>
     <string name="ui_upload_rejected">已拒绝上传</string>
     <string name="ui_authorized">已授权</string>
-    <string name="ui_list_authorized_device_files_will_not_updated_please_select">已授权设备文件列表不会更新，请重新选择新文件。</string>
+    <string name="ui_share_list_updated_auto_update_disabled_devices_keep_previous_files">分享列表已更新；已关闭自动更新的设备仍保留原文件列表。</string>
     <string name="ui_added_favorites">已添加至收藏</string>
     <string name="ui_execution_records_cleared">已清空执行记录</string>
     <string name="ui_recent_searches_cleared">已清空最近搜索</string>

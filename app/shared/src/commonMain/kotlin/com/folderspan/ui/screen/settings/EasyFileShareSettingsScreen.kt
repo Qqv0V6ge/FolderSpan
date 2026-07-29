@@ -58,6 +58,10 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
         val easyFileShareDeviceHideFile by settingsState.easyFileShareDeviceHideFile.collectAsState()
         val easyFileShareAllowDeviceShare by settingsState.easyFileShareAllowDeviceShare.collectAsState()
         val easyFileShareAllowUpload by settingsState.easyFileShareAllowUpload.collectAsState()
+        val easyFileShareAutoUpdateLinkShareFiles by
+            settingsState.easyFileShareAutoUpdateLinkShareFiles.collectAsState()
+        val easyFileShareAutoUpdateDeviceShareFiles by
+            settingsState.easyFileShareAutoUpdateDeviceShareFiles.collectAsState()
 
         val showEditPortDialog = remember { mutableStateOf(false) }
         var showSharePathSelector by remember { mutableStateOf(false) }
@@ -362,6 +366,32 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
                     )
                 }
 
+                // 自动更新已授权链接分享设备的文件列表
+                item {
+                    ListItem(
+                        headlineContent = { Text(AppStrings.ui_auto_update_link_share_files) },
+                        supportingContent = {
+                            Text(AppStrings.ui_auto_update_link_share_files_description)
+                        },
+                        trailingContent = {
+                            Switch(
+                                checked = easyFileShareAutoUpdateLinkShareFiles,
+                                onCheckedChange = { enabled ->
+                                    settingsState.setEasyFileShareAutoUpdateLinkShareFiles(enabled)
+                                    if (enabled) {
+                                        fileShareState.syncAuthorizedLinkShareFiles(
+                                            fileShareState.files.toList()
+                                        )
+                                    }
+                                }
+                            )
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                    )
+                }
+
                 // 分享到其他设备 - 子标题头部
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Text(
@@ -401,6 +431,32 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
                                 checked = easyFileShareTapToSend,
                                 onCheckedChange = { enabled ->
                                     settingsState.setEasyFileShareTapToSend(enabled)
+                                }
+                            )
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                    )
+                }
+
+                // 自动更新已分享设备的文件列表
+                item {
+                    ListItem(
+                        headlineContent = { Text(AppStrings.ui_auto_update_device_share_files) },
+                        supportingContent = {
+                            Text(AppStrings.ui_auto_update_device_share_files_description)
+                        },
+                        trailingContent = {
+                            Switch(
+                                checked = easyFileShareAutoUpdateDeviceShareFiles,
+                                onCheckedChange = { enabled ->
+                                    settingsState.setEasyFileShareAutoUpdateDeviceShareFiles(enabled)
+                                    if (enabled) {
+                                        fileShareState.syncShareToDeviceFiles(
+                                            fileShareState.files.toList()
+                                        )
+                                    }
                                 }
                             )
                         },

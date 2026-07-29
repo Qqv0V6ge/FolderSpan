@@ -76,6 +76,83 @@ class FileShareStateJvmTest {
         }
     }
 
+    @Test
+    fun syncingAuthorizedLinkShareFilesUpdatesCurrentSessionsAndPreservesPermissions() = runBlocking {
+        withTestKoin {
+            val state = FileShareState()
+            val device = device()
+            val originalFile = file(name = "original.txt")
+            val updatedFile = file(name = "updated.txt")
+            val fingerprint = ShareTokenFingerprint(
+                clientIp = "127.0.0.1",
+                userAgent = "FolderSpan Test"
+            )
+            state.updateLinkShareDefaults(
+                allowHidden = false,
+                allowUpload = false,
+                files = listOf(originalFile)
+            )
+            state.authorizeLinkShareDevice(
+                device = device,
+                allowHidden = true,
+                allowUpload = true,
+                files = listOf(originalFile)
+            )
+            val session = state.issueLinkShareSession(
+                clientId = device.id,
+                fingerprint = fingerprint,
+                allowHidden = true,
+                allowUpload = true,
+                files = listOf(originalFile)
+            )
+
+            state.syncAuthorizedLinkShareFiles(listOf(updatedFile))
+
+            val access = assertNotNull(state.getAuthorizedLinkShareDevice(device.id))
+            assertTrue(access.allowHidden)
+            assertTrue(access.allowUpload)
+            assertEquals(listOf(updatedFile), access.files)
+
+            val resolvedSession = assertNotNull(
+                state.resolveLinkShareSession(
+                    token = session.token,
+                    clientId = device.id,
+                    fingerprint = fingerprint
+                )
+            )
+            assertEquals(session.token, resolvedSession.token)
+            assertTrue(resolvedSession.access.allowHidden)
+            assertTrue(resolvedSession.access.allowUpload)
+            assertEquals(listOf(updatedFile), resolvedSession.files)
+
+            val defaults = state.resolveLinkShareDefaults()
+            assertFalse(defaults.allowHidden)
+            assertFalse(defaults.allowUpload)
+            assertEquals(listOf(updatedFile), defaults.files)
+        }
+    }
+
+    @Test
+    fun syncingShareToDeviceFilesUpdatesEveryDeviceAndCanClearAccess() {
+        val state = FileShareState()
+        val originalFile = file(name = "original.txt")
+        val updatedFile = file(name = "updated.txt")
+        state.shareToDevices["device-a"] = true to listOf(originalFile)
+        state.shareToDevices["device-b"] = false to listOf(originalFile)
+
+        state.syncShareToDeviceFiles(listOf(updatedFile))
+
+        assertEquals(true, state.shareToDevices.getValue("device-a").first)
+        assertEquals(false, state.shareToDevices.getValue("device-b").first)
+        assertEquals(listOf(updatedFile), state.shareToDevices.getValue("device-a").second)
+        assertEquals(listOf(updatedFile), state.shareToDevices.getValue("device-b").second)
+
+        state.syncShareToDeviceFiles(emptyList())
+
+        assertTrue(state.shareToDevices.getValue("device-a").second.isEmpty())
+        assertTrue(state.shareToDevices.getValue("device-b").second.isEmpty())
+    }
+
     private suspend fun withTestKoin(block: suspend (NotificationState) -> Unit) {
         stopKoin()
         val notificationState = NotificationState()
@@ -97,12 +174,12 @@ class FileShareStateJvmTest {
         return Device("client-state-test", "Browser", "/", mutableMapOf(), DeviceType.JS, "")
     }
 
-    private fun file(): FileSimpleInfo {
+    private fun file(name: String = "shared.txt"): FileSimpleInfo {
         return FileSimpleInfo(
-            name = "shared.txt",
+            name = name,
             isDirectory = false,
             isHidden = false,
-            path = "/shared.txt",
+            path = "/$name",
             mineType = "text/plain",
             size = 1L,
             createdDate = 0L,
