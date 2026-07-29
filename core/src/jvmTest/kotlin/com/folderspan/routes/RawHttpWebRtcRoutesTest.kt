@@ -1,5 +1,6 @@
 package com.folderspan.routes
 
+import com.folderspan.security.CURRENT_NETWORK_SECURITY_VERSION
 import com.folderspan.service.http.server.raw.RawTlsHttpServer
 import com.folderspan.service.webrtc.signaling.*
 import kotlinx.coroutines.cancelAndJoin
@@ -337,7 +338,11 @@ class RawHttpWebRtcRoutesTest {
     ): RawHttpRequest {
         val body = json.encodeToString(
             HttpWebRtcJoinRequest.serializer(),
-            HttpWebRtcJoinRequest(role = role, device = device)
+            HttpWebRtcJoinRequest(
+                role = role,
+                device = device,
+                securityVersion = CURRENT_NETWORK_SECURITY_VERSION,
+            )
         ).encodeToByteArray()
         val headers = buildMap {
             put("user-agent", USER_AGENT)

@@ -6,6 +6,9 @@ import strings.AppStrings
 
 import com.folderspan.data.main.network.*
 import com.folderspan.exception.NetworkUnsupportedException
+import com.folderspan.security.FtpCommandText
+import com.folderspan.security.NetworkSecurityDefaults
+import com.folderspan.security.SecurityBoundaryException
 import com.folderspan.utils.IosSecurityScopeStore
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.NetworkHostUtils
@@ -40,6 +43,8 @@ import platform.curl.CURLOPT_FTPPORT
 import platform.curl.CURLOPT_INFILESIZE_LARGE
 import platform.curl.CURLOPT_NOBODY
 import platform.curl.CURLOPT_PASSWORD
+import platform.curl.CURLOPT_SSL_VERIFYPEER
+import platform.curl.CURLOPT_SSL_VERIFYHOST
 import platform.curl.CURLOPT_QUOTE
 import platform.curl.CURLOPT_READDATA
 import platform.curl.CURLOPT_READFUNCTION
@@ -152,14 +157,10 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
     }
 
     override suspend fun copyFile(sourcePath: String, targetPath: String): Result<Boolean> {
-        val source = normalizePath(sourcePath)
-        val target = normalizePath(targetPath)
-        if (source.isBlank() || target.isBlank()) {
-            return Result.failure(IllegalArgumentException("FTP 服务端复制路径不能为空"))
-        }
-        if (source.contains('\r') || source.contains('\n') || target.contains('\r') || target.contains('\n')) {
-            return Result.failure(IllegalArgumentException("FTP 服务端复制路径不能包含换行符"))
-        }
+        val source = runCatching { FtpCommandText.requireSafePath(normalizePath(sourcePath)) }
+            .getOrElse { return Result.failure(it) }
+        val target = runCatching { FtpCommandText.requireSafePath(normalizePath(targetPath)) }
+            .getOrElse { return Result.failure(it) }
         return performQuote(
             listOf(
                 "SITE CPFR $source",
@@ -170,21 +171,29 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
     }
 
     override suspend fun rename(path: String, newPath: String): Result<Boolean> {
+        val source = runCatching { FtpCommandText.requireSafePath(normalizePath(path)) }
+            .getOrElse { return Result.failure(it) }
+        val target = runCatching { FtpCommandText.requireSafePath(normalizePath(newPath)) }
+            .getOrElse { return Result.failure(it) }
         return performQuote(
             listOf(
-                "RNFR ${normalizePath(path)}",
-                "RNTO ${normalizePath(newPath)}"
+                "RNFR $source",
+                "RNTO $target"
             )
         )
     }
 
     override suspend fun delete(path: String, isDirectory: Boolean): Result<Boolean> {
-        val command = if (isDirectory) "RMD ${normalizePath(path)}" else "DELE ${normalizePath(path)}"
+        val safePath = runCatching { FtpCommandText.requireSafePath(normalizePath(path)) }
+            .getOrElse { return Result.failure(it) }
+        val command = if (isDirectory) "RMD $safePath" else "DELE $safePath"
         return performQuote(listOf(command))
     }
 
     override suspend fun createFolder(path: String): Result<Boolean> {
-        return performQuote(listOf("MKD ${normalizePath(path)}"))
+        val safePath = runCatching { FtpCommandText.requireSafePath(normalizePath(path)) }
+            .getOrElse { return Result.failure(it) }
+        return performQuote(listOf("MKD $safePath"))
     }
 
     override suspend fun createFile(path: String): Result<Boolean> {
@@ -364,7 +373,10 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
                     .map { decodePercentEncodedSegment(it) }
                     .filter { it.isNotEmpty() }
                     .forEach { segment ->
-                        quoteList = curl_slist_append(quoteList, "CWD $segment")
+                        quoteList = curl_slist_append(
+                            quoteList,
+                            "CWD ${FtpCommandText.requireSafePath(segment)}",
+                        )
                     }
                 if (quoteList != null) {
                     curl_easy_setopt(curl, CURLOPT_QUOTE, quoteList)
@@ -500,6 +512,10 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
         curl_easy_setopt(curl, CURLOPT_PASSWORD, network.password)
         val sslMode = if (ftpExtras.ftpsEnabled) 3L else 0L
         curl_easy_setopt(curl, CURLOPT_USE_SSL, sslMode)
+        if (ftpExtras.ftpsEnabled) {
+            curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 1L)
+            curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 2L)
+        }
         if (!ftpExtras.passiveMode) {
             curl_easy_setopt(curl, CURLOPT_FTPPORT, "-")
         }
@@ -667,6 +683,12 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
 
     private fun parseListing(raw: String, basePath: String): List<NetworkFileEntry> {
         val lines = raw.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        if (lines.size > NetworkSecurityDefaults.networkWork.maxParsedItems) {
+            throw SecurityBoundaryException(
+                code = "PARSED_ITEMS",
+                message = "FTP directory listing exceeds the configured item limit",
+            )
+        }
         val hasMlsd = lines.any { it.contains("type=", ignoreCase = true) }
         return if (hasMlsd) {
             parseMlsd(lines, basePath)
@@ -680,8 +702,9 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
         for (line in lines) {
             val parts = line.split(" ", limit = 2)
             if (parts.size < 2) continue
-            val name = parts[1].trim()
-            if (name == "." || name == "..") continue
+            val rawName = parts[1].trim()
+            if (rawName == "." || rawName == "..") continue
+            val name = requireSafeNetworkEntryName(rawName)
             val facts = parts[0].split(";")
                 .mapNotNull {
                     val idx = it.indexOf('=')
@@ -716,8 +739,9 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
                 val kind = unixParts[0].first()
                 if (kind in setOf('d', '-', 'l', 'b', 'c', 's', 'p')) {
                     val rawName = unixParts[8].trim()
-                    val name = rawName.substringBefore(" -> ").trim()
-                    if (name.isNotEmpty() && name != "." && name != "..") {
+                    val parsedName = rawName.substringBefore(" -> ").trim()
+                    if (parsedName.isNotEmpty() && parsedName != "." && parsedName != "..") {
+                        val name = requireSafeNetworkEntryName(parsedName)
                         val isDir = kind == 'd'
                         val size = if (isDir) -1L else (unixParts.getOrNull(4)?.toLongOrNull() ?: 0L)
                         val modified = parseUnixListTime(
@@ -744,8 +768,9 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
             val dosParts = line.split(Regex("\\s+"), limit = 4)
             if (dosParts.size >= 4) {
                 val marker = dosParts[2]
-                val name = dosParts[3].trim()
-                if (name.isNotEmpty() && name != "." && name != "..") {
+                val parsedName = dosParts[3].trim()
+                if (parsedName.isNotEmpty() && parsedName != "." && parsedName != "..") {
+                    val name = requireSafeNetworkEntryName(parsedName)
                     val isDir = marker.equals("<DIR>", ignoreCase = true)
                     val size = if (isDir) -1L else marker.replace(",", "").toLongOrNull()
                     if (isDir || size != null) {
@@ -769,8 +794,9 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
                 }
             }
 
-            val fallbackName = line.substringAfterLast(' ').trim()
-            if (fallbackName.isEmpty() || fallbackName == "." || fallbackName == "..") continue
+            val rawFallbackName = line.substringAfterLast(' ').trim()
+            if (rawFallbackName.isEmpty() || rawFallbackName == "." || rawFallbackName == "..") continue
+            val fallbackName = requireSafeNetworkEntryName(rawFallbackName)
             val fallbackIsDir = line.firstOrNull() == 'd'
             entries.add(
                 NetworkFileEntry(
@@ -888,17 +914,27 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
 private class CurlBuffer(
     private val preferredEncodings: List<ULong> = listOf(NSUTF8StringEncoding)
 ) {
-    private var data = ByteArray(0)
+    private val chunks = mutableListOf<ByteArray>()
+    private var totalBytes = 0
 
-    fun append(chunk: ByteArray) {
-        if (chunk.isEmpty()) return
-        val merged = ByteArray(data.size + chunk.size)
-        data.copyInto(merged, 0, 0, data.size)
-        chunk.copyInto(merged, data.size, 0, chunk.size)
-        data = merged
+    fun append(chunk: ByteArray): Boolean {
+        if (chunk.isEmpty()) return true
+        val limit = NetworkSecurityDefaults.networkWork.maxResponseBytes
+        if (chunk.size.toLong() > limit - totalBytes.toLong()) {
+            return false
+        }
+        chunks += chunk
+        totalBytes += chunk.size
+        return true
     }
 
     fun asString(): String {
+        val data = ByteArray(totalBytes)
+        var offset = 0
+        chunks.forEach { chunk ->
+            chunk.copyInto(data, offset)
+            offset += chunk.size
+        }
         if (data.isEmpty()) return ""
         val candidates = preferredEncodings
             .mapNotNull { encoding ->
@@ -982,9 +1018,9 @@ private fun curlWriteCallback(
 ): size_t {
     if (buffer == null || userData == null) return 0UL
     val total = size * nmemb
+    if (total > Int.MAX_VALUE.toULong()) return 0UL
     val bytes = buffer.readBytes(total.toInt())
-    userData.asStableRef<CurlBuffer>().get().append(bytes)
-    return total
+    return if (userData.asStableRef<CurlBuffer>().get().append(bytes)) total else 0UL
 }
 
 private fun curlEmptyReadCallback(

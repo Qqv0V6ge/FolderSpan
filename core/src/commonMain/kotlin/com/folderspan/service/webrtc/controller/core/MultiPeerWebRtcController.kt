@@ -16,6 +16,8 @@ import com.folderspan.service.webrtc.WebRtcRoomConnectionProbeClient
 import com.folderspan.service.webrtc.models.*
 import com.folderspan.service.webrtc.signaling.*
 import com.folderspan.service.webrtc.transfer.*
+import com.folderspan.security.secureRandomToken
+import com.folderspan.security.NetworkSecurityDefaults
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.PathUtils
@@ -44,7 +46,8 @@ data class WebRtcPeerSessionSummary(
 
 data class WebRtcConnectRequestEvent(
     val peer: SignalingDevice,
-    val roomId: String
+    val roomId: String,
+    val requestId: String,
 )
 
 internal fun buildWebRtcTransferProgressId(peerId: String, transferId: String): String {
@@ -95,6 +98,14 @@ internal fun shouldDisconnectOnConnectRejected(
 
 internal fun shouldReuseConnectedSessionForConnectRequest(isConnected: Boolean): Boolean {
     return isConnected
+}
+
+internal fun canAllocatePeerConnection(activeConnections: Int, limit: Int): Boolean {
+    return activeConnections in 0 until limit
+}
+
+internal fun shouldRetainRemoteIceCandidate(currentCount: Int, limit: Int): Boolean {
+    return currentCount in 0 until limit
 }
 
 internal data class HttpSignalingOpenedRoomState(
@@ -350,6 +361,7 @@ abstract class MultiPeerWebRtcControllerCore(
     protected val pendingOutboundApprovalIds = mutableSetOf<String>()
     protected val pendingInboundApprovalIds = mutableSetOf<String>()
     protected val approvedPeerIds = mutableSetOf<String>()
+    protected val approvalStore = CorrelatedWebRtcApprovalStore(nowMs = { nowMs() })
     protected val peerDeviceAuthTokens = mutableMapOf<String, String>()
     protected val pendingDeviceRpcRequests = mutableMapOf<String, CompletableDeferred<WebRtcDeviceRpcEnvelope>>()
     protected val pendingDeviceRpcMutex = Mutex()
@@ -379,6 +391,7 @@ abstract class MultiPeerWebRtcControllerCore(
     protected var sendScope: CoroutineScope? = null
     protected var currentConfig: WebRtcConfig? = null
     protected var currentLocalDeviceId: String = ""
+    protected var activeSignalingSessionId: String = ""
 
     protected val _connectionStatus = MutableStateFlow(WebRtcConnectionStatus.Idle)
     val connectionStatus: StateFlow<WebRtcConnectionStatus> = _connectionStatus.asStateFlow()
@@ -418,6 +431,10 @@ abstract class MultiPeerWebRtcControllerCore(
             _lastError.value = "远端 Device ID 不能为空"
             return
         }
+        if (remoteId !in approvedPeerIds) {
+            _lastError.value = "该设备尚未通过本地连接审批"
+            return
+        }
         val session = ensureSession(remoteId)
         session.manualDisconnect = false
         session.connectRequested = true
@@ -447,6 +464,8 @@ abstract class MultiPeerWebRtcControllerCore(
         pendingOutboundApprovalIds.clear()
         pendingInboundApprovalIds.clear()
         approvedPeerIds.clear()
+        approvalStore.clear()
+        activeSignalingSessionId = ""
         peerDeviceAuthTokens.clear()
         failPendingDeviceRpcRequests("房间连接已关闭")
         scope.launch {
@@ -494,6 +513,7 @@ abstract class MultiPeerWebRtcControllerCore(
 
     protected fun connectSignaling(config: WebRtcConfig) {
         closeCurrentSignalingConnection()
+        activeSignalingSessionId = secureRandomToken(16)
         val signaling = WebRtcSignalingClient(config.wssUrl, config.headers)
         signalingClient = signaling
         signaling.connect(scope)
@@ -575,6 +595,7 @@ abstract class MultiPeerWebRtcControllerCore(
         role: HttpWebRtcSignalingRole
     ) {
         closeCurrentSignalingConnection()
+        activeSignalingSessionId = secureRandomToken(16)
         val signaling = HttpWebRtcSignalingClient(
             baseUrl = config.wssUrl,
             role = role
@@ -585,6 +606,7 @@ abstract class MultiPeerWebRtcControllerCore(
         }.launchIn(scope)
         signalingOpenedJob = signaling.openedEvents.onEach {
             if (signalingClient !== signaling) return@onEach
+            activeSignalingSessionId = signaling.sessionId
             val state = resolveHttpSignalingOpenedRoomState(
                 currentConfig = currentConfig,
                 openedConfig = config,
@@ -645,6 +667,7 @@ abstract class MultiPeerWebRtcControllerCore(
         pendingOutboundApprovalIds.remove(session.remoteId)
         pendingInboundApprovalIds.remove(session.remoteId)
         approvedPeerIds.remove(session.remoteId)
+        approvalStore.removePeer(session.remoteId)
         peerDeviceAuthTokens.remove(session.remoteId)
         failActiveTransfersForPeer(session.remoteId, reason)
         scope.launch {
@@ -660,6 +683,10 @@ abstract class MultiPeerWebRtcControllerCore(
 
     private fun handleSignal(message: SignalingMessage) {
         val config = currentConfig ?: return
+        if (message.roomId != null && message.roomId != config.roomId) {
+            _lastError.value = "忽略来自其他房间的 WebRTC 信令"
+            return
+        }
         LogKit.d(
             "Signal recv: type=${message.type} from=${message.from?.id} to=${message.to?.id} room=${message.roomId}"
         )
@@ -679,6 +706,23 @@ abstract class MultiPeerWebRtcControllerCore(
 
             "connect-request" -> {
                 val remote = message.from ?: return
+                val requestId = message.requestId?.takeIf { id -> id.isNotBlank() } ?: run {
+                    _lastError.value = "连接请求缺少关联 ID"
+                    return
+                }
+                val signalingSessionId = activeSignalingSessionId.takeIf { it.isNotBlank() } ?: return
+                val registered = runCatching {
+                    approvalStore.registerInbound(
+                        signalingSessionId = signalingSessionId,
+                        localPeerId = currentLocalDeviceId,
+                        remotePeerId = remote.id,
+                        requestId = requestId,
+                    )
+                }.isSuccess
+                if (!registered) {
+                    _lastError.value = "连接请求关联无效"
+                    return
+                }
                 val session = ensureSession(remote.id, remote)
                 pendingInboundApprovalIds += remote.id
                 if (shouldResetApprovalOnInboundConnectRequest(session.isConnected())) {
@@ -688,13 +732,30 @@ abstract class MultiPeerWebRtcControllerCore(
                 _connectRequests.tryEmit(
                     WebRtcConnectRequestEvent(
                         peer = remote,
-                        roomId = message.roomId ?: config.roomId
+                        roomId = config.roomId,
+                        requestId = requestId,
                     )
                 )
             }
 
             "connect-approved" -> {
                 val remote = message.from ?: return
+                val requestId = message.requestId.orEmpty()
+                val signalingSessionId = activeSignalingSessionId.takeIf { it.isNotBlank() } ?: return
+                if (
+                    !approvalStore.complete(
+                        signalingSessionId = signalingSessionId,
+                        localPeerId = currentLocalDeviceId,
+                        remotePeerId = remote.id,
+                        requestId = requestId,
+                        direction = WebRtcApprovalDirection.Outbound,
+                        terminalState = WebRtcApprovalState.Approved,
+                    )
+                ) {
+                    _lastError.value = "忽略未关联或已消费的连接批准"
+                    LogKit.w("忽略未关联连接批准: remote=${remote.id}")
+                    return
+                }
                 val session = ensureSession(remote.id, remote)
                 val isConnected = session.isConnected()
                 pendingOutboundApprovalIds.remove(remote.id)
@@ -720,6 +781,22 @@ abstract class MultiPeerWebRtcControllerCore(
 
             "connect-rejected" -> {
                 val remote = message.from ?: return
+                val requestId = message.requestId.orEmpty()
+                val signalingSessionId = activeSignalingSessionId.takeIf { it.isNotBlank() } ?: return
+                if (
+                    !approvalStore.complete(
+                        signalingSessionId = signalingSessionId,
+                        localPeerId = currentLocalDeviceId,
+                        remotePeerId = remote.id,
+                        requestId = requestId,
+                        direction = WebRtcApprovalDirection.Outbound,
+                        terminalState = WebRtcApprovalState.Rejected,
+                    )
+                ) {
+                    _lastError.value = "忽略未关联或已消费的连接拒绝"
+                    LogKit.w("忽略未关联连接拒绝: remote=${remote.id}")
+                    return
+                }
                 val session = ensureSession(remote.id, remote)
                 val isConnected = session.isConnected()
                 pendingOutboundApprovalIds.remove(remote.id)
@@ -789,6 +866,10 @@ abstract class MultiPeerWebRtcControllerCore(
             "answer" -> {
                 val sdp = message.sdp ?: return
                 val remote = message.from ?: return
+                if (remote.id !in approvedPeerIds) {
+                    _lastError.value = "忽略未授权的 WebRTC answer"
+                    return
+                }
                 val session = ensureSession(remote.id, remote)
                 scope.launch {
                     runCatching {
@@ -807,9 +888,22 @@ abstract class MultiPeerWebRtcControllerCore(
             "ice" -> {
                 val candidate = message.candidate ?: return
                 val remote = message.from ?: return
+                if (remote.id !in approvedPeerIds) {
+                    _lastError.value = "忽略未授权的 WebRTC ICE"
+                    return
+                }
                 val session = ensureSession(remote.id, remote)
                 if (session.peerConnection == null) {
                     setupPeerConnection(session)
+                }
+                if (
+                    !shouldRetainRemoteIceCandidate(
+                        session.remoteIceCandidates.size,
+                        NetworkSecurityDefaults.networkWork.maxQueueFrames,
+                    )
+                ) {
+                    _lastError.value = "远端 ICE 候选数量超过安全上限"
+                    return
                 }
                 val iceCandidate = WebRtcIceCandidate(
                     sdpMid = candidate.sdpMid,
@@ -833,6 +927,7 @@ abstract class MultiPeerWebRtcControllerCore(
                 pendingOutboundApprovalIds.remove(remoteId)
                 pendingInboundApprovalIds.remove(remoteId)
                 approvedPeerIds.remove(remoteId)
+                approvalStore.removePeer(remoteId)
                 peerDeviceAuthTokens.remove(remoteId)
                 scope.launch {
                     failPendingPeerAccessTokenRequests(remoteId = remoteId, reason = "远端已离线")
@@ -878,6 +973,22 @@ abstract class MultiPeerWebRtcControllerCore(
     }
 
     internal fun setupPeerConnection(session: PeerSession) {
+        if (session.remoteId !in approvedPeerIds) {
+            _lastError.value = "拒绝为未审批设备创建 PeerConnection"
+            return
+        }
+        val otherActiveConnections = peerSessions.values.count { candidate ->
+            candidate !== session && candidate.peerConnection != null
+        }
+        if (
+            !canAllocatePeerConnection(
+                otherActiveConnections,
+                NetworkSecurityDefaults.networkWork.maxPeerSessions,
+            )
+        ) {
+            _lastError.value = "WebRTC PeerConnection 数量超过安全上限"
+            return
+        }
         closeSessionPeerConnection(session)
         val config = currentConfig ?: return
         val pc = createPeerConnection(config.iceServers, session.remoteId).getOrElse { error ->
@@ -897,6 +1008,7 @@ abstract class MultiPeerWebRtcControllerCore(
 
         pc.onIceCandidate.onEach { candidate ->
             if (generation != session.generation) return@onEach
+            if (session.remoteId !in approvedPeerIds) return@onEach
             if (candidate.candidate.isBlank()) return@onEach
             sendSignaling(
                 SignalingMessage(
@@ -990,6 +1102,7 @@ abstract class MultiPeerWebRtcControllerCore(
 
     internal fun startOfferIfNeeded(session: PeerSession) {
         val config = currentConfig ?: return
+        if (session.remoteId !in approvedPeerIds) return
         if (session.started) return
         if (!session.isOfferer) return
         val pc = session.peerConnection ?: return
@@ -1048,6 +1161,11 @@ abstract class MultiPeerWebRtcControllerCore(
         generation: Int,
         origin: ChannelOrigin
     ) {
+        if (session.remoteId !in approvedPeerIds) {
+            LogKit.w("拒绝未审批设备的数据通道: remote=${session.remoteId}")
+            runCatching { channel.close() }
+            return
+        }
         val channelLabel = channel.label
         val role = resolveChannelRole(channelLabel)
         val isPersistentPayloadChannel = isWebRtcPersistentPayloadChannelLabel(channelLabel)

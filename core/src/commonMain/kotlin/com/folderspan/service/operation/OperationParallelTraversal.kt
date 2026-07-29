@@ -1,6 +1,10 @@
 package com.folderspan.service.operation
 
 import com.folderspan.data.file.FileSimpleInfo
+import com.folderspan.security.NetworkSecurityDefaults
+import com.folderspan.security.SecurityBoundaryException
+import com.folderspan.security.TraversalBudgetTracker
+import com.folderspan.security.UntrustedRelativePath
 import com.folderspan.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_LENGTH
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
@@ -10,6 +14,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
@@ -178,6 +183,19 @@ internal suspend fun collectDirectoryEntriesAdaptive(
     val safeConfig = config.normalized()
     val normalizedSeparator = pathSeparator.ifBlank { "/" }
     val rootKey = normalizeTraversalPath(root.path, normalizedSeparator)
+    val traversalContext = currentCoroutineContext()
+    val traversalStartedAt = Clock.System.now().toEpochMilliseconds()
+    val traversalBudget = TraversalBudgetTracker(
+        budget = NetworkSecurityDefaults.traversal,
+        startedAtMs = traversalStartedAt,
+        nowMs = { Clock.System.now().toEpochMilliseconds() },
+        isCancelled = { !traversalContext.isActive },
+    )
+    traversalBudget.visit(
+        identity = rootKey,
+        relativePath = UntrustedRelativePath.root(),
+        depth = 0,
+    )
 
     return coroutineScope {
         val workQueue = Channel<FileSimpleInfo>(safeConfig.queueCapacity)
@@ -236,6 +254,19 @@ internal suspend fun collectDirectoryEntriesAdaptive(
                 scannedDirectories++
                 val uniqueEntries = listedEntries.filter { entry ->
                     emittedEntries.add(normalizeTraversalPath(entry.path, normalizedSeparator))
+                }
+                uniqueEntries.forEach { entry ->
+                    val entryKey = normalizeTraversalPath(entry.path, normalizedSeparator)
+                    val relativePath = traversalRelativePath(
+                        rootPath = rootKey,
+                        entryPath = entryKey,
+                        separator = normalizedSeparator,
+                    )
+                    traversalBudget.visit(
+                        identity = entryKey,
+                        relativePath = relativePath,
+                        depth = relativePath.segments.size,
+                    )
                 }
                 if (uniqueEntries.isNotEmpty()) {
                     collectedEntries += uniqueEntries
@@ -407,4 +438,24 @@ private fun normalizeTraversalPath(path: String, separator: String): String {
         normalized = normalized.dropLast(normalizedSeparator.length)
     }
     return normalized.ifBlank { normalizedSeparator }
+}
+
+private fun traversalRelativePath(
+    rootPath: String,
+    entryPath: String,
+    separator: String,
+): UntrustedRelativePath {
+    if (entryPath == rootPath) return UntrustedRelativePath.root()
+    val prefix = if (rootPath.endsWith(separator)) rootPath else rootPath + separator
+    if (!entryPath.startsWith(prefix)) {
+        throw SecurityBoundaryException(
+            code = "TRAVERSAL_ESCAPE",
+            message = "Directory listing returned an entry outside the traversal root",
+        )
+    }
+    val relative = entryPath.removePrefix(prefix)
+        .let { value ->
+            if (separator == "/") value else value.replace(separator, "/")
+        }
+    return UntrustedRelativePath.parse(relative)
 }

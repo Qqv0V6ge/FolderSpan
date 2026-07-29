@@ -101,6 +101,26 @@ class OperationParallelTraversalTest {
     }
 
     @Test
+    fun traversalRejectsEntriesOutsideTheDeclaredRoot() = runSuspendTest {
+        val failure = assertFailsWith<IllegalArgumentException> {
+            collectDirectoryEntriesAdaptive(
+                root = directory("/root"),
+                config = TraversalParallelismConfig(
+                    initialParallelism = 1,
+                    maxParallelism = 1,
+                    queueCapacity = 2,
+                ),
+                pathSeparator = "/",
+                listChildren = {
+                    Result.success(listOf(file("/outside/escape.txt")))
+                },
+            )
+        }
+
+        assertTrue(failure.message.orEmpty().contains("outside", ignoreCase = true))
+    }
+
+    @Test
     fun traversalCancelsWhileWaitingForActiveListRequest() = runSuspendTest {
         coroutineScope {
             var canceled = false

@@ -4,6 +4,10 @@ import com.folderspan.extensions.*
 import com.folderspan.service.data.CopyPathProgress
 import com.folderspan.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
 import com.folderspan.service.operation.*
+import com.folderspan.security.DestinationOperation
+import com.folderspan.security.UntrustedRelativePath
+import com.folderspan.security.parseTransferRelativePath
+import com.folderspan.security.resolveContainedTransferPath
 import com.folderspan.ui.state.main.*
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.PathUtils
@@ -523,9 +527,21 @@ data class FileSimpleInfo(
             }
         }
 
+        val sourceRootPath = resolveContainedTransferPath(
+            authorizedRoot = path,
+            relativePath = UntrustedRelativePath.root(),
+            operation = DestinationOperation.Read,
+        ).getOrElse { error -> return Result.failure(error) }
+        val destinationRootPath = resolveContainedTransferPath(
+            authorizedRoot = destPath,
+            relativePath = UntrustedRelativePath.root(),
+            operation = if (isDirectory) DestinationOperation.Create else DestinationOperation.Write,
+        ).getOrElse { error -> return Result.failure(error) }
+
         // 复制文件
         if (!isDirectory) {
-            val targetFilePath = path.replaceFirst(path, destPath)
+            val targetFilePath = destinationRootPath
+            val safeSource = withCopy(path = sourceRootPath)
             val totalBlocks = getChunkCount()
             val progressTracker = UploadProgressTracker(size, totalBlocks)
             val progressGate = TaskProgressUpdateGate()
@@ -534,7 +550,7 @@ data class FileSimpleInfo(
             taskState.putResult(task, targetFilePath, "开始传输")
             return try {
                 ensureRunning()
-                writeToFile(
+                safeSource.writeToFile(
                     targetFilePath,
                     onProgress = { current, total, doneBytes ->
                         ensureRunning()
@@ -629,8 +645,22 @@ data class FileSimpleInfo(
 
         suspend fun processDirectoryEntry(entry: FileSimpleInfo) {
             ensureRunning()
-            val normalizedEntry = entry.withCopy(protocol = protocol, protocolId = protocolId)
-            val targetPath = entry.path.replaceFirst(path, destPath)
+            val relativePath = entry.relativeTransferPathFrom(path)
+            val sourcePath = resolveContainedTransferPath(
+                authorizedRoot = sourceRootPath,
+                relativePath = relativePath,
+                operation = DestinationOperation.Read,
+            ).getOrElse { error -> throw error }
+            val targetPath = resolveContainedTransferPath(
+                authorizedRoot = destinationRootPath,
+                relativePath = relativePath,
+                operation = DestinationOperation.Create,
+            ).getOrElse { error -> throw error }
+            val normalizedEntry = entry.withCopy(
+                path = sourcePath,
+                protocol = protocol,
+                protocolId = protocolId,
+            )
             taskState.putCreatingFolderProgress(task, targetPath)
             val result = FileUtils.createFolder(targetPath)
             if (result.isSuccess && result.getOrDefault(false)) {
@@ -647,14 +677,28 @@ data class FileSimpleInfo(
 
         suspend fun copyFileEntry(entry: FileSimpleInfo) {
             ensureRunning()
-            val normalizedEntry = entry.withCopy(protocol = protocol, protocolId = protocolId)
-            val targetPath = entry.path.replaceFirst(path, destPath)
+            val relativePath = entry.relativeTransferPathFrom(path)
+            val sourcePath = resolveContainedTransferPath(
+                authorizedRoot = sourceRootPath,
+                relativePath = relativePath,
+                operation = DestinationOperation.Read,
+            ).getOrElse { error -> throw error }
+            val targetPath = resolveContainedTransferPath(
+                authorizedRoot = destinationRootPath,
+                relativePath = relativePath,
+                operation = DestinationOperation.Write,
+            ).getOrElse { error -> throw error }
+            val normalizedEntry = entry.withCopy(
+                path = sourcePath,
+                protocol = protocol,
+                protocolId = protocolId,
+            )
             val totalBlocks = entry.getChunkCount()
             val progressTracker = UploadProgressTracker(entry.size, totalBlocks)
             val progressGate = TaskProgressUpdateGate()
             startRuntimeByteItem(targetPath, entry.size)
             taskState.putResult(task, targetPath, "开始传输")
-            val write = entry.writeToFile(
+            val write = normalizedEntry.writeToFile(
                 targetPath,
                 onProgress = { current, total, doneBytes ->
                     ensureRunning()
@@ -754,8 +798,8 @@ data class FileSimpleInfo(
         taskState.putValue(task, "progressMax", resolvedProgressMax.toString())
         taskState.putValue(task, "progressCur", "0")
 
-        taskState.putCreatingFolderProgress(task, destPath)
-        val rootFolder = FileUtils.createFolder(destPath)
+        taskState.putCreatingFolderProgress(task, destinationRootPath)
+        val rootFolder = FileUtils.createFolder(destinationRootPath)
         if (rootFolder.isFailure || !rootFolder.getOrDefault(false)) {
             taskState.putValue(task, "progressCur", "1")
             markFailure(
@@ -797,6 +841,15 @@ data class FileSimpleInfo(
             taskState.putResult(task, destPath, message)
             Result.failure(error)
         }
+    }
+
+    private fun FileSimpleInfo.relativeTransferPathFrom(rootPath: String): UntrustedRelativePath {
+        val separator = PathUtils.getPathSeparator()
+        val prefix = rootPath.trimEnd('/', '\\') + separator
+        if (!path.startsWith(prefix)) {
+            throw IllegalArgumentException("Traversal entry is outside the source root")
+        }
+        return parseTransferRelativePath(path.removePrefix(prefix))
     }
 
 }

@@ -1,10 +1,24 @@
 # 声明全局变量
-$API_SERVER = "#API_SERVER#"
-$USER_AGENT = "#USER_AGENT#"
-$LINK_SHARE_SESSION_HEADER = "#LINK_SHARE_SESSION_HEADER#"
-$LINK_SHARE_SESSION_TOKEN = "#LINK_SHARE_SESSION_TOKEN#"
-$TARGET_DIR = ".\#TARGET_DIR#"
-$ROOT_PATH = "#ROOT_PATH#"
+function ConvertFrom-LinkShareManifestValue {
+    param([Parameter(Mandatory = $true)][AllowEmptyString()][string]$Value)
+
+    if (($Value.Length % 4) -eq 1) {
+        throw "Invalid LinkShare manifest value"
+    }
+    $base64 = $Value.Replace("-", "+").Replace("_", "/")
+    switch ($base64.Length % 4) {
+        2 { $base64 += "==" }
+        3 { $base64 += "=" }
+    }
+    return [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($base64))
+}
+
+$API_SERVER = ConvertFrom-LinkShareManifestValue "#API_SERVER#"
+$USER_AGENT = ConvertFrom-LinkShareManifestValue "#USER_AGENT#"
+$LINK_SHARE_SESSION_HEADER = ConvertFrom-LinkShareManifestValue "#LINK_SHARE_SESSION_HEADER#"
+$LINK_SHARE_SESSION_TOKEN = ConvertFrom-LinkShareManifestValue "#LINK_SHARE_SESSION_TOKEN#"
+$TARGET_DIR = ".\" + (ConvertFrom-LinkShareManifestValue "#TARGET_DIR#")
+$ROOT_PATH = ConvertFrom-LinkShareManifestValue "#ROOT_PATH#"
 
 # 创建目录（如果不存在）
 if (-not (Test-Path -Path $TARGET_DIR)) {

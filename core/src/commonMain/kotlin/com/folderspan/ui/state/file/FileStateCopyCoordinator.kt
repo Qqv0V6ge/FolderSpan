@@ -22,6 +22,10 @@ import com.folderspan.service.file.resolveWebRtcRpcCopyPipelineConfig
 import com.folderspan.service.file.runDeviceTransportPipeline
 import com.folderspan.service.operation.delayForHttpTransferBackoff
 import com.folderspan.service.webrtc.client.WebRtcDeviceFileClient
+import com.folderspan.security.DestinationOperation
+import com.folderspan.security.UntrustedRelativePath
+import com.folderspan.security.platformDestinationContainment
+import com.folderspan.security.secureRandomToken
 import com.folderspan.ui.state.main.*
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
@@ -567,7 +571,7 @@ internal class FileStateCopyCoordinator(
                 }
                 networkAccess.copyTo(task, tempInfo, destination)
             } finally {
-                runCatching { FileUtils.deleteFile(tempPath) }
+                runCatching { deleteSyncTempPath(tempPath) }
             }
         }
     }
@@ -772,7 +776,9 @@ internal class FileStateCopyCoordinator(
 
         if (declaredSize == 0L) {
             ensureSourceDeviceConnected()
-            val createResult = FileUtils.createFile(tempInfo.path)
+            val createResult = FileUtils.createFile(
+                resolveSyncTempPath(tempInfo.path, DestinationOperation.Create)
+            )
             if (createResult.isFailure || !createResult.getOrDefault(false)) {
                 return Result.failure(createResult.exceptionOrNull() ?: Exception("创建临时文件失败"))
             }
@@ -831,9 +837,13 @@ internal class FileStateCopyCoordinator(
                 }
             }
             val result = try {
+                val containedTempPath = resolveSyncTempPath(
+                    tempInfo.path,
+                    DestinationOperation.Write,
+                )
                 webRtcClient.downloadRemoteFile(
                     source,
-                    tempInfo.path,
+                    containedTempPath,
                     onProgress = { transferredBytes, totalBytes ->
                         val now = Clock.System.now().toEpochMilliseconds()
                         val rateSample = rateSampler.update(
@@ -914,7 +924,7 @@ internal class FileStateCopyCoordinator(
             writeChunk = { chunk: DeviceTransportChunk ->
                 ensureRunning()
                 FileUtils.writeBytes(
-                    path = tempInfo.path,
+                    path = resolveSyncTempPath(tempInfo.path, DestinationOperation.Write),
                     fileSize = declaredSize,
                     data = chunk.bytes,
                     offset = chunk.startOffset
@@ -944,7 +954,7 @@ internal class FileStateCopyCoordinator(
             }
             copyFromTemp(tempInfo)
         } finally {
-            runCatching { FileUtils.deleteFile(tempPath) }
+            runCatching { deleteSyncTempPath(tempPath) }
         }
     }
 
@@ -994,12 +1004,56 @@ internal class FileStateCopyCoordinator(
         )
     }
 
-    private fun buildSyncTempPath(name: String): String {
+    private suspend fun buildSyncTempPath(name: String): String {
+        val directory = syncStageDirectory()
+        val safeName = UntrustedRelativePath.parse(name.ifBlank { "sync-item" })
+        if (safeName.segments.size != 1) {
+            throw IllegalArgumentException("Staging filename must contain one safe segment")
+        }
+        val relativePath = UntrustedRelativePath.fromSegments(
+            listOf("${secureRandomToken(16)}-${safeName.segments.single()}")
+        )
+        return platformDestinationContainment()
+            .resolve(
+                authorizedRoot = directory,
+                relativePath = relativePath,
+                operation = DestinationOperation.Create,
+            )
+            .getOrThrow()
+            .targetPath
+    }
+
+    private suspend fun deleteSyncTempPath(tempPath: String) {
+        val containedPath = resolveSyncTempPath(tempPath, DestinationOperation.Delete)
+        FileUtils.deleteFile(containedPath).getOrThrow()
+    }
+
+    private suspend fun resolveSyncTempPath(
+        tempPath: String,
+        operation: DestinationOperation,
+    ): String {
+        val directory = syncStageDirectory()
+        val separator = PathUtils.getPathSeparator()
+        val prefix = directory.trimEnd('/', '\\') + separator
+        if (!tempPath.startsWith(prefix)) {
+            throw IllegalArgumentException("Staging path is outside the staging root")
+        }
+        val relativePath = UntrustedRelativePath.parse(tempPath.removePrefix(prefix))
+        return platformDestinationContainment()
+            .resolve(
+                authorizedRoot = directory,
+                relativePath = relativePath,
+                operation = operation,
+            )
+            .getOrThrow()
+            .targetPath
+    }
+
+    private fun syncStageDirectory(): String {
         val separator = PathUtils.getPathSeparator()
         val directory = PathUtils.getCachePath().trimEnd('/', '\\') + separator + "sync-stage"
         PathUtils.createDirectoryIfNotExists(directory)
-        val safeName = name.ifBlank { "sync-item" }
-        return directory + separator + "${Clock.System.now().toEpochMilliseconds()}-$safeName"
+        return directory
     }
 
     private fun resolveNetworkAccess(

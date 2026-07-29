@@ -159,7 +159,13 @@ actual object FileUtils {
                     }
                 }
                 context.contentResolver.openInputStream(uri)?.source()?.buffer()?.use { source ->
-                    source.readByteArray()
+                    val bytes = source.readRangeBytes(0L, MAX_IN_MEMORY_READ_BYTES + 1L)
+                    if (bytes.size.toLong() > MAX_IN_MEMORY_READ_BYTES) {
+                        throw IllegalStateException(
+                            "文件过大，无法一次性读入内存：超过 $MAX_IN_MEMORY_READ_BYTES bytes，请改用分块读取"
+                        )
+                    }
+                    bytes
                 } ?: throw IllegalStateException("无法读取分享文件")
             }.fold(
                 onSuccess = { item -> Result.success(item) },

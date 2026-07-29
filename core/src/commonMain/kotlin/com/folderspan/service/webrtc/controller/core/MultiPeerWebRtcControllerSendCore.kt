@@ -1200,11 +1200,18 @@ abstract class MultiPeerWebRtcControllerSendCore(
             }
         }
         if (created) {
+            val approval = approvalStore.createOutbound(
+                signalingSessionId = activeSignalingSessionId.takeIf { it.isNotBlank() }
+                    ?: return Result.failure(IllegalStateException("WebRTC 信令会话尚未建立")),
+                localPeerId = currentLocalDeviceId,
+                remotePeerId = remoteId,
+            )
             pendingOutboundApprovalIds += remoteId
             publishPeerSessionStates()
             sendSignaling(
                 SignalingMessage(
                     type = "connect-request",
+                    requestId = approval.requestId,
                     roomId = config.roomId,
                     from = resolveLocalDevice(config),
                     to = session.peer.asTargetDevice(),

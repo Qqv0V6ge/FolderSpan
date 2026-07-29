@@ -4,6 +4,7 @@ import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.test.ChineseLocalizationTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -20,6 +21,17 @@ class SyncStateTest : ChineseLocalizationTest() {
         override fun loadRuns(taskId: Long): List<SyncRunRecord> = emptyList()
 
         override fun deleteRuns(taskId: Long) = Unit
+    }
+
+    @Test
+    fun syncPathJoinRejectsUntrustedAbsoluteAndTraversalChildren() {
+        listOf("../escape", "/absolute", "nested/%2fescape", "C:/drive")
+            .forEach { child ->
+                assertFailsWith<IllegalArgumentException>("child=$child") {
+                    joinPath("/sync-root", child, "/")
+                }
+            }
+        assertEquals("/sync-root/nested/file.txt", joinPath("/sync-root", "nested/file.txt", "/"))
     }
 
     @Test

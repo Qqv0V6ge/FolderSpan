@@ -8,11 +8,15 @@ import com.folderspan.exception.AuthorityException
 import com.folderspan.exception.EmptyDataException
 import com.folderspan.extensions.randomString
 import com.folderspan.getSocketDevice
+import com.folderspan.security.DeviceConnectChallengeFailure
+import com.folderspan.security.DeviceConnectChallengeResult
+import com.folderspan.security.MINIMUM_NETWORK_SECURITY_VERSION
 import com.folderspan.service.data.*
 import com.folderspan.service.http.client.HttpRouteClientManager.Companion.CONNECT_TIMEOUT
 import com.folderspan.service.http.client.httpsPortOrFallback
 import com.folderspan.service.http.client.normalizedTlsFingerprint
 import com.folderspan.service.http.server.resolveDiscoveredHttpDeviceHost
+import com.folderspan.service.http.tls.DeviceTlsIdentity
 import com.folderspan.service.http.tls.TrustedDeviceCertificateStore
 import com.folderspan.ui.state.device.DeviceTokenFingerprint
 import com.folderspan.ui.theme.getDefaultColorScheme
@@ -85,6 +89,15 @@ internal suspend fun RawHttpApiDispatcher.handleDevice(request: RawHttpRequest):
 
 internal suspend fun RawHttpApiDispatcher.handleDeviceConnect(request: RawHttpRequest): RawHttpResponse {
     val body = request.decodeProtobuf<DeviceConnectRequest>()
+    if (body.securityVersion < MINIMUM_NETWORK_SECURITY_VERSION) {
+        return protobuf(
+            DeviceConnectResponse(
+                connectType = REJECTED,
+                token = "",
+                errorMessage = "客户端安全版本过旧，请升级后重新建立 HTTPS 设备连接。",
+            )
+        ).copy(statusCode = 426, reasonPhrase = "Upgrade Required")
+    }
     val device = body.device
     val requestFingerprint = request.buildDeviceFingerprint(device.id)
     val autoAuthorizeDeviceConnect = settings.getBoolean(
@@ -103,6 +116,8 @@ internal suspend fun RawHttpApiDispatcher.handleDeviceConnect(request: RawHttpRe
         val response = when (queriedDevice.connectionType) {
             PERMANENTLY_BANNED -> DeviceConnectResponse(REJECTED, "")
             AUTO_CONNECT -> approveAutoConnectedDevice(
+                request = request,
+                connectRequest = body,
                 device = device,
                 token = token,
                 roleId = queriedDevice.roleId,
@@ -123,14 +138,25 @@ internal suspend fun RawHttpApiDispatcher.handleDeviceConnect(request: RawHttpRe
         val resolvedRoleId = resolveAutoAuthorizeRoleId(autoAuthorizeRoleId)
         if (resolvedRoleId != null) {
             insertUnknownDeviceIfNeeded(device, ConnectType.UnConnect)
+            val proofResponse = completeProofBackedAutoConnect(
+                request = request,
+                connectRequest = body,
+                device = device,
+                token = token,
+                roleId = resolvedRoleId,
+                fingerprint = requestFingerprint,
+                expectedTlsFingerprint = device.normalizedTlsFingerprint(),
+            )
+            if (proofResponse.connectType != APPROVED) {
+                return protobuf(proofResponse)
+            }
             database.deviceConnectQueries.upsert(
                 id = device.id,
                 connectionType = AUTO_CONNECT,
                 category = DeviceCategory.SERVER,
                 roleId = resolvedRoleId
             ).awaitDatabaseReady()
-            issueDeviceToken(device, token, resolvedRoleId, requestFingerprint)
-            return protobuf(DeviceConnectResponse(APPROVED, token))
+            return protobuf(proofResponse)
         }
     }
 
@@ -139,6 +165,8 @@ internal suspend fun RawHttpApiDispatcher.handleDeviceConnect(request: RawHttpRe
 }
 
 internal suspend fun RawHttpApiDispatcher.approveAutoConnectedDevice(
+    request: RawHttpRequest,
+    connectRequest: DeviceConnectRequest,
     device: SocketDevice,
     token: String,
     roleId: Long,
@@ -158,6 +186,70 @@ internal suspend fun RawHttpApiDispatcher.approveAutoConnectedDevice(
         return DeviceConnectResponse(REJECTED, "")
     }
 
+    return completeProofBackedAutoConnect(
+        request = request,
+        connectRequest = connectRequest,
+        device = device,
+        token = token,
+        roleId = roleId,
+        fingerprint = fingerprint,
+        expectedTlsFingerprint = tlsFingerprint,
+    )
+}
+
+private suspend fun RawHttpApiDispatcher.completeProofBackedAutoConnect(
+    request: RawHttpRequest,
+    connectRequest: DeviceConnectRequest,
+    device: SocketDevice,
+    token: String,
+    roleId: Long,
+    fingerprint: DeviceTokenFingerprint,
+    expectedTlsFingerprint: String,
+): DeviceConnectResponse {
+    if (expectedTlsFingerprint.isBlank()) {
+        LogKit.w("自动连接设备缺少 TLS 指纹，拒绝自动授权: id=${device.id}")
+        return DeviceConnectResponse(REJECTED, "")
+    }
+    val requestBinding = request.remoteHost?.takeIf(String::isNotBlank) ?: "unavailable"
+    if (connectRequest.challengeId.isBlank()) {
+        val challenge = runCatching {
+            deviceConnectChallenges.issue(
+                deviceId = device.id,
+                expectedFingerprint = expectedTlsFingerprint,
+                requestBinding = requestBinding,
+            )
+        }.getOrElse {
+            LogKit.w("无法创建设备自动连接挑战: id=${device.id}")
+            return DeviceConnectResponse(REJECTED, "")
+        }
+        return DeviceConnectResponse(
+            connectType = WAITING,
+            token = "",
+            challengeId = challenge.challengeId,
+            challenge = challenge.challenge,
+            challengeExpiresAtEpochMillis = challenge.expiresAtEpochMillis,
+        )
+    }
+    val result = deviceConnectChallenges.consume(
+        challengeId = connectRequest.challengeId,
+        deviceId = device.id,
+        claimedFingerprint = expectedTlsFingerprint,
+        requestBinding = requestBinding,
+        certificate = connectRequest.challengeCertificate,
+        signature = connectRequest.challengeSignature,
+        verifyProof = DeviceTlsIdentity::verifyChallengeProof,
+    )
+    if (result !is DeviceConnectChallengeResult.Verified) {
+        val reason = when (result) {
+            DeviceConnectChallengeFailure.EXPIRED -> "expired"
+            DeviceConnectChallengeFailure.OWNER_MISMATCH -> "owner-mismatch"
+            DeviceConnectChallengeFailure.FINGERPRINT_MISMATCH -> "fingerprint-mismatch"
+            DeviceConnectChallengeFailure.INVALID_PROOF -> "invalid-proof"
+            null -> "missing-or-replayed"
+        }
+        LogKit.w("设备自动连接私钥持有证明被拒绝: id=${device.id}, reason=$reason")
+        return DeviceConnectResponse(REJECTED, "")
+    }
     issueDeviceToken(device, token, roleId, fingerprint)
     return DeviceConnectResponse(APPROVED, token)
 }

@@ -6,6 +6,10 @@ import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.exception.AuthorityException
 import com.folderspan.extensions.parentPath
+import com.folderspan.security.DestinationOperation
+import com.folderspan.security.SecurityBoundaryException
+import com.folderspan.security.UntrustedRelativePath
+import com.folderspan.security.platformDestinationContainment
 import com.folderspan.service.data.*
 import com.folderspan.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
 import com.folderspan.service.operation.*
@@ -82,16 +86,30 @@ class DeviceFileService(
             if (!renameInfo.oldName.isSafeRenameFileName() || !renameInfo.newName.isSafeRenameFileName()) {
                 return@map Result.failure(IllegalArgumentException("重命名文件名无效"))
             }
-            if (deviceCertificateState.checkPermission(
-                    authToken,
-                    "${renameInfo.path}${PathUtils.getPathSeparator()}${renameInfo.oldName}",
-                    "rename"
+            val separator = PathUtils.getPathSeparator()
+            val oldPath = "${renameInfo.path}$separator${renameInfo.oldName}"
+            val oldTarget = resolveAuthorizedDestination(
+                authToken = authToken,
+                permissionPath = oldPath,
+                targetPath = oldPath,
+                permission = "rename",
+                operation = DestinationOperation.Rename,
+            ).getOrElse { return@map Result.failure(it) }
+            val renameRoot = oldTarget.parentPath(separator)
+            val newTarget = platformDestinationContainment()
+                .resolve(
+                    authorizedRoot = renameRoot,
+                    relativePath = UntrustedRelativePath.parse(renameInfo.newName),
+                    operation = DestinationOperation.Rename,
                 )
-            ) {
-                return@map Result.failure(AuthorityException("没有权限"))
-            }
+                .getOrElse { return@map Result.failure(it) }
+                .targetPath
             withContext(Dispatchers.Default) {
-                FileUtils.rename(renameInfo.path, renameInfo.oldName, renameInfo.newName)
+                FileUtils.rename(
+                    oldTarget.parentPath(separator),
+                    oldTarget.substringAfterLast(separator),
+                    newTarget.substringAfterLast(separator),
+                )
             }
         }
         return Result.success(results)
@@ -109,11 +127,17 @@ class DeviceFileService(
         val createRequests = mutableListOf<IndexedFolderCreateRequest>()
         request.paths.forEachIndexed { index, path ->
             val parentPath = path.parentPath(separator)
-            if (deviceCertificateState.checkPermission(authToken, parentPath, "write")) {
-                results[index] = Result.failure(AuthorityException("没有权限"))
-            } else {
-                createRequests += IndexedFolderCreateRequest(index, path)
+            val targetPath = resolveAuthorizedDestination(
+                authToken = authToken,
+                permissionPath = parentPath,
+                targetPath = path,
+                permission = "write",
+                operation = DestinationOperation.Create,
+            ).getOrElse { error ->
+                results[index] = Result.failure(error)
+                return@forEachIndexed
             }
+            createRequests += IndexedFolderCreateRequest(index, targetPath)
         }
         val resultMutex = Mutex()
         processItemsAdaptive(
@@ -149,11 +173,15 @@ class DeviceFileService(
         val separator = PathUtils.getPathSeparator()
         val results = request.paths.map { path ->
             val parentPath = path.parentPath(separator)
-            if (deviceCertificateState.checkPermission(authToken, parentPath, "write")) {
-                return@map Result.failure(AuthorityException("没有权限"))
-            }
+            val targetPath = resolveAuthorizedDestination(
+                authToken = authToken,
+                permissionPath = parentPath,
+                targetPath = path,
+                permission = "write",
+                operation = DestinationOperation.Create,
+            ).getOrElse { return@map Result.failure(it) }
             withContext(Dispatchers.Default) {
-                FileUtils.createFile(path)
+                FileUtils.createFile(targetPath)
             }
         }
         return Result.success(results)
@@ -167,11 +195,15 @@ class DeviceFileService(
         }
 
         val results = request.paths.map { path ->
-            if (deviceCertificateState.checkPermission(authToken, path, "remove")) {
-                return@map Result.failure(AuthorityException("没有权限"))
-            }
+            val targetPath = resolveAuthorizedDestination(
+                authToken = authToken,
+                permissionPath = path,
+                targetPath = path,
+                permission = "remove",
+                operation = DestinationOperation.Delete,
+            ).getOrElse { return@map Result.failure(it) }
             withContext(Dispatchers.Default) {
-                FileUtils.deleteFile(path)
+                FileUtils.deleteFile(targetPath)
             }
         }
         return Result.success(results)
@@ -201,12 +233,16 @@ class DeviceFileService(
         if (authResult.isFailure) return Result.failure(authResult.exceptionOrNull()!!)
 
         val resolvedFileSize = request.resolveFileSize().getOrElse { return Result.failure(it) }
-        if (deviceCertificateState.checkPermission(authToken, request.path, "write")) {
-            return Result.failure(AuthorityException("没有权限写入该路径"))
-        }
         if (request.blockIndex < 0L || request.blockLength < 0L || request.path.isEmpty()) {
             return Result.failure(IllegalArgumentException("写入参数无效"))
         }
+        val containedPath = resolveAuthorizedDestination(
+            authToken = authToken,
+            permissionPath = request.path,
+            targetPath = request.path,
+            permission = "write",
+            operation = DestinationOperation.Write,
+        ).getOrElse { return Result.failure(it) }
         val maxBlockSize = maxBlockLength.coerceAtLeast(0L)
         if (request.blockLength > maxBlockSize) {
             return Result.failure(IllegalArgumentException("单次写入数据过大"))
@@ -221,7 +257,7 @@ class DeviceFileService(
         }
         return Result.success(
             PreparedWriteBytesRequest(
-                path = request.path,
+                path = containedPath,
                 fileSize = resolvedFileSize,
                 blockOffset = blockOffset,
                 blockLength = request.blockLength,
@@ -462,6 +498,58 @@ class DeviceFileService(
             return Result.failure(AuthorityException("无效的认证令牌"))
         }
         return Result.success(Unit)
+    }
+
+    private suspend fun resolveAuthorizedDestination(
+        authToken: String,
+        permissionPath: String,
+        targetPath: String,
+        permission: String,
+        operation: DestinationOperation,
+    ): Result<String> = runCatching {
+        val authorizedPath = deviceCertificateState.authorizedRootFor(
+            token = authToken,
+            path = permissionPath,
+            permission = permission,
+        ) ?: throw AuthorityException("没有权限")
+        val separator = PathUtils.getPathSeparator().ifBlank { "/" }
+        val rootWithForwardSeparators = authorizedPath.replace('\\', '/')
+        val normalizedRoot = rootWithForwardSeparators.trimEnd('/').ifBlank {
+            if (rootWithForwardSeparators.startsWith('/')) "/" else ""
+        }
+        val normalizedTarget = targetPath.replace('\\', '/').trimEnd('/')
+        val ignoreCase = separator == "\\"
+        val rootForContainment: String
+        val relative: String
+        if (normalizedTarget.equals(normalizedRoot, ignoreCase = ignoreCase)) {
+            val parent = normalizedRoot.substringBeforeLast('/', missingDelimiterValue = "")
+            if (parent.isBlank()) {
+                throw SecurityBoundaryException(
+                    code = "INVALID_AUTHORIZED_ROOT",
+                    message = "A filesystem root cannot be used as a direct mutation target",
+                )
+            }
+            rootForContainment = parent.replace("/", separator)
+            relative = normalizedRoot.substringAfterLast('/')
+        } else {
+            val prefix = if (normalizedRoot == "/") "/" else "$normalizedRoot/"
+            if (!normalizedTarget.startsWith(prefix, ignoreCase = ignoreCase)) {
+                throw SecurityBoundaryException(
+                    code = "DESTINATION_ESCAPE",
+                    message = "Destination escapes the authorized permission root",
+                )
+            }
+            rootForContainment = authorizedPath
+            relative = normalizedTarget.substring(prefix.length)
+        }
+        platformDestinationContainment()
+            .resolve(
+                authorizedRoot = rootForContainment,
+                relativePath = UntrustedRelativePath.parse(relative),
+                operation = operation,
+            )
+            .getOrThrow()
+            .targetPath
     }
 
     private fun String.isSafeRenameFileName(): Boolean {

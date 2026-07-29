@@ -174,7 +174,11 @@ class DeviceCertificateState(private val database: FolderSpanDatabase) {
      * @return true 表示无权限（应拒绝），false 表示允许
      */
     suspend fun checkPermission(token: String, path: String, permission: String): Boolean {
-        val roleId = authState.value.permissions[token] ?: return true
+        return authorizedRootFor(token, path, permission) == null
+    }
+
+    suspend fun authorizedRootFor(token: String, path: String, permission: String): String? {
+        val roleId = authState.value.permissions[token] ?: return null
 
         val rolePermissions = withContext(Dispatchers.Default) {
             database.deviceRoleDevicePermissionQueries
@@ -183,11 +187,11 @@ class DeviceCertificateState(private val database: FolderSpanDatabase) {
         }
 
         if (rolePermissions.isEmpty()) {
-            return true
+            return null
         }
 
         val normalizedPath = normalizePermissionPath(path)
-        val firstOrNull = rolePermissions.firstOrNull { item ->
+        val matched = rolePermissions.firstOrNull { item ->
             val permissionStatus = mapOf(
                 "read" to item.read,
                 "write" to item.write,
@@ -208,7 +212,7 @@ class DeviceCertificateState(private val database: FolderSpanDatabase) {
                 (item.useAll == true && isChildPermissionPath(normalizedPath, permissionPath))
         }
 
-        return firstOrNull == null
+        return matched?.path?.trim()?.takeIf { it.isNotEmpty() }
     }
 
     /**

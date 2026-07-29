@@ -18,7 +18,11 @@ import java.io.*
 internal class FtpNetworkClient(private val network: Network) : NetworkClient, ChunkReadableNetworkClient {
     private suspend fun <T> withClient(block: suspend (FTPClient) -> T): Result<T> = withContext(Dispatchers.IO) {
         val ftpExtras = network.extras.ftp
-        val client: FTPClient = if (ftpExtras.ftpsEnabled) FTPSClient() else FTPClient()
+        val client: FTPClient = if (ftpExtras.ftpsEnabled) {
+            FTPSClient().apply { setEndpointCheckingEnabled(true) }
+        } else {
+            FTPClient()
+        }
         val resolved = NetworkHostUtils.resolveHostPort(network.host, 21)
         val host = resolved.host
         val port = resolved.port ?: 21

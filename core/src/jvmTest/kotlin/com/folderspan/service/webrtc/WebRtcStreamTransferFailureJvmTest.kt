@@ -92,6 +92,7 @@ private class TestWebRtcController(
         remoteId: String,
         channel: WebRtcDataChannel,
     ): PeerSession {
+        approvedPeerIds.add(remoteId)
         val session = PeerSession(SignalingDevice(id = remoteId, name = "Loopback"))
         session.status = WebRtcConnectionStatus.Connected
         session.connectRequested = true

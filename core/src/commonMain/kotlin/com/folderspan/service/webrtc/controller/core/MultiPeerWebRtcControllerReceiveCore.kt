@@ -59,12 +59,21 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
     }
 
     private suspend fun handleCopyProgressFrame(payload: ByteArray) {
+        if (payload.size > RemoteCopyProgressPolicy.MAX_FRAME_BYTES) {
+            LogKit.w("远程复制进度帧超过大小限制")
+            return
+        }
         val envelope = runCatching {
             decodeWebRtcCopyProgressEnvelope(payload.copyOfRange(1, payload.size))
         }.getOrElse { error ->
             LogKit.w("复制进度帧解码失败: ${error.message}")
             return
         }
+        runCatching {
+            RemoteCopyProgressPolicy.validate(payload.size, envelope.progress)
+        }.onFailure { error ->
+            LogKit.w("远程复制进度帧校验失败: ${error.message}")
+        }.getOrElse { return }
         val channel = pendingCopyProgressMutex.withLock {
             pendingCopyProgressChannels[envelope.requestId]
         } ?: return
@@ -611,12 +620,18 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
                         ?: return sendDeviceRpcError(session, envelope, DEVICE_COPY_RPC_UNAVAILABLE_MESSAGE)
                     val request = ProtoBuf.decodeFromByteArray<CopyPathRequest>(envelope.payload)
                     scope.launch {
+                        var previousProgress: CopyPathProgress? = null
                         service.copyPath(envelope.authToken, request) { progress ->
+                            val boundedProgress = RemoteCopyProgressPolicy.sanitizeOutgoing(progress)
+                            if (!RemoteCopyProgressPolicy.shouldEmit(previousProgress, boundedProgress)) {
+                                return@copyPath
+                            }
+                            previousProgress = boundedProgress
                             sendCopyProgressEnvelope(
                                 session = session,
                                 envelope = WebRtcCopyProgressEnvelope(
                                     requestId = request.requestId,
-                                    progress = progress,
+                                    progress = boundedProgress,
                                 )
                             )
                         }
@@ -746,7 +761,9 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
 
     private suspend fun sendCopyProgressEnvelope(session: PeerSession, envelope: WebRtcCopyProgressEnvelope) {
         val channel = session.primaryChannel() ?: return
-        val frame = wrapFrame(frameCopyProgress, encodeWebRtcCopyProgressEnvelope(envelope))
+        val encoded = encodeWebRtcCopyProgressEnvelope(envelope)
+        RemoteCopyProgressPolicy.validate(encoded.size + 1, envelope.progress)
+        val frame = wrapFrame(frameCopyProgress, encoded)
         if (!sendFrameWithBackpressure(channel, frame)) {
             LogKit.w("发送复制进度失败: remote=${session.remoteId} requestId=${envelope.requestId}")
         }

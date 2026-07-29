@@ -5,6 +5,10 @@ import strings.AppStrings
 import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
+import com.folderspan.security.DestinationOperation
+import com.folderspan.security.UntrustedRelativePath
+import com.folderspan.security.joinValidatedTransferPath
+import com.folderspan.security.resolveContainedTransferPath
 import com.folderspan.ui.state.main.Task
 import com.folderspan.ui.state.main.TaskState
 import com.folderspan.ui.state.main.TaskType
@@ -80,13 +84,20 @@ internal class FileStateTaskSubmissionCoordinator(
             webRtcBrowserZipDownloader.startFolderZipDownload(file, destDirectory)
             return
         }
+        val relativePath = runCatching {
+            UntrustedRelativePath.parse(file.name).also { parsed ->
+                require(parsed.segments.size == 1) { "Remote filename must contain one safe segment" }
+            }
+        }.getOrElse { error ->
+            LogKit.w("拒绝不安全的远程文件名: ${error.message}")
+            return
+        }
         val separator = PathUtils.getPathSeparator()
-        val targetDirectory = if (destDirectory.endsWith(separator)) destDirectory else destDirectory + separator
-        val targetPath = targetDirectory + file.name
         PathUtils.createDirectoryIfNotExists(destDirectory)
+        val targetPath = joinValidatedTransferPath(destDirectory, relativePath, separator)
 
         val destFileInfo = FileSimpleInfo.nullFileSimpleInfo().copy(
-            name = file.name,
+            name = relativePath.segments.single(),
             description = file.description,
             isDirectory = file.isDirectory,
             isHidden = file.isHidden,
@@ -108,22 +119,39 @@ internal class FileStateTaskSubmissionCoordinator(
         taskState.addOrUpdate(task)
         taskState.registerTaskHandler(task) {
             try {
-                val result = executeCopyTask(task, file, destFileInfo)
+                val containedTargetPath = resolveContainedTransferPath(
+                    authorizedRoot = destDirectory,
+                    relativePath = relativePath,
+                    operation = DestinationOperation.Write,
+                ).getOrElse { error ->
+                    taskState.putResult(task, targetPath, error.message.orEmpty())
+                    taskState.updateStatus(task, StatusEnum.FAILURE)
+                    return@registerTaskHandler
+                }
+                val containedDestFileInfo = destFileInfo.withCopy(path = containedTargetPath)
+                val result = executeCopyTask(task, file, containedDestFileInfo)
                 if (result.isSuccess && result.getOrDefault(false)) {
                     val hasFailedEntries = taskState.hasFailedRetryEntries(task)
                     finishSuccessfulTask(task)
                     if (!hasFailedEntries) {
-                        FileUtils.openFile(targetPath)
+                        val safeOpenPath = resolveContainedTransferPath(
+                            authorizedRoot = destDirectory,
+                            relativePath = relativePath,
+                            operation = DestinationOperation.Read,
+                        ).getOrNull()
+                        if (safeOpenPath != null) {
+                            FileUtils.openFile(safeOpenPath)
+                        }
                     }
                 } else {
                     val message = taskState.resolveTaskFailureMessage(
                         task = task,
-                        preferredPath = destFileInfo.path,
+                        preferredPath = containedDestFileInfo.path,
                         error = result.exceptionOrNull(),
                         fallback = AppStrings.ui_file_download_failed,
                     )
                     taskState.updateStatus(task, StatusEnum.FAILURE)
-                    taskState.putResult(task, destFileInfo.path, message)
+                    taskState.putResult(task, containedDestFileInfo.path, message)
                 }
             } finally {
                 taskState.clearSignals(task.key)

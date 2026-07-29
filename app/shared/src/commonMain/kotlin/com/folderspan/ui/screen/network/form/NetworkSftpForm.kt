@@ -2,13 +2,18 @@ package com.folderspan.ui.screen.network.form
 
 import strings.AppStrings
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.folderspan.ui.components.fields.PasswordOutlinedTextField
 import com.folderspan.ui.components.menu.EditableExposedOutlinedDropdownMenu
 import com.folderspan.ui.components.model.StringListUiState
@@ -38,6 +43,12 @@ internal fun LazyGridScope.NetworkSftpForm(
     onPrivateKeyChange: (String) -> Unit,
     knownHosts: String,
     onKnownHostsChange: (String) -> Unit,
+    hostKeyFingerprint: String,
+    expectedHostKeyFingerprint: String,
+    onExpectedHostKeyFingerprintChange: (String) -> Unit,
+    hostKeyConfirmed: Boolean,
+    canConfirmHostKey: Boolean,
+    onHostKeyConfirmedChange: (Boolean) -> Unit,
 ) {
     val resolvedLabel = resolvedBaseUrl.ifBlank { host }
     val authOptions = SftpAuthType.entries.map { item -> item.label() }
@@ -129,10 +140,61 @@ internal fun LazyGridScope.NetworkSftpForm(
         OutlinedTextField(
             value = knownHosts,
             onValueChange = onKnownHostsChange,
-            label = { Text(AppStrings.ui_known_hosts_optional) },
+            label = { Text("${AppStrings.ui_known_hosts_optional} *") },
             minLines = 3,
+            supportingText = { Text(AppStrings.ui_sftp_known_hosts_import_hint) },
             modifier = Modifier.fillMaxWidth()
         )
+    }
+    item(span = { GridItemSpan(maxLineSpan) }) {
+        OutlinedTextField(
+            value = hostKeyFingerprint,
+            onValueChange = {},
+            label = { Text(AppStrings.ui_sftp_host_key_fingerprint) },
+            readOnly = true,
+            isError = hostKeyFingerprint.isBlank(),
+            supportingText = {
+                if (hostKeyFingerprint.isBlank()) {
+                    Text(
+                        AppStrings.ui_sftp_host_key_verification_required,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+    item(span = { GridItemSpan(maxLineSpan) }) {
+        OutlinedTextField(
+            value = expectedHostKeyFingerprint,
+            onValueChange = onExpectedHostKeyFingerprintChange,
+            label = { Text(AppStrings.ui_sftp_expected_host_key_fingerprint) },
+            singleLine = true,
+            isError = expectedHostKeyFingerprint.isNotBlank() && !canConfirmHostKey,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+    item(span = { GridItemSpan(maxLineSpan) }) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Checkbox(
+                checked = hostKeyConfirmed,
+                onCheckedChange = onHostKeyConfirmedChange,
+                enabled = canConfirmHostKey,
+            )
+            Text(
+                AppStrings.ui_sftp_confirm_host_key,
+                color = if (hostKeyConfirmed) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    MaterialTheme.colorScheme.error
+                },
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
 }
 

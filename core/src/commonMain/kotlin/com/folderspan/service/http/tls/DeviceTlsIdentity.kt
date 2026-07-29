@@ -4,8 +4,21 @@ data class DeviceTlsIdentityInfo(
     val fingerprintSha256: String
 )
 
+data class DeviceTlsChallengeProof(
+    val certificate: ByteArray,
+    val signature: ByteArray,
+)
+
 expect object DeviceTlsIdentity {
     fun loadOrCreate(): DeviceTlsIdentityInfo
+
+    fun signChallengePayload(payload: ByteArray): DeviceTlsChallengeProof?
+
+    fun verifyChallengeProof(
+        payload: ByteArray,
+        certificate: ByteArray,
+        signature: ByteArray,
+    ): String?
 }
 
 fun currentDeviceTlsFingerprint(): String {

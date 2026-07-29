@@ -2,12 +2,13 @@
 setlocal EnableExtensions EnableDelayedExpansion
 
 rem 声明全局变量
-set "API_SERVER=#API_SERVER#"
-set "USER_AGENT=#USER_AGENT#"
-set "LINK_SHARE_SESSION_HEADER=#LINK_SHARE_SESSION_HEADER#"
-set "LINK_SHARE_SESSION_TOKEN=#LINK_SHARE_SESSION_TOKEN#"
-set "TARGET_DIR=.\#TARGET_DIR#"
-set "ROOT_PATH=#ROOT_PATH#"
+call :DecodeManifestValue "#API_SERVER#" API_SERVER || exit /b 1
+call :DecodeManifestValue "#USER_AGENT#" USER_AGENT || exit /b 1
+call :DecodeManifestValue "#LINK_SHARE_SESSION_HEADER#" LINK_SHARE_SESSION_HEADER || exit /b 1
+call :DecodeManifestValue "#LINK_SHARE_SESSION_TOKEN#" LINK_SHARE_SESSION_TOKEN || exit /b 1
+call :DecodeManifestValue "#TARGET_DIR#" TARGET_DIR_NAME || exit /b 1
+call :DecodeManifestValue "#ROOT_PATH#" ROOT_PATH || exit /b 1
+set "TARGET_DIR=.\%TARGET_DIR_NAME%"
 
 rem 检查 curl 命令是否可用
 where curl >nul 2>&1
@@ -163,4 +164,29 @@ if errorlevel 1 (
 )
 
 set /a SUCCESS_FILES+=1
+exit /b 0
+
+rem 将仅含安全字母表的 Base64URL 清单值解码为运行时数据
+:DecodeManifestValue
+setlocal DisableDelayedExpansion
+set "ENCODED=%~1"
+if not defined ENCODED (
+    endlocal & set "%~2=" & exit /b 0
+)
+set "ENCODED=%ENCODED:-=+%"
+set "ENCODED=%ENCODED:_=/%"
+set "ENCODED=%ENCODED%=="
+set "MANIFEST_INPUT=%TEMP%\folderspan-manifest-%RANDOM%%RANDOM%.txt"
+set "MANIFEST_OUTPUT=%TEMP%\folderspan-manifest-%RANDOM%%RANDOM%.bin"
+> "%MANIFEST_INPUT%" echo %ENCODED%
+certutil -f -decode "%MANIFEST_INPUT%" "%MANIFEST_OUTPUT%" >nul 2>&1
+if errorlevel 1 (
+    del "%MANIFEST_INPUT%" >nul 2>&1
+    if exist "%MANIFEST_OUTPUT%" del "%MANIFEST_OUTPUT%" >nul 2>&1
+    endlocal & exit /b 1
+)
+set /p "DECODED="<"%MANIFEST_OUTPUT%"
+del "%MANIFEST_INPUT%" >nul 2>&1
+del "%MANIFEST_OUTPUT%" >nul 2>&1
+endlocal & set "%~2=%DECODED%"
 exit /b 0

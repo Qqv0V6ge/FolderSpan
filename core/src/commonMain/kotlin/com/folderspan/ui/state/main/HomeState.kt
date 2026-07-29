@@ -10,6 +10,8 @@ import com.folderspan.data.main.Local
 import com.folderspan.data.main.share.Share
 import com.folderspan.data.main.share.ShareProtocol
 import com.folderspan.extensions.replaceLast
+import com.folderspan.security.UntrustedRelativePath
+import com.folderspan.security.joinValidatedTransferPath
 import com.folderspan.ui.state.file.FileOperationState
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.settings.SettingsState
@@ -225,11 +227,6 @@ class HomeState : KoinComponent {
             return
         }
         val separator = device.pathSeparator.ifBlank { PathUtils.getPathSeparator() }
-        val basePath = if (request.targetPath.endsWith(separator)) {
-            request.targetPath
-        } else {
-            request.targetPath + separator
-        }
         val sourceFiles = withContext(Dispatchers.Default) {
             request.sourcePaths.mapNotNull { path ->
                 FileUtils.getFile(path).getOrNull()?.withCopy(
@@ -240,7 +237,21 @@ class HomeState : KoinComponent {
         }
         if (sourceFiles.isEmpty()) return
         sourceFiles.forEach { src ->
-            val destPath = basePath + src.name
+            val relativeName = runCatching {
+                UntrustedRelativePath.parse(src.name).also { parsed ->
+                    require(parsed.segments.size == 1) {
+                        "Dropped source name must contain one safe segment"
+                    }
+                }
+            }.getOrElse { error ->
+                LogKit.w("拒绝不安全的拖放文件名: ${error.message}")
+                return@forEach
+            }
+            val destPath = joinValidatedTransferPath(
+                rootPath = request.targetPath,
+                relativePath = relativeName,
+                separator = separator,
+            )
             val dest = FileSimpleInfo.nullFileSimpleInfo().copy(
                 name = src.name,
                 description = src.description,

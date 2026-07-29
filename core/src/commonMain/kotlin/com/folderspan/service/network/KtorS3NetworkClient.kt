@@ -2,6 +2,9 @@ package com.folderspan.service.network
 
 import com.folderspan.data.main.network.Network
 import com.folderspan.exception.NetworkUnsupportedException
+import com.folderspan.security.NetworkSecurityDefaults
+import com.folderspan.security.NetworkWorkBudgetTracker
+import com.folderspan.security.PaginationProgressGuard
 import com.folderspan.service.http.client.createNoProxyHttpClient
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
@@ -58,6 +61,8 @@ internal class KtorS3NetworkClient(
 
         return runWithConfig(operation = "列表", detail = normalizedPath) {
             val entriesByPath = LinkedHashMap<String, NetworkFileEntry>()
+            val budget = newNetworkWorkBudget()
+            val pagination = PaginationProgressGuard<String>()
             var continuationToken: String? = null
             do {
                 val query = linkedMapOf(
@@ -79,14 +84,17 @@ internal class KtorS3NetworkClient(
                 if (!response.status.isSuccess()) {
                     return@runWithConfig failureWithResponse("S3 列表失败", response)
                 }
-                val page = parseListObjectsPage(response.bodyAsText())
+                val responseText = response.readBoundedText()
+                budget.consumeResponse(responseText.byteCount)
+                val page = parseListObjectsPage(responseText.text)
+                budget.consumeParsedItem(page.commonPrefixes.size + page.contents.size)
 
                 page.commonPrefixes.forEach { rawPrefix ->
                     val dirKey = rawPrefix.trim().trimEnd('/')
                     if (dirKey.isBlank()) return@forEach
                     val entryPath = "/$dirKey"
                     if (comparablePath(entryPath) == currentComparablePath) return@forEach
-                    val dirName = dirKey.substringAfterLast('/', dirKey)
+                    val dirName = requireSafeRemoteEntryName(dirKey.substringAfterLast('/', dirKey))
                     if (dirName.isBlank()) return@forEach
                     if (!entriesByPath.containsKey(entryPath)) {
                         entriesByPath[entryPath] = NetworkFileEntry(
@@ -115,7 +123,9 @@ internal class KtorS3NetworkClient(
                     val entryPath = "/$normalizedKey"
                     if (comparablePath(entryPath) == currentComparablePath) return@forEach
 
-                    val name = normalizedKey.substringAfterLast('/', normalizedKey)
+                    val name = requireSafeRemoteEntryName(
+                        normalizedKey.substringAfterLast('/', normalizedKey)
+                    )
                     if (name.isBlank()) return@forEach
                     val updated = parseInstant(item.lastModified)
                     if (!entriesByPath.containsKey(entryPath)) {
@@ -131,7 +141,11 @@ internal class KtorS3NetworkClient(
                     }
                 }
 
-                continuationToken = page.nextContinuationToken
+                continuationToken = if (page.isTruncated) {
+                    pagination.record(page.nextContinuationToken?.takeIf { it.isNotBlank() })
+                } else {
+                    null
+                }
             } while (!continuationToken.isNullOrBlank())
 
             val entries = entriesByPath.values.toList()
@@ -592,7 +606,7 @@ internal class KtorS3NetworkClient(
         if (!response.status.isSuccess()) {
             return failureWithResponse("S3 创建分片上传失败", response)
         }
-        val body = runCatching { response.bodyAsText() }.getOrDefault("")
+        val body = response.readBoundedText().text
         val uploadId = extractTagValue(body, "UploadId")?.let(::unescapeXml)?.trim().orEmpty()
         if (uploadId.isBlank()) {
             return Result.failure(Exception("S3 创建分片上传失败: UploadId 为空"))
@@ -605,6 +619,10 @@ internal class KtorS3NetworkClient(
         uploadId: String,
     ): Result<List<S3MultipartPart>> {
         val parts = mutableListOf<S3MultipartPart>()
+        val budget = newNetworkWorkBudget()
+        val pagination = PaginationProgressGuard<Int>(
+            advances = { previous, next -> next > previous },
+        )
         var marker: Int? = null
         do {
             val query = linkedMapOf("uploadId" to uploadId)
@@ -620,10 +638,16 @@ internal class KtorS3NetworkClient(
             if (!response.status.isSuccess()) {
                 return failureWithResponse("S3 查询分片上传失败", response)
             }
-            val xml = runCatching { response.bodyAsText() }.getOrDefault("")
-            val page = parseListPartsPage(xml)
+            val responseText = response.readBoundedText()
+            budget.consumeResponse(responseText.byteCount)
+            val page = parseListPartsPage(responseText.text)
+            budget.consumeParsedItem(page.parts.size)
             parts += page.parts
-            marker = if (page.isTruncated) page.nextPartNumberMarker else null
+            marker = if (page.isTruncated) {
+                pagination.record(page.nextPartNumberMarker)
+            } else {
+                null
+            }
         } while (marker != null)
 
         return Result.success(
@@ -696,6 +720,10 @@ internal class KtorS3NetworkClient(
         )
         if (!response.status.isSuccess()) {
             return failureWithResponse("S3 完成分片上传失败", response)
+        }
+        val responseBody = response.readBoundedText().text
+        validateCopyObjectResponse(responseBody)?.let { error ->
+            return Result.failure(error)
         }
         return Result.success(true)
     }
@@ -1112,6 +1140,8 @@ internal class KtorS3NetworkClient(
 
     private suspend fun listAllKeys(prefix: String): Result<List<String>> {
         val keys = mutableListOf<String>()
+        val budget = newNetworkWorkBudget()
+        val pagination = PaginationProgressGuard<String>()
         var continuationToken: String? = null
         do {
             val query = linkedMapOf("list-type" to "2", "prefix" to prefix)
@@ -1126,12 +1156,19 @@ internal class KtorS3NetworkClient(
             if (!response.status.isSuccess()) {
                 return failureWithResponse("S3 列表失败", response)
             }
-            val page = parseListObjectsPage(response.bodyAsText())
+            val responseText = response.readBoundedText()
+            budget.consumeResponse(responseText.byteCount)
+            val page = parseListObjectsPage(responseText.text)
+            budget.consumeParsedItem(page.commonPrefixes.size + page.contents.size)
             page.contents.forEach { item ->
                 val key = item.key.trim()
                 if (key.isNotBlank()) keys += key
             }
-            continuationToken = page.nextContinuationToken
+            continuationToken = if (page.isTruncated) {
+                pagination.record(page.nextContinuationToken?.takeIf { it.isNotBlank() })
+            } else {
+                null
+            }
         } while (!continuationToken.isNullOrBlank())
         return Result.success(keys)
     }
@@ -1180,7 +1217,7 @@ internal class KtorS3NetworkClient(
             }
             return failureWithResponse("S3 复制失败", response)
         }
-        val responseBody = response.bodyAsText()
+        val responseBody = response.readBoundedText().text
         val validationError = validateCopyObjectResponse(responseBody)
         if (validationError != null) {
             LogKit.w(validationError.message.orEmpty())
@@ -1217,12 +1254,14 @@ internal class KtorS3NetworkClient(
             )
         }.getOrElse { return false }
         if (!response.status.isSuccess()) return false
-        val page = parseListObjectsPage(response.bodyAsText())
+        val page = parseListObjectsPage(response.readBoundedText().text)
         return page.contents.isNotEmpty() || page.commonPrefixes.isNotEmpty()
     }
 
     private suspend fun <T> failureWithResponse(message: String, response: HttpResponse): Result<T> {
-        val body = runCatching { response.bodyAsText() }.getOrElse { "" }
+        val body = runCatching { response.readBoundedText().text }.getOrElse { error ->
+            return Result.failure(error)
+        }
         val errorMessage = buildString {
             append(message)
             append(": HTTP ")
@@ -1234,6 +1273,15 @@ internal class KtorS3NetworkClient(
         }
         LogKit.w(errorMessage)
         return Result.failure(Exception(errorMessage))
+    }
+
+    private fun newNetworkWorkBudget(): NetworkWorkBudgetTracker {
+        val startedAt = Clock.System.now().toEpochMilliseconds()
+        return NetworkWorkBudgetTracker(
+            budget = NetworkSecurityDefaults.networkWork,
+            startedAtMs = startedAt,
+            nowMs = { Clock.System.now().toEpochMilliseconds() },
+        )
     }
 
     private suspend fun resolveLocalFileSize(localPath: String, hintedSize: Long): Long {
@@ -1348,50 +1396,78 @@ internal class KtorS3NetworkClient(
     }
 
     private fun parseListObjectsPage(xml: String): ListObjectsPage {
-        val commonPrefixes = COMMON_PREFIX_REGEX.findAll(xml)
-            .mapNotNull { match ->
-                match.groupValues.getOrNull(1)?.trim()?.let(::unescapeXml)
+        val maxItems = NetworkSecurityDefaults.networkWork.maxParsedItems
+        val commonPrefixes = mutableListOf<String>()
+        COMMON_PREFIX_REGEX.findAll(xml).forEach { match ->
+            val prefix = match.groupValues.getOrNull(1)?.trim()?.let(::unescapeXml)
+            if (!prefix.isNullOrBlank()) {
+                if (commonPrefixes.size >= maxItems) {
+                    throw com.folderspan.security.SecurityBoundaryException(
+                        code = "PARSED_ITEMS",
+                        message = "S3 list response exceeds the configured item limit",
+                    )
+                }
+                commonPrefixes += prefix
             }
-            .filter { item -> item.isNotBlank() }
-            .toList()
+        }
 
-        val contents = CONTENTS_REGEX.findAll(xml).mapNotNull { match ->
-            val block = match.groupValues.getOrNull(1) ?: return@mapNotNull null
+        val contents = mutableListOf<S3ObjectItem>()
+        CONTENTS_REGEX.findAll(xml).forEach { match ->
+            val block = match.groupValues.getOrNull(1) ?: return@forEach
             val key = extractTagValue(block, "Key")?.let(::unescapeXml)?.trim().orEmpty()
-            if (key.isBlank()) return@mapNotNull null
+            if (key.isBlank()) return@forEach
             val size = extractTagValue(block, "Size")?.trim()?.toLongOrNull() ?: 0L
             val lastModified = extractTagValue(block, "LastModified")?.trim().orEmpty()
-            S3ObjectItem(key = key, size = size, lastModified = lastModified)
-        }.toList()
+            if (commonPrefixes.size + contents.size >= maxItems) {
+                throw com.folderspan.security.SecurityBoundaryException(
+                    code = "PARSED_ITEMS",
+                    message = "S3 list response exceeds the configured item limit",
+                )
+            }
+            contents += S3ObjectItem(key = key, size = size, lastModified = lastModified)
+        }
 
         val nextContinuationToken = extractTagValue(xml, "NextContinuationToken")
             ?.let(::unescapeXml)
             ?.trim()
             ?.ifBlank { null }
+        val isTruncated = extractTagValue(xml, "IsTruncated")
+            ?.trim()
+            ?.equals("true", ignoreCase = true)
+            ?: false
         return ListObjectsPage(
             commonPrefixes = commonPrefixes,
             contents = contents,
-            nextContinuationToken = nextContinuationToken
+            nextContinuationToken = nextContinuationToken,
+            isTruncated = isTruncated,
         )
     }
 
     private fun parseListPartsPage(xml: String): ListPartsPage {
-        val parts = PART_REGEX.findAll(xml).mapNotNull { match ->
-            val block = match.groupValues.getOrNull(1) ?: return@mapNotNull null
-            val partNumber = extractTagValue(block, "PartNumber")?.trim()?.toIntOrNull() ?: return@mapNotNull null
+        val maxItems = NetworkSecurityDefaults.networkWork.maxParsedItems
+        val parts = mutableListOf<S3MultipartPart>()
+        PART_REGEX.findAll(xml).forEach { match ->
+            val block = match.groupValues.getOrNull(1) ?: return@forEach
+            val partNumber = extractTagValue(block, "PartNumber")?.trim()?.toIntOrNull() ?: return@forEach
             val eTag = extractTagValue(block, "ETag")
                 ?.let(::unescapeXml)
                 ?.trim()
                 ?.trim('"')
                 .orEmpty()
-            if (eTag.isBlank()) return@mapNotNull null
+            if (eTag.isBlank()) return@forEach
             val partSize = extractTagValue(block, "Size")?.trim()?.toLongOrNull() ?: 0L
-            S3MultipartPart(
+            if (parts.size >= maxItems) {
+                throw com.folderspan.security.SecurityBoundaryException(
+                    code = "PARSED_ITEMS",
+                    message = "S3 multipart response exceeds the configured item limit",
+                )
+            }
+            parts += S3MultipartPart(
                 partNumber = partNumber,
                 eTag = eTag,
                 size = partSize
             )
-        }.toList()
+        }
 
         val isTruncated = extractTagValue(xml, "IsTruncated")
             ?.trim()
@@ -1565,6 +1641,7 @@ internal class KtorS3NetworkClient(
         val commonPrefixes: List<String>,
         val contents: List<S3ObjectItem>,
         val nextContinuationToken: String?,
+        val isTruncated: Boolean,
     )
 
     private data class S3MultipartPart(

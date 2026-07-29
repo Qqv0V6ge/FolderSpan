@@ -8,6 +8,7 @@ import com.folderspan.service.http.server.linkshare.LinkShareHttpRequestBody
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponse
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponseBody
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponseBodyWriter
+import com.folderspan.service.http.server.linkshare.linkShareRequestBodyLimitBytes
 import com.folderspan.service.http.tls.DeviceTlsIdentity
 import com.folderspan.utils.LogKit
 import kotlinx.cinterop.ByteVar
@@ -56,8 +57,11 @@ import platform.posix.MSG_PEEK
 import platform.posix.SOCK_STREAM
 import platform.posix.SOL_SOCKET
 import platform.posix.SO_RCVBUF
+import platform.posix.SO_RCVTIMEO
 import platform.posix.SO_REUSEADDR
 import platform.posix.SO_SNDBUF
+import platform.posix.SO_SNDTIMEO
+import platform.posix.SHUT_RDWR
 import platform.posix.TCP_NODELAY
 import platform.posix.accept
 import platform.posix.bind
@@ -69,6 +73,7 @@ import platform.posix.memset
 import platform.posix.read
 import platform.posix.recv
 import platform.posix.setsockopt
+import platform.posix.shutdown
 import platform.posix.sockaddr
 import platform.posix.sockaddr_in
 import platform.posix.sockaddr_in6
@@ -76,16 +81,26 @@ import platform.posix.socklen_t
 import platform.posix.socklen_tVar
 import platform.posix.socket
 import platform.posix.strerror
+import platform.posix.timeval
 import platform.posix.write
 import kotlin.coroutines.coroutineContext
 
 @OptIn(ExperimentalForeignApi::class)
 internal class LinkShareRawHttpServer(
     private val scheme: String,
+    private val socketTimeoutMs: Long = DEFAULT_SOCKET_TIMEOUT_MS,
+    private val connectionDeadlineMs: Long = DEFAULT_CONNECTION_DEADLINE_MS,
+    maxConcurrentClients: Int = DEFAULT_MAX_CONCURRENT_CLIENTS,
     private val handler: suspend (LinkShareHttpRequest) -> LinkShareHttpResponse,
 ) {
+    init {
+        require(socketTimeoutMs > 0L)
+        require(connectionDeadlineMs > 0L)
+        require(maxConcurrentClients > 0)
+    }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val clientSemaphore = Semaphore(MAX_CONCURRENT_CLIENTS)
+    private val clientSemaphore = Semaphore(maxConcurrentClients)
     private var serverFd: Int = INVALID_FD
     private var acceptJob: kotlinx.coroutines.Job? = null
     private var serverContext: DeviceTlsIdentity.ServerContext? = null
@@ -193,6 +208,10 @@ internal class LinkShareRawHttpServer(
             return
         }
         var connection: LinkShareConnection? = null
+        val deadlineJob = scope.launch {
+            kotlinx.coroutines.delay(connectionDeadlineMs)
+            shutdown(clientFd, SHUT_RDWR)
+        }
         try {
             if (ssl != null && (SSL_set_fd(ssl, clientFd) != 1 || SSL_accept(ssl) != 1)) {
                 return
@@ -222,6 +241,7 @@ internal class LinkShareRawHttpServer(
                 runCatching { connection?.let { writeResponse(it, LinkShareHttpResponse.bytes(500), keepAlive = false) } }
             }
         } finally {
+            deadlineJob.cancel()
             if (ssl != null) SSL_free(ssl)
             close(clientFd)
         }
@@ -261,10 +281,20 @@ internal class LinkShareRawHttpServer(
             ?.split(",")
             ?.map { item -> item.trim().lowercase() }
             .orEmpty()
+        if (transferEncodings.any { item -> item != "chunked" }) {
+            throw IllegalArgumentException("不支持的 Transfer-Encoding")
+        }
         val isChunked = "chunked" in transferEncodings
-        if (contentLength !in 0L..MAX_REQUEST_BODY_BYTES) throw IllegalArgumentException("请求体过大")
+        if (isChunked && headerMap.firstHeader("Content-Length") != null) {
+            throw IllegalArgumentException("请求体 framing 冲突")
+        }
+        val maxBodyBytes = minOf(
+            MAX_REQUEST_BODY_BYTES,
+            linkShareRequestBodyLimitBytes(target.substringBefore("?")),
+        )
+        if (contentLength !in 0L..maxBodyBytes) throw IllegalArgumentException("请求体过大")
         val body = when {
-            isChunked -> LinkShareHttpRequestBody.Bytes(readChunkedBody(connection, MAX_REQUEST_BODY_BYTES))
+            isChunked -> LinkShareHttpRequestBody.Bytes(readChunkedBody(connection, maxBodyBytes))
             contentLength <= 0L -> LinkShareHttpRequestBody.Empty
             target.substringBefore("?") == "/api/share/upload" -> ConnectionLinkShareRequestBody(connection, contentLength)
             else -> LinkShareHttpRequestBody.Bytes(readExact(connection, contentLength.toInt()))
@@ -445,6 +475,12 @@ internal class LinkShareRawHttpServer(
         bufferSize.value = SOCKET_BUFFER_BYTES
         setsockopt(fd, SOL_SOCKET, SO_SNDBUF, bufferSize.ptr, sizeOf<IntVar>().convert())
         setsockopt(fd, SOL_SOCKET, SO_RCVBUF, bufferSize.ptr, sizeOf<IntVar>().convert())
+
+        val timeout = alloc<timeval>()
+        timeout.tv_sec = (socketTimeoutMs / 1_000L).convert()
+        timeout.tv_usec = ((socketTimeoutMs % 1_000L) * 1_000L).convert()
+        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, timeout.ptr, sizeOf<timeval>().convert())
+        setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, timeout.ptr, sizeOf<timeval>().convert())
     }
 
     private fun closeServerSocket(fd: Int, context: DeviceTlsIdentity.ServerContext?) {
@@ -573,13 +609,15 @@ internal class LinkShareRawHttpServer(
     companion object {
         private const val INVALID_FD = -1
         private const val BACKLOG = 64
-        private const val MAX_CONCURRENT_CLIENTS = 64
+        private const val DEFAULT_MAX_CONCURRENT_CLIENTS = 64
         private const val MAX_HEADER_LINE_BYTES = 16 * 1024
         private const val MAX_HEADER_COUNT = 96
         private const val MAX_HEADER_BYTES = 64 * 1024
         private const val MAX_REQUEST_BODY_BYTES = 128L * 1024L * 1024L
         private const val REQUEST_BODY_DISCARD_BUFFER_BYTES = 64 * 1024
         private const val SOCKET_BUFFER_BYTES = 4 * 1024 * 1024
+        private const val DEFAULT_SOCKET_TIMEOUT_MS = 30_000L
+        private const val DEFAULT_CONNECTION_DEADLINE_MS = 5 * 60_000L
         private const val DEFAULT_HTTP_PORT = 80
         private const val DEFAULT_HTTPS_PORT = 443
         private const val AUTO_SCHEME = "auto"

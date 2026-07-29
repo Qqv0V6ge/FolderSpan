@@ -1,5 +1,7 @@
 package com.folderspan.service.webrtc.models
 
+import com.folderspan.security.NetworkSecurityDefaults
+import com.folderspan.service.webrtc.transfer.WEB_RTC_MAX_DATA_CHANNEL_FRAME_BYTES
 import dev.onvoid.webrtc.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
@@ -8,10 +10,32 @@ import java.nio.ByteBuffer
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
+internal class BoundedDataChannelReceiveQueue(
+    capacity: Int = NetworkSecurityDefaults.networkWork.maxQueueFrames,
+    private val maxFrameBytes: Int = WEB_RTC_MAX_DATA_CHANNEL_FRAME_BYTES,
+) {
+    private val queue = Channel<ByteArray>(capacity)
+    val messages: Flow<ByteArray> = queue.receiveAsFlow()
+
+    init {
+        require(capacity > 0)
+        require(maxFrameBytes > 0)
+    }
+
+    fun offer(bytes: ByteArray): Boolean {
+        if (bytes.size > maxFrameBytes) return false
+        return queue.trySend(bytes).isSuccess
+    }
+
+    fun close() {
+        queue.close()
+    }
+}
+
 private class JvmDataChannel(private val channel: RTCDataChannel) : WebRtcDataChannel {
     private val _onOpen = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private val _onClose = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    private val _onMessage = Channel<ByteArray>(Channel.UNLIMITED)
+    private val receiveQueue = BoundedDataChannelReceiveQueue()
     private val safeLabel = runCatching { channel.label }.getOrDefault("unknown")
 
     @Volatile
@@ -39,9 +63,15 @@ private class JvmDataChannel(private val channel: RTCDataChannel) : WebRtcDataCh
 
             override fun onMessage(buffer: RTCDataChannelBuffer) {
                 val data = buffer.data
+                if (data.remaining() > WEB_RTC_MAX_DATA_CHANNEL_FRAME_BYTES) {
+                    rejectRemoteFlood()
+                    return
+                }
                 val bytes = ByteArray(data.remaining())
                 data.get(bytes)
-                _onMessage.trySend(bytes)
+                if (!receiveQueue.offer(bytes)) {
+                    rejectRemoteFlood()
+                }
             }
         })
     }
@@ -62,7 +92,7 @@ private class JvmDataChannel(private val channel: RTCDataChannel) : WebRtcDataCh
         get() = _onClose.asSharedFlow()
 
     override val onMessage: Flow<ByteArray>
-        get() = _onMessage.receiveAsFlow()
+        get() = receiveQueue.messages
 
     override fun send(data: ByteArray): Boolean {
         return !(released || closing) && try {
@@ -98,8 +128,17 @@ private class JvmDataChannel(private val channel: RTCDataChannel) : WebRtcDataCh
         closing = false
         runCatching { channel.unregisterObserver() }
         runCatching { channel.dispose() }
-        _onMessage.close()
+        receiveQueue.close()
         return true
+    }
+
+    private fun rejectRemoteFlood() {
+        if (released || closing) return
+        closing = true
+        runCatching { channel.close() }
+        if (markReleased()) {
+            _onClose.tryEmit(Unit)
+        }
     }
 }
 

@@ -1,6 +1,11 @@
 package com.folderspan.service.http.client
 
 import com.folderspan.service.data.*
+import com.folderspan.security.DeviceConnectChallenge
+import com.folderspan.security.CURRENT_NETWORK_SECURITY_VERSION
+import com.folderspan.security.actionableSecureTransportError
+import com.folderspan.security.buildDeviceConnectChallengePayload
+import com.folderspan.service.http.tls.DeviceTlsIdentity
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.ProtoBufCodec
 import io.ktor.client.*
@@ -33,26 +38,62 @@ class DeviceRouteClient(
     ): Result<DeviceConnectResponse> {
         return manager.requestRegistry.trackResult(requestId, batchId) {
             try {
-            LogKit.i("发起设备连接: id=${request.device.id}, name=${request.device.name}")
-            val response = httpClient.post("/api/devices/connect") {
-                setFolderSpanRequestBody(ProtoBufCodec.encode(request), manager.encryptedHttpTransport)
-            }
-
-            if (!response.status.isSuccess()) {
-                val error = readHttpResponseException(response)
-                LogKit.w("设备连接请求失败: HTTP ${response.status.value} ${error.message}")
-                throw error
-            }
-
-            // 如果服务器没有设置正确的 Content-Type，手动解析
-            val responseBody = decodeHttpSuccessBody<DeviceConnectResponse>(response.folderSpanBodyBytes())
-            LogKit.d("设备连接结果: ${responseBody.connectType}, tokenLen=${responseBody.token.length}")
-            Result.success(responseBody)
+                LogKit.i("发起设备连接: id=${request.device.id}, name=${request.device.name}")
+                val versionedRequest = request.copy(
+                    securityVersion = CURRENT_NETWORK_SECURITY_VERSION,
+                )
+                val initialResponse = postDeviceConnect(versionedRequest)
+                if (initialResponse.errorMessage.isNotBlank()) {
+                    throw IllegalStateException(initialResponse.errorMessage)
+                }
+                if (
+                    initialResponse.challengeId.isBlank() ||
+                    initialResponse.challenge.isEmpty() ||
+                    initialResponse.challengeExpiresAtEpochMillis <= 0L
+                ) {
+                    return@trackResult Result.success(initialResponse)
+                }
+                val challenge = DeviceConnectChallenge(
+                    challengeId = initialResponse.challengeId,
+                    deviceId = versionedRequest.device.id,
+                    expectedFingerprint = versionedRequest.device.normalizedTlsFingerprint(),
+                    challenge = initialResponse.challenge,
+                    expiresAtEpochMillis = initialResponse.challengeExpiresAtEpochMillis,
+                )
+                val proof = DeviceTlsIdentity.signChallengePayload(
+                    buildDeviceConnectChallengePayload(challenge)
+                ) ?: throw IllegalStateException("当前平台无法生成设备 TLS 私钥持有证明")
+                val verifiedResponse = postDeviceConnect(
+                    versionedRequest.copy(
+                        challengeId = challenge.challengeId,
+                        challengeCertificate = proof.certificate,
+                        challengeSignature = proof.signature,
+                    )
+                )
+                if (verifiedResponse.errorMessage.isNotBlank()) {
+                    throw IllegalStateException(verifiedResponse.errorMessage)
+                }
+                Result.success(verifiedResponse)
             } catch (e: Exception) {
-            LogKit.e("设备连接异常: ${e.message}", e)
-            Result.failure(e)
+                val actionableError = actionableSecureTransportError(e)
+                LogKit.e("设备连接异常: ${actionableError.message}", actionableError)
+                Result.failure(actionableError)
+            }
         }
+    }
+
+    private suspend fun postDeviceConnect(request: DeviceConnectRequest): DeviceConnectResponse {
+        val response = httpClient.post("/api/devices/connect") {
+            setFolderSpanRequestBody(ProtoBufCodec.encode(request), manager.encryptedHttpTransport)
         }
+        if (!response.status.isSuccess()) {
+            val error = readHttpResponseException(response)
+            LogKit.w("设备连接请求失败: HTTP ${response.status.value} ${error.message}")
+            throw error
+        }
+        val responseBody = decodeHttpSuccessBody<DeviceConnectResponse>(response.folderSpanBodyBytes())
+        LogKit.d("设备连接结果: ${responseBody.connectType}, tokenLen=${responseBody.token.length}")
+        return responseBody
     }
 
     suspend fun getDeviceTheme(

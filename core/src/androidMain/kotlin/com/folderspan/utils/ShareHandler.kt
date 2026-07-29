@@ -19,6 +19,9 @@ import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.share.SYSTEM_SHARE_DESK_ID
 import com.folderspan.data.main.share.Share
 import com.folderspan.data.main.share.buildSystemShareDesk
+import com.folderspan.security.SecurityBoundaryException
+import com.folderspan.security.TraversalBudgetTracker
+import com.folderspan.security.UntrustedRelativePath
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.main.DeviceState
 import kotlinx.coroutines.CoroutineScope
@@ -598,6 +601,13 @@ object ShareHandler : KoinComponent {
         useTreeContext: Boolean
     ): List<DroppedFileEntry> {
         val output = mutableListOf<DroppedFileEntry>()
+        val startedAtMs = System.currentTimeMillis()
+        val traversalBudget = TraversalBudgetTracker(
+            startedAtMs = startedAtMs,
+            nowMs = System::currentTimeMillis,
+        )
+        val rootRelative = UntrustedRelativePath.parse(rootRelativePath)
+        traversalBudget.visit(rootDocumentId, rootRelative, 0)
         val projection = arrayOf(
             DocumentsContract.Document.COLUMN_DOCUMENT_ID,
             DocumentsContract.Document.COLUMN_DISPLAY_NAME,
@@ -621,55 +631,71 @@ object ShareHandler : KoinComponent {
             }
         }
 
-        fun walk(documentId: String, relativePath: String) {
-            val childrenUri = runCatching { buildChildrenUri(documentId) }.getOrNull() ?: return
-
-            runCatching {
-                resolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
-                    val idIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
-                    val nameIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-                    val sizeIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
-                    val mimeTypeIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
-                    if (idIndex == -1 || mimeTypeIndex == -1) return@use
-
-                    while (cursor.moveToNext()) {
-                        val childId = cursor.getString(idIndex) ?: continue
-                        val childName = if (nameIndex != -1 && !cursor.isNull(nameIndex)) {
-                            cursor.getString(nameIndex)
-                        } else {
-                            null
-                        }?.takeIf { item -> item.isNotBlank() } ?: "unknown"
-
-                        val childRelative = "$relativePath/$childName"
-                        val childMimeType = if (!cursor.isNull(mimeTypeIndex)) {
-                            cursor.getString(mimeTypeIndex)
-                        } else {
-                            null
-                        }
-
-                        if (childMimeType == DocumentsContract.Document.MIME_TYPE_DIR) {
-                            walk(childId, childRelative)
-                            continue
-                        }
-
-                        val childSize = if (sizeIndex != -1 && !cursor.isNull(sizeIndex)) {
-                            cursor.getLong(sizeIndex).coerceAtLeast(0L)
-                        } else {
-                            0L
-                        }
-                        output += DroppedFileEntry(
-                            sourcePath = buildDocumentUri(childId).toString(),
-                            relativeName = childRelative,
-                            size = childSize,
-                            mimeType = childMimeType,
-                            isDirectory = false
+        fun walk(documentId: String, relativePath: UntrustedRelativePath, depth: Int) {
+            val childrenUri = buildChildrenUri(documentId)
+            val cursor = resolver.query(childrenUri, projection, null, null, null)
+                ?: throw SecurityBoundaryException(
+                    "TRAVERSAL_INCOMPLETE",
+                    "Document provider returned no traversal cursor",
+                )
+            cursor.use {
+                val idIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                val nameIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                val sizeIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+                val mimeTypeIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                if (idIndex == -1 || mimeTypeIndex == -1) {
+                    throw SecurityBoundaryException(
+                        "TRAVERSAL_INCOMPLETE",
+                        "Document provider omitted required traversal fields",
+                    )
+                }
+                while (cursor.moveToNext()) {
+                    val childId = cursor.getString(idIndex)
+                        ?: throw SecurityBoundaryException(
+                            "TRAVERSAL_INCOMPLETE",
+                            "Document provider returned an entry without an identity",
                         )
+                    val childName = if (nameIndex != -1 && !cursor.isNull(nameIndex)) {
+                        cursor.getString(nameIndex)
+                    } else {
+                        null
+                    }?.takeIf { item -> item.isNotBlank() }
+                        ?: throw SecurityBoundaryException(
+                            "UNSAFE_PATH",
+                            "Document provider returned an entry without a safe name",
+                        )
+                    val childRelative = UntrustedRelativePath.parse(
+                        "${relativePath.normalized}/$childName"
+                    )
+                    traversalBudget.visit(childId, childRelative, depth + 1)
+                    val childMimeType = if (!cursor.isNull(mimeTypeIndex)) {
+                        cursor.getString(mimeTypeIndex)
+                    } else {
+                        null
                     }
+
+                    if (childMimeType == DocumentsContract.Document.MIME_TYPE_DIR) {
+                        walk(childId, childRelative, depth + 1)
+                        continue
+                    }
+
+                    val childSize = if (sizeIndex != -1 && !cursor.isNull(sizeIndex)) {
+                        cursor.getLong(sizeIndex).coerceAtLeast(0L)
+                    } else {
+                        0L
+                    }
+                    output += DroppedFileEntry(
+                        sourcePath = buildDocumentUri(childId).toString(),
+                        relativeName = childRelative.normalized,
+                        size = childSize,
+                        mimeType = childMimeType,
+                        isDirectory = false
+                    )
                 }
             }
         }
 
-        walk(rootDocumentId, rootRelativePath)
+        walk(rootDocumentId, rootRelative, 0)
         return output
     }
 
@@ -751,18 +777,29 @@ object ShareHandler : KoinComponent {
         rootAbsolutePath: String,
         rootRelativeName: String
     ): List<DroppedFileEntry> {
-        val root = File(rootAbsolutePath)
-        if (!root.exists() || !root.isDirectory) return emptyList()
+        val root = File(rootAbsolutePath).absoluteFile.normalize()
+        if (!root.exists() || !root.isDirectory || root.canonicalFile != root) return emptyList()
 
         val entries = mutableListOf<DroppedFileEntry>()
+        val rootRelative = UntrustedRelativePath.parse(rootRelativeName)
+        val startedAtMs = System.currentTimeMillis()
+        val traversalBudget = TraversalBudgetTracker(
+            startedAtMs = startedAtMs,
+            nowMs = System::currentTimeMillis,
+        )
+        traversalBudget.visit(root.canonicalPath, rootRelative, 0)
 
-        fun walk(directory: File, relativePath: String) {
-            val children = directory.listFiles() ?: return
+        fun walk(directory: File, relativePath: UntrustedRelativePath, depth: Int) {
+            val children = directory.listFiles()
+                ?: throw SecurityBoundaryException(
+                    "TRAVERSAL_INCOMPLETE",
+                    "Local directory could not be enumerated",
+                )
 
             if (children.isEmpty()) {
                 entries += DroppedFileEntry(
                     sourcePath = directory.absolutePath,
-                    relativeName = relativePath,
+                    relativeName = relativePath.normalized,
                     size = 0,
                     mimeType = DocumentsContract.Document.MIME_TYPE_DIR,
                     isDirectory = true
@@ -771,14 +808,29 @@ object ShareHandler : KoinComponent {
             }
 
             children.forEach { child ->
-                val childRelativePath = "$relativePath/${child.name}"
-                if (child.isDirectory) {
-                    walk(child, childRelativePath)
+                val absoluteChild = child.absoluteFile.normalize()
+                val canonicalChild = child.canonicalFile
+                if (
+                    canonicalChild != absoluteChild ||
+                    canonicalChild.path != root.path &&
+                    !canonicalChild.path.startsWith(root.path + File.separator)
+                ) {
+                    throw SecurityBoundaryException(
+                        "SYMLINK_DESTINATION",
+                        "Local traversal contains a symbolic-link or escaping entry",
+                    )
+                }
+                val childRelativePath = UntrustedRelativePath.parse(
+                    "${relativePath.normalized}/${child.name}"
+                )
+                traversalBudget.visit(canonicalChild.path, childRelativePath, depth + 1)
+                if (canonicalChild.isDirectory) {
+                    walk(canonicalChild, childRelativePath, depth + 1)
                 } else {
                     entries += DroppedFileEntry(
-                        sourcePath = child.absolutePath,
-                        relativeName = childRelativePath,
-                        size = child.length().coerceAtLeast(0L),
+                        sourcePath = canonicalChild.absolutePath,
+                        relativeName = childRelativePath.normalized,
+                        size = canonicalChild.length().coerceAtLeast(0L),
                         mimeType = null,
                         isDirectory = false
                     )
@@ -786,12 +838,12 @@ object ShareHandler : KoinComponent {
             }
         }
 
-        walk(root, rootRelativeName)
+        walk(root, rootRelative, 0)
 
         if (entries.isEmpty()) {
             entries += DroppedFileEntry(
                 sourcePath = root.absolutePath,
-                relativeName = rootRelativeName,
+                relativeName = rootRelative.normalized,
                 size = 0,
                 mimeType = DocumentsContract.Document.MIME_TYPE_DIR,
                 isDirectory = true

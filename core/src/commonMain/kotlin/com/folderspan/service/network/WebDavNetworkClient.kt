@@ -4,6 +4,8 @@ import com.folderspan.data.main.network.Network
 import com.folderspan.data.main.network.WebDavAuthType
 import com.folderspan.data.main.network.WebDavDriveExtras
 import com.folderspan.exception.NetworkUnsupportedException
+import com.folderspan.security.NetworkSecurityDefaults
+import com.folderspan.security.SecurityBoundaryException
 import com.folderspan.service.http.client.createNoProxyHttpClient
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
@@ -82,11 +84,11 @@ internal class WebDavNetworkClient(
                 setBody(PROPFIND_BODY)
             }
             if (!response.status.isSuccess()) {
-                val body = response.bodyAsText()
+                val body = response.readBoundedText().text
                 LogKit.w("WebDav 列表失败: HTTP ${response.status.value} $body")
                 return Result.failure(Exception(body))
             }
-            val xml = response.bodyAsText()
+            val xml = response.readBoundedText().text
             val entries = parsePropfindResponse(xml, target)
             LogKit.i("WebDav 列表成功: $target count=${entries.size}")
             Result.success(entries)
@@ -435,6 +437,7 @@ internal class WebDavNetworkClient(
     private fun parsePropfindResponse(xml: String, requestedPath: String): List<NetworkFileEntry> {
         val responses = RESPONSE_REGEX.findAll(xml)
         val items = mutableListOf<NetworkFileEntry>()
+        val seenPaths = mutableSetOf<String>()
         val requestedComparable = normalizeComparablePath(requestedPath)
         for (match in responses) {
             val block = match.groupValues.getOrNull(1) ?: continue
@@ -447,16 +450,38 @@ internal class WebDavNetworkClient(
             val comparable = normalizeComparablePath(normalizedPath)
             if (comparable == requestedComparable) continue
 
+            val pathName = requireSafeRemoteEntryName(
+                normalizedPath.trimEnd('/').substringAfterLast('/')
+            )
             val name = extractTagValue(block, "displayname")
                 ?.let { unescapeXml(it).trim() }
                 ?.takeIf { it.isNotEmpty() }
-                ?: normalizedPath.trimEnd('/').substringAfterLast('/')
+                ?.let(::requireSafeRemoteEntryName)
+                ?: pathName
+            if (name != pathName) {
+                throw SecurityBoundaryException(
+                    code = "INCONSISTENT_ENTRY_NAME",
+                    message = "WebDAV display name does not match the response path",
+                )
+            }
             val isDirectory = COLLECTION_REGEX.containsMatchIn(block) || hrefPath.endsWith("/")
             val size = extractTagValue(block, "getcontentlength")?.trim()?.toLongOrNull() ?: 0L
             val createdDate = parseInstant(extractTagValue(block, "creationdate"))
             val updatedDate = parseInstant(extractTagValue(block, "getlastmodified"))
             val displayPath = toDisplayPath(normalizedPath)
+            if (!seenPaths.add(displayPath)) {
+                throw SecurityBoundaryException(
+                    code = "REPEATED_ENTRY",
+                    message = "WebDAV PROPFIND response repeated an entry path",
+                )
+            }
 
+            if (items.size >= NetworkSecurityDefaults.networkWork.maxParsedItems) {
+                throw SecurityBoundaryException(
+                    code = "PARSED_ITEMS",
+                    message = "WebDAV PROPFIND response exceeds the configured item limit",
+                )
+            }
             items += NetworkFileEntry(
                 name = name,
                 path = displayPath,

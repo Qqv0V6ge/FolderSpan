@@ -15,6 +15,16 @@ import com.folderspan.data.main.share.ShareProtocol
 import com.folderspan.extensions.parsePath
 import com.folderspan.extensions.randomString
 import com.folderspan.extensions.withSharedProtocol
+import com.folderspan.security.NetworkSecurityDefaults
+import com.folderspan.security.DestinationOperation
+import com.folderspan.security.NoFollowPolicy
+import com.folderspan.security.SecurityBoundaryException
+import com.folderspan.security.HttpHeaderText
+import com.folderspan.security.ShellArtifactTarget
+import com.folderspan.security.ShellArtifactValueCodec
+import com.folderspan.security.UntrustedRelativePath
+import com.folderspan.security.constantTimeTextEquals
+import com.folderspan.security.platformDestinationContainment
 import com.folderspan.service.file.DeviceFileClient
 import com.folderspan.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
 import com.folderspan.service.http.server.LinkSharePageConfig
@@ -35,7 +45,6 @@ import com.folderspan.ui.state.file.LinkShareUploadPermissionRequestResult
 import com.folderspan.ui.state.file.ShareTokenFingerprint
 import com.folderspan.ui.state.main.MainState
 import com.folderspan.ui.theme.getDefaultColorScheme
-import com.folderspan.utils.DeviceRequestLogUtils
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.NaturalOrderComparator
@@ -63,6 +72,7 @@ interface LinkSharePlatformFileResponder {
 }
 
 private const val LINK_SHARE_LOCAL_LIST_MAX_CONCURRENT_REQUESTS = 24
+private const val MAX_PENDING_UPLOAD_CLEANUP_PATHS = 64
 private val linkShareLocalListLimiter = defaultDirectoryListLimiter(
     maxConcurrency = LINK_SHARE_LOCAL_LIST_MAX_CONCURRENT_REQUESTS,
 )
@@ -105,6 +115,27 @@ class LinkShareRouteDispatcher(
     }
 
     suspend fun dispatch(request: LinkShareHttpRequest): LinkShareHttpResponse {
+        if (!request.scheme.equals("https", ignoreCase = true)) {
+            return LinkShareHttpResponse.text(
+                statusCode = 426,
+                text = "HTTPS Required",
+                headers = listOf(
+                    LinkShareHttpHeader("Connection", "close"),
+                    LinkShareHttpHeader("Cache-Control", "no-store"),
+                    LinkShareHttpHeader("Upgrade", "TLS/1.2, HTTP/1.1"),
+                ),
+            )
+        }
+        if (request.queryParameters.keys.any { it.equals("pwd", ignoreCase = true) }) {
+            return LinkShareHttpResponse.text(
+                statusCode = 400,
+                text = "Legacy credential URL rejected",
+                headers = listOf(
+                    LinkShareHttpHeader("Cache-Control", "no-store"),
+                    LinkShareHttpHeader("Referrer-Policy", "no-referrer"),
+                ),
+            )
+        }
         val corsPreflight = LinkShareHttpHeaderPolicies.corsPreflightResponse(request)
         if (corsPreflight != null) {
             return corsPreflight.withCommonHeaders(request)
@@ -170,6 +201,40 @@ class LinkShareRouteDispatcher(
         }
 
         val fingerprint = request.buildLinkShareTokenFingerprint()
+        val passwordHeader = request.header(LINK_SHARE_PASSWORD_HEADER)
+        if (passwordHeader != null) {
+            val configuredPassword = fileShareState.connectPassword.value
+            if (
+                configuredPassword.isEmpty() ||
+                !constantTimeTextEquals(passwordHeader, configuredPassword)
+            ) {
+                LogKit.w("链接分享密码头认证失败")
+                return LinkShareHttpResponse.text(401, "请输入正确密码！")
+            }
+            val defaults = fileShareState.resolveLinkShareDefaults()
+            val passwordSession = fileShareState.issueLinkShareSession(
+                clientId = device.id,
+                fingerprint = fingerprint,
+                allowHidden = defaults.allowHidden,
+                allowUpload = defaults.allowUpload,
+                files = defaults.files,
+            )
+            fileShareState.authorizeLinkShareDevice(
+                device = device,
+                allowHidden = defaults.allowHidden,
+                allowUpload = defaults.allowUpload,
+                files = defaults.files,
+                revokeExistingSessions = false,
+            )
+            exchange.put(LINK_SHARE_AUTHORIZATION_KEY, passwordSession.authorization())
+            exchange.put(LINK_SHARE_SESSION_TOKEN_KEY, passwordSession.token)
+            exchange.put(
+                LINK_SHARE_PENDING_SESSION_COOKIE_KEY,
+                linkShareSessionCookie(request, passwordSession.token),
+            )
+            fileShareState.removePendingLinkShareDevice(device.id)
+            return null
+        }
         val redeemedTicket = fileShareState.consumeLinkShareTicket(request.query(LINK_SHARE_TICKET_QUERY))
         if (redeemedTicket != null) {
             val session = fileShareState.issueLinkShareSession(
@@ -265,10 +330,24 @@ class LinkShareRouteDispatcher(
         val request = exchange.request
         val clientRequest = exchange.getOrNull(LINK_SHARE_DEVICE_KEY)
             ?: return LinkShareHttpResponse.text(403, "设备信息无效")
-        val form = parseLinkShareQueryParameters(request.readBodyText())
+        val bodyLimit = NetworkSecurityDefaults.networkWork.maxPreAuthBodyBytes
+        if ((request.body.contentLength ?: request.body.remainingBytes ?: 0L) > bodyLimit) {
+            request.body.discard()
+            return LinkShareHttpResponse.text(413, "认证请求体过大")
+        }
+        val bodyText = try {
+            request.readBodyText(maxBytes = bodyLimit)
+        } catch (_: SecurityBoundaryException) {
+            request.body.discard()
+            return LinkShareHttpResponse.text(413, "认证请求体过大")
+        }
+        val form = parseLinkShareQueryParameters(bodyText)
         val redirectTo = sanitizeLinkShareRedirect(form["redirect"]?.firstOrNull())
         val password = form["pwd"]?.firstOrNull().orEmpty()
-        if (fileShareState.connectPassword.value.isEmpty() || password != fileShareState.connectPassword.value) {
+        if (
+            fileShareState.connectPassword.value.isEmpty() ||
+            !constantTimeTextEquals(password, fileShareState.connectPassword.value)
+        ) {
             LogKit.w("链接分享密码错误")
             return respondPasswordPage("请输入正确密码！", redirectTo)
         }
@@ -299,7 +378,7 @@ class LinkShareRouteDispatcher(
         val clientRequest = exchange.getOrNull(LINK_SHARE_DEVICE_KEY) ?: request.getClientDeviceInfo()
             ?: return LinkShareHttpResponse.bytes(statusCode = 403)
         LogKit.i("链接分享请求 GET / 来自设备: id=${clientRequest.id}, name=${clientRequest.name}, type=${clientRequest.type}")
-        fileShareState.deviceRequestLog.getOrPut(clientRequest) { DeviceRequestLogUtils(clientRequest) }.addPath("/")
+        fileShareState.requestLogFor(clientRequest).addPath("/")
 
         val sharedFileInfo = exchange.getOrNull(LINK_SHARE_AUTHORIZATION_KEY)
         val files = sharedFileInfo?.files?.let { fileShareState.filterShareableFiles(it) } ?: listOf()
@@ -331,7 +410,13 @@ class LinkShareRouteDispatcher(
             val shareDisk = fileShareState.resolveLinkShareDisk(sharedRoot)
             if (shareDisk != null && fileShareState.isLinkShareFileAllowed(sharedRoot)) {
                 LogKit.i("单文件分享，直接下载: ${sharedRoot.path}")
-                return downloadSharedFile(sharedRoot, shareDisk, sharedRoot, sharedRoot.path, request)
+                return downloadSharedFile(
+                    root = sharedRoot,
+                    disk = shareDisk,
+                    file = sharedRoot,
+                    relativeSegments = emptyList(),
+                    request = request,
+                )
             }
         }
 
@@ -351,8 +436,7 @@ class LinkShareRouteDispatcher(
             ?: return LinkShareHttpResponse.bytes(statusCode = 403)
         val urlPath = request.path
         LogKit.i("链接分享请求 GET $urlPath 来自设备: id=${clientRequest.id}, name=${clientRequest.name}, type=${clientRequest.type}")
-        fileShareState.deviceRequestLog.getOrPut(clientRequest) { DeviceRequestLogUtils(clientRequest) }
-            .addPath(urlPath)
+        fileShareState.requestLogFor(clientRequest).addPath(urlPath)
 
         val authorizedFiles = exchange.getOrNull(LINK_SHARE_AUTHORIZATION_KEY)
         if (authorizedFiles == null) {
@@ -389,7 +473,15 @@ class LinkShareRouteDispatcher(
         val pathSegments = urlPath.parsePath()
         val relativeSegments = resolveSharedRelativeSegments(parentFileSimpleInfo, pathSegments)
             ?: return LinkShareHttpResponse.text(400, "路径无效")
-        val path = buildSharedPath(parentFileSimpleInfo.path, relativeSegments, shareDisk.pathSeparator)
+        val path = resolveContainedSharedPath(
+            root = parentFileSimpleInfo,
+            disk = shareDisk,
+            relativeSegments = relativeSegments,
+            operation = DestinationOperation.Read,
+        ).getOrElse {
+            LogKit.w("共享路径越界或包含符号链接: $urlPath")
+            return respondShareForbidden("无权访问该路径")
+        }
         val fileSimpleInfoResult = getSharedFileInfo(
             root = parentFileSimpleInfo,
             disk = shareDisk,
@@ -422,7 +514,13 @@ class LinkShareRouteDispatcher(
 
         if (!fileSimpleInfoResult.isDirectory) {
             LogKit.i("下载文件: ${fileSimpleInfoResult.path}")
-            return downloadSharedFile(parentFileSimpleInfo, shareDisk, fileSimpleInfoResult, path, request)
+            return downloadSharedFile(
+                root = parentFileSimpleInfo,
+                disk = shareDisk,
+                file = fileSimpleInfoResult,
+                relativeSegments = relativeSegments,
+                request = request,
+            )
         }
 
         val search = request.query("search")
@@ -531,7 +629,9 @@ class LinkShareRouteDispatcher(
 
     private suspend fun handleShareUploadCheck(exchange: LinkShareHttpExchange): LinkShareHttpResponse {
         val request = resolveShareUploadRequestOrRespond(exchange) ?: return exchange.responseOrForbidden()
-        val existing = getUploadExistingInfo(request.target.disk, request.destinationPath)
+        val destinationPath = request.resolveContainedDestination(DestinationOperation.Read)
+            .getOrElse { return LinkShareHttpResponse.text(403, "上传目标越界或包含符号链接") }
+        val existing = getUploadExistingInfo(request.target.disk, destinationPath)
         return LinkShareHttpResponse.text(
             text = """{"exists":${existing != null},"isDirectory":${existing?.isDirectory == true}}""",
             contentType = "application/json",
@@ -568,7 +668,9 @@ class LinkShareRouteDispatcher(
 
     private suspend fun handleShareUpload(exchange: LinkShareHttpExchange): LinkShareHttpResponse {
         val request = resolveShareUploadRequestOrRespond(exchange) ?: return exchange.responseOrForbidden()
-        val existing = getUploadExistingInfo(request.target.disk, request.destinationPath)
+        var destinationPath = request.resolveContainedDestination(DestinationOperation.Write)
+            .getOrElse { return LinkShareHttpResponse.text(403, "上传目标越界或包含符号链接") }
+        val existing = getUploadExistingInfo(request.target.disk, destinationPath)
         val hadExistingDestination = existing != null
         val isChunkContinuation = request.isChunkContinuation()
         if (isChunkContinuation && existing == null) {
@@ -584,7 +686,8 @@ class LinkShareRouteDispatcher(
             if (!isChunkContinuation) {
                 val deleteResult = deleteUploadDestination(
                     disk = request.target.disk,
-                    path = request.destinationPath,
+                    path = request.resolveContainedDestination(DestinationOperation.Delete)
+                        .getOrElse { return LinkShareHttpResponse.text(403, "上传目标越界或包含符号链接") },
                     isDirectory = existing.isDirectory
                 )
                 if (deleteResult.isFailure || !deleteResult.getOrDefault(false)) {
@@ -594,8 +697,16 @@ class LinkShareRouteDispatcher(
         }
 
         val writeResult = when (request.item.type) {
-            ShareUploadItemType.Directory -> createUploadDirectory(request.target.disk, request.destinationPath)
-            ShareUploadItemType.File -> writeUploadFile(request, exchange.request)
+            ShareUploadItemType.Directory -> {
+                destinationPath = request.resolveContainedDestination(DestinationOperation.Create)
+                    .getOrElse { return LinkShareHttpResponse.text(403, "上传目标越界或包含符号链接") }
+                createUploadDirectory(request.target.disk, destinationPath)
+            }
+            ShareUploadItemType.File -> {
+                destinationPath = request.resolveContainedDestination(DestinationOperation.Write)
+                    .getOrElse { return LinkShareHttpResponse.text(403, "上传目标越界或包含符号链接") }
+                writeUploadFile(request.copy(destinationPath = destinationPath), exchange.request)
+            }
         }
 
         if (writeResult.isFailure || !writeResult.getOrDefault(false)) {
@@ -615,7 +726,9 @@ class LinkShareRouteDispatcher(
             return LinkShareHttpResponse.text(text = """{"success":true}""", contentType = "application/json")
         }
 
-        val existing = getUploadExistingInfo(request.target.disk, request.destinationPath)
+        val destinationPath = request.resolveContainedDestination(DestinationOperation.Delete)
+            .getOrElse { return LinkShareHttpResponse.text(403, "上传目标越界或包含符号链接") }
+        val existing = getUploadExistingInfo(request.target.disk, destinationPath)
             ?: return LinkShareHttpResponse.text(text = """{"success":true}""", contentType = "application/json")
         if (existing.isDirectory) {
             return LinkShareHttpResponse.text(409, "目标已存在")
@@ -623,7 +736,7 @@ class LinkShareRouteDispatcher(
 
         val deleteResult = deleteUploadDestination(
             disk = request.target.disk,
-            path = request.destinationPath,
+            path = destinationPath,
             isDirectory = false
         )
         if (deleteResult.isFailure || !deleteResult.getOrDefault(false)) {
@@ -644,6 +757,10 @@ class LinkShareRouteDispatcher(
 
     private suspend fun markUploadCleanupCandidate(request: ShareUploadRequest) {
         uploadCleanupMutex.withLock {
+            while (cancellableUploadPaths.size >= MAX_PENDING_UPLOAD_CLEANUP_PATHS) {
+                val oldest = cancellableUploadPaths.firstOrNull() ?: break
+                cancellableUploadPaths.remove(oldest)
+            }
             cancellableUploadPaths += request.uploadCleanupKey()
         }
     }
@@ -691,11 +808,14 @@ class LinkShareRouteDispatcher(
             return null
         }
 
-        val destinationPath = buildSharedPath(
-            rootPath = target.path,
-            relativeSegments = item.segments,
-            separator = target.disk.pathSeparator
-        )
+        val destinationPath = resolveContainedSharedPath(
+            root = target.root,
+            disk = target.disk,
+            relativeSegments = target.relativeSegments + item.segments,
+            operation = DestinationOperation.Write,
+        ).getOrElse {
+            return reject(403, "上传目标越界或包含符号链接")
+        }
         val overwrite = request.query("overwrite") == "true"
         val contentLength = request.header("Content-Length")?.toLongOrNull()
             ?: request.body.contentLength
@@ -776,7 +896,14 @@ class LinkShareRouteDispatcher(
         val pathSegments = targetUrlPath.parsePath()
         val relativeSegments = resolveSharedRelativeSegments(parentFileSimpleInfo, pathSegments)
             ?: return reject(400, "上传目标路径无效")
-        val path = buildSharedPath(parentFileSimpleInfo.path, relativeSegments, shareDisk.pathSeparator)
+        val path = resolveContainedSharedPath(
+            root = parentFileSimpleInfo,
+            disk = shareDisk,
+            relativeSegments = relativeSegments,
+            operation = DestinationOperation.Read,
+        ).getOrElse {
+            return reject(403, "上传目标越界或包含符号链接")
+        }
 
         if (!authorizedFiles.allowHidden && containsHiddenSharedPath(
                 root = parentFileSimpleInfo,
@@ -797,7 +924,7 @@ class LinkShareRouteDispatcher(
             return reject(400, "上传目标不是目录")
         }
 
-        return ShareUploadTarget(parentFileSimpleInfo, shareDisk, path)
+        return ShareUploadTarget(parentFileSimpleInfo, shareDisk, path, relativeSegments)
     }
 
     private fun ensureShareUploadApiRequest(request: LinkShareHttpRequest): LinkShareHttpResponse? {
@@ -1024,9 +1151,20 @@ class LinkShareRouteDispatcher(
         root: FileSimpleInfo,
         disk: DiskBase,
         file: FileSimpleInfo,
-        path: String,
+        relativeSegments: List<String>,
         request: LinkShareHttpRequest,
     ): LinkShareHttpResponse {
+        if (!fileShareState.isLinkShareFileAllowed(root)) {
+            return respondShareForbidden("共享权限已撤销")
+        }
+        val path = resolveContainedSharedPath(
+            root = root,
+            disk = disk,
+            relativeSegments = relativeSegments,
+            operation = DestinationOperation.Read,
+        ).getOrElse {
+            return respondShareForbidden("下载目标越界或包含符号链接")
+        }
         return when (disk) {
             is Local -> platformFileResponder.downloadLocalFile(path, request)
             is Device,
@@ -1034,6 +1172,59 @@ class LinkShareRouteDispatcher(
             else -> LinkShareHttpResponse.text(400, "当前磁盘不支持链接下载")
         }
     }
+
+    private suspend fun resolveContainedSharedPath(
+        root: FileSimpleInfo,
+        disk: DiskBase,
+        relativeSegments: List<String>,
+        operation: DestinationOperation,
+    ): Result<String> = runCatching {
+        val untrustedPath = UntrustedRelativePath.fromSegments(relativeSegments)
+        val rawPath = buildSharedPath(root.path, untrustedPath.segments, disk.pathSeparator)
+        val isLocalFilesystem = (disk is Local || (disk is Share && disk.protocol == ShareProtocol.System)) &&
+            !root.path.startsWith("content://", ignoreCase = true)
+        if (!isLocalFilesystem) return@runCatching rawPath
+
+        val rootPath: String
+        val containedRelativePath: UntrustedRelativePath
+        if (root.isDirectory) {
+            rootPath = root.path
+            containedRelativePath = untrustedPath
+        } else {
+            if (relativeSegments.isNotEmpty()) {
+                throw SecurityBoundaryException("DESTINATION_ESCAPE", "File share root cannot have child paths")
+            }
+            val separator = disk.pathSeparator.ifBlank { "/" }
+            val normalized = root.path.trimEnd('/', '\\')
+            val index = normalized.lastIndexOf(separator)
+            if (index < 0) {
+                throw SecurityBoundaryException("INVALID_AUTHORIZED_ROOT", "Shared file has no parent directory")
+            }
+            rootPath = when {
+                index == 0 -> separator
+                index == 2 && normalized.getOrNull(1) == ':' -> normalized.substring(0, 3)
+                else -> normalized.substring(0, index)
+            }
+            containedRelativePath = UntrustedRelativePath.fromSegments(
+                listOf(normalized.substring(index + separator.length))
+            )
+        }
+        platformDestinationContainment().resolve(
+            authorizedRoot = rootPath,
+            relativePath = containedRelativePath,
+            operation = operation,
+            noFollowPolicy = NoFollowPolicy.Required,
+        ).getOrThrow().targetPath
+    }
+
+    private suspend fun ShareUploadRequest.resolveContainedDestination(
+        operation: DestinationOperation,
+    ): Result<String> = resolveContainedSharedPath(
+        root = target.root,
+        disk = target.disk,
+        relativeSegments = target.relativeSegments + item.segments,
+        operation = operation,
+    )
 
     private fun respondSharedByteRangeDownload(
         disk: DiskBase,
@@ -1283,8 +1474,17 @@ class LinkShareRouteDispatcher(
         path: String,
         exchange: LinkShareHttpExchange,
     ): String {
-        val fullUrl = "${request.scheme}://${request.host}:${request.port}"
-        val paths = request.rawUri.parsePath()
+        val safeHost = request.host.takeIf { host ->
+            host.length in 1..255 && host.all { char ->
+                char.isLetterOrDigit() || char == '.' || char == '-' ||
+                    char == ':' || char == '[' || char == ']'
+            }
+        } ?: "127.0.0.1"
+        val fullUrl = buildLinkShareBaseUrl("https", safeHost, request.port)
+        val sessionToken = (
+            exchange.getOrNull(LINK_SHARE_SESSION_TOKEN_KEY) ?:
+                request.cookies[LINK_SHARE_SESSION_COOKIE].orEmpty()
+            ).takeIf { token -> token.isSafeLinkShareToken() }.orEmpty()
         val template = loadShellTemplate(path) ?: ""
         val localizedTemplate = if (
             resolveBrowserLanguage(request.header("Accept-Language")) == ResolvedAppLanguage.English
@@ -1293,16 +1493,17 @@ class LinkShareRouteDispatcher(
         } else {
             template
         }
-        return localizedTemplate
-            .replace("#API_SERVER#", fullUrl)
-            .replace("#USER_AGENT#", request.header("User-Agent").orEmpty())
-            .replace("#LINK_SHARE_SESSION_HEADER#", LINK_SHARE_SESSION_HEADER)
-            .replace(
-                "#LINK_SHARE_SESSION_TOKEN#",
-                exchange.getOrNull(LINK_SHARE_SESSION_TOKEN_KEY) ?: request.cookies[LINK_SHARE_SESSION_COOKIE].orEmpty()
-            )
-            .replace("#ROOT_PATH#", if (request.path == "/") "" else request.path)
-            .replace("#TARGET_DIR#", if (paths.isEmpty()) "" else decodeLinkShareUrlComponent(paths.last(), plusAsSpace = true))
+        return renderLinkShareShellTemplate(
+            template = localizedTemplate,
+            apiServer = fullUrl,
+            sessionToken = sessionToken,
+            requestPath = request.path,
+            artifactTarget = when {
+                path.endsWith(".ps1") -> ShellArtifactTarget.PowerShell
+                path.endsWith(".bat") -> ShellArtifactTarget.Cmd
+                else -> ShellArtifactTarget.Bash
+            },
+        )
     }
 
     private fun translateShellTemplateToEnglish(template: String): String {
@@ -1636,16 +1837,27 @@ class LinkShareRouteDispatcher(
         return if (hex.length == 1) "0$hex" else hex
     }
 
-    private suspend fun LinkShareHttpRequest.readBodyText(): String {
+    private suspend fun LinkShareHttpRequest.readBodyText(
+        maxBytes: Long = NetworkSecurityDefaults.networkWork.maxBufferedBodyBytes,
+    ): String {
         if (body is LinkShareHttpRequestBody.Bytes) {
-            return body.copyBytes().decodeToString()
+            val bytes = body.copyBytes()
+            if (bytes.size.toLong() > maxBytes) {
+                throw SecurityBoundaryException("BODY_BYTES", "Buffered request body exceeds its route limit")
+            }
+            return bytes.decodeToString()
         }
         val bytes = mutableListOf<Byte>()
         val buffer = ByteArray(8 * 1024)
+        var totalBytes = 0L
         while (true) {
             val read = body.read(buffer, 0, buffer.size)
             if (read < 0) break
             if (read == 0) continue
+            totalBytes += read
+            if (totalBytes > maxBytes) {
+                throw SecurityBoundaryException("BODY_BYTES", "Streamed request body exceeds its route limit")
+            }
             repeat(read) { index -> bytes += buffer[index] }
         }
         return bytes.toByteArray().decodeToString()
@@ -1713,9 +1925,65 @@ private fun encodeUrlPathPart(value: String): String {
     }
 }
 
+internal fun renderLinkShareShellTemplate(
+    template: String,
+    apiServer: String,
+    sessionToken: String,
+    requestPath: String,
+    artifactTarget: ShellArtifactTarget = ShellArtifactTarget.Bash,
+): String {
+    val rootPath = if (requestPath == "/") "" else requestPath.urlPath()
+    val validatedManifest = mapOf(
+        "#API_SERVER#" to apiServer.requireGeneratedScriptValue(
+            name = "API_SERVER",
+            maxLength = 512,
+            allowedPunctuation = ".-:/[]",
+        ),
+        "#USER_AGENT#" to "FolderSpan-LinkShare-Script",
+        "#LINK_SHARE_SESSION_HEADER#" to LINK_SHARE_SESSION_HEADER,
+        "#LINK_SHARE_SESSION_TOKEN#" to sessionToken.requireGeneratedScriptValue(
+            name = "LINK_SHARE_SESSION_TOKEN",
+            maxLength = 128,
+            allowedPunctuation = "-_",
+            allowEmpty = true,
+        ),
+        "#ROOT_PATH#" to rootPath.requireGeneratedScriptValue(
+            name = "ROOT_PATH",
+            maxLength = 16 * 1024,
+            allowedPunctuation = "/%-_.~",
+            allowEmpty = true,
+        ),
+        "#TARGET_DIR#" to "FolderSpanDownload",
+    )
+    return validatedManifest.entries.fold(template) { rendered, (placeholder, value) ->
+        rendered.replace(
+            placeholder,
+            ShellArtifactValueCodec.encode(artifactTarget, value),
+        )
+    }
+}
+
+private fun String.requireGeneratedScriptValue(
+    name: String,
+    maxLength: Int,
+    allowedPunctuation: String,
+    allowEmpty: Boolean = false,
+): String {
+    if (
+        length > maxLength ||
+        (!allowEmpty && isEmpty()) ||
+        any { char -> !char.isLetterOrDigit() && char !in allowedPunctuation }
+    ) {
+        throw SecurityBoundaryException(
+            code = "INVALID_GENERATED_SCRIPT_VALUE",
+            message = "$name is outside the generated-script safe alphabet",
+        )
+    }
+    return this
+}
+
 private fun contentDispositionAttachment(fileName: String): String {
-    val escaped = fileName.replace("\\", "\\\\").replace("\"", "\\\"")
-    return "attachment; filename=\"$escaped\""
+    return HttpHeaderText.contentDispositionAttachment(fileName)
 }
 
 data class StaticResource(
@@ -1758,6 +2026,7 @@ private data class ShareUploadTarget(
     val root: FileSimpleInfo,
     val disk: DiskBase,
     val path: String,
+    val relativeSegments: List<String>,
 )
 
 private data class ShareUploadRequest(

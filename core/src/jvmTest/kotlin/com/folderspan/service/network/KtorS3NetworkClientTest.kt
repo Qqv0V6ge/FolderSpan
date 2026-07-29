@@ -389,6 +389,142 @@ class KtorS3NetworkClientTest {
         }
     }
 
+    @Test
+    fun listRejectsRepeatedContinuationTokens() = runBlocking {
+        var requestCount = 0
+        val engine = MockEngine {
+            requestCount++
+            respond(
+                content = ByteReadChannel(
+                    """
+                    <ListBucketResult>
+                      <IsTruncated>true</IsTruncated>
+                      <NextContinuationToken>repeated-token</NextContinuationToken>
+                    </ListBucketResult>
+                    """.trimIndent(),
+                ),
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/xml"),
+            )
+        }
+        val client = KtorS3NetworkClient(buildNetwork(), HttpClient(engine))
+
+        val result = client.list("/")
+
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull()?.message.orEmpty().contains("repeated", ignoreCase = true))
+        assertEquals(2, requestCount)
+    }
+
+    @Test
+    fun listRejectsMissingContinuationTokenAndOversizedDeclaredResponses() = runBlocking {
+        val missingTokenEngine = MockEngine {
+            respond(
+                content = ByteReadChannel(
+                    "<ListBucketResult><IsTruncated>true</IsTruncated></ListBucketResult>",
+                ),
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/xml"),
+            )
+        }
+        val missingTokenResult = KtorS3NetworkClient(
+            buildNetwork(),
+            HttpClient(missingTokenEngine),
+        ).list("/")
+        assertTrue(missingTokenResult.isFailure)
+        assertTrue(
+            missingTokenResult.exceptionOrNull()?.message.orEmpty()
+                .contains("missing", ignoreCase = true),
+        )
+
+        val oversizedEngine = MockEngine {
+            respond(
+                content = ByteReadChannel("<ListBucketResult/>"),
+                status = HttpStatusCode.OK,
+                headers = headersOf(
+                    HttpHeaders.ContentLength,
+                    (8L * 1024L * 1024L + 1L).toString(),
+                ),
+            )
+        }
+        val oversizedResult = KtorS3NetworkClient(
+            buildNetwork(),
+            HttpClient(oversizedEngine),
+        ).list("/")
+        assertTrue(oversizedResult.isFailure)
+        assertTrue(
+            oversizedResult.exceptionOrNull()?.message.orEmpty().let { message ->
+                message.contains("byte", ignoreCase = true) ||
+                    message.contains("length", ignoreCase = true)
+            },
+        )
+    }
+
+    @Test
+    fun listDeduplicatesRepeatedDirectoriesAndBoundsEntryNames() = runBlocking {
+        val boundaryName = "a".repeat(MAX_REMOTE_ENTRY_NAME_BYTES)
+        val acceptedEngine = MockEngine {
+            respond(
+                content = ByteReadChannel(
+                    """
+                    <ListBucketResult>
+                      <IsTruncated>false</IsTruncated>
+                      <CommonPrefixes><Prefix>repeat/</Prefix></CommonPrefixes>
+                      <CommonPrefixes><Prefix>repeat/</Prefix></CommonPrefixes>
+                      <Contents><Key>$boundaryName</Key><Size>1</Size></Contents>
+                    </ListBucketResult>
+                    """.trimIndent(),
+                ),
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/xml"),
+            )
+        }
+        val accepted = KtorS3NetworkClient(
+            buildNetwork(),
+            HttpClient(acceptedEngine),
+        ).list("/")
+
+        assertTrue(accepted.isSuccess)
+        assertEquals(2, accepted.getOrThrow().size)
+        assertEquals(1, accepted.getOrThrow().count { item -> item.name == "repeat" })
+
+        listOf("%2e%2e", "a".repeat(MAX_REMOTE_ENTRY_NAME_BYTES + 1)).forEach { maliciousName ->
+            val rejectedEngine = MockEngine {
+                respond(
+                    content = ByteReadChannel(
+                        "<ListBucketResult><Contents><Key>$maliciousName</Key><Size>1</Size></Contents></ListBucketResult>",
+                    ),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/xml"),
+                )
+            }
+            val rejected = KtorS3NetworkClient(
+                buildNetwork(),
+                HttpClient(rejectedEngine),
+            ).list("/")
+
+            assertTrue(rejected.isFailure, "nameLength=${maliciousName.length}")
+        }
+    }
+
+    @Test
+    fun listRejectsOversizedUndeclaredResponseBody() = runBlocking {
+        val oversizedXml = "<ListBucketResult>" +
+            " ".repeat(8 * 1024 * 1024 + 1) +
+            "</ListBucketResult>"
+        val engine = MockEngine {
+            respond(
+                content = ByteReadChannel(oversizedXml),
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/xml"),
+            )
+        }
+
+        val result = KtorS3NetworkClient(buildNetwork(), HttpClient(engine)).list("/")
+
+        assertTrue(result.isFailure)
+    }
+
     private fun buildNetwork(): Network {
         return Network(
             name = "S3",

@@ -111,7 +111,21 @@ internal suspend fun RawHttpApiDispatcher.handleShareArchiveDownload(request: Ra
                         mimeType = entry.mimeType,
                     )
                 )
-                writeFileRangeToArchive(fileInfo.path, 0L, fileInfo.size)
+                val revalidatedFileInfo = runCatching {
+                    resolveSharedFileInfo(
+                        token,
+                        entry.sourcePath,
+                        request.buildShareTokenFingerprint(),
+                    )
+                }.getOrElse { error -> throw error }
+                if (
+                    revalidatedFileInfo.isDirectory ||
+                    revalidatedFileInfo.size != fileInfo.size ||
+                    revalidatedFileInfo.path != fileInfo.path
+                ) {
+                    throw ParameterErrorException("归档成员在流式读取前已变化")
+                }
+                writeFileRangeToArchive(revalidatedFileInfo.path, 0L, revalidatedFileInfo.size)
             }
             write(FolderSpanArchiveCodec.headerLengthBytes(0))
             flush()

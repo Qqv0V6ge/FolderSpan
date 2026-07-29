@@ -510,6 +510,101 @@ class DeviceFileServiceTest {
         assertFalse(names.any { it.startsWith(".dest-dir.copying-") })
         assertFalse(names.any { it.startsWith(".dest-dir.backup-") })
     }
+
+    @Test
+    fun copyControlsRequireTheAuthenticatedOwnerSession() = runBlocking {
+        val database = createInMemoryDatabase()
+        val certificateState = DeviceCertificateState(database)
+        val service = DeviceFileCopyService(certificateState)
+        val ownerToken = "copy-owner-session"
+        val replacementToken = "copy-replacement-session"
+        certificateState.setTokenPermission(ownerToken, 1L)
+        certificateState.setTokenPermission(replacementToken, 1L)
+        val requestId = "owner-bound-copy-control"
+
+        assertTrue(RemoteCopyControlRegistry.register(requestId, ownerToken))
+        assertFalse(RemoteCopyControlRegistry.register(requestId, replacementToken))
+
+        val forgedPause = service.controlCopy(
+            authToken = replacementToken,
+            request = CopyPathControlRequest(
+                requestId = requestId,
+                action = CopyPathControlAction.Pause,
+            ),
+        )
+        assertTrue(forgedPause.isSuccess)
+        assertFalse(forgedPause.getOrThrow())
+        assertEquals(RemoteCopyStatus.Running, RemoteCopyControlRegistry.status(requestId, ownerToken))
+        assertNull(RemoteCopyControlRegistry.status(requestId, replacementToken))
+
+        listOf(CopyPathControlAction.Resume, CopyPathControlAction.Cancel).forEach { action ->
+            val forgedControl = service.controlCopy(
+                authToken = replacementToken,
+                request = CopyPathControlRequest(requestId = requestId, action = action),
+            )
+            assertTrue(forgedControl.isSuccess)
+            assertFalse(forgedControl.getOrThrow())
+        }
+
+        val ownerPause = service.controlCopy(
+            authToken = ownerToken,
+            request = CopyPathControlRequest(
+                requestId = requestId,
+                action = CopyPathControlAction.Pause,
+            ),
+        )
+        assertTrue(ownerPause.getOrThrow())
+        assertEquals(RemoteCopyStatus.Paused, RemoteCopyControlRegistry.status(requestId, ownerToken))
+
+        val ownerResume = service.controlCopy(
+            authToken = ownerToken,
+            request = CopyPathControlRequest(
+                requestId = requestId,
+                action = CopyPathControlAction.Resume,
+            ),
+        )
+        assertTrue(ownerResume.getOrThrow())
+        assertEquals(RemoteCopyStatus.Running, RemoteCopyControlRegistry.status(requestId, ownerToken))
+
+        val ownerCancel = service.controlCopy(
+            authToken = ownerToken,
+            request = CopyPathControlRequest(
+                requestId = requestId,
+                action = CopyPathControlAction.Cancel,
+            ),
+        )
+        assertTrue(ownerCancel.getOrThrow())
+        assertEquals(RemoteCopyStatus.Cancelled, RemoteCopyControlRegistry.status(requestId, ownerToken))
+
+        assertEquals(1, RemoteCopyControlRegistry.removeOwner(ownerToken))
+        assertNull(RemoteCopyControlRegistry.status(requestId, ownerToken))
+        assertTrue(RemoteCopyControlRegistry.register(requestId, replacementToken))
+        assertNull(RemoteCopyControlRegistry.status(requestId, ownerToken))
+        assertEquals(RemoteCopyStatus.Running, RemoteCopyControlRegistry.status(requestId, replacementToken))
+        assertTrue(RemoteCopyControlRegistry.remove(requestId, replacementToken))
+    }
+
+    @Test
+    fun deviceWriteRejectsSymlinkAncestorOutsideAuthorizedRoot() = runBlocking {
+        val database = createInMemoryDatabase()
+        val certificateState = DeviceCertificateState(database)
+        val service = DeviceFileService(certificateState)
+        val token = "device-write-symlink"
+        certificateState.setTokenPermission(token, 1L)
+        val root = Files.createTempDirectory("device-write-root")
+        val outside = Files.createTempDirectory("device-write-outside")
+        Files.createSymbolicLink(root.resolve("escape"), outside)
+        val escapedFile = root.resolve("escape").resolve("pwned.txt")
+
+        val result = service.createFiles(
+            authToken = token,
+            request = CreateFileRequest(paths = listOf(escapedFile.absolutePathString())),
+        )
+
+        assertTrue(result.isSuccess)
+        assertTrue(result.getOrThrow().single().isFailure)
+        assertFalse(Files.exists(outside.resolve("pwned.txt")))
+    }
 }
 
 private fun listFileNames(directory: Path): List<String> {

@@ -25,7 +25,7 @@ class ShareNetworkRouteClientTest {
         }
         val httpClient = HttpClient(engine)
         val client = ShareNetworkRouteClient(
-            baseUrl = "http://localhost:8080",
+            baseUrl = "https://localhost:8080",
             password = "secret",
             userAgent = "TestAgent",
             httpClient = httpClient
@@ -37,7 +37,8 @@ class ShareNetworkRouteClientTest {
         assertNotNull(request)
         assertEquals("true", request.headers["X-API-Request"])
         assertEquals("TestAgent", request.headers[HttpHeaders.UserAgent])
-        assertEquals("secret", request.url.parameters["pwd"])
+        assertEquals("secret", request.headers["X-FolderSpan-Link-Password"])
+        assertEquals(null, request.url.parameters["pwd"])
         assertEquals("/", request.url.encodedPath)
     }
 
@@ -53,7 +54,7 @@ class ShareNetworkRouteClientTest {
         }
         val httpClient = HttpClient(engine)
         val client = ShareNetworkRouteClient(
-            baseUrl = "http://localhost:8080",
+            baseUrl = "https://localhost:8080",
             password = "secret",
             userAgent = "TestAgent",
             httpClient = httpClient
@@ -70,7 +71,8 @@ class ShareNetworkRouteClientTest {
         assertNotNull(request)
         assertEquals("true", request.headers["X-API-Request"])
         assertEquals("TestAgent", request.headers[HttpHeaders.UserAgent])
-        assertEquals("secret", request.url.parameters["pwd"])
+        assertEquals("secret", request.headers["X-FolderSpan-Link-Password"])
+        assertEquals(null, request.url.parameters["pwd"])
         assertEquals("/file.txt", request.url.encodedPath)
     }
 

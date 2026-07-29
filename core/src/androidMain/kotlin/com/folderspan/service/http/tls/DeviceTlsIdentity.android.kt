@@ -11,6 +11,7 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.math.BigInteger
 import java.security.*
+import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
 import java.util.*
 import javax.net.ssl.KeyManagerFactory
@@ -30,6 +31,34 @@ actual object DeviceTlsIdentity {
     actual fun loadOrCreate(): DeviceTlsIdentityInfo {
         return loadOrCreateCached().info
     }
+
+    actual fun signChallengePayload(payload: ByteArray): DeviceTlsChallengeProof? = runCatching {
+        val identity = loadOrCreateCached()
+        val privateKey = identity.keyStore.getKey(ALIAS, PASSWORD.toCharArray()) as PrivateKey
+        val certificate = identity.keyStore.getCertificate(ALIAS) as X509Certificate
+        val signature = Signature.getInstance("SHA256withRSA").run {
+            initSign(privateKey, SecureRandom())
+            update(payload)
+            sign()
+        }
+        DeviceTlsChallengeProof(certificate.encoded, signature)
+    }.getOrNull()
+
+    actual fun verifyChallengeProof(
+        payload: ByteArray,
+        certificate: ByteArray,
+        signature: ByteArray,
+    ): String? = runCatching {
+        val parsedCertificate = CertificateFactory.getInstance("X.509")
+            .generateCertificate(ByteArrayInputStream(certificate)) as X509Certificate
+        parsedCertificate.checkValidity()
+        val verified = Signature.getInstance("SHA256withRSA").run {
+            initVerify(parsedCertificate.publicKey)
+            update(payload)
+            verify(signature)
+        }
+        if (verified) parsedCertificate.encoded.sha256Hex() else null
+    }.getOrNull()
 
     internal fun createServerSslContext(): SSLContext {
         val identity = loadOrCreateCached()

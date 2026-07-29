@@ -5,6 +5,7 @@ import strings.AppStrings
 import android.provider.OpenableColumns
 import androidx.core.net.toUri
 import com.folderspan.androidContext
+import com.folderspan.security.HttpHeaderText
 import com.folderspan.service.http.server.linkshare.LinkShareHttpHeader
 import com.folderspan.service.http.server.linkshare.LinkShareHttpRequest
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponse
@@ -250,6 +251,5 @@ internal fun InputStream.skipFully(target: Long) {
 }
 
 internal fun contentDispositionAttachment(fileName: String): String {
-    val escaped = fileName.replace("\\", "\\\\").replace("\"", "\\\"")
-    return "attachment; filename=\"$escaped\""
+    return HttpHeaderText.contentDispositionAttachment(fileName)
 }

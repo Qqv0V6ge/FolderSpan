@@ -1,5 +1,6 @@
 package com.folderspan.ui.state.main
 
+import com.folderspan.security.UntrustedRelativePath
 import strings.AppStrings
 
 import com.folderspan.data.file.FileProtocol
@@ -147,13 +148,10 @@ internal fun fileNameOf(path: String, separator: String): String {
 
 internal fun joinPath(parent: String, child: String, separator: String): String {
     val normalizedParent = normalizePathForCompare(parent, separator)
-    val normalizedChild = if (separator == "/") {
-        child.replace('\\', '/').trimStart('/')
-    } else {
-        child.replace('/', '\\').trimStart('\\')
-    }
-
-    if (normalizedChild.isBlank()) return normalizedParent
+    if (child.isBlank()) return normalizedParent
+    val normalizedChild = UntrustedRelativePath.parse(child)
+        .segments
+        .joinToString(separator)
     if (isRootPath(normalizedParent, separator)) {
         return normalizedParent + normalizedChild
     }
@@ -334,18 +332,18 @@ data class SyncEndpoint(
 )
 
 internal data class SyncSourceFileEntry(
-    val relativePath: String,
+    val relativePath: UntrustedRelativePath,
     val file: FileSimpleInfo,
 )
 
 internal data class SyncSourceSnapshot(
     val files: List<SyncSourceFileEntry>,
-    val directories: List<String>,
+    val directories: List<UntrustedRelativePath>,
 )
 
 internal data class SyncTargetSnapshot(
     val rootInfo: FileSimpleInfo?,
-    val filesByRelative: MutableMap<String, FileSimpleInfo>,
+    val filesByRelative: MutableMap<UntrustedRelativePath, FileSimpleInfo>,
     val filesByAbsolute: MutableMap<String, FileSimpleInfo>,
     val directoryPaths: MutableSet<String>,
     val occupiedPaths: MutableSet<String>,

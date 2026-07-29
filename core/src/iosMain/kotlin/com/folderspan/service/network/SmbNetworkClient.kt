@@ -49,8 +49,9 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient {
             val entries = mutableListOf<NetworkFileEntry>()
             while (true) {
                 val entry = smb2_readdir(ctx, dir) ?: break
-                val name = entry.pointed.name?.toKString().orEmpty()
-                if (name == "." || name == "..") continue
+                val rawName = entry.pointed.name?.toKString().orEmpty()
+                if (rawName == "." || rawName == "..") continue
+                val name = requireSafeNetworkEntryName(rawName)
                 val stat = entry.pointed.st
                 val isDir = stat.smb2_type.toInt() == SMB2_TYPE_DIRECTORY
                 val mtime = stat.smb2_mtime.toLong() * 1000

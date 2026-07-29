@@ -42,7 +42,7 @@ abstract class MultiPeerWebRtcControllerDeviceRpcSystem(
         onProgress: (suspend (CopyPathProgress) -> Unit)? = null,
     ): Result<Boolean> {
         val copyRequestId = request.requestId.ifBlank { "copy:${12.randomString(includeSpecial = false)}" }
-        val progressChannel = Channel<CopyPathProgress>(capacity = Channel.BUFFERED)
+        val progressChannel = Channel<CopyPathProgress>(capacity = Channel.CONFLATED)
         pendingCopyProgressMutex.withLock {
             pendingCopyProgressChannels[copyRequestId] = progressChannel
         }

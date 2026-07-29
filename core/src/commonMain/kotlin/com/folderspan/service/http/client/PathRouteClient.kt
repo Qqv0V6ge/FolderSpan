@@ -7,6 +7,8 @@ import com.folderspan.service.data.*
 import com.folderspan.service.operation.*
 import com.folderspan.service.path.DevicePathClient
 import com.folderspan.service.path.normalizeDeviceTraversePath
+import com.folderspan.security.joinValidatedTransferPath
+import com.folderspan.security.parseTransferRelativePath
 import com.folderspan.ui.state.main.*
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.ProtoBufCodec
@@ -155,7 +157,11 @@ class PathRouteClient(
                         fileSimpleInfos.add(info.apply {
                             this.protocol = protocol.first
                             this.protocolId = protocol.second
-                            this.path = request.path + this.path
+                            this.path = joinValidatedTransferPath(
+                                rootPath = request.path,
+                                relativePath = parseTransferRelativePath(this.path),
+                                separator = "/",
+                            )
                         })
                     }
                 }

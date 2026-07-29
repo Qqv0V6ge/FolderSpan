@@ -13,6 +13,7 @@ import com.folderspan.service.data.ConnectType
 import com.folderspan.service.data.ConnectType.*
 import com.folderspan.service.data.SocketDevice
 import com.folderspan.service.http.server.HttpShareFileServer
+import com.folderspan.service.http.server.buildLinkShareBaseUrl
 import com.folderspan.service.http.server.SocketClientIPEnum
 import com.folderspan.service.http.server.getAllIPAddresses
 import com.folderspan.ui.screen.file.share.FileShareScreen
@@ -68,7 +69,11 @@ fun ApplicationScope.FolderSpanTray(
     }
 
     fun buildLinkShareUrl(address: String): String {
-        return "http://$address:${SettingsUtils.easyFileShare.getPort()}/"
+        return buildLinkShareBaseUrl(
+            scheme = "https",
+            host = address,
+            port = SettingsUtils.easyFileShare.getPort(),
+        ) + "/"
     }
 
     fun enableLinkSharePasswordAccess(clearRuntimeAuthorizations: Boolean) {

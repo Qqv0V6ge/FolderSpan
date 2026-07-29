@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import com.folderspan.clipboard.writeClipboardText
 import com.folderspan.extensions.randomString
 import com.folderspan.service.http.server.HttpShareFileServer
+import com.folderspan.service.http.server.buildLinkShareBaseUrl
 import com.folderspan.service.http.server.notifyServerStartFailure
 import com.folderspan.service.http.server.toServerStartFailureMessage
 import com.folderspan.ui.state.file.FileShareState
@@ -65,7 +66,11 @@ fun FileShareLinkCard(
     val allowUpload by fileShareState.allowUpload.collectAsState()
 
     val url = remember(address) {
-        "http://${address}:${SettingsUtils.easyFileShare.getPort()}/"
+        buildLinkShareBaseUrl(
+            scheme = "https",
+            host = address,
+            port = SettingsUtils.easyFileShare.getPort(),
+        ) + "/"
     }
     var qrUrl by remember { mutableStateOf(url) }
 

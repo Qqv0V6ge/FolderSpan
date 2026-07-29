@@ -25,6 +25,7 @@ data class SignalingIceCandidate(
 @Serializable
 data class SignalingMessage(
     val type: String,
+    val requestId: String? = null,
     val roomId: String? = null,
     val from: SignalingDevice? = null,
     val to: SignalingDevice? = null,

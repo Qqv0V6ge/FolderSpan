@@ -83,6 +83,7 @@ class FileEditorDocumentTest {
         val loaded = document.state.value
         document.updateText("不能写入")
         val save = document.save()
+        document.close()
 
         assertTrue(source.reads.isNotEmpty())
         assertTrue(source.reads.all { (start, end) -> end - start <= DEFAULT_FILE_EDITOR_PAGE_SIZE })

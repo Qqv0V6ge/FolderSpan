@@ -7,6 +7,12 @@ import com.folderspan.service.data.*
 import com.folderspan.service.http.archive.SmallFileArchiveBatch
 import com.folderspan.service.http.archive.selectSmallFileArchiveBatches
 import com.folderspan.service.operation.*
+import com.folderspan.security.DestinationOperation
+import com.folderspan.security.UntrustedRelativePath
+import com.folderspan.security.joinValidatedTransferPath
+import com.folderspan.security.parseTransferRelativePath
+import com.folderspan.security.relativePathWithinEndpointRoot
+import com.folderspan.security.resolveContainedTransferPath
 import com.folderspan.ui.state.main.*
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
@@ -15,6 +21,89 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+
+private class TransferCopyPaths private constructor(
+    private val sourceRootPath: String,
+    private val sourcePathSeparator: String,
+    val destinationRootPath: String,
+    private val destinationPathSeparator: String,
+    private val localDestination: Boolean,
+) {
+    fun relativePath(value: String): UntrustedRelativePath =
+        parseTransferRelativePath(value)
+
+    fun relativePathFromSource(absolutePath: String): UntrustedRelativePath =
+        relativePathWithinEndpointRoot(
+            authorizedRoot = sourceRootPath,
+            targetPath = absolutePath,
+            separator = sourcePathSeparator,
+        )
+
+    fun normalizedTraversalPath(absolutePath: String): String {
+        val relativePath = relativePathFromSource(absolutePath)
+        return "/${relativePath.normalized}"
+    }
+
+    fun sourcePath(relativePath: UntrustedRelativePath): String =
+        joinValidatedTransferPath(
+            rootPath = sourceRootPath,
+            relativePath = relativePath,
+            separator = sourcePathSeparator,
+        )
+
+    suspend fun destinationDirectoryPath(relativePath: UntrustedRelativePath): String =
+        destinationPath(relativePath, DestinationOperation.Create)
+
+    suspend fun destinationFilePath(relativePath: UntrustedRelativePath): String =
+        destinationPath(relativePath, DestinationOperation.Write)
+
+    private suspend fun destinationPath(
+        relativePath: UntrustedRelativePath,
+        operation: DestinationOperation,
+    ): String {
+        if (localDestination) {
+            return resolveContainedTransferPath(
+                authorizedRoot = destinationRootPath,
+                relativePath = relativePath,
+                operation = operation,
+            ).getOrThrow()
+        }
+        return joinValidatedTransferPath(
+            rootPath = destinationRootPath,
+            relativePath = relativePath,
+            separator = destinationPathSeparator,
+        )
+    }
+
+    companion object {
+        suspend fun create(
+            source: FileSimpleInfo,
+            destination: FileSimpleInfo,
+        ): Result<TransferCopyPaths> = runCatching {
+            val localDestination = destination.protocol == FileProtocol.Local
+            val destinationRootPath = if (localDestination) {
+                resolveContainedTransferPath(
+                    authorizedRoot = destination.path,
+                    relativePath = UntrustedRelativePath.root(),
+                    operation = DestinationOperation.Create,
+                ).getOrThrow()
+            } else {
+                destination.path
+            }
+            TransferCopyPaths(
+                sourceRootPath = source.path,
+                sourcePathSeparator = if (source.protocol == FileProtocol.Local) {
+                    PathUtils.getPathSeparator()
+                } else {
+                    "/"
+                },
+                destinationRootPath = destinationRootPath,
+                destinationPathSeparator = if (localDestination) PathUtils.getPathSeparator() else "/",
+                localDestination = localDestination,
+            )
+        }
+    }
+}
 
 internal class PathRouteTransferClient(
     private val manager: HttpRouteClientManager,
@@ -50,6 +139,12 @@ internal class PathRouteTransferClient(
         LogKit.d("copyFile: $srcFileSimpleInfo -> $destFileSimpleInfo")
         var successCount = 0
         var failureCount = 0
+        val copyPathsResult = TransferCopyPaths.create(srcFileSimpleInfo, destFileSimpleInfo)
+        if (copyPathsResult.isFailure) {
+            return Result.failure(copyPathsResult.exceptionOrNull() ?: IllegalArgumentException("Invalid transfer path"))
+        }
+        val copyPaths = copyPathsResult.getOrThrow()
+        val destinationRootPath = copyPaths.destinationRootPath
 
         fun buildTrackedEntry(srcPath: String, destPath: String, isDirectory: Boolean) = buildCopyRetryEntry(
             taskType = task.taskType,
@@ -327,7 +422,7 @@ internal class PathRouteTransferClient(
 
             taskState.putValue(task, "progressMax", "1")
             taskState.putCreatingFolderProgress(task, destFileSimpleInfo.path)
-            val result = FileUtils.createFolder(destFileSimpleInfo.path)
+            val result = FileUtils.createFolder(destinationRootPath)
             taskState.putValue(task, "progressCur", "1")
             return result.fold(
                 onSuccess = { status ->
@@ -362,9 +457,9 @@ internal class PathRouteTransferClient(
                     taskState.putCreatingFolderProgress(task, destFileSimpleInfo.path)
                 }
                 val result = if (srcFileSimpleInfo.isDirectory)
-                    FileUtils.createFolder(destFileSimpleInfo.path)
+                    FileUtils.createFolder(destinationRootPath)
                 else
-                    FileUtils.createFile(destFileSimpleInfo.path)
+                    FileUtils.createFile(destinationRootPath)
 
                 taskState.putValue(task, "progressCur", "1")
                 if (srcFileSimpleInfo.isDirectory && result.isSuccess && result.getOrDefault(false)) {
@@ -391,7 +486,7 @@ internal class PathRouteTransferClient(
             if (destFileSimpleInfo.protocol == FileProtocol.Local) {
                 ensureActive()
                 taskState.putCreatingFolderProgress(task, destFileSimpleInfo.path)
-                val createFolder = FileUtils.createFolder(destFileSimpleInfo.path)
+                val createFolder = FileUtils.createFolder(destinationRootPath)
                 taskState.putValue(task, "progressCur", "1")
                 if (createFolder.isFailure) {
                     markCopyFailure(
@@ -501,7 +596,9 @@ internal class PathRouteTransferClient(
                 }
 
                 val directoryTargets = directories.map { entry ->
-                    entry to (destFileSimpleInfo.path + entry.path)
+                    val relativePath = copyPaths.relativePath(entry.path)
+                    val targetPath = copyPaths.destinationDirectoryPath(relativePath)
+                    entry to targetPath
                 }
                 for (chunk in directoryTargets.chunked(30)) {
                     ensureActive()
@@ -511,7 +608,11 @@ internal class PathRouteTransferClient(
                             taskState.putCreatingFolderProgress(task, targetPath)
                             val result = FileUtils.createFolder(targetPath)
                             if (result.isSuccess && result.getOrDefault(false)) {
-                                recordEntrySuccess(srcFileSimpleInfo.path + entry.path, targetPath, true)
+                                recordEntrySuccess(
+                                    copyPaths.sourcePath(copyPaths.relativePath(entry.path)),
+                                    targetPath,
+                                    true,
+                                )
                             } else {
                                 recordEntryFailure(
                                     targetPath,
@@ -531,7 +632,11 @@ internal class PathRouteTransferClient(
                                 ensureActive()
                                 val (entry, targetPath) = chunk.getOrNull(index) ?: return@forEachIndexed
                                 if (item.isSuccess && item.getOrDefault(false)) {
-                                    recordEntrySuccess(srcFileSimpleInfo.path + entry.path, targetPath, true)
+                                    recordEntrySuccess(
+                                        copyPaths.sourcePath(copyPaths.relativePath(entry.path)),
+                                        targetPath,
+                                        true,
+                                    )
                                 } else {
                                     recordEntryFailure(
                                         targetPath,
@@ -557,16 +662,21 @@ internal class PathRouteTransferClient(
 
         suspend fun copyFileEntry(file: FileSimpleInfo) {
             ensureActive()
-            val targetPath = destFileSimpleInfo.path + file.path
+            val relativePath = copyPaths.relativePath(file.path)
+            val targetPath = copyPaths.destinationFilePath(relativePath)
             val result = writeBytes(
                 task,
                 srcFileSimpleInfo,
-                destFileSimpleInfo,
+                destFileSimpleInfo.withCopy(path = destinationRootPath),
                 file,
                 sharedTransferSemaphore = deviceTransferSemaphore,
             )
             if (result.getOrNull() == true) {
-                recordEntrySuccess(srcFileSimpleInfo.path + file.path, targetPath, false)
+                recordEntrySuccess(
+                    copyPaths.sourcePath(relativePath),
+                    targetPath,
+                    false,
+                )
             } else {
                 recordEntryFailure(
                     targetPath,
@@ -596,9 +706,14 @@ internal class PathRouteTransferClient(
             batch.items.forEach { file ->
                 ensureActive()
                 val relativePath = archiveRelativePath(file.path)
-                val targetPath = destFileSimpleInfo.path + file.path
+                val transferRelativePath = copyPaths.relativePath(file.path)
+                val targetPath = copyPaths.destinationFilePath(transferRelativePath)
                 if (relativePath in completed) {
-                    recordEntrySuccess(srcFileSimpleInfo.path + file.path, targetPath, false)
+                    recordEntrySuccess(
+                        copyPaths.sourcePath(transferRelativePath),
+                        targetPath,
+                        false,
+                    )
                 } else {
                     copyFileEntry(file)
                 }
@@ -617,9 +732,14 @@ internal class PathRouteTransferClient(
                 batch.items.forEach { file ->
                     ensureActive()
                     val relativePath = archiveRelativePath(file.path)
-                    val targetPath = destFileSimpleInfo.path + file.path
+                    val transferRelativePath = copyPaths.relativePath(file.path)
+                    val targetPath = copyPaths.destinationFilePath(transferRelativePath)
                     if (relativePath in completed) {
-                        recordEntrySuccess(srcFileSimpleInfo.path + file.path, targetPath, false)
+                        recordEntrySuccess(
+                            copyPaths.sourcePath(transferRelativePath),
+                            targetPath,
+                            false,
+                        )
                     } else {
                         copyFileEntry(file)
                     }
@@ -638,7 +758,7 @@ internal class PathRouteTransferClient(
 
             val normalizedEntries = rawEntries
                 .map { item ->
-                    item.withCopy(path = item.path.replaceFirst(srcFileSimpleInfo.path, ""))
+                    item.withCopy(path = copyPaths.normalizedTraversalPath(item.path))
                 }
                 .sortedWith(
                     compareBy<FileSimpleInfo> { item -> !item.isDirectory }
@@ -660,7 +780,9 @@ internal class PathRouteTransferClient(
                     destFileSimpleInfo.protocol == FileProtocol.Local ->
                     selectSmallFileArchiveBatches(
                         items = files,
-                        sourcePath = { file -> srcFileSimpleInfo.path + file.path },
+                        sourcePath = { file ->
+                            copyPaths.sourcePath(copyPaths.relativePath(file.path))
+                        },
                         relativePath = { file -> archiveRelativePath(file.path) },
                         size = { file -> file.size },
                         hidden = { file -> file.isHidden },
@@ -673,7 +795,9 @@ internal class PathRouteTransferClient(
                     destFileSimpleInfo.protocol == FileProtocol.Device ->
                     selectSmallFileArchiveBatches(
                         items = files,
-                        sourcePath = { file -> srcFileSimpleInfo.path + file.path },
+                        sourcePath = { file ->
+                            copyPaths.sourcePath(copyPaths.relativePath(file.path))
+                        },
                         relativePath = { file -> archiveRelativePath(file.path) },
                         size = { file -> file.size },
                         hidden = { file -> file.isHidden },

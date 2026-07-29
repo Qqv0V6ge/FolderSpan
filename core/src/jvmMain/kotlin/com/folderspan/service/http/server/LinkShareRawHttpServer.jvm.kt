@@ -7,6 +7,7 @@ import com.folderspan.service.http.server.linkshare.LinkShareHttpRequestBody
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponse
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponseBody
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponseBodyWriter
+import com.folderspan.service.http.server.linkshare.linkShareRequestBodyLimitBytes
 import com.folderspan.service.http.tls.DeviceTlsIdentity
 import com.folderspan.utils.LogKit
 import kotlinx.coroutines.CancellationException
@@ -34,10 +35,19 @@ import javax.net.ssl.SSLSocket
 
 internal class LinkShareRawHttpServer(
     private val scheme: String,
+    private val socketTimeoutMs: Int = DEFAULT_SOCKET_TIMEOUT_MS,
+    private val connectionDeadlineMs: Long = DEFAULT_CONNECTION_DEADLINE_MS,
+    maxConcurrentClients: Int = DEFAULT_MAX_CONCURRENT_CLIENTS,
     private val handler: suspend (LinkShareHttpRequest) -> LinkShareHttpResponse,
 ) {
+    init {
+        require(socketTimeoutMs > 0)
+        require(connectionDeadlineMs > 0L)
+        require(maxConcurrentClients > 0)
+    }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val clientSemaphore = Semaphore(MAX_CONCURRENT_CLIENTS)
+    private val clientSemaphore = Semaphore(maxConcurrentClients)
     private var serverSocket: ServerSocket? = null
     private var acceptJob: kotlinx.coroutines.Job? = null
     private val activeClients = mutableSetOf<Socket>()
@@ -142,10 +152,14 @@ internal class LinkShareRawHttpServer(
     }
 
     private suspend fun handleClient(socket: Socket) {
+        val deadlineJob = scope.launch {
+            kotlinx.coroutines.delay(connectionDeadlineMs)
+            runCatching { socket.close() }
+        }
         socket.use { client ->
             withContext(Dispatchers.IO) {
                 try {
-                    client.soTimeout = SOCKET_TIMEOUT_MS
+                    client.soTimeout = socketTimeoutMs
                     if (client is SSLSocket) client.startHandshake()
                     val output = client.getOutputStream()
                     while (currentCoroutineContext().isActive) {
@@ -177,6 +191,8 @@ internal class LinkShareRawHttpServer(
                             keepAlive = false
                         )
                     }
+                } finally {
+                    deadlineJob.cancel()
                 }
             }
         }
@@ -213,7 +229,16 @@ internal class LinkShareRawHttpServer(
             ?.split(",")
             ?.map { item -> item.trim().lowercase() }
             .orEmpty()
-        val maxBodyBytes = MAX_REQUEST_BODY_BYTES
+        if (transferEncodings.any { item -> item != "chunked" }) {
+            throw IllegalArgumentException("不支持的 Transfer-Encoding")
+        }
+        if ("chunked" in transferEncodings && headerMap.firstHeader("Content-Length") != null) {
+            throw IllegalArgumentException("请求体 framing 冲突")
+        }
+        val maxBodyBytes = minOf(
+            MAX_REQUEST_BODY_BYTES,
+            linkShareRequestBodyLimitBytes(target.substringBefore("?")),
+        )
         if (contentLength !in 0L..maxBodyBytes) throw IllegalArgumentException("请求体过大")
         val body = when {
             "chunked" in transferEncodings -> LinkShareHttpRequestBody.Bytes(input.readChunkedBody(maxBodyBytes))
@@ -438,8 +463,9 @@ internal class LinkShareRawHttpServer(
     }
 
     companion object {
-        private const val SOCKET_TIMEOUT_MS = 5 * 60 * 1000
-        private const val MAX_CONCURRENT_CLIENTS = 64
+        private const val DEFAULT_SOCKET_TIMEOUT_MS = 30_000
+        private const val DEFAULT_CONNECTION_DEADLINE_MS = 5 * 60_000L
+        private const val DEFAULT_MAX_CONCURRENT_CLIENTS = 64
         private const val MAX_HEADER_LINE_BYTES = 16 * 1024
         private const val MAX_HEADER_COUNT = 96
         private const val MAX_HEADER_BYTES = 64 * 1024

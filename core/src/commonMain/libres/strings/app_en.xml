@@ -68,6 +68,11 @@
     <string name="ui_websocket_address_cannot_empty">WebSocket address cannot be empty.</string>
     <string name="ui_ignore_file">Ignore file</string>
     <string name="ui_known_hosts_optional">known_hosts(optional)</string>
+    <string name="ui_sftp_known_hosts_import_hint">Paste or import the exact ssh-keyscan/known_hosts entry for this endpoint.</string>
+    <string name="ui_sftp_host_key_fingerprint">Host key fingerprint</string>
+    <string name="ui_sftp_expected_host_key_fingerprint">Expected fingerprint from a trusted channel</string>
+    <string name="ui_sftp_confirm_host_key">I verified this fingerprint through a trusted channel and trust this host.</string>
+    <string name="ui_sftp_host_key_verification_required">Import a matching known_hosts entry, verify the displayed fingerprint, and explicitly confirm trust before testing or saving.</string>
     <string name="ui_bookmark">} - Bookmark</string>
     <string name="ui_support_small_range_text_replacement">• Support small range text replacement</string>
     <string name="ui_newline">↵ Newline</string>

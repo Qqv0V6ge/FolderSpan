@@ -17,6 +17,14 @@ import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.device.Device
+import com.folderspan.security.DestinationOperation
+import com.folderspan.security.SecurityBoundaryException
+import com.folderspan.security.TraversalBudgetTracker
+import com.folderspan.security.UntrustedRelativePath
+import com.folderspan.security.joinValidatedTransferPath
+import com.folderspan.security.relativePathWithinEndpointRoot
+import com.folderspan.security.resolveContainedAbsoluteTarget
+import com.folderspan.security.resolveContainedTransferPath
 import com.folderspan.ui.components.grid.GridList
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.state.file.FileState
@@ -29,8 +37,11 @@ import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.time.Clock
 import org.koin.compose.koinInject
 
 /**
@@ -48,7 +59,11 @@ class TransferTestScreen : AppScreenRoute {
 
         val localSeparator = remember { PathUtils.getPathSeparator() }
         val defaultLocalTargetDirectory = remember {
-            joinTransferTestPath(PathUtils.getCachePath(), "transfer-test", localSeparator)
+            joinValidatedTransferPath(
+                PathUtils.getCachePath(),
+                UntrustedRelativePath.parse("transfer-test"),
+                localSeparator,
+            )
         }
         val devices = deviceState.devices.toList()
         val selectedDeviceIds = remember { mutableStateListOf<String>() }
@@ -382,7 +397,7 @@ private fun updateDeviceSelection(
 
 private data class TransferTraversalEntry(
     val source: FileSimpleInfo,
-    val relativePath: String,
+    val relativePath: UntrustedRelativePath,
 )
 
 private suspend fun executeTransferTestAction(
@@ -444,11 +459,11 @@ private suspend fun copyLocalFilesToDevices(
         createDeviceDirectories(
             device = device,
             paths = directoryEntries.map { entry ->
-                joinTransferTestPath(targetDirectory, entry.relativePath, device.pathSeparator)
+                joinValidatedTransferPath(targetDirectory, entry.relativePath, device.pathSeparator)
             }
         )
         for ((source, relativePath) in fileEntries) {
-            val targetPath = joinTransferTestPath(targetDirectory, relativePath, device.pathSeparator)
+            val targetPath = joinValidatedTransferPath(targetDirectory, relativePath, device.pathSeparator)
             val destination = source.withCopy(
                 name = source.name,
                 isDirectory = source.isDirectory,
@@ -472,32 +487,46 @@ private suspend fun copyDeviceFilesToLocal(
 ): String {
     val devices = requireSelectedDevices(selectedDevices)
     val remotePaths = requirePathList(remoteSourcePaths, AppStrings.ui_device_source_path)
-    val localDirectory = requirePathValue(localTargetDirectory, AppStrings.ui_local_target_directory)
-    val localSeparator = PathUtils.getPathSeparator()
+    val requestedLocalDirectory = requirePathValue(localTargetDirectory, AppStrings.ui_local_target_directory)
+    val localDirectory = resolveContainedAbsoluteTarget(
+        requestedLocalDirectory,
+        DestinationOperation.Create,
+    ).getOrThrow()
     withContext(Dispatchers.Default) {
         PathUtils.createDirectoryIfNotExists(localDirectory)
     }
 
     val operations = mutableListOf<Pair<FileSimpleInfo, FileSimpleInfo>>()
     for (device in devices) {
-        val deviceDirectory = joinTransferTestPath(
-            localDirectory,
-            sanitizePathSegment(device.name.ifBlank { device.id }),
-            localSeparator
-        )
+        val deviceRelativePath = safeDeviceDirectoryPath(device)
+        val deviceDirectory = resolveContainedTransferPath(
+            authorizedRoot = localDirectory,
+            relativePath = deviceRelativePath,
+            operation = DestinationOperation.Create,
+        ).getOrThrow()
         withContext(Dispatchers.Default) {
             PathUtils.createDirectoryIfNotExists(deviceDirectory)
         }
         val sourceEntries = resolveDeviceSources(device, remotePaths, includeNonEmptyDirectories = true)
         val directoryEntries = sourceEntries.filter { entry -> entry.source.isDirectory }
         val fileEntries = sourceEntries.filterNot { entry -> entry.source.isDirectory }
-        withContext(Dispatchers.Default) {
-            directoryEntries.forEach { entry ->
-                PathUtils.createDirectoryIfNotExists(joinTransferTestPath(deviceDirectory, entry.relativePath, localSeparator))
+        for (entry in directoryEntries) {
+            val destinationRelativePath = combineRelativePaths(deviceRelativePath, entry.relativePath)
+            val directoryPath = resolveContainedTransferPath(
+                authorizedRoot = localDirectory,
+                relativePath = destinationRelativePath,
+                operation = DestinationOperation.Create,
+            ).getOrThrow()
+            withContext(Dispatchers.Default) {
+                PathUtils.createDirectoryIfNotExists(directoryPath)
             }
         }
         for ((source, relativePath) in fileEntries) {
-            val targetPath = joinTransferTestPath(deviceDirectory, relativePath, localSeparator)
+            val targetPath = resolveContainedTransferPath(
+                authorizedRoot = localDirectory,
+                relativePath = combineRelativePaths(deviceRelativePath, relativePath),
+                operation = DestinationOperation.Write,
+            ).getOrThrow()
             val destination = source.withCopy(
                 path = targetPath,
                 protocol = FileProtocol.Local,
@@ -544,20 +573,23 @@ private suspend fun deleteLocalTargets(
 ): String {
     val devices = requireSelectedDevices(selectedDevices)
     val remotePaths = requirePathList(remoteSourcePaths, AppStrings.ui_device_source_path)
-    val localDirectory = requirePathValue(localTargetDirectory, AppStrings.ui_local_target_directory)
-    val localSeparator = PathUtils.getPathSeparator()
+    val requestedLocalDirectory = requirePathValue(localTargetDirectory, AppStrings.ui_local_target_directory)
+    val localDirectory = resolveContainedAbsoluteTarget(
+        requestedLocalDirectory,
+        DestinationOperation.Delete,
+    ).getOrThrow()
 
     val targets = mutableListOf<FileSimpleInfo>()
     for (device in devices) {
-        val deviceDirectory = joinTransferTestPath(
-            localDirectory,
-            sanitizePathSegment(device.name.ifBlank { device.id }),
-            localSeparator
-        )
+        val deviceRelativePath = safeDeviceDirectoryPath(device)
         val remoteEntries = resolveDeviceSources(device, remotePaths, includeNonEmptyDirectories = true)
-        withContext(Dispatchers.Default) {
-            for ((_, relativePath) in remoteEntries) {
-                val localPath = joinTransferTestPath(deviceDirectory, relativePath, localSeparator)
+        for ((_, relativePath) in remoteEntries) {
+            val localPath = resolveContainedTransferPath(
+                authorizedRoot = localDirectory,
+                relativePath = combineRelativePaths(deviceRelativePath, relativePath),
+                operation = DestinationOperation.Delete,
+            ).getOrThrow()
+            withContext(Dispatchers.Default) {
                 FileUtils.getFile(localPath).getOrNull()?.let { file ->
                     targets.add(file.withCopy(protocol = FileProtocol.Local, protocolId = ""))
                 }
@@ -582,8 +614,19 @@ private suspend fun resolveLocalSources(
     val paths = requirePathList(rawPaths, AppStrings.ui_local_source_path)
     return buildList {
         for (path in paths) {
+            val containedPath = resolveContainedAbsoluteTarget(
+                path,
+                DestinationOperation.Read,
+            ).getOrElse { error ->
+                throw IllegalArgumentException(
+                    AppStrings.transfer_local_file_query_failed.format(
+                        path = path,
+                        detail = error.message.orEmpty(),
+                    ),
+                )
+            }
             val source = withContext(Dispatchers.Default) {
-                FileUtils.getFile(path).getOrElse { error ->
+                FileUtils.getFile(containedPath).getOrElse { error ->
                     throw IllegalArgumentException(
                         AppStrings.transfer_local_file_query_failed.format(
                             path = path,
@@ -633,17 +676,44 @@ private suspend fun expandLocalSource(
         separator = PathUtils.getPathSeparator(),
         includeNonEmptyDirectories = includeNonEmptyDirectories,
         listChildren = { directory ->
-            withContext(Dispatchers.Default) {
-                PathUtils.getFileAndFolder(directory.path).getOrElse { error ->
+            val directoryRelativePath = relativePathWithinEndpointRoot(
+                authorizedRoot = source.path,
+                targetPath = directory.path,
+                separator = PathUtils.getPathSeparator(),
+                allowRoot = true,
+            )
+            val containedDirectory = resolveContainedTransferPath(
+                authorizedRoot = source.path,
+                relativePath = directoryRelativePath,
+                operation = DestinationOperation.Read,
+            ).getOrThrow()
+            val children = withContext(Dispatchers.Default) {
+                PathUtils.getFileAndFolder(containedDirectory).getOrElse { error ->
                     throw IllegalArgumentException(
                         AppStrings.transfer_local_directory_walk_failed.format(
-                            path = directory.path,
+                            path = containedDirectory,
                             detail = error.message.orEmpty(),
                         ),
                     )
-                }.map { entry ->
-                    entry.withCopy(protocol = FileProtocol.Local, protocolId = "")
                 }
+            }
+            children.map { entry ->
+                val childRelativePath = relativePathWithinEndpointRoot(
+                    authorizedRoot = source.path,
+                    targetPath = entry.path,
+                    separator = PathUtils.getPathSeparator(),
+                    allowRoot = false,
+                )
+                val containedChild = resolveContainedTransferPath(
+                    authorizedRoot = source.path,
+                    relativePath = childRelativePath,
+                    operation = DestinationOperation.Read,
+                ).getOrThrow()
+                entry.withCopy(
+                    path = containedChild,
+                    protocol = FileProtocol.Local,
+                    protocolId = "",
+                )
             }
         }
     )
@@ -714,11 +784,23 @@ private suspend fun expandSource(
     listChildren: suspend (FileSimpleInfo) -> List<FileSimpleInfo>,
 ): List<TransferTraversalEntry> {
     val normalizedSeparator = separator.ifBlank { "/" }
+    val rootRelativePath = UntrustedRelativePath.parse(pathName(root.path, normalizedSeparator))
+    val traversalContext = currentCoroutineContext()
+    val startedAtMs = Clock.System.now().toEpochMilliseconds()
+    val traversalBudget = TraversalBudgetTracker(
+        startedAtMs = startedAtMs,
+        nowMs = { Clock.System.now().toEpochMilliseconds() },
+        isCancelled = { !traversalContext.isActive },
+    )
+    traversalBudget.visit(
+        identity = normalizeTransferIdentity(root.path, normalizedSeparator),
+        relativePath = UntrustedRelativePath.root(),
+        depth = 0,
+    )
     if (!root.isDirectory) {
-        return listOf(TransferTraversalEntry(root, pathName(root.path, normalizedSeparator)))
+        return listOf(TransferTraversalEntry(root, rootRelativePath))
     }
 
-    val rootName = pathName(root.path, normalizedSeparator)
     val pendingDirectories = ArrayDeque<FileSimpleInfo>()
     val discovered = mutableListOf<TransferTraversalEntry>()
     val directoryEntries = mutableListOf<TransferTraversalEntry>()
@@ -732,11 +814,18 @@ private suspend fun expandSource(
             nonEmptyDirectories.add(normalizeTransferPath(directory.path, normalizedSeparator))
         }
         for (child in children) {
-            val relativePath = joinTransferTestPath(
-                rootName,
-                child.path.relativePathFrom(root.path, normalizedSeparator).ifBlank { child.name },
-                normalizedSeparator
+            val childRelativePath = relativePathWithinEndpointRoot(
+                authorizedRoot = root.path,
+                targetPath = child.path,
+                separator = normalizedSeparator,
+                allowRoot = false,
             )
+            traversalBudget.visit(
+                identity = normalizeTransferIdentity(child.path, normalizedSeparator),
+                relativePath = childRelativePath,
+                depth = childRelativePath.segments.size,
+            )
+            val relativePath = combineRelativePaths(rootRelativePath, childRelativePath)
             val entry = TransferTraversalEntry(child, relativePath)
             if (child.isDirectory) {
                 directoryEntries.add(entry)
@@ -805,22 +894,6 @@ private fun deleteTask(target: FileSimpleInfo): Task {
     )
 }
 
-private fun joinTransferTestPath(
-    directory: String,
-    name: String,
-    separator: String,
-): String {
-    val separatorValue = separator.ifBlank { "/" }
-    val separatorChar = separatorValue.firstOrNull() ?: '/'
-    val normalizedDirectory = directory.trim().trimEnd(separatorChar)
-    val normalizedName = name.trim().trimStart(separatorChar)
-    return if (normalizedDirectory.isBlank()) {
-        separatorValue + normalizedName
-    } else {
-        normalizedDirectory + separatorValue + normalizedName
-    }
-}
-
 private fun pathName(path: String, separator: String): String {
     val separatorChar = separator.ifBlank { "/" }.firstOrNull() ?: '/'
     val normalized = path.trim().trimEnd('/', '\\', separatorChar)
@@ -828,15 +901,26 @@ private fun pathName(path: String, separator: String): String {
     return name.ifBlank { "transfer-test-item" }
 }
 
-private fun String.relativePathFrom(rootPath: String, separator: String): String {
-    val separatorValue = separator.ifBlank { "/" }
-    val separatorChar = separatorValue.firstOrNull() ?: '/'
-    val normalizedRoot = rootPath.trim().trimEnd(separatorChar, '/', '\\')
-    val normalizedPath = trim().trimStart(separatorChar, '/', '\\')
-    val rootPrefix = normalizedRoot.trimStart(separatorChar, '/', '\\')
-    return normalizedPath
-        .removePrefix(rootPrefix)
-        .trimStart(separatorChar, '/', '\\')
+private fun combineRelativePaths(
+    parent: UntrustedRelativePath,
+    child: UntrustedRelativePath,
+): UntrustedRelativePath {
+    return UntrustedRelativePath.fromSegments(parent.segments + child.segments)
+}
+
+private fun safeDeviceDirectoryPath(device: Device): UntrustedRelativePath {
+    val path = UntrustedRelativePath.parse(device.id)
+    if (path.segments.size != 1) {
+        throw SecurityBoundaryException(
+            "INVALID_DEVICE_ID",
+            "Device identity must map to one destination segment",
+        )
+    }
+    return path
+}
+
+private fun normalizeTransferIdentity(path: String, separator: String): String {
+    return normalizeTransferPath(path, separator).ifBlank { separator.ifBlank { "/" } }
 }
 
 private fun normalizeTransferPath(path: String, separator: String): String {
@@ -854,10 +938,4 @@ private fun pathDepth(path: String, separator: String): Int {
     return normalizeTransferPath(path, separator)
         .split(separator.ifBlank { "/" }.firstOrNull() ?: '/', '/', '\\')
         .count { part -> part.isNotBlank() }
-}
-
-private fun sanitizePathSegment(value: String): String {
-    return value
-        .replace(Regex("[\\\\/:*?\"<>|]+"), "_")
-        .ifBlank { "device" }
 }

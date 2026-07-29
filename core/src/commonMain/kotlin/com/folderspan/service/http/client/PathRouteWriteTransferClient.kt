@@ -8,6 +8,10 @@ import com.folderspan.service.file.DeviceTransportPipelineConfig
 import com.folderspan.service.file.runDeviceTransportPipeline
 import com.folderspan.service.file.sameTargetFileWriteParallelism
 import com.folderspan.service.operation.*
+import com.folderspan.security.DestinationOperation
+import com.folderspan.security.joinValidatedTransferPath
+import com.folderspan.security.parseTransferRelativePath
+import com.folderspan.security.resolveContainedTransferPath
 import com.folderspan.ui.state.main.*
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
@@ -280,8 +284,29 @@ internal class PathRouteWriteTransferClient(
         onProgress: (suspend (current: Int, total: Int) -> Unit)? = null
     ): Result<Boolean> {
         try {
-        val srcFileSimpleInfoPath = srcFileSimpleInfo.path + fileSimpleInfo.path
-        val destFileSimpleInfoPath = destFileSimpleInfo.path + fileSimpleInfo.path
+        val relativePath = runCatching {
+            parseTransferRelativePath(fileSimpleInfo.path)
+        }.getOrElse { error ->
+            return Result.failure(error)
+        }
+        val srcFileSimpleInfoPath = if (srcFileSimpleInfo.protocol == FileProtocol.Local) {
+            resolveContainedTransferPath(
+                authorizedRoot = srcFileSimpleInfo.path,
+                relativePath = relativePath,
+                operation = DestinationOperation.Read,
+            ).getOrElse { error -> return Result.failure(error) }
+        } else {
+            joinValidatedTransferPath(srcFileSimpleInfo.path, relativePath, "/")
+        }
+        val destFileSimpleInfoPath = if (destFileSimpleInfo.protocol == FileProtocol.Local) {
+            resolveContainedTransferPath(
+                authorizedRoot = destFileSimpleInfo.path,
+                relativePath = relativePath,
+                operation = DestinationOperation.Write,
+            ).getOrElse { error -> return Result.failure(error) }
+        } else {
+            joinValidatedTransferPath(destFileSimpleInfo.path, relativePath, "/")
+        }
         LogKit.d("任务路径：src=$srcFileSimpleInfoPath dest=$destFileSimpleInfoPath")
 
         // 当前处理路径用于 UI 展示

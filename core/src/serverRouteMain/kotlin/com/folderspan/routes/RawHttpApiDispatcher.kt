@@ -4,6 +4,7 @@ import com.folderspan.createSettings
 import com.folderspan.db.FolderSpanDatabase
 import com.folderspan.exception.EmptyDataException
 import com.folderspan.exception.ParameterErrorException
+import com.folderspan.security.DeviceConnectChallengeRegistry
 import com.folderspan.service.bookmark.DeviceBookmarkService
 import com.folderspan.service.file.DeviceFileCopyService
 import com.folderspan.service.file.DeviceFileService
@@ -30,6 +31,7 @@ class RawHttpApiDispatcher : KoinComponent {
     internal val fileShareState by inject<FileShareState>()
     internal val fileBookmarkState by inject<com.folderspan.ui.state.file.FileBookmarkState>()
     internal val rawHttpWebRtcSignalingHub = HttpWebRtcSignalingHub()
+    internal val deviceConnectChallenges = DeviceConnectChallengeRegistry()
 
     internal val fileService by lazy {
         DeviceFileService(

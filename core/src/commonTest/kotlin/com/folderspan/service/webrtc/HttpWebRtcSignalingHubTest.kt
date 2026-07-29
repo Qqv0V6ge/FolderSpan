@@ -52,17 +52,27 @@ class HttpWebRtcSignalingHubTest {
         hub.registerHost(app)
         val browserJoin = hub.join(HttpWebRtcSignalingRole.Browser, browser)
 
-        val accepted = (1..32).map {
+        val accepted = (1..32).map { index ->
             hub.send(
                 clientId = browser.id,
                 clientToken = browserJoin.clientToken,
-                message = SignalingMessage(type = "connect-request", from = browser, to = app)
+                message = SignalingMessage(
+                    type = "connect-request",
+                    requestId = "request-${index.toString().padStart(24, '0')}",
+                    from = browser,
+                    to = app,
+                )
             )
         }
         val rejected = hub.send(
             clientId = browser.id,
             clientToken = browserJoin.clientToken,
-            message = SignalingMessage(type = "connect-request", from = browser, to = app)
+            message = SignalingMessage(
+                type = "connect-request",
+                requestId = "request-over-rate-limit-000000",
+                from = browser,
+                to = app,
+            )
         )
 
         assertTrue(accepted.all { response -> response.accepted })
@@ -103,11 +113,19 @@ class HttpWebRtcSignalingHubTest {
         val newApp = SignalingDevice(id = "app-new", name = "New Desktop")
         val browser = SignalingDevice(id = "browser", name = "Browser")
 
-        hub.registerHost(oldApp)
-        hub.registerHost(newApp)
+        val oldJoin = hub.registerHost(oldApp)
+        val newJoin = hub.registerHost(newApp)
         val browserJoin = hub.join(HttpWebRtcSignalingRole.Browser, browser)
 
         assertEquals(listOf(newApp), browserJoin.peers)
+        assertFalse(oldJoin.sessionId == newJoin.sessionId)
+        assertFalse(
+            hub.send(
+                clientId = oldApp.id,
+                clientToken = oldJoin.clientToken,
+                SignalingMessage(type = "connect-approved", from = oldApp, to = browser),
+            ).accepted,
+        )
     }
 
     @Test
@@ -239,6 +257,128 @@ class HttpWebRtcSignalingHubTest {
     }
 
     @Test
+    fun `browser cannot approve itself through the host route`() {
+        val hub = HttpWebRtcSignalingHub()
+        val app = SignalingDevice(id = "app")
+        val browser = SignalingDevice(id = "browser")
+        hub.registerHost(app)
+        val browserJoin = hub.join(HttpWebRtcSignalingRole.Browser, browser)
+
+        val result = hub.send(
+            clientId = browser.id,
+            clientToken = browserJoin.clientToken,
+            SignalingMessage(
+                type = "connect-approved",
+                from = browser,
+                to = app,
+                authToken = "must-not-be-routed",
+            ),
+        )
+
+        assertFalse(result.accepted)
+        assertEquals("SIGNAL_STATE_NOT_ALLOWED", result.code)
+    }
+
+    @Test
+    fun `reused browser device id cannot replay departed session events`() {
+        val hub = HttpWebRtcSignalingHub()
+        val app = SignalingDevice(id = "app")
+        val browser = SignalingDevice(id = "browser")
+        val hostJoin = hub.registerHost(app)
+        val firstJoin = hub.join(HttpWebRtcSignalingRole.Browser, browser)
+        val requestId = "replay-request-0000000000000001"
+        assertTrue(
+            hub.send(
+                clientId = browser.id,
+                clientToken = firstJoin.clientToken,
+                SignalingMessage(
+                    type = "connect-request",
+                    requestId = requestId,
+                    from = browser,
+                    to = app,
+                ),
+            ).accepted,
+        )
+        assertTrue(
+            hub.send(
+                clientId = app.id,
+                clientToken = hostJoin.clientToken,
+                SignalingMessage(
+                    type = "connect-approved",
+                    requestId = requestId,
+                    from = app,
+                    to = browser,
+                    authToken = "departed-session-secret",
+                ),
+            ).accepted,
+        )
+
+        assertTrue(hub.leave(browser.id, firstJoin.clientToken).accepted)
+        val replacementJoin = hub.join(HttpWebRtcSignalingRole.Browser, browser)
+
+        assertFalse(firstJoin.clientToken == replacementJoin.clientToken)
+        assertFalse(firstJoin.sessionId == replacementJoin.sessionId)
+        assertTrue(
+            hub.poll(browser.id, replacementJoin.clientToken, 0).messages.none { message ->
+                message.authToken == "departed-session-secret"
+            },
+        )
+    }
+
+    @Test
+    fun `expired sessions and stop purge tokens events and approvals`() {
+        var now = 1_000L
+        val hub = HttpWebRtcSignalingHub(clockMs = { now })
+        val app = SignalingDevice(id = "app")
+        val browser = SignalingDevice(id = "browser")
+        val hostJoin = hub.registerHost(app)
+        val browserJoin = hub.join(HttpWebRtcSignalingRole.Browser, browser)
+        val requestId = "timeout-request-000000000000001"
+
+        assertTrue(
+            hub.send(
+                browser.id,
+                browserJoin.clientToken,
+                SignalingMessage(
+                    type = "connect-request",
+                    requestId = requestId,
+                    from = browser,
+                    to = app,
+                ),
+            ).accepted,
+        )
+
+        now += 2 * 60_000L + 1L
+        assertEquals(null, hub.discoverHost().host)
+        assertTrue(hub.poll(browser.id, browserJoin.clientToken, 0).messages.isEmpty())
+        assertFalse(
+            hub.send(
+                app.id,
+                hostJoin.clientToken,
+                SignalingMessage(
+                    type = "connect-approved",
+                    requestId = requestId,
+                    from = app,
+                    to = browser,
+                ),
+            ).accepted,
+        )
+
+        val replacementHost = hub.registerHost(app)
+        val replacementBrowser = hub.join(HttpWebRtcSignalingRole.Browser, browser)
+        hub.stop()
+        assertEquals(null, hub.discoverHost().host)
+        assertTrue(hub.poll(browser.id, replacementBrowser.clientToken, 0).messages.isEmpty())
+        assertFalse(
+            hub.send(
+                app.id,
+                replacementHost.clientToken,
+                SignalingMessage(type = "answer", from = app, to = browser, sdp = "v=0"),
+            ).accepted,
+        )
+    }
+
+    @Test
     fun `app routes signaling to the selected browser only`() {
         val hub = HttpWebRtcSignalingHub()
         val app = SignalingDevice(id = "app")
@@ -247,6 +387,32 @@ class HttpWebRtcSignalingHubTest {
         val hostJoin = hub.registerHost(app)
         val browserAJoin = hub.join(HttpWebRtcSignalingRole.Browser, browserA)
         val browserBJoin = hub.join(HttpWebRtcSignalingRole.Browser, browserB)
+        val requestId = "selected-browser-00000000000001"
+        assertTrue(
+            hub.send(
+                clientId = browserA.id,
+                clientToken = browserAJoin.clientToken,
+                SignalingMessage(
+                    type = "connect-request",
+                    requestId = requestId,
+                    from = browserA,
+                    to = app,
+                ),
+            ).accepted,
+        )
+        assertTrue(
+            hub.send(
+                clientId = app.id,
+                clientToken = hostJoin.clientToken,
+                SignalingMessage(
+                    type = "connect-approved",
+                    requestId = requestId,
+                    from = app,
+                    to = browserA,
+                ),
+            ).accepted,
+        )
+        val browserACursor = hub.poll(browserA.id, browserAJoin.clientToken, 0).nextCursor
 
         val result = hub.send(
             clientId = app.id,
@@ -260,7 +426,10 @@ class HttpWebRtcSignalingHubTest {
         )
 
         assertTrue(result.accepted)
-        assertEquals(listOf("answer"), hub.poll(browserA.id, browserAJoin.clientToken, 0).messages.map { it.type })
+        assertEquals(
+            listOf("answer"),
+            hub.poll(browserA.id, browserAJoin.clientToken, browserACursor).messages.map { it.type },
+        )
         assertTrue(hub.poll(browserB.id, browserBJoin.clientToken, 0).messages.none { it.type == "answer" })
     }
 

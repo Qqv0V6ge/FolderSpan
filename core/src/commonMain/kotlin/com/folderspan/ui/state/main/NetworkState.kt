@@ -8,6 +8,8 @@ import com.folderspan.data.main.network.NetworkDriveExtras
 import com.folderspan.data.main.network.NetworkEntry
 import com.folderspan.data.main.network.NetworkShare
 import com.folderspan.db.FolderSpanDatabase
+import com.folderspan.security.NormalizedRemoteEndpoint
+import com.folderspan.security.SftpTrustPolicy
 import com.folderspan.utils.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -49,19 +51,72 @@ class NetworkState(private val database: FolderSpanDatabase) {
         entries.removeAll { item -> item.isPersisted }
         connectedEntries.removeAll { item -> item.isPersisted }
         if (saved.isEmpty()) return
-        val newItems = saved.map { item ->
+        val newItems = mutableListOf<NetworkEntry>()
+        for (item in saved) {
             val extras = decodeExtras(item.extras)
-            val password = decodePassword(item.password)
+            val storedPassword = decodePassword(item.password)
+            var password = storedPassword
+            var requiresUserReview = false
             val network = if (item.protocol == NetworkShare.PROTOCOL) {
+                val migrated = parseShareNetworkLink(item.host)
+                if (migrated == null) {
+                    LogKit.w("已阻止加载无法安全迁移的 LinkShare 地址: id=${item.id}")
+                    continue
+                }
+                val migratedPassword = migrated.password.orEmpty()
+                if (password.isBlank()) {
+                    password = migratedPassword
+                } else if (migratedPassword.isNotBlank() && migratedPassword != password) {
+                    requiresUserReview = true
+                }
+                requiresUserReview = requiresUserReview || migrated.requiresUserReview
+                if (migrated.baseUrl != item.host || password != storedPassword) {
+                    runCatching {
+                        withContext(Dispatchers.Default) {
+                            database.networkDriveQueries.updateById(
+                                name = item.name,
+                                protocol = item.protocol,
+                                host = migrated.baseUrl,
+                                username = item.username,
+                                password = encodePassword(password),
+                                pathSeparator = item.pathSeparator,
+                                pinned = item.pinned,
+                                extras = item.extras,
+                                id = item.id,
+                            ).awaitDatabaseReady()
+                        }
+                    }.onFailure { error ->
+                        requiresUserReview = true
+                        LogKit.w("迁移 LinkShare HTTPS 地址失败: id=${item.id}, message=${error.message}")
+                    }
+                }
                 NetworkShare(
                     name = item.name,
-                    baseUrl = item.host,
+                    baseUrl = migrated.baseUrl,
                     password = password,
                     pathSeparator = item.pathSeparator.ifBlank { "/" },
                     username = item.username,
                     pinned = item.pinned != 0L,
                 )
             } else {
+                if (item.protocol == "SFTP") {
+                    val endpoint = NetworkHostUtils.resolveHostPort(item.host, 22)
+                    val trustDecision = runCatching {
+                        SftpTrustPolicy.evaluateEnrollment(
+                            endpoint = NormalizedRemoteEndpoint(endpoint.host, endpoint.port ?: 22),
+                            knownHosts = extras.sftp.knownHosts,
+                            confirmedFingerprint = extras.sftp.confirmedHostKeyFingerprint,
+                            confirmedEndpoint = extras.sftp.confirmedHostKeyEndpoint,
+                        )
+                    }.getOrNull()
+                    if (trustDecision?.ready != true) {
+                        requiresUserReview = true
+                    }
+                }
+                if (item.protocol == "FTP" && extras.ftp.ftpsEnabled && extras.securityVersion < 2) {
+                    // 旧 FTPS 条目需要用户重新确认主机名；重新保存后启用严格 hostname 校验。
+                    requiresUserReview = true
+                }
                 Network(
                     name = item.name,
                     pathSeparator = item.pathSeparator.ifBlank { defaultPathSeparator(item.protocol) },
@@ -73,10 +128,11 @@ class NetworkState(private val database: FolderSpanDatabase) {
                     extras = extras
                 )
             }
-            NetworkEntry(
+            newItems += NetworkEntry(
                 id = item.id,
                 network = network,
-                isPersisted = true
+                isPersisted = true,
+                requiresUserReview = requiresUserReview,
             )
         }
         entries.addAll(newItems)
@@ -100,6 +156,10 @@ class NetworkState(private val database: FolderSpanDatabase) {
     }
 
     fun connectEntry(entry: NetworkEntry) {
+        if (entry.requiresUserReview) {
+            LogKit.w("已阻止连接待安全复核的网络磁盘: id=${entry.id}")
+            return
+        }
         if (connectedEntries.any { item -> item.network == entry.network }) return
         connectedEntries.add(entry)
     }
@@ -143,7 +203,11 @@ class NetworkState(private val database: FolderSpanDatabase) {
         }
     }
 
-    suspend fun updateEntry(entry: NetworkEntry, network: Network) {
+    suspend fun updateEntry(
+        entry: NetworkEntry,
+        network: Network,
+        clearSecurityReview: Boolean = false,
+    ) {
         val index = entries.indexOf(entry)
         if (index < 0) return
         if (entry.isPersisted) {
@@ -165,7 +229,10 @@ class NetworkState(private val database: FolderSpanDatabase) {
                 LogKit.w(AppStrings.ui_failed_update_network_disk_arg0.format(arg0 = (e.message).toString()))
             }
         }
-        val updated = entry.copy(network = network)
+        val updated = entry.copy(
+            network = network,
+            requiresUserReview = entry.requiresUserReview && !clearSecurityReview,
+        )
         entries[index] = updated
         updateConnectedEntry(entry, updated)
         if (entry.isPersisted) {

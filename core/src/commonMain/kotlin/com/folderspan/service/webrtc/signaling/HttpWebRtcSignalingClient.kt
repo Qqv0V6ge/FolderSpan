@@ -1,6 +1,8 @@
 package com.folderspan.service.webrtc.signaling
 
 import com.folderspan.getSocketDevice
+import com.folderspan.security.CURRENT_NETWORK_SECURITY_VERSION
+import com.folderspan.security.actionableSecureTransportError
 import com.folderspan.service.http.client.createNoProxyHttpClient
 import com.folderspan.service.webrtc.WebRtcRoomConnectionProbeClient
 import com.folderspan.utils.LogKit
@@ -29,6 +31,8 @@ class HttpWebRtcSignalingClient(
     private var cursor: Long = 0L
     private var clientId: String = ""
     private var clientToken: String = ""
+    var sessionId: String = ""
+        private set
 
     override val messages: Flow<SignalingMessage> = _messages.asSharedFlow()
     override val openedEvents: Flow<Unit> = _openedEvents.asSharedFlow()
@@ -45,7 +49,8 @@ class HttpWebRtcSignalingClient(
                     body = json.encodeToString(
                         HttpWebRtcJoinRequest(
                             role = role,
-                            device = localDevice
+                            device = localDevice,
+                            securityVersion = CURRENT_NETWORK_SECURITY_VERSION,
                         )
                     )
                 )
@@ -53,6 +58,8 @@ class HttpWebRtcSignalingClient(
                     throw IllegalStateException(joinResponse.message ?: joinResponse.code)
                 }
                 clientId = joinResponse.clientId
+                sessionId = joinResponse.sessionId.takeIf { it.isNotBlank() }
+                    ?: throw IllegalStateException("HTTP WebRTC signaling server did not issue a session id")
                 clientToken = joinResponse.clientToken
                 cursor = joinResponse.nextCursor
                 joinResponse.messages.forEach { message -> _messages.tryEmit(message) }
@@ -73,8 +80,9 @@ class HttpWebRtcSignalingClient(
                 if (error is CancellationException) {
                     LogKit.i("HTTP WebRTC 信令连接已取消: ${error.message}")
                 } else {
-                    _failureEvents.tryEmit(error)
-                    LogKit.e("HTTP WebRTC 信令连接失败: ${error.message}", error)
+                    val actionableError = actionableSecureTransportError(error)
+                    _failureEvents.tryEmit(actionableError)
+                    LogKit.e("HTTP WebRTC 信令连接失败: ${actionableError.message}", actionableError)
                 }
             } finally {
                 job = null
@@ -114,6 +122,7 @@ class HttpWebRtcSignalingClient(
             }
         }
         client.close()
+        sessionId = ""
         _closedEvents.tryEmit(Unit)
     }
 

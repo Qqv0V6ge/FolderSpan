@@ -100,9 +100,17 @@ class MultiPeerWebRtcControllerTest {
     }
 
     @Test
+    fun peerConnectionAndIceBudgetsRejectResourceFlooding() {
+        assertTrue(canAllocatePeerConnection(activeConnections = 31, limit = 32))
+        assertFalse(canAllocatePeerConnection(activeConnections = 32, limit = 32))
+        assertTrue(shouldRetainRemoteIceCandidate(currentCount = 255, limit = 256))
+        assertFalse(shouldRetainRemoteIceCandidate(currentCount = 256, limit = 256))
+    }
+
+    @Test
     fun httpSignalingOpenedMarksCurrentRoomConnected() {
-        val config = buildBrowserWebRtcConfig("http://127.0.0.1:12040")
-        val staleConfig = buildBrowserWebRtcConfig("http://127.0.0.1:12041")
+        val config = buildBrowserWebRtcConfig("https://127.0.0.1:12040")
+        val staleConfig = buildBrowserWebRtcConfig("https://127.0.0.1:12041")
 
         val state = resolveHttpSignalingOpenedRoomState(
             currentConfig = config,

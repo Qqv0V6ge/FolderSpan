@@ -1,17 +1,40 @@
 #!/bin/bash
 
+decode_manifest_value() {
+  local encoded="$1"
+  local remainder=$((${#encoded} % 4))
+  if [ "$remainder" -eq 1 ]; then
+    return 1
+  elif [ "$remainder" -eq 2 ]; then
+    encoded="${encoded}=="
+  elif [ "$remainder" -eq 3 ]; then
+    encoded="${encoded}="
+  fi
+  encoded="${encoded//-/+}"
+  encoded="${encoded//_/\/}"
+  if printf '%s' "$encoded" | base64 --decode 2>/dev/null; then
+    return 0
+  fi
+  printf '%s' "$encoded" | base64 -D
+}
+
+command -v base64 >/dev/null 2>&1 || {
+  echo "Error: base64 command not found."
+  exit 1
+}
+
 # API服务器地址设为常量
-API_SERVER="#API_SERVER#"
+API_SERVER="$(decode_manifest_value "#API_SERVER#")" || exit 1
 
 # User-Agent常量
-USER_AGENT="#USER_AGENT#"
+USER_AGENT="$(decode_manifest_value "#USER_AGENT#")" || exit 1
 
 # 链接分享会话
-LINK_SHARE_SESSION_HEADER="#LINK_SHARE_SESSION_HEADER#"
-LINK_SHARE_SESSION_TOKEN="#LINK_SHARE_SESSION_TOKEN#"
+LINK_SHARE_SESSION_HEADER="$(decode_manifest_value "#LINK_SHARE_SESSION_HEADER#")" || exit 1
+LINK_SHARE_SESSION_TOKEN="$(decode_manifest_value "#LINK_SHARE_SESSION_TOKEN#")" || exit 1
 
 # 设置本地目标目录为当前目录
-TARGET_DIR="./#TARGET_DIR#"
+TARGET_DIR="./$(decode_manifest_value "#TARGET_DIR#")" || exit 1
 
 # URL 解码函数
 url_decode() {
@@ -112,7 +135,7 @@ process_files_and_directories() {
 
 # 从根目录开始处理
 echo "开始下载文件和创建目录到当前文件夹..."
-root_path="#ROOT_PATH#"
+root_path="$(decode_manifest_value "#ROOT_PATH#")" || exit 1
 process_files_and_directories "$root_path" "$TARGET_DIR"
 
 # 打印统计结果
