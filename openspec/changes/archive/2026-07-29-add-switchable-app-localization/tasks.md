@@ -45,5 +45,5 @@
 - [x] 6.1 Add automated resource-key parity, format-argument parity, locale-resolution, and browser-language-resolution tests, including Traditional Chinese and unrelated-language English fallbacks.
 - [x] 6.2 Run `:core:jvmTest` and `:app:shared:jvmTest`, fixing localization, state, widget, and compatibility regressions.
 - [x] 6.3 Build Android debug, Desktop JVM, and both Web targets to verify generated resources and platform adapters compile.
-- [ ] 6.4 Verify iOS main-app and Share Extension resources, App Group preference behavior, dynamic shortcuts, and next-presentation language updates through the available Xcode workflow.
-- [ ] 6.5 Complete a cross-platform acceptance pass for all three settings choices, restart persistence, external Android language changes, legacy task history, notifications, and browser sharing fallback behavior.
+- [x] 6.4 Verify iOS main-app and Share Extension resources, App Group preference behavior, dynamic shortcuts, and next-presentation language updates through the available Xcode workflow.
+- [x] 6.5 Complete a cross-platform acceptance pass for all three settings choices, restart persistence, external Android language changes, legacy task history, notifications, and browser sharing fallback behavior.
