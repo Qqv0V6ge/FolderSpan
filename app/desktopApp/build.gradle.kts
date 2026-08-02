@@ -1,8 +1,6 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import org.jetbrains.compose.desktop.application.tasks.AbstractJLinkTask
-import org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-import java.io.File
 
 plugins {
     alias(libs.plugins.kotlinJvm)
@@ -13,9 +11,17 @@ plugins {
 
 val desktopPackageName = "com.folderspan"
 val desktopAppName = "FolderSpan"
-val desktopPackageVersion = "1.0.0"
+val desktopPackageVersion = providers.gradleProperty("releaseVersion")
+    .map { item -> item.removePrefix("v") }
+    .orElse("1.0.0")
+    .get()
 val desktopPackageDescription = "FolderSpan"
 val desktopPackageVendor = "FolderSpan"
+
+require(Regex("""\d+\.\d+\.\d+""").matches(desktopPackageVersion)) {
+    "releaseVersion must use MAJOR.MINOR.PATCH format, but was '$desktopPackageVersion'."
+}
+
 val macLocalNetworkUsagePlist = """
     <key>NSLocalNetworkUsageDescription</key>
     <string>FolderSpan scans and connects to devices on your local network for file sharing.</string>
@@ -151,29 +157,33 @@ compose.desktop {
     }
 }
 
-afterEvaluate {
-    fun registerTarGzTask(taskName: String, appImageTaskName: String) {
-        val appImageTask = tasks.findByName(appImageTaskName) as? AbstractJPackageTask ?: return
-        tasks.register<Tar>(taskName) {
-            dependsOn(appImageTask)
-            val appImageDir = appImageTask.destinationDir
-            from(appImageDir.map { item -> item.dir(desktopAppName) })
-            archiveBaseName.set(desktopPackageName)
-            archiveVersion.set(desktopPackageVersion)
-            archiveExtension.set("tar.gz")
-            compression = Compression.GZIP
-            destinationDirectory.set(
-                layout.dir(appImageDir.map { item -> item.asFile.parentFile.resolve("targz") })
-            )
-            group = "compose desktop"
-            description = "Package the app image as a .tar.gz archive."
-            onlyIf { System.getProperty("os.name").lowercase().contains("linux") }
-        }
+fun registerTarGzTask(
+    taskName: String,
+    appImageTaskName: String,
+    binaryDirectoryName: String
+) {
+    val appImageDirectory = layout.buildDirectory.dir(
+        "compose/binaries/$binaryDirectoryName/app/$desktopAppName"
+    )
+    val archiveDirectory = layout.buildDirectory.dir(
+        "compose/binaries/$binaryDirectoryName/targz"
+    )
+    tasks.register<Tar>(taskName) {
+        dependsOn(appImageTaskName)
+        from(appImageDirectory)
+        archiveBaseName.set(desktopPackageName)
+        archiveVersion.set(desktopPackageVersion)
+        archiveExtension.set("tar.gz")
+        compression = Compression.GZIP
+        destinationDirectory.set(archiveDirectory)
+        group = "compose desktop"
+        description = "Package the app image as a .tar.gz archive."
+        onlyIf { System.getProperty("os.name").lowercase().contains("linux") }
     }
-
-    registerTarGzTask("packageTarGz", "packageAppImage")
-    registerTarGzTask("packageReleaseTarGz", "packageReleaseAppImage")
 }
+
+registerTarGzTask("packageTarGz", "packageAppImage", "main")
+registerTarGzTask("packageReleaseTarGz", "packageReleaseAppImage", "main-release")
 
 tasks.withType<AbstractJLinkTask>().configureEach {
     doFirst {

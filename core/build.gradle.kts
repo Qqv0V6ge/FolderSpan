@@ -291,7 +291,9 @@ fun webrtcJvmClassifier(): String? {
                 else -> null
             }
         }
-        osName.contains("windows") -> "windows-x86_64"
+        osName.contains("windows") -> {
+            if (arch.contains("x86_64") || arch.contains("amd64")) "windows-x86_64" else null
+        }
         else -> null
     }
 }
@@ -630,9 +632,12 @@ kotlin {
             implementation(libs.knotify)
             implementation(libs.sqldelight.driver.adapters)
             implementation(libs.sqldelight.driver.sqlite)
-            implementation(libs.webrtc.java)
+            // Select the native classifier explicitly; Windows ARM64 has no upstream JNI artifact.
+            implementation("dev.onvoid.webrtc:webrtc-java:$webrtcJavaVersion") {
+                isTransitive = false
+            }
             webrtcJvmClassifier()?.let { classifier ->
-                implementation("dev.onvoid.webrtc:webrtc-java:$webrtcJavaVersion:$classifier")
+                implementation("dev.onvoid.webrtc:webrtc-java:$webrtcJavaVersion:$classifier@jar")
             }
         }
         jvmTest.dependencies {

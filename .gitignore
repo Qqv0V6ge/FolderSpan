@@ -19,6 +19,7 @@ captures
 !*.xcworkspace/contents.xcworkspacedata
 **/xcshareddata/WorkspaceSettings.xcsettings
 node_modules/
+.flatpak-builder/
 app/iosApp/DerivedData/
 app/iosApp/Pods/
 server/keystore.p12

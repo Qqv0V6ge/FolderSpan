@@ -7,9 +7,11 @@
 | 平台 | Release 命令 | 产物位置 |
 | --- | --- | --- |
 | Android APK | `./gradlew :app:androidApp:assembleRelease` | `app/androidApp/build/outputs/apk/release/*.apk` |
-| Android AAB | `./gradlew :app:androidApp:bundleRelease` | `app/androidApp/build/outputs/bundle/release/*.aab` |
-| Linux | 见“Desktop”章节 | `app/desktopApp/build/compose/binaries/main-release/` |
-| Windows | `./gradlew :app:desktopApp:packageReleaseDistributionForCurrentOS` | `app/desktopApp/build/compose/binaries/main-release/{msi,exe}/` |
+| Android AAB | `./gradlew :app:androidApp:bundleRelease -PandroidEnableAbiSplits=false` | `app/androidApp/build/outputs/bundle/release/*.aab` |
+| Linux DEB/RPM/TAR.GZ（x86_64、ARM64） | 见“Desktop”章节 | `app/desktopApp/build/compose/binaries/main-release/` |
+| Linux Flatpak（x86_64、ARM64） | 见“Desktop”章节 | `app/desktopApp/build/compose/binaries/main-release/flatpak/*.flatpak` |
+| Windows x64 | `./gradlew :app:desktopApp:packageReleaseDistributionForCurrentOS` | `app/desktopApp/build/compose/binaries/main-release/{msi,exe}/` |
+| Windows ARM64 | 见“Desktop”章节 | `app/desktopApp/build/compose/binaries/main-release/zip/*.zip` |
 | macOS | `./gradlew :app:desktopApp:packageReleaseDistributionForCurrentOS` | `app/desktopApp/build/compose/binaries/main-release/{dmg,pkg}/` |
 | iOS Archive | 见“iOS”章节 | `app/iosApp/build/release/FolderSpan.xcarchive` |
 | iOS IPA | 见“iOS”章节 | `app/iosApp/build/release/export/*.ipa` |
@@ -22,11 +24,17 @@
 
 ### 版本号
 
-当前各平台版本号分别维护，发布前需要保持一致：
+Android 和 Desktop 可通过 Gradle 属性 `releaseVersion` 统一设置版本号；未提供时默认使用 `1.0.0`。CI 会从 `vMAJOR.MINOR.PATCH` 标签自动注入该属性。iOS 仍单独维护版本号：
 
-- Android：`app/androidApp/build.gradle.kts` 中的 `versionCode` 和 `versionName`。
-- Desktop：`app/desktopApp/build.gradle.kts` 中的 `desktopPackageVersion`。
+- Android：`releaseVersion` 设置 `versionName`，`androidVersionCode` 设置 `versionCode`。
+- Desktop：`releaseVersion` 设置 `desktopPackageVersion`。
 - iOS：`app/iosApp/Configuration/Config.xcconfig` 中的 `CURRENT_PROJECT_VERSION` 和 `MARKETING_VERSION`。
+
+本地指定统一版本的示例：
+
+```bash
+./gradlew <task> -PreleaseVersion=1.2.3
+```
 
 ### 基础检查
 
@@ -60,7 +68,7 @@ ANDROID_KEY_ALIAS
 ANDROID_KEY_PASSWORD
 ```
 
-四项必须同时有效。若 `keystore.properties` 已存在但 `storeFile` 指向不存在的文件，构建会在 `validateSigningRelease` 阶段失败。不要提交密钥文件、密码或包含密码的本地配置。
+四项必须同时有效。环境变量优先于 `keystore.properties`；未提供环境变量时，若本地配置中的 `storeFile` 指向不存在的文件，构建会在 `validateSigningRelease` 阶段失败。不要提交密钥文件、密码或包含密码的本地配置。
 
 ### APK
 
@@ -81,7 +89,8 @@ app/androidApp/build/outputs/apk/release/
 用于 Google Play 等应用商店发布：
 
 ```bash
-./gradlew :app:androidApp:bundleRelease
+./gradlew :app:androidApp:bundleRelease \
+  -PandroidEnableAbiSplits=false
 ```
 
 产物目录：
@@ -89,6 +98,8 @@ app/androidApp/build/outputs/apk/release/
 ```text
 app/androidApp/build/outputs/bundle/release/
 ```
+
+项目默认启用多 ABI APK 拆分。AGP 不允许在该配置下直接生成 AAB，因此构建 AAB 时必须通过 `androidEnableAbiSplits=false` 关闭 APK 拆分。CI 会自动将 AAB 与多 ABI APK 分成两个干净构建。
 
 同时保留混淆映射目录，便于还原线上崩溃堆栈：
 
@@ -125,6 +136,7 @@ app/desktopApp/build/compose/binaries/main-release/
 | `packageReleaseDeb` | `main-release/deb/` | Debian/Ubuntu 安装包，需要系统提供 DEB 打包工具 |
 | `packageReleaseRpm` | `main-release/rpm/` | Fedora/RHEL 系安装包，需要系统提供 RPM 打包工具 |
 | `packageReleaseTarGz` | `main-release/targz/com.folderspan-<version>.tar.gz` | 对可运行目录进行归档，适合通用分发 |
+| Flatpak CLI | `main-release/flatpak/FolderSpan-<version>-<arch>.flatpak` | 封装 release app image；CI 分别生成 x86_64 与 aarch64 bundle |
 
 也可执行当前系统已配置格式的聚合任务：
 
@@ -132,7 +144,7 @@ app/desktopApp/build/compose/binaries/main-release/
 ./gradlew :app:desktopApp:packageReleaseDistributionForCurrentOS
 ```
 
-该聚合任务不包含仓库自定义的 `packageReleaseTarGz`，需要时应单独执行。Flatpak 目前只有方案文档，尚无可直接生成 Flatpak 的构建任务，参见 `docs/flatpak-packaging.md`。
+该聚合任务不包含仓库自定义的 `packageReleaseTarGz`，需要时应单独执行。Flatpak 也不是 Compose Desktop 的原生 `TargetFormat`，由 GitHub Actions 在 release app image 生成后自动完成二次封装。
 
 ### Windows
 
@@ -155,6 +167,14 @@ gradlew.bat :app:desktopApp:packageReleaseExe
 app/desktopApp/build/compose/binaries/main-release/msi/
 app/desktopApp/build/compose/binaries/main-release/exe/
 ```
+
+CI 的 Windows ARM64 任务运行在 `windows-11-arm`，使用 Microsoft OpenJDK 17 执行 `packageReleaseAppImage`，随后将可运行目录压缩为：
+
+```text
+app/desktopApp/build/compose/binaries/main-release/zip/FolderSpan-<version>-windows-arm64.zip
+```
+
+该 ZIP 不依赖 WiX，解压后直接运行 `FolderSpan.exe`。`webrtc-java 0.14.0` 暂无 Windows ARM64 原生库，因此 ARM64 便携包暂不支持本机 WebRTC；Windows x64 MSI/EXE 不受此限制。
 
 ### macOS
 

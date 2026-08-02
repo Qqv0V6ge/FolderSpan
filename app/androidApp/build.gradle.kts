@@ -1,7 +1,5 @@
-import java.io.File
-import java.util.Properties
-import org.gradle.jvm.toolchain.JavaLanguageVersion
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.*
 
 plugins {
     alias(libs.plugins.androidApplication)
@@ -19,13 +17,33 @@ val keystoreProperties = Properties().apply {
 fun releaseSigningValue(propertyName: String, environmentName: String): String? {
     val propertyValue = keystoreProperties.getProperty(propertyName)
     val environmentValue = providers.environmentVariable(environmentName).orNull
-    return (propertyValue ?: environmentValue)?.takeIf { item -> item.isNotBlank() }
+    return (environmentValue ?: propertyValue)?.takeIf { item -> item.isNotBlank() }
 }
 
 val releaseStorePath = releaseSigningValue("storeFile", "ANDROID_STORE_FILE")
 val releaseStorePassword = releaseSigningValue("storePassword", "ANDROID_STORE_PASSWORD")
 val releaseKeyAlias = releaseSigningValue("keyAlias", "ANDROID_KEY_ALIAS")
 val releaseKeyPassword = releaseSigningValue("keyPassword", "ANDROID_KEY_PASSWORD")
+val releaseVersion = providers.gradleProperty("releaseVersion")
+    .map { item -> item.removePrefix("v") }
+    .orElse("1.0.0")
+    .get()
+val androidVersionCode = providers.gradleProperty("androidVersionCode")
+    .map { item -> item.toInt() }
+    .orElse(1)
+    .get()
+val androidEnableAbiSplits = providers.gradleProperty("androidEnableAbiSplits")
+    .map { item -> item.toBoolean() }
+    .orElse(true)
+    .get()
+
+require(Regex("""\d+\.\d+\.\d+""").matches(releaseVersion)) {
+    "releaseVersion must use MAJOR.MINOR.PATCH format, but was '$releaseVersion'."
+}
+require(androidVersionCode in 1..2_100_000_000) {
+    "androidVersionCode must be between 1 and 2100000000, but was '$androidVersionCode'."
+}
+
 val hasReleaseSigning = listOf(
     releaseStorePath,
     releaseStorePassword,
@@ -68,9 +86,9 @@ android {
         if (hasDebugSigning) {
             create("debugCustom") {
                 storeFile = debugStoreFile
-                storePassword = "android"
-                keyAlias = "androiddebugkey"
-                keyPassword = "android"
+                storePassword = "folderspan"
+                keyAlias = "folderspan_debug"
+                keyPassword = "folderspan"
             }
         }
         if (hasReleaseSigning) {
@@ -91,13 +109,13 @@ android {
         applicationId = "com.folderspan"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = androidVersionCode
+        versionName = releaseVersion
     }
 
     splits {
         abi {
-            isEnable = true
+            isEnable = androidEnableAbiSplits
             reset()
             include("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
             isUniversalApk = true
