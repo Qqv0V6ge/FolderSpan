@@ -25,6 +25,14 @@ internal enum class HttpRouteDisconnectReason {
     Explicit,
 }
 
+internal fun DeviceConnectType.toHttpConnectType(): ConnectType = when (this) {
+    DeviceConnectType.APPROVED -> ConnectType.Connect
+    DeviceConnectType.REJECTED,
+    DeviceConnectType.PERMANENTLY_BANNED -> ConnectType.Rejected
+    DeviceConnectType.AUTO_CONNECT,
+    DeviceConnectType.WAITING -> ConnectType.Fail
+}
+
 class HttpRouteClientManager : KoinComponent {
     private val deviceState by inject<DeviceState>()
 
@@ -179,16 +187,35 @@ class HttpRouteClientManager : KoinComponent {
         // 先获取认证令牌
         val tempClient = createHttpClient(baseUrl, tlsFingerprint)
         val tempDeviceClient = DeviceRouteClient(tempClient, this)
-        val result = tempDeviceClient.connectDevice(DeviceConnectRequest(getSocketDevice()))
-        tempClient.close()
+        val result = try {
+            tempDeviceClient.connectDevice(DeviceConnectRequest(getSocketDevice()))
+        } finally {
+            tempClient.close()
+        }
 
         if (result.isFailure) {
             throw result.exceptionOrNull()!!
         }
 
         val connectResponse = result.getOrThrow()
+        val resolvedConnectType = connectResponse.connectType.toHttpConnectType()
         if (connectResponse.connectType == DeviceConnectType.APPROVED) {
             TrustedDeviceCertificateStore.save(connectDevice.id, tlsFingerprint)
+        } else {
+            withContext(Dispatchers.Main) {
+                val rejectedDevice = connectDevice.withCopy(
+                    connectType = resolvedConnectType,
+                    token = "",
+                    httpClient = null,
+                )
+                val index = deviceState.socketDevices.indexOfFirst { item -> item.id == connectDevice.id }
+                if (index >= 0) {
+                    deviceState.socketDevices[index] = rejectedDevice
+                } else {
+                    deviceState.socketDevices.add(rejectedDevice)
+                }
+            }
+            return
         }
 
         // 文件/路径请求和设备控制请求分开连接池，避免大批量目录遍历挤压心跳与鉴权链路。
@@ -206,10 +233,7 @@ class HttpRouteClientManager : KoinComponent {
         pathRouteClient = PathRouteClient(sharedHttpClient, this)
 
         val socketDevice = connectDevice.withCopy(
-            connectType = if (connectResponse.connectType == DeviceConnectType.APPROVED)
-                ConnectType.Connect
-            else
-                ConnectType.Fail,
+            connectType = resolvedConnectType,
             token = connectResponse.token,
             httpClient = this,
         )

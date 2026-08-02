@@ -18,7 +18,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.main.DiskBase
-import com.folderspan.data.main.Local
 import com.folderspan.data.main.device.Device
 import com.folderspan.data.main.device.DeviceCategory
 import com.folderspan.data.main.device.DeviceConnectType
@@ -39,7 +38,6 @@ import com.folderspan.ui.state.main.MainState
 import com.folderspan.ui.state.main.NetworkState
 import com.folderspan.utils.SettingsUtils
 import com.folderspan.utils.awaitDatabaseReady
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -62,9 +60,7 @@ internal fun appDrawerDeviceNetworkActionsVisible(ipAddresses: List<String>): Bo
 
 // 通用的设备状态更新函数
 private fun updateDeviceStateAndConnect(
-    fileState: FileState,
     deviceState: DeviceState,
-    scope: CoroutineScope,
     device: SocketDevice,
     connectType: ConnectType,
     shouldConnect: Boolean = false
@@ -72,14 +68,7 @@ private fun updateDeviceStateAndConnect(
     deviceState.updateSocketDeviceConnectType(device, connectType)
 
     if (shouldConnect) {
-        scope.launch {
-            try {
-                deviceState.connect(device)
-            } catch (e: Exception) {
-                deviceState.updateSocketDeviceConnectType(device, Fail)
-                fileState.updateDesk(FileProtocol.Local, Local())
-            }
-        }
+        deviceState.connectInBackground(device)
     }
 }
 
@@ -377,7 +366,6 @@ private fun DeviceDrawerStateListItem(
     deviceState: DeviceState,
     onRequireNewDeviceDialog: (SocketDevice) -> Unit
 ) {
-    val scope = rememberCoroutineScope()
     DeviceDrawerListItem(
         device = device,
         selected = selected,
@@ -385,9 +373,7 @@ private fun DeviceDrawerStateListItem(
             when (device.connectType) {
                 UnConnect, Fail, Rejected -> {
                     updateDeviceStateAndConnect(
-                        fileState,
                         deviceState,
-                        scope,
                         device,
                         Loading,
                         shouldConnect = true
@@ -406,13 +392,13 @@ private fun DeviceDrawerStateListItem(
 
                 Loading -> {
                     deviceState.disconnectSocketDevice(device)
-                    updateDeviceStateAndConnect(fileState, deviceState, scope, device, UnConnect)
+                    updateDeviceStateAndConnect(deviceState, device, UnConnect)
                 }
             }
         },
         onCancelConnectionClick = {
             if (deviceState.disconnectSocketDevice(device)) {
-                updateDeviceStateAndConnect(fileState, deviceState, scope, device, UnConnect)
+                updateDeviceStateAndConnect(deviceState, device, UnConnect)
                 deviceState.devices.remove(deviceState.devices.firstOrNull { item -> item.id == device.id })
             }
         }
@@ -436,7 +422,6 @@ fun DeviceConnectNewDialog(
     onCancel: () -> Unit
 ) {
     val database = koinInject<FolderSpanDatabase>()
-    val fileState = koinInject<FileState>()
     val deviceState = koinInject<DeviceState>()
     val scope = rememberCoroutineScope()
 
@@ -449,7 +434,7 @@ fun DeviceConnectNewDialog(
                 roleId = -1L
             ).awaitDatabaseReady()
             // 连接设备并更新状态
-            updateDeviceStateAndConnect(fileState, deviceState, scope, socketDevice, Loading, shouldConnect = true)
+            updateDeviceStateAndConnect(deviceState, socketDevice, Loading, shouldConnect = true)
             onCancel()
         }
     }
