@@ -3,7 +3,7 @@
 本文件用于汇总仓库中的专项 Markdown 文件及其路径（已排除根目录通用文档和 `server/`、`openspec/`）；描述按“目录名 + 文档内容”生成。
 
 - docs / FolderSpan Android、Desktop（含双架构 Linux 与 Windows ARM64 便携包）、iOS 与 Web Release 打包命令、签名准备及产物位置：docs/release-packaging.md
-- docs / FolderSpan GitHub Actions CI/CD 触发规则、Android 签名 Secrets、多平台及多架构产物、版本发布与故障排查：docs/ci-cd-pipeline.md
+- docs / FolderSpan develop 预览与正式 Release 工作流、Android 临时签名 Secrets、多平台产物、版本发布及故障排查：docs/ci-cd-pipeline.md
 - docs / 权限需求与新增指引：docs/permissions.md
 - docs / 通知开发说明：docs/notifications.md
 - docs / 网络协议新增/维护需求清单（含 S3 Ktor 实现、iOS/Web 与断点续传）：docs/network-protocol-requirements.md

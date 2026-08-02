@@ -2,11 +2,8 @@ name: Build and Release
 
 on:
   push:
-    branches:
-      - "**"
     tags:
       - "v*"
-  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -47,11 +44,6 @@ jobs:
     needs: quality
     runs-on: ubuntu-24.04
     timeout-minutes: 45
-    env:
-      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-      ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
-      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
@@ -65,13 +57,13 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
-      - name: Build debug APK
-        if: github.event_name != 'workflow_dispatch' && !startsWith(github.ref, 'refs/tags/v')
-        run: ./gradlew :app:androidApp:assembleDebug --stacktrace
-
       - name: Validate and restore Android release signing
-        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
         shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           missing=()
           [[ -z "$ANDROID_KEYSTORE_BASE64" ]] && missing+=("ANDROID_KEYSTORE_BASE64")
@@ -84,49 +76,52 @@ jobs:
           fi
 
           keystore_path="$RUNNER_TEMP/folderspan-release.keystore"
+          umask 077
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore_path"
           echo "ANDROID_STORE_FILE=$keystore_path" >> "$GITHUB_ENV"
 
       - name: Build signed release AAB
-        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+        env:
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: >-
           ./gradlew :app:androidApp:bundleRelease
           -PandroidEnableAbiSplits=false
           --stacktrace
 
       - name: Stage release AAB
-        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
         shell: bash
         run: |
           mkdir -p release-artifacts/android
           cp app/androidApp/build/outputs/bundle/release/*.aab release-artifacts/android/
 
       - name: Build signed release APKs
-        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+        env:
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: ./gradlew :app:androidApp:clean :app:androidApp:assembleRelease --stacktrace
 
       - name: Stage release APKs
-        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
         shell: bash
         run: cp app/androidApp/build/outputs/apk/release/*.apk release-artifacts/android/
 
-      - name: Upload debug APK
-        if: github.event_name != 'workflow_dispatch' && !startsWith(github.ref, 'refs/tags/v')
-        uses: actions/upload-artifact@v7
-        with:
-          name: android-debug
-          path: app/androidApp/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-          retention-days: 14
-
       - name: Upload Android release packages
-        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@v7
         with:
           name: release-android
           path: release-artifacts/android/*
           if-no-files-found: error
           retention-days: 30
+
+      - name: Remove temporary Android keystore
+        if: always()
+        shell: bash
+        run: |
+          if [[ -n "${ANDROID_STORE_FILE:-}" ]]; then
+            rm -f -- "$ANDROID_STORE_FILE"
+          fi
 
   web:
     name: Package Web
@@ -149,7 +144,7 @@ jobs:
       - name: Build JS and Wasm production distribution
         run: ./gradlew :app:webApp:composeCompatibilityBrowserDistribution --stacktrace
 
-      - name: Create Web archive
+      - name: Create Web release archive
         shell: bash
         run: |
           archive="$GITHUB_WORKSPACE/folderspan-web-${ORG_GRADLE_PROJECT_releaseVersion#v}.zip"
@@ -159,7 +154,7 @@ jobs:
       - name: Upload Web package
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')) && 'release-web' || 'web-production' }}
+          name: release-web
           path: folderspan-web-*.zip
           if-no-files-found: error
           retention-days: 30
@@ -167,7 +162,6 @@ jobs:
   desktop:
     name: Package Desktop (${{ matrix.label }})
     needs: quality
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     strategy:
@@ -268,6 +262,7 @@ jobs:
           version="${ORG_GRADLE_PROJECT_releaseVersion#v}"
           release_date="$(date -u +%F)"
           metainfo="packaging/flatpak/com.folderspan.FolderSpan.metainfo.xml"
+          manifest="packaging/flatpak/com.folderspan.FolderSpan.yml"
           sed -i -E \
             's#<release version="[^"]+" date="[^"]+" */>#<release version="'"$version"'" date="'"$release_date"'" />#' \
             "$metainfo"
@@ -284,7 +279,7 @@ jobs:
           flatpak-builder --user --force-clean \
             --repo="$flatpak_repo_dir" \
             "$flatpak_builder_dir" \
-            packaging/flatpak/com.folderspan.FolderSpan.yml
+            "$manifest"
 
           flatpak_arch="$(flatpak --default-arch)"
           flatpak build-bundle \
