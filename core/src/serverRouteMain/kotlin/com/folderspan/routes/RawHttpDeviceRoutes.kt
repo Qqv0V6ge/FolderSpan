@@ -74,7 +74,7 @@ internal suspend fun RawHttpApiDispatcher.handleDevice(request: RawHttpRequest):
             val token = request.authToken()
             val deviceId = token?.let { item -> deviceCertificateState.getDeviceIdByToken(item) }
                 ?: return protobufFailure(401, AuthorityException("无效的认证令牌"))
-            deviceState.remoteDeviceConnections[deviceId] = Clock.System.now().toEpochMilliseconds()
+            deviceState.markRemoteDeviceConnected(deviceId)
             protobuf(DeviceHeartbeatResponse(serverTimeMillis = Clock.System.now().toEpochMilliseconds()))
         }
 
@@ -162,15 +162,14 @@ internal suspend fun RawHttpApiDispatcher.approveAutoConnectedDevice(
     return DeviceConnectResponse(APPROVED, token)
 }
 
-internal fun RawHttpApiDispatcher.issueDeviceToken(
+internal suspend fun RawHttpApiDispatcher.issueDeviceToken(
     device: SocketDevice,
     token: String,
     roleId: Long,
     fingerprint: DeviceTokenFingerprint,
 ) {
-    deviceCertificateState.setDeviceTokenAndPermission(device.id, token, roleId, fingerprint)
+    deviceState.registerRemoteDeviceConnection(device.id, token, roleId, fingerprint)
     trustDeviceTlsFingerprint(device)
-    deviceState.remoteDeviceConnections[device.id] = Clock.System.now().toEpochMilliseconds()
 }
 
 internal fun trustDeviceTlsFingerprint(device: SocketDevice) {

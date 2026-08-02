@@ -50,6 +50,7 @@ import com.folderspan.service.webrtc.signaling.SignalingDevice
 import com.folderspan.service.webrtc.signaling.buildBrowserWebRtcDeviceBaseUrl
 import com.folderspan.service.webrtc.signaling.canEnableBrowserWebRtcSignaling
 import com.folderspan.ui.state.device.DeviceCertificateState
+import com.folderspan.ui.state.device.DeviceTokenFingerprint
 import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.ui.state.file.FileShareStatus
 import com.folderspan.ui.state.file.FileState
@@ -224,6 +225,46 @@ class DeviceState : KoinComponent {
     // 存储已连接的远程设备ID和连接时间的映射，key为设备ID，value为连接时间戳
     val remoteDeviceConnections = mutableStateMapOf<String, Long>()
 
+    private val remoteDeviceConnectionMonitor = RemoteDeviceConnectionMonitor(
+        scope = mainScope,
+        getConnections = {
+            withContext(Dispatchers.Main) {
+                remoteDeviceConnections.toMap()
+            }
+        },
+        onStale = { candidateIds ->
+            withContext(Dispatchers.Main) {
+                val staleIds = findStaleRemoteDeviceConnectionIds(
+                    connections = remoteDeviceConnections
+                        .filterKeys { deviceId -> deviceId in candidateIds },
+                    nowMs = Clock.System.now().toEpochMilliseconds(),
+                )
+                staleIds.forEach { deviceId ->
+                    remoteDeviceConnections.remove(deviceId)
+                    deviceCertificateState.removeDeviceToken(deviceId)
+                }
+            }
+        },
+    )
+
+    suspend fun registerRemoteDeviceConnection(
+        deviceId: String,
+        token: String,
+        roleId: Long,
+        fingerprint: DeviceTokenFingerprint,
+    ) {
+        withContext(Dispatchers.Main) {
+            deviceCertificateState.setDeviceTokenAndPermission(deviceId, token, roleId, fingerprint)
+            remoteDeviceConnections[deviceId] = Clock.System.now().toEpochMilliseconds()
+        }
+    }
+
+    suspend fun markRemoteDeviceConnected(deviceId: String) {
+        withContext(Dispatchers.Main) {
+            remoteDeviceConnections[deviceId] = Clock.System.now().toEpochMilliseconds()
+        }
+    }
+
     private val _loadingDevices: MutableStateFlow<Boolean> = MutableStateFlow(true)
     val loadingDevices: StateFlow<Boolean> = _loadingDevices
     fun updateLoadingDevices(value: Boolean) {
@@ -323,24 +364,37 @@ class DeviceState : KoinComponent {
                     .map { item -> item.withCopy(httpClient = null) }
             }
         },
-        onStale = { staleIds ->
-            withContext(Dispatchers.Main) {
-                socketDevices.removeAll { item ->
+        onStale = ::handleStaleHttpDevices,
+    ).also { item -> item.start() }
+
+    private suspend fun handleStaleHttpDevices(staleIds: Set<String>) {
+        val fileState = inject<FileState>().value
+        withContext(Dispatchers.Main) {
+            socketDevices
+                .filter { item ->
                     item.transportType == DeviceTransportType.Http && item.id in staleIds
                 }
-                devices.removeAll { item -> item.id in staleIds }
+                .mapNotNull { item -> item.httpClient }
+                .toSet()
+                .forEach { client -> client.disconnect(notifyCancel = false) }
+
+            socketDevices.removeAll { item ->
+                item.transportType == DeviceTransportType.Http && item.id in staleIds
             }
-            for (id in staleIds) {
-                heartbeatJobs.remove(id)?.cancel()
+            staleIds.forEach { deviceId ->
+                heartbeatJobs.remove(deviceId)?.cancel()
+                replaceDisconnectedHttpDeviceWithWebRtc(deviceId)
+                syncCurrentDeskAfterHttpDisconnect(deviceId, fileState)
             }
         }
-    ).also { item -> item.start() }
+    }
 
     suspend fun markHttpDeviceSeen(deviceId: String) {
         presenceMonitor.markSeen(deviceId)
     }
 
     init {
+        remoteDeviceConnectionMonitor.start()
         webRtcPeerSessionStates
             .onEach { peerStates ->
                 syncWebRtcSocketDevices(peerStates, webRtcController)
@@ -891,7 +945,6 @@ class DeviceState : KoinComponent {
     ) {
         withContext(Dispatchers.Main) {
             // 401、显式断开或心跳失败时，移除该设备的连接状态
-            devices.removeAll { item -> item.id == deviceId }
             val updatedDevices = socketDevices.map { item ->
                 if (item.id == deviceId) {
                     item.withCopy(connectType = connectType, httpClient = null)
@@ -901,12 +954,42 @@ class DeviceState : KoinComponent {
             }
             socketDevices.clear()
             socketDevices.addAll(updatedDevices)
-            fileState.updateDesk(FileProtocol.Local, Local())
+            replaceDisconnectedHttpDeviceWithWebRtc(deviceId)
+            syncCurrentDeskAfterHttpDisconnect(deviceId, fileState)
             // 取消并移除对应心跳任务
             if (cancelHeartbeat) {
                 heartbeatJobs.remove(deviceId)?.cancel()
             }
         }
+    }
+
+    private fun replaceDisconnectedHttpDeviceWithWebRtc(deviceId: String) {
+        val replacement = connectedWebRtcDeviceOrNull(deviceId)
+        devices.removeAll { item -> item.id == deviceId }
+        if (replacement != null) {
+            devices.add(replacement)
+        }
+    }
+
+    private fun syncCurrentDeskAfterHttpDisconnect(deviceId: String, fileState: FileState) {
+        val currentDesk = fileState.deskType.value as? Device ?: return
+        if (currentDesk.id != deviceId || currentDesk.isWebRtcDesk()) return
+
+        val replacement = devices.firstOrNull { item -> item.id == deviceId }
+        if (replacement != null) {
+            fileState.updateDesk(FileProtocol.Device, replacement)
+        } else {
+            fileState.updateDesk(FileProtocol.Local, Local())
+        }
+    }
+
+    private fun connectedWebRtcDeviceOrNull(deviceId: String): Device? {
+        val socketDevice = socketDevices.firstOrNull { item ->
+            item.id == deviceId &&
+                item.transportType == DeviceTransportType.WebRtc &&
+                item.connectType == ConnectType.Connect
+        } ?: return null
+        return socketDevice.toConnectedWebRtcDevice(resolveWebRtcControllerForPeer(deviceId))
     }
 
     private suspend fun startHttpHeartbeat(

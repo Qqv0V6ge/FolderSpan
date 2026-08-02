@@ -8,6 +8,61 @@ import kotlinx.coroutines.sync.withLock
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
 
+internal const val REMOTE_DEVICE_CONNECTION_CHECK_INTERVAL_MS = 5_000L
+internal const val REMOTE_DEVICE_CONNECTION_STALE_AFTER_MS = 30_000L
+
+internal fun findStaleRemoteDeviceConnectionIds(
+    connections: Map<String, Long>,
+    nowMs: Long,
+    staleAfterMs: Long = REMOTE_DEVICE_CONNECTION_STALE_AFTER_MS,
+): Set<String> {
+    require(staleAfterMs >= 0L) { "staleAfterMs must not be negative" }
+    return connections
+        .filterValues { lastSeenAtMs -> nowMs - lastSeenAtMs >= staleAfterMs }
+        .keys
+}
+
+internal class RemoteDeviceConnectionMonitor(
+    private val scope: CoroutineScope,
+    private val config: Config = Config(),
+    private val nowMs: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+    private val getConnections: suspend () -> Map<String, Long>,
+    private val onStale: suspend (Set<String>) -> Unit,
+) {
+    data class Config(
+        val checkIntervalMs: Long = REMOTE_DEVICE_CONNECTION_CHECK_INTERVAL_MS,
+        val staleAfterMs: Long = REMOTE_DEVICE_CONNECTION_STALE_AFTER_MS,
+    )
+
+    private var monitorJob: Job? = null
+
+    fun start() {
+        monitorJob?.cancel()
+        monitorJob = scope.launch {
+            while (isActive) {
+                delay(config.checkIntervalMs.milliseconds)
+                prune()
+            }
+        }
+    }
+
+    fun stop() {
+        monitorJob?.cancel()
+        monitorJob = null
+    }
+
+    internal suspend fun prune() {
+        val staleIds = findStaleRemoteDeviceConnectionIds(
+            connections = getConnections(),
+            nowMs = nowMs(),
+            staleAfterMs = config.staleAfterMs,
+        )
+        if (staleIds.isNotEmpty()) {
+            onStale(staleIds)
+        }
+    }
+}
+
 class DevicePresenceMonitor(
     private val scope: CoroutineScope,
     private val client: HttpClient,
