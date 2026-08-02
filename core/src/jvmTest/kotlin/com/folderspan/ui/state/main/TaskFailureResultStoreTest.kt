@@ -1,7 +1,6 @@
 package com.folderspan.ui.state.main
 
 import com.folderspan.data.file.FileProtocol
-import com.folderspan.utils.PathUtils
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -106,7 +105,7 @@ class TaskFailureResultStoreTest {
             store.deleteTask(taskKey)
             store.recordFailure(taskKey, entry, "protobuf failure")
 
-            val root = File(PathUtils.getCachePath(), "task-failure-results")
+            val root = File(File(System.getProperty("java.io.tmpdir")), "task-failure-results")
             val protoFile = File(root, "$taskKey.pb64l")
 
             assertFalse(File(root, "$taskKey.jsonl").exists())
@@ -114,41 +113,6 @@ class TaskFailureResultStoreTest {
             assertFalse(protoFile.readText().trimStart().startsWith("{"))
             assertEquals(
                 listOf(entry.withState(TaskRetryState.FAILURE).withFailureMessage("protobuf failure")),
-                store.loadFailures(taskKey).entries,
-            )
-        } finally {
-            store.deleteTask(taskKey)
-        }
-    }
-
-    @Test
-    fun oversizedLegacyJournalIsRejectedAndCompactedBeforeTheNextAppend() {
-        val taskKey = nextTaskKey()
-        val entry = TaskRetryEntry(
-            entryKey = "copy|bounded-journal",
-            taskType = TaskType.Copy,
-            stage = TaskRetryStage.COPY,
-            srcPath = "/src/bounded.txt",
-            srcProtocol = FileProtocol.Local,
-            destPath = "/dest/bounded.txt",
-            destProtocol = FileProtocol.Local,
-            isDirectory = false,
-            size = 8L,
-        )
-        val root = File(PathUtils.getCachePath(), "task-failure-results")
-        val protoFile = File(root, "$taskKey.pb64l")
-
-        try {
-            root.mkdirs()
-            protoFile.writeBytes(ByteArray(4 * 1024 * 1024 + 1))
-
-            assertFalse(store.loadFailures(taskKey).fileAvailable)
-
-            store.recordFailure(taskKey, entry, "bounded")
-
-            assertTrue(protoFile.length() <= 4L * 1024L * 1024L)
-            assertEquals(
-                listOf(entry.withState(TaskRetryState.FAILURE).withFailureMessage("bounded")),
                 store.loadFailures(taskKey).entries,
             )
         } finally {

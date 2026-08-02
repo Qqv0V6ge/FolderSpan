@@ -1,6 +1,5 @@
 package com.folderspan.service.http.server.linkshare
 
-import com.folderspan.security.NetworkSecurityDefaults
 import com.folderspan.test.runSuspendTest
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -10,18 +9,6 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class LinkShareHttpRuntimeTest {
-    @Test
-    fun chunkedUploadBufferUsesSharedBufferedBodyBudget() {
-        assertEquals(
-            NetworkSecurityDefaults.networkWork.maxBufferedBodyBytes,
-            linkShareBufferedRequestBodyLimitBytes("/api/share/upload"),
-        )
-        assertEquals(
-            NetworkSecurityDefaults.networkWork.maxPreAuthBodyBytes,
-            linkShareBufferedRequestBodyLimitBytes("/api/share/auth"),
-        )
-    }
-
     @Test
     fun requestFactoryParsesPathQueryHeadersAndCookies() {
         val request = LinkShareHttpRequest.from(

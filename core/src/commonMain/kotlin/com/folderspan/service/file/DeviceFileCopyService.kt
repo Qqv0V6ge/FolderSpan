@@ -2,17 +2,12 @@ package com.folderspan.service.file
 
 import com.folderspan.exception.AuthorityException
 import com.folderspan.extensions.parentPath
-import com.folderspan.security.ContainedDestination
-import com.folderspan.security.DestinationOperation
-import com.folderspan.security.SecurityBoundaryException
-import com.folderspan.security.UntrustedRelativePath
-import com.folderspan.security.platformDestinationContainment
-import com.folderspan.security.platformHandleBoundLocalPathAccess
 import com.folderspan.service.data.CopyPathControlAction
 import com.folderspan.service.data.CopyPathControlRequest
 import com.folderspan.service.data.CopyPathProgress
 import com.folderspan.service.data.CopyPathRequest
 import com.folderspan.ui.state.device.DeviceCertificateState
+import com.folderspan.utils.FileUtils
 import com.folderspan.utils.PathUtils
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
@@ -31,25 +26,17 @@ class DeviceFileCopyService(
         if (request.srcPath.isBlank() || request.destPath.isBlank()) {
             return Result.failure(IllegalArgumentException("复制路径不能为空"))
         }
-        val containedSourcePath = resolveAuthorizedPath(
-            authToken = authToken,
-            permissionPath = request.srcPath,
-            targetPath = request.srcPath,
-            permission = "read",
-            operation = DestinationOperation.Read,
-        ).getOrElse { return Result.failure(it) }
+        if (deviceCertificateState.checkPermission(authToken, request.srcPath, "read")) {
+            return Result.failure(AuthorityException("没有权限读取该路径"))
+        }
 
         val separator = PathUtils.getPathSeparator()
         val destParentPath = request.destPath.parentPath(separator)
-        val containedDestinationPath = resolveAuthorizedPath(
-            authToken = authToken,
-            permissionPath = destParentPath,
-            targetPath = request.destPath,
-            permission = "write",
-            operation = DestinationOperation.Create,
-        ).getOrElse { return Result.failure(it) }
+        if (deviceCertificateState.checkPermission(authToken, destParentPath, "write")) {
+            return Result.failure(AuthorityException("没有权限写入该路径"))
+        }
 
-        val sourceInfo = platformHandleBoundLocalPathAccess().fileInfo(containedSourcePath)
+        val sourceInfo = FileUtils.getFile(request.srcPath)
         if (sourceInfo.isFailure) {
             return Result.failure(sourceInfo.exceptionOrNull() ?: Exception("源文件不存在"))
         }
@@ -61,35 +48,14 @@ class DeviceFileCopyService(
             onProgress(progress)
         }
 
-        if (!RemoteCopyControlRegistry.register(request.requestId, authToken)) {
-            return Result.failure(IllegalStateException("复制请求标识已存在或待处理复制已达上限"))
-        }
+        RemoteCopyControlRegistry.register(request.requestId)
 
         val copyResult = try {
             sourceInfo.getOrThrow().copyTo(
-                destPath = containedDestinationPath.targetPath,
-                resolveSourcePath = { sourcePath ->
-                    resolveAuthorizedPath(
-                        authToken = authToken,
-                        permissionPath = sourcePath,
-                        targetPath = sourcePath,
-                        permission = "read",
-                        operation = DestinationOperation.Read,
-                    )
-                },
-                resolveDestinationPath = { destinationPath, operation ->
-                    resolveAuthorizedPath(
-                        authToken = authToken,
-                        permissionPath = destinationPath,
-                        targetPath = destinationPath,
-                        permission = "write",
-                        operation = operation,
-                    )
-                },
+                destPath = request.destPath,
                 shouldContinue = {
                     currentCoroutineContext().isActive &&
-                        deviceCertificateState.isTokenValid(authToken) &&
-                        RemoteCopyControlRegistry.awaitRunning(request.requestId, authToken) {
+                        RemoteCopyControlRegistry.awaitRunning(request.requestId) {
                             emitProgress(
                                 CopyPathProgress(
                                     progressCur = latestProgress.progressCur,
@@ -127,7 +93,7 @@ class DeviceFileCopyService(
                 }
             )
         } finally {
-            RemoteCopyControlRegistry.remove(request.requestId, authToken)
+            RemoteCopyControlRegistry.remove(request.requestId)
         }
 
         emitProgress(
@@ -155,15 +121,9 @@ class DeviceFileCopyService(
             return Result.failure(IllegalArgumentException("请求标识不能为空"))
         }
         val updated = when (request.action) {
-            CopyPathControlAction.Pause -> {
-                RemoteCopyControlRegistry.update(request.requestId, authToken, RemoteCopyStatus.Paused)
-            }
-            CopyPathControlAction.Resume -> {
-                RemoteCopyControlRegistry.update(request.requestId, authToken, RemoteCopyStatus.Running)
-            }
-            CopyPathControlAction.Cancel -> {
-                RemoteCopyControlRegistry.update(request.requestId, authToken, RemoteCopyStatus.Cancelled)
-            }
+            CopyPathControlAction.Pause -> RemoteCopyControlRegistry.update(request.requestId, RemoteCopyStatus.Paused)
+            CopyPathControlAction.Resume -> RemoteCopyControlRegistry.update(request.requestId, RemoteCopyStatus.Running)
+            CopyPathControlAction.Cancel -> RemoteCopyControlRegistry.update(request.requestId, RemoteCopyStatus.Cancelled)
         }
         return Result.success(updated)
     }
@@ -174,60 +134,5 @@ class DeviceFileCopyService(
             return Result.failure(AuthorityException("无效的认证令牌"))
         }
         return Result.success(Unit)
-    }
-
-    private suspend fun resolveAuthorizedPath(
-        authToken: String,
-        permissionPath: String,
-        targetPath: String,
-        permission: String,
-        operation: DestinationOperation,
-    ): Result<ContainedDestination> = runCatching {
-        val authorizedPath = deviceCertificateState.authorizedRootFor(
-            token = authToken,
-            path = permissionPath,
-            permission = permission,
-        ) ?: throw AuthorityException("没有权限")
-        val separator = PathUtils.getPathSeparator().ifBlank { "/" }
-        val rootWithForwardSeparators = authorizedPath.replace('\\', '/')
-        val normalizedRoot = rootWithForwardSeparators.trimEnd('/').ifBlank {
-            if (rootWithForwardSeparators.startsWith('/')) "/" else ""
-        }
-        val normalizedTarget = targetPath.replace('\\', '/').trimEnd('/')
-        val ignoreCase = separator == "\\"
-        val rootForContainment: String
-        val relative: String
-        if (normalizedTarget.equals(normalizedRoot, ignoreCase = ignoreCase)) {
-            val parent = normalizedRoot
-                .substringBeforeLast('/', missingDelimiterValue = "")
-                .let { candidate ->
-                    if (candidate.length == 2 && candidate[1] == ':') "$candidate/" else candidate
-                }
-            if (parent.isBlank()) {
-                throw SecurityBoundaryException(
-                    code = "INVALID_AUTHORIZED_ROOT",
-                    message = "A filesystem root cannot be used as a direct copy target",
-                )
-            }
-            rootForContainment = parent.replace("/", separator)
-            relative = normalizedRoot.substringAfterLast('/')
-        } else {
-            val prefix = if (normalizedRoot == "/") "/" else "$normalizedRoot/"
-            if (!normalizedTarget.startsWith(prefix, ignoreCase = ignoreCase)) {
-                throw SecurityBoundaryException(
-                    code = "DESTINATION_ESCAPE",
-                    message = "Copy path escapes the authorized permission root",
-                )
-            }
-            rootForContainment = authorizedPath
-            relative = normalizedTarget.substring(prefix.length)
-        }
-        platformDestinationContainment()
-            .resolve(
-                authorizedRoot = rootForContainment,
-                relativePath = UntrustedRelativePath.parse(relative),
-                operation = operation,
-            )
-            .getOrThrow()
     }
 }

@@ -9,14 +9,7 @@ import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.DiskBase
 import com.folderspan.data.main.Local
-import com.folderspan.data.main.network.Network
-import com.folderspan.data.main.network.NetworkEntry
 import com.folderspan.data.main.network.buildProtocolId
-import com.folderspan.security.DestinationOperation
-import com.folderspan.security.TraversalBudgetTracker
-import com.folderspan.security.UntrustedRelativePath
-import com.folderspan.security.canonicalLocalPathForSecurityComparison
-import com.folderspan.security.relativePathWithinEndpointRoot
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.utils.PathUtils
 import com.folderspan.utils.SyncSnapshotChangeNotifier
@@ -24,17 +17,9 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
-import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
 
 private const val TARGET_ENDPOINT_CONNECT_WAIT_MS = 5_000L
-
-internal fun resolveReviewedSyncNetworkEndpoint(
-    entries: Iterable<NetworkEntry>,
-    protocolId: String,
-): Network? = entries.firstOrNull { entry ->
-    !entry.requiresUserReview && entry.network.buildProtocolId() == protocolId
-}?.network
 
 class SyncState(
     private val taskStore: SyncTaskStore,
@@ -49,7 +34,6 @@ class SyncState(
     private val mainScope = MainScope()
     private val runLocks = mutableMapOf<Long, Mutex>()
     private val runningOperationTasks = mutableMapOf<Long, Task>()
-    private val deletedTaskIds = mutableSetOf<Long>()
 
     val tasks = androidx.compose.runtime.mutableStateListOf<SyncTask>()
     val runHistory = androidx.compose.runtime.mutableStateMapOf<Long, List<SyncRunRecord>>()
@@ -162,30 +146,16 @@ class SyncState(
 
         val normalizedSourcePath = normalizePath(sourcePath)
         val normalizedTargetPath = normalizePath(targetPath)
-        val comparisonSourcePath = if (sourceType == SyncEndpointType.Local) {
-            canonicalLocalPathForSecurityComparison(normalizedSourcePath).getOrElse {
-                return AppStrings.ui_source_path_does_not_exist
-            }
-        } else {
-            normalizedSourcePath
-        }
-        val comparisonTargetPath = if (targetType == SyncEndpointType.Local) {
-            canonicalLocalPathForSecurityComparison(normalizedTargetPath).getOrElse {
-                return AppStrings.ui_target_path_cannot_within_source_directory
-            }
-        } else {
-            normalizedTargetPath
-        }
         if (
             sourceType == targetType &&
             sourceRef == targetRef &&
-            comparisonSourcePath == comparisonTargetPath
+            normalizedSourcePath == normalizedTargetPath
         ) {
             return AppStrings.ui_source_target_cannot_same
         }
         if (sourceType == targetType && sourceRef == targetRef) {
             val separator = endpointSeparatorForValidation(sourceType, sourceRef)
-            if (syncTargetInsideSourcePath(comparisonSourcePath, comparisonTargetPath, separator)) {
+            if (syncTargetInsideSourcePath(normalizedSourcePath, normalizedTargetPath, separator)) {
                 return AppStrings.ui_target_path_cannot_within_source_directory
             }
         }
@@ -243,7 +213,6 @@ class SyncState(
 
         val saved = saveTaskToStore(normalized)
 
-        deletedTaskIds.remove(saved.id)
         replaceOrAddTask(saved)
         notifyChanged()
         SyncSnapshotChangeNotifier.onSyncTasksConfigurationChanged()
@@ -290,10 +259,6 @@ class SyncState(
     }
 
     fun deleteTask(taskId: Long) {
-        deletedTaskIds += taskId
-        runningOperationTasks[taskId]?.let { operationTask ->
-            taskState.requestCancel(operationTask, AppStrings.ui_user_cancels_sync)
-        }
         tasks.removeAll { item -> item.id == taskId }
         runHistory.remove(taskId)
         runLocks.remove(taskId)
@@ -536,48 +501,19 @@ class SyncState(
         operationTask: Task,
         sourceDesk: DiskBase,
         targetDesk: DiskBase,
-        sourceAuthorizedRoot: String,
-        targetAuthorizedRoot: String,
         sourceFile: FileSimpleInfo,
         destinationPath: String,
     ): Result<Boolean> {
-        val sourceSeparator = endpointFiles.endpointSeparator(task.sourceType, sourceDesk)
-        val sourceRelative = relativePathWithinEndpointRoot(
-            authorizedRoot = sourceAuthorizedRoot,
-            targetPath = sourceFile.path,
-            separator = sourceSeparator,
-        )
-        val securedSourcePath = endpointFiles.resolveRelativeEndpointPath(
-            type = task.sourceType,
-            desk = sourceDesk,
-            authorizedRoot = sourceAuthorizedRoot,
-            relativePath = sourceRelative,
-            operation = DestinationOperation.Read,
-        ).getOrElse { error -> return Result.failure(error) }
-        val targetSeparator = endpointFiles.endpointSeparator(task.targetType, targetDesk)
-        val destinationRelative = relativePathWithinEndpointRoot(
-            authorizedRoot = targetAuthorizedRoot,
-            targetPath = destinationPath,
-            separator = targetSeparator,
-        )
-        val securedDestinationPath = endpointFiles.resolveRelativeEndpointPath(
-            type = task.targetType,
-            desk = targetDesk,
-            authorizedRoot = targetAuthorizedRoot,
-            relativePath = destinationRelative,
-            operation = DestinationOperation.Write,
-        ).getOrElse { error -> return Result.failure(error) }
         val source = sourceFile.withCopy(
-            path = securedSourcePath,
             protocol = toProtocol(task.sourceType),
             protocolId = task.sourceRef,
         )
         val destination = sourceFile.withCopy(
-            path = securedDestinationPath,
+            path = destinationPath,
             protocol = toProtocol(task.targetType),
             protocolId = task.targetRef,
         )
-        taskState.putTransientResult(operationTask, securedDestinationPath, AppStrings.ui_start_syncing)
+        taskState.putTransientResult(operationTask, destinationPath, AppStrings.ui_start_syncing)
 
         ensureOperationRunning(operationTask.key)
         val result = fileState.runCopyAcrossEndpoints(
@@ -589,7 +525,7 @@ class SyncState(
         )
 
         if (result.isSuccess && result.getOrDefault(false)) {
-            taskState.putTransientResult(operationTask, securedDestinationPath, AppStrings.ui_synchronization_completed)
+            taskState.putTransientResult(operationTask, destinationPath, AppStrings.ui_synchronization_completed)
             return Result.success(true)
         }
 
@@ -607,10 +543,12 @@ class SyncState(
         sourceRoot: FileSimpleInfo,
         filters: List<String>,
     ): Result<SyncSourceSnapshot> {
-        val sourceSeparator = endpointFiles.endpointSeparator(task.sourceType, sourceDesk)
         if (!sourceRoot.isDirectory) {
-            val relative = UntrustedRelativePath.parse(fileNameOf(sourceRoot.path, sourceSeparator))
-            return if (syncFilterMatches(relative.normalized, sourceRoot.name, filters)) {
+            val relative = fileNameOf(
+                sourceRoot.path,
+                endpointFiles.endpointSeparator(task.sourceType, sourceDesk),
+            )
+            return if (syncFilterMatches(relative, sourceRoot.name, filters)) {
                 Result.success(SyncSourceSnapshot(files = emptyList(), directories = emptyList()))
             } else {
                 Result.success(
@@ -623,30 +561,17 @@ class SyncState(
         }
 
         val files = mutableListOf<SyncSourceFileEntry>()
-        val directories = mutableListOf<UntrustedRelativePath>()
+        val directories = mutableListOf<String>()
 
-        val queue = ArrayDeque<String>()
-        queue.addLast(sourceRoot.path)
-        val traversalContext = currentCoroutineContext()
-        val startedAtMs = Clock.System.now().toEpochMilliseconds()
-        val traversalBudget = TraversalBudgetTracker(
-            startedAtMs = startedAtMs,
-            nowMs = { Clock.System.now().toEpochMilliseconds() },
-            isCancelled = { !traversalContext.isActive },
-        )
-        traversalBudget.visit(
-            identity = normalizePathForCompare(sourceRoot.path, sourceSeparator),
-            relativePath = UntrustedRelativePath.root(),
-            depth = 0,
-        )
+        val queue = ArrayDeque<Pair<String, String>>()
+        queue.addLast(sourceRoot.path to "")
 
         while (queue.isNotEmpty()) {
-            val currentPath = queue.removeFirst()
+            val (currentPath, relativePrefix) = queue.removeFirst()
             val listResult = endpointFiles.listChildren(
                 type = task.sourceType,
                 ref = task.sourceRef,
                 desk = sourceDesk,
-                authorizedRoot = sourceRoot.path,
                 path = currentPath,
             )
             if (listResult.isFailure) {
@@ -657,26 +582,20 @@ class SyncState(
 
             val children = listResult.getOrDefault(emptyList())
             for (child in children) {
-                val relativePath = relativePathWithinEndpointRoot(
-                    authorizedRoot = sourceRoot.path,
-                    targetPath = child.path,
-                    separator = sourceSeparator,
-                    allowRoot = false,
-                )
-                traversalBudget.visit(
-                    identity = normalizePathForCompare(child.path, sourceSeparator),
-                    relativePath = relativePath,
-                    depth = relativePath.segments.size,
-                )
+                val relativePath = if (relativePrefix.isBlank()) {
+                    child.name
+                } else {
+                    "$relativePrefix/${child.name}"
+                }
 
-                if (syncFilterMatches(relativePath.normalized, child.name, filters)) {
+                if (syncFilterMatches(relativePath, child.name, filters)) {
                     continue
                 }
 
                 if (child.isDirectory) {
                     if (task.includeSubdirectories) {
                         directories.add(relativePath)
-                        queue.addLast(child.path)
+                        queue.addLast(child.path to relativePath)
                     }
                 } else {
                     files.add(SyncSourceFileEntry(relativePath = relativePath, file = child))
@@ -692,17 +611,14 @@ class SyncState(
             directories
         } else {
             directories.filter { dirPath ->
-                files.any { entry ->
-                    entry.relativePath.segments.size > dirPath.segments.size &&
-                        entry.relativePath.segments.take(dirPath.segments.size) == dirPath.segments
-                }
+                files.any { entry -> entry.relativePath.startsWith("$dirPath/") }
             }
         }
 
         return Result.success(
             SyncSourceSnapshot(
-                files = files.sortedBy { item -> item.relativePath.normalized },
-                directories = directoryList.sortedBy { item -> item.segments.size },
+                files = files.sortedBy { item -> item.relativePath },
+                directories = directoryList.sortedBy { item -> item.length },
             )
         )
     }
@@ -712,19 +628,13 @@ class SyncState(
         targetDesk: DiskBase,
         targetRootPath: String,
     ): Result<SyncTargetSnapshot> {
-        val filesByRelative = mutableMapOf<UntrustedRelativePath, FileSimpleInfo>()
+        val filesByRelative = mutableMapOf<String, FileSimpleInfo>()
         val filesByAbsolute = mutableMapOf<String, FileSimpleInfo>()
         val directoryPaths = mutableSetOf<String>()
         val occupiedPaths = mutableSetOf<String>()
 
         val targetSeparator = endpointFiles.endpointSeparator(task.targetType, targetDesk)
-        val rootResult = endpointFiles.readPathInfo(
-            task.targetType,
-            task.targetRef,
-            targetDesk,
-            targetRootPath,
-            targetRootPath,
-        )
+        val rootResult = endpointFiles.readPathInfo(task.targetType, task.targetRef, targetDesk, targetRootPath)
         if (rootResult.isFailure) {
             return Result.failure(rootResult.exceptionOrNull() ?: IllegalStateException("读取目标路径失败"))
         }
@@ -752,28 +662,15 @@ class SyncState(
             )
         }
 
-        val queue = ArrayDeque<String>()
-        queue.addLast(targetRootPath)
-        val traversalContext = currentCoroutineContext()
-        val startedAtMs = Clock.System.now().toEpochMilliseconds()
-        val traversalBudget = TraversalBudgetTracker(
-            startedAtMs = startedAtMs,
-            nowMs = { Clock.System.now().toEpochMilliseconds() },
-            isCancelled = { !traversalContext.isActive },
-        )
-        traversalBudget.visit(
-            identity = normalizePathForCompare(targetRootPath, targetSeparator),
-            relativePath = UntrustedRelativePath.root(),
-            depth = 0,
-        )
+        val queue = ArrayDeque<Pair<String, String>>()
+        queue.addLast(targetRootPath to "")
 
         while (queue.isNotEmpty()) {
-            val currentPath = queue.removeFirst()
+            val (currentPath, relativePrefix) = queue.removeFirst()
             val listResult = endpointFiles.listChildren(
                 type = task.targetType,
                 ref = task.targetRef,
                 desk = targetDesk,
-                authorizedRoot = targetRootPath,
                 path = currentPath,
             )
             if (listResult.isFailure) {
@@ -782,24 +679,18 @@ class SyncState(
 
             val children = listResult.getOrDefault(emptyList())
             for (child in children) {
-                val relativePath = relativePathWithinEndpointRoot(
-                    authorizedRoot = targetRootPath,
-                    targetPath = child.path,
-                    separator = targetSeparator,
-                    allowRoot = false,
-                )
-                traversalBudget.visit(
-                    identity = normalizePathForCompare(child.path, targetSeparator),
-                    relativePath = relativePath,
-                    depth = relativePath.segments.size,
-                )
+                val relativePath = if (relativePrefix.isBlank()) {
+                    child.name
+                } else {
+                    "$relativePrefix/${child.name}"
+                }
                 val absolutePath = normalizePathForCompare(child.path, targetSeparator)
                 occupiedPaths.add(absolutePath)
 
                 if (child.isDirectory) {
                     directoryPaths.add(absolutePath)
                     if (task.includeSubdirectories) {
-                        queue.addLast(child.path)
+                        queue.addLast(child.path to relativePath)
                     }
                 } else {
                     filesByRelative[relativePath] = child
@@ -823,28 +714,11 @@ class SyncState(
         task: SyncTask,
         sourceDesk: DiskBase,
         targetDesk: DiskBase,
-        sourceRootPath: String,
         sourceSnapshot: SyncSourceSnapshot,
         operationTask: Task,
     ): SyncExecutionSummary {
         val targetSeparator = endpointFiles.endpointSeparator(task.targetType, targetDesk)
-        val requestedTargetRoot = normalizePathForCompare(task.targetPath, targetSeparator)
-        var targetRootPath = endpointFiles.resolveRelativeEndpointPath(
-            type = task.targetType,
-            desk = targetDesk,
-            authorizedRoot = requestedTargetRoot,
-            relativePath = UntrustedRelativePath.root(),
-            operation = DestinationOperation.Read,
-        ).getOrElse { error ->
-            val message = sanitizeSyncMessage(error.message ?: AppStrings.ui_failed_read_target_path)
-            return SyncExecutionSummary(
-                status = SyncRunStatus.Failure,
-                successCount = 0,
-                failureCount = 1,
-                message = message,
-                items = listOf(SyncRunItem(requestedTargetRoot, false, message)),
-            )
-        }
+        var targetRootPath = normalizePathForCompare(task.targetPath, targetSeparator)
 
         val snapshotResult = collectTargetSnapshot(task, targetDesk, targetRootPath)
         if (snapshotResult.isFailure) {
@@ -893,7 +767,6 @@ class SyncState(
                     val deleteResult = endpointFiles.deletePath(
                         type = task.targetType,
                         desk = targetDesk,
-                        authorizedRoot = targetRootPath,
                         path = rootAbsolute,
                         isDirectory = false,
                     )
@@ -920,7 +793,6 @@ class SyncState(
             type = task.targetType,
             ref = task.targetRef,
             desk = targetDesk,
-            authorizedRoot = targetRootPath,
             path = targetRootPath,
             knownDirectories = targetSnapshot.directoryPaths,
             occupiedPaths = targetSnapshot.occupiedPaths,
@@ -951,24 +823,12 @@ class SyncState(
                     break
                 }
 
-                val directoryPath = endpointFiles.resolveRelativeEndpointPath(
-                    type = task.targetType,
-                    desk = targetDesk,
-                    authorizedRoot = targetRootPath,
-                    relativePath = relativeDir,
-                    operation = DestinationOperation.Create,
-                ).getOrElse { error ->
-                    appendRunItem(items, targetRootPath, false, error.message.orEmpty())
-                    failureCount++
-                    progress++
-                    taskState.putValue(operationTask, "progressCur", progress.toString())
-                    continue
-                }
+                val targetRelative = relativeDir.replace('/', targetSeparator.first())
+                val directoryPath = joinPath(targetRootPath, targetRelative, targetSeparator)
                 val ensureDirectoryResult = endpointFiles.ensureDirectoryExists(
                     type = task.targetType,
                     ref = task.targetRef,
                     desk = targetDesk,
-                    authorizedRoot = targetRootPath,
                     path = directoryPath,
                     knownDirectories = targetSnapshot.directoryPaths,
                     occupiedPaths = targetSnapshot.occupiedPaths,
@@ -997,19 +857,8 @@ class SyncState(
                     break
                 }
 
-                val preferredTargetPath = endpointFiles.resolveRelativeEndpointPath(
-                    type = task.targetType,
-                    desk = targetDesk,
-                    authorizedRoot = targetRootPath,
-                    relativePath = relativePath,
-                    operation = DestinationOperation.Write,
-                ).getOrElse { error ->
-                    appendRunItem(items, targetRootPath, false, error.message.orEmpty())
-                    failureCount++
-                    progress++
-                    taskState.putValue(operationTask, "progressCur", progress.toString())
-                    continue
-                }
+                val targetRelative = relativePath.replace('/', targetSeparator.first())
+                val preferredTargetPath = joinPath(targetRootPath, targetRelative, targetSeparator)
                 var finalTargetPath = preferredTargetPath
                 val preferredAbsolute = normalizePathForCompare(preferredTargetPath, targetSeparator)
 
@@ -1048,7 +897,6 @@ class SyncState(
                                 val deleteResult = endpointFiles.deletePath(
                                     type = task.targetType,
                                     desk = targetDesk,
-                                    authorizedRoot = targetRootPath,
                                     path = preferredAbsolute,
                                     isDirectory = true,
                                 )
@@ -1072,7 +920,6 @@ class SyncState(
                     type = task.targetType,
                     ref = task.targetRef,
                     desk = targetDesk,
-                    authorizedRoot = targetRootPath,
                     path = parentPath,
                     knownDirectories = targetSnapshot.directoryPaths,
                     occupiedPaths = targetSnapshot.occupiedPaths,
@@ -1092,8 +939,6 @@ class SyncState(
                     operationTask = operationTask,
                     sourceDesk = sourceDesk,
                     targetDesk = targetDesk,
-                    sourceAuthorizedRoot = sourceRootPath,
-                    targetAuthorizedRoot = targetRootPath,
                     sourceFile = file,
                     destinationPath = finalTargetPath,
                 )
@@ -1164,31 +1009,9 @@ class SyncState(
     ): SyncExecutionSummary {
         val items = mutableListOf<SyncRunItem>()
         val targetSeparator = endpointFiles.endpointSeparator(task.targetType, targetDesk)
-        val requestedTargetRoot = normalizePathForCompare(task.targetPath, targetSeparator)
-        val targetRootPath = endpointFiles.resolveRelativeEndpointPath(
-            type = task.targetType,
-            desk = targetDesk,
-            authorizedRoot = requestedTargetRoot,
-            relativePath = UntrustedRelativePath.root(),
-            operation = DestinationOperation.Read,
-        ).getOrElse { error ->
-            val message = sanitizeSyncMessage(error.message ?: AppStrings.ui_failed_read_target_path)
-            return SyncExecutionSummary(
-                status = SyncRunStatus.Failure,
-                successCount = 0,
-                failureCount = 1,
-                message = message,
-                items = listOf(SyncRunItem(requestedTargetRoot, false, message)),
-            )
-        }
+        val targetRootPath = normalizePathForCompare(task.targetPath, targetSeparator)
 
-        val targetRootResult = endpointFiles.readPathInfo(
-            task.targetType,
-            task.targetRef,
-            targetDesk,
-            targetRootPath,
-            targetRootPath,
-        )
+        val targetRootResult = endpointFiles.readPathInfo(task.targetType, task.targetRef, targetDesk, targetRootPath)
         if (targetRootResult.isFailure) {
             val msg = targetRootResult.exceptionOrNull()?.message ?: AppStrings.ui_failed_read_target_path
             appendRunItem(items, targetRootPath, false, msg)
@@ -1215,7 +1038,6 @@ class SyncState(
                     type = task.targetType,
                     ref = task.targetRef,
                     desk = targetDesk,
-                    authorizedRoot = targetRootPath,
                     path = targetRootInfo.path,
                 )
                 if (listResult.isSuccess) {
@@ -1227,46 +1049,12 @@ class SyncState(
         }
 
         val preferredTargetPath = if (targetRootInfo?.isDirectory == true) {
-            val sourceName = UntrustedRelativePath.parse(sourceFile.name)
-            if (sourceName.segments.size != 1) {
-                return SyncExecutionSummary(
-                    status = SyncRunStatus.Failure,
-                    successCount = 0,
-                    failureCount = 1,
-                    message = AppStrings.ui_failed_read_source_path,
-                    items = listOf(
-                        SyncRunItem(targetRootPath, false, AppStrings.ui_failed_read_source_path)
-                    ),
-                )
-            }
-            endpointFiles.resolveRelativeEndpointPath(
-                type = task.targetType,
-                desk = targetDesk,
-                authorizedRoot = targetRootPath,
-                relativePath = sourceName,
-                operation = DestinationOperation.Write,
-            ).getOrElse { error ->
-                val message = sanitizeSyncMessage(error.message ?: AppStrings.ui_failed_read_target_path)
-                return SyncExecutionSummary(
-                    status = SyncRunStatus.Failure,
-                    successCount = 0,
-                    failureCount = 1,
-                    message = message,
-                    items = listOf(SyncRunItem(targetRootPath, false, message)),
-                )
-            }
+            joinPath(targetRootPath, sourceFile.name, targetSeparator)
         } else {
             targetRootPath
         }
 
-        var targetAuthorizedRoot = targetRootPath
-        val preferredResult = endpointFiles.readPathInfo(
-            task.targetType,
-            task.targetRef,
-            targetDesk,
-            targetAuthorizedRoot,
-            preferredTargetPath,
-        )
+        val preferredResult = endpointFiles.readPathInfo(task.targetType, task.targetRef, targetDesk, preferredTargetPath)
         if (preferredResult.isFailure) {
             val msg = preferredResult.exceptionOrNull()?.message ?: AppStrings.ui_failed_read_target_file
             appendRunItem(items, preferredTargetPath, false, msg)
@@ -1313,9 +1101,6 @@ class SyncState(
                         occupied = occupiedPaths,
                         separator = targetSeparator,
                     )
-                    if (targetRootInfo?.isDirectory != true) {
-                        targetAuthorizedRoot = finalTargetPath
-                    }
                 }
 
                 SyncConflictPolicy.Replace -> {
@@ -1323,7 +1108,6 @@ class SyncState(
                         val deleteResult = endpointFiles.deletePath(
                             type = task.targetType,
                             desk = targetDesk,
-                            authorizedRoot = targetAuthorizedRoot,
                             path = preferredTargetPath,
                             isDirectory = true,
                         )
@@ -1347,22 +1131,14 @@ class SyncState(
         taskState.putValue(operationTask, "progressCur", "0")
 
         val parent = parentPathOf(finalTargetPath, targetSeparator)
-        val ensureParentResult = if (
-            normalizePathForCompare(finalTargetPath, targetSeparator) ==
-            normalizePathForCompare(targetAuthorizedRoot, targetSeparator)
-        ) {
-            Result.success(true)
-        } else {
-            endpointFiles.ensureDirectoryExists(
-                type = task.targetType,
-                ref = task.targetRef,
-                desk = targetDesk,
-                authorizedRoot = targetAuthorizedRoot,
-                path = parent,
-                knownDirectories = knownDirectories,
-                occupiedPaths = occupiedPaths,
-            )
-        }
+        val ensureParentResult = endpointFiles.ensureDirectoryExists(
+            type = task.targetType,
+            ref = task.targetRef,
+            desk = targetDesk,
+            path = parent,
+            knownDirectories = knownDirectories,
+            occupiedPaths = occupiedPaths,
+        )
         if (ensureParentResult.isFailure) {
             val msg = ensureParentResult.exceptionOrNull()?.message ?: AppStrings.ui_failed_create_parent_directory
             appendRunItem(items, finalTargetPath, false, msg)
@@ -1381,8 +1157,6 @@ class SyncState(
             operationTask = operationTask,
             sourceDesk = sourceDesk,
             targetDesk = targetDesk,
-            sourceAuthorizedRoot = sourceFile.path,
-            targetAuthorizedRoot = targetAuthorizedRoot,
             sourceFile = sourceFile,
             destinationPath = finalTargetPath,
         )
@@ -1456,7 +1230,6 @@ class SyncState(
                 type = task.sourceType,
                 ref = task.sourceRef,
                 desk = sourceDesk,
-                authorizedRoot = task.sourcePath,
                 path = task.sourcePath,
             )
             if (sourceInfoResult.isFailure) {
@@ -1497,21 +1270,7 @@ class SyncState(
             )
             if (sourceRoot.isDirectory && task.sourceType == task.targetType && task.sourceRef == task.targetRef) {
                 val separator = endpointFiles.endpointSeparator(task.sourceType, sourceDesk)
-                val comparisonSourcePath = if (task.sourceType == SyncEndpointType.Local) {
-                    canonicalLocalPathForSecurityComparison(task.sourcePath).getOrNull()
-                } else {
-                    task.sourcePath
-                }
-                val comparisonTargetPath = if (task.targetType == SyncEndpointType.Local) {
-                    canonicalLocalPathForSecurityComparison(task.targetPath).getOrNull()
-                } else {
-                    task.targetPath
-                }
-                val pathConflict = comparisonSourcePath == null ||
-                    comparisonTargetPath == null ||
-                    comparisonSourcePath == comparisonTargetPath ||
-                    syncTargetInsideSourcePath(comparisonSourcePath, comparisonTargetPath, separator)
-                if (pathConflict) {
+                if (syncTargetInsideSourcePath(task.sourcePath, task.targetPath, separator)) {
                     return SyncRunRecord(
                         runId = startedAt,
                         taskId = task.id,
@@ -1571,7 +1330,6 @@ class SyncState(
                     task = task,
                     sourceDesk = sourceDesk,
                     targetDesk = targetDesk,
-                    sourceRootPath = sourceRoot.path,
                     sourceSnapshot = sourceSnapshot,
                     operationTask = operationTask,
                 )
@@ -1633,12 +1391,7 @@ class SyncState(
 
     private suspend fun onTaskFinished(task: SyncTask, record: SyncRunRecord) {
         var updatedTask: SyncTask? = null
-        var shouldPersist = true
         withContext(Dispatchers.Main) {
-            if (task.id in deletedTaskIds || tasks.none { item -> item.id == task.id }) {
-                shouldPersist = false
-                return@withContext
-            }
             val existing = runHistory[task.id].orEmpty()
             runHistory[task.id] = (listOf(record) + existing).take(RUN_HISTORY_LIMIT)
 
@@ -1659,7 +1412,6 @@ class SyncState(
             notifyChanged()
         }
 
-        if (!shouldPersist) return
         withContext(Dispatchers.Default) {
             taskStore.appendRun(record)
             updatedTask?.let { taskItem ->
@@ -1672,7 +1424,7 @@ class SyncState(
         return when (type) {
             SyncEndpointType.Local -> Local()
             SyncEndpointType.Device -> deviceState.devices.firstOrNull { item -> item.id == ref }
-            SyncEndpointType.Network -> resolveReviewedSyncNetworkEndpoint(networkState.entries, ref)
+            SyncEndpointType.Network -> networkState.networks.firstOrNull { item -> item.buildProtocolId() == ref }
         }
     }
 
@@ -1717,21 +1469,9 @@ class SyncState(
     }
 
     private suspend fun connectTargetNetworkIfNeeded(task: SyncTask): String? {
-        if (
-            networkState.connectedEntries.any { item ->
-                !item.requiresUserReview && item.network.buildProtocolId() == task.targetRef
-            }
-        ) {
-            return null
-        }
+        if (networkState.connectedEntries.any { item -> item.network.buildProtocolId() == task.targetRef }) return null
         val entry = networkState.entries.firstOrNull { item -> item.network.buildProtocolId() == task.targetRef }
             ?: return syncTargetEndpointMissingError(SyncEndpointType.Network, exists = false)
-        if (entry.requiresUserReview) {
-            return syncConnectionFailureMessage(
-                SyncEndpointType.Network,
-                IllegalStateException("网络端点尚未完成本机安全复核"),
-            )
-        }
         val rootPath = entry.network.getRootPaths().firstOrNull()?.path ?: entry.network.pathSeparator
 
         val listResult = try {

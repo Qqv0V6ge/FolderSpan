@@ -308,15 +308,6 @@ function initUploadQueue() {
     return segments.join("/");
   };
 
-  const createUploadId = () => {
-    if (!window.crypto || typeof window.crypto.getRandomValues !== "function") {
-      throw new Error("当前浏览器无法安全创建上传事务");
-    }
-    const bytes = new Uint8Array(24);
-    window.crypto.getRandomValues(bytes);
-    return Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("");
-  };
-
   const buildApiUrl = (endpoint, task, overwrite) => {
     const url = new URL(endpoint, window.location.origin);
     const params = url.searchParams;
@@ -450,7 +441,6 @@ function initUploadQueue() {
     id: nextTaskId++,
     type: "file",
     file,
-    uploadId: createUploadId(),
     relativePath,
     size: file.size || 0,
     totalBytes: file.size || 0,
@@ -694,10 +684,7 @@ function initUploadQueue() {
     try {
       const response = await fetch(buildApiUrl("/api/share/upload-cancel", task, false), {
         method: "POST",
-        headers: {
-          "X-API-Request": "true",
-          "X-FolderSpan-Upload-Id": task.uploadId
-        }
+        headers: { "X-API-Request": "true" }
       });
       if (!response.ok) {
         showSnackbar("未完成文件清理失败");
@@ -722,7 +709,6 @@ function initUploadQueue() {
     };
     xhr.open("POST", buildApiUrl("/api/share/upload", task, overwrite), true);
     xhr.setRequestHeader("X-API-Request", "true");
-    xhr.setRequestHeader("X-FolderSpan-Upload-Id", task.uploadId);
     if (totalBytes > 0) {
       xhr.setRequestHeader("Content-Range", "bytes " + start + "-" + (end - 1) + "/" + totalBytes);
     }

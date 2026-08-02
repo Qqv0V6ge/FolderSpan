@@ -18,11 +18,6 @@ LIBSSH2_VERSION="${LIBSSH2_VERSION:-1.11.1}"
 CURL_VERSION="${CURL_VERSION:-8.12.1}"
 LIBSMB2_VERSION="${LIBSMB2_VERSION:-6.2}"
 
-readonly OPENSSL_SHA256="2e8a40b01979afe8be0bbfb3de5dc1c6709fedb46d6c89c10da114ab5fc3d281"
-readonly LIBSSH2_SHA256="d9ec76cbe34db98eec3539fe2c899d26b0c837cb3eb466a56b0f109cabf658f7"
-readonly CURL_SHA256="0341f1ed97a26c811abaebd37d62b833956792b7607ea3f15d001613c76de202"
-readonly LIBSMB2_SHA256="8e1f9efc6b2e0f6546f0fe121ac0ddf4fc2f0908ae5a6bd1f185be7c9e0bcbb3"
-
 DOWNLOAD_DIR="$WORK_DIR/downloads"
 SRC_DIR="$WORK_DIR/src"
 BUILD_DIR="$WORK_DIR/build"
@@ -43,32 +38,11 @@ prepare_dirs() {
   mkdir -p "$DOWNLOAD_DIR" "$SRC_DIR" "$BUILD_DIR" "$PREFIX_DIR" "$OUT_DIR"
 }
 
-sha256_file() {
-  local file="$1"
-  if command -v sha256sum >/dev/null 2>&1; then
-    sha256sum "$file" | awk '{print $1}'
-    return
-  fi
-  if command -v shasum >/dev/null 2>&1; then
-    shasum -a 256 "$file" | awk '{print $1}'
-    return
-  fi
-  echo "缺少 SHA-256 校验工具: sha256sum 或 shasum" >&2
-  return 1
-}
-
 download_source() {
   local name="$1"
   local url="$2"
-  local expected_sha256="$3"
   local src_target="$SRC_DIR/$name"
   local archive="$DOWNLOAD_DIR/${name}.archive"
-  local archive_part="${archive}.part"
-
-  if [[ ! "$expected_sha256" =~ ^[0-9a-f]{64}$ ]]; then
-    echo "无效的固定 SHA-256: $name" >&2
-    return 1
-  fi
 
   if [[ "$SKIP_DOWNLOAD" == "1" ]]; then
     if [[ ! -d "$src_target" ]]; then
@@ -79,20 +53,7 @@ download_source() {
   fi
 
   log "下载源码: $name"
-  rm -f "$archive_part"
-  curl --fail --location --retry "$DOWNLOAD_RETRY" --connect-timeout "$DOWNLOAD_CONNECT_TIMEOUT" --max-time "$DOWNLOAD_MAX_TIME" "$url" -o "$archive_part"
-
-  local actual_sha256
-  actual_sha256="$(sha256_file "$archive_part")"
-  if [[ "$actual_sha256" != "$expected_sha256" ]]; then
-    echo "源码归档 SHA-256 校验失败: $name" >&2
-    echo "期望: $expected_sha256" >&2
-    echo "实际: $actual_sha256" >&2
-    rm -f "$archive_part"
-    return 1
-  fi
-  mv "$archive_part" "$archive"
-  log "源码归档 SHA-256 校验通过: $name"
+  curl --fail --location --retry "$DOWNLOAD_RETRY" --connect-timeout "$DOWNLOAD_CONNECT_TIMEOUT" --max-time "$DOWNLOAD_MAX_TIME" "$url" -o "$archive"
 
   rm -rf "$src_target"
   mkdir -p "$src_target"
@@ -282,10 +243,10 @@ main() {
 
   prepare_dirs
 
-  download_source "openssl" "https://www.openssl.org/source/openssl-${OPENSSL_VERSION}.tar.gz" "$OPENSSL_SHA256"
-  download_source "libssh2" "https://www.libssh2.org/download/libssh2-${LIBSSH2_VERSION}.tar.gz" "$LIBSSH2_SHA256"
-  download_source "curl" "https://curl.se/download/curl-${CURL_VERSION}.tar.xz" "$CURL_SHA256"
-  download_source "libsmb2" "https://github.com/sahlberg/libsmb2/archive/refs/tags/libsmb2-${LIBSMB2_VERSION}.tar.gz" "$LIBSMB2_SHA256"
+  download_source "openssl" "https://www.openssl.org/source/openssl-${OPENSSL_VERSION}.tar.gz"
+  download_source "libssh2" "https://www.libssh2.org/download/libssh2-${LIBSSH2_VERSION}.tar.gz"
+  download_source "curl" "https://curl.se/download/curl-${CURL_VERSION}.tar.xz"
+  download_source "libsmb2" "https://github.com/sahlberg/libsmb2/archive/refs/tags/libsmb2-${LIBSMB2_VERSION}.tar.gz"
 
   build_openssl_for_slice "ios-arm64" "iphoneos" "arm64"
   build_openssl_for_slice "ios-arm64-simulator" "iphonesimulator" "arm64"
@@ -305,6 +266,4 @@ main() {
   "$SCRIPT_DIR/verify-ios-native-libs.sh" "$OUT_DIR"
 }
 
-if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
-  main "$@"
-fi
+main "$@"

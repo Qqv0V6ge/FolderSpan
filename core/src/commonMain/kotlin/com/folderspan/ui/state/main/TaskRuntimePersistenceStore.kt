@@ -113,7 +113,6 @@ data class TaskRuntimeTransferCheckpoint(
     val destPath: String,
     val fileSize: Long,
     val chunkSize: Int,
-    val sourceIdentity: String = "",
     val completedChunks: Int = 0,
     val createdAt: Long,
     val updatedAt: Long = createdAt,

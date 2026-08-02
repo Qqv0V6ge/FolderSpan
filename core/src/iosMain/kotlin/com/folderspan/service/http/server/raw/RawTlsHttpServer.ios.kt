@@ -3,7 +3,6 @@ package com.folderspan.service.http.server.raw
 import strings.AppStrings
 
 import com.folderspan.routes.*
-import com.folderspan.security.checkedBufferedChunkCount
 import com.folderspan.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_HEADER
 import com.folderspan.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_VERSION
 import com.folderspan.service.http.tls.DeviceTlsIdentity
@@ -11,9 +10,7 @@ import com.folderspan.service.operation.HttpTransferRuntimeTuning
 import com.folderspan.utils.LogKit
 import kotlinx.cinterop.*
 import kotlinx.coroutines.*
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withLock
 import platform.openssl.SSL
 import platform.openssl.SSL_CTX
 import platform.openssl.SSL_accept
@@ -37,8 +34,6 @@ class RawTlsHttpServer {
     private var serverFd: Int = INVALID_FD
     private var acceptJob: Job? = null
     private var serverContext: DeviceTlsIdentity.ServerContext? = null
-    private val activeClientFds = mutableSetOf<Int>()
-    private val activeClientFdsMutex = Mutex()
 
     fun start(port: Int) {
         if (acceptJob?.isActive == true || serverFd >= 0) {
@@ -68,12 +63,10 @@ class RawTlsHttpServer {
                         close(client.fd)
                         continue
                     }
-                    trackClientFd(client.fd)
                     launch {
                         try {
                             handleClient(context.pointer, client.fd, client.remoteHost)
                         } finally {
-                            untrackClientFd(client.fd)
                             clientSemaphore.release()
                         }
                     }
@@ -94,30 +87,13 @@ class RawTlsHttpServer {
         val fd = serverFd
         serverFd = INVALID_FD
         if (fd >= 0) close(fd)
-        closeActiveClientFds()
         acceptJob?.cancelAndJoin()
         acceptJob = null
-        closeActiveClientFds()
         serverContext?.close()
         serverContext = null
     }
 
     fun isRunning(): Boolean = serverFd >= 0 && acceptJob?.isActive == true
-
-    private suspend fun trackClientFd(fd: Int) {
-        activeClientFdsMutex.withLock { activeClientFds += fd }
-    }
-
-    private suspend fun untrackClientFd(fd: Int) {
-        activeClientFdsMutex.withLock { activeClientFds -= fd }
-    }
-
-    private suspend fun closeActiveClientFds() {
-        val fds = activeClientFdsMutex.withLock {
-            activeClientFds.toList().also { activeClientFds.clear() }
-        }
-        fds.forEach { fd -> close(fd) }
-    }
 
     private suspend fun handleClient(ctx: CPointer<SSL_CTX>, clientFd: Int, remoteHost: String?) {
         val ssl = SSL_new(ctx)
@@ -127,10 +103,6 @@ class RawTlsHttpServer {
         }
         var connection: RawHttpConnection? = null
         var idleDataKeepAlivePermit: RawHttpCapacityPermit? = null
-        val deadlineJob = scope.launch {
-            delay(CONNECTION_DEADLINE_MS)
-            shutdown(clientFd, SHUT_RDWR)
-        }
         try {
             if (SSL_set_fd(ssl, clientFd) != 1 || SSL_accept(ssl) != 1) {
                 return
@@ -183,7 +155,6 @@ class RawTlsHttpServer {
                 }
             }
         } finally {
-            deadlineJob.cancel()
             idleDataKeepAlivePermit?.release()
             SSL_free(ssl)
             close(clientFd)
@@ -222,26 +193,12 @@ class RawTlsHttpServer {
             ?.split(",")
             ?.map { item -> item.trim().lowercase() }
             .orEmpty()
-        if (transferEncodings.any { item -> item != "chunked" }) {
-            throw IllegalArgumentException("不支持的 Transfer-Encoding")
-        }
         val isChunked = "chunked" in transferEncodings
-        if (isChunked && "content-length" in headers) {
-            throw IllegalArgumentException("请求体 framing 冲突")
+        val maxRequestBodyBytes = if (shouldUseLargeRawHttpRequestBodyLimit(path)) {
+            MAX_REQUEST_BODY_BYTES
+        } else {
+            bufferedRequestBodyLimitBytes()
         }
-        val maxRequestBodyBytes = minOf(
-            rawHttpRequestBodyLimitBytes(path),
-            if (shouldUseLargeRawHttpRequestBodyLimit(path)) {
-                MAX_REQUEST_BODY_BYTES
-            } else {
-                bufferedRequestBodyLimitBytes()
-            },
-        )
-        val maxBufferedBodyBytes = minOf(
-            maxRequestBodyBytes,
-            rawHttpChunkedBodyLimitBytes(path),
-            bufferedRequestBodyLimitBytes(),
-        )
         if (contentLength !in 0L..maxRequestBodyBytes) {
             throw IllegalArgumentException("请求体过大")
         }
@@ -252,7 +209,7 @@ class RawTlsHttpServer {
             null
         }
         val body = when {
-            isChunked -> readChunkedBody(connection, maxBufferedBodyBytes)
+            isChunked -> readChunkedBody(connection, maxRequestBodyBytes)
             contentLength == 0L || bodyReader != null -> byteArrayOf()
             else -> readExact(connection, contentLength.toInt())
         }
@@ -293,12 +250,6 @@ class RawTlsHttpServer {
         bufferSize.value = SOCKET_BUFFER_BYTES
         setsockopt(fd, SOL_SOCKET, SO_SNDBUF, bufferSize.ptr, sizeOf<IntVar>().convert())
         setsockopt(fd, SOL_SOCKET, SO_RCVBUF, bufferSize.ptr, sizeOf<IntVar>().convert())
-
-        val timeout = alloc<timeval>()
-        timeout.tv_sec = (IDLE_READ_TIMEOUT_MS / 1_000L).convert()
-        timeout.tv_usec = ((IDLE_READ_TIMEOUT_MS % 1_000L) * 1_000L).convert()
-        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, timeout.ptr, sizeOf<timeval>().convert())
-        setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, timeout.ptr, sizeOf<timeval>().convert())
     }
 
     private fun numericHost(address: CPointer<sockaddr>, addressLength: socklen_t): String? = memScoped {
@@ -499,8 +450,10 @@ class RawTlsHttpServer {
                 }
                 break
             }
-            totalBytes = checkedRawHttpChunkedBodySize(totalBytes, chunkSize, maxBodyBytes)
-            checkedBufferedChunkCount(chunks.size)
+            totalBytes += chunkSize
+            if (totalBytes > maxBodyBytes || chunkSize > Int.MAX_VALUE) {
+                throw IllegalArgumentException("请求体过大")
+            }
             chunks.add(readExact(connection, chunkSize.toInt()))
             val terminator = readHttpLine(connection)
             if (terminator.isNotEmpty()) throw IllegalArgumentException("无效的 chunked 请求体")
@@ -587,8 +540,6 @@ class RawTlsHttpServer {
         private const val MAX_BUFFERED_REQUEST_BODY_BYTES = 8 * 1024 * 1024
         private const val REQUEST_BODY_DISCARD_BUFFER_BYTES = 64 * 1024
         private const val SOCKET_BUFFER_BYTES = 4 * 1024 * 1024
-        private const val IDLE_READ_TIMEOUT_MS = 30_000L
-        private const val CONNECTION_DEADLINE_MS = 5 * 60_000L
     }
 }
 

@@ -35,6 +35,13 @@ internal fun LazyGridScope.NetworkShareForm(
         } else {
             null
         }
+    val passwordSupportingText: (@Composable () -> Unit)? =
+        if (password.isBlank() && parsedShare?.password?.isNotBlank() == true) {
+            { Text(AppStrings.ui_password_link_detected) }
+        } else {
+            null
+        }
+
     item(span = { GridItemSpan(maxLineSpan) }) {
         NetworkEditSectionTitle(AppStrings.ui_basic_information)
     }
@@ -75,6 +82,7 @@ internal fun LazyGridScope.NetworkShareForm(
             onValueChange = onPasswordChange,
             label = { Text(passwordLabel) },
             singleLine = true,
+            supportingText = passwordSupportingText,
             modifier = Modifier.fillMaxWidth()
         )
     }

@@ -15,24 +15,6 @@ import com.folderspan.data.main.share.ShareProtocol
 import com.folderspan.extensions.parsePath
 import com.folderspan.extensions.randomString
 import com.folderspan.extensions.withSharedProtocol
-import com.folderspan.security.NetworkSecurityDefaults
-import com.folderspan.security.DestinationOperation
-import com.folderspan.security.ContainedDestination
-import com.folderspan.security.LocalFileStagingTransaction
-import com.folderspan.security.NoFollowPolicy
-import com.folderspan.security.SecurityBoundaryException
-import com.folderspan.security.HttpHeaderText
-import com.folderspan.security.ShellArtifactTarget
-import com.folderspan.security.ShellArtifactValueCodec
-import com.folderspan.security.UntrustedRelativePath
-import com.folderspan.security.checkedTransferEndOffset
-import com.folderspan.security.constantTimeTextEquals
-import com.folderspan.security.platformDestinationContainment
-import com.folderspan.security.parentOrNull
-import com.folderspan.security.platformHandleBoundLocalPathAccess
-import com.folderspan.security.requireDeclaredTransferBytes
-import com.folderspan.security.secureRandomToken
-import com.folderspan.service.data.RenameInfo
 import com.folderspan.service.file.DeviceFileClient
 import com.folderspan.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
 import com.folderspan.service.http.server.LinkSharePageConfig
@@ -53,6 +35,7 @@ import com.folderspan.ui.state.file.LinkShareUploadPermissionRequestResult
 import com.folderspan.ui.state.file.ShareTokenFingerprint
 import com.folderspan.ui.state.main.MainState
 import com.folderspan.ui.theme.getDefaultColorScheme
+import com.folderspan.utils.DeviceRequestLogUtils
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.NaturalOrderComparator
@@ -74,19 +57,12 @@ import kotlinx.serialization.json.Json
 import org.jetbrains.compose.resources.ExperimentalResourceApi
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
-import kotlin.time.Clock
 
 interface LinkSharePlatformFileResponder {
-    suspend fun downloadLocalFile(
-        filePath: String,
-        request: LinkShareHttpRequest,
-        secureDestination: ContainedDestination? = null,
-    ): LinkShareHttpResponse
+    suspend fun downloadLocalFile(filePath: String, request: LinkShareHttpRequest): LinkShareHttpResponse
 }
 
 private const val LINK_SHARE_LOCAL_LIST_MAX_CONCURRENT_REQUESTS = 24
-private const val MAX_PENDING_UPLOAD_CLEANUP_PATHS = 64
-private const val PENDING_UPLOAD_TRANSACTION_TTL_MS = 30L * 60L * 1000L
 private val linkShareLocalListLimiter = defaultDirectoryListLimiter(
     maxConcurrency = LINK_SHARE_LOCAL_LIST_MAX_CONCURRENT_REQUESTS,
 )
@@ -102,21 +78,14 @@ private suspend fun listLocalSharedFiles(path: String): Result<List<FileSimpleIn
 class LinkShareRouteDispatcher(
     private val fileShareState: FileShareState,
     private val platformFileResponder: LinkSharePlatformFileResponder,
-    private val nowMs: () -> Long = { Clock.System.now().toEpochMilliseconds() },
-    private val maxDeclaredUploadBytes: Long = NetworkSecurityDefaults.MAX_DECLARED_TRANSFER_BYTES,
 ) : KoinComponent {
     private val mainState: MainState by inject()
     private val themeCssMutex = Mutex()
     private var cachedThemeCss: CachedThemeConfigCss? = null
     private val uploadCleanupMutex = Mutex()
-    private val cancellableUploadPaths = linkedMapOf<String, PendingShareUpload>()
-    private val passwordAttemptLimiter = LinkSharePasswordAttemptLimiter()
+    private val cancellableUploadPaths = mutableSetOf<String>()
     private var configuredHttpPort: Int? = null
     private var configuredHttpsPort: Int? = null
-
-    init {
-        require(maxDeclaredUploadBytes > 0L)
-    }
 
     private val router = LinkShareHttpRouter.build {
         exact("GET", "/favicon.ico") { exchange -> handleFavicon(exchange) }
@@ -136,27 +105,6 @@ class LinkShareRouteDispatcher(
     }
 
     suspend fun dispatch(request: LinkShareHttpRequest): LinkShareHttpResponse {
-        if (!request.scheme.equals("https", ignoreCase = true)) {
-            return LinkShareHttpResponse.text(
-                statusCode = 426,
-                text = "HTTPS Required",
-                headers = listOf(
-                    LinkShareHttpHeader("Connection", "close"),
-                    LinkShareHttpHeader("Cache-Control", "no-store"),
-                    LinkShareHttpHeader("Upgrade", "TLS/1.2, HTTP/1.1"),
-                ),
-            )
-        }
-        if (request.queryParameters.keys.any { it.equals("pwd", ignoreCase = true) }) {
-            return LinkShareHttpResponse.text(
-                statusCode = 400,
-                text = "Legacy credential URL rejected",
-                headers = listOf(
-                    LinkShareHttpHeader("Cache-Control", "no-store"),
-                    LinkShareHttpHeader("Referrer-Policy", "no-referrer"),
-                ),
-            )
-        }
         val corsPreflight = LinkShareHttpHeaderPolicies.corsPreflightResponse(request)
         if (corsPreflight != null) {
             return corsPreflight.withCommonHeaders(request)
@@ -222,42 +170,6 @@ class LinkShareRouteDispatcher(
         }
 
         val fingerprint = request.buildLinkShareTokenFingerprint()
-        val passwordHeader = request.header(LINK_SHARE_PASSWORD_HEADER)
-        if (passwordHeader != null) {
-            beginPasswordAttemptOrResponse(request)?.let { response -> return response }
-            val configuredPassword = fileShareState.connectPassword.value
-            if (
-                configuredPassword.isEmpty() ||
-                !constantTimeTextEquals(passwordHeader, configuredPassword)
-            ) {
-                LogKit.w("链接分享密码头认证失败")
-                return LinkShareHttpResponse.text(401, "请输入正确密码！")
-            }
-            passwordAttemptLimiter.recordSuccess(request.remoteHost)
-            val defaults = fileShareState.resolveLinkShareDefaults()
-            val passwordSession = fileShareState.issueLinkShareSession(
-                clientId = device.id,
-                fingerprint = fingerprint,
-                allowHidden = defaults.allowHidden,
-                allowUpload = defaults.allowUpload,
-                files = defaults.files,
-            )
-            fileShareState.authorizeLinkShareDevice(
-                device = device,
-                allowHidden = defaults.allowHidden,
-                allowUpload = defaults.allowUpload,
-                files = defaults.files,
-                revokeExistingSessions = false,
-            )
-            exchange.put(LINK_SHARE_AUTHORIZATION_KEY, passwordSession.authorization())
-            exchange.put(LINK_SHARE_SESSION_TOKEN_KEY, passwordSession.token)
-            exchange.put(
-                LINK_SHARE_PENDING_SESSION_COOKIE_KEY,
-                linkShareSessionCookie(request, passwordSession.token),
-            )
-            fileShareState.removePendingLinkShareDevice(device.id)
-            return null
-        }
         val redeemedTicket = fileShareState.consumeLinkShareTicket(request.query(LINK_SHARE_TICKET_QUERY))
         if (redeemedTicket != null) {
             val session = fileShareState.issueLinkShareSession(
@@ -353,33 +265,14 @@ class LinkShareRouteDispatcher(
         val request = exchange.request
         val clientRequest = exchange.getOrNull(LINK_SHARE_DEVICE_KEY)
             ?: return LinkShareHttpResponse.text(403, "设备信息无效")
-        val bodyLimit = NetworkSecurityDefaults.networkWork.maxPreAuthBodyBytes
-        if ((request.body.contentLength ?: request.body.remainingBytes ?: 0L) > bodyLimit) {
-            request.body.discard()
-            return LinkShareHttpResponse.text(413, "认证请求体过大")
-        }
-        beginPasswordAttemptOrResponse(request)?.let { response ->
-            request.body.discard()
-            return response
-        }
-        val bodyText = try {
-            request.readBodyText(maxBytes = bodyLimit)
-        } catch (_: SecurityBoundaryException) {
-            request.body.discard()
-            return LinkShareHttpResponse.text(413, "认证请求体过大")
-        }
-        val form = parseLinkShareQueryParameters(bodyText)
+        val form = parseLinkShareQueryParameters(request.readBodyText())
         val redirectTo = sanitizeLinkShareRedirect(form["redirect"]?.firstOrNull())
         val password = form["pwd"]?.firstOrNull().orEmpty()
-        if (
-            fileShareState.connectPassword.value.isEmpty() ||
-            !constantTimeTextEquals(password, fileShareState.connectPassword.value)
-        ) {
+        if (fileShareState.connectPassword.value.isEmpty() || password != fileShareState.connectPassword.value) {
             LogKit.w("链接分享密码错误")
             return respondPasswordPage("请输入正确密码！", redirectTo)
         }
 
-        passwordAttemptLimiter.recordSuccess(request.remoteHost)
         val defaults = fileShareState.resolveLinkShareDefaults()
         val session = fileShareState.issueLinkShareSession(
             clientId = clientRequest.id,
@@ -406,7 +299,7 @@ class LinkShareRouteDispatcher(
         val clientRequest = exchange.getOrNull(LINK_SHARE_DEVICE_KEY) ?: request.getClientDeviceInfo()
             ?: return LinkShareHttpResponse.bytes(statusCode = 403)
         LogKit.i("链接分享请求 GET / 来自设备: id=${clientRequest.id}, name=${clientRequest.name}, type=${clientRequest.type}")
-        fileShareState.requestLogFor(clientRequest).addPath("/")
+        fileShareState.deviceRequestLog.getOrPut(clientRequest) { DeviceRequestLogUtils(clientRequest) }.addPath("/")
 
         val sharedFileInfo = exchange.getOrNull(LINK_SHARE_AUTHORIZATION_KEY)
         val files = sharedFileInfo?.files?.let { fileShareState.filterShareableFiles(it) } ?: listOf()
@@ -428,9 +321,6 @@ class LinkShareRouteDispatcher(
             val visibilityMatch = sharedFileInfo?.allowHidden == true || !file.isHidden
             searchMatch && visibilityMatch
         }
-        if (visibleFiles.size > NetworkSecurityDefaults.networkWork.maxParsedItems) {
-            return LinkShareHttpResponse.text(413, "共享条目数量超过限制")
-        }
         if (!request.isApiRequest() && search.isNullOrEmpty() && visibleFiles.size == 1) {
             val sharedRoot = visibleFiles.first()
             if (sharedRoot.isDirectory) {
@@ -441,13 +331,7 @@ class LinkShareRouteDispatcher(
             val shareDisk = fileShareState.resolveLinkShareDisk(sharedRoot)
             if (shareDisk != null && fileShareState.isLinkShareFileAllowed(sharedRoot)) {
                 LogKit.i("单文件分享，直接下载: ${sharedRoot.path}")
-                return downloadSharedFile(
-                    root = sharedRoot,
-                    disk = shareDisk,
-                    file = sharedRoot,
-                    relativeSegments = emptyList(),
-                    request = request,
-                )
+                return downloadSharedFile(sharedRoot, shareDisk, sharedRoot, sharedRoot.path, request)
             }
         }
 
@@ -467,7 +351,8 @@ class LinkShareRouteDispatcher(
             ?: return LinkShareHttpResponse.bytes(statusCode = 403)
         val urlPath = request.path
         LogKit.i("链接分享请求 GET $urlPath 来自设备: id=${clientRequest.id}, name=${clientRequest.name}, type=${clientRequest.type}")
-        fileShareState.requestLogFor(clientRequest).addPath(urlPath)
+        fileShareState.deviceRequestLog.getOrPut(clientRequest) { DeviceRequestLogUtils(clientRequest) }
+            .addPath(urlPath)
 
         val authorizedFiles = exchange.getOrNull(LINK_SHARE_AUTHORIZATION_KEY)
         if (authorizedFiles == null) {
@@ -504,15 +389,7 @@ class LinkShareRouteDispatcher(
         val pathSegments = urlPath.parsePath()
         val relativeSegments = resolveSharedRelativeSegments(parentFileSimpleInfo, pathSegments)
             ?: return LinkShareHttpResponse.text(400, "路径无效")
-        val path = resolveContainedSharedPath(
-            root = parentFileSimpleInfo,
-            disk = shareDisk,
-            relativeSegments = relativeSegments,
-            operation = DestinationOperation.Read,
-        ).getOrElse {
-            LogKit.w("共享路径越界或包含符号链接: $urlPath")
-            return respondShareForbidden("无权访问该路径")
-        }
+        val path = buildSharedPath(parentFileSimpleInfo.path, relativeSegments, shareDisk.pathSeparator)
         val fileSimpleInfoResult = getSharedFileInfo(
             root = parentFileSimpleInfo,
             disk = shareDisk,
@@ -545,21 +422,12 @@ class LinkShareRouteDispatcher(
 
         if (!fileSimpleInfoResult.isDirectory) {
             LogKit.i("下载文件: ${fileSimpleInfoResult.path}")
-            return downloadSharedFile(
-                root = parentFileSimpleInfo,
-                disk = shareDisk,
-                file = fileSimpleInfoResult,
-                relativeSegments = relativeSegments,
-                request = request,
-            )
+            return downloadSharedFile(parentFileSimpleInfo, shareDisk, fileSimpleInfoResult, path, request)
         }
 
         val search = request.query("search")
-        val fileListResult = getSharedFileList(parentFileSimpleInfo, shareDisk, path)
-        val fileSimpleInfos = fileListResult.getOrElse { error ->
-            val status = if (error is SecurityBoundaryException) 413 else 500
-            return LinkShareHttpResponse.text(status, error.message ?: "目录读取失败")
-        }
+        val fileSimpleInfos = getSharedFileList(parentFileSimpleInfo, shareDisk, path)
+            .getOrDefault(listOf())
             .filter { file ->
                 val searchMatch = file.name.contains(search.orEmpty())
                 val visibilityMatch = authorizedFiles.allowHidden || !file.isHidden
@@ -590,19 +458,8 @@ class LinkShareRouteDispatcher(
     }
 
     private suspend fun handleStatic(exchange: LinkShareHttpExchange): LinkShareHttpResponse {
-        val requestPath = exchange.request.path
-        if (!requestPath.startsWith("/static/")) {
-            return LinkShareHttpResponse.bytes(statusCode = 404)
-        }
-        val rawStaticPath = requestPath.removePrefix("/static/")
-        if (rawStaticPath.isBlank() || '\\' in rawStaticPath) {
-            return LinkShareHttpResponse.bytes(statusCode = 404)
-        }
-        val staticPath = runCatching {
-            UntrustedRelativePath.parse(rawStaticPath).normalized
-        }.getOrElse {
-            return LinkShareHttpResponse.bytes(statusCode = 404)
-        }
+        val staticPath = exchange.request.path.removePrefix("/static/").trim('/')
+        if (staticPath.isBlank()) return LinkShareHttpResponse.bytes(statusCode = 404)
         if (staticPath == "theme-config.css") {
             return try {
                 LinkShareHttpResponse.text(
@@ -674,15 +531,7 @@ class LinkShareRouteDispatcher(
 
     private suspend fun handleShareUploadCheck(exchange: LinkShareHttpExchange): LinkShareHttpResponse {
         val request = resolveShareUploadRequestOrRespond(exchange) ?: return exchange.responseOrForbidden()
-        val destinationPath = request.resolveContainedDestination(DestinationOperation.Read)
-            .getOrElse { return LinkShareHttpResponse.text(403, "上传目标越界或包含符号链接") }
-        val localDestination = if (request.target.disk is Local) {
-            request.resolveLocalDestination(DestinationOperation.Read)
-                .getOrElse { return LinkShareHttpResponse.text(403, "上传目标越界或包含符号链接") }
-        } else {
-            null
-        }
-        val existing = getUploadExistingInfo(request.target.disk, destinationPath, localDestination)
+        val existing = getUploadExistingInfo(request.target.disk, request.destinationPath)
         return LinkShareHttpResponse.text(
             text = """{"exists":${existing != null},"isDirectory":${existing?.isDirectory == true}}""",
             contentType = "application/json",
@@ -719,266 +568,42 @@ class LinkShareRouteDispatcher(
 
     private suspend fun handleShareUpload(exchange: LinkShareHttpExchange): LinkShareHttpResponse {
         val request = resolveShareUploadRequestOrRespond(exchange) ?: return exchange.responseOrForbidden()
-        var destinationPath = request.resolveContainedDestination(DestinationOperation.Write)
-            .getOrElse { return LinkShareHttpResponse.text(403, "上传目标越界或包含符号链接") }
-        val localTargetDestination = if (request.target.disk is Local) {
-            request.resolveLocalDestination(
-                if (request.item.type == ShareUploadItemType.File) {
-                    DestinationOperation.Write
-                } else {
-                    DestinationOperation.Create
-                }
-            )
-                .getOrElse { return LinkShareHttpResponse.text(403, "上传目标越界或包含符号链接") }
-                ?: return LinkShareHttpResponse.text(403, "本地上传缺少句柄绑定目标")
-        } else {
-            null
-        }
-        val localTransaction = if (request.item.type == ShareUploadItemType.File && request.target.disk is Local) {
-            runCatching {
-                LocalFileStagingTransaction(
-                    finalDestination = requireNotNull(localTargetDestination),
-                    expectedBytes = request.declaredSize,
-                    token = request.uploadId,
-                )
-            }.getOrElse { error -> return LinkShareHttpResponse.text(400, error.message ?: "上传事务无效") }
-        } else {
-            null
-        }
-        val deviceTransaction = if (request.item.type == ShareUploadItemType.File && request.target.disk is Device) {
-            runCatching {
-                DeviceUploadStagingTransaction(
-                    device = request.target.disk,
-                    finalPath = destinationPath,
-                    expectedBytes = request.declaredSize,
-                    token = request.uploadId,
-                )
-            }.getOrElse { error -> return LinkShareHttpResponse.text(400, error.message ?: "上传事务无效") }
-        } else {
-            null
-        }
-        val existing = getUploadExistingInfo(request.target.disk, destinationPath, localTargetDestination)
+        val existing = getUploadExistingInfo(request.target.disk, request.destinationPath)
+        val hadExistingDestination = existing != null
         val isChunkContinuation = request.isChunkContinuation()
-        val stagingPath = localTransaction?.stagingPath ?: deviceTransaction?.stagingPath
-        val existingUpload = if (isChunkContinuation && stagingPath != null) {
-            getUploadExistingInfo(
-                request.target.disk,
-                stagingPath,
-                localTransaction?.stagingDestination,
-            )
-        } else {
-            existing
-        }
-        if (isChunkContinuation && existingUpload == null) {
+        if (isChunkContinuation && existing == null) {
             return LinkShareHttpResponse.text(409, "上传分片缺少起始文件")
         }
-        if (isChunkContinuation && !hasUploadCleanupCandidate(request)) {
-            return LinkShareHttpResponse.text(409, "上传分片不属于当前会话")
-        }
         if (existing != null) {
-            if (request.item.type == ShareUploadItemType.File && existing.isDirectory) {
-                return LinkShareHttpResponse.text(409, "目标目录不能被文件覆盖")
-            }
             if (isChunkContinuation && existing.isDirectory) {
                 return LinkShareHttpResponse.text(409, "目标已存在")
             }
             if (!request.overwrite && !isChunkContinuation) {
                 return LinkShareHttpResponse.text(409, "目标已存在")
             }
-        }
-        val claimedUploadTransaction = request.requiresUploadTransactionClaim()
-        if (claimedUploadTransaction && !claimUploadCleanupCandidate(request)) {
-            return LinkShareHttpResponse.text(409, "上传目标正由其他会话写入")
-        }
-        if (!isChunkContinuation && (localTransaction != null || deviceTransaction != null)) {
-            val prepared = localTransaction?.prepare() ?: deviceTransaction?.prepare() ?: Result.success(Unit)
-            if (prepared.isFailure) {
-                if (claimedUploadTransaction) clearUploadCleanupCandidate(request)
-                return LinkShareHttpResponse.text(500, prepared.exceptionOrNull()?.message ?: "创建上传暂存文件失败")
-            }
-        }
-        if (existing != null && !isChunkContinuation && localTransaction == null && deviceTransaction == null) {
-            val deletePathResult = request.resolveContainedDestination(DestinationOperation.Delete)
-            if (deletePathResult.isFailure) {
-                if (claimedUploadTransaction) clearUploadCleanupCandidate(request)
-                return LinkShareHttpResponse.text(403, "上传目标越界或包含符号链接")
-            }
-            val deleteResult = deleteUploadDestination(
-                disk = request.target.disk,
-                path = deletePathResult.getOrThrow(),
-                isDirectory = existing.isDirectory,
-                localDestination = if (request.target.disk is Local) {
-                    request.resolveLocalDestination(DestinationOperation.Delete)
-                        .getOrElse {
-                            if (claimedUploadTransaction) clearUploadCleanupCandidate(request)
-                            return LinkShareHttpResponse.text(403, "上传目标越界或包含符号链接")
-                        }
-                } else {
-                    null
-                },
-            )
-            if (deleteResult.isFailure || !deleteResult.getOrDefault(false)) {
-                if (claimedUploadTransaction) clearUploadCleanupCandidate(request)
-                return LinkShareHttpResponse.text(500, deleteResult.exceptionOrNull()?.message ?: "覆盖旧文件失败")
+            if (!isChunkContinuation) {
+                val deleteResult = deleteUploadDestination(
+                    disk = request.target.disk,
+                    path = request.destinationPath,
+                    isDirectory = existing.isDirectory
+                )
+                if (deleteResult.isFailure || !deleteResult.getOrDefault(false)) {
+                    return LinkShareHttpResponse.text(500, deleteResult.exceptionOrNull()?.message ?: "覆盖旧文件失败")
+                }
             }
         }
 
         val writeResult = when (request.item.type) {
-            ShareUploadItemType.Directory -> {
-                destinationPath = request.resolveContainedDestination(DestinationOperation.Create)
-                    .getOrElse { return LinkShareHttpResponse.text(403, "上传目标越界或包含符号链接") }
-                createUploadDirectory(request.target.disk, destinationPath, localTargetDestination)
-            }
-            ShareUploadItemType.File -> {
-                val writePathResult = request.resolveContainedDestination(DestinationOperation.Write)
-                if (writePathResult.isFailure) {
-                    if (claimedUploadTransaction) clearUploadCleanupCandidate(request)
-                    return LinkShareHttpResponse.text(403, "上传目标越界或包含符号链接")
-                }
-                destinationPath = stagingPath ?: writePathResult.getOrThrow()
-                writeUploadFile(
-                    uploadRequest = request.copy(destinationPath = destinationPath),
-                    httpRequest = exchange.request,
-                    localDestination = localTransaction?.stagingDestination,
-                )
-            }
+            ShareUploadItemType.Directory -> createUploadDirectory(request.target.disk, request.destinationPath)
+            ShareUploadItemType.File -> writeUploadFile(request, exchange.request)
         }
 
         if (writeResult.isFailure || !writeResult.getOrDefault(false)) {
-            localTransaction?.rollback()
-            deviceTransaction?.rollback()
-            if (claimedUploadTransaction || stagingPath != null) clearUploadCleanupCandidate(request)
             return LinkShareHttpResponse.text(500, writeResult.exceptionOrNull()?.message ?: "上传失败")
         }
 
-        if (stagingPath != null && request.contentRange?.isLast != false) {
-            val committed = localTransaction?.commit() ?: deviceTransaction?.commit() ?: Result.success(true)
-            if (committed.isFailure || !committed.getOrDefault(false)) {
-                localTransaction?.rollback()
-                deviceTransaction?.rollback()
-                clearUploadCleanupCandidate(request)
-                return LinkShareHttpResponse.text(500, committed.exceptionOrNull()?.message ?: "发布上传文件失败")
-            }
-        }
-
-        updateUploadCleanupState(request)
+        updateUploadCleanupState(request, hadExistingDestination)
         return LinkShareHttpResponse.text(text = """{"success":true}""", contentType = "application/json")
-    }
-
-    private inner class DeviceUploadStagingTransaction(
-        private val device: Device,
-        private val finalPath: String,
-        private val expectedBytes: Long,
-        token: String,
-    ) {
-        private val separator = device.pathSeparator.ifBlank { "/" }
-        private val separatorIndex = finalPath.lastIndexOf(separator)
-        private val parentPath = when {
-            separatorIndex < 0 -> separator
-            separatorIndex == 0 -> separator
-            else -> finalPath.substring(0, separatorIndex)
-        }
-        private val finalName = finalPath.substring(separatorIndex + separator.length)
-        private val stagingName = ".folderspan-upload-$token.part"
-        private val backupName = ".folderspan-upload-$token.backup"
-        val stagingPath = join(stagingName)
-        private val backupPath = join(backupName)
-        private var backupActive = false
-        private var committed = false
-
-        init {
-            require(finalName.isNotBlank() && token.isSafeLinkShareToken()) { "远端上传事务路径无效" }
-            requireDeclaredTransferBytes(expectedBytes, maxDeclaredUploadBytes)
-        }
-
-        suspend fun prepare(): Result<Unit> = runCatching {
-            committed = false
-            backupActive = false
-            val backupExists = device.paths.exists(backupPath).getOrThrow()
-            if (backupExists) {
-                val finalExists = device.paths.exists(finalPath).getOrThrow()
-                if (finalExists) {
-                    deleteRequired(backupPath, "无法清理旧上传备份")
-                } else {
-                    requireSuccessful(rename(backupName, finalName), "无法恢复旧上传备份")
-                }
-            }
-            if (device.paths.exists(stagingPath).getOrThrow()) {
-                deleteRequired(stagingPath, "无法清理旧上传暂存文件")
-            }
-        }
-
-        suspend fun commit(): Result<Boolean> = runCatching {
-            if (committed) return@runCatching true
-            val staged = device.files.get(stagingPath).getOrThrow()
-            require(!staged.isDirectory && staged.size == expectedBytes) {
-                "上传暂存文件长度与声明不一致"
-            }
-            if (device.paths.exists(finalPath).getOrThrow()) {
-                requireSuccessful(rename(finalName, backupName), "无法保护原上传目标")
-                backupActive = true
-            }
-            val activated = rename(stagingName, finalName)
-            if (activated.isFailure || !activated.getOrDefault(false)) {
-                restoreBackup()
-                throw activated.exceptionOrNull() ?: IllegalStateException("无法发布完整上传文件")
-            }
-            committed = true
-            if (backupActive) {
-                deleteRequired(backupPath, "无法清理上传备份")
-                backupActive = false
-            }
-            true
-        }.onFailure {
-            if (!committed) rollback()
-        }
-
-        suspend fun rollback() {
-            if (!committed) deleteBestEffort(stagingPath)
-            if (backupActive) restoreBackup()
-        }
-
-        private suspend fun restoreBackup() {
-            if (!backupActive) return
-            val finalExists = device.paths.exists(finalPath).getOrDefault(false)
-            if (!finalExists) {
-                val restored = rename(backupName, finalName)
-                if (restored.isSuccess && restored.getOrDefault(false)) backupActive = false
-            }
-        }
-
-        private suspend fun rename(oldName: String, newName: String): Result<Boolean> {
-            return device.files.rename(listOf(RenameInfo(parentPath, oldName, newName)))
-                .mapCatching { results ->
-                    val result = results.singleOrNull()
-                        ?: throw IllegalStateException("远端重命名未返回唯一结果")
-                    if (result.isFailure || !result.getOrDefault(false)) {
-                        throw result.exceptionOrNull() ?: IllegalStateException("远端重命名失败")
-                    }
-                    true
-                }
-        }
-
-        private suspend fun deleteRequired(path: String, message: String) {
-            val result = device.files.delete(listOf(path)).getOrThrow().singleOrNull()
-                ?: throw IllegalStateException(message)
-            if (result.isFailure || !result.getOrDefault(false)) {
-                throw result.exceptionOrNull() ?: IllegalStateException(message)
-            }
-        }
-
-        private suspend fun deleteBestEffort(path: String) {
-            runCatching { device.files.delete(listOf(path)) }
-        }
-
-        private fun requireSuccessful(result: Result<Boolean>, message: String) {
-            if (result.isFailure || !result.getOrDefault(false)) {
-                throw result.exceptionOrNull() ?: IllegalStateException(message)
-            }
-        }
-
-        private fun join(name: String): String =
-            if (parentPath.endsWith(separator)) parentPath + name else parentPath + separator + name
     }
 
     private suspend fun handleShareUploadCancel(exchange: LinkShareHttpExchange): LinkShareHttpResponse {
@@ -986,182 +611,52 @@ class LinkShareRouteDispatcher(
         if (request.item.type != ShareUploadItemType.File) {
             return LinkShareHttpResponse.text(text = """{"success":true}""", contentType = "application/json")
         }
-        if (!beginUploadCancellation(request)) {
+        if (!consumeUploadCleanupCandidate(request)) {
             return LinkShareHttpResponse.text(text = """{"success":true}""", contentType = "application/json")
         }
 
-        if (request.target.disk is Local) {
-            val finalDestination = request.resolveLocalDestination(DestinationOperation.Write)
-                .getOrElse {
-                    finishUploadCancellation(request, removeTransaction = false)
-                    return LinkShareHttpResponse.text(403, "上传目标越界或包含符号链接")
-                }
-                ?: run {
-                    finishUploadCancellation(request, removeTransaction = false)
-                    return LinkShareHttpResponse.text(403, "本地上传缺少句柄绑定目标")
-                }
-            val transaction = LocalFileStagingTransaction(
-                finalDestination = finalDestination,
-                expectedBytes = request.declaredSize,
-                token = request.uploadId,
-            )
-            transaction.rollback()
-            finishUploadCancellation(request, removeTransaction = true)
-            return LinkShareHttpResponse.text(text = """{"success":true}""", contentType = "application/json")
-        }
-
-        if (request.target.disk is Device) {
-            val finalPath = request.resolveContainedDestination(DestinationOperation.Write)
-                .getOrElse {
-                    finishUploadCancellation(request, removeTransaction = false)
-                    return LinkShareHttpResponse.text(403, "上传目标越界或包含符号链接")
-                }
-            val transaction = DeviceUploadStagingTransaction(
-                device = request.target.disk,
-                finalPath = finalPath,
-                expectedBytes = request.declaredSize,
-                token = request.uploadId,
-            )
-            transaction.rollback()
-            finishUploadCancellation(request, removeTransaction = true)
-            return LinkShareHttpResponse.text(text = """{"success":true}""", contentType = "application/json")
-        }
-
-        val destinationResult = request.resolveContainedDestination(DestinationOperation.Delete)
-        if (destinationResult.isFailure) {
-            finishUploadCancellation(request, removeTransaction = false)
-            return LinkShareHttpResponse.text(403, "上传目标越界或包含符号链接")
-        }
-        val destinationPath = destinationResult.getOrThrow()
-        val existing = getUploadExistingInfo(request.target.disk, destinationPath)
-        if (existing == null) {
-            finishUploadCancellation(request, removeTransaction = true)
-            return LinkShareHttpResponse.text(text = """{"success":true}""", contentType = "application/json")
-        }
+        val existing = getUploadExistingInfo(request.target.disk, request.destinationPath)
+            ?: return LinkShareHttpResponse.text(text = """{"success":true}""", contentType = "application/json")
         if (existing.isDirectory) {
-            finishUploadCancellation(request, removeTransaction = false)
             return LinkShareHttpResponse.text(409, "目标已存在")
         }
 
         val deleteResult = deleteUploadDestination(
             disk = request.target.disk,
-            path = destinationPath,
+            path = request.destinationPath,
             isDirectory = false
         )
         if (deleteResult.isFailure || !deleteResult.getOrDefault(false)) {
-            finishUploadCancellation(request, removeTransaction = false)
             return LinkShareHttpResponse.text(500, deleteResult.exceptionOrNull()?.message ?: "清理未完成上传失败")
         }
-        finishUploadCancellation(request, removeTransaction = true)
         return LinkShareHttpResponse.text(text = """{"success":true}""", contentType = "application/json")
     }
 
-    private suspend fun updateUploadCleanupState(request: ShareUploadRequest) {
+    private suspend fun updateUploadCleanupState(request: ShareUploadRequest, hadExistingDestination: Boolean) {
+        val range = request.contentRange ?: return
         if (request.item.type != ShareUploadItemType.File) return
-        if (request.contentRange?.isLast != false) {
+        if (range.isLast) {
             clearUploadCleanupCandidate(request)
+        } else if (!hadExistingDestination) {
+            markUploadCleanupCandidate(request)
         }
     }
 
-    private suspend fun claimUploadCleanupCandidate(request: ShareUploadRequest): Boolean {
-        return uploadCleanupMutex.withLock {
-            val now = nowMs()
-            purgeExpiredUploadTransactionsLocked(now)
-            val pathKey = request.uploadPathKey()
-            val transactionKey = request.uploadTransactionKey()
-            if (cancellableUploadPaths.containsKey(pathKey)) return@withLock false
-            if (cancellableUploadPaths.size >= MAX_PENDING_UPLOAD_CLEANUP_PATHS) return@withLock false
-            cancellableUploadPaths[pathKey] = PendingShareUpload(
-                transactionKey = transactionKey,
-                expiresAtMs = uploadTransactionDeadline(now),
-            )
-            true
+    private suspend fun markUploadCleanupCandidate(request: ShareUploadRequest) {
+        uploadCleanupMutex.withLock {
+            cancellableUploadPaths += request.uploadCleanupKey()
         }
     }
 
     private suspend fun clearUploadCleanupCandidate(request: ShareUploadRequest) {
         uploadCleanupMutex.withLock {
-            val pathKey = request.uploadPathKey()
-            val currentTransaction = cancellableUploadPaths[pathKey] ?: return@withLock
-            if (constantTimeTextEquals(currentTransaction.transactionKey, request.uploadTransactionKey())) {
-                cancellableUploadPaths.remove(pathKey)
-            }
+            cancellableUploadPaths -= request.uploadCleanupKey()
         }
     }
 
-    private suspend fun hasUploadCleanupCandidate(request: ShareUploadRequest): Boolean {
+    private suspend fun consumeUploadCleanupCandidate(request: ShareUploadRequest): Boolean {
         return uploadCleanupMutex.withLock {
-            val now = nowMs()
-            purgeExpiredUploadTransactionsLocked(now)
-            val pathKey = request.uploadPathKey()
-            val currentTransaction = cancellableUploadPaths[request.uploadPathKey()]
-                ?: return@withLock false
-            if (
-                currentTransaction.cancelling ||
-                !constantTimeTextEquals(currentTransaction.transactionKey, request.uploadTransactionKey())
-            ) {
-                return@withLock false
-            }
-            cancellableUploadPaths[pathKey] = currentTransaction.copy(
-                expiresAtMs = uploadTransactionDeadline(now),
-            )
-            true
-        }
-    }
-
-    private suspend fun beginUploadCancellation(request: ShareUploadRequest): Boolean {
-        return uploadCleanupMutex.withLock {
-            val now = nowMs()
-            purgeExpiredUploadTransactionsLocked(now)
-            val pathKey = request.uploadPathKey()
-            val currentTransaction = cancellableUploadPaths[pathKey]
-                ?: return@withLock false
-            if (
-                currentTransaction.cancelling ||
-                !constantTimeTextEquals(currentTransaction.transactionKey, request.uploadTransactionKey())
-            ) {
-                return@withLock false
-            }
-            cancellableUploadPaths[pathKey] = currentTransaction.copy(cancelling = true)
-            true
-        }
-    }
-
-    private suspend fun finishUploadCancellation(
-        request: ShareUploadRequest,
-        removeTransaction: Boolean,
-    ) {
-        uploadCleanupMutex.withLock {
-            val pathKey = request.uploadPathKey()
-            val currentTransaction = cancellableUploadPaths[pathKey] ?: return@withLock
-            if (!constantTimeTextEquals(currentTransaction.transactionKey, request.uploadTransactionKey())) {
-                return@withLock
-            }
-            if (removeTransaction) {
-                cancellableUploadPaths.remove(pathKey)
-            } else {
-                cancellableUploadPaths[pathKey] = currentTransaction.copy(
-                    cancelling = false,
-                    expiresAtMs = uploadTransactionDeadline(nowMs()),
-                )
-            }
-        }
-    }
-
-    private fun purgeExpiredUploadTransactionsLocked(now: Long) {
-        val iterator = cancellableUploadPaths.iterator()
-        while (iterator.hasNext()) {
-            if (iterator.next().value.expiresAtMs <= now) {
-                iterator.remove()
-            }
-        }
-    }
-
-    private fun uploadTransactionDeadline(now: Long): Long {
-        return if (now > Long.MAX_VALUE - PENDING_UPLOAD_TRANSACTION_TTL_MS) {
-            Long.MAX_VALUE
-        } else {
-            now + PENDING_UPLOAD_TRANSACTION_TTL_MS
+            cancellableUploadPaths.remove(request.uploadCleanupKey())
         }
     }
 
@@ -1187,9 +682,6 @@ class LinkShareRouteDispatcher(
             exchange.put(LINK_SHARE_UPLOAD_REJECTION_KEY, LinkShareHttpResponse.text(403, "设备信息无效"))
             return null
         }
-        val ownerSessionToken = exchange.getOrNull(LINK_SHARE_SESSION_TOKEN_KEY)
-            ?.takeIf { token -> token.isSafeLinkShareToken() }
-            ?: return reject(403, "上传会话无效")
 
         val target = resolveShareUploadTarget(exchange) ?: return null
 
@@ -1199,14 +691,11 @@ class LinkShareRouteDispatcher(
             return null
         }
 
-        val destinationPath = resolveContainedSharedPath(
-            root = target.root,
-            disk = target.disk,
-            relativeSegments = target.relativeSegments + item.segments,
-            operation = DestinationOperation.Write,
-        ).getOrElse {
-            return reject(403, "上传目标越界或包含符号链接")
-        }
+        val destinationPath = buildSharedPath(
+            rootPath = target.path,
+            relativeSegments = item.segments,
+            separator = target.disk.pathSeparator
+        )
         val overwrite = request.query("overwrite") == "true"
         val contentLength = request.header("Content-Length")?.toLongOrNull()
             ?: request.body.contentLength
@@ -1242,33 +731,6 @@ class LinkShareRouteDispatcher(
             exchange.put(LINK_SHARE_UPLOAD_REJECTION_KEY, LinkShareHttpResponse.text(411, "缺少文件大小"))
             return null
         }
-        if (item.type == ShareUploadItemType.File) {
-            runCatching {
-                requireDeclaredTransferBytes(
-                    bytes = declaredSize ?: 0L,
-                    maxBytes = maxDeclaredUploadBytes,
-                )
-            }.getOrElse {
-                return reject(413, "上传文件大小超过限制")
-            }
-        }
-        val rawUploadId = request.header(LINK_SHARE_UPLOAD_ID_HEADER)
-        val uploadId = rawUploadId?.takeIf { value -> value.isSafeLinkShareToken() }
-        if (rawUploadId != null && uploadId == null) {
-            return reject(400, "上传事务标识无效")
-        }
-        val requiresUploadId = item.type == ShareUploadItemType.File && (
-            request.path == "/api/share/upload-cancel" ||
-                contentRange?.let { range -> !(range.isFirst && range.isLast) } == true
-            )
-        if (requiresUploadId && uploadId == null) {
-            return reject(400, "缺少上传事务标识")
-        }
-        val resolvedUploadId = uploadId ?: if (item.type == ShareUploadItemType.File) {
-            secureRandomToken(18)
-        } else {
-            ""
-        }
 
         return ShareUploadRequest(
             target = target,
@@ -1277,8 +739,6 @@ class LinkShareRouteDispatcher(
             overwrite = overwrite,
             declaredSize = declaredSize ?: 0L,
             contentRange = contentRange,
-            ownerSessionToken = ownerSessionToken,
-            uploadId = resolvedUploadId,
         )
     }
 
@@ -1316,14 +776,7 @@ class LinkShareRouteDispatcher(
         val pathSegments = targetUrlPath.parsePath()
         val relativeSegments = resolveSharedRelativeSegments(parentFileSimpleInfo, pathSegments)
             ?: return reject(400, "上传目标路径无效")
-        val path = resolveContainedSharedPath(
-            root = parentFileSimpleInfo,
-            disk = shareDisk,
-            relativeSegments = relativeSegments,
-            operation = DestinationOperation.Read,
-        ).getOrElse {
-            return reject(403, "上传目标越界或包含符号链接")
-        }
+        val path = buildSharedPath(parentFileSimpleInfo.path, relativeSegments, shareDisk.pathSeparator)
 
         if (!authorizedFiles.allowHidden && containsHiddenSharedPath(
                 root = parentFileSimpleInfo,
@@ -1344,7 +797,7 @@ class LinkShareRouteDispatcher(
             return reject(400, "上传目标不是目录")
         }
 
-        return ShareUploadTarget(parentFileSimpleInfo, shareDisk, path, relativeSegments)
+        return ShareUploadTarget(parentFileSimpleInfo, shareDisk, path)
     }
 
     private fun ensureShareUploadApiRequest(request: LinkShareHttpRequest): LinkShareHttpResponse? {
@@ -1388,29 +841,21 @@ class LinkShareRouteDispatcher(
         return menuPermission?.write == true && (this is Local || this is Device)
     }
 
-    private suspend fun getUploadExistingInfo(
-        disk: DiskBase,
-        path: String,
-        localDestination: ContainedDestination? = null,
-    ): FileSimpleInfo? {
+    private suspend fun getUploadExistingInfo(disk: DiskBase, path: String): FileSimpleInfo? {
         return when (disk) {
-            is Local -> withContext(Dispatchers.Default) {
-                localDestination?.let { platformHandleBoundLocalPathAccess().fileInfo(it).getOrNull() }
-            }
+            is Local -> withContext(Dispatchers.Default) { FileUtils.getFile(path).getOrNull() }
             is Device -> disk.files.get(path).getOrNull()
             else -> null
         }
     }
 
-    private suspend fun createUploadDirectory(
-        disk: DiskBase,
-        path: String,
-        localDestination: ContainedDestination? = null,
-    ): Result<Boolean> {
+    private suspend fun createUploadDirectory(disk: DiskBase, path: String): Result<Boolean> {
         return when (disk) {
             is Local -> withContext(Dispatchers.Default) {
-                localDestination?.let { platformHandleBoundLocalPathAccess().createDirectories(it) }
-                    ?: Result.failure(SecurityBoundaryException("HANDLE_BOUND_TARGET_REQUIRED", "本地目录上传缺少句柄绑定目标"))
+                runCatching {
+                    PathUtils.createDirectoryIfNotExists(path)
+                    true
+                }
             }
             is Device -> disk.files.createFolders(listOf(path)).fold(
                 onSuccess = { results -> results.firstOrNull() ?: Result.success(false) },
@@ -1420,22 +865,16 @@ class LinkShareRouteDispatcher(
         }
     }
 
-    private suspend fun deleteUploadDestination(
-        disk: DiskBase,
-        path: String,
-        isDirectory: Boolean,
-        localDestination: ContainedDestination? = null,
-    ): Result<Boolean> {
+    private suspend fun deleteUploadDestination(disk: DiskBase, path: String, isDirectory: Boolean): Result<Boolean> {
         return when (disk) {
             is Local -> withContext(Dispatchers.Default) {
-                val destination = localDestination
-                    ?: return@withContext Result.failure(
-                        SecurityBoundaryException("HANDLE_BOUND_TARGET_REQUIRED", "本地上传删除缺少句柄绑定目标")
-                    )
-                if (isDirectory) {
-                    platformHandleBoundLocalPathAccess().deleteDirectory(destination)
-                } else {
-                    platformHandleBoundLocalPathAccess().deleteFile(destination)
+                runCatching {
+                    if (isDirectory) {
+                        PathUtils.deleteDirectory(path)
+                        true
+                    } else {
+                        FileUtils.deleteFile(path).getOrElse { error -> throw error }
+                    }
                 }
             }
             is Device -> {
@@ -1452,30 +891,21 @@ class LinkShareRouteDispatcher(
         }
     }
 
-    private suspend fun writeUploadFile(
-        uploadRequest: ShareUploadRequest,
-        httpRequest: LinkShareHttpRequest,
-        localDestination: ContainedDestination?,
-    ): Result<Boolean> {
+    private suspend fun writeUploadFile(uploadRequest: ShareUploadRequest, httpRequest: LinkShareHttpRequest): Result<Boolean> {
         val parentPath = uploadRequest.destinationPath.parentUploadPath(uploadRequest.target.disk.pathSeparator)
         if (parentPath != null) {
-            val parentDestination = localDestination?.parentOrNull()
-            val parentResult = if (uploadRequest.target.disk is Local && parentDestination == null) {
-                Result.success(true)
-            } else {
-                createUploadDirectory(uploadRequest.target.disk, parentPath, parentDestination)
-            }
+            val parentResult = createUploadDirectory(uploadRequest.target.disk, parentPath)
             if (parentResult.isFailure || !parentResult.getOrDefault(false)) {
                 return Result.failure(parentResult.exceptionOrNull() ?: Exception("创建父目录失败"))
             }
         }
 
         if (uploadRequest.declaredSize == 0L) {
-            return createUploadFile(uploadRequest.target.disk, uploadRequest.destinationPath, localDestination)
+            return createUploadFile(uploadRequest.target.disk, uploadRequest.destinationPath)
         }
 
         uploadRequest.contentRange?.let { range ->
-            return writeUploadFileRange(uploadRequest, httpRequest, range, localDestination)
+            return writeUploadFileRange(uploadRequest, httpRequest, range)
         }
 
         val buffer = ByteArray(HTTP_SHARE_UPLOAD_CHUNK_SIZE)
@@ -1485,31 +915,18 @@ class LinkShareRouteDispatcher(
             if (read < 0) break
             if (read == 0) continue
             val bytes = buffer.copyOf(read)
-            val nextOffset = runCatching {
-                checkedTransferEndOffset(
-                    offset = offset,
-                    chunkBytes = read,
-                    maxBytes = maxDeclaredUploadBytes,
-                )
-            }.getOrElse { error ->
-                return Result.failure(error)
-            }
-            if (nextOffset > uploadRequest.declaredSize) {
-                return Result.failure(Exception("上传数据长度不匹配"))
-            }
             val writeResult = writeUploadFileChunk(
                 disk = uploadRequest.target.disk,
                 path = uploadRequest.destinationPath,
-                fileSize = nextOffset,
+                fileSize = uploadRequest.declaredSize,
                 bytes = bytes,
                 offset = offset,
-                blockIndex = offset / HTTP_SHARE_UPLOAD_CHUNK_SIZE.toLong(),
-                localDestination = localDestination,
+                blockIndex = offset / HTTP_SHARE_UPLOAD_CHUNK_SIZE.toLong()
             )
             if (writeResult.isFailure || !writeResult.getOrDefault(false)) {
                 return Result.failure(writeResult.exceptionOrNull() ?: Exception("写入失败"))
             }
-            offset = nextOffset
+            offset += read.toLong()
         }
 
         if (offset != uploadRequest.declaredSize) {
@@ -1522,7 +939,6 @@ class LinkShareRouteDispatcher(
         uploadRequest: ShareUploadRequest,
         httpRequest: LinkShareHttpRequest,
         range: ShareUploadContentRange,
-        localDestination: ContainedDestination?,
     ): Result<Boolean> {
         val buffer = ByteArray(minOf(HTTP_SHARE_UPLOAD_CHUNK_SIZE.toLong(), range.length).toInt())
         var offset = range.start
@@ -1535,46 +951,26 @@ class LinkShareRouteDispatcher(
             }
             if (read == 0) continue
             val bytes = buffer.copyOf(read)
-            val nextOffset = runCatching {
-                checkedTransferEndOffset(
-                    offset = offset,
-                    chunkBytes = read,
-                    maxBytes = maxDeclaredUploadBytes,
-                )
-            }.getOrElse { error ->
-                return Result.failure(error)
-            }
-            if (nextOffset > uploadRequest.declaredSize) {
-                return Result.failure(Exception("上传分片数据长度不匹配"))
-            }
             val writeResult = writeUploadFileChunk(
                 disk = uploadRequest.target.disk,
                 path = uploadRequest.destinationPath,
-                fileSize = nextOffset,
+                fileSize = uploadRequest.declaredSize,
                 bytes = bytes,
                 offset = offset,
-                blockIndex = offset / HTTP_SHARE_UPLOAD_CHUNK_SIZE.toLong(),
-                localDestination = localDestination,
+                blockIndex = offset / HTTP_SHARE_UPLOAD_CHUNK_SIZE.toLong()
             )
             if (writeResult.isFailure || !writeResult.getOrDefault(false)) {
                 return Result.failure(writeResult.exceptionOrNull() ?: Exception("写入失败"))
             }
-            offset = nextOffset
+            offset += read.toLong()
             remaining -= read.toLong()
         }
         return Result.success(true)
     }
 
-    private suspend fun createUploadFile(
-        disk: DiskBase,
-        path: String,
-        localDestination: ContainedDestination?,
-    ): Result<Boolean> {
+    private suspend fun createUploadFile(disk: DiskBase, path: String): Result<Boolean> {
         return when (disk) {
-            is Local -> withContext(Dispatchers.Default) {
-                localDestination?.let { platformHandleBoundLocalPathAccess().createFile(it) }
-                    ?: Result.failure(SecurityBoundaryException("HANDLE_BOUND_TARGET_REQUIRED", "本地文件上传缺少句柄绑定目标"))
-            }
+            is Local -> withContext(Dispatchers.Default) { FileUtils.createFile(path) }
             is Device -> disk.files.createFiles(listOf(path)).fold(
                 onSuccess = { results -> results.firstOrNull() ?: Result.success(false) },
                 onFailure = { error -> Result.failure(error) }
@@ -1590,20 +986,10 @@ class LinkShareRouteDispatcher(
         bytes: ByteArray,
         offset: Long,
         blockIndex: Long,
-        localDestination: ContainedDestination?,
     ): Result<Boolean> {
         return when (disk) {
             is Local -> withContext(Dispatchers.Default) {
-                val destination = localDestination
-                    ?: return@withContext Result.failure(
-                        SecurityBoundaryException("HANDLE_BOUND_TARGET_REQUIRED", "本地文件上传缺少句柄绑定目标")
-                    )
-                platformHandleBoundLocalPathAccess().writeRange(
-                    destination = destination,
-                    fileSize = fileSize,
-                    data = bytes,
-                    offset = offset,
-                )
+                FileUtils.writeBytes(path, fileSize, bytes, offset)
             }
             is Device -> {
                 val client = disk.resolveUploadFileClient()
@@ -1638,114 +1024,16 @@ class LinkShareRouteDispatcher(
         root: FileSimpleInfo,
         disk: DiskBase,
         file: FileSimpleInfo,
-        relativeSegments: List<String>,
+        path: String,
         request: LinkShareHttpRequest,
     ): LinkShareHttpResponse {
-        if (!fileShareState.isLinkShareFileAllowed(root)) {
-            return respondShareForbidden("共享权限已撤销")
-        }
-        val path = resolveContainedSharedPath(
-            root = root,
-            disk = disk,
-            relativeSegments = relativeSegments,
-            operation = DestinationOperation.Read,
-        ).getOrElse {
-            return respondShareForbidden("下载目标越界或包含符号链接")
-        }
         return when (disk) {
-            is Local -> {
-                val secureDestination = resolveContainedSharedLocalDestination(
-                    root = root,
-                    disk = disk,
-                    relativeSegments = relativeSegments,
-                    operation = DestinationOperation.Read,
-                ).getOrElse {
-                    return respondShareForbidden("下载目标越界或包含符号链接")
-                }
-                platformFileResponder.downloadLocalFile(path, request, secureDestination)
-            }
+            is Local -> platformFileResponder.downloadLocalFile(path, request)
             is Device,
             is Share -> respondSharedByteRangeDownload(disk, file.withSharedProtocol(root), path, request)
             else -> LinkShareHttpResponse.text(400, "当前磁盘不支持链接下载")
         }
     }
-
-    private suspend fun resolveContainedSharedPath(
-        root: FileSimpleInfo,
-        disk: DiskBase,
-        relativeSegments: List<String>,
-        operation: DestinationOperation,
-    ): Result<String> = runCatching {
-        val untrustedPath = UntrustedRelativePath.fromSegments(relativeSegments)
-        val rawPath = buildSharedPath(root.path, untrustedPath.segments, disk.pathSeparator)
-        resolveContainedSharedLocalDestination(
-            root = root,
-            disk = disk,
-            relativeSegments = relativeSegments,
-            operation = operation,
-        ).getOrThrow()?.targetPath ?: rawPath
-    }
-
-    private suspend fun resolveContainedSharedLocalDestination(
-        root: FileSimpleInfo,
-        disk: DiskBase,
-        relativeSegments: List<String>,
-        operation: DestinationOperation,
-    ): Result<ContainedDestination?> = runCatching {
-        val untrustedPath = UntrustedRelativePath.fromSegments(relativeSegments)
-        val isLocalFilesystem = (disk is Local || (disk is Share && disk.protocol == ShareProtocol.System)) &&
-            !root.path.startsWith("content://", ignoreCase = true)
-        if (!isLocalFilesystem) return@runCatching null
-
-        val rootPath: String
-        val containedRelativePath: UntrustedRelativePath
-        if (root.isDirectory) {
-            rootPath = root.path
-            containedRelativePath = untrustedPath
-        } else {
-            if (relativeSegments.isNotEmpty()) {
-                throw SecurityBoundaryException("DESTINATION_ESCAPE", "File share root cannot have child paths")
-            }
-            val separator = disk.pathSeparator.ifBlank { "/" }
-            val normalized = root.path.trimEnd('/', '\\')
-            val index = normalized.lastIndexOf(separator)
-            if (index < 0) {
-                throw SecurityBoundaryException("INVALID_AUTHORIZED_ROOT", "Shared file has no parent directory")
-            }
-            rootPath = when {
-                index == 0 -> separator
-                index == 2 && normalized.getOrNull(1) == ':' -> normalized.substring(0, 3)
-                else -> normalized.substring(0, index)
-            }
-            containedRelativePath = UntrustedRelativePath.fromSegments(
-                listOf(normalized.substring(index + separator.length))
-            )
-        }
-        platformDestinationContainment().resolve(
-            authorizedRoot = rootPath,
-            relativePath = containedRelativePath,
-            operation = operation,
-            noFollowPolicy = NoFollowPolicy.Required,
-        ).getOrThrow()
-    }
-
-    private suspend fun ShareUploadRequest.resolveContainedDestination(
-        operation: DestinationOperation,
-    ): Result<String> = resolveContainedSharedPath(
-        root = target.root,
-        disk = target.disk,
-        relativeSegments = target.relativeSegments + item.segments,
-        operation = operation,
-    )
-
-    private suspend fun ShareUploadRequest.resolveLocalDestination(
-        operation: DestinationOperation,
-    ): Result<ContainedDestination?> = resolveContainedSharedLocalDestination(
-        root = target.root,
-        disk = target.disk,
-        relativeSegments = target.relativeSegments + item.segments,
-        operation = operation,
-    )
 
     private fun respondSharedByteRangeDownload(
         disk: DiskBase,
@@ -1924,15 +1212,7 @@ class LinkShareRouteDispatcher(
             is NetworkAccess -> disk.getList(path)
             else -> Result.failure(Exception("当前磁盘不支持链接分享"))
         }
-        return result.mapCatching { files ->
-            if (files.size > NetworkSecurityDefaults.networkWork.maxParsedItems) {
-                throw SecurityBoundaryException(
-                    code = "PARSED_ITEMS",
-                    message = "链接分享目录条目超过配置上限",
-                )
-            }
-            files.map { item -> item.withSharedProtocol(root) }
-        }
+        return result.map { files -> files.map { item -> item.withSharedProtocol(root) } }
     }
 
     private suspend fun containsHiddenSharedPath(root: FileSimpleInfo, disk: DiskBase, relativeSegments: List<String>): Boolean {
@@ -2003,17 +1283,8 @@ class LinkShareRouteDispatcher(
         path: String,
         exchange: LinkShareHttpExchange,
     ): String {
-        val safeHost = request.host.takeIf { host ->
-            host.length in 1..255 && host.all { char ->
-                char.isLetterOrDigit() || char == '.' || char == '-' ||
-                    char == ':' || char == '[' || char == ']'
-            }
-        } ?: "127.0.0.1"
-        val fullUrl = buildLinkShareBaseUrl("https", safeHost, request.port)
-        val sessionToken = (
-            exchange.getOrNull(LINK_SHARE_SESSION_TOKEN_KEY) ?:
-                request.cookies[LINK_SHARE_SESSION_COOKIE].orEmpty()
-            ).takeIf { token -> token.isSafeLinkShareToken() }.orEmpty()
+        val fullUrl = "${request.scheme}://${request.host}:${request.port}"
+        val paths = request.rawUri.parsePath()
         val template = loadShellTemplate(path) ?: ""
         val localizedTemplate = if (
             resolveBrowserLanguage(request.header("Accept-Language")) == ResolvedAppLanguage.English
@@ -2022,17 +1293,16 @@ class LinkShareRouteDispatcher(
         } else {
             template
         }
-        return renderLinkShareShellTemplate(
-            template = localizedTemplate,
-            apiServer = fullUrl,
-            sessionToken = sessionToken,
-            requestPath = request.path,
-            artifactTarget = when {
-                path.endsWith(".ps1") -> ShellArtifactTarget.PowerShell
-                path.endsWith(".bat") -> ShellArtifactTarget.Cmd
-                else -> ShellArtifactTarget.Bash
-            },
-        )
+        return localizedTemplate
+            .replace("#API_SERVER#", fullUrl)
+            .replace("#USER_AGENT#", request.header("User-Agent").orEmpty())
+            .replace("#LINK_SHARE_SESSION_HEADER#", LINK_SHARE_SESSION_HEADER)
+            .replace(
+                "#LINK_SHARE_SESSION_TOKEN#",
+                exchange.getOrNull(LINK_SHARE_SESSION_TOKEN_KEY) ?: request.cookies[LINK_SHARE_SESSION_COOKIE].orEmpty()
+            )
+            .replace("#ROOT_PATH#", if (request.path == "/") "" else request.path)
+            .replace("#TARGET_DIR#", if (paths.isEmpty()) "" else decodeLinkShareUrlComponent(paths.last(), plusAsSpace = true))
     }
 
     private fun translateShellTemplateToEnglish(template: String): String {
@@ -2185,30 +1455,6 @@ class LinkShareRouteDispatcher(
         }
     }
 
-    private suspend fun beginPasswordAttemptOrResponse(
-        request: LinkShareHttpRequest,
-    ): LinkShareHttpResponse? {
-        val decision = passwordAttemptLimiter.tryBeginAttempt(request.remoteHost)
-        if (decision is LinkSharePasswordAttemptDecision.Allowed) return null
-        decision as LinkSharePasswordAttemptDecision.Rejected
-        val retryAfterSeconds = (
-            decision.retryAfterMs / 1000L +
-                if (decision.retryAfterMs % 1000L == 0L) 0L else 1L
-        ).coerceAtLeast(1L)
-        LogKit.w(
-            "链接分享密码尝试受限: source=${request.remoteHost?.take(128) ?: "<unknown>"}, " +
-                "reason=${decision.reason}, retryAfterMs=${decision.retryAfterMs}"
-        )
-        return LinkShareHttpResponse.text(
-            statusCode = 429,
-            text = "密码尝试过多，请稍后重试",
-            headers = listOf(
-                LinkShareHttpHeader("Cache-Control", "no-store"),
-                LinkShareHttpHeader("Retry-After", retryAfterSeconds.toString()),
-            ),
-        )
-    }
-
     private fun htmlResponse(
         statusCode: Int = 200,
         headers: List<LinkShareHttpHeader> = emptyList(),
@@ -2282,10 +1528,7 @@ class LinkShareRouteDispatcher(
     }
 
     private fun readDevelopmentResourceBytes(resourcePath: String): ByteArray? {
-        if (resourcePath.startsWith('/') || '\\' in resourcePath) return null
-        val normalizedPath = runCatching {
-            UntrustedRelativePath.parse(resourcePath).normalized
-        }.getOrNull() ?: return null
+        val normalizedPath = resourcePath.trimStart('/').replace('\\', '/')
         if (!normalizedPath.startsWith("files/share-file/")) return null
 
         var root: String? = PathUtils.getAppPath().trimEnd('/', '\\')
@@ -2393,27 +1636,16 @@ class LinkShareRouteDispatcher(
         return if (hex.length == 1) "0$hex" else hex
     }
 
-    private suspend fun LinkShareHttpRequest.readBodyText(
-        maxBytes: Long = NetworkSecurityDefaults.networkWork.maxBufferedBodyBytes,
-    ): String {
+    private suspend fun LinkShareHttpRequest.readBodyText(): String {
         if (body is LinkShareHttpRequestBody.Bytes) {
-            val bytes = body.copyBytes()
-            if (bytes.size.toLong() > maxBytes) {
-                throw SecurityBoundaryException("BODY_BYTES", "Buffered request body exceeds its route limit")
-            }
-            return bytes.decodeToString()
+            return body.copyBytes().decodeToString()
         }
         val bytes = mutableListOf<Byte>()
         val buffer = ByteArray(8 * 1024)
-        var totalBytes = 0L
         while (true) {
             val read = body.read(buffer, 0, buffer.size)
             if (read < 0) break
             if (read == 0) continue
-            totalBytes += read
-            if (totalBytes > maxBytes) {
-                throw SecurityBoundaryException("BODY_BYTES", "Streamed request body exceeds its route limit")
-            }
             repeat(read) { index -> bytes += buffer[index] }
         }
         return bytes.toByteArray().decodeToString()
@@ -2481,65 +1713,9 @@ private fun encodeUrlPathPart(value: String): String {
     }
 }
 
-internal fun renderLinkShareShellTemplate(
-    template: String,
-    apiServer: String,
-    sessionToken: String,
-    requestPath: String,
-    artifactTarget: ShellArtifactTarget = ShellArtifactTarget.Bash,
-): String {
-    val rootPath = if (requestPath == "/") "" else requestPath.urlPath()
-    val validatedManifest = mapOf(
-        "#API_SERVER#" to apiServer.requireGeneratedScriptValue(
-            name = "API_SERVER",
-            maxLength = 512,
-            allowedPunctuation = ".-:/[]",
-        ),
-        "#USER_AGENT#" to "FolderSpan-LinkShare-Script",
-        "#LINK_SHARE_SESSION_HEADER#" to LINK_SHARE_SESSION_HEADER,
-        "#LINK_SHARE_SESSION_TOKEN#" to sessionToken.requireGeneratedScriptValue(
-            name = "LINK_SHARE_SESSION_TOKEN",
-            maxLength = 128,
-            allowedPunctuation = "-_",
-            allowEmpty = true,
-        ),
-        "#ROOT_PATH#" to rootPath.requireGeneratedScriptValue(
-            name = "ROOT_PATH",
-            maxLength = 16 * 1024,
-            allowedPunctuation = "/%-_.~",
-            allowEmpty = true,
-        ),
-        "#TARGET_DIR#" to "FolderSpanDownload",
-    )
-    return validatedManifest.entries.fold(template) { rendered, (placeholder, value) ->
-        rendered.replace(
-            placeholder,
-            ShellArtifactValueCodec.encode(artifactTarget, value),
-        )
-    }
-}
-
-private fun String.requireGeneratedScriptValue(
-    name: String,
-    maxLength: Int,
-    allowedPunctuation: String,
-    allowEmpty: Boolean = false,
-): String {
-    if (
-        length > maxLength ||
-        (!allowEmpty && isEmpty()) ||
-        any { char -> !char.isLetterOrDigit() && char !in allowedPunctuation }
-    ) {
-        throw SecurityBoundaryException(
-            code = "INVALID_GENERATED_SCRIPT_VALUE",
-            message = "$name is outside the generated-script safe alphabet",
-        )
-    }
-    return this
-}
-
 private fun contentDispositionAttachment(fileName: String): String {
-    return HttpHeaderText.contentDispositionAttachment(fileName)
+    val escaped = fileName.replace("\\", "\\\\").replace("\"", "\\\"")
+    return "attachment; filename=\"$escaped\""
 }
 
 data class StaticResource(
@@ -2582,7 +1758,6 @@ private data class ShareUploadTarget(
     val root: FileSimpleInfo,
     val disk: DiskBase,
     val path: String,
-    val relativeSegments: List<String>,
 )
 
 private data class ShareUploadRequest(
@@ -2592,32 +1767,15 @@ private data class ShareUploadRequest(
     val overwrite: Boolean,
     val declaredSize: Long,
     val contentRange: ShareUploadContentRange?,
-    val ownerSessionToken: String,
-    val uploadId: String,
 ) {
     fun isChunkContinuation(): Boolean {
         return item.type == ShareUploadItemType.File && contentRange?.isFirst == false
     }
 
-    fun requiresUploadTransactionClaim(): Boolean {
-        return item.type == ShareUploadItemType.File && !isChunkContinuation()
-    }
-
-    fun uploadPathKey(): String {
+    fun uploadCleanupKey(): String {
         return "${target.path}\u0000$destinationPath"
     }
-
-    fun uploadTransactionKey(): String {
-        require(uploadId.isNotBlank()) { "上传事务标识不能为空" }
-        return "$ownerSessionToken\u0000$uploadId\u0000${uploadPathKey()}\u0000$declaredSize"
-    }
 }
-
-private data class PendingShareUpload(
-    val transactionKey: String,
-    val expiresAtMs: Long,
-    val cancelling: Boolean = false,
-)
 
 private data class ShareUploadContentRange(
     val start: Long,

@@ -1,16 +1,18 @@
 package com.folderspan.routes
 
-import com.folderspan.security.CURRENT_NETWORK_SECURITY_VERSION
 import com.folderspan.service.http.server.raw.RawTlsHttpServer
 import com.folderspan.service.webrtc.signaling.*
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
-import java.net.HttpURLConnection
 import java.net.ServerSocket
-import java.net.URI
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 
 class RawHttpWebRtcRoutesTest {
     private val json = Json { ignoreUnknownKeys = true }
@@ -158,7 +160,7 @@ class RawHttpWebRtcRoutesTest {
     }
 
     @Test
-    fun httpWebRtcSignalingAcceptsPrivateHostAfterTlsTransportAdmission() = runBlocking {
+    fun httpWebRtcSignalingAllowsPlainHttpForBrowserCompatibilityOnRawApi() = runBlocking {
         val dispatcher = RawHttpApiDispatcher()
         val app = SignalingDevice(id = "raw-app-plain-http")
 
@@ -266,36 +268,44 @@ class RawHttpWebRtcRoutesTest {
     }
 
     @Test
-    fun rawTlsHttpServerRejectsBrowserWebRtcThroughPublicPlainHttpPort() = runBlocking {
+    fun rawTlsHttpServerRegistersBrowserWebRtcHostThroughPublicHttpPort() = runBlocking {
         val port = allocateLocalPort()
         val server = RawTlsHttpServer()
+        val hostClient = HttpWebRtcSignalingClient(
+            baseUrl = "http://127.0.0.1:$port",
+            role = HttpWebRtcSignalingRole.Host,
+        )
 
         try {
             server.start(port)
-            val connection = URI(
-                "http://127.0.0.1:$port/api/webrtc/signaling/discover"
-            ).toURL().openConnection() as HttpURLConnection
-            connection.connectTimeout = 1_000
-            connection.readTimeout = 1_000
+            val failure = launch {
+                hostClient.failureEvents.first().let { error ->
+                    throw AssertionError("Host signaling failed: ${error.message}", error)
+                }
+            }
+            hostClient.connect(this)
+            withTimeout(3_000.milliseconds) {
+                hostClient.openedEvents.first()
+            }
+            failure.cancelAndJoin()
 
-            assertEquals(426, connection.responseCode)
-            assertEquals(
-                "HTTPS required\n",
-                connection.errorStream.bufferedReader().use { reader -> reader.readText() }
-            )
+            val discover = HttpWebRtcDiscoveryClient().discoverHost("http://127.0.0.1:$port").getOrThrow()
+
+            assertEquals(com.folderspan.getSocketDevice().id, discover?.id)
         } finally {
+            hostClient.close()
             server.stop()
         }
     }
 
     @Test
-    fun httpWebRtcBrowserSourceJoinLimitIsEnforcedOnRawApi() = runBlocking {
+    fun httpWebRtcBrowserJoinLimitIsEnforcedOnRawApi() = runBlocking {
         val dispatcher = RawHttpApiDispatcher()
         val app = SignalingDevice(id = "raw-app-join-limit")
         val hostJoin = decodeJoin(dispatcher.dispatch(httpWebRtcJoinRequest(HttpWebRtcSignalingRole.Host, app)))
         val browserJoins = mutableListOf<HttpWebRtcJoinResponse>()
 
-        repeat(4) { index ->
+        repeat(32) { index ->
             val response = dispatcher.dispatch(
                 httpWebRtcJoinRequest(
                     HttpWebRtcSignalingRole.Browser,
@@ -310,7 +320,7 @@ class RawHttpWebRtcRoutesTest {
         )
 
         assertEquals(429, rejected.statusCode, bodyText(rejected))
-        assertEquals("SOURCE_PEER_LIMIT_EXCEEDED", decodeJoin(rejected).code)
+        assertEquals("PEER_LIMIT_EXCEEDED", decodeJoin(rejected).code)
 
         browserJoins.forEach { join ->
             dispatcher.dispatch(httpWebRtcLeaveRequest(join.clientId, join.clientToken))
@@ -327,11 +337,7 @@ class RawHttpWebRtcRoutesTest {
     ): RawHttpRequest {
         val body = json.encodeToString(
             HttpWebRtcJoinRequest.serializer(),
-            HttpWebRtcJoinRequest(
-                role = role,
-                device = device,
-                securityVersion = CURRENT_NETWORK_SECURITY_VERSION,
-            )
+            HttpWebRtcJoinRequest(role = role, device = device)
         ).encodeToByteArray()
         val headers = buildMap {
             put("user-agent", USER_AGENT)

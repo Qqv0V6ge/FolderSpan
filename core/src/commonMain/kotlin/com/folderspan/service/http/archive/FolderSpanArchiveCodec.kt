@@ -1,6 +1,5 @@
 package com.folderspan.service.http.archive
 
-import com.folderspan.security.UntrustedRelativePath
 import com.folderspan.utils.PathUtils
 import com.folderspan.utils.ProtoBufCodec
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -120,8 +119,13 @@ internal object FolderSpanArchiveCodec {
 
     fun normalizeRelativePath(path: String): String {
         require(!path.contains('\\')) { "归档相对路径不能包含反斜杠" }
-        require(path == path.trim()) { "归档相对路径不能包含首尾空白" }
-        return UntrustedRelativePath.parse(path).normalized
+        val normalized = path.trim().trim('/')
+        require(normalized.isNotBlank()) { "归档相对路径不能为空" }
+        require(!path.startsWith("/") && !path.startsWith("\\")) { "归档相对路径不能是绝对路径" }
+        val parts = normalized.split('/').filter { item -> item.isNotBlank() }
+        require(parts.none { item -> item == "." || item == ".." }) { "归档相对路径不能包含上级目录" }
+        require(parts.joinToString("/") == normalized) { "归档相对路径无效" }
+        return normalized
     }
 
     fun buildTargetPath(

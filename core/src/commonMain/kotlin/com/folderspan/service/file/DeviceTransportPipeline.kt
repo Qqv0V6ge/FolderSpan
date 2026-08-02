@@ -51,29 +51,13 @@ internal data class DeviceTransportProgress(
     val totalChunks: Int,
 )
 
-/**
- * 单次设备传输允许登记的最大分片数。
- *
- * 该上限同时约束恢复 checkpoint、并发完成状态和分片派发次数，避免远端声明的文件大小
- * 在收到任何文件数据前驱动与声明值成比例的超大内存分配。
- */
-internal const val MAX_DEVICE_TRANSPORT_CHUNKS: Int = 1_000_000
-
 internal fun calculateDeviceTransportChunkCount(
     totalBytes: Long,
     chunkSize: Int,
 ): Int {
-    require(totalBytes >= 0L) { "totalBytes must be non-negative" }
-    require(chunkSize > 0) { "chunkSize must be positive" }
-    if (totalBytes == 0L) return 1
-
-    val chunkSizeLong = chunkSize.toLong()
-    // 使用减法形式的向上取整，避免 totalBytes + chunkSize - 1 在 Long 边界溢出。
-    val chunkCount = ((totalBytes - 1L) / chunkSizeLong) + 1L
-    require(chunkCount <= MAX_DEVICE_TRANSPORT_CHUNKS.toLong()) {
-        "device transfer exceeds the configured chunk-count limit"
-    }
-    return chunkCount.toInt()
+    if (totalBytes <= 0L) return 1
+    val safeChunkSize = chunkSize.coerceAtLeast(1).toLong()
+    return ((totalBytes + safeChunkSize - 1L) / safeChunkSize).coerceAtLeast(1L).toInt()
 }
 
 internal fun calculateDeviceTransportRange(

@@ -3,8 +3,6 @@ package com.folderspan.ui.state.file
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.extensions.replaceLast
-import com.folderspan.security.SecurityBoundaryException
-import com.folderspan.service.network.requireSafeRemoteEntryName
 import com.folderspan.ui.state.file.FileOperationType.Jump
 import com.folderspan.ui.state.file.FileOperationType.Replace
 import com.folderspan.ui.state.file.FileOperationType.Reserve
@@ -34,7 +32,6 @@ internal class FilePasteOperationPlanner(
         val fileOperations = mutableListOf<PendingFileOperation>()
 
         for ((isConflict, src, dest, _, type) in selectedOperations) {
-            val safeSourceName = requireSafePasteSourceName(src)
             if (isConflict) {
                 when (type) {
                     Replace -> fileOperations.add(
@@ -43,7 +40,7 @@ internal class FilePasteOperationPlanner(
                             dest = src.toPasteDestination(
                                 target = dest,
                                 targetPath = dest.path,
-                                targetName = safeSourceName,
+                                targetName = src.name,
                             ),
                             replaceTarget = dest.takeIf { target ->
                                 target.isDirectory != src.isDirectory
@@ -54,10 +51,7 @@ internal class FilePasteOperationPlanner(
                     Jump -> {}
 
                     Reserve -> {
-                        val reservedName = buildReservedName(
-                            src.withCopy(name = safeSourceName),
-                            fileAndFolders,
-                        )
+                        val reservedName = buildReservedName(src, fileAndFolders)
                         val reservedPath = joinDestinationPath(
                             parentPath = destFileInfo.path,
                             childName = reservedName,
@@ -85,11 +79,8 @@ internal class FilePasteOperationPlanner(
                     src = src,
                     dest = src.toPasteDestination(
                         target = dest,
-                        targetPath = buildDefaultPasteTargetPath(
-                            sourceName = safeSourceName,
-                            destFileInfo = dest,
-                        ),
-                        targetName = safeSourceName,
+                        targetPath = buildDefaultPasteTargetPath(src, dest),
+                        targetName = src.name,
                     )
                 )
             )
@@ -104,7 +95,6 @@ internal class FilePasteOperationPlanner(
         fileAndFolders: List<FileSimpleInfo>,
     ): List<FileOperation> {
         return srcFileInfos.map { srcFileInfo ->
-            requireSafePasteSourceName(srcFileInfo)
             val isConflictFolder = srcFileInfo.isDirectory && destFileInfo.isDirectory && (
                     srcFileInfo.name == destFileInfo.name ||
                             fileAndFolders.any { item -> item.name == srcFileInfo.name }
@@ -145,36 +135,19 @@ internal class FilePasteOperationPlanner(
     }
 
     private fun buildDefaultPasteTargetPath(
-        sourceName: String,
+        srcFileInfo: FileSimpleInfo,
         destFileInfo: FileSimpleInfo,
     ): String {
         return if (!destFileInfo.isDirectory) {
-            destFileInfo.path.replaceLast(destFileInfo.name, sourceName)
+            destFileInfo.path.replaceLast(destFileInfo.name, srcFileInfo.name)
         } else {
             joinDestinationPath(
                 parentPath = destFileInfo.path,
-                childName = sourceName,
+                childName = srcFileInfo.name,
                 protocol = destFileInfo.protocol,
                 protocolId = destFileInfo.protocolId,
             )
         }
-    }
-
-    private fun requireSafePasteSourceName(srcFileInfo: FileSimpleInfo): String {
-        if (srcFileInfo.protocol == FileProtocol.Local) return srcFileInfo.name
-        val safeName = requireSafeRemoteEntryName(srcFileInfo.name)
-        if (srcFileInfo.protocol == FileProtocol.Share) return safeName
-        val pathLeaf = srcFileInfo.path
-            .replace('\\', '/')
-            .trimEnd('/')
-            .substringAfterLast('/')
-        if (pathLeaf != safeName) {
-            throw SecurityBoundaryException(
-                code = "ENTRY_NAME_PATH_MISMATCH",
-                message = "Remote source name does not match its path",
-            )
-        }
-        return safeName
     }
 
     private fun joinDestinationPath(

@@ -60,11 +60,6 @@ function registerWorker() {
 function onMessage (event) {
   let { data, ports, origin } = event
 
-  const trustedSource = window.opener || (window.parent !== window ? window.parent : null)
-  if (!trustedSource || event.source !== trustedSource || origin !== location.origin) {
-    throw new TypeError('[StreamSaver] untrusted message source')
-  }
-
   // It's important to have a messageChannel, don't want to interfere
   // with other simultaneous downloads
   if (!ports || !ports.length) {
@@ -154,7 +149,7 @@ function onMessage (event) {
 if (window.opener) {
   // The opener can't listen to onload event, so we need to help em out!
   // (telling them that we are ready to accept postMessage's)
-  window.opener.postMessage('StreamSaver::loadedPopup', location.origin)
+  window.opener.postMessage('StreamSaver::loadedPopup', '*')
 }
 
 if (navigator.serviceWorker) {

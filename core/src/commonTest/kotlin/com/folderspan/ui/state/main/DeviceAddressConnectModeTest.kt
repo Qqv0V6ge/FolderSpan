@@ -26,7 +26,7 @@ class DeviceAddressConnectModeTest {
     fun nativeBrowserWebRtcHostDoesNotRequireBrowserSecureContext() {
         assertTrue(
             canUseBrowserWebRtcSignalingBaseUrl(
-                baseUrl = "https://127.0.0.1:12040",
+                baseUrl = "http://127.0.0.1:12040",
                 platformType = DeviceType.JVM,
                 browserSecureContext = false,
             )
@@ -37,14 +37,14 @@ class DeviceAddressConnectModeTest {
     fun jsBrowserWebRtcStillRequiresBrowserSecureContext() {
         assertFalse(
             canUseBrowserWebRtcSignalingBaseUrl(
-                baseUrl = "https://127.0.0.1:12040",
+                baseUrl = "http://127.0.0.1:12040",
                 platformType = DeviceType.JS,
                 browserSecureContext = false,
             )
         )
         assertTrue(
             canUseBrowserWebRtcSignalingBaseUrl(
-                baseUrl = "https://127.0.0.1:12040",
+                baseUrl = "http://127.0.0.1:12040",
                 platformType = DeviceType.JS,
                 browserSecureContext = true,
             )

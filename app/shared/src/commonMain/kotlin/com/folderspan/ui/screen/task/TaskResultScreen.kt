@@ -19,7 +19,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.folderspan.security.compileSafeUserRegex
 import com.folderspan.ui.components.error.ErrorEmptyData
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.components.text.HighlightedText
@@ -60,7 +59,7 @@ internal fun filterTaskResultListItems(
 ): List<TaskResultListItem> = items.filter { item ->
     val matchesSearch = when {
         searchText.isEmpty() -> true
-        useRegex -> item.path.length <= 4_096 && (searchRegex?.containsMatchIn(item.path) ?: false)
+        useRegex -> searchRegex?.containsMatchIn(item.path) ?: false
         else -> item.path.contains(searchText, ignoreCase = true)
     }
     matchesSearch &&
@@ -111,9 +110,7 @@ class TaskResultScreen(
             if (!useRegexInput || searchInputText.isEmpty()) {
                 null
             } else {
-                runCatching {
-                    compileSafeUserRegex(searchInputText, setOf(RegexOption.IGNORE_CASE))
-                }.getOrNull()
+                runCatching { Regex(searchInputText, RegexOption.IGNORE_CASE) }.getOrNull()
             }
         }
         val searchErrorText = if (useRegexInput && searchInputText.isNotEmpty() && inputSearchRegex == null) {
@@ -125,9 +122,7 @@ class TaskResultScreen(
             if (!appliedUseRegex || appliedSearchText.isEmpty()) {
                 null
             } else {
-                runCatching {
-                    compileSafeUserRegex(appliedSearchText, setOf(RegexOption.IGNORE_CASE))
-                }.getOrNull()
+                runCatching { Regex(appliedSearchText, RegexOption.IGNORE_CASE) }.getOrNull()
             }
         }
 

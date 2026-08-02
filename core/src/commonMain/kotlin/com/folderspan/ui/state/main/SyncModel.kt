@@ -1,6 +1,5 @@
 package com.folderspan.ui.state.main
 
-import com.folderspan.security.UntrustedRelativePath
 import strings.AppStrings
 
 import com.folderspan.data.file.FileProtocol
@@ -38,57 +37,40 @@ enum class SyncRunStatus {
 
 internal const val RUN_HISTORY_LIMIT = 30
 internal const val RUN_ITEM_LIMIT = 200
-private const val SYNC_FILTER_MAX_PATTERNS = 64
-private const val SYNC_FILTER_MAX_PATTERN_CHARS = 256
-private const val SYNC_FILTER_MAX_TOTAL_CHARS = 4_096
 
 internal fun nowMillis(): Long = Clock.System.now().toEpochMilliseconds()
 
 internal fun parseSyncFilterPatterns(filterRaw: String): List<String> {
-    require(filterRaw.length <= SYNC_FILTER_MAX_TOTAL_CHARS) { "同步过滤规则过长" }
-    val patterns = filterRaw
+    return filterRaw
         .split(',', ';', '\n', '\r')
         .map { item -> item.trim() }
         .filter { item -> item.isNotBlank() }
-    require(patterns.size <= SYNC_FILTER_MAX_PATTERNS) { "同步过滤规则过多" }
-    require(patterns.all { pattern -> pattern.length <= SYNC_FILTER_MAX_PATTERN_CHARS }) {
-        "单条同步过滤规则过长"
-    }
-    return patterns
 }
 
-private fun wildcardPatternMatches(pattern: String, value: String): Boolean {
-    var patternIndex = 0
-    var valueIndex = 0
-    var starIndex = -1
-    var starValueIndex = -1
-    while (valueIndex < value.length) {
-        when {
-            patternIndex < pattern.length &&
-                (pattern[patternIndex] == '?' || pattern[patternIndex].equals(value[valueIndex], ignoreCase = true)) -> {
-                patternIndex++
-                valueIndex++
+internal fun wildcardPatternToRegex(pattern: String): Regex {
+    val body = buildString {
+        for (char in pattern) {
+            when (char) {
+                '*' -> append(".*")
+                '?' -> append('.')
+                '.', '(', ')', '[', ']', '{', '}', '+', '^', '$', '|', '\\' -> {
+                    append('\\')
+                    append(char)
+                }
+
+                else -> append(char)
             }
-            patternIndex < pattern.length && pattern[patternIndex] == '*' -> {
-                starIndex = patternIndex++
-                starValueIndex = valueIndex
-            }
-            starIndex >= 0 -> {
-                patternIndex = starIndex + 1
-                valueIndex = ++starValueIndex
-            }
-            else -> return false
         }
     }
-    while (patternIndex < pattern.length && pattern[patternIndex] == '*') patternIndex++
-    return patternIndex == pattern.length
+    return Regex("^$body$", RegexOption.IGNORE_CASE)
 }
 
 internal fun syncFilterMatches(relativePath: String, fileName: String, patterns: List<String>): Boolean {
     if (patterns.isEmpty()) return false
     val normalizedRelative = relativePath.replace('\\', '/').trimStart('/')
     return patterns.any { pattern ->
-        wildcardPatternMatches(pattern, fileName) || wildcardPatternMatches(pattern, normalizedRelative)
+        val regex = wildcardPatternToRegex(pattern)
+        regex.matches(fileName) || regex.matches(normalizedRelative)
     }
 }
 
@@ -165,10 +147,13 @@ internal fun fileNameOf(path: String, separator: String): String {
 
 internal fun joinPath(parent: String, child: String, separator: String): String {
     val normalizedParent = normalizePathForCompare(parent, separator)
-    if (child.isBlank()) return normalizedParent
-    val normalizedChild = UntrustedRelativePath.parse(child)
-        .segments
-        .joinToString(separator)
+    val normalizedChild = if (separator == "/") {
+        child.replace('\\', '/').trimStart('/')
+    } else {
+        child.replace('/', '\\').trimStart('\\')
+    }
+
+    if (normalizedChild.isBlank()) return normalizedParent
     if (isRootPath(normalizedParent, separator)) {
         return normalizedParent + normalizedChild
     }
@@ -349,18 +334,18 @@ data class SyncEndpoint(
 )
 
 internal data class SyncSourceFileEntry(
-    val relativePath: UntrustedRelativePath,
+    val relativePath: String,
     val file: FileSimpleInfo,
 )
 
 internal data class SyncSourceSnapshot(
     val files: List<SyncSourceFileEntry>,
-    val directories: List<UntrustedRelativePath>,
+    val directories: List<String>,
 )
 
 internal data class SyncTargetSnapshot(
     val rootInfo: FileSimpleInfo?,
-    val filesByRelative: MutableMap<UntrustedRelativePath, FileSimpleInfo>,
+    val filesByRelative: MutableMap<String, FileSimpleInfo>,
     val filesByAbsolute: MutableMap<String, FileSimpleInfo>,
     val directoryPaths: MutableSet<String>,
     val occupiedPaths: MutableSet<String>,

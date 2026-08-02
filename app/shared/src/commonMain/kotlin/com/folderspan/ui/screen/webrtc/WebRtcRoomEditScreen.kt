@@ -114,9 +114,9 @@ class WebRtcRoomEditScreen(
                 wssUrl = connectionFields.wssUrl,
                 roomId = connectionFields.roomId,
                 stunUrl = stunUrl,
-                turnUrl = turnUrl.takeIf { source == WebRtcRoomSource.Other }.orEmpty(),
-                turnUsername = turnUsername.takeIf { source == WebRtcRoomSource.Other }.orEmpty(),
-                turnPassword = turnPassword.takeIf { source == WebRtcRoomSource.Other }.orEmpty(),
+                turnUrl = turnUrl,
+                turnUsername = turnUsername,
+                turnPassword = turnPassword,
                 source = source
             ).normalized()
         }
@@ -360,7 +360,6 @@ private fun LazyGridScope.WebRtcRoomForm(
                 exit = shrinkVertically() + fadeOut()
             ) {
                 WebRtcIceTurnFields(
-                    usesServerManagedTurn = source == WebRtcRoomSource.Official,
                     stunUrl = stunUrl,
                     onStunUrlChange = onStunUrlChange,
                     turnUrl = turnUrl,
@@ -463,7 +462,6 @@ internal fun webRtcRoomConnectionTestMessage(result: WebRtcRoomConnectionTestRes
 
 @Composable
 private fun WebRtcIceTurnFields(
-    usesServerManagedTurn: Boolean,
     stunUrl: String,
     onStunUrlChange: (String) -> Unit,
     turnUrl: String,
@@ -480,20 +478,7 @@ private fun WebRtcIceTurnFields(
     ) {
         val useSingleColumn = calculateGridColumnCount(maxWidth, maxHeight) <= 1
 
-        if (usesServerManagedTurn) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                WebRtcRoomTextField(
-                    label = "STUN URL",
-                    value = stunUrl,
-                    onValueChange = onStunUrlChange,
-                )
-                Text(
-                    text = AppStrings.ui_turn_temporary_credentials_are_fetched_from_server,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        } else if (useSingleColumn) {
+        if (useSingleColumn) {
             Column(
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {

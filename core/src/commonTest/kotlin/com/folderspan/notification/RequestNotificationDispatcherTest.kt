@@ -5,37 +5,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
-import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 class RequestNotificationDispatcherTest {
-    @Test
-    fun sameDeviceRequestsUseImmutableInstanceBoundNotificationIds() {
-        val first = RequestNotificationFactory.buildDeviceConnectNotification(
-            deviceId = "reused-device",
-            deviceName = "第一次请求",
-            timestamp = 1000L,
-            requestInstanceId = "challenge-one",
-        )
-        val second = RequestNotificationFactory.buildDeviceConnectNotification(
-            deviceId = "reused-device",
-            deviceName = "第二次请求",
-            timestamp = 2000L,
-            requestInstanceId = "challenge-two",
-        )
-
-        assertNotEquals(first.requestId, second.requestId)
-        assertNotEquals(first.notification.id, second.notification.id)
-        assertEquals(
-            first.requestId,
-            first.notification.metadata[RequestNotificationFactory.META_REQUEST_ID],
-        )
-        assertEquals(
-            first.requestId,
-            first.systemNotification?.payloadData?.get(RequestNotificationFactory.META_REQUEST_ID),
-        )
-    }
-
     @Test
     fun postTreatsVisibleInAppNotificationAsDelivered() {
         val notificationState = NotificationState()

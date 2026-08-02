@@ -18,7 +18,6 @@ import com.folderspan.service.http.archive.selectSmallFileArchiveBatches
 import com.folderspan.service.http.client.*
 import com.folderspan.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_LENGTH
 import com.folderspan.service.operation.*
-import com.folderspan.service.webrtc.download.safeWebRtcBrowserZipRootName
 import com.folderspan.ui.state.main.*
 import kotlinx.coroutines.*
 
@@ -109,7 +108,7 @@ internal fun buildWebRtcBrowserMultiZipPlan(sources: List<FileSimpleInfo>): WebR
 }
 
 internal fun uniqueZipRootName(rawName: String, usedNames: MutableSet<String>): String {
-    val normalized = safeWebRtcBrowserZipRootName(rawName)
+    val normalized = rawName.replace('\\', '/').substringAfterLast('/').trim('/').ifBlank { "item" }
     if (normalized !in usedNames) {
         usedNames += normalized
         return normalized
@@ -309,7 +308,6 @@ internal fun buildCopyQueueEntriesForOperation(
     src: FileSimpleInfo,
     dest: FileSimpleInfo,
     sourceSeparator: String,
-    targetSeparator: String = "/",
     ignoreMatcher: ResolvedIgnoreMatcher?,
     children: List<FileSimpleInfo> = emptyList(),
 ): CopyQueueBuildResult {
@@ -349,11 +347,7 @@ internal fun buildCopyQueueEntriesForOperation(
                 .thenBy { entry -> entry.path }
         )
         .mapIndexed { index, entry ->
-            buildTaskRuntimeCopyQueueEntry(
-                index,
-                entry,
-                entry.toCopyDestination(src, dest, sourceSeparator, targetSeparator),
-            )
+            buildTaskRuntimeCopyQueueEntry(index, entry, entry.toCopyDestination(src, dest))
         }
     val files = filteredChildren.entries
         .filter { entry -> !entry.isDirectory && entry.size != 0L }
@@ -362,11 +356,7 @@ internal fun buildCopyQueueEntriesForOperation(
                 .thenBy { entry -> entry.path }
         )
         .mapIndexed { index, entry ->
-            buildTaskRuntimeCopyQueueEntry(
-                index,
-                entry,
-                entry.toCopyDestination(src, dest, sourceSeparator, targetSeparator),
-            )
+            buildTaskRuntimeCopyQueueEntry(index, entry, entry.toCopyDestination(src, dest))
         }
     val emptyFiles = filteredChildren.entries
         .filter { entry -> !entry.isDirectory && entry.size == 0L }
@@ -375,11 +365,7 @@ internal fun buildCopyQueueEntriesForOperation(
                 .thenBy { entry -> entry.path }
         )
         .mapIndexed { index, entry ->
-            buildTaskRuntimeCopyQueueEntry(
-                index,
-                entry,
-                entry.toCopyDestination(src, dest, sourceSeparator, targetSeparator),
-            )
+            buildTaskRuntimeCopyQueueEntry(index, entry, entry.toCopyDestination(src, dest))
         }
     return CopyQueueBuildResult(
         entries = TaskRuntimeQueueEntriesByCategory(

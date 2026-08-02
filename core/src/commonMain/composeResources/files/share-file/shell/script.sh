@@ -1,40 +1,17 @@
 #!/bin/bash
 
-decode_manifest_value() {
-  local encoded="$1"
-  local remainder=$((${#encoded} % 4))
-  if [ "$remainder" -eq 1 ]; then
-    return 1
-  elif [ "$remainder" -eq 2 ]; then
-    encoded="${encoded}=="
-  elif [ "$remainder" -eq 3 ]; then
-    encoded="${encoded}="
-  fi
-  encoded="${encoded//-/+}"
-  encoded="${encoded//_/\/}"
-  if printf '%s' "$encoded" | base64 --decode 2>/dev/null; then
-    return 0
-  fi
-  printf '%s' "$encoded" | base64 -D
-}
-
-command -v base64 >/dev/null 2>&1 || {
-  echo "Error: base64 command not found."
-  exit 1
-}
-
 # API服务器地址设为常量
-API_SERVER="$(decode_manifest_value "#API_SERVER#")" || exit 1
+API_SERVER="#API_SERVER#"
 
 # User-Agent常量
-USER_AGENT="$(decode_manifest_value "#USER_AGENT#")" || exit 1
+USER_AGENT="#USER_AGENT#"
 
 # 链接分享会话
-LINK_SHARE_SESSION_HEADER="$(decode_manifest_value "#LINK_SHARE_SESSION_HEADER#")" || exit 1
-LINK_SHARE_SESSION_TOKEN="$(decode_manifest_value "#LINK_SHARE_SESSION_TOKEN#")" || exit 1
+LINK_SHARE_SESSION_HEADER="#LINK_SHARE_SESSION_HEADER#"
+LINK_SHARE_SESSION_TOKEN="#LINK_SHARE_SESSION_TOKEN#"
 
 # 设置本地目标目录为当前目录
-TARGET_DIR="./$(decode_manifest_value "#TARGET_DIR#")" || exit 1
+TARGET_DIR="./#TARGET_DIR#"
 
 # URL 解码函数
 url_decode() {
@@ -43,43 +20,11 @@ url_decode() {
   printf '%b' "${url//%/\\x}"
 }
 
-resolve_safe_local_item_path() {
-  local parent_path="$1"
-  local leaf_name="$2"
-  local parent_real
-
-  case "$leaf_name" in
-    ""|"."|".."|*/*|*\\*)
-      return 1
-      ;;
-  esac
-  if printf '%s' "$leaf_name" | LC_ALL=C grep -q '[[:cntrl:]]'; then
-    return 1
-  fi
-  if [ -L "$parent_path" ]; then
-    return 1
-  fi
-  parent_real=$(cd -P -- "$parent_path" 2>/dev/null && pwd -P) || return 1
-  case "$parent_real/" in
-    "$TARGET_ROOT/"|"$TARGET_ROOT/"*) ;;
-    *) return 1 ;;
-  esac
-  if [ -L "$parent_real/$leaf_name" ]; then
-    return 1
-  fi
-  printf '%s' "$parent_real/$leaf_name"
-}
-
 # 如果目标目录不存在，则创建它
 if [ ! -d "$TARGET_DIR" ]; then
     echo "目标目录($TARGET_DIR)不存在，将自动创建..."
     mkdir -p "$TARGET_DIR"
 fi
-if [ -L "$TARGET_DIR" ]; then
-  echo "错误: 目标目录不能是符号链接。"
-  exit 1
-fi
-TARGET_ROOT=$(cd -P -- "$TARGET_DIR" 2>/dev/null && pwd -P) || exit 1
 
 # 如果目标目录不为空，则要求用户确认
 if [ "$(ls -A "$TARGET_DIR" 2>/dev/null)" ]; then
@@ -123,24 +68,14 @@ process_files_and_directories() {
         # 跳过空行
         [ -z "$item" ] && continue
 
-        name=$(echo "$item" | jq -er '.name | strings') || {
-            echo "错误: 远端条目缺少有效名称"
-            continue
-        }
+        name=$(echo "$item" | jq -r '.name')
+        # URL 解码文件名
+        decoded_name=$(url_decode "$name")
 
         is_dir=$(echo "$item" | jq -r '.isDirectory')
         item_path=$(echo "$item" | jq -r '.path')
-        local_item_path=$(resolve_safe_local_item_path "$local_path" "$name") || {
-            echo "错误: 拒绝不安全的远端名称"
-            if [ "$is_dir" == "true" ]; then
-                ((TOTAL_DIRS++))
-                ((FAILED_DIRS++))
-            else
-                ((TOTAL_FILES++))
-                ((FAILED_FILES++))
-            fi
-            continue
-        }
+        # 用解码后的名称创建本地路径
+        local_item_path="$local_path/$decoded_name"
 
         if [ "$is_dir" == "true" ]; then
             # 如果是目录，创建对应的本地目录
@@ -177,7 +112,7 @@ process_files_and_directories() {
 
 # 从根目录开始处理
 echo "开始下载文件和创建目录到当前文件夹..."
-root_path="$(decode_manifest_value "#ROOT_PATH#")" || exit 1
+root_path="#ROOT_PATH#"
 process_files_and_directories "$root_path" "$TARGET_DIR"
 
 # 打印统计结果

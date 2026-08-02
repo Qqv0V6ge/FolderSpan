@@ -170,21 +170,13 @@ data class CreateFileRequest(
 data class DeviceConnectRequest(
     @ProtoNumber(1) val device: SocketDevice,
     @ProtoNumber(2) val shareNonce: String = "",
-    @ProtoNumber(3) val challengeId: String = "",
-    @ProtoNumber(4) val challengeCertificate: ByteArray = byteArrayOf(),
-    @ProtoNumber(5) val challengeSignature: ByteArray = byteArrayOf(),
-    @ProtoNumber(6) val securityVersion: Int = 0,
 )
 
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class DeviceConnectResponse(
     @ProtoNumber(1) val connectType: DeviceConnectType,
-    @ProtoNumber(2) val token: String,
-    @ProtoNumber(3) val challengeId: String = "",
-    @ProtoNumber(4) val challenge: ByteArray = byteArrayOf(),
-    @ProtoNumber(5) val challengeExpiresAtEpochMillis: Long = 0L,
-    @ProtoNumber(6) val errorMessage: String = "",
+    @ProtoNumber(2) val token: String
 )
 
 @OptIn(ExperimentalSerializationApi::class)

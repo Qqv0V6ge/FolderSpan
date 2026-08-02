@@ -5,12 +5,8 @@ import strings.AppStrings
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.ContentResolver
-import android.database.Cursor
 import android.net.Uri
-import android.os.CancellationSignal
 import android.os.Environment
-import android.os.Handler
-import android.os.Looper
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.widget.EditText
@@ -23,9 +19,6 @@ import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.share.SYSTEM_SHARE_DESK_ID
 import com.folderspan.data.main.share.Share
 import com.folderspan.data.main.share.buildSystemShareDesk
-import com.folderspan.security.SecurityBoundaryException
-import com.folderspan.security.TraversalBudgetTracker
-import com.folderspan.security.UntrustedRelativePath
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.main.DeviceState
 import kotlinx.coroutines.CoroutineScope
@@ -38,17 +31,6 @@ import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import java.io.File
 
-const val MAX_EXTERNAL_SHARE_URI_ITEMS = 32
-
-private const val MAX_SHARED_URI_REGISTRY_ENTRIES = 64
-private const val MAX_SHARED_URI_FILES_PER_ENTRY = 128
-private const val MAX_SHARED_URI_KEY_CHARS = 4 * 1024
-private const val MAX_SHARED_URI_FILE_TEXT_CHARS = 8 * 1024
-private const val MAX_SHARED_URI_ENTRY_TEXT_CHARS = 64 * 1024
-private const val MAX_SHARED_URI_REGISTRY_TEXT_CHARS = 4 * 1024 * 1024
-private const val SHARED_URI_REGISTRY_TTL_MILLIS = 15L * 60L * 1000L
-private const val SHARE_METADATA_QUERY_TIMEOUT_MILLIS = 3_000L
-
 /**
  * 共享 Uri 的临时缓存注册表
  *
@@ -56,13 +38,8 @@ private const val SHARE_METADATA_QUERY_TIMEOUT_MILLIS = 3_000L
  * 使用 LinkedHashMap 保持插入顺序，便于按时间顺序显示分享历史。
  */
 object SharedUriFileRegistry {
-    private data class CachedFiles(
-        val files: List<FileSimpleInfo>,
-        val createdAtMillis: Long,
-        val textChars: Int,
-    )
-
-    private val cache = LinkedHashMap<Uri, CachedFiles>()
+    // 使用 LinkedHashMap 存储 URI 到文件列表的映射
+    private val cache = LinkedHashMap<Uri, List<FileSimpleInfo>>()
 
     /**
      * 将 URI 及其对应的文件列表添加到缓存
@@ -71,37 +48,10 @@ object SharedUriFileRegistry {
      * @param files 与该 URI 关联的文件信息列表
      */
     fun put(uri: Uri, files: List<FileSimpleInfo>) {
-        val uriText = uri.toString()
-        if (uriText.length > MAX_SHARED_URI_KEY_CHARS) return
-        val seenPaths = mutableSetOf<String>()
-        val uniqueFiles = mutableListOf<FileSimpleInfo>()
-        var entryTextChars = uriText.length
-        for (file in files.take(MAX_SHARED_URI_FILES_PER_ENTRY)) {
-            val fileTextChars = file.name.length +
-                file.description.length +
-                file.path.length +
-                file.mineType.length
-            if (fileTextChars > MAX_SHARED_URI_FILE_TEXT_CHARS) continue
-            if (!seenPaths.add(file.path)) continue
-            if (fileTextChars > MAX_SHARED_URI_ENTRY_TEXT_CHARS - entryTextChars) break
-            entryTextChars += fileTextChars
-            uniqueFiles += file
-        }
-        if (uniqueFiles.isEmpty()) return
-        val nowMillis = System.currentTimeMillis()
+        // 根据路径去重，避免同一文件重复出现
+        val uniqueFiles = files.distinctBy { item -> item.path }
         synchronized(cache) {
-            removeExpiredLocked(nowMillis)
-            cache.remove(uri)
-            var retainedTextChars = cache.values.sumOf { item -> item.textChars }
-            while (
-                cache.size >= MAX_SHARED_URI_REGISTRY_ENTRIES ||
-                retainedTextChars > MAX_SHARED_URI_REGISTRY_TEXT_CHARS - entryTextChars
-            ) {
-                val oldest = cache.entries.firstOrNull() ?: break
-                retainedTextChars -= oldest.value.textChars
-                cache.remove(oldest.key)
-            }
-            cache[uri] = CachedFiles(uniqueFiles, nowMillis, entryTextChars)
+            cache[uri] = uniqueFiles
         }
     }
 
@@ -111,8 +61,7 @@ object SharedUriFileRegistry {
      * @return 所有缓存条目的列表，每个条目包含 URI 和对应的文件列表
      */
     fun entries(): List<Pair<Uri, List<FileSimpleInfo>>> = synchronized(cache) {
-        removeExpiredLocked(System.currentTimeMillis())
-        cache.entries.map { item -> item.key to item.value.files }
+        cache.entries.map { item -> item.key to item.value }
     }
 
     fun clear() = synchronized(cache) {
@@ -126,18 +75,7 @@ object SharedUriFileRegistry {
      * @return 匹配的文件列表，如果未找到则返回 null
      */
     fun findByPath(path: String): List<FileSimpleInfo>? = synchronized(cache) {
-        removeExpiredLocked(System.currentTimeMillis())
-        cache.entries.firstOrNull { item -> item.key.toString() == path }?.value?.files
-    }
-
-    private fun removeExpiredLocked(nowMillis: Long) {
-        val iterator = cache.entries.iterator()
-        while (iterator.hasNext()) {
-            val entry = iterator.next()
-            if (nowMillis - entry.value.createdAtMillis >= SHARED_URI_REGISTRY_TTL_MILLIS) {
-                iterator.remove()
-            }
-        }
+        cache.entries.firstOrNull { item -> item.key.toString() == path }?.value
     }
 }
 
@@ -151,7 +89,6 @@ object ShareHandler : KoinComponent {
     // 互斥锁，用于串行化分享处理，避免并发更新导致列表出现重复 key
     private val shareMutex = Mutex()
     private val deviceState: DeviceState by inject()
-    private val metadataTimeoutHandler = Handler(Looper.getMainLooper())
 
     private data class DroppedFileEntry(
         val sourcePath: String,
@@ -221,39 +158,21 @@ object ShareHandler : KoinComponent {
      * @return 文件信息对象，如果查询失败则返回 null
      */
     private fun getFileInfoFromUri(contentResolver: ContentResolver, uri: Uri): FileInfo? {
-        val cancellationSignal = CancellationSignal()
-        val cancelQuery = Runnable { cancellationSignal.cancel() }
-        metadataTimeoutHandler.postDelayed(cancelQuery, SHARE_METADATA_QUERY_TIMEOUT_MILLIS)
         return try {
             var name = "unknown"
             var size = 0L
-            var mimeType: String? = null
+            val mimeType = contentResolver.getType(uri)
 
-            contentResolver.query(
-                uri,
-                arrayOf(
-                    OpenableColumns.DISPLAY_NAME,
-                    OpenableColumns.SIZE,
-                    DocumentsContract.Document.COLUMN_MIME_TYPE,
-                ),
-                null,
-                null,
-                null,
-                cancellationSignal,
-            )?.use { cursor ->
+            contentResolver.query(uri, null, null, null, null)?.use { cursor ->
                 if (cursor.moveToFirst()) {
                     val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
                     val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
-                    val mimeTypeIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
 
                     if (nameIndex != -1) {
                         name = cursor.getString(nameIndex)
                     }
                     if (sizeIndex != -1) {
                         size = cursor.getLong(sizeIndex)
-                    }
-                    if (mimeTypeIndex != -1) {
-                        mimeType = cursor.getString(mimeTypeIndex)
                     }
                 }
             }
@@ -262,9 +181,6 @@ object ShareHandler : KoinComponent {
         } catch (e: Exception) {
             e.printStackTrace()
             null
-        } finally {
-            metadataTimeoutHandler.removeCallbacks(cancelQuery)
-            cancellationSignal.cancel()
         }
     }
 
@@ -379,11 +295,6 @@ object ShareHandler : KoinComponent {
         uris: List<Uri>,
         onComplete: () -> Unit = {},
     ) {
-        if (uris.size > MAX_EXTERNAL_SHARE_URI_ITEMS) {
-            Toast.makeText(activity, AppStrings.ui_unable_read_shared_file, Toast.LENGTH_SHORT).show()
-            onComplete()
-            return
-        }
         // 去除重复的 URI
         val uniqueUris = uris.distinctBy { item -> item.toString() }
         if (uniqueUris.isEmpty()) {
@@ -453,11 +364,6 @@ object ShareHandler : KoinComponent {
         uris: List<Uri>,
         onComplete: () -> Unit = {}
     ) {
-        if (uris.size > MAX_EXTERNAL_SHARE_URI_ITEMS) {
-            Toast.makeText(activity, AppStrings.ui_no_importable_files_detected, Toast.LENGTH_SHORT).show()
-            onComplete()
-            return
-        }
         val uniqueUris = uris.distinctBy { item -> item.toString() }
         if (uniqueUris.isEmpty()) {
             onComplete()
@@ -692,13 +598,6 @@ object ShareHandler : KoinComponent {
         useTreeContext: Boolean
     ): List<DroppedFileEntry> {
         val output = mutableListOf<DroppedFileEntry>()
-        val startedAtMs = System.currentTimeMillis()
-        val traversalBudget = TraversalBudgetTracker(
-            startedAtMs = startedAtMs,
-            nowMs = System::currentTimeMillis,
-        )
-        val rootRelative = UntrustedRelativePath.parse(rootRelativePath)
-        traversalBudget.visit(rootDocumentId, rootRelative, 0)
         val projection = arrayOf(
             DocumentsContract.Document.COLUMN_DOCUMENT_ID,
             DocumentsContract.Document.COLUMN_DISPLAY_NAME,
@@ -722,71 +621,55 @@ object ShareHandler : KoinComponent {
             }
         }
 
-        fun walk(documentId: String, relativePath: UntrustedRelativePath, depth: Int) {
-            val childrenUri = buildChildrenUri(documentId)
-            val queried = queryContentProviderWithDeadline(resolver, childrenUri, projection) { cursor ->
-                val idIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
-                val nameIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-                val sizeIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
-                val mimeTypeIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
-                if (idIndex == -1 || mimeTypeIndex == -1) {
-                    throw SecurityBoundaryException(
-                        "TRAVERSAL_INCOMPLETE",
-                        "Document provider omitted required traversal fields",
-                    )
-                }
-                while (cursor.moveToNext()) {
-                    val childId = cursor.getString(idIndex)
-                        ?: throw SecurityBoundaryException(
-                            "TRAVERSAL_INCOMPLETE",
-                            "Document provider returned an entry without an identity",
-                        )
-                    val childName = if (nameIndex != -1 && !cursor.isNull(nameIndex)) {
-                        cursor.getString(nameIndex)
-                    } else {
-                        null
-                    }?.takeIf { item -> item.isNotBlank() }
-                        ?: throw SecurityBoundaryException(
-                            "UNSAFE_PATH",
-                            "Document provider returned an entry without a safe name",
-                        )
-                    val childRelative = UntrustedRelativePath.parse(
-                        "${relativePath.normalized}/$childName"
-                    )
-                    traversalBudget.visit(childId, childRelative, depth + 1)
-                    val childMimeType = if (!cursor.isNull(mimeTypeIndex)) {
-                        cursor.getString(mimeTypeIndex)
-                    } else {
-                        null
-                    }
+        fun walk(documentId: String, relativePath: String) {
+            val childrenUri = runCatching { buildChildrenUri(documentId) }.getOrNull() ?: return
 
-                    if (childMimeType == DocumentsContract.Document.MIME_TYPE_DIR) {
-                        walk(childId, childRelative, depth + 1)
-                        continue
-                    }
+            runCatching {
+                resolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+                    val idIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                    val nameIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                    val sizeIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+                    val mimeTypeIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                    if (idIndex == -1 || mimeTypeIndex == -1) return@use
 
-                    val childSize = if (sizeIndex != -1 && !cursor.isNull(sizeIndex)) {
-                        cursor.getLong(sizeIndex).coerceAtLeast(0L)
-                    } else {
-                        0L
+                    while (cursor.moveToNext()) {
+                        val childId = cursor.getString(idIndex) ?: continue
+                        val childName = if (nameIndex != -1 && !cursor.isNull(nameIndex)) {
+                            cursor.getString(nameIndex)
+                        } else {
+                            null
+                        }?.takeIf { item -> item.isNotBlank() } ?: "unknown"
+
+                        val childRelative = "$relativePath/$childName"
+                        val childMimeType = if (!cursor.isNull(mimeTypeIndex)) {
+                            cursor.getString(mimeTypeIndex)
+                        } else {
+                            null
+                        }
+
+                        if (childMimeType == DocumentsContract.Document.MIME_TYPE_DIR) {
+                            walk(childId, childRelative)
+                            continue
+                        }
+
+                        val childSize = if (sizeIndex != -1 && !cursor.isNull(sizeIndex)) {
+                            cursor.getLong(sizeIndex).coerceAtLeast(0L)
+                        } else {
+                            0L
+                        }
+                        output += DroppedFileEntry(
+                            sourcePath = buildDocumentUri(childId).toString(),
+                            relativeName = childRelative,
+                            size = childSize,
+                            mimeType = childMimeType,
+                            isDirectory = false
+                        )
                     }
-                    output += DroppedFileEntry(
-                        sourcePath = buildDocumentUri(childId).toString(),
-                        relativeName = childRelative.normalized,
-                        size = childSize,
-                        mimeType = childMimeType,
-                        isDirectory = false
-                    )
                 }
-                true
-            } ?: throw SecurityBoundaryException(
-                    "TRAVERSAL_INCOMPLETE",
-                    "Document provider returned no traversal cursor",
-                )
-            check(queried)
+            }
         }
 
-        walk(rootDocumentId, rootRelative, 0)
+        walk(rootDocumentId, rootRelativePath)
         return output
     }
 
@@ -798,19 +681,16 @@ object ShareHandler : KoinComponent {
             DocumentsContract.Document.COLUMN_MIME_TYPE
         )
         return runCatching {
-            queryContentProviderWithDeadline(resolver, documentUri, projection) { cursor ->
-                if (!cursor.moveToFirst()) return@queryContentProviderWithDeadline null
+            resolver.query(documentUri, projection, null, null, null)?.use { cursor ->
+                if (!cursor.moveToFirst()) return@use null
 
                 val documentIdIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
                 val nameIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
                 val sizeIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
                 val mimeTypeIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
-                if (documentIdIndex == -1 || mimeTypeIndex == -1) {
-                    return@queryContentProviderWithDeadline null
-                }
+                if (documentIdIndex == -1 || mimeTypeIndex == -1) return@use null
 
-                val documentId = cursor.getString(documentIdIndex)
-                    ?: return@queryContentProviderWithDeadline null
+                val documentId = cursor.getString(documentIdIndex) ?: return@use null
                 val name = if (nameIndex != -1 && !cursor.isNull(nameIndex)) {
                     cursor.getString(nameIndex)
                 } else {
@@ -836,23 +716,6 @@ object ShareHandler : KoinComponent {
                 )
             }
         }.getOrNull()
-    }
-
-    private inline fun <T> queryContentProviderWithDeadline(
-        resolver: ContentResolver,
-        uri: Uri,
-        projection: Array<String>,
-        block: (Cursor) -> T,
-    ): T? {
-        val cancellationSignal = CancellationSignal()
-        val cancelQuery = Runnable { cancellationSignal.cancel() }
-        metadataTimeoutHandler.postDelayed(cancelQuery, SHARE_METADATA_QUERY_TIMEOUT_MILLIS)
-        return try {
-            resolver.query(uri, projection, null, null, null, cancellationSignal)?.use(block)
-        } finally {
-            metadataTimeoutHandler.removeCallbacks(cancelQuery)
-            cancellationSignal.cancel()
-        }
     }
 
     private fun resolveExternalStorageDocumentPath(activity: Activity, uri: Uri): String? {
@@ -888,29 +751,18 @@ object ShareHandler : KoinComponent {
         rootAbsolutePath: String,
         rootRelativeName: String
     ): List<DroppedFileEntry> {
-        val root = File(rootAbsolutePath).absoluteFile.normalize()
-        if (!root.exists() || !root.isDirectory || root.canonicalFile != root) return emptyList()
+        val root = File(rootAbsolutePath)
+        if (!root.exists() || !root.isDirectory) return emptyList()
 
         val entries = mutableListOf<DroppedFileEntry>()
-        val rootRelative = UntrustedRelativePath.parse(rootRelativeName)
-        val startedAtMs = System.currentTimeMillis()
-        val traversalBudget = TraversalBudgetTracker(
-            startedAtMs = startedAtMs,
-            nowMs = System::currentTimeMillis,
-        )
-        traversalBudget.visit(root.canonicalPath, rootRelative, 0)
 
-        fun walk(directory: File, relativePath: UntrustedRelativePath, depth: Int) {
-            val children = directory.listFiles()
-                ?: throw SecurityBoundaryException(
-                    "TRAVERSAL_INCOMPLETE",
-                    "Local directory could not be enumerated",
-                )
+        fun walk(directory: File, relativePath: String) {
+            val children = directory.listFiles() ?: return
 
             if (children.isEmpty()) {
                 entries += DroppedFileEntry(
                     sourcePath = directory.absolutePath,
-                    relativeName = relativePath.normalized,
+                    relativeName = relativePath,
                     size = 0,
                     mimeType = DocumentsContract.Document.MIME_TYPE_DIR,
                     isDirectory = true
@@ -919,29 +771,14 @@ object ShareHandler : KoinComponent {
             }
 
             children.forEach { child ->
-                val absoluteChild = child.absoluteFile.normalize()
-                val canonicalChild = child.canonicalFile
-                if (
-                    canonicalChild != absoluteChild ||
-                    canonicalChild.path != root.path &&
-                    !canonicalChild.path.startsWith(root.path + File.separator)
-                ) {
-                    throw SecurityBoundaryException(
-                        "SYMLINK_DESTINATION",
-                        "Local traversal contains a symbolic-link or escaping entry",
-                    )
-                }
-                val childRelativePath = UntrustedRelativePath.parse(
-                    "${relativePath.normalized}/${child.name}"
-                )
-                traversalBudget.visit(canonicalChild.path, childRelativePath, depth + 1)
-                if (canonicalChild.isDirectory) {
-                    walk(canonicalChild, childRelativePath, depth + 1)
+                val childRelativePath = "$relativePath/${child.name}"
+                if (child.isDirectory) {
+                    walk(child, childRelativePath)
                 } else {
                     entries += DroppedFileEntry(
-                        sourcePath = canonicalChild.absolutePath,
-                        relativeName = childRelativePath.normalized,
-                        size = canonicalChild.length().coerceAtLeast(0L),
+                        sourcePath = child.absolutePath,
+                        relativeName = childRelativePath,
+                        size = child.length().coerceAtLeast(0L),
                         mimeType = null,
                         isDirectory = false
                     )
@@ -949,12 +786,12 @@ object ShareHandler : KoinComponent {
             }
         }
 
-        walk(root, rootRelative, 0)
+        walk(root, rootRelativeName)
 
         if (entries.isEmpty()) {
             entries += DroppedFileEntry(
                 sourcePath = root.absolutePath,
-                relativeName = rootRelative.normalized,
+                relativeName = rootRelativeName,
                 size = 0,
                 mimeType = DocumentsContract.Document.MIME_TYPE_DIR,
                 isDirectory = true

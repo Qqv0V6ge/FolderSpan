@@ -10,7 +10,6 @@ import com.folderspan.extensions.formatBytes
 import com.folderspan.extensions.formatDuration
 import com.folderspan.extensions.formatPercent
 import com.folderspan.extensions.formatSpeed
-import com.folderspan.security.LocalFileStagingTransaction
 import com.folderspan.service.network.ChunkReadableNetworkClient
 import com.folderspan.service.network.NetworkClient
 import com.folderspan.service.network.NetworkClientFactory
@@ -26,7 +25,6 @@ import com.folderspan.ui.state.main.*
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.PathUtils
 import io.ktor.util.date.*
-import korlibs.crypto.SHA256
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -342,8 +340,7 @@ open class Network(
                                 tracker.update(doneBytes, "上传进度")
                             }
                         )
-                        val succeeded = result.isSuccess && result.getOrDefault(false)
-                        if (succeeded) {
+                        if (result.isSuccess) {
                             updateTaskProgress(task, totalBlocks, totalBlocks)
                             tracker.update(totalBytes, "上传进度")
                             markCopySuccess(srcFileSimpleInfo, destFileSimpleInfo)
@@ -351,7 +348,7 @@ open class Network(
                         if (taskState.isTaskCancelled(task.key)) {
                             throw cancellation
                         }
-                        if (!succeeded) {
+                        if (result.isFailure) {
                             markCopyFailure(
                                 srcFileSimpleInfo,
                                 destFileSimpleInfo,
@@ -533,8 +530,7 @@ open class Network(
                                     tracker.update(doneBytes, "上传进度")
                                 }
                             )
-                            val succeeded = result.isSuccess && result.getOrDefault(false)
-                            if (succeeded) {
+                            if (result.isSuccess) {
                                 tracker.update(totalBytes, "上传进度")
                                 markCopySuccess(
                                     src = entry.copy(protocol = srcFileSimpleInfo.protocol, protocolId = srcFileSimpleInfo.protocolId),
@@ -555,7 +551,7 @@ open class Network(
                                     false,
                                 )
                             }
-                            updateEntryProgress(succeeded, remotePath)
+                            updateEntryProgress(result.isSuccess, remotePath)
                             ensureRunning()
                         }
 
@@ -636,7 +632,7 @@ open class Network(
                             totalBlocks = totalBlocks,
                             taskState = taskState
                         )
-                        val result = downloadToLocalAtomically(
+                        val result = client.download(
                             remotePath = srcFileSimpleInfo.path,
                             localPath = destFileSimpleInfo.path,
                             size = srcFileSimpleInfo.size,
@@ -655,8 +651,7 @@ open class Network(
                                 tracker.update(doneBytes, "下载进度")
                             }
                         )
-                        val succeeded = result.isSuccess && result.getOrDefault(false)
-                        if (succeeded) {
+                        if (result.isSuccess) {
                             updateTaskProgress(task, totalBlocks, totalBlocks)
                             tracker.update(totalBytes, "下载进度")
                             markCopySuccess(srcFileSimpleInfo, destFileSimpleInfo)
@@ -664,7 +659,7 @@ open class Network(
                         if (taskState.isTaskCancelled(task.key)) {
                             throw cancellation
                         }
-                        if (!succeeded) {
+                        if (result.isFailure) {
                             markCopyFailure(
                                 srcFileSimpleInfo,
                                 destFileSimpleInfo,
@@ -838,7 +833,7 @@ open class Network(
                                 totalBlocks = totalBlocks,
                                 taskState = taskState
                             )
-                            val result = downloadToLocalAtomically(
+                            val result = client.download(
                                 remotePath = entry.path,
                                 localPath = localPath,
                                 size = entry.size,
@@ -849,8 +844,7 @@ open class Network(
                                     tracker.update(doneBytes, "下载进度")
                                 }
                             )
-                            val succeeded = result.isSuccess && result.getOrDefault(false)
-                            if (succeeded) {
+                            if (result.isSuccess) {
                                 tracker.update(totalBytes, "下载进度")
                                 markCopySuccess(
                                     src = buildRetryFileSimpleInfo(
@@ -876,7 +870,7 @@ open class Network(
                                     false,
                                 )
                             }
-                            updateEntryProgress(succeeded, localPath)
+                            updateEntryProgress(result.isSuccess, localPath)
                             ensureRunning()
                         }
 
@@ -957,44 +951,15 @@ open class Network(
         if (file.isDirectory) {
             return Result.failure(NetworkUnsupportedException("目录不支持作为编辑器内容源"))
         }
-        return downloadToLocalAtomically(
+        if (file.size == 0L) {
+            return FileUtils.createFile(localPath)
+        }
+        return client.download(
             remotePath = file.path,
             localPath = localPath,
             size = file.size,
             onProgress = onProgress,
         )
-    }
-
-    private suspend fun downloadToLocalAtomically(
-        remotePath: String,
-        localPath: String,
-        size: Long,
-        onProgress: (Long, Long) -> Unit,
-    ): Result<Boolean> {
-        val transaction = runCatching {
-            LocalFileStagingTransaction(finalPath = localPath, expectedBytes = size)
-        }.getOrElse { error -> return Result.failure(error) }
-        transaction.prepare().getOrElse { error -> return Result.failure(error) }
-        return try {
-            val downloaded = client.download(
-                remotePath = remotePath,
-                localPath = transaction.stagingPath,
-                size = size,
-                onProgress = onProgress,
-            )
-            if (downloaded.isFailure || !downloaded.getOrDefault(false)) {
-                transaction.rollback()
-                Result.failure(downloaded.exceptionOrNull() ?: IllegalStateException("下载失败"))
-            } else {
-                transaction.commit()
-            }
-        } catch (cancel: CancellationException) {
-            transaction.rollback()
-            throw cancel
-        } catch (error: Throwable) {
-            transaction.rollback()
-            Result.failure(error)
-        }
     }
 
     override suspend fun uploadFileFromLocal(
@@ -1069,7 +1034,7 @@ open class Network(
     }
 
     override fun toString(): String {
-        return "Network(name=$name, pathSeparator=$pathSeparator, protocol=$protocol, host=$host, pinned=$pinned, credentials=<redacted>)"
+        return "Network(name=$name, pathSeparator=$pathSeparator, protocol=$protocol, host=$host, username=$username, password=$password, pinned=$pinned, extras=$extras)"
     }
 }
 
@@ -1110,41 +1075,11 @@ private class NetworkProgressTracker(
 }
 
 fun Network.buildProtocolId(): String {
-    val canonicalSecurityConfiguration = buildString {
-        fun field(value: Any?) {
-            val text = value?.toString().orEmpty()
-            append(text.length).append(':').append(text).append('|')
-        }
-        field(protocol)
-        field(host)
-        field(username)
-        field(password)
-        field(pathSeparator)
-        field(extras.securityVersion)
-        field(extras.ftp.passiveMode)
-        field(extras.ftp.ftpsEnabled)
-        field(extras.ftp.pathEncoding.name)
-        field(extras.sftp.privateKey)
-        field(extras.sftp.knownHosts)
-        field(extras.sftp.confirmedHostKeyFingerprint)
-        field(extras.sftp.confirmedHostKeyEndpoint)
-        field(extras.smb.share)
-        field(extras.smb.domain)
-        field(extras.webdav.authType.name)
-        field(extras.webdav.token)
-        field(extras.webdav.tokenHeaderName)
-        field(extras.webdav.tokenPrefix)
-        extras.webdav.headers.entries.sortedBy { entry -> entry.key }.forEach { (name, value) ->
-            field(name)
-            field(value)
-        }
-        field(extras.s3.bucket)
-        field(extras.s3.region)
-        field(extras.s3.endpoint)
-        field(extras.s3.sessionToken)
-        field(extras.s3.forcePathStyle)
+    val protocolSegment = when (protocol) {
+        NetworkProtocol.SMB.name -> extras.smb.share.takeIf { item -> item.isNotBlank() }
+        NetworkProtocol.S3.name -> extras.s3.bucket.takeIf { item -> item.isNotBlank() }
+        else -> null
     }
-    val sha256 = SHA256()
-    sha256.update(canonicalSecurityConfiguration.encodeToByteArray())
-    return "network:v2:${sha256.digest().hexLower}"
+    val suffix = protocolSegment?.let { item -> ":$item" }.orEmpty()
+    return "network:$protocol:$host:$username$suffix"
 }

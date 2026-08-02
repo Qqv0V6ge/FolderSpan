@@ -3,7 +3,6 @@ package com.folderspan.service.http.server.raw
 import strings.AppStrings
 
 import com.folderspan.routes.*
-import com.folderspan.security.checkedBufferedChunkCount
 import com.folderspan.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_HEADER
 import com.folderspan.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_VERSION
 import com.folderspan.service.http.server.HttpPortSchemeSwitchingProxy
@@ -30,9 +29,10 @@ class RawTlsHttpServer {
         maxIdleDataKeepAliveConnections = MAX_IDLE_DATA_KEEP_ALIVE_CONNECTIONS,
     )
     private val schemeSwitchingProxy = HttpPortSchemeSwitchingProxy()
+    private var plainServerSocket: ServerSocket? = null
+    private var plainAcceptJob: Job? = null
     private var tlsServerSocket: SSLServerSocket? = null
     private var tlsAcceptJob: Job? = null
-    private val activeClients = mutableSetOf<Socket>()
 
     fun start(port: Int) {
         if (isRunning()) {
@@ -40,16 +40,52 @@ class RawTlsHttpServer {
             return
         }
         try {
-            val internalTlsPort = allocateInternalRawHttpServerPort(port)
+            val internalHttpPort = allocateInternalRawHttpServerPort(port)
+            val internalTlsPort = allocateInternalRawHttpServerPort(port, internalHttpPort)
             schemeSwitchingProxy.start(
                 publicHttpPort = port,
+                internalHttpPort = internalHttpPort,
                 internalTlsPort = internalTlsPort
             )
+            startPlainHttpServer(internalHttpPort)
             startTlsHttpServer(internalTlsPort)
             LogKit.i(AppStrings.ui_raw_tls_http_file_sharing_service_starts_listening_arg0.format(arg0 = (port).toString()))
         } catch (error: Throwable) {
             runBlocking { stop() }
             throw error
+        }
+    }
+
+    private fun startPlainHttpServer(port: Int) {
+        val socket = ServerSocket(port, BACKLOG, InetAddress.getByName("127.0.0.1"))
+        plainServerSocket = socket
+        plainAcceptJob = scope.launch {
+            try {
+                while (isActive) {
+                    val client = withContext(Dispatchers.IO) { socket.accept() }
+                    if (!clientSemaphore.tryAcquire()) {
+                        LogKit.w(AppStrings.ui_number_raw_http_connections_has_reached_upper_limit_new)
+                        runCatching { client.close() }
+                        continue
+                    }
+                    launch {
+                        try {
+                            handleClient(client)
+                        } finally {
+                            clientSemaphore.release()
+                        }
+                    }
+                }
+            } catch (_: CancellationException) {
+                throw CancellationException("Raw HTTP 文件共享服务已停止")
+            } catch (error: Throwable) {
+                if (isActive) {
+                    LogKit.e(AppStrings.ui_raw_http_file_sharing_service_accept_exception_arg0.format(arg0 = (error.message).toString()), error)
+                }
+            } finally {
+                runCatching { socket.close() }
+                if (plainServerSocket === socket) plainServerSocket = null
+            }
         }
     }
 
@@ -68,12 +104,10 @@ class RawTlsHttpServer {
                         runCatching { client.close() }
                         continue
                     }
-                    trackClient(client)
                     launch {
                         try {
                             handleClient(client)
                         } finally {
-                            untrackClient(client)
                             clientSemaphore.release()
                         }
                     }
@@ -93,23 +127,23 @@ class RawTlsHttpServer {
 
     suspend fun stop() {
         runCatching { schemeSwitchingProxy.stop() }
+        val plainSocket = plainServerSocket
+        plainServerSocket = null
+        runCatching { plainSocket?.close() }
         val tlsSocket = tlsServerSocket
         tlsServerSocket = null
         runCatching { tlsSocket?.close() }
-        closeActiveClients()
+        plainAcceptJob?.cancelAndJoin()
+        plainAcceptJob = null
         tlsAcceptJob?.cancelAndJoin()
         tlsAcceptJob = null
-        closeActiveClients()
     }
 
     fun isRunning(): Boolean =
-        tlsServerSocket != null && tlsAcceptJob?.isActive == true
+        (plainServerSocket != null && plainAcceptJob?.isActive == true) ||
+            (tlsServerSocket != null && tlsAcceptJob?.isActive == true)
 
     private suspend fun handleClient(socket: Socket) {
-        val deadlineJob = scope.launch {
-            delay(CONNECTION_DEADLINE_MS)
-            runCatching { socket.close() }
-        }
         socket.use { client ->
             var idleDataKeepAlivePermit: RawHttpCapacityPermit? = null
             try {
@@ -165,24 +199,8 @@ class RawTlsHttpServer {
                 }
             } finally {
                 idleDataKeepAlivePermit?.release()
-                deadlineJob.cancel()
             }
         }
-    }
-
-    private fun trackClient(socket: Socket) {
-        synchronized(activeClients) { activeClients += socket }
-    }
-
-    private fun untrackClient(socket: Socket) {
-        synchronized(activeClients) { activeClients -= socket }
-    }
-
-    private fun closeActiveClients() {
-        val clients = synchronized(activeClients) {
-            activeClients.toList().also { activeClients.clear() }
-        }
-        clients.forEach { client -> runCatching { client.close() } }
     }
 
     private fun parseRequest(socket: Socket): RawHttpRequest {
@@ -214,43 +232,24 @@ class RawTlsHttpServer {
             headers[name] = value
         }
         val contentLength = headers["content-length"]?.toLongOrNull() ?: 0L
-        val transferEncodings = headers["transfer-encoding"]
-            ?.split(",")
-            ?.map { item -> item.trim().lowercase() }
-            .orEmpty()
-        if (transferEncodings.any { item -> item != "chunked" }) {
-            throw IllegalArgumentException("不支持的 Transfer-Encoding")
+        val maxRequestBodyBytes = if (shouldUseLargeRawHttpRequestBodyLimit(path)) {
+            MAX_REQUEST_BODY_BYTES
+        } else {
+            bufferedRequestBodyLimitBytes()
         }
-        val isChunked = "chunked" in transferEncodings
-        if (isChunked && "content-length" in headers) {
-            throw IllegalArgumentException("请求体 framing 冲突")
-        }
-        val maxRequestBodyBytes = minOf(
-            rawHttpRequestBodyLimitBytes(path),
-            if (shouldUseLargeRawHttpRequestBodyLimit(path)) {
-                MAX_REQUEST_BODY_BYTES
-            } else {
-                bufferedRequestBodyLimitBytes()
-            },
-        )
-        val maxChunkedBodyBytes = minOf(
-            maxRequestBodyBytes,
-            rawHttpChunkedBodyLimitBytes(path),
-            bufferedRequestBodyLimitBytes(),
-        )
         if (contentLength !in 0L..maxRequestBodyBytes) {
             throw IllegalArgumentException("请求体过大")
         }
         val isEncryptedPayload = headers[HTTP_ENCRYPTED_PAYLOAD_HEADER.lowercase()] == HTTP_ENCRYPTED_PAYLOAD_VERSION
-        val bodyReader = if (shouldStreamRawHttpRequestBody(path, contentLength, isChunked)) {
+        val bodyReader = if (shouldStreamRawHttpRequestBody(path, contentLength, isChunked = false)) {
             InputStreamRawHttpRequestBodyReader(input, contentLength)
         } else {
             null
         }
-        val body = when {
-            isChunked -> input.readChunkedBody(maxChunkedBodyBytes)
-            contentLength == 0L || bodyReader != null -> byteArrayOf()
-            else -> input.readExact(contentLength.toInt())
+        val body = if (contentLength == 0L || bodyReader != null) {
+            byteArrayOf()
+        } else {
+            input.readExact(contentLength.toInt())
         }
         return RawHttpRequest(
             method = method,
@@ -398,36 +397,6 @@ class RawTlsHttpServer {
         return result
     }
 
-    private fun InputStream.readChunkedBody(maxBodyBytes: Long): ByteArray {
-        val chunks = mutableListOf<ByteArray>()
-        var totalBytes = 0L
-        while (true) {
-            val chunkSize = readHttpLine()
-                .substringBefore(";")
-                .trim()
-                .toLongOrNull(16)
-                ?: throw IllegalArgumentException("无效的 chunked 请求体")
-            if (chunkSize < 0L) throw IllegalArgumentException("无效的 chunked 请求体")
-            if (chunkSize == 0L) {
-                while (readHttpLine().isNotEmpty()) Unit
-                break
-            }
-            totalBytes = checkedRawHttpChunkedBodySize(totalBytes, chunkSize, maxBodyBytes)
-            checkedBufferedChunkCount(chunks.size)
-            chunks += readExact(chunkSize.toInt())
-            if (readHttpLine().isNotEmpty()) {
-                throw IllegalArgumentException("无效的 chunked 请求体")
-            }
-        }
-        val body = ByteArray(totalBytes.toInt())
-        var offset = 0
-        chunks.forEach { chunk ->
-            chunk.copyInto(body, destinationOffset = offset)
-            offset += chunk.size
-        }
-        return body
-    }
-
     private fun OutputStream.writeAscii(value: String) {
         write(value.encodeToByteArray())
     }
@@ -472,8 +441,7 @@ class RawTlsHttpServer {
 
     companion object {
         private const val BACKLOG = 64
-        private const val SOCKET_TIMEOUT_MS = 30_000
-        private const val CONNECTION_DEADLINE_MS = 5 * 60_000L
+        private const val SOCKET_TIMEOUT_MS = 5 * 60 * 1000
         private const val MAX_CONCURRENT_CLIENTS = 96
         private const val MAX_CONCURRENT_CONTROL_REQUESTS = 32
         private const val MAX_CONCURRENT_DATA_REQUESTS = 64

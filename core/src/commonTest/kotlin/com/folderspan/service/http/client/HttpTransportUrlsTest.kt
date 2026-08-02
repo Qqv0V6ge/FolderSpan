@@ -5,6 +5,7 @@ import com.folderspan.service.data.SocketDevice
 import io.ktor.http.*
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 
 class HttpTransportUrlsTest {
     @Test
@@ -20,6 +21,7 @@ class HttpTransportUrlsTest {
         )
 
         assertEquals("https://192.168.1.20:12443", device.deviceApiBaseUrl())
+        assertFalse(usePlainHttpDeviceTransport())
     }
 
     @Test
@@ -38,7 +40,26 @@ class HttpTransportUrlsTest {
     }
 
     @Test
-    fun deviceApiProtocolIsAlwaysHttps() {
-        assertEquals(URLProtocol.HTTPS, deviceApiProtocol())
+    fun deviceApiProtocolUsesHttpForBrowserTransport() {
+
+        assertEquals(
+            URLProtocol.HTTP,
+            deviceApiProtocol(
+                browserHttpTransport = true,
+                plainHttpTransport = false,
+            )
+        )
+    }
+
+    @Test
+    fun deviceApiProtocolUsesHttpsForNativeDefaultTransport() {
+
+        assertEquals(
+            URLProtocol.HTTPS,
+            deviceApiProtocol(
+                browserHttpTransport = false,
+                plainHttpTransport = false,
+            )
+        )
     }
 }

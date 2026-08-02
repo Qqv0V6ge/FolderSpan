@@ -8,12 +8,6 @@ import com.folderspan.service.file.DeviceTransportPipelineConfig
 import com.folderspan.service.file.runDeviceTransportPipeline
 import com.folderspan.service.file.sameTargetFileWriteParallelism
 import com.folderspan.service.operation.*
-import com.folderspan.security.DestinationOperation
-import com.folderspan.security.LocalFileStagingTransaction
-import com.folderspan.security.requireDeclaredTransferBytes
-import com.folderspan.security.joinValidatedTransferPath
-import com.folderspan.security.parseTransferRelativePath
-import com.folderspan.security.resolveContainedTransferPath
 import com.folderspan.ui.state.main.*
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
@@ -286,32 +280,8 @@ internal class PathRouteWriteTransferClient(
         onProgress: (suspend (current: Int, total: Int) -> Unit)? = null
     ): Result<Boolean> {
         try {
-        runCatching {
-            requireDeclaredTransferBytes(fileSimpleInfo.size.coerceAtLeast(0L))
-        }.getOrElse { error -> return Result.failure(error) }
-        val relativePath = runCatching {
-            parseTransferRelativePath(fileSimpleInfo.path)
-        }.getOrElse { error ->
-            return Result.failure(error)
-        }
-        val srcFileSimpleInfoPath = if (srcFileSimpleInfo.protocol == FileProtocol.Local) {
-            resolveContainedTransferPath(
-                authorizedRoot = srcFileSimpleInfo.path,
-                relativePath = relativePath,
-                operation = DestinationOperation.Read,
-            ).getOrElse { error -> return Result.failure(error) }
-        } else {
-            joinValidatedTransferPath(srcFileSimpleInfo.path, relativePath, "/")
-        }
-        val destFileSimpleInfoPath = if (destFileSimpleInfo.protocol == FileProtocol.Local) {
-            resolveContainedTransferPath(
-                authorizedRoot = destFileSimpleInfo.path,
-                relativePath = relativePath,
-                operation = DestinationOperation.Write,
-            ).getOrElse { error -> return Result.failure(error) }
-        } else {
-            joinValidatedTransferPath(destFileSimpleInfo.path, relativePath, "/")
-        }
+        val srcFileSimpleInfoPath = srcFileSimpleInfo.path + fileSimpleInfo.path
+        val destFileSimpleInfoPath = destFileSimpleInfo.path + fileSimpleInfo.path
         LogKit.d("任务路径：src=$srcFileSimpleInfoPath dest=$destFileSimpleInfoPath")
 
         // 当前处理路径用于 UI 展示
@@ -735,25 +705,23 @@ internal class PathRouteWriteTransferClient(
 
         // 远程 to 本地
         if (srcFileSimpleInfo.protocol == FileProtocol.Device && destFileSimpleInfo.protocol == FileProtocol.Local) {
-            val sourceFileService = manager.fileRouteClient
-            val transaction = runCatching {
-                LocalFileStagingTransaction(
-                    finalPath = destFileSimpleInfoPath,
-                    expectedBytes = fileSimpleInfo.size,
-                )
-            }.getOrElse { error -> return Result.failure(error) }
-            transaction.prepare().getOrElse { error -> return Result.failure(error) }
-            val localWritePath = transaction.stagingPath
             if (fileSimpleInfo.size == 0L) {
                 ensureActive()
-                val verified = sourceFileService.readBytes(srcFileSimpleInfoPath, 0L, 0L)
-                if (verified.isFailure || verified.getOrNull()?.isNotEmpty() == true) {
-                    transaction.rollback()
-                    return Result.failure(verified.exceptionOrNull() ?: IllegalStateException("空文件响应无效"))
-                }
-                return transaction.commit()
+                return FileUtils.createFile(destFileSimpleInfoPath)
+                    .fold(
+                        onSuccess = { item ->  Result.success(item) },
+                        onFailure = { failure ->
+                            taskState.putResult(
+                                task,
+                                destFileSimpleInfoPath,
+                                failure.toTaskFailureMessage("写入失败")
+                            )
+                            Result.failure(failure)
+                        }
+                    )
             }
 
+            val sourceFileService = manager.fileRouteClient
             val downloadPlan = sourceFileService.adaptiveTransferPlan()
             val fallbackChunkSize = minOf(
                 transferChunkBytes(sourceFileService),
@@ -780,7 +748,7 @@ internal class PathRouteWriteTransferClient(
                     remotePath = srcFileSimpleInfoPath,
                     startOffset = 0L,
                     endOffset = totalBytes,
-                    localPath = localWritePath,
+                    localPath = destFileSimpleInfoPath,
                     fileSize = totalBytes,
                     localOffset = 0L,
                 ) { _, bytesWritten ->
@@ -788,7 +756,6 @@ internal class PathRouteWriteTransferClient(
                     progressTracker.updateProgress(bytesWritten.toLong(), "下载进度")
                 }
                 if (download.isFailure || !download.getOrDefault(false)) {
-                    transaction.rollback()
                     taskState.putResult(
                         task,
                         destFileSimpleInfoPath,
@@ -799,7 +766,7 @@ internal class PathRouteWriteTransferClient(
 
                 ensureActive()
                 taskState.removeResult(task, destFileSimpleInfoPath)
-                return transaction.commit()
+                return Result.success(true)
             }
 
             val streamChunkSize = minOf(
@@ -860,7 +827,7 @@ internal class PathRouteWriteTransferClient(
                             remotePath = srcFileSimpleInfoPath,
                             startOffset = startOffset,
                             endOffset = endOffset,
-                            localPath = localWritePath,
+                            localPath = destFileSimpleInfoPath,
                             fileSize = fileSimpleInfo.size,
                             localOffset = startOffset,
                         ) { offset, bytesWritten ->
@@ -894,10 +861,8 @@ internal class PathRouteWriteTransferClient(
                     true
                 }
             } catch (error: CancellationException) {
-                transaction.rollback()
                 throw error
             } catch (error: Exception) {
-                transaction.rollback()
                 taskState.putResult(task, destFileSimpleInfoPath, error.toTaskFailureMessage("读取失败"))
                 return Result.failure(error)
             }
@@ -907,7 +872,7 @@ internal class PathRouteWriteTransferClient(
                     LogKit.i("长流下载完成: ${fileSimpleInfo.name} 结果=true")
                 }
                 taskState.removeResult(task, destFileSimpleInfoPath)
-                return transaction.commit()
+                return Result.success(true)
             }
 
             val fallbackRanges = remainingDeviceDirectFallbackRanges(
@@ -922,7 +887,7 @@ internal class PathRouteWriteTransferClient(
                     LogKit.i("长流下载完成: ${fileSimpleInfo.name} 结果=true")
                 }
                 taskState.removeResult(task, destFileSimpleInfoPath)
-                return transaction.commit()
+                return Result.success(true)
             }
 
             LogKit.w("长流下载未完成，回退分片补齐: ${fileSimpleInfo.name}, remainingRanges=${fallbackRanges.size}")
@@ -956,7 +921,7 @@ internal class PathRouteWriteTransferClient(
                         remotePath = srcFileSimpleInfoPath,
                         startOffset = startOffset,
                         endOffset = endOffset,
-                        localPath = localWritePath,
+                        localPath = destFileSimpleInfoPath,
                         fileSize = fileSimpleInfo.size,
                         localOffset = startOffset,
                     ) { _, bytesWritten ->
@@ -989,10 +954,8 @@ internal class PathRouteWriteTransferClient(
             }
             if (allOk) {
                 taskState.removeResult(task, destFileSimpleInfoPath)
-                return transaction.commit()
             }
-            transaction.rollback()
-            return Result.success(false)
+            return Result.success(allOk)
         }
 
 

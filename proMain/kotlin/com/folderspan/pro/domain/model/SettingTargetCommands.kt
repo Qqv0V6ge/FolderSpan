@@ -153,55 +153,6 @@ data class WebRtcRoomSnapshotItem(
 )
 
 @Serializable
-data class AccountEncryptedConfigurationSnapshot(
-    val version: Int = 2,
-    val algorithm: String = "AES-GCM-256",
-    val nonce: String,
-    val cipherText: String,
-    val tag: String,
-)
-
-@Serializable
-data class PortableNetworkConfigurationSnapshot(
-    val version: Int = 2,
-    val networks: List<PortableNetworkSnapshotItem> = emptyList(),
-)
-
-@Serializable
-data class PortableNetworkSnapshotItem(
-    val name: String,
-    val protocol: String,
-    val host: String,
-    val username: String = "",
-    val password: String = "",
-    val pathSeparator: String = "/",
-    val pinned: Boolean = false,
-    val extras: String = "",
-)
-
-@Serializable
-data class PortableWebRtcRoomConfigurationSnapshot(
-    val version: Int = 2,
-    val rooms: List<PortableWebRtcRoomSnapshotItem> = emptyList(),
-)
-
-@Serializable
-data class PortableWebRtcRoomSnapshotItem(
-    val name: String,
-    val wssUrl: String,
-    val roomId: String,
-    val stunUrl: String = "",
-    val turnUrl: String = "",
-    val turnUsername: String = "",
-    val turnPassword: String = "",
-    val source: com.folderspan.data.main.webrtc.WebRtcRoomSource,
-    val pinned: Boolean = false,
-    val sortOrder: Long = 0L,
-    val createdAt: Long = 0L,
-    val updatedAt: Long = 0L,
-)
-
-@Serializable
 data class SyncTasksConfigurationSnapshot(
     val version: Int = 1,
     val tasks: List<com.folderspan.ui.state.main.SyncTask> = emptyList(),

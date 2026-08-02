@@ -60,7 +60,6 @@
     <string name="ui_sessiontoken_optional">SessionToken(可选)</string>
     <string name="ui_turn_password">TURN 密码</string>
     <string name="ui_turn_username">TURN 用户名</string>
-    <string name="ui_turn_temporary_credentials_are_fetched_from_server">TURN 临时凭据由服务器自动获取并在过期后刷新；coturn 主密钥不会保存到设备。</string>
     <string name="ui_token_header_name">Token Header 名称</string>
     <string name="ui_token_prefix">Token 前缀</string>
     <string name="ui_webrtc_room">WebRTC 房间</string>
@@ -69,11 +68,6 @@
     <string name="ui_websocket_address_cannot_empty">WebSocket 地址不能为空。</string>
     <string name="ui_ignore_file">ignore 文件</string>
     <string name="ui_known_hosts_optional">known_hosts(可选)</string>
-    <string name="ui_sftp_known_hosts_import_hint">请粘贴或导入此端点对应的 ssh-keyscan/known_hosts 原始条目。</string>
-    <string name="ui_sftp_host_key_fingerprint">主机密钥指纹</string>
-    <string name="ui_sftp_expected_host_key_fingerprint">从可信渠道获得的预期指纹</string>
-    <string name="ui_sftp_confirm_host_key">我已通过可信渠道核对此指纹，并确认信任该主机。</string>
-    <string name="ui_sftp_host_key_verification_required">测试或保存前，必须导入匹配的 known_hosts 条目、核对显示的指纹并明确确认信任。</string>
     <string name="ui_bookmark">} - 书签</string>
     <string name="ui_support_small_range_text_replacement">• 支持小范围文本替换</string>
     <string name="ui_newline">↵ 换行</string>
@@ -726,17 +720,6 @@
     <string name="ui_this_week">本周</string>
     <string name="ui_local">本地</string>
     <string name="ui_local_data_encryption">本地数据加密</string>
-    <string name="ui_sync_data_encryption">同步数据加密</string>
-    <string name="ui_sync_encryption_key">同步加密密钥</string>
-    <string name="ui_sync_encryption_key_configured">已在本机加密保存；网络盘密码、密钥和 TURN 密码同步前会整体加密</string>
-    <string name="ui_sync_encryption_key_not_configured">尚未配置；网络盘和 TURN 敏感配置不会同步</string>
-    <string name="ui_sync_encryption_key_dialog_title">配置同步加密密钥</string>
-    <string name="ui_sync_encryption_key_help">每台设备填写同一密钥。密钥只保存在本机，服务器只保存账号绑定的密文。</string>
-    <string name="ui_sync_encryption_key_copy_warning">请保存好这串密钥，确认后不会再次显示</string>
-    <string name="ui_sync_encryption_key_invalid">请输入或生成有效的 256 位密钥</string>
-    <string name="ui_sync_encryption_key_saved">同步加密密钥已在本机安全保存</string>
-    <string name="ui_sync_encryption_key_removed">本机同步加密密钥已移除</string>
-    <string name="ui_remove_key">移除密钥</string>
     <string name="ui_local_file_management">本地文件管理</string>
     <string name="ui_local_source_file_path">本地源文件路径</string>
     <string name="ui_local_source_path">本地源路径</string>

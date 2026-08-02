@@ -2,9 +2,6 @@ package com.folderspan.service.http.server
 
 import strings.AppStrings
 
-import com.folderspan.security.HttpHeaderText
-import com.folderspan.security.ContainedDestination
-import com.folderspan.security.platformHandleBoundLocalPathAccess
 import com.folderspan.service.http.server.linkshare.LinkShareHttpHeader
 import com.folderspan.service.http.server.linkshare.LinkShareHttpRequest
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponse
@@ -13,6 +10,7 @@ import com.folderspan.utils.LogKit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.io.InputStream
 import java.net.ServerSocket
 
@@ -101,56 +99,19 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
         return httpServer?.isRunning() == true || httpsServer?.isRunning() == true
     }
 
-    override suspend fun downloadLocalFile(
-        filePath: String,
-        request: LinkShareHttpRequest,
-        secureDestination: ContainedDestination?,
-    ): LinkShareHttpResponse {
-        if (secureDestination != null) {
-            return respondSecureDownload(filePath, secureDestination, request)
+    override suspend fun downloadLocalFile(filePath: String, request: LinkShareHttpRequest): LinkShareHttpResponse {
+        val file = File(filePath)
+        if (!file.exists()) {
+            return LinkShareHttpResponse.text(404, AppStrings.ui_arg0_does_not_exist.format(arg0 = (filePath).toString()))
         }
-        return LinkShareHttpResponse.text(403, "本地下载缺少句柄绑定目标")
-    }
-
-    private fun respondSecureDownload(
-        filePath: String,
-        destination: ContainedDestination,
-        request: LinkShareHttpRequest,
-    ): LinkShareHttpResponse {
-        val handle = platformHandleBoundLocalPathAccess().openRead(destination).getOrNull()
-            ?: return LinkShareHttpResponse.text(404, AppStrings.ui_arg0_does_not_exist.format(arg0 = filePath))
-        val fileSize = handle.size
-        val fileName = destination.relativePath.segments.last()
-        val headers = mutableListOf(
-            LinkShareHttpHeader("Content-Disposition", contentDispositionAttachment(fileName)),
-            LinkShareHttpHeader("Cache-Control", "no-cache, no-store, must-revalidate"),
-            LinkShareHttpHeader("Accept-Ranges", "bytes"),
-        )
-        val range = parseRangeHeader(request.header("Range"), fileSize)
-        val statusCode = if (range == null) 200 else 206
-        val start = range?.first ?: 0L
-        val length = range?.let { it.last - it.first + 1 } ?: fileSize
-        if (range != null) headers += LinkShareHttpHeader("Content-Range", "bytes ${range.first}-${range.last}/$fileSize")
-        headers += LinkShareHttpHeader("Content-Length", length.toString())
-        return LinkShareHttpResponse.stream(
-            statusCode = statusCode,
-            contentLength = length,
+        return respondDownload(
+            fileName = file.name,
+            fileSize = file.length(),
             contentType = "application/octet-stream",
-            headers = headers,
-        ) {
-            handle.useSecureHandle {
-                var offset = start
-                var remaining = length
-                while (remaining > 0L) {
-                    val requested = minOf(DEFAULT_BUFFER_SIZE.toLong(), remaining).toInt()
-                    val bytes = handle.read(offset, requested).getOrElse { throw it }
-                    if (bytes.size != requested) throw IllegalStateException("安全下载读取提前结束")
-                    write(bytes, 0, bytes.size)
-                    offset += bytes.size.toLong()
-                    remaining -= bytes.size.toLong()
-                }
-            }
-        }
+            notFoundMessage = AppStrings.ui_arg0_does_not_exist.format(arg0 = (filePath).toString()),
+            rangeHeader = request.header("Range"),
+            inputProvider = { file.inputStream() }
+        )
     }
 
     private fun respondDownload(
@@ -230,14 +191,6 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
     }
 }
 
-private inline fun <T> com.folderspan.security.HandleBoundLocalReadHandle.useSecureHandle(
-    block: () -> T,
-): T = try {
-    block()
-} finally {
-    close()
-}
-
 internal fun parseRangeHeader(rangeHeader: String?, fileSize: Long): LongRange? {
     if (rangeHeader == null || !rangeHeader.startsWith("bytes=") || fileSize <= 0) return null
     val rangeParts = rangeHeader.substring(6).split("-", limit = 2)
@@ -262,5 +215,6 @@ internal fun InputStream.skipFully(target: Long) {
 }
 
 internal fun contentDispositionAttachment(fileName: String): String {
-    return HttpHeaderText.contentDispositionAttachment(fileName)
+    val escaped = fileName.replace("\\", "\\\\").replace("\"", "\\\"")
+    return "attachment; filename=\"$escaped\""
 }

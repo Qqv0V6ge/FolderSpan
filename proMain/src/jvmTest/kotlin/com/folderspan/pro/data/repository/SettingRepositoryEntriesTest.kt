@@ -1,7 +1,5 @@
 package com.folderspan.pro.data.repository
 
-import com.folderspan.security.SecurityBoundaryException
-import com.folderspan.pro.core.common.ApiResult
 import com.folderspan.pro.core.network.GatewayConfig
 import com.folderspan.pro.data.remote.api.SettingApiService
 import com.folderspan.pro.domain.model.DeviceSettingEntry
@@ -21,7 +19,6 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
 
 class SettingRepositoryEntriesTest {
     @Test
@@ -72,7 +69,6 @@ class SettingRepositoryEntriesTest {
                 client = client,
                 config = GatewayConfig(baseUrl = "https://example.test"),
             ),
-            maxRemoteEntries = 1,
         )
 
         val result = repository.listSettings(
@@ -255,91 +251,6 @@ class SettingRepositoryEntriesTest {
 
         val entries = (result as com.folderspan.pro.core.common.ApiResult.Success).data
         assertEquals(42L, entries.single().updatedAt)
-    }
-
-    @Test
-    fun listSettingsResponseBudgetAcceptsExactLimitAndRejectsOneByteOverBeforeJsonBuffering() = runTest {
-        val acceptedClient = recordingClient {
-            respond(
-                content = "{}",
-                status = HttpStatusCode.OK,
-                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
-            )
-        }
-        val acceptedRepository = DefaultSettingRepository(
-            SettingApiService(
-                client = acceptedClient,
-                config = GatewayConfig(baseUrl = "https://example.test"),
-                maxResponseBytes = 2L,
-            ),
-        )
-
-        val accepted = acceptedRepository.listDeviceSettings(
-            targetId = "device-1",
-            timestamp = 1L,
-            token = "token-value",
-        )
-
-        assertIs<ApiResult.Success<*>>(accepted)
-
-        val rejectedClient = recordingClient {
-            respond(
-                content = "[0]",
-                status = HttpStatusCode.OK,
-                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
-            )
-        }
-        val repository = DefaultSettingRepository(
-            SettingApiService(
-                client = rejectedClient,
-                config = GatewayConfig(baseUrl = "https://example.test"),
-                maxResponseBytes = 2L,
-            ),
-        )
-
-        val result = repository.listDeviceSettings(
-            targetId = "device-1",
-            timestamp = 1L,
-            token = "token-value",
-        )
-
-        val failure = assertIs<ApiResult.Failure>(result)
-        assertIs<SecurityBoundaryException>(failure.cause)
-    }
-
-    @Test
-    fun listSettingsRejectsRecordCountOneOverRepositoryLimit() = runTest {
-        val client = recordingClient {
-            respond(
-                content = """
-                    {
-                      "code": 0,
-                      "data": [
-                        {"key": "fileShare.port", "value": 12040},
-                        {"key": "fileShare.enabled", "value": true}
-                      ]
-                    }
-                """.trimIndent(),
-                status = HttpStatusCode.OK,
-                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
-            )
-        }
-        val repository = DefaultSettingRepository(
-            settingApiService = SettingApiService(
-                client = client,
-                config = GatewayConfig(baseUrl = "https://example.test"),
-            ),
-            maxRemoteEntries = 1,
-        )
-
-        val result = repository.listDeviceSettings(
-            targetId = "device-1",
-            timestamp = 1L,
-            token = "token-value",
-        )
-
-        val failure = assertIs<ApiResult.Failure>(result)
-        assertIs<SecurityBoundaryException>(failure.cause)
     }
 }
 

@@ -26,14 +26,6 @@ actual object DeviceTlsIdentity {
         return loadOrCreateCached().info
     }
 
-    actual fun signChallengePayload(payload: ByteArray): DeviceTlsChallengeProof? = null
-
-    actual fun verifyChallengeProof(
-        payload: ByteArray,
-        certificate: ByteArray,
-        signature: ByteArray,
-    ): String? = null
-
     internal fun createServerContext(): ServerContext {
         val identity = loadOrCreateCached()
         val ctx = fm_create_server_ctx(identity.certPem, identity.privateKeyPem)

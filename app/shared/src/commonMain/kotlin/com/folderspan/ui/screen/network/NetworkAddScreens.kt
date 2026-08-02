@@ -15,8 +15,6 @@ import androidx.compose.ui.unit.dp
 import com.folderspan.PlatformType
 import com.folderspan.data.main.device.DeviceType
 import com.folderspan.data.main.network.*
-import com.folderspan.security.NormalizedRemoteEndpoint
-import com.folderspan.security.SftpTrustPolicy
 import com.folderspan.ui.components.buttons.TestConnectionButton
 import com.folderspan.ui.components.grid.GridList
 import com.folderspan.ui.components.grid.GridListFabPadding
@@ -32,7 +30,6 @@ import com.folderspan.utils.parseNetworkAddress
 import com.folderspan.utils.parseShareNetworkLink
 import com.folderspan.utils.parseSmbAddress
 import com.folderspan.utils.parseWebDavBaseUrl
-import com.folderspan.utils.NetworkHostUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -64,9 +61,6 @@ class NetworkAddEntryScreen : AppScreenRoute {
 
         var sftpPrivateKey by rememberSaveable { mutableStateOf("") }
         var sftpKnownHosts by rememberSaveable { mutableStateOf("") }
-        var sftpExpectedHostKeyFingerprint by rememberSaveable { mutableStateOf("") }
-        var sftpConfirmedHostKeyFingerprint by rememberSaveable { mutableStateOf("") }
-        var sftpConfirmedHostKeyEndpoint by rememberSaveable { mutableStateOf("") }
         var sftpAuthType by rememberSaveable { mutableStateOf(SftpAuthType.Password) }
 
         var smbShareName by rememberSaveable { mutableStateOf("") }
@@ -103,33 +97,6 @@ class NetworkAddEntryScreen : AppScreenRoute {
         val sftpParsedHost = remember(networkHost, protocol) {
             if (protocol == NetworkAddProtocol.SFTP) parseNetworkAddress(networkHost, 22) else null
         }
-        val sftpEndpoint = remember(sftpParsedHost) {
-            sftpParsedHost?.let { parsed ->
-                val resolved = NetworkHostUtils.resolveHostPort(parsed.normalizedHost, 22)
-                NormalizedRemoteEndpoint(resolved.host, resolved.port ?: 22)
-            }
-        }
-        val sftpEnrollment = remember(
-            sftpEndpoint,
-            sftpKnownHosts,
-            sftpConfirmedHostKeyFingerprint,
-            sftpConfirmedHostKeyEndpoint,
-        ) {
-            sftpEndpoint?.let { endpoint ->
-                SftpTrustPolicy.evaluateEnrollment(
-                    endpoint = endpoint,
-                    knownHosts = sftpKnownHosts,
-                    confirmedFingerprint = sftpConfirmedHostKeyFingerprint,
-                    confirmedEndpoint = sftpConfirmedHostKeyEndpoint,
-                )
-            }
-        }
-        val sftpHostKeyFingerprint = sftpEnrollment?.identity?.fingerprint.orEmpty()
-        val canConfirmSftpHostKey = SftpTrustPolicy.fingerprintsMatch(
-            expected = sftpExpectedHostKeyFingerprint,
-            actual = sftpHostKeyFingerprint,
-        )
-        val sftpTrustReady = sftpEnrollment?.ready == true
         val smbParsedHost = remember(networkHost, protocol) {
             if (protocol == NetworkAddProtocol.SMB) parseSmbAddress(networkHost, 445) else null
         }
@@ -143,8 +110,7 @@ class NetworkAddEntryScreen : AppScreenRoute {
                 null
             }
         }
-        val shareError = shareAddress.isBlank() ||
-            parsedShare == null
+        val shareError = shareAddress.isBlank() || parsedShare == null
         val resolvedBaseUrl = parsedShare?.baseUrl.orEmpty()
         val shareErrorMessage = when {
             shareAddress.isBlank() -> AppStrings.ui_link_address_cannot_empty
@@ -191,7 +157,7 @@ class NetworkAddEntryScreen : AppScreenRoute {
         val canSave = when (protocol) {
             NetworkAddProtocol.Share -> !shareError && shareAddress.isNotBlank()
             NetworkAddProtocol.FTP -> !(nameError || ftpHostError)
-            NetworkAddProtocol.SFTP -> !(nameError || sftpHostError) && sftpTrustReady
+            NetworkAddProtocol.SFTP -> !(nameError || sftpHostError)
             NetworkAddProtocol.SMB -> !(nameError || smbHostError || smbShareError)
             NetworkAddProtocol.WebDav -> !(nameError || webDavHostError)
             NetworkAddProtocol.S3 -> !(nameError || s3HostError || s3AccessKeyError || s3SecretKeyError || s3BucketError || s3RegionError)
@@ -199,7 +165,7 @@ class NetworkAddEntryScreen : AppScreenRoute {
         val canTest = when (protocol) {
             NetworkAddProtocol.Share -> !shareError
             NetworkAddProtocol.FTP -> !ftpHostError
-            NetworkAddProtocol.SFTP -> !sftpHostError && sftpTrustReady
+            NetworkAddProtocol.SFTP -> !sftpHostError
             NetworkAddProtocol.SMB -> !(smbHostError || smbShareError)
             NetworkAddProtocol.WebDav -> !webDavHostError
             NetworkAddProtocol.S3 -> !(s3HostError || s3AccessKeyError || s3SecretKeyError || s3BucketError || s3RegionError)
@@ -211,10 +177,11 @@ class NetworkAddEntryScreen : AppScreenRoute {
                 NetworkAddProtocol.Share -> {
                     val link = parsedShare ?: return@save
                     val resolvedName = shareName.trim().ifBlank { link.hostLabel }
+                    val resolvedPassword = sharePassword.trim().ifBlank { link.password.orEmpty() }
                     val shareNetwork = NetworkShare(
                         name = resolvedName,
                         baseUrl = link.baseUrl,
-                        password = sharePassword.trim()
+                        password = resolvedPassword
                     )
                     scope.launch {
                         networkState.addNetwork(shareNetwork, saveToDatabase)
@@ -233,7 +200,6 @@ class NetworkAddEntryScreen : AppScreenRoute {
                         username = networkUsername.trim(),
                         password = networkPassword,
                         extras = NetworkDriveExtras(
-                            securityVersion = 2,
                             ftp = FtpDriveExtras(
                                 passiveMode = ftpPassiveMode,
                                 ftpsEnabled = ftpFtpsEnabled,
@@ -258,12 +224,9 @@ class NetworkAddEntryScreen : AppScreenRoute {
                         username = networkUsername.trim(),
                         password = sftpAuthType.selectedPassword(networkPassword),
                         extras = NetworkDriveExtras(
-                            securityVersion = 2,
                             sftp = SftpDriveExtras(
                                 privateKey = sftpAuthType.selectedPrivateKey(sftpPrivateKey),
-                                knownHosts = sftpKnownHosts,
-                                confirmedHostKeyFingerprint = sftpConfirmedHostKeyFingerprint,
-                                confirmedHostKeyEndpoint = sftpConfirmedHostKeyEndpoint,
+                                knownHosts = sftpKnownHosts
                             )
                         )
                     )
@@ -360,7 +323,7 @@ class NetworkAddEntryScreen : AppScreenRoute {
                     NetworkShare(
                         name = shareName.trim().ifBlank { AppStrings.ui_temporary_connection },
                         baseUrl = link.baseUrl,
-                        password = sharePassword.trim()
+                        password = sharePassword.trim().ifBlank { link.password.orEmpty() }
                     )
                 }
                 NetworkAddProtocol.FTP -> {
@@ -373,7 +336,6 @@ class NetworkAddEntryScreen : AppScreenRoute {
                         username = networkUsername.trim(),
                         password = networkPassword,
                         extras = NetworkDriveExtras(
-                            securityVersion = 2,
                             ftp = FtpDriveExtras(
                                 passiveMode = ftpPassiveMode,
                                 ftpsEnabled = ftpFtpsEnabled,
@@ -392,12 +354,9 @@ class NetworkAddEntryScreen : AppScreenRoute {
                         username = networkUsername.trim(),
                         password = sftpAuthType.selectedPassword(networkPassword),
                         extras = NetworkDriveExtras(
-                            securityVersion = 2,
                             sftp = SftpDriveExtras(
                                 privateKey = sftpAuthType.selectedPrivateKey(sftpPrivateKey),
-                                knownHosts = sftpKnownHosts,
-                                confirmedHostKeyFingerprint = sftpConfirmedHostKeyFingerprint,
-                                confirmedHostKeyEndpoint = sftpConfirmedHostKeyEndpoint,
+                                knownHosts = sftpKnownHosts
                             )
                         )
                     )
@@ -606,27 +565,7 @@ class NetworkAddEntryScreen : AppScreenRoute {
                             privateKey = sftpPrivateKey,
                             onPrivateKeyChange = { sftpPrivateKey = it },
                             knownHosts = sftpKnownHosts,
-                            onKnownHostsChange = { sftpKnownHosts = it },
-                            hostKeyFingerprint = sftpHostKeyFingerprint,
-                            expectedHostKeyFingerprint = sftpExpectedHostKeyFingerprint,
-                            onExpectedHostKeyFingerprintChange = { value ->
-                                sftpExpectedHostKeyFingerprint = value
-                                if (!SftpTrustPolicy.fingerprintsMatch(value, sftpHostKeyFingerprint)) {
-                                    sftpConfirmedHostKeyFingerprint = ""
-                                    sftpConfirmedHostKeyEndpoint = ""
-                                }
-                            },
-                            hostKeyConfirmed = sftpTrustReady,
-                            canConfirmHostKey = canConfirmSftpHostKey,
-                            onHostKeyConfirmedChange = { confirmed ->
-                                if (confirmed && canConfirmSftpHostKey && sftpEndpoint != null) {
-                                    sftpConfirmedHostKeyFingerprint = sftpHostKeyFingerprint
-                                    sftpConfirmedHostKeyEndpoint = sftpEndpoint.canonicalAddress
-                                } else {
-                                    sftpConfirmedHostKeyFingerprint = ""
-                                    sftpConfirmedHostKeyEndpoint = ""
-                                }
-                            },
+                            onKnownHostsChange = { sftpKnownHosts = it }
                         )
                     }
 

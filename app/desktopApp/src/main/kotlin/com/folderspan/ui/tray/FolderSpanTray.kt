@@ -8,13 +8,11 @@ import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.main.Local
 import com.folderspan.data.main.device.Device
 import com.folderspan.extensions.randomString
-import com.folderspan.security.NetworkSecurityDefaults
 import com.folderspan.openUrl
 import com.folderspan.service.data.ConnectType
 import com.folderspan.service.data.ConnectType.*
 import com.folderspan.service.data.SocketDevice
 import com.folderspan.service.http.server.HttpShareFileServer
-import com.folderspan.service.http.server.buildLinkShareBaseUrl
 import com.folderspan.service.http.server.SocketClientIPEnum
 import com.folderspan.service.http.server.getAllIPAddresses
 import com.folderspan.ui.screen.file.share.FileShareScreen
@@ -70,11 +68,7 @@ fun ApplicationScope.FolderSpanTray(
     }
 
     fun buildLinkShareUrl(address: String): String {
-        return buildLinkShareBaseUrl(
-            scheme = "https",
-            host = address,
-            port = SettingsUtils.easyFileShare.getPort(),
-        ) + "/"
+        return "http://$address:${SettingsUtils.easyFileShare.getPort()}/"
     }
 
     fun enableLinkSharePasswordAccess(clearRuntimeAuthorizations: Boolean) {
@@ -82,9 +76,7 @@ fun ApplicationScope.FolderSpanTray(
             fileShareState.updateAutoApprove(false)
         }
         fileShareState.updateConnectPassword(
-            value = NetworkSecurityDefaults.LINK_SHARE_GENERATED_PASSWORD_LENGTH.randomString(
-                includeSpecial = false
-            ),
+            value = 6.randomString(includeSpecial = false),
             clearRuntimeAuthorizations = clearRuntimeAuthorizations
         )
     }

@@ -29,9 +29,7 @@ class WebRtcRoomState(
     suspend fun refreshRooms() {
         val persisted = try {
             withContext(Dispatchers.Default) {
-                database.webRtcRoomQueries.selectAll().executeAsListAwait()
-                    .map { item -> item.toProfile() }
-                    .filter { profile -> profile.toInput().canSave() }
+                database.webRtcRoomQueries.selectAll().executeAsListAwait().map { item -> item.toProfile() }
             }
         } catch (e: Exception) {
             LogKit.w(AppStrings.ui_failed_load_webrtc_room_arg0.format(arg0 = (e.message).toString()))

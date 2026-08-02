@@ -3,18 +3,20 @@ package com.folderspan.service.http.server
 import strings.AppStrings
 
 import com.folderspan.extensions.classNames
-import com.folderspan.security.HttpHeaderText
-import com.folderspan.security.ContainedDestination
-import com.folderspan.security.platformHandleBoundLocalPathAccess
 import com.folderspan.service.http.server.linkshare.LinkShareHttpHeader
 import com.folderspan.service.http.server.linkshare.LinkShareHttpRequest
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponse
 import com.folderspan.ui.state.file.FileShareState
+import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.SettingsUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import okio.FileSystem
+import okio.Path.Companion.toPath
+import okio.buffer
+import okio.use
 import platform.Foundation.NSLock
 
 actual class HttpShareFileServer private actual constructor(fileShareState: FileShareState) :
@@ -104,56 +106,61 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
         }
     }
 
-    override suspend fun downloadLocalFile(
-        filePath: String,
-        request: LinkShareHttpRequest,
-        secureDestination: ContainedDestination?,
-    ): LinkShareHttpResponse {
-        if (secureDestination != null) {
-            return respondSecureDownload(filePath, secureDestination, request)
-        }
-        return LinkShareHttpResponse.text(403, "本地下载缺少句柄绑定目标")
-    }
-
-    private fun respondSecureDownload(
-        filePath: String,
-        destination: ContainedDestination,
-        request: LinkShareHttpRequest,
-    ): LinkShareHttpResponse {
-        val handle = platformHandleBoundLocalPathAccess().openRead(destination).getOrNull()
-            ?: return LinkShareHttpResponse.text(404, AppStrings.ui_arg0_does_not_exist.format(arg0 = filePath))
-        val fileSize = handle.size
-        val fileName = destination.relativePath.segments.last()
+    override suspend fun downloadLocalFile(filePath: String, request: LinkShareHttpRequest): LinkShareHttpResponse {
+        val fileInfo = FileUtils.getFile(filePath).getOrNull()
+            ?: return LinkShareHttpResponse.text(404, AppStrings.ui_arg0_does_not_exist.format(arg0 = (filePath).toString()))
+        val fileSize = fileInfo.size
         val range = parseRangeHeader(request.header("Range"), fileSize)
         val headers = mutableListOf(
-            LinkShareHttpHeader("Content-Disposition", contentDispositionAttachment(fileName)),
+            LinkShareHttpHeader("Content-Disposition", contentDispositionAttachment(fileInfo.name)),
             LinkShareHttpHeader("Cache-Control", "no-cache, no-store, must-revalidate"),
             LinkShareHttpHeader("Accept-Ranges", "bytes"),
         )
-        val statusCode = if (range == null) 200 else 206
-        val start = range?.first ?: 0L
-        val length = range?.let { it.last - it.first + 1 } ?: fileSize
-        if (range != null) headers += LinkShareHttpHeader("Content-Range", "bytes ${range.first}-${range.last}/$fileSize")
-        headers += LinkShareHttpHeader("Content-Length", length.toString())
+        val statusCode: Int
+        val start: Long
+        val length: Long
+        if (range != null) {
+            statusCode = 206
+            start = range.first
+            length = range.last - range.first + 1
+            headers += LinkShareHttpHeader("Content-Range", "bytes ${range.first}-${range.last}/$fileSize")
+        } else {
+            statusCode = 200
+            start = 0L
+            length = fileSize
+        }
+        headers += LinkShareHttpHeader("Content-Length", length.coerceAtLeast(0).toString())
+        if (length <= 0L) {
+            return LinkShareHttpResponse.bytes(
+                bytes = byteArrayOf(),
+                contentType = "application/octet-stream",
+                headers = headers,
+            )
+        }
         return LinkShareHttpResponse.stream(
             statusCode = statusCode,
             contentLength = length,
             contentType = "application/octet-stream",
             headers = headers,
         ) {
-            try {
-                var offset = start
-                var remaining = length
-                while (remaining > 0L) {
-                    val requested = minOf(IO_BUFFER_SIZE.toLong(), remaining).toInt()
-                    val bytes = handle.read(offset, requested).getOrElse { throw it }
-                    if (bytes.size != requested) throw IllegalStateException("安全下载读取提前结束")
-                    write(bytes, 0, bytes.size)
-                    offset += bytes.size.toLong()
-                    remaining -= bytes.size.toLong()
+            runCatching {
+                FileSystem.SYSTEM.openReadOnly(filePath.toPath()).use { handle ->
+                    handle.source(start).buffer().use { source ->
+                        val buffer = ByteArray(IO_BUFFER_SIZE)
+                        var remaining = length
+                        while (remaining > 0) {
+                            val toRead = minOf(buffer.size.toLong(), remaining).toInt()
+                            val readCount = source.read(buffer, 0, toRead)
+                            if (readCount <= 0) break
+                            write(buffer, 0, readCount)
+                            remaining -= readCount
+                        }
+                    }
                 }
-            } finally {
-                handle.close()
+            }.onFailure { error ->
+                if (!error.isExpectedClientDisconnect()) {
+                    LogKit.w(AppStrings.ui_failed_read_shared_file_arg0.format(arg0 = (error.message).toString()), error)
+                }
             }
         }
     }
@@ -172,7 +179,8 @@ internal fun parseRangeHeader(rangeHeader: String?, fileSize: Long): LongRange? 
 }
 
 internal fun contentDispositionAttachment(fileName: String): String {
-    return HttpHeaderText.contentDispositionAttachment(fileName)
+    val escaped = fileName.replace("\\", "\\\\").replace("\"", "\\\"")
+    return "attachment; filename=\"$escaped\""
 }
 
 private fun Throwable.isExpectedClientDisconnect(): Boolean {

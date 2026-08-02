@@ -1,7 +1,5 @@
 package com.folderspan.routes
 
-import com.folderspan.security.NetworkSecurityDefaults
-import com.folderspan.security.SecurityBoundaryException
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
@@ -46,41 +44,6 @@ internal fun classifyRawHttpRoute(path: String): RawHttpRouteClass {
 
 internal fun shouldUseLargeRawHttpRequestBodyLimit(path: String): Boolean {
     return path in STREAMING_REQUEST_BODY_ROUTES
-}
-
-internal fun rawHttpRequestBodyLimitBytes(path: String): Long {
-    val budget = NetworkSecurityDefaults.networkWork
-    return when {
-        path in STREAMING_REQUEST_BODY_ROUTES -> budget.maxRequestBodyBytes
-        path in DATA_ROUTES -> budget.maxBufferedBodyBytes
-        else -> budget.maxPreAuthBodyBytes
-    }
-}
-
-internal fun rawHttpChunkedBodyLimitBytes(path: String): Long {
-    val budget = NetworkSecurityDefaults.networkWork
-    return minOf(rawHttpRequestBodyLimitBytes(path), budget.maxBufferedBodyBytes)
-}
-
-internal fun checkedRawHttpChunkedBodySize(
-    totalBytes: Long,
-    chunkBytes: Long,
-    maxBytes: Long,
-): Long {
-    if (
-        totalBytes < 0L ||
-        chunkBytes < 0L ||
-        chunkBytes > Int.MAX_VALUE ||
-        maxBytes < 0L ||
-        totalBytes > maxBytes ||
-        chunkBytes > maxBytes - totalBytes
-    ) {
-        throw SecurityBoundaryException(
-            code = "BUFFERED_BODY_BYTES",
-            message = "Chunked request body exceeds the configured byte limit",
-        )
-    }
-    return totalBytes + chunkBytes
 }
 
 internal fun shouldStreamRawHttpRequestBody(

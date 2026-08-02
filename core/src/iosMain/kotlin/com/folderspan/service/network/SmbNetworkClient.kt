@@ -5,8 +5,6 @@ package com.folderspan.service.network
 import strings.AppStrings
 
 import com.folderspan.data.main.network.*
-import com.folderspan.security.NetworkSecurityDefaults
-import com.folderspan.security.SecurityBoundaryException
 import com.folderspan.utils.IosSecurityScopeStore
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.NetworkHostUtils
@@ -35,7 +33,6 @@ import platform.smb2.smb2_rename
 import platform.smb2.smb2_rmdir
 import platform.smb2.smb2_set_domain
 import platform.smb2.smb2_set_password
-import platform.smb2.smb2_set_timeout
 import platform.smb2.smb2_set_user
 import platform.smb2.smb2_unlink
 import platform.smb2.smb2_write
@@ -50,38 +47,26 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient {
             val normalized = normalizePath(path)
             val dir = smb2_opendir(ctx, normalized) ?: return@withShare Result.failure(Exception(smbError(ctx)))
             val entries = mutableListOf<NetworkFileEntry>()
-            try {
-                while (true) {
-                    val entry = smb2_readdir(ctx, dir) ?: break
-                    val rawName = entry.pointed.name?.toKString().orEmpty()
-                    if (rawName == "." || rawName == "..") continue
-                    if (entries.size >= NetworkSecurityDefaults.networkWork.maxParsedItems) {
-                        return@withShare Result.failure(
-                            SecurityBoundaryException(
-                                code = "PARSED_ITEMS",
-                                message = "SMB directory response exceeds the configured item limit",
-                            )
-                        )
-                    }
-                    val name = requireSafeNetworkEntryName(rawName)
-                    val stat = entry.pointed.st
-                    val isDir = stat.smb2_type.toInt() == SMB2_TYPE_DIRECTORY
-                    val mtime = stat.smb2_mtime.toLong() * 1000
-                    entries.add(
-                        NetworkFileEntry(
-                            name = name,
-                            path = joinPath(path, name),
-                            isDirectory = isDir,
-                            size = if (isDir) -1L else stat.smb2_size.toLong(),
-                            createdDate = mtime,
-                            updatedDate = mtime,
-                            isHidden = name.startsWith(".")
-                        )
+            while (true) {
+                val entry = smb2_readdir(ctx, dir) ?: break
+                val name = entry.pointed.name?.toKString().orEmpty()
+                if (name == "." || name == "..") continue
+                val stat = entry.pointed.st
+                val isDir = stat.smb2_type.toInt() == SMB2_TYPE_DIRECTORY
+                val mtime = stat.smb2_mtime.toLong() * 1000
+                entries.add(
+                    NetworkFileEntry(
+                        name = name,
+                        path = joinPath(path, name),
+                        isDirectory = isDir,
+                        size = if (isDir) -1L else stat.smb2_size.toLong(),
+                        createdDate = mtime,
+                        updatedDate = mtime,
+                        isHidden = name.startsWith(".")
                     )
-                }
-            } finally {
-                smb2_closedir(ctx, dir)
+                )
             }
+            smb2_closedir(ctx, dir)
             LogKit.i(AppStrings.ui_smb_list_arg0_count_arg1.format(arg0 = (normalized).toString(), arg1 = (entries.size).toString()))
             Result.success(entries)
         }
@@ -173,11 +158,6 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient {
                             if (written < 0) {
                                 return@withSecurityScopeIfNeeded Result.failure(Exception(smbError(ctx)))
                             }
-                            runCatching {
-                                requirePositiveRemoteUploadWriteProgress("SMB", written.toLong())
-                            }.exceptionOrNull()?.let { error ->
-                                return@withSecurityScopeIfNeeded Result.failure(error)
-                            }
                             offset += written
                             doneBytes += written.toLong()
                             onProgress(doneBytes, size)
@@ -235,12 +215,6 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient {
             return@withContext Result.failure(IllegalStateException(message))
         }
         try {
-            smb2_set_timeout(
-                ctx,
-                (NetworkSecurityDefaults.networkWork.idleReadDeadlineMs / 1_000L)
-                    .coerceAtLeast(1L)
-                    .toInt(),
-            )
             val resolved = NetworkHostUtils.resolveHostPort(network.host, 445)
             val host = resolved.host
             val port = resolved.port ?: 445

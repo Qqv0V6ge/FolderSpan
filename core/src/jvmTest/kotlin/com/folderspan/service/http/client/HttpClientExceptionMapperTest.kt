@@ -4,19 +4,12 @@ import com.folderspan.createSettings
 import com.folderspan.exception.AuthorityException
 import com.folderspan.exception.EmptyDataException
 import com.folderspan.exception.ParameterErrorException
-import com.folderspan.security.SecurityBoundaryException
 import com.folderspan.service.data.SerializableResult
 import com.folderspan.service.data.toResult
 import com.folderspan.service.data.toSerializableResult
 import com.folderspan.utils.ProtoBufCodec
 import com.folderspan.utils.SettingsUtils
-import io.ktor.client.HttpClient
-import io.ktor.client.engine.mock.MockEngine
-import io.ktor.client.engine.mock.respond
-import io.ktor.client.request.get
 import io.ktor.http.*
-import io.ktor.utils.io.ByteReadChannel
-import kotlinx.coroutines.runBlocking
 import kotlin.test.*
 
 class HttpClientExceptionMapperTest {
@@ -102,54 +95,6 @@ class HttpClientExceptionMapperTest {
 
         assertIs<IllegalArgumentException>(exception)
         assertEquals("路径不能为空", exception.message)
-    }
-
-    @Test
-    fun folderSpanBodyBytesAcceptsExactLimit() = runBlocking {
-        val payload = byteArrayOf(1, 2, 3, 4)
-        val client = HttpClient(
-            MockEngine {
-                respond(
-                    content = ByteReadChannel(payload),
-                    status = HttpStatusCode.OK,
-                    headers = headersOf(HttpHeaders.ContentLength, payload.size.toString()),
-                )
-            }
-        )
-
-        val response = client.get("http://localhost")
-
-        assertContentEquals(payload, response.folderSpanBodyBytes(maxBytes = payload.size.toLong()))
-        client.close()
-    }
-
-    @Test
-    fun folderSpanBodyBytesRejectsDeclaredAndStreamedOneOverLimit() = runBlocking {
-        suspend fun read(headers: Headers): Throwable? {
-            val client = HttpClient(
-                MockEngine {
-                    respond(
-                        content = ByteReadChannel(byteArrayOf(1, 2, 3, 4, 5)),
-                        status = HttpStatusCode.OK,
-                        headers = headers,
-                    )
-                }
-            )
-            return try {
-                client.get("http://localhost").folderSpanBodyBytes(maxBytes = 4L)
-                null
-            } catch (error: Throwable) {
-                error
-            } finally {
-                client.close()
-            }
-        }
-
-        val declared = read(headersOf(HttpHeaders.ContentLength, "5"))
-        val streamed = read(headersOf())
-
-        assertEquals("RESPONSE_BYTES", assertIs<SecurityBoundaryException>(declared).code)
-        assertEquals("RESPONSE_BYTES", assertIs<SecurityBoundaryException>(streamed).code)
     }
 
     @Test

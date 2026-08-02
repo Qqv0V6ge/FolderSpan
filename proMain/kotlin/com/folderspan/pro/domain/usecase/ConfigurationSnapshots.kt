@@ -11,11 +11,6 @@ interface ConfigurationSnapshotProvider {
     suspend fun apply(value: JsonElement)
 }
 
-interface AccountProtectedConfigurationSnapshotProvider : ConfigurationSnapshotProvider {
-    suspend fun readForAccountSync(): JsonElement
-    suspend fun applyFromAccountSync(value: JsonElement): Boolean
-}
-
 data class EncryptedNetworkSnapshotItem(
     val name: String,
     val protocol: String,

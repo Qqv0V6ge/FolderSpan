@@ -5,9 +5,7 @@ data class WebRtcConfig(
     val roomId: String,
     val iceServers: List<WebRtcIceServerConfig>,
     val unreliableMode: Boolean,
-    val headers: Map<String, String> = emptyMap(),
-    val turnCredentialScope: String? = null,
-    val turnCredentialExpiresAtEpochSeconds: Long? = null,
+    val headers: Map<String, String> = emptyMap()
 )
 
 enum class WebRtcConnectionStatus {

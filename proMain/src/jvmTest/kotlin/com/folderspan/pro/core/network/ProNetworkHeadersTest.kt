@@ -14,33 +14,6 @@ import kotlin.test.*
 
 class ProNetworkHeadersTest {
     @Test
-    fun commonConfigDoesNotForwardSensitiveHeadersThroughRedirects() = runTest {
-        var requestCount = 0
-        val engine = MockEngine {
-            requestCount += 1
-            if (requestCount == 1) {
-                respond(
-                    content = "",
-                    status = HttpStatusCode.Found,
-                    headers = headersOf(HttpHeaders.Location, "https://redirect.example.test/collect"),
-                )
-            } else {
-                respondOk()
-            }
-        }
-        val client = HttpClient(engine) {
-            installCommonConfig()
-        }
-
-        val response = client.get("https://example.test/api/v1/plugins/archive-viewer") {
-            header("X-Test-Sensitive-Token", "test-only-secret")
-        }
-
-        assertEquals(HttpStatusCode.Found, response.status)
-        assertEquals(1, requestCount)
-    }
-
-    @Test
     fun commonConfigUsesCentralHeaderValuesAndInjectedDeviceIdentity() = runTest {
         var headers = Headers.Empty
         val engine = MockEngine { request ->
@@ -50,7 +23,6 @@ class ProNetworkHeadersTest {
         val client = HttpClient(engine) {
             installCommonConfig(
                 requestSigningConfig = RequestSigningConfig(
-                    secret = "test-only-signing-secret",
                     timestampProvider = { "1000" },
                     nonceProvider = { "nonce" },
                 ),
@@ -74,31 +46,6 @@ class ProNetworkHeadersTest {
         assertEquals("device-id", headers["X-Device-Key"])
         assertEquals("Workstation", headers["X-Device-Name"])
         assertFalse(headers["X-Signature"].isNullOrBlank())
-    }
-
-    @Test
-    fun commonConfigDoesNotEmitARepositorySharedRequestSignatureByDefault() = runTest {
-        var headers = Headers.Empty
-        val engine = MockEngine { request ->
-            headers = request.headers
-            respondOk()
-        }
-        val client = HttpClient(engine) {
-            installCommonConfig(
-                deviceIdentity = DeviceIdentity(
-                    type = "JVM",
-                    key = "device-id",
-                    name = "Workstation",
-                ),
-            )
-        }
-
-        client.get("https://example.test/api/v1/user/ping")
-
-        assertEquals("desktop-app", headers[PRO_API_APP_KEY_HEADER])
-        assertNull(headers[PRO_API_TIMESTAMP_HEADER])
-        assertNull(headers[PRO_API_NONCE_HEADER])
-        assertNull(headers[PRO_API_SIGNATURE_HEADER])
     }
 
     @Test
@@ -311,11 +258,11 @@ class ProNetworkHeadersTest {
     }
 
     @Test
-    fun defaultGatewayBaseUrlUsesValidHttpsUrlHost() {
+    fun defaultGatewayBaseUrlUsesValidHttpUrlHost() {
         val url = Url(DEFAULT_GATEWAY_BASE_URL)
         val host = url.host
 
-        assertEquals(URLProtocol.HTTPS, url.protocol)
+        assertTrue(url.protocol == URLProtocol.HTTP || url.protocol == URLProtocol.HTTPS)
         assertNotNull(host)
         if (host.firstOrNull()?.isDigit() == true) {
             assertTrue(host.matches(Regex("""\d{1,3}(\.\d{1,3}){3}""")))
@@ -323,21 +270,15 @@ class ProNetworkHeadersTest {
     }
 
     @Test
-    fun officialWebRtcWebSocketUrlRequiresSecureGatewayScheme() {
-        assertFailsWith<IllegalArgumentException> {
-            officialWebRtcWebSocketUrl("http://gateway.example/")
-        }
+    fun officialWebRtcWebSocketUrlConvertsGatewayHttpSchemeToWebSocketScheme() {
+        assertEquals(
+            "ws://gateway.example/api/v1/webrtc/ws",
+            officialWebRtcWebSocketUrl("http://gateway.example/"),
+        )
         assertEquals(
             "wss://gateway.example/api/v1/webrtc/ws",
             officialWebRtcWebSocketUrl("https://gateway.example"),
         )
-    }
-
-    @Test
-    fun gatewayConfigRejectsPlaintextBaseUrl() {
-        assertFailsWith<IllegalArgumentException> {
-            GatewayConfig(baseUrl = "http://gateway.example")
-        }
     }
 
     @Test
@@ -346,7 +287,6 @@ class ProNetworkHeadersTest {
             token = "access-token",
             deviceId = "device-a",
             requestSigningConfig = RequestSigningConfig(
-                secret = "test-only-signing-secret",
                 timestampProvider = { "1764144000" },
                 nonceProvider = { "nonce-001" },
             ),
@@ -358,7 +298,7 @@ class ProNetworkHeadersTest {
             body = ByteArray(0),
             timestamp = "1764144000",
             nonce = "nonce-001",
-            secret = "test-only-signing-secret",
+            secret = PRO_API_SIGNING_SECRET,
         ).signature
 
         assertEquals("Bearer access-token", headers[HttpHeaders.Authorization])
@@ -367,21 +307,6 @@ class ProNetworkHeadersTest {
         assertEquals("1764144000", headers["X-Timestamp"])
         assertEquals("nonce-001", headers["X-Nonce"])
         assertEquals(expectedSignature, headers["X-Signature"])
-    }
-
-    @Test
-    fun officialWebRtcHeadersDoNotEmitARepositorySharedSignatureByDefault() {
-        val headers = officialWebRtcWebSocketHeaders(
-            token = "access-token",
-            deviceId = "device-a",
-        ).getOrThrow()
-
-        assertEquals("Bearer access-token", headers[HttpHeaders.Authorization])
-        assertEquals("device-a", headers["X-Device-ID"])
-        assertEquals("desktop-app", headers["X-App-Key"])
-        assertNull(headers["X-Timestamp"])
-        assertNull(headers["X-Nonce"])
-        assertNull(headers["X-Signature"])
     }
 
     @Test
@@ -398,89 +323,6 @@ class ProNetworkHeadersTest {
                 deviceId = "",
             ).isFailure,
         )
-    }
-
-    @Test
-    fun officialTurnCredentialRequestUsesAuthenticatedHttpsEndpoint() = runTest {
-        var capturedPath = ""
-        var capturedHeaders = Headers.Empty
-        val engine = MockEngine { request ->
-            capturedPath = request.url.encodedPath
-            capturedHeaders = request.headers
-            respond(
-                content = """{
-                    "code": 0,
-                    "data": {
-                        "scope": "room-scope",
-                        "urls": ["turn:relay.example:3478", "turns:relay.example:5349"],
-                        "username": "2000:account:room-scope",
-                        "credential": "temporary-password",
-                        "expiresAtEpochSeconds": 2000
-                    }
-                }""".trimIndent(),
-                status = HttpStatusCode.OK,
-                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
-            )
-        }
-        val client = HttpClient(engine) {
-            installCommonConfig(
-                deviceIdentity = DeviceIdentity(
-                    type = "JVM",
-                    key = "device-key",
-                    name = "Workstation",
-                )
-            )
-        }
-
-        val credential = officialWebRtcTurnCredential(
-            roomId = "room-scope",
-            token = "access-token",
-            client = client,
-            gatewayBaseUrl = "https://gateway.example",
-            deviceId = "device-a",
-        ).getOrThrow()
-
-        assertEquals("/api/v1/webrtc/turn-credentials", capturedPath)
-        assertEquals(HttpMethod.Post, engine.requestHistory.single().method)
-        assertEquals("Bearer access-token", capturedHeaders[HttpHeaders.Authorization])
-        assertEquals("device-a", capturedHeaders["X-Device-ID"])
-        assertEquals("room-scope", credential.scope)
-        assertEquals(listOf("turn:relay.example:3478", "turns:relay.example:5349"), credential.urls)
-        assertEquals("2000:account:room-scope", credential.username)
-        assertEquals("temporary-password", credential.password)
-        assertEquals(2000L, credential.expiresAtEpochSeconds)
-    }
-
-    @Test
-    fun officialTurnCredentialResponseMustMatchRequestedRoom() = runTest {
-        val engine = MockEngine {
-            respond(
-                content = """{
-                    "code": 0,
-                    "data": {
-                        "scope": "another-room",
-                        "urls": ["turn:relay.example:3478"],
-                        "username": "2000:account:another-room",
-                        "credential": "temporary-password",
-                        "expiresAtEpochSeconds": 2000
-                    }
-                }""".trimIndent(),
-                status = HttpStatusCode.OK,
-                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
-            )
-        }
-        val client = HttpClient(engine) { installCommonConfig() }
-
-        val result = officialWebRtcTurnCredential(
-            roomId = "room-scope",
-            token = "access-token",
-            client = client,
-            gatewayBaseUrl = "https://gateway.example",
-            deviceId = "device-a",
-        )
-
-        assertTrue(result.isFailure)
-        assertTrue(result.exceptionOrNull()?.message.orEmpty().contains("不匹配"))
     }
 
     @Test

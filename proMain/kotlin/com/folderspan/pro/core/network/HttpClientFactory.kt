@@ -30,7 +30,6 @@ internal fun <T : HttpClientEngineConfig> HttpClientConfig<T>.installCommonConfi
     requestSigningConfig: RequestSigningConfig = RequestSigningConfig(),
     deviceIdentity: DeviceIdentity = runtimeDeviceIdentity(),
 ) {
-    followRedirects = false
     runtimeHttpProxyConfig()
         ?.takeIf { isExplicitHttpProxySupported() }
         ?.let { proxyConfig ->
@@ -41,22 +40,16 @@ internal fun <T : HttpClientEngineConfig> HttpClientConfig<T>.installCommonConfi
     install(ContentNegotiation) {
         json(defaultJson)
     }
-    requestSigningConfig.secret
-        ?.trim()
-        ?.takeIf { secret -> secret.isNotEmpty() }
-        ?.let { signingSecret ->
-            install(RequestSigningPlugin) {
-                appKey = requestSigningConfig.appKey
-                secret = signingSecret
-                timestampProvider = requestSigningConfig.timestampProvider
-                nonceProvider = requestSigningConfig.nonceProvider
-            }
+    install(RequestSigningPlugin) {
+        appKey = requestSigningConfig.appKey
+        secret = requestSigningConfig.secret
+        timestampProvider = requestSigningConfig.timestampProvider
+        nonceProvider = requestSigningConfig.nonceProvider
     }
     defaultRequest {
         header(HttpHeaders.ContentType, ContentType.Application.Json)
         header(HttpHeaders.Accept, ContentType.Application.Json)
         header(HttpHeaders.Host, PRO_API_HOST_HEADER_VALUE)
-        header(PRO_API_APP_KEY_HEADER, requestSigningConfig.appKey)
         header(PRO_API_DEVICE_TYPE_HEADER, deviceIdentity.type)
         header(PRO_API_DEVICE_KEY_HEADER, deviceIdentity.key)
         header(PRO_API_DEVICE_NAME_HEADER, deviceIdentity.name)

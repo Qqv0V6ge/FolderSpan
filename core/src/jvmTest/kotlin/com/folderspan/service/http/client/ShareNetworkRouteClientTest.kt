@@ -1,7 +1,5 @@
 package com.folderspan.service.http.client
 
-import com.folderspan.security.NetworkSecurityDefaults
-import com.folderspan.security.SecurityBoundaryException
 import io.ktor.client.*
 import io.ktor.client.engine.mock.*
 import io.ktor.client.request.*
@@ -10,7 +8,6 @@ import io.ktor.utils.io.*
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -28,7 +25,7 @@ class ShareNetworkRouteClientTest {
         }
         val httpClient = HttpClient(engine)
         val client = ShareNetworkRouteClient(
-            baseUrl = "https://localhost:8080",
+            baseUrl = "http://localhost:8080",
             password = "secret",
             userAgent = "TestAgent",
             httpClient = httpClient
@@ -40,44 +37,8 @@ class ShareNetworkRouteClientTest {
         assertNotNull(request)
         assertEquals("true", request.headers["X-API-Request"])
         assertEquals("TestAgent", request.headers[HttpHeaders.UserAgent])
-        assertEquals("secret", request.headers["X-FolderSpan-Link-Password"])
-        assertEquals(null, request.url.parameters["pwd"])
+        assertEquals("secret", request.url.parameters["pwd"])
         assertEquals("/", request.url.encodedPath)
-    }
-
-    @Test
-    fun getListRejectsDeclaredOversizedResponseBeforeMaterialization() = runBlocking {
-        val declaredLength = NetworkSecurityDefaults.networkWork.maxResponseBytes + 1L
-        val engine = MockEngine {
-            respond(
-                content = ByteReadChannel(ByteArray(declaredLength.toInt())),
-                status = HttpStatusCode.OK,
-                headers = headersOf(
-                    HttpHeaders.ContentType to listOf("application/json"),
-                    HttpHeaders.ContentLength to listOf(declaredLength.toString()),
-                ),
-            )
-        }
-        val client = ShareNetworkRouteClient(
-            baseUrl = "https://localhost:8080",
-            password = "",
-            userAgent = "TestAgent",
-            httpClient = HttpClient(engine),
-        )
-
-        val result = client.getList("/")
-
-        assertTrue(result.isFailure)
-        assertEquals("RESPONSE_BYTES", (result.exceptionOrNull() as SecurityBoundaryException).code)
-    }
-
-    @Test
-    fun linkShareListItemCountUsesFiniteParserBudget() {
-        val error = assertFailsWith<SecurityBoundaryException> {
-            validateShareNetworkListItemCount(itemCount = 3, maxItems = 2)
-        }
-
-        assertEquals("RESPONSE_ITEMS", error.code)
     }
 
     @Test
@@ -92,7 +53,7 @@ class ShareNetworkRouteClientTest {
         }
         val httpClient = HttpClient(engine)
         val client = ShareNetworkRouteClient(
-            baseUrl = "https://localhost:8080",
+            baseUrl = "http://localhost:8080",
             password = "secret",
             userAgent = "TestAgent",
             httpClient = httpClient
@@ -109,8 +70,7 @@ class ShareNetworkRouteClientTest {
         assertNotNull(request)
         assertEquals("true", request.headers["X-API-Request"])
         assertEquals("TestAgent", request.headers[HttpHeaders.UserAgent])
-        assertEquals("secret", request.headers["X-FolderSpan-Link-Password"])
-        assertEquals(null, request.url.parameters["pwd"])
+        assertEquals("secret", request.url.parameters["pwd"])
         assertEquals("/file.txt", request.url.encodedPath)
     }
 

@@ -1,10 +1,14 @@
 package com.folderspan.service.webrtc.signaling
 
-import com.folderspan.utils.secureRandomBytes
 import kotlin.io.encoding.Base64
+import kotlin.random.Random
 
 fun generateRoomId(): String {
-    return Base64.UrlSafe.encode(secureRandomBytes(32)).trimEnd('=')
+    val bytes = ByteArray(32)
+    for (i in bytes.indices) {
+        bytes[i] = Random.nextInt(0, 256).toByte()
+    }
+    return Base64.UrlSafe.encode(bytes).trimEnd('=')
 }
 
 fun isValidRoomId(roomId: String): Boolean {

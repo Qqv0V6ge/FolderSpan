@@ -3,7 +3,6 @@ package com.folderspan.notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -11,14 +10,10 @@ import androidx.core.app.NotificationCompat
 import com.folderspan.androidContext
 import androidx.core.net.toUri
 import strings.AppStrings
-import kotlin.time.Clock
 
 actual object LocalNotifier {
     private val clickListeners = mutableSetOf<NotificationClickListener>()
     private val pendingClicks = mutableListOf<NotificationPayload>()
-    private val actionAuthorizer = NotificationActionAuthorizer(
-        nowMs = { Clock.System.now().toEpochMilliseconds() },
-    )
 
     actual fun initialize(askPermissionOnStart: Boolean) {
         ensureChannel()
@@ -33,7 +28,6 @@ actual object LocalNotifier {
         ensureChannel()
         val context = androidContext()
         val manager = notificationManager(context)
-        actionAuthorizer.removeNotification(id)
         val contentPayload = payloadData + (NotificationActionKeys.ACTION_ID to NotificationActionKeys.ACTION_DEFAULT)
         val contentIntent = buildPendingIntent(
             context = context,
@@ -134,7 +128,6 @@ actual object LocalNotifier {
     }
 
     actual fun remove(id: Int) {
-        actionAuthorizer.removeNotification(id)
         val manager = notificationManager(androidContext())
         manager.cancel(id)
     }
@@ -158,24 +151,12 @@ actual object LocalNotifier {
         }
         val actionId = intent.getStringExtra(EXTRA_ACTION_ID)
             ?: NotificationActionKeys.ACTION_DEFAULT
-        val actionRequestId = intent.getStringExtra(EXTRA_ACTION_REQUEST_ID) ?: return false
-        val actionToken = intent.getStringExtra(EXTRA_ACTION_TOKEN) ?: return false
-        val notificationId = intent.getIntExtra(EXTRA_NOTIFICATION_ID, -1)
-        if (
-            notificationId == -1 ||
-            !consumeActionToken(
-                requestId = actionRequestId,
-                token = actionToken,
-                notificationId = notificationId,
-                actionId = actionId,
-                payload = payload,
-            )
-        ) {
-            return false
-        }
         val enrichedPayload = payload + (NotificationActionKeys.ACTION_ID to actionId)
         dispatchClick(enrichedPayload)
-        remove(notificationId)
+        val notificationId = intent.getIntExtra(EXTRA_NOTIFICATION_ID, -1)
+        if (notificationId != -1) {
+            remove(notificationId)
+        }
         return true
     }
 
@@ -196,42 +177,24 @@ actual object LocalNotifier {
         actionId: String,
         requestCodeOffset: Int
     ): PendingIntent {
-        val actionCredential = actionAuthorizer.issue(
-            notificationId = id,
-            actionId = actionId,
-            payload = payloadData,
-            lifetimeMs = ACTION_TOKEN_LIFETIME_MS,
-        )
-        val intent = Intent(context, NotificationActionReceiver::class.java)
+        val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)
+            ?: Intent().apply {
+                setClassName(context.packageName, MAIN_ACTIVITY_CLASS)
+            }
         intent.action = ACTION_NOTIFICATION_CLICK
+        intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         intent.putExtra(EXTRA_ACTION_ID, actionId)
-        intent.putExtra(EXTRA_ACTION_REQUEST_ID, actionCredential.requestId)
-        intent.putExtra(EXTRA_ACTION_TOKEN, actionCredential.token)
         intent.putExtra(EXTRA_NOTIFICATION_ID, id)
         intent.putExtra(EXTRA_PAYLOAD, Bundle().apply {
             payloadData.forEach { (key, value) ->
                 putString(key, value)
             }
         })
-        intent.data = "com.folderspan://notification/$id/$actionId/${actionCredential.requestId}".toUri()
+        intent.data = "com.folderspan://notification/$id/$actionId".toUri()
         val requestCode = id + requestCodeOffset
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        return PendingIntent.getBroadcast(context, requestCode, intent, flags)
+        return PendingIntent.getActivity(context, requestCode, intent, flags)
     }
-
-    private fun consumeActionToken(
-        requestId: String,
-        token: String,
-        notificationId: Int,
-        actionId: String,
-        payload: NotificationPayload,
-    ): Boolean = actionAuthorizer.consume(
-        requestId = requestId,
-        token = token,
-        notificationId = notificationId,
-        actionId = actionId,
-        payload = payload,
-    )
 
     private fun notificationManager(context: Context): NotificationManager {
         return context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -251,28 +214,9 @@ actual object LocalNotifier {
     }
 }
 
-class NotificationActionReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent?) {
-        if (!LocalNotifier.handleIntent(intent)) return
-        val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
-            ?: Intent().apply {
-                setClassName(context.packageName, MAIN_ACTIVITY_CLASS)
-            }
-        launchIntent.addFlags(
-            Intent.FLAG_ACTIVITY_NEW_TASK or
-                Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                Intent.FLAG_ACTIVITY_SINGLE_TOP,
-        )
-        context.startActivity(launchIntent)
-    }
-}
-
 private const val CHANNEL_ID = "request_notifications"
 private const val ACTION_NOTIFICATION_CLICK = "com.folderspan.notification.CLICK"
 private const val EXTRA_PAYLOAD = "com.folderspan.notification.payload"
 private const val EXTRA_ACTION_ID = "com.folderspan.notification.action_id"
-private const val EXTRA_ACTION_REQUEST_ID = "com.folderspan.notification.action_request_id"
-private const val EXTRA_ACTION_TOKEN = "com.folderspan.notification.action_token"
 private const val EXTRA_NOTIFICATION_ID = "com.folderspan.notification.notification_id"
 private const val MAIN_ACTIVITY_CLASS = "com.folderspan.MainActivity"
-private const val ACTION_TOKEN_LIFETIME_MS = 10L * 60L * 1000L

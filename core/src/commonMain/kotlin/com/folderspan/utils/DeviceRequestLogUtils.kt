@@ -8,12 +8,11 @@ import kotlinx.coroutines.withContext
 
 /**
  * 设备请求日志管理工具类
- * 内存和临时文件都使用有限窗口，避免远端请求制造无界日志。
+ * 内存中最多保存100条记录，超过后保存到临时文件
  */
 class DeviceRequestLogUtils(private val device: Device) {
     private val memoryLogs = mutableListOf<String>()
     private val maxMemorySize = 100
-    private val maxDiskLines = 1_000
     private val mutex = Mutex()
 
     private val logFilePath: String
@@ -59,12 +58,7 @@ class DeviceRequestLogUtils(private val device: Device) {
     private fun flushToFile() {
         try {
             ensureLogDirExists()
-            val existing = readFromFile()
-                .takeLast((maxDiskLines - memoryLogs.size).coerceAtLeast(0))
-            FileUtils.deleteFile(logFilePath)
-            val content = (existing + memoryLogs)
-                .takeLast(maxDiskLines)
-                .joinToString("\n", postfix = "\n")
+            val content = memoryLogs.joinToString("\n") + "\n"
             FileUtils.appendToFile(logFilePath, content)
         } catch (e: Exception) {
             e.printStackTrace()

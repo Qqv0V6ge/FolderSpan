@@ -6,7 +6,7 @@ import kotlin.io.encoding.Base64
 import kotlin.math.min
 
 class ProApiCacheCrypto internal constructor(
-    private val keyProvider: ProApiCacheKeyProvider = EphemeralProApiCacheKeyProvider(),
+    private val keyProvider: ProApiCacheKeyProvider = EmbeddedProApiCacheKeyProvider,
 ) {
     fun encrypt(
         plainText: ByteArray,
@@ -55,7 +55,7 @@ class ProApiCacheCrypto internal constructor(
 
     companion object {
         const val ALGORITHM = "AES-GCM-256"
-        const val CACHE_FORMAT_VERSION = 2
+        const val CACHE_FORMAT_VERSION = 1
         private const val NONCE_SIZE_BYTES = 12
     }
 }
@@ -83,16 +83,20 @@ internal data class ProApiCacheKeyMaterial(
     }
 }
 
-internal class EphemeralProApiCacheKeyProvider : ProApiCacheKeyProvider {
-    private val keyMaterial = ProApiCacheKeyMaterial(
-        encryptionKey = secureRandomBytes(ProApiCacheKeyMaterial.KEY_SIZE_BYTES),
-    )
-
+internal object EmbeddedProApiCacheKeyProvider : ProApiCacheKeyProvider {
     override fun keyMaterial(): ProApiCacheKeyMaterial {
         return ProApiCacheKeyMaterial(
-            encryptionKey = keyMaterial.encryptionKey.copyOf(),
+            encryptionKey = EMBEDDED_SECRET_KEY.copyOf(),
         )
     }
+
+    // 固定内置 key，不参与用户可配置加密设置，也不持久化到本地存储。
+    private val EMBEDDED_SECRET_KEY = byteArrayOf(
+        0x51, 0x0d, 0x77, 0x2a, 0x14, 0x63, 0x7e, 0x39,
+        0x5b, 0x21, 0x6c, 0x45, 0x33, 0x68, 0x12, 0x7a,
+        0x1f, 0x54, 0x6e, 0x29, 0x47, 0x70, 0x3c, 0x18,
+        0x65, 0x2f, 0x5d, 0x73, 0x0b, 0x41, 0x6a, 0x24,
+    )
 }
 
 internal object ProApiCacheAesGcm {

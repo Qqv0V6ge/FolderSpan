@@ -20,12 +20,6 @@ import com.folderspan.service.http.server.getLocalIpv4Set
 import com.folderspan.service.http.tls.SHARE_DEVICE_CERTIFICATE_FINGERPRINT_MISMATCH_MESSAGE
 import com.folderspan.service.http.tls.TrustedDeviceCertificateStore
 import com.folderspan.service.operation.*
-import com.folderspan.security.DestinationOperation
-import com.folderspan.security.requireDeclaredTransferBytes
-import com.folderspan.security.UntrustedRelativePath
-import com.folderspan.security.joinValidatedTransferPath
-import com.folderspan.security.parseTransferRelativePath
-import com.folderspan.security.resolveContainedTransferPath
 import com.folderspan.ui.state.file.FileShareStatus
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.main.*
@@ -65,13 +59,8 @@ internal fun tagRemoteShareEntries(
     entries: List<FileSimpleInfo>,
 ): List<FileSimpleInfo> {
     return entries.map { entry ->
-        val relativePath = parseTransferRelativePath(entry.path)
         entry.withCopy(
-            path = joinValidatedTransferPath(
-                rootPath = parentPath,
-                relativePath = relativePath,
-                separator = "/",
-            ),
+            path = parentPath + entry.path,
             protocol = FileProtocol.Share,
             protocolId = shareId,
         )
@@ -168,7 +157,7 @@ class HttpShareRouteClientManager : KoinComponent {
 
     private lateinit var httpClient: HttpClient
     var token: String = ""
-    private val encryptedHttpTransport: Boolean = false
+    private var encryptedHttpTransport: Boolean = false
     private var currentShareId: String = ""
 
     private fun ensureShareSessionActive(shareId: String) {
@@ -253,6 +242,7 @@ class HttpShareRouteClientManager : KoinComponent {
         ) {
             throw IllegalStateException(SHARE_DEVICE_CERTIFICATE_FINGERPRINT_MISMATCH_MESSAGE)
         }
+        encryptedHttpTransport = usePlainHttpDeviceTransport()
         val baseUrl = connectDevice.deviceApiBaseUrl()
         LogKit.i("发起共享连接: deviceId=${connectDevice.id}, baseUrl=$baseUrl")
 
@@ -409,25 +399,13 @@ class HttpShareRouteClientManager : KoinComponent {
             return AutoSaveResult(false, message)
         }
         val files = listResult.getOrDefault(emptyList())
-        runCatching { validateShareNetworkListItemCount(files.size) }.getOrElse { failure ->
-            return AutoSaveResult(false, failure.message ?: "共享条目数量超过限制")
-        }
         if (files.isEmpty()) {
             return AutoSaveResult(true, null)
         }
 
-        val targetPaths = runCatching {
-            files.associateWith { file ->
-                buildAutoSaveTargetPath(destFileSimpleInfo.path, file.path)
-            }
-        }.getOrElse { failure ->
-            LogKit.w("共享自动保存拒绝了不安全的远端路径: ${failure.message.orEmpty()}")
-            return AutoSaveResult(false, "共享列表包含不安全路径")
-        }
-
         val resultDeferreds = files.map { file ->
             val completion = CompletableDeferred<Result<Boolean>>()
-            val targetPath = targetPaths.getValue(file)
+            val targetPath = buildAutoSaveTargetPath(destFileSimpleInfo.path, file.path)
             val task = Task(
                 taskType = TaskType.Copy,
                 status = StatusEnum.LOADING,
@@ -476,11 +454,24 @@ class HttpShareRouteClientManager : KoinComponent {
 
     private fun buildAutoSaveTargetPath(basePath: String, sharePath: String): String {
         val separator = PathUtils.getPathSeparator()
-        return joinValidatedTransferPath(
-            rootPath = basePath,
-            relativePath = parseTransferRelativePath(sharePath),
-            separator = separator,
-        )
+        val normalizedBase = if (basePath.endsWith(separator) && basePath.length > separator.length) {
+            basePath.dropLast(separator.length)
+        } else {
+            basePath
+        }
+        val relativePath = sharePath
+            .replace('\\', '/')
+            .trimStart('/')
+            .split('/')
+            .filter { item -> item.isNotBlank() }
+            .joinToString(separator)
+        if (relativePath.isBlank()) return normalizedBase
+        return when {
+            normalizedBase.isBlank() -> relativePath
+            normalizedBase.endsWith(separator) -> normalizedBase + relativePath
+            normalizedBase == separator -> normalizedBase + relativePath
+            else -> normalizedBase + separator + relativePath
+        }
     }
 
     /**
@@ -935,24 +926,6 @@ class HttpShareRouteClientManager : KoinComponent {
             LogKit.d("共享复制: $srcFileSimpleInfo -> $destFileSimpleInfo")
             taskState.putValue(task, "path", destFileSimpleInfo.path)
             taskState.putValue(task, "progressCur", "0")
-            val destinationRootPath = resolveContainedTransferPath(
-                authorizedRoot = destFileSimpleInfo.path,
-                relativePath = UntrustedRelativePath.root(),
-                operation = if (srcFileSimpleInfo.isDirectory) {
-                    DestinationOperation.Create
-                } else {
-                    DestinationOperation.Write
-                },
-            ).getOrElse { error -> return Result.failure(error) }
-            val containedDestFileSimpleInfo = destFileSimpleInfo.withCopy(path = destinationRootPath)
-
-            fun relativePathFor(entry: FileSimpleInfo): UntrustedRelativePath {
-                val prefix = srcFileSimpleInfo.path.trimEnd('/', '\\') + "/"
-                if (!entry.path.startsWith(prefix)) {
-                    throw IllegalArgumentException("Shared traversal entry is outside the source root")
-                }
-                return parseTransferRelativePath(entry.path.removePrefix(prefix))
-            }
 
             fun markCopySuccess(src: FileSimpleInfo, dest: FileSimpleInfo) {
                 taskState.removeResult(task, dest.path)
@@ -1021,9 +994,6 @@ class HttpShareRouteClientManager : KoinComponent {
 
             // 单文件场景
             if (!srcFileSimpleInfo.isDirectory) {
-                runCatching {
-                    requireDeclaredTransferBytes(srcFileSimpleInfo.size.coerceAtLeast(0L))
-                }.getOrElse { error -> return Result.failure(error) }
                 val totalProgressUnits = max(1, srcFileSimpleInfo.getChunkCount(SHARE_COPY_PROGRESS_BYTES))
                 taskState.ensureRuntimeByteMetrics(task, srcFileSimpleInfo.size.coerceAtLeast(0L))
                 taskState.putValue(task, "progressMax", totalProgressUnits.toString())
@@ -1031,7 +1001,7 @@ class HttpShareRouteClientManager : KoinComponent {
                 val result = copyFileToLocalFast(
                     task,
                     srcFileSimpleInfo,
-                    containedDestFileSimpleInfo,
+                    destFileSimpleInfo,
                     FileSimpleInfo.nullFileSimpleInfo().copy(
                         name = srcFileSimpleInfo.name,
                         description = srcFileSimpleInfo.description,
@@ -1066,8 +1036,8 @@ class HttpShareRouteClientManager : KoinComponent {
             if (srcFileSimpleInfo.size == 0L) {
                 taskState.putValue(task, "progressMax", "1")
                 ensureActive()
-                taskState.putCreatingFolderProgress(task, destinationRootPath)
-                val result = withBlockingFileIo { FileUtils.createFolder(destinationRootPath) }
+                taskState.putCreatingFolderProgress(task, destFileSimpleInfo.path)
+                val result = withBlockingFileIo { FileUtils.createFolder(destFileSimpleInfo.path) }
                 val finalResult = if (result.isSuccess && result.getOrDefault(false)) {
                     completeDirectCopy()
                 } else {
@@ -1129,8 +1099,8 @@ class HttpShareRouteClientManager : KoinComponent {
                 }
             }
 
-            taskState.putCreatingFolderProgress(task, destinationRootPath)
-            val rootResult = withBlockingFileIo { FileUtils.createFolder(destinationRootPath) }
+            taskState.putCreatingFolderProgress(task, destFileSimpleInfo.path)
+            val rootResult = withBlockingFileIo { FileUtils.createFolder(destFileSimpleInfo.path) }
             if (rootResult.isFailure || !rootResult.getOrDefault(false)) {
                 val message = rootResult.exceptionOrNull().toTaskFailureMessage("文件夹创建失败")
                 markCopyFailure(srcFileSimpleInfo, destFileSimpleInfo, message.ifEmpty { "文件夹创建失败" }, "文件夹创建失败")
@@ -1140,19 +1110,9 @@ class HttpShareRouteClientManager : KoinComponent {
 
             suspend fun processDirectoryEntry(entry: FileSimpleInfo) {
                 ensureActive()
-                val relativePath = relativePathFor(entry)
-                val normalizedEntry = entry.withCopy(path = "/${relativePath.normalized}")
-                val destPath = resolveContainedTransferPath(
-                    authorizedRoot = destinationRootPath,
-                    relativePath = relativePath,
-                    operation = DestinationOperation.Create,
-                ).getOrElse { error -> throw error }
-                val visibleDestPath = destPath
-                val sourceEntryPath = joinValidatedTransferPath(
-                    srcFileSimpleInfo.path,
-                    relativePath,
-                    "/",
-                )
+                val normalizedEntry = entry.withCopy(path = entry.path.replaceFirst(srcFileSimpleInfo.path, ""))
+                val destPath = destFileSimpleInfo.path + normalizedEntry.path
+                val visibleDestPath = destFileSimpleInfo.path + normalizedEntry.path
                 taskState.putCreatingFolderProgress(task, visibleDestPath)
                 val result = withBlockingFileIo { FileUtils.createFolder(destPath) }
                 result.fold(
@@ -1160,7 +1120,7 @@ class HttpShareRouteClientManager : KoinComponent {
                         if (created) {
                             markCopySuccess(
                                 src = buildRetryFileSimpleInfo(
-                                    path = sourceEntryPath,
+                                    path = srcFileSimpleInfo.path + normalizedEntry.path,
                                     protocol = srcFileSimpleInfo.protocol,
                                     protocolId = srcFileSimpleInfo.protocolId,
                                     isDirectory = true,
@@ -1175,7 +1135,7 @@ class HttpShareRouteClientManager : KoinComponent {
                         } else {
                             markCopyFailure(
                                 src = buildRetryFileSimpleInfo(
-                                    path = sourceEntryPath,
+                                    path = srcFileSimpleInfo.path + normalizedEntry.path,
                                     protocol = srcFileSimpleInfo.protocol,
                                     protocolId = srcFileSimpleInfo.protocolId,
                                     isDirectory = true,
@@ -1195,7 +1155,7 @@ class HttpShareRouteClientManager : KoinComponent {
                     onFailure = { failure ->
                         markCopyFailure(
                             src = buildRetryFileSimpleInfo(
-                                path = sourceEntryPath,
+                                path = srcFileSimpleInfo.path + normalizedEntry.path,
                                 protocol = srcFileSimpleInfo.protocol,
                                 protocolId = srcFileSimpleInfo.protocolId,
                                 isDirectory = true,
@@ -1216,22 +1176,12 @@ class HttpShareRouteClientManager : KoinComponent {
 
             suspend fun copyFileEntry(entry: FileSimpleInfo) {
                 ensureActive()
-                val relativePath = relativePathFor(entry)
-                val normalizedEntry = entry.withCopy(path = "/${relativePath.normalized}")
-                val destPath = resolveContainedTransferPath(
-                    authorizedRoot = destinationRootPath,
-                    relativePath = relativePath,
-                    operation = DestinationOperation.Write,
-                ).getOrElse { error -> throw error }
-                val sourceEntryPath = joinValidatedTransferPath(
-                    srcFileSimpleInfo.path,
-                    relativePath,
-                    "/",
-                )
+                val normalizedEntry = entry.withCopy(path = entry.path.replaceFirst(srcFileSimpleInfo.path, ""))
+                val destPath = destFileSimpleInfo.path + normalizedEntry.path
                 val result = copyFileToLocalFast(
                     task = task,
                     srcFileSimpleInfo = srcFileSimpleInfo,
-                    destFileSimpleInfo = containedDestFileSimpleInfo,
+                    destFileSimpleInfo = destFileSimpleInfo,
                     fileSimpleInfo = normalizedEntry,
                 )
                 val success = result.isSuccess && result.getOrDefault(false)
@@ -1239,7 +1189,7 @@ class HttpShareRouteClientManager : KoinComponent {
                 if (success) {
                     markCopySuccess(
                         src = normalizedEntry.copy(
-                            path = sourceEntryPath,
+                            path = srcFileSimpleInfo.path + normalizedEntry.path,
                             protocol = srcFileSimpleInfo.protocol,
                             protocolId = srcFileSimpleInfo.protocolId,
                         ),
@@ -1253,7 +1203,7 @@ class HttpShareRouteClientManager : KoinComponent {
                 } else {
                     markCopyFailure(
                         src = normalizedEntry.copy(
-                            path = sourceEntryPath,
+                            path = srcFileSimpleInfo.path + normalizedEntry.path,
                             protocol = srcFileSimpleInfo.protocol,
                             protocolId = srcFileSimpleInfo.protocolId,
                         ),
@@ -1274,7 +1224,7 @@ class HttpShareRouteClientManager : KoinComponent {
                 ensureActive()
                 val result = downloadShareArchiveToLocal(
                     requestEntries = batch.requestEntries,
-                    destinationRootPath = destinationRootPath,
+                    destinationRootPath = destFileSimpleInfo.path,
                     batchId = "share-copy-archive-download:${task.key}",
                 )
                 if (result.isFailure) {
@@ -1284,23 +1234,13 @@ class HttpShareRouteClientManager : KoinComponent {
                     result.exceptionOrNull()?.completedArchiveRelativePaths().orEmpty()
                 batch.items.forEach { entry ->
                     ensureActive()
-                    val parsedRelativePath = relativePathFor(entry)
-                    val normalizedEntry = entry.withCopy(path = "/${parsedRelativePath.normalized}")
+                    val normalizedEntry = entry.withCopy(path = entry.path.replaceFirst(srcFileSimpleInfo.path, ""))
                     val relativePath = shareArchiveRelativePath(normalizedEntry.path)
-                    val destPath = joinValidatedTransferPath(
-                        destinationRootPath,
-                        parsedRelativePath,
-                        PathUtils.getPathSeparator(),
-                    )
-                    val sourceEntryPath = joinValidatedTransferPath(
-                        srcFileSimpleInfo.path,
-                        parsedRelativePath,
-                        "/",
-                    )
+                    val destPath = destFileSimpleInfo.path + normalizedEntry.path
                     if (relativePath in completed) {
                         markCopySuccess(
                             src = normalizedEntry.copy(
-                                path = sourceEntryPath,
+                                path = srcFileSimpleInfo.path + normalizedEntry.path,
                                 protocol = srcFileSimpleInfo.protocol,
                                 protocolId = srcFileSimpleInfo.protocolId,
                             ),
@@ -1341,14 +1281,12 @@ class HttpShareRouteClientManager : KoinComponent {
                     selectSmallFileArchiveBatches(
                         items = files,
                         sourcePath = { entry ->
-                            joinValidatedTransferPath(
-                                srcFileSimpleInfo.path,
-                                relativePathFor(entry),
-                                "/",
-                            )
+                            val normalizedEntry = entry.withCopy(path = entry.path.replaceFirst(srcFileSimpleInfo.path, ""))
+                            srcFileSimpleInfo.path + normalizedEntry.path
                         },
                         relativePath = { entry ->
-                            relativePathFor(entry).normalized
+                            val normalizedEntry = entry.withCopy(path = entry.path.replaceFirst(srcFileSimpleInfo.path, ""))
+                            shareArchiveRelativePath(normalizedEntry.path)
                         },
                         size = { entry -> entry.size },
                         hidden = { entry -> entry.isHidden },
@@ -1494,23 +1432,9 @@ class HttpShareRouteClientManager : KoinComponent {
         visibleDestFileSimpleInfo: FileSimpleInfo = destFileSimpleInfo,
         onProgress: ((current: Int, total: Int) -> Unit)? = null
     ): Result<Boolean> {
-        val relativePath = runCatching {
-            parseTransferRelativePath(fileSimpleInfo.path)
-        }.getOrElse { error -> return Result.failure(error) }
-        val srcPath = joinValidatedTransferPath(srcFileSimpleInfo.path, relativePath, "/")
-        suspend fun currentDestination(operation: DestinationOperation): String {
-            return resolveContainedTransferPath(
-                authorizedRoot = destFileSimpleInfo.path,
-                relativePath = relativePath,
-                operation = operation,
-            ).getOrThrow()
-        }
-        val destPath = currentDestination(DestinationOperation.Write)
-        val visibleDestPath = joinValidatedTransferPath(
-            visibleDestFileSimpleInfo.path,
-            relativePath,
-            PathUtils.getPathSeparator(),
-        )
+        val srcPath = srcFileSimpleInfo.path + fileSimpleInfo.path
+        val destPath = destFileSimpleInfo.path + fileSimpleInfo.path
+        val visibleDestPath = visibleDestFileSimpleInfo.path + fileSimpleInfo.path
         try {
             taskState.putValue(task, "path", visibleDestPath)
 
@@ -1530,8 +1454,7 @@ class HttpShareRouteClientManager : KoinComponent {
 
             if (fileSimpleInfo.size == 0L) {
                 ensureActive()
-                val currentDestPath = currentDestination(DestinationOperation.Create)
-                val result = withBlockingFileIo { FileUtils.createFile(currentDestPath) }
+                val result = withBlockingFileIo { FileUtils.createFile(destPath) }
                 result.onSuccess { created ->
                     if (created) {
                         taskState.finishRuntimeByteItem(task, visibleDestPath, totalBytes)
@@ -1587,8 +1510,7 @@ class HttpShareRouteClientManager : KoinComponent {
 
             taskState.putResult(task, visibleDestPath, "开始下载")
 
-            val prepareDestPath = currentDestination(DestinationOperation.Create)
-            val prepareResult = withBlockingFileIo { FileUtils.createFile(prepareDestPath) }
+            val prepareResult = withBlockingFileIo { FileUtils.createFile(destPath) }
             if (prepareResult.isFailure || !prepareResult.getOrDefault(false)) {
                 val error = prepareResult.exceptionOrNull() ?: Exception("创建失败")
                 taskState.putResult(task, visibleDestPath, error.toTaskFailureMessage("创建失败"))
@@ -1627,12 +1549,11 @@ class HttpShareRouteClientManager : KoinComponent {
                 val endOffset = (startOffset + streamChunkSize.toLong()).coerceAtMost(totalBytes)
                 val expectedBytes = endOffset - startOffset
                 delayForHttpTransferBackoff(transferStatus())
-                val currentDestPath = currentDestination(DestinationOperation.Write)
                 val streamResult = streamShareFileRangeToFile(
                     remotePath = srcPath,
                     startOffset = startOffset,
                     endOffset = endOffset,
-                    localPath = currentDestPath,
+                    localPath = destPath,
                     fileSize = totalBytes,
                     localOffset = startOffset,
                 ) { offset, bytesWritten ->

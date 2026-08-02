@@ -9,6 +9,7 @@ data class WebDavBaseUrl(
 
 data class ShareNetworkLink(
     val baseUrl: String,
+    val password: String?,
     val hostLabel: String,
 )
 
@@ -28,76 +29,42 @@ data class SmbNetworkAddress(
 fun parseShareNetworkLink(input: String, defaultPort: Int? = null): ShareNetworkLink? {
     val trimmed = input.trim()
     if (trimmed.isEmpty()) return null
-    if ('?' in trimmed || '#' in trimmed) return null
 
-    val schemeSeparator = trimmed.indexOf("://")
-    if (schemeSeparator <= 0) return null
-    val scheme = trimmed.substring(0, schemeSeparator).lowercase()
-    if (scheme != "https") return null
-    val remainder = trimmed.substring(schemeSeparator + 3)
-    val authority = remainder.substringBefore('/')
-    val path = remainder.substring(authority.length)
-    if (
-        authority.isBlank() ||
-        authority != authority.trim() ||
-        '@' in authority ||
-        authority.any { it.code < 0x20 || it.code == 0x7f } ||
-        '/' in authority ||
-        '\\' in authority ||
-        (path.isNotEmpty() && path != "/")
-    ) {
-        return null
+    val withScheme = if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+        trimmed
+    } else {
+        "http://$trimmed"
     }
-    val hostLabel = normalizeShareAuthority(authority, defaultPort) ?: return null
-    val baseUrl = "https://$hostLabel"
+
+    val parts = withScheme.split("?", limit = 2)
+    val basePart = parts.firstOrNull()?.trim().orEmpty()
+    val match = Regex("^(https?://[^/]+)").find(basePart) ?: return null
+    var baseUrl = match.value.trimEnd('/')
+
+    // 如果没有指定端口且提供了默认端口，则使用默认端口
+    val hostPart = baseUrl.removePrefix("http://").removePrefix("https://")
+    if (!hostPart.contains(":") && defaultPort != null) {
+        baseUrl = "$baseUrl:$defaultPort"
+    }
+
+    val query = parts.getOrNull(1).orEmpty()
+    val password = query
+        .split("&").firstNotNullOfOrNull { item ->
+            if (item.startsWith("pwd=")) item.substringAfter("pwd=") else null
+        }
+        ?.takeIf { it.isNotBlank() }
+        ?.decodeURLQueryComponent()
+
+    val hostLabel = baseUrl
+        .removePrefix("http://")
+        .removePrefix("https://")
 
     return ShareNetworkLink(
         baseUrl = baseUrl,
+        password = password,
         hostLabel = hostLabel,
     )
 }
-
-private fun normalizeShareAuthority(authority: String, defaultPort: Int?): String? {
-    val fallbackPort = defaultPort?.takeIf(::isValidNetworkPort)
-    if (defaultPort != null && fallbackPort == null) return null
-
-    val host: String
-    val explicitPort: Int?
-    if (authority.startsWith("[")) {
-        val closingBracket = authority.indexOf(']')
-        if (closingBracket <= 1) return null
-        val address = authority.substring(1, closingBracket)
-        if (
-            ':' !in address ||
-            address.any { it.isWhitespace() || it in "[]/?#@\\" }
-        ) {
-            return null
-        }
-        host = authority.substring(0, closingBracket + 1)
-        val suffix = authority.substring(closingBracket + 1)
-        explicitPort = when {
-            suffix.isEmpty() -> null
-            !suffix.startsWith(':') -> return null
-            else -> suffix.substring(1).toIntOrNull()?.takeIf(::isValidNetworkPort) ?: return null
-        }
-    } else {
-        if (authority.any { it.isWhitespace() || it in "[]/?#@\\" }) return null
-        if (authority.count { it == ':' } > 1) return null
-        val separator = authority.lastIndexOf(':')
-        host = if (separator >= 0) authority.substring(0, separator) else authority
-        if (host.isBlank()) return null
-        explicitPort = if (separator >= 0) {
-            authority.substring(separator + 1).toIntOrNull()?.takeIf(::isValidNetworkPort) ?: return null
-        } else {
-            null
-        }
-    }
-
-    val port = explicitPort ?: fallbackPort
-    return if (port == null) host else "$host:$port"
-}
-
-private fun isValidNetworkPort(port: Int): Boolean = port in 1..65535
 
 fun parseNetworkAddress(input: String, defaultPort: Int? = null): NetworkAddress? {
     val trimmed = input.trim()
@@ -204,7 +171,7 @@ fun parseWebDavBaseUrl(input: String): WebDavBaseUrl? {
     if (trimmed.isEmpty()) return null
     val url = runCatching { Url(trimmed) }.getOrNull() ?: return null
     val scheme = url.protocol.name.lowercase()
-    if (scheme != "https") return null
+    if (scheme != "http" && scheme != "https") return null
     val normalized = url.toString().trimEnd('/')
     return WebDavBaseUrl(
         normalizedBaseUrl = normalized,

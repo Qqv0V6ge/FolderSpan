@@ -57,6 +57,7 @@ internal class ClipboardOpenState(
             val content = readClipboardContent() ?: return@launch
             logClipboardContent(content)
             val parsed = parseClipboardContent(content)
+            parsed.urls.forEach { url -> LogKit.i("Clipboard URL: $url") }
 
             val resolvedCandidates = withContext(Dispatchers.Default) {
                 resolveClipboardCandidates(parsed.paths)
@@ -133,9 +134,12 @@ internal class ClipboardOpenState(
     }
 
     private fun logClipboardContent(content: ClipboardContent) {
-        LogKit.i(
-            "Clipboard content detected: texts=${content.texts.size}, files=${content.filePaths.size}"
-        )
+        content.texts.forEach { text ->
+            LogKit.i("Clipboard text: $text")
+        }
+        content.filePaths.forEach { path ->
+            LogKit.i("Clipboard file: $path")
+        }
     }
 }
 

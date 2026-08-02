@@ -1,9 +1,5 @@
 package com.folderspan.service.http.client
 
-import com.folderspan.security.DestinationOperation
-import com.folderspan.security.LocalFileStagingTransaction
-import com.folderspan.security.UntrustedRelativePath
-import com.folderspan.security.platformDestinationContainment
 import com.folderspan.service.http.archive.*
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.PathUtils
@@ -44,20 +40,10 @@ internal suspend fun extractFolderSpanArchiveToLocal(
             require(entryCount <= FOLDER_SPAN_ARCHIVE_MAX_ENTRIES) { "归档条目数量超过限制" }
 
             val header = FolderSpanArchiveCodec.decodeHeader(channel.readArchiveExactBytes(headerSize))
-            val untrustedRelativePath = UntrustedRelativePath.parse(
-                FolderSpanArchiveCodec.normalizeRelativePath(header.relativePath),
-            )
-            val relativePath = untrustedRelativePath.normalized
+            val relativePath = FolderSpanArchiveCodec.normalizeRelativePath(header.relativePath)
+            val targetPath = FolderSpanArchiveCodec.buildTargetPath(destinationRootPath, relativePath)
             when (header.kind) {
                 FolderSpanArchiveEntryKind.Directory -> {
-                    val targetPath = platformDestinationContainment()
-                        .resolve(
-                            authorizedRoot = destinationRootPath,
-                            relativePath = untrustedRelativePath,
-                            operation = DestinationOperation.ArchiveExtract,
-                        )
-                        .getOrThrow()
-                        .targetPath
                     PathUtils.createDirectoryIfNotExists(targetPath)
                 }
 
@@ -66,37 +52,14 @@ internal suspend fun extractFolderSpanArchiveToLocal(
                     require(header.size <= FOLDER_SPAN_ARCHIVE_SMALL_FILE_THRESHOLD_BYTES) { "归档文件超过小文件阈值" }
                     totalPayloadBytes += header.size
                     require(totalPayloadBytes <= FOLDER_SPAN_ARCHIVE_MAX_PAYLOAD_BYTES) { "归档总长度超过限制" }
-                    var targetPath = platformDestinationContainment()
-                        .resolve(
-                            authorizedRoot = destinationRootPath,
-                            relativePath = untrustedRelativePath,
-                            operation = DestinationOperation.ArchiveExtract,
-                        )
-                        .getOrThrow()
-                        .targetPath
                     createArchiveParentDirectoryIfNeeded(targetPath)
-                    targetPath = platformDestinationContainment()
-                        .resolve(
-                            authorizedRoot = destinationRootPath,
-                            relativePath = untrustedRelativePath,
-                            operation = DestinationOperation.ArchiveExtract,
-                        )
-                        .getOrThrow()
-                        .targetPath
-                    val transaction = LocalFileStagingTransaction(
-                        finalPath = targetPath,
-                        expectedBytes = header.size,
-                    )
-                    transaction.prepare().getOrThrow()
                     val write = channel.writeArchivePayloadToFile(
-                        path = transaction.stagingPath,
+                        path = targetPath,
                         fileSize = header.size,
                     )
                     if (write.isFailure || !write.getOrDefault(false)) {
-                        transaction.rollback()
                         throw write.exceptionOrNull() ?: Exception("写入归档文件失败: $relativePath")
                     }
-                    transaction.commit().getOrThrow()
                 }
 
                 else -> throw IllegalArgumentException("归档条目类型无效")

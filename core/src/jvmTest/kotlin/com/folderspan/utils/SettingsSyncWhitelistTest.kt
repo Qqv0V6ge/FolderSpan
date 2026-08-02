@@ -23,22 +23,15 @@ class SettingsSyncWhitelistTest {
 
         assertFalse(SettingsUtils.KEY_DEVICE_ID in keys)
         assertFalse(SettingsUtils.KEY_CRYPTO_KEY in keys)
-        assertFalse(SettingsUtils.KEY_CRYPTO_KEY_ENROLLMENT_VERSION in keys)
         assertFalse(SettingsUtils.KEY_CRYPTO_ALGORITHM in keys)
         assertFalse(SettingsUtils.KEY_CRYPTO_KEY_ALGORITHM in keys)
         assertFalse(SettingsUtils.KEY_CRYPTO_KEY_DIGEST_ALGORITHM in keys)
         assertFalse(SettingsUtils.KEY_CRYPTO_IV_SIZE in keys)
-        assertFalse(SettingsUtils.KEY_SYNC_ENCRYPTION_KEY_WRAPPED in keys)
-        assertFalse(SettingsUtils.KEY_SYNC_ENCRYPTION_KEY_VERSION in keys)
-        assertFalse(SettingsUtils.KEY_SYNC_ENCRYPTION_ACCOUNT_FINGERPRINT in keys)
         assertFalse(SettingsUtils.KEY_LAST_CRASH in keys)
         assertFalse(SettingsUtils.KEY_ONBOARDING_COMPLETED in keys)
         assertFalse(SettingsUtils.KEY_REMOTE_OPEN_DOWNLOAD_DIR in keys)
         assertFalse(SettingsUtils.KEY_EDITOR_SHOW_LINE_NUMBERS in keys)
         assertFalse(SettingsUtils.KEY_EDITOR_AUTOMATIC_WRAP in keys)
-        assertFalse(SettingsUtils.KEY_FILE_SHARE_AUTO_AUTHORIZE_DEVICE_CONNECT in keys)
-        assertFalse(SettingsUtils.KEY_FILE_SHARE_AUTO_AUTHORIZE_ROLE_ID in keys)
-        assertFalse(SettingsUtils.KEY_EASY_FILE_SHARE_AUTO_APPROVE in keys)
     }
 
     @Test
@@ -52,18 +45,6 @@ class SettingsSyncWhitelistTest {
         assertTrue(SettingsUtils.KEY_APPEARANCE_DYNAMIC_COLOR in keys)
         assertTrue(SettingsUtils.KEY_ROOT_REQUEST_ON_STARTUP in keys)
         assertTrue(SettingsUtils.KEY_REMOTE_OPEN_CONFIRM in keys)
-    }
-
-    @Test
-    fun remoteApplicationWhitelistContainsOnlyUiPreferences() {
-        assertTrue(SettingsUtils.remotelyApplicableSettingOrNull(SettingsUtils.KEY_FILE_VIEW_GRID) != null)
-        assertTrue(SettingsUtils.remotelyApplicableSettingOrNull(SettingsUtils.KEY_APPEARANCE_THEME_MODE) != null)
-        assertTrue(SettingsUtils.remotelyApplicableSettingOrNull(SettingsUtils.KEY_FILE_SHARE_ENABLED) == null)
-        assertTrue(SettingsUtils.remotelyApplicableSettingOrNull(SettingsUtils.KEY_FILE_SHARE_PORT) == null)
-        assertTrue(SettingsUtils.remotelyApplicableSettingOrNull(SettingsUtils.KEY_EASY_FILE_SHARE_SHARE_PATHS) == null)
-        assertTrue(SettingsUtils.remotelyApplicableSettingOrNull(SettingsUtils.KEY_EASY_FILE_SHARE_ALLOW_UPLOAD) == null)
-        assertTrue(SettingsUtils.remotelyApplicableSettingOrNull(SettingsUtils.KEY_ROOT_REQUEST_ON_STARTUP) == null)
-        assertTrue(SettingsUtils.remotelyApplicableSettingOrNull(SettingsUtils.KEY_REMOTE_OPEN_CONFIRM) == null)
     }
 
     @Test

@@ -15,7 +15,7 @@ import com.folderspan.notification.StartupPermissionReminderCoordinator
 import com.folderspan.notification.initializeNotifications
 import com.folderspan.pro.core.datastore.AuthSessionStore
 import com.folderspan.pro.core.datastore.SessionManager
-import com.folderspan.pro.core.datastore.createPlatformAuthSessionStore
+import com.folderspan.pro.core.datastore.SettingsAuthSessionStore
 import com.folderspan.pro.core.network.installProWebRtcOfficialGatewayProvider
 import com.folderspan.pro.di.AppServices
 import com.folderspan.pro.presentation.screen.sync.registerProDeviceSettingChangeSync
@@ -139,7 +139,7 @@ internal fun shouldShowStandaloneOnboarding(): Boolean =
     SettingsUtils.isWelcomeAgreementAccepted() && !SettingsUtils.isOnboardingCompleted()
 
 internal fun initializeProAuthSession(settings: Settings) {
-    initializeProAuthSession(createPlatformAuthSessionStore(settings))
+    initializeProAuthSession(SettingsAuthSessionStore(settings))
 }
 
 internal fun initializeProAuthSession(store: AuthSessionStore) {

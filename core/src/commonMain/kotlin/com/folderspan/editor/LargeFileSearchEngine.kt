@@ -1,6 +1,5 @@
 package com.folderspan.editor
 
-import com.folderspan.security.compileSafeUserRegex
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -213,7 +212,7 @@ class LargeFileSearchEngine(
         onProgress: suspend (Long, Long) -> Unit,
     ) {
         val options = if (request.caseSensitive) emptySet() else setOf(RegexOption.IGNORE_CASE)
-        val regex = compileSafeUserRegex(request.queries.single(), options)
+        val regex = Regex(request.queries.single(), options)
         val total = request.range.endOffsetExclusive - request.range.startOffset
         val primaryChunkSize = maxOf(chunkSize, EDITOR_SEARCH_REGEX_MAX_MATCH_BYTES)
         var primaryStart = request.range.startOffset

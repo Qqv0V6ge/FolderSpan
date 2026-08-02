@@ -7,7 +7,6 @@ import com.folderspan.data.main.network.Network
 import com.folderspan.data.main.network.NetworkDriveExtras
 import com.folderspan.data.main.network.S3DriveExtras
 import com.folderspan.data.main.network.SmbDriveExtras
-import com.folderspan.data.main.network.buildProtocolId
 import com.folderspan.data.main.share.Share
 import com.folderspan.service.http.client.HttpRouteClientManager
 import com.folderspan.service.http.client.HttpShareRouteClientManager
@@ -16,7 +15,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 class DiskPathMemoryTest {
     @Test
@@ -56,8 +54,7 @@ class DiskPathMemoryTest {
         assertEquals("share:Remote:share-1", buildDiskPathKey(share))
         val networkKey = buildDiskPathKey(network)
         // 网络键不包含密码
-        assertEquals(network.buildProtocolId(), networkKey)
-        assertTrue(networkKey.startsWith("network:v2:"))
+        assertEquals("network:SMB:192.168.0.2:445:user:public", networkKey)
         assertFalse(networkKey.contains("secret"))
 
         val s3 = Network(
@@ -74,8 +71,7 @@ class DiskPathMemoryTest {
             )
         )
         val s3Key = buildDiskPathKey(s3)
-        assertEquals(s3.buildProtocolId(), s3Key)
-        assertTrue(s3Key.startsWith("network:v2:"))
+        assertEquals("network:S3:https://s3.us-east-1.amazonaws.com:AKIA:bucket-a", s3Key)
         assertFalse(s3Key.contains("secret"))
     }
 

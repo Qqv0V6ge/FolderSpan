@@ -166,41 +166,6 @@ internal fun commonHeaders(): Map<String, String> {
     )
 }
 
-internal fun deviceConnectCorsHeaders(request: RawHttpRequest? = null): Map<String, String> {
-    val allowedOrigin = request
-        ?.header("origin")
-        ?.trim()
-        ?.takeIf { origin -> isAllowedDeviceConnectCorsOrigin(origin) }
-    return buildMap {
-        put("Server", "FolderSpan-RawTLS")
-        put("Access-Control-Allow-Headers", DEVICE_API_CORS_ALLOWED_HEADERS.joinToString(", "))
-        put("Access-Control-Allow-Methods", "POST, OPTIONS")
-        put("Access-Control-Expose-Headers", DEVICE_API_CORS_EXPOSED_HEADERS.joinToString(", "))
-        put("Access-Control-Max-Age", "600")
-        if (allowedOrigin != null) {
-            put("Access-Control-Allow-Origin", allowedOrigin)
-            if (request.header("access-control-request-private-network").equals("true", ignoreCase = true)) {
-                put("Access-Control-Allow-Private-Network", "true")
-                put("Vary", "Origin, Access-Control-Request-Private-Network")
-            } else {
-                put("Vary", "Origin")
-            }
-        }
-    }
-}
-
-internal fun isRejectedDeviceConnectCorsOrigin(request: RawHttpRequest): Boolean {
-    val origin = request.header("origin")?.trim()?.takeIf { item -> item.isNotEmpty() } ?: return false
-    return !isAllowedDeviceConnectCorsOrigin(origin)
-}
-
-internal fun RawHttpResponse.withDeviceConnectCorsHeaders(request: RawHttpRequest): RawHttpResponse {
-    val nonCorsHeaders = headers.filterKeys { name ->
-        !name.startsWith("Access-Control-", ignoreCase = true) && !name.equals("Vary", ignoreCase = true)
-    }
-    return copy(headers = nonCorsHeaders + deviceConnectCorsHeaders(request))
-}
-
 internal fun webRtcSignalingHeaders(request: RawHttpRequest? = null): Map<String, String> {
     val allowedOrigin = request
         ?.header("origin")
@@ -231,12 +196,6 @@ internal fun isRejectedWebRtcSignalingCorsOrigin(request: RawHttpRequest): Boole
 private fun isAllowedWebRtcSignalingCorsOrigin(origin: String): Boolean {
     val parsed = RawHttpCorsOrigin.parse(origin) ?: return false
     return parsed.scheme in setOf("http", "https") && parsed.host.isPrivateWebOriginHost()
-}
-
-private fun isAllowedDeviceConnectCorsOrigin(origin: String): Boolean {
-    val parsed = RawHttpCorsOrigin.parse(origin) ?: return false
-    return parsed.scheme in setOf("http", "https") &&
-        parsed.host.trim().removeSurrounding("[", "]").lowercase().isLoopbackWebOriginHost()
 }
 
 private fun String.isPrivateWebOriginHost(): Boolean {

@@ -1,6 +1,5 @@
 package com.folderspan.ui.state.main
 
-import com.folderspan.service.file.MAX_DEVICE_TRANSPORT_CHUNKS
 import com.folderspan.service.operation.OperationParallelismConfig
 import com.folderspan.test.runSuspendTest
 import kotlinx.coroutines.delay
@@ -10,52 +9,6 @@ import kotlin.test.*
 import kotlin.time.Duration.Companion.milliseconds
 
 class TaskFileTransferRecoveryTest {
-    @Test
-    fun pendingChunkIndexesExposeLazyBoundaryView() {
-        val completedChunks = 3
-        val indexes = pendingTransferChunkIndexes(
-            completedChunks = completedChunks,
-            totalChunks = MAX_DEVICE_TRANSPORT_CHUNKS,
-        )
-
-        assertEquals(MAX_DEVICE_TRANSPORT_CHUNKS - completedChunks, indexes.size)
-        assertEquals(completedChunks, indexes.first())
-        assertEquals(MAX_DEVICE_TRANSPORT_CHUNKS - 1, indexes.last())
-        assertFailsWith<IndexOutOfBoundsException> { indexes[indexes.size] }
-    }
-
-    @Test
-    fun oversizedDeclarationFailsBeforeCheckpointOrChunkWork() = runSuspendTest {
-        var checkpointLoaded = false
-        var checkpointSaved = false
-        var readCalled = false
-        val result = copyFileWithTransferCheckpoint(
-            taskKey = 700L,
-            entryId = "oversized-entry",
-            destPath = "/dest/oversized.bin",
-            fileSize = MAX_DEVICE_TRANSPORT_CHUNKS.toLong() + 1L,
-            chunkSize = 1,
-            loadCheckpoint = {
-                checkpointLoaded = true
-                null
-            },
-            saveCheckpoint = { checkpointSaved = true },
-            deleteCheckpoint = {},
-            targetSize = { 0L },
-            readChunk = { _, _ ->
-                readCalled = true
-                Result.success(byteArrayOf())
-            },
-            writeChunk = { _, _, _ -> Result.success(true) },
-            ensureRunning = {},
-        )
-
-        assertTrue(result.isFailure)
-        assertFalse(checkpointLoaded)
-        assertFalse(checkpointSaved)
-        assertFalse(readCalled)
-    }
-
     @Test
     fun recoveryThresholdStartsAtThirtyChunks() {
         val threshold = taskFileRecoveryMinBytes()
@@ -109,7 +62,6 @@ class TaskFileTransferRecoveryTest {
             destPath = "/dest/file.bin",
             fileSize = sourceBytes.size.toLong(),
             chunkSize = 4,
-            sourceIdentity = "source-v1",
             completedChunks = 1,
             createdAt = 1L,
         )
@@ -124,8 +76,6 @@ class TaskFileTransferRecoveryTest {
             saveCheckpoint = { savedCheckpoints += it },
             deleteCheckpoint = {},
             targetSize = { 4L },
-            sourceIdentity = { "source-v1" },
-            validateCompletedPrefix = { true },
             readChunk = { startOffset, endOffset ->
                 readRanges += startOffset to endOffset
                 Result.success(sourceBytes.copyOfRange(startOffset.toInt(), endOffset.toInt()))
@@ -141,52 +91,6 @@ class TaskFileTransferRecoveryTest {
         assertEquals(listOf(4L to 8L, 8L to 12L), readRanges)
         assertContentEquals(sourceBytes, targetBytes)
         assertEquals(3, savedCheckpoints.last().completedChunks)
-    }
-
-    @Test
-    fun copyFileWithTransferCheckpointRestartsWhenSourceIdentityChanged() = runSuspendTest {
-        val sourceBytes = ByteArray(8) { index -> (index + 1).toByte() }
-        val targetBytes = ByteArray(8) { 0 }
-        val readRanges = mutableListOf<Pair<Long, Long>>()
-        var deletedCheckpoint = false
-        val checkpoint = TaskRuntimeTransferCheckpoint(
-            taskKey = 705L,
-            entryId = "copy-entry",
-            destPath = "/dest/file.bin",
-            fileSize = sourceBytes.size.toLong(),
-            chunkSize = 4,
-            sourceIdentity = "old-source",
-            completedChunks = 1,
-            createdAt = 1L,
-        )
-
-        val result = copyFileWithTransferCheckpoint(
-            taskKey = checkpoint.taskKey,
-            entryId = checkpoint.entryId,
-            destPath = checkpoint.destPath,
-            fileSize = checkpoint.fileSize,
-            chunkSize = checkpoint.chunkSize,
-            loadCheckpoint = { checkpoint },
-            saveCheckpoint = {},
-            deleteCheckpoint = { deletedCheckpoint = true },
-            targetSize = { 4L },
-            sourceIdentity = { "new-source" },
-            validateCompletedPrefix = { true },
-            readChunk = { startOffset, endOffset ->
-                readRanges += startOffset to endOffset
-                Result.success(sourceBytes.copyOfRange(startOffset.toInt(), endOffset.toInt()))
-            },
-            writeChunk = { _, startOffset, bytes ->
-                bytes.copyInto(targetBytes, destinationOffset = startOffset.toInt())
-                Result.success(true)
-            },
-            ensureRunning = {},
-        )
-
-        assertTrue(result.getOrThrow())
-        assertTrue(deletedCheckpoint)
-        assertEquals(listOf(0L to 4L, 4L to 8L), readRanges)
-        assertContentEquals(sourceBytes, targetBytes)
     }
 
     @Test

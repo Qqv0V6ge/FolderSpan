@@ -36,14 +36,9 @@ internal fun registerProDeviceSettingChangeSync(
 ) {
     SettingsChangeSync.setHandler { key ->
         val syncableKey = SettingsUtils.syncableSettingOrNull(key)?.key ?: return@setHandler
-        val initiatingToken = SessionManager.currentToken()?.takeIf { token -> token.isNotBlank() }
-            ?: return@setHandler
+        if (SessionManager.currentToken().isNullOrBlank()) return@setHandler
         settings.addPendingSettingSyncKey(syncableKey)
         scope.launch {
-            if (SessionManager.currentToken() != initiatingToken) {
-                settings.removePendingSettingSyncKey(syncableKey)
-                return@launch
-            }
             runCatching {
                 manualSync(settings, settings.readManualDataSyncSelectedCategories())
             }
@@ -126,17 +121,15 @@ private fun launchProSnapshotManualSync(
     scope: CoroutineScope,
     snapshotKey: SyncSnapshotKey,
     manualSync: ProManualSyncAction,
-): Job {
-    val initiatingToken = SessionManager.currentToken()?.takeIf { token -> token.isNotBlank() }
-    return scope.launch {
+): Job =
+    scope.launch {
         delay(SNAPSHOT_UPLOAD_DEBOUNCE_MS.milliseconds)
-        if (initiatingToken == null || SessionManager.currentToken() != initiatingToken) return@launch
+        if (SessionManager.currentToken().isNullOrBlank()) return@launch
         settings.addPendingSnapshotSyncKey(snapshotKey)
         runCatching {
             manualSync(settings, settings.readManualDataSyncSelectedCategories())
         }
     }
-}
 
 private suspend fun runProManualSync(
     settings: Settings,
@@ -146,12 +139,7 @@ private suspend fun runProManualSync(
     val token = SessionManager.currentToken()?.takeIf { it.isNotBlank() } ?: return
     val services = servicesProvider()
     try {
-        services.deviceSettingsSyncService.manualSync(
-            settings = settings,
-            token = token,
-            categories = categories,
-            isSessionCurrent = { SessionManager.currentToken() == token },
-        )
+        services.deviceSettingsSyncService.manualSync(settings, token, categories)
     } finally {
         services.close()
     }
@@ -161,13 +149,6 @@ private fun Settings.addPendingSettingSyncKey(key: String) {
     writeStringSet(
         SettingsUtils.KEY_SETTINGS_SYNC_PENDING_SETTING_KEYS,
         readStringSet(SettingsUtils.KEY_SETTINGS_SYNC_PENDING_SETTING_KEYS) + key,
-    )
-}
-
-private fun Settings.removePendingSettingSyncKey(key: String) {
-    writeStringSet(
-        SettingsUtils.KEY_SETTINGS_SYNC_PENDING_SETTING_KEYS,
-        readStringSet(SettingsUtils.KEY_SETTINGS_SYNC_PENDING_SETTING_KEYS) - key,
     )
 }
 

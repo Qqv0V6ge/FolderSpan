@@ -1,7 +1,5 @@
 package com.folderspan.pro.data.repository
 
-import com.folderspan.security.NetworkSecurityDefaults
-import com.folderspan.security.SecurityBoundaryException
 import com.folderspan.pro.core.common.ApiResult
 import com.folderspan.pro.core.common.JsonResult
 import com.folderspan.pro.data.remote.api.SettingApiService
@@ -26,12 +24,7 @@ import kotlinx.serialization.json.contentOrNull
 
 class DefaultSettingRepository(
     private val settingApiService: SettingApiService,
-    private val maxRemoteEntries: Int = NetworkSecurityDefaults.networkWork.maxParsedItems,
 ) : SettingRepository {
-    init {
-        require(maxRemoteEntries > 0)
-    }
-
     override suspend fun listDeviceTargets(token: String): JsonResult =
         settingApiService.listTargets(
             query = SettingTargetQuery(type = "device"),
@@ -54,17 +47,7 @@ class DefaultSettingRepository(
                 token = token,
             )
         ) {
-            is ApiResult.Success -> runCatching {
-                result.data.toDeviceSettingEntries(maxRemoteEntries)
-            }.fold(
-                onSuccess = { entries -> ApiResult.Success(entries) },
-                onFailure = { error ->
-                    ApiResult.Failure(
-                        message = error.message ?: "远程设置记录超过处理限制",
-                        cause = error,
-                    )
-                },
-            )
+            is ApiResult.Success -> ApiResult.Success(result.data.toDeviceSettingEntries())
             is ApiResult.Failure -> result
         }
 
@@ -131,7 +114,7 @@ class DefaultSettingRepository(
         )
 }
 
-private fun JsonElement.toDeviceSettingEntries(maxRemoteEntries: Int): List<DeviceSettingEntry> {
+private fun JsonElement.toDeviceSettingEntries(): List<DeviceSettingEntry> {
     val data = (this as? JsonObject)?.get("data") ?: this
     val records = when (data) {
         is JsonArray -> data
@@ -141,12 +124,6 @@ private fun JsonElement.toDeviceSettingEntries(maxRemoteEntries: Int): List<Devi
             ?: JsonArray(emptyList())
 
         else -> JsonArray(emptyList())
-    }
-    if (records.size > maxRemoteEntries) {
-        throw SecurityBoundaryException(
-            code = "PARSED_ITEMS",
-            message = "远程设置记录超过处理限制",
-        )
     }
     return records.mapNotNull { item ->
         val obj = item as? JsonObject ?: return@mapNotNull null

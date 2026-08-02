@@ -12,7 +12,6 @@ data class NetworkDriveExtras(
     @ProtoNumber(3) val smb: SmbDriveExtras = SmbDriveExtras(),
     @ProtoNumber(4) val webdav: WebDavDriveExtras = WebDavDriveExtras(),
     @ProtoNumber(5) val s3: S3DriveExtras = S3DriveExtras(),
-    @ProtoNumber(6) val securityVersion: Int = 0,
 )
 
 @Serializable
@@ -38,8 +37,6 @@ data class FtpDriveExtras(
 data class SftpDriveExtras(
     @ProtoNumber(1) val privateKey: String = "",
     @ProtoNumber(2) val knownHosts: String = "",
-    @ProtoNumber(3) val confirmedHostKeyFingerprint: String = "",
-    @ProtoNumber(4) val confirmedHostKeyEndpoint: String = "",
 )
 
 @OptIn(ExperimentalSerializationApi::class)

@@ -11,6 +11,7 @@ import io.ktor.utils.io.InternalAPI
 import kotlin.time.Clock
 
 internal const val PRO_API_APP_KEY = "desktop-app"
+internal const val PRO_API_SIGNING_SECRET = "desktop-secret"
 internal const val PRO_API_APP_KEY_HEADER = "X-App-Key"
 internal const val PRO_API_TIMESTAMP_HEADER = "X-Timestamp"
 internal const val PRO_API_NONCE_HEADER = "X-Nonce"
@@ -18,14 +19,14 @@ internal const val PRO_API_SIGNATURE_HEADER = "X-Signature"
 
 internal class RequestSigningPluginConfig {
     var appKey: String = PRO_API_APP_KEY
-    var secret: String = ""
+    var secret: String = PRO_API_SIGNING_SECRET
     var timestampProvider: () -> String = { Clock.System.now().epochSeconds.toString() }
     var nonceProvider: () -> String = { generateNonceBlocking() }
 }
 
 internal data class RequestSigningConfig(
     val appKey: String = PRO_API_APP_KEY,
-    val secret: String? = null,
+    val secret: String = PRO_API_SIGNING_SECRET,
     val timestampProvider: () -> String = { Clock.System.now().epochSeconds.toString() },
     val nonceProvider: () -> String = { generateNonceBlocking() },
 )
@@ -40,9 +41,6 @@ internal val RequestSigningPlugin = createClientPlugin(
     val nonceProvider = pluginConfig.nonceProvider
 
     on(SendingRequest) { request, content ->
-        require(secret.isNotBlank()) {
-            "Request signing requires an explicitly provisioned runtime secret"
-        }
         val timestamp = timestampProvider()
         val nonce = nonceProvider()
         val url = request.url.build()

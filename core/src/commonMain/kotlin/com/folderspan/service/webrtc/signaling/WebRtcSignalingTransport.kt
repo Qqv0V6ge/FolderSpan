@@ -11,7 +11,7 @@ enum class WebRtcSignalingTransport {
 fun resolveWebRtcSignalingTransport(url: String): WebRtcSignalingTransport {
     val scheme = url.trim().substringBefore("://", "").lowercase()
     return when (scheme) {
-        "http", "https" -> WebRtcSignalingTransport.Http
+        "http" -> WebRtcSignalingTransport.Http
         else -> WebRtcSignalingTransport.WebSocket
     }
 }
@@ -22,11 +22,8 @@ fun isWebRtcConfigRoomIdValidForTransport(roomId: String): Boolean {
 }
 
 fun buildBrowserWebRtcConfig(baseUrl: String): WebRtcConfig {
-    require(isAllowedBrowserWebRtcSignalingBaseUrl(baseUrl)) {
-        "浏览器 WebRTC 信令仅允许 HTTPS 地址"
-    }
     return WebRtcConfig(
-        wssUrl = baseUrl.trim().trimEnd('/'),
+        wssUrl = baseUrl.trim(),
         roomId = BROWSER_WEBRTC_ROOM_ID,
         iceServers = buildWebRtcIceServers(),
         unreliableMode = false
@@ -35,26 +32,16 @@ fun buildBrowserWebRtcConfig(baseUrl: String): WebRtcConfig {
 
 fun buildBrowserWebRtcDeviceBaseUrl(host: String, port: Int): String {
     val normalizedHost = host.trim()
-    if (normalizedHost.isBlank() || port !in 1..65535) return ""
-    return "https://${normalizedHost.hostForBrowserWebRtcUrl()}:$port"
+    if (normalizedHost.isBlank() || port <= 0) return ""
+    return "http://${normalizedHost.hostForBrowserWebRtcUrl()}:$port"
 }
 
 fun isAllowedBrowserWebRtcSignalingBaseUrl(baseUrl: String): Boolean {
     val normalized = baseUrl.trim()
     if (normalized.isBlank()) return false
     val schemeSeparator = normalized.indexOf("://")
-    if (
-        schemeSeparator <= 0 ||
-        !normalized.substring(0, schemeSeparator).equals("https", ignoreCase = true)
-    ) {
-        return false
-    }
-    val authorityAndPath = normalized.substring(schemeSeparator + 3)
-    val authority = authorityAndPath.substringBefore('/')
-    return authority.isNotBlank() &&
-        '@' !in authority &&
-        '?' !in authorityAndPath &&
-        '#' !in authorityAndPath
+    return schemeSeparator > 0 && normalized.substring(0, schemeSeparator).equals("http", ignoreCase = true) &&
+            normalized.length > schemeSeparator + 3
 }
 
 fun canEnableBrowserWebRtcSignaling(baseUrl: String, browserSecureContext: Boolean): Boolean =

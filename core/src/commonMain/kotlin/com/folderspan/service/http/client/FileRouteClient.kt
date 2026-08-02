@@ -3,8 +3,6 @@ package com.folderspan.service.http.client
 import com.folderspan.data.file.FileInfo
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.exception.DeviceCopyUnsupportedException
-import com.folderspan.security.NetworkSecurityDefaults
-import com.folderspan.security.SecurityBoundaryException
 import com.folderspan.service.data.*
 import com.folderspan.service.file.DeviceFileClient
 import com.folderspan.service.http.archive.*
@@ -39,8 +37,6 @@ private const val DEVICE_COPY_BLOCK_TIMEOUT_MS = 20_000L
 private const val DEVICE_COPY_WRITE_BLOCK_SOCKET_TIMEOUT_MS = 60_000L
 private const val DEVICE_COPY_WRITE_BLOCK_MAX_ATTEMPTS = 2
 private const val DEVICE_COPY_WRITE_BLOCK_RETRY_DELAY_MS = 250L
-internal val DEVICE_COPY_PROGRESS_FRAME_MAX_BYTES: Int =
-    NetworkSecurityDefaults.networkWork.maxHeaderBytes
 
 private fun Throwable.isRetryableWriteBlockError(): Boolean {
     var current: Throwable? = this
@@ -303,12 +299,7 @@ class FileRouteClient(
                         } catch (e: Throwable) {
                             if (channel.isClosedForRead) break else throw e
                         }
-                        if (size !in 1..DEVICE_COPY_PROGRESS_FRAME_MAX_BYTES) {
-                            throw SecurityBoundaryException(
-                                code = "COPY_PROGRESS_FRAME_BYTES",
-                                message = "Device copy progress frame exceeds the configured byte limit",
-                            )
-                        }
+                        if (size <= 0) continue
 
                         val progressBytes = ByteArray(size)
                         channel.readFully(progressBytes, 0, size)

@@ -2,7 +2,6 @@ package com.folderspan.ui.state.main
 
 import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.FileProtocol
-import com.folderspan.utils.PathUtils
 import com.folderspan.utils.ProtoBufCodec
 import java.io.File
 import kotlin.io.encoding.Base64
@@ -74,7 +73,7 @@ class TaskRuntimePersistenceStoreFileFormatTest {
             )
             store.saveTransferCheckpoint(checkpoint)
 
-            val taskDir = File(File(PathUtils.getCachePath(), "task-runtime"), taskKey.toString())
+            val taskDir = File(File(System.getProperty("java.io.tmpdir"), "task-runtime"), taskKey.toString())
             val taskFile = File(taskDir, "task.pb64")
             val metaFile = File(taskDir, "meta.pb64")
             val runFile = File(taskDir, "run.pb64")

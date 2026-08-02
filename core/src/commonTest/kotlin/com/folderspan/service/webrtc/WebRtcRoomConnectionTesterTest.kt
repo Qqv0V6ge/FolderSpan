@@ -30,23 +30,6 @@ class WebRtcRoomConnectionTesterTest {
     }
 
     @Test
-    fun insecureWebSocketUrlFailsWithoutCreatingClient() = runSuspendTest {
-        var factoryCalls = 0
-        val tester = WebRtcRoomConnectionTester(
-            clientFactory = { _, _ ->
-                factoryCalls += 1
-                FakeProbeClient()
-            }
-        )
-
-        val result = tester.testWebSocketConnection("ws://example.com/ws")
-
-        val failure = assertIs<WebRtcRoomConnectionTestResult.Failure>(result)
-        assertEquals("WebSocket 地址必须使用 wss://。", failure.message)
-        assertEquals(0, factoryCalls)
-    }
-
-    @Test
     fun successfulSocketOpenReturnsSuccessWithoutSendingJoinMessages() = runSuspendTest {
         val client = FakeProbeClient(
             onConnect = { fake ->

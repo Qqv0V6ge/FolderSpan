@@ -11,7 +11,7 @@ class NetworkShareTest {
     fun tagEntriesSetsNetworkProtocolAndId() {
         val shareNetwork = NetworkShare(
             name = "LinkShare",
-            baseUrl = "https://localhost:8080",
+            baseUrl = "http://localhost:8080",
             password = ""
         )
         val entry = FileSimpleInfo.nullFileSimpleInfo().copy(

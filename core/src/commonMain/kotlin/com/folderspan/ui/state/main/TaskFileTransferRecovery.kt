@@ -38,26 +38,6 @@ internal data class TaskFileTransferRecoveryProgress(
 )
 
 /**
- * 未完成分片的只读惰性视图；索引在访问时计算，不按远端声明的分片数预先物化列表。
- */
-internal fun pendingTransferChunkIndexes(
-    completedChunks: Int,
-    totalChunks: Int,
-): List<Int> {
-    require(completedChunks in 0..totalChunks) { "completedChunks is out of range" }
-    return object : AbstractList<Int>() {
-        override val size: Int = totalChunks - completedChunks
-
-        override fun get(index: Int): Int {
-            if (index !in 0 until size) {
-                throw IndexOutOfBoundsException("index=$index, size=$size")
-            }
-            return completedChunks + index
-        }
-    }
-}
-
-/**
  * 带 checkpoint 的文件分片复制。
  *
  * 默认保持串行恢复语义；传入 operationConfig 后使用自适应并发复制未完成分片，
@@ -73,8 +53,6 @@ internal suspend fun copyFileWithTransferCheckpoint(
     saveCheckpoint: (TaskRuntimeTransferCheckpoint) -> Unit,
     deleteCheckpoint: () -> Unit,
     targetSize: suspend () -> Long?,
-    sourceIdentity: suspend () -> String? = { null },
-    validateCompletedPrefix: suspend (completedBytes: Long) -> Boolean = { false },
     readChunk: suspend (startOffset: Long, endOffset: Long) -> Result<ByteArray>,
     writeChunk: suspend (chunkIndex: Int, startOffset: Long, bytes: ByteArray) -> Result<Boolean>,
     ensureRunning: suspend () -> Unit,
@@ -94,12 +72,7 @@ internal suspend fun copyFileWithTransferCheckpoint(
         return Result.success(true)
     }
 
-    val totalChunks = runCatching {
-        calculateDeviceTransportChunkCount(fileSize, chunkSize)
-    }.getOrElse { error ->
-        return Result.failure(error)
-    }
-    val currentSourceIdentity = sourceIdentity()?.takeIf { identity -> identity.isNotBlank() }
+    val totalChunks = calculateDeviceTransportChunkCount(fileSize, chunkSize)
     val loadedCheckpoint = loadCheckpoint()
     val normalizedCheckpoint = normalizeTransferCheckpoint(
         checkpoint = loadedCheckpoint,
@@ -110,8 +83,6 @@ internal suspend fun copyFileWithTransferCheckpoint(
         chunkSize = chunkSize,
         totalChunks = totalChunks,
         targetSize = targetSize,
-        currentSourceIdentity = currentSourceIdentity,
-        validateCompletedPrefix = validateCompletedPrefix,
     )
     if (loadedCheckpoint != null && normalizedCheckpoint == null) {
         deleteCheckpoint()
@@ -126,7 +97,6 @@ internal suspend fun copyFileWithTransferCheckpoint(
             destPath = destPath,
             fileSize = fileSize,
             chunkSize = chunkSize,
-            sourceIdentity = currentSourceIdentity.orEmpty(),
             completedChunks = completedChunks,
             createdAt = now,
             updatedAt = now,
@@ -173,10 +143,13 @@ internal suspend fun copyFileWithTransferCheckpoint(
                 )
             }
         } else {
+            val completedByIndex = BooleanArray(totalChunks)
+            for (index in 0 until completedChunks) {
+                completedByIndex[index] = true
+            }
             var contiguousCompletedChunks = completedChunks
             val checkpointMutex = Mutex()
-            val completedOutOfOrder = mutableSetOf<Int>()
-            val remainingChunkIndexes = pendingTransferChunkIndexes(completedChunks, totalChunks)
+            val remainingChunkIndexes = (completedChunks until totalChunks).toList()
             processItemsAdaptive(
                 items = remainingChunkIndexes,
                 config = operationConfig,
@@ -193,9 +166,11 @@ internal suspend fun copyFileWithTransferCheckpoint(
                     copyChunkDirectly = copyChunkDirectly,
                 )
                 checkpointMutex.withLock {
-                    completedOutOfOrder.add(chunkIndex)
+                    completedByIndex[chunkIndex] = true
                     val previousCompletedChunks = contiguousCompletedChunks
-                    while (completedOutOfOrder.remove(contiguousCompletedChunks)) {
+                    while (contiguousCompletedChunks < totalChunks &&
+                        completedByIndex[contiguousCompletedChunks]
+                    ) {
                         contiguousCompletedChunks++
                     }
                     if (contiguousCompletedChunks != previousCompletedChunks) {
@@ -221,9 +196,6 @@ internal suspend fun copyFileWithTransferCheckpoint(
                     }
                 }
             }
-        }
-        if (currentSourceIdentity != null && sourceIdentity() != currentSourceIdentity) {
-            throw IllegalStateException("源文件在恢复传输期间发生变化")
         }
         Result.success(true)
     } catch (cancel: CancellationException) {
@@ -275,8 +247,6 @@ private suspend fun normalizeTransferCheckpoint(
     chunkSize: Int,
     totalChunks: Int,
     targetSize: suspend () -> Long?,
-    currentSourceIdentity: String?,
-    validateCompletedPrefix: suspend (completedBytes: Long) -> Boolean,
 ): TaskRuntimeTransferCheckpoint? {
     if (checkpoint == null) return null
     if (checkpoint.taskKey != taskKey ||
@@ -289,23 +259,11 @@ private suspend fun normalizeTransferCheckpoint(
     }
     val completedChunks = checkpoint.completedChunks.coerceIn(0, totalChunks)
     if (completedChunks <= 0) {
-        return checkpoint.copy(
-            sourceIdentity = currentSourceIdentity.orEmpty(),
-            completedChunks = 0,
-        )
-    }
-    if (currentSourceIdentity == null ||
-        checkpoint.sourceIdentity.isBlank() ||
-        checkpoint.sourceIdentity != currentSourceIdentity
-    ) {
-        return null
+        return checkpoint.copy(completedChunks = 0)
     }
     val currentTargetSize = targetSize() ?: return null
     val completedBytes = completedChunksToBytes(completedChunks, fileSize, chunkSize)
     if (currentTargetSize !in completedBytes..fileSize) {
-        return null
-    }
-    if (!validateCompletedPrefix(completedBytes)) {
         return null
     }
     return checkpoint.copy(completedChunks = completedChunks)

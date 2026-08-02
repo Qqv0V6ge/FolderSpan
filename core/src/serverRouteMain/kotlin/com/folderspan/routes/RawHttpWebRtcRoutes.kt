@@ -1,6 +1,5 @@
 package com.folderspan.routes
 
-import com.folderspan.security.MINIMUM_NETWORK_SECURITY_VERSION
 import com.folderspan.service.webrtc.signaling.*
 import com.folderspan.utils.LogKit
 import kotlinx.serialization.json.Json
@@ -47,14 +46,6 @@ private suspend fun RawHttpApiDispatcher.handleWebRtcSignalingJoin(request: RawH
             HttpWebRtcJoinRequest.serializer(),
             request.body.decodeToString()
         )
-        if (joinRequest.securityVersion < MINIMUM_NETWORK_SECURITY_VERSION) {
-            return@runCatching HttpWebRtcJoinResponse(
-                clientId = "",
-                peers = emptyList(),
-                code = "CLIENT_UPGRADE_REQUIRED",
-                message = "客户端安全版本过旧，请升级后通过 HTTPS 重新连接。",
-            )
-        }
         if (joinRequest.role == HttpWebRtcSignalingRole.Host) {
             val requestSecret = request.header(HTTP_WEBRTC_HOST_SECRET_HEADER).orEmpty()
             if (!HttpWebRtcHostAuth.verify(requestSecret)) {
@@ -67,11 +58,7 @@ private suspend fun RawHttpApiDispatcher.handleWebRtcSignalingJoin(request: RawH
             }
             rawHttpWebRtcSignalingHub.registerHostLocked(joinRequest.device)
         } else {
-            rawHttpWebRtcSignalingHub.joinLocked(
-                role = joinRequest.role,
-                device = joinRequest.device,
-                requestSource = request.remoteHost,
-            )
+            rawHttpWebRtcSignalingHub.joinLocked(joinRequest.role, joinRequest.device)
         }
     }.fold(
         onSuccess = { response ->
@@ -173,10 +160,7 @@ private fun joinStatusCode(code: String?): Int {
     return when (code) {
         null -> 200
         "INVALID_DEVICE" -> 400
-        "PEER_LIMIT_EXCEEDED",
-        "SOURCE_PEER_LIMIT_EXCEEDED",
-        "JOIN_RATE_LIMITED" -> 429
-        "CLIENT_UPGRADE_REQUIRED" -> 426
+        "PEER_LIMIT_EXCEEDED" -> 429
         else -> 403
     }
 }

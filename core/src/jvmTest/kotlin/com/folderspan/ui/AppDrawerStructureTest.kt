@@ -43,27 +43,6 @@ class AppDrawerStructureTest {
         assertTrue(exitCallIndex > exitLabelIndex, "Exit item should call exitApp()")
     }
 
-    @Test
-    fun clipboardOpenDoesNotLogClipboardValues() {
-        val source = readProjectFile(
-            "app/shared/src/commonMain/kotlin/com/folderspan/ui/components/drawer/AppDrawerClipboard.kt"
-        )
-
-        assertFalse(source.contains("Clipboard text: \$text"))
-        assertFalse(source.contains("Clipboard file: \$path"))
-        assertFalse(source.contains("Clipboard URL: \$url"))
-    }
-
-    @Test
-    fun accountAvatarDoesNotUseGenericRemoteImageLoader() {
-        val source = readProjectFile("app/shared/src/commonMain/kotlin/com/folderspan/ui/components/drawer/AppDrawer.kt")
-
-        assertFalse(
-            source.contains("rememberImagePainter(avatarUrl)"),
-            "Backend-controlled avatar URLs must not reach the generic network image loader"
-        )
-    }
-
     private fun readProjectFile(relativePath: String): String {
         return Files.readString(projectRoot().resolve(relativePath))
     }

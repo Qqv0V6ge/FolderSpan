@@ -11,7 +11,6 @@ import com.folderspan.db.FolderSpanDatabase
 import com.folderspan.extensions.parentPath
 import com.folderspan.ignore.ResolvedIgnoreMatcher
 import com.folderspan.ignore.loadOperationIgnoreMatcher
-import com.folderspan.ignore.readBoundedLocalIgnoreFileLines
 import com.folderspan.ui.state.main.DeviceEndpointUnavailableException
 import com.folderspan.ui.state.main.DeviceState
 import com.folderspan.ui.state.main.ShareSessionUnavailableException
@@ -57,10 +56,7 @@ internal class FileOperationIgnoreResolver(
     ): Result<List<String>> {
         return when (protocol) {
             FileProtocol.Local -> withContext(Dispatchers.Default) {
-                readBoundedLocalIgnoreFileLines(
-                    filePath = filePath,
-                    maxBytes = IGNORE_FILE_OPERATION_MAX_BYTES.toLong(),
-                )
+                runCatching { FileUtils.readFileLines(filePath) }
             }
 
             FileProtocol.Device -> {

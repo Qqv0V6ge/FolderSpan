@@ -11,10 +11,7 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class DeviceRoleState(
-    private val database: FolderSpanDatabase,
-    private val deviceCertificateState: DeviceCertificateState,
-) {
+class DeviceRoleState(private val database: FolderSpanDatabase) {
     val roles = mutableStateListOf<DeviceRole>()
     private val scope = MainScope()
 
@@ -43,7 +40,9 @@ class DeviceRoleState(
     }
 
     suspend fun delete(deviceRole: DeviceRole, index: Int) {
-        deleteDeviceRoleAuthorizationState(database, deviceCertificateState, deviceRole.id)
+        withContext(Dispatchers.Default) {
+            database.devicePermissionQueries.deleteById(deviceRole.id).awaitDatabaseReady()
+        }
         withContext(Dispatchers.Main) {
             if (index in roles.indices) {
                 roles.removeAt(index)
@@ -51,19 +50,4 @@ class DeviceRoleState(
         }
         SyncSnapshotChangeNotifier.onRoleConfigurationChanged()
     }
-}
-
-internal suspend fun deleteDeviceRoleAuthorizationState(
-    database: FolderSpanDatabase,
-    deviceCertificateState: DeviceCertificateState,
-    roleId: Long,
-) {
-    withContext(Dispatchers.Default) {
-        // 先撤销映射，再删除角色；任一步失败时都不会保留可继续授权的孤儿映射。
-        database.deviceRoleDevicePermissionQueries
-            .deleteByRoleId(roleId)
-            .awaitDatabaseReady()
-        database.deviceRoleQueries.deleteRoleById(roleId).awaitDatabaseReady()
-    }
-    deviceCertificateState.revokeRole(roleId)
 }

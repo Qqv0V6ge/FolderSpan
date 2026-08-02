@@ -1,13 +1,12 @@
 package com.folderspan.pro.presentation.component
 
-import com.folderspan.pro.test.ChineseLocalizationTest
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
 
-class FeatureContentStateTest : ChineseLocalizationTest() {
+class FeatureContentStateTest {
     @Test
     fun loadingStateUsesHelpfulDefaultCopy() {
         val state = FeatureContentState.Loading()

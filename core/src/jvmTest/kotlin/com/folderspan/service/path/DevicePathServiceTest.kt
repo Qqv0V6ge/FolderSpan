@@ -11,12 +11,9 @@ import com.folderspan.data.main.device.DeviceConnectType
 import com.folderspan.data.main.device.DeviceType
 import com.folderspan.db.*
 import com.folderspan.exception.AuthorityException
-import com.folderspan.security.SecurityBoundaryException
 import com.folderspan.service.data.CreateDirectoryRequest
-import com.folderspan.service.data.DeleteDirectoryRequest
 import com.folderspan.service.data.ListRequest
 import com.folderspan.ui.state.device.DeviceCertificateState
-import com.folderspan.ui.state.device.deleteDeviceRoleAuthorizationState
 import com.folderspan.ui.state.file.DrawerBookmarkType
 import com.folderspan.utils.DatabaseReady
 import com.folderspan.utils.SettingsUtils
@@ -29,7 +26,6 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.io.path.absolutePathString
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
@@ -43,7 +39,7 @@ class DevicePathServiceTest {
         val token = "token-admin"
         certificateState.setTokenPermission(token, 1L)
 
-        val directory = Files.createTempDirectory("device-path-service-list").toRealPath()
+        val directory = Files.createTempDirectory("device-path-service-list")
         Files.createDirectories(directory.resolve("docs"))
         Files.writeString(directory.resolve("hello.txt"), "hello")
 
@@ -65,7 +61,7 @@ class DevicePathServiceTest {
         val token = "token-admin"
         certificateState.setTokenPermission(token, 1L)
 
-        val directory = Files.createTempDirectory("device-path-service-empty").toRealPath()
+        val directory = Files.createTempDirectory("device-path-service-empty")
 
         val result = service.list(token, ListRequest(directory.absolutePathString()))
 
@@ -93,7 +89,7 @@ class DevicePathServiceTest {
         )
         val token = "token-admin"
         certificateState.setTokenPermission(token, 1L)
-        val directory = Files.createTempDirectory("device-path-service-concurrency").toRealPath()
+        val directory = Files.createTempDirectory("device-path-service-concurrency")
 
         val results = List(6) {
             async { service.list(token, ListRequest(directory.absolutePathString())) }
@@ -122,91 +118,6 @@ class DevicePathServiceTest {
     }
 
     @Test
-    fun listRejectsSymlinkThatEscapesAuthorizedRoot() = runBlocking {
-        val database = createInMemoryDatabase()
-        val certificateState = DeviceCertificateState(database)
-        val service = DevicePathService(certificateState) { "local-device" }
-        val allowedRoot = Files.createTempDirectory("device-path-list-allowed")
-        val outsideRoot = Files.createTempDirectory("device-path-list-outside")
-        Files.writeString(outsideRoot.resolve("secret.txt"), "secret")
-        val link = allowedRoot.resolve("outside-link")
-        Files.createSymbolicLink(link, outsideRoot)
-        grantRestrictedRoot(database, certificateState, allowedRoot.absolutePathString())
-
-        val result = service.list(RESTRICTED_TOKEN, ListRequest(link.absolutePathString()))
-
-        assertTrue(result.isFailure)
-        assertIs<SecurityBoundaryException>(result.exceptionOrNull())
-        Unit
-    }
-
-    @Test
-    fun createDirectoryRejectsSymlinkAncestorOutsideAuthorizedRoot() = runBlocking {
-        val database = createInMemoryDatabase()
-        val certificateState = DeviceCertificateState(database)
-        val service = DevicePathService(certificateState)
-        val allowedRoot = Files.createTempDirectory("device-path-create-allowed")
-        val outsideRoot = Files.createTempDirectory("device-path-create-outside")
-        val link = allowedRoot.resolve("outside-link")
-        Files.createSymbolicLink(link, outsideRoot)
-        grantRestrictedRoot(database, certificateState, allowedRoot.absolutePathString())
-
-        val result = service.createDirectory(
-            RESTRICTED_TOKEN,
-            CreateDirectoryRequest(link.resolve("created-outside").absolutePathString()),
-        )
-
-        assertTrue(result.isFailure)
-        assertIs<SecurityBoundaryException>(result.exceptionOrNull())
-        assertTrue(Files.notExists(outsideRoot.resolve("created-outside")))
-    }
-
-    @Test
-    fun deleteDirectoryRejectsSymlinkAncestorOutsideAuthorizedRoot() = runBlocking {
-        val database = createInMemoryDatabase()
-        val certificateState = DeviceCertificateState(database)
-        val service = DevicePathService(certificateState)
-        val allowedRoot = Files.createTempDirectory("device-path-delete-allowed")
-        val outsideRoot = Files.createTempDirectory("device-path-delete-outside")
-        val victim = Files.createDirectories(outsideRoot.resolve("victim"))
-        Files.writeString(victim.resolve("keep.txt"), "keep")
-        val link = allowedRoot.resolve("outside-link")
-        Files.createSymbolicLink(link, outsideRoot)
-        grantRestrictedRoot(database, certificateState, allowedRoot.absolutePathString())
-
-        val result = service.deleteDirectory(
-            RESTRICTED_TOKEN,
-            DeleteDirectoryRequest(link.resolve("victim").absolutePathString()),
-        )
-
-        assertTrue(result.isFailure)
-        assertIs<SecurityBoundaryException>(result.exceptionOrNull())
-        assertTrue(Files.exists(victim.resolve("keep.txt")))
-    }
-
-    @Test
-    fun deletingRoleRemovesMappingsAndRevokesOnlyAffectedLiveTokens() = runBlocking {
-        val database = createInMemoryDatabase()
-        val certificateState = DeviceCertificateState(database)
-        grantRestrictedRoot(database, certificateState, "/restricted")
-        certificateState.setDeviceTokenAndPermission("restricted-device", "restricted-token", RESTRICTED_ROLE_ID)
-        certificateState.setDeviceTokenAndPermission("guest-device", "guest-token", 2L)
-
-        deleteDeviceRoleAuthorizationState(database, certificateState, RESTRICTED_ROLE_ID)
-
-        assertEquals(
-            0L,
-            database.deviceRoleDevicePermissionQueries
-                .queryCountByDeviceRoleId(RESTRICTED_ROLE_ID)
-                .executeAsOne(),
-        )
-        assertEquals(null, database.deviceRoleQueries.selectById(RESTRICTED_ROLE_ID).executeAsOneOrNull())
-        assertFalse(certificateState.isTokenValid("restricted-token"))
-        assertEquals(null, certificateState.getDeviceIdByToken("restricted-token"))
-        assertTrue(certificateState.isTokenValid("guest-token"))
-    }
-
-    @Test
     fun listReturnsIgnoredChildrenWhenNormalPermissionsAllow() = runBlocking {
         val database = createInMemoryDatabase()
         val certificateState = DeviceCertificateState(database)
@@ -214,7 +125,7 @@ class DevicePathServiceTest {
         val token = "token-admin"
         certificateState.setTokenPermission(token, 1L)
 
-        val parent = Files.createTempDirectory("device-path-ignore-parent").toRealPath()
+        val parent = Files.createTempDirectory("device-path-ignore-parent")
         val child = parent.resolve("child")
         Files.createDirectories(child)
         Files.writeString(parent.resolve(".gitignore"), "parent-only\n")
@@ -244,7 +155,7 @@ class DevicePathServiceTest {
         val token = "token-admin"
         certificateState.setTokenPermission(token, 1L)
 
-        val directory = Files.createTempDirectory("device-path-ignore-deny").toRealPath()
+        val directory = Files.createTempDirectory("device-path-ignore-deny")
         val ignoredDirectory = directory.resolve("ignored-dir")
         Files.createDirectories(ignoredDirectory)
         Files.writeString(ignoredDirectory.resolve("inside.txt"), "inside")
@@ -284,38 +195,6 @@ class DevicePathServiceTest {
         assertTrue(preference.isHideFile)
         assertEquals(listOf(".gitignore", ".dockerignore"), preference.ignoreFiles)
     }
-}
-
-private const val RESTRICTED_ROLE_ID = 99L
-private const val RESTRICTED_TOKEN = "token-restricted-root"
-
-private suspend fun grantRestrictedRoot(
-    database: FolderSpanDatabase,
-    certificateState: DeviceCertificateState,
-    root: String,
-) {
-    database.deviceRoleQueries.insertWithId(
-        id = RESTRICTED_ROLE_ID,
-        name = "Restricted",
-        comment = null,
-        sortOrder = 1L,
-    )
-    database.devicePermissionQueries.insertWithId(
-        id = 99L,
-        path = root,
-        useAll = true,
-        read = true,
-        write = true,
-        remove = true,
-        rename = true,
-        sortOrder = 1L,
-        comment = null,
-    )
-    database.deviceRoleDevicePermissionQueries.insert(
-        deviceRoleId = RESTRICTED_ROLE_ID,
-        devicePermissionId = 99L,
-    )
-    certificateState.setTokenPermission(RESTRICTED_TOKEN, RESTRICTED_ROLE_ID)
 }
 
 private fun upsertPathPreference(

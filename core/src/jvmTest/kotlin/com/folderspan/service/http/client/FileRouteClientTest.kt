@@ -2,7 +2,6 @@ package com.folderspan.service.http.client
 
 import com.folderspan.createSettings
 import com.folderspan.exception.DeviceCopyUnsupportedException
-import com.folderspan.security.SecurityBoundaryException
 import com.folderspan.service.data.toSerializableResult
 import com.folderspan.service.file.DeviceFileClient
 import com.folderspan.service.http.archive.FOLDER_SPAN_ARCHIVE_UPLOAD_REQUEST_HEADER
@@ -50,35 +49,6 @@ class FileRouteClientTest {
 
         assertEquals("/api/files/copy", captured?.url?.encodedPath)
         assertTrue(result.exceptionOrNull() is DeviceCopyUnsupportedException)
-    }
-
-    @Test
-    fun copyPathRejectsOversizedProgressFrameBeforeAllocation() = runBlocking {
-        val oversized = DEVICE_COPY_PROGRESS_FRAME_MAX_BYTES + 1
-        val prefix = byteArrayOf(
-            (oversized ushr 24).toByte(),
-            (oversized ushr 16).toByte(),
-            (oversized ushr 8).toByte(),
-            oversized.toByte(),
-        )
-        val engine = MockEngine {
-            respond(
-                content = ByteReadChannel(prefix),
-                status = HttpStatusCode.OK,
-                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.OctetStream.toString()),
-            )
-        }
-        val client = FileRouteClient(
-            HttpClient(engine) {
-                defaultRequest { url("http://localhost") }
-            },
-            HttpRouteClientManager(),
-        )
-
-        val result = client.copyPath("/source.txt", "/target.txt")
-
-        val error = assertIs<SecurityBoundaryException>(result.exceptionOrNull())
-        assertEquals("COPY_PROGRESS_FRAME_BYTES", error.code)
     }
 
     @Test

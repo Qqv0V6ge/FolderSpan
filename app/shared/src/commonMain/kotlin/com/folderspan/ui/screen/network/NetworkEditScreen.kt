@@ -16,8 +16,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.main.network.*
-import com.folderspan.security.NormalizedRemoteEndpoint
-import com.folderspan.security.SftpTrustPolicy
 import com.folderspan.ui.components.buttons.TestConnectionButton
 import com.folderspan.ui.components.grid.GridList
 import com.folderspan.ui.components.grid.GridListFabPadding
@@ -28,7 +26,6 @@ import com.folderspan.ui.navigation.currentOrThrow
 import com.folderspan.ui.screen.network.form.*
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.main.NetworkState
-import com.folderspan.utils.NetworkHostUtils
 import com.folderspan.utils.parseNetworkAddress
 import com.folderspan.utils.parseShareNetworkLink
 import com.folderspan.utils.parseSmbAddress
@@ -69,15 +66,6 @@ class NetworkEditScreen(
             mutableStateOf(sftpAuthTypeFromPrivateKey(currentExtras.sftp.privateKey))
         }
         var knownHosts by rememberSaveable(formKey) { mutableStateOf(currentExtras.sftp.knownHosts) }
-        var expectedHostKeyFingerprint by rememberSaveable(formKey) {
-            mutableStateOf(currentExtras.sftp.confirmedHostKeyFingerprint)
-        }
-        var confirmedHostKeyFingerprint by rememberSaveable(formKey) {
-            mutableStateOf(currentExtras.sftp.confirmedHostKeyFingerprint)
-        }
-        var confirmedHostKeyEndpoint by rememberSaveable(formKey) {
-            mutableStateOf(currentExtras.sftp.confirmedHostKeyEndpoint)
-        }
         var smbShare by rememberSaveable(formKey) { mutableStateOf(currentExtras.smb.share) }
         var smbDomain by rememberSaveable(formKey) { mutableStateOf(currentExtras.smb.domain) }
         var webDavAuthType by rememberSaveable(formKey) { mutableStateOf(currentExtras.webdav.authType) }
@@ -108,33 +96,6 @@ class NetworkEditScreen(
         val sftpParsedHost = remember(host, protocolName) {
             if (protocolName == NetworkProtocol.SFTP.name) parseNetworkAddress(host, 22) else null
         }
-        val sftpEndpoint = remember(sftpParsedHost) {
-            sftpParsedHost?.let { parsed ->
-                val resolved = NetworkHostUtils.resolveHostPort(parsed.normalizedHost, 22)
-                NormalizedRemoteEndpoint(resolved.host, resolved.port ?: 22)
-            }
-        }
-        val sftpEnrollment = remember(
-            sftpEndpoint,
-            knownHosts,
-            confirmedHostKeyFingerprint,
-            confirmedHostKeyEndpoint,
-        ) {
-            sftpEndpoint?.let { endpoint ->
-                SftpTrustPolicy.evaluateEnrollment(
-                    endpoint = endpoint,
-                    knownHosts = knownHosts,
-                    confirmedFingerprint = confirmedHostKeyFingerprint,
-                    confirmedEndpoint = confirmedHostKeyEndpoint,
-                )
-            }
-        }
-        val sftpHostKeyFingerprint = sftpEnrollment?.identity?.fingerprint.orEmpty()
-        val canConfirmSftpHostKey = SftpTrustPolicy.fingerprintsMatch(
-            expected = expectedHostKeyFingerprint,
-            actual = sftpHostKeyFingerprint,
-        )
-        val sftpTrustReady = sftpEnrollment?.ready == true
         val smbParsedHost = remember(host, protocolName) {
             if (protocolName == NetworkProtocol.SMB.name) parseSmbAddress(host, 445) else null
         }
@@ -203,7 +164,6 @@ class NetworkEditScreen(
             else -> hostEmpty
         }
         val canSaveStandard = !nameError && !hostError &&
-                (protocolName != NetworkProtocol.SFTP.name || sftpTrustReady) &&
                 (!requiresSmbShare || !smbShareError) &&
                 (!requiresS3Fields || !(s3AccessKeyError || s3SecretKeyError || s3BucketError || s3RegionError))
         val canSave = when (network) {
@@ -213,7 +173,6 @@ class NetworkEditScreen(
         val canTest = when (network) {
             is NetworkShare -> !shareError
             else -> !hostError &&
-                    (protocolName != NetworkProtocol.SFTP.name || sftpTrustReady) &&
                     (!requiresSmbShare || !smbShareError) &&
                     (!requiresS3Fields || !(s3AccessKeyError || s3SecretKeyError || s3BucketError || s3RegionError))
         }
@@ -226,10 +185,11 @@ class NetworkEditScreen(
                 is NetworkShare -> {
                     if (nameError) return@save
                     val link = parsedShare ?: return@save
+                    val resolvedPassword = password.trim().ifBlank { link.password.orEmpty() }
                     NetworkShare(
                         name = name.trim(),
                         baseUrl = link.baseUrl,
-                        password = password.trim(),
+                        password = resolvedPassword,
                         pathSeparator = separator,
                         username = username.trim(),
                         pinned = network.pinned
@@ -250,9 +210,7 @@ class NetworkEditScreen(
                         NetworkProtocol.SFTP.name -> currentExtras.copy(
                             sftp = SftpDriveExtras(
                                 privateKey = sftpAuthType.selectedPrivateKey(privateKey),
-                                knownHosts = knownHosts,
-                                confirmedHostKeyFingerprint = confirmedHostKeyFingerprint,
-                                confirmedHostKeyEndpoint = confirmedHostKeyEndpoint,
+                                knownHosts = knownHosts
                             )
                         )
 
@@ -305,13 +263,13 @@ class NetworkEditScreen(
                             password
                         },
                         pinned = network.pinned,
-                        extras = updatedExtras.copy(securityVersion = 2)
+                        extras = updatedExtras
                     )
                 }
             }
             val isCurrent = fileState.deskType.value === entry.network
             scope.launch {
-                networkState.updateEntry(entry, updated, clearSecurityReview = true)
+                networkState.updateEntry(entry, updated)
                 if (isCurrent) {
                     fileState.updateDesk(FileProtocol.Network, updated)
                 }
@@ -328,7 +286,7 @@ class NetworkEditScreen(
                     NetworkShare(
                         name = name.trim().ifBlank { AppStrings.ui_temporary_connection },
                         baseUrl = link.baseUrl,
-                        password = password.trim(),
+                        password = password.trim().ifBlank { link.password.orEmpty() },
                         pathSeparator = separator,
                         pinned = network.pinned
                     )
@@ -347,9 +305,7 @@ class NetworkEditScreen(
                         NetworkProtocol.SFTP.name -> currentExtras.copy(
                             sftp = SftpDriveExtras(
                                 privateKey = sftpAuthType.selectedPrivateKey(privateKey),
-                                knownHosts = knownHosts,
-                                confirmedHostKeyFingerprint = confirmedHostKeyFingerprint,
-                                confirmedHostKeyEndpoint = confirmedHostKeyEndpoint,
+                                knownHosts = knownHosts
                             )
                         )
 
@@ -402,7 +358,7 @@ class NetworkEditScreen(
                             password
                         },
                         pinned = network.pinned,
-                        extras = updatedExtras.copy(securityVersion = 2)
+                        extras = updatedExtras
                     )
                 }
             }
@@ -541,27 +497,7 @@ class NetworkEditScreen(
                                     privateKey = privateKey,
                                     onPrivateKeyChange = { privateKey = it },
                                     knownHosts = knownHosts,
-                                    onKnownHostsChange = { knownHosts = it },
-                                    hostKeyFingerprint = sftpHostKeyFingerprint,
-                                    expectedHostKeyFingerprint = expectedHostKeyFingerprint,
-                                    onExpectedHostKeyFingerprintChange = { value ->
-                                        expectedHostKeyFingerprint = value
-                                        if (!SftpTrustPolicy.fingerprintsMatch(value, sftpHostKeyFingerprint)) {
-                                            confirmedHostKeyFingerprint = ""
-                                            confirmedHostKeyEndpoint = ""
-                                        }
-                                    },
-                                    hostKeyConfirmed = sftpTrustReady,
-                                    canConfirmHostKey = canConfirmSftpHostKey,
-                                    onHostKeyConfirmedChange = { confirmed ->
-                                        if (confirmed && canConfirmSftpHostKey && sftpEndpoint != null) {
-                                            confirmedHostKeyFingerprint = sftpHostKeyFingerprint
-                                            confirmedHostKeyEndpoint = sftpEndpoint.canonicalAddress
-                                        } else {
-                                            confirmedHostKeyFingerprint = ""
-                                            confirmedHostKeyEndpoint = ""
-                                        }
-                                    },
+                                    onKnownHostsChange = { knownHosts = it }
                                 )
                             }
 

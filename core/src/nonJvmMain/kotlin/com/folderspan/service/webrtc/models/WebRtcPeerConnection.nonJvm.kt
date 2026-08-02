@@ -1,38 +1,11 @@
 package com.folderspan.service.webrtc.models
 
 import com.shepeliev.webrtckmp.*
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
 
 private class NonJvmDataChannel(private val channel: DataChannel) : WebRtcDataChannel {
     private val safeLabel: String = runCatching { channel.label }.getOrDefault("unknown")
-    private val receiveQueue = BoundedDataChannelReceiveQueue()
-    private val receiveScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-
-    init {
-        receiveScope.launch {
-            try {
-                channel.onMessage.collect { bytes ->
-                    if (!receiveQueue.offer(bytes)) {
-                        rejectRemoteFlood()
-                    }
-                }
-            } finally {
-                receiveQueue.close()
-            }
-        }
-        receiveScope.launch {
-            channel.onClose.first()
-            shutdownIngress()
-        }
-    }
 
     override val label: String
         get() = safeLabel
@@ -56,24 +29,12 @@ private class NonJvmDataChannel(private val channel: DataChannel) : WebRtcDataCh
         get() = channel.onClose
 
     override val onMessage: Flow<ByteArray>
-        get() = receiveQueue.messages
+        get() = channel.onMessage
 
     override fun send(data: ByteArray): Boolean = channel.send(data)
 
     override fun close() {
-        shutdownIngress()
         runCatching { channel.close() }
-    }
-
-    private fun rejectRemoteFlood() {
-        receiveQueue.close()
-        runCatching { channel.close() }
-        receiveScope.cancel()
-    }
-
-    private fun shutdownIngress() {
-        receiveQueue.close()
-        receiveScope.cancel()
     }
 }
 

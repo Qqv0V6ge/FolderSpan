@@ -1,96 +1,15 @@
 # 声明全局变量
-function ConvertFrom-LinkShareManifestValue {
-    param([Parameter(Mandatory = $true)][AllowEmptyString()][string]$Value)
-
-    if (($Value.Length % 4) -eq 1) {
-        throw "Invalid LinkShare manifest value"
-    }
-    $base64 = $Value.Replace("-", "+").Replace("_", "/")
-    switch ($base64.Length % 4) {
-        2 { $base64 += "==" }
-        3 { $base64 += "=" }
-    }
-    return [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($base64))
-}
-
-$API_SERVER = ConvertFrom-LinkShareManifestValue "#API_SERVER#"
-$USER_AGENT = ConvertFrom-LinkShareManifestValue "#USER_AGENT#"
-$LINK_SHARE_SESSION_HEADER = ConvertFrom-LinkShareManifestValue "#LINK_SHARE_SESSION_HEADER#"
-$LINK_SHARE_SESSION_TOKEN = ConvertFrom-LinkShareManifestValue "#LINK_SHARE_SESSION_TOKEN#"
-$TARGET_DIR = ".\" + (ConvertFrom-LinkShareManifestValue "#TARGET_DIR#")
-$ROOT_PATH = ConvertFrom-LinkShareManifestValue "#ROOT_PATH#"
+$API_SERVER = "#API_SERVER#"
+$USER_AGENT = "#USER_AGENT#"
+$LINK_SHARE_SESSION_HEADER = "#LINK_SHARE_SESSION_HEADER#"
+$LINK_SHARE_SESSION_TOKEN = "#LINK_SHARE_SESSION_TOKEN#"
+$TARGET_DIR = ".\#TARGET_DIR#"
+$ROOT_PATH = "#ROOT_PATH#"
 
 # 创建目录（如果不存在）
 if (-not (Test-Path -Path $TARGET_DIR)) {
     Write-Host "目标目录 ($TARGET_DIR) 不存在，将自动创建..."
     New-Item -Path $TARGET_DIR -ItemType Directory | Out-Null
-}
-if ((Get-Item -LiteralPath $TARGET_DIR -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) {
-    throw "Target directory cannot be a reparse point"
-}
-$TARGET_ROOT = [IO.Path]::GetFullPath((Resolve-Path -LiteralPath $TARGET_DIR).ProviderPath)
-
-function Resolve-SafeLocalItemPath {
-    param(
-        [Parameter(Mandatory = $true)][string]$LocalPath,
-        [Parameter(Mandatory = $true)][string]$LeafName
-    )
-
-    if ([string]::IsNullOrWhiteSpace($LeafName) -or
-        $LeafName -eq "." -or
-        $LeafName -eq ".." -or
-        [IO.Path]::IsPathRooted($LeafName) -or
-        $LeafName.Contains("/") -or
-        $LeafName.Contains("\") -or
-        $LeafName.IndexOfAny([char[]](0..31 + 127)) -ge 0) {
-        throw "Unsafe remote entry name"
-    }
-
-    $parentItem = Get-Item -LiteralPath $LocalPath -Force -ErrorAction Stop
-    if ($parentItem.Attributes -band [IO.FileAttributes]::ReparsePoint) {
-        throw "Destination parent cannot be a reparse point"
-    }
-    $parentPath = [IO.Path]::GetFullPath($parentItem.FullName)
-    $rootPrefix = $TARGET_ROOT.TrimEnd(
-        [IO.Path]::DirectorySeparatorChar,
-        [IO.Path]::AltDirectorySeparatorChar
-    ) + [IO.Path]::DirectorySeparatorChar
-    if (-not ($parentPath + [IO.Path]::DirectorySeparatorChar).StartsWith(
-        $rootPrefix,
-        [StringComparison]::OrdinalIgnoreCase
-    )) {
-        throw "Destination parent escapes the target directory"
-    }
-    $rootWithoutSeparator = $TARGET_ROOT.TrimEnd(
-        [IO.Path]::DirectorySeparatorChar,
-        [IO.Path]::AltDirectorySeparatorChar
-    )
-    $relativeParent = $parentPath.Substring($rootWithoutSeparator.Length).TrimStart(
-        [IO.Path]::DirectorySeparatorChar,
-        [IO.Path]::AltDirectorySeparatorChar
-    )
-    $cursor = Get-Item -LiteralPath $rootWithoutSeparator -Force -ErrorAction Stop
-    foreach ($segment in $relativeParent.Split(
-        [char[]]@([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar),
-        [StringSplitOptions]::RemoveEmptyEntries
-    )) {
-        $cursor = Get-Item -LiteralPath (Join-Path $cursor.FullName $segment) -Force -ErrorAction Stop
-        if ($cursor.Attributes -band [IO.FileAttributes]::ReparsePoint) {
-            throw "Destination parent chain cannot contain a reparse point"
-        }
-    }
-
-    $candidate = [IO.Path]::GetFullPath([IO.Path]::Combine($parentPath, $LeafName))
-    if (-not $candidate.StartsWith($rootPrefix, [StringComparison]::OrdinalIgnoreCase)) {
-        throw "Destination escapes the target directory"
-    }
-    if (Test-Path -LiteralPath $candidate) {
-        $candidateItem = Get-Item -LiteralPath $candidate -Force
-        if ($candidateItem.Attributes -band [IO.FileAttributes]::ReparsePoint) {
-            throw "Destination cannot be a reparse point"
-        }
-    }
-    return $candidate
 }
 
 # 如目标目录非空，提示用户确认是否继续
@@ -138,23 +57,10 @@ function Process-FilesAndDirectories {
     foreach ($item in $response) {
         if($item -eq $null){ continue }
 
-        $name = [string]$item.name
+        $name = $item.name
         $is_dir = $item.isDirectory
         $item_path = $item.path
-        try {
-            $local_item_path = Resolve-SafeLocalItemPath -LocalPath $LocalPath -LeafName $name
-        }
-        catch {
-            Write-Error "错误: 拒绝不安全的远端名称"
-            if ($is_dir -eq $true) {
-                $Global:TOTAL_DIRS++
-                $Global:FAILED_DIRS++
-            } else {
-                $Global:TOTAL_FILES++
-                $Global:FAILED_FILES++
-            }
-            continue
-        }
+        $local_item_path = Join-Path $LocalPath $name
 
         if ($is_dir -eq $true) {
             Write-Host "创建目录: $local_item_path"

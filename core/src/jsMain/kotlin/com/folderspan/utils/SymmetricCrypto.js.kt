@@ -1,8 +1,10 @@
 package com.folderspan.utils
 
+import org.khronos.webgl.Uint8Array
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.math.min
+import kotlin.random.Random
 
 @JsModule("crypto-js")
 @JsNonModule
@@ -52,7 +54,32 @@ actual object SymmetricCrypto : SymmetricCryptoInterface {
         return result
     }
 
-    private fun generateIv(): ByteArray = secureRandomBytes(CryptoParameters.ivSize)
+    private fun generateIv(): ByteArray {
+        val iv = ByteArray(CryptoParameters.ivSize)
+        fillWithSecureRandom(iv)
+        return iv
+    }
+
+    private fun fillWithSecureRandom(target: ByteArray) {
+        val hasGlobal = js("typeof globalThis !== 'undefined'") as Boolean
+        val crypto: dynamic = if (hasGlobal) {
+            js("globalThis.crypto")
+        } else {
+            null
+        }
+
+        if (crypto?.getRandomValues != null) {
+            val uintArray = Uint8Array(target.size)
+            crypto.getRandomValues(uintArray)
+            val uintArrayDynamic = uintArray.asDynamic()
+            for (i in target.indices) {
+                target[i] = (uintArrayDynamic[i] as Number).toInt().toByte()
+            }
+            return
+        }
+
+        Random.nextBytes(target)
+    }
 
     actual override fun encrypt(text: String): String {
         val encrypted = encrypt(text.encodeToByteArray())

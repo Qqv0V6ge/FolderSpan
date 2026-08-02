@@ -22,14 +22,6 @@ import com.folderspan.service.file.resolveWebRtcRpcCopyPipelineConfig
 import com.folderspan.service.file.runDeviceTransportPipeline
 import com.folderspan.service.operation.delayForHttpTransferBackoff
 import com.folderspan.service.webrtc.client.WebRtcDeviceFileClient
-import com.folderspan.security.DestinationOperation
-import com.folderspan.security.NetworkSecurityDefaults
-import com.folderspan.security.SecurityBoundaryException
-import com.folderspan.security.UntrustedRelativePath
-import com.folderspan.security.checkedTransferEndOffset
-import com.folderspan.security.platformDestinationContainment
-import com.folderspan.security.requireDeclaredTransferBytes
-import com.folderspan.security.secureRandomToken
 import com.folderspan.ui.state.main.*
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
@@ -575,7 +567,7 @@ internal class FileStateCopyCoordinator(
                 }
                 networkAccess.copyTo(task, tempInfo, destination)
             } finally {
-                runCatching { deleteSyncTempPath(tempPath) }
+                runCatching { FileUtils.deleteFile(tempPath) }
             }
         }
     }
@@ -597,12 +589,7 @@ internal class FileStateCopyCoordinator(
         val chunkReadable = networkAccess as? ChunkReadableNetworkAccess ?: return null
         val fileClient = device.fileClient ?: device.host.values.firstOrNull()?.fileRouteClient
         ?: return Result.failure(EmptyDataException())
-        val hasDeclaredSize = source.size >= 0L
-        val declaredSize = runCatching {
-            requireDeclaredTransferBytes(source.size.coerceAtLeast(0L))
-        }.getOrElse { error ->
-            return Result.failure(error)
-        }
+        val declaredSize = source.size.coerceAtLeast(0L)
         val pipelineConfig = resolveDeviceRelayPipelineConfig(device)
         taskState.putValue(task, "path", destination.path)
 
@@ -610,9 +597,18 @@ internal class FileStateCopyCoordinator(
             ensureConnectedDevice(device.id, AppStrings.ui_target_device)
         }
 
+        if (declaredSize == 0L) {
+            ensureTargetDeviceConnected()
+            val createResult = fileClient.createFiles(listOf(destination.path))
+            return createResult.fold(
+                onSuccess = { results ->
+                    results.firstOrNull() ?: Result.success(false)
+                },
+                onFailure = { error -> Result.failure(error) }
+            )
+        }
+
         var resolvedSize = declaredSize
-        var hasResolvedSize = hasDeclaredSize
-        var receivedBytes = 0L
         var stagedBytes = 0
         var blockIndex = 0L
         var blockStartOffset = 0L
@@ -702,35 +698,12 @@ internal class FileStateCopyCoordinator(
                 chunkReadable.downloadFileByChunks(task, source) { chunk, totalBytes ->
                     ensureRunning()
                     ensureTargetDeviceConnected()
-                    if (totalBytes >= 0L) {
-                        val boundedTotal = requireDeclaredTransferBytes(totalBytes)
-                        if (hasDeclaredSize && boundedTotal != declaredSize) {
-                            return@downloadFileByChunks Result.failure(
-                                SecurityBoundaryException(
-                                    code = "TRANSFER_FILE_BYTES",
-                                    message = "网络源返回的大小与已授权元数据不一致",
-                                ),
-                            )
-                        }
-                        resolvedSize = boundedTotal
-                        hasResolvedSize = true
+                    if (totalBytes > 0L) {
+                        resolvedSize = totalBytes
                         taskState.putValue(
                             task,
                             "progressMax",
                             totalRelayBlocks(resolvedSize, pipelineConfig.chunkSize).toString()
-                        )
-                    }
-                    val nextReceivedBytes = checkedTransferEndOffset(
-                        offset = receivedBytes,
-                        chunkBytes = chunk.size,
-                        maxBytes = NetworkSecurityDefaults.MAX_DECLARED_TRANSFER_BYTES,
-                    )
-                    if (hasResolvedSize && nextReceivedBytes > resolvedSize) {
-                        return@downloadFileByChunks Result.failure(
-                            SecurityBoundaryException(
-                                code = "TRANSFER_FILE_BYTES",
-                                message = "网络源数据超过声明的文件大小",
-                            ),
                         )
                     }
                     var chunkOffset = 0
@@ -753,7 +726,6 @@ internal class FileStateCopyCoordinator(
                             }
                         }
                     }
-                    receivedBytes = nextReceivedBytes
                     Result.success(Unit)
                 }
             }
@@ -769,40 +741,11 @@ internal class FileStateCopyCoordinator(
             return Result.failure(error ?: Exception("流式中继失败"))
         }
 
-        if (hasResolvedSize && receivedBytes != resolvedSize) {
-            return Result.failure(
-                SecurityBoundaryException(
-                    code = "TRANSFER_FILE_BYTES",
-                    message = "网络源在声明的文件大小之前提前结束",
-                ),
-            )
-        }
-
-        if (receivedBytes == 0L) {
-            ensureTargetDeviceConnected()
-            val createResult = fileClient.createFiles(listOf(destination.path))
-            val created = createResult.getOrElse { error -> return Result.failure(error) }
-                .firstOrNull()
-                ?.getOrElse { error -> return Result.failure(error) }
-                ?: false
-            if (!created) {
-                return Result.failure(Exception("创建空目标文件失败"))
-            }
-        }
-
         val finalFlush = coroutineScope { flushRelayBuffer(this) }
         if (finalFlush.isFailure) {
             return Result.failure(finalFlush.exceptionOrNull() ?: Exception("写入失败"))
         }
         pendingWrites.joinAll()
-        if (writtenBytes != receivedBytes) {
-            return Result.failure(
-                SecurityBoundaryException(
-                    code = "TRANSFER_FILE_BYTES",
-                    message = "目标设备提交的字节数与网络源不一致",
-                ),
-            )
-        }
         updateRelayProgress(force = true)
         taskState.putValue(task, "progressCur", totalRelayBlocks(resolvedSize, pipelineConfig.chunkSize).toString())
         taskState.removeResult(task, destination.path)
@@ -829,9 +772,7 @@ internal class FileStateCopyCoordinator(
 
         if (declaredSize == 0L) {
             ensureSourceDeviceConnected()
-            val createResult = FileUtils.createFile(
-                resolveSyncTempPath(tempInfo.path, DestinationOperation.Create)
-            )
+            val createResult = FileUtils.createFile(tempInfo.path)
             if (createResult.isFailure || !createResult.getOrDefault(false)) {
                 return Result.failure(createResult.exceptionOrNull() ?: Exception("创建临时文件失败"))
             }
@@ -843,7 +784,7 @@ internal class FileStateCopyCoordinator(
             ensureRunning()
             val startMs = Clock.System.now().toEpochMilliseconds()
             val rateSampler = TaskProgressRateSampler(initialAt = startMs)
-            val streamRequestId = "webrtc-stream:${task.key}:${secureRandomToken(16)}"
+            val streamRequestId = "webrtc-stream:${task.key}:${source.path.hashCode()}:${tempInfo.path.hashCode()}"
             val controlMonitor = launchFileTaskControlMonitor {
                 var lastPaused: Boolean? = null
                 while (isActive) {
@@ -890,13 +831,9 @@ internal class FileStateCopyCoordinator(
                 }
             }
             val result = try {
-                val containedTempPath = resolveSyncTempPath(
-                    tempInfo.path,
-                    DestinationOperation.Write,
-                )
                 webRtcClient.downloadRemoteFile(
                     source,
-                    containedTempPath,
+                    tempInfo.path,
                     onProgress = { transferredBytes, totalBytes ->
                         val now = Clock.System.now().toEpochMilliseconds()
                         val rateSample = rateSampler.update(
@@ -977,7 +914,7 @@ internal class FileStateCopyCoordinator(
             writeChunk = { chunk: DeviceTransportChunk ->
                 ensureRunning()
                 FileUtils.writeBytes(
-                    path = resolveSyncTempPath(tempInfo.path, DestinationOperation.Write),
+                    path = tempInfo.path,
                     fileSize = declaredSize,
                     data = chunk.bytes,
                     offset = chunk.startOffset
@@ -1007,7 +944,7 @@ internal class FileStateCopyCoordinator(
             }
             copyFromTemp(tempInfo)
         } finally {
-            runCatching { deleteSyncTempPath(tempPath) }
+            runCatching { FileUtils.deleteFile(tempPath) }
         }
     }
 
@@ -1057,56 +994,12 @@ internal class FileStateCopyCoordinator(
         )
     }
 
-    private suspend fun buildSyncTempPath(name: String): String {
-        val directory = syncStageDirectory()
-        val safeName = UntrustedRelativePath.parse(name.ifBlank { "sync-item" })
-        if (safeName.segments.size != 1) {
-            throw IllegalArgumentException("Staging filename must contain one safe segment")
-        }
-        val relativePath = UntrustedRelativePath.fromSegments(
-            listOf("${secureRandomToken(16)}-${safeName.segments.single()}")
-        )
-        return platformDestinationContainment()
-            .resolve(
-                authorizedRoot = directory,
-                relativePath = relativePath,
-                operation = DestinationOperation.Create,
-            )
-            .getOrThrow()
-            .targetPath
-    }
-
-    private suspend fun deleteSyncTempPath(tempPath: String) {
-        val containedPath = resolveSyncTempPath(tempPath, DestinationOperation.Delete)
-        FileUtils.deleteFile(containedPath).getOrThrow()
-    }
-
-    private suspend fun resolveSyncTempPath(
-        tempPath: String,
-        operation: DestinationOperation,
-    ): String {
-        val directory = syncStageDirectory()
-        val separator = PathUtils.getPathSeparator()
-        val prefix = directory.trimEnd('/', '\\') + separator
-        if (!tempPath.startsWith(prefix)) {
-            throw IllegalArgumentException("Staging path is outside the staging root")
-        }
-        val relativePath = UntrustedRelativePath.parse(tempPath.removePrefix(prefix))
-        return platformDestinationContainment()
-            .resolve(
-                authorizedRoot = directory,
-                relativePath = relativePath,
-                operation = operation,
-            )
-            .getOrThrow()
-            .targetPath
-    }
-
-    private fun syncStageDirectory(): String {
+    private fun buildSyncTempPath(name: String): String {
         val separator = PathUtils.getPathSeparator()
         val directory = PathUtils.getCachePath().trimEnd('/', '\\') + separator + "sync-stage"
         PathUtils.createDirectoryIfNotExists(directory)
-        return directory
+        val safeName = name.ifBlank { "sync-item" }
+        return directory + separator + "${Clock.System.now().toEpochMilliseconds()}-$safeName"
     }
 
     private fun resolveNetworkAccess(

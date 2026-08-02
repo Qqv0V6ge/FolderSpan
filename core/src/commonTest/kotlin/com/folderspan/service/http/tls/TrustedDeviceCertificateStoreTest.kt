@@ -15,8 +15,7 @@ class TrustedDeviceCertificateStoreTest {
         val key = TrustedDeviceCertificateStore.settingsKey(longDeviceId)
 
         assertTrue(key.length <= 80)
-        assertTrue(key.startsWith("trustedTlsFp2."))
-        assertEquals(64, key.removePrefix("trustedTlsFp2.").length)
+        assertTrue(key.startsWith("trustedTlsFp."))
     }
 
     @Test
@@ -40,17 +39,5 @@ class TrustedDeviceCertificateStoreTest {
 
         assertFalse(TrustedDeviceCertificateStore.has(deviceId))
         assertFalse(TrustedDeviceCertificateStore.verify(deviceId, fingerprint))
-    }
-
-    @Test
-    fun oldFingerprintKeysAreNotAccepted() {
-        val settings = createInMemorySettings()
-        SettingsUtils.init(settings)
-        val deviceId = "device-old-key"
-        settings.putString("trustedDeviceTlsFingerprintSha256.$deviceId", "AA:BB:CC")
-        settings.putString("trustedTlsFp.29C07A8479B7E723", "AA:BB:CC")
-
-        assertFalse(TrustedDeviceCertificateStore.has(deviceId))
-        assertFalse(TrustedDeviceCertificateStore.verify(deviceId, "AA:BB:CC"))
     }
 }

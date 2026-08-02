@@ -60,7 +60,6 @@
     <string name="ui_sessiontoken_optional">SessionToken(optional)</string>
     <string name="ui_turn_password">TURN password</string>
     <string name="ui_turn_username">TURN username</string>
-    <string name="ui_turn_temporary_credentials_are_fetched_from_server">Temporary TURN credentials are fetched from the server and refreshed after expiry; the coturn master secret is never stored on the device.</string>
     <string name="ui_token_header_name">Token header name</string>
     <string name="ui_token_prefix">Token prefix</string>
     <string name="ui_webrtc_room">WebRTC room</string>
@@ -69,11 +68,6 @@
     <string name="ui_websocket_address_cannot_empty">WebSocket address cannot be empty.</string>
     <string name="ui_ignore_file">Ignore file</string>
     <string name="ui_known_hosts_optional">known_hosts(optional)</string>
-    <string name="ui_sftp_known_hosts_import_hint">Paste or import the exact ssh-keyscan/known_hosts entry for this endpoint.</string>
-    <string name="ui_sftp_host_key_fingerprint">Host key fingerprint</string>
-    <string name="ui_sftp_expected_host_key_fingerprint">Expected fingerprint from a trusted channel</string>
-    <string name="ui_sftp_confirm_host_key">I verified this fingerprint through a trusted channel and trust this host.</string>
-    <string name="ui_sftp_host_key_verification_required">Import a matching known_hosts entry, verify the displayed fingerprint, and explicitly confirm trust before testing or saving.</string>
     <string name="ui_bookmark">} - Bookmark</string>
     <string name="ui_support_small_range_text_replacement">• Support small range text replacement</string>
     <string name="ui_newline">↵ Newline</string>
@@ -726,17 +720,6 @@
     <string name="ui_this_week">This week</string>
     <string name="ui_local">Local</string>
     <string name="ui_local_data_encryption">Local data encryption</string>
-    <string name="ui_sync_data_encryption">Sync data encryption</string>
-    <string name="ui_sync_encryption_key">Sync encryption key</string>
-    <string name="ui_sync_encryption_key_configured">Encrypted and saved on this device; network credentials, keys, and TURN passwords are encrypted before sync</string>
-    <string name="ui_sync_encryption_key_not_configured">Not configured; sensitive network and TURN settings will not sync</string>
-    <string name="ui_sync_encryption_key_dialog_title">Configure sync encryption key</string>
-    <string name="ui_sync_encryption_key_help">Enter the same key on each device. The key stays on the device; the server stores only account-bound ciphertext.</string>
-    <string name="ui_sync_encryption_key_copy_warning">Keep a safe copy of this key. It will not be shown again after saving.</string>
-    <string name="ui_sync_encryption_key_invalid">Enter or generate a valid 256-bit key</string>
-    <string name="ui_sync_encryption_key_saved">Sync encryption key saved securely on this device</string>
-    <string name="ui_sync_encryption_key_removed">Sync encryption key removed from this device</string>
-    <string name="ui_remove_key">Remove key</string>
     <string name="ui_local_file_management">Local file management</string>
     <string name="ui_local_source_file_path">Local source file path</string>
     <string name="ui_local_source_path">Local source path</string>

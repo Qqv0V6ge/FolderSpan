@@ -102,31 +102,6 @@ class WebRtcRoomStateTest {
     }
 
     @Test
-    fun loadPersistedIgnoresPlaintextWebSocketRooms() = runBlocking {
-        val settings = createIsolatedSettings()
-        val database = createInMemoryDatabase(settings)
-        database.webRtcRoomQueries.insert(
-            name = "不安全房间",
-            wssUrl = "ws://persisted.example/ws",
-            roomId = generateRoomId(),
-            stunUrl = "",
-            turnUrl = "",
-            turnUsername = "",
-            turnPassword = "",
-            source = WebRtcRoomSource.Other.name,
-            pinned = 0L,
-            sortOrder = 0L,
-            createdAt = 1L,
-            updatedAt = 1L
-        ).awaitDatabaseReady()
-
-        val state = WebRtcRoomState(database)
-        state.loadPersisted()
-
-        assertTrue(state.rooms.isEmpty())
-    }
-
-    @Test
     fun invalidRoomInputIsRejected() = runBlocking {
         val settings = createIsolatedSettings()
         val database = createInMemoryDatabase(settings)

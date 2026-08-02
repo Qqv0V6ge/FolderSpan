@@ -2,7 +2,6 @@ package com.folderspan.pro.domain.usecase
 
 import com.folderspan.db.FolderSpanDatabase
 import com.folderspan.pro.domain.model.*
-import com.folderspan.ui.state.device.DeviceCertificateState
 import com.folderspan.ui.state.device.DevicePermissionState
 import com.folderspan.ui.state.device.DeviceRoleState
 import com.folderspan.ui.state.device.DeviceSettingsState
@@ -10,12 +9,9 @@ import com.folderspan.ui.state.main.NetworkState
 import com.folderspan.ui.state.main.SyncState
 import com.folderspan.ui.state.main.SyncTaskStore
 import com.folderspan.ui.state.main.WebRtcRoomState
-import com.folderspan.service.webrtc.signaling.isSecureWebRtcSignalingUrl
-import com.folderspan.utils.SymmetricCrypto
 import com.folderspan.utils.executeAsListAwait
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlin.io.encoding.Base64
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.decodeFromJsonElement
@@ -31,13 +27,12 @@ class DefaultConfigurationSnapshots(
     },
 ) : KoinComponent {
     private val database by inject<FolderSpanDatabase>()
-    private val deviceCertificateState by inject<DeviceCertificateState>()
     private val syncTaskStore by inject<SyncTaskStore>()
 
     val providers: List<ConfigurationSnapshotProvider> by lazy {
         listOf(
             DeviceConfigurationSnapshotProvider(database, json),
-            RoleConfigurationSnapshotProvider(database, deviceCertificateState, json),
+            RoleConfigurationSnapshotProvider(database, json),
             NetworkDrivesConfigurationSnapshotProvider(database, json),
             WebRtcRoomsConfigurationSnapshotProvider(database, json),
             SyncTasksConfigurationSnapshotProvider(syncTaskStore, json),
@@ -64,11 +59,23 @@ class DeviceConfigurationSnapshotProvider(
                         hasRemarks = item.hasRemarks ?: false,
                     )
                 },
-                // Connection approvals, assigned roles, receive-share approvals, and local
-                // destinations are local security decisions. They must never leave the
-                // device through configuration sync.
-                connections = emptyList(),
-                receiveShares = emptyList(),
+                connections = database.deviceConnectQueries.queryAll().executeAsListAwait().map { item ->
+                    DeviceConnectionSnapshotItem(
+                        id = item.id,
+                        connectionType = item.connectionType,
+                        firstConnection = item.firstConnection,
+                        lastConnection = item.lastConnection,
+                        category = item.category,
+                        roleId = item.roleId,
+                    )
+                },
+                receiveShares = database.deviceReceiveShareQueries.selectAll().executeAsListAwait().map { item ->
+                    DeviceReceiveShareSnapshotItem(
+                        id = item.id,
+                        connectionType = item.connectionType,
+                        path = item.path,
+                    )
+                },
             ),
         )
     }
@@ -77,6 +84,12 @@ class DeviceConfigurationSnapshotProvider(
         val snapshot = runCatching { json.decodeFromJsonElement<DeviceConfigurationSnapshot>(value) }.getOrNull() ?: return
         withContext(Dispatchers.Default) {
             database.transaction {
+                database.deviceReceiveShareQueries.selectAll().executeAsList().forEach { item ->
+                    database.deviceReceiveShareQueries.deleteById(item.id)
+                }
+                database.deviceConnectQueries.queryAll().executeAsList().forEach { item ->
+                    database.deviceConnectQueries.deleteById(item.id)
+                }
                 database.deviceQueries.queryAll().executeAsList().forEach { item ->
                     database.deviceQueries.deleteById(item.id)
                 }
@@ -90,6 +103,23 @@ class DeviceConfigurationSnapshotProvider(
                     )
                     database.deviceQueries.updateHasRemarksById(item.hasRemarks, item.id)
                 }
+                snapshot.connections.forEach { item ->
+                    database.deviceConnectQueries.insertWithTimes(
+                        id = item.id,
+                        connectionType = item.connectionType,
+                        firstConnection = item.firstConnection,
+                        lastConnection = item.lastConnection,
+                        category = item.category,
+                        value = item.roleId,
+                    )
+                }
+                snapshot.receiveShares.forEach { item ->
+                    database.deviceReceiveShareQueries.insert(
+                        id = item.id,
+                        connectionType = item.connectionType,
+                        path = item.path,
+                    )
+                }
             }
         }
         optionalKoin<DeviceSettingsState>()?.refresh()
@@ -98,7 +128,6 @@ class DeviceConfigurationSnapshotProvider(
 
 class RoleConfigurationSnapshotProvider(
     private val database: FolderSpanDatabase,
-    private val deviceCertificateState: DeviceCertificateState,
     private val json: Json = Json { ignoreUnknownKeys = true; explicitNulls = false },
 ) : ConfigurationSnapshotProvider, KoinComponent {
     override val key: String = ProConfigurationSnapshotKeys.ROLES
@@ -140,39 +169,37 @@ class RoleConfigurationSnapshotProvider(
     override suspend fun apply(value: JsonElement) {
         val snapshot = runCatching { json.decodeFromJsonElement<RoleConfigurationSnapshot>(value) }.getOrNull() ?: return
         if (snapshot.roles.isEmpty() && snapshot.permissions.isEmpty() && snapshot.rolePermissions.isEmpty()) return
-        deviceCertificateState.withRoleConfigurationChange {
-            withContext(Dispatchers.Default) {
-                database.transaction {
-                    database.deviceRoleDevicePermissionQueries.deleteAll()
-                    database.deviceRoleQueries.deleteAll()
-                    database.devicePermissionQueries.deleteAll()
-                    snapshot.roles.forEach { item ->
-                        database.deviceRoleQueries.insertWithId(
-                            id = item.id,
-                            name = item.name,
-                            comment = item.comment,
-                            sortOrder = item.sortOrder,
-                        )
-                    }
-                    snapshot.permissions.forEach { item ->
-                        database.devicePermissionQueries.insertWithId(
-                            id = item.id,
-                            path = item.path,
-                            useAll = item.useAll,
-                            read = item.read,
-                            write = item.write,
-                            remove = item.remove,
-                            rename = item.rename,
-                            sortOrder = item.sortOrder,
-                            comment = item.comment,
-                        )
-                    }
-                    snapshot.rolePermissions.forEach { item ->
-                        database.deviceRoleDevicePermissionQueries.insert(
-                            deviceRoleId = item.deviceRoleId,
-                            devicePermissionId = item.devicePermissionId,
-                        )
-                    }
+        withContext(Dispatchers.Default) {
+            database.transaction {
+                database.deviceRoleDevicePermissionQueries.deleteAll()
+                database.deviceRoleQueries.deleteAll()
+                database.devicePermissionQueries.deleteAll()
+                snapshot.roles.forEach { item ->
+                    database.deviceRoleQueries.insertWithId(
+                        id = item.id,
+                        name = item.name,
+                        comment = item.comment,
+                        sortOrder = item.sortOrder,
+                    )
+                }
+                snapshot.permissions.forEach { item ->
+                    database.devicePermissionQueries.insertWithId(
+                        id = item.id,
+                        path = item.path,
+                        useAll = item.useAll,
+                        read = item.read,
+                        write = item.write,
+                        remove = item.remove,
+                        rename = item.rename,
+                        sortOrder = item.sortOrder,
+                        comment = item.comment,
+                    )
+                }
+                snapshot.rolePermissions.forEach { item ->
+                    database.deviceRoleDevicePermissionQueries.insert(
+                        deviceRoleId = item.deviceRoleId,
+                        devicePermissionId = item.devicePermissionId,
+                    )
                 }
             }
         }
@@ -185,7 +212,7 @@ class NetworkDrivesConfigurationSnapshotProvider(
     private val database: FolderSpanDatabase,
     private val json: Json = Json { ignoreUnknownKeys = true; explicitNulls = false },
     private val codec: NetworkConfigurationSnapshotCodec = NetworkConfigurationSnapshotCodec(),
-) : AccountProtectedConfigurationSnapshotProvider, KoinComponent {
+) : ConfigurationSnapshotProvider, KoinComponent {
     override val key: String = ProConfigurationSnapshotKeys.NETWORKS
 
     override suspend fun read(): JsonElement = withContext(Dispatchers.Default) {
@@ -228,83 +255,33 @@ class NetworkDrivesConfigurationSnapshotProvider(
         }
         optionalKoin<NetworkState>()?.reloadPersisted()
     }
-
-    override suspend fun readForAccountSync(): JsonElement = withContext(Dispatchers.Default) {
-        val snapshot = PortableNetworkConfigurationSnapshot(
-            networks = database.networkDriveQueries.selectAll().executeAsListAwait().map { item ->
-                PortableNetworkSnapshotItem(
-                    name = item.name,
-                    protocol = item.protocol,
-                    host = item.host,
-                    username = item.username,
-                    password = decryptLocalString(item.password),
-                    pathSeparator = item.pathSeparator,
-                    pinned = item.pinned != 0L,
-                    extras = if (item.extras.isEmpty()) {
-                        ""
-                    } else {
-                        Base64.encode(SymmetricCrypto.decrypt(item.extras))
-                    },
-                )
-            },
-        )
-        json.encodeToJsonElement(snapshot)
-    }
-
-    override suspend fun applyFromAccountSync(value: JsonElement): Boolean {
-        val snapshot = runCatching {
-            json.decodeFromJsonElement<PortableNetworkConfigurationSnapshot>(value)
-        }.getOrNull()?.takeIf { it.version == ACCOUNT_SYNC_SNAPSHOT_VERSION } ?: return false
-        val encrypted = runCatching {
-            snapshot.networks.map { item ->
-                EncryptedNetworkSnapshotItem(
-                    name = item.name,
-                    protocol = item.protocol,
-                    host = item.host,
-                    username = item.username,
-                    encryptedPassword = encryptLocalString(item.password),
-                    pathSeparator = item.pathSeparator,
-                    pinned = item.pinned,
-                    encryptedExtras = if (item.extras.isBlank()) {
-                        ByteArray(0)
-                    } else {
-                        SymmetricCrypto.encrypt(Base64.decode(item.extras))
-                    },
-                )
-            }
-        }.getOrNull() ?: return false
-        apply(json.encodeToJsonElement(codec.encode(encrypted)))
-        return true
-    }
 }
 
 class WebRtcRoomsConfigurationSnapshotProvider(
     private val database: FolderSpanDatabase,
     private val json: Json = Json { ignoreUnknownKeys = true; explicitNulls = false },
-) : AccountProtectedConfigurationSnapshotProvider, KoinComponent {
+) : ConfigurationSnapshotProvider, KoinComponent {
     override val key: String = ProConfigurationSnapshotKeys.WEB_RTC_ROOMS
 
     override suspend fun read(): JsonElement = withContext(Dispatchers.Default) {
         json.encodeToJsonElement(
             WebRtcRoomConfigurationSnapshot(
-                rooms = database.webRtcRoomQueries.selectAll().executeAsListAwait()
-                    .filter { item -> isSecureWebRtcSignalingUrl(item.wssUrl) }
-                    .map { item ->
-                        WebRtcRoomSnapshotItem(
-                            name = item.name,
-                            wssUrl = item.wssUrl,
-                            roomId = item.roomId,
-                            stunUrl = item.stunUrl,
-                            turnUrl = item.turnUrl,
-                            turnUsername = item.turnUsername,
-                            encryptedTurnPassword = item.turnPassword,
-                            source = com.folderspan.data.main.webrtc.WebRtcRoomSource.valueOf(item.source),
-                            pinned = item.pinned != 0L,
-                            sortOrder = item.sortOrder,
-                            createdAt = item.createdAt,
-                            updatedAt = item.updatedAt,
-                        )
-                    },
+                rooms = database.webRtcRoomQueries.selectAll().executeAsListAwait().map { item ->
+                    WebRtcRoomSnapshotItem(
+                        name = item.name,
+                        wssUrl = item.wssUrl,
+                        roomId = item.roomId,
+                        stunUrl = item.stunUrl,
+                        turnUrl = item.turnUrl,
+                        turnUsername = item.turnUsername,
+                        encryptedTurnPassword = item.turnPassword,
+                        source = com.folderspan.data.main.webrtc.WebRtcRoomSource.valueOf(item.source),
+                        pinned = item.pinned != 0L,
+                        sortOrder = item.sortOrder,
+                        createdAt = item.createdAt,
+                        updatedAt = item.updatedAt,
+                    )
+                },
             ),
         )
     }
@@ -316,81 +293,25 @@ class WebRtcRoomsConfigurationSnapshotProvider(
                 database.webRtcRoomQueries.selectAll().executeAsList().forEach { item ->
                     database.webRtcRoomQueries.deleteById(item.id)
                 }
-                snapshot.rooms
-                    .filter { item -> isSecureWebRtcSignalingUrl(item.wssUrl) }
-                    .forEachIndexed { index, item ->
-                        database.webRtcRoomQueries.insert(
-                            name = item.name,
-                            wssUrl = item.wssUrl,
-                            roomId = item.roomId,
-                            stunUrl = item.stunUrl,
-                            turnUrl = item.turnUrl,
-                            turnUsername = item.turnUsername,
-                            turnPassword = item.encryptedTurnPassword,
-                            source = item.source.name,
-                            pinned = if (item.pinned) 1L else 0L,
-                            sortOrder = item.sortOrder.takeIf { it > 0L } ?: index.toLong(),
-                            createdAt = item.createdAt,
-                            updatedAt = item.updatedAt,
-                        )
-                    }
-            }
-        }
-        optionalKoin<WebRtcRoomState>()?.refreshRooms()
-    }
-
-    override suspend fun readForAccountSync(): JsonElement = withContext(Dispatchers.Default) {
-        val snapshot = PortableWebRtcRoomConfigurationSnapshot(
-            rooms = database.webRtcRoomQueries.selectAll().executeAsListAwait()
-                .filter { item -> isSecureWebRtcSignalingUrl(item.wssUrl) }
-                .map { item ->
-                    PortableWebRtcRoomSnapshotItem(
+                snapshot.rooms.forEachIndexed { index, item ->
+                    database.webRtcRoomQueries.insert(
                         name = item.name,
                         wssUrl = item.wssUrl,
                         roomId = item.roomId,
                         stunUrl = item.stunUrl,
                         turnUrl = item.turnUrl,
                         turnUsername = item.turnUsername,
-                        turnPassword = decryptLocalString(item.turnPassword),
-                        source = com.folderspan.data.main.webrtc.WebRtcRoomSource.valueOf(item.source),
-                        pinned = item.pinned != 0L,
-                        sortOrder = item.sortOrder,
+                        turnPassword = item.encryptedTurnPassword,
+                        source = item.source.name,
+                        pinned = if (item.pinned) 1L else 0L,
+                        sortOrder = item.sortOrder.takeIf { it > 0L } ?: index.toLong(),
                         createdAt = item.createdAt,
                         updatedAt = item.updatedAt,
                     )
-                },
-        )
-        json.encodeToJsonElement(snapshot)
-    }
-
-    override suspend fun applyFromAccountSync(value: JsonElement): Boolean {
-        val snapshot = runCatching {
-            json.decodeFromJsonElement<PortableWebRtcRoomConfigurationSnapshot>(value)
-        }.getOrNull()?.takeIf { it.version == ACCOUNT_SYNC_SNAPSHOT_VERSION } ?: return false
-        val localSnapshot = runCatching {
-            WebRtcRoomConfigurationSnapshot(
-                rooms = snapshot.rooms
-                    .filter { item -> isSecureWebRtcSignalingUrl(item.wssUrl) }
-                    .map { item ->
-                        WebRtcRoomSnapshotItem(
-                            name = item.name,
-                            wssUrl = item.wssUrl,
-                            roomId = item.roomId,
-                            stunUrl = item.stunUrl,
-                            turnUrl = item.turnUrl,
-                            turnUsername = item.turnUsername,
-                            encryptedTurnPassword = encryptLocalString(item.turnPassword),
-                            source = item.source,
-                            pinned = item.pinned,
-                            sortOrder = item.sortOrder,
-                            createdAt = item.createdAt,
-                            updatedAt = item.updatedAt,
-                        )
-                    },
-            )
-        }.getOrNull() ?: return false
-        apply(json.encodeToJsonElement(localSnapshot))
-        return true
+                }
+            }
+        }
+        optionalKoin<WebRtcRoomState>()?.refreshRooms()
     }
 }
 
@@ -438,11 +359,3 @@ class SyncTasksConfigurationSnapshotProvider(
 
 private inline fun <reified T : Any> KoinComponent.optionalKoin(): T? =
     runCatching { get<T>() }.getOrNull()
-
-private fun decryptLocalString(value: String): String =
-    if (value.isBlank()) "" else SymmetricCrypto.decrypt(value)
-
-private fun encryptLocalString(value: String): String =
-    if (value.isBlank()) "" else SymmetricCrypto.encrypt(value)
-
-private const val ACCOUNT_SYNC_SNAPSHOT_VERSION = 2

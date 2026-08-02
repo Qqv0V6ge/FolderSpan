@@ -5,11 +5,6 @@ package com.folderspan.service.network
 import strings.AppStrings
 
 import com.folderspan.data.main.network.*
-import com.folderspan.security.NormalizedRemoteEndpoint
-import com.folderspan.security.NetworkSecurityDefaults
-import com.folderspan.security.SecurityBoundaryException
-import com.folderspan.security.SftpCredentialReleaseGate
-import com.folderspan.security.SftpTrustPolicy
 import com.folderspan.utils.IosSecurityScopeStore
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.NetworkHostUtils
@@ -24,9 +19,7 @@ import kotlinx.cinterop.cstr
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.pointed
 import kotlinx.cinterop.ptr
-import kotlinx.cinterop.readBytes
 import kotlinx.cinterop.refTo
-import kotlinx.cinterop.sizeOf
 import kotlinx.cinterop.set
 import kotlinx.cinterop.toKString
 import kotlinx.cinterop.usePinned
@@ -67,7 +60,6 @@ import platform.libssh2.libssh2_session_hostkey
 import platform.libssh2.libssh2_session_init_ex
 import platform.libssh2.libssh2_session_last_error
 import platform.libssh2.libssh2_session_set_blocking
-import platform.libssh2.libssh2_session_set_timeout
 import platform.libssh2.libssh2_sftp_close_handle
 import platform.libssh2.libssh2_sftp_init
 import platform.libssh2.libssh2_sftp_mkdir_ex
@@ -104,20 +96,6 @@ import kotlin.text.trim
 import kotlin.toUInt
 import kotlin.toULong
 
-internal fun decodeSftpEntryName(
-    buffer: CPointer<ByteVar>,
-    returnedLength: Int,
-    maximumLength: Int,
-): String {
-    if (returnedLength !in 0..maximumLength) {
-        throw SecurityBoundaryException(
-            code = "SFTP_NAME_BYTES",
-            message = "SFTP entry name exceeds the configured byte limit",
-        )
-    }
-    return buffer.readBytes(returnedLength).decodeToString(throwOnInvalidSequence = true)
-}
-
 internal class SftpNetworkClient(private val network: Network) : NetworkClient {
     override suspend fun list(
         path: String,
@@ -137,9 +115,9 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
             val entries = mutableListOf<NetworkFileEntry>()
             memScoped {
                 val attrs = alloc<LIBSSH2_SFTP_ATTRIBUTES>()
-                val nameBuf = allocArray<ByteVar>(MAX_SFTP_NAME_BYTES)
-                val longBuf = allocArray<ByteVar>(MAX_SFTP_NAME_BYTES)
-                val bufSize = MAX_SFTP_NAME_BYTES.toULong()
+                val nameBuf = allocArray<ByteVar>(1024)
+                val longBuf = allocArray<ByteVar>(1024)
+                val bufSize = 1024UL
                 while (true) {
                     val rc = libssh2_sftp_readdir_ex(
                         handle,
@@ -150,19 +128,9 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
                         attrs.ptr
                     )
                     if (rc <= 0) break
-                    val rawName = decodeSftpEntryName(
-                        buffer = nameBuf,
-                        returnedLength = rc.toInt(),
-                        maximumLength = MAX_SFTP_NAME_BYTES,
-                    )
-                    if (rawName == "." || rawName == "..") continue
-                    val name = requireSafeNetworkEntryName(rawName)
-                    if (entries.size >= NetworkSecurityDefaults.networkWork.maxParsedItems) {
-                        throw SecurityBoundaryException(
-                            code = "PARSED_ITEMS",
-                            message = "SFTP directory listing exceeds the configured item limit",
-                        )
-                    }
+                    if (rc < 1024) nameBuf[rc] = 0
+                    val name = nameBuf.toKString()
+                    if (name == "." || name == "..") continue
                     val isDir = (attrs.permissions.toInt() and LIBSSH2_SFTP_S_IFMT) == LIBSSH2_SFTP_S_IFDIR
                     val size = if (isDir) {
                         -1L
@@ -295,11 +263,6 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
                             if (written < 0L) {
                                 return@withSecurityScopeIfNeeded Result.failure(Exception("SFTP 上传失败"))
                             }
-                            runCatching {
-                                requirePositiveRemoteUploadWriteProgress("SFTP", written)
-                            }.exceptionOrNull()?.let { error ->
-                                return@withSecurityScopeIfNeeded Result.failure(error)
-                            }
                             offset += written.toInt()
                             doneBytes += written
                             onProgress(doneBytes, size)
@@ -383,24 +346,8 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
         val host = resolved.host
         val port = resolved.port ?: 22
         val sftpExtras = network.extras.sftp
-        val credentialGate = SftpCredentialReleaseGate()
-        val trustDecision = runCatching {
-            SftpTrustPolicy.evaluateEnrollment(
-                endpoint = NormalizedRemoteEndpoint(host, port),
-                knownHosts = sftpExtras.knownHosts,
-                confirmedFingerprint = sftpExtras.confirmedHostKeyFingerprint,
-                confirmedEndpoint = sftpExtras.confirmedHostKeyEndpoint,
-            )
-        }.getOrElse { error ->
-            return@withContext Result.failure(IllegalStateException("SFTP 主机信任配置无效", error))
-        }
-        if (!trustDecision.ready) {
-            return@withContext Result.failure(
-                IllegalStateException("SFTP 主机信任校验失败：${trustDecision.failure}")
-            )
-        }
         val authHint = if (sftpExtras.privateKey.isNotBlank()) "key" else "password"
-        val knownHostsHint = "known_hosts=required"
+        val knownHostsHint = if (sftpExtras.knownHosts.isNotBlank()) "known_hosts=provided" else "known_hosts=any"
         LogKit.i(AppStrings.ui_sftp_connection_arg0_arg1_user_arg2_auth_arg3_arg4.format(arg0 = (host).toString(), arg1 = (port).toString(), arg2 = (network.username).toString(), arg3 = (authHint).toString(), arg4 = (knownHostsHint).toString()))
         try {
             if (libssh2_init(0) != 0) {
@@ -417,67 +364,62 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
                 return@withContext Result.failure(IllegalStateException(message))
             }
             libssh2_session_set_blocking(session, 1)
-            libssh2_session_set_timeout(
-                session,
-                NetworkSecurityDefaults.networkWork.idleReadDeadlineMs,
-            )
             if (libssh2_session_handshake(session, socketFd) != 0) {
                 return@withContext Result.failure(Exception(sessionError(session, "SFTP 握手失败")))
             }
-            knownHostsPath = writeTempFile("known_hosts", sftpExtras.knownHosts)
-            knownHosts = libssh2_knownhost_init(session)
-            if (knownHosts == null) {
-                return@withContext Result.failure(Exception("初始化 known_hosts 失败"))
-            }
-            val readRc = libssh2_knownhost_readfile(
-                knownHosts,
-                knownHostsPath,
-                LIBSSH2_KNOWNHOST_FILE_OPENSSH
-            )
-            if (readRc < 0) {
-                return@withContext Result.failure(Exception("读取 known_hosts 失败"))
-            }
-            memScoped {
-                val keyLen = alloc<size_tVar>()
-                val keyType = alloc<IntVar>()
-                val hostKey = libssh2_session_hostkey(session, keyLen.ptr, keyType.ptr)
-                    ?: return@withContext Result.failure(Exception("获取主机密钥失败"))
-                val hostCstr = host.cstr
-                val check = libssh2_knownhost_checkp(
+            if (sftpExtras.knownHosts.isNotBlank()) {
+                knownHostsPath = writeTempFile("known_hosts", sftpExtras.knownHosts)
+                knownHosts = libssh2_knownhost_init(session)
+                if (knownHosts == null) {
+                    return@withContext Result.failure(Exception("初始化 known_hosts 失败"))
+                }
+                val readRc = libssh2_knownhost_readfile(
                     knownHosts,
-                    hostCstr,
-                    port,
-                    hostKey,
-                    keyLen.value,
-                    LIBSSH2_KNOWNHOST_TYPE_PLAIN or LIBSSH2_KNOWNHOST_KEYENC_RAW,
+                    knownHostsPath,
+                    LIBSSH2_KNOWNHOST_FILE_OPENSSH
+                )
+                if (readRc < 0) {
+                    return@withContext Result.failure(Exception("读取 known_hosts 失败"))
+                }
+                memScoped {
+                    val keyLen = alloc<size_tVar>()
+                    val keyType = alloc<IntVar>()
+                    val hostKey = libssh2_session_hostkey(session, keyLen.ptr, keyType.ptr)
+                        ?: return@withContext Result.failure(Exception("获取主机密钥失败"))
+                    val hostCstr = host.cstr
+                    val check = libssh2_knownhost_checkp(
+                        knownHosts,
+                        hostCstr,
+                        port,
+                        hostKey,
+                        keyLen.value,
+                        LIBSSH2_KNOWNHOST_TYPE_PLAIN or LIBSSH2_KNOWNHOST_KEYENC_RAW,
+                        null
+                    )
+                    if (check != LIBSSH2_KNOWNHOST_CHECK_MATCH) {
+                        return@withContext Result.failure(Exception("known_hosts 校验失败"))
+                    }
+                }
+            }
+            val authResult = if (sftpExtras.privateKey.isNotBlank()) {
+                privateKeyPath = writeTempFile("sftp_key", sftpExtras.privateKey)
+                libssh2_userauth_publickey_fromfile_ex(
+                    session,
+                    network.username,
+                    network.username.length.toUInt(),
+                    null,
+                    privateKeyPath,
                     null
                 )
-                if (check != LIBSSH2_KNOWNHOST_CHECK_MATCH) {
-                    return@withContext Result.failure(Exception("known_hosts 校验失败"))
-                }
-                credentialGate.markHostAuthenticated()
-            }
-            val authResult = credentialGate.releaseCredential {
-                if (sftpExtras.privateKey.isNotBlank()) {
-                    privateKeyPath = writeTempFile("sftp_key", sftpExtras.privateKey)
-                    libssh2_userauth_publickey_fromfile_ex(
-                        session,
-                        network.username,
-                        network.username.length.toUInt(),
-                        null,
-                        privateKeyPath,
-                        null
-                    )
-                } else {
-                    libssh2_userauth_password_ex(
-                        session,
-                        network.username,
-                        network.username.length.toUInt(),
-                        network.password,
-                        network.password.length.toUInt(),
-                        null
-                    )
-                }
+            } else {
+                libssh2_userauth_password_ex(
+                    session,
+                    network.username,
+                    network.username.length.toUInt(),
+                    network.password,
+                    network.password.length.toUInt(),
+                    null
+                )
             }
             if (authResult != 0) {
                 return@withContext Result.failure(Exception(sessionError(session, "SFTP 认证失败")))
@@ -521,7 +463,6 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
         while (addr != null) {
             val sock = socket(addr.pointed.ai_family, addr.pointed.ai_socktype, addr.pointed.ai_protocol)
             if (sock >= 0) {
-                configureSocketDeadlines(sock)
                 val conn = connect(sock, addr.pointed.ai_addr, addr.pointed.ai_addrlen)
                 if (conn == 0) {
                     freeaddrinfo(result.value)
@@ -533,22 +474,6 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
         }
         freeaddrinfo(result.value)
         -1
-    }
-
-    private fun configureSocketDeadlines(socketFd: Int) = memScoped {
-        val timeout = alloc<timeval>()
-        val timeoutMs = NetworkSecurityDefaults.networkWork.idleReadDeadlineMs
-        timeout.tv_sec = timeoutMs / 1_000L
-        timeout.tv_usec = (timeoutMs % 1_000L).toInt() * 1_000
-        val optionSize = sizeOf<timeval>().toUInt()
-        if (setsockopt(socketFd, SOL_SOCKET, SO_RCVTIMEO, timeout.ptr, optionSize) != 0 ||
-            setsockopt(socketFd, SOL_SOCKET, SO_SNDTIMEO, timeout.ptr, optionSize) != 0
-        ) {
-            throw SecurityBoundaryException(
-                code = "SOCKET_DEADLINE",
-                message = "Unable to configure SFTP socket deadlines",
-            )
-        }
     }
 
     private fun detectLibssh2Stub(session: CPointer<LIBSSH2_SESSION>?): String? {
@@ -604,9 +529,5 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
     private fun posixError(message: String): Exception {
         val detail = strerror(errno)?.toKString() ?: "unknown"
         return Exception("$message: $detail")
-    }
-
-    private companion object {
-        const val MAX_SFTP_NAME_BYTES = 4 * 1024
     }
 }

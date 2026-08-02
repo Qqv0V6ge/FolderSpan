@@ -11,11 +11,11 @@
 			<key>NSExtensionActivationRule</key>
 			<dict>
 				<key>NSExtensionActivationSupportsFileWithMaxCount</key>
-				<integer>32</integer>
+				<integer>100</integer>
 				<key>NSExtensionActivationSupportsImageWithMaxCount</key>
-				<integer>32</integer>
+				<integer>100</integer>
 				<key>NSExtensionActivationSupportsMovieWithMaxCount</key>
-				<integer>32</integer>
+				<integer>100</integer>
 			</dict>
 		</dict>
 		<key>NSExtensionPointIdentifier</key>

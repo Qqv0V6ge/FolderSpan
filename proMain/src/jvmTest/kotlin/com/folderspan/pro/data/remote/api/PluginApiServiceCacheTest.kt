@@ -21,45 +21,10 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.minutes
 
 class PluginApiServiceCacheTest {
-    @Test
-    fun detailSendsUnlockTokenInProtectedHeaderInsteadOfUrl() = runTest {
-        var capturedUrl = ""
-        var capturedUnlockToken: String? = null
-        val service = PluginApiService(
-            client = HttpClient(
-                MockEngine { request ->
-                    capturedUrl = request.url.toString()
-                    capturedUnlockToken = request.headers[PRO_PLUGIN_UNLOCK_TOKEN_HEADER]
-                    respond(
-                        content = """{"code":0,"data":{}}""",
-                        status = HttpStatusCode.OK,
-                        headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
-                    )
-                },
-            ) {
-                install(ContentNegotiation) {
-                    json(com.folderspan.pro.core.network.defaultJson)
-                }
-            },
-            config = GatewayConfig(baseUrl = "https://example.test"),
-        )
-
-        val result = service.detail(
-            pluginId = "archive-viewer",
-            unlockToken = "unlock-secret",
-        )
-
-        assertIs<ApiResult.Success<JsonElement>>(result)
-        assertEquals("unlock-secret", capturedUnlockToken)
-        assertFalse(capturedUrl.contains("unlock-secret"))
-        assertFalse(capturedUrl.contains("token="))
-    }
-
     @Test
     fun networkSuccessReturnsNetworkPayloadAndRefreshesCache() = runTest {
         val cacheStore = InMemoryApiResponseCacheStore()

@@ -41,7 +41,6 @@ object SettingsUtils {
     const val KEY_APPEARANCE_CUSTOM_COLOR_ENABLED = "settings.appearance.customColor.enabled"
     const val KEY_APPEARANCE_CUSTOM_PRIMARY = "settings.appearance.customColor.seed"
     const val KEY_CRYPTO_KEY = "settings.crypto.key"
-    const val KEY_CRYPTO_KEY_ENROLLMENT_VERSION = "settings.crypto.keyEnrollmentVersion"
     const val KEY_CRYPTO_ALGORITHM = "settings.crypto.algorithm"
     const val KEY_CRYPTO_KEY_ALGORITHM = "settings.crypto.keyAlgorithm"
     const val KEY_CRYPTO_KEY_DIGEST_ALGORITHM = "settings.crypto.keyDigestAlgorithm"
@@ -67,10 +66,6 @@ object SettingsUtils {
     const val KEY_SETTINGS_SYNC_ENTRY_TIMESTAMPS = "settings.sync.entryTimestamps"
     const val KEY_SETTINGS_SYNC_PENDING_SETTING_KEYS = "settings.sync.pendingSettingKeys"
     const val KEY_SETTINGS_SYNC_PENDING_SNAPSHOT_KEYS = "settings.sync.pendingSnapshotKeys"
-    const val KEY_SYNC_ENCRYPTION_KEY_WRAPPED = "settings.sync.encryption.wrappedKey"
-    const val KEY_SYNC_ENCRYPTION_KEY_VERSION = "settings.sync.encryption.keyVersion"
-    const val KEY_SYNC_ENCRYPTION_ACCOUNT_FINGERPRINT =
-        "settings.sync.encryption.accountFingerprint"
     const val KEY_MANUAL_DATA_SYNC_SELECTED_CATEGORIES = "settings.sync.manualData.selectedCategories"
     const val KEY_EDITOR_SEARCH_HISTORY = "settings.editor.searchHistory"
     const val KEY_EDITOR_SHOW_LINE_NUMBERS = "settings.editor.showLineNumbers"
@@ -97,11 +92,14 @@ object SettingsUtils {
         SyncableSetting(KEY_DEVICE_NAME, SettingValueType.String, ""),
         SyncableSetting(KEY_FILE_SHARE_ENABLED, SettingValueType.Boolean, "true"),
         SyncableSetting(KEY_FILE_SHARE_PORT, SettingValueType.Int, "12040"),
+        SyncableSetting(KEY_FILE_SHARE_AUTO_AUTHORIZE_DEVICE_CONNECT, SettingValueType.Boolean, "false"),
+        SyncableSetting(KEY_FILE_SHARE_AUTO_AUTHORIZE_ROLE_ID, SettingValueType.Long, "2"),
         SyncableSetting(KEY_EASY_FILE_SHARE_PORT, SettingValueType.Int, "1204"),
         SyncableSetting(KEY_EASY_FILE_SHARE_AUTO_START, SettingValueType.Boolean, "false"),
         SyncableSetting(KEY_EASY_FILE_SHARE_AUTO_START_ON_OPEN, SettingValueType.Boolean, "false"),
         SyncableSetting(KEY_EASY_FILE_SHARE_SHARE_PATHS, SettingValueType.StringList, "[]"),
         SyncableSetting(KEY_EASY_FILE_SHARE_AUTO_STOP_ON_EXIT, SettingValueType.Boolean, "false"),
+        SyncableSetting(KEY_EASY_FILE_SHARE_AUTO_APPROVE, SettingValueType.Boolean, "false"),
         SyncableSetting(KEY_EASY_FILE_SHARE_PASSWORD_ACCESS, SettingValueType.Boolean, "false"),
         SyncableSetting(KEY_EASY_FILE_SHARE_ENCRYPTION, SettingValueType.Boolean, "false"),
         SyncableSetting(KEY_EASY_FILE_SHARE_HIDE_FILE, SettingValueType.Boolean, "false"),
@@ -133,30 +131,8 @@ object SettingsUtils {
     private val syncableSettingsByKey: Map<String, SyncableSetting> =
         syncableSettings.associateBy { it.key }
 
-    private val remotelyApplicableSettingKeys: Set<String> = setOf(
-        KEY_DEVICE_NAME,
-        KEY_FILE_FILTER_SHOW_HIDDEN,
-        KEY_FILE_VIEW_GRID,
-        KEY_APPEARANCE_THEME_MODE,
-        KEY_APPEARANCE_DYNAMIC_COLOR,
-        KEY_APPEARANCE_CUSTOM_COLOR_ENABLED,
-        KEY_APPEARANCE_CUSTOM_PRIMARY,
-        KEY_NETWORK_FILTER_PROTOCOL,
-        KEY_DRAWER_EXPAND_BOOKMARK,
-        KEY_DRAWER_EXPAND_DEVICE,
-        KEY_DRAWER_EXPAND_SHARE,
-        KEY_DRAWER_EXPAND_NETWORK,
-        KEY_DRAWER_EXPAND_SYNC,
-        KEY_DRAWER_SHOW_DEVICE,
-        KEY_DRAWER_SHOW_NETWORK,
-        KEY_DRAWER_SHOW_SYNC,
-    )
-
     fun syncableSettingOrNull(key: String): SyncableSetting? =
         syncableSettingsByKey[key]
-
-    fun remotelyApplicableSettingOrNull(key: String): SyncableSetting? =
-        syncableSettingsByKey[key]?.takeIf { setting -> setting.key in remotelyApplicableSettingKeys }
 
     fun notifySettingChanged(key: String) {
         SettingsChangeSync.onSettingChanged(key)
@@ -422,11 +398,12 @@ object CryptoSettings {
 
     private lateinit var settings: Settings
 
+    // 默认值，使用AES-256
+    private const val DEFAULT_KEY = "J83YldwkAf924SMxRbqhqBq3jaqwsO9x" // 32位密钥 (AES-256)
     private const val DEFAULT_ALGORITHM = "AES/CBC/PKCS5Padding"
     private const val DEFAULT_KEY_ALGORITHM = "AES"
     private const val DEFAULT_KEY_DIGEST_ALGORITHM = "SHA-256"
     private const val DEFAULT_IV_SIZE = 16
-    const val PORTABLE_KEY_ENROLLMENT_VERSION = 2
 
     /**
      * 初始化设置
@@ -436,32 +413,10 @@ object CryptoSettings {
     }
 
     /**
-     * 获取加密密钥。未明确登记可移植密钥时，使用平台保护的安装级随机密钥。
+     * 获取加密密钥
      */
     fun getKey(): String {
-        return enrolledPortableKeyOrNull(settings)
-            ?: platformCredentialEncryptionKey(settings)
-    }
-
-    /**
-     * 只有用户在当前版本明确登记的可移植密钥，才可用于跨设备凭据快照。
-     * 旧版本没有登记标记的值不会自动恢复跨设备解密权限。
-     */
-    fun hasInstallationSpecificKey(settings: Settings): Boolean {
-        return enrolledPortableKeyOrNull(settings) != null
-    }
-
-    private fun enrolledPortableKeyOrNull(settings: Settings): String? {
-        if (
-            settings.getInt(
-                SettingsUtils.KEY_CRYPTO_KEY_ENROLLMENT_VERSION,
-                0,
-            ) != PORTABLE_KEY_ENROLLMENT_VERSION
-        ) {
-            return null
-        }
-        return settings.getStringOrNull(SettingsUtils.KEY_CRYPTO_KEY)
-            ?.takeIf { it.isNotBlank() }
+        return settings.getString(SettingsUtils.KEY_CRYPTO_KEY, DEFAULT_KEY)
     }
 
     /**

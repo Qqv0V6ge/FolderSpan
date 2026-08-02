@@ -2,12 +2,6 @@ package com.folderspan.service.network
 
 import com.folderspan.data.main.network.Network
 import com.folderspan.exception.NetworkUnsupportedException
-import com.folderspan.security.NetworkSecurityDefaults
-import com.folderspan.security.NetworkWorkBudgetTracker
-import com.folderspan.security.PaginationProgressGuard
-import com.folderspan.security.SecurityBoundaryException
-import com.folderspan.security.checkedTransferEndOffset
-import com.folderspan.security.requireDeclaredTransferBytes
 import com.folderspan.service.http.client.createNoProxyHttpClient
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
@@ -35,27 +29,9 @@ private const val S3_MULTIPART_STATE_VERSION = "S3-MPU-V1"
 private const val S3_EMPTY_PAYLOAD_SHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 private val S3_ERROR_RESPONSE_REGEX = "(?is)<\\s*Error\\b".toRegex()
 
-internal fun isSecureS3Endpoint(host: String, endpoint: String): Boolean {
-    val endpointValue = endpoint.trim().ifBlank { host.trim() }
-    if (endpointValue.isBlank()) return false
-    return runCatching {
-        val parsed = Url(endpointValue)
-        parsed.protocol == URLProtocol.HTTPS && parsed.host.isNotBlank()
-    }.getOrDefault(false)
-}
-
-internal fun requireSecureS3Endpoint(host: String, endpoint: String): Url {
-    val endpointValue = endpoint.trim().ifBlank { host.trim() }
-    require(isSecureS3Endpoint(host = host, endpoint = endpoint)) {
-        "S3 Endpoint 必须使用 https://。"
-    }
-    return Url(endpointValue)
-}
-
 internal class KtorS3NetworkClient(
     private val network: Network,
     overrideClient: HttpClient? = null,
-    private val maxDownloadBytes: Long = NetworkSecurityDefaults.MAX_DECLARED_TRANSFER_BYTES,
 ) : NetworkClient, ChunkReadableNetworkClient {
     private val extras = network.extras.s3
     private val bucketName = extras.bucket.trim()
@@ -68,13 +44,8 @@ internal class KtorS3NetworkClient(
 
     private val client: HttpClient = overrideClient ?: createNoProxyHttpClient {
         expectSuccess = false
-        applyRemoteStorageHttpSecurity()
     }
     private val endpointConfig = resolveEndpointConfig()
-
-    init {
-        require(maxDownloadBytes > 0L)
-    }
 
     override suspend fun list(
         path: String,
@@ -87,8 +58,6 @@ internal class KtorS3NetworkClient(
 
         return runWithConfig(operation = "列表", detail = normalizedPath) {
             val entriesByPath = LinkedHashMap<String, NetworkFileEntry>()
-            val budget = newNetworkWorkBudget()
-            val pagination = PaginationProgressGuard<String>()
             var continuationToken: String? = null
             do {
                 val query = linkedMapOf(
@@ -110,17 +79,14 @@ internal class KtorS3NetworkClient(
                 if (!response.status.isSuccess()) {
                     return@runWithConfig failureWithResponse("S3 列表失败", response)
                 }
-                val responseText = response.readBoundedText()
-                budget.consumeResponse(responseText.byteCount)
-                val page = parseListObjectsPage(responseText.text)
-                budget.consumeParsedItem(page.commonPrefixes.size + page.contents.size)
+                val page = parseListObjectsPage(response.bodyAsText())
 
                 page.commonPrefixes.forEach { rawPrefix ->
                     val dirKey = rawPrefix.trim().trimEnd('/')
                     if (dirKey.isBlank()) return@forEach
                     val entryPath = "/$dirKey"
                     if (comparablePath(entryPath) == currentComparablePath) return@forEach
-                    val dirName = requireSafeRemoteEntryName(dirKey.substringAfterLast('/', dirKey))
+                    val dirName = dirKey.substringAfterLast('/', dirKey)
                     if (dirName.isBlank()) return@forEach
                     if (!entriesByPath.containsKey(entryPath)) {
                         entriesByPath[entryPath] = NetworkFileEntry(
@@ -149,9 +115,7 @@ internal class KtorS3NetworkClient(
                     val entryPath = "/$normalizedKey"
                     if (comparablePath(entryPath) == currentComparablePath) return@forEach
 
-                    val name = requireSafeRemoteEntryName(
-                        normalizedKey.substringAfterLast('/', normalizedKey)
-                    )
+                    val name = normalizedKey.substringAfterLast('/', normalizedKey)
                     if (name.isBlank()) return@forEach
                     val updated = parseInstant(item.lastModified)
                     if (!entriesByPath.containsKey(entryPath)) {
@@ -167,11 +131,7 @@ internal class KtorS3NetworkClient(
                     }
                 }
 
-                continuationToken = if (page.isTruncated) {
-                    pagination.record(page.nextContinuationToken?.takeIf { it.isNotBlank() })
-                } else {
-                    null
-                }
+                continuationToken = page.nextContinuationToken
             } while (!continuationToken.isNullOrBlank())
 
             val entries = entriesByPath.values.toList()
@@ -189,19 +149,9 @@ internal class KtorS3NetworkClient(
         val key = normalizeObjectKey(remotePath, keepTrailingSlash = false)
         if (key.isBlank()) return Result.failure(IllegalArgumentException("S3 对象路径不能为空"))
 
-        val hasExpectedTotal = size >= 0L
-        val expectedTotal = runCatching {
-            requireDeclaredTransferBytes(size.coerceAtLeast(0L), maxDownloadBytes)
-        }.getOrElse { error ->
-            return Result.failure(error)
-        }
         return runWithConfig(operation = "下载", detail = key) {
+            val expectedTotal = size.coerceAtLeast(0L)
             val existingSize = localExistingFileSize(localPath)
-            runCatching {
-                requireDeclaredTransferBytes(existingSize, maxDownloadBytes)
-            }.getOrElse { error ->
-                return@runWithConfig Result.failure(error)
-            }
             if (existingSize > 0L && expectedTotal > 0L && existingSize >= expectedTotal) {
                 onProgress(expectedTotal, expectedTotal)
                 LogKit.i("S3 下载跳过(本地已完整): $key")
@@ -220,15 +170,8 @@ internal class KtorS3NetworkClient(
             ) { response ->
                 if (existingSize > 0L && response.status == HttpStatusCode.RequestedRangeNotSatisfiable) {
                     val remoteTotal = parseUnsatisfiedRangeTotal(response.headers[HttpHeaders.ContentRange])
-                    val boundedRemoteTotal = remoteTotal?.let { declared ->
-                        runCatching {
-                            requireDeclaredTransferBytes(declared, maxDownloadBytes)
-                        }.getOrElse { error ->
-                            return@executeSignedRequest Result.failure(error)
-                        }
-                    }
-                    if (boundedRemoteTotal != null && existingSize >= boundedRemoteTotal) {
-                        onProgress(boundedRemoteTotal, boundedRemoteTotal)
+                    if (remoteTotal != null && existingSize >= remoteTotal) {
+                        onProgress(remoteTotal, remoteTotal)
                         LogKit.i("S3 下载跳过(服务端范围不可满足，视为已完成): $key")
                         return@executeSignedRequest Result.success(true)
                     }
@@ -238,27 +181,11 @@ internal class KtorS3NetworkClient(
                 }
 
                 val isPartialResponse = existingSize > 0L && response.status == HttpStatusCode.PartialContent
-                val contentRange = if (isPartialResponse) {
-                    parseContentRange(response.headers[HttpHeaders.ContentRange])
-                } else {
-                    null
-                }
                 val writeOffset = if (isPartialResponse) {
+                    val contentRange = parseContentRange(response.headers[HttpHeaders.ContentRange])
                     if (contentRange == null || contentRange.start != existingSize) {
                         return@executeSignedRequest Result.failure(
                             Exception("S3 续传失败: 服务端返回范围与本地偏移不一致")
-                        )
-                    }
-                    if (
-                        contentRange.end < contentRange.start ||
-                        contentRange.end >= maxDownloadBytes ||
-                        contentRange.total?.let { total -> total <= contentRange.end } == true
-                    ) {
-                        return@executeSignedRequest Result.failure(
-                            SecurityBoundaryException(
-                                code = "TRANSFER_FILE_BYTES",
-                                message = "S3 响应范围超过下载大小限制",
-                            ),
                         )
                     }
                     existingSize
@@ -266,37 +193,12 @@ internal class KtorS3NetworkClient(
                     0L
                 }
 
-                val responseLength = runCatching {
-                    response.contentLength()?.let { declared ->
-                        requireDeclaredTransferBytes(declared, maxDownloadBytes)
-                    }
-                }.getOrElse { error ->
-                    return@executeSignedRequest Result.failure(error)
-                }
                 val totalBytes = if (isPartialResponse) {
-                    contentRange?.total
-                        ?.let { declared -> requireDeclaredTransferBytes(declared, maxDownloadBytes) }
-                        ?: when {
-                            hasExpectedTotal -> expectedTotal
-                            responseLength != null -> {
-                                if (responseLength > maxDownloadBytes - existingSize) {
-                                    return@executeSignedRequest Result.failure(
-                                        SecurityBoundaryException(
-                                            code = "TRANSFER_FILE_BYTES",
-                                            message = "S3 响应范围超过下载大小限制",
-                                        ),
-                                    )
-                                }
-                                existingSize + responseLength
-                            }
-                            else -> 0L
-                        }
+                    val contentRange = parseContentRange(response.headers[HttpHeaders.ContentRange])
+                    contentRange?.total ?: (existingSize + (response.headers[HttpHeaders.ContentLength]?.toLongOrNull()
+                        ?: 0L))
                 } else {
-                    when {
-                        hasExpectedTotal -> expectedTotal
-                        responseLength != null -> responseLength
-                        else -> 0L
-                    }
+                    response.headers[HttpHeaders.ContentLength]?.toLongOrNull() ?: expectedTotal
                 }
 
                 val prepareResult = prepareLocalFileForDownload(
@@ -312,65 +214,19 @@ internal class KtorS3NetworkClient(
                 val channel = response.bodyAsChannel()
                 val buffer = ByteArray(S3_STREAM_BUFFER_SIZE)
                 var offset = writeOffset
-                var responseBytes = 0L
                 while (!channel.isClosedForRead) {
                     val read = channel.readAvailable(buffer, 0, buffer.size)
                     if (read <= 0) break
                     val chunk = buffer.copyOf(read)
-                    val nextResponseBytes = checkedTransferEndOffset(
-                        offset = responseBytes,
-                        chunkBytes = read,
-                        maxBytes = maxDownloadBytes,
-                    )
-                    if (responseLength != null && nextResponseBytes > responseLength) {
-                        return@executeSignedRequest Result.failure(
-                            SecurityBoundaryException(
-                                code = "TRANSFER_FILE_BYTES",
-                                message = "S3 响应数据超过声明的对象大小",
-                            ),
-                        )
-                    }
-                    val nextOffset = checkedTransferEndOffset(
-                        offset = offset,
-                        chunkBytes = read,
-                        maxBytes = maxDownloadBytes,
-                    )
-                    if (totalBytes > 0L && nextOffset > totalBytes) {
-                        return@executeSignedRequest Result.failure(
-                            SecurityBoundaryException(
-                                code = "TRANSFER_FILE_BYTES",
-                                message = "S3 响应数据超过声明的对象大小",
-                            ),
-                        )
-                    }
-                    val writeResult = FileUtils.writeBytes(localPath, nextOffset, chunk, offset)
+                    val fileSize = if (totalBytes > 0L) totalBytes else offset + read
+                    val writeResult = FileUtils.writeBytes(localPath, fileSize, chunk, offset)
                     if (writeResult.isFailure) {
                         val error = writeResult.exceptionOrNull() ?: Exception("写入失败")
                         return@executeSignedRequest Result.failure(error)
                     }
-                    responseBytes = nextResponseBytes
-                    offset = nextOffset
+                    offset += read
                     val progressTotal = if (totalBytes > 0L) totalBytes else offset
                     onProgress(offset, progressTotal)
-                }
-                if (responseLength != null && responseBytes != responseLength) {
-                    return@executeSignedRequest Result.failure(
-                        SecurityBoundaryException(
-                            code = "TRANSFER_FILE_BYTES",
-                            message = "S3 响应在声明长度之前提前结束",
-                        ),
-                    )
-                }
-                val hasFinalLength = isPartialResponse && contentRange?.total != null ||
-                    hasExpectedTotal ||
-                    responseLength != null
-                if (hasFinalLength && offset != totalBytes) {
-                    return@executeSignedRequest Result.failure(
-                        SecurityBoundaryException(
-                            code = "TRANSFER_FILE_BYTES",
-                            message = "S3 下载未达到声明的对象大小",
-                        ),
-                    )
                 }
                 val progressTotal = if (totalBytes > 0L) totalBytes else offset
                 onProgress(offset, progressTotal)
@@ -388,12 +244,6 @@ internal class KtorS3NetworkClient(
         val key = normalizeObjectKey(remotePath, keepTrailingSlash = false)
         if (key.isBlank()) return Result.failure(IllegalArgumentException("S3 对象路径不能为空"))
 
-        val hasExpectedTotal = size >= 0L
-        val expectedTotal = runCatching {
-            requireDeclaredTransferBytes(size.coerceAtLeast(0L), maxDownloadBytes)
-        }.getOrElse { error ->
-            return Result.failure(error)
-        }
         return runWithConfig(operation = "流式下载", detail = key) {
             executeSignedRequest(
                 method = HttpMethod.Get,
@@ -403,55 +253,18 @@ internal class KtorS3NetworkClient(
                     return@executeSignedRequest failureWithResponse("S3 流式下载失败", response)
                 }
 
-                val responseLength = runCatching {
-                    response.contentLength()?.let { declared ->
-                        requireDeclaredTransferBytes(declared, maxDownloadBytes)
-                    }
-                }.getOrElse { error ->
-                    return@executeSignedRequest Result.failure(error)
-                }
-                val totalBytes = responseLength ?: expectedTotal
+                val totalBytes = response.contentLength()?.takeIf { it > 0L } ?: size.coerceAtLeast(0L)
                 val channel = response.bodyAsChannel()
                 val buffer = ByteArray(S3_STREAM_BUFFER_SIZE)
-                var receivedBytes = 0L
                 while (!channel.isClosedForRead) {
                     val read = channel.readAvailable(buffer, 0, buffer.size)
                     if (read <= 0) break
-                    val nextReceivedBytes = checkedTransferEndOffset(
-                        offset = receivedBytes,
-                        chunkBytes = read,
-                        maxBytes = maxDownloadBytes,
-                    )
-                    if (responseLength != null && nextReceivedBytes > responseLength) {
-                        return@executeSignedRequest Result.failure(
-                            SecurityBoundaryException(
-                                code = "TRANSFER_FILE_BYTES",
-                                message = "S3 响应数据超过声明的对象大小",
-                            ),
-                        )
-                    }
                     val chunkResult = onChunk(buffer.copyOf(read), totalBytes)
                     if (chunkResult.isFailure) {
                         return@executeSignedRequest Result.failure(
                             chunkResult.exceptionOrNull() ?: Exception("S3 流式下载失败")
                         )
                     }
-                    receivedBytes = nextReceivedBytes
-                }
-                val requiredBytes = when {
-                    hasExpectedTotal -> expectedTotal
-                    responseLength != null -> responseLength
-                    else -> null
-                }
-                if (responseLength != null && receivedBytes != responseLength ||
-                    requiredBytes != null && receivedBytes != requiredBytes
-                ) {
-                    return@executeSignedRequest Result.failure(
-                        SecurityBoundaryException(
-                            code = "TRANSFER_FILE_BYTES",
-                            message = "S3 流式响应未达到声明的对象大小",
-                        ),
-                    )
                 }
                 LogKit.i("S3 流式下载成功: $key")
                 Result.success(true)
@@ -779,7 +592,7 @@ internal class KtorS3NetworkClient(
         if (!response.status.isSuccess()) {
             return failureWithResponse("S3 创建分片上传失败", response)
         }
-        val body = response.readBoundedText().text
+        val body = runCatching { response.bodyAsText() }.getOrDefault("")
         val uploadId = extractTagValue(body, "UploadId")?.let(::unescapeXml)?.trim().orEmpty()
         if (uploadId.isBlank()) {
             return Result.failure(Exception("S3 创建分片上传失败: UploadId 为空"))
@@ -792,10 +605,6 @@ internal class KtorS3NetworkClient(
         uploadId: String,
     ): Result<List<S3MultipartPart>> {
         val parts = mutableListOf<S3MultipartPart>()
-        val budget = newNetworkWorkBudget()
-        val pagination = PaginationProgressGuard<Int>(
-            advances = { previous, next -> next > previous },
-        )
         var marker: Int? = null
         do {
             val query = linkedMapOf("uploadId" to uploadId)
@@ -811,16 +620,10 @@ internal class KtorS3NetworkClient(
             if (!response.status.isSuccess()) {
                 return failureWithResponse("S3 查询分片上传失败", response)
             }
-            val responseText = response.readBoundedText()
-            budget.consumeResponse(responseText.byteCount)
-            val page = parseListPartsPage(responseText.text)
-            budget.consumeParsedItem(page.parts.size)
+            val xml = runCatching { response.bodyAsText() }.getOrDefault("")
+            val page = parseListPartsPage(xml)
             parts += page.parts
-            marker = if (page.isTruncated) {
-                pagination.record(page.nextPartNumberMarker)
-            } else {
-                null
-            }
+            marker = if (page.isTruncated) page.nextPartNumberMarker else null
         } while (marker != null)
 
         return Result.success(
@@ -893,10 +696,6 @@ internal class KtorS3NetworkClient(
         )
         if (!response.status.isSuccess()) {
             return failureWithResponse("S3 完成分片上传失败", response)
-        }
-        val responseBody = response.readBoundedText().text
-        validateCopyObjectResponse(responseBody)?.let { error ->
-            return Result.failure(error)
         }
         return Result.success(true)
     }
@@ -1313,8 +1112,6 @@ internal class KtorS3NetworkClient(
 
     private suspend fun listAllKeys(prefix: String): Result<List<String>> {
         val keys = mutableListOf<String>()
-        val budget = newNetworkWorkBudget()
-        val pagination = PaginationProgressGuard<String>()
         var continuationToken: String? = null
         do {
             val query = linkedMapOf("list-type" to "2", "prefix" to prefix)
@@ -1329,19 +1126,12 @@ internal class KtorS3NetworkClient(
             if (!response.status.isSuccess()) {
                 return failureWithResponse("S3 列表失败", response)
             }
-            val responseText = response.readBoundedText()
-            budget.consumeResponse(responseText.byteCount)
-            val page = parseListObjectsPage(responseText.text)
-            budget.consumeParsedItem(page.commonPrefixes.size + page.contents.size)
+            val page = parseListObjectsPage(response.bodyAsText())
             page.contents.forEach { item ->
                 val key = item.key.trim()
                 if (key.isNotBlank()) keys += key
             }
-            continuationToken = if (page.isTruncated) {
-                pagination.record(page.nextContinuationToken?.takeIf { it.isNotBlank() })
-            } else {
-                null
-            }
+            continuationToken = page.nextContinuationToken
         } while (!continuationToken.isNullOrBlank())
         return Result.success(keys)
     }
@@ -1390,7 +1180,7 @@ internal class KtorS3NetworkClient(
             }
             return failureWithResponse("S3 复制失败", response)
         }
-        val responseBody = response.readBoundedText().text
+        val responseBody = response.bodyAsText()
         val validationError = validateCopyObjectResponse(responseBody)
         if (validationError != null) {
             LogKit.w(validationError.message.orEmpty())
@@ -1427,14 +1217,12 @@ internal class KtorS3NetworkClient(
             )
         }.getOrElse { return false }
         if (!response.status.isSuccess()) return false
-        val page = parseListObjectsPage(response.readBoundedText().text)
+        val page = parseListObjectsPage(response.bodyAsText())
         return page.contents.isNotEmpty() || page.commonPrefixes.isNotEmpty()
     }
 
     private suspend fun <T> failureWithResponse(message: String, response: HttpResponse): Result<T> {
-        val body = runCatching { response.readBoundedText().text }.getOrElse { error ->
-            return Result.failure(error)
-        }
+        val body = runCatching { response.bodyAsText() }.getOrElse { "" }
         val errorMessage = buildString {
             append(message)
             append(": HTTP ")
@@ -1446,15 +1234,6 @@ internal class KtorS3NetworkClient(
         }
         LogKit.w(errorMessage)
         return Result.failure(Exception(errorMessage))
-    }
-
-    private fun newNetworkWorkBudget(): NetworkWorkBudgetTracker {
-        val startedAt = Clock.System.now().toEpochMilliseconds()
-        return NetworkWorkBudgetTracker(
-            budget = NetworkSecurityDefaults.networkWork,
-            startedAtMs = startedAt,
-            nowMs = { Clock.System.now().toEpochMilliseconds() },
-        )
     }
 
     private suspend fun resolveLocalFileSize(localPath: String, hintedSize: Long): Long {
@@ -1472,10 +1251,7 @@ internal class KtorS3NetworkClient(
 
     private fun resolveEndpointConfig(): S3EndpointConfig {
         if (!endpointInput.isNullOrBlank()) {
-            val parsed = requireSecureS3Endpoint(
-                host = network.host,
-                endpoint = extras.endpoint,
-            )
+            val parsed = Url(endpointInput)
             val port = parsed.port.takeIf { it != parsed.protocol.defaultPort }
             return S3EndpointConfig(
                 protocol = parsed.protocol,
@@ -1572,78 +1348,50 @@ internal class KtorS3NetworkClient(
     }
 
     private fun parseListObjectsPage(xml: String): ListObjectsPage {
-        val maxItems = NetworkSecurityDefaults.networkWork.maxParsedItems
-        val commonPrefixes = mutableListOf<String>()
-        COMMON_PREFIX_REGEX.findAll(xml).forEach { match ->
-            val prefix = match.groupValues.getOrNull(1)?.trim()?.let(::unescapeXml)
-            if (!prefix.isNullOrBlank()) {
-                if (commonPrefixes.size >= maxItems) {
-                    throw com.folderspan.security.SecurityBoundaryException(
-                        code = "PARSED_ITEMS",
-                        message = "S3 list response exceeds the configured item limit",
-                    )
-                }
-                commonPrefixes += prefix
+        val commonPrefixes = COMMON_PREFIX_REGEX.findAll(xml)
+            .mapNotNull { match ->
+                match.groupValues.getOrNull(1)?.trim()?.let(::unescapeXml)
             }
-        }
+            .filter { item -> item.isNotBlank() }
+            .toList()
 
-        val contents = mutableListOf<S3ObjectItem>()
-        CONTENTS_REGEX.findAll(xml).forEach { match ->
-            val block = match.groupValues.getOrNull(1) ?: return@forEach
+        val contents = CONTENTS_REGEX.findAll(xml).mapNotNull { match ->
+            val block = match.groupValues.getOrNull(1) ?: return@mapNotNull null
             val key = extractTagValue(block, "Key")?.let(::unescapeXml)?.trim().orEmpty()
-            if (key.isBlank()) return@forEach
+            if (key.isBlank()) return@mapNotNull null
             val size = extractTagValue(block, "Size")?.trim()?.toLongOrNull() ?: 0L
             val lastModified = extractTagValue(block, "LastModified")?.trim().orEmpty()
-            if (commonPrefixes.size + contents.size >= maxItems) {
-                throw com.folderspan.security.SecurityBoundaryException(
-                    code = "PARSED_ITEMS",
-                    message = "S3 list response exceeds the configured item limit",
-                )
-            }
-            contents += S3ObjectItem(key = key, size = size, lastModified = lastModified)
-        }
+            S3ObjectItem(key = key, size = size, lastModified = lastModified)
+        }.toList()
 
         val nextContinuationToken = extractTagValue(xml, "NextContinuationToken")
             ?.let(::unescapeXml)
             ?.trim()
             ?.ifBlank { null }
-        val isTruncated = extractTagValue(xml, "IsTruncated")
-            ?.trim()
-            ?.equals("true", ignoreCase = true)
-            ?: false
         return ListObjectsPage(
             commonPrefixes = commonPrefixes,
             contents = contents,
-            nextContinuationToken = nextContinuationToken,
-            isTruncated = isTruncated,
+            nextContinuationToken = nextContinuationToken
         )
     }
 
     private fun parseListPartsPage(xml: String): ListPartsPage {
-        val maxItems = NetworkSecurityDefaults.networkWork.maxParsedItems
-        val parts = mutableListOf<S3MultipartPart>()
-        PART_REGEX.findAll(xml).forEach { match ->
-            val block = match.groupValues.getOrNull(1) ?: return@forEach
-            val partNumber = extractTagValue(block, "PartNumber")?.trim()?.toIntOrNull() ?: return@forEach
+        val parts = PART_REGEX.findAll(xml).mapNotNull { match ->
+            val block = match.groupValues.getOrNull(1) ?: return@mapNotNull null
+            val partNumber = extractTagValue(block, "PartNumber")?.trim()?.toIntOrNull() ?: return@mapNotNull null
             val eTag = extractTagValue(block, "ETag")
                 ?.let(::unescapeXml)
                 ?.trim()
                 ?.trim('"')
                 .orEmpty()
-            if (eTag.isBlank()) return@forEach
+            if (eTag.isBlank()) return@mapNotNull null
             val partSize = extractTagValue(block, "Size")?.trim()?.toLongOrNull() ?: 0L
-            if (parts.size >= maxItems) {
-                throw com.folderspan.security.SecurityBoundaryException(
-                    code = "PARSED_ITEMS",
-                    message = "S3 multipart response exceeds the configured item limit",
-                )
-            }
-            parts += S3MultipartPart(
+            S3MultipartPart(
                 partNumber = partNumber,
                 eTag = eTag,
                 size = partSize
             )
-        }
+        }.toList()
 
         val isTruncated = extractTagValue(xml, "IsTruncated")
             ?.trim()
@@ -1817,7 +1565,6 @@ internal class KtorS3NetworkClient(
         val commonPrefixes: List<String>,
         val contents: List<S3ObjectItem>,
         val nextContinuationToken: String?,
-        val isTruncated: Boolean,
     )
 
     private data class S3MultipartPart(

@@ -195,19 +195,6 @@ internal object WebFileSystemApiStore {
               });
             }
 
-            function abortLocalWriterNow(key) {
-              return enqueueLocalWrite(key, function () {
-                var writer = localFileWriters[key];
-                cleanupLocalFileState(key);
-                if (!writer) return true;
-                if (typeof writer.abort !== "function") return false;
-                return Promise.resolve(writer.abort()).then(
-                  function () { return true; },
-                  function () { return false; }
-                );
-              });
-            }
-
             function scheduleLocalCommit(key) {
               if (localFileCommitTimers[key]) {
                 clearTimeout(localFileCommitTimers[key]);
@@ -306,7 +293,7 @@ internal object WebFileSystemApiStore {
               }).then(
                 function () { return true; },
                 function () {
-                  return Promise.resolve(abortLocalWriterNow(key)).then(
+                  return Promise.resolve(closeLocalWriterNow(key)).then(
                     function () { return false; },
                     function () { return false; }
                   );
@@ -317,7 +304,7 @@ internal object WebFileSystemApiStore {
             function releaseLocalFile(key) {
               var normalized = String(key || "");
               if (!normalized) return Promise.resolve(true);
-              return Promise.resolve(abortLocalWriterNow(normalized)).then(
+              return Promise.resolve(closeLocalWriterNow(normalized)).then(
                 function () {
                   delete localFileHandles[normalized];
                   delete localFileWriteQueues[normalized];

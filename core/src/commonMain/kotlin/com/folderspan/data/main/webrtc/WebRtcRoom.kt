@@ -2,12 +2,8 @@ package com.folderspan.data.main.webrtc
 
 import com.folderspan.service.webrtc.models.WebRtcConfig
 import com.folderspan.service.webrtc.models.WebRtcConnectionStatus
-import com.folderspan.service.webrtc.models.WebRtcTurnCredentialGateway
 import com.folderspan.service.webrtc.models.buildWebRtcIceServers
-import com.folderspan.service.webrtc.models.withShortLivedTurnCredential
 import com.folderspan.service.webrtc.signaling.isValidRoomId
-import com.folderspan.service.webrtc.signaling.isSecureWebRtcSignalingUrl
-import com.folderspan.service.webrtc.signaling.requireSecureWebRtcSignalingUrl
 
 enum class WebRtcRoomSource(val label: String) {
     Other("其他"),
@@ -58,7 +54,7 @@ data class WebRtcRoomInput(
     fun canSave(): Boolean {
         val normalized = normalized()
         return normalized.name.isNotBlank() &&
-            isSecureWebRtcSignalingUrl(normalized.wssUrl) &&
+            normalized.wssUrl.isNotBlank() &&
             normalized.roomId.isNotBlank() &&
             isValidRoomId(normalized.roomId)
     }
@@ -98,45 +94,32 @@ data class WebRtcRoomProfile(
 
 fun WebRtcRoomInput.toWebRtcConfig(): WebRtcConfig {
     val normalized = normalized()
-    val usesShortLivedTurnCredentials = normalized.source == WebRtcRoomSource.Official
     return WebRtcConfig(
-        wssUrl = requireSecureWebRtcSignalingUrl(normalized.wssUrl),
+        wssUrl = normalized.wssUrl,
         roomId = normalized.roomId,
         iceServers = buildWebRtcIceServers(
             stunUrl = normalized.stunUrl,
-            turnUrl = normalized.turnUrl.takeUnless { usesShortLivedTurnCredentials }.orEmpty(),
-            turnUsername = normalized.turnUsername.takeUnless { usesShortLivedTurnCredentials }.orEmpty(),
-            turnPassword = normalized.turnPassword.takeUnless { usesShortLivedTurnCredentials }.orEmpty(),
+            turnUrl = normalized.turnUrl,
+            turnUsername = normalized.turnUsername,
+            turnPassword = normalized.turnPassword
         ),
-        unreliableMode = false,
-        turnCredentialScope = normalized.roomId.takeIf { usesShortLivedTurnCredentials },
+        unreliableMode = false
     )
 }
 
-suspend fun WebRtcRoomInput.toWebRtcConfigResult(): Result<WebRtcConfig> {
+fun WebRtcRoomInput.toWebRtcConfigResult(): Result<WebRtcConfig> {
     val normalized = normalized()
-    if (!isSecureWebRtcSignalingUrl(normalized.wssUrl)) {
-        return Result.failure(IllegalArgumentException("WebRTC 信令地址必须使用 wss://。"))
-    }
     if (normalized.source != WebRtcRoomSource.Official) {
         return Result.success(normalized.toWebRtcConfig())
     }
 
     val officialUrl = WebRtcOfficialGateway.websocketUrl()
-    if (!isSecureWebRtcSignalingUrl(officialUrl)) {
-        return Result.failure(IllegalStateException("官方 WebRTC 网关地址必须使用 wss://。"))
+    if (officialUrl.isBlank()) {
+        return Result.failure(IllegalStateException("官方 WebRTC 网关地址不可用。"))
     }
 
-    val headers = WebRtcOfficialGateway.websocketHeaders().getOrElse { error ->
-        return Result.failure(error)
-    }
-    return WebRtcTurnCredentialGateway.fetch(normalized.roomId).map { credential ->
-        val config = normalized.copy(wssUrl = officialUrl).toWebRtcConfig()
-        config.copy(
-            headers = headers,
-            iceServers = config.iceServers.withShortLivedTurnCredential(credential),
-            turnCredentialExpiresAtEpochSeconds = credential.expiresAtEpochSeconds,
-        )
+    return WebRtcOfficialGateway.websocketHeaders().map { headers ->
+        normalized.copy(wssUrl = officialUrl).toWebRtcConfig().copy(headers = headers)
     }
 }
 
@@ -144,7 +127,7 @@ fun WebRtcRoomProfile.toWebRtcConfig(): WebRtcConfig {
     return toInput().toWebRtcConfig()
 }
 
-suspend fun WebRtcRoomProfile.toWebRtcConfigResult(): Result<WebRtcConfig> {
+fun WebRtcRoomProfile.toWebRtcConfigResult(): Result<WebRtcConfig> {
     return toInput().toWebRtcConfigResult()
 }
 
@@ -153,13 +136,7 @@ fun WebRtcRoomProfile.matchesActiveConfig(config: WebRtcConfig?): Boolean {
     return config != null &&
         roomConfig.wssUrl == config.wssUrl &&
         roomConfig.roomId == config.roomId &&
-        (
-            if (source == WebRtcRoomSource.Official) {
-                config.turnCredentialScope == roomId
-            } else {
-                roomConfig.iceServers == config.iceServers
-            }
-        ) &&
+        roomConfig.iceServers == config.iceServers &&
         roomConfig.unreliableMode == config.unreliableMode
 }
 

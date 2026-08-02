@@ -2,11 +2,10 @@ package com.folderspan.service.http.client
 
 import com.folderspan.exception.AuthorityException
 import com.folderspan.exception.EmptyDataException
-import com.folderspan.security.NetworkSecurityDefaults
 import com.folderspan.service.data.SerializableResult
 import com.folderspan.service.data.toResult
-import com.folderspan.service.network.readBoundedBytes
 import com.folderspan.utils.ProtoBufCodec
+import io.ktor.client.call.*
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.HttpStatusCode
@@ -18,10 +17,8 @@ internal fun HttpRequestBuilder.setFolderSpanRequestBody(
     setBody(body)
 }
 
-internal suspend fun HttpResponse.folderSpanBodyBytes(
-    maxBytes: Long = NetworkSecurityDefaults.networkWork.maxResponseBytes,
-): ByteArray {
-    return readBoundedBytes(maxBytes).bytes
+internal suspend fun HttpResponse.folderSpanBodyBytes(): ByteArray {
+    return body()
 }
 
 internal fun httpStatusException(

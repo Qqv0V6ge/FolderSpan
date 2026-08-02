@@ -5,7 +5,6 @@ import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.db.FolderSpanDatabase
 import com.folderspan.extensions.parentPath
 import com.folderspan.extensions.pathLevel
-import com.folderspan.security.SecurityBoundaryException
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.PathUtils
 import com.folderspan.utils.executeAsOneOrNullAwait
@@ -28,10 +27,6 @@ val SupportedIgnoreFileNames: List<String> = listOf(
     ".slugignore",
     ".ebignore",
 )
-
-private const val IGNORE_RULE_MAX_COUNT = 1_024
-private const val IGNORE_RULE_MAX_CHARS = 1_024
-private const val IGNORE_RULE_MAX_TOTAL_CHARS = 256 * 1024
 
 data class IgnoreFileMenuItem(
     val fileName: String,
@@ -99,26 +94,10 @@ class LocalIgnoreFileFilter(
             separator = separator,
         ) ?: return null
         return loadResolvedIgnoreMatcher(preference) { filePath ->
-            readBoundedLocalIgnoreFileLines(filePath)
+            runCatching { FileUtils.readFileLines(filePath) }
         }
     }
 
-}
-
-internal fun readBoundedLocalIgnoreFileLines(
-    filePath: String,
-    maxBytes: Long = IGNORE_RULE_MAX_TOTAL_CHARS.toLong(),
-): Result<List<String>> {
-    return FileUtils.getFile(filePath).mapCatching { before ->
-        require(!before.isDirectory && before.size in 0L..maxBytes) { "ignore 文件不可读取" }
-        val bytes = FileUtils.readFileRange(filePath, 0L, before.size).getOrThrow()
-        require(bytes.size.toLong() == before.size) { "ignore 文件读取期间发生变化" }
-        val after = FileUtils.getFile(filePath).getOrThrow()
-        require(after.size == before.size && after.updatedDate == before.updatedDate) {
-            "ignore 文件读取期间发生变化"
-        }
-        bytes.decodeToString().lines().also { lines -> IgnoreMatcher.parse(lines) }
-    }
 }
 
 suspend fun loadOperationIgnoreMatcher(
@@ -319,14 +298,7 @@ suspend fun loadResolvedIgnoreMatcher(
         for (fileName in preference.ignoreFiles) {
             val filePath = joinIgnorePath(preference.basePath, fileName, preference.separator)
             val lines = readLines(filePath).getOrNull() ?: continue
-            val parsedRules = IgnoreMatcher.parse(lines)
-            if (size + parsedRules.size > IGNORE_RULE_MAX_COUNT) {
-                throw SecurityBoundaryException(
-                    code = "PARSED_ITEMS",
-                    message = "ignore 规则总数超过安全上限",
-                )
-            }
-            addAll(parsedRules)
+            addAll(IgnoreMatcher.parse(lines))
         }
     }
     return ResolvedIgnoreMatcher(preference, IgnoreMatcher(rules))
@@ -421,15 +393,6 @@ class IgnoreMatcher(
 
     companion object {
         fun parse(lines: List<String>): List<IgnoreRule> {
-            if (lines.size > IGNORE_RULE_MAX_COUNT ||
-                lines.any { line -> line.length > IGNORE_RULE_MAX_CHARS } ||
-                lines.sumOf { line -> line.length.toLong() } > IGNORE_RULE_MAX_TOTAL_CHARS
-            ) {
-                throw SecurityBoundaryException(
-                    code = "PARSED_ITEMS",
-                    message = "ignore 规则超过安全预算",
-                )
-            }
             return lines.mapNotNull(::parseRule)
         }
     }

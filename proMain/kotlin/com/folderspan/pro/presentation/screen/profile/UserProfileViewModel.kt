@@ -33,52 +33,37 @@ class UserProfileViewModel(
     private var session: AuthSession? = null
     private var loadedProfileAccessToken: String? = null
     private var loadedDevicesAccessToken: String? = null
-    private var sessionRevision: Long = 0L
 
     fun onSessionChanged(
         session: AuthSession?,
         loadProfile: Boolean = true,
     ) {
-        val previousToken = currentAccessToken()
         this.session = session
-        val nextToken = currentAccessToken()
-        if (previousToken != nextToken) {
-            sessionRevision += 1L
-            loadedProfileAccessToken = null
-            loadedDevicesAccessToken = null
-            _state.value = UserProfileUiState()
-        }
         if (loadProfile && shouldLoadProfileForAccessToken(session?.accessToken)) {
             refreshProfile(forceRefresh = false)
         }
     }
 
     fun refreshProfile(forceRefresh: Boolean = true) {
-        val activeSession = session ?: SessionManager.currentSession()
+        val activeSession = SessionManager.currentSession() ?: session
         if (_state.value.isRefreshingPage) return
         if (!forceRefresh && !shouldLoadProfileForAccessToken(activeSession?.accessToken)) return
-        val requestToken = activeSession?.accessToken.normalizedAccessTokenOrNull() ?: return
-        val requestRevision = sessionRevision
 
         viewModelScope.launch {
             _state.update { it.copy(isRefreshingPage = true, pageErrorMessage = null) }
-            loadCachedProfile(activeSession, requestRevision, requestToken)
-            if (!isRequestCurrent(requestRevision, requestToken)) return@launch
+            loadCachedProfile(activeSession)
             var profileRefreshSucceeded = false
 
             when (
                 val profileResult = executor.execute(
                     session = activeSession,
                     actionLabel = AppStrings.ui_get_my_information,
-                    onUnauthorized = {
-                        if (isRequestCurrent(requestRevision, requestToken)) emitLoggedOut()
-                    },
+                    onUnauthorized = ::emitLoggedOut,
                 ) { token ->
                     repository.me(token)
                 }
             ) {
                 is ApiResult.Success -> {
-                    if (!isRequestCurrent(requestRevision, requestToken)) return@launch
                     val parsedProfile = profileResult.data.toUserProfileViewData()
                     if (parsedProfile == null) {
                         _state.update {
@@ -93,7 +78,6 @@ class UserProfileViewModel(
                 }
 
                 is ApiResult.Failure -> {
-                    if (!isRequestCurrent(requestRevision, requestToken)) return@launch
                     if (!profileResult.isUnauthorized()) {
                         _state.update { it.copy(pageErrorMessage = profileResult.message) }
                     }
@@ -103,20 +87,17 @@ class UserProfileViewModel(
             }
 
             if (profileRefreshSucceeded) {
-                loadedProfileAccessToken = requestToken
+                loadedProfileAccessToken = (SessionManager.currentSession() ?: activeSession)?.accessToken
+                    .normalizedAccessTokenOrNull()
             }
-            if (isRequestCurrent(requestRevision, requestToken)) {
-                _state.update { it.copy(isRefreshingPage = false) }
-            }
+            _state.update { it.copy(isRefreshingPage = false) }
         }
     }
 
     fun refreshDevices(forceRefresh: Boolean = true) {
-        val activeSession = session ?: SessionManager.currentSession()
+        val activeSession = SessionManager.currentSession() ?: session
         if (_state.value.isRefreshingPage) return
         if (!forceRefresh && !shouldLoadDevicesForAccessToken(activeSession?.accessToken)) return
-        val requestToken = activeSession?.accessToken.normalizedAccessTokenOrNull() ?: return
-        val requestRevision = sessionRevision
 
         viewModelScope.launch {
             _state.update { it.copy(isRefreshingPage = true, pageErrorMessage = null) }
@@ -126,15 +107,12 @@ class UserProfileViewModel(
                 val devicesResult = executor.execute(
                     session = activeSession,
                     actionLabel = AppStrings.ui_get_login_device,
-                    onUnauthorized = {
-                        if (isRequestCurrent(requestRevision, requestToken)) emitLoggedOut()
-                    },
+                    onUnauthorized = ::emitLoggedOut,
                 ) { token ->
                     repository.listDevices(token)
                 }
             ) {
                 is ApiResult.Success -> {
-                    if (!isRequestCurrent(requestRevision, requestToken)) return@launch
                     val payload = devicesResult.data.toUserDevicesPayload()
                     if (payload == null) {
                         _state.update {
@@ -154,7 +132,6 @@ class UserProfileViewModel(
                 }
 
                 is ApiResult.Failure -> {
-                    if (!isRequestCurrent(requestRevision, requestToken)) return@launch
                     if (!devicesResult.isUnauthorized()) {
                         _state.update {
                             it.copy(
@@ -166,11 +143,10 @@ class UserProfileViewModel(
             }
 
             if (devicesRefreshSucceeded) {
-                loadedDevicesAccessToken = requestToken
+                loadedDevicesAccessToken = (SessionManager.currentSession() ?: activeSession)?.accessToken
+                    .normalizedAccessTokenOrNull()
             }
-            if (isRequestCurrent(requestRevision, requestToken)) {
-                _state.update { it.copy(isRefreshingPage = false) }
-            }
+            _state.update { it.copy(isRefreshingPage = false) }
         }
     }
 
@@ -178,32 +154,23 @@ class UserProfileViewModel(
         if (deviceId in _state.value.removingDeviceIds) return
 
         viewModelScope.launch {
-            val requestRevision = sessionRevision
             _state.update {
                 it.copy(
                     removingDeviceIds = it.removingDeviceIds + deviceId,
                     devicesFeedback = null,
                 )
             }
-            val activeSession = session ?: SessionManager.currentSession()
-            val requestToken = activeSession?.accessToken.normalizedAccessTokenOrNull()
-            if (requestToken == null) {
-                _state.update { it.copy(removingDeviceIds = it.removingDeviceIds - deviceId) }
-                return@launch
-            }
+            val activeSession = SessionManager.currentSession() ?: session
             when (
                 val result = executor.execute(
                     session = activeSession,
                     actionLabel = AppStrings.ui_remove_device_9064c223,
-                    onUnauthorized = {
-                        if (isRequestCurrent(requestRevision, requestToken)) emitLoggedOut()
-                    },
+                    onUnauthorized = ::emitLoggedOut,
                 ) { token ->
                     repository.deleteDevice(deviceId, token)
                 }
             ) {
                 is ApiResult.Success -> {
-                    if (!isRequestCurrent(requestRevision, requestToken)) return@launch
                     _state.update {
                         val devices = it.devices.filterNot { device -> device.id == deviceId }
                         it.copy(
@@ -222,7 +189,6 @@ class UserProfileViewModel(
                 }
 
                 is ApiResult.Failure -> {
-                    if (!isRequestCurrent(requestRevision, requestToken)) return@launch
                     if (!result.isUnauthorized()) {
                         _state.update {
                             it.copy(
@@ -235,9 +201,7 @@ class UserProfileViewModel(
                     }
                 }
             }
-            if (isRequestCurrent(requestRevision, requestToken)) {
-                _state.update { it.copy(removingDeviceIds = it.removingDeviceIds - deviceId) }
-            }
+            _state.update { it.copy(removingDeviceIds = it.removingDeviceIds - deviceId) }
         }
     }
 
@@ -251,11 +215,7 @@ class UserProfileViewModel(
         return loadedDevicesAccessToken != normalizedAccessToken
     }
 
-    private suspend fun loadCachedProfile(
-        activeSession: AuthSession?,
-        requestRevision: Long,
-        requestToken: String,
-    ) {
+    private suspend fun loadCachedProfile(activeSession: AuthSession?) {
         val token = activeSession?.accessToken
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
@@ -270,7 +230,6 @@ class UserProfileViewModel(
             is ApiResult.Failure, null -> null
         }
 
-        if (!isRequestCurrent(requestRevision, requestToken)) return
         _state.update { current ->
             current.copy(
                 profile = current.profile ?: cachedProfile,
@@ -278,12 +237,6 @@ class UserProfileViewModel(
             )
         }
     }
-
-    private fun currentAccessToken(): String? =
-        (session ?: SessionManager.currentSession())?.accessToken.normalizedAccessTokenOrNull()
-
-    private fun isRequestCurrent(requestRevision: Long, requestToken: String): Boolean =
-        requestRevision == sessionRevision && currentAccessToken() == requestToken
 
     private fun emitLoggedOut() {
         viewModelScope.launch {

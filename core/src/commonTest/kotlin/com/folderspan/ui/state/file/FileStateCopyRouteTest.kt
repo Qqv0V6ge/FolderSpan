@@ -103,18 +103,6 @@ class FileStateCopyRouteTest : ChineseLocalizationTest() {
     }
 
     @Test
-    fun browserWebRtcMultiZipPlanReplacesTraversalRootNames() {
-        val plan = buildWebRtcBrowserMultiZipPlan(
-            sources = listOf(
-                file("/remote/dot", ".."),
-                file("/remote/current", "."),
-            ),
-        )
-
-        assertEquals(listOf("item", "item(2)"), plan.roots.map { root -> root.zipRootName })
-    }
-
-    @Test
     fun webRtcTransferProgressTextIncludesSpeedAndRemainingTime() {
         val text = buildWebRtcTransferProgressText(
             transferredBytes = 512L * 1024L,

@@ -8,7 +8,6 @@ import com.folderspan.pro.domain.model.*
 import com.folderspan.pro.domain.repository.SettingRepository
 import com.folderspan.ui.state.file.DrawerBookmarkType
 import com.folderspan.utils.SettingsUtils
-import com.folderspan.utils.SyncEncryptionKeySettings
 import com.russhwolf.settings.MapSettings
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.test.runTest
@@ -150,7 +149,7 @@ class DeviceSettingsSyncServiceTest {
     }
 
     @Test
-    fun pullMissingRemoteSettingsAppliesOnlyUiPreferences() = runTest {
+    fun pullMissingRemoteSettingsOverwritesLocalValuesWithRemoteEntries() = runTest {
         val settings = MapSettings()
         settings.putBoolean(SettingsUtils.KEY_FILE_SHARE_ENABLED, false)
         val repository = RecordingSettingRepository(
@@ -163,7 +162,6 @@ class DeviceSettingsSyncServiceTest {
                     JsonArray(listOf(JsonPrimitive("/remote"))),
                     updatedAt = 12L,
                 ),
-                DeviceSettingEntry(SettingsUtils.KEY_FILE_VIEW_GRID, JsonPrimitive(true), updatedAt = 15L),
             ),
         )
         val service = DeviceSettingsSyncService(
@@ -173,93 +171,22 @@ class DeviceSettingsSyncServiceTest {
 
         service.pullMissingRemoteSettings(settings, "token-value")
 
-        assertEquals(false, settings.getBoolean(SettingsUtils.KEY_FILE_SHARE_ENABLED, true))
-        assertFalse(settings.hasKey(SettingsUtils.KEY_FILE_SHARE_PORT))
-        assertFalse(settings.hasKey(SettingsUtils.KEY_EASY_FILE_SHARE_SHARE_PATHS))
-        assertTrue(settings.getBoolean(SettingsUtils.KEY_FILE_VIEW_GRID, false))
+        assertEquals(true, settings.getBoolean(SettingsUtils.KEY_FILE_SHARE_ENABLED, false))
+        assertEquals(14000, settings.getInt(SettingsUtils.KEY_FILE_SHARE_PORT, 0))
+        assertEquals("""["/remote"]""", settings.getString(SettingsUtils.KEY_EASY_FILE_SHARE_SHARE_PATHS, ""))
         assertFalse(settings.hasKey(SettingsUtils.KEY_CRYPTO_KEY))
         assertEquals(1L, repository.listTimestamp)
         assertEquals(20L, settings.getLong(SettingsUtils.KEY_SETTINGS_SYNC_LAST_TIMESTAMP, 0L))
     }
 
     @Test
-    fun nestedSnapshotBudgetAcceptsExactLimit() = runTest {
-        val settings = MapSettings()
-        val snapshotValue = JsonArray(listOf(JsonPrimitive("one")))
-        val provider = RecordingConfigurationSnapshotProvider(
-            key = ProConfigurationSnapshotKeys.DEVICES,
-            value = JsonNull,
-        )
-        val repository = RecordingSettingRepository(
-            remoteEntries = listOf(
-                DeviceSettingEntry(
-                    key = ProConfigurationSnapshotKeys.DEVICES,
-                    value = snapshotValue,
-                    updatedAt = 8L,
-                ),
-            ),
-        )
-        val service = DeviceSettingsSyncService(
-            repository = repository,
-            deviceIdentityProvider = {
-                DeviceIdentity(type = "JVM", key = "device-1", name = "Workstation")
-            },
-            configurationSnapshots = listOf(provider),
-            maxNestedJsonItems = 1,
-        )
-
-        service.pullMissingRemoteSettings(settings, "token-value")
-
-        assertNull(provider.appliedValue)
-        assertEquals(8L, settings.getLong(SettingsUtils.KEY_SETTINGS_SYNC_LAST_TIMESTAMP, 0L))
-    }
-
-    @Test
-    fun nestedSnapshotBudgetRejectsOneOverBeforeApplyingAnyRemoteEntry() = runTest {
-        val settings = MapSettings()
-        settings.putInt(SettingsUtils.KEY_FILE_SHARE_PORT, 13000)
-        val provider = RecordingConfigurationSnapshotProvider(
-            key = ProConfigurationSnapshotKeys.DEVICES,
-            value = JsonNull,
-        )
-        val repository = RecordingSettingRepository(
-            remoteEntries = listOf(
-                DeviceSettingEntry(
-                    key = SettingsUtils.KEY_FILE_SHARE_PORT,
-                    value = JsonPrimitive(14000),
-                    updatedAt = 7L,
-                ),
-                DeviceSettingEntry(
-                    key = ProConfigurationSnapshotKeys.DEVICES,
-                    value = JsonArray(listOf(JsonPrimitive("one"), JsonPrimitive("two"))),
-                    updatedAt = 8L,
-                ),
-            ),
-        )
-        val service = DeviceSettingsSyncService(
-            repository = repository,
-            deviceIdentityProvider = {
-                DeviceIdentity(type = "JVM", key = "device-1", name = "Workstation")
-            },
-            configurationSnapshots = listOf(provider),
-            maxNestedJsonItems = 1,
-        )
-
-        service.pullMissingRemoteSettings(settings, "token-value")
-
-        assertEquals(13000, settings.getInt(SettingsUtils.KEY_FILE_SHARE_PORT, 0))
-        assertNull(provider.appliedValue)
-        assertFalse(settings.hasKey(SettingsUtils.KEY_SETTINGS_SYNC_LAST_TIMESTAMP))
-    }
-
-    @Test
     fun pullMissingRemoteSettingsNotifiesWhenSyncableSettingsAreApplied() = runTest {
         val settings = MapSettings()
-        settings.putBoolean(SettingsUtils.KEY_FILE_VIEW_GRID, false)
+        settings.putInt(SettingsUtils.KEY_FILE_SHARE_PORT, 13000)
         var refreshCount = 0
         val repository = RecordingSettingRepository(
             remoteEntries = listOf(
-                DeviceSettingEntry(SettingsUtils.KEY_FILE_VIEW_GRID, JsonPrimitive(true), updatedAt = 8L),
+                DeviceSettingEntry(SettingsUtils.KEY_FILE_SHARE_PORT, JsonPrimitive(14000), updatedAt = 8L),
             ),
         )
         val service = DeviceSettingsSyncService(
@@ -270,48 +197,8 @@ class DeviceSettingsSyncServiceTest {
 
         service.pullMissingRemoteSettings(settings, "token-value")
 
-        assertTrue(settings.getBoolean(SettingsUtils.KEY_FILE_VIEW_GRID, false))
+        assertEquals(14000, settings.getInt(SettingsUtils.KEY_FILE_SHARE_PORT, 0))
         assertEquals(1, refreshCount)
-    }
-
-    @Test
-    fun pullMissingRemoteSettingsCannotReplaceLocalAutoAuthorizationPolicy() = runTest {
-        val settings = MapSettings()
-        settings.putBoolean(SettingsUtils.KEY_FILE_SHARE_AUTO_AUTHORIZE_DEVICE_CONNECT, false)
-        settings.putLong(SettingsUtils.KEY_FILE_SHARE_AUTO_AUTHORIZE_ROLE_ID, 2L)
-        settings.putBoolean(SettingsUtils.KEY_EASY_FILE_SHARE_AUTO_APPROVE, false)
-        var refreshCount = 0
-        val repository = RecordingSettingRepository(
-            remoteEntries = listOf(
-                DeviceSettingEntry(
-                    SettingsUtils.KEY_FILE_SHARE_AUTO_AUTHORIZE_DEVICE_CONNECT,
-                    JsonPrimitive(true),
-                    updatedAt = 8L,
-                ),
-                DeviceSettingEntry(
-                    SettingsUtils.KEY_FILE_SHARE_AUTO_AUTHORIZE_ROLE_ID,
-                    JsonPrimitive(1L),
-                    updatedAt = 9L,
-                ),
-                DeviceSettingEntry(
-                    SettingsUtils.KEY_EASY_FILE_SHARE_AUTO_APPROVE,
-                    JsonPrimitive(true),
-                    updatedAt = 10L,
-                ),
-            ),
-        )
-        val service = DeviceSettingsSyncService(
-            repository = repository,
-            deviceIdentityProvider = { DeviceIdentity(type = "JVM", key = "device-1", name = "Workstation") },
-            onSettingsApplied = { refreshCount += 1 },
-        )
-
-        service.pullMissingRemoteSettings(settings, "token-value")
-
-        assertFalse(settings.getBoolean(SettingsUtils.KEY_FILE_SHARE_AUTO_AUTHORIZE_DEVICE_CONNECT, true))
-        assertEquals(2L, settings.getLong(SettingsUtils.KEY_FILE_SHARE_AUTO_AUTHORIZE_ROLE_ID, 0L))
-        assertFalse(settings.getBoolean(SettingsUtils.KEY_EASY_FILE_SHARE_AUTO_APPROVE, true))
-        assertEquals(0, refreshCount)
     }
 
     @Test
@@ -347,12 +234,12 @@ class DeviceSettingsSyncServiceTest {
     @Test
     fun pullAllRemoteSettingsForTargetOverwritesLocalValuesAndUpdatesTimestampAfterWrites() = runTest {
         val settings = RecordingSettings()
-        settings.putBoolean(SettingsUtils.KEY_FILE_VIEW_GRID, false)
+        settings.putBoolean(SettingsUtils.KEY_FILE_SHARE_ENABLED, false)
         settings.putLong(SettingsUtils.KEY_SETTINGS_SYNC_LAST_TIMESTAMP, 99L)
         val repository = RecordingSettingRepository(
             remoteEntries = listOf(
-                DeviceSettingEntry(SettingsUtils.KEY_FILE_VIEW_GRID, JsonPrimitive(true), updatedAt = 10L),
-                DeviceSettingEntry(SettingsUtils.KEY_APPEARANCE_DYNAMIC_COLOR, JsonPrimitive(false), updatedAt = 20L),
+                DeviceSettingEntry(SettingsUtils.KEY_FILE_SHARE_ENABLED, JsonPrimitive(true), updatedAt = 10L),
+                DeviceSettingEntry(SettingsUtils.KEY_FILE_SHARE_PORT, JsonPrimitive(16000), updatedAt = 20L),
             ),
         )
         val service = DeviceSettingsSyncService(
@@ -369,13 +256,13 @@ class DeviceSettingsSyncServiceTest {
 
         assertEquals("source-device", repository.listTargetId)
         assertEquals(1L, repository.listTimestamp)
-        assertTrue(settings.getBoolean(SettingsUtils.KEY_FILE_VIEW_GRID, false))
-        assertFalse(settings.getBoolean(SettingsUtils.KEY_APPEARANCE_DYNAMIC_COLOR, true))
+        assertEquals(true, settings.getBoolean(SettingsUtils.KEY_FILE_SHARE_ENABLED, false))
+        assertEquals(16000, settings.getInt(SettingsUtils.KEY_FILE_SHARE_PORT, 0))
         assertEquals(20L, settings.getLong(SettingsUtils.KEY_SETTINGS_SYNC_LAST_TIMESTAMP, 0L))
         assertEquals(
             listOf(
-                "putBoolean:${SettingsUtils.KEY_FILE_VIEW_GRID}",
-                "putBoolean:${SettingsUtils.KEY_APPEARANCE_DYNAMIC_COLOR}",
+                "putBoolean:${SettingsUtils.KEY_FILE_SHARE_ENABLED}",
+                "putInt:${SettingsUtils.KEY_FILE_SHARE_PORT}",
                 "putLong:${SettingsUtils.KEY_SETTINGS_SYNC_LAST_TIMESTAMP}",
             ),
             settings.writeOrder,
@@ -385,9 +272,9 @@ class DeviceSettingsSyncServiceTest {
     @Test
     fun syncPullsRemoteSettingsForCurrentTarget() = runTest {
         val settings = MapSettings()
-        settings.putBoolean(SettingsUtils.KEY_FILE_VIEW_GRID, false)
+        settings.putBoolean(SettingsUtils.KEY_FILE_SHARE_ENABLED, false)
         val repository = RecordingSettingRepository(
-            remoteEntries = listOf(DeviceSettingEntry(SettingsUtils.KEY_FILE_VIEW_GRID, JsonPrimitive(true))),
+            remoteEntries = listOf(DeviceSettingEntry(SettingsUtils.KEY_FILE_SHARE_PORT, JsonPrimitive(15000))),
         )
         val service = DeviceSettingsSyncService(
             repository = repository,
@@ -397,7 +284,7 @@ class DeviceSettingsSyncServiceTest {
         service.sync(settings, "token-value")
 
         assertEquals(listOf("list"), repository.calls)
-        assertTrue(settings.getBoolean(SettingsUtils.KEY_FILE_VIEW_GRID, false))
+        assertEquals(15000, settings.getInt(SettingsUtils.KEY_FILE_SHARE_PORT, 0))
     }
 
     @Test
@@ -636,12 +523,6 @@ class DeviceSettingsSyncServiceTest {
     @Test
     fun manualSyncUploadsOnlySelectedPendingCategoriesWithoutPullingRemoteIncrement() = runTest {
         val settings = MapSettings()
-        assertTrue(
-            SyncEncryptionKeySettings.setKey(
-                settings,
-                SyncEncryptionKeySettings.generateKey(),
-            ),
-        )
         settings.putBoolean(SettingsUtils.KEY_FILE_SHARE_ENABLED, false)
         settings.putInt(SettingsUtils.KEY_FILE_SHARE_PORT, 13000)
         settings.putString(
@@ -691,7 +572,6 @@ class DeviceSettingsSyncServiceTest {
             deviceIdentityProvider = { DeviceIdentity(type = "JVM", key = "device-1", name = "Workstation") },
             syncSnapshots = snapshots,
             configurationSnapshots = listOf(configuration),
-            accountIdProvider = { "account-a" },
         )
 
         val result = service.manualSync(
@@ -755,54 +635,8 @@ class DeviceSettingsSyncServiceTest {
     }
 
     @Test
-    fun manualSyncReportsAccountProtectedSnapshotDecryptionFailure() = runTest {
-        val settings = MapSettings()
-        assertTrue(
-            SyncEncryptionKeySettings.setKey(
-                settings,
-                SyncEncryptionKeySettings.generateKey(),
-            ),
-        )
-        val configuration = RecordingConfigurationSnapshotProvider(
-            key = ProConfigurationSnapshotKeys.NETWORKS,
-            value = JsonObject(mapOf("version" to JsonPrimitive(2))),
-        )
-        val repository = RecordingSettingRepository(
-            remoteEntries = listOf(
-                DeviceSettingEntry(
-                    key = ProConfigurationSnapshotKeys.NETWORKS,
-                    value = JsonObject(mapOf("legacyPlaintext" to JsonPrimitive(true))),
-                    updatedAt = 90L,
-                ),
-            ),
-        )
-        val service = DeviceSettingsSyncService(
-            repository = repository,
-            deviceIdentityProvider = { DeviceIdentity(type = "JVM", key = "device-1", name = "Workstation") },
-            configurationSnapshots = listOf(configuration),
-            accountIdProvider = { "account-a" },
-        )
-
-        val result = service.manualSync(
-            settings = settings,
-            token = "token-value",
-            categories = setOf(ManualSyncCategory.Networks),
-        )
-
-        assertEquals(listOf("list"), repository.calls)
-        assertTrue(ManualSyncCategory.Networks in result.failed)
-        assertNull(configuration.appliedValue)
-    }
-
-    @Test
     fun manualSyncSkipsPullAfterSuccessfulUploadAndStoresServerUpdatedAt() = runTest {
         val settings = MapSettings()
-        assertTrue(
-            SyncEncryptionKeySettings.setKey(
-                settings,
-                SyncEncryptionKeySettings.generateKey(),
-            ),
-        )
         settings.putLong(SettingsUtils.KEY_SETTINGS_SYNC_LAST_TIMESTAMP, 100L)
         settings.putString(
             SettingsUtils.KEY_SETTINGS_SYNC_PENDING_SNAPSHOT_KEYS,
@@ -842,7 +676,6 @@ class DeviceSettingsSyncServiceTest {
             repository = repository,
             deviceIdentityProvider = { DeviceIdentity(type = "JVM", key = "device-1", name = "Workstation") },
             configurationSnapshots = listOf(configuration),
-            accountIdProvider = { "account-a" },
         )
 
         val result = service.manualSync(
@@ -911,7 +744,7 @@ class DeviceSettingsSyncServiceTest {
         )
 
         assertEquals(150L, repository.listTimestamp)
-        assertNull(configuration.appliedValue)
+        assertEquals(JsonObject(mapOf("version" to JsonPrimitive(2))), configuration.appliedValue)
         val timestamps = settings.readEntryTimestamps()
         assertEquals(200L, timestamps[SettingsUtils.KEY_BOOKMARKS_SYNC_SNAPSHOT])
         assertEquals(190L, timestamps[ProConfigurationSnapshotKeys.ROLES])
@@ -1137,20 +970,13 @@ class DeviceSettingsSyncServiceTest {
     private class RecordingConfigurationSnapshotProvider(
         override val key: String,
         private val value: JsonElement,
-    ) : AccountProtectedConfigurationSnapshotProvider {
+    ) : ConfigurationSnapshotProvider {
         var appliedValue: JsonElement? = null
 
         override suspend fun read(): JsonElement = value
 
         override suspend fun apply(value: JsonElement) {
             appliedValue = value
-        }
-
-        override suspend fun readForAccountSync(): JsonElement = value
-
-        override suspend fun applyFromAccountSync(value: JsonElement): Boolean {
-            appliedValue = value
-            return true
         }
     }
 }

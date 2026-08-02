@@ -29,7 +29,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.folderspan.ui.components.dialog.CryptoKeyDialog
-import com.folderspan.ui.components.dialog.SyncEncryptionKeyDialog
 import com.folderspan.ui.components.dialog.TextFieldDialog
 import com.folderspan.ui.components.grid.GridList
 import com.folderspan.ui.components.scaffold.AppScaffold
@@ -57,10 +56,8 @@ class SecuritySettingsScreen : AppScreenRoute {
         val cryptoKeyAlgorithm by settingsState.cryptoKeyAlgorithm.collectAsState()
         val cryptoKeyDigestAlgorithm by settingsState.cryptoKeyDigestAlgorithm.collectAsState()
         val cryptoIvSize by settingsState.cryptoIvSize.collectAsState()
-        val syncEncryptionKeyConfigured by settingsState.syncEncryptionKeyConfigured.collectAsState()
 
         val showEditKeyDialog = remember { mutableStateOf(false) }
-        val showSyncEncryptionKeyDialog = remember { mutableStateOf(false) }
         val showEditAlgorithmDialog = remember { mutableStateOf(false) }
         val showEditKeyAlgorithmDialog = remember { mutableStateOf(false) }
         val showEditKeyDigestAlgorithmDialog = remember { mutableStateOf(false) }
@@ -84,41 +81,6 @@ class SecuritySettingsScreen : AppScreenRoute {
                     .fillMaxSize()
                     .padding(padding)
             ) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Text(
-                        text = AppStrings.ui_sync_data_encryption,
-                        style = MaterialTheme.typography.titleSmall,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    ListItem(
-                        headlineContent = { Text(AppStrings.ui_sync_encryption_key) },
-                        supportingContent = {
-                            Text(
-                                if (syncEncryptionKeyConfigured) {
-                                    AppStrings.ui_sync_encryption_key_configured
-                                } else {
-                                    AppStrings.ui_sync_encryption_key_not_configured
-                                },
-                            )
-                        },
-                        trailingContent = {
-                            IconButton(onClick = { showSyncEncryptionKeyDialog.value = true }) {
-                                Icon(
-                                    Icons.Filled.Edit,
-                                    contentDescription = AppStrings.ui_edit_key,
-                                )
-                            }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp),
-                    )
-                }
-
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Text(
                         text = AppStrings.ui_local_data_encryption,
@@ -179,32 +141,6 @@ class SecuritySettingsScreen : AppScreenRoute {
                     )
                 }
             }
-        }
-
-        if (showSyncEncryptionKeyDialog.value) {
-            SyncEncryptionKeyDialog(
-                configured = syncEncryptionKeyConfigured,
-                onDismiss = { showSyncEncryptionKeyDialog.value = false },
-                onConfirm = { key ->
-                    if (settingsState.setSyncEncryptionKey(key)) {
-                        showSyncEncryptionKeyDialog.value = false
-                        scope.launch {
-                            snackbarHostState.showSnackbar(
-                                message = AppStrings.ui_sync_encryption_key_saved,
-                            )
-                        }
-                    }
-                },
-                onClear = {
-                    settingsState.clearSyncEncryptionKey()
-                    showSyncEncryptionKeyDialog.value = false
-                    scope.launch {
-                        snackbarHostState.showSnackbar(
-                            message = AppStrings.ui_sync_encryption_key_removed,
-                        )
-                    }
-                },
-            )
         }
 
         if (showEditKeyDialog.value) {

@@ -25,14 +25,6 @@ internal enum class HttpRouteDisconnectReason {
     Explicit,
 }
 
-internal fun DeviceConnectType.toHttpConnectType(): ConnectType = when (this) {
-    DeviceConnectType.APPROVED -> ConnectType.Connect
-    DeviceConnectType.REJECTED,
-    DeviceConnectType.PERMANENTLY_BANNED -> ConnectType.Rejected
-    DeviceConnectType.AUTO_CONNECT,
-    DeviceConnectType.WAITING -> ConnectType.Fail
-}
-
 class HttpRouteClientManager : KoinComponent {
     private val deviceState by inject<DeviceState>()
 
@@ -42,7 +34,8 @@ class HttpRouteClientManager : KoinComponent {
     lateinit var bookmarkRouteClient: BookmarkRouteClient
     lateinit var fileRouteClient: FileRouteClient
     lateinit var pathRouteClient: PathRouteClient
-    internal val encryptedHttpTransport: Boolean = false
+    internal var encryptedHttpTransport: Boolean = false
+        private set
 
     /**
      * 创建配置好的 HttpClient 实例
@@ -162,13 +155,12 @@ class HttpRouteClientManager : KoinComponent {
      * 4. 初始化各路由客户端（设备、书签、文件、路径）
      *
      * @param connectDevice 要连接的设备信息
-     * @return 远端经认证连接流程返回的审批状态
      * @throws Exception 当连接失败或认证失败时抛出异常
      */
     suspend fun connect(
         connectDevice: SocketDevice,
         allowChangedTrustedCertificate: Boolean = false,
-    ): DeviceConnectType {
+    ) {
         val tlsFingerprint = connectDevice.normalizedTlsFingerprint()
         if (tlsFingerprint.isBlank()) {
             throw IllegalStateException("设备缺少 TLS 证书指纹，无法建立 HTTPS 连接")
@@ -181,40 +173,22 @@ class HttpRouteClientManager : KoinComponent {
         ) {
             throw IllegalStateException(DEVICE_CERTIFICATE_FINGERPRINT_MISMATCH_MESSAGE)
         }
+        encryptedHttpTransport = usePlainHttpDeviceTransport()
         val baseUrl = connectDevice.deviceApiBaseUrl()
 
         // 先获取认证令牌
         val tempClient = createHttpClient(baseUrl, tlsFingerprint)
         val tempDeviceClient = DeviceRouteClient(tempClient, this)
-        val result = try {
-            tempDeviceClient.connectDevice(DeviceConnectRequest(getSocketDevice()))
-        } finally {
-            tempClient.close()
-        }
+        val result = tempDeviceClient.connectDevice(DeviceConnectRequest(getSocketDevice()))
+        tempClient.close()
 
         if (result.isFailure) {
             throw result.exceptionOrNull()!!
         }
 
         val connectResponse = result.getOrThrow()
-        val resolvedConnectType = connectResponse.connectType.toHttpConnectType()
         if (connectResponse.connectType == DeviceConnectType.APPROVED) {
             TrustedDeviceCertificateStore.save(connectDevice.id, tlsFingerprint)
-        } else {
-            withContext(Dispatchers.Main) {
-                val rejectedDevice = connectDevice.withCopy(
-                    connectType = resolvedConnectType,
-                    token = "",
-                    httpClient = null,
-                )
-                val index = deviceState.socketDevices.indexOfFirst { item -> item.id == connectDevice.id }
-                if (index >= 0) {
-                    deviceState.socketDevices[index] = rejectedDevice
-                } else {
-                    deviceState.socketDevices.add(rejectedDevice)
-                }
-            }
-            return connectResponse.connectType
         }
 
         // 文件/路径请求和设备控制请求分开连接池，避免大批量目录遍历挤压心跳与鉴权链路。
@@ -232,7 +206,10 @@ class HttpRouteClientManager : KoinComponent {
         pathRouteClient = PathRouteClient(sharedHttpClient, this)
 
         val socketDevice = connectDevice.withCopy(
-            connectType = resolvedConnectType,
+            connectType = if (connectResponse.connectType == DeviceConnectType.APPROVED)
+                ConnectType.Connect
+            else
+                ConnectType.Fail,
             token = connectResponse.token,
             httpClient = this,
         )
@@ -247,7 +224,6 @@ class HttpRouteClientManager : KoinComponent {
                 deviceState.devices.add(socketDevice.toDevice())
             }
         }
-        return connectResponse.connectType
     }
 
     /**

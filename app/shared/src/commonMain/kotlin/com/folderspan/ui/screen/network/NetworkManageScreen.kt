@@ -348,10 +348,6 @@ class NetworkManageScreen : AppScreenRoute {
                         },
                         onDelete = { pendingDelete = entry },
                         onClick = {
-                            if (entry.requiresUserReview) {
-                                navigator.push(NetworkEditScreen(entry))
-                                return@NetworkItemListContent
-                            }
                             val isConnected = entry.id in connectedIds
                             if (isConnected) {
                                 scope.launch {
@@ -417,7 +413,7 @@ class NetworkManageScreen : AppScreenRoute {
                 onDismissRequest = { pendingBatchConnect = false },
                 onConfirm = {
                     pendingBatchConnect = false
-                    selectedEntries.filterNot { it.requiresUserReview }.forEach { entry ->
+                    selectedEntries.forEach { entry ->
                         networkState.connectEntry(entry)
                     }
                     selectedEntryIds = emptySet()

@@ -1,13 +1,9 @@
 package com.folderspan.service.webrtc.controller.core
 
-import com.folderspan.security.ContainedDestination
-import com.folderspan.security.platformHandleBoundLocalPathAccess
-import com.folderspan.security.readChunks
 import com.folderspan.PlatformType
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.extensions.formatFileSize
 import com.folderspan.extensions.randomString
-import com.folderspan.security.NetworkSecurityDefaults
 import com.folderspan.service.bookmark.DeviceBookmarkService
 import com.folderspan.service.data.DeviceThemeResponse
 import com.folderspan.service.data.SerializableResult
@@ -17,13 +13,13 @@ import com.folderspan.service.file.DeviceFileService
 import com.folderspan.service.path.DevicePathService
 import com.folderspan.service.webrtc.models.*
 import com.folderspan.service.webrtc.signaling.SignalingMessage
+import com.folderspan.service.webrtc.signaling.asTargetDevice
 import com.folderspan.service.webrtc.transfer.*
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.decodeFromByteArray
@@ -39,35 +35,6 @@ internal fun formatWebRtcFileReadFailure(error: Throwable?): String {
     } else {
         "读取文件失败: $reason"
     }
-}
-
-internal const val FILE_STREAM_RESULT_CHANNEL_CAPACITY = 1
-
-internal fun createPendingFileStreamResultChannel(
-    capacity: Int = FILE_STREAM_RESULT_CHANNEL_CAPACITY,
-): Channel<WebRtcFileStreamControlEnvelope> {
-    require(capacity > 0)
-    return Channel(capacity)
-}
-
-internal suspend fun <T> withWebRtcStreamSendAuthorization(
-    expectedGeneration: Int,
-    currentGeneration: () -> Int,
-    revalidateAuthorization: (suspend () -> Result<Unit>)?,
-    sendChunk: suspend () -> T,
-): T {
-    if (currentGeneration() != expectedGeneration) {
-        throw IllegalStateException("连接已重置")
-    }
-    revalidateAuthorization?.invoke()?.getOrThrow()
-    if (currentGeneration() != expectedGeneration) {
-        throw IllegalStateException("连接已重置")
-    }
-    revalidateAuthorization?.invoke()?.getOrThrow()
-    if (currentGeneration() != expectedGeneration) {
-        throw IllegalStateException("连接已重置")
-    }
-    return sendChunk()
 }
 
 @OptIn(ExperimentalSerializationApi::class)
@@ -90,33 +57,24 @@ abstract class MultiPeerWebRtcControllerSendCore(
 ) {
     internal fun resolveActiveTransferSession(): PeerSession? {
         val preferred = _suggestedRemoteId.value
-        val sessions = currentPeerSessionsSnapshot()
         val selected = chooseTransferTargetPeerId(
             selectedPeerId = _selectedTransferPeerId.value,
             preferredPeerId = preferred,
-            connectedPeerIds =
-                sessions
-                    .filter { it.isConnected() }
-                    .mapTo(mutableSetOf()) { it.remoteId },
+            connectedPeerIds = peerSessions.values.filter { it.isConnected() }.mapTo(mutableSetOf()) { it.remoteId },
             availablePeerIds = _availablePeers.value.mapTo(mutableSetOf()) { it.id }
         )
         if (selected != _selectedTransferPeerId.value) {
             _selectedTransferPeerId.value = selected
             publishPeerSessionStates()
         }
-        return selected?.let(::currentPeerSession)?.takeIf { it.isConnected() }
+        return selected?.let { peerSessions[it] }?.takeIf { it.isConnected() }
     }
 
     internal suspend fun sendFile(session: PeerSession, file: FileSimpleInfo) {
         if (file.isDirectory) {
             updateTransfer(
                 TransferProgress(
-                    id = buildWebRtcTransferProgressId(
-                        session.remoteId,
-                        "${file.path}-${nowMs()}",
-                        session.generation,
-                        session.sessionInstanceId,
-                    ),
+                    id = buildWebRtcTransferProgressId(session.remoteId, "${file.path}-${nowMs()}"),
                     name = file.name,
                     totalBytes = 0L,
                     transferredBytes = 0L,
@@ -132,72 +90,15 @@ abstract class MultiPeerWebRtcControllerSendCore(
             return
         }
 
-        val transferId = 12.randomString(includeSpecial = false)
-        val generation = session.generation
-        val ownerChannel = session.primaryChannel()
-        val owner = session.peerAccessTokenOwner()
-        val controlState = if (
-            ownerChannel != null &&
-            isCurrentPeerAccessTokenOwner(session, owner) &&
-            session.isConnectionGenerationActive(generation) &&
-            session.receiveStateGeneration == generation &&
-            session.primaryChannel() === ownerChannel
-        ) {
-            runCatching {
-                registerFileStreamTransferControl(
-                    transferId = transferId,
-                    remoteId = session.remoteId,
-                    generation = generation,
-                    direction = TransferDirection.Send,
-                    localSendsPayload = true,
-                    requireNew = true,
-                    ownerSession = session,
-                    ownerChannel = ownerChannel,
-                    peerAccessTokenOwner = owner,
-                )
-            }.getOrNull()
-        } else {
-            null
-        }
-        if (controlState == null) {
-            updateTransfer(
-                TransferProgress(
-                    id = buildWebRtcTransferProgressId(
-                        session.remoteId,
-                        transferId,
-                        generation,
-                        session.sessionInstanceId,
-                    ),
-                    name = file.name,
-                    totalBytes = file.size,
-                    transferredBytes = 0L,
-                    speedBytesPerSec = 0L,
-                    direction = TransferDirection.Send,
-                    status = TransferStatus.Failed,
-                    errorMessage = "对端会话授权已失效",
-                    peerId = session.remoteId,
-                    peerName = session.peer.name,
-                ),
-                force = true,
-            )
-            return
-        }
         beginOutgoingTransfer(session)
         try {
             sendPreparedFile(
                 session = session,
                 file = file,
-                transferId = transferId,
-                controlState = controlState,
+                transferId = 12.randomString(includeSpecial = false),
             )
         } finally {
-            withContext(NonCancellable) {
-                try {
-                    endOutgoingTransfer(session)
-                } finally {
-                    unregisterFileStreamTransferControl(controlState)
-                }
-            }
+            endOutgoingTransfer(session)
         }
     }
 
@@ -209,9 +110,6 @@ abstract class MultiPeerWebRtcControllerSendCore(
         awaitReceiverResult: Channel<WebRtcFileStreamControlEnvelope>? = null,
         onProgress: (suspend (Long, Long) -> Unit)? = null,
         controlState: FileStreamTransferControlState? = null,
-        secureDestination: ContainedDestination? = null,
-        revalidateSource: (suspend () -> Result<FileSimpleInfo>)? = null,
-        revalidateAuthorization: (suspend () -> Result<Unit>)? = null,
     ): Result<Long> {
         var remoteFailureNotified = false
         suspend fun notifyRemoteFailure(reason: String) {
@@ -221,22 +119,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
                 session = session,
                 transferId = transferId,
                 reason = reason.ifBlank { "发送失败" },
-                expectedControlState = controlState,
             )
-        }
-        suspend fun currentSource(): Result<FileSimpleInfo> {
-            val current = revalidateSource?.invoke() ?: return Result.success(file)
-            return current.mapCatching { candidate ->
-                if (
-                    candidate.path != file.path ||
-                    candidate.name != file.name ||
-                    candidate.size != file.size ||
-                    candidate.isDirectory
-                ) {
-                    throw IllegalStateException("流式读取目标已变化")
-                }
-                candidate
-            }
         }
         val activeTransferCount = session.outgoingTransferMutex.withLock {
             session.activeOutgoingTransferCount.coerceAtLeast(1)
@@ -253,14 +136,9 @@ abstract class MultiPeerWebRtcControllerSendCore(
                 notifyRemoteFailure(error.message ?: "目标设备数据通道未打开")
                 return Result.failure(error)
             }
-        val generation = session.generation
-        val progressId = buildWebRtcTransferProgressId(
-            session.remoteId,
-            transferId,
-            generation,
-            session.sessionInstanceId,
-        )
+        val progressId = buildWebRtcTransferProgressId(session.remoteId, transferId)
         val tracker = SpeedTracker(::nowMs)
+        val generation = session.generation
         val deliveryMode = resolveStreamDeliveryMode()
         val plan = adaptWebRtcTransferPlanForConcurrency(
             plan = resolveNegotiatedTransferPlan(session, deliveryMode),
@@ -319,21 +197,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
             chunkSize = chunkSize
         )
         val metaPayload = json.encodeToString(FileMeta.serializer(), meta).encodeToByteArray()
-        val isStillConnectionOwner = {
-            session.isConnectionGenerationActive(generation) &&
-                session.receiveStateGeneration == generation &&
-                session.primaryChannel() === control
-        }
-        if (
-            !sendFrameWithBackpressure(
-                channel = control,
-                frame = wrapFrame(frameMeta, metaPayload),
-                isStillOwner = isStillConnectionOwner,
-                ownerSession = session,
-                ownerGeneration = generation,
-                expectedFileStreamControl = controlState,
-            )
-        ) {
+        if (!sendFrameWithBackpressure(control, wrapFrame(frameMeta, metaPayload))) {
             markTransferFailed(progressId, "发送文件信息失败")
             notifyRemoteFailure("发送文件信息失败")
             return Result.failure(IllegalStateException("发送文件信息失败"))
@@ -400,29 +264,15 @@ abstract class MultiPeerWebRtcControllerSendCore(
                 tracker = tracker,
                 onProgress = onProgress,
                 controlState = controlState,
-                revalidateAuthorization = revalidateAuthorization,
             ) { emit ->
-                val payloadFile = currentSource().getOrElse { error -> throw error }
-                val chunks = if (secureDestination != null) {
-                    platformHandleBoundLocalPathAccess().readChunks(
-                        destination = secureDestination,
-                        start = 0L,
-                        end = payloadFile.size,
-                        chunkSize = chunkSize,
-                    )
-                } else {
-                    FileUtils.readFileChunks(payloadFile.path, chunkSize.toLong())
-                        .map { result ->
-                            result.map { (index, data) -> index * chunkSize.toLong() to data }
-                        }
-                }
-                chunks.collect { result ->
+                FileUtils.readFileChunks(file.path, chunkSize.toLong()).collect { result ->
                     awaitFileStreamTransferRunning(controlState)
                     if (result.isFailure) {
                         val cause = result.exceptionOrNull()
                         throw IllegalStateException(formatWebRtcFileReadFailure(cause), cause)
                     }
-                    val (offset, data) = result.getOrNull() ?: return@collect
+                    val (index, data) = result.getOrNull() ?: return@collect
+                    val offset = index * chunkSize.toLong()
                     emit(OutgoingChunk.Payload(offset = offset, data = data))
                 }
             }
@@ -436,17 +286,10 @@ abstract class MultiPeerWebRtcControllerSendCore(
                 )
                 onProgress?.invoke(sentBytes, file.size)
                 if (awaitReceiverResult != null) {
-                    val recoveryFileResult = currentSource()
-                    if (recoveryFileResult.isFailure) {
-                        val failure = recoveryFileResult.exceptionOrNull()
-                            ?: IllegalStateException("流式读取目标校验失败")
-                        notifyRemoteFailure(failure.message ?: "流式读取目标校验失败")
-                        return Result.failure(failure)
-                    }
                     val recoveryResult = completeStripedTransferWithRecovery(
                         session = session,
                         control = control,
-                        file = recoveryFileResult.getOrThrow(),
+                        file = file,
                         transferId = transferId,
                         progressId = progressId,
                         channels = openChannels,
@@ -457,7 +300,6 @@ abstract class MultiPeerWebRtcControllerSendCore(
                         tracker = tracker,
                         awaitReceiverResult = awaitReceiverResult,
                         controlState = controlState,
-                        revalidateAuthorization = revalidateAuthorization,
                     )
                     if (recoveryResult.isFailure) {
                         val failure = recoveryResult.exceptionOrNull() ?: IllegalStateException("接收端写入失败")
@@ -491,20 +333,10 @@ abstract class MultiPeerWebRtcControllerSendCore(
         tracker: SpeedTracker,
         awaitReceiverResult: Channel<WebRtcFileStreamControlEnvelope>,
         controlState: FileStreamTransferControlState?,
-        revalidateAuthorization: (suspend () -> Result<Unit>)?,
     ): Result<Unit> {
         repeat(fileStreamRecoveryMaxRounds) { round ->
             awaitFileStreamTransferRunning(controlState)
-            if (
-                !sendPayloadCompleteFrame(
-                    session,
-                    control,
-                    transferId,
-                    round,
-                    generation,
-                    controlState,
-                )
-            ) {
+            if (!sendPayloadCompleteFrame(session, control, transferId, round)) {
                 markTransferFailed(progressId, "发送传输完成确认失败")
                 return Result.failure(IllegalStateException("发送传输完成确认失败"))
             }
@@ -553,7 +385,6 @@ abstract class MultiPeerWebRtcControllerSendCore(
                 framePayloadCapacity = chunkSize,
                 generation = generation,
                 controlState = controlState,
-                revalidateAuthorization = revalidateAuthorization,
             )
             awaitFileStreamTransferRunning(controlState)
             awaitStreamChannelsDrainedOrThrow(
@@ -582,7 +413,6 @@ abstract class MultiPeerWebRtcControllerSendCore(
         framePayloadCapacity: Int,
         generation: Int,
         controlState: FileStreamTransferControlState?,
-        revalidateAuthorization: (suspend () -> Result<Unit>)?,
     ) {
         val recoveryTracker = SpeedTracker(::nowMs).apply { start() }
         sendStripedTransfer(
@@ -599,7 +429,6 @@ abstract class MultiPeerWebRtcControllerSendCore(
             tracker = recoveryTracker,
             reportProgress = false,
             controlState = controlState,
-            revalidateAuthorization = revalidateAuthorization,
         ) { emit ->
             splitWebRtcFileStreamMissingRanges(missingRanges, framePayloadCapacity).forEach { range ->
                 awaitFileStreamTransferRunning(controlState)
@@ -625,8 +454,6 @@ abstract class MultiPeerWebRtcControllerSendCore(
         control: WebRtcDataChannel,
         transferId: String,
         round: Int,
-        generation: Int,
-        controlState: FileStreamTransferControlState?,
     ): Boolean {
         val frame = wrapFrame(
             frameFileStreamControl,
@@ -638,19 +465,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
                 )
             )
         )
-        val isStillOwner = {
-            session.isConnectionGenerationActive(generation) &&
-                session.receiveStateGeneration == generation &&
-                session.primaryChannel() === control
-        }
-        val sent = sendFrameWithBackpressure(
-            channel = control,
-            frame = frame,
-            isStillOwner = isStillOwner,
-            ownerSession = session,
-            ownerGeneration = generation,
-            expectedFileStreamControl = controlState,
-        )
+        val sent = sendFrameWithBackpressure(control, frame)
         if (sent) {
             LogKit.i("发送文件流控制消息成功: remote=${session.remoteId} transferId=$transferId type=PayloadComplete")
         } else {
@@ -673,14 +488,9 @@ abstract class MultiPeerWebRtcControllerSendCore(
                     return
                 }
             val rawTransferId = 12.randomString(includeSpecial = false)
-            val generation = session.generation
-            val progressId = buildWebRtcTransferProgressId(
-                session.remoteId,
-                rawTransferId,
-                generation,
-                session.sessionInstanceId,
-            )
+            val progressId = buildWebRtcTransferProgressId(session.remoteId, rawTransferId)
             val tracker = SpeedTracker(::nowMs)
+            val generation = session.generation
             val deliveryMode = resolveStreamDeliveryMode()
             val plan = adaptWebRtcTransferPlanForConcurrency(
                 plan = resolveNegotiatedTransferPlan(session, deliveryMode),
@@ -738,20 +548,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
                 chunkSize = chunkSize
             )
             val metaPayload = json.encodeToString(FileMeta.serializer(), meta).encodeToByteArray()
-            val isStillConnectionOwner = {
-                session.isConnectionGenerationActive(generation) &&
-                    session.receiveStateGeneration == generation &&
-                    session.primaryChannel() === control
-            }
-            if (
-                !sendFrameWithBackpressure(
-                    channel = control,
-                    frame = wrapFrame(frameMeta, metaPayload),
-                    isStillOwner = isStillConnectionOwner,
-                    ownerSession = session,
-                    ownerGeneration = generation,
-                )
-            ) {
+            if (!sendFrameWithBackpressure(control, wrapFrame(frameMeta, metaPayload))) {
                 markTransferFailed(progressId, "发送文件信息失败")
                 return
             }
@@ -794,9 +591,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
                 }
             }
         } finally {
-            withContext(NonCancellable) {
-                endOutgoingTransfer(session)
-            }
+            endOutgoingTransfer(session)
         }
     }
 
@@ -829,7 +624,6 @@ abstract class MultiPeerWebRtcControllerSendCore(
         reportProgress: Boolean = true,
         onProgress: (suspend (Long, Long) -> Unit)? = null,
         controlState: FileStreamTransferControlState? = null,
-        revalidateAuthorization: (suspend () -> Result<Unit>)? = null,
         chunkProducer: suspend (suspend (OutgoingChunk) -> Unit) -> Unit
     ): Long = coroutineScope {
         var sentBytes = 0L
@@ -898,6 +692,9 @@ abstract class MultiPeerWebRtcControllerSendCore(
                 try {
                     for (chunk in queues[index]) {
                         awaitFileStreamTransferRunning(controlState)
+                        if (generation != session.generation) {
+                            throw IllegalStateException("连接已重置")
+                        }
                         val frame = buildStripedFrame(
                             chunk = chunk,
                             transferIdBytes = transferIdBytes,
@@ -919,29 +716,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
                             }
                             reservedWindowBytes += leaseBytes
                         }
-                        val sendResult = withWebRtcStreamSendAuthorization(
-                            expectedGeneration = generation,
-                            currentGeneration = {
-                                if (session.isConnectionGenerationActive(generation)) {
-                                    generation
-                                } else {
-                                    -1
-                                }
-                            },
-                            revalidateAuthorization = revalidateAuthorization,
-                        ) {
-                            trySendFrame(
-                                session = session,
-                                generation = generation,
-                                channel = channel,
-                                streamIndex = index,
-                                sendWindow = sendWindow,
-                                frameBytes = frameBytes,
-                                frame = frame,
-                                expectedFileStreamControl = controlState,
-                            )
-                        }
-                        when (sendResult) {
+                        when (trySendFrame(channel, index, sendWindow, frameBytes, frame)) {
                             FrameSendResult.Sent -> {
                                 reservedWindowBytes = (reservedWindowBytes - frameBytes).coerceAtLeast(0L)
                                 if (reportProgress) {
@@ -1011,53 +786,11 @@ abstract class MultiPeerWebRtcControllerSendCore(
         return initialIndex
     }
 
-    internal suspend fun sendFrameWithBackpressure(
-        channel: WebRtcDataChannel,
-        frame: ByteArray,
-        isStillOwner: () -> Boolean = { true },
-        ownerSession: PeerSession,
-        ownerGeneration: Int,
-        expectedPeerAccessTokenOwner: WebRtcPeerAccessTokenOwner? = null,
-        expectedAuthToken: String? = null,
-        expectedPeerIssuedAuthToken: String? = null,
-        expectedFileStreamControl: FileStreamTransferControlState? = null,
-        requireFileStreamControlChannel: Boolean = true,
-    ): Boolean {
-        while (
-            channel.state == WebRtcDataChannelState.Open &&
-            isStillOwner()
-        ) {
+    internal suspend fun sendFrameWithBackpressure(channel: WebRtcDataChannel, frame: ByteArray): Boolean {
+        while (channel.state == WebRtcDataChannelState.Open) {
             val buffered = channel.bufferedAmount
             if (buffered + frame.size < bufferedAmountLimitBytes) {
-                if (!ownerSession.tryReserveDataPlaneSend(ownerGeneration)) {
-                    return false
-                }
-                try {
-                    if (
-                        channel.state != WebRtcDataChannelState.Open ||
-                        !isStillOwner()
-                    ) {
-                        return false
-                    }
-                    return ownerSession.sendDataPlaneFrameAtomically(
-                        expectedGeneration = ownerGeneration,
-                        channel = channel,
-                        frame = frame,
-                        requirePrimaryChannel = true,
-                        expectedPeerAccessTokenOwner =
-                            expectedPeerAccessTokenOwner,
-                        expectedAuthToken = expectedAuthToken,
-                        expectedPeerIssuedAuthToken =
-                            expectedPeerIssuedAuthToken,
-                        expectedFileStreamControl = expectedFileStreamControl,
-                        requireFileStreamControlChannel =
-                            requireFileStreamControlChannel,
-                    )
-                } finally {
-                    if (ownerSession.releaseDataPlaneSendReservation()) {
-                        completePendingConnectionCloseIfReady(ownerSession)
-                    }
-                }
+                return channel.send(frame)
             }
             delay(bufferedAmountDelayMs.milliseconds)
         }
@@ -1241,24 +974,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
         if (channel.state != WebRtcDataChannelState.Open) return
         val capabilities = resolveLocalTransportCapabilities()
         val payload = json.encodeToString(WebRtcTransportCapabilities.serializer(), capabilities).encodeToByteArray()
-        val frame = wrapFrame(frameTransport, payload)
-        val sent = if (!session.tryReserveDataPlaneSend(generation)) {
-            false
-        } else {
-            try {
-                session.sendDataPlaneFrameAtomically(
-                    expectedGeneration = generation,
-                    channel = channel,
-                    frame = frame,
-                    requirePrimaryChannel = true,
-                )
-            } finally {
-                if (session.releaseDataPlaneSendReservation()) {
-                    completePendingConnectionCloseIfReady(session)
-                }
-            }
-        }
-        if (sent) {
+        if (channel.send(wrapFrame(frameTransport, payload))) {
             LogKit.i(
                 "Transport capabilities send: peer=${session.remoteId} platform=${capabilities.platformType} " +
                     "profile=${capabilities.profileLabel} streams=${capabilities.maxStreams} " +
@@ -1367,44 +1083,24 @@ abstract class MultiPeerWebRtcControllerSendCore(
     }
 
     private suspend fun trySendFrame(
-        session: PeerSession,
-        generation: Int,
         channel: WebRtcDataChannel,
         streamIndex: Int,
         sendWindow: WebRtcStripedSendWindow,
         frameBytes: Long,
-        frame: ByteArray,
-        expectedFileStreamControl: FileStreamTransferControlState?,
+        frame: ByteArray
     ): FrameSendResult {
-        if (
-            channel.state != WebRtcDataChannelState.Open ||
-            !session.tryReserveDataPlaneSend(generation)
-        ) {
+        if (channel.state != WebRtcDataChannelState.Open) {
             sendWindow.release(streamIndex, frameBytes)
             return FrameSendResult.Closed
         }
-        try {
-            val sent = session.sendDataPlaneFrameAtomically(
-                expectedGeneration = generation,
-                channel = channel,
-                frame = frame,
-                requirePrimaryChannel = false,
-                expectedFileStreamControl = expectedFileStreamControl,
-                requireFileStreamControlChannel = false,
-            )
-            return if (sent) {
-                FrameSendResult.Sent
+        return if (channel.send(frame)) {
+            FrameSendResult.Sent
+        } else {
+            sendWindow.release(streamIndex, frameBytes)
+            if (channel.state == WebRtcDataChannelState.Closed) {
+                FrameSendResult.Closed
             } else {
-                sendWindow.release(streamIndex, frameBytes)
-                if (channel.state == WebRtcDataChannelState.Closed) {
-                    FrameSendResult.Closed
-                } else {
-                    FrameSendResult.Failed
-                }
-            }
-        } finally {
-            if (session.releaseDataPlaneSendReservation()) {
-                completePendingConnectionCloseIfReady(session)
+                FrameSendResult.Failed
             }
         }
     }
@@ -1472,101 +1168,49 @@ abstract class MultiPeerWebRtcControllerSendCore(
         }
     }
 
-    internal override suspend fun sendSignaling(
-        message: SignalingMessage,
-        expectedSignalingContext: WebRtcSignalingContextSnapshot?,
-    ) {
+    override suspend fun sendSignaling(message: SignalingMessage) {
         runCatching {
-            val signalingContext = expectedSignalingContext
-                ?: captureSignalingContext()
-                ?: error("WebRTC信令未连接")
-            if (!isSignalingContextCurrent(signalingContext)) {
-                error("WebRTC信令上下文已替换")
-            }
-            val client = signalingContext.client ?: error("WebRTC信令未连接")
-            if (
-                message.type != "join" &&
-                signalingContext.localSignalingSessionId.isBlank()
-            ) {
-                error("WebRTC信令服务器尚未确认会话身份")
-            }
-            client.send(message.copy(senderSessionId = null))
+            val client = signalingClient ?: error("WebRTC信令未连接")
+            client.send(message)
         }.onFailure { error ->
             LogKit.w("发送信令失败: type=${message.type} to=${message.to?.id} ${error.message}")
-            if (
-                currentConfig?.roomId == message.roomId &&
-                (
-                    expectedSignalingContext == null ||
-                        isSignalingContextCurrent(expectedSignalingContext)
-                    )
-            ) {
+            if (currentConfig?.roomId == message.roomId) {
                 handleUnexpectedRoomDisconnect("Send ${message.type} failed")
             }
         }
     }
 
-    internal suspend fun awaitPeerAccessToken(
-        remoteId: String,
-    ): Result<WebRtcPeerAccessTokenLease> {
-        val session = currentPeerSession(remoteId)
-            ?.takeIf { it.isConnected() && isPeerSessionAuthorized(it) }
-            ?: return Result.failure(IllegalStateException("目标设备未连接或授权已失效"))
-        val owner = session.peerAccessTokenOwner()
-        var cachedLease: WebRtcPeerAccessTokenLease? = null
-        val waiterAndCreated = pendingPeerAccessTokenRequestMutex.withLock {
-            if (!isCurrentPeerAccessTokenOwner(session, owner)) {
-                return@withLock null
+    protected suspend fun awaitPeerAccessToken(remoteId: String): Result<String> {
+        peerDeviceAuthTokens[remoteId]
+            ?.takeIf { it.isNotBlank() }
+            ?.let { token ->
+                return Result.success(token)
             }
-            peerDeviceAuthTokens[owner]
-                ?.takeIf { it.isNotBlank() }
-                ?.let { token ->
-                    cachedLease = WebRtcPeerAccessTokenLease(owner = owner, token = token)
-                    return@withLock null
-                }
-            pendingPeerAccessTokenRequests[owner]?.let { existing ->
+        val config = currentConfig ?: return Result.failure(IllegalStateException("请先加入房间"))
+        val session = peerSessions[remoteId]
+            ?.takeIf { it.isConnected() }
+            ?: return Result.failure(IllegalStateException("目标设备未连接"))
+        val (waiter, created) = pendingPeerAccessTokenRequestMutex.withLock {
+            pendingPeerAccessTokenRequests[remoteId]?.let { existing ->
                 existing to false
             } ?: run {
-                val deferred = CompletableDeferred<Result<WebRtcPeerAccessTokenLease>>()
-                pendingPeerAccessTokenRequests[owner] = deferred
+                val deferred = CompletableDeferred<Result<String>>()
+                pendingPeerAccessTokenRequests[remoteId] = deferred
                 deferred to true
             }
         }
-        cachedLease?.let { lease ->
-            return Result.success(lease)
-        }
-        val (waiter, created) = waiterAndCreated
-            ?: return Result.failure(IllegalStateException("目标设备会话已替换"))
         if (created) {
-            val requestedResult = requestPeerAccessTokenOverDataChannel(session)
-            val completionResult = pendingPeerAccessTokenRequestMutex.withLock {
-                val validatedResult = requestedResult.fold(
-                    onSuccess = { token ->
-                        if (!isCurrentPeerAccessTokenOwner(session, owner)) {
-                            Result.failure(IllegalStateException("目标设备会话或授权已替换"))
-                        } else {
-                            WebRtcPeerAccessTokenLease(
-                                owner = owner,
-                                token = token,
-                            ).let { lease ->
-                                mutatePeerDeviceAuthTokens {
-                                    this[owner] = token
-                                }
-                                Result.success(lease)
-                            }
-                        }
-                    },
-                    onFailure = { error ->
-                        Result.failure(error)
-                    },
+            pendingOutboundApprovalIds += remoteId
+            publishPeerSessionStates()
+            sendSignaling(
+                SignalingMessage(
+                    type = "connect-request",
+                    roomId = config.roomId,
+                    from = resolveLocalDevice(config),
+                    to = session.peer.asTargetDevice(),
+                    ts = nowMs()
                 )
-                if (pendingPeerAccessTokenRequests[owner] === waiter) {
-                    waiter.complete(validatedResult)
-                }
-                validatedResult
-            }
-            if (!waiter.isCompleted) {
-                waiter.complete(completionResult)
-            }
+            )
         }
         return try {
             withTimeout(accessTokenRequestTimeoutMs.milliseconds) {
@@ -1577,151 +1221,33 @@ abstract class MultiPeerWebRtcControllerSendCore(
         } finally {
             if (created) {
                 pendingPeerAccessTokenRequestMutex.withLock {
-                    if (pendingPeerAccessTokenRequests[owner] === waiter) {
-                        pendingPeerAccessTokenRequests.remove(owner)
+                    if (pendingPeerAccessTokenRequests[remoteId] === waiter) {
+                        pendingPeerAccessTokenRequests.remove(remoteId)
                     }
                 }
             }
         }
     }
 
-    internal open suspend fun requestPeerAccessTokenOverDataChannel(
-        session: PeerSession,
-    ): Result<String> {
-        val owner = session.peerAccessTokenOwner()
-        val generation = owner.generation
-        val channel = session.primaryChannel()
-            ?: return Result.failure(IllegalStateException("目标设备数据通道未打开"))
-        val requestId = "access-token:${12.randomString(includeSpecial = false)}"
-        val pending = registerPendingDeviceRpcRequest(
-            requestId = requestId,
-            remoteId = session.remoteId,
-            generation = generation,
-            sessionInstanceId = session.sessionInstanceId,
-            method = WebRtcDeviceRpcMethod.AccessToken,
-        )
-        if (!isCurrentPeerAccessTokenOwner(session, owner)) {
-            unregisterPendingDeviceRpcRequest(pending)
-            return Result.failure(IllegalStateException("目标设备会话已替换"))
-        }
-
-        return try {
-            val frame = buildDeviceRpcFrame(
-                WebRtcDeviceRpcEnvelope(
-                    requestId = requestId,
-                    method = WebRtcDeviceRpcMethod.AccessToken,
-                    isResponse = false,
-                ),
-            ).getOrElse { error ->
-                return Result.failure(error)
-            }
-            val isStillOwner = {
-                isCurrentPeerAccessTokenOwner(session, owner) &&
-                    session.primaryChannel() === channel
-            }
-            if (
-                !sendFrameWithBackpressure(
-                    channel = channel,
-                    frame = frame,
-                    isStillOwner = isStillOwner,
-                    ownerSession = session,
-                    ownerGeneration = generation,
-                    expectedPeerAccessTokenOwner = owner,
-                )
-            ) {
-                return Result.failure(IllegalStateException("数据通道已关闭"))
-            }
-            val response = withTimeout(deviceRpcTimeoutMs.milliseconds) {
-                pending.deferred.await()
-            }
-            if (response.method != WebRtcDeviceRpcMethod.AccessToken) {
-                return Result.failure(IllegalStateException("远端返回了不匹配的访问令牌响应"))
-            }
-            if (response.errorMessage.isNotBlank()) {
-                return Result.failure(IllegalStateException(response.errorMessage))
-            }
-            if (
-                response.payload.isEmpty() ||
-                response.payload.size > WEB_RTC_MAX_PEER_ACCESS_TOKEN_BYTES
-            ) {
-                return Result.failure(IllegalStateException("远端返回了无效的访问令牌"))
-            }
-            val token = response.payload.decodeToString()
-            if (token.isBlank()) {
-                Result.failure(IllegalStateException("远端返回了空访问令牌"))
-            } else {
-                Result.success(token)
-            }
-        } catch (error: Throwable) {
-            Result.failure(error)
-        } finally {
-            unregisterPendingDeviceRpcRequest(pending)
-        }
-    }
-
-    internal suspend fun peerAccessTokenForOwner(
-        owner: WebRtcPeerAccessTokenOwner,
-    ): String? {
-        return pendingPeerAccessTokenRequestMutex.withLock {
-            val session = currentPeerSession(owner.remoteId) ?: return@withLock null
-            if (!isCurrentPeerAccessTokenOwner(session, owner)) {
-                return@withLock null
-            }
-            peerDeviceAuthTokens[owner]?.takeIf { it.isNotBlank() }
-        }
-    }
-
-    internal suspend fun cachePeerAccessTokenForOwner(
-        owner: WebRtcPeerAccessTokenOwner,
-        token: String,
+    override suspend fun completePendingPeerAccessTokenRequest(
+        remoteId: String,
+        result: Result<String>
     ): Boolean {
-        if (token.isBlank()) return false
-        return pendingPeerAccessTokenRequestMutex.withLock {
-            val session = currentPeerSession(owner.remoteId) ?: return@withLock false
-            if (!isCurrentPeerAccessTokenOwner(session, owner)) {
-                return@withLock false
-            }
-            mutatePeerDeviceAuthTokens {
-                this[owner] = token
-            }
-            true
-        }
+        val waiter = pendingPeerAccessTokenRequestMutex.withLock {
+            pendingPeerAccessTokenRequests.remove(remoteId)
+        } ?: return false
+        waiter.complete(result)
+        return true
     }
 
-    internal override suspend fun failPendingPeerAccessTokenRequests(
-        reason: String,
-        owner: WebRtcPeerAccessTokenOwner?,
-        contextEpoch: Long?,
-    ) {
-        require(owner == null || contextEpoch == null) {
-            "访问令牌清理不能同时指定 owner 与上下文代次"
-        }
+    override suspend fun failPendingPeerAccessTokenRequests(reason: String, remoteId: String?) {
         val waiters = pendingPeerAccessTokenRequestMutex.withLock {
-            when {
-                owner != null -> {
-                    mutatePeerDeviceAuthTokens {
-                        remove(owner)
-                    }
-                    listOfNotNull(pendingPeerAccessTokenRequests.remove(owner))
+            if (remoteId == null) {
+                pendingPeerAccessTokenRequests.values.toList().also {
+                    pendingPeerAccessTokenRequests.clear()
                 }
-                contextEpoch != null -> {
-                    mutatePeerDeviceAuthTokens {
-                        keys.removeAll { key ->
-                            key.contextEpoch == contextEpoch
-                        }
-                    }
-                    pendingPeerAccessTokenRequests.keys
-                        .filter { key -> key.contextEpoch == contextEpoch }
-                        .mapNotNull { key -> pendingPeerAccessTokenRequests.remove(key) }
-                }
-                else -> {
-                    mutatePeerDeviceAuthTokens {
-                        clear()
-                    }
-                    pendingPeerAccessTokenRequests.values.toList().also {
-                        pendingPeerAccessTokenRequests.clear()
-                    }
-                }
+            } else {
+                listOfNotNull(pendingPeerAccessTokenRequests.remove(remoteId))
             }
         }
         waiters.forEach { waiter ->
@@ -1735,28 +1261,6 @@ abstract class MultiPeerWebRtcControllerSendCore(
         requestPayload: ByteArray,
     ): Result<Boolean> {
         return requestDeviceRpc(remoteId, method, requestPayload) { envelope ->
-            if (envelope.errorMessage.isNotBlank()) {
-                Result.failure(IllegalStateException(envelope.errorMessage))
-            } else {
-                ProtoBuf.decodeFromByteArray<SerializableResult>(envelope.payload).toResult()
-            }
-        }
-    }
-
-    internal suspend fun requestBooleanDeviceRpcForOwner(
-        session: PeerSession,
-        accessToken: WebRtcPeerAccessTokenLease,
-        method: WebRtcDeviceRpcMethod,
-        requestPayload: ByteArray,
-        copyProgressRequestId: String? = null,
-    ): Result<Boolean> {
-        return requestDeviceRpcForOwner(
-            session = session,
-            accessToken = accessToken,
-            method = method,
-            requestPayload = requestPayload,
-            copyProgressRequestId = copyProgressRequestId,
-        ) { envelope ->
             if (envelope.errorMessage.isNotBlank()) {
                 Result.failure(IllegalStateException(envelope.errorMessage))
             } else {
@@ -1788,49 +1292,19 @@ abstract class MultiPeerWebRtcControllerSendCore(
         requestPayload: ByteArray?,
         decoder: (WebRtcDeviceRpcEnvelope) -> Result<T>,
     ): Result<T> {
-        val accessToken = awaitPeerAccessToken(remoteId).getOrElse { error ->
+        val authToken = awaitPeerAccessToken(remoteId).getOrElse { error ->
             return Result.failure(error)
         }
-        val session = currentPeerSession(remoteId)
-            ?.takeIf { candidate ->
-                isCurrentPeerAccessTokenOwner(candidate, accessToken.owner)
-            }
-            ?: return Result.failure(IllegalStateException("目标设备会话或授权已替换"))
-        return requestDeviceRpcForOwner(
-            session = session,
-            accessToken = accessToken,
-            method = method,
-            requestPayload = requestPayload,
-            decoder = decoder,
-        )
-    }
-
-    private suspend fun <T> requestDeviceRpcForOwner(
-        session: PeerSession,
-        accessToken: WebRtcPeerAccessTokenLease,
-        method: WebRtcDeviceRpcMethod,
-        requestPayload: ByteArray?,
-        copyProgressRequestId: String? = null,
-        decoder: (WebRtcDeviceRpcEnvelope) -> Result<T>,
-    ): Result<T> {
-        if (!isCurrentPeerAccessTokenOwner(session, accessToken.owner)) {
-            return Result.failure(IllegalStateException("目标设备会话或授权已替换"))
-        }
-        val remoteId = accessToken.owner.remoteId
-        val generation = accessToken.owner.generation
+        val session = peerSessions[remoteId]
+            ?.takeIf { it.isConnected() }
+            ?: return Result.failure(IllegalStateException("目标设备未连接"))
         val channel = session.primaryChannel()
             ?: return Result.failure(IllegalStateException("目标设备数据通道未打开"))
         val requestId = "device:${method.name}:${12.randomString(includeSpecial = false)}"
-        val pending = registerPendingDeviceRpcRequest(
-            requestId = requestId,
-            remoteId = remoteId,
-            generation = generation,
-            sessionInstanceId = session.sessionInstanceId,
-            method = method,
-        )
-        if (!isCurrentPeerAccessTokenOwner(session, accessToken.owner)) {
-            unregisterPendingDeviceRpcRequest(pending)
-            return Result.failure(IllegalStateException("目标设备会话已替换"))
+        val deferred = CompletableDeferred<WebRtcDeviceRpcEnvelope>()
+
+        pendingDeviceRpcMutex.withLock {
+            pendingDeviceRpcRequests[requestId] = deferred
         }
 
         return try {
@@ -1838,232 +1312,73 @@ abstract class MultiPeerWebRtcControllerSendCore(
                 requestId = requestId,
                 method = method,
                 isResponse = false,
-                authToken = accessToken.token,
-                payload = requestPayload ?: byteArrayOf(),
-                copyProgressOwner = if (method == WebRtcDeviceRpcMethod.CopyPath) {
-                    WebRtcCopyProgressOwner(
-                        sessionInstanceId = accessToken.owner.sessionInstanceId,
-                        generation = accessToken.owner.generation,
-                        authorizationEpoch = accessToken.owner.authorizationEpoch,
-                        contextEpoch = accessToken.owner.contextEpoch,
-                    )
-                } else {
-                    null
-                },
-                copyProgressRequestId = if (method == WebRtcDeviceRpcMethod.CopyPath) {
-                    copyProgressRequestId.orEmpty()
-                } else {
-                    ""
-                },
+                authToken = authToken,
+                payload = requestPayload ?: byteArrayOf()
             )
             val frame = buildDeviceRpcFrame(envelope).getOrElse { error ->
                 return Result.failure(error)
             }
-            val isStillOwner = {
-                isCurrentPeerAccessTokenOwner(session, accessToken.owner) &&
-                    isPeerDeviceAccessTokenValid(
-                        session = session,
-                        owner = accessToken.owner,
-                        token = accessToken.token,
-                    ) &&
-                    session.primaryChannel() === channel
-            }
             val sent = sendFrameWithBackpressure(
-                channel = channel,
-                frame = frame,
-                isStillOwner = isStillOwner,
-                ownerSession = session,
-                ownerGeneration = generation,
-                expectedPeerAccessTokenOwner = accessToken.owner,
-                expectedPeerIssuedAuthToken = accessToken.token,
+                channel,
+                frame
             )
             if (!sent) {
                 return Result.failure(IllegalStateException("数据通道已关闭"))
             }
             val response = withTimeout(deviceRpcTimeoutMs.milliseconds) {
-                pending.deferred.await()
-            }
-            if (!isCurrentPeerAccessTokenOwner(session, accessToken.owner)) {
-                return Result.failure(IllegalStateException("目标设备会话或授权已替换"))
+                deferred.await()
             }
             decoder(response)
         } catch (error: Throwable) {
             Result.failure(error)
         } finally {
-            unregisterPendingDeviceRpcRequest(pending)
-        }
-    }
-
-    internal suspend fun registerPendingDeviceRpcRequest(
-        requestId: String,
-        remoteId: String,
-        generation: Int,
-        sessionInstanceId: String,
-        method: WebRtcDeviceRpcMethod,
-    ): PendingWebRtcDeviceRpcRequest {
-        val key = WebRtcDeviceRpcRequestKey(
-            requestId = requestId,
-            remoteId = remoteId,
-            generation = generation,
-            sessionInstanceId = sessionInstanceId,
-            method = method,
-        )
-        val pending = PendingWebRtcDeviceRpcRequest(key)
-        pendingDeviceRpcMutex.withLock {
-            check(key !in pendingDeviceRpcRequests) {
-                "该对端会话已有相同的设备 RPC 请求"
-            }
-            pendingDeviceRpcRequests[key] = pending
-        }
-        return pending
-    }
-
-    internal suspend fun consumePendingDeviceRpcResponse(
-        remoteId: String,
-        generation: Int,
-        sessionInstanceId: String,
-        envelope: WebRtcDeviceRpcEnvelope,
-    ): Boolean {
-        if (!envelope.isResponse) return false
-        val key = WebRtcDeviceRpcRequestKey(
-            requestId = envelope.requestId,
-            remoteId = remoteId,
-            generation = generation,
-            sessionInstanceId = sessionInstanceId,
-            method = envelope.method,
-        )
-        val pending = pendingDeviceRpcMutex.withLock {
-            pendingDeviceRpcRequests.remove(key)
-        } ?: return false
-        return pending.deferred.complete(envelope)
-    }
-
-    internal suspend fun unregisterPendingDeviceRpcRequest(
-        pending: PendingWebRtcDeviceRpcRequest,
-    ) {
-        pendingDeviceRpcMutex.withLock {
-            if (pendingDeviceRpcRequests[pending.key] === pending) {
-                pendingDeviceRpcRequests.remove(pending.key)
+            pendingDeviceRpcMutex.withLock {
+                pendingDeviceRpcRequests.remove(requestId)
             }
         }
     }
 
     internal suspend fun registerPendingFileStreamReady(
-        controlState: FileStreamTransferControlState,
+        transferId: String,
     ): CompletableDeferred<WebRtcFileStreamControlEnvelope> {
         val deferred = CompletableDeferred<WebRtcFileStreamControlEnvelope>()
         pendingFileStreamReadyMutex.withLock {
-            check(controlState.ownerKey !in pendingFileStreamReady) {
-                "该对端会话的传输 ID 已有等待中的准备结果"
-            }
-            pendingFileStreamReady[controlState.ownerKey] = deferred
+            pendingFileStreamReady[transferId] = deferred
         }
         return deferred
     }
 
     internal suspend fun registerPendingFileStreamPayloadReady(
-        controlState: FileStreamTransferControlState,
+        transferId: String,
     ): CompletableDeferred<WebRtcFileStreamControlEnvelope> {
         val deferred = CompletableDeferred<WebRtcFileStreamControlEnvelope>()
         pendingFileStreamPayloadReadyMutex.withLock {
-            check(controlState.ownerKey !in pendingFileStreamPayloadReady) {
-                "该对端会话的传输 ID 已有等待中的载荷准备结果"
-            }
-            pendingFileStreamPayloadReady[controlState.ownerKey] = deferred
+            pendingFileStreamPayloadReady[transferId] = deferred
         }
         return deferred
     }
 
     internal suspend fun registerPendingFileStreamResult(
-        controlState: FileStreamTransferControlState,
+        transferId: String,
     ): Channel<WebRtcFileStreamControlEnvelope> {
-        val channel = createPendingFileStreamResultChannel()
+        val channel = Channel<WebRtcFileStreamControlEnvelope>(Channel.UNLIMITED)
         pendingFileStreamResultMutex.withLock {
-            check(controlState.ownerKey !in pendingFileStreamResults) {
-                "该对端会话的传输 ID 已有等待中的传输结果"
-            }
-            pendingFileStreamResults[controlState.ownerKey] = channel
+            pendingFileStreamResults[transferId] = channel
         }
         return channel
     }
 
     internal suspend fun registerPendingFileStreamControlResult(
-        controlState: FileStreamTransferControlState,
+        transferId: String,
         resultType: WebRtcFileStreamControlType,
     ): CompletableDeferred<WebRtcFileStreamControlEnvelope> {
         val deferred = CompletableDeferred<WebRtcFileStreamControlEnvelope>()
         pendingFileStreamControlResultMutex.withLock {
-            val key = WebRtcFileStreamControlResultWaiterKey(
-                transfer = controlState.ownerKey,
-                resultType = resultType,
-            )
-            check(key !in pendingFileStreamControlResults) {
-                "该对端会话的传输 ID 已有等待中的控制结果"
-            }
-            pendingFileStreamControlResults[key] = deferred
+            pendingFileStreamControlResults[
+                buildWebRtcFileStreamControlResultKey(transferId, resultType)
+            ] = deferred
         }
         return deferred
-    }
-
-    internal suspend fun unregisterPendingFileStreamReady(
-        controlState: FileStreamTransferControlState,
-        deferred: CompletableDeferred<WebRtcFileStreamControlEnvelope>,
-    ): Boolean {
-        return pendingFileStreamReadyMutex.withLock {
-            if (pendingFileStreamReady[controlState.ownerKey] === deferred) {
-                pendingFileStreamReady.remove(controlState.ownerKey)
-                true
-            } else {
-                false
-            }
-        }
-    }
-
-    internal suspend fun unregisterPendingFileStreamPayloadReady(
-        controlState: FileStreamTransferControlState,
-        deferred: CompletableDeferred<WebRtcFileStreamControlEnvelope>,
-    ): Boolean {
-        return pendingFileStreamPayloadReadyMutex.withLock {
-            if (pendingFileStreamPayloadReady[controlState.ownerKey] === deferred) {
-                pendingFileStreamPayloadReady.remove(controlState.ownerKey)
-                true
-            } else {
-                false
-            }
-        }
-    }
-
-    internal suspend fun unregisterPendingFileStreamResult(
-        controlState: FileStreamTransferControlState,
-        channel: Channel<WebRtcFileStreamControlEnvelope>,
-    ): Boolean {
-        return pendingFileStreamResultMutex.withLock {
-            if (pendingFileStreamResults[controlState.ownerKey] === channel) {
-                pendingFileStreamResults.remove(controlState.ownerKey)
-                true
-            } else {
-                false
-            }
-        }
-    }
-
-    internal suspend fun unregisterPendingFileStreamControlResult(
-        controlState: FileStreamTransferControlState,
-        resultType: WebRtcFileStreamControlType,
-        deferred: CompletableDeferred<WebRtcFileStreamControlEnvelope>,
-    ): Boolean {
-        val key = WebRtcFileStreamControlResultWaiterKey(
-            transfer = controlState.ownerKey,
-            resultType = resultType,
-        )
-        return pendingFileStreamControlResultMutex.withLock {
-            if (pendingFileStreamControlResults[key] === deferred) {
-                pendingFileStreamControlResults.remove(key)
-                true
-            } else {
-                false
-            }
-        }
     }
 
     internal fun buildDeviceRpcFrame(envelope: WebRtcDeviceRpcEnvelope): Result<ByteArray> {
@@ -2079,43 +1394,11 @@ abstract class MultiPeerWebRtcControllerSendCore(
         }
     }
 
-    override suspend fun failPendingDeviceRpcRequests(
-        reason: String,
-        remoteId: String?,
-        generation: Int?,
-        sessionInstanceId: String?,
-    ) {
-        val clearAll = remoteId == null && generation == null && sessionInstanceId == null
-        require(
-            clearAll ||
-                (
-                    remoteId != null &&
-                        generation != null &&
-                        !sessionInstanceId.isNullOrBlank()
-                    )
-        ) {
-            "设备 RPC 清理必须提供完整的对端会话 owner"
-        }
-        val pending = pendingDeviceRpcMutex.withLock {
-            pendingDeviceRpcRequests.values
-                .filter { request ->
-                    clearAll ||
-                        (
-                            request.key.remoteId == remoteId &&
-                                request.key.generation == generation &&
-                                request.key.sessionInstanceId == sessionInstanceId
-                            )
-                }
-                .also { matching ->
-                    matching.forEach { request ->
-                        if (pendingDeviceRpcRequests[request.key] === request) {
-                            pendingDeviceRpcRequests.remove(request.key)
-                        }
-                    }
-                }
-        }
-        pending.forEach { request ->
-            request.deferred.completeExceptionally(IllegalStateException(reason))
+    override fun failPendingDeviceRpcRequests(reason: String) {
+        val pending = pendingDeviceRpcRequests.values.toList()
+        pendingDeviceRpcRequests.clear()
+        pending.forEach { deferred ->
+            deferred.completeExceptionally(IllegalStateException(reason))
         }
     }
 
@@ -2173,8 +1456,9 @@ abstract class MultiPeerWebRtcControllerSendCore(
             )
         } catch (error: Throwable) {
             LogKit.w(
-                    "Receiver result wait failed: transferId=$transferId timeout=$dynamicResultTimeoutMs " +
+                "Receiver result wait failed: transferId=$transferId timeout=$dynamicResultTimeoutMs " +
                     "control=${session.controlChannel?.state}:${session.controlChannel?.bufferedAmount ?: 0L} " +
+                    "legacy=${session.legacyChannel?.state}:${session.legacyChannel?.bufferedAmount ?: 0L} " +
                     "payload=${session.payloadChannel?.state}:${session.payloadChannel?.bufferedAmount ?: 0L} " +
                     "msg=${error.message}"
             )
@@ -2190,11 +1474,10 @@ abstract class MultiPeerWebRtcControllerSendCore(
         suspendTimeoutWhilePaused: Boolean = false,
     ): WebRtcFileStreamControlEnvelope {
         var remainingMs = timeoutMs.coerceAtLeast(1L)
-        var totalRemainingMs = NetworkSecurityDefaults.networkWork.maxDurationMs
-        while (remainingMs > 0L && totalRemainingMs > 0L) {
+        while (remainingMs > 0L) {
             throwIfFileStreamTransferCancelled(controlState)
             val paused = suspendTimeoutWhilePaused && isFileStreamTransferPaused(controlState)
-            val sliceMs = minOf(250L, remainingMs, totalRemainingMs)
+            val sliceMs = minOf(250L, remainingMs)
             val result = withTimeoutOrNull(sliceMs.milliseconds) { deferred.await() }
             if (result != null) {
                 return result
@@ -2202,7 +1485,6 @@ abstract class MultiPeerWebRtcControllerSendCore(
             if (!paused) {
                 remainingMs -= sliceMs
             }
-            totalRemainingMs -= sliceMs
         }
         throw IllegalStateException("等待文件流控制超时")
     }
@@ -2231,21 +1513,9 @@ abstract class MultiPeerWebRtcControllerSendCore(
         session: PeerSession?,
         transferId: String,
         reason: String,
-        expectedControlState: FileStreamTransferControlState?,
     ) {
-        if (expectedControlState != null) {
-            cancelFileStreamTransferControl(expectedControlState, reason)
-        } else {
-            cancelFileStreamTransferControl(transferId, reason)
-        }
-        val activeSession = session?.takeIf { candidate ->
-            candidate.isConnected() &&
-                expectedControlState != null &&
-                expectedControlState.remoteId == candidate.remoteId &&
-                expectedControlState.sessionInstanceId == candidate.sessionInstanceId &&
-                expectedControlState.generation == candidate.generation &&
-                expectedControlState.authorizationEpoch == candidate.fileStreamAuthorizationEpoch
-        } ?: return
+        cancelFileStreamTransferControl(transferId, reason)
+        val activeSession = session?.takeIf { it.isConnected() } ?: return
         runCatching {
             sendFileStreamControlEnvelope(
                 activeSession,
@@ -2253,8 +1523,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
                     type = WebRtcFileStreamControlType.CancelTransfer,
                     transferId = transferId,
                     errorMessage = reason,
-                ),
-                expectedControlState = expectedControlState,
+                )
             )
         }
     }
@@ -2266,11 +1535,10 @@ abstract class MultiPeerWebRtcControllerSendCore(
         suspendTimeoutWhilePaused: Boolean = false,
     ): WebRtcFileStreamControlEnvelope {
         var remainingMs = timeoutMs.coerceAtLeast(1L)
-        var totalRemainingMs = NetworkSecurityDefaults.networkWork.maxDurationMs
-        while (remainingMs > 0L && totalRemainingMs > 0L) {
+        while (remainingMs > 0L) {
             throwIfFileStreamTransferCancelled(controlState)
             val paused = suspendTimeoutWhilePaused && isFileStreamTransferPaused(controlState)
-            val sliceMs = minOf(250L, remainingMs, totalRemainingMs)
+            val sliceMs = minOf(250L, remainingMs)
             val result = withTimeoutOrNull(sliceMs.milliseconds) { channel.receiveCatching() }
             if (result != null) {
                 if (result.isClosed) {
@@ -2281,7 +1549,6 @@ abstract class MultiPeerWebRtcControllerSendCore(
             if (!paused) {
                 remainingMs -= sliceMs
             }
-            totalRemainingMs -= sliceMs
         }
         throw IllegalStateException("等待文件流结果超时")
     }

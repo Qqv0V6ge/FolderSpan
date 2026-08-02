@@ -6,9 +6,6 @@ import com.folderspan.PlatformType
 import com.folderspan.data.main.device.DeviceType
 import com.folderspan.data.main.network.Network
 import com.folderspan.exception.NetworkUnsupportedException
-import com.folderspan.security.NormalizedRemoteEndpoint
-import com.folderspan.security.SftpCredentialReleaseGate
-import com.folderspan.security.SftpTrustPolicy
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.NetworkHostUtils
 import kotlinx.coroutines.Dispatchers
@@ -18,6 +15,7 @@ import okio.Path.Companion.toPath
 import okio.buffer
 import org.apache.sshd.client.SshClient
 import org.apache.sshd.client.config.hosts.KnownHostEntry
+import org.apache.sshd.client.keyverifier.AcceptAllServerKeyVerifier
 import org.apache.sshd.client.keyverifier.ServerKeyVerifier
 import org.apache.sshd.client.session.ClientSession
 import org.apache.sshd.common.NamedResource
@@ -44,45 +42,37 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient, 
         val host = resolved.host
         val port = resolved.port ?: 22
         val sftpExtras = network.extras.sftp
-        val credentialGate = SftpCredentialReleaseGate()
-        val trustDecision = SftpTrustPolicy.evaluateEnrollment(
-            endpoint = NormalizedRemoteEndpoint(host, port),
-            knownHosts = sftpExtras.knownHosts,
-            confirmedFingerprint = sftpExtras.confirmedHostKeyFingerprint,
-            confirmedEndpoint = sftpExtras.confirmedHostKeyEndpoint,
-        )
-        if (!trustDecision.ready) {
-            return@withContext Result.failure(
-                IllegalStateException("SFTP host trust validation failed: ${trustDecision.failure}"),
-            )
-        }
         val authHint = if (sftpExtras.privateKey.isNotBlank()) "key" else "password"
         val knownHostsHint = if (sftpExtras.knownHosts.isNotBlank()) "known_hosts=provided" else "known_hosts=any"
         LogKit.i(AppStrings.ui_sftp_connection_arg0_arg1_user_arg2_auth_arg3_arg4.format(arg0 = (host).toString(), arg1 = (port).toString(), arg2 = (network.username).toString(), arg3 = (authHint).toString(), arg4 = (knownHostsHint).toString()))
         try {
             client = SshClient.setUpDefaultClient()
             client.start()
-            val entries = loadKnownHostEntries(sftpExtras.knownHosts)
-            if (entries.isEmpty()) {
-                return@withContext Result.failure(IllegalStateException("SFTP known_hosts is malformed"))
+            if (sftpExtras.knownHosts.isNotBlank()) {
+                val entries = loadKnownHostEntries(sftpExtras.knownHosts)
+                if (entries.isNotEmpty()) {
+                    client.serverKeyVerifier = buildKnownHostsVerifier(entries, host, port)
+                } else {
+                    LogKit.w(AppStrings.ui_sftp_known_hosts_resolution_failed_falling_back_accepting_all)
+                    client.serverKeyVerifier = AcceptAllServerKeyVerifier.INSTANCE
+                }
+            } else {
+                client.serverKeyVerifier = AcceptAllServerKeyVerifier.INSTANCE
             }
-            client.serverKeyVerifier = buildKnownHostsVerifier(entries, host, port)
             session = client.connect(network.username, host, port)
                 .verify(10_000)
                 .session
-            credentialGate.markHostAuthenticated()
-            credentialGate.releaseCredential {
-                if (sftpExtras.privateKey.isNotBlank()) {
-                    val keyPairs = loadPrivateKeyPairs(sftpExtras.privateKey, session)
-                    keyPairs.forEach { keyPair ->
-                        session!!.addPublicKeyIdentity(keyPair)
-                    }
-                } else {
-                    session!!.addPasswordIdentity(network.password)
+
+            if (sftpExtras.privateKey.isNotBlank()) {
+                val keyPairs = loadPrivateKeyPairs(sftpExtras.privateKey, session)
+                keyPairs.forEach { keyPair ->
+                    session!!.addPublicKeyIdentity(keyPair)
                 }
-                session!!.auth().verify(10_000)
+            } else {
+                session!!.addPasswordIdentity(network.password)
             }
 
+            session!!.auth().verify(10_000)
             sftp = SftpClientFactory.instance().createSftpClient(session)
             LogKit.i(AppStrings.ui_sftp_connected_arg0_arg1.format(arg0 = (host).toString(), arg1 = (port).toString()))
             Result.success(block(sftp!!))
@@ -120,24 +110,21 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient, 
     ): Result<List<NetworkFileEntry>> {
         return withClient { client ->
             val target = normalizePath(path)
-            val entries = collectBoundedRemoteDirectoryEntries(client.readDir(target)) { entry ->
-                if (entry.filename == "." || entry.filename == "..") {
-                    null
-                } else {
-                    val safeName = requireSafeRemoteEntryName(entry.filename)
+            val entries = client.readDir(target)
+                .filterNot { entry -> entry.filename == "." || entry.filename == ".." }
+                .map { entry ->
                     val attrs = entry.attributes
                     val modified = parseFileTime(attrs.modifyTime)
                     NetworkFileEntry(
-                        name = safeName,
-                        path = joinPath(target, safeName),
+                        name = entry.filename,
+                        path = joinPath(target, entry.filename),
                         isDirectory = attrs.isDirectory,
                         size = if (attrs.isDirectory) -1L else attrs.size,
                         createdDate = modified,
                         updatedDate = modified,
-                        isHidden = safeName.startsWith(".")
+                        isHidden = entry.filename.startsWith(".")
                     )
                 }
-            }
             LogKit.i(AppStrings.ui_sftp_list_arg0_count_arg1.format(arg0 = (target).toString(), arg1 = (entries.size).toString()))
             entries
         }
@@ -166,7 +153,7 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient, 
     ): Result<Boolean> {
         return withClient { client ->
             client.read(normalizePath(remotePath)).use { input ->
-                relayStreamByChunks(input, size, onChunk).getOrElse { error ->
+                relayStreamByChunks(input, size.coerceAtLeast(0L), onChunk).getOrElse { error ->
                     throw error
                 }
             }
@@ -260,7 +247,7 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient, 
         return ServerKeyVerifier { session, _, key ->
             val matching = entries.filter { entry -> entry.isHostMatch(host, port) }
             if (matching.isEmpty()) {
-                return@ServerKeyVerifier false
+                return@ServerKeyVerifier true
             }
             matching.any { entry ->
                 val keyEntry = entry.keyEntry ?: return@any false

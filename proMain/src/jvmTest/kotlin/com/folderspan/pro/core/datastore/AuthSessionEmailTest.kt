@@ -5,7 +5,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 
 class AuthSessionEmailTest {
     @Test
@@ -74,10 +73,9 @@ class AuthSessionEmailTest {
     }
 
     @Test
-    fun secureSettingsAuthSessionStoreKeepsSecretsOutOfOrdinarySettings() {
-        val secureSettings = MapSettings()
-        val ordinarySettings = MapSettings()
-        val store = ProtectedAuthSessionStore(secureSettings, ordinarySettings)
+    fun settingsAuthSessionStorePersistsUserEmail() {
+        val settings = MapSettings()
+        val store = SettingsAuthSessionStore(settings)
 
         store.save(
             AuthSession(
@@ -88,17 +86,12 @@ class AuthSessionEmailTest {
         )
 
         assertEquals("saved@example.com", store.load()?.userEmail)
-        assertEquals("saved@example.com", ordinarySettings.getStringOrNull(KEY_REMEMBERED_EMAIL))
-        AUTH_SESSION_SENSITIVE_KEYS.forEach { key ->
-            assertFalse(ordinarySettings.hasKey(key), "ordinary settings retained $key")
-        }
     }
 
     @Test
-    fun secureSettingsAuthSessionStorePersistsFullLoginDataPayload() {
-        val secureSettings = MapSettings()
-        val ordinarySettings = MapSettings()
-        val store = ProtectedAuthSessionStore(secureSettings, ordinarySettings)
+    fun settingsAuthSessionStorePersistsFullLoginDataPayload() {
+        val settings = MapSettings()
+        val store = SettingsAuthSessionStore(settings)
         val loginData = Json.parseToJsonElement(
             """
             {
@@ -125,10 +118,9 @@ class AuthSessionEmailTest {
     }
 
     @Test
-    fun secureSettingsAuthSessionStoreClearKeepsRememberedEmail() {
-        val secureSettings = MapSettings()
-        val ordinarySettings = MapSettings()
-        val store = ProtectedAuthSessionStore(secureSettings, ordinarySettings)
+    fun settingsAuthSessionStoreClearKeepsRememberedEmail() {
+        val settings = MapSettings()
+        val store = SettingsAuthSessionStore(settings)
         store.save(
             AuthSession(
                 accessToken = "token-value",

@@ -1,6 +1,5 @@
 package com.folderspan.pro.data.remote.api
 
-import com.folderspan.security.NetworkSecurityDefaults
 import com.folderspan.pro.core.common.JsonResult
 import com.folderspan.pro.core.network.*
 import com.folderspan.pro.core.network.cache.ApiCachePolicy
@@ -19,8 +18,7 @@ class SettingApiService(
     config: GatewayConfig = GatewayConfig(),
     cacheStore: ApiResponseCacheStore = FileApiResponseCacheStore(),
     private val headerOverrideProvider: () -> ProApiHeaderOverride? = { null },
-    maxResponseBytes: Long = NetworkSecurityDefaults.networkWork.maxResponseBytes,
-) : BaseApiService(client, config, cacheStore, maxResponseBytes) {
+) : BaseApiService(client, config, cacheStore) {
 
     suspend fun ping(
         token: String,

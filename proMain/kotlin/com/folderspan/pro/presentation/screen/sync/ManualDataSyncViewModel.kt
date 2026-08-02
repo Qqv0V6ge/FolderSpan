@@ -11,7 +11,6 @@ import com.folderspan.pro.domain.usecase.DeviceSettingsSyncService
 import com.folderspan.pro.domain.usecase.ManualSyncCategory
 import com.folderspan.pro.presentation.screen.profile.SectionFeedback
 import com.russhwolf.settings.Settings
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -28,18 +27,9 @@ class ManualDataSyncViewModel(
     )
     val state: StateFlow<ManualDataSyncUiState> = _state
     private var session: AuthSession? = null
-    private var sessionRevision: Long = 0L
-    private var syncJob: Job? = null
 
     fun onSessionChanged(session: AuthSession?) {
-        val previousToken = currentAccessToken()
         this.session = session
-        if (previousToken != currentAccessToken()) {
-            sessionRevision += 1L
-            syncJob?.cancel()
-            syncJob = null
-            _state.update { current -> current.copy(isSyncing = false, feedback = null) }
-        }
     }
 
     fun toggleCategory(category: ManualSyncCategory) {
@@ -62,7 +52,7 @@ class ManualDataSyncViewModel(
     fun syncNow() {
         val selected = _state.value.selectedCategories
         if (_state.value.isSyncing || selected.isEmpty()) return
-        val token = (session ?: SessionManager.currentSession())
+        val token = (SessionManager.currentSession() ?: session)
             ?.accessToken
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
@@ -77,19 +67,12 @@ class ManualDataSyncViewModel(
             }
             return
         }
-        val requestRevision = sessionRevision
 
-        syncJob = viewModelScope.launch {
+        viewModelScope.launch {
             _state.update { it.copy(isSyncing = true, feedback = null) }
             val result = runCatching {
-                deviceSettingsSyncService.manualSync(
-                    settings = settings,
-                    token = token,
-                    categories = selected,
-                    isSessionCurrent = { isRequestCurrent(requestRevision, token) },
-                )
+                deviceSettingsSyncService.manualSync(settings, token, selected)
             }
-            if (!isRequestCurrent(requestRevision, token)) return@launch
             _state.update { current ->
                 current.copy(
                     isSyncing = false,
@@ -116,18 +99,8 @@ class ManualDataSyncViewModel(
                     ),
                 )
             }
-            syncJob = null
         }
     }
-
-    private fun currentAccessToken(): String? =
-        (session ?: SessionManager.currentSession())
-            ?.accessToken
-            ?.trim()
-            ?.takeIf { token -> token.isNotEmpty() }
-
-    private fun isRequestCurrent(requestRevision: Long, requestToken: String): Boolean =
-        requestRevision == sessionRevision && currentAccessToken() == requestToken
 }
 
 data class ManualDataSyncUiState(

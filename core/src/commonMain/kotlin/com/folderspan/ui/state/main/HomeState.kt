@@ -7,12 +7,9 @@ import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.Local
-import com.folderspan.data.main.device.Device
 import com.folderspan.data.main.share.Share
 import com.folderspan.data.main.share.ShareProtocol
 import com.folderspan.extensions.replaceLast
-import com.folderspan.security.UntrustedRelativePath
-import com.folderspan.security.joinValidatedTransferPath
 import com.folderspan.ui.state.file.FileOperationState
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.settings.SettingsState
@@ -192,12 +189,10 @@ class HomeState : KoinComponent {
     }
 
     fun requestDeviceDropUpload(deviceId: String, targetPath: String, sourcePaths: List<String>) {
-        if (sourcePaths.isEmpty() || sourcePaths.size > DEVICE_DROP_UPLOAD_MAX_ITEMS) return
-        val approvedConnection = deviceState.devices.firstOrNull { device -> device.id == deviceId } ?: return
+        if (sourcePaths.isEmpty()) return
         val resolvedPath = targetPath.ifBlank { fileState.rootPath.value.path }
         _deviceDropUploadRequest.value = DeviceDropUploadRequest(
             deviceId = deviceId,
-            approvedConnection = approvedConnection,
             targetPath = resolvedPath,
             sourcePaths = sourcePaths
         )
@@ -224,12 +219,17 @@ class HomeState : KoinComponent {
     }
 
     private suspend fun startDeviceDropUpload(request: DeviceDropUploadRequest) {
-        val device = request.approvedConnection
-        if (deviceState.devices.none { current -> current === device }) {
+        val device = deviceState.devices.firstOrNull { item -> item.id == request.deviceId }
+        if (device == null) {
             LogKit.w(AppStrings.ui_file_drag_drop_device_does_not_exist_arg0.format(arg0 = (request.deviceId).toString()))
             return
         }
         val separator = device.pathSeparator.ifBlank { PathUtils.getPathSeparator() }
+        val basePath = if (request.targetPath.endsWith(separator)) {
+            request.targetPath
+        } else {
+            request.targetPath + separator
+        }
         val sourceFiles = withContext(Dispatchers.Default) {
             request.sourcePaths.mapNotNull { path ->
                 FileUtils.getFile(path).getOrNull()?.withCopy(
@@ -240,21 +240,7 @@ class HomeState : KoinComponent {
         }
         if (sourceFiles.isEmpty()) return
         sourceFiles.forEach { src ->
-            val relativeName = runCatching {
-                UntrustedRelativePath.parse(src.name).also { parsed ->
-                    require(parsed.segments.size == 1) {
-                        "Dropped source name must contain one safe segment"
-                    }
-                }
-            }.getOrElse { error ->
-                LogKit.w("拒绝不安全的拖放文件名: ${error.message}")
-                return@forEach
-            }
-            val destPath = joinValidatedTransferPath(
-                rootPath = request.targetPath,
-                relativePath = relativeName,
-                separator = separator,
-            )
+            val destPath = basePath + src.name
             val dest = FileSimpleInfo.nullFileSimpleInfo().copy(
                 name = src.name,
                 description = src.description,
@@ -298,15 +284,10 @@ class HomeState : KoinComponent {
             }
         }
     }
-
-    private companion object {
-        const val DEVICE_DROP_UPLOAD_MAX_ITEMS = 1_024
-    }
 }
 
 data class DeviceDropUploadRequest(
     val deviceId: String,
-    val approvedConnection: Device,
     val targetPath: String,
     val sourcePaths: List<String>
 )

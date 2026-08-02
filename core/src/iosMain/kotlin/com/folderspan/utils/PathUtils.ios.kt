@@ -14,9 +14,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import platform.Foundation.*
-import platform.posix.closedir
-import platform.posix.opendir
-import platform.posix.readdir
 
 actual object PathUtils {
     private val fileManager = NSFileManager.defaultManager
@@ -26,9 +23,6 @@ actual object PathUtils {
         val normalizedPath = path.trim()
         if (normalizedPath == OPEN_IN_PLACE_ROOT) {
             val registeredPaths = IosSecurityScopeStore.registeredPaths().asReversed()
-            if (registeredPaths.size > IOS_DIRECTORY_ENTRY_LIMIT) {
-                return Result.failure(AuthorityException("目录条目数量超过本机处理上限"))
-            }
             val files = registeredPaths.mapNotNull { registeredPath ->
                 FileUtils.getFile(registeredPath).getOrNull()
             }
@@ -49,30 +43,17 @@ actual object PathUtils {
                         throw AuthorityException("该目录并不存在")
                     }
                     if (!fileManager.isReadableFileAtPath(normalizedPath)) throw AuthorityException("没有权限")
-                    val directory = opendir(normalizedPath)
-                        ?: throw AuthorityException(AppStrings.ui_failed_read_directory)
-                    val files = mutableListOf<FileSimpleInfo>()
-                    var admittedEntries = 0
-                    try {
-                        while (true) {
-                            val entry = readdir(directory) ?: break
-                            val fileName = entry.pointed.d_name.toKString().trim()
-                            if (fileName.isEmpty() || fileName == "." || fileName == "..") continue
-                            admittedEntries += 1
-                            if (admittedEntries > IOS_DIRECTORY_ENTRY_LIMIT) {
-                                throw AuthorityException("目录条目数量超过本机处理上限")
-                            }
-                            val fullPath = if (normalizedPath.endsWith("/")) {
-                                "$normalizedPath$fileName"
-                            } else {
-                                "$normalizedPath/$fileName"
-                            }
-                            FileUtils.getFile(fullPath).getOrNull()?.let(files::add)
-                        }
-                    } finally {
-                        closedir(directory)
+                    val error = alloc<ObjCObjectVar<NSError?>>()
+                    val contents =
+                        fileManager.contentsOfDirectoryAtPath(normalizedPath, error.ptr)
+                            ?: throw mapFoundationError(error.value, AppStrings.ui_failed_read_directory)
+                    contents.mapNotNull { name ->
+                        val fileName = name?.toString()?.trim().orEmpty()
+                        if (fileName.isEmpty()) return@mapNotNull null
+                        val fullPath =
+                            if (normalizedPath.endsWith("/")) "$normalizedPath$fileName" else "$normalizedPath/$fileName"
+                        FileUtils.getFile(fullPath).getOrNull()
                     }
-                    files
                 }
             }.fold(
                 onSuccess = { Result.success(it) },
@@ -183,5 +164,3 @@ actual object PathUtils {
         return value?.longLongValue ?: 0L
     }
 }
-
-private const val IOS_DIRECTORY_ENTRY_LIMIT = 100_000

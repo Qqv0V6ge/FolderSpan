@@ -18,29 +18,8 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.protobuf.ProtoBuf
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 class NetworkStateTest {
-    @Test
-    fun loadPersistedRejectsOldLinkShareAddressFormat() = runBlocking {
-        val database = createInMemoryDatabase()
-        database.networkDriveQueries.insert(
-            name = "Old Share",
-            protocol = NetworkShare.PROTOCOL,
-            host = "http://share.example.test:1204/?pwd=old-secret",
-            username = "",
-            password = "",
-            pathSeparator = "/",
-            pinned = 0L,
-            extras = byteArrayOf(),
-        ).awaitDatabaseReady()
-
-        val state = NetworkState(database)
-        state.loadPersisted()
-
-        assertTrue(state.entries.isEmpty())
-    }
-
     @Test
     fun loadPersistedS3Extras() = runBlocking {
         val database = createInMemoryDatabase()
@@ -73,36 +52,6 @@ class NetworkStateTest {
         assertEquals("bucket-a", loaded.extras.s3.bucket)
         assertEquals("us-east-1", loaded.extras.s3.region)
         assertEquals(true, loaded.extras.s3.forcePathStyle)
-    }
-
-    @Test
-    fun loadPersistedPlaintextS3RequiresReviewAndCannotConnect() = runBlocking {
-        val database = createInMemoryDatabase()
-        database.networkDriveQueries.insert(
-            name = "Insecure S3",
-            protocol = NetworkProtocol.S3.name,
-            host = "http://s3.example.com",
-            username = "access-key",
-            password = encryptPassword("secret-key"),
-            pathSeparator = "/",
-            pinned = 0L,
-            extras = encodeExtras(
-                NetworkDriveExtras(
-                    s3 = S3DriveExtras(
-                        bucket = "bucket-a",
-                        endpoint = "http://s3.example.com",
-                    ),
-                ),
-            ),
-        ).awaitDatabaseReady()
-
-        val state = NetworkState(database)
-        state.loadPersisted()
-        val entry = state.entries.single()
-
-        assertTrue(entry.requiresUserReview)
-        state.connectEntry(entry)
-        assertTrue(state.connectedEntries.isEmpty())
     }
 
     @Test

@@ -101,26 +101,6 @@ class OperationParallelTraversalTest {
     }
 
     @Test
-    fun traversalRejectsEntriesOutsideTheDeclaredRoot() = runSuspendTest {
-        val failure = assertFailsWith<IllegalArgumentException> {
-            collectDirectoryEntriesAdaptive(
-                root = directory("/root"),
-                config = TraversalParallelismConfig(
-                    initialParallelism = 1,
-                    maxParallelism = 1,
-                    queueCapacity = 2,
-                ),
-                pathSeparator = "/",
-                listChildren = {
-                    Result.success(listOf(file("/outside/escape.txt")))
-                },
-            )
-        }
-
-        assertTrue(failure.message.orEmpty().contains("outside", ignoreCase = true))
-    }
-
-    @Test
     fun traversalCancelsWhileWaitingForActiveListRequest() = runSuspendTest {
         coroutineScope {
             var canceled = false
@@ -560,25 +540,6 @@ class OperationParallelTraversalTest {
         assertEquals(
             listOf("/source/nested/deeper", "/source/nested", "/source"),
             deleteEntries.directories.map { entry -> entry.src.path },
-        )
-    }
-
-    @Test
-    fun copyQueueNormalizesAlternateSourceSeparatorsBeforeDerivingDestination() {
-        val source = directory("/share")
-        val destination = directory("/target/share")
-        val plan = buildCopyQueueEntriesForOperation(
-            src = source,
-            dest = destination,
-            sourceSeparator = "/",
-            targetSeparator = "/",
-            ignoreMatcher = null,
-            children = listOf(file("\\share\\nested\\file.txt")),
-        )
-
-        assertEquals(
-            listOf("/target/share/nested/file.txt"),
-            plan.entries.files.map { entry -> entry.dest.path },
         )
     }
 

@@ -1,8 +1,23 @@
 package com.folderspan.share
 
+import java.awt.Desktop
+import java.io.File
+
 actual fun shareSystemItems(items: List<SystemShareItem>): Boolean {
-    // AWT exposes OPEN but no cross-platform share action. Treating OPEN as share can
-    // execute selected active content, so desktop sharing fails closed until a real
-    // platform share provider is available.
-    return false
+    if (items.isEmpty()) return false
+    if (!Desktop.isDesktopSupported()) return false
+    val desktop = Desktop.getDesktop()
+    if (!desktop.isSupported(Desktop.Action.OPEN)) return false
+
+    var opened = false
+    for ((path1) in items) {
+        val path = path1.trim()
+        if (path.isBlank()) continue
+        val file = File(path)
+        if (!file.exists()) continue
+        if (runCatching { desktop.open(file) }.isSuccess) {
+            opened = true
+        }
+    }
+    return opened
 }

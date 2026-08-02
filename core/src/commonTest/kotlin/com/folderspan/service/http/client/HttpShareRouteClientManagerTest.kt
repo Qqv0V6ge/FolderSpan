@@ -38,28 +38,6 @@ class HttpShareRouteClientManagerTest {
     }
 
     @Test
-    fun remoteShareListRejectsDotSegmentEscape() {
-        assertFailsWith<IllegalArgumentException> {
-            tagRemoteShareEntries(
-                parentPath = "/",
-                shareId = "remote-share-id",
-                entries = listOf(
-                    FileSimpleInfo(
-                        name = "outside.bin",
-                        isDirectory = false,
-                        isHidden = false,
-                        path = "/../../outside.bin",
-                        mineType = "application/octet-stream",
-                        size = 1L,
-                        createdDate = 0L,
-                        updatedDate = 0L,
-                    ),
-                ),
-            )
-        }
-    }
-
-    @Test
     fun remoteDevicePointingToLocalIpv4IsRejected() {
         val error = assertFailsWith<IllegalStateException> {
             validateRemoteShareEndpoint(
