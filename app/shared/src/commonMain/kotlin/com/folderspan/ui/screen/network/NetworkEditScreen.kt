@@ -148,11 +148,11 @@ class NetworkEditScreen(
                 null
             }
         }
-        val shareError = hostEmpty || parsedShare == null || parsedShare.requiresUserReview
+        val shareError = hostEmpty || parsedShare == null
         val resolvedBaseUrl = parsedShare?.baseUrl.orEmpty()
         val shareErrorMessage = when {
             hostEmpty -> AppStrings.ui_link_address_cannot_empty
-            parsedShare == null || parsedShare.requiresUserReview -> AppStrings.ui_link_address_invalid
+            parsedShare == null -> AppStrings.ui_link_address_invalid
             else -> ""
         }
         val ftpHostError = hostEmpty || ftpParsedHost == null
@@ -226,11 +226,10 @@ class NetworkEditScreen(
                 is NetworkShare -> {
                     if (nameError) return@save
                     val link = parsedShare ?: return@save
-                    val resolvedPassword = password.trim().ifBlank { link.password.orEmpty() }
                     NetworkShare(
                         name = name.trim(),
                         baseUrl = link.baseUrl,
-                        password = resolvedPassword,
+                        password = password.trim(),
                         pathSeparator = separator,
                         username = username.trim(),
                         pinned = network.pinned
@@ -329,7 +328,7 @@ class NetworkEditScreen(
                     NetworkShare(
                         name = name.trim().ifBlank { AppStrings.ui_temporary_connection },
                         baseUrl = link.baseUrl,
-                        password = password.trim().ifBlank { link.password.orEmpty() },
+                        password = password.trim(),
                         pathSeparator = separator,
                         pinned = network.pinned
                     )

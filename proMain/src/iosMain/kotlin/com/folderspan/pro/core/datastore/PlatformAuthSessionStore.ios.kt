@@ -7,20 +7,20 @@ import com.russhwolf.settings.Settings
 @OptIn(ExperimentalSettingsImplementation::class)
 actual fun createPlatformAuthSessionStore(settings: Settings): AuthSessionStore =
     createIosAuthSessionStore(
-        legacySettings = settings,
+        rememberedEmailSettings = settings,
         keychainService = IOS_AUTH_SESSION_KEYCHAIN_SERVICE,
     )
 
 @OptIn(ExperimentalSettingsImplementation::class)
 internal fun createIosAuthSessionStore(
-    legacySettings: Settings,
+    rememberedEmailSettings: Settings,
     keychainService: String,
 ): AuthSessionStore {
+    purgeInsecurePersistedAuthSettings(rememberedEmailSettings)
     val store = ProtectedAuthSessionStore(
         secureSettings = KeychainSettings(keychainService),
-        rememberedEmailSettings = legacySettings,
+        rememberedEmailSettings = rememberedEmailSettings,
     )
-    migrateLegacyAuthSession(legacySettings, store)
     return store
 }
 

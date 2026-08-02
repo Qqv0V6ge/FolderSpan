@@ -10,7 +10,7 @@ import kotlin.test.assertNull
 
 class AuthSessionStoreSecurityTest {
     @Test
-    fun ephemeralStoreClearsLegacySecretsAndPersistsOnlyRememberedEmail() {
+    fun ephemeralStoreDiscardsPersistedSecretsAndPersistsOnlyNewRememberedEmail() {
         val ordinarySettings = MapSettings().apply {
             putString(KEY_ACCESS_TOKEN, "legacy-access")
             putString(KEY_REFRESH_TOKEN, "legacy-refresh")
@@ -21,7 +21,7 @@ class AuthSessionStoreSecurityTest {
         val store = EphemeralAuthSessionStore(ordinarySettings)
 
         assertNull(store.load())
-        assertEquals("legacy@example.com", store.loadRememberedEmail())
+        assertNull(store.loadRememberedEmail())
         AUTH_SESSION_SENSITIVE_KEYS.forEach { key ->
             assertFalse(ordinarySettings.hasKey(key), "legacy key was not removed: $key")
         }
@@ -47,7 +47,7 @@ class AuthSessionStoreSecurityTest {
     }
 
     @Test
-    fun legacySessionMigratesToSecureStoreAndIsRemovedFromOrdinarySettings() {
+    fun plaintextSessionIsDiscardedInsteadOfMigratedToSecureStore() {
         val ordinarySettings = MapSettings().apply {
             putString(KEY_ACCESS_TOKEN, "legacy-access")
             putString(KEY_REFRESH_TOKEN, "legacy-refresh")
@@ -60,15 +60,14 @@ class AuthSessionStoreSecurityTest {
         val secureSettings = MapSettings()
         val store = ProtectedAuthSessionStore(secureSettings, ordinarySettings)
 
-        migrateLegacyAuthSession(ordinarySettings, store)
+        purgeInsecurePersistedAuthSettings(ordinarySettings)
 
-        assertEquals("legacy-access", store.load()?.accessToken)
-        assertEquals("legacy-refresh", store.load()?.refreshToken)
-        assertEquals("legacy@example.com", store.loadRememberedEmail())
+        assertNull(store.load())
+        assertNull(store.loadRememberedEmail())
         AUTH_SESSION_SENSITIVE_KEYS.forEach { key ->
             assertFalse(ordinarySettings.hasKey(key), "legacy key was not removed: $key")
         }
-        assertEquals("legacy-access", secureSettings.getString(KEY_ACCESS_TOKEN, ""))
+        assertEquals("", secureSettings.getString(KEY_ACCESS_TOKEN, ""))
     }
 
     @Test

@@ -812,7 +812,7 @@ class MultiPeerWebRtcControllerTest {
         val session = controller.ensureSession("peer-striped-generation-race")
         session.remoteSignalingSessionId = "peer-striped-generation-race-session"
         assertTrue(controller.bindPeerAuthorization(session))
-        val oldChannel = SignalingIdentityDataChannel(label = "file")
+        val oldChannel = SignalingIdentityDataChannel(label = "control")
         controller.attachDataChannel(
             session = session,
             channel = oldChannel,
@@ -887,7 +887,7 @@ class MultiPeerWebRtcControllerTest {
                         payload = byteArrayOf(1, 2, 3),
                     ),
                     generation = oldGeneration,
-                    role = MultiPeerWebRtcControllerCore.ChannelRole.Legacy,
+                    role = MultiPeerWebRtcControllerCore.ChannelRole.Control,
                     label = oldChannel.label,
                     streamInfo = null,
                     sourceChannel = oldChannel,
@@ -901,13 +901,13 @@ class MultiPeerWebRtcControllerTest {
                 oldControl,
                 controller.unregisterFileStreamTransferControl(oldControl),
             )
-            session.legacyChannel = null
+            session.controlChannel = null
             assertTrue(session.removeActiveChannel(oldGeneration, oldChannel))
             session.receiveMutex.withLock {
                 session.generation = newGeneration
                 session.receiveStateGeneration = newGeneration
             }
-            val replacementChannel = SignalingIdentityDataChannel(label = "file")
+            val replacementChannel = SignalingIdentityDataChannel(label = "control")
             controller.attachDataChannel(
                 session = session,
                 channel = replacementChannel,
@@ -958,13 +958,13 @@ class MultiPeerWebRtcControllerTest {
     }
 
     @Test
-    fun staleLegacyChunkCannotWriteAfterGenerationReplacement() = runSuspendTest {
+    fun chunkWithoutTransferIdIsRejectedWithoutWaitingForFileTarget() = runSuspendTest {
         val scope = CoroutineScope(SupervisorJob())
         val controller = MultiPeerWebRtcController(scope)
         val session = controller.ensureSession("peer-legacy-generation-race")
         session.remoteSignalingSessionId = "peer-legacy-generation-race-session"
         assertTrue(controller.bindPeerAuthorization(session))
-        val oldChannel = SignalingIdentityDataChannel(label = "file")
+        val oldChannel = SignalingIdentityDataChannel(label = "control")
         controller.attachDataChannel(
             session = session,
             channel = oldChannel,
@@ -1032,26 +1032,26 @@ class MultiPeerWebRtcControllerTest {
                     session = session,
                     payload = byteArrayOf(2, 4, 5, 6),
                     generation = oldGeneration,
-                    role = MultiPeerWebRtcControllerCore.ChannelRole.Legacy,
+                    role = MultiPeerWebRtcControllerCore.ChannelRole.Control,
                     label = oldChannel.label,
                     streamInfo = null,
                     ingressPeerAccessTokenOwner = session.peerAccessTokenOwner(),
                 )
             }
-            assertFalse(staleReceive.isCompleted)
+            assertTrue(staleReceive.isCompleted)
 
             val newGeneration = oldGeneration + 1
             assertSame(
                 oldControl,
                 controller.unregisterFileStreamTransferControl(oldControl),
             )
-            session.legacyChannel = null
+            session.controlChannel = null
             assertTrue(session.removeActiveChannel(oldGeneration, oldChannel))
             session.receiveMutex.withLock {
                 session.generation = newGeneration
                 session.receiveStateGeneration = newGeneration
             }
-            val replacementChannel = SignalingIdentityDataChannel(label = "file")
+            val replacementChannel = SignalingIdentityDataChannel(label = "control")
             controller.attachDataChannel(
                 session = session,
                 channel = replacementChannel,
@@ -1130,7 +1130,7 @@ class MultiPeerWebRtcControllerTest {
         session.remoteSignalingSessionId =
             "peer-finalize-generation-race-signaling-session"
         assertTrue(controller.bindPeerAuthorization(session))
-        val channel = SignalingIdentityDataChannel(label = "file")
+        val channel = SignalingIdentityDataChannel(label = "control")
         channel.state = WebRtcDataChannelState.Connecting
         controller.attachDataChannel(
             session = session,
@@ -1191,7 +1191,7 @@ class MultiPeerWebRtcControllerTest {
             session.ownsActiveChannel(
                 expectedGeneration = oldGeneration,
                 channel = channel,
-                role = MultiPeerWebRtcControllerCore.ChannelRole.Legacy,
+                role = MultiPeerWebRtcControllerCore.ChannelRole.Control,
                 isPersistentPayloadChannel = false,
             )
         )
@@ -1214,7 +1214,7 @@ class MultiPeerWebRtcControllerTest {
                         payload = byteArrayOf(1, 2, 3),
                     ),
                     generation = oldGeneration,
-                    role = MultiPeerWebRtcControllerCore.ChannelRole.Legacy,
+                    role = MultiPeerWebRtcControllerCore.ChannelRole.Control,
                     label = channel.label,
                     streamInfo = null,
                     sourceChannel = channel,
@@ -1233,11 +1233,10 @@ class MultiPeerWebRtcControllerTest {
             )
             session.controlChannel = null
             assertTrue(session.removeActiveChannel(oldGeneration, channel))
-            session.legacyChannel = null
             session.generation = newGeneration
             session.receiveStateGeneration = newGeneration
             assertTrue(controller.bindPeerAuthorization(session))
-            val replacementChannel = SignalingIdentityDataChannel(label = "file")
+            val replacementChannel = SignalingIdentityDataChannel(label = "control")
             replacementChannel.state = WebRtcDataChannelState.Connecting
             controller.attachDataChannel(
                 session = session,
@@ -1417,8 +1416,8 @@ class MultiPeerWebRtcControllerTest {
                 session = peerB,
                 payload = byteArrayOf(5) + encoded,
                 generation = peerB.generation,
-                role = MultiPeerWebRtcControllerCore.ChannelRole.Legacy,
-                label = "legacy",
+                role = MultiPeerWebRtcControllerCore.ChannelRole.Control,
+                label = "control",
                 streamInfo = null,
                 ingressPeerAccessTokenOwner = peerB.peerAccessTokenOwner(),
             )
@@ -1442,8 +1441,8 @@ class MultiPeerWebRtcControllerTest {
                 session = peerA,
                 payload = byteArrayOf(5) + encoded,
                 generation = keyA.generation,
-                role = MultiPeerWebRtcControllerCore.ChannelRole.Legacy,
-                label = "legacy",
+                role = MultiPeerWebRtcControllerCore.ChannelRole.Control,
+                label = "control",
                 streamInfo = null,
                 ingressPeerAccessTokenOwner = peerA.peerAccessTokenOwner(),
             )

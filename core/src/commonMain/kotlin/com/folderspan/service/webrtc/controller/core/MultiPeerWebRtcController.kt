@@ -238,9 +238,6 @@ internal data class ActiveChannelReleaseResult(
 
 internal data class ActiveChannelClaimOutcome(
     val result: ActiveChannelClaimResult,
-    val supersededChannels: List<WebRtcDataChannel> = emptyList(),
-    val retiredFileStreamOwner:
-        MultiPeerWebRtcControllerCore.FileStreamTransferControlOwner? = null,
 )
 
 internal enum class RemoteIceCandidateAdmissionStatus {
@@ -653,7 +650,6 @@ abstract class MultiPeerWebRtcControllerCore(
 
     internal enum class ChannelRole {
         Control,
-        Legacy,
         Stream
     }
 
@@ -848,13 +844,11 @@ abstract class MultiPeerWebRtcControllerCore(
         var keepAliveGeneration: Int? = null
         private val connectionLifecycleOperation = reentrantLock()
         private val peerConnectionOwner = AtomicReference<PeerConnectionOwner?>(null)
-        private var controlClaimedGeneration: Int? = null
         private var pendingConnectionCloseRequest: PendingPeerConnectionCloseRequest? = null
         val peerConnection: WebRtcPeerConnection?
             get() = peerConnectionOwner.load()?.peerConnection
         var peerConnectionState: WebRtcPeerConnectionState? = null
         var controlChannel: WebRtcDataChannel? = null
-        var legacyChannel: WebRtcDataChannel? = null
         var payloadChannel: WebRtcDataChannel? = null
         val activeChannels = mutableSetOf<WebRtcDataChannel>()
         val activeChannelGenerations = mutableMapOf<WebRtcDataChannel, Int>()
@@ -929,10 +923,6 @@ abstract class MultiPeerWebRtcControllerCore(
                     return@withConnectionLifecycleOperation null
                 }
                 controlChannel?.takeIf { it.state == WebRtcDataChannelState.Open }
-                    ?: legacyChannel?.takeIf {
-                        controlClaimedGeneration != lifecycle.generation &&
-                            it.state == WebRtcDataChannelState.Open
-                    }
             }
         }
 
@@ -1070,14 +1060,8 @@ abstract class MultiPeerWebRtcControllerCore(
             channel: WebRtcDataChannel?,
         ): Boolean {
             return channel != null &&
-                (
-                    controlChannel === channel ||
-                        (
-                            controlClaimedGeneration != expectedGeneration &&
-                                controlChannel == null &&
-                                legacyChannel === channel
-                            )
-                    )
+                generation == expectedGeneration &&
+                controlChannel === channel
         }
 
         private fun isFileStreamTransferControlCurrentLocked(
@@ -1501,8 +1485,6 @@ abstract class MultiPeerWebRtcControllerCore(
                         ActiveChannelClaimResult.Stale
                     )
                 }
-                val supersededChannels = mutableListOf<WebRtcDataChannel>()
-                var retiredFileStreamOwner: FileStreamTransferControlOwner? = null
                 when (role) {
                     ChannelRole.Control -> {
                         val existing = controlChannel
@@ -1512,30 +1494,6 @@ abstract class MultiPeerWebRtcControllerCore(
                             )
                         }
                         controlChannel = channel
-                        controlClaimedGeneration = expectedGeneration
-                        legacyChannel?.takeIf { legacy -> legacy !== channel }?.let { legacy ->
-                            retiredFileStreamOwner =
-                                retireFileStreamTransferOwnerLocked()
-                            legacyChannel = null
-                            activeChannelGenerations.remove(legacy)
-                            activeChannels.remove(legacy)
-                            supersededChannels += legacy
-                        }
-                    }
-
-                    ChannelRole.Legacy -> {
-                        if (controlClaimedGeneration == expectedGeneration) {
-                            return@withConnectionLifecycleOperation ActiveChannelClaimOutcome(
-                                ActiveChannelClaimResult.Stale
-                            )
-                        }
-                        val existing = legacyChannel
-                        if (existing != null && existing !== channel) {
-                            return@withConnectionLifecycleOperation ActiveChannelClaimOutcome(
-                                ActiveChannelClaimResult.Duplicate
-                            )
-                        }
-                        legacyChannel = channel
                     }
 
                     ChannelRole.Stream -> {
@@ -1561,8 +1519,6 @@ abstract class MultiPeerWebRtcControllerCore(
                 activeChannelGenerations[channel] = expectedGeneration
                 ActiveChannelClaimOutcome(
                     result = ActiveChannelClaimResult.Accepted,
-                    supersededChannels = supersededChannels,
-                    retiredFileStreamOwner = retiredFileStreamOwner,
                 )
             }
         }
@@ -1582,9 +1538,6 @@ abstract class MultiPeerWebRtcControllerCore(
                 }
                 when (role) {
                     ChannelRole.Control -> controlChannel === channel
-                    ChannelRole.Legacy ->
-                        controlClaimedGeneration != expectedGeneration &&
-                            legacyChannel === channel
                     ChannelRole.Stream -> {
                         if (isPersistentPayloadChannel) {
                             payloadChannel === channel
@@ -1769,12 +1722,6 @@ abstract class MultiPeerWebRtcControllerCore(
                         }
                     }
 
-                    ChannelRole.Legacy -> {
-                        (legacyChannel === channel).also { owned ->
-                            if (owned) legacyChannel = null
-                        }
-                    }
-
                     ChannelRole.Stream -> {
                         if (isPersistentPayloadChannel) {
                             (payloadChannel === channel).also { owned ->
@@ -1785,15 +1732,7 @@ abstract class MultiPeerWebRtcControllerCore(
                         }
                     }
                 }
-                val closedPrimaryChannel =
-                    ownedRole &&
-                        (
-                            role == ChannelRole.Control ||
-                                (
-                                    role == ChannelRole.Legacy &&
-                                        controlClaimedGeneration != expectedGeneration
-                                    )
-                            )
+                val closedPrimaryChannel = ownedRole && role == ChannelRole.Control
                 if (closedPrimaryChannel) {
                     markDataPlaneClosing(expectedGeneration)
                 }
@@ -1810,13 +1749,7 @@ abstract class MultiPeerWebRtcControllerCore(
             channel: WebRtcDataChannel,
         ): Boolean {
             return withConnectionLifecycleOperation {
-                val ownsPrimaryChannel =
-                    controlChannel === channel ||
-                        (
-                            controlClaimedGeneration != expectedGeneration &&
-                                controlChannel == null &&
-                                legacyChannel === channel
-                            )
+                val ownsPrimaryChannel = controlChannel === channel
                 if (
                     !isConnectionGenerationActive(expectedGeneration) ||
                     activeChannelGenerations[channel] != expectedGeneration ||
@@ -1835,13 +1768,7 @@ abstract class MultiPeerWebRtcControllerCore(
             job: Job,
         ): KeepAliveInstallResult {
             return withConnectionLifecycleOperation {
-                val ownsPrimaryChannel =
-                    controlChannel === channel ||
-                        (
-                            controlClaimedGeneration != expectedGeneration &&
-                                controlChannel == null &&
-                                legacyChannel === channel
-                            )
+                val ownsPrimaryChannel = controlChannel === channel
                 if (
                     !isConnectionGenerationActive(expectedGeneration) ||
                     activeChannelGenerations[channel] != expectedGeneration ||
@@ -2064,9 +1991,6 @@ abstract class MultiPeerWebRtcControllerCore(
                 if (sessionChannelIn(sessionChannel = controlChannel, channels = channels)) {
                     controlChannel = null
                 }
-                if (sessionChannelIn(sessionChannel = legacyChannel, channels = channels)) {
-                    legacyChannel = null
-                }
                 if (sessionChannelIn(sessionChannel = payloadChannel, channels = channels)) {
                     payloadChannel = null
                 }
@@ -2079,7 +2003,6 @@ abstract class MultiPeerWebRtcControllerCore(
                 remoteIceCandidates.clear()
                 isRelayConnection = false
                 started = false
-                controlClaimedGeneration = null
                 retiringConnectionOwner?.negotiationId?.let { negotiationId ->
                     val retiredRemoteSignalingSessionId =
                         withDataPlaneAuthorizationOperation {
@@ -2115,7 +2038,6 @@ abstract class MultiPeerWebRtcControllerCore(
     private val transferPublishIntervalMs = 100L
     private val transferPublishStepBytes = 512 * 1024L
     private val controlLabel = "control"
-    private val legacyLabel = "file"
     private val payloadLabel = WEB_RTC_PERSISTENT_PAYLOAD_CHANNEL_LABEL
     protected val streamLabelPrefix = "file:"
     protected val frameKeepAlive: Byte = 0
@@ -4631,22 +4553,26 @@ abstract class MultiPeerWebRtcControllerCore(
             return
         }
         val channelLabel = channel.label
-        val role = resolveChannelRole(channelLabel)
+        val role = resolveChannelRole(channelLabel) ?: run {
+            LogKit.w("Unsupported data channel rejected: remote=${session.remoteId} label=$channelLabel")
+            runCatching { channel.close() }
+            return
+        }
         val isPersistentPayloadChannel = isWebRtcPersistentPayloadChannelLabel(channelLabel)
         val streamInfo = if (role == ChannelRole.Stream) parseStreamLabel(channelLabel) else null
         when (role) {
-            ChannelRole.Control,
-            ChannelRole.Legacy -> Unit
+            ChannelRole.Control -> Unit
 
             ChannelRole.Stream -> {
+                if (!isPersistentPayloadChannel && streamInfo == null) {
+                    LogKit.w(
+                        "Malformed stream channel ignored: remote=${session.remoteId} label=$channelLabel"
+                    )
+                    runCatching { channel.close() }
+                    return
+                }
                 if (!isPersistentPayloadChannel && origin == ChannelOrigin.Remote) {
-                    if (streamInfo == null) {
-                        LogKit.w(
-                            "Malformed inbound stream channel ignored: remote=${session.remoteId} label=$channelLabel"
-                        )
-                        runCatching { channel.close() }
-                        return
-                    }
+                    val admittedStream = streamInfo ?: return
                     if (!session.receiveMutex.tryLock()) {
                         LogKit.w(
                             "Inbound stream admission busy: remote=${session.remoteId} label=$channelLabel"
@@ -4656,7 +4582,7 @@ abstract class MultiPeerWebRtcControllerCore(
                     }
                     var rejectionReason: String? = null
                     try {
-                        val existingChannels = session.inboundStreamChannels[streamInfo.transferId]
+                        val existingChannels = session.inboundStreamChannels[admittedStream.transferId]
                         when {
                             !session.isConnectionGenerationActive(generation) ||
                                 generation != session.receiveStateGeneration -> {
@@ -4674,25 +4600,25 @@ abstract class MultiPeerWebRtcControllerCore(
                                     ) -> {
                                 rejectionReason = "inbound-stream-budget"
                             }
-                            !session.receiveTransferBudget.tryAdmit(streamInfo.transferId) -> {
+                            !session.receiveTransferBudget.tryAdmit(admittedStream.transferId) -> {
                                 rejectionReason = "shared-receive-transfer-budget"
                             }
                             else -> {
-                                if (!session.receiveTransfers.containsKey(streamInfo.transferId)) {
+                                if (!session.receiveTransfers.containsKey(admittedStream.transferId)) {
                                     session.receiveDeadlines.track(
-                                        transferId = streamInfo.transferId,
+                                        transferId = admittedStream.transferId,
                                         createdAtMs = nowMs(),
                                     )
                                 }
                                 session.inboundStreamChannels
-                                    .getOrPut(streamInfo.transferId) { mutableListOf() }
+                                    .getOrPut(admittedStream.transferId) { mutableListOf() }
                                     .add(
                                         InboundStreamChannelBinding(
                                             channel = channel,
-                                            transferId = streamInfo.transferId,
+                                            transferId = admittedStream.transferId,
                                             ownerGeneration = generation,
                                             receiveTransferState =
-                                                session.receiveTransfers[streamInfo.transferId]
+                                                session.receiveTransfers[admittedStream.transferId]
                                                     ?.takeIf { state ->
                                                         state.ownerGeneration == generation
                                                     },
@@ -4713,7 +4639,7 @@ abstract class MultiPeerWebRtcControllerCore(
                     }
                     onInboundStreamChannelAttached(
                         session = session,
-                        transferId = streamInfo.transferId,
+                        transferId = admittedStream.transferId,
                         attachedAtMs = nowMs(),
                         generation = generation,
                     )
@@ -4757,18 +4683,6 @@ abstract class MultiPeerWebRtcControllerCore(
             runCatching { channel.close() }
             return
         }
-        channelClaim.retiredFileStreamOwner?.let { retiredOwner ->
-            scope.launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
-                cleanupRetiredFileStreamTransferOwner(
-                    session = session,
-                    owner = retiredOwner,
-                    reason = "Control 数据通道已接管 Legacy",
-                )
-            }
-        }
-        channelClaim.supersededChannels.forEach { superseded ->
-            runCatching { superseded.close() }
-        }
         LogKit.i(
             "DataChannel attached: remote=${session.remoteId} label=$channelLabel role=$role origin=$origin state=${channel.state}"
         )
@@ -4787,12 +4701,11 @@ abstract class MultiPeerWebRtcControllerCore(
                 !session.isConnectionGenerationActive(generation) ||
                 generation != session.receiveStateGeneration ||
                 !isPeerSessionAuthorized(session) ||
-                !ownsCurrentRoleChannel() ||
-                (role == ChannelRole.Legacy && session.controlChannel != null)
+                !ownsCurrentRoleChannel()
             ) {
                 return
             }
-            if (role == ChannelRole.Control || (role == ChannelRole.Legacy && session.controlChannel == null)) {
+            if (role == ChannelRole.Control) {
                 if (!session.markPrimaryChannelConnected(generation, channel)) return
                 publishPeerSessionStates()
                 startKeepAlive(session, channel, generation)
@@ -4882,8 +4795,7 @@ abstract class MultiPeerWebRtcControllerCore(
                         owner = channelAuthorizationOwner,
                         requireConnectedAndAuthorized = false,
                     ) ||
-                    !ownsCurrentRoleChannel() ||
-                    (role == ChannelRole.Legacy && session.controlChannel != null)
+                    !ownsCurrentRoleChannel()
                 ) {
                     return@collect
                 }
@@ -5956,13 +5868,12 @@ abstract class MultiPeerWebRtcControllerCore(
         return buffer
     }
 
-    private fun resolveChannelRole(label: String): ChannelRole {
+    private fun resolveChannelRole(label: String): ChannelRole? {
         return when {
             label == controlLabel -> ChannelRole.Control
-            label == legacyLabel -> ChannelRole.Legacy
             label == payloadLabel -> ChannelRole.Stream
             label.startsWith(streamLabelPrefix) -> ChannelRole.Stream
-            else -> ChannelRole.Stream
+            else -> null
         }
     }
 

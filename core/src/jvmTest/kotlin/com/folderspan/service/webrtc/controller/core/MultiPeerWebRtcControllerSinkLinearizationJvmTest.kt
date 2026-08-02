@@ -71,7 +71,7 @@ class MultiPeerWebRtcControllerSinkLinearizationJvmTest {
             val session = controller.ensureSession("peer-stale-writer")
             session.remoteSignalingSessionId = "peer-stale-writer-signaling-session"
             assertTrue(controller.bindPeerAuthorization(session))
-            val staleChannel = OpenDataChannel(label = "file")
+            val staleChannel = OpenDataChannel(label = "control")
             controller.attachDataChannel(
                 session = session,
                 channel = staleChannel,
@@ -140,7 +140,7 @@ class MultiPeerWebRtcControllerSinkLinearizationJvmTest {
                         session = session,
                         payload = chunkFrame(transferId, staleBytes),
                         generation = staleGeneration,
-                        role = MultiPeerWebRtcControllerCore.ChannelRole.Legacy,
+                        role = MultiPeerWebRtcControllerCore.ChannelRole.Control,
                         label = staleChannel.label,
                         streamInfo = null,
                         sourceChannel = staleChannel,
@@ -158,13 +158,13 @@ class MultiPeerWebRtcControllerSinkLinearizationJvmTest {
                     staleControl,
                     controller.unregisterFileStreamTransferControl(staleControl),
                 )
-                session.legacyChannel = null
+                session.controlChannel = null
                 assertTrue(session.removeActiveChannel(staleGeneration, staleChannel))
                 session.receiveMutex.withLock {
                     session.generation = replacementGeneration
                     session.receiveStateGeneration = replacementGeneration
                 }
-                val replacementChannel = OpenDataChannel(label = "file")
+                val replacementChannel = OpenDataChannel(label = "control")
                 controller.attachDataChannel(
                     session = session,
                     channel = replacementChannel,
@@ -224,7 +224,7 @@ class MultiPeerWebRtcControllerSinkLinearizationJvmTest {
                         session = session,
                         payload = chunkFrame(transferId, replacementBytes),
                         generation = replacementGeneration,
-                        role = MultiPeerWebRtcControllerCore.ChannelRole.Legacy,
+                        role = MultiPeerWebRtcControllerCore.ChannelRole.Control,
                         label = replacementChannel.label,
                         streamInfo = null,
                         sourceChannel = replacementChannel,
@@ -271,7 +271,7 @@ class MultiPeerWebRtcControllerSinkLinearizationJvmTest {
             val staleCommitEntered = CompletableDeferred<Unit>()
             val resumeStaleCommit = CompletableDeferred<Unit>()
             val replacementCommitEntered = CompletableDeferred<Unit>()
-            val staleChannel = OpenDataChannel(label = "file")
+            val staleChannel = OpenDataChannel(label = "control")
             controller.attachDataChannel(
                 session = session,
                 channel = staleChannel,
@@ -332,7 +332,7 @@ class MultiPeerWebRtcControllerSinkLinearizationJvmTest {
                         session = session,
                         payload = chunkFrame(transferId, staleBytes),
                         generation = staleGeneration,
-                        role = MultiPeerWebRtcControllerCore.ChannelRole.Legacy,
+                        role = MultiPeerWebRtcControllerCore.ChannelRole.Control,
                         label = staleChannel.label,
                         streamInfo = null,
                         sourceChannel = staleChannel,
@@ -364,7 +364,7 @@ class MultiPeerWebRtcControllerSinkLinearizationJvmTest {
                         expectedFileStreamControl = staleControl,
                     )
                 )
-                val rejectedDuringClose = OpenDataChannel(label = "file")
+                val rejectedDuringClose = OpenDataChannel(label = "control")
                 controller.attachDataChannel(
                     session = session,
                     channel = rejectedDuringClose,
@@ -387,14 +387,14 @@ class MultiPeerWebRtcControllerSinkLinearizationJvmTest {
                 assertContentEquals(staleBytes, finalFile.readBytes())
 
                 val replacementGeneration = session.generation
-                val replacementChannel = OpenDataChannel(label = "file")
+                val replacementChannel = OpenDataChannel(label = "control")
                 controller.attachDataChannel(
                     session = session,
                     channel = replacementChannel,
                     generation = replacementGeneration,
                     origin = MultiPeerWebRtcControllerCore.ChannelOrigin.Remote,
                 )
-                assertSame(replacementChannel, session.legacyChannel)
+                assertSame(replacementChannel, session.controlChannel)
                 val replacementControl = controller.registerFileStreamTransferControl(
                     transferId = transferId,
                     remoteId = session.remoteId,
@@ -445,7 +445,7 @@ class MultiPeerWebRtcControllerSinkLinearizationJvmTest {
                         session = session,
                         payload = chunkFrame(transferId, replacementBytes),
                         generation = replacementGeneration,
-                        role = MultiPeerWebRtcControllerCore.ChannelRole.Legacy,
+                        role = MultiPeerWebRtcControllerCore.ChannelRole.Control,
                         label = replacementChannel.label,
                         streamInfo = null,
                         sourceChannel = replacementChannel,
@@ -594,7 +594,7 @@ class MultiPeerWebRtcControllerSinkLinearizationJvmTest {
         val oldSession = controller.ensureSession(remoteId)
         oldSession.remoteSignalingSessionId = "old-terminal-control-signaling-session"
         assertTrue(controller.bindPeerAuthorization(oldSession))
-        val oldChannel = OpenDataChannel(label = "file")
+        val oldChannel = OpenDataChannel(label = "control")
         controller.attachDataChannel(
             session = oldSession,
             channel = oldChannel,
@@ -631,7 +631,7 @@ class MultiPeerWebRtcControllerSinkLinearizationJvmTest {
         replacementSession.remoteSignalingSessionId =
             "replacement-terminal-control-signaling-session"
         assertTrue(controller.bindPeerAuthorization(replacementSession))
-        val replacementChannel = OpenDataChannel(label = "file")
+        val replacementChannel = OpenDataChannel(label = "control")
         controller.attachDataChannel(
             session = replacementSession,
             channel = replacementChannel,
@@ -709,7 +709,7 @@ class MultiPeerWebRtcControllerSinkLinearizationJvmTest {
             session.remoteSignalingSessionId = "peer-final-result-timeout-signaling-session"
             assertTrue(controller.bindPeerAuthorization(session))
             val blockedChannel = OpenDataChannel(
-                label = "file",
+                label = "control",
                 bufferedAmountBytes = 8L * 1024L * 1024L,
             )
             controller.attachDataChannel(
@@ -766,7 +766,7 @@ class MultiPeerWebRtcControllerSinkLinearizationJvmTest {
                     session = session,
                     payload = chunkFrame(transferId, payload),
                     generation = generation,
-                    role = MultiPeerWebRtcControllerCore.ChannelRole.Legacy,
+                    role = MultiPeerWebRtcControllerCore.ChannelRole.Control,
                     label = blockedChannel.label,
                     streamInfo = null,
                     sourceChannel = blockedChannel,
@@ -812,7 +812,7 @@ class MultiPeerWebRtcControllerSinkLinearizationJvmTest {
         val session = controller.ensureSession(remoteId)
         session.remoteSignalingSessionId = "$remoteId-signaling-session"
         assertTrue(controller.bindPeerAuthorization(session))
-        val channel = OpenDataChannel(label = "file")
+        val channel = OpenDataChannel(label = "control")
         controller.attachDataChannel(
             session = session,
             channel = channel,

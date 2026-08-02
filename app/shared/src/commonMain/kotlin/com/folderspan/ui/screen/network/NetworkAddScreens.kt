@@ -144,12 +144,11 @@ class NetworkAddEntryScreen : AppScreenRoute {
             }
         }
         val shareError = shareAddress.isBlank() ||
-            parsedShare == null ||
-            parsedShare.requiresUserReview
+            parsedShare == null
         val resolvedBaseUrl = parsedShare?.baseUrl.orEmpty()
         val shareErrorMessage = when {
             shareAddress.isBlank() -> AppStrings.ui_link_address_cannot_empty
-            parsedShare == null || parsedShare.requiresUserReview -> AppStrings.ui_link_address_invalid
+            parsedShare == null -> AppStrings.ui_link_address_invalid
             else -> ""
         }
         val ftpHostError = hostEmpty || ftpParsedHost == null
@@ -212,11 +211,10 @@ class NetworkAddEntryScreen : AppScreenRoute {
                 NetworkAddProtocol.Share -> {
                     val link = parsedShare ?: return@save
                     val resolvedName = shareName.trim().ifBlank { link.hostLabel }
-                    val resolvedPassword = sharePassword.trim().ifBlank { link.password.orEmpty() }
                     val shareNetwork = NetworkShare(
                         name = resolvedName,
                         baseUrl = link.baseUrl,
-                        password = resolvedPassword
+                        password = sharePassword.trim()
                     )
                     scope.launch {
                         networkState.addNetwork(shareNetwork, saveToDatabase)
@@ -362,7 +360,7 @@ class NetworkAddEntryScreen : AppScreenRoute {
                     NetworkShare(
                         name = shareName.trim().ifBlank { AppStrings.ui_temporary_connection },
                         baseUrl = link.baseUrl,
-                        password = sharePassword.trim().ifBlank { link.password.orEmpty() }
+                        password = sharePassword.trim()
                     )
                 }
                 NetworkAddProtocol.FTP -> {

@@ -65,7 +65,7 @@ internal class EphemeralAuthSessionStore(
     private var session: AuthSession? = null
 
     init {
-        preserveRememberedEmailAndClearLegacySession(rememberedEmailSettings)
+        purgeInsecurePersistedAuthSettings(rememberedEmailSettings)
     }
 
     override fun load(): AuthSession? = session
@@ -77,7 +77,7 @@ internal class EphemeralAuthSessionStore(
 
     override fun clear() {
         session = null
-        clearLegacySensitiveAuthSettings(rememberedEmailSettings)
+        purgeInsecurePersistedAuthSettings(rememberedEmailSettings)
     }
 
     override fun loadRememberedEmail(): String? =
@@ -104,37 +104,7 @@ class InMemoryAuthSessionStore(
     override fun loadRememberedEmail(): String? = rememberedEmail
 }
 
-internal fun migrateLegacyAuthSession(
-    legacySettings: Settings,
-    secureStore: AuthSessionStore,
-) {
-    val legacySession = readLegacyAuthSession(legacySettings)
-    val rememberedEmail = legacySettings.getStringOrNull(KEY_REMEMBERED_EMAIL)
-        ?.trim()
-        ?.takeIf { it.isNotEmpty() }
-        ?: legacySettings.getStringOrNull(KEY_USER_EMAIL)?.trim()?.takeIf { it.isNotEmpty() }
-
-    if (rememberedEmail != null) {
-        legacySettings.putString(KEY_REMEMBERED_EMAIL, rememberedEmail)
-    }
-    if (legacySession != null && runCatching { secureStore.load() }.getOrNull() == null) {
-        runCatching { secureStore.save(legacySession) }
-    }
-    clearLegacySensitiveAuthSettings(legacySettings)
-}
-
-internal fun preserveRememberedEmailAndClearLegacySession(settings: Settings) {
-    val rememberedEmail = settings.getStringOrNull(KEY_REMEMBERED_EMAIL)
-        ?.trim()
-        ?.takeIf { it.isNotEmpty() }
-        ?: settings.getStringOrNull(KEY_USER_EMAIL)?.trim()?.takeIf { it.isNotEmpty() }
-    if (rememberedEmail != null) {
-        settings.putString(KEY_REMEMBERED_EMAIL, rememberedEmail)
-    }
-    clearLegacySensitiveAuthSettings(settings)
-}
-
-internal fun clearLegacySensitiveAuthSettings(settings: Settings) {
+internal fun purgeInsecurePersistedAuthSettings(settings: Settings) {
     AUTH_SESSION_SENSITIVE_KEYS.forEach(settings::remove)
 }
 
@@ -172,22 +142,6 @@ internal fun decodeAuthSession(payload: ByteArray): AuthSession? {
         userEmail = value["userEmail"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() },
         loginData = value["loginData"] as? JsonObject,
         expiresAtEpochSeconds = value["expiresAtEpochSeconds"]?.jsonPrimitive?.longOrNull,
-    )
-}
-
-private fun readLegacyAuthSession(settings: Settings): AuthSession? {
-    val accessToken = settings.getStringOrNull(KEY_ACCESS_TOKEN)
-        ?.trim()
-        ?.takeIf { it.isNotEmpty() }
-        ?: return null
-    return AuthSession(
-        accessToken = accessToken,
-        refreshToken = settings.getStringOrNull(KEY_REFRESH_TOKEN)?.takeIf { it.isNotBlank() },
-        expiresIn = settings.getLongOrNull(KEY_EXPIRES_IN),
-        userUuid = settings.getStringOrNull(KEY_USER_UUID)?.takeIf { it.isNotBlank() },
-        userEmail = settings.getStringOrNull(KEY_USER_EMAIL)?.takeIf { it.isNotBlank() },
-        loginData = settings.getStringOrNull(KEY_LOGIN_DATA)?.toJsonObjectOrNull(),
-        expiresAtEpochSeconds = settings.getLongOrNull(KEY_EXPIRES_AT),
     )
 }
 

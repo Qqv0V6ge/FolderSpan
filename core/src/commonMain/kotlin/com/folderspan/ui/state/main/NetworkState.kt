@@ -57,86 +57,58 @@ class NetworkState(private val database: FolderSpanDatabase) {
         for (item in saved) {
             try {
                 val extras = decodeExtras(item.extras)
-                val storedPassword = decodePassword(item.password)
-                var password = storedPassword
+                val password = decodePassword(item.password)
                 var requiresUserReview = false
                 val network = if (item.protocol == NetworkShare.PROTOCOL) {
-                val migrated = parseShareNetworkLink(item.host)
-                if (migrated == null) {
-                    LogKit.w("已阻止加载无法安全迁移的 LinkShare 地址: id=${item.id}")
-                    continue
-                }
-                val migratedPassword = migrated.password.orEmpty()
-                if (password.isBlank()) {
-                    password = migratedPassword
-                } else if (migratedPassword.isNotBlank() && migratedPassword != password) {
-                    requiresUserReview = true
-                }
-                requiresUserReview = requiresUserReview || migrated.requiresUserReview
-                if (migrated.baseUrl != item.host || password != storedPassword) {
-                    runCatching {
-                        withContext(Dispatchers.Default) {
-                            database.networkDriveQueries.updateById(
-                                name = item.name,
-                                protocol = item.protocol,
-                                host = migrated.baseUrl,
-                                username = item.username,
-                                password = encodePassword(password),
-                                pathSeparator = item.pathSeparator,
-                                pinned = item.pinned,
-                                extras = item.extras,
-                                id = item.id,
-                            ).awaitDatabaseReady()
+                    val parsed = parseShareNetworkLink(item.host)
+                    if (parsed == null || parsed.baseUrl != item.host.trimEnd('/')) {
+                        LogKit.w("已阻止加载非当前格式的 LinkShare 地址: id=${item.id}")
+                        continue
+                    }
+                    NetworkShare(
+                        name = item.name,
+                        baseUrl = parsed.baseUrl,
+                        password = password,
+                        pathSeparator = item.pathSeparator.ifBlank { "/" },
+                        username = item.username,
+                        pinned = item.pinned != 0L,
+                    )
+                } else {
+                    if (item.protocol == "SFTP") {
+                        val endpoint = NetworkHostUtils.resolveHostPort(item.host, 22)
+                        val trustDecision = runCatching {
+                            SftpTrustPolicy.evaluateEnrollment(
+                                endpoint = NormalizedRemoteEndpoint(endpoint.host, endpoint.port ?: 22),
+                                knownHosts = extras.sftp.knownHosts,
+                                confirmedFingerprint = extras.sftp.confirmedHostKeyFingerprint,
+                                confirmedEndpoint = extras.sftp.confirmedHostKeyEndpoint,
+                            )
+                        }.getOrNull()
+                        if (trustDecision?.ready != true) {
+                            requiresUserReview = true
                         }
-                    }.onFailure { error ->
-                        requiresUserReview = true
-                        LogKit.w("迁移 LinkShare HTTPS 地址失败: id=${item.id}, message=${error.message}")
                     }
-                }
-                NetworkShare(
-                    name = item.name,
-                    baseUrl = migrated.baseUrl,
-                    password = password,
-                    pathSeparator = item.pathSeparator.ifBlank { "/" },
-                    username = item.username,
-                    pinned = item.pinned != 0L,
-                )
-            } else {
-                if (item.protocol == "SFTP") {
-                    val endpoint = NetworkHostUtils.resolveHostPort(item.host, 22)
-                    val trustDecision = runCatching {
-                        SftpTrustPolicy.evaluateEnrollment(
-                            endpoint = NormalizedRemoteEndpoint(endpoint.host, endpoint.port ?: 22),
-                            knownHosts = extras.sftp.knownHosts,
-                            confirmedFingerprint = extras.sftp.confirmedHostKeyFingerprint,
-                            confirmedEndpoint = extras.sftp.confirmedHostKeyEndpoint,
-                        )
-                    }.getOrNull()
-                    if (trustDecision?.ready != true) {
+                    if (item.protocol == "FTP" && extras.ftp.ftpsEnabled && extras.securityVersion < 2) {
+                        // 旧 FTPS 条目需要用户重新确认主机名；重新保存后启用严格 hostname 校验。
                         requiresUserReview = true
                     }
+                    if (
+                        item.protocol == NetworkProtocol.S3.name &&
+                        !isSecureS3Endpoint(host = item.host, endpoint = extras.s3.endpoint)
+                    ) {
+                        requiresUserReview = true
+                    }
+                    Network(
+                        name = item.name,
+                        pathSeparator = item.pathSeparator.ifBlank { defaultPathSeparator(item.protocol) },
+                        protocol = item.protocol,
+                        host = item.host,
+                        username = item.username,
+                        password = password,
+                        pinned = item.pinned != 0L,
+                        extras = extras
+                    )
                 }
-                if (item.protocol == "FTP" && extras.ftp.ftpsEnabled && extras.securityVersion < 2) {
-                    // 旧 FTPS 条目需要用户重新确认主机名；重新保存后启用严格 hostname 校验。
-                    requiresUserReview = true
-                }
-                if (
-                    item.protocol == NetworkProtocol.S3.name &&
-                    !isSecureS3Endpoint(host = item.host, endpoint = extras.s3.endpoint)
-                ) {
-                    requiresUserReview = true
-                }
-                Network(
-                    name = item.name,
-                    pathSeparator = item.pathSeparator.ifBlank { defaultPathSeparator(item.protocol) },
-                    protocol = item.protocol,
-                    host = item.host,
-                    username = item.username,
-                    password = password,
-                    pinned = item.pinned != 0L,
-                    extras = extras
-                )
-            }
                 newItems += NetworkEntry(
                     id = item.id,
                     network = network,

@@ -9,9 +9,7 @@ data class WebDavBaseUrl(
 
 data class ShareNetworkLink(
     val baseUrl: String,
-    val password: String?,
     val hostLabel: String,
-    val requiresUserReview: Boolean = false,
 )
 
 data class NetworkAddress(
@@ -30,80 +28,76 @@ data class SmbNetworkAddress(
 fun parseShareNetworkLink(input: String, defaultPort: Int? = null): ShareNetworkLink? {
     val trimmed = input.trim()
     if (trimmed.isEmpty()) return null
+    if ('?' in trimmed || '#' in trimmed) return null
 
-    val withScheme = if (
-        trimmed.startsWith("http://", ignoreCase = true) ||
-        trimmed.startsWith("https://", ignoreCase = true)
-    ) {
-        trimmed
-    } else {
-        "https://$trimmed"
-    }
-
-    val fragmentPresent = '#' in withScheme
-    val withoutFragment = withScheme.substringBefore('#')
-    val parts = withoutFragment.split("?", limit = 2)
-    val basePart = parts.firstOrNull()?.trim().orEmpty()
-    val schemeSeparator = basePart.indexOf("://")
+    val schemeSeparator = trimmed.indexOf("://")
     if (schemeSeparator <= 0) return null
-    val scheme = basePart.substring(0, schemeSeparator).lowercase()
-    if (scheme != "http" && scheme != "https") return null
-    val authorityWithUserInfo = basePart
-        .substring(schemeSeparator + 3)
-        .substringBefore('/')
-        .trim()
-    val userInfoPresent = '@' in authorityWithUserInfo
-    val authority = authorityWithUserInfo.substringAfterLast('@')
+    val scheme = trimmed.substring(0, schemeSeparator).lowercase()
+    if (scheme != "https") return null
+    val remainder = trimmed.substring(schemeSeparator + 3)
+    val authority = remainder.substringBefore('/')
+    val path = remainder.substring(authority.length)
     if (
         authority.isBlank() ||
+        authority != authority.trim() ||
+        '@' in authority ||
         authority.any { it.code < 0x20 || it.code == 0x7f } ||
         '/' in authority ||
-        '\\' in authority
+        '\\' in authority ||
+        (path.isNotEmpty() && path != "/")
     ) {
         return null
     }
-    var hostLabel = authority
-    if (!hasExplicitNetworkPort(authority) && defaultPort != null) {
-        hostLabel = "$authority:$defaultPort"
-    }
+    val hostLabel = normalizeShareAuthority(authority, defaultPort) ?: return null
     val baseUrl = "https://$hostLabel"
-
-    val queryItems = parts.getOrNull(1).orEmpty()
-        .split('&')
-        .filter(String::isNotBlank)
-        .map { item ->
-            val name = item.substringBefore('=').decodeURLQueryComponent()
-            val value = item.substringAfter('=', "").decodeURLQueryComponent()
-            name to value
-        }
-    val passwordValues = queryItems
-        .filter { (name, _) -> name.equals("pwd", ignoreCase = true) }
-        .map { (_, value) -> value }
-        .filter(String::isNotBlank)
-    val password = passwordValues.firstOrNull()
-    val hasAmbiguousQuery = queryItems.any { (name, _) -> !name.equals("pwd", ignoreCase = true) }
 
     return ShareNetworkLink(
         baseUrl = baseUrl,
-        password = password,
         hostLabel = hostLabel,
-        requiresUserReview = fragmentPresent ||
-            userInfoPresent ||
-            passwordValues.size > 1 ||
-            hasAmbiguousQuery,
     )
 }
 
-private fun hasExplicitNetworkPort(authority: String): Boolean {
+private fun normalizeShareAuthority(authority: String, defaultPort: Int?): String? {
+    val fallbackPort = defaultPort?.takeIf(::isValidNetworkPort)
+    if (defaultPort != null && fallbackPort == null) return null
+
+    val host: String
+    val explicitPort: Int?
     if (authority.startsWith("[")) {
         val closingBracket = authority.indexOf(']')
-        return closingBracket >= 0 &&
-            authority.substring(closingBracket + 1).startsWith(":") &&
-            authority.substring(closingBracket + 2).toIntOrNull() != null
+        if (closingBracket <= 1) return null
+        val address = authority.substring(1, closingBracket)
+        if (
+            ':' !in address ||
+            address.any { it.isWhitespace() || it in "[]/?#@\\" }
+        ) {
+            return null
+        }
+        host = authority.substring(0, closingBracket + 1)
+        val suffix = authority.substring(closingBracket + 1)
+        explicitPort = when {
+            suffix.isEmpty() -> null
+            !suffix.startsWith(':') -> return null
+            else -> suffix.substring(1).toIntOrNull()?.takeIf(::isValidNetworkPort) ?: return null
+        }
+    } else {
+        if (authority.any { it.isWhitespace() || it in "[]/?#@\\" }) return null
+        if (authority.count { it == ':' } > 1) return null
+        val separator = authority.lastIndexOf(':')
+        host = if (separator >= 0) authority.substring(0, separator) else authority
+        if (host.isBlank()) return null
+        explicitPort = if (separator >= 0) {
+            authority.substring(separator + 1).toIntOrNull()?.takeIf(::isValidNetworkPort) ?: return null
+        } else {
+            null
+        }
     }
-    return authority.count { it == ':' } == 1 &&
-        authority.substringAfterLast(':').toIntOrNull() != null
+
+    val port = explicitPort ?: fallbackPort
+    return if (port == null) host else "$host:$port"
 }
+
+private fun isValidNetworkPort(port: Int): Boolean = port in 1..65535
 
 fun parseNetworkAddress(input: String, defaultPort: Int? = null): NetworkAddress? {
     val trimmed = input.trim()

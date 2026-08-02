@@ -102,7 +102,7 @@ class JvmEncryptedAuthSessionStoreTest {
     }
 
     @Test
-    fun legacyPreferencesMigrateOnceAndAreCleared() {
+    fun plaintextPreferencesAreDiscardedInsteadOfMigrated() {
         val settings = MapSettings().apply {
             putString(KEY_ACCESS_TOKEN, "legacy-access")
             putString(KEY_REFRESH_TOKEN, "legacy-refresh")
@@ -112,13 +112,11 @@ class JvmEncryptedAuthSessionStoreTest {
 
         val store = createJvmAuthSessionStore(settings, root)
 
-        assertEquals("legacy-access", store.load()?.accessToken)
-        assertEquals("legacy-refresh", store.load()?.refreshToken)
-        assertEquals("legacy@example.com", store.loadRememberedEmail())
+        assertNull(store.load())
+        assertNull(store.loadRememberedEmail())
         AUTH_SESSION_SENSITIVE_KEYS.forEach { key ->
             assertFalse(settings.hasKey(key), "legacy preference was not removed: $key")
         }
-        val encryptedBytes = Files.readAllBytes(root.resolve("auth-session.v1"))
-        assertFalse(encryptedBytes.decodeToString().contains("legacy-access"))
+        assertFalse(Files.exists(root.resolve("auth-session.v1")))
     }
 }

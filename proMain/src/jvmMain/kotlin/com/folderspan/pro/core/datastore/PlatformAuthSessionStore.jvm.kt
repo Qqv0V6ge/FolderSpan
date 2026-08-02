@@ -19,20 +19,19 @@ import javax.crypto.spec.SecretKeySpec
 
 actual fun createPlatformAuthSessionStore(settings: Settings): AuthSessionStore =
     createJvmAuthSessionStore(
-        legacySettings = settings,
+        rememberedEmailSettings = settings,
         storageDirectory = defaultJvmAuthSessionDirectory(),
     )
 
 internal fun createJvmAuthSessionStore(
-    legacySettings: Settings,
+    rememberedEmailSettings: Settings,
     storageDirectory: Path,
 ): AuthSessionStore {
-    val store = JvmEncryptedAuthSessionStore(
-        rememberedEmailSettings = legacySettings,
+    purgeInsecurePersistedAuthSettings(rememberedEmailSettings)
+    return JvmEncryptedAuthSessionStore(
+        rememberedEmailSettings = rememberedEmailSettings,
         storageDirectory = storageDirectory,
     )
-    migrateLegacyAuthSession(legacySettings, store)
-    return store
 }
 
 internal class JvmEncryptedAuthSessionStore(
@@ -92,7 +91,7 @@ internal class JvmEncryptedAuthSessionStore(
             }
             Files.delete(sessionPath)
         }
-        clearLegacySensitiveAuthSettings(rememberedEmailSettings)
+        purgeInsecurePersistedAuthSettings(rememberedEmailSettings)
     }
 
     override fun loadRememberedEmail(): String? =

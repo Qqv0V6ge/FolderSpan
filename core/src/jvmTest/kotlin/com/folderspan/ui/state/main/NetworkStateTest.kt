@@ -22,6 +22,26 @@ import kotlin.test.assertTrue
 
 class NetworkStateTest {
     @Test
+    fun loadPersistedRejectsOldLinkShareAddressFormat() = runBlocking {
+        val database = createInMemoryDatabase()
+        database.networkDriveQueries.insert(
+            name = "Old Share",
+            protocol = NetworkShare.PROTOCOL,
+            host = "http://share.example.test:1204/?pwd=old-secret",
+            username = "",
+            password = "",
+            pathSeparator = "/",
+            pinned = 0L,
+            extras = byteArrayOf(),
+        ).awaitDatabaseReady()
+
+        val state = NetworkState(database)
+        state.loadPersisted()
+
+        assertTrue(state.entries.isEmpty())
+    }
+
+    @Test
     fun loadPersistedS3Extras() = runBlocking {
         val database = createInMemoryDatabase()
         database.networkDriveQueries.insert(

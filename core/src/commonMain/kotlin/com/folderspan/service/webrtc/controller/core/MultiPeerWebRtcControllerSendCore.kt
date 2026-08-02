@@ -2173,9 +2173,8 @@ abstract class MultiPeerWebRtcControllerSendCore(
             )
         } catch (error: Throwable) {
             LogKit.w(
-                "Receiver result wait failed: transferId=$transferId timeout=$dynamicResultTimeoutMs " +
+                    "Receiver result wait failed: transferId=$transferId timeout=$dynamicResultTimeoutMs " +
                     "control=${session.controlChannel?.state}:${session.controlChannel?.bufferedAmount ?: 0L} " +
-                    "legacy=${session.legacyChannel?.state}:${session.legacyChannel?.bufferedAmount ?: 0L} " +
                     "payload=${session.payloadChannel?.state}:${session.payloadChannel?.bufferedAmount ?: 0L} " +
                     "msg=${error.message}"
             )

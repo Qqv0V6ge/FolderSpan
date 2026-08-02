@@ -146,17 +146,17 @@ class MultiPeerWebRtcControllerReceiveOwnershipJvmTest {
     }
 
     @Test
-    fun duplicateAndRetiredLegacyChannelEventsCannotAffectCurrentChannel() = runBlocking {
+    fun duplicateAndRetiredControlChannelEventsCannotAffectCurrentChannel() = runBlocking {
         val scope = CoroutineScope(coroutineContext + SupervisorJob())
         val controller = MultiPeerWebRtcController(scope)
         val session = controller.ensureSession("peer-legacy-channel-owner")
         session.remoteSignalingSessionId = "remote-legacy-session-0001"
         assertTrue(controller.bindPeerAuthorization(session))
         val generation = session.generation
-        val retiredChannel = AcknowledgingDataChannel(label = "file")
-        val duplicateChannel = AcknowledgingDataChannel(label = "file")
+        val retiredChannel = AcknowledgingDataChannel(label = "control")
+        val duplicateChannel = AcknowledgingDataChannel(label = "control")
         val replacementChannel = AcknowledgingDataChannel(
-            label = "file",
+            label = "control",
             initialState = WebRtcDataChannelState.Open,
         )
         val writtenChunks = ConcurrentLinkedQueue<ByteArray>()
@@ -194,9 +194,9 @@ class MultiPeerWebRtcControllerReceiveOwnershipJvmTest {
             )
             assertEquals(WebRtcDataChannelState.Closed, duplicateChannel.state)
             assertEquals(1, duplicateChannel.closeCalls.get())
-            assertSame(retiredChannel, session.legacyChannel)
+            assertSame(retiredChannel, session.controlChannel)
 
-            session.legacyChannel = null
+            session.controlChannel = null
             assertTrue(session.removeActiveChannel(generation, retiredChannel))
             controller.attachDataChannel(
                 session = session,
@@ -205,7 +205,7 @@ class MultiPeerWebRtcControllerReceiveOwnershipJvmTest {
                 origin = MultiPeerWebRtcControllerCore.ChannelOrigin.Remote,
             )
             replacementChannel.awaitCollectors()
-            assertSame(replacementChannel, session.legacyChannel)
+            assertSame(replacementChannel, session.controlChannel)
             assertSame(session, controller.currentPeerSession(session.remoteId))
             assertSame(replacementChannel, session.primaryChannel())
 
@@ -261,7 +261,7 @@ class MultiPeerWebRtcControllerReceiveOwnershipJvmTest {
             session.status = WebRtcConnectionStatus.Connected
             retiredChannel.emitCloseAndAwait()
 
-            assertSame(replacementChannel, session.legacyChannel)
+            assertSame(replacementChannel, session.controlChannel)
             assertTrue(replacementChannel in session.activeChannels)
             assertFalse(retiredChannel in session.activeChannels)
             assertEquals(WebRtcConnectionStatus.Connected, session.status)
@@ -347,7 +347,7 @@ class MultiPeerWebRtcControllerReceiveOwnershipJvmTest {
         }
 
     @Test
-    fun controlClaimAndClosingGateRetireLegacyAndRejectLatePayloadChannels() = runBlocking {
+    fun oldFileChannelIsRejectedAndClosingGateRejectsLateChannels() = runBlocking {
         val scope = CoroutineScope(coroutineContext + SupervisorJob())
         val controller = MultiPeerWebRtcController(scope)
         val session = controller.ensureSession("peer-control-closing-gate")
@@ -363,8 +363,8 @@ class MultiPeerWebRtcControllerReceiveOwnershipJvmTest {
             label = "control",
             initialState = WebRtcDataChannelState.Open,
         )
-        val lateLegacyChannel = AcknowledgingDataChannel(
-            label = "file",
+        val lateControlChannel = AcknowledgingDataChannel(
+            label = "control",
             initialState = WebRtcDataChannelState.Open,
         )
         val lateStreamChannel = AcknowledgingDataChannel(
@@ -414,7 +414,7 @@ class MultiPeerWebRtcControllerReceiveOwnershipJvmTest {
                 generation = generation,
                 origin = MultiPeerWebRtcControllerCore.ChannelOrigin.Remote,
             )
-            legacyChannel.awaitCollectors()
+            assertEquals(WebRtcDataChannelState.Closed, legacyChannel.state)
             session.receiveMutex.withLock {
                 assertTrue(session.receiveTransferBudget.tryAdmit(transferId))
                 session.receiveTransfers[transferId] = receiveState
@@ -433,11 +433,10 @@ class MultiPeerWebRtcControllerReceiveOwnershipJvmTest {
             assertFalse(session.ownsActiveChannel(
                 expectedGeneration = generation,
                 channel = legacyChannel,
-                role = MultiPeerWebRtcControllerCore.ChannelRole.Legacy,
+                role = MultiPeerWebRtcControllerCore.ChannelRole.Control,
                 isPersistentPayloadChannel = false,
             ))
 
-            legacyChannel.emitMessageAndAwait(chunkFrame)
             assertTrue(writtenChunks.isEmpty())
 
             assertTrue(session.tryReserveDataPlaneSend(generation))
@@ -448,7 +447,7 @@ class MultiPeerWebRtcControllerReceiveOwnershipJvmTest {
 
             controller.attachDataChannel(
                 session = session,
-                channel = lateLegacyChannel,
+                channel = lateControlChannel,
                 generation = generation,
                 origin = MultiPeerWebRtcControllerCore.ChannelOrigin.Remote,
             )
@@ -458,9 +457,9 @@ class MultiPeerWebRtcControllerReceiveOwnershipJvmTest {
                 generation = generation,
                 origin = MultiPeerWebRtcControllerCore.ChannelOrigin.Remote,
             )
-            assertEquals(WebRtcDataChannelState.Closed, lateLegacyChannel.state)
+            assertEquals(WebRtcDataChannelState.Closed, lateControlChannel.state)
             assertEquals(WebRtcDataChannelState.Closed, lateStreamChannel.state)
-            assertFalse(lateLegacyChannel in session.activeChannels)
+            assertFalse(lateControlChannel in session.activeChannels)
             assertFalse(lateStreamChannel in session.activeChannels)
             assertFalse(
                 session.receiveMutex.withLock {
@@ -472,10 +471,10 @@ class MultiPeerWebRtcControllerReceiveOwnershipJvmTest {
                 session = session,
                 payload = chunkFrame,
                 generation = generation,
-                role = MultiPeerWebRtcControllerCore.ChannelRole.Legacy,
-                label = lateLegacyChannel.label,
+                role = MultiPeerWebRtcControllerCore.ChannelRole.Control,
+                label = lateControlChannel.label,
                 streamInfo = null,
-                sourceChannel = lateLegacyChannel,
+                sourceChannel = lateControlChannel,
                 ingressPeerAccessTokenOwner = session.peerAccessTokenOwner(),
             )
             assertTrue(writtenChunks.isEmpty())

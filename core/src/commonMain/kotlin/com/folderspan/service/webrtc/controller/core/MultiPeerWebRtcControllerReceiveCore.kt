@@ -269,12 +269,6 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
                 role = ChannelRole.Control,
                 isPersistentPayloadChannel = false,
             )
-            ChannelRole.Legacy -> session.ownsActiveChannel(
-                expectedGeneration = generation,
-                channel = channel,
-                role = ChannelRole.Legacy,
-                isPersistentPayloadChannel = false,
-            )
             ChannelRole.Stream -> {
                 if (isWebRtcPersistentPayloadChannelLabel(channel.label)) {
                     session.ownsActiveChannel(
@@ -1206,7 +1200,7 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
         label: String,
         ingressPeerAccessTokenOwner: WebRtcPeerAccessTokenOwner,
     ) {
-        if (role != ChannelRole.Control && role != ChannelRole.Legacy) {
+        if (role != ChannelRole.Control) {
             LogKit.w("Ignore transport frame on non-control channel: remote=${session.remoteId} label=$label role=$role")
             return
         }
@@ -2492,20 +2486,9 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
             )
             return
         }
-        if (sourceChannel != null) {
-            LogKit.w(
-                "拒绝缺少传输 ID 的旧版 WebRTC 数据块: " +
-                    "remote=${session.remoteId} role=$role label=$label"
-            )
-            return
-        }
-        handleLegacyChunk(
-            session,
-            payload,
-            generation,
-            role,
-            streamInfo,
-            sourceChannel,
+        LogKit.w(
+            "拒绝无法匹配当前传输的 WebRTC 数据块: " +
+                "remote=${session.remoteId} role=$role label=$label source=${sourceChannel != null}"
         )
     }
 
@@ -2750,151 +2733,6 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
         }
     }
 
-    private suspend fun handleLegacyChunk(
-        session: PeerSession,
-        payload: ByteArray,
-        generation: Int,
-        role: ChannelRole,
-        streamInfo: StreamLabelInfo?,
-        sourceChannel: WebRtcDataChannel?,
-    ) {
-        val bodySize = (payload.size - 1).coerceAtLeast(0)
-        if (bodySize <= 0) return
-        if (
-            sourceChannel != null &&
-            !isCurrentInboundDataChannelOwner(
-                session,
-                generation,
-                role,
-                sourceChannel,
-                streamInfo,
-            )
-        ) {
-            return
-        }
-        val state = session.receiveMutex.withLock {
-            if (generation != session.generation) {
-                null
-            } else {
-                session.receiveOrder.firstOrNull()
-                    ?.let(session.receiveTransfers::get)
-                    ?.takeIf { it.ownerGeneration == generation }
-            }
-        } ?: return
-        if (!isCurrentReceiveTransferOwner(session, state, generation)) return
-        val currentOffset = state.mutex.withLock { state.receivedBytes }
-        if (
-            !isWebRtcChunkWithinDeclaredTransferSize(
-                offset = currentOffset,
-                payloadSize = bodySize.toLong(),
-                totalBytes = state.totalBytes,
-            )
-        ) {
-            finalizeIncomingFileTransfer(
-                session = session,
-                state = state,
-                success = false,
-                errorMessage = "接收分片超出声明文件大小",
-                closeStreams = true,
-            )
-            return
-        }
-        val incomingFileTarget = state.incomingFileTarget
-        if (incomingFileTarget != null) {
-            val chunkBytes = payload.copyOfRange(1, payload.size)
-            val writeResult = incomingFilePublishMutex(incomingFileTarget.finalPath).withLock pathLock@{
-                incomingFileTarget.writeMutex.withLock targetLock@{
-                    if (!isCurrentReceiveTransferOwner(session, state, generation)) {
-                        return@targetLock null
-                    }
-                    if (
-                        sourceChannel != null &&
-                        !isCurrentInboundDataChannelOwner(
-                            session,
-                            generation,
-                            role,
-                            sourceChannel,
-                            streamInfo,
-                        )
-                    ) {
-                        return@targetLock null
-                    }
-                    incomingFileTarget.writeChunk(chunkBytes, currentOffset)
-                }
-            } ?: return
-            if (writeResult.isFailure || !writeResult.getOrDefault(false)) {
-                if (!isCurrentReceiveTransferOwner(session, state, generation)) return
-                val message = writeResult.exceptionOrNull()?.message ?: "写入接收文件失败"
-                finalizeIncomingFileTransfer(
-                    session = session,
-                    state = state,
-                    success = false,
-                    errorMessage = message,
-                    closeStreams = true,
-                )
-                return
-            }
-        }
-        if (!isCurrentReceiveTransferOwner(session, state, generation)) return
-        val decision = state.mutex.withLock {
-            if (
-                generation != session.generation ||
-                state.ownerGeneration != generation
-            ) {
-                return@withLock null
-            }
-            state.receivedBytes += bodySize
-            val now = nowMs()
-            val shouldPublish =
-                state.receivedBytes >= state.totalBytes ||
-                    shouldRefreshTransferProgress(
-                        lastProgressBytes = state.lastProgressBytes,
-                        currentBytes = state.receivedBytes,
-                        lastProgressAtMs = state.lastProgressAtMs,
-                        now = now
-                    )
-            val snapshot = if (shouldPublish) {
-                state.lastProgressBytes = state.receivedBytes
-                state.lastProgressAtMs = now
-                state.tracker.update(state.receivedBytes)
-            } else {
-                state.tracker.snapshot(state.receivedBytes)
-            }
-            ReceiveProgressDecision(
-                receivedBytes = state.receivedBytes,
-                snapshot = snapshot,
-                addedBytes = bodySize.toLong(),
-                shouldPublish = shouldPublish
-            )
-        } ?: return
-        if (!isCurrentReceiveTransferOwner(session, state, generation)) return
-        if (decision.shouldPublish) {
-            updateTransfer(
-                TransferProgress(
-                    id = state.progressId,
-                    name = state.name,
-                    totalBytes = state.totalBytes,
-                    transferredBytes = decision.receivedBytes,
-                    speedBytesPerSec = decision.snapshot.instantBytesPerSec,
-                    direction = TransferDirection.Receive,
-                    status = TransferStatus.InProgress,
-                    averageSpeedBytesPerSec = decision.snapshot.averageBytesPerSec,
-                    elapsedMs = decision.snapshot.elapsedMs,
-                    peerId = session.remoteId,
-                    peerName = session.peer.name
-                )
-            )
-        }
-        if (decision.receivedBytes >= state.totalBytes) {
-            finalizeIncomingFileTransfer(
-                session = session,
-                state = state,
-                success = true,
-                closeStreams = true,
-            )
-        }
-    }
-
     private suspend fun isCurrentReceiveTransferOwner(
         session: PeerSession,
         state: ReceiveTransferState,
@@ -2982,7 +2820,6 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
                     "success=${finalResult.isSuccess && finalResult.getOrDefault(false)} " +
                     "target=${target?.finalPath ?: "<memory>"} " +
                     "control=${session.controlChannel?.state}:${session.controlChannel?.bufferedAmount ?: 0L} " +
-                    "legacy=${session.legacyChannel?.state}:${session.legacyChannel?.bufferedAmount ?: 0L} " +
                     "payload=${session.payloadChannel?.state}:${session.payloadChannel?.bufferedAmount ?: 0L}"
             )
             if (
