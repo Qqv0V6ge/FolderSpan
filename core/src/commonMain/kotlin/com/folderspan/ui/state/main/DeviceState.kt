@@ -970,6 +970,19 @@ class DeviceState : KoinComponent {
         return socketDevice
     }
 
+    fun connectInBackground(connectDevice: SocketDevice) {
+        mainScope.launch {
+            try {
+                connect(connectDevice)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                updateSocketDeviceConnectType(connectDevice, Fail)
+                inject<FileState>().value.updateDesk(FileProtocol.Local, Local())
+            }
+        }
+    }
+
     suspend fun connect(connectDevice: SocketDevice) {
         if (connectDevice.transportType == DeviceTransportType.WebRtc) {
             connectWebRtcDevice(connectDevice)
