@@ -7,6 +7,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import com.folderspan.cleanup.ApplicationDataCleanup
 import com.folderspan.di.initKoin
 import com.folderspan.service.data.SocketDevice
 import com.folderspan.service.http.server.startBackgroundShareServices
@@ -33,6 +34,9 @@ import java.awt.Window as AwtWindow
 import strings.AppStrings
 
 fun main() {
+    ApplicationDataCleanup.completePendingCleanup().onFailure { error ->
+        System.err.println("FolderSpan local data cleanup failed: ${error.message}")
+    }
     Napier.base(DebugAntilog())
     val startupSystemScale = DesktopDpiSupport.readSystemScale()
     DesktopDpiSupport.applyDesktopUiScaleProperty(systemScale = startupSystemScale)

@@ -587,6 +587,18 @@ internal object WebFileSystemApiStore {
         }
     }
 
+    suspend fun deleteAndAwait(path: String) {
+        val normalized = normalizePath(path)
+        bytesCache.keys.removeAll { item ->
+            item == normalized || item.startsWith("$normalized/")
+        }
+        opfsPersistJobs
+            .filterKeys { item -> item == normalized || item.startsWith("$normalized/") }
+            .values
+            .forEach { job -> job.join() }
+        opfsApi.deleteEntry(normalized).unsafeCast<Promise<Boolean>>().await()
+    }
+
     fun ensureDirectory(path: String) {
         val normalized = normalizePath(path)
         scope.launch {

@@ -1,6 +1,7 @@
 package com.folderspan.di
 
 import com.folderspan.createSettings
+import com.folderspan.cleanup.ApplicationDataCleanupState
 import com.folderspan.data.file.ShareHistoryStore
 import com.folderspan.data.file.TempShareHistoryStore
 import com.folderspan.service.DriverFactory
@@ -46,6 +47,7 @@ val commonScreenModule = module {
     single { FileRecentState() }
     single { FileShareState() }
     single { SettingsState(get()) }
+    single { ApplicationDataCleanupState() }
     single { DeviceRoleState(get()) }
     single { DevicePermissionState(get()) }
     single { DeviceSettingsState(get()) }

@@ -15,6 +15,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.tooling.preview.Preview
+import com.folderspan.cleanup.ApplicationDataCleanup
 import com.folderspan.data.main.share.Share
 import com.folderspan.data.main.share.ShareProtocol
 import com.folderspan.di.initKoin
@@ -44,6 +45,8 @@ class AndroidApp : Application() {
     override fun onCreate() {
         super.onCreate()
         AndroidContextHolder.initialize(this)
+        ApplicationDataCleanup.completePendingCleanup()
+            .onFailure { error -> Napier.e("清理 FolderSpan 本地数据失败", error) }
         initKoin()
         SettingsUtils.init(createSettings())
         ShizukuManager.initialize(this)

@@ -41,6 +41,11 @@ internal object DesktopLoginStartupManager {
             .getOrDefault(PermissionStatus.Unsupported)
     }
 
+    fun disable(): Boolean {
+        val backend = currentBackend() ?: return true
+        return runCatching { backend.disable() }.getOrDefault(false)
+    }
+
     fun openSettings() {
         currentBackend()?.let { backend ->
             runCatching { backend.openSettings() }
@@ -148,6 +153,7 @@ internal enum class DesktopLoginStartupOs {
 internal interface DesktopLoginStartupBackend {
     fun status(executable: Path): PermissionStatus
     fun enable(executable: Path): Boolean
+    fun disable(): Boolean
     fun openSettings()
 }
 
@@ -206,6 +212,20 @@ internal class WindowsLoginStartupBackend(
             )
         )
         return result.exitCode == 0
+    }
+
+    override fun disable(): Boolean {
+        if (readRunValue() == null) return true
+        return commandRunner.run(
+            listOf(
+                "reg",
+                "delete",
+                RUN_KEY,
+                "/v",
+                DesktopLoginStartupManager.STARTUP_ITEM_NAME,
+                "/f"
+            )
+        ).exitCode == 0
     }
 
     override fun openSettings() {
@@ -276,6 +296,11 @@ internal class MacLoginStartupBackend(
             true
         }.getOrDefault(false)
     }
+
+    override fun disable(): Boolean = runCatching {
+        Files.deleteIfExists(launchAgentPath)
+        true
+    }.getOrDefault(false)
 
     override fun openSettings() {
         val result = commandRunner.run(
@@ -351,6 +376,11 @@ internal class LinuxLoginStartupBackend(
             true
         }.getOrDefault(false)
     }
+
+    override fun disable(): Boolean = runCatching {
+        Files.deleteIfExists(autostartPath)
+        true
+    }.getOrDefault(false)
 
     override fun openSettings() {
         runCatching { Files.createDirectories(autostartPath.parent) }

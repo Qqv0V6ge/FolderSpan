@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -54,6 +55,32 @@ class DeveloperSettingsScreen : AppScreenRoute {
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { navigator.push(TransferTestScreen()) }
+                    )
+                }
+                item {
+                    ListItem(
+                        headlineContent = {
+                            Text(
+                                text = AppStrings.developer_cleanup_application_data_title,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        },
+                        supportingContent = {
+                            Text(AppStrings.developer_cleanup_application_data_description)
+                        },
+                        leadingContent = {
+                            Icon(
+                                imageVector = Icons.Filled.DeleteSweep,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                        },
+                        trailingContent = {
+                            Icon(Icons.Filled.ChevronRight, contentDescription = null)
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { navigator.push(ApplicationDataCleanupScreen()) }
                     )
                 }
             }

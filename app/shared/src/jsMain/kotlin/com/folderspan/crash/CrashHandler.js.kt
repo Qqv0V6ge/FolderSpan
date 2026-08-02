@@ -29,7 +29,7 @@ actual fun installPlatformCrashHandler(onCrash: (CrashInfo) -> Unit) {
 }
 
 actual fun exitApp() {
-    window.close()
+    window.location.reload()
 }
 
 private fun scheduleReload() {

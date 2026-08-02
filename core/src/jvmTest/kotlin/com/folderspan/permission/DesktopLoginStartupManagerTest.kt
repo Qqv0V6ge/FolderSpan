@@ -41,12 +41,14 @@ class DesktopLoginStartupManagerTest {
     @Test
     fun windowsRegistryParsingMatchesCurrentExecutable() {
         val executable = Paths.get("C:\\Program Files\\FolderSpan\\FolderSpan.exe")
+        val commands = mutableListOf<List<String>>()
         val output = """
             HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run
                 FolderSpan    REG_SZ    "C:\Program Files\FolderSpan\FolderSpan.exe"
         """.trimIndent()
         val backend = WindowsLoginStartupBackend(
             StaticCommandRunner { command ->
+                commands.add(command)
                 if (command.contains("query")) DesktopCommandResult(0, output) else DesktopCommandResult(0, "")
             }
         )
@@ -55,6 +57,8 @@ class DesktopLoginStartupManagerTest {
         assertEquals("\"C:\\Program Files\\FolderSpan\\FolderSpan.exe\"", backend.parseRunValue(output))
         assertEquals(PermissionStatus.Granted, backend.status(executable))
         assertEquals(PermissionStatus.NotDetermined, backend.status(Paths.get("C:\\Other\\FolderSpan.exe")))
+        assertTrue(backend.disable())
+        assertTrue(commands.any { command -> command.contains("delete") && command.contains("FolderSpan") })
     }
 
     @Test
@@ -83,6 +87,8 @@ class DesktopLoginStartupManagerTest {
                 disabledContent
             )
             assertEquals(PermissionStatus.Denied, backend.status(executable))
+            assertTrue(backend.disable())
+            assertFalse(Files.exists(home.resolve("Library/LaunchAgents/${DesktopLoginStartupManager.LABEL}.plist")))
         }
     }
 
@@ -109,6 +115,8 @@ class DesktopLoginStartupManagerTest {
                 content.replace("X-GNOME-Autostart-enabled=true", "X-GNOME-Autostart-enabled=false")
             )
             assertEquals(PermissionStatus.Denied, backend.status(executable))
+            assertTrue(backend.disable())
+            assertFalse(Files.exists(entryPath))
         }
     }
 
