@@ -93,6 +93,32 @@ class DesktopDpiSupportTest {
                 systemScale = 1.5f
             )
         )
+        assertEquals(
+            1f,
+            DesktopDpiSupport.resolveDensityOverride(
+                currentDensity = 1.5f,
+                systemScale = 1f
+            )
+        )
+    }
+
+    @Test
+    fun shouldSynchronizeDensitySupportsScalingUpAndDown() {
+        assertFalse(DesktopDpiSupport.shouldSynchronizeDensity(currentDensity = 1f, targetScale = 1f))
+        assertFalse(DesktopDpiSupport.shouldSynchronizeDensity(currentDensity = 1.48f, targetScale = 1.5f))
+        assertTrue(DesktopDpiSupport.shouldSynchronizeDensity(currentDensity = 1f, targetScale = 1.5f))
+        assertTrue(DesktopDpiSupport.shouldSynchronizeDensity(currentDensity = 1.5f, targetScale = 1f))
+    }
+
+    @Test
+    fun resolveWindowResizeRatioPreservesLogicalWindowSize() {
+        assertEquals(1.3f, DesktopDpiSupport.resolveWindowResizeRatio(currentScale = 1f, targetScale = 1.3f))
+        assertEquals(
+            1f / 1.3f,
+            DesktopDpiSupport.resolveWindowResizeRatio(currentScale = 1.3f, targetScale = 1f)
+        )
+        assertNull(DesktopDpiSupport.resolveWindowResizeRatio(currentScale = 1.3f, targetScale = 1.3f))
+        assertNull(DesktopDpiSupport.resolveWindowResizeRatio(currentScale = Float.NaN, targetScale = 1.3f))
     }
 
     @Test

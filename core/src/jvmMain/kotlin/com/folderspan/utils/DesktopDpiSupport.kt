@@ -2,6 +2,7 @@ package com.folderspan.utils
 
 import strings.AppStrings
 
+import java.awt.GraphicsConfiguration
 import java.awt.GraphicsEnvironment
 import java.awt.Toolkit
 import kotlin.math.abs
@@ -73,6 +74,17 @@ object DesktopDpiSupport {
             ?.takeIf { item -> item in MIN_REASONABLE_DPI..MAX_REASONABLE_DPI }
     }
 
+    fun readWindowScale(
+        graphicsConfiguration: GraphicsConfiguration?,
+        fallbackSystemScale: Float?
+    ): Float? {
+        val transformScale = graphicsConfiguration?.let(::readGraphicsTransformScale)
+        return selectSystemScale(
+            transformScale = transformScale,
+            dpiScale = fallbackSystemScale
+        )
+    }
+
     fun resolveDensityOverride(
         currentDensity: Float,
         systemScale: Float? = readSystemScale(),
@@ -83,7 +95,7 @@ object DesktopDpiSupport {
         )
 
         val targetScale = systemScale ?: return null
-        if (!shouldOverrideScale(currentScale = currentDensity, targetScale = targetScale)) {
+        if (!shouldSynchronizeDensity(currentDensity = currentDensity, targetScale = targetScale)) {
             LogKit.i(AppStrings.ui_compose_scaling_detection_currently_no_need_override_density)
             return null
         }
@@ -103,10 +115,14 @@ object DesktopDpiSupport {
                 .getLocalGraphicsEnvironment()
                 .defaultScreenDevice
                 .defaultConfiguration
-            val scaleX = configuration.defaultTransform.scaleX.toFloat()
-            val scaleY = configuration.defaultTransform.scaleY.toFloat()
-            sanitizeScale(maxOf(scaleX, scaleY))
+            readGraphicsTransformScale(configuration)
         }.getOrNull()
+    }
+
+    private fun readGraphicsTransformScale(configuration: GraphicsConfiguration): Float? {
+        val scaleX = configuration.defaultTransform.scaleX.toFloat()
+        val scaleY = configuration.defaultTransform.scaleY.toFloat()
+        return sanitizeScale(maxOf(scaleX, scaleY))
     }
 
     internal fun scaleFromDpi(screenDpi: Int): Float? {
@@ -127,6 +143,19 @@ object DesktopDpiSupport {
 
     internal fun shouldOverrideScale(currentScale: Float, targetScale: Float): Boolean {
         return !(!currentScale.isFinite() || !targetScale.isFinite()) && abs(targetScale - 1f) > SCALE_EPSILON && abs(targetScale - currentScale) > SCALE_EPSILON
+    }
+
+    internal fun shouldSynchronizeDensity(currentDensity: Float, targetScale: Float): Boolean {
+        return currentDensity.isFinite() &&
+            targetScale.isFinite() &&
+            abs(targetScale - currentDensity) > SCALE_EPSILON
+    }
+
+    fun resolveWindowResizeRatio(currentScale: Float, targetScale: Float): Float? {
+        val normalizedCurrentScale = sanitizeScale(currentScale) ?: return null
+        val normalizedTargetScale = sanitizeScale(targetScale) ?: return null
+        if (abs(normalizedTargetScale - normalizedCurrentScale) <= SCALE_EPSILON) return null
+        return normalizedTargetScale / normalizedCurrentScale
     }
 
     internal fun formatScale(scale: Float): String {
