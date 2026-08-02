@@ -34,6 +34,23 @@ val hasReleaseSigning = listOf(
 ).all { item -> !item.isNullOrBlank() }
 val debugStoreFile = project.file("signing/debug.keystore")
 val hasDebugSigning = debugStoreFile.exists()
+val releaseNetworkSecurityConfig = layout.projectDirectory.file(
+    "src/main/res/xml/network_security_config.xml"
+)
+val verifyReleaseNetworkSecurityConfig by tasks.registering {
+    group = "verification"
+    description = "Verifies that release-wide Android TLS trust remains system-CA-only."
+    inputs.file(releaseNetworkSecurityConfig)
+    doLast {
+        val config = inputs.files.singleFile.readText()
+        check(!Regex("""<certificates\s+[^>]*src\s*=\s*[\"']user[\"']""").containsMatchIn(config)) {
+            "Release network security config must not globally trust user-installed CAs"
+        }
+        check(Regex("""<certificates\s+[^>]*src\s*=\s*[\"']system[\"']""").containsMatchIn(config)) {
+            "Release network security config must retain the Android system CA trust anchor"
+        }
+    }
+}
 
 kotlin {
     compilerOptions {
@@ -132,6 +149,10 @@ android {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
+}
+
+tasks.matching { it.name == "preBuild" }.configureEach {
+    dependsOn(verifyReleaseNetworkSecurityConfig)
 }
 
 java {

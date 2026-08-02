@@ -3,6 +3,7 @@ package com.folderspan.ui.state.settings
 import com.folderspan.PlatformType
 import com.folderspan.localization.AppLanguageController
 import com.folderspan.localization.AppLanguageMode
+import com.folderspan.utils.CryptoSettings
 import com.folderspan.utils.SettingsUtils.KEY_APPEARANCE_CUSTOM_COLOR_ENABLED
 import com.folderspan.utils.SettingsUtils.KEY_APPEARANCE_CUSTOM_PRIMARY
 import com.folderspan.utils.SettingsUtils.KEY_APPEARANCE_DYNAMIC_COLOR
@@ -12,6 +13,7 @@ import com.folderspan.utils.SettingsUtils.KEY_CRYPTO_IV_SIZE
 import com.folderspan.utils.SettingsUtils.KEY_CRYPTO_KEY
 import com.folderspan.utils.SettingsUtils.KEY_CRYPTO_KEY_ALGORITHM
 import com.folderspan.utils.SettingsUtils.KEY_CRYPTO_KEY_DIGEST_ALGORITHM
+import com.folderspan.utils.SettingsUtils.KEY_CRYPTO_KEY_ENROLLMENT_VERSION
 import com.folderspan.utils.SettingsUtils.KEY_DEVICE_ID
 import com.folderspan.utils.SettingsUtils.KEY_DEVICE_NAME
 import com.folderspan.utils.SettingsUtils.KEY_EASY_FILE_SHARE_ALLOW_DEVICE_SHARE
@@ -37,6 +39,7 @@ import com.folderspan.utils.SettingsUtils.KEY_REMOTE_OPEN_CONFIRM
 import com.folderspan.utils.SettingsUtils.KEY_REMOTE_OPEN_DOWNLOAD_DIR
 import com.folderspan.utils.SettingsUtils.KEY_ROOT_REQUEST_ON_STARTUP
 import com.folderspan.utils.SettingsUtils.notifySettingChanged
+import com.folderspan.utils.SyncEncryptionKeySettings
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -169,7 +172,7 @@ class SettingsState(
     val customSeedColor = _customSeedColor.asStateFlow()
 
     // 加密设置状态
-    private val _cryptoKey = MutableStateFlow(settings.getString(KEY_CRYPTO_KEY, "J83YldwkAf924SMxRbqhqBq3jaqwsO9x"))
+    private val _cryptoKey = MutableStateFlow(settings.getString(KEY_CRYPTO_KEY, ""))
     val cryptoKey = _cryptoKey.asStateFlow()
 
     private val _cryptoAlgorithm = MutableStateFlow(settings.getString(KEY_CRYPTO_ALGORITHM, "AES/CBC/PKCS5Padding"))
@@ -184,6 +187,10 @@ class SettingsState(
 
     private val _cryptoIvSize = MutableStateFlow(settings.getInt(KEY_CRYPTO_IV_SIZE, 16))
     val cryptoIvSize = _cryptoIvSize.asStateFlow()
+
+    private val _syncEncryptionKeyConfigured =
+        MutableStateFlow(SyncEncryptionKeySettings.isConfigured(settings))
+    val syncEncryptionKeyConfigured = _syncEncryptionKeyConfigured.asStateFlow()
 
     // 保存设备名称
     fun setDeviceName(value: String) {
@@ -225,11 +232,12 @@ class SettingsState(
         _dynamicColorEnabled.value = settings.getBoolean(KEY_APPEARANCE_DYNAMIC_COLOR, true)
         _customColorEnabled.value = settings.getBoolean(KEY_APPEARANCE_CUSTOM_COLOR_ENABLED, false)
         _customSeedColor.value = settings.getStringOrNull(KEY_APPEARANCE_CUSTOM_PRIMARY) ?: "#6750A4"
-        _cryptoKey.value = settings.getString(KEY_CRYPTO_KEY, "J83YldwkAf924SMxRbqhqBq3jaqwsO9x")
+        _cryptoKey.value = settings.getString(KEY_CRYPTO_KEY, "")
         _cryptoAlgorithm.value = settings.getString(KEY_CRYPTO_ALGORITHM, "AES/CBC/PKCS5Padding")
         _cryptoKeyAlgorithm.value = settings.getString(KEY_CRYPTO_KEY_ALGORITHM, "AES")
         _cryptoKeyDigestAlgorithm.value = settings.getString(KEY_CRYPTO_KEY_DIGEST_ALGORITHM, "SHA-256")
         _cryptoIvSize.value = settings.getInt(KEY_CRYPTO_IV_SIZE, 16)
+        _syncEncryptionKeyConfigured.value = SyncEncryptionKeySettings.isConfigured(settings)
     }
 
     // 保存文件共享开关
@@ -440,7 +448,16 @@ class SettingsState(
     // 加密设置方法
     // 保存加密密钥
     fun setCryptoKey(key: String) {
-        settings.putString(KEY_CRYPTO_KEY, key)
+        if (key.isBlank()) {
+            settings.remove(KEY_CRYPTO_KEY)
+            settings.remove(KEY_CRYPTO_KEY_ENROLLMENT_VERSION)
+        } else {
+            settings.putString(KEY_CRYPTO_KEY, key)
+            settings.putInt(
+                KEY_CRYPTO_KEY_ENROLLMENT_VERSION,
+                CryptoSettings.PORTABLE_KEY_ENROLLMENT_VERSION,
+            )
+        }
         _cryptoKey.value = key
     }
 
@@ -466,6 +483,17 @@ class SettingsState(
     fun setCryptoIvSize(ivSize: Int) {
         settings.putInt(KEY_CRYPTO_IV_SIZE, ivSize)
         _cryptoIvSize.value = ivSize
+    }
+
+    fun setSyncEncryptionKey(key: String): Boolean {
+        val saved = SyncEncryptionKeySettings.setKey(settings, key)
+        _syncEncryptionKeyConfigured.value = SyncEncryptionKeySettings.isConfigured(settings)
+        return saved
+    }
+
+    fun clearSyncEncryptionKey() {
+        SyncEncryptionKeySettings.clear(settings)
+        _syncEncryptionKeyConfigured.value = false
     }
 
     // 解析分享路径配置

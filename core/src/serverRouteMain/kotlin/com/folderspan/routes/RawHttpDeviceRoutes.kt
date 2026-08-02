@@ -4,6 +4,7 @@ package com.folderspan.routes
 
 import com.folderspan.data.main.device.DeviceCategory
 import com.folderspan.data.main.device.DeviceConnectType.*
+import com.folderspan.db.FolderSpanDatabase
 import com.folderspan.exception.AuthorityException
 import com.folderspan.exception.EmptyDataException
 import com.folderspan.extensions.randomString
@@ -11,6 +12,7 @@ import com.folderspan.getSocketDevice
 import com.folderspan.security.DeviceConnectChallengeFailure
 import com.folderspan.security.DeviceConnectChallengeResult
 import com.folderspan.security.MINIMUM_NETWORK_SECURITY_VERSION
+import com.folderspan.security.resolveSafeAutoAuthorizeRoleId
 import com.folderspan.service.data.*
 import com.folderspan.service.http.client.HttpRouteClientManager.Companion.CONNECT_TIMEOUT
 import com.folderspan.service.http.client.httpsPortOrFallback
@@ -24,6 +26,7 @@ import com.folderspan.ui.theme.toSerializable
 import com.folderspan.utils.*
 import com.folderspan.utils.serializer.SocketDeviceSerializer
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -51,8 +54,7 @@ internal suspend fun RawHttpApiDispatcher.handlePing(request: RawHttpRequest): R
             "收到设备 HTTPS Ping: id=${device.id}, name=${device.name}, " +
                 "host=${discoveredDevice.host}:${discoveredDevice.httpsPort}"
         )
-        deviceState.markHttpDeviceSeen(discoveredDevice.id)
-        insertUnknownDeviceIfNeeded(discoveredDevice, ConnectType.New)
+        deviceState.rememberDiscoveredHttpDevice(discoveredDevice)
     }
     return rawBytes(
         ProtoBuf.encodeToByteArray(SocketDeviceSerializer(), selfDevice),
@@ -115,16 +117,36 @@ internal suspend fun RawHttpApiDispatcher.handleDeviceConnect(request: RawHttpRe
     if (queriedDevice != null) {
         val response = when (queriedDevice.connectionType) {
             PERMANENTLY_BANNED -> DeviceConnectResponse(REJECTED, "")
-            AUTO_CONNECT -> approveAutoConnectedDevice(
-                request = request,
-                connectRequest = body,
+            AUTO_CONNECT -> {
+                val safeRoleId = resolveHttpAutoAuthorizeRoleId(database, queriedDevice.roleId)
+                if (safeRoleId == null) {
+                    LogKit.w("自动连接角色权限过宽或无效，转人工确认: id=${device.id}")
+                    waitForDeviceApproval(
+                        device = device,
+                        token = token,
+                        roleId = queriedDevice.roleId,
+                        fingerprint = requestFingerprint,
+                        requestSource = request.remoteHost,
+                    )
+                } else {
+                    approveAutoConnectedDevice(
+                        request = request,
+                        connectRequest = body,
+                        device = device,
+                        token = token,
+                        roleId = safeRoleId,
+                        fingerprint = requestFingerprint
+                    )
+                }
+            }
+
+            APPROVED, REJECTED -> waitForDeviceApproval(
                 device = device,
                 token = token,
                 roleId = queriedDevice.roleId,
-                fingerprint = requestFingerprint
+                fingerprint = requestFingerprint,
+                requestSource = request.remoteHost,
             )
-
-            APPROVED, REJECTED -> waitForDeviceApproval(device, token, queriedDevice.roleId, requestFingerprint)
             else -> DeviceConnectResponse(REJECTED, "")
         }
         database.deviceConnectQueries.updateLastConnectionByCategoryAndId(
@@ -135,9 +157,8 @@ internal suspend fun RawHttpApiDispatcher.handleDeviceConnect(request: RawHttpRe
     }
 
     if (autoAuthorizeDeviceConnect) {
-        val resolvedRoleId = resolveAutoAuthorizeRoleId(autoAuthorizeRoleId)
+        val resolvedRoleId = resolveHttpAutoAuthorizeRoleId(database, autoAuthorizeRoleId)
         if (resolvedRoleId != null) {
-            insertUnknownDeviceIfNeeded(device, ConnectType.UnConnect)
             val proofResponse = completeProofBackedAutoConnect(
                 request = request,
                 connectRequest = body,
@@ -160,8 +181,14 @@ internal suspend fun RawHttpApiDispatcher.handleDeviceConnect(request: RawHttpRe
         }
     }
 
-    insertUnknownDeviceIfNeeded(device, ConnectType.New)
-    return protobuf(waitForFirstDeviceApproval(device, token, requestFingerprint))
+    return protobuf(
+        waitForFirstDeviceApproval(
+            device = device,
+            token = token,
+            fingerprint = requestFingerprint,
+            requestSource = request.remoteHost,
+        )
+    )
 }
 
 internal suspend fun RawHttpApiDispatcher.approveAutoConnectedDevice(
@@ -175,11 +202,23 @@ internal suspend fun RawHttpApiDispatcher.approveAutoConnectedDevice(
     val tlsFingerprint = device.normalizedTlsFingerprint()
     if (tlsFingerprint.isBlank()) {
         LogKit.w("自动连接设备缺少 TLS 指纹，转人工确认: id=${device.id}")
-        return waitForDeviceApproval(device, token, roleId, fingerprint)
+        return waitForDeviceApproval(
+            device = device,
+            token = token,
+            roleId = roleId,
+            fingerprint = fingerprint,
+            requestSource = request.remoteHost,
+        )
     }
     if (!TrustedDeviceCertificateStore.has(device.id)) {
         LogKit.w("自动连接设备缺少已保存 TLS 指纹，转人工确认: id=${device.id}")
-        return waitForDeviceApproval(device, token, roleId, fingerprint)
+        return waitForDeviceApproval(
+            device = device,
+            token = token,
+            roleId = roleId,
+            fingerprint = fingerprint,
+            requestSource = request.remoteHost,
+        )
     }
     if (!TrustedDeviceCertificateStore.verify(device.id, tlsFingerprint)) {
         LogKit.w("自动连接设备 TLS 指纹不匹配，拒绝连接: id=${device.id}")
@@ -250,11 +289,17 @@ private suspend fun RawHttpApiDispatcher.completeProofBackedAutoConnect(
         LogKit.w("设备自动连接私钥持有证明被拒绝: id=${device.id}, reason=$reason")
         return DeviceConnectResponse(REJECTED, "")
     }
-    issueDeviceToken(device, token, roleId, fingerprint)
+    val safeRoleId = resolveHttpAutoAuthorizeRoleId(database, roleId)
+    if (safeRoleId == null) {
+        LogKit.w("自动连接角色在令牌签发前变为不安全，拒绝自动授权: id=${device.id}")
+        return DeviceConnectResponse(REJECTED, "")
+    }
+    insertUnknownDeviceIfNeeded(device, ConnectType.UnConnect)
+    issueDeviceToken(device, token, safeRoleId, fingerprint)
     return DeviceConnectResponse(APPROVED, token)
 }
 
-internal fun RawHttpApiDispatcher.issueDeviceToken(
+internal suspend fun RawHttpApiDispatcher.issueDeviceToken(
     device: SocketDevice,
     token: String,
     roleId: Long,
@@ -276,35 +321,41 @@ internal suspend fun RawHttpApiDispatcher.waitForDeviceApproval(
     token: String,
     roleId: Long,
     fingerprint: DeviceTokenFingerprint,
+    requestSource: String?,
 ): DeviceConnectResponse {
-    deviceState.updateConnectionRequest(
-        deviceId = device.id,
-        connectionType = WAITING,
-        requestedAt = Clock.System.now().toEpochMilliseconds(),
-        deviceName = device.name
-    )
-    withContext(Dispatchers.Main) {
-        if (deviceState.socketDevices.none { item -> item.id == device.id }) {
-            deviceState.socketDevices.add(device.withCopy(connectType = ConnectType.UnConnect))
-        }
-    }
-    return runCatching {
-        withTimeout((CONNECT_TIMEOUT * 1000).milliseconds) {
-            while (deviceState.connectionRequest[device.id]!!.first == WAITING) {
-                delay(1000.milliseconds)
-            }
-            when (deviceState.connectionRequest[device.id]!!.first) {
-                AUTO_CONNECT, APPROVED -> {
-                    issueDeviceToken(device, token, roleId, fingerprint)
-                    DeviceConnectResponse(APPROVED, token)
+    return withPendingDeviceApproval(requestSource) {
+        val requestedAt = Clock.System.now().toEpochMilliseconds()
+        val requestId = deviceState.beginConnectionRequest(
+            deviceId = device.id,
+            requestedAt = requestedAt,
+            deviceName = device.name
+        ) ?: return@withPendingDeviceApproval DeviceConnectResponse(REJECTED, "")
+        try {
+            withContext(Dispatchers.Main) {
+                if (deviceState.socketDevices.none { item -> item.id == device.id }) {
+                    deviceState.socketDevices.add(device.withCopy(connectType = ConnectType.UnConnect))
                 }
-
-                else -> throw Exception("Connection rejected")
             }
+            runCatching {
+                withTimeout((CONNECT_TIMEOUT * 1000).milliseconds) {
+                    while (deviceState.connectionRequestStatus(device.id, requestId) == WAITING) {
+                        delay(1000.milliseconds)
+                    }
+                    when (deviceState.connectionRequestStatus(device.id, requestId)) {
+                        AUTO_CONNECT, APPROVED -> {
+                            issueDeviceToken(device, token, roleId, fingerprint)
+                            DeviceConnectResponse(APPROVED, token)
+                        }
+
+                        else -> throw Exception("Connection rejected")
+                    }
+                }
+            }.getOrElse {
+                DeviceConnectResponse(REJECTED, "")
+            }
+        } finally {
+            deviceState.removeConnectionRequest(device.id, requestId)
         }
-    }.getOrElse {
-        deviceState.removeConnectionRequest(device.id)
-        DeviceConnectResponse(REJECTED, "")
     }
 }
 
@@ -312,34 +363,65 @@ internal suspend fun RawHttpApiDispatcher.waitForFirstDeviceApproval(
     device: SocketDevice,
     token: String,
     fingerprint: DeviceTokenFingerprint,
+    requestSource: String?,
 ): DeviceConnectResponse {
-    deviceState.updateConnectionRequest(
-        deviceId = device.id,
-        connectionType = WAITING,
-        requestedAt = Clock.System.now().toEpochMilliseconds(),
-        deviceName = device.name
-    )
-    return runCatching {
-        withTimeout((CONNECT_TIMEOUT * 1000).milliseconds) {
-            while (deviceState.connectionRequest[device.id]!!.first == WAITING) {
-                delay(300.milliseconds)
-            }
-            val roleId = when (deviceState.connectionRequest[device.id]!!.first) {
-                AUTO_CONNECT, APPROVED -> {
-                    database.deviceConnectQueries.queryRoleIdByIdAndCategory(
-                        device.id,
-                        DeviceCategory.SERVER,
-                    ).executeAsOneOrNullAwait() ?: -1L
-                }
+    return withPendingDeviceApproval(requestSource) {
+        insertUnknownDeviceIfNeeded(device, ConnectType.New)
+        val requestedAt = Clock.System.now().toEpochMilliseconds()
+        val requestId = deviceState.beginConnectionRequest(
+            deviceId = device.id,
+            requestedAt = requestedAt,
+            deviceName = device.name
+        ) ?: return@withPendingDeviceApproval DeviceConnectResponse(REJECTED, "")
+        try {
+            runCatching {
+                withTimeout((CONNECT_TIMEOUT * 1000).milliseconds) {
+                    while (deviceState.connectionRequestStatus(device.id, requestId) == WAITING) {
+                        delay(300.milliseconds)
+                    }
+                    val roleId = when (deviceState.connectionRequestStatus(device.id, requestId)) {
+                        AUTO_CONNECT, APPROVED -> {
+                            database.deviceConnectQueries.queryRoleIdByIdAndCategory(
+                                device.id,
+                                DeviceCategory.SERVER,
+                            ).executeAsOneOrNullAwait() ?: -1L
+                        }
 
-                else -> throw Exception("Connection rejected")
+                        else -> throw Exception("Connection rejected")
+                    }
+                    issueDeviceToken(device, token, roleId, fingerprint)
+                    DeviceConnectResponse(APPROVED, token)
+                }
+            }.getOrElse {
+                DeviceConnectResponse(REJECTED, "")
             }
-            issueDeviceToken(device, token, roleId, fingerprint)
-            DeviceConnectResponse(APPROVED, token)
+        } finally {
+            deviceState.removeConnectionRequest(device.id, requestId)
         }
-    }.getOrElse {
-        deviceState.removeConnectionRequest(device.id)
-        DeviceConnectResponse(REJECTED, "")
+    }
+}
+
+private suspend fun RawHttpApiDispatcher.withPendingDeviceApproval(
+    requestSource: String?,
+    block: suspend () -> DeviceConnectResponse,
+): DeviceConnectResponse {
+    if (!deviceConnectPendingApprovals.tryAcquire(requestSource)) {
+        LogKit.w(
+            "设备连接待审批容量已满，快速拒绝: source=" +
+                (requestSource?.take(128) ?: "<unknown>")
+        )
+        return DeviceConnectResponse(
+            connectType = REJECTED,
+            token = "",
+            errorMessage = "待审批连接请求过多，请稍后重试。",
+        )
+    }
+    return try {
+        block()
+    } finally {
+        withContext(NonCancellable) {
+            deviceConnectPendingApprovals.release(requestSource)
+        }
     }
 }
 
@@ -389,12 +471,7 @@ internal suspend fun RawHttpApiDispatcher.insertUnknownDeviceIfNeeded(
     }
 }
 
-internal suspend fun RawHttpApiDispatcher.resolveAutoAuthorizeRoleId(preferredRoleId: Long): Long? {
-    if (database.deviceRoleQueries.selectById(preferredRoleId).executeAsOneOrNullAwait() != null) {
-        return preferredRoleId
-    }
-    if (preferredRoleId != 2L && database.deviceRoleQueries.selectById(2L).executeAsOneOrNullAwait() != null) {
-        return 2L
-    }
-    return database.deviceRoleQueries.selectAll().executeAsListAwait().firstOrNull()?.id
-}
+internal suspend fun resolveHttpAutoAuthorizeRoleId(
+    database: FolderSpanDatabase,
+    preferredRoleId: Long,
+): Long? = database.resolveSafeAutoAuthorizeRoleId(preferredRoleId)

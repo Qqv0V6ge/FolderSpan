@@ -21,7 +21,11 @@ object WebRtcBrowserDownloadSupport : WebRtcBrowserDownloadProvider {
 
     override suspend fun createZipSession(fileName: String, rootName: String, fileCount: Int): WebRtcBrowserZipSession? {
         ensureWebRtcBrowserDownloadApi()
-        val key = webRtcBrowserCreateZipSession(fileName, rootName, fileCount).await()?.toString()
+        val safeRootName = normalizeWebRtcBrowserZipEntryPathOrNull(
+            rawPath = rootName,
+            allowEmpty = true,
+        ) ?: return null
+        val key = webRtcBrowserCreateZipSession(fileName, safeRootName, fileCount).await()?.toString()
             ?: return null
         return BrowserZipSession(key)
     }
@@ -70,14 +74,21 @@ object WebRtcBrowserDownloadSupport : WebRtcBrowserDownloadProvider {
         override suspend fun registerDirectory(relativePath: String): Result<Boolean> =
             runCatching {
                 ensureWebRtcBrowserDownloadApi()
-                webRtcBrowserRegisterZipDirectory(key, relativePath).await()
+                val safePath = requireWebRtcBrowserZipEntryPath(
+                    rawPath = relativePath,
+                    allowEmpty = true,
+                )
+                webRtcBrowserRegisterZipDirectory(key, safePath).await()
                 true
             }
 
         override suspend fun beginFile(relativePath: String): Result<Boolean> =
             runCatching {
                 ensureWebRtcBrowserDownloadApi()
-                webRtcBrowserBeginZipFile(key, relativePath).await()
+                webRtcBrowserBeginZipFile(
+                    key,
+                    requireWebRtcBrowserZipEntryPath(relativePath),
+                ).await()
                 true
             }
 
@@ -170,6 +181,32 @@ object WebRtcBrowserDownloadSupport : WebRtcBrowserDownloadProvider {
         return value || fallback;
       };
 
+      const normalizeZipEntryPath = (path, allowEmpty) => {
+        const raw = String(path == null ? "" : path);
+        if (new TextEncoder().encode(raw).byteLength > 4096) {
+          throw new Error("ZIP entry path is too long");
+        }
+        for (let index = 0; index < raw.length; index += 1) {
+          const code = raw.charCodeAt(index);
+          if (code < 32 || code === 127) {
+            throw new Error("ZIP entry path contains control characters");
+          }
+        }
+        const normalized = raw.split("\\\\").join("/");
+        if (!normalized) {
+          if (allowEmpty === true) return "";
+          throw new Error("ZIP entry path is empty");
+        }
+        if (normalized.startsWith("/") || /^[A-Za-z]:/.test(normalized)) {
+          throw new Error("ZIP entry path must be relative");
+        }
+        const segments = normalized.split("/");
+        if (segments.some((segment) => !segment || segment === "." || segment === "..")) {
+          throw new Error("ZIP entry path contains traversal segments");
+        }
+        return segments.join("/");
+      };
+
       const pickFile = async (key, fileName, mimeType) => {
         if (fileHandles[key]) return fileHandles[key];
         ensurePicker();
@@ -214,9 +251,12 @@ object WebRtcBrowserDownloadSupport : WebRtcBrowserDownloadProvider {
         const writer = fileWriters[key];
         delete fileWriters[key];
         delete fileHandles[key];
-        if (!writer) return true;
-        await writer.close();
-        return true;
+        try {
+          if (writer) await writer.close();
+          return true;
+        } finally {
+          delete fileQueues[key];
+        }
       });
 
       const abortFile = (key) => {
@@ -237,8 +277,29 @@ object WebRtcBrowserDownloadSupport : WebRtcBrowserDownloadProvider {
         delete zipSessions[key];
       };
 
+      const rejectPendingZipMessages = (session, error) => {
+        if (!session || !session.pendingMessages) return;
+        session.pendingMessages.forEach((pending) => {
+          try { pending.reject(error); } catch (_) {}
+        });
+        session.pendingMessages.clear();
+      };
+
+      const failZip = (key, error) => {
+        const session = zipSessions[key];
+        if (!session || session.failed) return;
+        session.failed = true;
+        const failure = error instanceof Error
+          ? error
+          : new Error(String(error || AppStrings.ui_zip_packaging_failed));
+        rejectPendingZipMessages(session, failure);
+        cleanupZip(key);
+        session.doneReject(failure);
+      };
+
       const createZipSession = async (fileName, rootName, fileCount) => {
         ensurePicker();
+        const safeRootName = normalizeZipEntryPath(rootName, true);
         const key = "zip-" + Date.now() + "-" + zipSeq++;
         const handle = await globalThis.showSaveFilePicker({
           suggestedName: normalizeFileName(fileName, "download.zip"),
@@ -259,7 +320,10 @@ object WebRtcBrowserDownloadSupport : WebRtcBrowserDownloadProvider {
           queue: Promise.resolve(),
           done,
           doneResolve,
-          doneReject
+          doneReject,
+          nextMessageId: 1,
+          pendingMessages: new Map(),
+          failed: false
         };
         worker.onmessage = (event) => {
           const data = event && event.data ? event.data : {};
@@ -271,18 +335,23 @@ object WebRtcBrowserDownloadSupport : WebRtcBrowserDownloadProvider {
             session.queue = session.queue
               .then(() => session.writable.write(bytes))
               .then(() => {
-                if (data.isLast === true) {
-                  return session.writable.close().then(() => {
-                    cleanupZip(key);
-                    doneResolve(true);
-                  });
-                }
+                session.worker.postMessage({
+                  type: "FOLDER_ZIP_CHUNK_ACK",
+                  key,
+                  outputId: data.outputId
+                });
                 return true;
               });
             session.queue.catch((error) => {
-              cleanupZip(key);
-              doneReject(error || new Error(AppStrings.ui_zip_write_failed));
+              failZip(key, error || new Error(AppStrings.ui_zip_write_failed));
             });
+          } else if (data.type === "FOLDER_INPUT_ACK") {
+            const sessionAck = zipSessions[key];
+            if (!sessionAck) return;
+            const pending = sessionAck.pendingMessages.get(data.messageId);
+            if (!pending) return;
+            sessionAck.pendingMessages.delete(data.messageId);
+            pending.resolve(true);
           } else if (data.type === "FOLDER_ZIP_DONE") {
             const sessionDone = zipSessions[key];
             if (!sessionDone) return;
@@ -292,33 +361,44 @@ object WebRtcBrowserDownloadSupport : WebRtcBrowserDownloadProvider {
                 cleanupZip(key);
                 doneResolve(true);
               }, (error) => {
-                cleanupZip(key);
-                doneReject(error || new Error(AppStrings.ui_zip_write_failed));
+                failZip(key, error || new Error(AppStrings.ui_zip_write_failed));
               });
           } else if (data.type === "FOLDER_ZIP_ERROR") {
-            cleanupZip(key);
-            doneReject(new Error(data.message || AppStrings.ui_zip_packaging_failed));
+            failZip(key, new Error(data.message || AppStrings.ui_zip_packaging_failed));
           }
         };
         worker.onerror = (error) => {
-          cleanupZip(key);
-          doneReject(new Error(error && error.message ? error.message : AppStrings.ui_zip_worker_failed));
+          failZip(key, new Error(error && error.message ? error.message : AppStrings.ui_zip_worker_failed));
         };
         worker.postMessage({
           type: "INIT_FOLDER_TASK",
           key,
-          rootPrefix: rootName == null ? "" : String(rootName),
+          rootPrefix: safeRootName,
           fileCount: fileCount || 0
         });
         return key;
       };
 
-      const postZip = (key, message) => {
+      const postZipWithAck = (key, message, transfer) => {
         const session = zipSessions[key];
         if (!session) return Promise.resolve(false);
+        const messageId = session.nextMessageId++;
         message.key = key;
-        session.worker.postMessage(message);
-        return Promise.resolve(true);
+        message.messageId = messageId;
+        return new Promise((resolve, reject) => {
+          session.pendingMessages.set(messageId, { resolve, reject });
+          try {
+            session.worker.postMessage(message, transfer || []);
+          } catch (error) {
+            session.pendingMessages.delete(messageId);
+            reject(error);
+            failZip(key, error);
+          }
+        });
+      };
+
+      const postZip = (key, message) => {
+        return postZipWithAck(key, message, []);
       };
 
       const postZipChunk = (key, fileKey, rawBytes, isLast) => {
@@ -326,14 +406,12 @@ object WebRtcBrowserDownloadSupport : WebRtcBrowserDownloadProvider {
         if (!session) return Promise.resolve(false);
         const bytes = normalizeIncomingBytes(rawBytes);
         const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-        session.worker.postMessage({
+        return postZipWithAck(key, {
           type: "FOLDER_FILE_CHUNK",
-          key,
           filePath: fileKey,
           chunk: buffer,
           isLast: isLast === true
         }, [buffer]);
-        return Promise.resolve(true);
       };
 
       const finalizeZip = (key) => {
@@ -354,6 +432,10 @@ object WebRtcBrowserDownloadSupport : WebRtcBrowserDownloadProvider {
             session.writable.abort();
           }
         } catch (_) {}
+        const failure = new Error(reason || AppStrings.ui_canceled);
+        rejectPendingZipMessages(session, failure);
+        session.failed = true;
+        session.doneReject(failure);
         cleanupZip(key);
         return true;
       };
@@ -364,8 +446,14 @@ object WebRtcBrowserDownloadSupport : WebRtcBrowserDownloadProvider {
         closeFile,
         abortFile,
         createZipSession,
-        registerZipDirectory: (key, relativePath) => postZip(key, { type: "REGISTER_DIRECTORY", relativePath: relativePath || "" }),
-        beginZipFile: (key, relativePath) => postZip(key, { type: "BEGIN_FILE_ENTRY", relativePath: relativePath || "", filePath: relativePath || "" }),
+        registerZipDirectory: (key, relativePath) => {
+          const safePath = normalizeZipEntryPath(relativePath, true);
+          return postZip(key, { type: "REGISTER_DIRECTORY", relativePath: safePath });
+        },
+        beginZipFile: (key, relativePath) => {
+          const safePath = normalizeZipEntryPath(relativePath, false);
+          return postZip(key, { type: "BEGIN_FILE_ENTRY", relativePath: safePath, filePath: safePath });
+        },
         writeZipFileChunk: postZipChunk,
         finalizeZip,
         abortZip

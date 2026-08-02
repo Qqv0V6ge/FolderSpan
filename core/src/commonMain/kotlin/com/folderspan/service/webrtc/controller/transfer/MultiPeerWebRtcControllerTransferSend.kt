@@ -9,15 +9,22 @@ import com.folderspan.service.file.DeviceFileService
 import com.folderspan.service.path.DevicePathService
 import com.folderspan.service.webrtc.controller.MultiPeerWebRtcControllerConnection
 import com.folderspan.service.webrtc.controller.core.IncomingFileChunkWriterFactory
+import com.folderspan.service.webrtc.controller.core.WebRtcSessionBoundAccessToken
+import com.folderspan.service.webrtc.controller.core.matchesWebRtcSessionBoundAccessToken
 import com.folderspan.service.webrtc.models.TransferDirection
 import com.folderspan.service.webrtc.transfer.WebRtcFileStreamControlEnvelope
 import com.folderspan.service.webrtc.transfer.WebRtcFileStreamControlType
 import com.folderspan.utils.LogKit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 
 abstract class MultiPeerWebRtcControllerTransferSend(
     scope: CoroutineScope,
@@ -85,22 +92,83 @@ abstract class MultiPeerWebRtcControllerTransferSend(
         if (source.isDirectory) {
             return Result.failure(IllegalArgumentException("暂不支持目录流传输"))
         }
-        val authToken = awaitPeerAccessToken(remoteId).getOrElse { error ->
+        val accessToken = awaitPeerAccessToken(remoteId).getOrElse { error ->
             return Result.failure(error)
         }
-        val session = peerSessions[remoteId]
-            ?.takeIf { it.isConnected() }
-            ?: return Result.failure(IllegalStateException("目标设备未连接"))
-        val transferId = requestId.ifBlank { 12.randomString(includeSpecial = false) }
-        val controlState = registerFileStreamTransferControl(
-            transferId = transferId,
+        val session = currentPeerSession(remoteId)
+            ?.takeIf { candidate ->
+                isCurrentPeerAccessTokenOwner(candidate, accessToken.owner)
+            }
+            ?: return Result.failure(IllegalStateException("目标设备会话或授权已替换"))
+        val generation = accessToken.owner.generation
+        val signalingContext = captureSignalingContext()
+            ?: return Result.failure(IllegalStateException("WebRTC 信令会话已失效"))
+        val signalingSessionId = signalingContext.localSignalingSessionId
+            .takeIf { it.isNotBlank() }
+            ?: return Result.failure(IllegalStateException("WebRTC 信令会话已失效"))
+        val tokenBinding = WebRtcSessionBoundAccessToken(
             remoteId = remoteId,
-            direction = TransferDirection.Send,
-            localSendsPayload = true,
+            signalingSessionId = signalingSessionId,
+            token = accessToken.token,
+            owner = accessToken.owner,
         )
-        val readyDeferred = registerPendingFileStreamReady(transferId)
-        val payloadReadyDeferred = registerPendingFileStreamPayloadReady(transferId)
-        val resultChannel = registerPendingFileStreamResult(transferId)
+        val revalidateAuthorization: suspend () -> Result<Unit> = {
+            if (
+                !isSignalingContextCurrent(signalingContext) ||
+                !isCurrentPeerAccessTokenOwner(session, accessToken.owner) ||
+                !matchesWebRtcSessionBoundAccessToken(
+                    binding = tokenBinding,
+                    remoteId = session.remoteId,
+                    signalingSessionId = signalingSessionId,
+                    presentedToken = peerAccessTokenForOwner(accessToken.owner).orEmpty(),
+                    expectedOwner = accessToken.owner,
+                )
+            ) {
+                Result.failure(IllegalStateException("对端会话授权已失效"))
+            } else {
+                Result.success(Unit)
+            }
+        }
+        revalidateAuthorization().getOrElse { error ->
+            return Result.failure(error)
+        }
+        val transferId = requestId.ifBlank { 12.randomString(includeSpecial = false) }
+        val controlState = runCatching {
+            registerFileStreamTransferControl(
+                transferId = transferId,
+                remoteId = remoteId,
+                generation = generation,
+                direction = TransferDirection.Send,
+                localSendsPayload = true,
+                requireNew = true,
+                ownerSession = session,
+                peerAccessTokenOwner = accessToken.owner,
+                peerIssuedAuthToken = accessToken.token,
+            )
+        }.getOrElse { error ->
+            return Result.failure(error)
+        }
+        val readyDeferred = runCatching {
+            registerPendingFileStreamReady(controlState)
+        }.getOrElse { error ->
+            unregisterFileStreamTransferControl(controlState)
+            return Result.failure(error)
+        }
+        val payloadReadyDeferred = runCatching {
+            registerPendingFileStreamPayloadReady(controlState)
+        }.getOrElse { error ->
+            unregisterPendingFileStreamReady(controlState, readyDeferred)
+            unregisterFileStreamTransferControl(controlState)
+            return Result.failure(error)
+        }
+        val resultChannel = runCatching {
+            registerPendingFileStreamResult(controlState)
+        }.getOrElse { error ->
+            unregisterPendingFileStreamReady(controlState, readyDeferred)
+            unregisterPendingFileStreamPayloadReady(controlState, payloadReadyDeferred)
+            unregisterFileStreamTransferControl(controlState)
+            return Result.failure(error)
+        }
 
         return try {
             sendFileStreamControlEnvelope(
@@ -108,12 +176,13 @@ abstract class MultiPeerWebRtcControllerTransferSend(
                 WebRtcFileStreamControlEnvelope(
                     type = WebRtcFileStreamControlType.PrepareReceive,
                     transferId = transferId,
-                    authToken = authToken,
+                    authToken = accessToken.token,
                     path = destPath,
                     name = source.name,
                     fileSize = source.size,
                     mimeType = source.mineType
-                )
+                ),
+                expectedControlState = controlState,
             )
             val ready = awaitFileStreamDeferredResult(
                 deferred = readyDeferred,
@@ -121,10 +190,14 @@ abstract class MultiPeerWebRtcControllerTransferSend(
                 controlState = controlState,
                 suspendTimeoutWhilePaused = true,
             ).getOrElse { error ->
+                if (error is CancellationException && !currentCoroutineContext().isActive) {
+                    throw error
+                }
                 cancelFileStreamTransferQuietly(
                     session = session,
                     transferId = transferId,
                     reason = error.message ?: "等待文件流控制超时",
+                    expectedControlState = controlState,
                 )
                 return Result.failure(error)
             }
@@ -134,7 +207,7 @@ abstract class MultiPeerWebRtcControllerTransferSend(
             session.sendSemaphore.withPermit {
                 beginOutgoingTransfer(session)
                 try {
-                    sendPreparedFile(
+                    val result = sendPreparedFile(
                         session = session,
                         file = source,
                         transferId = transferId,
@@ -142,22 +215,42 @@ abstract class MultiPeerWebRtcControllerTransferSend(
                         awaitReceiverResult = resultChannel,
                         onProgress = onProgress,
                         controlState = controlState,
+                        revalidateAuthorization = revalidateAuthorization,
                     ).map { true }
+                    result.exceptionOrNull()?.let { error ->
+                        if (
+                            error is CancellationException &&
+                            !currentCoroutineContext().isActive
+                        ) {
+                            throw error
+                        }
+                    }
+                    result
                 } finally {
-                    endOutgoingTransfer(session)
+                    withContext(NonCancellable) {
+                        endOutgoingTransfer(session)
+                    }
                 }
             }
+        } catch (error: CancellationException) {
+            withContext(NonCancellable) {
+                cancelFileStreamTransferQuietly(
+                    session = session,
+                    transferId = transferId,
+                    reason = error.message ?: "上传任务已取消",
+                    expectedControlState = controlState,
+                )
+            }
+            throw error
         } finally {
-            pendingFileStreamReadyMutex.withLock {
-                pendingFileStreamReady.remove(transferId)
+            withContext(NonCancellable) {
+                unregisterPendingFileStreamReady(controlState, readyDeferred)
+                unregisterPendingFileStreamPayloadReady(controlState, payloadReadyDeferred)
+                if (unregisterPendingFileStreamResult(controlState, resultChannel)) {
+                    resultChannel.close()
+                }
+                unregisterFileStreamTransferControl(controlState)
             }
-            pendingFileStreamPayloadReadyMutex.withLock {
-                pendingFileStreamPayloadReady.remove(transferId)
-            }
-            pendingFileStreamResultMutex.withLock {
-                pendingFileStreamResults.remove(transferId)
-            }?.close()
-            unregisterFileStreamTransferControl(transferId)
         }
     }
 }

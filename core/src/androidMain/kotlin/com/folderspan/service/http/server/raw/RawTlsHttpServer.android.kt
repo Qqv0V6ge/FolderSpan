@@ -3,6 +3,7 @@ package com.folderspan.service.http.server.raw
 import strings.AppStrings
 
 import com.folderspan.routes.*
+import com.folderspan.security.checkedBufferedChunkCount
 import com.folderspan.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_HEADER
 import com.folderspan.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_VERSION
 import com.folderspan.service.http.server.HttpPortSchemeSwitchingProxy
@@ -29,8 +30,6 @@ class RawTlsHttpServer {
         maxIdleDataKeepAliveConnections = MAX_IDLE_DATA_KEEP_ALIVE_CONNECTIONS,
     )
     private val schemeSwitchingProxy = HttpPortSchemeSwitchingProxy()
-    private var plainServerSocket: ServerSocket? = null
-    private var plainAcceptJob: Job? = null
     private var tlsServerSocket: SSLServerSocket? = null
     private var tlsAcceptJob: Job? = null
     private val activeClients = mutableSetOf<Socket>()
@@ -41,54 +40,16 @@ class RawTlsHttpServer {
             return
         }
         try {
-            val internalHttpPort = allocateInternalRawHttpServerPort(port)
-            val internalTlsPort = allocateInternalRawHttpServerPort(port, internalHttpPort)
+            val internalTlsPort = allocateInternalRawHttpServerPort(port)
             schemeSwitchingProxy.start(
                 publicHttpPort = port,
-                internalHttpPort = internalHttpPort,
                 internalTlsPort = internalTlsPort
             )
-            startPlainHttpServer(internalHttpPort)
             startTlsHttpServer(internalTlsPort)
             LogKit.i(AppStrings.ui_raw_tls_http_file_sharing_service_starts_listening_arg0.format(arg0 = (port).toString()))
         } catch (error: Throwable) {
             runBlocking { stop() }
             throw error
-        }
-    }
-
-    private fun startPlainHttpServer(port: Int) {
-        val socket = ServerSocket(port, BACKLOG, InetAddress.getByName("127.0.0.1"))
-        plainServerSocket = socket
-        plainAcceptJob = scope.launch {
-            try {
-                while (isActive) {
-                    val client = withContext(Dispatchers.IO) { socket.accept() }
-                    if (!clientSemaphore.tryAcquire()) {
-                        LogKit.w(AppStrings.ui_number_raw_http_connections_has_reached_upper_limit_new)
-                        runCatching { client.close() }
-                        continue
-                    }
-                    trackClient(client)
-                    launch {
-                        try {
-                            handleClient(client)
-                        } finally {
-                            untrackClient(client)
-                            clientSemaphore.release()
-                        }
-                    }
-                }
-            } catch (_: CancellationException) {
-                throw CancellationException("Raw HTTP 文件共享服务已停止")
-            } catch (error: Throwable) {
-                if (isActive) {
-                    LogKit.e(AppStrings.ui_raw_http_file_sharing_service_accept_exception_arg0.format(arg0 = (error.message).toString()), error)
-                }
-            } finally {
-                runCatching { socket.close() }
-                if (plainServerSocket === socket) plainServerSocket = null
-            }
         }
     }
 
@@ -132,23 +93,17 @@ class RawTlsHttpServer {
 
     suspend fun stop() {
         runCatching { schemeSwitchingProxy.stop() }
-        val plainSocket = plainServerSocket
-        plainServerSocket = null
-        runCatching { plainSocket?.close() }
         val tlsSocket = tlsServerSocket
         tlsServerSocket = null
         runCatching { tlsSocket?.close() }
         closeActiveClients()
-        plainAcceptJob?.cancelAndJoin()
-        plainAcceptJob = null
         tlsAcceptJob?.cancelAndJoin()
         tlsAcceptJob = null
         closeActiveClients()
     }
 
     fun isRunning(): Boolean =
-        (plainServerSocket != null && plainAcceptJob?.isActive == true) ||
-            (tlsServerSocket != null && tlsAcceptJob?.isActive == true)
+        tlsServerSocket != null && tlsAcceptJob?.isActive == true
 
     private suspend fun handleClient(socket: Socket) {
         val deadlineJob = scope.launch {
@@ -278,6 +233,11 @@ class RawTlsHttpServer {
                 bufferedRequestBodyLimitBytes()
             },
         )
+        val maxChunkedBodyBytes = minOf(
+            maxRequestBodyBytes,
+            rawHttpChunkedBodyLimitBytes(path),
+            bufferedRequestBodyLimitBytes(),
+        )
         if (contentLength !in 0L..maxRequestBodyBytes) {
             throw IllegalArgumentException("请求体过大")
         }
@@ -288,7 +248,7 @@ class RawTlsHttpServer {
             null
         }
         val body = when {
-            isChunked -> input.readChunkedBody(maxRequestBodyBytes)
+            isChunked -> input.readChunkedBody(maxChunkedBodyBytes)
             contentLength == 0L || bodyReader != null -> byteArrayOf()
             else -> input.readExact(contentLength.toInt())
         }
@@ -452,14 +412,9 @@ class RawTlsHttpServer {
                 while (readHttpLine().isNotEmpty()) Unit
                 break
             }
-            if (
-                chunkSize > Int.MAX_VALUE ||
-                totalBytes > maxBodyBytes - chunkSize
-            ) {
-                throw IllegalArgumentException("请求体过大")
-            }
+            totalBytes = checkedRawHttpChunkedBodySize(totalBytes, chunkSize, maxBodyBytes)
+            checkedBufferedChunkCount(chunks.size)
             chunks += readExact(chunkSize.toInt())
-            totalBytes += chunkSize
             if (readHttpLine().isNotEmpty()) {
                 throw IllegalArgumentException("无效的 chunked 请求体")
             }

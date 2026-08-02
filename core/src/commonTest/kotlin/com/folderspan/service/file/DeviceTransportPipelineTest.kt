@@ -10,10 +10,58 @@ import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
 class DeviceTransportPipelineTest {
+    @Test
+    fun chunkCountUsesCheckedCeilingAndRejectsOneOverBudget() {
+        val chunkSize = 1024
+        val largestAcceptedSize = MAX_DEVICE_TRANSPORT_CHUNKS.toLong() * chunkSize.toLong()
+
+        assertEquals(
+            MAX_DEVICE_TRANSPORT_CHUNKS,
+            calculateDeviceTransportChunkCount(largestAcceptedSize, chunkSize),
+        )
+        assertFailsWith<IllegalArgumentException> {
+            calculateDeviceTransportChunkCount(largestAcceptedSize + 1L, chunkSize)
+        }
+        assertFailsWith<IllegalArgumentException> {
+            calculateDeviceTransportChunkCount(Int.MAX_VALUE.toLong(), chunkSize = 1)
+        }
+        assertFailsWith<IllegalArgumentException> {
+            calculateDeviceTransportChunkCount(Long.MAX_VALUE, chunkSize)
+        }
+    }
+
+    @Test
+    fun pipelineRejectsOversizedDeclarationBeforeReadingChunks() = runSuspendTest {
+        var readCalled = false
+        var writeCalled = false
+
+        val result = runDeviceTransportPipeline(
+            totalBytes = MAX_DEVICE_TRANSPORT_CHUNKS.toLong() + 1L,
+            config = DeviceTransportPipelineConfig(
+                chunkSize = 1,
+                pipelineDepth = 1,
+            ),
+            readChunk = { _, _, _ ->
+                readCalled = true
+                Result.success(byteArrayOf())
+            },
+            writeChunk = {
+                writeCalled = true
+                Result.success(true)
+            },
+        )
+
+        assertTrue(result.isFailure)
+        assertFalse(readCalled)
+        assertFalse(writeCalled)
+    }
+
     @Test
     fun pipelineTransfersAllBytesWithConcurrentWorkers() = runSuspendTest {
         val chunkSize = 1024

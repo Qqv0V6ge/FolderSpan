@@ -6,6 +6,8 @@ import android.provider.OpenableColumns
 import androidx.core.net.toUri
 import com.folderspan.androidContext
 import com.folderspan.security.HttpHeaderText
+import com.folderspan.security.ContainedDestination
+import com.folderspan.security.platformHandleBoundLocalPathAccess
 import com.folderspan.service.http.server.linkshare.LinkShareHttpHeader
 import com.folderspan.service.http.server.linkshare.LinkShareHttpRequest
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponse
@@ -103,7 +105,17 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
         return httpServer?.isRunning() == true || httpsServer?.isRunning() == true
     }
 
-    override suspend fun downloadLocalFile(filePath: String, request: LinkShareHttpRequest): LinkShareHttpResponse {
+    override suspend fun downloadLocalFile(
+        filePath: String,
+        request: LinkShareHttpRequest,
+        secureDestination: ContainedDestination?,
+    ): LinkShareHttpResponse {
+        if (secureDestination != null) {
+            return respondSecureDownload(filePath, secureDestination, request)
+        }
+        if (!filePath.startsWith("content://")) {
+            return LinkShareHttpResponse.text(403, "本地下载缺少句柄绑定目标")
+        }
         val target = resolveDownloadTarget(filePath)
             ?: return LinkShareHttpResponse.text(404, AppStrings.ui_arg0_does_not_exist.format(arg0 = (filePath).toString()))
         return respondDownload(
@@ -114,6 +126,49 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
             rangeHeader = request.header("Range"),
             inputProvider = target.inputProvider
         )
+    }
+
+    private fun respondSecureDownload(
+        filePath: String,
+        destination: ContainedDestination,
+        request: LinkShareHttpRequest,
+    ): LinkShareHttpResponse {
+        val handle = platformHandleBoundLocalPathAccess().openRead(destination).getOrNull()
+            ?: return LinkShareHttpResponse.text(404, AppStrings.ui_arg0_does_not_exist.format(arg0 = filePath))
+        val fileSize = handle.size
+        val fileName = destination.relativePath.segments.last()
+        val headers = mutableListOf(
+            LinkShareHttpHeader("Content-Disposition", contentDispositionAttachment(fileName)),
+            LinkShareHttpHeader("Cache-Control", "no-cache, no-store, must-revalidate"),
+            LinkShareHttpHeader("Accept-Ranges", "bytes"),
+        )
+        val range = parseRangeHeader(request.header("Range"), fileSize)
+        val statusCode = if (range == null) 200 else 206
+        val start = range?.first ?: 0L
+        val length = range?.let { it.last - it.first + 1 } ?: fileSize
+        if (range != null) headers += LinkShareHttpHeader("Content-Range", "bytes ${range.first}-${range.last}/$fileSize")
+        headers += LinkShareHttpHeader("Content-Length", length.toString())
+        return LinkShareHttpResponse.stream(
+            statusCode = statusCode,
+            contentLength = length,
+            contentType = "application/octet-stream",
+            headers = headers,
+        ) {
+            try {
+                var offset = start
+                var remaining = length
+                while (remaining > 0L) {
+                    val requested = minOf(DEFAULT_BUFFER_SIZE.toLong(), remaining).toInt()
+                    val bytes = handle.read(offset, requested).getOrElse { throw it }
+                    if (bytes.size != requested) throw IllegalStateException("安全下载读取提前结束")
+                    write(bytes, 0, bytes.size)
+                    offset += bytes.size.toLong()
+                    remaining -= bytes.size.toLong()
+                }
+            } finally {
+                handle.close()
+            }
+        }
     }
 
     private data class DownloadTarget(

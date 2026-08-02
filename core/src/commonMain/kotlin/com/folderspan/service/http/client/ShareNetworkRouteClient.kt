@@ -15,10 +15,15 @@ import com.folderspan.service.operation.resolveOperationRuntimeMaxParallelism
 import com.folderspan.service.operation.resolveTraversalParallelism
 import com.folderspan.service.operation.resolveTraversalRuntimeMaxParallelism
 import com.folderspan.security.DestinationOperation
+import com.folderspan.security.NetworkSecurityDefaults
+import com.folderspan.security.SecurityBoundaryException
 import com.folderspan.security.UntrustedRelativePath
+import com.folderspan.security.checkedTransferEndOffset
 import com.folderspan.security.joinValidatedTransferPath
 import com.folderspan.security.parseTransferRelativePath
+import com.folderspan.security.requireDeclaredTransferBytes
 import com.folderspan.security.resolveContainedTransferPath
+import com.folderspan.service.network.readBoundedText
 import com.folderspan.ui.state.main.*
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
@@ -46,6 +51,18 @@ internal fun calculateCompletedBlocks(doneBytes: Long, totalBytes: Long, maxChun
     val blockSize = maxChunkSize.toLong().coerceAtLeast(1L)
     val completedBlocks = (normalizedBytes + blockSize - 1L) / blockSize
     return completedBlocks.coerceIn(0L, totalBlocks)
+}
+
+internal fun validateShareNetworkListItemCount(
+    itemCount: Int,
+    maxItems: Int = NetworkSecurityDefaults.networkWork.maxParsedItems,
+) {
+    if (itemCount > maxItems) {
+        throw SecurityBoundaryException(
+            code = "RESPONSE_ITEMS",
+            message = "Remote listing exceeds the configured item limit",
+        )
+    }
 }
 
 class ShareNetworkRouteClient(
@@ -101,8 +118,9 @@ class ShareNetworkRouteClient(
                     LogKit.w("链接分享列表失败: HTTP ${response.status.value} ${error.message}")
                     return@trackResult Result.failure(error)
                 }
-                val text = response.bodyAsText()
+                val text = response.readBoundedText().text
                 val list = json.decodeFromString<List<FileSimpleInfo>>(text)
+                validateShareNetworkListItemCount(list.size)
                 Result.success(list)
             } catch (e: CancellationException) {
                 Result.failure(e)
@@ -330,17 +348,10 @@ class ShareNetworkRouteClient(
                         if (totalBytes > 0L) {
                             taskState.putResult(task, destPath, "开始下载")
                         }
-                        val result = if (entry.info.size == 0L) {
-                            val currentDestPath = resolveContainedTransferPath(
-                                authorizedRoot = destinationRootPath,
-                                relativePath = entry.relativePath,
-                                operation = DestinationOperation.Create,
-                            ).getOrElse { error -> throw error }
-                            withBlockingFileIo { FileUtils.createFile(currentDestPath) }
-                        } else {
-                            writeBytes(
+                        val downloadResult = writeBytes(
                                 path = entry.info.path,
                                 batchId = batchId,
+                                expectedBytes = entry.info.size,
                                 onChunk = { chunk, offset, _ ->
                                     ensureRunning()
                                     val currentDestPath = resolveContainedTransferPath(
@@ -382,7 +393,19 @@ class ShareNetworkRouteClient(
                                     }
                                     Result.success(Unit)
                                 }
-                            )
+                        )
+                        val result = if (downloadResult.isSuccess &&
+                            downloadResult.getOrDefault(false) &&
+                            entry.info.size == 0L
+                        ) {
+                            val currentDestPath = resolveContainedTransferPath(
+                                authorizedRoot = destinationRootPath,
+                                relativePath = entry.relativePath,
+                                operation = DestinationOperation.Create,
+                            ).getOrElse { error -> throw error }
+                            withBlockingFileIo { FileUtils.createFile(currentDestPath) }
+                        } else {
+                            downloadResult
                         }
                         val success = result.isSuccess && result.getOrDefault(false)
                         val message = if (success) "" else result.exceptionOrNull().toTaskFailureMessage("复制失败")
@@ -559,22 +582,13 @@ class ShareNetworkRouteClient(
             }
         }
 
-        if (srcFileSimpleInfo.size == 0L) {
-            taskState.putValue(task, "progressMax", "1")
-            taskState.putValue(task, "progressCur", "1")
-            val currentDestPath = resolveContainedTransferPath(
-                authorizedRoot = destFileSimpleInfo.path,
-                relativePath = UntrustedRelativePath.root(),
-                operation = DestinationOperation.Create,
-            ).getOrElse { error -> return Result.failure(error) }
-            return withBlockingFileIo { FileUtils.createFile(currentDestPath) }
-        }
-
         val maxChunkSize = HttpRouteClientManager.MAX_LENGTH
         val totalChunks = maxOf(1, srcFileSimpleInfo.getChunkCount(maxChunkSize))
         taskState.putValue(task, "progressMax", totalChunks.toString())
         taskState.putValue(task, "progressCur", "0")
-        val totalBytes = srcFileSimpleInfo.size
+        val totalBytes = runCatching {
+            requireDeclaredTransferBytes(srcFileSimpleInfo.size.coerceAtLeast(0L))
+        }.getOrElse { error -> return Result.failure(error) }
         val startMs = getTimeMillis()
         val rateSampler = TaskProgressRateSampler(initialAt = startMs)
         var lastLogMs = startMs
@@ -588,8 +602,22 @@ class ShareNetworkRouteClient(
             val result = writeBytes(
                 path = srcFileSimpleInfo.path,
                 requestId = task.key.toString(),
+                expectedBytes = totalBytes,
                 onChunk = { chunk, offset, _ ->
                     ensureRunning()
+                    val nextDoneBytes = checkedTransferEndOffset(
+                        offset = doneBytes,
+                        chunkBytes = chunk.size,
+                        maxBytes = NetworkSecurityDefaults.MAX_DECLARED_TRANSFER_BYTES,
+                    )
+                    if (offset != doneBytes || nextDoneBytes > totalBytes) {
+                        return@writeBytes Result.failure(
+                            SecurityBoundaryException(
+                                code = "TRANSFER_FILE_BYTES",
+                                message = "链接分享响应与声明的文件大小不一致",
+                            ),
+                        )
+                    }
                     val currentDestPath = resolveContainedTransferPath(
                         authorizedRoot = destFileSimpleInfo.path,
                         relativePath = UntrustedRelativePath.root(),
@@ -604,7 +632,7 @@ class ShareNetworkRouteClient(
                     if (writeResult.isFailure || !writeResult.getOrDefault(false)) {
                         return@writeBytes Result.failure(writeResult.exceptionOrNull() ?: Exception("写入失败"))
                     }
-                    doneBytes += chunk.size
+                    doneBytes = nextDoneBytes
                     val completedBlocks = calculateCompletedBlocks(
                         doneBytes = doneBytes,
                         totalBytes = totalBytes,
@@ -632,6 +660,25 @@ class ShareNetworkRouteClient(
                     Result.success(Unit)
                 }
             )
+            if (result.isSuccess && result.getOrDefault(false) && doneBytes != totalBytes) {
+                return Result.failure(
+                    SecurityBoundaryException(
+                        code = "TRANSFER_FILE_BYTES",
+                        message = "链接分享响应在声明的文件大小之前提前结束",
+                    ),
+                )
+            }
+            if (result.isSuccess && result.getOrDefault(false) && totalBytes == 0L) {
+                val currentDestPath = resolveContainedTransferPath(
+                    authorizedRoot = destFileSimpleInfo.path,
+                    relativePath = UntrustedRelativePath.root(),
+                    operation = DestinationOperation.Create,
+                ).getOrElse { error -> return Result.failure(error) }
+                val createResult = withBlockingFileIo { FileUtils.createFile(currentDestPath) }
+                if (createResult.isFailure || !createResult.getOrDefault(false)) {
+                    return Result.failure(createResult.exceptionOrNull() ?: Exception("创建空文件失败"))
+                }
+            }
             if (result.isSuccess && result.getOrDefault(false)) {
                 markCopySuccess(srcFileSimpleInfo, destFileSimpleInfo)
             } else {
@@ -661,10 +708,15 @@ class ShareNetworkRouteClient(
         path: String,
         requestId: String? = null,
         batchId: String? = null,
+        expectedBytes: Long? = null,
+        maxBytes: Long = NetworkSecurityDefaults.MAX_DECLARED_TRANSFER_BYTES,
         onChunk: suspend (chunk: ByteArray, offset: Long, contentLength: Long?) -> Result<Unit>,
     ): Result<Boolean> {
         return requestRegistry.trackResult(requestId, batchId) {
             try {
+                val boundedExpectedBytes = expectedBytes?.let { declared ->
+                    requireDeclaredTransferBytes(declared, maxBytes)
+                }
                 httpClient.prepareRequest {
                     method = HttpMethod.Get
                     applyRequestDefaults(path)
@@ -675,17 +727,56 @@ class ShareNetworkRouteClient(
                         return@execute Result.failure(error)
                     }
                     val channel = response.bodyAsChannel()
-                    val contentLength = response.contentLength()
+                    val contentLength = response.contentLength()?.let { declared ->
+                        requireDeclaredTransferBytes(declared, maxBytes)
+                    }
+                    if (contentLength != null && boundedExpectedBytes != null && contentLength != boundedExpectedBytes) {
+                        return@execute Result.failure(
+                            SecurityBoundaryException(
+                                code = "TRANSFER_FILE_BYTES",
+                                message = "链接分享响应大小与已列出的文件大小不一致",
+                            ),
+                        )
+                    }
                     val buffer = ByteArray(HttpRouteClientManager.MAX_LENGTH)
                     var offset = 0L
                     while (true) {
                         val read = channel.readAvailable(buffer, 0, buffer.size)
                         if (read <= 0) break
+                        val nextOffset = checkedTransferEndOffset(
+                            offset = offset,
+                            chunkBytes = read,
+                            maxBytes = maxBytes,
+                        )
+                        if (contentLength != null && nextOffset > contentLength) {
+                            return@execute Result.failure(
+                                SecurityBoundaryException(
+                                    code = "TRANSFER_FILE_BYTES",
+                                    message = "链接分享响应超过 Content-Length",
+                                ),
+                            )
+                        }
                         val result = onChunk(buffer.copyOf(read), offset, contentLength)
                         if (result.isFailure) {
                             return@execute Result.failure(result.exceptionOrNull() ?: Exception("下载失败"))
                         }
-                        offset += read
+                        offset = nextOffset
+                    }
+                    if (contentLength != null && offset != contentLength) {
+                        return@execute Result.failure(
+                            SecurityBoundaryException(
+                                code = "TRANSFER_FILE_BYTES",
+                                message = "链接分享响应在 Content-Length 之前提前结束",
+                            ),
+                        )
+                    }
+                    if (boundedExpectedBytes != null && offset != boundedExpectedBytes) {
+                        return@execute Result.failure(
+                            SecurityBoundaryException(
+                                code = "TRANSFER_FILE_BYTES",
+                                message = "链接分享响应未达到已列出的文件大小",
+                            ),
+                        )
                     }
                     Result.success(true)
                 }

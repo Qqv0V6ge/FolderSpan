@@ -4,6 +4,7 @@ import com.folderspan.service.http.server.linkshare.LinkShareHttpResponse
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import java.net.HttpURLConnection
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketTimeoutException
@@ -16,6 +17,7 @@ import javax.net.ssl.SSLHandshakeException
 import javax.net.ssl.X509TrustManager
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -107,7 +109,7 @@ class HttpShareFileServerEngineJvmTest {
     }
 
     @Test
-    fun httpPortSchemeSwitchingProxyForwardsPlainHttpToInternalHttpPort() {
+    fun httpPortSchemeSwitchingProxyRejectsPlainHttpWithoutBusinessDispatch() {
         val publicHttpPort = allocateLocalPort()
         val internalHttpPort = allocateLocalPort(publicHttpPort)
         val internalHttpsPort = allocateLocalPort(publicHttpPort, internalHttpPort)
@@ -122,7 +124,15 @@ class HttpShareFileServerEngineJvmTest {
                 internalTlsPort = internalHttpsPort
             )
 
-            assertEquals("ok:http", URI("http://127.0.0.1:$publicHttpPort/health").toURL().readText())
+            val connection = URI("http://127.0.0.1:$publicHttpPort/health")
+                .toURL()
+                .openConnection() as HttpURLConnection
+
+            assertEquals(426, connection.responseCode)
+            assertEquals(
+                "HTTPS required\n",
+                connection.errorStream.bufferedReader().use { reader -> reader.readText() }
+            )
         } finally {
             runBlocking {
                 proxy.stop()
@@ -132,12 +142,13 @@ class HttpShareFileServerEngineJvmTest {
     }
 
     @Test
-    fun httpPortSchemeSwitchingProxyKeepsRunningWhenInternalHttpPortIsUnavailable() = runBlocking {
+    fun httpPortSchemeSwitchingProxyDoesNotEchoSensitivePlaintextRequest() = runBlocking {
         val publicHttpPort = allocateLocalPort()
         val internalHttpPort = allocateLocalPort(publicHttpPort)
         val internalHttpsPort = allocateLocalPort(publicHttpPort, internalHttpPort)
         val proxy = HttpPortSchemeSwitchingProxy()
-        val internal = healthServer("http")
+        val canary = "plaintext-secret-canary"
+        val sensitivePath = "/api/files/read"
 
         try {
             proxy.start(
@@ -149,23 +160,22 @@ class HttpShareFileServerEngineJvmTest {
             Socket("127.0.0.1", publicHttpPort).use { client ->
                 client.soTimeout = 1_000
                 client.getOutputStream().write(
-                    "GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n".toByteArray()
+                    (
+                        "POST $sensitivePath HTTP/1.1\r\n" +
+                            "Host: 127.0.0.1\r\n" +
+                            "Authorization: Bearer $canary\r\n" +
+                            "Content-Length: 0\r\n" +
+                            "Connection: close\r\n\r\n"
+                    ).toByteArray()
                 )
                 client.getOutputStream().flush()
-                runCatching { client.getInputStream().read() }
+                val response = client.getInputStream().bufferedReader().use { reader -> reader.readText() }
+                assertTrue(response.startsWith("HTTP/1.1 426 Upgrade Required\r\n"))
+                assertFalse(response.contains(canary))
+                assertFalse(response.contains(sensitivePath))
             }
-            delay(100.milliseconds)
-
-            internal.start(internalHttpPort, host = "127.0.0.1")
-
-            val connection = URI("http://127.0.0.1:$publicHttpPort/health").toURL().openConnection()
-            connection.connectTimeout = 1_000
-            connection.readTimeout = 1_000
-
-            assertEquals("ok:http", connection.getInputStream().bufferedReader().use { reader -> reader.readText() })
         } finally {
             proxy.stop()
-            internal.stop()
         }
     }
 

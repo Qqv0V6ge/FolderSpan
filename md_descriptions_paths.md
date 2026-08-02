@@ -2,7 +2,6 @@
 
 本文件用于汇总仓库中的专项 Markdown 文件及其路径（已排除根目录通用文档和 `server/`、`openspec/`）；描述按“目录名 + 文档内容”生成。
 
-- docs / FolderSpan Android、Desktop、iOS 与 Web Release 打包命令、签名准备及产物位置：docs/release-packaging.md
 - docs / 权限需求与新增指引：docs/permissions.md
 - docs / FolderSpan Flatpak 打包、沙箱权限、平台适配、Gradle 集成与发布验证方案：docs/flatpak-packaging.md
 - docs / 通知开发说明：docs/notifications.md
@@ -11,7 +10,8 @@
 - docs / HTTP 客户端请求取消说明：docs/http-client-request-cancel.md
 - docs / HTTPS-only LinkShare/WebRTC、移除 pwd 查询认证、SFTP/FTPS 主机信任、保存地址与最低协议版本迁移说明：docs/network-security-migration.md
 - docs / Local/Device/Share/Network/WebRTC 任务传输与状态提示文本说明（含目录创建路径、扫描速度/并发与传输剩余时间）：docs/transfer-task-status-texts.md
-- docs / 设置与数据同步白名单（含手动同步分类、数据快照 key、单项上传、失败补推策略、允许上传与自动更新分享设备文件设置及编辑器本机显示偏好排除项）：docs/settings-sync-whitelist.md
+- docs / 设置与数据同步白名单（含本机同步密钥、账号绑定 AES-256-GCM 网络盘/TURN 快照、跨设备本地重加密、非安全设备元数据边界、角色快照令牌撤销、单项上传与失败补推）：docs/settings-sync-whitelist.md
+- server / WSS-only WebRTC 信令协议、服务端权威 senderSessionId 盖章、规范化 from/to、peer-left 会话撤销、账号鉴权 TURN 临时凭据接口与 fail-closed 客户端要求：server/README.md
 - data/main / DiskMenuPermission：core/src/commonMain/kotlin/com/folderspan/data/main/DiskMenuPermission.md
 - ui/components/drawer / 抽屉展开/收起：app/shared/src/commonMain/kotlin/com/folderspan/ui/components/drawer/README.md
 - service/http / AGENTS 指南（HTTP 客户端与 Raw HTTP 路由规范）：core/src/commonMain/kotlin/com/folderspan/service/http/AGENTS.md

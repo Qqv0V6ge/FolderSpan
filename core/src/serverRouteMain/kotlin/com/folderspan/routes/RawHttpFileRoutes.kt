@@ -148,6 +148,12 @@ private suspend fun RawHttpApiDispatcher.handleWriteBytesBody(
                 extraHeaders = deviceTransferStatusHeaders()
             )
         }
+        val writePath = fileService.revalidatePreparedWrite(token, prepared).getOrElse { error ->
+            return@withTransferStatus fileFailure(
+                Result.failure<Boolean>(error),
+                extraHeaders = deviceTransferStatusHeaders()
+            )
+        }
         val bodyReader = request.bodyReader
         val result = if (bodyReader != null) {
             if (bodyReader.contentLength != prepared.blockLength) {
@@ -157,7 +163,7 @@ private suspend fun RawHttpApiDispatcher.handleWriteBytesBody(
                 )
             }
             FileUtils.writeByteStream(
-                path = prepared.path,
+                path = writePath,
                 fileSize = prepared.fileSize,
                 startOffset = prepared.blockOffset,
                 expectedBytes = prepared.blockLength,
@@ -175,7 +181,7 @@ private suspend fun RawHttpApiDispatcher.handleWriteBytesBody(
                 )
             }
             FileUtils.writeBytes(
-                path = prepared.path,
+                path = writePath,
                 fileSize = prepared.fileSize,
                 data = request.body,
                 offset = prepared.blockOffset
@@ -224,9 +230,11 @@ internal suspend fun RawHttpApiDispatcher.handleDeviceStreamFile(request: RawHtt
             return@withTransferStatus rawBytes(byteArrayOf(), OCTET_STREAM_CONTENT_TYPE, headers)
         }
         RawHttpResponse.stream(200, headers, contentLength = prepared.requestSize) {
+            val readPath = fileService.revalidatePreparedRead(token, prepared)
+                .getOrElse { error -> throw error }
             var bytesWritten = 0L
             FileUtils.readFileRangeChunks(
-                path = prepared.path,
+                path = readPath,
                 start = prepared.startOffset,
                 end = prepared.endOffset,
                 chunkSize = DEVICE_DIRECT_STREAM_BUFFER_BYTES.toLong(),

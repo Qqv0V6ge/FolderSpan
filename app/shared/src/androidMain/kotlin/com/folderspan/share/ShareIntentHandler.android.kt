@@ -8,6 +8,7 @@ import android.os.Build
 import android.view.DragAndDropPermissions
 import android.view.DragEvent
 import com.folderspan.ui.state.file.FileState
+import com.folderspan.utils.MAX_EXTERNAL_SHARE_URI_ITEMS
 import com.folderspan.utils.ShareHandler
 
 /**
@@ -113,6 +114,10 @@ class ShareIntentHandler(
      */
     private fun handleSendMultiple(intent: Intent, onComplete: () -> Unit): Boolean {
         val uris = intent.getParcelableUriListExtra(Intent.EXTRA_STREAM) ?: return false
+        if (uris.size > MAX_EXTERNAL_SHARE_URI_ITEMS) {
+            onComplete()
+            return true
+        }
         ShareHandler.handleSharedFiles(activity, fileState, uris, onComplete)
         return true
     }
@@ -144,6 +149,7 @@ class ShareIntentHandler(
 
     private fun extractUris(clipData: ClipData?): List<Uri> {
         if (clipData == null) return emptyList()
+        if (clipData.itemCount > MAX_EXTERNAL_SHARE_URI_ITEMS) return emptyList()
         val uris = mutableListOf<Uri>()
         for (index in 0 until clipData.itemCount) {
             val item = clipData.getItemAt(index)

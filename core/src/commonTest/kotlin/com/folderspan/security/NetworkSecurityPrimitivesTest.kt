@@ -10,6 +10,43 @@ import kotlin.test.assertTrue
 
 class NetworkSecurityPrimitivesTest {
     @Test
+    fun generatedLinkSharePasswordsUseAtLeast16AlphaNumericCharacters() {
+        assertTrue(NetworkSecurityDefaults.LINK_SHARE_GENERATED_PASSWORD_LENGTH >= 16)
+    }
+
+    @Test
+    fun bufferedChunkCountRejectsOneOverConfiguredLimit() {
+        assertEquals(1, checkedBufferedChunkCount(currentCount = 0, maxCount = 2))
+        assertEquals(2, checkedBufferedChunkCount(currentCount = 1, maxCount = 2))
+        assertFailsWith<SecurityBoundaryException> {
+            checkedBufferedChunkCount(currentCount = 2, maxCount = 2)
+        }
+    }
+
+    @Test
+    fun declaredTransferAndJsonBudgetsAcceptExactLimitAndRejectOneOver() {
+        assertEquals(8L, requireDeclaredTransferBytes(bytes = 8L, maxBytes = 8L))
+        assertEquals(
+            8L,
+            checkedTransferEndOffset(offset = 4L, chunkBytes = 4, maxBytes = 8L),
+        )
+        assertFailsWith<SecurityBoundaryException> {
+            requireDeclaredTransferBytes(bytes = 9L, maxBytes = 8L)
+        }
+        assertFailsWith<SecurityBoundaryException> {
+            checkedTransferEndOffset(offset = 4L, chunkBytes = 5, maxBytes = 8L)
+        }
+
+        """{"items":[1]}""".requireWithinNetworkJsonTextBudget(maxItems = 2, maxDepth = 2)
+        assertFailsWith<SecurityBoundaryException> {
+            """{"items":[1,2]}""".requireWithinNetworkJsonTextBudget(maxItems = 2, maxDepth = 2)
+        }
+        assertFailsWith<SecurityBoundaryException> {
+            """[[[]]]""".requireWithinNetworkJsonTextBudget(maxItems = 4, maxDepth = 2)
+        }
+    }
+
+    @Test
     fun relativePathParserCoversPlatformAndEncodingBoundaries() {
         val accepted = mapOf(
             "folder/file.txt" to listOf("folder", "file.txt"),

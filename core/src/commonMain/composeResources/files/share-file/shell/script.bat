@@ -9,6 +9,7 @@ call :DecodeManifestValue "#LINK_SHARE_SESSION_TOKEN#" LINK_SHARE_SESSION_TOKEN 
 call :DecodeManifestValue "#TARGET_DIR#" TARGET_DIR_NAME || exit /b 1
 call :DecodeManifestValue "#ROOT_PATH#" ROOT_PATH || exit /b 1
 set "TARGET_DIR=.\%TARGET_DIR_NAME%"
+set "FOLDERSPAN_TARGET_ROOT=%TARGET_DIR%"
 
 rem 检查 curl 命令是否可用
 where curl >nul 2>&1
@@ -135,6 +136,13 @@ for /f delims^=^"^ tokens^=1 %%A in ("!PATH_PART!") do set "CURRENT_PATH=%%A"
 set "DIR_PART=!CURRENT_OBJECT:*\"isDirectory\":=!"
 for /f "tokens=1 delims=,}" %%A in ("!DIR_PART!") do set "CURRENT_IS_DIR=%%A"
 
+set "FOLDERSPAN_PARENT_PATH=!LOCAL_PATH!"
+set "FOLDERSPAN_LEAF_NAME=!CURRENT_NAME!"
+call :ValidateLocalTarget
+if errorlevel 1 (
+    echo Error: rejected unsafe remote entry name or destination.
+    exit /b 0
+)
 set "LOCAL_ITEM_PATH=!LOCAL_PATH!\!CURRENT_NAME!"
 
 if /i "!CURRENT_IS_DIR!"=="true" (
@@ -165,6 +173,24 @@ if errorlevel 1 (
 
 set /a SUCCESS_FILES+=1
 exit /b 0
+
+rem 仅通过环境变量传递远端数据，避免二次 call 解析；同时拒绝越界路径和目录联接/符号链接
+:ValidateLocalTarget
+powershell -NoProfile -NonInteractive -Command ^
+  "$leaf=$env:FOLDERSPAN_LEAF_NAME;" ^
+  "if([string]::IsNullOrEmpty($leaf)-or $leaf -eq '.'-or $leaf -eq '..'-or [IO.Path]::IsPathRooted($leaf)-or -not [regex]::IsMatch($leaf,'\A[A-Za-z0-9._ -]+\z')){exit 1};" ^
+  "$root=[IO.Path]::GetFullPath($env:FOLDERSPAN_TARGET_ROOT).TrimEnd([char[]]'\/');" ^
+  "$parent=[IO.Path]::GetFullPath($env:FOLDERSPAN_PARENT_PATH).TrimEnd([char[]]'\/');" ^
+  "$prefix=$root+[IO.Path]::DirectorySeparatorChar;" ^
+  "if($parent -ne $root -and -not $parent.StartsWith($prefix,[StringComparison]::OrdinalIgnoreCase)){exit 1};" ^
+  "$cursor=Get-Item -LiteralPath $root -Force -ErrorAction Stop;" ^
+  "if($cursor.Attributes -band [IO.FileAttributes]::ReparsePoint){exit 1};" ^
+  "$relative=$parent.Substring($root.Length).TrimStart([char[]]'\/');" ^
+  "foreach($segment in $relative.Split([char[]]'\/',[StringSplitOptions]::RemoveEmptyEntries)){$cursor=Get-Item -LiteralPath (Join-Path $cursor.FullName $segment) -Force -ErrorAction Stop;if($cursor.Attributes -band [IO.FileAttributes]::ReparsePoint){exit 1}};" ^
+  "$candidate=[IO.Path]::GetFullPath([IO.Path]::Combine($parent,$leaf));" ^
+  "if(-not $candidate.StartsWith($prefix,[StringComparison]::OrdinalIgnoreCase)){exit 1};" ^
+  "if(Test-Path -LiteralPath $candidate){$item=Get-Item -LiteralPath $candidate -Force;if($item.Attributes -band [IO.FileAttributes]::ReparsePoint){exit 1}}"
+exit /b %ERRORLEVEL%
 
 rem 将仅含安全字母表的 Base64URL 清单值解码为运行时数据
 :DecodeManifestValue

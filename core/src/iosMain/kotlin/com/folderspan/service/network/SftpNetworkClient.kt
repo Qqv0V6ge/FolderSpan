@@ -26,6 +26,7 @@ import kotlinx.cinterop.pointed
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.readBytes
 import kotlinx.cinterop.refTo
+import kotlinx.cinterop.sizeOf
 import kotlinx.cinterop.set
 import kotlinx.cinterop.toKString
 import kotlinx.cinterop.usePinned
@@ -66,6 +67,7 @@ import platform.libssh2.libssh2_session_hostkey
 import platform.libssh2.libssh2_session_init_ex
 import platform.libssh2.libssh2_session_last_error
 import platform.libssh2.libssh2_session_set_blocking
+import platform.libssh2.libssh2_session_set_timeout
 import platform.libssh2.libssh2_sftp_close_handle
 import platform.libssh2.libssh2_sftp_init
 import platform.libssh2.libssh2_sftp_mkdir_ex
@@ -102,6 +104,20 @@ import kotlin.text.trim
 import kotlin.toUInt
 import kotlin.toULong
 
+internal fun decodeSftpEntryName(
+    buffer: CPointer<ByteVar>,
+    returnedLength: Int,
+    maximumLength: Int,
+): String {
+    if (returnedLength !in 0..maximumLength) {
+        throw SecurityBoundaryException(
+            code = "SFTP_NAME_BYTES",
+            message = "SFTP entry name exceeds the configured byte limit",
+        )
+    }
+    return buffer.readBytes(returnedLength).decodeToString(throwOnInvalidSequence = true)
+}
+
 internal class SftpNetworkClient(private val network: Network) : NetworkClient {
     override suspend fun list(
         path: String,
@@ -134,13 +150,11 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
                         attrs.ptr
                     )
                     if (rc <= 0) break
-                    if (rc > MAX_SFTP_NAME_BYTES) {
-                        throw SecurityBoundaryException(
-                            code = "SFTP_NAME_BYTES",
-                            message = "SFTP entry name exceeds the configured byte limit",
-                        )
-                    }
-                    val rawName = nameBuf.readBytes(rc.toInt()).decodeToString(throwOnInvalidSequence = true)
+                    val rawName = decodeSftpEntryName(
+                        buffer = nameBuf,
+                        returnedLength = rc.toInt(),
+                        maximumLength = MAX_SFTP_NAME_BYTES,
+                    )
                     if (rawName == "." || rawName == "..") continue
                     val name = requireSafeNetworkEntryName(rawName)
                     if (entries.size >= NetworkSecurityDefaults.networkWork.maxParsedItems) {
@@ -281,6 +295,11 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
                             if (written < 0L) {
                                 return@withSecurityScopeIfNeeded Result.failure(Exception("SFTP 上传失败"))
                             }
+                            runCatching {
+                                requirePositiveRemoteUploadWriteProgress("SFTP", written)
+                            }.exceptionOrNull()?.let { error ->
+                                return@withSecurityScopeIfNeeded Result.failure(error)
+                            }
                             offset += written.toInt()
                             doneBytes += written
                             onProgress(doneBytes, size)
@@ -398,6 +417,10 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
                 return@withContext Result.failure(IllegalStateException(message))
             }
             libssh2_session_set_blocking(session, 1)
+            libssh2_session_set_timeout(
+                session,
+                NetworkSecurityDefaults.networkWork.idleReadDeadlineMs,
+            )
             if (libssh2_session_handshake(session, socketFd) != 0) {
                 return@withContext Result.failure(Exception(sessionError(session, "SFTP 握手失败")))
             }
@@ -498,6 +521,7 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
         while (addr != null) {
             val sock = socket(addr.pointed.ai_family, addr.pointed.ai_socktype, addr.pointed.ai_protocol)
             if (sock >= 0) {
+                configureSocketDeadlines(sock)
                 val conn = connect(sock, addr.pointed.ai_addr, addr.pointed.ai_addrlen)
                 if (conn == 0) {
                     freeaddrinfo(result.value)
@@ -509,6 +533,22 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
         }
         freeaddrinfo(result.value)
         -1
+    }
+
+    private fun configureSocketDeadlines(socketFd: Int) = memScoped {
+        val timeout = alloc<timeval>()
+        val timeoutMs = NetworkSecurityDefaults.networkWork.idleReadDeadlineMs
+        timeout.tv_sec = timeoutMs / 1_000L
+        timeout.tv_usec = (timeoutMs % 1_000L).toInt() * 1_000
+        val optionSize = sizeOf<timeval>().toUInt()
+        if (setsockopt(socketFd, SOL_SOCKET, SO_RCVTIMEO, timeout.ptr, optionSize) != 0 ||
+            setsockopt(socketFd, SOL_SOCKET, SO_SNDTIMEO, timeout.ptr, optionSize) != 0
+        ) {
+            throw SecurityBoundaryException(
+                code = "SOCKET_DEADLINE",
+                message = "Unable to configure SFTP socket deadlines",
+            )
+        }
     }
 
     private fun detectLibssh2Stub(session: CPointer<LIBSSH2_SESSION>?): String? {

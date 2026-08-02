@@ -20,7 +20,7 @@ class AppDrawerAccountHeaderTest {
     }
 
     @Test
-    fun appDrawerAccountHeader_prefersLoginDataUserNameAndAvatarWhenLoggedIn() {
+    fun appDrawerAccountHeader_preservesIdentityButDropsBackendControlledAvatarWhenLoggedIn() {
         val session = AuthSession(
             accessToken = "token-value",
             userEmail = "fallback@example.com",
@@ -43,7 +43,30 @@ class AppDrawerAccountHeaderTest {
         assertEquals("Alice Chen", header.title)
         assertEquals("fallback@example.com", header.subtitle)
         assertEquals("A", header.avatarLabel)
-        assertEquals("https://example.com/avatar.png", header.avatarUrl)
+        assertNull(header.avatarUrl)
+    }
+
+    @Test
+    fun appDrawerAccountHeader_rejectsPrivateNetworkAvatarUrl() {
+        val session = AuthSession(
+            accessToken = "token-value",
+            loginData = Json.parseToJsonElement(
+                """
+                {
+                  "user": {
+                    "name": "Mallory",
+                    "avatar": "https://127.0.0.1/admin"
+                  }
+                }
+                """.trimIndent(),
+            ) as JsonObject,
+        )
+
+        val header = appDrawerAccountHeader(session)
+
+        assertEquals("Mallory", header.title)
+        assertEquals("M", header.avatarLabel)
+        assertNull(header.avatarUrl)
     }
 
     @Test

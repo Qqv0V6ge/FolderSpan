@@ -4,6 +4,7 @@ import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.file.PathInfo
 import com.folderspan.service.data.*
+import com.folderspan.service.network.requireMatchingRemoteEntryName
 import com.folderspan.service.operation.*
 import com.folderspan.service.path.DevicePathClient
 import com.folderspan.service.path.normalizeDeviceTraversePath
@@ -154,15 +155,23 @@ class PathRouteClient(
                 }
                 responseBody.getOrDefault(mapOf()).forEach { (protocol, fileInfos) ->
                     for (info in fileInfos) {
-                        fileSimpleInfos.add(info.apply {
-                            this.protocol = protocol.first
-                            this.protocolId = protocol.second
-                            this.path = joinValidatedTransferPath(
-                                rootPath = request.path,
-                                relativePath = parseTransferRelativePath(this.path),
-                                separator = "/",
+                        val relativePath = parseTransferRelativePath(info.path)
+                        val safeName = requireMatchingRemoteEntryName(
+                            rawName = info.name,
+                            relativePath = relativePath,
+                        )
+                        fileSimpleInfos.add(
+                            info.withCopy(
+                                name = safeName,
+                                protocol = protocol.first,
+                                protocolId = protocol.second,
+                                path = joinValidatedTransferPath(
+                                    rootPath = request.path,
+                                    relativePath = relativePath,
+                                    separator = "/",
+                                )
                             )
-                        })
+                        )
                     }
                 }
 

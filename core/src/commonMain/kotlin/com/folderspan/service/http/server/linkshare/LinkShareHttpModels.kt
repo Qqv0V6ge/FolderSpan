@@ -3,6 +3,7 @@ package com.folderspan.service.http.server.linkshare
 import com.folderspan.security.NetworkSecurityDefaults
 
 const val LINK_SHARE_PASSWORD_HEADER = "X-FolderSpan-Link-Password"
+const val LINK_SHARE_UPLOAD_ID_HEADER = "X-FolderSpan-Upload-Id"
 
 internal fun linkShareRequestBodyLimitBytes(path: String): Long {
     val budget = NetworkSecurityDefaults.networkWork
@@ -11,6 +12,11 @@ internal fun linkShareRequestBodyLimitBytes(path: String): Long {
     } else {
         budget.maxPreAuthBodyBytes
     }
+}
+
+internal fun linkShareBufferedRequestBodyLimitBytes(path: String): Long {
+    val budget = NetworkSecurityDefaults.networkWork
+    return minOf(linkShareRequestBodyLimitBytes(path), budget.maxBufferedBodyBytes)
 }
 
 data class LinkShareHttpRequest(

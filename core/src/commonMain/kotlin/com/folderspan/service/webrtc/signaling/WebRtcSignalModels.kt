@@ -27,6 +27,7 @@ data class SignalingMessage(
     val type: String,
     val requestId: String? = null,
     val roomId: String? = null,
+    val senderSessionId: String? = null,
     val from: SignalingDevice? = null,
     val to: SignalingDevice? = null,
     val sdp: String? = null,
@@ -34,7 +35,6 @@ data class SignalingMessage(
     val peers: List<SignalingDevice>? = null,
     val ts: Long? = null,
     val code: String? = null,
-    val authToken: String? = null,
     @SerialName("message")
     val errorMessage: String? = null
 )

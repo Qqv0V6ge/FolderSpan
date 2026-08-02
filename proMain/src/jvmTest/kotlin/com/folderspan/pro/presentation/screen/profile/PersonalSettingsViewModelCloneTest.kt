@@ -12,6 +12,7 @@ import com.folderspan.pro.domain.model.CloneSettingTargetCommand
 import com.folderspan.pro.domain.model.DeviceSettingEntry
 import com.folderspan.pro.domain.repository.SettingRepository
 import com.folderspan.pro.domain.repository.UserRepository
+import com.folderspan.pro.test.ChineseLocalizationTest
 import com.folderspan.utils.SettingsUtils
 import com.russhwolf.settings.MapSettings
 import kotlinx.coroutines.Dispatchers
@@ -27,7 +28,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class PersonalSettingsViewModelCloneTest {
+class PersonalSettingsViewModelCloneTest : ChineseLocalizationTest() {
     @get:Rule
     val mainDispatcherRule = PersonalSettingsMainDispatcherRule()
 
@@ -131,12 +132,13 @@ class PersonalSettingsViewModelCloneTest {
             ),
         )
         val settings = MapSettings()
-        settings.putBoolean(SettingsUtils.KEY_FILE_SHARE_ENABLED, false)
+        settings.putString(SettingsUtils.KEY_DEVICE_NAME, "本机")
+        settings.putBoolean(SettingsUtils.KEY_FILE_FILTER_SHOW_HIDDEN, false)
         settings.putLong(SettingsUtils.KEY_SETTINGS_SYNC_LAST_TIMESTAMP, 90L)
         val settingRepository = RecordingSettingRepository(
             remoteEntries = listOf(
-                DeviceSettingEntry(SettingsUtils.KEY_FILE_SHARE_ENABLED, JsonPrimitive(true), updatedAt = 12L),
-                DeviceSettingEntry(SettingsUtils.KEY_FILE_SHARE_PORT, JsonPrimitive(17000), updatedAt = 18L),
+                DeviceSettingEntry(SettingsUtils.KEY_DEVICE_NAME, JsonPrimitive("远端设备名"), updatedAt = 12L),
+                DeviceSettingEntry(SettingsUtils.KEY_FILE_FILTER_SHOW_HIDDEN, JsonPrimitive(true), updatedAt = 18L),
             ),
         )
         val viewModel = PersonalSettingsViewModel(
@@ -161,8 +163,8 @@ class PersonalSettingsViewModelCloneTest {
         assertEquals(null, settingRepository.lastCloneCommand)
         assertEquals("source-device-key", settingRepository.listTargetId)
         assertEquals(1L, settingRepository.listTimestamp)
-        assertEquals(true, settings.getBoolean(SettingsUtils.KEY_FILE_SHARE_ENABLED, false))
-        assertEquals(17000, settings.getInt(SettingsUtils.KEY_FILE_SHARE_PORT, 0))
+        assertEquals("远端设备名", settings.getString(SettingsUtils.KEY_DEVICE_NAME, ""))
+        assertEquals(true, settings.getBoolean(SettingsUtils.KEY_FILE_FILTER_SHOW_HIDDEN, false))
         assertEquals(18L, settings.getLong(SettingsUtils.KEY_SETTINGS_SYNC_LAST_TIMESTAMP, 0L))
     }
 

@@ -21,7 +21,13 @@ internal fun normalizeAccessToken(rawToken: String?): String? =
 
 internal fun String.accessTokenExpiresAtEpochSeconds(): Long? {
     val token = normalizeAccessToken(this) ?: return null
-    val payloadPart = token.split('.').getOrNull(1) ?: return null
+    if (token.length > MaxJwtCharacters) return null
+    val firstSeparator = token.indexOf('.')
+    if (firstSeparator <= 0) return null
+    val secondSeparator = token.indexOf('.', startIndex = firstSeparator + 1)
+    if (secondSeparator <= firstSeparator + 1) return null
+    val payloadPart = token.substring(firstSeparator + 1, secondSeparator)
+    if (payloadPart.length > MaxJwtPayloadCharacters) return null
     val payloadText = decodeBase64Url(payloadPart) ?: return null
     val payload = runCatching {
         tokenPayloadJson.parseToJsonElement(payloadText) as? JsonObject
@@ -60,3 +66,5 @@ private val tokenPayloadJson = Json {
 }
 
 private const val Base64UrlAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+private const val MaxJwtCharacters = 16 * 1024
+private const val MaxJwtPayloadCharacters = 12 * 1024

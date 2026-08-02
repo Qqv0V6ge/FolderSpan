@@ -64,9 +64,19 @@ suspend fun resolveContainedTransferPath(
     authorizedRoot: String,
     relativePath: UntrustedRelativePath,
     operation: DestinationOperation,
-): Result<String> {
+): Result<String> = resolveContainedTransferDestination(
+    authorizedRoot = authorizedRoot,
+    relativePath = relativePath,
+    operation = operation,
+).map { destination -> destination.targetPath }
+
+suspend fun resolveContainedTransferDestination(
+    authorizedRoot: String,
+    relativePath: UntrustedRelativePath,
+    operation: DestinationOperation,
+): Result<ContainedDestination> {
     if (relativePath.segments.isEmpty()) {
-        return resolveContainedAbsoluteTarget(authorizedRoot, operation)
+        return resolveContainedAbsoluteDestination(authorizedRoot, operation)
     }
     return platformDestinationContainment()
         .resolve(
@@ -74,13 +84,18 @@ suspend fun resolveContainedTransferPath(
             relativePath = relativePath,
             operation = operation,
         )
-        .map { destination -> destination.targetPath }
 }
 
 suspend fun resolveContainedAbsoluteTarget(
     targetPath: String,
     operation: DestinationOperation,
-): Result<String> = runCatching {
+): Result<String> = resolveContainedAbsoluteDestination(targetPath, operation)
+    .map { destination -> destination.targetPath }
+
+suspend fun resolveContainedAbsoluteDestination(
+    targetPath: String,
+    operation: DestinationOperation,
+): Result<ContainedDestination> = runCatching {
     val (parent, name) = absoluteParentAndName(targetPath)
     platformDestinationContainment()
         .resolve(
@@ -89,7 +104,6 @@ suspend fun resolveContainedAbsoluteTarget(
             operation = operation,
         )
         .getOrThrow()
-        .targetPath
 }
 
 private fun absoluteParentAndName(targetPath: String): Pair<String, String> {

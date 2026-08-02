@@ -8,6 +8,7 @@ import com.folderspan.pro.core.datastore.SessionManager
 import com.folderspan.pro.domain.model.ChangePasswordCommand
 import com.folderspan.pro.domain.model.UpdateProfileCommand
 import com.folderspan.pro.domain.repository.UserRepository
+import com.folderspan.pro.test.ChineseLocalizationTest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -27,7 +28,7 @@ import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.milliseconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class UserProfileViewModelRemoveDeviceTest {
+class UserProfileViewModelRemoveDeviceTest : ChineseLocalizationTest() {
     @get:Rule
     val mainDispatcherRule = UserProfileMainDispatcherRule()
 

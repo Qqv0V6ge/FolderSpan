@@ -28,6 +28,7 @@ enum class DeviceConnectChallengeFailure : DeviceConnectChallengeResult {
 class DeviceConnectChallengeRegistry(
     private val ttlMillis: Long = DEFAULT_TTL_MILLIS,
     private val maxPending: Int = DEFAULT_MAX_PENDING,
+    private val maxPendingPerBinding: Int = minOf(DEFAULT_MAX_PENDING_PER_BINDING, maxPending),
     private val nowEpochMillis: () -> Long = {
         Clock.System.now().toEpochMilliseconds()
     },
@@ -39,6 +40,7 @@ class DeviceConnectChallengeRegistry(
     init {
         require(ttlMillis in 1L..MAX_TTL_MILLIS)
         require(maxPending in 1..MAX_PENDING_LIMIT)
+        require(maxPendingPerBinding in 1..maxPending)
     }
 
     suspend fun issue(
@@ -51,8 +53,14 @@ class DeviceConnectChallengeRegistry(
         val normalizedBinding = requireBoundedText(requestBinding, "requestBinding", MAX_REQUEST_BINDING_CHARS)
         val now = nowEpochMillis()
         purgeExpired(now)
-        while (pending.size >= maxPending) {
-            pending.remove(pending.entries.first().key)
+        val bindingPending = pending.values.count { challenge ->
+            challenge.requestBinding == normalizedBinding
+        }
+        if (pending.size >= maxPending || bindingPending >= maxPendingPerBinding) {
+            throw SecurityBoundaryException(
+                code = "DEVICE_CONNECT_CHALLENGE_CAPACITY",
+                message = "Pending device-connect challenge capacity has been reached",
+            )
         }
         val expiresAt = safeAdd(now, ttlMillis)
         var challengeId: String
@@ -143,7 +151,8 @@ class DeviceConnectChallengeRegistry(
 
     companion object {
         const val DEFAULT_TTL_MILLIS = 30_000L
-        const val DEFAULT_MAX_PENDING = 1_024
+        val DEFAULT_MAX_PENDING: Int = NetworkSecurityDefaults.networkWork.maxPendingActions
+        const val DEFAULT_MAX_PENDING_PER_BINDING = 4
         const val MAX_CERTIFICATE_BYTES = 16 * 1024
         const val MAX_SIGNATURE_BYTES = 4 * 1024
 

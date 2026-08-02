@@ -210,7 +210,7 @@ fun parseWebDavBaseUrl(input: String): WebDavBaseUrl? {
     if (trimmed.isEmpty()) return null
     val url = runCatching { Url(trimmed) }.getOrNull() ?: return null
     val scheme = url.protocol.name.lowercase()
-    if (scheme != "http" && scheme != "https") return null
+    if (scheme != "https") return null
     val normalized = url.toString().trimEnd('/')
     return WebDavBaseUrl(
         normalizedBaseUrl = normalized,

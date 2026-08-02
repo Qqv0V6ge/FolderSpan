@@ -361,7 +361,7 @@ class FileFilterState(private val settings: Settings) : KoinComponent {
     private suspend fun readIgnoreFileLines(desk: DiskBase, filePath: String): Result<List<String>> {
         return when (desk) {
             is Local -> withContext(Dispatchers.Default) {
-                runCatching { FileUtils.readFileLines(filePath) }
+                readBoundedLocalIgnoreFileLines(filePath)
             }
 
             is Device -> desk.files.readLines(filePath)

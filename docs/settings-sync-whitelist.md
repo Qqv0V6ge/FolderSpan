@@ -7,6 +7,8 @@
 - 普通设置：逐个 `settings.*` key 同步，用户修改某个白名单设置时只上传该 key。
 - 数据快照：书签、收藏、设备、角色、网络盘、同步任务等不是 `settings.*` 单项设置，而是以一个快照 key 上传当前分类配置。
 
+网络盘与远程连接快照属于敏感快照。用户必须先在“设置 → 安全 → 同步数据加密”中配置 256 位同步密钥；密钥使用安装级密钥再次加密后只保存在本机，并在首次同步时绑定当前账号。上传前，本机先解密数据库中的密码/密钥，再在内存中把完整快照封装为账号绑定的 AES-256-GCM 密文；另一台设备填写同一同步密钥后，解开快照并使用该设备的本地密钥重新加密入库。服务器不会收到同步密钥、网络密码、私钥或 TURN 密码明文。旧版裸快照和使用其他账号、其他密钥或被篡改的密文均失败关闭。
+
 同步策略：当前设备本机优先。启动或登录后只从服务器补齐本机缺失的白名单 key，不覆盖本机已有值；用户修改某个白名单设置时，仅上传该设置 key，不批量更新整份白名单快照。
 
 失败补推策略：更新什么，下次只补推什么。白名单设置或数据快照上传失败时记录具体 key；下次启动、登录或同步前先补推这些待上传 key，成功后清除对应记录；如果补推仍失败，本轮不从服务器拉取远端值，避免远端旧值覆盖本机新值。
@@ -18,9 +20,10 @@
 | 设置 | 普通设置项 | 下方 `settings.*` key | 可跨设备共享的应用设置 | 逐项上传和拉取，详见“允许同步的普通设置”。 |
 | 书签 | 数据快照 | `app.bookmarks.snapshot` | 侧边栏书签 | 按书签类型和路径合并去重。 |
 | 收藏 | 数据快照 | `app.favorites.snapshot` | 文件收藏列表 | 不同步 Share 协议收藏。 |
-| 设备 | 数据快照 | `app.devices.snapshot` | 已保存设备、连接配置、接收分享路径 | 不包含本机 `settings.deviceId`。 |
-| 角色 | 数据快照 | `app.roles.snapshot` | 设备访问角色、权限、角色-权限关联 | 远端快照为空时不覆盖本机角色配置。 |
-| 网络盘 | 数据快照 | `app.networks.snapshot` | 网络存储配置 | 密码和扩展配置以本地已加密值同步。 |
+| 设备 | 数据快照 | `app.devices.snapshot` | 非安全设备元数据 | 只同步设备展示等非安全元数据；连接审批、连接角色、本地接收路径与本机 `settings.deviceId` 均不跨设备同步。 |
+| 角色 | 数据快照 | `app.roles.snapshot` | 设备访问角色、权限、角色-权限关联 | 远端快照为空时不覆盖本机角色配置；应用非空角色快照时会在同一互斥边界内撤销全部既有设备/WebRTC 角色令牌，自动授权角色在签发前后均重新校验。 |
+| 网络盘 | 账号加密快照 | `app.networks.snapshot` | 网络存储配置、密码与协议私钥 | 仅在本机同步密钥可用且绑定当前账号时上传/恢复；服务器只保存 AES-256-GCM 密文。 |
+| 远程连接 | 账号加密快照 | `app.webRtcRooms.snapshot` | WebRTC 房间、TURN 用户名与密码 | 与网络盘使用同一账号同步密钥；恢复后使用目标设备的本地密钥重新加密 TURN 密码。 |
 | 同步任务 | 数据快照 | `app.syncTasks.snapshot` | 自动同步任务配置 | 运行时间、下次执行时间、最近状态和消息会重置为初始状态。 |
 
 ## 允许同步的普通设置
@@ -30,14 +33,11 @@
 | `settings.deviceName` | 是 | string | `""` | 设备信息 | 设备展示名称，不包含设备唯一标识。 |
 | `settings.fileShare.enabled` | 是 | boolean | `true` | 文件共享 | 文件共享开关。 |
 | `settings.fileShare.port` | 是 | int | `12040` | 文件共享 | 文件共享端口。 |
-| `settings.fileShare.autoAuthorizeDeviceConnect` | 是 | boolean | `false` | 文件共享 | 自动授权设备连接请求。 |
-| `settings.fileShare.autoAuthorizeRoleId` | 是 | long | `2` | 文件共享 | 自动授权默认角色。 |
 | `settings.easyFileShare.port` | 是 | int | `1204` | 快捷分享 | 快捷分享端口。 |
 | `settings.easyFileShare.autoStart` | 是 | boolean | `false` | 快捷分享 | 应用启动时自动启动快捷分享。 |
 | `settings.easyFileShare.autoStartOnOpen` | 是 | boolean | `false` | 快捷分享 | 打开页面时自动启动快捷分享。 |
 | `settings.easyFileShare.sharePaths` | 是 | stringList | `[]` | 快捷分享 | 默认分享路径列表。 |
 | `settings.easyFileShare.autoStopOnExit` | 是 | boolean | `false` | 快捷分享 | 离开页面时自动关闭服务。 |
-| `settings.easyFileShare.autoApprove` | 是 | boolean | `false` | 快捷分享 | 自动同意快捷分享请求。 |
 | `settings.easyFileShare.passwordAccess` | 是 | boolean | `false` | 快捷分享 | 链接访问密码开关。 |
 | `settings.easyFileShare.encryption` | 是 | boolean | `false` | 快捷分享 | 链接传输加密开关。 |
 | `settings.easyFileShare.hideFile` | 是 | boolean | `false` | 快捷分享 | 链接分享隐藏文件开关。 |
@@ -70,7 +70,10 @@
 | Key/范围 | 原因 |
 |---|---|
 | `settings.deviceId` | 设备唯一标识，本机态。 |
-| `settings.crypto.*` | 加密密钥和算法配置，包含敏感材料或安全关键参数。 |
+| `settings.crypto.*` | 本地数据库加密密钥和算法配置，包含敏感材料或安全关键参数；只用于当前设备，不作为同步密钥。 |
+| `settings.sync.encryption.*` | 本机同步密钥密文、版本和账号绑定指纹；只保存在本机，禁止上传。移除或更换密钥后，旧服务器密文无法恢复。 |
+| `settings.fileShare.autoAuthorizeDeviceConnect`、`settings.fileShare.autoAuthorizeRoleId` | 本机授权策略；远端同步不得静默开启自动授权或选择高权限角色。 |
+| `settings.easyFileShare.autoApprove` | 本机 LinkShare 授权策略；远端同步不得静默开启自动批准并绕过本机确认。 |
 | `settings.app.lastCrash`、`settings.app.lastSessionForeground` | 运行状态和诊断信息，不属于用户偏好。 |
 | `settings.file.remoteOpenDownloadDir` | 本机绝对路径，跨设备不可移植。 |
 | `settings.bookmark.defaultInitialized` | 初始化状态，不属于用户偏好。 |

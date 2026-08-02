@@ -47,6 +47,8 @@ private enum ShareLocalization {
 }
 
 final class ShareViewController: UIViewController {
+    private static let maximumProviderCount = 32
+
     private enum Palette {
         static let brand = UIColor { traits in
             traits.userInterfaceStyle == .dark
@@ -222,16 +224,27 @@ final class ShareViewController: UIViewController {
     }
 
     private func importAttachments() {
-        let providers = extensionContext?.inputItems
-            .compactMap { $0 as? NSExtensionItem }
-            .flatMap { $0.attachments ?? [] }
-            .filter { ShareAttachmentLoader.typeIdentifier(for: $0) != nil } ?? []
+        var providers: [NSItemProvider] = []
+        var providerLimitExceeded = false
+        outerLoop: for item in extensionContext?.inputItems ?? [] {
+            guard let extensionItem = item as? NSExtensionItem else { continue }
+            for provider in extensionItem.attachments ?? [] {
+                guard ShareAttachmentLoader.typeIdentifier(for: provider) != nil else { continue }
+                if providers.count >= Self.maximumProviderCount {
+                    providerLimitExceeded = true
+                    break outerLoop
+                }
+                providers.append(provider)
+            }
+        }
 
-        guard !providers.isEmpty else {
+        guard !providers.isEmpty, !providerLimitExceeded else {
             showResult(
                 importedCount: 0,
-                failedCount: 0,
-                errorMessage: ShareLocalization.text("share_no_files")
+                failedCount: providers.count,
+                errorMessage: ShareLocalization.text(
+                    providerLimitExceeded ? "share_staging_failed" : "share_no_files"
+                )
             )
             return
         }
@@ -246,38 +259,36 @@ final class ShareViewController: UIViewController {
             return
         }
 
-        let group = DispatchGroup()
-        let resultLock = NSLock()
         var importedCount = 0
         var failedCount = 0
 
-        providers.forEach { provider in
-            group.enter()
-            ShareAttachmentLoader.load(provider, writer: writer) { succeeded in
-                resultLock.lock()
+        func loadNext(_ index: Int) {
+            guard index < providers.count, !writer.isExpired else {
+                let finalized = importedCount > 0 && !writer.isExpired && writer.finish()
+                if !finalized {
+                    writer.cancel()
+                }
+                DispatchQueue.main.async { [weak self] in
+                    self?.showResult(
+                        importedCount: finalized ? importedCount : 0,
+                        failedCount: finalized ? failedCount : providers.count,
+                        errorMessage: finalized ? nil : ShareLocalization.text("share_staging_failed")
+                    )
+                }
+                return
+            }
+
+            ShareAttachmentLoader.load(providers[index], writer: writer) { succeeded in
                 if succeeded {
                     importedCount += 1
                 } else {
                     failedCount += 1
                 }
-                resultLock.unlock()
-                group.leave()
+                loadNext(index + 1)
             }
         }
 
-        group.notify(queue: .global(qos: .userInitiated)) { [weak self] in
-            let finalized = importedCount > 0 && writer.finish()
-            if !finalized {
-                writer.cancel()
-            }
-            DispatchQueue.main.async {
-                self?.showResult(
-                    importedCount: finalized ? importedCount : 0,
-                    failedCount: finalized ? failedCount : providers.count,
-                    errorMessage: finalized ? nil : ShareLocalization.text("share_staging_failed")
-                )
-            }
-        }
+        loadNext(0)
     }
 
     private func showResult(importedCount: Int, failedCount: Int, errorMessage: String?) {
@@ -341,37 +352,105 @@ private enum ShareAttachmentLoader {
             return
         }
 
-        provider.loadInPlaceFileRepresentation(forTypeIdentifier: typeIdentifier) { url, _, _ in
+        let gate = ShareAttachmentLoadGate(deadline: writer.deadline, completion: completion)
+        let inPlaceProgress = provider.loadInPlaceFileRepresentation(forTypeIdentifier: typeIdentifier) { url, _, _ in
+            guard gate.isOpen else { return }
             if let url, writer.copyItem(from: url, suggestedName: provider.suggestedName) {
-                completion(true)
+                gate.finish(true)
                 return
             }
 
-            provider.loadFileRepresentation(forTypeIdentifier: typeIdentifier) { url, _ in
+            let fileProgress = provider.loadFileRepresentation(forTypeIdentifier: typeIdentifier) { url, _ in
+                guard gate.isOpen else { return }
                 if let url, writer.copyItem(from: url, suggestedName: provider.suggestedName) {
-                    completion(true)
+                    gate.finish(true)
                     return
                 }
-
-                provider.loadDataRepresentation(forTypeIdentifier: typeIdentifier) { data, _ in
-                    completion(writer.write(data: data, suggestedName: provider.suggestedName))
-                }
+                gate.finish(false)
             }
+            gate.track(fileProgress)
         }
+        gate.track(inPlaceProgress)
+    }
+}
+
+private final class ShareAttachmentLoadGate {
+    private let lock = NSLock()
+    private let completion: (Bool) -> Void
+    private var progresses: [Progress] = []
+    private var completed = false
+    private var timeoutWorkItem: DispatchWorkItem?
+
+    init(deadline: Date, completion: @escaping (Bool) -> Void) {
+        self.completion = completion
+        let workItem = DispatchWorkItem { [weak self] in
+            self?.finish(false)
+        }
+        timeoutWorkItem = workItem
+        DispatchQueue.global(qos: .utility).asyncAfter(
+            deadline: .now() + max(0, deadline.timeIntervalSinceNow),
+            execute: workItem
+        )
+    }
+
+    var isOpen: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return !completed
+    }
+
+    func track(_ progress: Progress) {
+        lock.lock()
+        if completed {
+            lock.unlock()
+            progress.cancel()
+            return
+        }
+        progresses.append(progress)
+        lock.unlock()
+    }
+
+    func finish(_ succeeded: Bool) {
+        lock.lock()
+        guard !completed else {
+            lock.unlock()
+            return
+        }
+        completed = true
+        let activeProgresses = progresses
+        progresses.removeAll()
+        let timeout = timeoutWorkItem
+        timeoutWorkItem = nil
+        lock.unlock()
+
+        timeout?.cancel()
+        activeProgresses.forEach { $0.cancel() }
+        completion(succeeded)
     }
 }
 
 private final class SharedImportBatchWriter {
     private static let appGroupIdentifier = "group.com.folderspan.FolderSpan"
     private static let importDirectoryName = "share-import"
+    private static let maximumBytes: Int64 = 512 * 1024 * 1024
+    private static let maximumEntries = 10_000
+    private static let maximumDuration: TimeInterval = 5 * 60
 
     private let fileManager = FileManager.default
     private let lock = NSLock()
     private let stagingURL: URL
     private let pendingURL: URL
     private var reservedNames = Set<String>()
+    private var reservedBytes: Int64 = 0
+    private var reservedEntries = 0
+    let deadline: Date
+
+    var isExpired: Bool {
+        Date() >= deadline
+    }
 
     init?() {
+        deadline = Date().addingTimeInterval(Self.maximumDuration)
         guard let groupURL = fileManager.containerURL(
             forSecurityApplicationGroupIdentifier: Self.appGroupIdentifier
         ) else {
@@ -396,39 +475,38 @@ private final class SharedImportBatchWriter {
     }
 
     func copyItem(from sourceURL: URL, suggestedName: String?) -> Bool {
-        let destinationURL = reserveDestination(
-            sourceName: sourceURL.lastPathComponent,
-            suggestedName: suggestedName
-        )
         let accessed = sourceURL.startAccessingSecurityScopedResource()
         defer {
             if accessed {
                 sourceURL.stopAccessingSecurityScopedResource()
             }
         }
-
-        do {
-            try fileManager.copyItem(at: sourceURL, to: destinationURL)
-            return true
-        } catch {
-            NSLog("Share extension copy failed for %@: %@", sourceURL.path, error.localizedDescription)
+        guard let reservation = reserve(sourceURL: sourceURL) else {
             return false
         }
-    }
+        let destinationURL = reserveDestination(
+            sourceName: sourceURL.lastPathComponent,
+            suggestedName: suggestedName
+        )
 
-    func write(data: Data?, suggestedName: String?) -> Bool {
-        guard let data else { return false }
-        let destinationURL = reserveDestination(sourceName: nil, suggestedName: suggestedName)
-        do {
-            try data.write(to: destinationURL, options: .atomic)
-            return true
-        } catch {
-            NSLog("Share extension data write failed: %@", error.localizedDescription)
+        guard copyReservedItem(
+            from: sourceURL,
+            to: destinationURL,
+            within: reservation
+        ) else {
+            try? fileManager.removeItem(at: destinationURL)
             return false
         }
+        guard !isExpired,
+              validateCopiedItem(destinationURL, within: reservation) else {
+            try? fileManager.removeItem(at: destinationURL)
+            return false
+        }
+        return true
     }
 
     func finish() -> Bool {
+        guard !isExpired else { return false }
         do {
             try fileManager.moveItem(at: stagingURL, to: pendingURL)
             return true
@@ -440,6 +518,107 @@ private final class SharedImportBatchWriter {
 
     func cancel() {
         try? fileManager.removeItem(at: stagingURL)
+    }
+
+    private func reserve(sourceURL: URL) -> (entries: Int, bytes: Int64)? {
+        guard !isExpired,
+              let usage = boundedUsage(of: sourceURL) else {
+            return nil
+        }
+        lock.lock()
+        defer { lock.unlock() }
+        guard Date() < deadline,
+              usage.entries <= Self.maximumEntries - reservedEntries,
+              usage.bytes <= Self.maximumBytes - reservedBytes else {
+            return nil
+        }
+        reservedEntries += usage.entries
+        reservedBytes += usage.bytes
+        return usage
+    }
+
+    private func validateCopiedItem(
+        _ copiedURL: URL,
+        within reservation: (entries: Int, bytes: Int64)
+    ) -> Bool {
+        guard !isExpired,
+              let copiedUsage = boundedUsage(of: copiedURL) else {
+            return false
+        }
+        return copiedUsage.entries <= reservation.entries &&
+            copiedUsage.bytes <= reservation.bytes
+    }
+
+    private func copyReservedItem(
+        from sourceURL: URL,
+        to destinationURL: URL,
+        within reservation: (entries: Int, bytes: Int64)
+    ) -> Bool {
+        ShareBoundedFileCopier.copy(
+            from: sourceURL,
+            to: destinationURL,
+            deadline: deadline,
+            maximumEntries: reservation.entries,
+            maximumBytes: reservation.bytes
+        )
+    }
+
+    private func boundedUsage(of sourceURL: URL) -> (entries: Int, bytes: Int64)? {
+        let keys: Set<URLResourceKey> = [
+            .isDirectoryKey,
+            .isRegularFileKey,
+            .isSymbolicLinkKey,
+            .fileSizeKey,
+            .totalFileAllocatedSizeKey,
+        ]
+        guard let rootValues = try? sourceURL.resourceValues(forKeys: keys),
+              rootValues.isSymbolicLink != true else {
+            return nil
+        }
+        if rootValues.isDirectory != true {
+            guard rootValues.isRegularFile == true else { return nil }
+            let bytes = Int64(max(
+                max(rootValues.totalFileAllocatedSize ?? 0, rootValues.fileSize ?? 0),
+                0
+            ))
+            return bytes <= Self.maximumBytes ? (1, bytes) : nil
+        }
+
+        var enumerationFailed = false
+        guard let enumerator = fileManager.enumerator(
+            at: sourceURL,
+            includingPropertiesForKeys: Array(keys),
+            options: [],
+            errorHandler: { _, _ in
+                enumerationFailed = true
+                return false
+            }
+        ) else {
+            return nil
+        }
+        var entries = 1
+        var bytes: Int64 = 0
+        for case let itemURL as URL in enumerator {
+            guard Date() < deadline,
+                  entries < Self.maximumEntries,
+                  let values = try? itemURL.resourceValues(forKeys: keys),
+                  values.isSymbolicLink != true else {
+                return nil
+            }
+            entries += 1
+            if values.isRegularFile == true {
+                let itemBytes = Int64(max(
+                    max(values.totalFileAllocatedSize ?? 0, values.fileSize ?? 0),
+                    0
+                ))
+                guard itemBytes <= Self.maximumBytes - bytes else {
+                    return nil
+                }
+                bytes += itemBytes
+            }
+        }
+        guard !enumerationFailed else { return nil }
+        return (entries, bytes)
     }
 
     private func reserveDestination(sourceName: String?, suggestedName: String?) -> URL {
@@ -466,9 +645,220 @@ private final class SharedImportBatchWriter {
 
     private func sanitize(_ name: String?) -> String? {
         let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        guard !trimmed.isEmpty else { return nil }
-        let invalid = CharacterSet.controlCharacters.union(CharacterSet(charactersIn: "/:"))
+        guard !trimmed.isEmpty,
+              trimmed != ".",
+              trimmed != "..",
+              trimmed.lengthOfBytes(using: .utf8) <= 255 else {
+            return nil
+        }
+        let invalid = CharacterSet.controlCharacters.union(CharacterSet(charactersIn: "/\\:"))
         let cleaned = trimmed.unicodeScalars.map { invalid.contains($0) ? "-" : String($0) }.joined()
-        return cleaned.isEmpty ? nil : cleaned
+        guard !cleaned.isEmpty,
+              cleaned != ".",
+              cleaned != "..",
+              cleaned.lengthOfBytes(using: .utf8) <= 255 else {
+            return nil
+        }
+        return cleaned
+    }
+}
+
+private enum ShareBoundedFileCopier {
+    private static let bufferSize = 1024 * 1024
+    private static let resourceKeys: Set<URLResourceKey> = [
+        .isDirectoryKey,
+        .isRegularFileKey,
+        .isSymbolicLinkKey,
+    ]
+
+    static func copy(
+        from sourceURL: URL,
+        to destinationURL: URL,
+        deadline: Date,
+        maximumEntries: Int,
+        maximumBytes: Int64
+    ) -> Bool {
+        guard Date() < deadline,
+              maximumEntries > 0,
+              maximumBytes >= 0,
+              let values = try? sourceURL.resourceValues(forKeys: resourceKeys),
+              values.isSymbolicLink != true else {
+            return false
+        }
+        if values.isDirectory == true {
+            return copyDirectory(
+                from: sourceURL,
+                to: destinationURL,
+                deadline: deadline,
+                maximumEntries: maximumEntries,
+                maximumBytes: maximumBytes
+            )
+        }
+        guard values.isRegularFile == true else { return false }
+        return copyRegularFile(
+            from: sourceURL,
+            to: destinationURL,
+            deadline: deadline,
+            maximumBytes: maximumBytes
+        ) != nil
+    }
+
+    private static func copyDirectory(
+        from sourceURL: URL,
+        to destinationURL: URL,
+        deadline: Date,
+        maximumEntries: Int,
+        maximumBytes: Int64
+    ) -> Bool {
+        let fileManager = FileManager.default
+        do {
+            try fileManager.createDirectory(
+                at: destinationURL,
+                withIntermediateDirectories: false
+            )
+        } catch {
+            return false
+        }
+        var enumerationFailed = false
+        guard let enumerator = fileManager.enumerator(
+            at: sourceURL,
+            includingPropertiesForKeys: Array(resourceKeys),
+            options: [],
+            errorHandler: { _, _ in
+                enumerationFailed = true
+                return false
+            }
+        ) else {
+            return false
+        }
+
+        let sourceComponents = sourceURL.standardizedFileURL.pathComponents
+        var entries = 1
+        var copiedBytes: Int64 = 0
+        for case let itemURL as URL in enumerator {
+            guard Date() < deadline,
+                  entries < maximumEntries,
+                  let relativeComponents = relativePathComponents(
+                    of: itemURL,
+                    beneath: sourceComponents
+                  ),
+                  !relativeComponents.isEmpty,
+                  let values = try? itemURL.resourceValues(forKeys: resourceKeys),
+                  values.isSymbolicLink != true else {
+                return false
+            }
+            entries += 1
+            let targetURL = relativeComponents.reduce(destinationURL) { partial, component in
+                partial.appendingPathComponent(component)
+            }
+            guard isContained(targetURL, by: destinationURL) else {
+                return false
+            }
+            if values.isDirectory == true {
+                do {
+                    try fileManager.createDirectory(
+                        at: targetURL,
+                        withIntermediateDirectories: false
+                    )
+                } catch {
+                    return false
+                }
+            } else if values.isRegularFile == true {
+                let remainingBytes = maximumBytes - copiedBytes
+                guard remainingBytes >= 0,
+                      let written = copyRegularFile(
+                        from: itemURL,
+                        to: targetURL,
+                        deadline: deadline,
+                        maximumBytes: remainingBytes
+                      ) else {
+                    return false
+                }
+                copiedBytes += written
+            } else {
+                return false
+            }
+        }
+        return !enumerationFailed &&
+            entries <= maximumEntries &&
+            copiedBytes <= maximumBytes &&
+            Date() < deadline
+    }
+
+    private static func copyRegularFile(
+        from sourceURL: URL,
+        to destinationURL: URL,
+        deadline: Date,
+        maximumBytes: Int64
+    ) -> Int64? {
+        guard maximumBytes >= 0,
+              let input = InputStream(url: sourceURL),
+              let output = OutputStream(url: destinationURL, append: false) else {
+            return nil
+        }
+        input.open()
+        output.open()
+        defer {
+            input.close()
+            output.close()
+        }
+
+        var totalBytes: Int64 = 0
+        var buffer = [UInt8](repeating: 0, count: bufferSize)
+        while true {
+            guard Date() < deadline else { return nil }
+            let readCount = buffer.withUnsafeMutableBufferPointer { pointer in
+                input.read(pointer.baseAddress!, maxLength: pointer.count)
+            }
+            if readCount < 0 {
+                return nil
+            }
+            if readCount == 0 {
+                return totalBytes
+            }
+            guard Int64(readCount) <= maximumBytes - totalBytes else {
+                return nil
+            }
+            var offset = 0
+            while offset < readCount {
+                guard Date() < deadline else { return nil }
+                let written = buffer.withUnsafeBufferPointer { pointer in
+                    output.write(
+                        pointer.baseAddress!.advanced(by: offset),
+                        maxLength: readCount - offset
+                    )
+                }
+                if written <= 0 {
+                    return nil
+                }
+                offset += written
+            }
+            totalBytes += Int64(readCount)
+        }
+    }
+
+    private static func relativePathComponents(
+        of itemURL: URL,
+        beneath sourceComponents: [String]
+    ) -> [String]? {
+        let itemComponents = itemURL.standardizedFileURL.pathComponents
+        guard itemComponents.count > sourceComponents.count,
+              Array(itemComponents.prefix(sourceComponents.count)) == sourceComponents else {
+            return nil
+        }
+        let relative = Array(itemComponents.dropFirst(sourceComponents.count))
+        guard relative.allSatisfy({ component in
+            !component.isEmpty && component != "." && component != ".." && component != "/"
+        }) else {
+            return nil
+        }
+        return relative
+    }
+
+    private static func isContained(_ childURL: URL, by rootURL: URL) -> Bool {
+        let rootPath = rootURL.standardizedFileURL.path
+        let childPath = childURL.standardizedFileURL.path
+        let prefix = rootPath.hasSuffix("/") ? rootPath : rootPath + "/"
+        return childPath.hasPrefix(prefix)
     }
 }

@@ -4,6 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ShareNetworkUtilsSecurityTest {
@@ -41,5 +42,14 @@ class ShareNetworkUtilsSecurityTest {
         assertTrue(duplicate.requiresUserReview)
         assertEquals("https://example.test", userInfo.baseUrl)
         assertTrue(userInfo.requiresUserReview)
+    }
+
+    @Test
+    fun webDavBaseUrlRejectsCleartextCredentialsEndpoint() {
+        assertNull(parseWebDavBaseUrl("http://dav.example.test/files"))
+        assertEquals(
+            "https://dav.example.test/files",
+            assertNotNull(parseWebDavBaseUrl("https://dav.example.test/files")).normalizedBaseUrl,
+        )
     }
 }

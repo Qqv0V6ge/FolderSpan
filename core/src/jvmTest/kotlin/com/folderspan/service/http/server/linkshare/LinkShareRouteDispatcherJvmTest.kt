@@ -1,6 +1,7 @@
 package com.folderspan.service.http.server.linkshare
 
 import com.folderspan.data.file.FileSimpleInfo
+import com.folderspan.security.NetworkSecurityDefaults
 import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.ui.state.file.ShareTokenFingerprint
 import com.folderspan.ui.state.main.NotificationState
@@ -19,6 +20,31 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class LinkShareRouteDispatcherJvmTest {
+    @Test
+    fun staticResourceTraversalIsRejectedBeforeDevelopmentFallback() = runBlocking(Dispatchers.IO) {
+        withTestKoin {
+            val dispatcher = dispatcher(FileShareState())
+            val maliciousUris = listOf(
+                "/static/../shell/script.sh",
+                "/static/%2e%2e/shell/script.sh",
+                "/static/styles\\..\\shell\\script.sh",
+                "/static/styles//shared-styles.css",
+            )
+
+            maliciousUris.forEach { uri ->
+                val response = dispatcher.dispatch(
+                    LinkShareHttpRequest.from(
+                        method = "GET",
+                        rawUri = uri,
+                        scheme = "https",
+                    )
+                )
+
+                assertEquals(404, response.statusCode, uri)
+            }
+        }
+    }
+
     @Test
     fun plaintextRequestCannotReachLinkShareDispatchers() = runBlocking(Dispatchers.IO) {
         withTestKoin {
@@ -156,6 +182,29 @@ class LinkShareRouteDispatcherJvmTest {
                 assertTrue(state.pendingLinkShareDevices.isEmpty())
                 assertTrue(state.authorizedLinkShareDevices.keys.any { device -> device.id == CLIENT_ID })
             }
+        }
+    }
+
+    @Test
+    fun passwordHeaderAndFormSharePerSourceAttemptBudget() = runBlocking(Dispatchers.IO) {
+        withTestKoin {
+            val state = FileShareState().apply { updateConnectPassword(LINK_PASSWORD) }
+            val dispatcher = dispatcher(state)
+            val formAttempts = LINK_SHARE_PASSWORD_MAX_ATTEMPTS_PER_SOURCE / 2
+
+            repeat(formAttempts) {
+                assertEquals(401, dispatcher.dispatch(passwordAuthRequest("wrong-password")).statusCode)
+            }
+            repeat(LINK_SHARE_PASSWORD_MAX_ATTEMPTS_PER_SOURCE - formAttempts) {
+                assertEquals(401, dispatcher.dispatch(passwordHeaderRequest("wrong-password")).statusCode)
+            }
+
+            val rejected = dispatcher.dispatch(passwordAuthRequest(LINK_PASSWORD))
+
+            assertEquals(429, rejected.statusCode, rejected.bodyText())
+            val retryAfterSeconds = rejected.header("Retry-After")?.toLongOrNull() ?: 0L
+            assertTrue(retryAfterSeconds in 1L..60L)
+            assertTrue(state.authorizedLinkShareDevices.isEmpty())
         }
     }
 
@@ -301,6 +350,10 @@ class LinkShareRouteDispatcherJvmTest {
                 assertEquals(403, deniedResponse.statusCode, deniedResponse.bodyText())
                 assertEquals("未允许上传", deniedResponse.bodyText())
 
+                val permissionResponse = dispatcher.dispatch(
+                    uploadPermissionRequest(session.token),
+                )
+                assertEquals(202, permissionResponse.statusCode, permissionResponse.bodyText())
                 assertTrue(state.approveLinkShareUploadDevice(CLIENT_ID))
 
                 val allowedResponse = dispatcher.dispatch(uploadCheckRequest(root, session.token))
@@ -382,6 +435,50 @@ class LinkShareRouteDispatcherJvmTest {
     }
 
     @Test
+    fun uploadSizeBudgetAcceptsExactLimitAndRejectsOneOverBeforeCreatingFile() =
+        runBlocking(Dispatchers.IO) {
+            withTestKoin {
+                withUploadSharedDirectory { root, state, sessionToken ->
+                    val dispatcher = dispatcher(
+                        state = state,
+                        maxDeclaredUploadBytes = 4L,
+                    )
+                    val acceptedName = "exact-limit.bin"
+                    val rejectedName = "over-limit.bin"
+
+                    val accepted = dispatcher.dispatch(
+                        uploadChunkRequest(
+                            root = root,
+                            sessionToken = sessionToken,
+                            fileName = acceptedName,
+                            totalSize = 4,
+                            start = 0L,
+                            chunk = byteArrayOf(1, 2, 3, 4),
+                        ),
+                    )
+                    val rejected = dispatcher.dispatch(
+                        uploadChunkRequest(
+                            root = root,
+                            sessionToken = sessionToken,
+                            fileName = rejectedName,
+                            totalSize = 5,
+                            start = 0L,
+                            chunk = byteArrayOf(1),
+                        ),
+                    )
+
+                    assertEquals(200, accepted.statusCode, accepted.bodyText())
+                    assertContentEquals(
+                        byteArrayOf(1, 2, 3, 4),
+                        File(root.path, acceptedName).readBytes(),
+                    )
+                    assertEquals(413, rejected.statusCode, rejected.bodyText())
+                    assertFalse(File(root.path, rejectedName).exists())
+                }
+            }
+        }
+
+    @Test
     fun uploadCancelOnlyRemovesTrackedPartialUpload() = runBlocking(Dispatchers.IO) {
         withTestKoin {
             withUploadSharedDirectory { root, state, sessionToken ->
@@ -427,6 +524,227 @@ class LinkShareRouteDispatcherJvmTest {
             }
         }
     }
+
+    @Test
+    fun noninitialRangeCannotOverwriteExistingFileWithoutOwnedUpload() = runBlocking(Dispatchers.IO) {
+        withTestKoin {
+            withUploadSharedDirectory { root, state, sessionToken ->
+                val dispatcher = dispatcher(state)
+                val existingFile = File(root.path, "existing-range.bin")
+                    .apply { writeBytes(byteArrayOf(7, 7, 7)) }
+
+                val response = dispatcher.dispatch(
+                    uploadChunkRequest(
+                        root = root,
+                        sessionToken = sessionToken,
+                        fileName = existingFile.name,
+                        totalSize = 3,
+                        start = 1,
+                        chunk = byteArrayOf(9, 9),
+                    )
+                )
+
+                assertEquals(409, response.statusCode, response.bodyText())
+                assertContentEquals(byteArrayOf(7, 7, 7), existingFile.readBytes())
+            }
+        }
+    }
+
+    @Test
+    fun uploadContinuationAndCancelAreBoundToOwningSession() = runBlocking(Dispatchers.IO) {
+        withTestKoin {
+            withUploadSharedDirectory { root, state, ownerSessionToken ->
+                val otherSession = state.issueLinkShareSession(
+                    clientId = OTHER_CLIENT_ID,
+                    fingerprint = ShareTokenFingerprint(clientIp = CLIENT_IP, userAgent = USER_AGENT),
+                    allowHidden = false,
+                    allowUpload = true,
+                    files = listOf(root),
+                )
+                val dispatcher = dispatcher(state)
+                val fileName = "owned-partial.bin"
+                val firstChunk = byteArrayOf(1, 2, 3)
+                val finalChunk = byteArrayOf(4, 5)
+
+                val firstResponse = dispatcher.dispatch(
+                    uploadChunkRequest(
+                        root = root,
+                        sessionToken = ownerSessionToken,
+                        fileName = fileName,
+                        totalSize = 5,
+                        start = 0,
+                        chunk = firstChunk,
+                    )
+                )
+                val foreignRestart = dispatcher.dispatch(
+                    uploadChunkRequest(
+                        root = root,
+                        sessionToken = otherSession.token,
+                        clientId = OTHER_CLIENT_ID,
+                        fileName = fileName,
+                        totalSize = 5,
+                        start = 0,
+                        chunk = byteArrayOf(8),
+                        overwrite = true,
+                    )
+                )
+                val foreignContinuation = dispatcher.dispatch(
+                    uploadChunkRequest(
+                        root = root,
+                        sessionToken = otherSession.token,
+                        clientId = OTHER_CLIENT_ID,
+                        fileName = fileName,
+                        totalSize = 5,
+                        start = firstChunk.size.toLong(),
+                        chunk = finalChunk,
+                    )
+                )
+                val foreignCancel = dispatcher.dispatch(
+                    uploadCancelRequest(
+                        root = root,
+                        sessionToken = otherSession.token,
+                        clientId = OTHER_CLIENT_ID,
+                        fileName = fileName,
+                        totalSize = 5,
+                    )
+                )
+
+                assertEquals(200, firstResponse.statusCode, firstResponse.bodyText())
+                assertEquals(409, foreignRestart.statusCode, foreignRestart.bodyText())
+                assertEquals(409, foreignContinuation.statusCode, foreignContinuation.bodyText())
+                assertEquals(200, foreignCancel.statusCode, foreignCancel.bodyText())
+                assertFalse(File(root.path, fileName).exists())
+                assertContentEquals(firstChunk, stagedUploadFile(root, UPLOAD_ID_A).readBytes())
+
+                val ownerContinuation = dispatcher.dispatch(
+                    uploadChunkRequest(
+                        root = root,
+                        sessionToken = ownerSessionToken,
+                        fileName = fileName,
+                        totalSize = 5,
+                        start = firstChunk.size.toLong(),
+                        chunk = finalChunk,
+                    )
+                )
+                assertEquals(200, ownerContinuation.statusCode, ownerContinuation.bodyText())
+                assertContentEquals(firstChunk + finalChunk, File(root.path, fileName).readBytes())
+                assertFalse(stagedUploadFile(root, UPLOAD_ID_A).exists())
+            }
+        }
+    }
+
+    @Test
+    fun replayedCancelCannotDeleteANewerUploadInTheSameSession() = runBlocking(Dispatchers.IO) {
+        withTestKoin {
+            withUploadSharedDirectory { root, state, sessionToken ->
+                val dispatcher = dispatcher(state)
+                val fileName = "cancel-replay.bin"
+
+                val firstUpload = dispatcher.dispatch(
+                    uploadChunkRequest(
+                        root = root,
+                        sessionToken = sessionToken,
+                        fileName = fileName,
+                        totalSize = 5,
+                        start = 0,
+                        chunk = byteArrayOf(1, 2),
+                        uploadId = UPLOAD_ID_A,
+                    )
+                )
+                val firstCancel = dispatcher.dispatch(
+                    uploadCancelRequest(
+                        root = root,
+                        sessionToken = sessionToken,
+                        fileName = fileName,
+                        totalSize = 5,
+                        uploadId = UPLOAD_ID_A,
+                    )
+                )
+                val secondUpload = dispatcher.dispatch(
+                    uploadChunkRequest(
+                        root = root,
+                        sessionToken = sessionToken,
+                        fileName = fileName,
+                        totalSize = 5,
+                        start = 0,
+                        chunk = byteArrayOf(7, 8),
+                        uploadId = UPLOAD_ID_B,
+                    )
+                )
+                val replayedCancel = dispatcher.dispatch(
+                    uploadCancelRequest(
+                        root = root,
+                        sessionToken = sessionToken,
+                        fileName = fileName,
+                        totalSize = 5,
+                        uploadId = UPLOAD_ID_A,
+                    )
+                )
+
+                assertEquals(200, firstUpload.statusCode, firstUpload.bodyText())
+                assertEquals(200, firstCancel.statusCode, firstCancel.bodyText())
+                assertEquals(200, secondUpload.statusCode, secondUpload.bodyText())
+                assertEquals(200, replayedCancel.statusCode, replayedCancel.bodyText())
+                assertFalse(File(root.path, fileName).exists())
+                assertContentEquals(byteArrayOf(7, 8), stagedUploadFile(root, UPLOAD_ID_B).readBytes())
+
+                val completion = dispatcher.dispatch(
+                    uploadChunkRequest(
+                        root = root,
+                        sessionToken = sessionToken,
+                        fileName = fileName,
+                        totalSize = 5,
+                        start = 2,
+                        chunk = byteArrayOf(9, 10, 11),
+                        uploadId = UPLOAD_ID_B,
+                    )
+                )
+                assertEquals(200, completion.statusCode, completion.bodyText())
+                assertContentEquals(byteArrayOf(7, 8, 9, 10, 11), File(root.path, fileName).readBytes())
+                assertFalse(stagedUploadFile(root, UPLOAD_ID_B).exists())
+            }
+        }
+    }
+
+    @Test
+    fun expiredUploadTransactionCannotDeleteItsPartialFile() = runBlocking(Dispatchers.IO) {
+        withTestKoin {
+            withUploadSharedDirectory { root, state, sessionToken ->
+                var nowMs = 0L
+                val dispatcher = dispatcher(state, nowMs = { nowMs })
+                val fileName = "expired-partial.bin"
+                val firstChunk = byteArrayOf(4, 5)
+
+                val upload = dispatcher.dispatch(
+                    uploadChunkRequest(
+                        root = root,
+                        sessionToken = sessionToken,
+                        fileName = fileName,
+                        totalSize = 5,
+                        start = 0,
+                        chunk = firstChunk,
+                    )
+                )
+                nowMs = 31L * 60L * 1000L
+                val expiredCancel = dispatcher.dispatch(
+                    uploadCancelRequest(
+                        root = root,
+                        sessionToken = sessionToken,
+                        fileName = fileName,
+                        totalSize = 5,
+                    )
+                )
+
+                assertEquals(200, upload.statusCode, upload.bodyText())
+                assertEquals(200, expiredCancel.statusCode, expiredCancel.bodyText())
+                assertFalse(File(root.path, fileName).exists())
+                assertContentEquals(firstChunk, stagedUploadFile(root, UPLOAD_ID_A).readBytes())
+            }
+        }
+    }
+
+    private fun stagedUploadFile(root: FileSimpleInfo, uploadId: String): File =
+        File(root.path, ".folderspan-download-$uploadId.part")
 
     private suspend fun withTestKoin(block: suspend () -> Unit) {
         stopKoin()
@@ -523,17 +841,32 @@ class LinkShareRouteDispatcherJvmTest {
         }
     }
 
-    private fun dispatcher(state: FileShareState): LinkShareRouteDispatcher {
+    private fun dispatcher(
+        state: FileShareState,
+        nowMs: (() -> Long)? = null,
+        maxDeclaredUploadBytes: Long = NetworkSecurityDefaults.MAX_DECLARED_TRANSFER_BYTES,
+    ): LinkShareRouteDispatcher {
+        val fileResponder = object : LinkSharePlatformFileResponder {
+            override suspend fun downloadLocalFile(
+                filePath: String,
+                request: LinkShareHttpRequest,
+                secureDestination: com.folderspan.security.ContainedDestination?,
+            ): LinkShareHttpResponse {
+                return LinkShareHttpResponse.bytes(statusCode = 500)
+            }
+        }
+        if (nowMs != null) {
+            return LinkShareRouteDispatcher(
+                fileShareState = state,
+                platformFileResponder = fileResponder,
+                nowMs = nowMs,
+                maxDeclaredUploadBytes = maxDeclaredUploadBytes,
+            )
+        }
         return LinkShareRouteDispatcher(
             fileShareState = state,
-            platformFileResponder = object : LinkSharePlatformFileResponder {
-                override suspend fun downloadLocalFile(
-                    filePath: String,
-                    request: LinkShareHttpRequest,
-                ): LinkShareHttpResponse {
-                    return LinkShareHttpResponse.bytes(statusCode = 500)
-                }
-            },
+            platformFileResponder = fileResponder,
+            maxDeclaredUploadBytes = maxDeclaredUploadBytes,
         )
     }
 
@@ -614,6 +947,21 @@ class LinkShareRouteDispatcherJvmTest {
         )
     }
 
+    private fun passwordHeaderRequest(password: String): LinkShareHttpRequest {
+        return LinkShareHttpRequest.from(
+            method = "GET",
+            rawUri = "/",
+            headers = linkShareHeadersOf(
+                "User-Agent" to USER_AGENT,
+                "Cookie" to "FolderSpanLinkShareClient=$CLIENT_ID",
+                LINK_SHARE_PASSWORD_HEADER to password,
+                "X-API-Request" to "true",
+            ),
+            remoteHost = CLIENT_IP,
+            scheme = "https",
+        )
+    }
+
     private fun uploadChunkRequest(
         root: FileSimpleInfo,
         sessionToken: String,
@@ -621,16 +969,20 @@ class LinkShareRouteDispatcherJvmTest {
         totalSize: Int,
         start: Long,
         chunk: ByteArray,
+        clientId: String = CLIENT_ID,
+        overwrite: Boolean = false,
+        uploadId: String = UPLOAD_ID_A,
     ): LinkShareHttpRequest {
         val endInclusive = start + chunk.size - 1
         return LinkShareHttpRequest.from(
             method = "POST",
-            rawUri = "/api/share/upload?target=/${root.name}&relativePath=$fileName&type=file&size=$totalSize",
+            rawUri = "/api/share/upload?target=/${root.name}&relativePath=$fileName&type=file&size=$totalSize&overwrite=$overwrite",
             headers = linkShareHeadersOf(
                 "User-Agent" to USER_AGENT,
                 "X-FolderSpan-Link-Session" to sessionToken,
-                "Cookie" to "FolderSpanLinkShareClient=$CLIENT_ID; FolderSpanLinkShareSession=$sessionToken",
+                "Cookie" to "FolderSpanLinkShareClient=$clientId; FolderSpanLinkShareSession=$sessionToken",
                 "X-API-Request" to "true",
+                LINK_SHARE_UPLOAD_ID_HEADER to uploadId,
                 "Content-Length" to chunk.size.toString(),
                 "Content-Range" to "bytes $start-$endInclusive/$totalSize",
             ),
@@ -679,6 +1031,8 @@ class LinkShareRouteDispatcherJvmTest {
         sessionToken: String,
         fileName: String,
         totalSize: Int,
+        clientId: String = CLIENT_ID,
+        uploadId: String = UPLOAD_ID_A,
     ): LinkShareHttpRequest {
         return LinkShareHttpRequest.from(
             method = "POST",
@@ -686,8 +1040,9 @@ class LinkShareRouteDispatcherJvmTest {
             headers = linkShareHeadersOf(
                 "User-Agent" to USER_AGENT,
                 "X-FolderSpan-Link-Session" to sessionToken,
-                "Cookie" to "FolderSpanLinkShareClient=$CLIENT_ID; FolderSpanLinkShareSession=$sessionToken",
+                "Cookie" to "FolderSpanLinkShareClient=$clientId; FolderSpanLinkShareSession=$sessionToken",
                 "X-API-Request" to "true",
+                LINK_SHARE_UPLOAD_ID_HEADER to uploadId,
             ),
             remoteHost = CLIENT_IP,
             scheme = "https",
@@ -704,8 +1059,11 @@ class LinkShareRouteDispatcherJvmTest {
 }
 
 private const val CLIENT_ID = "clienthidden0000"
+private const val OTHER_CLIENT_ID = "clientother0000"
 private const val CLIENT_IP = "127.0.0.1"
 private const val USER_AGENT = "Mozilla/5.0"
 private const val LINK_PASSWORD = "secret"
+private const val UPLOAD_ID_A = "00112233445566778899aabbccddeeff"
+private const val UPLOAD_ID_B = "ffeeddccbbaa99887766554433221100"
 private const val HIDDEN_FILE_NAME = ".secret.txt"
 private const val UPLOAD_FILE_NAME = "chunked.bin"

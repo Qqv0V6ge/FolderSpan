@@ -12,6 +12,7 @@ import com.folderspan.notification.NotificationFactoryConfig
 import com.folderspan.notification.RequestNotificationDispatcher
 import com.folderspan.notification.RequestNotificationFactory
 import com.folderspan.notification.RequestNotificationKind
+import com.folderspan.security.NetworkSecurityDefaults
 import com.folderspan.ui.state.main.DeviceState
 import com.folderspan.ui.state.main.NetworkState
 import com.folderspan.ui.state.main.NotificationState
@@ -229,6 +230,7 @@ class FileShareState : KoinComponent {
     // 请求单独允许网页上传的链接访问设备
     val pendingLinkShareUploadDevices = mutableStateListOf<Device>()
     private val pendingLinkShareUploadCreatedAt = mutableMapOf<String, Long>()
+    private val pendingLinkShareUploadRequestIds = mutableMapOf<String, String>()
 
     // 被拒绝单独网页上传的链接访问设备
     val rejectedLinkShareUploadDevices = mutableStateListOf<Device>()
@@ -257,13 +259,21 @@ class FileShareState : KoinComponent {
             deviceId = device.id,
             deviceName = device.name,
             timestamp = Clock.System.now().toEpochMilliseconds(),
+            requestInstanceId = newLinkShareRequestInstanceId(),
             config = notificationConfig
         )
+        pendingLinkShareUploadRequestIds[device.id] = bundle.requestId
         RequestNotificationDispatcher.post(notificationState, bundle)
         return LinkShareUploadPermissionRequestResult.Accepted
     }
 
-    fun approveLinkShareUploadDevice(deviceId: String): Boolean {
+    fun approveLinkShareUploadDevice(
+        deviceId: String,
+        expectedRequestId: String? = null,
+    ): Boolean {
+        pruneExpiredPendingLinkShareDevices()
+        if (!matchesPendingLinkShareUploadRequest(deviceId, expectedRequestId)) return false
+        if (pendingLinkShareUploadDevices.none { item -> item.id == deviceId }) return false
         val changed = updateAuthorizedLinkShareUpload(deviceId, allowUpload = true)
         pendingLinkShareUploadDevices.removeAll { item -> item.id == deviceId }
         pendingLinkShareUploadCreatedAt.remove(deviceId)
@@ -272,7 +282,11 @@ class FileShareState : KoinComponent {
         return changed
     }
 
-    fun rejectLinkShareUploadDevice(deviceId: String): Boolean {
+    fun rejectLinkShareUploadDevice(
+        deviceId: String,
+        expectedRequestId: String? = null,
+    ): Boolean {
+        if (!matchesPendingLinkShareUploadRequest(deviceId, expectedRequestId)) return false
         val device = pendingLinkShareUploadDevices.firstOrNull { item -> item.id == deviceId }
             ?: authorizedLinkShareDevices.keys.firstOrNull { item -> item.id == deviceId }
             ?: return false
@@ -339,6 +353,7 @@ class FileShareState : KoinComponent {
     // 等待授权通过链接访问文件的设备
     val pendingLinkShareDevices = mutableStateListOf<Device>()
     private val pendingLinkShareCreatedAt = mutableMapOf<String, Long>()
+    private val pendingLinkShareRequestIds = mutableMapOf<String, String>()
 
     // 被拒绝通过链接访问文件的设备
     val rejectedLinkShareDevices = mutableStateListOf<Device>()
@@ -360,22 +375,35 @@ class FileShareState : KoinComponent {
             deviceId = device.id,
             deviceName = device.name,
             timestamp = Clock.System.now().toEpochMilliseconds(),
+            requestInstanceId = newLinkShareRequestInstanceId(),
             config = config
         )
+        pendingLinkShareRequestIds[device.id] = bundle.requestId
         RequestNotificationDispatcher.post(notificationState, bundle)
     }
 
-    fun approveLinkShareDevice(deviceId: String) {
-        val device = pendingLinkShareDevices.firstOrNull { item -> item.id == deviceId } ?: return
+    fun approveLinkShareDevice(
+        deviceId: String,
+        expectedRequestId: String? = null,
+    ): Boolean {
+        pruneExpiredPendingLinkShareDevices()
+        if (!matchesPendingLinkShareRequest(deviceId, expectedRequestId)) return false
+        val device = pendingLinkShareDevices.firstOrNull { item -> item.id == deviceId } ?: return false
         val defaults = resolveLinkShareDefaults()
         pendingLinkShareDevices.removeAll { item -> item.id == deviceId }
         pendingLinkShareCreatedAt.remove(deviceId)
         authorizeLinkShareDevice(device, defaults.allowHidden, defaults.allowUpload, defaults.files)
         clearLinkShareRequestNotification(deviceId)
+        return true
     }
 
-    fun rejectLinkShareDevice(deviceId: String) {
+    fun rejectLinkShareDevice(
+        deviceId: String,
+        expectedRequestId: String? = null,
+    ): Boolean {
+        if (!matchesPendingLinkShareRequest(deviceId, expectedRequestId)) return false
         val device = pendingLinkShareDevices.firstOrNull { item -> item.id == deviceId }
+        if (expectedRequestId != null && device == null) return false
         removeAuthorizedLinkShareDevice(deviceId)
         pendingLinkShareDevices.removeAll { item -> item.id == deviceId }
         pendingLinkShareCreatedAt.remove(deviceId)
@@ -385,6 +413,7 @@ class FileShareState : KoinComponent {
             addRejectedLinkShareDevice(device)
         }
         clearLinkShareRequestNotification(deviceId)
+        return device != null
     }
 
     fun removePendingLinkShareDevice(deviceId: String) {
@@ -554,7 +583,22 @@ class FileShareState : KoinComponent {
     private val _allowUpload: MutableStateFlow<Boolean> = MutableStateFlow(false)
     val allowUpload: StateFlow<Boolean> = _allowUpload
     fun updateAllowUpload(value: Boolean) {
+        if (_allowUpload.value == value) return
         _allowUpload.value = value
+        if (!value) {
+            authorizedLinkShareDevices.entries.toList().forEach { (device, access) ->
+                if (access.allowUpload) {
+                    authorizedLinkShareDevices[device] = access.copy(allowUpload = false)
+                }
+            }
+            val pendingDeviceIds = pendingLinkShareUploadDevices.map { item -> item.id }
+            pendingLinkShareUploadDevices.clear()
+            pendingLinkShareUploadCreatedAt.clear()
+            rejectedLinkShareUploadDevices.clear()
+            linkShareSessions.clear()
+            linkShareTickets.clear()
+            pendingDeviceIds.forEach(::clearLinkShareUploadRequestNotification)
+        }
     }
 
     // HTTP服务运行状态
@@ -591,7 +635,11 @@ class FileShareState : KoinComponent {
         updateAllowUpload(SettingsUtils.easyFileShare.getAllowUpload())
 
         if (SettingsUtils.easyFileShare.getPasswordAccess()) {
-            updateConnectPassword(6.randomString(includeSpecial = false))
+            updateConnectPassword(
+                NetworkSecurityDefaults.LINK_SHARE_GENERATED_PASSWORD_LENGTH.randomString(
+                    includeSpecial = false
+                )
+            )
         } else {
             updateConnectPassword("")
         }
@@ -604,14 +652,42 @@ class FileShareState : KoinComponent {
     }
 
     private fun clearLinkShareRequestNotification(deviceId: String) {
-        val requestId = RequestNotificationFactory.requestId(RequestNotificationKind.LinkShare, deviceId)
-        RequestNotificationDispatcher.remove(notificationState, requestId)
+        pendingLinkShareRequestIds.remove(deviceId)?.let { requestId ->
+            RequestNotificationDispatcher.remove(notificationState, requestId)
+        }
+        RequestNotificationDispatcher.remove(
+            notificationState,
+            RequestNotificationFactory.requestId(RequestNotificationKind.LinkShare, deviceId),
+        )
     }
 
     private fun clearLinkShareUploadRequestNotification(deviceId: String) {
-        val requestId = RequestNotificationFactory.requestId(RequestNotificationKind.LinkShareUpload, deviceId)
-        RequestNotificationDispatcher.remove(notificationState, requestId)
+        pendingLinkShareUploadRequestIds.remove(deviceId)?.let { requestId ->
+            RequestNotificationDispatcher.remove(notificationState, requestId)
+        }
+        RequestNotificationDispatcher.remove(
+            notificationState,
+            RequestNotificationFactory.requestId(RequestNotificationKind.LinkShareUpload, deviceId),
+        )
         RequestNotificationDispatcher.remove(notificationState, legacyLinkShareUploadRequestNotificationId(deviceId))
+    }
+
+    private fun matchesPendingLinkShareRequest(
+        deviceId: String,
+        expectedRequestId: String?,
+    ): Boolean {
+        return expectedRequestId == null || pendingLinkShareRequestIds[deviceId] == expectedRequestId
+    }
+
+    private fun matchesPendingLinkShareUploadRequest(
+        deviceId: String,
+        expectedRequestId: String?,
+    ): Boolean {
+        return expectedRequestId == null || pendingLinkShareUploadRequestIds[deviceId] == expectedRequestId
+    }
+
+    private fun newLinkShareRequestInstanceId(): String {
+        return LINK_SHARE_REQUEST_INSTANCE_BYTES.randomString(includeSpecial = false)
     }
 }
 
@@ -731,6 +807,7 @@ private const val MAX_LINK_SHARE_TICKETS = 64
 private const val MAX_LINK_SHARE_PENDING_CLIENTS = 64
 private const val MAX_LINK_SHARE_CLIENT_RECORDS = 64
 private const val MAX_LINK_SHARE_REQUEST_LOG_CLIENTS = 64
+private const val LINK_SHARE_REQUEST_INSTANCE_BYTES = 32
 
 internal fun filterLinkShareableFiles(
     files: Iterable<FileSimpleInfo>,

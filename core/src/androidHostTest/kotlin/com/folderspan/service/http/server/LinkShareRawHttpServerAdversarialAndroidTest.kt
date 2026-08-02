@@ -88,6 +88,21 @@ class LinkShareRawHttpServerAdversarialAndroidTest {
     }
 
     @Test
+    fun chunkedUploadAboveBufferedBudgetIsRejectedBeforeAllocation() = runBlocking {
+        withServer { port, _, dispatchCount ->
+            Socket("127.0.0.1", port).use { client ->
+                client.send(
+                    "POST /api/share/upload HTTP/1.1\r\n" +
+                        "Host: localhost\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n" +
+                        "800001\r\n"
+                )
+                awaitClosed(client)
+            }
+            assertEquals(0, dispatchCount.get())
+        }
+    }
+
+    @Test
     fun stopClosesActiveClientImmediately() = runBlocking {
         withServer { port, server, dispatchCount ->
             Socket("127.0.0.1", port).use { client ->

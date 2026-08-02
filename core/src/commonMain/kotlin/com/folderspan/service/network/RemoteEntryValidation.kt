@@ -26,3 +26,17 @@ internal fun requireSafeRemoteEntryName(rawName: String): String {
     }
     return name
 }
+
+internal fun requireMatchingRemoteEntryName(
+    rawName: String,
+    relativePath: UntrustedRelativePath,
+): String {
+    val name = requireSafeRemoteEntryName(rawName)
+    if (relativePath.segments.lastOrNull() != name) {
+        throw SecurityBoundaryException(
+            code = "ENTRY_NAME_PATH_MISMATCH",
+            message = "Remote listing entry name does not match its validated path",
+        )
+    }
+    return name
+}

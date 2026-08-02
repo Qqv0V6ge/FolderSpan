@@ -23,8 +23,12 @@ suspend fun handleDeviceConnectRequest(
     connectionType: DeviceConnectType,
     database: FolderSpanDatabase,
     deviceState: DeviceState,
-    roleId: Long? = null
+    roleId: Long? = null,
+    requestId: String? = null,
 ): DeviceConnectActionResult {
+    if (requestId != null && !deviceState.isCurrentConnectionRequest(socketDevice.id, requestId)) {
+        return DeviceConnectActionResult.Completed
+    }
     val deviceConnect = database.deviceConnectQueries.queryByIdAndCategory(
         socketDevice.id,
         DeviceCategory.SERVER
@@ -45,7 +49,8 @@ suspend fun handleDeviceConnectRequest(
                 deviceId = socketDevice.id,
                 connectionType = connectionType,
                 requestedAt = requestedAt,
-                deviceName = socketDevice.name
+                deviceName = socketDevice.name,
+                expectedRequestId = requestId,
             )
             return DeviceConnectActionResult.Completed
         }
@@ -63,7 +68,8 @@ suspend fun handleDeviceConnectRequest(
             deviceId = socketDevice.id,
             connectionType = connectionType,
             requestedAt = requestedAt,
-            deviceName = socketDevice.name
+            deviceName = socketDevice.name,
+            expectedRequestId = requestId,
         )
         return DeviceConnectActionResult.Completed
     }
@@ -72,7 +78,8 @@ suspend fun handleDeviceConnectRequest(
         deviceId = socketDevice.id,
         connectionType = connectionType,
         requestedAt = requestedAt,
-        deviceName = socketDevice.name
+        deviceName = socketDevice.name,
+        expectedRequestId = requestId,
     )
     if (connectionType == DeviceConnectType.AUTO_CONNECT || connectionType == DeviceConnectType.PERMANENTLY_BANNED) {
         database.deviceConnectQueries.updateNameConnectTypeRoleIdByIdAndCategory(
@@ -92,8 +99,12 @@ suspend fun handleDeviceShareRequest(
     action: DeviceShareRequestAction,
     database: FolderSpanDatabase,
     deviceState: DeviceState,
-    savePath: String? = null
+    savePath: String? = null,
+    requestId: String? = null,
 ) {
+    if (requestId != null && !deviceState.isCurrentShareRequest(socketDevice.id, requestId)) {
+        return
+    }
     when (action) {
         DeviceShareRequestAction.Save -> {
             val resolvedPath = resolveShareSavePath(database, socketDevice.id, savePath)
@@ -146,7 +157,7 @@ suspend fun handleDeviceShareRequest(
             )
         }
     }
-    deviceState.removeShareRequest(socketDevice.id)
+    deviceState.removeShareRequest(socketDevice.id, requestId)
 }
 
 private suspend fun resolveShareSavePath(

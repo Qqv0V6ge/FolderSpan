@@ -3,6 +3,7 @@ package com.folderspan.service.webrtc
 import com.folderspan.extensions.isConnectionException
 import com.folderspan.service.webrtc.signaling.SignalingMessage
 import com.folderspan.service.webrtc.signaling.WebRtcSignalingClient
+import com.folderspan.service.webrtc.signaling.isSecureWebRtcSignalingUrl
 import io.ktor.util.network.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.Flow
@@ -96,10 +97,13 @@ class WebRtcRoomConnectionTester(
     }
 
     private fun validate(wssUrl: String): WebRtcRoomConnectionTestResult.Failure? {
-        return if (wssUrl.isBlank()) {
-            WebRtcRoomConnectionTestResult.Failure("WebSocket 地址不能为空。")
-        } else {
-            null
+        return when {
+            wssUrl.isBlank() -> WebRtcRoomConnectionTestResult.Failure("WebSocket 地址不能为空。")
+            !isSecureWebRtcSignalingUrl(wssUrl) -> {
+                WebRtcRoomConnectionTestResult.Failure("WebSocket 地址必须使用 wss://。")
+            }
+
+            else -> null
         }
     }
 }

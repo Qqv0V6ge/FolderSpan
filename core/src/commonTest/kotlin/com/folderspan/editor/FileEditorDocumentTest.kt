@@ -4,6 +4,8 @@ import com.folderspan.test.createInMemorySettings
 import com.folderspan.test.runSuspendTest
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import kotlin.test.Test
@@ -101,11 +103,11 @@ class FileEditorDocumentTest {
 
         assertTrue(document.initialize().isSuccess)
         withTimeout(5_000L) {
-            while (source.reads.none { (start, end) -> start == pageSize && end - start == pageSize }) {
+            while (source.snapshotReads().none { (start, end) -> start == pageSize && end - start == pageSize }) {
                 yield()
             }
         }
-        val prefetchedNextPageReads = source.reads.count { (start, end) ->
+        val prefetchedNextPageReads = source.snapshotReads().count { (start, end) ->
             start == pageSize && end - start == pageSize
         }
 
@@ -113,9 +115,9 @@ class FileEditorDocumentTest {
 
         assertEquals(
             prefetchedNextPageReads,
-            source.reads.count { (start, end) -> start == pageSize && end - start == pageSize },
+            source.snapshotReads().count { (start, end) -> start == pageSize && end - start == pageSize },
         )
-        assertTrue(source.reads.all { (start, end) -> end - start <= DEFAULT_FILE_EDITOR_PAGE_SIZE })
+        assertTrue(source.snapshotReads().all { (start, end) -> end - start <= DEFAULT_FILE_EDITOR_PAGE_SIZE })
         assertEquals(1L, document.state.value.pageIndex)
         assertEquals(32_768L, document.state.value.pageCount)
     }
@@ -798,11 +800,18 @@ class FileEditorDocumentTest {
         override val size: Long,
         override val canWrite: Boolean = false,
     ) : FileEditorContentSource {
-        val reads = mutableListOf<Pair<Long, Long>>()
+        private val readsMutex = Mutex()
+        private val reads = mutableListOf<Pair<Long, Long>>()
 
         override suspend fun readRange(startOffset: Long, endOffsetExclusive: Long): Result<ByteArray> {
-            reads += startOffset to endOffsetExclusive
+            readsMutex.withLock {
+                reads += startOffset to endOffsetExclusive
+            }
             return Result.success(ByteArray((endOffsetExclusive - startOffset).toInt()) { 0x41 })
+        }
+
+        suspend fun snapshotReads(): List<Pair<Long, Long>> = readsMutex.withLock {
+            reads.toList()
         }
 
         override suspend fun replaceContent(

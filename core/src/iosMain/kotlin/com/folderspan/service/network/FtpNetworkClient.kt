@@ -39,12 +39,17 @@ import platform.Foundation.*
 import platform.curl.CURLE_OK
 import platform.curl.CURLINFO_RESPONSE_CODE
 import platform.curl.CURLOPT_CUSTOMREQUEST
+import platform.curl.CURLOPT_CONNECTTIMEOUT_MS
 import platform.curl.CURLOPT_FTPPORT
 import platform.curl.CURLOPT_INFILESIZE_LARGE
+import platform.curl.CURLOPT_LOW_SPEED_LIMIT
+import platform.curl.CURLOPT_LOW_SPEED_TIME
 import platform.curl.CURLOPT_NOBODY
+import platform.curl.CURLOPT_NOSIGNAL
 import platform.curl.CURLOPT_PASSWORD
 import platform.curl.CURLOPT_SSL_VERIFYPEER
 import platform.curl.CURLOPT_SSL_VERIFYHOST
+import platform.curl.CURLOPT_TIMEOUT_MS
 import platform.curl.CURLOPT_QUOTE
 import platform.curl.CURLOPT_READDATA
 import platform.curl.CURLOPT_READFUNCTION
@@ -507,6 +512,23 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
     private fun configureCommon(curl: COpaquePointer, url: String) {
         val ftpExtras = network.extras.ftp
         curl_easy_setopt(curl, CURLOPT_URL, url)
+        curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L)
+        curl_easy_setopt(
+            curl,
+            CURLOPT_CONNECTTIMEOUT_MS,
+            NetworkSecurityDefaults.networkWork.handshakeDeadlineMs,
+        )
+        curl_easy_setopt(
+            curl,
+            CURLOPT_TIMEOUT_MS,
+            NetworkSecurityDefaults.networkWork.maxDurationMs,
+        )
+        curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, 1L)
+        curl_easy_setopt(
+            curl,
+            CURLOPT_LOW_SPEED_TIME,
+            (NetworkSecurityDefaults.networkWork.idleReadDeadlineMs / 1_000L).coerceAtLeast(1L),
+        )
         val username = network.username.ifBlank { "anonymous" }
         curl_easy_setopt(curl, CURLOPT_USERNAME, username)
         curl_easy_setopt(curl, CURLOPT_PASSWORD, network.password)

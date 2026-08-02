@@ -46,7 +46,7 @@ val commonScreenModule = module {
     single { FileRecentState() }
     single { FileShareState() }
     single { SettingsState(get()) }
-    single { DeviceRoleState(get()) }
+    single { DeviceRoleState(get(), get()) }
     single { DevicePermissionState(get()) }
     single { DeviceSettingsState(get()) }
     single { DeviceCertificateState(get()) }

@@ -7,6 +7,13 @@ import com.folderspan.data.file.PathInfo
 import com.folderspan.exception.AuthorityException
 import com.folderspan.exception.EmptyDataException
 import com.folderspan.extensions.getFileAndFolder
+import com.folderspan.security.DestinationOperation
+import com.folderspan.security.ContainedDestination
+import com.folderspan.security.NetworkSecurityDefaults
+import com.folderspan.security.SecurityBoundaryException
+import com.folderspan.security.UntrustedRelativePath
+import com.folderspan.security.platformDestinationContainment
+import com.folderspan.security.platformHandleBoundLocalPathAccess
 import com.folderspan.service.data.CreateDirectoryRequest
 import com.folderspan.service.data.DeleteDirectoryRequest
 import com.folderspan.service.data.ListRequest
@@ -22,7 +29,7 @@ typealias DevicePathEntries = Map<Pair<FileProtocol, String>, MutableList<FileSi
 
 class DevicePathService internal constructor(
     private val deviceCertificateState: DeviceCertificateState,
-    private val listDirectory: suspend (String) -> Result<List<FileSimpleInfo>>,
+    private val listDirectory: suspend (ContainedDestination) -> Result<List<FileSimpleInfo>>,
     private val listLimiter: DirectoryListLimiter,
     private val localDeviceIdProvider: () -> String,
 ) {
@@ -33,9 +40,9 @@ class DevicePathService internal constructor(
         },
     ) : this(
         deviceCertificateState = deviceCertificateState,
-        listDirectory = { path ->
+        listDirectory = { destination ->
             withContext(Dispatchers.Default) {
-                path.getFileAndFolder()
+                platformHandleBoundLocalPathAccess().list(destination)
             }
         },
         listLimiter = defaultDirectoryListLimiter(
@@ -49,16 +56,18 @@ class DevicePathService internal constructor(
         if (authResult.isFailure) {
             return Result.failure(authResult.exceptionOrNull() ?: AuthorityException("无效的认证令牌"))
         }
-        val denied = deviceCertificateState.checkPermission(authToken, request.path, "read")
-        if (denied) {
-            return Result.failure(AuthorityException("没有权限访问该路径"))
-        }
         if (request.path.isEmpty()) {
             return Result.failure(IllegalArgumentException("路径不能为空"))
         }
+        val destination = resolveAuthorizedPath(
+            authToken = authToken,
+            targetPath = request.path,
+            permission = "read",
+            operation = DestinationOperation.Read,
+        ).getOrElse { error -> return Result.failure(error) }
 
         val fileAndFolder = listLimiter.withPermit {
-            listDirectory(request.path)
+            listDirectory(destination)
         }
         if (fileAndFolder.isFailure) {
             val error = fileAndFolder.exceptionOrNull() ?: Exception("获取路径失败")
@@ -67,13 +76,22 @@ class DevicePathService internal constructor(
             }
             return Result.failure(error)
         }
+        val listedEntries = fileAndFolder.getOrDefault(emptyList())
+        if (listedEntries.size > NetworkSecurityDefaults.networkWork.maxParsedItems) {
+            return Result.failure(
+                SecurityBoundaryException(
+                    code = "DIRECTORY_ENTRY_LIMIT",
+                    message = "目录条目数量超过设备接口安全上限",
+                ),
+            )
+        }
 
         val localDeviceId = localDeviceIdProvider()
         return Result.success(
             buildDevicePathEntries(
-                requestPath = request.path,
+                requestPath = destination.targetPath,
                 localDeviceId = localDeviceId,
-                fileSimpleInfos = fileAndFolder.getOrDefault(emptyList())
+                fileSimpleInfos = listedEntries
             )
         )
     }
@@ -104,8 +122,9 @@ class DevicePathService internal constructor(
             path = request.path,
             permission = "read",
             emptyPathMessage = "路径不能为空",
-        ) {
-            PathUtils.exists(request.path)
+            operation = DestinationOperation.Read,
+        ) { destination ->
+            platformHandleBoundLocalPathAccess().exists(destination).getOrThrow()
         }
     }
 
@@ -115,9 +134,9 @@ class DevicePathService internal constructor(
             path = request.path,
             permission = "write",
             emptyPathMessage = "路径不能为空",
-        ) {
-            PathUtils.createDirectoryIfNotExists(request.path)
-            true
+            operation = DestinationOperation.Create,
+        ) { destination ->
+            platformHandleBoundLocalPathAccess().createDirectories(destination).getOrThrow()
         }
     }
 
@@ -127,9 +146,9 @@ class DevicePathService internal constructor(
             path = request.path,
             permission = "remove",
             emptyPathMessage = "路径不能为空",
-        ) {
-            PathUtils.deleteDirectory(request.path)
-            true
+            operation = DestinationOperation.Delete,
+        ) { destination ->
+            platformHandleBoundLocalPathAccess().deleteDirectory(destination).getOrThrow()
         }
     }
 
@@ -138,24 +157,81 @@ class DevicePathService internal constructor(
         path: String,
         permission: String,
         emptyPathMessage: String,
-        block: () -> Boolean,
+        operation: DestinationOperation,
+        block: (ContainedDestination) -> Boolean,
     ): Result<Boolean> {
         val authResult = ensureAuthorized(authToken)
         if (authResult.isFailure) {
             return Result.failure(authResult.exceptionOrNull() ?: AuthorityException("无效的认证令牌"))
         }
-        val denied = deviceCertificateState.checkPermission(authToken, path, permission)
-        if (denied) {
-            return Result.failure(AuthorityException("没有权限访问该路径"))
-        }
         if (path.isEmpty()) {
             return Result.failure(IllegalArgumentException(emptyPathMessage))
         }
+        val destination = resolveAuthorizedPath(
+            authToken = authToken,
+            targetPath = path,
+            permission = permission,
+            operation = operation,
+        ).getOrElse { error -> return Result.failure(error) }
         return withContext(Dispatchers.Default) {
-            runCatching(block)
+            runCatching { block(destination) }
         }.onFailure { error ->
-            LogKit.e("设备路径操作失败: path=$path, permission=$permission, msg=${error.message}", error)
+            LogKit.e("设备路径操作失败: permission=$permission, msg=${error.message}", error)
         }
+    }
+
+    private suspend fun resolveAuthorizedPath(
+        authToken: String,
+        targetPath: String,
+        permission: String,
+        operation: DestinationOperation,
+    ): Result<ContainedDestination> = runCatching {
+        val authorizedPath = deviceCertificateState.authorizedRootFor(
+            token = authToken,
+            path = targetPath,
+            permission = permission,
+        ) ?: throw AuthorityException("没有权限访问该路径")
+        val separator = PathUtils.getPathSeparator().ifBlank { "/" }
+        val rootWithForwardSeparators = authorizedPath.replace('\\', '/')
+        val normalizedRoot = rootWithForwardSeparators.trimEnd('/').ifBlank {
+            if (rootWithForwardSeparators.startsWith('/')) "/" else ""
+        }
+        val normalizedTarget = targetPath.replace('\\', '/').trimEnd('/')
+        val ignoreCase = separator == "\\"
+        val rootForContainment: String
+        val relative: String
+        if (normalizedTarget.equals(normalizedRoot, ignoreCase = ignoreCase)) {
+            val parent = normalizedRoot
+                .substringBeforeLast('/', missingDelimiterValue = "")
+                .let { candidate ->
+                    if (candidate.length == 2 && candidate[1] == ':') "$candidate/" else candidate
+                }
+            if (parent.isBlank()) {
+                throw SecurityBoundaryException(
+                    code = "INVALID_AUTHORIZED_ROOT",
+                    message = "A filesystem root cannot be used as a direct device path target",
+                )
+            }
+            rootForContainment = parent.replace("/", separator)
+            relative = normalizedRoot.substringAfterLast('/')
+        } else {
+            val prefix = if (normalizedRoot == "/") "/" else "$normalizedRoot/"
+            if (!normalizedTarget.startsWith(prefix, ignoreCase = ignoreCase)) {
+                throw SecurityBoundaryException(
+                    code = "DESTINATION_ESCAPE",
+                    message = "Device path escapes the authorized permission root",
+                )
+            }
+            rootForContainment = authorizedPath
+            relative = normalizedTarget.substring(prefix.length)
+        }
+        platformDestinationContainment()
+            .resolve(
+                authorizedRoot = rootForContainment,
+                relativePath = UntrustedRelativePath.parse(relative),
+                operation = operation,
+            )
+            .getOrThrow()
     }
 
     private fun ensureAuthorized(authToken: String): Result<Unit> {

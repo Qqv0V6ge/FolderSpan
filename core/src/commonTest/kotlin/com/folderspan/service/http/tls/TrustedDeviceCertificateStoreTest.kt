@@ -15,7 +15,8 @@ class TrustedDeviceCertificateStoreTest {
         val key = TrustedDeviceCertificateStore.settingsKey(longDeviceId)
 
         assertTrue(key.length <= 80)
-        assertTrue(key.startsWith("trustedTlsFp."))
+        assertTrue(key.startsWith("trustedTlsFp2."))
+        assertEquals(64, key.removePrefix("trustedTlsFp2.").length)
     }
 
     @Test

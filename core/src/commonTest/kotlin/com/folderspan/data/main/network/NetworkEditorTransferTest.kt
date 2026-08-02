@@ -5,13 +5,23 @@ import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.service.network.NetworkClient
 import com.folderspan.service.network.NetworkFileEntry
 import com.folderspan.test.runSuspendTest
+import com.folderspan.utils.FileUtils
+import com.folderspan.utils.PathUtils
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class NetworkEditorTransferTest {
     @Test
     fun editorTransfersDelegateWithoutBufferingWholeFile() = runSuspendTest {
+        val separator = PathUtils.getPathSeparator()
+        val testRoot = PathUtils.getCachePath().trimEnd('/', '\\') +
+            separator + "folderspan-network-editor-transfer-test"
+        PathUtils.deleteDirectory(testRoot)
+        PathUtils.createDirectoryIfNotExists(testRoot)
+        val downloadPath = testRoot + separator + "editor-large.txt"
+        val uploadPath = testRoot + separator + "editor-save.txt"
         val client = RecordingNetworkClient()
         val network = object : Network(
             name = "S3",
@@ -37,26 +47,33 @@ class NetworkEditorTransferTest {
         )
         val downloadProgress = mutableListOf<Pair<Long, Long>>()
 
-        val download = network.downloadFileToLocal(file, "/cache/editor-large.txt") { completed, total ->
-            downloadProgress += completed to total
-        }
-        val upload = network.uploadFileFromLocal(
-            localPath = "/cache/editor-save.txt",
-            remotePath = file.path,
-            size = file.size,
-        )
+        try {
+            val download = network.downloadFileToLocal(file, downloadPath) { completed, total ->
+                downloadProgress += completed to total
+            }
+            val upload = network.uploadFileFromLocal(
+                localPath = uploadPath,
+                remotePath = file.path,
+                size = file.size,
+            )
 
-        assertTrue(download.getOrThrow())
-        assertTrue(upload.getOrThrow())
-        assertEquals(
-            DownloadCall(file.path, "/cache/editor-large.txt", file.size),
-            client.downloadCall,
-        )
-        assertEquals(
-            UploadCall("/cache/editor-save.txt", file.path, file.size),
-            client.uploadCall,
-        )
-        assertEquals(listOf(file.size / 2 to file.size, file.size to file.size), downloadProgress)
+            assertTrue(download.getOrThrow())
+            assertTrue(upload.getOrThrow())
+            val downloadCall = requireNotNull(client.downloadCall)
+            assertEquals(file.path, downloadCall.remotePath)
+            assertEquals(file.size, downloadCall.size)
+            assertTrue(downloadCall.localPath.startsWith(testRoot + separator + ".folderspan-download-"))
+            assertTrue(downloadCall.localPath.endsWith(".part"))
+            assertFalse(PathUtils.exists(downloadCall.localPath))
+            assertEquals(file.size, FileUtils.getFile(downloadPath).getOrThrow().size)
+            assertEquals(
+                UploadCall(uploadPath, file.path, file.size),
+                client.uploadCall,
+            )
+            assertEquals(listOf(file.size / 2 to file.size, file.size to file.size), downloadProgress)
+        } finally {
+            PathUtils.deleteDirectory(testRoot)
+        }
     }
 
     private data class DownloadCall(val remotePath: String, val localPath: String, val size: Long)
@@ -79,6 +96,11 @@ class NetworkEditorTransferTest {
             onProgress: (Long, Long) -> Unit,
         ): Result<Boolean> {
             downloadCall = DownloadCall(remotePath, localPath, size)
+            if (size > 0L) {
+                FileUtils.writeBytes(localPath, size, byteArrayOf(0), size - 1L).getOrThrow()
+            } else {
+                FileUtils.createFile(localPath).getOrThrow()
+            }
             onProgress(size / 2, size)
             onProgress(size, size)
             return Result.success(true)

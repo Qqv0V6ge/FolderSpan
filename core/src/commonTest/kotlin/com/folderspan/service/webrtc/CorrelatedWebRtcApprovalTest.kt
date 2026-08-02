@@ -1,11 +1,14 @@
 package com.folderspan.service.webrtc
 
+import com.folderspan.service.webrtc.controller.approvePendingInboundWebRtcApproval
+import com.folderspan.service.webrtc.controller.rejectPendingInboundWebRtcApproval
 import com.folderspan.service.webrtc.signaling.CorrelatedWebRtcApprovalStore
 import com.folderspan.service.webrtc.signaling.WebRtcApprovalDirection
 import com.folderspan.service.webrtc.signaling.WebRtcApprovalState
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class CorrelatedWebRtcApprovalTest {
@@ -128,5 +131,79 @@ class CorrelatedWebRtcApprovalTest {
                 terminalState = WebRtcApprovalState.Approved,
             ),
         )
+    }
+
+    @Test
+    fun staleRejectCannotCompleteCurrentInboundApproval() {
+        val store = CorrelatedWebRtcApprovalStore(nowMs = { 1_000L })
+        val currentRequestId = "current-request-id-000001"
+        store.registerInbound(
+            signalingSessionId = "session",
+            localPeerId = "local",
+            remotePeerId = "remote",
+            requestId = currentRequestId,
+        )
+
+        assertNull(
+            rejectPendingInboundWebRtcApproval(
+                approvalStore = store,
+                signalingSessionId = "session",
+                localPeerId = "local",
+                remotePeerId = "remote",
+                expectedRequestId = "stale-request-id-000001",
+            ),
+        )
+        assertEquals(
+            currentRequestId,
+            store.pendingInbound("session", "local", "remote")?.requestId,
+        )
+        assertEquals(
+            currentRequestId,
+            rejectPendingInboundWebRtcApproval(
+                approvalStore = store,
+                signalingSessionId = "session",
+                localPeerId = "local",
+                remotePeerId = "remote",
+                expectedRequestId = currentRequestId,
+            ),
+        )
+        assertNull(store.pendingInbound("session", "local", "remote"))
+    }
+
+    @Test
+    fun staleApprovalCannotCompleteCurrentInboundApproval() {
+        val store = CorrelatedWebRtcApprovalStore(nowMs = { 1_000L })
+        val currentRequestId = "current-request-id-000002"
+        store.registerInbound(
+            signalingSessionId = "session",
+            localPeerId = "local",
+            remotePeerId = "remote",
+            requestId = currentRequestId,
+        )
+
+        assertNull(
+            approvePendingInboundWebRtcApproval(
+                approvalStore = store,
+                signalingSessionId = "session",
+                localPeerId = "local",
+                remotePeerId = "remote",
+                expectedRequestId = "stale-request-id-000002",
+            ),
+        )
+        assertEquals(
+            currentRequestId,
+            store.pendingInbound("session", "local", "remote")?.requestId,
+        )
+        assertEquals(
+            currentRequestId,
+            approvePendingInboundWebRtcApproval(
+                approvalStore = store,
+                signalingSessionId = "session",
+                localPeerId = "local",
+                remotePeerId = "remote",
+                expectedRequestId = currentRequestId,
+            ),
+        )
+        assertEquals(WebRtcApprovalState.Approved, store.snapshot().single().state)
     }
 }

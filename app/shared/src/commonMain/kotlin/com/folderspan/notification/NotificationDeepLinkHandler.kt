@@ -123,7 +123,8 @@ object NotificationDeepLinkHandler : KoinComponent {
                             socketDevice = socketDevice,
                             connectionType = DeviceConnectType.APPROVED,
                             database = database,
-                            deviceState = deviceState
+                            deviceState = deviceState,
+                            requestId = requestInfo.requestId,
                         )
                     ) {
                         is DeviceConnectActionResult.RequiresRoleSelection -> {
@@ -147,11 +148,17 @@ object NotificationDeepLinkHandler : KoinComponent {
             }
 
             RequestNotificationKind.LinkShare -> {
-                fileShareState.approveLinkShareDevice(requestInfo.deviceId)
+                fileShareState.approveLinkShareDevice(
+                    deviceId = requestInfo.deviceId,
+                    expectedRequestId = requestInfo.requestId,
+                )
             }
 
             RequestNotificationKind.LinkShareUpload -> {
-                fileShareState.approveLinkShareUploadDevice(requestInfo.deviceId)
+                fileShareState.approveLinkShareUploadDevice(
+                    deviceId = requestInfo.deviceId,
+                    expectedRequestId = requestInfo.requestId,
+                )
             }
         }
     }
@@ -173,7 +180,8 @@ object NotificationDeepLinkHandler : KoinComponent {
                     deviceId = requestInfo.deviceId,
                     connectionType = DeviceConnectType.REJECTED,
                     requestedAt = requestedAt,
-                    deviceName = requestInfo.deviceName
+                    deviceName = requestInfo.deviceName,
+                    expectedRequestId = requestInfo.requestId,
                 )
             }
 
@@ -188,17 +196,24 @@ object NotificationDeepLinkHandler : KoinComponent {
                         socketDevice = socketDevice,
                         action = DeviceShareRequestAction.Reject,
                         database = database,
-                        deviceState = deviceState
+                        deviceState = deviceState,
+                        requestId = requestInfo.requestId,
                     )
                 }
             }
 
             RequestNotificationKind.LinkShare -> {
-                fileShareState.rejectLinkShareDevice(requestInfo.deviceId)
+                fileShareState.rejectLinkShareDevice(
+                    deviceId = requestInfo.deviceId,
+                    expectedRequestId = requestInfo.requestId,
+                )
             }
 
             RequestNotificationKind.LinkShareUpload -> {
-                fileShareState.rejectLinkShareUploadDevice(requestInfo.deviceId)
+                fileShareState.rejectLinkShareUploadDevice(
+                    deviceId = requestInfo.deviceId,
+                    expectedRequestId = requestInfo.requestId,
+                )
             }
         }
     }
@@ -275,7 +290,8 @@ object NotificationDeepLinkHandler : KoinComponent {
                 socketDevice = socketDevice,
                 action = action,
                 database = database,
-                deviceState = deviceState
+                deviceState = deviceState,
+                requestId = requestInfo.requestId,
             )
         }
     }

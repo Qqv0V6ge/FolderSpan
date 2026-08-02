@@ -16,6 +16,7 @@ import com.folderspan.editor.FileEditorUnsupportedOperationException
 import com.folderspan.service.data.RenameInfo
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.PathUtils
+import com.folderspan.utils.copyLocalFileAccessMetadata
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -445,6 +446,17 @@ private suspend fun replaceLocalFileAtomically(
     if (backup.isFailure || !backup.getOrDefault(false)) {
         deleteLocalFileBestEffort(stagedPath)
         return Result.failure(backup.exceptionOrNull() ?: Exception("创建文件备份失败"))
+    }
+
+    val metadata = withContext(Dispatchers.Default) {
+        copyLocalFileAccessMetadata(backupPath, stagedPath)
+    }
+    if (metadata.isFailure) {
+        withContext(Dispatchers.Default) {
+            FileUtils.rename(parts.parent, backupName, parts.name)
+        }
+        deleteLocalFileBestEffort(stagedPath)
+        return Result.failure(metadata.exceptionOrNull() ?: Exception("复制文件访问元数据失败"))
     }
 
     val activate = withContext(Dispatchers.Default) {

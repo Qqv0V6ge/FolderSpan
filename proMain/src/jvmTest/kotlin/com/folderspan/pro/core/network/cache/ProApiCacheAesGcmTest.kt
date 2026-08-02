@@ -8,18 +8,40 @@ import javax.crypto.spec.SecretKeySpec
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
 
 class ProApiCacheAesGcmTest {
     @Test
-    fun embeddedKeyProviderDoesNotPersistKeyToSettings() {
+    fun ephemeralKeyProviderDoesNotPersistKeyToSettingsOrReuseAcrossInstances() {
         val settings = createInMemorySettings()
-        val provider = EmbeddedProApiCacheKeyProvider
+        val provider = EphemeralProApiCacheKeyProvider()
+        val otherProvider = EphemeralProApiCacheKeyProvider()
 
         val first = provider.keyMaterial()
         val second = provider.keyMaterial()
 
         assertContentEquals(first.encryptionKey, second.encryptionKey)
+        assertFalse(first.encryptionKey.contentEquals(otherProvider.keyMaterial().encryptionKey))
         assertEquals(0, settings.size)
+    }
+
+    @Test
+    fun cachePayloadCannotBeDecryptedByAnotherProcessKey() = runTest {
+        val key = ApiCacheKey.from(
+            method = "GET",
+            url = "https://api.example.test/v1/profile",
+            userScope = "user-a",
+        )
+        val writer = ProApiCacheCrypto(EphemeralProApiCacheKeyProvider())
+        val reader = ProApiCacheCrypto(EphemeralProApiCacheKeyProvider())
+        val encrypted = writer.encrypt(
+            plainText = "private-profile".encodeToByteArray(),
+            namespace = "profile",
+            key = key,
+        )
+
+        assertNull(reader.decrypt(encrypted, namespace = "profile", key = key))
     }
 
     @Test

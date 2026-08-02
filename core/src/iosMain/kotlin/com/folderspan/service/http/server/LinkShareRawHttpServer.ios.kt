@@ -2,12 +2,14 @@ package com.folderspan.service.http.server
 
 import strings.AppStrings
 
+import com.folderspan.security.checkedBufferedChunkCount
 import com.folderspan.service.http.server.linkshare.LinkShareHttpHeader
 import com.folderspan.service.http.server.linkshare.LinkShareHttpRequest
 import com.folderspan.service.http.server.linkshare.LinkShareHttpRequestBody
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponse
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponseBody
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponseBodyWriter
+import com.folderspan.service.http.server.linkshare.linkShareBufferedRequestBodyLimitBytes
 import com.folderspan.service.http.server.linkshare.linkShareRequestBodyLimitBytes
 import com.folderspan.service.http.tls.DeviceTlsIdentity
 import com.folderspan.utils.LogKit
@@ -292,9 +294,13 @@ internal class LinkShareRawHttpServer(
             MAX_REQUEST_BODY_BYTES,
             linkShareRequestBodyLimitBytes(target.substringBefore("?")),
         )
+        val maxBufferedBodyBytes = minOf(
+            maxBodyBytes,
+            linkShareBufferedRequestBodyLimitBytes(target.substringBefore("?")),
+        )
         if (contentLength !in 0L..maxBodyBytes) throw IllegalArgumentException("请求体过大")
         val body = when {
-            isChunked -> LinkShareHttpRequestBody.Bytes(readChunkedBody(connection, maxBodyBytes))
+            isChunked -> LinkShareHttpRequestBody.Bytes(readChunkedBody(connection, maxBufferedBodyBytes))
             contentLength <= 0L -> LinkShareHttpRequestBody.Empty
             target.substringBefore("?") == "/api/share/upload" -> ConnectionLinkShareRequestBody(connection, contentLength)
             else -> LinkShareHttpRequestBody.Bytes(readExact(connection, contentLength.toInt()))
@@ -420,6 +426,7 @@ internal class LinkShareRawHttpServer(
             if (remainingBytes <= 0L) return EOF
             val readLength = minOf(length.toLong(), remainingBytes).toInt()
             val read = connection.read(buffer, offset, readLength)
+            if (read <= 0) return EOF
             if (read > 0) remainingBytes -= read.toLong()
             return read
         }
@@ -522,7 +529,7 @@ internal class LinkShareRawHttpServer(
         var offset = 0
         while (offset < length) {
             val read = connection.read(result, offset, length - offset)
-            if (read < 0) throw LinkShareRawEofException("请求体不完整")
+            if (read <= 0) throw LinkShareRawEofException("请求体不完整")
             offset += read
         }
         return result
@@ -545,10 +552,11 @@ internal class LinkShareRawHttpServer(
                 }
                 break
             }
-            totalBytes += chunkSize
-            if (totalBytes > maxBodyBytes || chunkSize > Int.MAX_VALUE) {
+            if (chunkSize > Int.MAX_VALUE || chunkSize > maxBodyBytes - totalBytes) {
                 throw IllegalArgumentException("请求体过大")
             }
+            totalBytes += chunkSize
+            checkedBufferedChunkCount(chunks.size)
             chunks.add(readExact(connection, chunkSize.toInt()))
             val terminator = readHttpLine(connection)
             if (terminator.isNotEmpty()) throw IllegalArgumentException("无效的 chunked 请求体")

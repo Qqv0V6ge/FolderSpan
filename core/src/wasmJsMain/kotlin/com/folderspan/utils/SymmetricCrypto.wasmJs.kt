@@ -64,9 +64,7 @@ private external val cryptoJsModule: JsAny
       if (typeof globalThis !== "undefined" && globalThis.crypto && globalThis.crypto.getRandomValues) {
         globalThis.crypto.getRandomValues(ivBytes);
       } else {
-        for (let i = 0; i < ivBytes.length; i += 1) {
-          ivBytes[i] = Math.floor(Math.random() * 256);
-        }
+        throw new Error("Secure random source unavailable");
       }
 
       const ivWordArray = bytesToWordArray(ivBytes);

@@ -2,6 +2,8 @@ package com.folderspan.service.network
 
 import com.folderspan.data.main.network.*
 import com.folderspan.exception.NetworkUnsupportedException
+import com.folderspan.security.NetworkSecurityDefaults
+import com.folderspan.security.SecurityBoundaryException
 
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -15,8 +17,11 @@ import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteReadChannel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import java.nio.file.Files
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -69,6 +74,91 @@ class WebDavNetworkClientTest {
 
         assertTrue(result.isFailure)
         assertTrue(result.exceptionOrNull() is NetworkUnsupportedException)
+    }
+
+    @Test
+    fun downloadRejectsOversizedErrorResponseBeforeBuffering() = runBlocking {
+        val engine = MockEngine {
+            respond(
+                content = ByteReadChannel("error"),
+                status = HttpStatusCode.BadGateway,
+                headers = headersOf(
+                    HttpHeaders.ContentLength,
+                    (NetworkSecurityDefaults.networkWork.maxResponseBytes + 1L).toString(),
+                ),
+            )
+        }
+        val client = WebDavNetworkClient(
+            buildNetwork(WebDavDriveExtras()),
+            HttpClient(engine),
+        )
+
+        val result = client.download(
+            remotePath = "/source/file.txt",
+            localPath = "/unused",
+            size = 0L,
+            onProgress = { _, _ -> },
+        )
+
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull() is SecurityBoundaryException)
+    }
+
+    @Test
+    fun downloadSizeBudgetAcceptsExactLimitAndRejectsOneOverBeforeCreatingFile() = runBlocking {
+        val tempDirectory = Files.createTempDirectory("webdav-download-budget-").toFile()
+        try {
+            val acceptedTarget = tempDirectory.resolve("accepted.bin")
+            val acceptedEngine = MockEngine {
+                respond(
+                    content = ByteReadChannel(byteArrayOf(1, 2, 3, 4)),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentLength, "4"),
+                )
+            }
+            val acceptedClient = WebDavNetworkClient(
+                network = buildNetwork(WebDavDriveExtras()),
+                overrideClient = HttpClient(acceptedEngine),
+                maxDownloadBytes = 4L,
+            )
+
+            val accepted = acceptedClient.download(
+                remotePath = "/source/accepted.bin",
+                localPath = acceptedTarget.absolutePath,
+                size = 4L,
+                onProgress = { _, _ -> },
+            )
+
+            assertTrue(accepted.isSuccess)
+            assertContentEquals(byteArrayOf(1, 2, 3, 4), acceptedTarget.readBytes())
+
+            val rejectedTarget = tempDirectory.resolve("rejected.bin")
+            val rejectedEngine = MockEngine {
+                respond(
+                    content = ByteReadChannel(byteArrayOf(9)),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentLength, "5"),
+                )
+            }
+            val rejectedClient = WebDavNetworkClient(
+                network = buildNetwork(WebDavDriveExtras()),
+                overrideClient = HttpClient(rejectedEngine),
+                maxDownloadBytes = 4L,
+            )
+
+            val rejected = rejectedClient.download(
+                remotePath = "/source/rejected.bin",
+                localPath = rejectedTarget.absolutePath,
+                size = 0L,
+                onProgress = { _, _ -> },
+            )
+
+            assertTrue(rejected.isFailure)
+            assertTrue(rejected.exceptionOrNull() is SecurityBoundaryException)
+            assertFalse(rejectedTarget.exists())
+        } finally {
+            tempDirectory.deleteRecursively()
+        }
     }
 
     @Test

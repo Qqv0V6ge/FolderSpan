@@ -257,7 +257,6 @@ val iosSimulatorWebRtcFramework = composeIosNativeFrameworks("iosSimulatorArm64"
 val copyIosSimulatorWebRtcFrameworkForTests =
     tasks.register<Sync>("copyIosSimulatorWebRtcFrameworkForTests") {
         description = "Copies the WebRTC framework into the iOS simulator test bundle."
-        onlyIf { iosSimulatorWebRtcFramework != null }
         iosSimulatorWebRtcFramework?.let { framework ->
             from(framework)
             into(layout.buildDirectory.dir("bin/iosSimulatorArm64/debugTest/Frameworks/WebRTC.framework"))

@@ -563,6 +563,25 @@ class OperationParallelTraversalTest {
         )
     }
 
+    @Test
+    fun copyQueueNormalizesAlternateSourceSeparatorsBeforeDerivingDestination() {
+        val source = directory("/share")
+        val destination = directory("/target/share")
+        val plan = buildCopyQueueEntriesForOperation(
+            src = source,
+            dest = destination,
+            sourceSeparator = "/",
+            targetSeparator = "/",
+            ignoreMatcher = null,
+            children = listOf(file("\\share\\nested\\file.txt")),
+        )
+
+        assertEquals(
+            listOf("/target/share/nested/file.txt"),
+            plan.entries.files.map { entry -> entry.dest.path },
+        )
+    }
+
     private fun directory(path: String): FileSimpleInfo {
         return file(path = path, isDirectory = true, size = 0L)
     }

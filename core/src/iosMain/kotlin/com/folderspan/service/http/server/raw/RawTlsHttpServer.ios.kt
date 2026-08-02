@@ -3,6 +3,7 @@ package com.folderspan.service.http.server.raw
 import strings.AppStrings
 
 import com.folderspan.routes.*
+import com.folderspan.security.checkedBufferedChunkCount
 import com.folderspan.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_HEADER
 import com.folderspan.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_VERSION
 import com.folderspan.service.http.tls.DeviceTlsIdentity
@@ -236,6 +237,11 @@ class RawTlsHttpServer {
                 bufferedRequestBodyLimitBytes()
             },
         )
+        val maxBufferedBodyBytes = minOf(
+            maxRequestBodyBytes,
+            rawHttpChunkedBodyLimitBytes(path),
+            bufferedRequestBodyLimitBytes(),
+        )
         if (contentLength !in 0L..maxRequestBodyBytes) {
             throw IllegalArgumentException("请求体过大")
         }
@@ -246,7 +252,7 @@ class RawTlsHttpServer {
             null
         }
         val body = when {
-            isChunked -> readChunkedBody(connection, maxRequestBodyBytes)
+            isChunked -> readChunkedBody(connection, maxBufferedBodyBytes)
             contentLength == 0L || bodyReader != null -> byteArrayOf()
             else -> readExact(connection, contentLength.toInt())
         }
@@ -493,10 +499,8 @@ class RawTlsHttpServer {
                 }
                 break
             }
-            totalBytes += chunkSize
-            if (totalBytes > maxBodyBytes || chunkSize > Int.MAX_VALUE) {
-                throw IllegalArgumentException("请求体过大")
-            }
+            totalBytes = checkedRawHttpChunkedBodySize(totalBytes, chunkSize, maxBodyBytes)
+            checkedBufferedChunkCount(chunks.size)
             chunks.add(readExact(connection, chunkSize.toInt()))
             val terminator = readHttpLine(connection)
             if (terminator.isNotEmpty()) throw IllegalArgumentException("无效的 chunked 请求体")

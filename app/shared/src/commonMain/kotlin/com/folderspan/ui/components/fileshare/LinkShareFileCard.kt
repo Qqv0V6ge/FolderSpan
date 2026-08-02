@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import com.folderspan.clipboard.writeClipboardText
 import com.folderspan.extensions.randomString
+import com.folderspan.security.NetworkSecurityDefaults
 import com.folderspan.service.http.server.HttpShareFileServer
 import com.folderspan.service.http.server.buildLinkShareBaseUrl
 import com.folderspan.service.http.server.notifyServerStartFailure
@@ -98,12 +99,20 @@ fun FileShareLinkCard(
         if (!runtimeSideEffectsEnabled || serverRunningOverride != null) return@LaunchedEffect
 
         // 应用保存的设置
-        autoApprove = SettingsUtils.easyFileShare.getAutoApprove()
+        val passwordAccessConfigured = SettingsUtils.easyFileShare.getPasswordAccess()
+        autoApprove = SettingsUtils.easyFileShare.getAutoApprove() && !passwordAccessConfigured
         fileShareState.updateAutoApprove(autoApprove)
+        if (passwordAccessConfigured && SettingsUtils.easyFileShare.getAutoApprove()) {
+            LogKit.w("检测到密码访问与自动批准冲突，已按密码访问模式禁用运行时自动批准")
+        }
 
         if (password.isEmpty()) {
-            if (SettingsUtils.easyFileShare.getPasswordAccess()) {
-                fileShareState.updateConnectPassword(6.randomString(includeSpecial = false))
+            if (passwordAccessConfigured) {
+                fileShareState.updateConnectPassword(
+                    NetworkSecurityDefaults.LINK_SHARE_GENERATED_PASSWORD_LENGTH.randomString(
+                        includeSpecial = false
+                    )
+                )
             } else {
                 fileShareState.updateConnectPassword("")
             }
@@ -144,7 +153,9 @@ fun FileShareLinkCard(
             fileShareState.updateAutoApprove(false)
         }
         fileShareState.updateConnectPassword(
-            value = 6.randomString(includeSpecial = false),
+            value = NetworkSecurityDefaults.LINK_SHARE_GENERATED_PASSWORD_LENGTH.randomString(
+                includeSpecial = false
+            ),
             clearRuntimeAuthorizations = clearRuntimeAuthorizations
         )
     }

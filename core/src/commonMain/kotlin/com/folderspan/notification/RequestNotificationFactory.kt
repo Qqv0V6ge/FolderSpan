@@ -54,8 +54,14 @@ object RequestNotificationFactory {
     const val KIND_PERMISSION_REMINDER = "permission_reminder"
     const val OPEN_TARGET_PERMISSION_SETTINGS = "permission_settings"
 
-    fun requestId(kind: RequestNotificationKind, deviceId: String): String {
-        return "${kind.name}:$deviceId"
+    fun requestId(
+        kind: RequestNotificationKind,
+        deviceId: String,
+        requestInstanceId: String? = null,
+    ): String {
+        val base = "${kind.name}:$deviceId"
+        val instance = requestInstanceId?.trim().orEmpty()
+        return if (instance.isEmpty()) base else "$base:$instance"
     }
 
     fun notificationIdFor(requestId: String): Long {
@@ -84,6 +90,7 @@ object RequestNotificationFactory {
         deviceId: String,
         deviceName: String,
         timestamp: Long = Clock.System.now().toEpochMilliseconds(),
+        requestInstanceId: String? = null,
         config: NotificationFactoryConfig = NotificationFactoryConfig()
     ): RequestNotificationBundle {
         return buildRequestNotification(
@@ -98,6 +105,7 @@ object RequestNotificationFactory {
             localizedCategory = LocalizedMessage(LocalizedMessageKeys.CATEGORY_DEVICE),
             type = NotificationType.Info,
             timestamp = timestamp,
+            requestInstanceId = requestInstanceId,
             config = config
         )
     }
@@ -106,6 +114,7 @@ object RequestNotificationFactory {
         deviceId: String,
         deviceName: String,
         timestamp: Long = Clock.System.now().toEpochMilliseconds(),
+        requestInstanceId: String? = null,
         config: NotificationFactoryConfig = NotificationFactoryConfig()
     ): RequestNotificationBundle {
         return buildRequestNotification(
@@ -120,6 +129,7 @@ object RequestNotificationFactory {
             localizedCategory = LocalizedMessage(LocalizedMessageKeys.CATEGORY_SHARE),
             type = NotificationType.Info,
             timestamp = timestamp,
+            requestInstanceId = requestInstanceId,
             config = config
         )
     }
@@ -128,6 +138,7 @@ object RequestNotificationFactory {
         deviceId: String,
         deviceName: String,
         timestamp: Long = Clock.System.now().toEpochMilliseconds(),
+        requestInstanceId: String? = null,
         config: NotificationFactoryConfig = NotificationFactoryConfig()
     ): RequestNotificationBundle {
         return buildRequestNotification(
@@ -142,6 +153,7 @@ object RequestNotificationFactory {
             localizedCategory = LocalizedMessage(LocalizedMessageKeys.CATEGORY_SHARE),
             type = NotificationType.Info,
             timestamp = timestamp,
+            requestInstanceId = requestInstanceId,
             config = config
         )
     }
@@ -150,6 +162,7 @@ object RequestNotificationFactory {
         deviceId: String,
         deviceName: String,
         timestamp: Long = Clock.System.now().toEpochMilliseconds(),
+        requestInstanceId: String? = null,
         config: NotificationFactoryConfig = NotificationFactoryConfig()
     ): RequestNotificationBundle {
         return buildRequestNotification(
@@ -164,6 +177,7 @@ object RequestNotificationFactory {
             localizedCategory = LocalizedMessage(LocalizedMessageKeys.CATEGORY_SHARE),
             type = NotificationType.Info,
             timestamp = timestamp,
+            requestInstanceId = requestInstanceId,
             config = config
         )
     }
@@ -268,9 +282,10 @@ object RequestNotificationFactory {
         localizedCategory: LocalizedMessage,
         type: NotificationType,
         timestamp: Long,
+        requestInstanceId: String? = null,
         config: NotificationFactoryConfig
     ): RequestNotificationBundle {
-        val requestId = requestId(kind, deviceId)
+        val requestId = requestId(kind, deviceId, requestInstanceId)
         val metadata = mapOf(
             META_REQUEST_ID to requestId,
             META_REQUEST_KIND to kind.name,

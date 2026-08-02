@@ -1,8 +1,9 @@
 package com.folderspan.pro.presentation.screen.profile
 
+import com.folderspan.pro.test.ChineseLocalizationTest
 import kotlin.test.*
 
-class UserProfilePageDeviceTextTest {
+class UserProfilePageDeviceTextTest : ChineseLocalizationTest() {
     @Test
     fun profileContentModeTreatsMissingProfileDuringRefreshAsRequesting() {
         val mode = resolveUserProfileContentMode(

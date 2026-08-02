@@ -5,6 +5,8 @@ import strings.AppStrings
 import com.folderspan.data.main.network.FtpPathEncoding
 import com.folderspan.data.main.network.Network
 import com.folderspan.exception.NetworkUnsupportedException
+import com.folderspan.security.NetworkSecurityDefaults
+import com.folderspan.security.SecurityBoundaryException
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.NetworkHostUtils
 import kotlinx.coroutines.Dispatchers
@@ -13,15 +15,35 @@ import okio.FileSystem
 import okio.Path.Companion.toPath
 import okio.buffer
 import org.apache.commons.net.ftp.*
+import org.apache.commons.net.ftp.parser.DefaultFTPFileEntryParserFactory
 import java.io.*
+import java.net.Socket
+import java.nio.charset.Charset
+import java.time.Duration
+
+private interface BoundedFtpListingClient {
+    fun openListDataConnection(path: String): Socket?
+}
+
+private class BoundedFTPClient : FTPClient(), BoundedFtpListingClient {
+    override fun openListDataConnection(path: String): Socket? {
+        return _openDataConnection_(FTPCmd.LIST, getListArguments(path))
+    }
+}
+
+private class BoundedFTPSClient : FTPSClient(), BoundedFtpListingClient {
+    override fun openListDataConnection(path: String): Socket? {
+        return _openDataConnection_(FTPCmd.LIST, getListArguments(path))
+    }
+}
 
 internal class FtpNetworkClient(private val network: Network) : NetworkClient, ChunkReadableNetworkClient {
     private suspend fun <T> withClient(block: suspend (FTPClient) -> T): Result<T> = withContext(Dispatchers.IO) {
         val ftpExtras = network.extras.ftp
         val client: FTPClient = if (ftpExtras.ftpsEnabled) {
-            FTPSClient().apply { setEndpointCheckingEnabled(true) }
+            BoundedFTPSClient().apply { setEndpointCheckingEnabled(true) }
         } else {
-            FTPClient()
+            BoundedFTPClient()
         }
         val resolved = NetworkHostUtils.resolveHostPort(network.host, 21)
         val host = resolved.host
@@ -34,7 +56,11 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient, C
         try {
             client.controlEncoding = controlEncoding
             client.autodetectUTF8 = autoDetectUtf8
+            client.connectTimeout = NetworkSecurityDefaults.networkWork.handshakeDeadlineMs.toInt()
+            client.defaultTimeout = NetworkSecurityDefaults.networkWork.idleReadDeadlineMs.toInt()
+            client.dataTimeout = Duration.ofMillis(NetworkSecurityDefaults.networkWork.idleReadDeadlineMs)
             client.connect(host, port)
+            client.soTimeout = NetworkSecurityDefaults.networkWork.idleReadDeadlineMs.toInt()
             if (!FTPReply.isPositiveCompletion(client.replyCode)) {
                 throw IllegalStateException(client.replyString)
             }
@@ -73,19 +99,26 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient, C
     ): Result<List<NetworkFileEntry>> {
         return withClient { client ->
             val target = normalizePath(path)
-            val files = client.listFiles(target) ?: emptyArray()
-            val entries = files.filterNot { it.name == "." || it.name == ".." }
-                .map { file ->
+            val files = readBoundedFtpDirectoryListing(
+                client = client,
+                path = target,
+            )
+            val entries = collectBoundedRemoteDirectoryEntries(files) { file ->
+                if (file.name == "." || file.name == "..") {
+                    null
+                } else {
+                    val safeName = requireSafeRemoteEntryName(file.name)
                     NetworkFileEntry(
-                        name = file.name,
-                        path = joinPath(target, file),
+                        name = safeName,
+                        path = joinPath(target, safeName),
                         isDirectory = file.isDirectory,
                         size = if (file.isDirectory) -1 else file.size,
                         createdDate = file.timestamp?.time?.time ?: 0L,
                         updatedDate = file.timestamp?.time?.time ?: 0L,
-                        isHidden = file.name.startsWith(".")
+                        isHidden = safeName.startsWith(".")
                     )
                 }
+            }
             LogKit.i(AppStrings.ui_ftp_list_arg0_count_arg1.format(arg0 = (target).toString(), arg1 = (entries.size).toString()))
             entries
         }
@@ -98,13 +131,14 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient, C
         onProgress: (Long, Long) -> Unit
     ): Result<Boolean> {
         return withClient { client ->
-            FileSystem.SYSTEM.sink(localPath.toPath()).buffer().use { sink ->
-                val progressOutput = ProgressOutputStream(sink.outputStream(), size, onProgress)
-                val success = client.retrieveFile(normalizePath(remotePath), progressOutput)
-                progressOutput.flush()
-                if (!success) {
-                    throw IllegalStateException("FTP 下载失败: ${client.replyString}")
+            val success = client.retrieveFileStream(normalizePath(remotePath))?.use { input ->
+                FileSystem.SYSTEM.sink(localPath.toPath()).buffer().use { sink ->
+                    copyStreamWithProgress(input, sink.outputStream(), size, onProgress)
                 }
+                client.completePendingCommand()
+            } ?: false
+            if (!success) {
+                throw IllegalStateException("FTP 下载失败: ${client.replyString}")
             }
             true
         }
@@ -117,7 +151,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient, C
     ): Result<Boolean> {
         return withClient { client ->
             val success = client.retrieveFileStream(normalizePath(remotePath))?.use { input ->
-                relayStreamByChunks(input, size.coerceAtLeast(0L), onChunk).getOrElse { error ->
+                relayStreamByChunks(input, size, onChunk).getOrElse { error ->
                     throw error
                 }
                 client.completePendingCommand()
@@ -192,10 +226,120 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient, C
         return path
     }
 
-    private fun joinPath(base: String, file: FTPFile): String {
+    private fun joinPath(base: String, name: String): String {
         val separator = network.pathSeparator
         val normalized = if (base.endsWith(separator)) base else base + separator
-        return normalized + file.name
+        return normalized + name
+    }
+}
+
+internal fun readBoundedFtpDirectoryListing(
+    client: FTPClient,
+    path: String,
+    maxEntries: Int = MAX_REMOTE_DIRECTORY_ENTRIES,
+    maxBytes: Long = MAX_REMOTE_DIRECTORY_LISTING_BYTES,
+): List<FTPFile> {
+    require(maxEntries > 0)
+    require(maxBytes > 0L)
+    val listingClient = client as? BoundedFtpListingClient
+        ?: throw IllegalArgumentException("FTP client does not support bounded LIST streaming")
+    val parser = DefaultFTPFileEntryParserFactory()
+        .createFileEntryParser(client.systemTypeOverride)
+    val socket = listingClient.openListDataConnection(path)
+        ?: throw IOException("FTP LIST data connection failed: ${client.replyString}")
+    val files = socket.use { dataSocket ->
+        val boundedInput = BoundedFtpListingInputStream(
+            input = dataSocket.getInputStream(),
+            maxBytes = maxBytes,
+        )
+        BufferedReader(
+            InputStreamReader(
+                boundedInput,
+                Charset.forName(client.controlEncoding),
+            )
+        ).use { reader ->
+            parseBoundedFtpListing(reader, parser, maxEntries)
+        }
+    }
+    if (!client.completePendingCommand()) {
+        throw IOException("FTP LIST completion failed: ${client.replyString}")
+    }
+    return files
+}
+
+internal fun parseBoundedFtpListing(
+    reader: BufferedReader,
+    parser: FTPFileEntryParser,
+    maxEntries: Int = MAX_REMOTE_DIRECTORY_ENTRIES,
+): List<FTPFile> {
+    require(maxEntries > 0)
+    val files = ArrayList<FTPFile>(minOf(maxEntries, 256))
+    var observedEntries = 0
+    var firstEntry = true
+    while (true) {
+        val rawEntry = parser.readNextEntry(reader) ?: break
+        observedEntries += 1
+        if (observedEntries > maxEntries) {
+            throw SecurityBoundaryException(
+                code = "REMOTE_DIRECTORY_ENTRIES",
+                message = "FTP directory listing exceeds the configured entry limit",
+            )
+        }
+        val entriesToParse = if (firstEntry) {
+            firstEntry = false
+            parser.preParse(mutableListOf(rawEntry))
+        } else {
+            listOf(rawEntry)
+        }
+        entriesToParse.forEach { entry ->
+            parser.parseFTPEntry(entry)?.let(files::add)
+        }
+    }
+    return files
+}
+
+internal class BoundedFtpListingInputStream(
+    input: InputStream,
+    private val maxBytes: Long,
+) : FilterInputStream(input) {
+    private var consumedBytes = 0L
+
+    init {
+        require(maxBytes > 0L)
+    }
+
+    override fun read(): Int {
+        if (consumedBytes >= maxBytes) {
+            val extra = super.read()
+            if (extra == -1) return -1
+            throwListingByteLimit()
+        }
+        return super.read().also { value ->
+            if (value != -1) consumedBytes += 1L
+        }
+    }
+
+    override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+        if (length == 0) return 0
+        val remaining = maxBytes - consumedBytes
+        if (remaining <= 0L) return readLimitProbe()
+        val allowed = minOf(length.toLong(), remaining).toInt()
+        return super.read(buffer, offset, allowed).also { count ->
+            if (count > 0) consumedBytes += count.toLong()
+        }
+    }
+
+    private fun readLimitProbe(): Int {
+        val extra = super.read()
+        if (extra == -1) return -1
+        throwListingByteLimit()
+    }
+
+    private fun throwListingByteLimit(): Nothing {
+        throw SecurityBoundaryException(
+            code = "RESPONSE_BYTES",
+            message = "FTP directory listing exceeds the configured byte limit",
+        )
     }
 }
 
@@ -263,29 +407,6 @@ private class ProgressInputStream(
         return read
     }
 }
-
-private class ProgressOutputStream(
-    output: OutputStream,
-    private val totalBytes: Long,
-    private val onProgress: (Long, Long) -> Unit
-) : FilterOutputStream(output) {
-    private var doneBytes = 0L
-
-    override fun write(b: Int) {
-        out.write(b)
-        doneBytes++
-        onProgress(doneBytes, totalBytes)
-    }
-
-    override fun write(b: ByteArray, off: Int, len: Int) {
-        out.write(b, off, len)
-        if (len > 0) {
-            doneBytes += len
-            onProgress(doneBytes, totalBytes)
-        }
-    }
-}
-
 
 private fun FtpPathEncoding.toControlEncoding(): String {
     return when (this) {

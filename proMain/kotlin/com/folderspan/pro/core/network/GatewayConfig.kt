@@ -13,11 +13,15 @@ data class GatewayConfig(
     val pluginSimplePrefix: String = PLUGIN_SIMPLE_PREFIX,
     val orderPrefix: String = ORDER_PREFIX,
     val settingsPrefix: String = SETTINGS_PREFIX,
-)
+) {
+    init {
+        requireSecureGatewayBaseUrl(baseUrl)
+    }
+}
 
 class RouteBuilder(private val config: GatewayConfig) {
     private fun build(prefix: String, path: String): String {
-        val normalizedBase = config.baseUrl.trimEnd('/')
+        val normalizedBase = requireSecureGatewayBaseUrl(config.baseUrl)
         val normalizedPrefix = prefix.trimEnd('/')
         val normalizedPath = if (path.startsWith("/")) path else "/$path"
         val prefixSection = if (normalizedPrefix.isEmpty()) "" else if (normalizedPrefix.startsWith("/")) normalizedPrefix else "/$normalizedPrefix"

@@ -2,6 +2,8 @@ package com.folderspan.extensions
 
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
+import com.folderspan.security.joinValidatedTransferPath
+import com.folderspan.security.relativePathWithinEndpointRoot
 import com.folderspan.ui.state.main.TaskRuntimeEndpointRef
 
 fun FileSimpleInfo.fileOperationKey(): String {
@@ -11,9 +13,20 @@ fun FileSimpleInfo.fileOperationKey(): String {
 internal fun FileSimpleInfo.toCopyDestination(
     sourceRoot: FileSimpleInfo,
     targetRoot: FileSimpleInfo,
+    sourceSeparator: String,
+    targetSeparator: String,
 ): FileSimpleInfo {
+    val relativePath = relativePathWithinEndpointRoot(
+        authorizedRoot = sourceRoot.path,
+        targetPath = path,
+        separator = sourceSeparator,
+    )
     return withCopy(
-        path = path.replaceFirst(sourceRoot.path, targetRoot.path),
+        path = joinValidatedTransferPath(
+            rootPath = targetRoot.path,
+            relativePath = relativePath,
+            separator = targetSeparator,
+        ),
         protocol = targetRoot.protocol,
         protocolId = targetRoot.protocolId,
     )

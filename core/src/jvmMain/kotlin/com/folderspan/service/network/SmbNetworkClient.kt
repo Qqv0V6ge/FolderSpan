@@ -65,22 +65,39 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient, C
     ): Result<List<NetworkFileEntry>> {
         return withShare { share ->
             val target = normalizePath(path)
-            val entries = share.list(target)
-            val files = entries.filterNot { it.fileName == "." || it.fileName == ".." }
-                .map { entry ->
-                    val attrs = entry.fileAttributes
-                    val isDir = attrs and FileAttributes.FILE_ATTRIBUTE_DIRECTORY.value != 0L
-                    val isHidden = attrs and FileAttributes.FILE_ATTRIBUTE_HIDDEN.value != 0L
-                    NetworkFileEntry(
-                        name = entry.fileName,
-                        path = joinPath(path, entry.fileName),
-                        isDirectory = isDir,
-                        size = if (isDir) -1 else entry.endOfFile,
-                        createdDate = entry.lastWriteTime.toEpochMillis(),
-                        updatedDate = entry.lastWriteTime.toEpochMillis(),
-                        isHidden = isHidden
-                    )
+            val directory = share.openDirectory(
+                target,
+                EnumSet.of(
+                    AccessMask.FILE_LIST_DIRECTORY,
+                    AccessMask.FILE_READ_ATTRIBUTES,
+                    AccessMask.FILE_READ_EA,
+                ),
+                null,
+                SMB2ShareAccess.ALL,
+                SMB2CreateDisposition.FILE_OPEN,
+                null,
+            )
+            val files = directory.use {
+                collectBoundedRemoteDirectoryEntries(directory) { entry ->
+                    if (entry.fileName == "." || entry.fileName == "..") {
+                        null
+                    } else {
+                        val safeName = requireSafeRemoteEntryName(entry.fileName)
+                        val attrs = entry.fileAttributes
+                        val isDir = attrs and FileAttributes.FILE_ATTRIBUTE_DIRECTORY.value != 0L
+                        val isHidden = attrs and FileAttributes.FILE_ATTRIBUTE_HIDDEN.value != 0L
+                        NetworkFileEntry(
+                            name = safeName,
+                            path = joinPath(path, safeName),
+                            isDirectory = isDir,
+                            size = if (isDir) -1 else entry.endOfFile,
+                            createdDate = entry.lastWriteTime.toEpochMillis(),
+                            updatedDate = entry.lastWriteTime.toEpochMillis(),
+                            isHidden = isHidden
+                        )
+                    }
                 }
+            }
             LogKit.i(AppStrings.ui_smb_list_arg0_count_arg1.format(arg0 = (target).toString(), arg1 = (files.size).toString()))
             files
         }
@@ -128,7 +145,7 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient, C
             )
             file.use { opened ->
                 opened.inputStream.use { input ->
-                    relayStreamByChunks(input, size.coerceAtLeast(0L), onChunk).getOrElse { error ->
+                    relayStreamByChunks(input, size, onChunk).getOrElse { error ->
                         throw error
                     }
                 }

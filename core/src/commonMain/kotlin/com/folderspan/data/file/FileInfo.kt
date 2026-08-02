@@ -4,14 +4,21 @@ import com.folderspan.extensions.*
 import com.folderspan.service.data.CopyPathProgress
 import com.folderspan.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
 import com.folderspan.service.operation.*
+import com.folderspan.security.ContainedDestination
 import com.folderspan.security.DestinationOperation
 import com.folderspan.security.UntrustedRelativePath
+import com.folderspan.security.joinValidatedTransferPath
 import com.folderspan.security.parseTransferRelativePath
+import com.folderspan.security.platformHandleBoundLocalPathAccess
+import com.folderspan.security.readChunks
+import com.folderspan.security.relativePathWithinEndpointRoot
+import com.folderspan.security.resolveContainedTransferDestination
 import com.folderspan.security.resolveContainedTransferPath
 import com.folderspan.ui.state.main.*
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.PathUtils
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -25,6 +32,7 @@ private suspend fun collectLocalDirectoryEntriesAdaptive(
     ensureRunning: suspend () -> Unit,
     onScanProgress: suspend (TraversalScanProgress) -> Unit = {},
     onEntriesDiscovered: suspend (List<FileSimpleInfo>) -> Unit = {},
+    resolveSourcePath: (suspend (String) -> Result<ContainedDestination>)? = null,
 ): List<FileSimpleInfo> {
     return collectDirectoryEntriesAdaptive(
         root = root.withCopy(protocol = FileProtocol.Local, protocolId = ""),
@@ -37,8 +45,31 @@ private suspend fun collectLocalDirectoryEntriesAdaptive(
             resolveTraversalRuntimeMaxParallelism(TraversalEndpointKind.Local)
         },
     ) { directory ->
-        PathUtils.getFileAndFolder(directory.path).map { entries ->
-            entries.map { entry -> entry.withCopy(protocol = FileProtocol.Local, protocolId = "") }
+        runCatching {
+            val directoryDestination = resolveSourcePath
+                ?.invoke(directory.path)
+                ?.getOrThrow()
+            val entries = if (directoryDestination != null) {
+                platformHandleBoundLocalPathAccess().list(directoryDestination).getOrThrow()
+            } else {
+                PathUtils.getFileAndFolder(directory.path).getOrThrow()
+            }
+            buildList(entries.size) {
+                entries.forEach { entry ->
+                    val safeEntryPath = resolveSourcePath
+                        ?.invoke(entry.path)
+                        ?.getOrThrow()
+                        ?.targetPath
+                        ?: entry.path
+                    add(
+                        entry.withCopy(
+                            path = safeEntryPath,
+                            protocol = FileProtocol.Local,
+                            protocolId = "",
+                        )
+                    )
+                }
+            }
         }
     }
 }
@@ -118,35 +149,60 @@ data class FileSimpleInfo(
     suspend fun writeToFile(
         destPath: String,
         onProgress: (suspend (current: Int, total: Int, doneBytes: Long) -> Unit)? = null,
-        shouldContinue: suspend () -> Boolean = { true }
+        shouldContinue: suspend () -> Boolean = { true },
+        sourceDestination: ContainedDestination? = null,
+        destination: ContainedDestination? = null,
     ): Result<Boolean> {
+        if ((sourceDestination == null) != (destination == null)) {
+            return Result.failure(IllegalArgumentException("Secure source and destination must be provided together"))
+        }
         if (!shouldContinue()) {
             return Result.failure(CancellationException("任务已取消"))
         }
         if (size == 0L) {
-            if (isDirectory) {
-                return FileUtils.createFolder(destPath)
+            if (sourceDestination != null && destination != null) {
+                return if (isDirectory) {
+                    platformHandleBoundLocalPathAccess().createDirectories(destination)
+                } else {
+                    platformHandleBoundLocalPathAccess().createFile(destination)
+                }
             }
-            return FileUtils.createFile(destPath)
+            return if (isDirectory) FileUtils.createFolder(destPath) else FileUtils.createFile(destPath)
         }
 
         val totalChunks = getChunkCount()
         var completedChunks = 0
         var writtenBytes = 0L
         return try {
-            FileUtils.readFileChunks(path, MAX_LENGTH.toLong()).collect { item ->
+            val chunks = if (sourceDestination != null && destination != null) {
+                platformHandleBoundLocalPathAccess().readChunks(
+                    destination = sourceDestination,
+                    start = 0L,
+                    end = size,
+                    chunkSize = MAX_LENGTH,
+                )
+            } else {
+                FileUtils.readFileChunks(path, MAX_LENGTH.toLong()).map { item ->
+                    item.map { (chunkIndex, bytes) -> chunkIndex * MAX_LENGTH.toLong() to bytes }
+                }
+            }
+            chunks.collect { item ->
                 if (!shouldContinue()) {
                     throw CancellationException("任务已取消")
                 }
                 val result = item.getOrNull() ?: throw (item.exceptionOrNull() ?: Exception("读取失败"))
-                val chunkIndex = result.first
+                val chunkOffset = result.first
                 val chunkBytes = result.second
-                val writeSuccess = FileUtils.writeBytes(
-                    destPath,
-                    size,
-                    chunkBytes,
-                    chunkIndex * MAX_LENGTH
-                ).getOrElse { throw it }
+                val writeSuccess = if (destination != null) {
+                    platformHandleBoundLocalPathAccess().writeRange(
+                        destination = destination,
+                        fileSize = size,
+                        data = chunkBytes,
+                        offset = chunkOffset,
+                    )
+                } else {
+                    FileUtils.writeBytes(destPath, size, chunkBytes, chunkOffset)
+                }.getOrElse { throw it }
                 if (!writeSuccess) {
                     throw Exception("写入失败")
                 }
@@ -168,6 +224,8 @@ data class FileSimpleInfo(
 
     suspend fun copyTo(
         destPath: String,
+        resolveSourcePath: suspend (String) -> Result<ContainedDestination>,
+        resolveDestinationPath: suspend (String, DestinationOperation) -> Result<ContainedDestination>,
         shouldContinue: suspend () -> Boolean = { true },
         onProgress: (suspend (CopyPathProgress) -> Unit)? = null,
     ): Result<Boolean> {
@@ -235,24 +293,49 @@ data class FileSimpleInfo(
             )
         }
 
+        val safeSourceRootDestination = resolveSourcePath(path)
+            .getOrElse { error -> return Result.failure(error) }
+        val destinationRootOperation = if (isDirectory) {
+            DestinationOperation.Create
+        } else {
+            DestinationOperation.Write
+        }
+        val safeDestinationRootDestination = resolveDestinationPath(destPath, destinationRootOperation)
+            .getOrElse { error -> return Result.failure(error) }
+        val safeSourceRootPath = safeSourceRootDestination.targetPath
+        val safeDestinationRootPath = safeDestinationRootDestination.targetPath
+
         if (!isDirectory) {
             val totalUnits = if (size == 0L) 1L else getChunkCount().toLong()
             val progressTracker = DetailedCopyProgressTracker(size)
             return if (size == 0L) {
-                val result = if (isDirectory) FileUtils.createFolder(destPath) else FileUtils.createFile(destPath)
+                val targetDestination = resolveDestinationPath(
+                    safeDestinationRootPath,
+                    DestinationOperation.Create,
+                ).getOrElse { error -> return Result.failure(error) }
+                val targetPath = targetDestination.targetPath
+                val result = platformHandleBoundLocalPathAccess().createFile(targetDestination)
                 if (result.isSuccess && result.getOrDefault(false)) {
-                    emitProgress(1, totalUnits, destPath, "复制完成")
+                    emitProgress(1, totalUnits, targetPath, "复制完成")
                 }
                 result
             } else {
-                writeToFile(
-                    destPath = destPath,
+                val sourceDestination = resolveSourcePath(safeSourceRootPath)
+                    .getOrElse { error -> return Result.failure(error) }
+                val sourceFile = withCopy(path = sourceDestination.targetPath)
+                val targetDestination = resolveDestinationPath(
+                    safeDestinationRootPath,
+                    DestinationOperation.Write,
+                ).getOrElse { error -> return Result.failure(error) }
+                val targetPath = targetDestination.targetPath
+                sourceFile.writeToFile(
+                    destPath = targetPath,
                     onProgress = { current, total, doneBytes ->
                         progressTracker.setDone(doneBytes)
                         emitProgress(
                             current = current.toLong(),
                             total = total.toLong(),
-                            path = destPath,
+                            path = targetPath,
                             message = progressTracker.build(
                                 current = current.toLong(),
                                 total = total.toLong(),
@@ -260,7 +343,9 @@ data class FileSimpleInfo(
                             )
                         )
                     },
-                    shouldContinue = shouldContinue
+                    shouldContinue = shouldContinue,
+                    sourceDestination = sourceDestination,
+                    destination = targetDestination,
                 ).onSuccess { success ->
                     if (success) {
                         emitProgress(totalUnits, totalUnits, destPath, "复制完成")
@@ -269,7 +354,8 @@ data class FileSimpleInfo(
             }
         }
 
-        val srcRootPath = path
+        val srcRootPath = safeSourceRootPath
+        val pathSeparator = PathUtils.getPathSeparator().ifBlank { "/" }
 
         return try {
             var totalUnits = 1L
@@ -283,7 +369,7 @@ data class FileSimpleInfo(
             ensureRunning()
 
             val traversalEntries = collectLocalDirectoryEntriesAdaptive(
-                root = this,
+                root = withCopy(path = srcRootPath),
                 ensureRunning = { ensureRunning() },
                 onEntriesDiscovered = { entries ->
                     if (entries.isNotEmpty()) {
@@ -302,12 +388,23 @@ data class FileSimpleInfo(
                         emitProgress(0, totalUnits, destPath, buildCopyScanMessage(discoveredEntries))
                     }
                 },
+                resolveSourcePath = resolveSourcePath,
             )
             progressTracker.setTotalBytes(totalBytes)
 
             ensureRunning()
-            emitProgress(0, totalUnits, destPath, buildCreatingFolderMessage(destPath))
-            val rootFolder = FileUtils.createFolder(destPath)
+            val resolvedDestinationRoot = resolveDestinationPath(
+                safeDestinationRootPath,
+                DestinationOperation.Create,
+            ).getOrElse { error -> throw error }
+            val resolvedDestinationRootPath = resolvedDestinationRoot.targetPath
+            emitProgress(
+                0,
+                totalUnits,
+                resolvedDestinationRootPath,
+                buildCreatingFolderMessage(resolvedDestinationRootPath),
+            )
+            val rootFolder = platformHandleBoundLocalPathAccess().createDirectories(resolvedDestinationRoot)
             if (rootFolder.isFailure) {
                 return Result.failure(rootFolder.exceptionOrNull() ?: Exception("创建文件夹失败"))
             }
@@ -330,8 +427,19 @@ data class FileSimpleInfo(
             val progressMutex = Mutex()
             orderedEntries.filter { item -> item.isDirectory }.forEach { entry ->
                 ensureRunning()
-                val targetPath = entry.path.replaceFirst(srcRootPath, destPath)
-                val created = FileUtils.createFolder(targetPath)
+                val relativePath = entry.relativeTransferPathFrom(srcRootPath)
+                resolveSourcePath(entry.path).getOrElse { error -> throw error }
+                val targetCandidate = joinValidatedTransferPath(
+                    rootPath = resolvedDestinationRootPath,
+                    relativePath = relativePath,
+                    separator = pathSeparator,
+                )
+                val targetDestination = resolveDestinationPath(
+                    targetCandidate,
+                    DestinationOperation.Create,
+                ).getOrElse { error -> throw error }
+                val targetPath = targetDestination.targetPath
+                val created = platformHandleBoundLocalPathAccess().createDirectories(targetDestination)
                 if (created.isFailure) {
                     throw (created.exceptionOrNull() ?: Exception("创建文件夹失败"))
                 }
@@ -358,9 +466,21 @@ data class FileSimpleInfo(
                 },
             ) { entry ->
                 ensureRunning()
-                val targetFilePath = entry.path.replaceFirst(srcRootPath, destPath)
+                val relativePath = entry.relativeTransferPathFrom(srcRootPath)
+                val sourceDestination = resolveSourcePath(entry.path)
+                    .getOrElse { error -> throw error }
+                val targetCandidate = joinValidatedTransferPath(
+                    rootPath = resolvedDestinationRootPath,
+                    relativePath = relativePath,
+                    separator = pathSeparator,
+                )
+                val targetDestination = resolveDestinationPath(
+                    targetCandidate,
+                    if (entry.size == 0L) DestinationOperation.Create else DestinationOperation.Write,
+                ).getOrElse { error -> throw error }
+                val targetFilePath = targetDestination.targetPath
                 if (entry.size == 0L) {
-                    val createFile = FileUtils.createFile(targetFilePath)
+                    val createFile = platformHandleBoundLocalPathAccess().createFile(targetDestination)
                     if (createFile.isFailure) {
                         throw (createFile.exceptionOrNull() ?: Exception("写入失败"))
                     }
@@ -381,7 +501,7 @@ data class FileSimpleInfo(
                 }
 
                 val fileTotalUnits = entry.getChunkCount().toLong()
-                val write = entry.writeToFile(
+                val write = entry.withCopy(path = sourceDestination.targetPath).writeToFile(
                     targetFilePath,
                     onProgress = { current, _, doneBytes ->
                         progressMutex.withLock {
@@ -399,7 +519,9 @@ data class FileSimpleInfo(
                             )
                         }
                     },
-                    shouldContinue = shouldContinue
+                    shouldContinue = shouldContinue,
+                    sourceDestination = sourceDestination,
+                    destination = targetDestination,
                 )
                 if (write.isFailure) {
                     throw (write.exceptionOrNull() ?: Exception("写入失败"))
@@ -527,16 +649,19 @@ data class FileSimpleInfo(
             }
         }
 
-        val sourceRootPath = resolveContainedTransferPath(
+        val sourceRootDestination = resolveContainedTransferDestination(
             authorizedRoot = path,
             relativePath = UntrustedRelativePath.root(),
             operation = DestinationOperation.Read,
         ).getOrElse { error -> return Result.failure(error) }
-        val destinationRootPath = resolveContainedTransferPath(
+        val destinationRootDestination = resolveContainedTransferDestination(
             authorizedRoot = destPath,
             relativePath = UntrustedRelativePath.root(),
             operation = if (isDirectory) DestinationOperation.Create else DestinationOperation.Write,
         ).getOrElse { error -> return Result.failure(error) }
+        val sourceRootPath = sourceRootDestination.targetPath
+        val destinationRootPath = destinationRootDestination.targetPath
+        val localPathSeparator = PathUtils.getPathSeparator().ifBlank { "/" }
 
         // 复制文件
         if (!isDirectory) {
@@ -574,7 +699,9 @@ data class FileSimpleInfo(
                     shouldContinue = {
                         ensureRunning()
                         true
-                    }
+                    },
+                    sourceDestination = sourceRootDestination,
+                    destination = destinationRootDestination,
                 ).onSuccess { success ->
                     if (success) {
                         successCount++
@@ -646,23 +773,25 @@ data class FileSimpleInfo(
         suspend fun processDirectoryEntry(entry: FileSimpleInfo) {
             ensureRunning()
             val relativePath = entry.relativeTransferPathFrom(path)
-            val sourcePath = resolveContainedTransferPath(
+            val sourceDestination = resolveContainedTransferDestination(
                 authorizedRoot = sourceRootPath,
                 relativePath = relativePath,
                 operation = DestinationOperation.Read,
             ).getOrElse { error -> throw error }
-            val targetPath = resolveContainedTransferPath(
+            val targetDestination = resolveContainedTransferDestination(
                 authorizedRoot = destinationRootPath,
                 relativePath = relativePath,
                 operation = DestinationOperation.Create,
             ).getOrElse { error -> throw error }
+            val sourcePath = sourceDestination.targetPath
+            val targetPath = targetDestination.targetPath
             val normalizedEntry = entry.withCopy(
                 path = sourcePath,
                 protocol = protocol,
                 protocolId = protocolId,
             )
             taskState.putCreatingFolderProgress(task, targetPath)
-            val result = FileUtils.createFolder(targetPath)
+            val result = platformHandleBoundLocalPathAccess().createDirectories(targetDestination)
             if (result.isSuccess && result.getOrDefault(false)) {
                 recordDirectorySuccess(normalizedEntry, targetPath)
             } else {
@@ -678,16 +807,18 @@ data class FileSimpleInfo(
         suspend fun copyFileEntry(entry: FileSimpleInfo) {
             ensureRunning()
             val relativePath = entry.relativeTransferPathFrom(path)
-            val sourcePath = resolveContainedTransferPath(
+            val sourceDestination = resolveContainedTransferDestination(
                 authorizedRoot = sourceRootPath,
                 relativePath = relativePath,
                 operation = DestinationOperation.Read,
             ).getOrElse { error -> throw error }
-            val targetPath = resolveContainedTransferPath(
+            val targetDestination = resolveContainedTransferDestination(
                 authorizedRoot = destinationRootPath,
                 relativePath = relativePath,
                 operation = DestinationOperation.Write,
             ).getOrElse { error -> throw error }
+            val sourcePath = sourceDestination.targetPath
+            val targetPath = targetDestination.targetPath
             val normalizedEntry = entry.withCopy(
                 path = sourcePath,
                 protocol = protocol,
@@ -720,7 +851,9 @@ data class FileSimpleInfo(
                 shouldContinue = {
                     ensureRunning()
                     true
-                }
+                },
+                sourceDestination = sourceDestination,
+                destination = targetDestination,
             )
 
             if (write.isSuccess && write.getOrDefault(false)) {
@@ -773,7 +906,7 @@ data class FileSimpleInfo(
 
         try {
             traversalEntries = collectLocalDirectoryEntriesAdaptive(
-                root = this,
+                root = withCopy(path = sourceRootPath),
                 ensureRunning = { ensureRunning() },
                 onScanProgress = taskState.buildCopyScanProgressPublisher(task),
                 onEntriesDiscovered = { entries ->
@@ -783,6 +916,18 @@ data class FileSimpleInfo(
                         .filterNot { item -> item.isDirectory }
                         .sumOf { item -> item.size.coerceAtLeast(0L) }
                     taskState.putCopyScanProgress(task, plannedEntries)
+                },
+                resolveSourcePath = { candidatePath ->
+                    val relativePath = relativePathWithinEndpointRoot(
+                        authorizedRoot = sourceRootPath,
+                        targetPath = candidatePath,
+                        separator = localPathSeparator,
+                    )
+                    resolveContainedTransferDestination(
+                        authorizedRoot = sourceRootPath,
+                        relativePath = relativePath,
+                        operation = DestinationOperation.Read,
+                    )
                 },
             )
         } catch (cancel: CancellationException) {
@@ -799,7 +944,7 @@ data class FileSimpleInfo(
         taskState.putValue(task, "progressCur", "0")
 
         taskState.putCreatingFolderProgress(task, destinationRootPath)
-        val rootFolder = FileUtils.createFolder(destinationRootPath)
+        val rootFolder = platformHandleBoundLocalPathAccess().createDirectories(destinationRootDestination)
         if (rootFolder.isFailure || !rootFolder.getOrDefault(false)) {
             taskState.putValue(task, "progressCur", "1")
             markFailure(

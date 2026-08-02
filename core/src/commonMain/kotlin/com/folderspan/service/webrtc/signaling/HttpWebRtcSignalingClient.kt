@@ -2,8 +2,11 @@ package com.folderspan.service.webrtc.signaling
 
 import com.folderspan.getSocketDevice
 import com.folderspan.security.CURRENT_NETWORK_SECURITY_VERSION
+import com.folderspan.security.NetworkSecurityDefaults
 import com.folderspan.security.actionableSecureTransportError
+import com.folderspan.security.requireWithinNetworkJsonTextBudget
 import com.folderspan.service.http.client.createNoProxyHttpClient
+import com.folderspan.service.network.readBoundedText
 import com.folderspan.service.webrtc.WebRtcRoomConnectionProbeClient
 import com.folderspan.utils.LogKit
 import io.ktor.client.*
@@ -21,6 +24,7 @@ class HttpWebRtcSignalingClient(
     private val baseUrl: String,
     private val client: HttpClient = createNoProxyHttpClient { expectSuccess = false },
     private val role: HttpWebRtcSignalingRole = HttpWebRtcSignalingRole.Browser,
+    private val maxResponseBytes: Long = NetworkSecurityDefaults.networkWork.maxResponseBytes,
 ) : WebRtcRoomConnectionProbeClient {
     private val json = Json { ignoreUnknownKeys = true }
     private val _messages = MutableSharedFlow<SignalingMessage>(extraBufferCapacity = 64)
@@ -33,6 +37,10 @@ class HttpWebRtcSignalingClient(
     private var clientToken: String = ""
     var sessionId: String = ""
         private set
+
+    init {
+        require(maxResponseBytes > 0L)
+    }
 
     override val messages: Flow<SignalingMessage> = _messages.asSharedFlow()
     override val openedEvents: Flow<Unit> = _openedEvents.asSharedFlow()
@@ -62,8 +70,8 @@ class HttpWebRtcSignalingClient(
                     ?: throw IllegalStateException("HTTP WebRTC signaling server did not issue a session id")
                 clientToken = joinResponse.clientToken
                 cursor = joinResponse.nextCursor
-                joinResponse.messages.forEach { message -> _messages.tryEmit(message) }
                 _openedEvents.tryEmit(Unit)
+                joinResponse.messages.forEach { message -> _messages.tryEmit(message) }
                 LogKit.i("HTTP WebRTC 信令已连接: $baseUrl client=$clientId role=$role")
 
                 while (isActive) {
@@ -136,7 +144,9 @@ class HttpWebRtcSignalingClient(
             }
             setBody(body)
         }
-        return json.decodeFromString(response.bodyAsText())
+        val responseText = response.readBoundedText(maxResponseBytes).text
+            .requireWithinNetworkJsonTextBudget()
+        return json.decodeFromString(responseText)
     }
 
     private suspend fun getPoll(clientId: String, clientToken: String, cursor: Long): HttpWebRtcPollResponse {
@@ -145,7 +155,9 @@ class HttpWebRtcSignalingClient(
             headers.append(HttpHeaders.UserAgent, "FolderSpan-WebRTC")
             headers.append(HTTP_WEBRTC_CLIENT_TOKEN_HEADER, clientToken)
         }
-        return json.decodeFromString(response.bodyAsText())
+        val responseText = response.readBoundedText(maxResponseBytes).text
+            .requireWithinNetworkJsonTextBudget()
+        return json.decodeFromString(responseText)
     }
 
     private fun endpoint(path: String): String {

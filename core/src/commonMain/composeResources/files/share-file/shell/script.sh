@@ -43,11 +43,43 @@ url_decode() {
   printf '%b' "${url//%/\\x}"
 }
 
+resolve_safe_local_item_path() {
+  local parent_path="$1"
+  local leaf_name="$2"
+  local parent_real
+
+  case "$leaf_name" in
+    ""|"."|".."|*/*|*\\*)
+      return 1
+      ;;
+  esac
+  if printf '%s' "$leaf_name" | LC_ALL=C grep -q '[[:cntrl:]]'; then
+    return 1
+  fi
+  if [ -L "$parent_path" ]; then
+    return 1
+  fi
+  parent_real=$(cd -P -- "$parent_path" 2>/dev/null && pwd -P) || return 1
+  case "$parent_real/" in
+    "$TARGET_ROOT/"|"$TARGET_ROOT/"*) ;;
+    *) return 1 ;;
+  esac
+  if [ -L "$parent_real/$leaf_name" ]; then
+    return 1
+  fi
+  printf '%s' "$parent_real/$leaf_name"
+}
+
 # 如果目标目录不存在，则创建它
 if [ ! -d "$TARGET_DIR" ]; then
     echo "目标目录($TARGET_DIR)不存在，将自动创建..."
     mkdir -p "$TARGET_DIR"
 fi
+if [ -L "$TARGET_DIR" ]; then
+  echo "错误: 目标目录不能是符号链接。"
+  exit 1
+fi
+TARGET_ROOT=$(cd -P -- "$TARGET_DIR" 2>/dev/null && pwd -P) || exit 1
 
 # 如果目标目录不为空，则要求用户确认
 if [ "$(ls -A "$TARGET_DIR" 2>/dev/null)" ]; then
@@ -91,14 +123,24 @@ process_files_and_directories() {
         # 跳过空行
         [ -z "$item" ] && continue
 
-        name=$(echo "$item" | jq -r '.name')
-        # URL 解码文件名
-        decoded_name=$(url_decode "$name")
+        name=$(echo "$item" | jq -er '.name | strings') || {
+            echo "错误: 远端条目缺少有效名称"
+            continue
+        }
 
         is_dir=$(echo "$item" | jq -r '.isDirectory')
         item_path=$(echo "$item" | jq -r '.path')
-        # 用解码后的名称创建本地路径
-        local_item_path="$local_path/$decoded_name"
+        local_item_path=$(resolve_safe_local_item_path "$local_path" "$name") || {
+            echo "错误: 拒绝不安全的远端名称"
+            if [ "$is_dir" == "true" ]; then
+                ((TOTAL_DIRS++))
+                ((FAILED_DIRS++))
+            else
+                ((TOTAL_FILES++))
+                ((FAILED_FILES++))
+            fi
+            continue
+        }
 
         if [ "$is_dir" == "true" ]; then
             # 如果是目录，创建对应的本地目录

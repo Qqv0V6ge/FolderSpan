@@ -131,6 +131,39 @@ class DeviceConnectChallengeRegistryTest {
         )
     }
 
+    @Test
+    fun capacityRejectsFloodWithoutEvictingActiveChallenge() = runTest {
+        val registry = DeviceConnectChallengeRegistry(
+            maxPending = 1,
+            nowEpochMillis = { 1_000L },
+            randomBytes = ::deterministicBytes,
+        )
+        val active = registry.issue("device-a", FINGERPRINT_A, "192.0.2.10")
+
+        val capacityFailure = runCatching {
+            registry.issue("device-b", FINGERPRINT_B, "192.0.2.11")
+        }.exceptionOrNull()
+
+        assertEquals(
+            "DEVICE_CONNECT_CHALLENGE_CAPACITY",
+            assertIs<SecurityBoundaryException>(capacityFailure).code,
+        )
+        val payload = buildDeviceConnectChallengePayload(active)
+        assertIs<DeviceConnectChallengeResult.Verified>(
+            registry.consume(
+                challengeId = active.challengeId,
+                deviceId = "device-a",
+                claimedFingerprint = FINGERPRINT_A,
+                requestBinding = "192.0.2.10",
+                certificate = byteArrayOf(1),
+                signature = payload,
+                verifyProof = { signedPayload, _, signature ->
+                    if (signedPayload.contentEquals(signature)) FINGERPRINT_A else null
+                },
+            )
+        )
+    }
+
     private fun registry() = DeviceConnectChallengeRegistry(
         nowEpochMillis = { 1_000L },
         randomBytes = ::deterministicBytes,

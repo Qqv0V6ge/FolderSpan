@@ -111,7 +111,8 @@ class NotificationScreen : AppScreenRoute {
                             deviceId = info.deviceId,
                             connectionType = DeviceConnectType.REJECTED,
                             requestedAt = requestedAt,
-                            deviceName = info.deviceName
+                            deviceName = info.deviceName,
+                            expectedRequestId = info.requestId,
                         )
                         navigator.pop()
                         return
@@ -124,11 +125,16 @@ class NotificationScreen : AppScreenRoute {
                                 socketDevice = socketDevice,
                                 connectionType = connectType,
                                 database = database,
-                                deviceState = deviceState
+                                deviceState = deviceState,
+                                requestId = info.requestId,
                             )
                         ) {
                             is DeviceConnectActionResult.RequiresRoleSelection -> {
-                                pendingRoleRequest = PendingRoleRequest(socketDevice, result.pendingType)
+                                pendingRoleRequest = PendingRoleRequest(
+                                    socketDevice,
+                                    result.pendingType,
+                                    info.requestId,
+                                )
                             }
 
                             DeviceConnectActionResult.Completed -> navigator.pop()
@@ -139,7 +145,7 @@ class NotificationScreen : AppScreenRoute {
                 RequestNotificationKind.DeviceShare -> {
                     val socketDevice = deviceState.resolveShareRequestDevice(info.deviceId) ?: return
                     if (action == RequestAction.AutoApprove) {
-                        pendingShareAutoApprove = PendingShareAutoApprove(socketDevice)
+                        pendingShareAutoApprove = PendingShareAutoApprove(socketDevice, info.requestId)
                         return
                     }
                     val shareAction = action.toShareRequestAction() ?: return
@@ -148,7 +154,8 @@ class NotificationScreen : AppScreenRoute {
                             socketDevice = socketDevice,
                             action = shareAction,
                             database = database,
-                            deviceState = deviceState
+                            deviceState = deviceState,
+                            requestId = info.requestId,
                         )
                         navigator.pop()
                     }
@@ -157,12 +164,18 @@ class NotificationScreen : AppScreenRoute {
                 RequestNotificationKind.LinkShare -> {
                     when (action) {
                         RequestAction.Approve -> {
-                            fileShareState.approveLinkShareDevice(info.deviceId)
+                            fileShareState.approveLinkShareDevice(
+                                deviceId = info.deviceId,
+                                expectedRequestId = info.requestId,
+                            )
                             navigator.pop()
                         }
 
                         RequestAction.Reject -> {
-                            fileShareState.rejectLinkShareDevice(info.deviceId)
+                            fileShareState.rejectLinkShareDevice(
+                                deviceId = info.deviceId,
+                                expectedRequestId = info.requestId,
+                            )
                             navigator.pop()
                         }
 
@@ -173,12 +186,18 @@ class NotificationScreen : AppScreenRoute {
                 RequestNotificationKind.LinkShareUpload -> {
                     when (action) {
                         RequestAction.Approve -> {
-                            fileShareState.approveLinkShareUploadDevice(info.deviceId)
+                            fileShareState.approveLinkShareUploadDevice(
+                                deviceId = info.deviceId,
+                                expectedRequestId = info.requestId,
+                            )
                             navigator.pop()
                         }
 
                         RequestAction.Reject -> {
-                            fileShareState.rejectLinkShareUploadDevice(info.deviceId)
+                            fileShareState.rejectLinkShareUploadDevice(
+                                deviceId = info.deviceId,
+                                expectedRequestId = info.requestId,
+                            )
                             navigator.pop()
                         }
 
@@ -460,6 +479,7 @@ class NotificationScreen : AppScreenRoute {
 
         if (pendingShareAutoApprove != null) {
             val targetDevice = pendingShareAutoApprove?.socketDevice
+            val targetRequestId = pendingShareAutoApprove?.requestId
             DeviceShareSavePathDialog(
                 onConfirm = { savePath ->
                     val device = targetDevice ?: return@DeviceShareSavePathDialog
@@ -469,7 +489,8 @@ class NotificationScreen : AppScreenRoute {
                             action = DeviceShareRequestAction.AutoSave,
                             database = database,
                             deviceState = deviceState,
-                            savePath = savePath
+                            savePath = savePath,
+                            requestId = targetRequestId,
                         )
                         pendingShareAutoApprove = null
                         navigator.pop()
@@ -500,7 +521,8 @@ class NotificationScreen : AppScreenRoute {
                             connectionType = request.connectionType,
                             database = database,
                             deviceState = deviceState,
-                            roleId = roleId
+                            roleId = roleId,
+                            requestId = request.requestId,
                         )
                         pendingRoleRequest = null
                         navigator.pop()
@@ -512,7 +534,8 @@ class NotificationScreen : AppScreenRoute {
                         connectionType = DeviceConnectType.REJECTED,
                         requestedAt = deviceState.connectionRequest[request.socketDevice.id]?.second
                             ?: Clock.System.now().toEpochMilliseconds(),
-                        deviceName = request.socketDevice.name
+                        deviceName = request.socketDevice.name,
+                        expectedRequestId = request.requestId,
                     )
                     pendingRoleRequest = null
                     navigator.pop()
@@ -531,11 +554,13 @@ class NotificationScreen : AppScreenRoute {
 
 internal data class PendingRoleRequest(
     val socketDevice: SocketDevice,
-    val connectionType: DeviceConnectType
+    val connectionType: DeviceConnectType,
+    val requestId: String,
 )
 
 internal data class PendingShareAutoApprove(
-    val socketDevice: SocketDevice
+    val socketDevice: SocketDevice,
+    val requestId: String,
 )
 
 internal enum class RequestAction {

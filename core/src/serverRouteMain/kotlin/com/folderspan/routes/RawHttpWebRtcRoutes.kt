@@ -67,7 +67,11 @@ private suspend fun RawHttpApiDispatcher.handleWebRtcSignalingJoin(request: RawH
             }
             rawHttpWebRtcSignalingHub.registerHostLocked(joinRequest.device)
         } else {
-            rawHttpWebRtcSignalingHub.joinLocked(joinRequest.role, joinRequest.device)
+            rawHttpWebRtcSignalingHub.joinLocked(
+                role = joinRequest.role,
+                device = joinRequest.device,
+                requestSource = request.remoteHost,
+            )
         }
     }.fold(
         onSuccess = { response ->
@@ -169,7 +173,9 @@ private fun joinStatusCode(code: String?): Int {
     return when (code) {
         null -> 200
         "INVALID_DEVICE" -> 400
-        "PEER_LIMIT_EXCEEDED" -> 429
+        "PEER_LIMIT_EXCEEDED",
+        "SOURCE_PEER_LIMIT_EXCEEDED",
+        "JOIN_RATE_LIMITED" -> 429
         "CLIENT_UPGRADE_REQUIRED" -> 426
         else -> 403
     }

@@ -56,7 +56,9 @@ internal suspend fun RawHttpApiDispatcher.handleDeviceArchiveDownload(
                         mimeType = entry.mimeType,
                     )
                 )
-                writeFileRangeToArchive(prepared.path, prepared.startOffset, prepared.endOffset)
+                val readPath = fileService.revalidatePreparedRead(token, prepared)
+                    .getOrElse { error -> throw error }
+                writeFileRangeToArchive(readPath, prepared.startOffset, prepared.endOffset)
             }
             write(FolderSpanArchiveCodec.headerLengthBytes(0))
             flush()
@@ -70,6 +72,7 @@ internal suspend fun RawHttpApiDispatcher.handleShareArchiveDownload(request: Ra
     return withTransferStatus {
         val token = request.authToken()
             ?: return@withTransferStatus shareFailure(AuthorityException("没有权限访问该路径"), transferStatusHeaders())
+        val fingerprint = request.buildShareTokenFingerprint()
         RawHttpResponse.stream(
             statusCode = 200,
             headers = commonHeaders() + transferStatusHeaders() + mapOf(
@@ -94,7 +97,7 @@ internal suspend fun RawHttpApiDispatcher.handleShareArchiveDownload(request: Ra
                     return@forEach
                 }
                 val fileInfo = runCatching {
-                    resolveSharedFileInfo(token, entry.sourcePath, request.buildShareTokenFingerprint())
+                    resolveSharedFileInfo(token, entry.sourcePath, fingerprint)
                 }.getOrElse { error -> throw error }
                 if (fileInfo.isDirectory) throw ParameterErrorException("不支持归档读取目录")
                 if (fileInfo.size != entry.size) throw ParameterErrorException("归档读取文件大小已变化")
@@ -112,19 +115,13 @@ internal suspend fun RawHttpApiDispatcher.handleShareArchiveDownload(request: Ra
                     )
                 )
                 val revalidatedFileInfo = runCatching {
-                    resolveSharedFileInfo(
+                    revalidateSharedFileInfo(
                         token,
                         entry.sourcePath,
-                        request.buildShareTokenFingerprint(),
+                        fingerprint,
+                        fileInfo,
                     )
                 }.getOrElse { error -> throw error }
-                if (
-                    revalidatedFileInfo.isDirectory ||
-                    revalidatedFileInfo.size != fileInfo.size ||
-                    revalidatedFileInfo.path != fileInfo.path
-                ) {
-                    throw ParameterErrorException("归档成员在流式读取前已变化")
-                }
                 writeFileRangeToArchive(revalidatedFileInfo.path, 0L, revalidatedFileInfo.size)
             }
             write(FolderSpanArchiveCodec.headerLengthBytes(0))
@@ -211,8 +208,10 @@ private suspend fun RawHttpApiDispatcher.extractArchiveUpload(
                         blockStartOffset = 0L,
                     )
                 ).getOrElse { error -> throw error }
+                val writePath = fileService.revalidatePreparedWrite(token, prepared)
+                    .getOrElse { error -> throw error }
                 val writeResult = reader.writeArchivePayloadToFile(
-                    path = prepared.path,
+                    path = writePath,
                     fileSize = prepared.fileSize,
                     startOffset = prepared.blockOffset,
                     expectedBytes = prepared.blockLength,

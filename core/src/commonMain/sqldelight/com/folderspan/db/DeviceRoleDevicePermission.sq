@@ -49,6 +49,11 @@ DELETE FROM DeviceRoleDevicePermission
 WHERE deviceRoleId = :deviceRoleId
 AND devicePermissionId IN :devicePermissionIds;
 
+-- 删除角色时撤销该角色的全部权限映射
+deleteByRoleId:
+DELETE FROM DeviceRoleDevicePermission
+WHERE deviceRoleId = :deviceRoleId;
+
 -- 查询所有记录
 queryAll:
 SELECT * FROM DeviceRoleDevicePermission;

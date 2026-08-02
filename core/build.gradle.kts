@@ -319,8 +319,18 @@ kotlin {
         androidResources {
             enable = true
         }
+        packaging {
+            resources {
+                excludes += "/META-INF/{AL2.0,LGPL2.1,DEPENDENCIES}"
+                excludes += "/META-INF/INDEX.LIST"
+                pickFirsts += "/META-INF/LICENSE.md"
+            }
+        }
         withHostTest {
             isIncludeAndroidResources = true
+        }
+        withDeviceTest {
+            instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         }
     }
 
@@ -496,12 +506,16 @@ kotlin {
         val serverRouteMain = maybeCreate("serverRouteMain").apply {
             dependsOn(commonMain)
         }
+        val jvmPosixMain = maybeCreate("jvmPosixMain").apply {
+            dependsOn(commonMain)
+        }
         val nonJvmMain = maybeCreate("nonJvmMain").apply {
             dependsOn(commonMain)
         }
 
         androidMain.dependsOn(nonJvmMain)
         androidMain.dependsOn(serverRouteMain)
+        jvmMain.dependsOn(jvmPosixMain)
         jvmMain.dependsOn(serverRouteMain)
         iosMain.dependsOn(nonJvmMain)
         iosMain.dependsOn(serverRouteMain)
@@ -527,6 +541,7 @@ kotlin {
             implementation(libs.compose.image.loader)
             implementation(libs.napier)
             implementation(libs.kotlinx.coroutines.core)
+            implementation(libs.kotlinx.atomicfu)
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.kotlinx.serialization.protobuf)
             implementation(libs.kotlinx.datetime)
@@ -560,11 +575,17 @@ kotlin {
         nonJvmMain.dependencies {
             implementation(libs.webrtc.kmp)
         }
+        jvmPosixMain.dependencies {
+            implementation(libs.jna)
+        }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
             implementation(libs.kotlinx.coroutines.test)
             implementation(libs.ktor.client.mock)
             implementation(libs.multiplatform.settings.test)
+        }
+        getByName("androidDeviceTest").dependencies {
+            implementation(libs.androidx.test.ext.junit)
         }
         androidMain.dependencies {
             implementation(libs.commons.net)
@@ -649,13 +670,16 @@ val iosSimulatorWebRtcFramework = iosNativeFrameworksFor("iosSimulatorArm64")
 val copyIosSimulatorWebRtcFrameworkForTests =
     tasks.register<Sync>("copyIosSimulatorWebRtcFrameworkForTests") {
         description = "Copies the WebRTC framework into the iOS simulator test bundle."
-        onlyIf { iosSimulatorWebRtcFramework != null }
         iosSimulatorWebRtcFramework?.let { framework ->
             from(framework)
             into(layout.buildDirectory.dir("bin/iosSimulatorArm64/debugTest/Frameworks/WebRTC.framework"))
         }
         dependsOn("linkDebugTestIosSimulatorArm64")
     }
+
+tasks.matching { it.name == "copyTestComposeResourcesForIosSimulatorArm64" }.configureEach {
+    dependsOn("libresGenerateImages")
+}
 
 tasks.matching { it.name == "iosSimulatorArm64Test" }.configureEach {
     dependsOn(copyIosSimulatorWebRtcFrameworkForTests)

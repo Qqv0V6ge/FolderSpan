@@ -120,21 +120,24 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient, 
     ): Result<List<NetworkFileEntry>> {
         return withClient { client ->
             val target = normalizePath(path)
-            val entries = client.readDir(target)
-                .filterNot { entry -> entry.filename == "." || entry.filename == ".." }
-                .map { entry ->
+            val entries = collectBoundedRemoteDirectoryEntries(client.readDir(target)) { entry ->
+                if (entry.filename == "." || entry.filename == "..") {
+                    null
+                } else {
+                    val safeName = requireSafeRemoteEntryName(entry.filename)
                     val attrs = entry.attributes
                     val modified = parseFileTime(attrs.modifyTime)
                     NetworkFileEntry(
-                        name = entry.filename,
-                        path = joinPath(target, entry.filename),
+                        name = safeName,
+                        path = joinPath(target, safeName),
                         isDirectory = attrs.isDirectory,
                         size = if (attrs.isDirectory) -1L else attrs.size,
                         createdDate = modified,
                         updatedDate = modified,
-                        isHidden = entry.filename.startsWith(".")
+                        isHidden = safeName.startsWith(".")
                     )
                 }
+            }
             LogKit.i(AppStrings.ui_sftp_list_arg0_count_arg1.format(arg0 = (target).toString(), arg1 = (entries.size).toString()))
             entries
         }
@@ -163,7 +166,7 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient, 
     ): Result<Boolean> {
         return withClient { client ->
             client.read(normalizePath(remotePath)).use { input ->
-                relayStreamByChunks(input, size.coerceAtLeast(0L), onChunk).getOrElse { error ->
+                relayStreamByChunks(input, size, onChunk).getOrElse { error ->
                     throw error
                 }
             }

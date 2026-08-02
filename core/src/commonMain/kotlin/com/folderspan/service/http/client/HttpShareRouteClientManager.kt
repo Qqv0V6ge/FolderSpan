@@ -21,6 +21,7 @@ import com.folderspan.service.http.tls.SHARE_DEVICE_CERTIFICATE_FINGERPRINT_MISM
 import com.folderspan.service.http.tls.TrustedDeviceCertificateStore
 import com.folderspan.service.operation.*
 import com.folderspan.security.DestinationOperation
+import com.folderspan.security.requireDeclaredTransferBytes
 import com.folderspan.security.UntrustedRelativePath
 import com.folderspan.security.joinValidatedTransferPath
 import com.folderspan.security.parseTransferRelativePath
@@ -64,8 +65,13 @@ internal fun tagRemoteShareEntries(
     entries: List<FileSimpleInfo>,
 ): List<FileSimpleInfo> {
     return entries.map { entry ->
+        val relativePath = parseTransferRelativePath(entry.path)
         entry.withCopy(
-            path = parentPath + entry.path,
+            path = joinValidatedTransferPath(
+                rootPath = parentPath,
+                relativePath = relativePath,
+                separator = "/",
+            ),
             protocol = FileProtocol.Share,
             protocolId = shareId,
         )
@@ -162,7 +168,7 @@ class HttpShareRouteClientManager : KoinComponent {
 
     private lateinit var httpClient: HttpClient
     var token: String = ""
-    private var encryptedHttpTransport: Boolean = false
+    private val encryptedHttpTransport: Boolean = false
     private var currentShareId: String = ""
 
     private fun ensureShareSessionActive(shareId: String) {
@@ -247,7 +253,6 @@ class HttpShareRouteClientManager : KoinComponent {
         ) {
             throw IllegalStateException(SHARE_DEVICE_CERTIFICATE_FINGERPRINT_MISMATCH_MESSAGE)
         }
-        encryptedHttpTransport = usePlainHttpDeviceTransport()
         val baseUrl = connectDevice.deviceApiBaseUrl()
         LogKit.i("发起共享连接: deviceId=${connectDevice.id}, baseUrl=$baseUrl")
 
@@ -404,13 +409,25 @@ class HttpShareRouteClientManager : KoinComponent {
             return AutoSaveResult(false, message)
         }
         val files = listResult.getOrDefault(emptyList())
+        runCatching { validateShareNetworkListItemCount(files.size) }.getOrElse { failure ->
+            return AutoSaveResult(false, failure.message ?: "共享条目数量超过限制")
+        }
         if (files.isEmpty()) {
             return AutoSaveResult(true, null)
         }
 
+        val targetPaths = runCatching {
+            files.associateWith { file ->
+                buildAutoSaveTargetPath(destFileSimpleInfo.path, file.path)
+            }
+        }.getOrElse { failure ->
+            LogKit.w("共享自动保存拒绝了不安全的远端路径: ${failure.message.orEmpty()}")
+            return AutoSaveResult(false, "共享列表包含不安全路径")
+        }
+
         val resultDeferreds = files.map { file ->
             val completion = CompletableDeferred<Result<Boolean>>()
-            val targetPath = buildAutoSaveTargetPath(destFileSimpleInfo.path, file.path)
+            val targetPath = targetPaths.getValue(file)
             val task = Task(
                 taskType = TaskType.Copy,
                 status = StatusEnum.LOADING,
@@ -459,24 +476,11 @@ class HttpShareRouteClientManager : KoinComponent {
 
     private fun buildAutoSaveTargetPath(basePath: String, sharePath: String): String {
         val separator = PathUtils.getPathSeparator()
-        val normalizedBase = if (basePath.endsWith(separator) && basePath.length > separator.length) {
-            basePath.dropLast(separator.length)
-        } else {
-            basePath
-        }
-        val relativePath = sharePath
-            .replace('\\', '/')
-            .trimStart('/')
-            .split('/')
-            .filter { item -> item.isNotBlank() }
-            .joinToString(separator)
-        if (relativePath.isBlank()) return normalizedBase
-        return when {
-            normalizedBase.isBlank() -> relativePath
-            normalizedBase.endsWith(separator) -> normalizedBase + relativePath
-            normalizedBase == separator -> normalizedBase + relativePath
-            else -> normalizedBase + separator + relativePath
-        }
+        return joinValidatedTransferPath(
+            rootPath = basePath,
+            relativePath = parseTransferRelativePath(sharePath),
+            separator = separator,
+        )
     }
 
     /**
@@ -1017,6 +1021,9 @@ class HttpShareRouteClientManager : KoinComponent {
 
             // 单文件场景
             if (!srcFileSimpleInfo.isDirectory) {
+                runCatching {
+                    requireDeclaredTransferBytes(srcFileSimpleInfo.size.coerceAtLeast(0L))
+                }.getOrElse { error -> return Result.failure(error) }
                 val totalProgressUnits = max(1, srcFileSimpleInfo.getChunkCount(SHARE_COPY_PROGRESS_BYTES))
                 taskState.ensureRuntimeByteMetrics(task, srcFileSimpleInfo.size.coerceAtLeast(0L))
                 taskState.putValue(task, "progressMax", totalProgressUnits.toString())

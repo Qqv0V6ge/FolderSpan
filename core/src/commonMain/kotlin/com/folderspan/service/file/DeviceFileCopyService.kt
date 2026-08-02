@@ -2,16 +2,17 @@ package com.folderspan.service.file
 
 import com.folderspan.exception.AuthorityException
 import com.folderspan.extensions.parentPath
+import com.folderspan.security.ContainedDestination
 import com.folderspan.security.DestinationOperation
 import com.folderspan.security.SecurityBoundaryException
 import com.folderspan.security.UntrustedRelativePath
 import com.folderspan.security.platformDestinationContainment
+import com.folderspan.security.platformHandleBoundLocalPathAccess
 import com.folderspan.service.data.CopyPathControlAction
 import com.folderspan.service.data.CopyPathControlRequest
 import com.folderspan.service.data.CopyPathProgress
 import com.folderspan.service.data.CopyPathRequest
 import com.folderspan.ui.state.device.DeviceCertificateState
-import com.folderspan.utils.FileUtils
 import com.folderspan.utils.PathUtils
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
@@ -48,7 +49,7 @@ class DeviceFileCopyService(
             operation = DestinationOperation.Create,
         ).getOrElse { return Result.failure(it) }
 
-        val sourceInfo = FileUtils.getFile(containedSourcePath)
+        val sourceInfo = platformHandleBoundLocalPathAccess().fileInfo(containedSourcePath)
         if (sourceInfo.isFailure) {
             return Result.failure(sourceInfo.exceptionOrNull() ?: Exception("源文件不存在"))
         }
@@ -66,7 +67,25 @@ class DeviceFileCopyService(
 
         val copyResult = try {
             sourceInfo.getOrThrow().copyTo(
-                destPath = containedDestinationPath,
+                destPath = containedDestinationPath.targetPath,
+                resolveSourcePath = { sourcePath ->
+                    resolveAuthorizedPath(
+                        authToken = authToken,
+                        permissionPath = sourcePath,
+                        targetPath = sourcePath,
+                        permission = "read",
+                        operation = DestinationOperation.Read,
+                    )
+                },
+                resolveDestinationPath = { destinationPath, operation ->
+                    resolveAuthorizedPath(
+                        authToken = authToken,
+                        permissionPath = destinationPath,
+                        targetPath = destinationPath,
+                        permission = "write",
+                        operation = operation,
+                    )
+                },
                 shouldContinue = {
                     currentCoroutineContext().isActive &&
                         deviceCertificateState.isTokenValid(authToken) &&
@@ -163,7 +182,7 @@ class DeviceFileCopyService(
         targetPath: String,
         permission: String,
         operation: DestinationOperation,
-    ): Result<String> = runCatching {
+    ): Result<ContainedDestination> = runCatching {
         val authorizedPath = deviceCertificateState.authorizedRootFor(
             token = authToken,
             path = permissionPath,
@@ -179,7 +198,11 @@ class DeviceFileCopyService(
         val rootForContainment: String
         val relative: String
         if (normalizedTarget.equals(normalizedRoot, ignoreCase = ignoreCase)) {
-            val parent = normalizedRoot.substringBeforeLast('/', missingDelimiterValue = "")
+            val parent = normalizedRoot
+                .substringBeforeLast('/', missingDelimiterValue = "")
+                .let { candidate ->
+                    if (candidate.length == 2 && candidate[1] == ':') "$candidate/" else candidate
+                }
             if (parent.isBlank()) {
                 throw SecurityBoundaryException(
                     code = "INVALID_AUTHORIZED_ROOT",
@@ -206,6 +229,5 @@ class DeviceFileCopyService(
                 operation = operation,
             )
             .getOrThrow()
-            .targetPath
     }
 }

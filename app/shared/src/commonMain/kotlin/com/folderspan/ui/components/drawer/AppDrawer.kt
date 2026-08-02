@@ -2,7 +2,6 @@ package com.folderspan.ui.components.drawer
 
 import strings.AppStrings
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -20,7 +19,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -43,7 +41,6 @@ import com.folderspan.ui.screen.settings.SettingsScreen
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.main.*
 import com.folderspan.utils.SettingsUtils
-import com.seiko.imageloader.rememberImagePainter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -334,16 +331,11 @@ fun appDrawerAccountHeader(session: AuthSession?): AppDrawerAccountHeader {
         ?: loginData.stringValue("userEmail")
         ?: loginData.objectValue("user").stringValue("email")
     val title = name ?: email ?: AppStrings.ui_logged_user
-    val avatarUrl = loginData.stringValue("avatar")
-        ?: loginData.stringValue("avatarUrl")
-        ?: loginData.objectValue("user").stringValue("avatar")
-        ?: loginData.objectValue("user").stringValue("avatarUrl")
-
     return AppDrawerAccountHeader(
         title = title,
         subtitle = email?.takeIf { it != title },
         avatarLabel = accountAvatarLabel(title),
-        avatarUrl = avatarUrl,
+        avatarUrl = null,
     )
 }
 
@@ -396,23 +388,12 @@ private fun AppDrawerAccountNavigationIcon(header: AppDrawerAccountHeader) {
             .size(36.dp),
         contentAlignment = Alignment.Center,
     ) {
-        val avatarUrl = header.avatarUrl
         Text(
             text = label,
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onPrimaryContainer,
         )
-        if (avatarUrl != null) {
-            Image(
-                painter = rememberImagePainter(avatarUrl),
-                contentDescription = AppStrings.ui_user_avatar,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .size(36.dp),
-                contentScale = ContentScale.Crop,
-            )
-        }
     }
 }
 

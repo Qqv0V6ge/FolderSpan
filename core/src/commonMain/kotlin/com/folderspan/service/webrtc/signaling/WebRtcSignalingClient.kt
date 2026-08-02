@@ -1,5 +1,7 @@
 package com.folderspan.service.webrtc.signaling
 
+import com.folderspan.security.NetworkSecurityDefaults
+import com.folderspan.security.requireWithinNetworkJsonTextBudget
 import com.folderspan.service.http.client.createNoProxyHttpClient
 import com.folderspan.service.webrtc.WebRtcRoomConnectionProbeClient
 import com.folderspan.utils.LogKit
@@ -17,12 +19,33 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 
+internal fun WebSockets.Config.applyWebRtcSignalingFrameLimit(
+    maxFrameBytes: Long = NetworkSecurityDefaults.networkWork.maxResponseBytes,
+) {
+    require(maxFrameBytes > 0L)
+    maxFrameSize = maxFrameBytes
+}
+
+internal fun Json.decodeWebRtcSignalingMessageWithinBudget(
+    payload: String,
+): SignalingMessage {
+    return decodeFromString(
+        SignalingMessage.serializer(),
+        payload.requireWithinNetworkJsonTextBudget(),
+    )
+}
+
 class WebRtcSignalingClient(
-    private val wssUrl: String,
+    wssUrl: String,
     private val headers: Map<String, String> = emptyMap()
 ) : WebRtcRoomConnectionProbeClient {
+    private val wssUrl: String = requireSecureWebRtcSignalingUrl(wssUrl)
     private val json = Json { ignoreUnknownKeys = true }
-    private val client = createNoProxyHttpClient { install(WebSockets) }
+    private val client = createNoProxyHttpClient {
+        install(WebSockets) {
+            applyWebRtcSignalingFrameLimit()
+        }
+    }
     private val outgoing = Channel<String>(Channel.BUFFERED)
     private val outgoingReceiver: ReceiveChannel<String> = outgoing
     private val _messages = MutableSharedFlow<SignalingMessage>(extraBufferCapacity = 64)
@@ -61,7 +84,7 @@ class WebRtcSignalingClient(
                             if (frame is Frame.Text) {
                                 val payload = frame.readText()
                                 runCatching {
-                                    json.decodeFromString(SignalingMessage.serializer(), payload)
+                                    json.decodeWebRtcSignalingMessageWithinBudget(payload)
                                 }.onSuccess { message ->
                                     LogKit.d("WebRTC信令接收: ${summarize(message)} payloadLen=${payload.length}")
                                     _messages.tryEmit(message)

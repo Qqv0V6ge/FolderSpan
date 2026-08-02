@@ -9,6 +9,8 @@ import com.folderspan.utils.executeAsListAwait
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 class DeviceCertificateState(private val database: FolderSpanDatabase) {
@@ -24,18 +26,21 @@ class DeviceCertificateState(private val database: FolderSpanDatabase) {
     )
 
     private val authState = MutableStateFlow(AuthState())
+    private val roleConfigurationGate = Mutex()
 
     /**
      * 设置设备权限
      * @param deviceId 设备ID
      * @param roleId 角色ID
      */
-    fun setDevicePermission(deviceId: String, roleId: Long) {
-        authState.update { state ->
-            val token = state.deviceTokens[deviceId] ?: return@update state
-            state.copy(
-                permissions = state.permissions + (token to roleId)
-            )
+    suspend fun setDevicePermission(deviceId: String, roleId: Long) {
+        roleConfigurationGate.withLock {
+            authState.update { state ->
+                val token = state.deviceTokens[deviceId] ?: return@update state
+                state.copy(
+                    permissions = state.permissions + (token to roleId)
+                )
+            }
         }
     }
 
@@ -43,16 +48,18 @@ class DeviceCertificateState(private val database: FolderSpanDatabase) {
      * 为临时会话 token 直接授予权限。
      * 不会写入 deviceId -> token 绑定，适用于不依赖 HTTP 心跳的短生命周期传输。
      */
-    fun setTokenPermission(token: String, roleId: Long) {
-        authState.update { state ->
-            val nextState = if (state.tokenDeviceIds.containsKey(token)) {
-                removeTokenFromState(state, token)
-            } else {
-                state
+    suspend fun setTokenPermission(token: String, roleId: Long) {
+        roleConfigurationGate.withLock {
+            authState.update { state ->
+                val nextState = if (state.tokenDeviceIds.containsKey(token)) {
+                    removeTokenFromState(state, token)
+                } else {
+                    state
+                }
+                nextState.copy(
+                    permissions = nextState.permissions + (token to roleId)
+                )
             }
-            nextState.copy(
-                permissions = nextState.permissions + (token to roleId)
-            )
         }
     }
 
@@ -62,33 +69,50 @@ class DeviceCertificateState(private val database: FolderSpanDatabase) {
      * @param token 连接token
      * @param roleId 角色ID
      */
-    fun setDeviceTokenAndPermission(
+    suspend fun setDeviceTokenAndPermission(
         deviceId: String,
         token: String,
         roleId: Long,
         fingerprint: DeviceTokenFingerprint? = null
     ) {
-        authState.update { state ->
-            var nextState = state
-            val previousToken = state.deviceTokens[deviceId]
-            if (previousToken != null && previousToken != token) {
-                nextState = removeTokenFromState(nextState, previousToken)
-            }
-            if (nextState.tokenDeviceIds.containsKey(token)) {
-                nextState = removeTokenFromState(nextState, token)
-            }
+        roleConfigurationGate.withLock {
+            authState.update { state ->
+                var nextState = state
+                val previousToken = state.deviceTokens[deviceId]
+                if (previousToken != null && previousToken != token) {
+                    nextState = removeTokenFromState(nextState, previousToken)
+                }
+                if (nextState.tokenDeviceIds.containsKey(token)) {
+                    nextState = removeTokenFromState(nextState, token)
+                }
 
-            nextState.copy(
-                deviceTokens = nextState.deviceTokens + (deviceId to token),
-                tokenDeviceIds = nextState.tokenDeviceIds + (token to deviceId),
-                permissions = nextState.permissions + (token to roleId),
-                tokenFingerprints = updatedFingerprintMap(
-                    currentFingerprints = nextState.tokenFingerprints,
-                    token = token,
-                    deviceId = deviceId,
-                    fingerprint = fingerprint
+                nextState.copy(
+                    deviceTokens = nextState.deviceTokens + (deviceId to token),
+                    tokenDeviceIds = nextState.tokenDeviceIds + (token to deviceId),
+                    permissions = nextState.permissions + (token to roleId),
+                    tokenFingerprints = updatedFingerprintMap(
+                        currentFingerprints = nextState.tokenFingerprints,
+                        token = token,
+                        deviceId = deviceId,
+                        fingerprint = fingerprint
+                    )
                 )
-            )
+            }
+        }
+    }
+
+    /**
+     * 在角色配置替换期间阻止权限查询和 token 签发，并在替换前后撤销所有会话。
+     * 角色快照是全量替换，任何存量 roleId 绑定都不能安全地跨越该边界。
+     */
+    suspend fun <T> withRoleConfigurationChange(block: suspend () -> T): T {
+        return roleConfigurationGate.withLock {
+            revokeAllTokens()
+            try {
+                block()
+            } finally {
+                revokeAllTokens()
+            }
         }
     }
 
@@ -144,6 +168,20 @@ class DeviceCertificateState(private val database: FolderSpanDatabase) {
     }
 
     /**
+     * 撤销某个角色当前签发的所有会话，避免角色删除后旧令牌继续存活。
+     */
+    fun revokeRole(roleId: Long) {
+        authState.update { state ->
+            state.permissions
+                .filterValues { assignedRoleId -> assignedRoleId == roleId }
+                .keys
+                .fold(state) { nextState, token ->
+                    removeTokenFromState(nextState, token)
+                }
+        }
+    }
+
+    /**
      * 校验 token 是否有效（是否在当前已登记的权限映射中）
      */
     fun isTokenValid(token: String, fingerprint: DeviceTokenFingerprint? = null): Boolean {
@@ -178,41 +216,49 @@ class DeviceCertificateState(private val database: FolderSpanDatabase) {
     }
 
     suspend fun authorizedRootFor(token: String, path: String, permission: String): String? {
-        val roleId = authState.value.permissions[token] ?: return null
+        return roleConfigurationGate.withLock {
+            val roleId = authState.value.permissions[token] ?: return@withLock null
 
-        val rolePermissions = withContext(Dispatchers.Default) {
-            database.deviceRoleDevicePermissionQueries
-                .queryByRoleId(roleId)
-                .executeAsListAwait()
-        }
-
-        if (rolePermissions.isEmpty()) {
-            return null
-        }
-
-        val normalizedPath = normalizePermissionPath(path)
-        val matched = rolePermissions.firstOrNull { item ->
-            val permissionStatus = mapOf(
-                "read" to item.read,
-                "write" to item.write,
-                "remove" to item.remove,
-                "rename" to item.rename,
-            )[permission] ?: false
-
-            if (!permissionStatus) {
-                return@firstOrNull false
+            val rolePermissions = withContext(Dispatchers.Default) {
+                database.deviceRoleDevicePermissionQueries
+                    .queryByRoleId(roleId)
+                    .executeAsListAwait()
             }
 
-            val permissionPath = normalizePermissionPath(item.path ?: "")
-            if (permissionPath.isEmpty()) {
-                return@firstOrNull false
+            if (
+                authState.value.permissions[token] != roleId ||
+                rolePermissions.isEmpty()
+            ) {
+                return@withLock null
             }
 
-            normalizedPath == permissionPath ||
-                (item.useAll == true && isChildPermissionPath(normalizedPath, permissionPath))
-        }
+            val normalizedPath = normalizePermissionPath(path)
+            val matched = rolePermissions.firstOrNull { item ->
+                val permissionStatus = mapOf(
+                    "read" to item.read,
+                    "write" to item.write,
+                    "remove" to item.remove,
+                    "rename" to item.rename,
+                )[permission] ?: false
 
-        return matched?.path?.trim()?.takeIf { it.isNotEmpty() }
+                if (!permissionStatus) {
+                    return@firstOrNull false
+                }
+
+                val permissionPath = normalizePermissionPath(item.path ?: "")
+                if (permissionPath.isEmpty()) {
+                    return@firstOrNull false
+                }
+
+                normalizedPath == permissionPath ||
+                    (item.useAll == true && isChildPermissionPath(normalizedPath, permissionPath))
+            }
+
+            if (authState.value.permissions[token] != roleId) {
+                return@withLock null
+            }
+            matched?.path?.trim()?.takeIf { it.isNotEmpty() }
+        }
     }
 
     /**
@@ -327,6 +373,10 @@ class DeviceCertificateState(private val database: FolderSpanDatabase) {
             tokenDeviceIds = state.tokenDeviceIds - token,
             tokenFingerprints = state.tokenFingerprints - token
         )
+    }
+
+    private fun revokeAllTokens() {
+        authState.update { AuthState() }
     }
 
     private fun updatedFingerprintMap(

@@ -7,6 +7,7 @@ import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.Local
+import com.folderspan.data.main.device.Device
 import com.folderspan.data.main.share.Share
 import com.folderspan.data.main.share.ShareProtocol
 import com.folderspan.extensions.replaceLast
@@ -191,10 +192,12 @@ class HomeState : KoinComponent {
     }
 
     fun requestDeviceDropUpload(deviceId: String, targetPath: String, sourcePaths: List<String>) {
-        if (sourcePaths.isEmpty()) return
+        if (sourcePaths.isEmpty() || sourcePaths.size > DEVICE_DROP_UPLOAD_MAX_ITEMS) return
+        val approvedConnection = deviceState.devices.firstOrNull { device -> device.id == deviceId } ?: return
         val resolvedPath = targetPath.ifBlank { fileState.rootPath.value.path }
         _deviceDropUploadRequest.value = DeviceDropUploadRequest(
             deviceId = deviceId,
+            approvedConnection = approvedConnection,
             targetPath = resolvedPath,
             sourcePaths = sourcePaths
         )
@@ -221,8 +224,8 @@ class HomeState : KoinComponent {
     }
 
     private suspend fun startDeviceDropUpload(request: DeviceDropUploadRequest) {
-        val device = deviceState.devices.firstOrNull { item -> item.id == request.deviceId }
-        if (device == null) {
+        val device = request.approvedConnection
+        if (deviceState.devices.none { current -> current === device }) {
             LogKit.w(AppStrings.ui_file_drag_drop_device_does_not_exist_arg0.format(arg0 = (request.deviceId).toString()))
             return
         }
@@ -295,10 +298,15 @@ class HomeState : KoinComponent {
             }
         }
     }
+
+    private companion object {
+        const val DEVICE_DROP_UPLOAD_MAX_ITEMS = 1_024
+    }
 }
 
 data class DeviceDropUploadRequest(
     val deviceId: String,
+    val approvedConnection: Device,
     val targetPath: String,
     val sourcePaths: List<String>
 )

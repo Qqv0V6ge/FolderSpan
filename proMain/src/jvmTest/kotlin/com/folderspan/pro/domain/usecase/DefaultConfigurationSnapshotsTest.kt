@@ -11,6 +11,7 @@ import com.folderspan.data.main.device.DeviceConnectType
 import com.folderspan.data.main.device.DeviceType
 import com.folderspan.db.*
 import com.folderspan.pro.domain.model.*
+import com.folderspan.ui.state.device.DeviceCertificateState
 import com.folderspan.ui.state.file.DrawerBookmarkType
 import com.folderspan.ui.state.main.*
 import com.folderspan.utils.*
@@ -23,6 +24,8 @@ import java.nio.file.Files
 import kotlin.io.path.absolutePathString
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class DefaultConfigurationSnapshotsTest {
@@ -36,6 +39,20 @@ class DefaultConfigurationSnapshotsTest {
         val database = createInMemoryDatabase()
         val provider = DeviceConfigurationSnapshotProvider(database, json)
         database.deviceQueries.insert("old-device", "Old", "127.0.0.1", 1, DeviceType.JVM).awaitDatabaseReady()
+        database.deviceQueries.insert("device-1", "Local Phone", "127.0.0.1", 12040, DeviceType.Android)
+        database.deviceConnectQueries.insertWithTimes(
+            id = "device-1",
+            connectionType = DeviceConnectType.APPROVED,
+            firstConnection = 1,
+            lastConnection = 2,
+            category = DeviceCategory.SERVER,
+            value = 7,
+        )
+        database.deviceReceiveShareQueries.insert(
+            id = "device-1",
+            connectionType = DeviceConnectType.WAITING,
+            path = "/locally-approved",
+        )
 
         provider.apply(
             json.encodeToJsonElement(
@@ -67,18 +84,27 @@ class DefaultConfigurationSnapshotsTest {
         assertEquals(DeviceType.Android, device.type)
         assertEquals(true, device.hasRemarks)
         val connection = database.deviceConnectQueries.queryAll().executeAsListAwait().single()
-        assertEquals(11L, connection.firstConnection)
-        assertEquals(2L, connection.roleId)
-        assertEquals("/downloads", database.deviceReceiveShareQueries.selectAll().executeAsListAwait().single().path)
+        assertEquals(DeviceConnectType.APPROVED, connection.connectionType)
+        assertEquals(1L, connection.firstConnection)
+        assertEquals(7L, connection.roleId)
+        val receiveShare = database.deviceReceiveShareQueries.selectAll().executeAsListAwait().single()
+        assertEquals(DeviceConnectType.WAITING, receiveShare.connectionType)
+        assertEquals("/locally-approved", receiveShare.path)
 
         val snapshot = json.decodeFromJsonElement<DeviceConfigurationSnapshot>(provider.read())
         assertEquals("device-1", snapshot.devices.single().id)
+        assertTrue(snapshot.connections.isEmpty())
+        assertTrue(snapshot.receiveShares.isEmpty())
     }
 
     @Test
     fun roleProviderReadsAndAppliesRolesPermissionsAndLinks() = runBlocking {
         val database = createInMemoryDatabase()
-        val provider = RoleConfigurationSnapshotProvider(database, json)
+        val provider = RoleConfigurationSnapshotProvider(
+            database,
+            DeviceCertificateState(database),
+            json,
+        )
 
         provider.apply(
             json.encodeToJsonElement(
@@ -111,6 +137,50 @@ class DefaultConfigurationSnapshotsTest {
         val snapshot = json.decodeFromJsonElement<RoleConfigurationSnapshot>(provider.read())
         assertEquals("Ops", snapshot.roles.single().name)
         assertEquals("/data", snapshot.permissions.single().path)
+    }
+
+    @Test
+    fun applyingRootWideSnapshotRevokesTokenBoundToSamePreviouslyNarrowRole() = runBlocking {
+        val database = createInMemoryDatabase()
+        val certificateState = DeviceCertificateState(database)
+        val provider = RoleConfigurationSnapshotProvider(database, certificateState, json)
+        val roleId = 10L
+        val permissionId = 20L
+        val token = "narrow-role-token"
+
+        provider.apply(
+            roleSnapshot(
+                json = json,
+                roleId = roleId,
+                permissionId = permissionId,
+                path = "/data",
+                useAll = false,
+            ),
+        )
+        certificateState.setDeviceTokenAndPermission(
+            deviceId = "snapshot-device",
+            token = token,
+            roleId = roleId,
+        )
+
+        assertTrue(certificateState.isTokenValid(token))
+        assertEquals("/data", certificateState.authorizedRootFor(token, "/data", "read"))
+        assertNull(certificateState.authorizedRootFor(token, "/private/secret", "read"))
+
+        provider.apply(
+            roleSnapshot(
+                json = json,
+                roleId = roleId,
+                permissionId = permissionId,
+                path = "/",
+                useAll = true,
+            ),
+        )
+
+        assertFalse(certificateState.isTokenValid(token))
+        assertNull(certificateState.getDeviceIdByToken(token))
+        assertNull(certificateState.authorizedRootFor(token, "/private/secret", "read"))
+        assertTrue(certificateState.checkPermission(token, "/private/secret", "write"))
     }
 
     @Test
@@ -191,6 +261,119 @@ class DefaultConfigurationSnapshotsTest {
     }
 
     @Test
+    fun webRtcProviderRejectsPlaintextSignalingRooms() = runBlocking {
+        val database = createInMemoryDatabase()
+        val provider = WebRtcRoomsConfigurationSnapshotProvider(database, json)
+
+        provider.apply(
+            json.encodeToJsonElement(
+                WebRtcRoomConfigurationSnapshot(
+                    rooms = listOf(
+                        WebRtcRoomSnapshotItem(
+                            name = "Plaintext",
+                            wssUrl = "ws://signal.example/ws",
+                            roomId = "legacy-room",
+                            stunUrl = "",
+                            turnUrl = "",
+                            turnUsername = "",
+                            encryptedTurnPassword = "encrypted-secret",
+                            source = com.folderspan.data.main.webrtc.WebRtcRoomSource.Other,
+                            pinned = false,
+                            sortOrder = 0L,
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+        assertTrue(database.webRtcRoomQueries.selectAll().executeAsListAwait().isEmpty())
+    }
+
+    @Test
+    fun accountSyncDecryptsSourceCredentialsAndReencryptsThemForTargetDevice() = runBlocking {
+        val sourceSettings = MapSettings().apply {
+            putString(SettingsUtils.KEY_CRYPTO_KEY, "source-device-local-key")
+            putInt(
+                SettingsUtils.KEY_CRYPTO_KEY_ENROLLMENT_VERSION,
+                CryptoSettings.PORTABLE_KEY_ENROLLMENT_VERSION,
+            )
+        }
+        SettingsUtils.init(sourceSettings)
+        val sourceDatabase = createInMemoryDatabase()
+        val sourceNetworkProvider = NetworkDrivesConfigurationSnapshotProvider(sourceDatabase, json)
+        val sourceWebRtcProvider = WebRtcRoomsConfigurationSnapshotProvider(sourceDatabase, json)
+        sourceNetworkProvider.apply(
+            json.encodeToJsonElement(
+                NetworkConfigurationSnapshotCodec().encode(
+                    listOf(
+                        EncryptedNetworkSnapshotItem(
+                            name = "SFTP",
+                            protocol = "SFTP",
+                            host = "host.example:22",
+                            username = "alice",
+                            encryptedPassword = SymmetricCrypto.encrypt("network-password"),
+                            pathSeparator = "/",
+                            pinned = true,
+                            encryptedExtras = SymmetricCrypto.encrypt("private-key".encodeToByteArray()),
+                        ),
+                    ),
+                ),
+            ),
+        )
+        sourceWebRtcProvider.apply(
+            json.encodeToJsonElement(
+                WebRtcRoomConfigurationSnapshot(
+                    rooms = listOf(
+                        WebRtcRoomSnapshotItem(
+                            name = "Office",
+                            wssUrl = "wss://signal.example/ws",
+                            roomId = "office-room",
+                            encryptedTurnPassword = SymmetricCrypto.encrypt("turn-password"),
+                            source = com.folderspan.data.main.webrtc.WebRtcRoomSource.Other,
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+        val portableNetwork = sourceNetworkProvider.readForAccountSync()
+        val portableWebRtc = sourceWebRtcProvider.readForAccountSync()
+        assertEquals(
+            "network-password",
+            json.decodeFromJsonElement<PortableNetworkConfigurationSnapshot>(portableNetwork)
+                .networks.single().password,
+        )
+        assertEquals(
+            "turn-password",
+            json.decodeFromJsonElement<PortableWebRtcRoomConfigurationSnapshot>(portableWebRtc)
+                .rooms.single().turnPassword,
+        )
+
+        val targetSettings = MapSettings().apply {
+            putString(SettingsUtils.KEY_CRYPTO_KEY, "target-device-local-key")
+            putInt(
+                SettingsUtils.KEY_CRYPTO_KEY_ENROLLMENT_VERSION,
+                CryptoSettings.PORTABLE_KEY_ENROLLMENT_VERSION,
+            )
+        }
+        SettingsUtils.init(targetSettings)
+        val targetDatabase = createInMemoryDatabase()
+        val targetNetworkProvider = NetworkDrivesConfigurationSnapshotProvider(targetDatabase, json)
+        val targetWebRtcProvider = WebRtcRoomsConfigurationSnapshotProvider(targetDatabase, json)
+
+        assertTrue(targetNetworkProvider.applyFromAccountSync(portableNetwork))
+        assertTrue(targetWebRtcProvider.applyFromAccountSync(portableWebRtc))
+
+        val storedNetwork = targetDatabase.networkDriveQueries.selectAll().executeAsListAwait().single()
+        val storedWebRtc = targetDatabase.webRtcRoomQueries.selectAll().executeAsListAwait().single()
+        assertFalse(storedNetwork.password.contains("network-password"))
+        assertFalse(storedWebRtc.turnPassword.contains("turn-password"))
+        assertEquals("network-password", SymmetricCrypto.decrypt(storedNetwork.password))
+        assertEquals("private-key", SymmetricCrypto.decrypt(storedNetwork.extras).decodeToString())
+        assertEquals("turn-password", SymmetricCrypto.decrypt(storedWebRtc.turnPassword))
+    }
+
+    @Test
     fun syncTaskProviderExcludesRunHistoryAndRuntimeStatus() = runBlocking {
         val store = TempSyncTaskStore(Files.createTempDirectory("config-sync-tasks").absolutePathString())
         val provider = SyncTasksConfigurationSnapshotProvider(store, json)
@@ -233,6 +416,44 @@ class DefaultConfigurationSnapshotsTest {
             lastStatus = SyncRunStatus.Idle,
         )
 }
+
+private fun roleSnapshot(
+    json: Json,
+    roleId: Long,
+    permissionId: Long,
+    path: String,
+    useAll: Boolean,
+) = json.encodeToJsonElement(
+    RoleConfigurationSnapshot(
+        roles = listOf(
+            RoleSnapshotItem(
+                id = roleId,
+                name = "Snapshot role",
+                comment = null,
+                sortOrder = 1L,
+            ),
+        ),
+        permissions = listOf(
+            DevicePermissionSnapshotItem(
+                id = permissionId,
+                path = path,
+                useAll = useAll,
+                read = true,
+                write = true,
+                remove = true,
+                rename = true,
+                sortOrder = 1L,
+                comment = null,
+            ),
+        ),
+        rolePermissions = listOf(
+            RolePermissionLinkSnapshotItem(
+                deviceRoleId = roleId,
+                devicePermissionId = permissionId,
+            ),
+        ),
+    ),
+)
 
 private fun createInMemoryDatabase(): FolderSpanDatabase {
     SettingsUtils.init(createSettings())

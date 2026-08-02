@@ -1,5 +1,9 @@
 package com.folderspan.security
 
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+
 data class NetworkWorkBudget(
     val maxHeaderLineBytes: Int,
     val maxHeaderBytes: Int,
@@ -73,6 +77,10 @@ data class TraversalBudget(
 }
 
 object NetworkSecurityDefaults {
+    const val LINK_SHARE_GENERATED_PASSWORD_LENGTH = 16
+    const val MAX_DECLARED_TRANSFER_BYTES = 128L * 1024L * 1024L * 1024L
+    const val MAX_JSON_DEPTH = 64
+
     val networkWork = NetworkWorkBudget(
         maxHeaderLineBytes = 16 * 1024,
         maxHeaderBytes = 64 * 1024,
@@ -104,6 +112,157 @@ object NetworkSecurityDefaults {
         maxAggregatePathBytes = 16 * 1024 * 1024L,
         maxDurationMs = 30 * 60_000L,
     )
+}
+
+internal fun requireDeclaredTransferBytes(
+    bytes: Long,
+    maxBytes: Long = NetworkSecurityDefaults.MAX_DECLARED_TRANSFER_BYTES,
+): Long {
+    if (maxBytes <= 0L || bytes !in 0L..maxBytes) {
+        throw SecurityBoundaryException(
+            code = "TRANSFER_FILE_BYTES",
+            message = "Declared transfer size exceeds the configured byte limit",
+        )
+    }
+    return bytes
+}
+
+internal fun checkedTransferEndOffset(
+    offset: Long,
+    chunkBytes: Int,
+    maxBytes: Long = NetworkSecurityDefaults.MAX_DECLARED_TRANSFER_BYTES,
+): Long {
+    if (offset < 0L || chunkBytes < 0 || maxBytes <= 0L || offset > maxBytes) {
+        throw SecurityBoundaryException(
+            code = "TRANSFER_FILE_BYTES",
+            message = "Transfer byte range exceeds the configured byte limit",
+        )
+    }
+    val chunkLength = chunkBytes.toLong()
+    if (chunkLength > maxBytes - offset) {
+        throw SecurityBoundaryException(
+            code = "TRANSFER_FILE_BYTES",
+            message = "Transfer byte range exceeds the configured byte limit",
+        )
+    }
+    return offset + chunkLength
+}
+
+fun JsonElement.requireWithinNetworkSecurityBudget(
+    maxItems: Int = NetworkSecurityDefaults.networkWork.maxParsedItems,
+    maxDepth: Int = NetworkSecurityDefaults.MAX_JSON_DEPTH,
+): JsonElement {
+    validateNetworkJsonElements(
+        elements = listOf(this),
+        maxItems = maxItems,
+        maxDepth = maxDepth,
+    )
+    return this
+}
+
+fun Iterable<JsonElement>.requireWithinNetworkSecurityBudget(
+    maxItems: Int = NetworkSecurityDefaults.networkWork.maxParsedItems,
+    maxDepth: Int = NetworkSecurityDefaults.MAX_JSON_DEPTH,
+): Iterable<JsonElement> {
+    validateNetworkJsonElements(
+        elements = this,
+        maxItems = maxItems,
+        maxDepth = maxDepth,
+    )
+    return this
+}
+
+fun String.requireWithinNetworkJsonTextBudget(
+    maxItems: Int = NetworkSecurityDefaults.networkWork.maxParsedItems,
+    maxDepth: Int = NetworkSecurityDefaults.MAX_JSON_DEPTH,
+): String {
+    require(maxItems > 0)
+    require(maxDepth >= 0)
+    var depth = 0
+    var itemCount = 1
+    var inString = false
+    var escaped = false
+    forEach { character ->
+        if (inString) {
+            when {
+                escaped -> escaped = false
+                character == '\\' -> escaped = true
+                character == '"' -> inString = false
+            }
+            return@forEach
+        }
+        when (character) {
+            '"' -> inString = true
+            '{', '[' -> {
+                depth += 1
+                if (depth > maxDepth) {
+                    throw SecurityBoundaryException(
+                        code = "JSON_DEPTH",
+                        message = "Remote JSON exceeds the configured nesting-depth limit",
+                    )
+                }
+            }
+            '}', ']' -> depth = (depth - 1).coerceAtLeast(0)
+            ',', ':' -> {
+                itemCount += 1
+                if (itemCount > maxItems) {
+                    throw SecurityBoundaryException(
+                        code = "JSON_ITEMS",
+                        message = "Remote JSON exceeds the configured item-count limit",
+                    )
+                }
+            }
+        }
+    }
+    return this
+}
+
+private fun validateNetworkJsonElements(
+    elements: Iterable<JsonElement>,
+    maxItems: Int,
+    maxDepth: Int,
+) {
+    require(maxItems > 0)
+    require(maxDepth >= 0)
+    var visitedItems = 0
+    elements.forEach { root ->
+        val pending = mutableListOf(root to 0)
+        while (pending.isNotEmpty()) {
+            val (element, depth) = pending.removeAt(pending.lastIndex)
+            if (depth > maxDepth) {
+                throw SecurityBoundaryException(
+                    code = "JSON_DEPTH",
+                    message = "Remote JSON exceeds the configured nesting-depth limit",
+                )
+            }
+            val children = when (element) {
+                is JsonArray -> element
+                is JsonObject -> element.values
+                else -> emptyList()
+            }
+            if (children.size > maxItems - visitedItems) {
+                throw SecurityBoundaryException(
+                    code = "JSON_ITEMS",
+                    message = "Remote JSON exceeds the configured item-count limit",
+                )
+            }
+            visitedItems += children.size
+            children.forEach { child -> pending += child to (depth + 1) }
+        }
+    }
+}
+
+internal fun checkedBufferedChunkCount(
+    currentCount: Int,
+    maxCount: Int = NetworkSecurityDefaults.networkWork.maxParsedItems,
+): Int {
+    if (currentCount < 0 || maxCount <= 0 || currentCount >= maxCount) {
+        throw SecurityBoundaryException(
+            "BUFFERED_BODY_CHUNKS",
+            "Chunked request body exceeds the configured chunk-count limit",
+        )
+    }
+    return currentCount + 1
 }
 
 class NetworkWorkBudgetTracker(

@@ -1,22 +1,41 @@
 package com.folderspan.service.webrtc.controller.rpc
 
 import com.folderspan.exception.DeviceCopyUnsupportedException
-import com.folderspan.extensions.randomString
+import com.folderspan.security.secureRandomToken
 import com.folderspan.service.bookmark.DeviceBookmarkService
 import com.folderspan.service.data.*
 import com.folderspan.service.file.DeviceFileCopyService
 import com.folderspan.service.file.DeviceFileService
 import com.folderspan.service.path.DevicePathService
 import com.folderspan.service.webrtc.controller.core.IncomingFileChunkWriterFactory
+import com.folderspan.service.webrtc.controller.core.WebRtcCopyProgressRequestKey
 import com.folderspan.service.webrtc.models.DEVICE_COPY_RPC_UNAVAILABLE_MESSAGE
 import com.folderspan.service.webrtc.models.WebRtcDeviceRpcMethod
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.decodeFromByteArray
 import kotlinx.serialization.encodeToByteArray
 import kotlinx.serialization.protobuf.ProtoBuf
+import kotlin.concurrent.atomics.AtomicLong
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.concurrent.atomics.fetchAndUpdate
+
+private val copyProgressProcessNonce = secureRandomToken(16)
+
+@OptIn(ExperimentalAtomicApi::class)
+private val copyProgressOperationSequence = AtomicLong(0L)
+
+@OptIn(ExperimentalAtomicApi::class)
+private fun nextCopyProgressOperationNonce(): String {
+    val sequence = copyProgressOperationSequence.fetchAndUpdate { current ->
+        if (current == Long.MAX_VALUE) current else current + 1L
+    }
+    check(sequence != Long.MAX_VALUE) {
+        "复制进度 operation nonce 序列已耗尽"
+    }
+    return "copy:$copyProgressProcessNonce:${sequence.toString(16)}"
+}
 
 @OptIn(ExperimentalSerializationApi::class)
 abstract class MultiPeerWebRtcControllerDeviceRpcSystem(
@@ -41,18 +60,44 @@ abstract class MultiPeerWebRtcControllerDeviceRpcSystem(
         request: CopyPathRequest,
         onProgress: (suspend (CopyPathProgress) -> Unit)? = null,
     ): Result<Boolean> {
-        val copyRequestId = request.requestId.ifBlank { "copy:${12.randomString(includeSpecial = false)}" }
-        val progressChannel = Channel<CopyPathProgress>(capacity = Channel.CONFLATED)
-        pendingCopyProgressMutex.withLock {
-            pendingCopyProgressChannels[copyRequestId] = progressChannel
+        val copyRequestId = nextCopyProgressOperationNonce()
+        val accessToken = awaitPeerAccessToken(remoteId).getOrElse { error ->
+            return Result.failure(error)
         }
+        val session = currentPeerSession(remoteId)
+            ?.takeIf { candidate ->
+                candidate.isConnected() &&
+                    isCurrentPeerAccessTokenOwner(candidate, accessToken.owner)
+            }
+            ?: return Result.failure(IllegalStateException("目标设备会话或授权已替换"))
+        val progressChannel = Channel<CopyPathProgress>(capacity = Channel.CONFLATED)
+        val progressKey: WebRtcCopyProgressRequestKey =
+            registerPendingCopyProgressRequest(
+                session = session,
+                requestId = copyRequestId,
+                channel = progressChannel,
+                owner = accessToken.owner,
+            ) ?: run {
+                progressChannel.close()
+                return Result.failure(
+                    IllegalStateException("复制进度请求已存在或目标设备会话已替换")
+                )
+            }
 
         return try {
             val startResult = mapDeviceCopyRpcUnsupportedResult(
-                requestBooleanDeviceRpc(
-                    remoteId = remoteId,
+                requestBooleanDeviceRpcForOwner(
+                    session = session,
+                    accessToken = accessToken,
                     method = WebRtcDeviceRpcMethod.CopyPath,
-                    requestPayload = ProtoBuf.encodeToByteArray(request.copy(requestId = copyRequestId)),
+                    requestPayload = ProtoBuf.encodeToByteArray(
+                        if (request.requestId.isBlank()) {
+                            request.copy(requestId = copyRequestId)
+                        } else {
+                            request
+                        }
+                    ),
+                    copyProgressRequestId = copyRequestId,
                 )
             )
             if (startResult.isFailure || !startResult.getOrDefault(false)) {
@@ -61,8 +106,23 @@ abstract class MultiPeerWebRtcControllerDeviceRpcSystem(
 
             while (true) {
                 val progress = progressChannel.receive()
+                if (!isCurrentPeerAccessTokenOwner(session, accessToken.owner)) {
+                    return Result.failure(
+                        IllegalStateException("目标设备会话或授权已替换")
+                    )
+                }
                 onProgress?.invoke(progress)
+                if (!isCurrentPeerAccessTokenOwner(session, accessToken.owner)) {
+                    return Result.failure(
+                        IllegalStateException("目标设备会话或授权已替换")
+                    )
+                }
                 if (progress.done) {
+                    if (!isCurrentPeerAccessTokenOwner(session, accessToken.owner)) {
+                        return Result.failure(
+                            IllegalStateException("目标设备会话或授权已替换")
+                        )
+                    }
                     if (!progress.success) {
                         return Result.failure(Exception(progress.message.ifBlank { "复制失败" }))
                     }
@@ -73,9 +133,7 @@ abstract class MultiPeerWebRtcControllerDeviceRpcSystem(
         } catch (error: Throwable) {
             Result.failure<Boolean>(error)
         } finally {
-            pendingCopyProgressMutex.withLock {
-                pendingCopyProgressChannels.remove(copyRequestId)
-            }
+            unregisterPendingCopyProgressRequest(progressKey, progressChannel)
             progressChannel.close()
         }
     }

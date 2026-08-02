@@ -32,9 +32,14 @@ class FileShareStateJvmTest {
             assertEquals(LinkShareUploadPermissionRequestResult.Accepted, state.requestLinkShareUploadPermission(device))
             assertTrue(state.pendingLinkShareUploadDevices.any { item -> item.id == device.id })
             val notification = notificationState.notifications.single { item ->
-                item.metadata[RequestNotificationFactory.META_REQUEST_ID] ==
-                    RequestNotificationFactory.requestId(RequestNotificationKind.LinkShareUpload, device.id)
+                item.metadata[RequestNotificationFactory.META_REQUEST_KIND] ==
+                    RequestNotificationKind.LinkShareUpload.name &&
+                    item.metadata[RequestNotificationFactory.META_DEVICE_ID] == device.id
             }
+            assertTrue(
+                notification.metadata.getValue(RequestNotificationFactory.META_REQUEST_ID)
+                    .startsWith("${RequestNotificationKind.LinkShareUpload.name}:${device.id}:")
+            )
             assertEquals(
                 RequestNotificationKind.LinkShareUpload.name,
                 notification.metadata[RequestNotificationFactory.META_REQUEST_KIND]
@@ -73,6 +78,71 @@ class FileShareStateJvmTest {
 
             assertNotNull(state.getAuthorizedLinkShareDevice(device.id))
             assertTrue(state.rejectedLinkShareUploadDevices.none { item -> item.id == device.id })
+        }
+    }
+
+    @Test
+    fun staleLinkShareRequestCannotApproveReplacementFromSameDevice() = runBlocking {
+        withTestKoin { notificationState ->
+            val state = FileShareState()
+            val device = device()
+            state.updateLinkShareDefaults(
+                allowHidden = false,
+                allowUpload = false,
+                files = listOf(file()),
+            )
+
+            state.addPendingLinkShareDevice(device)
+            val staleRequestId = notificationState.notifications.single()
+                .metadata
+                .getValue(RequestNotificationFactory.META_REQUEST_ID)
+            state.removePendingLinkShareDevice(device.id)
+            state.addPendingLinkShareDevice(device)
+            val replacementRequestId = notificationState.notifications.single()
+                .metadata
+                .getValue(RequestNotificationFactory.META_REQUEST_ID)
+
+            assertTrue(staleRequestId != replacementRequestId)
+            assertFalse(state.approveLinkShareDevice(device.id, expectedRequestId = staleRequestId))
+            assertTrue(state.pendingLinkShareDevices.any { item -> item.id == device.id })
+            assertTrue(state.getAuthorizedLinkShareDevice(device.id) == null)
+
+            assertTrue(state.approveLinkShareDevice(device.id, expectedRequestId = replacementRequestId))
+            assertTrue(state.pendingLinkShareDevices.none { item -> item.id == device.id })
+            assertNotNull(state.getAuthorizedLinkShareDevice(device.id))
+        }
+    }
+
+    @Test
+    fun staleLinkShareUploadRequestCannotApproveReplacementFromSameDevice() = runBlocking {
+        withTestKoin { notificationState ->
+            val state = FileShareState()
+            val device = device()
+            state.authorizeLinkShareDevice(
+                device = device,
+                allowHidden = false,
+                allowUpload = false,
+                files = listOf(file()),
+            )
+
+            assertEquals(LinkShareUploadPermissionRequestResult.Accepted, state.requestLinkShareUploadPermission(device))
+            val staleRequestId = notificationState.notifications.single()
+                .metadata
+                .getValue(RequestNotificationFactory.META_REQUEST_ID)
+            assertTrue(state.rejectLinkShareUploadDevice(device.id, expectedRequestId = staleRequestId))
+            state.removeRejectedLinkShareUploadDevice(device.id)
+            assertEquals(LinkShareUploadPermissionRequestResult.Accepted, state.requestLinkShareUploadPermission(device))
+            val replacementRequestId = notificationState.notifications.single()
+                .metadata
+                .getValue(RequestNotificationFactory.META_REQUEST_ID)
+
+            assertTrue(staleRequestId != replacementRequestId)
+            assertFalse(state.approveLinkShareUploadDevice(device.id, expectedRequestId = staleRequestId))
+            assertTrue(state.pendingLinkShareUploadDevices.any { item -> item.id == device.id })
+            assertFalse(assertNotNull(state.getAuthorizedLinkShareDevice(device.id)).allowUpload)
+
+            assertTrue(state.approveLinkShareUploadDevice(device.id, expectedRequestId = replacementRequestId))
+            assertTrue(assertNotNull(state.getAuthorizedLinkShareDevice(device.id)).allowUpload)
         }
     }
 

@@ -6,7 +6,9 @@ import com.folderspan.data.file.PathInfo
 import com.folderspan.data.main.DiskMenuPermission
 import com.folderspan.data.main.device.DeviceType
 import com.folderspan.exception.NetworkUnsupportedException
+import com.folderspan.security.LocalFileStagingTransaction
 import com.folderspan.getSocketDevice
+import com.folderspan.security.SecurityBoundaryException
 import com.folderspan.service.http.client.ShareNetworkRouteClient
 import com.folderspan.ui.state.main.Task
 import com.folderspan.utils.FileUtils
@@ -92,19 +94,30 @@ class NetworkShare(
         if (file.isDirectory) {
             return Result.failure(NetworkUnsupportedException("目录不支持作为编辑器内容源"))
         }
-        if (file.size == 0L) {
-            return FileUtils.createFile(localPath)
+        if (file.size !in 0L..NETWORK_SHARE_EDITOR_MAX_BYTES) {
+            return Result.failure(
+                SecurityBoundaryException(
+                    code = "EDITOR_REMOTE_FILE_BYTES",
+                    message = "远程编辑器文件超过允许的缓存上限",
+                ),
+            )
         }
+        val transaction = runCatching {
+            LocalFileStagingTransaction(finalPath = localPath, expectedBytes = file.size)
+        }.getOrElse { error -> return Result.failure(error) }
+        transaction.prepare().getOrElse { error -> return Result.failure(error) }
         var completedBytes = 0L
-        return routeClient.writeBytes(
+        val result = routeClient.writeBytes(
             path = file.path,
             requestId = "network-share-editor:${file.protocolId}:${file.path.hashCode()}",
+            expectedBytes = file.size,
+            maxBytes = NETWORK_SHARE_EDITOR_MAX_BYTES,
         ) { chunk, offset, contentLength ->
             val totalBytes = contentLength
                 ?.takeIf { value -> value >= 0L }
                 ?: maxOf(file.size, offset + chunk.size)
             val write = FileUtils.writeBytes(
-                path = localPath,
+                path = transaction.stagingPath,
                 fileSize = totalBytes,
                 data = chunk,
                 offset = offset,
@@ -117,6 +130,11 @@ class NetworkShare(
                 Result.failure(write.exceptionOrNull() ?: Exception("写入编辑器缓存失败"))
             }
         }
+        if (result.isFailure || !result.getOrDefault(false)) {
+            transaction.rollback()
+            return Result.failure(result.exceptionOrNull() ?: IllegalStateException("编辑器缓存下载失败"))
+        }
+        return transaction.commit()
     }
 
     override suspend fun uploadFileFromLocal(
@@ -137,6 +155,7 @@ class NetworkShare(
         return routeClient.writeBytes(
             path = srcFileSimpleInfo.path,
             requestId = "network-share-relay:${task.key}",
+            expectedBytes = srcFileSimpleInfo.size,
         ) { chunk, _, contentLength ->
             onChunk(chunk, contentLength ?: srcFileSimpleInfo.size)
         }
@@ -173,6 +192,7 @@ class NetworkShare(
 
     companion object {
         const val PROTOCOL = "LinkShare"
+        private const val NETWORK_SHARE_EDITOR_MAX_BYTES = 1024L * 1024L * 1024L
     }
 }
 

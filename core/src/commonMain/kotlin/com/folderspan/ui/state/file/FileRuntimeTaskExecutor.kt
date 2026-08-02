@@ -20,6 +20,7 @@ import com.folderspan.ui.state.main.*
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.PathUtils
+import korlibs.crypto.SHA256
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -1581,6 +1582,7 @@ internal class FileRuntimeTaskExecutor(
             src = src,
             dest = dest,
             sourceSeparator = sourceSeparator,
+            targetSeparator = resolveProtocolPathSeparator(dest.protocol, dest.protocolId),
             ignoreMatcher = ignoreMatcher,
             children = children,
         )
@@ -1830,6 +1832,49 @@ internal class FileRuntimeTaskExecutor(
             }
         }
 
+        suspend fun readTargetChunk(startOffset: Long, endOffset: Long): Result<ByteArray> {
+            return when (entry.destProtocol) {
+                FileProtocol.Local -> FileUtils.readFileRange(entry.destPath, startOffset, endOffset)
+                FileProtocol.Device -> targetClient?.readBytes(entry.destPath, startOffset, endOffset)
+                    ?: Result.failure(DeviceEndpointUnavailableException("目标设备已断开连接"))
+
+                FileProtocol.Share,
+                FileProtocol.Network -> Result.failure(Exception("不支持文件恢复"))
+            }
+        }
+
+        suspend fun sourceTransferIdentity(): String? {
+            val sourceInfo = when (entry.srcProtocol) {
+                FileProtocol.Local -> FileUtils.getFile(entry.srcPath).getOrNull()
+                FileProtocol.Device -> sourceClient?.getFileByPath(entry.srcPath)?.getOrNull()
+                FileProtocol.Share,
+                FileProtocol.Network -> null
+            } ?: return null
+            if (sourceInfo.isDirectory || sourceInfo.size != entry.size) return null
+
+            val digest = SHA256()
+            digest.update(
+                "task-recovery-source:v1|${sourceInfo.size}|${sourceInfo.createdDate}|${sourceInfo.updatedDate}|"
+                    .encodeToByteArray()
+            )
+            recoveryProbeRanges(entry.size).forEach { (startOffset, endOffset) ->
+                val bytes = readChunk(startOffset, endOffset).getOrNull() ?: return null
+                if (bytes.size.toLong() != endOffset - startOffset) return null
+                digest.update("$startOffset:$endOffset|".encodeToByteArray())
+                digest.update(bytes)
+            }
+            return digest.digest().hexLower
+        }
+
+        suspend fun validateRecoveredPrefix(completedBytes: Long): Boolean {
+            if (completedBytes <= 0L) return true
+            return recoveryProbeRanges(completedBytes).all { (startOffset, endOffset) ->
+                val sourceBytes = readChunk(startOffset, endOffset).getOrNull() ?: return@all false
+                val targetBytes = readTargetChunk(startOffset, endOffset).getOrNull() ?: return@all false
+                sourceBytes.contentEquals(targetBytes)
+            }
+        }
+
         suspend fun writeChunk(
             chunkIndex: Int,
             startOffset: Long,
@@ -1889,6 +1934,8 @@ internal class FileRuntimeTaskExecutor(
                     targetClient = targetClient,
                 )
             },
+            sourceIdentity = ::sourceTransferIdentity,
+            validateCompletedPrefix = ::validateRecoveredPrefix,
             readChunk = ::readChunk,
             writeChunk = ::writeChunk,
             ensureRunning = { ensureQueuedTaskRunning(task) },
@@ -2243,6 +2290,23 @@ internal class FileRuntimeTaskExecutor(
             FileProtocol.Share,
             FileProtocol.Network -> null
         }
+    }
+
+    private fun recoveryProbeRanges(size: Long): List<Pair<Long, Long>> {
+        if (size <= 0L) return emptyList()
+        val probeBytes = minOf(size, TASK_RECOVERY_IDENTITY_PROBE_BYTES)
+        val starts = linkedSetOf(
+            0L,
+            (size / 2L - probeBytes / 2L).coerceAtLeast(0L),
+            (size - probeBytes).coerceAtLeast(0L),
+        )
+        return starts.map { startOffset ->
+            startOffset to minOf(size, startOffset + probeBytes)
+        }
+    }
+
+    private companion object {
+        const val TASK_RECOVERY_IDENTITY_PROBE_BYTES = 64L * 1024L
     }
 
 }

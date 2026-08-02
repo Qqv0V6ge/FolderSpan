@@ -135,8 +135,17 @@ object WebRtcBrowserDownloadSupport : WebRtcBrowserDownloadProvider {
               var writer = fileWriters[key];
               delete fileWriters[key];
               delete fileHandles[key];
-              if (!writer) return true;
-              return Promise.resolve(writer.close()).then(function () { return true; });
+              if (!writer) {
+                delete fileQueues[key];
+                return true;
+              }
+              return Promise.resolve(writer.close()).then(function () {
+                delete fileQueues[key];
+                return true;
+              }, function (error) {
+                delete fileQueues[key];
+                throw error;
+              });
             });
           }
 
@@ -183,7 +192,10 @@ object WebRtcBrowserDownloadSupport : WebRtcBrowserDownloadProvider {
                 queue: queue,
                 done: done,
                 doneResolve: doneResolve,
-                doneReject: doneReject
+                doneReject: doneReject,
+                nextMessageId: 1,
+                pendingMessages: new Map(),
+                failed: false
               };
               worker.onmessage = function (event) {
                 var data = event && event.data ? event.data : {};
@@ -195,18 +207,23 @@ object WebRtcBrowserDownloadSupport : WebRtcBrowserDownloadProvider {
                   session.queue = session.queue
                     .then(function () { return session.writable.write(bytes); })
                     .then(function () {
-                      if (data.isLast === true) {
-                        return session.writable.close().then(function () {
-                          cleanupZip(key);
-                          doneResolve(true);
-                        });
-                      }
+                      session.worker.postMessage({
+                        type: "FOLDER_ZIP_CHUNK_ACK",
+                        key: key,
+                        outputId: data.outputId
+                      });
                       return true;
                     });
                   session.queue.catch(function (error) {
-                    cleanupZip(key);
-                    doneReject(error || new Error(AppStrings.ui_zip_write_failed));
+                    failZip(key, error || new Error(AppStrings.ui_zip_write_failed));
                   });
+                } else if (data.type === "FOLDER_INPUT_ACK") {
+                  var sessionAck = zipSessions[key];
+                  if (!sessionAck) return;
+                  var pending = sessionAck.pendingMessages.get(data.messageId);
+                  if (!pending) return;
+                  sessionAck.pendingMessages.delete(data.messageId);
+                  pending.resolve(true);
                 } else if (data.type === "FOLDER_ZIP_DONE") {
                   var sessionDone = zipSessions[key];
                   if (!sessionDone) return;
@@ -216,17 +233,14 @@ object WebRtcBrowserDownloadSupport : WebRtcBrowserDownloadProvider {
                       cleanupZip(key);
                       doneResolve(true);
                     }, function (error) {
-                      cleanupZip(key);
-                      doneReject(error || new Error(AppStrings.ui_zip_write_failed));
+                      failZip(key, error || new Error(AppStrings.ui_zip_write_failed));
                     });
                 } else if (data.type === "FOLDER_ZIP_ERROR") {
-                  cleanupZip(key);
-                  doneReject(new Error(data.message || AppStrings.ui_zip_packaging_failed));
+                  failZip(key, new Error(data.message || AppStrings.ui_zip_packaging_failed));
                 }
               };
               worker.onerror = function (error) {
-                cleanupZip(key);
-                doneReject(new Error(error && error.message ? error.message : AppStrings.ui_zip_worker_failed));
+                failZip(key, new Error(error && error.message ? error.message : AppStrings.ui_zip_worker_failed));
               };
               worker.postMessage({
                 type: "INIT_FOLDER_TASK",
@@ -245,12 +259,46 @@ object WebRtcBrowserDownloadSupport : WebRtcBrowserDownloadProvider {
             delete zipSessions[key];
           }
 
-          function postZip(key, message) {
+          function rejectPendingZipMessages(session, error) {
+            if (!session || !session.pendingMessages) return;
+            session.pendingMessages.forEach(function (pending) {
+              try { pending.reject(error); } catch (_) {}
+            });
+            session.pendingMessages.clear();
+          }
+
+          function failZip(key, error) {
+            var session = zipSessions[key];
+            if (!session || session.failed) return;
+            session.failed = true;
+            var failure = error instanceof Error
+              ? error
+              : new Error(String(error || AppStrings.ui_zip_packaging_failed));
+            rejectPendingZipMessages(session, failure);
+            cleanupZip(key);
+            session.doneReject(failure);
+          }
+
+          function postZipWithAck(key, message, transfer) {
             var session = zipSessions[key];
             if (!session) return Promise.resolve(false);
+            var messageId = session.nextMessageId++;
             message.key = key;
-            session.worker.postMessage(message);
-            return Promise.resolve(true);
+            message.messageId = messageId;
+            return new Promise(function (resolve, reject) {
+              session.pendingMessages.set(messageId, { resolve: resolve, reject: reject });
+              try {
+                session.worker.postMessage(message, transfer || []);
+              } catch (error) {
+                session.pendingMessages.delete(messageId);
+                reject(error);
+                failZip(key, error);
+              }
+            });
+          }
+
+          function postZip(key, message) {
+            return postZipWithAck(key, message, []);
           }
 
           function postZipChunk(key, fileKey, rawBytes, isLast) {
@@ -258,14 +306,12 @@ object WebRtcBrowserDownloadSupport : WebRtcBrowserDownloadProvider {
             if (!session) return Promise.resolve(false);
             var bytes = normalizeIncomingBytes(rawBytes);
             var buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-            session.worker.postMessage({
+            return postZipWithAck(key, {
               type: "FOLDER_FILE_CHUNK",
-              key: key,
               filePath: fileKey,
               chunk: buffer,
               isLast: isLast === true
             }, [buffer]);
-            return Promise.resolve(true);
           }
 
           function finalizeZip(key) {
@@ -286,6 +332,10 @@ object WebRtcBrowserDownloadSupport : WebRtcBrowserDownloadProvider {
                 session.writable.abort();
               }
             } catch (_) {}
+            var failure = new Error(reason || AppStrings.ui_canceled);
+            rejectPendingZipMessages(session, failure);
+            session.failed = true;
+            session.doneReject(failure);
             cleanupZip(key);
             return true;
           }

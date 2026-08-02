@@ -34,8 +34,7 @@ class HttpRouteClientManager : KoinComponent {
     lateinit var bookmarkRouteClient: BookmarkRouteClient
     lateinit var fileRouteClient: FileRouteClient
     lateinit var pathRouteClient: PathRouteClient
-    internal var encryptedHttpTransport: Boolean = false
-        private set
+    internal val encryptedHttpTransport: Boolean = false
 
     /**
      * 创建配置好的 HttpClient 实例
@@ -155,12 +154,13 @@ class HttpRouteClientManager : KoinComponent {
      * 4. 初始化各路由客户端（设备、书签、文件、路径）
      *
      * @param connectDevice 要连接的设备信息
+     * @return 远端经认证连接流程返回的审批状态
      * @throws Exception 当连接失败或认证失败时抛出异常
      */
     suspend fun connect(
         connectDevice: SocketDevice,
         allowChangedTrustedCertificate: Boolean = false,
-    ) {
+    ): DeviceConnectType {
         val tlsFingerprint = connectDevice.normalizedTlsFingerprint()
         if (tlsFingerprint.isBlank()) {
             throw IllegalStateException("设备缺少 TLS 证书指纹，无法建立 HTTPS 连接")
@@ -173,7 +173,6 @@ class HttpRouteClientManager : KoinComponent {
         ) {
             throw IllegalStateException(DEVICE_CERTIFICATE_FINGERPRINT_MISMATCH_MESSAGE)
         }
-        encryptedHttpTransport = usePlainHttpDeviceTransport()
         val baseUrl = connectDevice.deviceApiBaseUrl()
 
         // 先获取认证令牌
@@ -224,6 +223,7 @@ class HttpRouteClientManager : KoinComponent {
                 deviceState.devices.add(socketDevice.toDevice())
             }
         }
+        return connectResponse.connectType
     }
 
     /**

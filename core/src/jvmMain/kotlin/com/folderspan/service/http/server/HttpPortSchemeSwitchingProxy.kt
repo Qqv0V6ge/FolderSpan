@@ -1,6 +1,8 @@
 package com.folderspan.service.http.server
 
+import com.folderspan.security.NetworkSecurityDefaults
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Semaphore
 import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.io.SequenceInputStream
@@ -10,13 +12,17 @@ import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.util.*
 
-internal class HttpPortSchemeSwitchingProxy {
+internal class HttpPortSchemeSwitchingProxy(
+    maxConnections: Int = NetworkSecurityDefaults.networkWork.maxConnections,
+    private val afterAcceptForTests: (() -> Unit)? = null,
+) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val clientAdmission = Semaphore(maxConnections)
     private var serverSocket: ServerSocket? = null
     private var acceptJob: Job? = null
     private val activeSockets = mutableSetOf<Socket>()
 
-    fun start(publicHttpPort: Int, internalHttpPort: Int, internalTlsPort: Int) {
+    fun start(publicHttpPort: Int, internalTlsPort: Int) {
         if (acceptJob?.isActive == true || serverSocket != null) return
         val socket = ServerSocket(publicHttpPort)
         serverSocket = socket
@@ -24,13 +30,21 @@ internal class HttpPortSchemeSwitchingProxy {
             try {
                 while (isActive) {
                     val client = withContext(Dispatchers.IO) { socket.accept() }
-                    launch {
+                    afterAcceptForTests?.invoke()
+                    launch(start = CoroutineStart.UNDISPATCHED) {
+                        if (!clientAdmission.tryAcquire()) {
+                            runCatching { client.close() }
+                            return@launch
+                        }
                         try {
-                            handleClient(client, internalHttpPort, internalTlsPort)
+                            yield()
+                            handleClient(client, internalTlsPort)
                         } catch (error: CancellationException) {
                             throw error
                         } catch (_: Exception) {
+                        } finally {
                             runCatching { client.close() }
+                            clientAdmission.release()
                         }
                     }
                 }
@@ -45,6 +59,11 @@ internal class HttpPortSchemeSwitchingProxy {
         }
     }
 
+    @Suppress("UNUSED_PARAMETER")
+    fun start(publicHttpPort: Int, internalHttpPort: Int, internalTlsPort: Int) {
+        start(publicHttpPort, internalTlsPort)
+    }
+
     suspend fun stop() {
         val socket = serverSocket
         serverSocket = null
@@ -55,7 +74,7 @@ internal class HttpPortSchemeSwitchingProxy {
         closeActiveSockets()
     }
 
-    private suspend fun handleClient(client: Socket, internalHttpPort: Int, internalTlsPort: Int) {
+    private suspend fun handleClient(client: Socket, internalTlsPort: Int) {
         trackSocket(client)
         try {
             withContext(Dispatchers.IO) {
@@ -64,10 +83,12 @@ internal class HttpPortSchemeSwitchingProxy {
                     val input = clientSocket.getInputStream()
                     val firstBytes = readInitialBytes(input)
                     if (firstBytes.isEmpty()) return@use
-                    val combinedInput = SequenceInputStream(ByteArrayInputStream(firstBytes), input)
-                    val httpRequest = isHttpRequest(firstBytes)
-                    val upstreamPort = if (httpRequest) internalHttpPort else internalTlsPort
-                    proxyTcp(clientSocket, combinedInput, upstreamPort)
+                    if (isHttpRequest(firstBytes)) {
+                        writePlaintextUpgradeRequired(clientSocket)
+                    } else {
+                        val combinedInput = SequenceInputStream(ByteArrayInputStream(firstBytes), input)
+                        proxyTcp(clientSocket, combinedInput, internalTlsPort)
+                    }
                 }
             }
         } finally {
@@ -96,6 +117,15 @@ internal class HttpPortSchemeSwitchingProxy {
     private fun isHttpRequest(bytes: ByteArray): Boolean {
         val prefix = bytes.decodeToString().uppercase(Locale.ROOT)
         return HTTP_METHOD_PREFIXES.any { method -> prefix.startsWith(method) }
+    }
+
+    private fun writePlaintextUpgradeRequired(client: Socket) {
+        runCatching { client.shutdownInput() }
+        client.getOutputStream().apply {
+            write(PLAINTEXT_UPGRADE_RESPONSE)
+            flush()
+        }
+        runCatching { client.shutdownOutput() }
     }
 
     private fun proxyTcp(client: Socket, clientInput: InputStream, upstreamPort: Int) {
@@ -153,6 +183,25 @@ internal class HttpPortSchemeSwitchingProxy {
     companion object {
         private const val INITIAL_BYTES = 8
         private const val SOCKET_TIMEOUT_MS = 3000
-        private val HTTP_METHOD_PREFIXES = listOf("GET ", "POST ", "HEAD ", "PUT ", "DELETE ", "OPTIONS ", "PATCH ")
+        private const val PLAINTEXT_UPGRADE_BODY = "HTTPS required\n"
+        private val PLAINTEXT_UPGRADE_RESPONSE = (
+            "HTTP/1.1 426 Upgrade Required\r\n" +
+                "Connection: close\r\n" +
+                "Content-Type: text/plain; charset=utf-8\r\n" +
+                "Cache-Control: no-store\r\n" +
+                "Upgrade: TLS/1.2\r\n" +
+                "Content-Length: ${PLAINTEXT_UPGRADE_BODY.encodeToByteArray().size}\r\n" +
+                "\r\n" +
+                PLAINTEXT_UPGRADE_BODY
+        ).encodeToByteArray()
+        private val HTTP_METHOD_PREFIXES = listOf(
+            "GET ",
+            "POST ",
+            "HEAD ",
+            "PUT ",
+            "DELETE ",
+            "OPTIONS ",
+            "PATCH ",
+        )
     }
 }

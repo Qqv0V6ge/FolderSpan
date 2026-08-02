@@ -72,12 +72,17 @@ class HttpWebRtcSignalingHub(
     private val peers = linkedMapOf<String, Peer>()
     private val events = mutableListOf<Event>()
     private val sendWindows = mutableMapOf<String, RateWindow>()
+    private val browserJoinWindows = mutableMapOf<String, RateWindow>()
     private val pendingConnections = linkedMapOf<String, PendingConnection>()
     private val approvedConnections = mutableSetOf<PeerPairKey>()
     private val mutex = Mutex()
     private var nextSequence = 1L
 
-    fun join(role: HttpWebRtcSignalingRole, device: SignalingDevice): HttpWebRtcJoinResponse {
+    fun join(
+        role: HttpWebRtcSignalingRole,
+        device: SignalingDevice,
+        requestSource: String? = device.id,
+    ): HttpWebRtcJoinResponse {
         if (role == HttpWebRtcSignalingRole.Host) {
             return HttpWebRtcJoinResponse(
                 clientId = "",
@@ -86,18 +91,22 @@ class HttpWebRtcSignalingHub(
                 message = "Host can only be registered by the local app"
             )
         }
-        return joinInternal(role, device)
+        return joinInternal(role, device, requestSource)
     }
 
     fun registerHost(device: SignalingDevice): HttpWebRtcJoinResponse {
-        return joinInternal(HttpWebRtcSignalingRole.Host, device)
+        return joinInternal(HttpWebRtcSignalingRole.Host, device, requestSource = null)
     }
 
     suspend fun registerHostLocked(device: SignalingDevice): HttpWebRtcJoinResponse {
         return mutex.withLock { registerHost(device) }
     }
 
-    private fun joinInternal(role: HttpWebRtcSignalingRole, device: SignalingDevice): HttpWebRtcJoinResponse {
+    private fun joinInternal(
+        role: HttpWebRtcSignalingRole,
+        device: SignalingDevice,
+        requestSource: String?,
+    ): HttpWebRtcJoinResponse {
         purgeExpiredPeers()
         val normalized = device.normalized()
         if (normalized.id.isBlank()) {
@@ -134,6 +143,33 @@ class HttpWebRtcSignalingHub(
                 message = "Too many browser peers are connected"
             )
         }
+        val admissionSource = if (role == HttpWebRtcSignalingRole.Browser) {
+            normalizeAdmissionSource(requestSource)
+        } else {
+            null
+        }
+        if (
+            admissionSource != null &&
+            peers.values.count { peer ->
+                peer.role == HttpWebRtcSignalingRole.Browser &&
+                    peer.admissionSource == admissionSource
+            } >= MAX_BROWSER_PEERS_PER_SOURCE
+        ) {
+            return HttpWebRtcJoinResponse(
+                clientId = "",
+                peers = emptyList(),
+                code = "SOURCE_PEER_LIMIT_EXCEEDED",
+                message = "Too many browser peers joined from this source",
+            )
+        }
+        if (admissionSource != null && !allowBrowserJoin(admissionSource)) {
+            return HttpWebRtcJoinResponse(
+                clientId = "",
+                peers = emptyList(),
+                code = "JOIN_RATE_LIMITED",
+                message = "Too many browser join attempts from this source",
+            )
+        }
 
         if (role == HttpWebRtcSignalingRole.Host) {
             peers.values
@@ -149,6 +185,7 @@ class HttpWebRtcSignalingHub(
             device = normalized,
             sessionId = sessionId,
             clientToken = clientToken,
+            admissionSource = admissionSource,
             eventLowerBound = eventLowerBound,
             joinedAtMs = nowMs(),
             lastActivityAtMs = nowMs(),
@@ -167,11 +204,12 @@ class HttpWebRtcSignalingHub(
 
         val joined = SignalingMessage(
             type = "joined",
+            senderSessionId = sessionId,
             from = normalized,
             peers = visiblePeers,
             ts = nowMs()
         )
-        notifyPeerJoined(role, normalized)
+        notifyPeerJoined(peer)
         return HttpWebRtcJoinResponse(
             clientId = normalized.id,
             sessionId = sessionId,
@@ -195,15 +233,23 @@ class HttpWebRtcSignalingHub(
         return mutex.withLock { discoverHost() }
     }
 
-    suspend fun joinLocked(role: HttpWebRtcSignalingRole, device: SignalingDevice): HttpWebRtcJoinResponse {
-        return mutex.withLock { join(role, device) }
+    suspend fun joinLocked(
+        role: HttpWebRtcSignalingRole,
+        device: SignalingDevice,
+        requestSource: String? = device.id,
+    ): HttpWebRtcJoinResponse {
+        return mutex.withLock { join(role, device, requestSource) }
     }
 
     fun send(clientId: String, clientToken: String, message: SignalingMessage): HttpWebRtcSignalResponse {
         purgeExpiredPeers()
         val normalizedClientId = clientId.trim()
-        val fromId = message.from?.id?.trim().orEmpty()
-        if (normalizedClientId.isBlank() || normalizedClientId != fromId) {
+        val claimedFromId = message.from?.id.orEmpty()
+        if (
+            normalizedClientId.isBlank() ||
+            clientId != normalizedClientId ||
+            claimedFromId != normalizedClientId
+        ) {
             return HttpWebRtcSignalResponse(
                 accepted = false,
                 code = "CLIENT_MISMATCH",
@@ -222,7 +268,6 @@ class HttpWebRtcSignalingHub(
                 message = "Invalid signaling client token"
             )
         }
-        from.lastActivityAtMs = nowMs()
         if (!message.isWithinLimits()) {
             return HttpWebRtcSignalResponse(
                 accepted = false,
@@ -237,7 +282,15 @@ class HttpWebRtcSignalingHub(
                 message = "Too many signaling messages"
             )
         }
-        val toId = message.to?.id?.trim().orEmpty()
+        val claimedToId = message.to?.id.orEmpty()
+        val toId = claimedToId.trim()
+        if (toId.isBlank() || claimedToId != toId) {
+            return HttpWebRtcSignalResponse(
+                accepted = false,
+                code = "INVALID_TARGET",
+                message = "Signal target must use its canonical peer id"
+            )
+        }
         val to = peers[toId] ?: return HttpWebRtcSignalResponse(
             accepted = false,
             code = "PEER_NOT_FOUND",
@@ -250,14 +303,24 @@ class HttpWebRtcSignalingHub(
                 message = "Browser peers can only signal with the app host"
             )
         }
-        validateSignalTransition(from, to, message)?.let { code ->
+        val canonicalMessage = message.copy(
+            senderSessionId = from.sessionId,
+            from = from.device,
+            to = to.device,
+        )
+        validateSignalTransition(from, to, canonicalMessage)?.let { code ->
             return HttpWebRtcSignalResponse(
                 accepted = false,
                 code = code,
                 message = "Signaling transition is not allowed for this session",
             )
         }
-        enqueue(to, message, senderSessionId = from.sessionId)
+        enqueue(
+            recipient = to,
+            message = canonicalMessage,
+            senderSessionId = from.sessionId,
+        )
+        from.lastActivityAtMs = nowMs()
         return HttpWebRtcSignalResponse(accepted = true)
     }
 
@@ -276,7 +339,12 @@ class HttpWebRtcSignalingHub(
         if (normalizedId.isBlank() || peer == null || !peer.clientToken.secureEquals(clientToken)) {
             return HttpWebRtcPollResponse(messages = emptyList(), nextCursor = cursor.coerceAtLeast(0L))
         }
-        peer.lastActivityAtMs = nowMs()
+        if (
+            peer.role == HttpWebRtcSignalingRole.Host ||
+            hasPendingOrApprovedConnection(peer)
+        ) {
+            peer.lastActivityAtMs = nowMs()
+        }
         val startCursor = cursor.coerceAtLeast(peer.eventLowerBound)
         val messages = events
             .asSequence()
@@ -310,20 +378,6 @@ class HttpWebRtcSignalingHub(
         }
         val leaving = peers[normalizedId] ?: return HttpWebRtcSignalResponse(accepted = true)
         cleanupPeer(leaving)
-        val left = SignalingMessage(
-            type = "peer-left",
-            from = leaving.device,
-            ts = nowMs()
-        )
-        when (leaving.role) {
-            HttpWebRtcSignalingRole.Host -> peers.values
-                .filter { item -> item.role == HttpWebRtcSignalingRole.Browser }
-                .forEach { item -> enqueue(item, left, leaving.sessionId) }
-
-            HttpWebRtcSignalingRole.Browser -> peers.values
-                .filter { item -> item.role == HttpWebRtcSignalingRole.Host }
-                .forEach { item -> enqueue(item, left, leaving.sessionId) }
-        }
         return HttpWebRtcSignalResponse(accepted = true)
     }
 
@@ -331,16 +385,24 @@ class HttpWebRtcSignalingHub(
         return mutex.withLock { leave(clientId, clientToken) }
     }
 
-    private fun notifyPeerJoined(role: HttpWebRtcSignalingRole, device: SignalingDevice) {
-        val joined = SignalingMessage(type = "peer-joined", from = device, ts = nowMs())
-        when (role) {
+    private fun notifyPeerJoined(peer: Peer) {
+        val joined = SignalingMessage(
+            type = "peer-joined",
+            senderSessionId = peer.sessionId,
+            from = peer.device,
+            ts = nowMs(),
+        )
+        when (peer.role) {
             HttpWebRtcSignalingRole.Host -> peers.values
-                .filter { item -> item.role == HttpWebRtcSignalingRole.Browser && item.device.id != device.id }
-                .forEach { item -> enqueue(item, joined, null) }
+                .filter { item ->
+                    item.role == HttpWebRtcSignalingRole.Browser &&
+                        item.device.id != peer.device.id
+                }
+                .forEach { item -> enqueue(item, joined, peer.sessionId) }
 
             HttpWebRtcSignalingRole.Browser -> peers.values
                 .filter { item -> item.role == HttpWebRtcSignalingRole.Host }
-                .forEach { item -> enqueue(item, joined, null) }
+                .forEach { item -> enqueue(item, joined, peer.sessionId) }
         }
     }
 
@@ -425,6 +487,37 @@ class HttpWebRtcSignalingHub(
         return true
     }
 
+    private fun allowBrowserJoin(source: String): Boolean {
+        val now = nowMs()
+        browserJoinWindows.entries.removeAll { entry ->
+            now - entry.value.startedAtMs >= BROWSER_JOIN_RATE_WINDOW_MS
+        }
+        val window = browserJoinWindows[source]
+        if (window == null) {
+            if (browserJoinWindows.size >= MAX_TRACKED_BROWSER_JOIN_SOURCES) return false
+            browserJoinWindows[source] = RateWindow(startedAtMs = now, count = 1)
+            return true
+        }
+        if (window.count >= MAX_BROWSER_JOINS_PER_WINDOW) return false
+        browserJoinWindows[source] = window.copy(count = window.count + 1)
+        return true
+    }
+
+    private fun normalizeAdmissionSource(source: String?): String {
+        return source
+            ?.trim()
+            ?.takeIf { value -> value.isNotEmpty() && value.length <= MAX_ADMISSION_SOURCE_LENGTH }
+            ?: UNKNOWN_ADMISSION_SOURCE
+    }
+
+    private fun hasPendingOrApprovedConnection(peer: Peer): Boolean {
+        return pendingConnections.values.any { pending ->
+            pending.browserSessionId == peer.sessionId || pending.hostSessionId == peer.sessionId
+        } || approvedConnections.any { key ->
+            key.firstSessionId == peer.sessionId || key.secondSessionId == peer.sessionId
+        }
+    }
+
     private fun SignalingDevice.normalized(): SignalingDevice {
         return copy(
             id = id.trim(),
@@ -449,11 +542,11 @@ class HttpWebRtcSignalingHub(
         return type.length <= MAX_MESSAGE_TYPE_LENGTH &&
             requestId.orEmpty().length <= MAX_REQUEST_ID_LENGTH &&
             roomId.orEmpty().length <= MAX_ROOM_ID_LENGTH &&
+            senderSessionId.orEmpty().length <= MAX_SIGNALING_SESSION_ID_LENGTH &&
             sdp.orEmpty().length <= MAX_SDP_LENGTH &&
             candidate?.sdpMid.orEmpty().length <= MAX_DEVICE_FIELD_LENGTH &&
             candidate?.candidate.orEmpty().length <= MAX_CANDIDATE_LENGTH &&
             code.orEmpty().length <= MAX_DEVICE_FIELD_LENGTH &&
-            authToken.orEmpty().length <= MAX_AUTH_TOKEN_LENGTH &&
             errorMessage.orEmpty().length <= MAX_ERROR_MESSAGE_LENGTH &&
             peers.orEmpty().size <= MAX_BROWSER_PEERS &&
             from?.isWithinLimits() != false &&
@@ -486,6 +579,7 @@ class HttpWebRtcSignalingHub(
         peers.clear()
         events.clear()
         sendWindows.clear()
+        browserJoinWindows.clear()
         pendingConnections.clear()
         approvedConnections.clear()
     }
@@ -505,17 +599,23 @@ class HttpWebRtcSignalingHub(
 
     private fun purgeExpiredPeers() {
         val now = nowMs()
+        purgeExpiredPendingConnections()
         peers.values
             .filter { peer ->
                 now - peer.joinedAtMs >= MAX_SESSION_LIFETIME_MS ||
-                    now - peer.lastActivityAtMs >= SESSION_IDLE_TIMEOUT_MS
+                    now - peer.lastActivityAtMs >= SESSION_IDLE_TIMEOUT_MS ||
+                    (
+                        peer.role == HttpWebRtcSignalingRole.Browser &&
+                            !hasPendingOrApprovedConnection(peer) &&
+                            now - peer.joinedAtMs >= UNAPPROVED_BROWSER_LIFETIME_MS
+                        )
             }
             .toList()
             .forEach(::cleanupPeer)
-        purgeExpiredPendingConnections()
     }
 
     private fun cleanupPeer(peer: Peer) {
+        if (peers[peer.device.id] !== peer) return
         peers.remove(peer.device.id)
         sendWindows.remove(peer.sessionId)
         events.removeAll { event ->
@@ -526,6 +626,25 @@ class HttpWebRtcSignalingHub(
         }
         approvedConnections.removeAll { key ->
             key.firstSessionId == peer.sessionId || key.secondSessionId == peer.sessionId
+        }
+        notifyPeerLeft(peer)
+    }
+
+    private fun notifyPeerLeft(peer: Peer) {
+        val left = SignalingMessage(
+            type = "peer-left",
+            senderSessionId = peer.sessionId,
+            from = peer.device,
+            ts = nowMs(),
+        )
+        when (peer.role) {
+            HttpWebRtcSignalingRole.Host -> peers.values
+                .filter { item -> item.role == HttpWebRtcSignalingRole.Browser }
+                .forEach { item -> enqueue(item, left, peer.sessionId) }
+
+            HttpWebRtcSignalingRole.Browser -> peers.values
+                .filter { item -> item.role == HttpWebRtcSignalingRole.Host }
+                .forEach { item -> enqueue(item, left, peer.sessionId) }
         }
     }
 
@@ -538,6 +657,7 @@ class HttpWebRtcSignalingHub(
         val device: SignalingDevice,
         val sessionId: String,
         val clientToken: String,
+        val admissionSource: String?,
         val eventLowerBound: Long,
         val joinedAtMs: Long,
         var lastActivityAtMs: Long,
@@ -573,7 +693,14 @@ class HttpWebRtcSignalingHub(
         private val MAX_PENDING_CONNECTIONS = NetworkSecurityDefaults.networkWork.maxPendingActions
         private const val MAX_SENDS_PER_WINDOW = 32
         private const val SEND_RATE_WINDOW_MS = 60_000L
+        private const val MAX_BROWSER_PEERS_PER_SOURCE = 4
+        private const val MAX_BROWSER_JOINS_PER_WINDOW = 8
+        private const val BROWSER_JOIN_RATE_WINDOW_MS = 60_000L
+        private const val MAX_TRACKED_BROWSER_JOIN_SOURCES = 256
+        private const val MAX_ADMISSION_SOURCE_LENGTH = 256
+        private const val UNKNOWN_ADMISSION_SOURCE = "<unknown>"
         private const val PENDING_CONNECTION_LIFETIME_MS = 2 * 60_000L
+        private const val UNAPPROVED_BROWSER_LIFETIME_MS = 30_000L
         private const val SESSION_IDLE_TIMEOUT_MS = 2 * 60_000L
         private val MAX_SESSION_LIFETIME_MS = NetworkSecurityDefaults.networkWork.maxDurationMs
         private const val MAX_DEVICE_ID_LENGTH = 128
@@ -582,9 +709,9 @@ class HttpWebRtcSignalingHub(
         private const val MIN_REQUEST_ID_LENGTH = 22
         private const val MAX_REQUEST_ID_LENGTH = 128
         private const val MAX_ROOM_ID_LENGTH = 128
+        private const val MAX_SIGNALING_SESSION_ID_LENGTH = 128
         private const val MAX_SDP_LENGTH = 16 * 1024
         private const val MAX_CANDIDATE_LENGTH = 4 * 1024
-        private const val MAX_AUTH_TOKEN_LENGTH = 512
         private const val MAX_ERROR_MESSAGE_LENGTH = 512
     }
 }

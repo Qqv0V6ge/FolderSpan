@@ -1,19 +1,20 @@
 package com.folderspan.pro.presentation
 
+import com.folderspan.pro.test.ChineseLocalizationTest
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 
-class UserFacingCopyTest {
+class UserFacingCopyTest : ChineseLocalizationTest() {
     @Test
     fun marketplaceDoesNotShowInternalIdsOrRepeatPageTitle() {
         val source = proSource("presentation/screen/marketplace/MarketplacePage.kt")
 
         assertFalse(source.contains("\"pluginId:"), "插件卡片不应展示内部插件编号。")
         assertFalse(source.contains("\"authorId:"), "插件卡片不应展示内部作者编号。")
-        assertEquals(1, quotedLiteralCount(source, "插件市场"), "页面内容不应重复显示和标题相同的文案。")
+        assertEquals(1, source.split("AppStrings.ui_plug_market").size - 1, "页面内容不应重复显示和标题相同的文案。")
     }
 
     @Test

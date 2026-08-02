@@ -27,6 +27,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private const val DESKTOP_DROP_MAX_FILES = 1_024
+
 /**
  * 负责为 Compose Desktop 窗口安装文件拖拽处理逻辑。
  *
@@ -74,6 +76,10 @@ object DesktopFileDropHandler {
                 val success = runCatching {
                     val files = dtde.transferable.getTransferData(DataFlavor.javaFileListFlavor) as? List<*>
                         ?: return@runCatching false
+                    if (files.size > DESKTOP_DROP_MAX_FILES) {
+                        LogKit.w("已拒绝超过 $DESKTOP_DROP_MAX_FILES 项的桌面拖放请求")
+                        return@runCatching false
+                    }
                     val target = files.firstOrNull() as? File ?: return@runCatching false
 
                     fileState.mainScope.launch {

@@ -20,7 +20,7 @@ import kotlin.test.assertTrue
 class SyncEndpointFileOperationsSecurityTest {
     @Test
     fun localSyncPathIsResolvedInsideTheAuthorizedRoot() = runTest {
-        val root = Files.createTempDirectory("folderspan-sync-root")
+        val root = Files.createTempDirectory("folderspan-sync-root").toRealPath()
         try {
             val operations = SyncEndpointFileOperations()
             val resolved = operations.resolveRelativeEndpointPath(
@@ -43,8 +43,8 @@ class SyncEndpointFileOperationsSecurityTest {
 
     @Test
     fun localSyncListingRejectsExternalSymlinkEntries() = runTest {
-        val root = Files.createTempDirectory("folderspan-sync-root")
-        val outside = Files.createTempDirectory("folderspan-sync-outside")
+        val root = Files.createTempDirectory("folderspan-sync-root").toRealPath()
+        val outside = Files.createTempDirectory("folderspan-sync-outside").toRealPath()
         try {
             Files.writeString(outside.resolve("secret.txt"), "secret")
             Files.createSymbolicLink(root.resolve("escape"), outside)
@@ -68,7 +68,7 @@ class SyncEndpointFileOperationsSecurityTest {
 
     @Test
     fun localDeviceAndNetworkSyncRejectTraversalAndSingleFileEscapes() = runTest {
-        val localRoot = Files.createTempDirectory("folderspan-sync-root")
+        val localRoot = Files.createTempDirectory("folderspan-sync-root").toRealPath()
         try {
             val operations = SyncEndpointFileOperations()
             val device = Device(

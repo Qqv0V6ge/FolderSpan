@@ -25,8 +25,7 @@ import kotlinx.serialization.protobuf.ProtoBuf
  */
 internal suspend fun SocketDevice.probeAlive(client: HttpClient): Boolean {
     val targetHost = host
-    val encryptedTransport = usePlainHttpDeviceTransport()
-    val requestProtocol = deviceApiProtocol(plainHttpTransport = encryptedTransport)
+    val requestProtocol = deviceApiProtocol()
     val targetPort = if (requestProtocol == URLProtocol.HTTP) httpPortOrFallback() else httpsPortOrFallback()
     if (targetHost.isBlank()) return false
 
@@ -70,7 +69,7 @@ internal suspend fun SocketDevice.probeAlive(client: HttpClient): Boolean {
             header(DISCOVERY_PING_HEADER, "true")
             setFolderSpanRequestBody(
                 ProtoBuf.encodeToByteArray(SocketDeviceSerializer(), requestDevice),
-                encryptedTransport
+                encrypted = false
             )
         }
 

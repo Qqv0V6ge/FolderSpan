@@ -6,10 +6,12 @@ import androidx.compose.runtime.mutableStateListOf
 import com.folderspan.data.main.network.Network
 import com.folderspan.data.main.network.NetworkDriveExtras
 import com.folderspan.data.main.network.NetworkEntry
+import com.folderspan.data.main.network.NetworkProtocol
 import com.folderspan.data.main.network.NetworkShare
 import com.folderspan.db.FolderSpanDatabase
 import com.folderspan.security.NormalizedRemoteEndpoint
 import com.folderspan.security.SftpTrustPolicy
+import com.folderspan.service.network.isSecureS3Endpoint
 import com.folderspan.utils.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -53,11 +55,12 @@ class NetworkState(private val database: FolderSpanDatabase) {
         if (saved.isEmpty()) return
         val newItems = mutableListOf<NetworkEntry>()
         for (item in saved) {
-            val extras = decodeExtras(item.extras)
-            val storedPassword = decodePassword(item.password)
-            var password = storedPassword
-            var requiresUserReview = false
-            val network = if (item.protocol == NetworkShare.PROTOCOL) {
+            try {
+                val extras = decodeExtras(item.extras)
+                val storedPassword = decodePassword(item.password)
+                var password = storedPassword
+                var requiresUserReview = false
+                val network = if (item.protocol == NetworkShare.PROTOCOL) {
                 val migrated = parseShareNetworkLink(item.host)
                 if (migrated == null) {
                     LogKit.w("已阻止加载无法安全迁移的 LinkShare 地址: id=${item.id}")
@@ -117,6 +120,12 @@ class NetworkState(private val database: FolderSpanDatabase) {
                     // 旧 FTPS 条目需要用户重新确认主机名；重新保存后启用严格 hostname 校验。
                     requiresUserReview = true
                 }
+                if (
+                    item.protocol == NetworkProtocol.S3.name &&
+                    !isSecureS3Endpoint(host = item.host, endpoint = extras.s3.endpoint)
+                ) {
+                    requiresUserReview = true
+                }
                 Network(
                     name = item.name,
                     pathSeparator = item.pathSeparator.ifBlank { defaultPathSeparator(item.protocol) },
@@ -128,26 +137,48 @@ class NetworkState(private val database: FolderSpanDatabase) {
                     extras = extras
                 )
             }
-            newItems += NetworkEntry(
-                id = item.id,
-                network = network,
-                isPersisted = true,
-                requiresUserReview = requiresUserReview,
-            )
+                newItems += NetworkEntry(
+                    id = item.id,
+                    network = network,
+                    isPersisted = true,
+                    requiresUserReview = requiresUserReview,
+                )
+            } catch (error: Exception) {
+                LogKit.w(
+                    "已隔离无法安全解析的网络磁盘配置: id=${item.id}, " +
+                        "protocol=${item.protocol}, type=${error::class.simpleName.orEmpty()}"
+                )
+            }
         }
         entries.addAll(newItems)
     }
 
     suspend fun addNetwork(network: Network, persist: Boolean) {
+        val requiresSecurityReview = network.requiresS3TransportReview()
         val entry = if (persist) {
             val id = insertNetwork(network)
             if (id != null) {
-                NetworkEntry(id = id, network = network, isPersisted = true)
+                NetworkEntry(
+                    id = id,
+                    network = network,
+                    isPersisted = true,
+                    requiresUserReview = requiresSecurityReview,
+                )
             } else {
-                NetworkEntry(id = nextSessionId(), network = network, isPersisted = false)
+                NetworkEntry(
+                    id = nextSessionId(),
+                    network = network,
+                    isPersisted = false,
+                    requiresUserReview = requiresSecurityReview,
+                )
             }
         } else {
-            NetworkEntry(id = nextSessionId(), network = network, isPersisted = false)
+            NetworkEntry(
+                id = nextSessionId(),
+                network = network,
+                isPersisted = false,
+                requiresUserReview = requiresSecurityReview,
+            )
         }
         entries.add(entry)
         if (entry.isPersisted) {
@@ -231,7 +262,8 @@ class NetworkState(private val database: FolderSpanDatabase) {
         }
         val updated = entry.copy(
             network = network,
-            requiresUserReview = entry.requiresUserReview && !clearSecurityReview,
+            requiresUserReview = network.requiresS3TransportReview() ||
+                (entry.requiresUserReview && !clearSecurityReview),
         )
         entries[index] = updated
         updateConnectedEntry(entry, updated)
@@ -297,5 +329,10 @@ class NetworkState(private val database: FolderSpanDatabase) {
     private fun decodePassword(password: String): String {
         if (password.isBlank()) return ""
         return SymmetricCrypto.decrypt(password)
+    }
+
+    private fun Network.requiresS3TransportReview(): Boolean {
+        return protocol == NetworkProtocol.S3.name &&
+            !isSecureS3Endpoint(host = host, endpoint = extras.s3.endpoint)
     }
 }

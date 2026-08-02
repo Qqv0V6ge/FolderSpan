@@ -15,6 +15,9 @@ import kotlin.time.ExperimentalTime
 private const val TASK_FAILURE_RESULTS_DIR_NAME = "task-failure-results"
 private const val TASK_FAILURE_RESULTS_FILE_SUFFIX = ".pb64l"
 private const val TASK_FAILURE_RESULTS_VERSION = 1
+private const val TASK_FAILURE_RESULTS_MAX_BYTES = 4L * 1024L * 1024L
+private const val TASK_FAILURE_RESULTS_MAX_RECORDS = 8_192
+private const val TASK_FAILURE_RESULTS_MAX_LINE_CHARS = 64 * 1024
 
 @Serializable
 enum class TaskFailureLifecycleState {
@@ -78,16 +81,43 @@ class TempTaskFailureResultStore : TaskFailureResultStore {
     }
 
     override fun loadFailures(taskKey: Long): TaskFailureLoadedResult = withOperationLock {
+        loadFailuresUnlocked(taskKey)
+    }
+
+    private fun loadFailuresUnlocked(taskKey: Long): TaskFailureLoadedResult {
         val filePath = buildTaskFailureFilePath(taskKey)
         if (!PathUtils.exists(filePath)) {
-            return@withOperationLock TaskFailureLoadedResult(entries = emptyList(), fileAvailable = false)
+            return TaskFailureLoadedResult(entries = emptyList(), fileAvailable = false)
         }
 
         val latestByEntryKey = LinkedHashMap<String, TaskFailurePersistedRecord>()
-        runCatching {
-            FileUtils.readFileLines(filePath).forEach { rawLine ->
+        return runCatching {
+            val before = FileUtils.getFile(filePath).getOrThrow()
+            require(before.size in 0..TASK_FAILURE_RESULTS_MAX_BYTES) {
+                "Task failure journal exceeds the bounded read limit"
+            }
+            val content = if (before.size == 0L) {
+                ""
+            } else {
+                FileUtils.readFileRange(filePath, 0L, before.size - 1L)
+                    .getOrThrow()
+                    .decodeToString()
+            }
+            val after = FileUtils.getFile(filePath).getOrThrow()
+            require(after.size == before.size && after.updatedDate == before.updatedDate) {
+                "Task failure journal changed while it was being read"
+            }
+            var recordCount = 0
+            content.lineSequence().forEach { rawLine ->
                 val line = rawLine.trim()
                 if (line.isEmpty()) return@forEach
+                require(line.length <= TASK_FAILURE_RESULTS_MAX_LINE_CHARS) {
+                    "Task failure journal record exceeds the line limit"
+                }
+                recordCount += 1
+                require(recordCount <= TASK_FAILURE_RESULTS_MAX_RECORDS) {
+                    "Task failure journal exceeds the record limit"
+                }
                 val record = decodeProtoLine<TaskFailurePersistedRecord>(line)
                 latestByEntryKey[record.entry.entryKey] = record
             }
@@ -121,17 +151,60 @@ class TempTaskFailureResultStore : TaskFailureResultStore {
     private fun appendRecord(taskKey: Long, record: TaskFailurePersistedRecord) {
         ensureBaseDirectory()
         val filePath = buildTaskFailureFilePath(taskKey)
+        val encodedRecord = encodeProtoLine(record) + "\n"
+        require(encodedRecord.length <= TASK_FAILURE_RESULTS_MAX_LINE_CHARS) {
+            "Task failure journal record exceeds the line limit"
+        }
+        compactJournalBeforeAppend(
+            taskKey = taskKey,
+            filePath = filePath,
+            requiredBytes = encodedRecord.encodeToByteArray().size.toLong(),
+        )
         FileUtils.createFile(filePath).onFailure { error ->
             LogKit.e(AppStrings.ui_failed_create_task_failure_item_file_taskkey_arg0_path.format(arg0 = (taskKey).toString(), arg1 = (filePath).toString()), error)
         }
         runCatching {
             FileUtils.appendToFile(
                 filePath,
-                encodeProtoLine(record) + "\n"
+                encodedRecord
             )
         }.onFailure { error ->
             LogKit.e(AppStrings.ui_failed_append_task_failure_item_file_taskkey_arg0_path.format(arg0 = (taskKey).toString(), arg1 = (filePath).toString()), error)
         }
+    }
+
+    private fun compactJournalBeforeAppend(taskKey: Long, filePath: String, requiredBytes: Long) {
+        val currentSize = FileUtils.getFile(filePath).getOrNull()?.size ?: return
+        if (currentSize + requiredBytes <= TASK_FAILURE_RESULTS_MAX_BYTES) return
+
+        val activeEntries = loadFailuresUnlocked(taskKey)
+            .takeIf { loaded -> loaded.fileAvailable }
+            ?.entries
+            .orEmpty()
+        FileUtils.deleteFile(filePath)
+        FileUtils.createFile(filePath).getOrThrow()
+
+        var retainedBytes = 0L
+        activeEntries
+            .takeLast(TASK_FAILURE_RESULTS_MAX_RECORDS)
+            .forEach { entry ->
+                val line = encodeProtoLine(
+                    TaskFailurePersistedRecord(
+                        updatedAt = Clock.System.now().toEpochMilliseconds(),
+                        lifecycleState = TaskFailureLifecycleState.FAILED,
+                        entry = entry.withState(TaskRetryState.FAILURE).withFailureMessage(""),
+                        displayMessage = entry.failureMessage,
+                    )
+                ) + "\n"
+                val lineBytes = line.encodeToByteArray().size.toLong()
+                if (line.length > TASK_FAILURE_RESULTS_MAX_LINE_CHARS ||
+                    retainedBytes + lineBytes + requiredBytes > TASK_FAILURE_RESULTS_MAX_BYTES
+                ) {
+                    return@forEach
+                }
+                FileUtils.appendToFile(filePath, line)
+                retainedBytes += lineBytes
+            }
     }
 
     private fun ensureBaseDirectory() {

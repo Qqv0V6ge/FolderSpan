@@ -4,17 +4,17 @@ package com.folderspan.service.http.tls
 
 import strings.AppStrings
 
-import com.folderspan.createSettings
 import com.folderspan.utils.PathUtils
-import com.folderspan.utils.SettingsUtils
 import kotlinx.cinterop.*
 import okio.FileSystem
 import okio.Path.Companion.toPath
 import okio.buffer
 import okio.use
 import platform.CoreCrypto.*
+import platform.CoreFoundation.*
 import platform.Foundation.NSError
 import platform.Foundation.NSFileManager
+import platform.Security.*
 import platform.posix.O_RDONLY
 import platform.posix.arc4random_buf
 import platform.posix.close
@@ -27,6 +27,7 @@ import platform.posix.strerror
 internal object DeviceTlsIdentityFileStore {
     private val fileSystem = FileSystem.SYSTEM
     private val fileManager = NSFileManager.defaultManager
+    private val wrappingKeyStore = IosTlsIdentityWrappingKeyStore()
 
     fun readIdentityPayload(): ByteArray? {
         return defaultStore().readIdentityPayload()
@@ -40,17 +41,8 @@ internal object DeviceTlsIdentityFileStore {
         val directory = PathUtils.getAppPath().trimEnd('/') + "/Library/Application Support/FolderSpan/tls-identity"
         return IosTlsIdentityFileStore(
             directory = directory,
-            keyMaterial = buildStorageKeyMaterial(directory)
+            wrappingKey = wrappingKeyStore.getOrCreateKey(),
         )
-    }
-
-    private fun buildStorageKeyMaterial(directory: String): String {
-        val deviceId = createSettings().getString(SettingsUtils.KEY_DEVICE_ID, "")
-        return listOf(
-            STORAGE_SALT,
-            deviceId,
-            directory
-        ).joinToString("|")
     }
 
     internal fun ensureDirectory(path: String) {
@@ -85,6 +77,12 @@ internal object DeviceTlsIdentityFileStore {
         return fileSystem.source(path.toPath()).buffer().use { source ->
             source.readByteArray()
         }
+    }
+
+    internal fun listFileNames(path: String): List<String> {
+        val directory = path.toPath()
+        if (fileSystem.metadataOrNull(directory)?.isDirectory != true) return emptyList()
+        return fileSystem.list(directory).map { child -> child.name }
     }
 
     internal fun writeNewFile(path: String, bytes: ByteArray) {
@@ -139,10 +137,174 @@ internal object DeviceTlsIdentityFileStore {
     }
 }
 
+internal interface IosTlsIdentityKeychainOperations {
+    fun read(service: String, account: String): ByteArray?
+    fun addIfAbsent(service: String, account: String, value: ByteArray): Boolean
+    fun delete(service: String, account: String)
+}
+
+internal class IosTlsIdentityWrappingKeyStore(
+    private val keychainOperations: IosTlsIdentityKeychainOperations =
+        SystemIosTlsIdentityKeychainOperations,
+    private val random: TlsIdentityStorageRandom = SecureTlsIdentityStorageRandom(),
+    private val service: String = DEFAULT_KEYCHAIN_SERVICE,
+    private val account: String = DEFAULT_KEYCHAIN_ACCOUNT,
+) {
+    fun getOrCreateKey(): ByteArray {
+        repeat(KEYCHAIN_CREATE_ATTEMPTS) {
+            val existing = keychainOperations.read(service, account)
+            if (existing != null) {
+                if (existing.size == WRAPPING_KEY_SIZE_BYTES) return existing.copyOf()
+                keychainOperations.delete(service, account)
+            }
+
+            val generated = random.nextBytes(WRAPPING_KEY_SIZE_BYTES)
+            check(generated.size == WRAPPING_KEY_SIZE_BYTES) {
+                "iOS TLS wrapping key generator returned an invalid length"
+            }
+            if (
+                keychainOperations.addIfAbsent(
+                    service = service,
+                    account = account,
+                    value = generated,
+                )
+            ) {
+                return generated.copyOf()
+            }
+        }
+
+        val winner = keychainOperations.read(service, account)
+        check(winner?.size == WRAPPING_KEY_SIZE_BYTES) {
+            "无法读取或创建 iOS TLS Keychain 安装密钥"
+        }
+        return winner.copyOf()
+    }
+}
+
+private object SystemIosTlsIdentityKeychainOperations : IosTlsIdentityKeychainOperations {
+    override fun read(service: String, account: String): ByteArray? {
+        return withKeychainQuery(service, account) { query ->
+            CFDictionarySetValue(query, kSecReturnData, kCFBooleanTrue)
+            CFDictionarySetValue(query, kSecMatchLimit, kSecMatchLimitOne)
+            memScoped {
+                val result = alloc<CFTypeRefVar>()
+                result.value = null
+                when (val status = SecItemCopyMatching(query, result.ptr)) {
+                    errSecSuccess -> {
+                        val value = result.value
+                            ?: error("iOS TLS Keychain 返回了空密钥")
+                        try {
+                            check(CFGetTypeID(value) == CFDataGetTypeID()) {
+                                "iOS TLS Keychain 返回了非数据密钥"
+                            }
+                            val data: CFDataRef = value.reinterpret()
+                            val length = CFDataGetLength(data).toInt()
+                            val bytes = CFDataGetBytePtr(data)
+                            check(length == 0 || bytes != null) {
+                                "iOS TLS Keychain 密钥数据不可读"
+                            }
+                            ByteArray(length) { index -> bytes!![index].toByte() }
+                        } finally {
+                            CFRelease(value)
+                        }
+                    }
+
+                    errSecItemNotFound -> null
+                    else -> keychainError("读取", status)
+                }
+            }
+        }
+    }
+
+    override fun addIfAbsent(
+        service: String,
+        account: String,
+        value: ByteArray,
+    ): Boolean {
+        return value.usePinned { pinned ->
+            val data = CFDataCreate(
+                allocator = null,
+                bytes = if (value.isEmpty()) null else pinned.addressOf(0).reinterpret(),
+                length = value.size.toLong(),
+            ) ?: error("无法创建 iOS TLS Keychain 密钥数据")
+            try {
+                withKeychainQuery(service, account) { query ->
+                    CFDictionarySetValue(query, kSecValueData, data)
+                    CFDictionarySetValue(
+                        query,
+                        kSecAttrAccessible,
+                        kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+                    )
+                    when (val status = SecItemAdd(query, null)) {
+                        errSecSuccess -> true
+                        errSecDuplicateItem -> false
+                        else -> keychainError("创建", status)
+                    }
+                }
+            } finally {
+                CFRelease(data)
+            }
+        }
+    }
+
+    override fun delete(service: String, account: String) {
+        withKeychainQuery(service, account) { query ->
+            when (val status = SecItemDelete(query)) {
+                errSecSuccess, errSecItemNotFound -> Unit
+                else -> keychainError("删除损坏的", status)
+            }
+        }
+    }
+
+    private inline fun <T> withKeychainQuery(
+        service: String,
+        account: String,
+        block: (CFMutableDictionaryRef) -> T,
+    ): T {
+        val query = CFDictionaryCreateMutable(
+            allocator = null,
+            capacity = 0L,
+            keyCallBacks = kCFTypeDictionaryKeyCallBacks.ptr,
+            valueCallBacks = kCFTypeDictionaryValueCallBacks.ptr,
+        ) ?: error("无法创建 iOS TLS Keychain 查询")
+        try {
+            val serviceValue = CFStringCreateWithCString(
+                alloc = null,
+                cStr = service,
+                encoding = kCFStringEncodingUTF8,
+            ) ?: error("无法创建 iOS TLS Keychain service")
+            try {
+                val accountValue = CFStringCreateWithCString(
+                    alloc = null,
+                    cStr = account,
+                    encoding = kCFStringEncodingUTF8,
+                ) ?: error("无法创建 iOS TLS Keychain account")
+                try {
+                    CFDictionarySetValue(query, kSecClass, kSecClassGenericPassword)
+                    CFDictionarySetValue(query, kSecAttrService, serviceValue)
+                    CFDictionarySetValue(query, kSecAttrAccount, accountValue)
+                    return block(query)
+                } finally {
+                    CFRelease(accountValue)
+                }
+            } finally {
+                CFRelease(serviceValue)
+            }
+        } finally {
+            CFRelease(query)
+        }
+    }
+
+    private fun keychainError(action: String, status: Int): Nothing {
+        error("$action iOS TLS Keychain 安装密钥失败: OSStatus=$status")
+    }
+}
+
 internal interface IosTlsIdentityFileOperations {
     fun ensureDirectory(path: String)
     fun fileExists(path: String): Boolean
     fun readFile(path: String): ByteArray
+    fun listFileNames(path: String): List<String>
     fun writeNewFile(path: String, bytes: ByteArray)
     fun syncFile(path: String)
     fun replaceFileAtomically(source: String, destination: String)
@@ -155,6 +317,10 @@ private object SystemIosTlsIdentityFileOperations : IosTlsIdentityFileOperations
     override fun fileExists(path: String): Boolean = DeviceTlsIdentityFileStore.fileExists(path)
 
     override fun readFile(path: String): ByteArray = DeviceTlsIdentityFileStore.readFile(path)
+
+    override fun listFileNames(path: String): List<String> {
+        return DeviceTlsIdentityFileStore.listFileNames(path)
+    }
 
     override fun writeNewFile(path: String, bytes: ByteArray) {
         DeviceTlsIdentityFileStore.writeNewFile(path, bytes)
@@ -175,13 +341,14 @@ private object SystemIosTlsIdentityFileOperations : IosTlsIdentityFileOperations
 
 internal class IosTlsIdentityFileStore(
     private val directory: String,
-    keyMaterial: String,
+    wrappingKey: ByteArray,
     private val random: TlsIdentityStorageRandom = SecureTlsIdentityStorageRandom(),
     private val fileOperations: IosTlsIdentityFileOperations = SystemIosTlsIdentityFileOperations,
 ) {
-    private val cipher = AesCbcTlsIdentitySegmentCipher(keyMaterial.encodeToByteArray())
+    private val cipher = AesCbcTlsIdentitySegmentCipher(wrappingKey)
 
     fun readIdentityPayload(): ByteArray? {
+        purgeLegacyIdentityFiles()
         val path = identityFilePath()
         if (!fileOperations.fileExists(path)) return null
         return SegmentedTlsIdentityContainer.decodeIdentityPayloadOrNull(
@@ -192,6 +359,7 @@ internal class IosTlsIdentityFileStore(
 
     fun writeIdentityPayload(payload: ByteArray) {
         fileOperations.ensureDirectory(directory)
+        purgeLegacyIdentityFiles()
         val encoded = SegmentedTlsIdentityContainer.encodeIdentityPayload(payload, cipher, random)
         val destinationPath = identityFilePath()
         val temporaryPath = temporaryIdentityFilePath()
@@ -206,8 +374,7 @@ internal class IosTlsIdentityFileStore(
     }
 
     internal fun identityFileName(): String {
-        val encryptedName = cipher.encrypt(FILE_NAME_PLAINTEXT.encodeToByteArray(), ByteArray(cipher.ivSize))
-        return encryptedName.toHex() + ".fmi"
+        return IDENTITY_KEY_ID.encodeToByteArray().sha256().toHex() + IDENTITY_FILE_SUFFIX
     }
 
     private fun identityFilePath(): String {
@@ -217,6 +384,20 @@ internal class IosTlsIdentityFileStore(
     private fun temporaryIdentityFilePath(): String {
         val randomSuffix = random.nextBytes(TEMPORARY_FILE_RANDOM_BYTES).toHex()
         return directory.trimEnd('/') + "/." + identityFileName() + ".$randomSuffix.tmp"
+    }
+
+    private fun purgeLegacyIdentityFiles() {
+        val activeFileName = identityFileName()
+        fileOperations.listFileNames(directory)
+            .filter { fileName ->
+                fileName.endsWith(IDENTITY_FILE_SUFFIX, ignoreCase = true) &&
+                    fileName != activeFileName
+            }
+            .forEach { legacyFileName ->
+                fileOperations.deleteFileIfExists(
+                    directory.trimEnd('/') + "/" + legacyFileName,
+                )
+            }
     }
 
     private fun verifyTemporaryPayload(path: String, expectedPayload: ByteArray) {
@@ -242,9 +423,16 @@ internal class IosTlsIdentityFileStore(
     }
 }
 
-private class AesCbcTlsIdentitySegmentCipher(keyMaterial: ByteArray) : TlsIdentitySegmentCipher {
+private class AesCbcTlsIdentitySegmentCipher(wrappingKey: ByteArray) : TlsIdentitySegmentCipher {
     override val ivSize: Int = 16
-    private val key = keyMaterial.sha256()
+    private val key: ByteArray
+
+    init {
+        require(wrappingKey.size == WRAPPING_KEY_SIZE_BYTES) {
+            "TLS identity wrapping key must be 256 bits"
+        }
+        key = wrappingKey.copyOf()
+    }
 
     override fun encrypt(plain: ByteArray, iv: ByteArray): ByteArray {
         return crypt(plain, iv, kCCEncrypt)
@@ -334,6 +522,10 @@ private fun ByteArray.toHex(): String {
     }
 }
 
-private const val STORAGE_SALT = "FolderSpan.DeviceTlsIdentity.FileStore.v1"
-private const val FILE_NAME_PLAINTEXT = "FolderSpan.DeviceTlsIdentity.ActiveIdentityFile.v1"
+private const val DEFAULT_KEYCHAIN_SERVICE = "com.folderspan.security"
+private const val DEFAULT_KEYCHAIN_ACCOUNT = "device-tls-identity-wrapping-key.v2"
+private const val KEYCHAIN_CREATE_ATTEMPTS = 3
+private const val WRAPPING_KEY_SIZE_BYTES = 32
+private const val IDENTITY_KEY_ID = "com.folderspan.device-tls-identity.v2"
+private const val IDENTITY_FILE_SUFFIX = ".fmi"
 private const val TEMPORARY_FILE_RANDOM_BYTES = 16

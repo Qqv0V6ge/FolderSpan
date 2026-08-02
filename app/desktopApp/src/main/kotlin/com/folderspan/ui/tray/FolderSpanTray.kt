@@ -8,6 +8,7 @@ import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.main.Local
 import com.folderspan.data.main.device.Device
 import com.folderspan.extensions.randomString
+import com.folderspan.security.NetworkSecurityDefaults
 import com.folderspan.openUrl
 import com.folderspan.service.data.ConnectType
 import com.folderspan.service.data.ConnectType.*
@@ -81,7 +82,9 @@ fun ApplicationScope.FolderSpanTray(
             fileShareState.updateAutoApprove(false)
         }
         fileShareState.updateConnectPassword(
-            value = 6.randomString(includeSpecial = false),
+            value = NetworkSecurityDefaults.LINK_SHARE_GENERATED_PASSWORD_LENGTH.randomString(
+                includeSpecial = false
+            ),
             clearRuntimeAuthorizations = clearRuntimeAuthorizations
         )
     }

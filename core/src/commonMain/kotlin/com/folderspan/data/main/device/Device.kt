@@ -30,6 +30,8 @@ import com.folderspan.service.operation.resolveTraversalParallelism
 import com.folderspan.service.operation.resolveTraversalRuntimeMaxParallelism
 import com.folderspan.service.path.DevicePathClient
 import com.folderspan.service.webrtc.client.WebRtcDeviceFileClient
+import com.folderspan.security.secureRandomToken
+import com.folderspan.security.LocalFileStagingTransaction
 import com.folderspan.ui.state.file.DrawerBookmark
 import com.folderspan.ui.state.file.DrawerBookmarkType
 import com.folderspan.ui.state.main.*
@@ -132,6 +134,9 @@ data class Device(
     val bookmarkClient: DeviceBookmarkClient? = null,
     val fileClient: DeviceFileClient? = null,
 ) : DiskBase(), KoinComponent {
+    override fun toString(): String =
+        "Device(id=$id, name=$name, pathSeparator=$pathSeparator, type=$type, hostCount=${host.size}, token=<redacted>)"
+
     override val menuPermission: DiskMenuPermission = DiskMenuPermission(
         read = true,
         write = true,
@@ -465,10 +470,39 @@ data class Device(
             }
 
             if (file.size == 0L) {
-                return when {
-                    targetDevice != null -> createRemoteFile(targetPath, targetDevice.resolveTransferFileClient())
-                    else -> FileUtils.createFile(targetPath)
+                val localTransaction = if (targetDevice == null) {
+                    LocalFileStagingTransaction(targetPath, 0L).also { transaction ->
+                        transaction.prepare().getOrThrow()
+                    }
+                } else {
+                    null
                 }
+                val remoteTransaction = targetDevice?.let { device ->
+                    RemoteDeviceStagingTransaction(device, targetPath)
+                }
+                val stagedPath = localTransaction?.stagingPath
+                    ?: remoteTransaction?.stagingPath
+                    ?: targetPath
+                val created = when {
+                    targetDevice != null -> createRemoteFile(stagedPath, targetDevice.resolveTransferFileClient())
+                    else -> FileUtils.createFile(stagedPath)
+                }
+                if (created.isFailure || !created.getOrDefault(false)) {
+                    localTransaction?.rollback()
+                    remoteTransaction?.rollback()
+                    return Result.failure(created.exceptionOrNull() ?: Exception("创建空文件暂存目标失败"))
+                }
+                val committed = when {
+                    localTransaction != null -> localTransaction.commit()
+                    remoteTransaction != null -> remoteTransaction.commit()
+                    else -> Result.success(true)
+                }
+                if (committed.isFailure || !committed.getOrDefault(false)) {
+                    localTransaction?.rollback()
+                    remoteTransaction?.rollback()
+                    return Result.failure(committed.exceptionOrNull() ?: Exception("发布空文件失败"))
+                }
+                return Result.success(true)
             }
 
             // For small files, skip stream-channel transfer and fall through to the RPC
@@ -485,7 +519,7 @@ data class Device(
                 ensureRunning()
                 val startMs = Clock.System.now().toEpochMilliseconds()
                 val rateSampler = TaskProgressRateSampler(initialAt = startMs)
-                val streamRequestId = "webrtc-stream:${task.key}:${sourcePath.hashCode()}:${targetPath.hashCode()}"
+                val streamRequestId = "webrtc-stream:${task.key}:${secureRandomToken(16)}"
                 val controlMonitor = launchDeviceControlMonitor {
                     var lastPaused: Boolean? = null
                     while (isActive) {
@@ -568,7 +602,7 @@ data class Device(
                 ensureRunning()
                 val startMs = Clock.System.now().toEpochMilliseconds()
                 val rateSampler = TaskProgressRateSampler(initialAt = startMs)
-                val streamRequestId = "webrtc-stream:${task.key}:${sourcePath.hashCode()}:${targetPath.hashCode()}"
+                val streamRequestId = "webrtc-stream:${task.key}:${secureRandomToken(16)}"
                 val controlMonitor = launchDeviceControlMonitor {
                     var lastPaused: Boolean? = null
                     while (isActive) {
@@ -654,7 +688,20 @@ data class Device(
             val rateSampler = TaskProgressRateSampler(initialAt = startMs)
             taskState.putResult(task, targetPath, startText)
             updateTaskChunkProgress(progressMax = chunkCount.toString())
-            return runDeviceTransportPipeline(
+            val localTransaction = if (targetDevice == null) {
+                LocalFileStagingTransaction(targetPath, file.size).also { transaction ->
+                    transaction.prepare().getOrThrow()
+                }
+            } else {
+                null
+            }
+            val remoteTransaction = targetDevice?.let { device ->
+                RemoteDeviceStagingTransaction(device, targetPath)
+            }
+            val pipelineTargetPath = localTransaction?.stagingPath
+                ?: remoteTransaction?.stagingPath
+                ?: targetPath
+            val pipelineResult = runDeviceTransportPipeline(
                 totalBytes = file.size,
                 config = pipelineConfig,
                 readChunk = { _, startOffset, endOffset ->
@@ -688,13 +735,13 @@ data class Device(
                                 fileSize = file.size,
                                 blockIndex = chunk.index.toLong(),
                                 blockLength = chunk.size.toLong(),
-                                path = targetPath,
+                                path = pipelineTargetPath,
                                 byteArray = chunk.bytes,
                                 startOffset = chunk.startOffset,
                             )
                         }
                         else -> FileUtils.writeBytes(
-                            path = targetPath,
+                            path = pipelineTargetPath,
                             fileSize = file.size,
                             data = chunk.bytes,
                             offset = chunk.startOffset,
@@ -719,7 +766,103 @@ data class Device(
                         "${progressLabel}进度 ${progress.transferredBytes.formatPercent(file.size)} (${doneBlocks}/${totalBlocks}), 速度 ${rateSample.speedPerSecond.formatSpeed()}, 剩余 ${rateSample.etaMs.formatDuration()}"
                     )
                 },
-            ).map { true }
+            )
+            if (pipelineResult.isFailure) {
+                localTransaction?.rollback()
+                remoteTransaction?.rollback()
+                return Result.failure(pipelineResult.exceptionOrNull() ?: Exception("设备分块传输失败"))
+            }
+            val committed = when {
+                localTransaction != null -> localTransaction.commit()
+                remoteTransaction != null -> remoteTransaction.commit()
+                else -> Result.success(true)
+            }
+            if (committed.isFailure || !committed.getOrDefault(false)) {
+                localTransaction?.rollback()
+                remoteTransaction?.rollback()
+                return Result.failure(committed.exceptionOrNull() ?: Exception("发布完整传输文件失败"))
+            }
+            return Result.success(true)
+        }
+
+        private inner class RemoteDeviceStagingTransaction(
+            private val targetDevice: Device,
+            private val finalPath: String,
+        ) {
+            private val separator = targetDevice.pathSeparator.ifBlank { "/" }
+            private val separatorIndex = finalPath.lastIndexOf(separator)
+            private val parentPath = when {
+                separatorIndex < 0 -> separator
+                separatorIndex == 0 -> separator
+                else -> finalPath.substring(0, separatorIndex)
+            }
+            private val finalName = finalPath.substring(separatorIndex + separator.length)
+            private val token = secureRandomToken(18)
+            private val stagingName = ".folderspan-transfer-$token.part"
+            private val backupName = ".folderspan-transfer-$token.backup"
+            val stagingPath = join(stagingName)
+            private val backupPath = join(backupName)
+            private var backupActive = false
+            private var committed = false
+
+            init {
+                require(finalName.isNotBlank()) { "远端传输目标路径无效" }
+            }
+
+            suspend fun commit(): Result<Boolean> = runCatching {
+                if (committed) return@runCatching true
+                val targetExists = targetDevice.paths.exists(finalPath).getOrThrow()
+                if (targetExists) {
+                    val protected = rename(finalName, backupName)
+                    if (protected.isFailure || !protected.getOrDefault(false)) {
+                        throw protected.exceptionOrNull() ?: IllegalStateException("无法保护原远端传输目标")
+                    }
+                    backupActive = true
+                }
+                val activated = rename(stagingName, finalName)
+                if (activated.isFailure || !activated.getOrDefault(false)) {
+                    restoreBackup()
+                    throw activated.exceptionOrNull() ?: IllegalStateException("无法发布完整远端传输文件")
+                }
+                committed = true
+                if (backupActive) {
+                    delete(backupPath)
+                    backupActive = false
+                }
+                true
+            }.onFailure {
+                if (!committed) rollback()
+            }
+
+            suspend fun rollback() {
+                if (!committed) delete(stagingPath)
+                if (backupActive) restoreBackup()
+            }
+
+            private suspend fun restoreBackup() {
+                if (!backupActive) return
+                val restored = rename(backupName, finalName)
+                if (restored.isSuccess && restored.getOrDefault(false)) backupActive = false
+            }
+
+            private suspend fun rename(oldName: String, newName: String): Result<Boolean> {
+                return targetDevice.files.rename(listOf(RenameInfo(parentPath, oldName, newName)))
+                    .mapCatching { results ->
+                        val result = results.singleOrNull()
+                            ?: throw IllegalStateException("远端重命名未返回唯一结果")
+                        if (result.isFailure || !result.getOrDefault(false)) {
+                            throw result.exceptionOrNull() ?: IllegalStateException("远端重命名失败")
+                        }
+                        true
+                    }
+            }
+
+            private suspend fun delete(path: String) {
+                runCatching { targetDevice.files.delete(listOf(path)) }
+            }
+
+            private fun join(name: String): String =
+                if (parentPath.endsWith(separator)) parentPath + name else parentPath + separator + name
         }
 
         private suspend fun copyViaTransportClients(

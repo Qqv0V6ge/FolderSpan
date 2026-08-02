@@ -9,6 +9,7 @@ import com.folderspan.pro.domain.model.*
 import com.folderspan.pro.domain.repository.SettingRepository
 import com.folderspan.ui.state.main.*
 import com.folderspan.utils.SettingsUtils
+import com.folderspan.utils.SyncEncryptionKeySettings
 import com.russhwolf.settings.MapSettings
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -182,7 +183,7 @@ class ConfigurationSnapshotsTest {
     }
 
     @Test
-    fun configurationSnapshotProviderUploadsAndAppliesAllSnapshotKeys() = runTest {
+    fun configurationSnapshotProviderUploadsButDoesNotAutoApplyRemoteSnapshots() = runTest {
         val settings = MapSettings()
         val repository = RecordingSettingRepository(
             remoteEntries = listOf(
@@ -220,14 +221,20 @@ class ConfigurationSnapshotsTest {
             listOf(ProConfigurationSnapshotKeys.DEVICES, ProConfigurationSnapshotKeys.ROLES),
             repository.savedEntries.map { item -> item.key },
         )
-        assertTrue(provider.applied)
-        assertTrue(roleProvider.applied)
+        assertFalse(provider.applied)
+        assertFalse(roleProvider.applied)
         assertEquals(120L, settings.getLong(SettingsUtils.KEY_SETTINGS_SYNC_LAST_TIMESTAMP, 0L))
     }
 
     @Test
     fun configurationSnapshotUploadsSaveOnlyRequestedKeyWithSingleSettingCall() = runTest {
         val settings = MapSettings()
+        assertTrue(
+            SyncEncryptionKeySettings.setKey(
+                settings,
+                SyncEncryptionKeySettings.generateKey(),
+            ),
+        )
         val repository = RecordingSettingRepository(remoteEntries = emptyList())
         val service = DeviceSettingsSyncService(
             repository = repository,
@@ -255,6 +262,7 @@ class ConfigurationSnapshotsTest {
                 ),
             ),
             timestampProvider = { 99 },
+            accountIdProvider = { "account-a" },
         )
 
         service.uploadDeviceConfigurationSnapshot(settings, "token-value")
@@ -275,6 +283,137 @@ class ConfigurationSnapshotsTest {
         )
         assertEquals(5, repository.saveSettingCalls)
         assertEquals(0, repository.batchSaveSettingCalls)
+    }
+
+    @Test
+    fun sensitiveSnapshotsAreBlockedUntilALocalSyncKeyExists() = runTest {
+        val settings = MapSettings()
+        val repository = RecordingSettingRepository(remoteEntries = emptyList())
+        val service = DeviceSettingsSyncService(
+            repository = repository,
+            deviceIdentityProvider = { com.folderspan.pro.core.network.DeviceIdentity("JVM", "device-1", "Desktop") },
+            configurationSnapshots = listOf(
+                RecordingConfigurationSnapshotProvider(
+                    key = ProConfigurationSnapshotKeys.NETWORKS,
+                    payload = json.encodeToJsonElement(NetworkConfigurationSnapshot()),
+                ),
+                RecordingConfigurationSnapshotProvider(
+                    key = ProConfigurationSnapshotKeys.WEB_RTC_ROOMS,
+                    payload = json.encodeToJsonElement(WebRtcRoomConfigurationSnapshot()),
+                ),
+            ),
+            accountIdProvider = { "account-a" },
+        )
+
+        service.uploadNetworkConfigurationSnapshot(settings, "token-value")
+        service.uploadWebRtcRoomsConfigurationSnapshot(settings, "token-value")
+
+        assertTrue(repository.savedEntries.isEmpty())
+        assertEquals(0, repository.saveSettingCalls)
+    }
+
+    @Test
+    fun remoteNetworkSnapshotIsNotAppliedWithoutAnInstallationSpecificKey() = runTest {
+        val settings = MapSettings()
+        val repository = RecordingSettingRepository(
+            remoteEntries = listOf(
+                DeviceSettingEntry(
+                    key = ProConfigurationSnapshotKeys.NETWORKS,
+                    value = json.encodeToJsonElement(NetworkConfigurationSnapshot()),
+                    updatedAt = 100L,
+                ),
+            ),
+        )
+        val provider = RecordingConfigurationSnapshotProvider(
+            key = ProConfigurationSnapshotKeys.NETWORKS,
+            payload = json.encodeToJsonElement(NetworkConfigurationSnapshot()),
+        )
+        val service = DeviceSettingsSyncService(
+            repository = repository,
+            deviceIdentityProvider = { com.folderspan.pro.core.network.DeviceIdentity("JVM", "device-1", "Desktop") },
+            configurationSnapshots = listOf(provider),
+            accountIdProvider = { "account-a" },
+        )
+
+        service.sync(settings, "token-value")
+
+        assertFalse(provider.applied)
+        assertFalse(provider.accountApplied)
+    }
+
+    @Test
+    fun sensitiveSnapshotsUseAccountEnvelopeAndRestoreWithSameKey() = runTest {
+        val syncKey = SyncEncryptionKeySettings.generateKey()
+        val sourceSettings = MapSettings()
+        val targetSettings = MapSettings()
+        assertTrue(SyncEncryptionKeySettings.setKey(sourceSettings, syncKey))
+        assertTrue(SyncEncryptionKeySettings.setKey(targetSettings, syncKey))
+        val networkPlain = json.encodeToJsonElement(
+            PortableNetworkConfigurationSnapshot(
+                networks = listOf(
+                    PortableNetworkSnapshotItem(
+                        name = "SFTP",
+                        protocol = "SFTP",
+                        host = "host.example:22",
+                        username = "alice",
+                        password = "network-secret-canary",
+                        extras = Base64.encode("private-key-canary".encodeToByteArray()),
+                    ),
+                ),
+            ),
+        )
+        val webRtcPlain = json.encodeToJsonElement(
+            PortableWebRtcRoomConfigurationSnapshot(
+                rooms = listOf(
+                    PortableWebRtcRoomSnapshotItem(
+                        name = "Office",
+                        wssUrl = "wss://signal.example/ws",
+                        roomId = "office",
+                        turnPassword = "turn-secret-canary",
+                        source = WebRtcRoomSource.Other,
+                    ),
+                ),
+            ),
+        )
+        val sourceRepository = RecordingSettingRepository(remoteEntries = emptyList())
+        val sourceService = DeviceSettingsSyncService(
+            repository = sourceRepository,
+            configurationSnapshots = listOf(
+                RecordingConfigurationSnapshotProvider(ProConfigurationSnapshotKeys.NETWORKS, networkPlain),
+                RecordingConfigurationSnapshotProvider(ProConfigurationSnapshotKeys.WEB_RTC_ROOMS, webRtcPlain),
+            ),
+            accountIdProvider = { "account-a" },
+        )
+
+        sourceService.uploadNetworkConfigurationSnapshot(sourceSettings, "token-value")
+        sourceService.uploadWebRtcRoomsConfigurationSnapshot(sourceSettings, "token-value")
+
+        val remoteText = sourceRepository.savedEntries.joinToString("\n") { it.value.toString() }
+        assertFalse(remoteText.contains("network-secret-canary"))
+        assertFalse(remoteText.contains("private-key-canary"))
+        assertFalse(remoteText.contains("turn-secret-canary"))
+
+        val targetNetworkProvider = RecordingConfigurationSnapshotProvider(
+            ProConfigurationSnapshotKeys.NETWORKS,
+            JsonObject(emptyMap()),
+        )
+        val targetWebRtcProvider = RecordingConfigurationSnapshotProvider(
+            ProConfigurationSnapshotKeys.WEB_RTC_ROOMS,
+            JsonObject(emptyMap()),
+        )
+        val targetRepository = RecordingSettingRepository(
+            remoteEntries = sourceRepository.savedEntries.map { it.copy(updatedAt = 100L) },
+        )
+        val targetService = DeviceSettingsSyncService(
+            repository = targetRepository,
+            configurationSnapshots = listOf(targetNetworkProvider, targetWebRtcProvider),
+            accountIdProvider = { "account-a" },
+        )
+
+        targetService.sync(targetSettings, "token-value")
+
+        assertEquals(networkPlain, targetNetworkProvider.accountAppliedValue)
+        assertEquals(webRtcPlain, targetWebRtcProvider.accountAppliedValue)
     }
 
     private class RecordingSettingRepository(
@@ -321,13 +460,25 @@ class ConfigurationSnapshotsTest {
     private class RecordingConfigurationSnapshotProvider(
         override val key: String,
         private val payload: kotlinx.serialization.json.JsonElement,
-    ) : ConfigurationSnapshotProvider {
+    ) : AccountProtectedConfigurationSnapshotProvider {
         var applied = false
+        var accountApplied = false
+        var accountAppliedValue: kotlinx.serialization.json.JsonElement? = null
 
         override suspend fun read(): kotlinx.serialization.json.JsonElement = payload
 
         override suspend fun apply(value: kotlinx.serialization.json.JsonElement) {
             applied = true
+        }
+
+        override suspend fun readForAccountSync(): kotlinx.serialization.json.JsonElement = payload
+
+        override suspend fun applyFromAccountSync(
+            value: kotlinx.serialization.json.JsonElement,
+        ): Boolean {
+            accountApplied = true
+            accountAppliedValue = value
+            return true
         }
     }
 }

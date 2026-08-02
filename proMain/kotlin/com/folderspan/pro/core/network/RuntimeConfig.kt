@@ -1,6 +1,6 @@
 package com.folderspan.pro.core.network
 
-internal const val DEFAULT_GATEWAY_BASE_URL = "http://10.0.0.122:8888"
+internal const val DEFAULT_GATEWAY_BASE_URL = "https://10.0.0.122:8888"
 internal const val DEFAULT_HTTP_PROXY_URL = "http://10.0.0.122:8080"
 
 internal data class HttpProxyConfig(
@@ -14,10 +14,26 @@ internal fun platformBaseUrlOverride(): String? = null
 internal fun platformHttpProxyUrl(): String = DEFAULT_HTTP_PROXY_URL
 
 internal fun runtimeGatewayBaseUrl(): String =
-    platformBaseUrlOverride()
-        ?.trim()
-        ?.takeIf { it.isNotEmpty() }
-        ?: DEFAULT_GATEWAY_BASE_URL
+    requireSecureGatewayBaseUrl(
+        platformBaseUrlOverride()
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: DEFAULT_GATEWAY_BASE_URL
+    )
+
+internal fun requireSecureGatewayBaseUrl(value: String): String {
+    val normalized = value.trim().trimEnd('/')
+    require(normalized.startsWith("https://", ignoreCase = true)) {
+        "Pro API 网关必须使用 HTTPS"
+    }
+    val authority = normalized
+        .substringAfter("://", missingDelimiterValue = "")
+        .substringBefore("/")
+    require(authority.isNotBlank() && !authority.contains("@")) {
+        "Pro API 网关地址无效"
+    }
+    return normalized
+}
 
 internal fun runtimeHttpProxyConfig(): HttpProxyConfig? =
     platformHttpProxyUrl()

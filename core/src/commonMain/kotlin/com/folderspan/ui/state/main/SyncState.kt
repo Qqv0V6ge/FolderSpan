@@ -9,10 +9,13 @@ import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.DiskBase
 import com.folderspan.data.main.Local
+import com.folderspan.data.main.network.Network
+import com.folderspan.data.main.network.NetworkEntry
 import com.folderspan.data.main.network.buildProtocolId
 import com.folderspan.security.DestinationOperation
 import com.folderspan.security.TraversalBudgetTracker
 import com.folderspan.security.UntrustedRelativePath
+import com.folderspan.security.canonicalLocalPathForSecurityComparison
 import com.folderspan.security.relativePathWithinEndpointRoot
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.utils.PathUtils
@@ -25,6 +28,13 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
 
 private const val TARGET_ENDPOINT_CONNECT_WAIT_MS = 5_000L
+
+internal fun resolveReviewedSyncNetworkEndpoint(
+    entries: Iterable<NetworkEntry>,
+    protocolId: String,
+): Network? = entries.firstOrNull { entry ->
+    !entry.requiresUserReview && entry.network.buildProtocolId() == protocolId
+}?.network
 
 class SyncState(
     private val taskStore: SyncTaskStore,
@@ -39,6 +49,7 @@ class SyncState(
     private val mainScope = MainScope()
     private val runLocks = mutableMapOf<Long, Mutex>()
     private val runningOperationTasks = mutableMapOf<Long, Task>()
+    private val deletedTaskIds = mutableSetOf<Long>()
 
     val tasks = androidx.compose.runtime.mutableStateListOf<SyncTask>()
     val runHistory = androidx.compose.runtime.mutableStateMapOf<Long, List<SyncRunRecord>>()
@@ -151,16 +162,30 @@ class SyncState(
 
         val normalizedSourcePath = normalizePath(sourcePath)
         val normalizedTargetPath = normalizePath(targetPath)
+        val comparisonSourcePath = if (sourceType == SyncEndpointType.Local) {
+            canonicalLocalPathForSecurityComparison(normalizedSourcePath).getOrElse {
+                return AppStrings.ui_source_path_does_not_exist
+            }
+        } else {
+            normalizedSourcePath
+        }
+        val comparisonTargetPath = if (targetType == SyncEndpointType.Local) {
+            canonicalLocalPathForSecurityComparison(normalizedTargetPath).getOrElse {
+                return AppStrings.ui_target_path_cannot_within_source_directory
+            }
+        } else {
+            normalizedTargetPath
+        }
         if (
             sourceType == targetType &&
             sourceRef == targetRef &&
-            normalizedSourcePath == normalizedTargetPath
+            comparisonSourcePath == comparisonTargetPath
         ) {
             return AppStrings.ui_source_target_cannot_same
         }
         if (sourceType == targetType && sourceRef == targetRef) {
             val separator = endpointSeparatorForValidation(sourceType, sourceRef)
-            if (syncTargetInsideSourcePath(normalizedSourcePath, normalizedTargetPath, separator)) {
+            if (syncTargetInsideSourcePath(comparisonSourcePath, comparisonTargetPath, separator)) {
                 return AppStrings.ui_target_path_cannot_within_source_directory
             }
         }
@@ -218,6 +243,7 @@ class SyncState(
 
         val saved = saveTaskToStore(normalized)
 
+        deletedTaskIds.remove(saved.id)
         replaceOrAddTask(saved)
         notifyChanged()
         SyncSnapshotChangeNotifier.onSyncTasksConfigurationChanged()
@@ -264,6 +290,10 @@ class SyncState(
     }
 
     fun deleteTask(taskId: Long) {
+        deletedTaskIds += taskId
+        runningOperationTasks[taskId]?.let { operationTask ->
+            taskState.requestCancel(operationTask, AppStrings.ui_user_cancels_sync)
+        }
         tasks.removeAll { item -> item.id == taskId }
         runHistory.remove(taskId)
         runLocks.remove(taskId)
@@ -1467,7 +1497,21 @@ class SyncState(
             )
             if (sourceRoot.isDirectory && task.sourceType == task.targetType && task.sourceRef == task.targetRef) {
                 val separator = endpointFiles.endpointSeparator(task.sourceType, sourceDesk)
-                if (syncTargetInsideSourcePath(task.sourcePath, task.targetPath, separator)) {
+                val comparisonSourcePath = if (task.sourceType == SyncEndpointType.Local) {
+                    canonicalLocalPathForSecurityComparison(task.sourcePath).getOrNull()
+                } else {
+                    task.sourcePath
+                }
+                val comparisonTargetPath = if (task.targetType == SyncEndpointType.Local) {
+                    canonicalLocalPathForSecurityComparison(task.targetPath).getOrNull()
+                } else {
+                    task.targetPath
+                }
+                val pathConflict = comparisonSourcePath == null ||
+                    comparisonTargetPath == null ||
+                    comparisonSourcePath == comparisonTargetPath ||
+                    syncTargetInsideSourcePath(comparisonSourcePath, comparisonTargetPath, separator)
+                if (pathConflict) {
                     return SyncRunRecord(
                         runId = startedAt,
                         taskId = task.id,
@@ -1589,7 +1633,12 @@ class SyncState(
 
     private suspend fun onTaskFinished(task: SyncTask, record: SyncRunRecord) {
         var updatedTask: SyncTask? = null
+        var shouldPersist = true
         withContext(Dispatchers.Main) {
+            if (task.id in deletedTaskIds || tasks.none { item -> item.id == task.id }) {
+                shouldPersist = false
+                return@withContext
+            }
             val existing = runHistory[task.id].orEmpty()
             runHistory[task.id] = (listOf(record) + existing).take(RUN_HISTORY_LIMIT)
 
@@ -1610,6 +1659,7 @@ class SyncState(
             notifyChanged()
         }
 
+        if (!shouldPersist) return
         withContext(Dispatchers.Default) {
             taskStore.appendRun(record)
             updatedTask?.let { taskItem ->
@@ -1622,7 +1672,7 @@ class SyncState(
         return when (type) {
             SyncEndpointType.Local -> Local()
             SyncEndpointType.Device -> deviceState.devices.firstOrNull { item -> item.id == ref }
-            SyncEndpointType.Network -> networkState.networks.firstOrNull { item -> item.buildProtocolId() == ref }
+            SyncEndpointType.Network -> resolveReviewedSyncNetworkEndpoint(networkState.entries, ref)
         }
     }
 
@@ -1667,9 +1717,21 @@ class SyncState(
     }
 
     private suspend fun connectTargetNetworkIfNeeded(task: SyncTask): String? {
-        if (networkState.connectedEntries.any { item -> item.network.buildProtocolId() == task.targetRef }) return null
+        if (
+            networkState.connectedEntries.any { item ->
+                !item.requiresUserReview && item.network.buildProtocolId() == task.targetRef
+            }
+        ) {
+            return null
+        }
         val entry = networkState.entries.firstOrNull { item -> item.network.buildProtocolId() == task.targetRef }
             ?: return syncTargetEndpointMissingError(SyncEndpointType.Network, exists = false)
+        if (entry.requiresUserReview) {
+            return syncConnectionFailureMessage(
+                SyncEndpointType.Network,
+                IllegalStateException("网络端点尚未完成本机安全复核"),
+            )
+        }
         val rootPath = entry.network.getRootPaths().firstOrNull()?.path ?: entry.network.pathSeparator
 
         val listResult = try {

@@ -182,6 +182,15 @@ private external fun readBrowserFileRangeBase64(source: JsAny, start: Double, en
 @JsFun(
     """
     (dataTransfer) => {
+      const MAX_DROPPED_ENTRIES = 4096;
+      const MAX_DROPPED_DEPTH = 64;
+      const deadline = Date.now() + 10000;
+      const assertBudget = (output, relativePath, depth) => {
+        if (Date.now() > deadline) throw new Error("Dropped directory traversal timed out");
+        if (depth > MAX_DROPPED_DEPTH) throw new Error("Dropped directory depth exceeds limit");
+        if (output.length >= MAX_DROPPED_ENTRIES) throw new Error("Dropped entry count exceeds limit");
+        if (String(relativePath || "").length > 4096) throw new Error("Dropped path exceeds limit");
+      };
       const joinRelativePath = (parent, child) => parent ? parent + "/" + child : child;
       const filePayload = (file, relativePath) => ({
           relativePath: relativePath || (file && (file.webkitRelativePath || file.name)) || "",
@@ -209,14 +218,20 @@ private external fun readBrowserFileRangeBase64(source: JsAny, start: Double, en
         readBatch();
       });
 
-      const traverseEntry = (entry, parentPath, output) => {
+      const traverseEntry = (entry, parentPath, output, depth) => {
         if (!entry) return Promise.resolve();
         if (entry.isFile) {
-          return new Promise((resolve) => {
+          return new Promise((resolve, reject) => {
             entry.file(
               (file) => {
-                output.push(filePayload(file, joinRelativePath(parentPath, entry.name || (file && file.name) || "")));
-                resolve();
+                try {
+                  const relativePath = joinRelativePath(parentPath, entry.name || (file && file.name) || "");
+                  assertBudget(output, relativePath, depth);
+                  output.push(filePayload(file, relativePath));
+                  resolve();
+                } catch (error) {
+                  reject(error);
+                }
               },
               () => resolve()
             );
@@ -225,6 +240,7 @@ private external fun readBrowserFileRangeBase64(source: JsAny, start: Double, en
         if (entry.isDirectory) {
           const nextParent = joinRelativePath(parentPath, entry.name || "");
           if (nextParent) {
+            assertBudget(output, nextParent, depth);
             output.push({
               relativePath: nextParent,
               isDirectory: true,
@@ -235,23 +251,27 @@ private external fun readBrowserFileRangeBase64(source: JsAny, start: Double, en
           const reader = entry.createReader ? entry.createReader() : null;
           if (!reader) return Promise.resolve();
           return readAllEntries(reader).then((children) =>
-            Promise.all(children.map((child) => traverseEntry(child, nextParent, output))).then(() => {})
+            Promise.all(children.map((child) => traverseEntry(child, nextParent, output, depth + 1))).then(() => {})
           );
         }
         return Promise.resolve();
       };
 
-      const traverseHandle = (handle, parentPath, output) => {
+      const traverseHandle = (handle, parentPath, output, depth) => {
         if (!handle) return Promise.resolve();
         if (handle.kind === "file") {
           if (!handle.getFile) return Promise.resolve();
-          return handle.getFile().then((file) => {
-            output.push(filePayload(file, joinRelativePath(parentPath, handle.name || (file && file.name) || "")));
-          }).catch(() => {});
+          return handle.getFile().catch(() => null).then((file) => {
+            if (!file) return;
+            const relativePath = joinRelativePath(parentPath, handle.name || (file && file.name) || "");
+            assertBudget(output, relativePath, depth);
+            output.push(filePayload(file, relativePath));
+          });
         }
         if (handle.kind === "directory") {
           const nextParent = joinRelativePath(parentPath, handle.name || "");
           if (nextParent) {
+            assertBudget(output, nextParent, depth);
             output.push({
               relativePath: nextParent,
               isDirectory: true,
@@ -267,7 +287,7 @@ private external fun readBrowserFileRangeBase64(source: JsAny, start: Double, en
                 if (!step || step.done) return;
                 const pair = step.value;
                 const childHandle = pair && pair.length > 1 ? pair[1] : null;
-                return Promise.resolve(traverseHandle(childHandle, nextParent, output)).then(iterateEntries);
+                return Promise.resolve(traverseHandle(childHandle, nextParent, output, depth + 1)).then(iterateEntries);
               }, () => undefined);
             return iterateEntries();
           }).catch(() => {});
@@ -277,9 +297,13 @@ private external fun readBrowserFileRangeBase64(source: JsAny, start: Double, en
 
       const traverseLegacyItem = (item, output) => {
         const entry = item.webkitGetAsEntry ? item.webkitGetAsEntry() : null;
-        if (entry) return traverseEntry(entry, "", output);
+        if (entry) return traverseEntry(entry, "", output, 0);
         const file = item.getAsFile ? item.getAsFile() : null;
-        if (file) output.push(filePayload(file, (file && (file.webkitRelativePath || file.name)) || ""));
+        if (file) {
+          const relativePath = (file && (file.webkitRelativePath || file.name)) || "";
+          assertBudget(output, relativePath, 0);
+          output.push(filePayload(file, relativePath));
+        }
         return Promise.resolve();
       };
 
@@ -287,6 +311,9 @@ private external fun readBrowserFileRangeBase64(source: JsAny, start: Double, en
 
       const output = [];
       const items = dataTransfer.items ? Array.from(dataTransfer.items) : [];
+      if (items.length > MAX_DROPPED_ENTRIES) {
+        return Promise.reject(new Error("Dropped entry count exceeds limit"));
+      }
       if (items.length > 0) {
         const tasks = [];
         items.forEach((item) => {
@@ -294,7 +321,7 @@ private external fun readBrowserFileRangeBase64(source: JsAny, start: Double, en
           if (item.getAsFileSystemHandle) {
             tasks.push(
               item.getAsFileSystemHandle()
-                .then((handle) => handle ? traverseHandle(handle, "", output) : traverseLegacyItem(item, output))
+                .then((handle) => handle ? traverseHandle(handle, "", output, 0) : traverseLegacyItem(item, output))
                 .catch(() => traverseLegacyItem(item, output))
             );
             return;
@@ -304,11 +331,13 @@ private external fun readBrowserFileRangeBase64(source: JsAny, start: Double, en
         return Promise.all(tasks).then(() => {
           if (output.length > 0) return output;
           const files = dataTransfer.files ? Array.from(dataTransfer.files) : [];
+          if (files.length > MAX_DROPPED_ENTRIES) throw new Error("Dropped entry count exceeds limit");
           return files.map((file) => filePayload(file, (file && (file.webkitRelativePath || file.name)) || ""));
         });
       }
 
       const files = dataTransfer.files ? Array.from(dataTransfer.files) : [];
+      if (files.length > MAX_DROPPED_ENTRIES) return Promise.reject(new Error("Dropped entry count exceeds limit"));
       return Promise.resolve(files.map((file) => filePayload(file, (file && (file.webkitRelativePath || file.name)) || "")));
     }
     """

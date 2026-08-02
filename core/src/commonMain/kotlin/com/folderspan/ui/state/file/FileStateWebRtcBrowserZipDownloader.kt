@@ -12,8 +12,10 @@ import com.folderspan.extensions.pathLevel
 import com.folderspan.service.file.resolveWebRtcRpcCopyPipelineConfig
 import com.folderspan.service.operation.TraversalScanProgress
 import com.folderspan.service.webrtc.client.WebRtcDeviceFileClient
+import com.folderspan.security.secureRandomToken
 import com.folderspan.service.webrtc.download.WebRtcBrowserDownloadRegistry
 import com.folderspan.service.webrtc.download.WebRtcBrowserZipFileWriter
+import com.folderspan.service.webrtc.download.requireWebRtcBrowserZipEntryPath
 import com.folderspan.service.webrtc.download.webRtcBrowserZipExpectedEntryCount
 import com.folderspan.ui.state.main.*
 import kotlin.time.Clock
@@ -70,9 +72,14 @@ internal class FileStateWebRtcBrowserZipDownloader(
             normalizedEntry.startsWith(rootWithSeparator) -> normalizedEntry.removePrefix(rootWithSeparator)
             else -> entry.name
         }
-        return relative
+        val archivePath = relative
             .replace('\\', '/')
             .trim('/')
+        return if (archivePath.isEmpty()) {
+            ""
+        } else {
+            requireWebRtcBrowserZipEntryPath(archivePath)
+        }
     }
 
     fun startFolderZipDownload(file: FileSimpleInfo, destDirectory: String) {
@@ -168,7 +175,10 @@ internal class FileStateWebRtcBrowserZipDownloader(
             val zipName = zipDownloadFileName(root)
             val zipSession = WebRtcBrowserDownloadRegistry.createZipSession(
                 fileName = zipName,
-                rootName = root.name.ifBlank { zipName.removeSuffix(".zip") },
+                rootName = uniqueZipRootName(
+                    root.name.ifBlank { zipName.removeSuffix(".zip") },
+                    mutableSetOf(),
+                ),
                 fileCount = webRtcBrowserZipExpectedEntryCount(
                     directoryCount = directories.size,
                     fileCount = files.size,
@@ -181,6 +191,7 @@ internal class FileStateWebRtcBrowserZipDownloader(
             taskState.putRuntimeParallelCount(task, 1)
             taskState.putValue(task, "progressCur", "0")
             taskState.putValue(task, "progressMax", files.size.coerceAtLeast(1).toString())
+            var zipFinalized = false
             try {
                 val rootRegisterResult = zipSession.registerDirectory("")
                 if (rootRegisterResult.isFailure || !rootRegisterResult.getOrDefault(false)) {
@@ -201,7 +212,7 @@ internal class FileStateWebRtcBrowserZipDownloader(
                     val relativePath = webRtcZipRelativePath(root, source, separator).ifBlank { source.name }
                     taskState.putResult(task, source.path, AppStrings.ui_packing)
                     taskState.startRuntimeByteItem(task, source.path, source.size.coerceAtLeast(0L))
-                    val streamRequestId = "webrtc-zip:${task.key}:${source.path.hashCode()}"
+                    val streamRequestId = "webrtc-zip:${task.key}:${secureRandomToken(16)}"
                     val writer = WebRtcBrowserZipFileWriter(zipSession, relativePath)
                     val startMs = Clock.System.now().toEpochMilliseconds()
                     val rateSampler = TaskProgressRateSampler(initialAt = startMs)
@@ -246,12 +257,15 @@ internal class FileStateWebRtcBrowserZipDownloader(
                 if (finalizeResult.isFailure || !finalizeResult.getOrDefault(false)) {
                     return finalizeResult
                 }
+                zipFinalized = true
                 taskState.removeResult(task, root.path)
                 Result.success(true)
             } catch (error: Throwable) {
-                zipSession.abort(error.message ?: AppStrings.message_task_cancelled)
                 Result.failure(error)
             } finally {
+                if (!zipFinalized) {
+                    zipSession.abort(AppStrings.message_task_cancelled)
+                }
                 taskState.putRuntimeParallelCount(task, 0)
             }
         } catch (error: Throwable) {
@@ -334,6 +348,7 @@ internal class FileStateWebRtcBrowserZipDownloader(
             taskState.putRuntimeParallelCount(task, 1)
             taskState.putValue(task, "progressCur", "0")
             taskState.putValue(task, "progressMax", fileEntries.size.coerceAtLeast(1).toString())
+            var zipFinalized = false
             try {
                 directoryEntries.distinct().forEach { directoryPath ->
                     ensureTaskRunning(task)
@@ -346,7 +361,7 @@ internal class FileStateWebRtcBrowserZipDownloader(
                     ensureTaskRunning(task)
                     taskState.putResult(task, source.path, AppStrings.ui_packing)
                     taskState.startRuntimeByteItem(task, source.path, source.size.coerceAtLeast(0L))
-                    val streamRequestId = "webrtc-zip:${task.key}:${source.path.hashCode()}:${relativePath.hashCode()}"
+                    val streamRequestId = "webrtc-zip:${task.key}:${secureRandomToken(16)}"
                     val writer = WebRtcBrowserZipFileWriter(zipSession, relativePath)
                     val startMs = Clock.System.now().toEpochMilliseconds()
                     val rateSampler = TaskProgressRateSampler(initialAt = startMs)
@@ -391,12 +406,15 @@ internal class FileStateWebRtcBrowserZipDownloader(
                 if (finalizeResult.isFailure || !finalizeResult.getOrDefault(false)) {
                     return finalizeResult
                 }
+                zipFinalized = true
                 taskState.removeResult(task, plan.fileName)
                 Result.success(true)
             } catch (error: Throwable) {
-                zipSession.abort(error.message ?: AppStrings.message_task_cancelled)
                 Result.failure(error)
             } finally {
+                if (!zipFinalized) {
+                    zipSession.abort(AppStrings.message_task_cancelled)
+                }
                 taskState.putRuntimeParallelCount(task, 0)
             }
         } catch (error: Throwable) {

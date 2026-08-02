@@ -10,7 +10,10 @@ import com.folderspan.pro.data.remote.dto.PluginVersionQuery
 import io.ktor.client.HttpClient
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.get
+import io.ktor.client.request.header
 import io.ktor.client.request.parameter
+
+internal const val PRO_PLUGIN_UNLOCK_TOKEN_HEADER = "X-Plugin-Unlock-Token"
 
 /**
  * plugin-api wrapper for requests defined under http/plugin-api.
@@ -60,21 +63,20 @@ class PluginApiService(
         cachePolicy: ApiCachePolicy? = null,
     ): JsonResult {
         val url = routes.plugin("/$pluginId")
-        val queryParameters = listOfNotNull(unlockToken?.let { "token" to it })
+        val normalizedUnlockToken = unlockToken?.trim()?.takeIf { it.isNotEmpty() }
         return jsonCall(
             cachePolicy = cachePolicy,
             cacheKey = cachePolicy?.let {
                 cacheKey(
                     method = "GET",
                     url = url,
-                    queryParameters = queryParameters,
-                    userScope = authToken,
+                    userScope = pluginDetailCacheScope(authToken, normalizedUnlockToken),
                 )
             },
         ) {
             client.get(url) {
                 authToken?.let { auth(it) }
-                unlockToken?.let { parameter("token", it) }
+                normalizedUnlockToken?.let { header(PRO_PLUGIN_UNLOCK_TOKEN_HEADER, it) }
             }
         }
     }
@@ -152,4 +154,16 @@ class PluginApiService(
         keyword?.let { add("keyword" to it) }
     }
 
+    private fun pluginDetailCacheScope(authToken: String?, unlockToken: String?): String? {
+        if (authToken == null && unlockToken == null) return null
+        return buildString {
+            append(authToken?.length ?: -1)
+            append(':')
+            append(authToken.orEmpty())
+            append('|')
+            append(unlockToken?.length ?: -1)
+            append(':')
+            append(unlockToken.orEmpty())
+        }
+    }
 }

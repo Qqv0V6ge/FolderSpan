@@ -2,6 +2,7 @@ package com.folderspan.service.file
 
 import com.folderspan.security.NetworkSecurityDefaults
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.time.Duration.Companion.milliseconds
@@ -21,7 +22,10 @@ object RemoteCopyControlRegistry {
         return mutex.withLock {
             if (
                 registrations.containsKey(requestId) ||
-                registrations.size >= NetworkSecurityDefaults.networkWork.maxPendingActions
+                registrations.size >= NetworkSecurityDefaults.networkWork.maxPendingActions ||
+                registrations.values.count { registration ->
+                    constantTimeEquals(registration.ownerSession, ownerSession)
+                } >= REMOTE_COPY_MAX_PENDING_PER_OWNER
             ) {
                 false
             } else {
@@ -53,29 +57,41 @@ object RemoteCopyControlRegistry {
     suspend fun awaitRunning(
         requestId: String,
         ownerSession: String,
+        maxPauseDurationMs: Long = NetworkSecurityDefaults.networkWork.maxDurationMs,
         onPaused: (suspend () -> Unit)? = null,
     ): Boolean {
         if (requestId.isBlank() || ownerSession.isBlank()) return false
+        require(maxPauseDurationMs in 1L..NetworkSecurityDefaults.networkWork.maxDurationMs)
         var pauseNotified = false
-        while (true) {
-            val status = mutex.withLock {
-                val registration = registrations[requestId] ?: return false
-                if (!constantTimeEquals(registration.ownerSession, ownerSession)) return false
-                registration.status
-            }
-            when (status) {
-                RemoteCopyStatus.Running -> return true
-                RemoteCopyStatus.Paused -> {
-                    if (!pauseNotified) {
-                        onPaused?.invoke()
-                        pauseNotified = true
-                    }
-                    delay(150.milliseconds)
+        val result = withTimeoutOrNull<Boolean>(maxPauseDurationMs) {
+            while (true) {
+                val status = mutex.withLock {
+                    registrations[requestId]
+                        ?.takeIf { registration ->
+                            constantTimeEquals(registration.ownerSession, ownerSession)
+                        }
+                        ?.status
                 }
+                if (status == null) return@withTimeoutOrNull false
+                when (status) {
+                    RemoteCopyStatus.Running -> return@withTimeoutOrNull true
+                    RemoteCopyStatus.Paused -> {
+                        if (!pauseNotified) {
+                            onPaused?.invoke()
+                            pauseNotified = true
+                        }
+                        delay(150.milliseconds)
+                    }
 
-                RemoteCopyStatus.Cancelled -> return false
+                    RemoteCopyStatus.Cancelled -> return@withTimeoutOrNull false
+                }
             }
+            @Suppress("UNREACHABLE_CODE")
+            false
         }
+        if (result != null) return result
+        remove(requestId, ownerSession)
+        return false
     }
 
     suspend fun status(requestId: String, ownerSession: String): RemoteCopyStatus? {
@@ -130,3 +146,6 @@ private data class RemoteCopyRegistration(
     val ownerSession: String,
     val status: RemoteCopyStatus,
 )
+
+internal val REMOTE_COPY_MAX_PENDING_PER_OWNER: Int =
+    maxOf(1, NetworkSecurityDefaults.networkWork.maxPendingActions / 4)

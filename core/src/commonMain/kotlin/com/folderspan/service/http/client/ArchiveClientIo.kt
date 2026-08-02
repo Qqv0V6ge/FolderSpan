@@ -1,6 +1,7 @@
 package com.folderspan.service.http.client
 
 import com.folderspan.security.DestinationOperation
+import com.folderspan.security.LocalFileStagingTransaction
 import com.folderspan.security.UntrustedRelativePath
 import com.folderspan.security.platformDestinationContainment
 import com.folderspan.service.http.archive.*
@@ -82,13 +83,20 @@ internal suspend fun extractFolderSpanArchiveToLocal(
                         )
                         .getOrThrow()
                         .targetPath
+                    val transaction = LocalFileStagingTransaction(
+                        finalPath = targetPath,
+                        expectedBytes = header.size,
+                    )
+                    transaction.prepare().getOrThrow()
                     val write = channel.writeArchivePayloadToFile(
-                        path = targetPath,
+                        path = transaction.stagingPath,
                         fileSize = header.size,
                     )
                     if (write.isFailure || !write.getOrDefault(false)) {
+                        transaction.rollback()
                         throw write.exceptionOrNull() ?: Exception("写入归档文件失败: $relativePath")
                     }
+                    transaction.commit().getOrThrow()
                 }
 
                 else -> throw IllegalArgumentException("归档条目类型无效")

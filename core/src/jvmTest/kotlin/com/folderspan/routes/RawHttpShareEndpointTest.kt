@@ -4,8 +4,18 @@ import com.folderspan.data.main.device.DeviceType
 import com.folderspan.service.data.SocketDevice
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class RawHttpShareEndpointTest {
+    @Test
+    fun shareConnectNonceRequiresFixedLengthSafeAlphabet() {
+        assertTrue("A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6".isValidShareConnectNonce())
+        assertFalse("short".isValidShareConnectNonce())
+        assertFalse("A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5/".isValidShareConnectNonce())
+        assertFalse("A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5\n".isValidShareConnectNonce())
+    }
+
     @Test
     fun repeatedEmulatorAdvertisedHostUsesRemotePeerHost() {
         val resolved = resolveShareCallbackDevice(
