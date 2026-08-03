@@ -2,10 +2,10 @@
 <resources>
     <string name="app_name">FolderSpan</string>
     <string name="settings_title">Settings</string>
+    <string name="settings_appearance_language_title">Appearance &amp; language</string>
+    <string name="settings_appearance_language_subtitle">Configure the theme and app language</string>
     <string name="settings_appearance_title">Appearance</string>
-    <string name="settings_appearance_subtitle">Switch theme mode, dynamic colors, and custom theme colors</string>
     <string name="settings_language_title">Language</string>
-    <string name="settings_language_subtitle">Choose the language used by this app</string>
     <string name="settings_language_screen_description">Language changes apply immediately and are stored only on this device.</string>
     <string name="language_system_title">System</string>
     <string name="language_system_description">Use the language selected by the operating system</string>

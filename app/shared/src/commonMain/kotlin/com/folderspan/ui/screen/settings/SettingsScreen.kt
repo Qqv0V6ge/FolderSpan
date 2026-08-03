@@ -32,16 +32,10 @@ class SettingsScreen : AppScreenRoute {
         val permissions = remember { PlatformPermissionProvider.permissions() }
         val settingsItems = listOf(
             SettingItem(
-                id = "appearance",
-                title = AppStrings.settings_appearance_title,
-                subtitle = AppStrings.settings_appearance_subtitle,
+                id = "appearance-language",
+                title = AppStrings.settings_appearance_language_title,
+                subtitle = AppStrings.settings_appearance_language_subtitle,
                 onClick = { navigator.push(AppearanceSettingsScreen()) }
-            ),
-            SettingItem(
-                id = "language",
-                title = AppStrings.settings_language_title,
-                subtitle = AppStrings.settings_language_subtitle,
-                onClick = { navigator.push(LanguageSettingsScreen()) }
             ),
             SettingItem(
                 id = "page",

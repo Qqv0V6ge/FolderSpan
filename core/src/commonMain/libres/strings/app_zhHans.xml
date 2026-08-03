@@ -2,10 +2,10 @@
 <resources>
     <string name="app_name">FolderSpan</string>
     <string name="settings_title">设置</string>
+    <string name="settings_appearance_language_title">外观与语言</string>
+    <string name="settings_appearance_language_subtitle">配置主题外观与应用语言</string>
     <string name="settings_appearance_title">外观</string>
-    <string name="settings_appearance_subtitle">切换主题模式、动态取色与自定义主题色</string>
     <string name="settings_language_title">语言</string>
-    <string name="settings_language_subtitle">选择应用使用的语言</string>
     <string name="settings_language_screen_description">语言切换会立即生效，并且仅保存在当前设备。</string>
     <string name="language_system_title">跟随系统</string>
     <string name="language_system_description">使用操作系统选择的语言</string>

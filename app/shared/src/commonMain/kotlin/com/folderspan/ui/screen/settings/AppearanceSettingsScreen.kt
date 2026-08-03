@@ -41,6 +41,7 @@ class AppearanceSettingsScreen : AppScreenRoute {
         val dynamicColorEnabled by settingsState.dynamicColorEnabled.collectAsState()
         val customColorEnabled by settingsState.customColorEnabled.collectAsState()
         val customSeedColor by settingsState.customSeedColor.collectAsState()
+        val selectedLanguageMode by settingsState.appLanguageMode.collectAsState()
         val isAndroid = remember { PlatformType == DeviceType.Android }
 
         LaunchedEffect(isAndroid, dynamicColorEnabled) {
@@ -54,7 +55,7 @@ class AppearanceSettingsScreen : AppScreenRoute {
         AppScaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text(AppStrings.settings_appearance_title) },
+                    title = { Text(AppStrings.settings_appearance_language_title) },
                     navigationIcon = {
                         IconButton({ navigator.pop() }) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
@@ -70,7 +71,7 @@ class AppearanceSettingsScreen : AppScreenRoute {
             ) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Text(
-                        text = AppStrings.ui_theme_mode,
+                        text = AppStrings.settings_appearance_title,
                         style = MaterialTheme.typography.titleSmall,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                         color = MaterialTheme.colorScheme.primary
@@ -83,6 +84,12 @@ class AppearanceSettingsScreen : AppScreenRoute {
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 12.dp)
                     ) {
+                        Text(
+                            text = AppStrings.ui_theme_mode,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
                         SingleChoiceSegmentedButtonRow(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -165,6 +172,20 @@ class AppearanceSettingsScreen : AppScreenRoute {
                         )
                     }
                 }
+
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Text(
+                        text = AppStrings.settings_language_title,
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                languageOptions(
+                    selectedMode = selectedLanguageMode,
+                    onModeSelected = settingsState::setAppLanguageMode,
+                )
             }
         }
 
