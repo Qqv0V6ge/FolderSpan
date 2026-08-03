@@ -22,6 +22,7 @@ import com.folderspan.ui.tray.FolderSpanTray
 import com.folderspan.utils.DesktopDpiSupport
 import com.folderspan.utils.DesktopFileDropHandler
 import com.folderspan.composeapp.generated.resources.Res
+import com.folderspan.composeapp.generated.resources.app_icon
 import com.folderspan.composeapp.generated.resources.tray_icon
 import io.github.aakira.napier.DebugAntilog
 import io.github.aakira.napier.Napier
@@ -92,7 +93,7 @@ fun main() {
 
         Window(
             title = AppStrings.app_name,
-            icon = painterResource(Res.drawable.tray_icon),
+            icon = painterResource(Res.drawable.app_icon),
             state = windowState,
             visible = isWindowVisible,
             onCloseRequest = {
