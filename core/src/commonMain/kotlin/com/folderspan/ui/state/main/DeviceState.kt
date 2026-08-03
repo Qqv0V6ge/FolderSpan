@@ -1,7 +1,5 @@
 package com.folderspan.ui.state.main
 
-import strings.AppStrings
-
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import com.folderspan.PlatformType
@@ -72,6 +70,7 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.protobuf.ProtoBuf
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+import strings.AppStrings
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -688,6 +687,7 @@ class DeviceState : KoinComponent {
 
                 contentType(ContentType.Application.ProtoBuf)
                 header(DISCOVERY_PING_HEADER, "true")
+                applyFileShareAccessKey()
                 setFolderSpanRequestBody(
                     ProtoBuf.encodeToByteArray(SocketDeviceSerializer(), requestDevice),
                     encryptedTransport
@@ -1514,6 +1514,7 @@ class DeviceState : KoinComponent {
                 while (isActive) {
                     val response = httpClient.post("$baseUrl/api/share/heartbeat") {
                         contentType(ContentType.Application.ProtoBuf)
+                        applyFileShareAccessKey()
                         setFolderSpanRequestBody(
                             ProtoBufCodec.encode(
                                 ShareRequestPollRequest(

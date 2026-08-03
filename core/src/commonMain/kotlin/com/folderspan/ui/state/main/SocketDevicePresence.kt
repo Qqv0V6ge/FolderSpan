@@ -68,6 +68,7 @@ internal suspend fun SocketDevice.probeAlive(client: HttpClient): Boolean {
             }
             contentType(ContentType.Application.ProtoBuf)
             header(DISCOVERY_PING_HEADER, "true")
+            applyFileShareAccessKey()
             setFolderSpanRequestBody(
                 ProtoBuf.encodeToByteArray(SocketDeviceSerializer(), requestDevice),
                 encryptedTransport

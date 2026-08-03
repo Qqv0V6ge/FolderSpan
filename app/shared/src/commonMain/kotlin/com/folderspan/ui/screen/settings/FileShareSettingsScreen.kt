@@ -1,8 +1,7 @@
 package com.folderspan.ui.screen.settings
 
-import strings.AppStrings
-
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -17,20 +16,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.folderspan.crash.exitApp
 import com.folderspan.data.main.Local
+import com.folderspan.extensions.randomString
+import com.folderspan.service.http.FileShareAccessKeyConfig
+import com.folderspan.service.http.isValidFileShareAccessKeyValue
 import com.folderspan.ui.components.dialog.DeviceRoleSelectionDialog
 import com.folderspan.ui.components.dialog.PathSelectorDialog
 import com.folderspan.ui.components.dialog.TextFieldDialog
+import com.folderspan.ui.components.fields.PasswordOutlinedTextField
 import com.folderspan.ui.components.grid.GridList
 import com.folderspan.ui.components.model.buildDeviceRoleOptionsUiState
 import com.folderspan.ui.components.scaffold.AppScaffold
-import com.folderspan.ui.state.device.DeviceRoleState
-import com.folderspan.ui.state.settings.SettingsState
-import com.folderspan.utils.PathUtils
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
+import com.folderspan.ui.state.device.DeviceRoleState
+import com.folderspan.ui.state.settings.SettingsState
+import com.folderspan.utils.PathUtils
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+import strings.AppStrings
+
+private const val GENERATED_FILE_SHARE_ACCESS_KEY_LENGTH = 32
 
 /**
  * 设置 -> 文件共享（二级页面）
@@ -47,6 +53,7 @@ class FileShareSettingsScreen : AppScreenRoute {
 
         val fileShareEnabled by settingsState.fileShareEnabled.collectAsState()
         val fileSharePort by settingsState.fileSharePort.collectAsState()
+        val fileShareAccessKeyConfig by settingsState.fileShareAccessKeyConfig.collectAsState()
         val fileShareAutoAuthorizeDeviceConnect by settingsState.fileShareAutoAuthorizeDeviceConnect.collectAsState()
         val fileShareAutoAuthorizeRoleId by settingsState.fileShareAutoAuthorizeRoleId.collectAsState()
         val remoteOpenConfirmEnabled by settingsState.remoteOpenConfirmEnabled.collectAsState()
@@ -61,6 +68,8 @@ class FileShareSettingsScreen : AppScreenRoute {
 
         var showAutoAuthorizeRoleDialog by remember { mutableStateOf(false) }
         var showRemoteOpenDirectorySelector by remember { mutableStateOf(false) }
+        var showAccessKeyDialog by remember { mutableStateOf(false) }
+        var enableAccessKeyAfterEdit by remember { mutableStateOf(false) }
 
         AppScaffold(
             topBar = {
@@ -123,6 +132,77 @@ class FileShareSettingsScreen : AppScreenRoute {
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 4.dp)
+                    )
+                }
+
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Text(
+                        text = AppStrings.ui_lan_access_protection,
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    ListItem(
+                        headlineContent = { Text(AppStrings.ui_enable_access_key_verification) },
+                        supportingContent = {
+                            Text(AppStrings.ui_matching_access_key_required_for_file_sharing_requests)
+                        },
+                        trailingContent = {
+                            Switch(
+                                checked = fileShareAccessKeyConfig.enabled,
+                                onCheckedChange = { enabled ->
+                                    if (!enabled || fileShareAccessKeyConfig.hasValidValue()) {
+                                        settingsState.setFileShareAccessKeyConfig(
+                                            fileShareAccessKeyConfig.copy(enabled = enabled)
+                                        )
+                                    } else {
+                                        enableAccessKeyAfterEdit = true
+                                        showAccessKeyDialog = true
+                                    }
+                                }
+                            )
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                    )
+                }
+
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    ListItem(
+                        headlineContent = { Text(AppStrings.ui_file_sharing_access_key) },
+                        supportingContent = {
+                            Text(
+                                if (fileShareAccessKeyConfig.value.isBlank()) {
+                                    AppStrings.ui_access_key_not_set
+                                } else {
+                                    "••••••••"
+                                }
+                            )
+                        },
+                        trailingContent = {
+                            IconButton(
+                                onClick = {
+                                    enableAccessKeyAfterEdit = false
+                                    showAccessKeyDialog = true
+                                }
+                            ) {
+                                Icon(
+                                    Icons.Filled.Edit,
+                                    contentDescription = AppStrings.ui_edit_access_key
+                                )
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                            .clickable {
+                                enableAccessKeyAfterEdit = false
+                                showAccessKeyDialog = true
+                            }
                     )
                 }
 
@@ -273,6 +353,26 @@ class FileShareSettingsScreen : AppScreenRoute {
             )
         }
 
+        if (showAccessKeyDialog) {
+            FileShareAccessKeyDialog(
+                initialValue = fileShareAccessKeyConfig.value,
+                onDismiss = {
+                    showAccessKeyDialog = false
+                    enableAccessKeyAfterEdit = false
+                },
+                onConfirm = { value ->
+                    settingsState.setFileShareAccessKeyConfig(
+                        FileShareAccessKeyConfig(
+                            enabled = fileShareAccessKeyConfig.enabled || enableAccessKeyAfterEdit,
+                            value = value,
+                        )
+                    )
+                    showAccessKeyDialog = false
+                    enableAccessKeyAfterEdit = false
+                }
+            )
+        }
+
         if (showRemoteOpenDirectorySelector) {
             PathSelectorDialog(
                 deskType = Local(),
@@ -287,4 +387,66 @@ class FileShareSettingsScreen : AppScreenRoute {
             )
         }
     }
+}
+
+@Composable
+private fun FileShareAccessKeyDialog(
+    initialValue: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var value by remember(initialValue) { mutableStateOf(initialValue) }
+    val normalizedValue = value.trim()
+    val isValid = isValidFileShareAccessKeyValue(normalizedValue)
+    val errorMessage = when {
+        normalizedValue.isEmpty() -> AppStrings.ui_access_key_cannot_be_empty
+        !isValid -> AppStrings.ui_access_key_printable_ascii_limit
+        else -> ""
+    }
+
+    AlertDialog(
+        modifier = modifier,
+        onDismissRequest = onDismiss,
+        title = { Text(AppStrings.ui_set_file_sharing_access_key) },
+        text = {
+            Column {
+                PasswordOutlinedTextField(
+                    value = value,
+                    onValueChange = { newValue -> value = newValue },
+                    label = { Text(AppStrings.ui_access_key_value) },
+                    isError = value.isNotEmpty() && !isValid,
+                    supportingText = errorMessage.takeIf { value.isNotEmpty() && it.isNotEmpty() }?.let { message ->
+                        { Text(message, color = MaterialTheme.colorScheme.error) }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Button(
+                    onClick = {
+                        value = GENERATED_FILE_SHARE_ACCESS_KEY_LENGTH.randomString(
+                            includeSpecial = false
+                        )
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                ) {
+                    Text(AppStrings.ui_generate_random_keys)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirm(normalizedValue) },
+                enabled = isValid,
+            ) {
+                Text(AppStrings.ui_confirm)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(AppStrings.ui_cancel)
+            }
+        },
+    )
 }

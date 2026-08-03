@@ -16,7 +16,6 @@ import com.folderspan.permission.PlatformPermissionProvider
 import com.folderspan.pro.presentation.navigation.ProRoutes
 import com.folderspan.ui.components.grid.GridList
 import com.folderspan.ui.components.scaffold.AppScaffold
-import com.folderspan.ui.screen.onboarding.OnboardingScreen
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
@@ -33,16 +32,10 @@ class SettingsScreen : AppScreenRoute {
         val permissions = remember { PlatformPermissionProvider.permissions() }
         val settingsItems = listOf(
             SettingItem(
-                id = "appearance",
-                title = AppStrings.settings_appearance_title,
-                subtitle = AppStrings.settings_appearance_subtitle,
+                id = "appearance-language",
+                title = AppStrings.settings_appearance_language_title,
+                subtitle = AppStrings.settings_appearance_language_subtitle,
                 onClick = { navigator.push(AppearanceSettingsScreen()) }
-            ),
-            SettingItem(
-                id = "language",
-                title = AppStrings.settings_language_title,
-                subtitle = AppStrings.settings_language_subtitle,
-                onClick = { navigator.push(LanguageSettingsScreen()) }
             ),
             SettingItem(
                 id = "page",
@@ -79,12 +72,6 @@ class SettingsScreen : AppScreenRoute {
                 title = AppStrings.ui_directory,
                 subtitle = AppStrings.ui_view_system_application_directory_paths,
                 onClick = { navigator.push(DirectoriesSettingsScreen()) }
-            ),
-            SettingItem(
-                id = "onboarding",
-                title = AppStrings.ui_boot_page,
-                subtitle = AppStrings.ui_re_examine_introduction_quick_sharing_device_sharing_cross_device,
-                onClick = { navigator.push(OnboardingScreen(forceView = true)) }
             ),
         ).toMutableList()
 

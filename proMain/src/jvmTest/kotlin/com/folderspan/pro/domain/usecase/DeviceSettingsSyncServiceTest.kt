@@ -6,6 +6,9 @@ import com.folderspan.pro.core.common.JsonResult
 import com.folderspan.pro.core.network.DeviceIdentity
 import com.folderspan.pro.domain.model.*
 import com.folderspan.pro.domain.repository.SettingRepository
+import com.folderspan.service.http.FileShareAccessKeyConfig
+import com.folderspan.service.http.readFileShareAccessKeyConfig
+import com.folderspan.service.http.writeFileShareAccessKeyConfig
 import com.folderspan.ui.state.file.DrawerBookmarkType
 import com.folderspan.utils.SettingsUtils
 import com.russhwolf.settings.MapSettings
@@ -177,6 +180,37 @@ class DeviceSettingsSyncServiceTest {
         assertFalse(settings.hasKey(SettingsUtils.KEY_CRYPTO_KEY))
         assertEquals(1L, repository.listTimestamp)
         assertEquals(20L, settings.getLong(SettingsUtils.KEY_SETTINGS_SYNC_LAST_TIMESTAMP, 0L))
+    }
+
+    @Test
+    fun pullRemoteSettingsOverwritesFileShareAccessKeyConfigAtomically() = runTest {
+        val localConfig = FileShareAccessKeyConfig(enabled = true, value = "old-key")
+        val remoteConfig = FileShareAccessKeyConfig(enabled = true, value = "new-key")
+        val remoteSettings = MapSettings().apply {
+            writeFileShareAccessKeyConfig(remoteConfig)
+        }
+        val settings = MapSettings().apply {
+            writeFileShareAccessKeyConfig(localConfig)
+        }
+        val repository = RecordingSettingRepository(
+            remoteEntries = listOf(
+                DeviceSettingEntry(
+                    key = SettingsUtils.KEY_FILE_SHARE_ACCESS_KEY,
+                    value = JsonPrimitive(
+                        remoteSettings.getString(SettingsUtils.KEY_FILE_SHARE_ACCESS_KEY, "")
+                    ),
+                    updatedAt = 8L,
+                )
+            )
+        )
+        val service = DeviceSettingsSyncService(
+            repository = repository,
+            deviceIdentityProvider = { DeviceIdentity(type = "JVM", key = "device-1", name = "Workstation") },
+        )
+
+        service.pullMissingRemoteSettings(settings, "token-value")
+
+        assertEquals(remoteConfig, settings.readFileShareAccessKeyConfig())
     }
 
     @Test

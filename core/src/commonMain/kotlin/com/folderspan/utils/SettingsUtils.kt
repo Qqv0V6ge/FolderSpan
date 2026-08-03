@@ -11,6 +11,7 @@ object SettingsUtils {
     const val KEY_DEVICE_ID = "settings.deviceId"
     const val KEY_FILE_SHARE_ENABLED = "settings.fileShare.enabled"
     const val KEY_FILE_SHARE_PORT = "settings.fileShare.port"
+    const val KEY_FILE_SHARE_ACCESS_KEY = "settings.fileShare.accessKey"
     const val KEY_FILE_SHARE_AUTO_AUTHORIZE_DEVICE_CONNECT = "settings.fileShare.autoAuthorizeDeviceConnect"
     const val KEY_FILE_SHARE_AUTO_AUTHORIZE_ROLE_ID = "settings.fileShare.autoAuthorizeRoleId"
     const val KEY_EASY_FILE_SHARE_PORT = "settings.easyFileShare.port"
@@ -92,6 +93,11 @@ object SettingsUtils {
         SyncableSetting(KEY_DEVICE_NAME, SettingValueType.String, ""),
         SyncableSetting(KEY_FILE_SHARE_ENABLED, SettingValueType.Boolean, "true"),
         SyncableSetting(KEY_FILE_SHARE_PORT, SettingValueType.Int, "12040"),
+        SyncableSetting(
+            KEY_FILE_SHARE_ACCESS_KEY,
+            SettingValueType.String,
+            "{\"enabled\":false,\"value\":\"\"}",
+        ),
         SyncableSetting(KEY_FILE_SHARE_AUTO_AUTHORIZE_DEVICE_CONNECT, SettingValueType.Boolean, "false"),
         SyncableSetting(KEY_FILE_SHARE_AUTO_AUTHORIZE_ROLE_ID, SettingValueType.Long, "2"),
         SyncableSetting(KEY_EASY_FILE_SHARE_PORT, SettingValueType.Int, "1204"),

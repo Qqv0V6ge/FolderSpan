@@ -76,6 +76,7 @@ class HttpRouteClientManager : KoinComponent {
                 url(baseUrl)
                 contentType(ContentType.Application.ProtoBuf)
                 accept(ContentType.Application.ProtoBuf)
+                headers.applyFileShareAccessKey()
                 if (token.isNotEmpty()) {
                     header("Authorization", "Bearer $token")
                 }

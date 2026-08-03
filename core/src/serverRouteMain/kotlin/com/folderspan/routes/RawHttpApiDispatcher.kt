@@ -7,7 +7,10 @@ import com.folderspan.exception.ParameterErrorException
 import com.folderspan.service.bookmark.DeviceBookmarkService
 import com.folderspan.service.file.DeviceFileCopyService
 import com.folderspan.service.file.DeviceFileService
+import com.folderspan.service.http.FILE_SHARE_ACCESS_KEY_HEADER
 import com.folderspan.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_LENGTH
+import com.folderspan.service.http.constantTimeFileShareAccessKeyEquals
+import com.folderspan.service.http.readFileShareAccessKeyConfig
 import com.folderspan.service.path.DevicePathService
 import com.folderspan.service.webrtc.signaling.HttpWebRtcSignalingHub
 import com.folderspan.ui.state.device.DeviceCertificateState
@@ -16,12 +19,14 @@ import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.main.DeviceState
 import com.folderspan.ui.state.main.MainState
 import com.folderspan.utils.LogKit
+import com.russhwolf.settings.Settings
 import kotlinx.coroutines.CancellationException
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
-class RawHttpApiDispatcher : KoinComponent {
-    internal val settings = createSettings()
+class RawHttpApiDispatcher(
+    internal val settings: Settings = createSettings(),
+) : KoinComponent {
     internal val database by inject<FolderSpanDatabase>()
     internal val deviceState by inject<DeviceState>()
     internal val deviceCertificateState by inject<DeviceCertificateState>()
@@ -56,6 +61,21 @@ class RawHttpApiDispatcher : KoinComponent {
                 commonHeaders()
             }
             return RawHttpResponse.bytes(204, headers)
+        }
+        val accessKeyConfig = settings.readFileShareAccessKeyConfig()
+        if (accessKeyConfig.enabled &&
+            (!accessKeyConfig.hasValidValue() ||
+                !constantTimeFileShareAccessKeyEquals(
+                    expected = accessKeyConfig.value,
+                    actual = request.header(FILE_SHARE_ACCESS_KEY_HEADER),
+                ))
+        ) {
+            val headers = if (request.path.startsWith("/api/webrtc/signaling/")) {
+                webRtcSignalingHeaders(request)
+            } else {
+                commonHeaders()
+            }
+            return RawHttpResponse.bytes(403, headers = headers)
         }
         if (request.path.startsWith("/api/webrtc/signaling/")) {
             if (isRejectedWebRtcSignalingCorsOrigin(request)) {

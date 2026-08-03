@@ -1,6 +1,7 @@
 package com.folderspan.service.webrtc.signaling
 
 import com.folderspan.getSocketDevice
+import com.folderspan.service.http.client.applyFileShareAccessKey
 import com.folderspan.service.http.client.createNoProxyHttpClient
 import com.folderspan.service.webrtc.WebRtcRoomConnectionProbeClient
 import com.folderspan.utils.LogKit
@@ -121,6 +122,7 @@ class HttpWebRtcSignalingClient(
         val response = client.post(endpoint(path)) {
             contentType(ContentType.Application.Json)
             accept(ContentType.Application.Json)
+            applyFileShareAccessKey()
             headers.append(HttpHeaders.UserAgent, "FolderSpan-WebRTC")
             if (role == HttpWebRtcSignalingRole.Host) {
                 headers.append(HTTP_WEBRTC_HOST_SECRET_HEADER, HttpWebRtcHostAuth.secret)
@@ -133,6 +135,7 @@ class HttpWebRtcSignalingClient(
     private suspend fun getPoll(clientId: String, clientToken: String, cursor: Long): HttpWebRtcPollResponse {
         val response = client.get("${endpoint("poll")}?clientId=$clientId&cursor=$cursor") {
             accept(ContentType.Application.Json)
+            applyFileShareAccessKey()
             headers.append(HttpHeaders.UserAgent, "FolderSpan-WebRTC")
             headers.append(HTTP_WEBRTC_CLIENT_TOKEN_HEADER, clientToken)
         }

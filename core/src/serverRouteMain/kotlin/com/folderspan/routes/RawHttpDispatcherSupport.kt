@@ -5,6 +5,7 @@ import com.folderspan.exception.ParameterErrorException
 import com.folderspan.service.data.DISCOVERY_PING_HEADER
 import com.folderspan.service.data.SerializableResult
 import com.folderspan.service.data.WRITE_BYTES_STREAM_REQUEST_HEADER
+import com.folderspan.service.http.FILE_SHARE_ACCESS_KEY_HEADER
 import com.folderspan.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_LENGTH
 import com.folderspan.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_PARALLEL_REQUESTS
 import com.folderspan.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_STREAM_RANGE_BYTES
@@ -288,6 +289,7 @@ private val DEVICE_API_CORS_ALLOWED_HEADERS = listOf(
     "Accept",
     "Authorization",
     "Content-Type",
+    FILE_SHARE_ACCESS_KEY_HEADER,
     HTTP_WEBRTC_CLIENT_TOKEN_HEADER,
     HTTP_WEBRTC_HOST_SECRET_HEADER,
     DISCOVERY_PING_HEADER,
@@ -297,6 +299,7 @@ private val DEVICE_API_CORS_ALLOWED_HEADERS = listOf(
 private val WEBRTC_SIGNALING_CORS_ALLOWED_HEADERS = listOf(
     "Accept",
     "Content-Type",
+    FILE_SHARE_ACCESS_KEY_HEADER,
     HTTP_WEBRTC_CLIENT_TOKEN_HEADER,
     HTTP_WEBRTC_HOST_SECRET_HEADER,
 )

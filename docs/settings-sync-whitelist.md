@@ -7,7 +7,7 @@
 - 普通设置：逐个 `settings.*` key 同步，用户修改某个白名单设置时只上传该 key。
 - 数据快照：书签、收藏、设备、角色、网络盘、同步任务等不是 `settings.*` 单项设置，而是以一个快照 key 上传当前分类配置。
 
-同步策略：当前设备本机优先。启动或登录后只从服务器补齐本机缺失的白名单 key，不覆盖本机已有值；用户修改某个白名单设置时，仅上传该设置 key，不批量更新整份白名单快照。
+同步策略：普通设置按远端 `updatedAt` 增量拉取，远端较新的白名单值会覆盖本机已有值；手动从指定设备完整拉取时同样以远端值覆盖。用户修改某个白名单设置时，仅上传该设置 key，不批量更新整份白名单快照。
 
 失败补推策略：更新什么，下次只补推什么。白名单设置或数据快照上传失败时记录具体 key；下次启动、登录或同步前先补推这些待上传 key，成功后清除对应记录；如果补推仍失败，本轮不从服务器拉取远端值，避免远端旧值覆盖本机新值。
 
@@ -30,6 +30,7 @@
 | `settings.deviceName` | 是 | string | `""` | 设备信息 | 设备展示名称，不包含设备唯一标识。 |
 | `settings.fileShare.enabled` | 是 | boolean | `true` | 文件共享 | 文件共享开关。 |
 | `settings.fileShare.port` | 是 | int | `12040` | 文件共享 | 文件共享端口。 |
+| `settings.fileShare.accessKey` | 是 | string | `{"enabled":false,"value":""}` | 文件共享 | `X-FolderSpan-Key` 访问保护的开关和值；远端较新配置会整体覆盖本机配置。 |
 | `settings.fileShare.autoAuthorizeDeviceConnect` | 是 | boolean | `false` | 文件共享 | 自动授权设备连接请求。 |
 | `settings.fileShare.autoAuthorizeRoleId` | 是 | long | `2` | 文件共享 | 自动授权默认角色。 |
 | `settings.easyFileShare.port` | 是 | int | `1204` | 快捷分享 | 快捷分享端口。 |
