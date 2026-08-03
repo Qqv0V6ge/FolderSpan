@@ -3,6 +3,9 @@ package com.folderspan.ui.state.settings
 import com.folderspan.PlatformType
 import com.folderspan.localization.AppLanguageController
 import com.folderspan.localization.AppLanguageMode
+import com.folderspan.service.http.FileShareAccessKeyConfig
+import com.folderspan.service.http.readFileShareAccessKeyConfig
+import com.folderspan.service.http.writeFileShareAccessKeyConfig
 import com.folderspan.utils.SettingsUtils.KEY_APPEARANCE_CUSTOM_COLOR_ENABLED
 import com.folderspan.utils.SettingsUtils.KEY_APPEARANCE_CUSTOM_PRIMARY
 import com.folderspan.utils.SettingsUtils.KEY_APPEARANCE_DYNAMIC_COLOR
@@ -29,6 +32,7 @@ import com.folderspan.utils.SettingsUtils.KEY_EASY_FILE_SHARE_PASSWORD_ACCESS
 import com.folderspan.utils.SettingsUtils.KEY_EASY_FILE_SHARE_PORT
 import com.folderspan.utils.SettingsUtils.KEY_EASY_FILE_SHARE_SHARE_PATHS
 import com.folderspan.utils.SettingsUtils.KEY_EASY_FILE_SHARE_TAP_TO_SEND
+import com.folderspan.utils.SettingsUtils.KEY_FILE_SHARE_ACCESS_KEY
 import com.folderspan.utils.SettingsUtils.KEY_FILE_SHARE_AUTO_AUTHORIZE_DEVICE_CONNECT
 import com.folderspan.utils.SettingsUtils.KEY_FILE_SHARE_AUTO_AUTHORIZE_ROLE_ID
 import com.folderspan.utils.SettingsUtils.KEY_FILE_SHARE_ENABLED
@@ -65,6 +69,9 @@ class SettingsState(
 
     private val _fileSharePort = MutableStateFlow(settings.getInt(KEY_FILE_SHARE_PORT, 12040))
     val fileSharePort = _fileSharePort.asStateFlow()
+
+    private val _fileShareAccessKeyConfig = MutableStateFlow(settings.readFileShareAccessKeyConfig())
+    val fileShareAccessKeyConfig = _fileShareAccessKeyConfig.asStateFlow()
 
     private val _fileShareAutoAuthorizeDeviceConnect =
         MutableStateFlow(settings.getBoolean(KEY_FILE_SHARE_AUTO_AUTHORIZE_DEVICE_CONNECT, false))
@@ -197,6 +204,7 @@ class SettingsState(
         _deviceId.value = settings.getString(KEY_DEVICE_ID, "")
         _fileShareEnabled.value = settings.getBoolean(KEY_FILE_SHARE_ENABLED, true)
         _fileSharePort.value = settings.getInt(KEY_FILE_SHARE_PORT, 12040)
+        _fileShareAccessKeyConfig.value = settings.readFileShareAccessKeyConfig()
         _fileShareAutoAuthorizeDeviceConnect.value =
             settings.getBoolean(KEY_FILE_SHARE_AUTO_AUTHORIZE_DEVICE_CONNECT, false)
         _fileShareAutoAuthorizeRoleId.value = settings.getLong(KEY_FILE_SHARE_AUTO_AUTHORIZE_ROLE_ID, 2L)
@@ -244,6 +252,13 @@ class SettingsState(
         settings.putInt(KEY_FILE_SHARE_PORT, port)
         _fileSharePort.value = port
         notifySettingChanged(KEY_FILE_SHARE_PORT)
+    }
+
+    fun setFileShareAccessKeyConfig(config: FileShareAccessKeyConfig) {
+        val normalized = config.normalized()
+        settings.writeFileShareAccessKeyConfig(normalized)
+        _fileShareAccessKeyConfig.value = normalized
+        notifySettingChanged(KEY_FILE_SHARE_ACCESS_KEY)
     }
 
     // 保存自动授权设备连接开关

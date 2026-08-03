@@ -1995,4 +1995,14 @@
     <string name="ui_failed_release_wi_fi_wake_lock_arg0">释放 Wi-Fi 唤醒锁失败: ${arg0}</string>
     <string name="ui_close_file_descriptor_also_failed_arg0">；关闭文件描述符也失败: ${arg0}</string>
     <string name="ui_processing_file_failed_arg0">处理文件失败：${arg0}</string>
+    <string name="ui_lan_access_protection">局域网访问保护</string>
+    <string name="ui_enable_access_key_verification">启用访问密钥校验</string>
+    <string name="ui_matching_access_key_required_for_file_sharing_requests">设备发现、连接和文件传输请求必须携带相同的访问密钥</string>
+    <string name="ui_file_sharing_access_key">文件共享访问密钥</string>
+    <string name="ui_access_key_not_set">尚未设置</string>
+    <string name="ui_edit_access_key">编辑访问密钥</string>
+    <string name="ui_set_file_sharing_access_key">设置文件共享访问密钥</string>
+    <string name="ui_access_key_value">访问密钥</string>
+    <string name="ui_access_key_cannot_be_empty">访问密钥不能为空</string>
+    <string name="ui_access_key_printable_ascii_limit">请输入 1–256 个可打印 ASCII 字符</string>
 </resources>

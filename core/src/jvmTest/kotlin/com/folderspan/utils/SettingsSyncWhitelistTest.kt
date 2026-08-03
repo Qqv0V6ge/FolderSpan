@@ -40,6 +40,7 @@ class SettingsSyncWhitelistTest {
 
         assertTrue(SettingsUtils.KEY_FILE_SHARE_ENABLED in keys)
         assertTrue(SettingsUtils.KEY_FILE_SHARE_PORT in keys)
+        assertTrue(SettingsUtils.KEY_FILE_SHARE_ACCESS_KEY in keys)
         assertTrue(SettingsUtils.KEY_EASY_FILE_SHARE_SHARE_PATHS in keys)
         assertTrue(SettingsUtils.KEY_APPEARANCE_THEME_MODE in keys)
         assertTrue(SettingsUtils.KEY_APPEARANCE_DYNAMIC_COLOR in keys)
