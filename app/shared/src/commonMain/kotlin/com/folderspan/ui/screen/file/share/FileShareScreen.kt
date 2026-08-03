@@ -51,7 +51,6 @@ import com.folderspan.ui.components.grid.GridListFabPadding
 import com.folderspan.ui.components.model.FileSelectionUiState
 import com.folderspan.ui.components.model.StringListUiState
 import com.folderspan.ui.components.scaffold.AppScaffold
-import com.folderspan.ui.state.file.FileFilterState
 import com.folderspan.ui.state.file.FileShareLikeCategory
 import com.folderspan.ui.state.file.FileShareLikeCategory.*
 import com.folderspan.ui.state.file.FileShareState
@@ -82,7 +81,6 @@ object FileShareScreen : AppScreenRoute {
         val deviceState = koinInject<DeviceState>()
 
         val fileShareState = koinInject<FileShareState>()
-        val fileFilterState = koinInject<FileFilterState>()
         val settingsState = koinInject<SettingsState>()
         var localIpAddresses by remember { mutableStateOf<List<String>>(emptyList()) }
         var pendingIncomingFiles by remember { mutableStateOf<List<FileSimpleInfo>?>(null) }
@@ -905,11 +903,11 @@ object FileShareScreen : AppScreenRoute {
                                         contentAlignment = Alignment.Center
                                     ) {
                                         if (!isFileShareReady) {
-                                            FileIcon(file, fileFilterState = fileFilterState)
+                                            FileIcon(file)
                                             return@Box
                                         }
                                         if (!checkedFiles.contains(file)) {
-                                            FileIcon(file, fileFilterState = fileFilterState)
+                                            FileIcon(file)
                                         } else {
                                             Checkbox(checkedFiles.contains(file), onCheckedChange = null)
                                         }

@@ -20,26 +20,6 @@ class FileCardMenuTest {
     }
 
     @Test
-    fun fileCardMenuTriggerShowsForSelectedCardInSelectionMode() {
-        assertTrue(
-            shouldShowFileCardMenuTrigger(
-                isSelectionMode = true,
-                isSelected = true
-            )
-        )
-    }
-
-    @Test
-    fun fileCardMenuTriggerShowsForUnselectedCardInSelectionMode() {
-        assertTrue(
-            shouldShowFileCardMenuTrigger(
-                isSelectionMode = true,
-                isSelected = false
-            )
-        )
-    }
-
-    @Test
     fun fileCardMenuPermissionOmitsPasteWhenCurrentSelectionContainsFolder() {
         val permission = resolveFileCardMenuPermission(
             basePermission = allMenuPermissions,

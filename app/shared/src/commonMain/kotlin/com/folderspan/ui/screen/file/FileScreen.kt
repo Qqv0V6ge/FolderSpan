@@ -3,6 +3,7 @@ package com.folderspan.ui.screen.file
 import strings.AppStrings
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,6 +31,7 @@ import com.folderspan.ui.components.file.FileCard
 import com.folderspan.ui.components.file.FileCardMenu
 import com.folderspan.ui.components.file.FileGridCard
 import com.folderspan.ui.components.file.FileItemOperationStatus
+import com.folderspan.ui.components.file.FileMenuTrigger
 import com.folderspan.ui.components.file.resolveFileCardMenuPermission
 import com.folderspan.ui.components.grid.GridList
 import com.folderspan.ui.components.grid.GridListFabPadding
@@ -359,6 +361,16 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
             } else {
                 null
             }
+            val cardTrailingContent: @Composable (() -> Unit)? = if (onMenuRequest != null) {
+                {
+                    Box {
+                        FileMenuTrigger(onClick = onMenuRequest)
+                        anchoredMenuContent?.invoke()
+                    }
+                }
+            } else {
+                null
+            }
 
             if (isFileGridView) {
                 FileGridCard(
@@ -371,10 +383,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
                         .aspectRatio(0.95f),
                     onToggleSelect = toggleSelection,
                     onClick = onClick,
-                    onRemove = onRemove,
-                    fileFilterState = fileFilterState,
-                    manageMenuExternally = true,
-                    onMenuRequest = onMenuRequest,
+                    onLongClick = onMenuRequest,
                     menuContent = anchoredMenuContent,
                 )
             } else {
@@ -387,11 +396,8 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
                     modifier = Modifier,
                     onToggleSelect = toggleSelection,
                     onClick = onClick,
-                    onRemove = onRemove,
-                    fileFilterState = fileFilterState,
-                    manageMenuExternally = true,
-                    onMenuRequest = onMenuRequest,
-                    menuContent = anchoredMenuContent,
+                    onLongClick = onMenuRequest,
+                    trailingContent = cardTrailingContent,
                 )
             }
         }

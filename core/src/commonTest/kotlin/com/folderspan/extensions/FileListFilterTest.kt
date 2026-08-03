@@ -30,6 +30,15 @@ class FileListFilterTest {
     }
 
     @Test
+    fun assignsFileFilterTypesBeforeRendering() {
+        val files = sampleFiles().withFileFilterTypes(fileFilters().indexByExtension())
+
+        assertEquals(FileFilterType.Folder, files.first { it.name == "assets" }.fileFilterType)
+        assertEquals(FileFilterType.Image, files.first { it.name == ".secret.png" }.fileFilterType)
+        assertEquals(FileFilterType.Text, files.first { it.name == "readme.md" }.fileFilterType)
+    }
+
+    @Test
     fun hiddenFilterCombinesWithFolderFilter() {
         val result = sampleFiles().filter(
             isHidden = true,

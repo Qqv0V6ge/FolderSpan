@@ -1,9 +1,6 @@
 package com.folderspan.ui.state.file
 
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.FileFilterSort
 import com.folderspan.data.file.FileFilterType
@@ -21,6 +18,7 @@ import com.folderspan.db.FolderSpanDatabase
 import com.folderspan.extensions.filter
 import com.folderspan.extensions.indexByExtension
 import com.folderspan.extensions.parentPath
+import com.folderspan.extensions.withFileFilterTypes
 import com.folderspan.ignore.*
 import com.folderspan.ui.state.main.Task
 import com.folderspan.ui.state.main.TaskType
@@ -88,8 +86,7 @@ class FileFilterState(private val settings: Settings) : KoinComponent {
     private var currentDesk: DiskBase? = null
     private var currentDirectoryFiles: List<FileSimpleInfo> = emptyList()
     private var currentIgnoreMatcher: ResolvedIgnoreMatcher? = null
-    private var fileFiltersByExtension by mutableStateOf<Map<String, FileFilter>>(emptyMap())
-
+    private var fileFiltersByExtension: Map<String, FileFilter> = emptyMap()
     val filterFileTypes = mutableStateListOf<FileFilter>()
 
     private val _updateKey: MutableStateFlow<Int> = MutableStateFlow(0)
@@ -182,7 +179,7 @@ class FileFilterState(private val settings: Settings) : KoinComponent {
         fileInfos: List<FileSimpleInfo>,
         @Suppress("UNUSED_PARAMETER") updateKey: Int,
     ): List<FileSimpleInfo> {
-        return markIgnoredFiles(fileInfos).filter(
+        return prepareFileSimpleInfos(markIgnoredFiles(fileInfos)).filter(
             isHidden = _isHideFile.value,
             filterFileExtensions = filterFileExtensions,
             searchText = searchText.value,
@@ -191,7 +188,9 @@ class FileFilterState(private val settings: Settings) : KoinComponent {
         )
     }
 
-    fun getFilterByExtension(extension: String): FileFilter? = fileFiltersByExtension[extension]
+    fun prepareFileSimpleInfos(fileInfos: List<FileSimpleInfo>): List<FileSimpleInfo> {
+        return fileInfos.withFileFilterTypes(fileFiltersByExtension)
+    }
 
     private val _currentPathIgnoreFiles: MutableStateFlow<List<String>> = MutableStateFlow(emptyList())
 

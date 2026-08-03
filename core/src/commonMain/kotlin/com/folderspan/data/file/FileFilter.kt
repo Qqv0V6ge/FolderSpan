@@ -40,7 +40,7 @@ enum class FileFilterType(type: String) {
 }
 
 @Composable
-fun getFileFilterType(type: FileFilterType, modifier: Modifier = Modifier) {
+fun GetFileFilterType(type: FileFilterType, modifier: Modifier = Modifier) {
     when (type) {
         FileFilterType.Folder -> Icon(Icons.Default.Folder, null, modifier = modifier)
         FileFilterType.File -> Icon(Icons.AutoMirrored.Default.Note, null, modifier = modifier)

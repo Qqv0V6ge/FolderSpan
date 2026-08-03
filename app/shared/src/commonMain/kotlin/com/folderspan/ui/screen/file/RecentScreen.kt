@@ -64,7 +64,6 @@ import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.components.file.FileIcon
 import com.folderspan.ui.components.grid.GridList
 import com.folderspan.ui.components.grid.GridListErrorState
-import com.folderspan.ui.state.file.FileFilterState
 import com.folderspan.ui.state.file.FileRecentState
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.main.DeviceState
@@ -89,8 +88,6 @@ class RecentScreen : AppScreenRoute {
         val snackbarHostState = remember { SnackbarHostState() }
 
         val fileState = koinInject<FileState>()
-        val fileFilterState = koinInject<FileFilterState>()
-
         val deviceState = koinInject<DeviceState>()
         val networkState = koinInject<NetworkState>()
         val fileRecentState = koinInject<FileRecentState>()
@@ -412,7 +409,7 @@ class RecentScreen : AppScreenRoute {
                             headlineColor = headlineColor,
                             supportingColor = supportingColor
                         ),
-                        leadingContent = { FileIcon(file, fileFilterState = fileFilterState) },
+                        leadingContent = { FileIcon(file) },
                         headlineContent = { Text(file.name) },
                         supportingContent = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
