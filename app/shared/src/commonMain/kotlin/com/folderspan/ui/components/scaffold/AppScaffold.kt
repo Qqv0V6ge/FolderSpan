@@ -3,18 +3,22 @@ package com.folderspan.ui.components.scaffold
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.folderspan.ui.components.banner.MaterialBanner
-import com.folderspan.ui.screen.main.NotificationDetailScreen
-import com.folderspan.ui.state.main.MainState
-import com.folderspan.ui.state.main.NotificationState
+import com.folderspan.ui.state.main.Notification
 import com.folderspan.ui.state.main.NotificationType
-import org.koin.compose.koinInject
+
+data class AppScaffoldBannerUiState(
+    val notification: Notification? = null,
+    val onOpen: (Notification) -> Unit = {},
+    val onDismiss: (Notification) -> Unit = {},
+)
+
+val LocalAppScaffoldBannerUiState = staticCompositionLocalOf { AppScaffoldBannerUiState() }
 
 @Composable
 fun AppScaffold(
@@ -27,23 +31,11 @@ fun AppScaffold(
     containerColor: Color = MaterialTheme.colorScheme.background,
     contentColor: Color = contentColorFor(containerColor),
     contentWindowInsets: WindowInsets = ScaffoldDefaults.contentWindowInsets,
+    bannerUiState: AppScaffoldBannerUiState = LocalAppScaffoldBannerUiState.current,
     content: @Composable (PaddingValues) -> Unit
 ) {
-    val notificationState = koinInject<NotificationState>()
-    val mainState = koinInject<MainState>()
-    val revision = notificationState.revision
-    val existingNotificationIds = remember(revision) {
-        notificationState.notifications.map { item -> item.id }.toSet()
-    }
-    LaunchedEffect(existingNotificationIds) {
-        notificationState.pruneIgnoredBanners(existingNotificationIds)
-    }
-    val latestUnread = remember(revision) {
-        notificationState.notifications
-            .filter { item -> !item.isRead && item.shouldShowInBanner() }
-            .maxByOrNull { item -> item.timestamp }
-    }
-    val showBanner = latestUnread != null && latestUnread.id !in notificationState.ignoredBannerIds
+    val latestUnread = bannerUiState.notification
+    val showBanner = latestUnread != null
     val hasFloatingContent = floatingActionButton != null || showBanner
     val effectiveFabPosition = if (showBanner) FabPosition.Center else floatingActionButtonPosition
 
@@ -94,12 +86,8 @@ fun AppScaffold(
                                 icon = latestUnread.getIcon(),
                                 iconTint = iconTint,
                                 iconBackground = iconTint.copy(alpha = 0.2f),
-                                onActionClick = {
-                                    mainState.requestOpenScreen(NotificationDetailScreen(latestUnread))
-                                },
-                                onDismiss = {
-                                    notificationState.ignoreBanner(latestUnread.id)
-                                }
+                                onActionClick = { bannerUiState.onOpen(latestUnread) },
+                                onDismiss = { bannerUiState.onDismiss(latestUnread) }
                             )
                         }
                     }

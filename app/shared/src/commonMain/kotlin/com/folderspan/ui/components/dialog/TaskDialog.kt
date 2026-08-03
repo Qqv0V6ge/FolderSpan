@@ -25,10 +25,17 @@ import kotlinx.coroutines.delay
 import org.koin.compose.koinInject
 import kotlin.time.Duration.Companion.milliseconds
 
+data class TaskInfoDialogUiState(
+    val task: Task,
+    val canContinueTask: Boolean,
+    val failureCount: Int,
+    val failureSummary: Pair<String, String>?,
+    val queueResults: List<Pair<String, String>>,
+)
+
 @Composable
-fun TaskInfoDialog(
+fun TaskInfoDialogContainer(
     task: Task,
-    onConfirm: () -> Unit,
     onDismiss: () -> Unit,
     onToResult: () -> Unit
 ) {
@@ -51,12 +58,59 @@ fun TaskInfoDialog(
         }
     }
 
+    val failureCount = remember(latestTask, taskState.revision) { taskState.getFailureCount(latestTask) }
+    val failureSummary = remember(latestTask, taskState.revision) { taskState.getFailureSummary(latestTask) }
+    val queueResults = remember(latestTask, taskState.revision) {
+        when (latestTask.status) {
+            StatusEnum.LOADING,
+            StatusEnum.PAUSE -> taskState.loadTaskDisplayResultsSnapshot(latestTask).takeLast(1)
+            else -> emptyList()
+        }
+    }
+
+    TaskInfoDialog(
+        uiState = TaskInfoDialogUiState(
+            task = latestTask,
+            canContinueTask = canContinueTask,
+            failureCount = failureCount,
+            failureSummary = failureSummary,
+            queueResults = queueResults,
+        ),
+        onDismiss = onDismiss,
+        onToResult = onToResult,
+        onContinue = { fileState.continueTask(latestTask) },
+        onDelete = {
+            taskState.delete(latestTask)
+            onDismiss()
+        },
+        onCancelTask = {
+            taskState.requestCancel(latestTask)
+            onDismiss()
+        },
+        onPauseTask = { taskState.requestPause(latestTask) },
+        onResumeTask = { taskState.requestResume(latestTask) },
+    )
+}
+
+@Composable
+fun TaskInfoDialog(
+    uiState: TaskInfoDialogUiState,
+    onDismiss: () -> Unit,
+    onToResult: () -> Unit,
+    onContinue: () -> Unit,
+    onDelete: () -> Unit,
+    onCancelTask: () -> Unit,
+    onPauseTask: () -> Unit,
+    onResumeTask: () -> Unit,
+) {
+    val latestTask = uiState.task
+
     AlertDialog(
         title = {
             latestTask.ToTitle(style = MaterialTheme.typography.titleLarge)
         },
         text = {
-            FileOperation(latestTask)
+            FileOperation(uiState)
         },
         onDismissRequest = onDismiss,
         confirmButton = {
@@ -68,9 +122,9 @@ fun TaskInfoDialog(
             when (latestTask.status) {
                 StatusEnum.SUCCESS -> Box(Modifier.size(0.dp))
                 StatusEnum.FAILURE -> Row {
-                    if (canContinueTask) {
+                    if (uiState.canContinueTask) {
                         TextButton(
-                            onClick = { fileState.continueTask(latestTask) }
+                            onClick = onContinue
                         ) {
                             Text(AppStrings.ui_continue_task)
                         }
@@ -79,10 +133,7 @@ fun TaskInfoDialog(
                         Text(AppStrings.ui_view_results)
                     }
                     TextButton(
-                        {
-                            taskState.delete(latestTask)
-                            onDismiss()
-                        }
+                        onClick = onDelete
                     ) {
                         Text(AppStrings.ui_delete_task)
                     }
@@ -90,15 +141,12 @@ fun TaskInfoDialog(
 
                 StatusEnum.LOADING -> Row {
                     TextButton(
-                        {
-                            taskState.requestCancel(latestTask)
-                            onDismiss()
-                        }
+                        onClick = onCancelTask
                     ) {
                         Text(AppStrings.ui_cancel_task)
                     }
                     TextButton(
-                        { taskState.requestPause(latestTask) }
+                        onClick = onPauseTask
                     ) {
                         Text(AppStrings.ui_pause_task)
                     }
@@ -106,15 +154,12 @@ fun TaskInfoDialog(
 
                 StatusEnum.PAUSE -> Row {
                     TextButton(
-                        {
-                            taskState.requestCancel(latestTask)
-                            onDismiss()
-                        }
+                        onClick = onCancelTask
                     ) {
                         Text(AppStrings.ui_cancel_task)
                     }
                     TextButton(
-                        { taskState.requestResume(latestTask) }
+                        onClick = onResumeTask
                     ) {
                         Text(AppStrings.ui_continue_task)
                     }
@@ -160,10 +205,9 @@ private fun StatusEnum.isTaskDialogSuccessfulStatus(): Boolean =
     this == StatusEnum.SUCCESS
 
 @Composable
-private fun FileOperation(task: Task) {
+private fun FileOperation(uiState: TaskInfoDialogUiState) {
+    val task = uiState.task
     val scrollState = rememberScrollState()
-
-    val taskState = koinInject<TaskState>()
 
     LaunchedEffect(task.key) {
         while (true) {
@@ -180,17 +224,9 @@ private fun FileOperation(task: Task) {
     val progress = if (total > 0) (currentIndex.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
     val transientMessage = task.transientResultMessage()
     val transientPath = task.transientResultPath().orEmpty()
-    val failureCount = remember(task, taskState.revision) { taskState.getFailureCount(task) }
-    val failureSummary = remember(task, taskState.revision) { taskState.getFailureSummary(task) }
-    val queueResults = remember(task, taskState.revision) {
-        when (task.status) {
-            StatusEnum.LOADING,
-            StatusEnum.PAUSE -> taskState.loadTaskDisplayResultsSnapshot(task)
-                .takeLast(1)
-
-            else -> emptyList()
-        }
-    }
+    val failureCount = uiState.failureCount
+    val failureSummary = uiState.failureSummary
+    val queueResults = uiState.queueResults
     val summaryResults = remember(task.result) {
         task.result.entries.take(1).map { entry ->
             normalizeTaskResultDisplay(

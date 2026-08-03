@@ -73,10 +73,6 @@ private fun updateDeviceStateAndConnect(
 }
 
 internal data class AppDrawerDeviceUiState(
-    val mainState: MainState,
-    val fileState: FileState,
-    val deviceState: DeviceState,
-    val drawerState: DrawerState,
     val currentDesk: DiskBase,
     val isExpanded: Boolean,
     val loadingDevices: Boolean,
@@ -85,8 +81,15 @@ internal data class AppDrawerDeviceUiState(
     val httpDevices: List<SocketDevice>,
     val webRtcDevices: List<SocketDevice>,
     val pendingSocketDevice: SocketDevice?,
-    val onRequireNewDeviceDialog: (SocketDevice) -> Unit,
+    val onAddDevice: () -> Unit,
+    val onToggleScan: () -> Unit,
+    val onScanIp: (String) -> Unit,
+    val onManageDevices: () -> Unit,
+    val onToggleExpanded: () -> Unit,
+    val onDeviceClick: (SocketDevice) -> Unit,
+    val onCancelConnection: (SocketDevice) -> Unit,
     val onDismissNewDeviceDialog: () -> Unit,
+    val onConnectNewDevice: (SocketDevice, Boolean) -> Unit,
 )
 
 @Composable
@@ -100,6 +103,8 @@ internal fun rememberAppDrawerDeviceUiState(): AppDrawerDeviceUiState {
 
     val deviceState = koinInject<DeviceState>()
     val networkState = koinInject<NetworkState>()
+    val database = koinInject<FolderSpanDatabase>()
+    val scope = rememberCoroutineScope()
     val loadingDevices by deviceState.loadingDevices.collectAsState()
     val scanIpAddresses by produceState<List<String>>(
         initialValue = emptyList(),
@@ -125,10 +130,6 @@ internal fun rememberAppDrawerDeviceUiState(): AppDrawerDeviceUiState {
     }
 
     return AppDrawerDeviceUiState(
-        mainState = mainState,
-        fileState = fileState,
-        deviceState = deviceState,
-        drawerState = drawerState,
         currentDesk = currentDesk,
         isExpanded = isExpandDevice,
         loadingDevices = loadingDevices,
@@ -137,8 +138,67 @@ internal fun rememberAppDrawerDeviceUiState(): AppDrawerDeviceUiState {
         httpDevices = groupedDevices.first,
         webRtcDevices = groupedDevices.second,
         pendingSocketDevice = pendingSocketDevice,
-        onRequireNewDeviceDialog = { device -> pendingSocketDevice = device },
+        onAddDevice = { deviceState.updateDeviceAdd(true) },
+        onToggleScan = {
+            if (loadingDevices) {
+                deviceState.pauseScanner()
+            } else {
+                scope.launch(Dispatchers.Default) {
+                    val latestIpAddresses = getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP)
+                    deviceState.scanner(
+                        latestIpAddresses,
+                        SettingsUtils.fileShare.getPort(),
+                        resumeIfPaused = true,
+                    )
+                }
+            }
+        },
+        onScanIp = { ipAddress ->
+            if (!loadingDevices) {
+                scope.launch(Dispatchers.Default) {
+                    deviceState.scanner(
+                        listOf(ipAddress),
+                        SettingsUtils.fileShare.getPort(),
+                        resumeIfPaused = true,
+                    )
+                }
+            }
+        },
+        onManageDevices = { mainState.pushScreen(DeviceScreen()) },
+        onToggleExpanded = { drawerState.updateExpandDevice(!isExpandDevice) },
+        onDeviceClick = { device ->
+            when (device.connectType) {
+                UnConnect, Fail, Rejected ->
+                    updateDeviceStateAndConnect(deviceState, device, Loading, shouldConnect = true)
+                New -> pendingSocketDevice = device
+                Connect -> deviceState.devices
+                    .firstOrNull { item -> item.id == device.id }
+                    ?.let { connectedDevice -> fileState.updateDesk(FileProtocol.Device, connectedDevice) }
+                Loading -> {
+                    deviceState.disconnectSocketDevice(device)
+                    updateDeviceStateAndConnect(deviceState, device, UnConnect)
+                }
+            }
+        },
+        onCancelConnection = { device ->
+            if (deviceState.disconnectSocketDevice(device)) {
+                updateDeviceStateAndConnect(deviceState, device, UnConnect)
+                deviceState.devices.remove(deviceState.devices.firstOrNull { item -> item.id == device.id })
+            }
+        },
         onDismissNewDeviceDialog = { pendingSocketDevice = null },
+        onConnectNewDevice = { socketDevice, isAuto ->
+            scope.launch {
+                database.deviceConnectQueries.upsert(
+                    id = socketDevice.id,
+                    connectionType = if (isAuto) DeviceConnectType.AUTO_CONNECT else DeviceConnectType.WAITING,
+                    category = DeviceCategory.CLIENT,
+                    roleId = -1L,
+                ).awaitDatabaseReady()
+                updateDeviceStateAndConnect(deviceState, socketDevice, Loading, shouldConnect = true)
+                pendingSocketDevice = null
+            }
+        },
     )
 }
 
@@ -168,9 +228,8 @@ internal fun LazyListScope.appDrawerDevice(uiState: AppDrawerDeviceUiState) {
             DeviceDrawerStateListItem(
                 device = device,
                 selected = isSelectedDevice(uiState.currentDesk, device),
-                fileState = uiState.fileState,
-                deviceState = uiState.deviceState,
-                onRequireNewDeviceDialog = uiState.onRequireNewDeviceDialog,
+                onClick = { uiState.onDeviceClick(device) },
+                onCancelConnectionClick = { uiState.onCancelConnection(device) },
             )
         }
     }
@@ -190,9 +249,8 @@ internal fun LazyListScope.appDrawerDevice(uiState: AppDrawerDeviceUiState) {
             DeviceDrawerStateListItem(
                 device = device,
                 selected = isSelectedDevice(uiState.currentDesk, device),
-                fileState = uiState.fileState,
-                deviceState = uiState.deviceState,
-                onRequireNewDeviceDialog = uiState.onRequireNewDeviceDialog,
+                onClick = { uiState.onDeviceClick(device) },
+                onCancelConnectionClick = { uiState.onCancelConnection(device) },
             )
         }
     }
@@ -231,15 +289,11 @@ private fun AppDrawerDeviceActions(uiState: AppDrawerDeviceUiState) {
             repeatMode = RepeatMode.Reverse
         )
     )
-    val scope = rememberCoroutineScope()
-
     Row {
         Icon(
             Icons.Default.Add,
             null,
-            Modifier.clip(RoundedCornerShape(25.dp)).clickable {
-                uiState.deviceState.updateDeviceAdd(true)
-            }
+            Modifier.clip(RoundedCornerShape(25.dp)).clickable(onClick = uiState.onAddDevice)
         )
         if (showNetworkActions) {
             Spacer(Modifier.width(8.dp))
@@ -253,41 +307,28 @@ private fun AppDrawerDeviceActions(uiState: AppDrawerDeviceUiState) {
                         scaleX = scannerScale
                         scaleY = scannerScale
                     }
-                    .clickable {
-                        if (uiState.loadingDevices) {
-                            uiState.deviceState.pauseScanner()
-                            return@clickable
-                        }
-                        scope.launch(Dispatchers.Default) {
-                            val latestIpAddresses = getAllIPAddresses(
-                                type = SocketClientIPEnum.IPV4_UP
-                            )
-                            uiState.deviceState.scanner(
-                                latestIpAddresses,
-                                SettingsUtils.fileShare.getPort(),
-                                resumeIfPaused = true
-                            )
-                        }
-                    }
+                    .clickable(onClick = uiState.onToggleScan)
             )
             Spacer(Modifier.width(8.dp))
-            IpsButton(uiState.scanIpAddresses)
+            IpsButton(
+                ipAddresses = uiState.scanIpAddresses,
+                isScanning = uiState.loadingDevices,
+                onIpClick = uiState.onScanIp,
+            )
         }
         Spacer(Modifier.width(8.dp))
         Icon(
             Icons.Default.Settings,
             null,
             Modifier.clip(RoundedCornerShape(25.dp))
-                .clickable {
-                    uiState.mainState.pushScreen(DeviceScreen())
-                }
+                .clickable(onClick = uiState.onManageDevices)
         )
         Spacer(Modifier.width(8.dp))
         Icon(
             if (uiState.isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
             null,
             Modifier.clip(RoundedCornerShape(25.dp))
-                .clickable { uiState.drawerState.updateExpandDevice(!uiState.isExpanded) }
+                .clickable(onClick = uiState.onToggleExpanded)
         )
     }
 }
@@ -296,7 +337,8 @@ private fun AppDrawerDeviceActions(uiState: AppDrawerDeviceUiState) {
 internal fun AppDrawerDeviceDialog(uiState: AppDrawerDeviceUiState) {
     uiState.pendingSocketDevice?.let { socketDevice ->
         DeviceConnectNewDialog(
-            socketDevice,
+            socketDevice = socketDevice,
+            onConnect = { isAuto -> uiState.onConnectNewDevice(socketDevice, isAuto) },
             onCancel = uiState.onDismissNewDeviceDialog,
         )
     }
@@ -362,46 +404,14 @@ internal fun DeviceDrawerListItem(
 private fun DeviceDrawerStateListItem(
     device: SocketDevice,
     selected: Boolean,
-    fileState: FileState,
-    deviceState: DeviceState,
-    onRequireNewDeviceDialog: (SocketDevice) -> Unit
+    onClick: () -> Unit,
+    onCancelConnectionClick: () -> Unit,
 ) {
     DeviceDrawerListItem(
         device = device,
         selected = selected,
-        onClick = {
-            when (device.connectType) {
-                UnConnect, Fail, Rejected -> {
-                    updateDeviceStateAndConnect(
-                        deviceState,
-                        device,
-                        Loading,
-                        shouldConnect = true
-                    )
-                }
-
-                New -> {
-                    onRequireNewDeviceDialog(device)
-                }
-
-                Connect -> {
-                    deviceState.devices.firstOrNull { item -> item.id == device.id }?.let { item ->
-                        fileState.updateDesk(FileProtocol.Device, item)
-                    }
-                }
-
-                Loading -> {
-                    deviceState.disconnectSocketDevice(device)
-                    updateDeviceStateAndConnect(deviceState, device, UnConnect)
-                }
-            }
-        },
-        onCancelConnectionClick = {
-            if (deviceState.disconnectSocketDevice(device)) {
-                updateDeviceStateAndConnect(deviceState, device, UnConnect)
-                deviceState.devices.remove(deviceState.devices.firstOrNull { item -> item.id == device.id })
-            }
-        }
+        onClick = onClick,
+        onCancelConnectionClick = onCancelConnectionClick,
     )
 }
 
@@ -419,26 +429,9 @@ private fun isSelectedDevice(
 @Composable
 fun DeviceConnectNewDialog(
     socketDevice: SocketDevice,
-    onCancel: () -> Unit
+    onConnect: (Boolean) -> Unit,
+    onCancel: () -> Unit,
 ) {
-    val database = koinInject<FolderSpanDatabase>()
-    val deviceState = koinInject<DeviceState>()
-    val scope = rememberCoroutineScope()
-
-    val onConnect: (Boolean) -> Unit = { isAuto ->
-        scope.launch {
-            database.deviceConnectQueries.upsert(
-                id = socketDevice.id,
-                connectionType = if (isAuto) DeviceConnectType.AUTO_CONNECT else DeviceConnectType.WAITING,
-                category = DeviceCategory.CLIENT,
-                roleId = -1L
-            ).awaitDatabaseReady()
-            // 连接设备并更新状态
-            updateDeviceStateAndConnect(deviceState, socketDevice, Loading, shouldConnect = true)
-            onCancel()
-        }
-    }
-
     AlertDialog(
         onDismissRequest = { onCancel() },
         title = {

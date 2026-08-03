@@ -35,8 +35,22 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import qrcode.QRCode
 
+data class FileShareLinkCardUiState(
+    val ipAddresses: List<String>,
+    val address: String,
+    val url: String,
+    val password: String,
+    val autoApprove: Boolean,
+    val allowUpload: Boolean,
+    val isRunning: Boolean,
+    val isClosing: Boolean,
+    val imageRequest: ImageRequest?,
+    val serverControlsEnabled: Boolean,
+    val hasRuntimeAuthorizations: Boolean,
+)
+
 @Composable
-fun FileShareLinkCard(
+fun FileShareLinkCardContainer(
     fileShareState: FileShareState,
     httpShareFileServer: HttpShareFileServer,
     ipAddresses: List<String>,
@@ -55,11 +69,7 @@ fun FileShareLinkCard(
         }
     }
 
-    var showAddress by remember { mutableStateOf(false) }
-
-    var showSettings by remember { mutableStateOf(false) }
     var autoApprove by remember { mutableStateOf(false) }
-    var showPasswordAccessClearDialog by remember { mutableStateOf(false) }
     val password by fileShareState.connectPassword.collectAsState()
     val passwordAccessEnabled = password.isNotEmpty()
     val allowUpload by fileShareState.allowUpload.collectAsState()
@@ -177,37 +187,121 @@ fun FileShareLinkCard(
         }
     }
 
+    fun toggleServer() {
+        if (!serverControlsEnabled) return
+        if (!isRunning && fileShareState.files.isEmpty()) {
+            onShowMessage(AppStrings.ui_please_add_files_you_want_share_first)
+            return
+        }
+        scope.launch {
+            if (isRunning) {
+                isClosing = true
+                try {
+                    withContext(Dispatchers.Default) { httpShareFileServer.stop() }
+                    fileShareState.clearLinkShareRuntimeAuthorizations()
+                } finally {
+                    isRunning = httpShareFileServer.isRunning()
+                    isClosing = false
+                }
+            } else {
+                withContext(Dispatchers.Default) { startServerWithFeedback() }
+                isRunning = httpShareFileServer.isRunning()
+            }
+        }
+    }
+
+    fun copyShareLink() {
+        if (!serverControlsEnabled) return
+        scope.launch {
+            val copied = writeClipboardText(
+                if (passwordAccessEnabled) {
+                    AppStrings.ui_link_arg0_access_password_arg1.format(arg0 = url, arg1 = password)
+                } else {
+                    url
+                }
+            )
+            onShowMessage(if (copied) AppStrings.ui_copied else AppStrings.ui_copy_failed)
+        }
+    }
+
+    FileShareLinkCard(
+        uiState = FileShareLinkCardUiState(
+            ipAddresses = ipAddresses,
+            address = address,
+            url = url,
+            password = password,
+            autoApprove = autoApprove,
+            allowUpload = allowUpload,
+            isRunning = isRunning,
+            isClosing = isClosing,
+            imageRequest = imageRequest,
+            serverControlsEnabled = serverControlsEnabled,
+            hasRuntimeAuthorizations = fileShareState.hasLinkShareRuntimeAuthorizations(),
+        ),
+        onAddressChange = { selectedAddress -> address = selectedAddress },
+        onOpenQrCode = {
+            imageRequest?.let { request -> onClickOpenQRCode(qrUrl to request) }
+        },
+        onAutoApproveChange = { enabled ->
+            if (enabled && passwordAccessEnabled) fileShareState.updateConnectPassword("")
+            autoApprove = enabled
+            fileShareState.updateAutoApprove(enabled)
+        },
+        onDisablePasswordAccess = { fileShareState.updateConnectPassword("") },
+        onEnablePasswordAccess = ::enablePasswordAccess,
+        onAllowUploadChange = fileShareState::updateAllowUpload,
+        onToggleServer = ::toggleServer,
+        onCopy = ::copyShareLink,
+        modifier = modifier,
+    )
+}
+
+@Composable
+fun FileShareLinkCard(
+    uiState: FileShareLinkCardUiState,
+    onAddressChange: (String) -> Unit,
+    onOpenQrCode: () -> Unit,
+    onAutoApproveChange: (Boolean) -> Unit,
+    onDisablePasswordAccess: () -> Unit,
+    onEnablePasswordAccess: (Boolean) -> Unit,
+    onAllowUploadChange: (Boolean) -> Unit,
+    onToggleServer: () -> Unit,
+    onCopy: () -> Unit,
+    modifier: Modifier = Modifier.padding(horizontal = 16.dp),
+) {
+    var showAddress by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
+    var showPasswordAccessClearDialog by remember { mutableStateOf(false) }
+    val passwordAccessEnabled = uiState.password.isNotEmpty()
+
     Card(modifier) {
         Column {
             Row {
                 Box(
-                    Modifier
-                        .size(128.dp)
-                        .clickable {
-                            imageRequest?.let { request -> onClickOpenQRCode(Pair(qrUrl, request)) }
-                        },
-                    contentAlignment = Alignment.Center
+                    Modifier.size(128.dp).clickable(onClick = onOpenQrCode),
+                    contentAlignment = Alignment.Center,
                 ) {
+                    val imageRequest = uiState.imageRequest
                     if (imageRequest == null) {
                         CircularProgressIndicator()
                     } else {
-                        Image(rememberImagePainter(imageRequest!!), null, Modifier.size(128.dp))
+                        Image(rememberImagePainter(imageRequest), null, Modifier.size(128.dp))
                     }
                 }
                 Column(Modifier.weight(1f).padding(16.dp)) {
                     Text(
-                        if (isRunning) AppStrings.ui_service_has_started else AppStrings.ui_service_not_started,
-                        style = Typography.titleLarge
+                        if (uiState.isRunning) AppStrings.ui_service_has_started else AppStrings.ui_service_not_started,
+                        style = Typography.titleLarge,
                     )
                     Spacer(Modifier.height(8.dp))
                     SelectionContainer {
                         Column {
-                            Text(url)
+                            Text(uiState.url)
                             if (passwordAccessEnabled) {
                                 Spacer(Modifier.height(4.dp))
                                 Text(
-                                    AppStrings.ui_access_password_arg0.format(arg0 = (password).toString()),
-                                    style = MaterialTheme.typography.bodyMedium
+                                    AppStrings.ui_access_password_arg0.format(arg0 = uiState.password),
+                                    style = MaterialTheme.typography.bodyMedium,
                                 )
                             }
                         }
@@ -216,19 +310,15 @@ fun FileShareLinkCard(
             }
             AnimatedVisibility(showAddress) {
                 FlowRow(
-                    Modifier
-                        .fillMaxWidth()
-                        .wrapContentHeight(Alignment.Top)
+                    Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top)
                         .padding(start = 8.dp, end = 8.dp, top = 8.dp),
-                    horizontalArrangement = Arrangement.Start
+                    horizontalArrangement = Arrangement.Start,
                 ) {
-                    for (ipAddress in ipAddresses) {
+                    uiState.ipAddresses.forEach { ipAddress ->
                         FilterChip(
-                            selected = address == ipAddress,
-                            onClick = { address = ipAddress },
-                            modifier = Modifier
-                                .padding(horizontal = 4.dp)
-                                .align(Alignment.CenterVertically),
+                            selected = uiState.address == ipAddress,
+                            onClick = { onAddressChange(ipAddress) },
+                            modifier = Modifier.padding(horizontal = 4.dp).align(Alignment.CenterVertically),
                             label = { Text(ipAddress) },
                         )
                     }
@@ -236,159 +326,63 @@ fun FileShareLinkCard(
             }
             AnimatedVisibility(showSettings) {
                 FlowRow(
-                    Modifier
-                        .fillMaxWidth()
-                        .wrapContentHeight(Alignment.Top)
+                    Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top)
                         .padding(start = 8.dp, end = 8.dp, top = 8.dp),
-                    horizontalArrangement = Arrangement.Start
+                    horizontalArrangement = Arrangement.Start,
                 ) {
-                    FilterChip(
-                        selected = autoApprove,
-                        onClick = {
-                            val newValue = !autoApprove
-                            if (newValue && passwordAccessEnabled) {
-                                // 如果要启用自动允许，先关闭密码访问
-                                fileShareState.updateConnectPassword("")
-                            }
-                            autoApprove = newValue
-                            fileShareState.updateAutoApprove(autoApprove)
-                        },
-                        modifier = Modifier
-                            .padding(horizontal = 4.dp)
-                            .align(Alignment.CenterVertically),
-                        label = { Text(AppStrings.ui_automatically_allow) },
-                        leadingIcon = {
-                            if (!autoApprove) return@FilterChip
-                            Icon(
-                                Icons.Default.Done,
-                                contentDescription = null
-                            )
-                        }
+                    FileShareSettingChip(
+                        selected = uiState.autoApprove,
+                        label = AppStrings.ui_automatically_allow,
+                        onClick = { onAutoApproveChange(!uiState.autoApprove) },
                     )
-                    FilterChip(
+                    FileShareSettingChip(
                         selected = passwordAccessEnabled,
+                        label = AppStrings.ui_password_access,
                         onClick = {
-                            val newValue = !passwordAccessEnabled
-                            if (newValue) {
-                                if (fileShareState.hasLinkShareRuntimeAuthorizations()) {
-                                    showPasswordAccessClearDialog = true
-                                } else {
-                                    enablePasswordAccess(clearRuntimeAuthorizations = true)
-                                }
+                            if (passwordAccessEnabled) {
+                                onDisablePasswordAccess()
+                            } else if (uiState.hasRuntimeAuthorizations) {
+                                showPasswordAccessClearDialog = true
                             } else {
-                                fileShareState.updateConnectPassword("")
+                                onEnablePasswordAccess(true)
                             }
                         },
-                        modifier = Modifier
-                            .padding(horizontal = 4.dp)
-                            .align(Alignment.CenterVertically),
-                        label = { Text(AppStrings.ui_password_access) },
-                        leadingIcon = {
-                            if (!passwordAccessEnabled) return@FilterChip
-                            Icon(
-                                Icons.Default.Done,
-                                contentDescription = null
-                            )
-                        }
                     )
-                    FilterChip(
-                        selected = allowUpload,
-                        onClick = {
-                            fileShareState.updateAllowUpload(!allowUpload)
-                        },
-                        modifier = Modifier
-                            .padding(horizontal = 4.dp)
-                            .align(Alignment.CenterVertically),
-                        label = { Text(AppStrings.ui_allow_upload) },
-                        leadingIcon = {
-                            if (!allowUpload) return@FilterChip
-                            Icon(
-                                Icons.Default.Done,
-                                contentDescription = null
-                            )
-                        }
+                    FileShareSettingChip(
+                        selected = uiState.allowUpload,
+                        label = AppStrings.ui_allow_upload,
+                        onClick = { onAllowUploadChange(!uiState.allowUpload) },
                     )
                 }
             }
-            Row(
-                Modifier.padding(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedButton(
-                    onClick = {
-                        if (!serverControlsEnabled) return@OutlinedButton
-                        if (!isRunning && fileShareState.files.isEmpty()) {
-                            onShowMessage(AppStrings.ui_please_add_files_you_want_share_first)
-                            return@OutlinedButton
-                        }
-                        scope.launch {
-                            if (isRunning) {
-                                isClosing = true
-                                try {
-                                    withContext(Dispatchers.Default) {
-                                        httpShareFileServer.stop()
-                                    }
-                                    fileShareState.clearLinkShareRuntimeAuthorizations()
-                                } finally {
-                                    isRunning = httpShareFileServer.isRunning()
-                                    isClosing = false
-                                }
-                            } else {
-                                withContext(Dispatchers.Default) {
-                                    startServerWithFeedback()
-                                }
-                                isRunning = httpShareFileServer.isRunning()
-                            }
-                        }
-                    },
-                    // 当正在关闭时禁用按钮
-                    enabled = serverControlsEnabled && !isClosing
+                    onClick = onToggleServer,
+                    enabled = uiState.serverControlsEnabled && !uiState.isClosing,
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                    Text(
                         when {
-                            isClosing -> Text(AppStrings.ui_closed)
-                            isRunning -> Text(AppStrings.ui_close)
-                            else -> Text(AppStrings.ui_start)
+                            uiState.isClosing -> AppStrings.ui_closed
+                            uiState.isRunning -> AppStrings.ui_close
+                            else -> AppStrings.ui_start
                         }
-                    }
+                    )
                 }
-
                 Spacer(Modifier.width(8.dp))
-                Button(
-                    enabled = serverControlsEnabled,
-                    onClick = {
-                        if (!serverControlsEnabled) return@Button
-                        scope.launch {
-                            val copied = writeClipboardText(
-                                if (passwordAccessEnabled) {
-                                    AppStrings.ui_link_arg0_access_password_arg1.format(arg0 = (url).toString(), arg1 = (password).toString())
-                                } else {
-                                    url
-                                }
-                            )
-                            onShowMessage(if (copied) AppStrings.ui_copied else AppStrings.ui_copy_failed)
-                        }
-                    }
-                ) {
+                Button(onClick = onCopy, enabled = uiState.serverControlsEnabled) {
                     Text(AppStrings.ui_copy)
                 }
                 Spacer(Modifier.weight(1f))
                 FilledIconToggleButton(
                     checked = showAddress,
-                    onCheckedChange = { item -> showAddress = item },
-                    enabled = serverControlsEnabled
-                ) {
-                    Icon(Icons.Default.MoreVert, null)
-                }
+                    onCheckedChange = { showAddress = it },
+                    enabled = uiState.serverControlsEnabled,
+                ) { Icon(Icons.Default.MoreVert, null) }
                 FilledIconToggleButton(
                     checked = showSettings,
-                    onCheckedChange = { item -> showSettings = item },
-                    enabled = serverControlsEnabled
-                ) {
-                    Icon(Icons.Default.Settings, null)
-                }
+                    onCheckedChange = { showSettings = it },
+                    enabled = uiState.serverControlsEnabled,
+                ) { Icon(Icons.Default.Settings, null) }
             }
         }
     }
@@ -397,29 +391,34 @@ fun FileShareLinkCard(
         AlertDialog(
             onDismissRequest = { showPasswordAccessClearDialog = false },
             title = { Text(AppStrings.ui_enable_password_access) },
-            text = {
-                Text(AppStrings.ui_after_enabling_password_you_can_clear_old_authorization_require)
-            },
+            text = { Text(AppStrings.ui_after_enabling_password_you_can_clear_old_authorization_require) },
             confirmButton = {
-                TextButton(
-                    onClick = {
-                        enablePasswordAccess(clearRuntimeAuthorizations = true)
-                        showPasswordAccessClearDialog = false
-                    }
-                ) {
-                    Text(AppStrings.ui_clean_enable)
-                }
+                TextButton(onClick = {
+                    onEnablePasswordAccess(true)
+                    showPasswordAccessClearDialog = false
+                }) { Text(AppStrings.ui_clean_enable) }
             },
             dismissButton = {
-                TextButton(
-                    onClick = {
-                        enablePasswordAccess(clearRuntimeAuthorizations = false)
-                        showPasswordAccessClearDialog = false
-                    }
-                ) {
-                    Text(AppStrings.ui_reserve_enable)
-                }
-            }
+                TextButton(onClick = {
+                    onEnablePasswordAccess(false)
+                    showPasswordAccessClearDialog = false
+                }) { Text(AppStrings.ui_reserve_enable) }
+            },
         )
     }
+}
+
+@Composable
+private fun FileShareSettingChip(selected: Boolean, label: String, onClick: () -> Unit) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        modifier = Modifier.padding(horizontal = 4.dp),
+        label = { Text(label) },
+        leadingIcon = if (selected) {
+            { Icon(Icons.Default.Done, contentDescription = null) }
+        } else {
+            null
+        },
+    )
 }

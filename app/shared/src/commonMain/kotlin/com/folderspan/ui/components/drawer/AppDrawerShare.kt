@@ -36,11 +36,11 @@ import com.folderspan.ui.state.main.DrawerState
 import org.koin.compose.koinInject
 
 internal data class AppDrawerShareUiState(
-    val fileState: FileState,
-    val deviceState: DeviceState,
-    val drawerState: DrawerState,
     val isExpanded: Boolean,
     val rows: List<AppDrawerShareRow>,
+    val onToggleExpanded: () -> Unit,
+    val onShareClick: (Share) -> Unit,
+    val onDisconnectShare: (Share) -> Unit,
 )
 
 internal data class AppDrawerShareRow(
@@ -84,11 +84,20 @@ internal fun rememberAppDrawerShareUiState(): AppDrawerShareUiState {
     val rows = remember(shareSnapshot) { keyRegistry.rows(shareSnapshot) }
 
     return AppDrawerShareUiState(
-        fileState = fileState,
-        deviceState = deviceState,
-        drawerState = drawerState,
         isExpanded = isExpandShare,
         rows = rows,
+        onToggleExpanded = { drawerState.updateExpandShare(!isExpandShare) },
+        onShareClick = { share ->
+            deviceState.shares.firstOrNull { item -> item === share }?.let { activeShare ->
+                fileState.updateDesk(FileProtocol.Share, activeShare)
+            }
+        },
+        onDisconnectShare = { share ->
+            if (share.clientManager.disconnect()) {
+                deviceState.shares.remove(share)
+                fileState.updateDesk(FileProtocol.Local, Local())
+            }
+        },
     )
 }
 
@@ -106,7 +115,7 @@ internal fun LazyListScope.appDrawerShare(uiState: AppDrawerShareUiState) {
                     if (uiState.isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                     null,
                     Modifier.clip(RoundedCornerShape(25.dp))
-                        .clickable { uiState.drawerState.updateExpandShare(!uiState.isExpanded) }
+                        .clickable(onClick = uiState.onToggleExpanded)
                 )
             },
         )
@@ -154,21 +163,10 @@ private fun AppDrawerShareItem(
                 AppStrings.ui_cancel_connection,
                 Modifier
                     .clip(RoundedCornerShape(25.dp))
-                    .clickable {
-                        if (share.clientManager.disconnect()) {
-                            uiState.deviceState.shares.remove(share)
-                            uiState.fileState.updateDesk(FileProtocol.Local, Local())
-                        }
-                    }
+                    .clickable { uiState.onDisconnectShare(share) }
             )
         },
-        onClick = {
-            uiState.deviceState.shares.firstOrNull {
-                item -> item === share
-            }?.let { item ->
-                uiState.fileState.updateDesk(FileProtocol.Share, item)
-            }
-        },
+        onClick = { uiState.onShareClick(share) },
         modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
     )
 }

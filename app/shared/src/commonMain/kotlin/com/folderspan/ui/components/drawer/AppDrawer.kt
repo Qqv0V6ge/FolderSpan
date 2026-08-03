@@ -33,6 +33,7 @@ import com.folderspan.pro.presentation.navigation.ProRoutes
 import com.folderspan.service.http.server.SocketClientIPEnum
 import com.folderspan.service.http.server.getAllIPAddresses
 import com.folderspan.ui.components.dialog.TextFieldDialog
+import com.folderspan.ui.components.dialog.TaskInfoDialogContainer
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.screen.device.DeviceScreen
 import com.folderspan.ui.screen.file.filter.FileFilterScreen
@@ -40,6 +41,8 @@ import com.folderspan.ui.screen.file.share.FileShareManageScreen
 import com.folderspan.ui.screen.main.NotificationScreen
 import com.folderspan.ui.screen.main.ToolboxScreen
 import com.folderspan.ui.screen.settings.SettingsScreen
+import com.folderspan.ui.screen.task.TaskListScreen
+import com.folderspan.ui.screen.task.TaskResultScreen
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.main.*
 import com.folderspan.utils.SettingsUtils
@@ -56,7 +59,7 @@ import com.folderspan.ui.state.main.DrawerState as MainDrawerState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AppDrawer() {
+fun AppDrawerContainer() {
     val mainState = koinInject<MainState>()
     val taskState = koinInject<TaskState>()
     val drawerState = koinInject<MainDrawerState>()
@@ -91,12 +94,21 @@ fun AppDrawer() {
     val accountHeader = remember(session) { appDrawerAccountHeader(session) }
     val bookmarkUiState = rememberAppDrawerBookmarkUiState()
     val deviceUiState = if (isShowDevice) rememberAppDrawerDeviceUiState() else null
-    val webRtcUiState = if (isShowWebRtc) AppDrawerWebRtc() else null
+    val webRtcUiState = if (isShowWebRtc) rememberAppDrawerWebRtcUiState() else null
     val shareUiState = rememberAppDrawerShareUiState()
+    val fileShareUiState = rememberAppDrawerFileShareUiState()
     val networkUiState = if (isShowNetwork) rememberAppDrawerNetworkUiState() else null
     val syncUiState = if (isShowSync) rememberAppDrawerSyncUiState() else null
 
     val scope = rememberCoroutineScope()
+    val tasks = remember(taskState.revision) { taskState.tasks.toList() }
+    var checkedTask by remember { mutableStateOf<Task?>(null) }
+    LaunchedEffect(tasks, checkedTask?.key) {
+        val checkedTaskKey = checkedTask?.key ?: return@LaunchedEffect
+        if (tasks.none { task -> task.key == checkedTaskKey }) {
+            checkedTask = null
+        }
+    }
     val revision = notificationState.revision
     val unreadCount = remember(revision) {
         notificationState.notifications.count { item -> !item.isRead && item.shouldShowInBell() }
@@ -132,7 +144,14 @@ fun AppDrawer() {
                     }
                 }
 
-                MoreOptionsDropdown(mainState, onOpenFromClipboard = clipboardOpenState::openFromClipboard)
+                MoreOptionsDropdown(
+                    onOpenFileFilters = { mainState.pushScreen(FileFilterScreen()) },
+                    onOpenDevices = { mainState.pushScreen(DeviceScreen()) },
+                    onOpenShares = { mainState.pushScreen(FileShareManageScreen()) },
+                    onOpenFromClipboard = clipboardOpenState::openFromClipboard,
+                    onOpenSettings = { mainState.pushScreen(SettingsScreen()) },
+                    onExit = ::exitApp,
+                )
             },
             colors = TopAppBarDefaults.topAppBarColors(
                 containerColor = Color.Transparent
@@ -164,7 +183,11 @@ fun AppDrawer() {
                     key = "drawer_task_group",
                     contentType = "drawer_task_group",
                 ) {
-                    AppDrawerTask()
+                    AppDrawerTask(
+                        tasks = tasks,
+                        onOpenTaskList = { mainState.pushScreen(TaskListScreen) },
+                        onTaskClick = { task -> checkedTask = task },
+                    )
                 }
                 item(
                     key = "drawer_task_divider",
@@ -203,7 +226,7 @@ fun AppDrawer() {
                 key = "drawer_file_share_group",
                 contentType = "drawer_file_share_group",
             ) {
-                AppDrawerFileShare()
+                AppDrawerFileShare(fileShareUiState)
             }
             appDrawerShare(shareUiState)
             if (isShowNetwork) {
@@ -225,6 +248,17 @@ fun AppDrawer() {
 
     deviceUiState?.let { state -> AppDrawerDeviceDialog(state) }
     networkUiState?.let { state -> AppDrawerNetworkDialog(state) }
+
+    checkedTask?.let { task ->
+        TaskInfoDialogContainer(
+            task = task,
+            onDismiss = { checkedTask = null },
+            onToResult = {
+                mainState.pushScreen(TaskResultScreen(task))
+                checkedTask = null
+            },
+        )
+    }
 
     if (isDeviceAdd) {
         TextFieldDialog(
@@ -430,8 +464,12 @@ private fun JsonObject?.objectValue(name: String): JsonObject? =
 
 @Composable
 private fun MoreOptionsDropdown(
-    mainState: MainState,
-    onOpenFromClipboard: () -> Unit
+    onOpenFileFilters: () -> Unit,
+    onOpenDevices: () -> Unit,
+    onOpenShares: () -> Unit,
+    onOpenFromClipboard: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onExit: () -> Unit,
 ) {
     Box {
         var showDropdownMenu by remember { mutableStateOf(false) }
@@ -448,7 +486,7 @@ private fun MoreOptionsDropdown(
                 leadingIcon = { Icon(Icons.Default.GridView, null) },
                 text = { Text(AppStrings.ui_filter_type) },
                 onClick = {
-                    mainState.pushScreen(FileFilterScreen())
+                    onOpenFileFilters()
                     showDropdownMenu = false
                 }
             )
@@ -456,7 +494,7 @@ private fun MoreOptionsDropdown(
                 leadingIcon = { Icon(Icons.Default.Devices, null) },
                 text = { Text(AppStrings.ui_equipment) },
                 onClick = {
-                    mainState.pushScreen(DeviceScreen())
+                    onOpenDevices()
                     showDropdownMenu = false
                 }
             )
@@ -464,7 +502,7 @@ private fun MoreOptionsDropdown(
                 leadingIcon = { Icon(Icons.Default.Share, null) },
                 text = { Text(AppStrings.ui_share) },
                 onClick = {
-                    mainState.pushScreen(FileShareManageScreen())
+                    onOpenShares()
                     showDropdownMenu = false
                 }
             )
@@ -480,7 +518,7 @@ private fun MoreOptionsDropdown(
                 leadingIcon = { Icon(Icons.Default.Settings, null) },
                 text = { Text(AppStrings.settings_title) },
                 onClick = {
-                    mainState.pushScreen(SettingsScreen())
+                    onOpenSettings()
                     showDropdownMenu = false
                 }
             )
@@ -490,7 +528,7 @@ private fun MoreOptionsDropdown(
                 text = { Text(AppStrings.ui_exit_software) },
                 onClick = {
                     showDropdownMenu = false
-                    exitApp()
+                    onExit()
                 }
             )
         }

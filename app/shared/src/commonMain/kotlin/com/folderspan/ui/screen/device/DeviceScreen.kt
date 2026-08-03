@@ -43,12 +43,14 @@ import com.folderspan.ui.components.drawer.appDrawerSocketDevicesInDisplayOrder
 import com.folderspan.ui.components.grid.GridList
 import com.folderspan.ui.components.grid.GridListFabPadding
 import com.folderspan.ui.components.model.buildDeviceConnectOptionsUiState
+import com.folderspan.ui.components.model.buildDeviceRoleOptionsUiState
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
 import com.folderspan.ui.state.device.DeviceCertificateState
 import com.folderspan.ui.state.device.DeviceSettingsState
+import com.folderspan.ui.state.device.DeviceRoleState
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.main.DeviceState
 import com.folderspan.utils.awaitDatabaseReady
@@ -114,7 +116,12 @@ class DeviceScreen : AppScreenRoute {
         val database = koinInject<FolderSpanDatabase>()
         val deviceCertificateState = koinInject<DeviceCertificateState>()
         val deviceSettingsState = koinInject<DeviceSettingsState>()
+        val deviceRoleState = koinInject<DeviceRoleState>()
         val pendingNewDevice by deviceState.pendingConnectNewDevice.collectAsState()
+        LaunchedEffect(deviceRoleState) {
+            deviceRoleState.refresh()
+        }
+        val deviceRoleOptions = buildDeviceRoleOptionsUiState(deviceRoleState.roles)
 
         val deskType by fileState.deskType.collectAsState()
 
@@ -399,6 +406,7 @@ class DeviceScreen : AppScreenRoute {
                 deviceName = item.name,
                 serverDevice = item.serverAccess,
                 clientDevice = item.clientAccess,
+                roleOptions = deviceRoleOptions,
                 onDismissRequest = { selectedManagedItem = null },
                 onSaveChange = { result ->
                     scope.launch {
@@ -445,6 +453,7 @@ class DeviceScreen : AppScreenRoute {
                 count = selectedDeviceIds.size,
                 eligibleCount = selectedDisplayItems.size,
                 connectionOptions = buildDeviceConnectOptionsUiState(serverConnectTypeNameMap),
+                roleOptions = deviceRoleOptions,
                 onDismissRequest = { showBatchServerAccessDialog = false },
                 onConfirm = { result ->
                     scope.launch {
@@ -705,6 +714,24 @@ class DeviceScreen : AppScreenRoute {
         if (pendingNewDevice != null) {
             DeviceConnectNewDialog(
                 socketDevice = pendingNewDevice!!,
+                onConnect = { isAuto ->
+                    val socketDevice = pendingNewDevice!!
+                    scope.launch {
+                        database.deviceConnectQueries.upsert(
+                            id = socketDevice.id,
+                            connectionType = if (isAuto) {
+                                DeviceConnectType.AUTO_CONNECT
+                            } else {
+                                DeviceConnectType.WAITING
+                            },
+                            category = DeviceCategory.CLIENT,
+                            roleId = -1L,
+                        ).awaitDatabaseReady()
+                        deviceState.updateSocketDeviceConnectType(socketDevice, Loading)
+                        deviceState.connectInBackground(socketDevice)
+                        deviceState.consumeConnectNewDevice()
+                    }
+                },
                 onCancel = { deviceState.consumeConnectNewDevice() }
             )
         }

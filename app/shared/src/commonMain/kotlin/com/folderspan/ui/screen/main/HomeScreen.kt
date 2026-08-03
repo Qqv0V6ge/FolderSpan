@@ -19,21 +19,26 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.folderspan.data.StatusEnum
+import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.file.toIcon
 import com.folderspan.data.main.DiskMenuPermission
 import com.folderspan.extensions.fileOperationKey
+import com.folderspan.extensions.getFilterByExtension
 import com.folderspan.extensions.parsePath
-import com.folderspan.ui.components.appbar.AppBarPath
+import com.folderspan.ui.components.appbar.AppBarPathContainer
 import com.folderspan.ui.components.dialog.*
-import com.folderspan.ui.components.file.FileBottomAppMenu
 import com.folderspan.ui.components.file.FileIcon
 import com.folderspan.ui.components.file.FileMenu
-import com.folderspan.ui.components.model.FileListUiState
 import com.folderspan.ui.components.scaffold.AppScaffold
+import com.folderspan.ui.navigation.LocalAppNavigator
+import com.folderspan.ui.navigation.currentOrThrow
 import com.folderspan.ui.screen.file.FileScreen
+import com.folderspan.ui.screen.file.share.FileShareScreen
+import com.folderspan.ui.state.file.FileFavoriteState
 import com.folderspan.ui.state.file.FileFilterState
 import com.folderspan.ui.state.file.FileOperationState
+import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.main.*
 import com.folderspan.utils.VerificationUtils
@@ -49,6 +54,12 @@ object HomeScreen : AppScreenRoute {
 
         val mainState = koinInject<MainState>()
         val editPath by mainState.isEditPath.collectAsState()
+        val expandDrawer by mainState.isExpandDrawer.collectAsState()
+        val notificationState = koinInject<NotificationState>()
+        val notificationRevision = notificationState.revision
+        val unreadCount = remember(notificationRevision) {
+            notificationState.notifications.count { item -> !item.isRead && item.shouldShowInBell() }
+        }
 
         val fileState = koinInject<FileState>()
         val homeState = koinInject<HomeState>()
@@ -62,9 +73,17 @@ object HomeScreen : AppScreenRoute {
 
         val snackbarHostState = remember { SnackbarHostState() }
         AppScaffold(
-            topBar = { HomeTopBar() },
+            topBar = {
+                HomeTopBar(
+                    isDrawerExpanded = expandDrawer,
+                    unreadCount = unreadCount,
+                    onToggleDrawer = { mainState.updateExpandDrawer(!expandDrawer) },
+                    onEditPath = { mainState.updateEditPath(true) },
+                    title = { AppBarPathContainer() },
+                )
+            },
             snackbarHost = { SnackbarHost(snackbarHostState) },
-            bottomBar = { HomeBottomBar(snackbarHostState) },
+            bottomBar = { HomeBottomBarContainer(snackbarHostState) },
             floatingActionButton = {
                 if (homeState.checkedFileSimpleInfo.isEmpty() && canWriteCurrentDesk) {
                     ExtendedFloatingActionButton(
@@ -167,36 +186,51 @@ object HomeScreen : AppScreenRoute {
         }
 
         if (isWarningOperationDialog) {
-            FileWarningOperationDialog()
+            val conflictOperations = fileOperationState.files.filter { operation -> operation.isConflict }
+            FileWarningOperationDialog(
+                fileOperations = conflictOperations,
+                onOperationTypeChange = { operation, operationType ->
+                    fileOperationState.files.indexOf(operation)
+                        .takeIf { index -> index >= 0 }
+                        ?.let { index ->
+                            fileOperationState.files[index] = operation.withCopy(type = operationType)
+                        }
+                },
+                onConfirm = { fileOperationState.updateWarningOperationDialog(false) },
+                onCancel = {
+                    fileOperationState.files.clear()
+                    fileOperationState.updateWarningOperationDialog(false)
+                },
+            )
         }
     }
 
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
-    fun HomeTopBar() {
-        val mainState = koinInject<MainState>()
-        val expandDrawer by mainState.isExpandDrawer.collectAsState()
-        val notificationState = koinInject<NotificationState>()
-        val revision = notificationState.revision
-        val unreadCount = remember(revision) {
-            notificationState.notifications.count { item -> !item.isRead && item.shouldShowInBell() }
-        }
-
+    fun HomeTopBar(
+        isDrawerExpanded: Boolean,
+        unreadCount: Int,
+        onToggleDrawer: () -> Unit,
+        onEditPath: () -> Unit,
+        title: @Composable () -> Unit,
+        modifier: Modifier = Modifier,
+    ) {
         TopAppBar(
-            title = { AppBarPath() },
+            modifier = modifier,
+            title = title,
             navigationIcon = {
-                IconButton({ mainState.updateExpandDrawer(!expandDrawer) }) {
+                IconButton(onClick = onToggleDrawer) {
                     BadgedBox(badge = {
-                        if (!expandDrawer && unreadCount > 0) {
+                        if (!isDrawerExpanded && unreadCount > 0) {
                             Badge { Text(unreadCount.toString()) }
                         }
                     }) {
-                        Icon(if (expandDrawer) Icons.Default.Close else Icons.Default.Menu, null)
+                        Icon(if (isDrawerExpanded) Icons.Default.Close else Icons.Default.Menu, null)
                     }
                 }
             },
             actions = {
-                IconButton({ mainState.updateEditPath(true) }) {
+                IconButton(onClick = onEditPath) {
                     Icon(Icons.Default.Edit, null)
                 }
             }
@@ -205,7 +239,7 @@ object HomeScreen : AppScreenRoute {
 
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
-    internal fun HomeBottomBar(
+    internal fun HomeBottomBarContainer(
         snackbarHostState: SnackbarHostState,
         previewState: HomeBottomBarPreviewState? = null,
     ) {
@@ -257,6 +291,10 @@ object HomeScreen : AppScreenRoute {
         val hasMenuPermission = basePermission.hasAnyPermission()
 
         val fileFilterState = koinInject<FileFilterState>()
+        val fileFavoriteState = koinInject<FileFavoriteState>()
+        val fileShareState = koinInject<FileShareState>()
+        val navigator = LocalAppNavigator.currentOrThrow
+        val currentFavorites by fileFavoriteState.currentFavorites.collectAsState()
         val updateKey by fileFilterState.updateKey.collectAsState()
 
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -283,6 +321,24 @@ object HomeScreen : AppScreenRoute {
         }
         val selectedFileSet = remember(selectedFiles) { selectedFiles.toSet() }
         val isCheckedAll = selectedFiles.size == files.size && selectedFileSet.containsAll(files)
+        val selectionProtocol = selectedFiles.firstOrNull()?.protocol
+        val allSameProtocol = selectionProtocol != null && selectedFiles.all { item -> item.protocol == selectionProtocol }
+        val applyPasteState = !allSameProtocol || selectionProtocol != FileProtocol.Share
+        val menuPermission = DiskMenuPermission(
+            read = false,
+            write = false,
+            paste = false,
+            copy = basePermission.copy && (!applyPasteState || (!isPasteCopyFile && !isPasteMoveFile)),
+            move = basePermission.move && (!applyPasteState || (!isPasteCopyFile && !isPasteMoveFile)),
+            delete = basePermission.delete,
+            rename = false,
+            setting = false,
+            favorite = basePermission.favorite,
+            share = basePermission.share,
+            info = basePermission.info,
+        )
+        val isAllFavorite = selectedFiles.isNotEmpty() &&
+            selectedFiles.all { item -> currentFavorites.contains(item.path) }
         if (showSelectedFilesSheet) {
             ModalBottomSheet(
                 onDismissRequest = {
@@ -400,11 +456,15 @@ object HomeScreen : AppScreenRoute {
             },
             onCreateClick = { homeState.updateCreateFolder(true) },
             menuContent = {
-                FileBottomAppMenu(
-                    onRemove = { paths ->
-                        val filesToDelete = paths.toList()
+                FileMenu(
+                    permission = menuPermission,
+                    isFavorite = isAllFavorite,
+                    onCopy = { homeState.copyFile() },
+                    onMove = { homeState.moveFile() },
+                    onDelete = {
+                        val filesToDelete = selectedFiles.toList()
                         if (filesToDelete.isEmpty()) {
-                            return@FileBottomAppMenu
+                            return@FileMenu
                         }
 
                         scope.launch(Dispatchers.Default) {
@@ -434,7 +494,31 @@ object HomeScreen : AppScreenRoute {
                         }
 
                     },
-                    onInfo = { files ->
+                    onSetting = {
+                        println("需要设置的文件 ${selectedFiles.toList()}")
+                    },
+                    onFavorite = {
+                        val selectedFilesSnapshot = selectedFiles.toList()
+                        if (selectedFilesSnapshot.isEmpty()) return@FileMenu
+                        scope.launch {
+                            val favorites = fileFavoriteState.currentFavorites.value
+                            val shouldRemove = selectedFilesSnapshot.all { item -> favorites.contains(item.path) }
+                            if (shouldRemove) {
+                                selectedFilesSnapshot.forEach { item -> fileFavoriteState.removeFavorite(item) }
+                            } else {
+                                selectedFilesSnapshot.forEach { file ->
+                                    if (!favorites.contains(file.path)) fileFavoriteState.addFavorite(file)
+                                }
+                            }
+                        }
+                    },
+                    onShare = {
+                        fileShareState.updateIncomingFiles(selectedFiles.toList())
+                        navigator.push(FileShareScreen)
+                    },
+                    onInfo = {
+                        val files = selectedFiles.toList()
+                        if (files.isEmpty()) return@FileMenu
                         if (files.size == 1) {
                             homeState.updateFileInfo(files.first())
                             homeState.updateViewFile(true)
@@ -447,12 +531,90 @@ object HomeScreen : AppScreenRoute {
         )
 
         if (batchInfoFiles.isNotEmpty()) {
-            BatchFileInfoDialog(
-                fileListUiState = FileListUiState(batchInfoFiles),
+            BatchFileInfoDialogContainer(
+                fileInfos = batchInfoFiles,
                 selectionPath = path,
-                onCancel = { batchInfoFiles = emptyList() }
+                fileState = fileState,
+                fileFilterState = fileFilterState,
+                onCancel = { batchInfoFiles = emptyList() },
             )
         }
+    }
+
+    @Composable
+    private fun BatchFileInfoDialogContainer(
+        fileInfos: List<FileSimpleInfo>,
+        selectionPath: String,
+        fileState: FileState,
+        fileFilterState: FileFilterState,
+        onCancel: () -> Unit,
+    ) {
+        val rootPath by fileState.rootPath.collectAsState()
+        val dialogKey = remember(fileInfos) { fileInfos.joinToString(separator = "|") { item -> item.path } }
+        val selectedFileCount = remember(fileInfos) { fileInfos.count { item -> !item.isDirectory } }
+        val selectedFolderCount = remember(fileInfos) { fileInfos.count { item -> item.isDirectory } }
+        var errorText by remember(dialogKey) { mutableStateOf("") }
+        var totalSize by remember(dialogKey) { mutableStateOf(0L) }
+        var fileCount by remember(dialogKey) { mutableStateOf(selectedFileCount) }
+        var folderCount by remember(dialogKey) { mutableStateOf(selectedFolderCount) }
+        var isTraversing by remember(dialogKey) { mutableStateOf(false) }
+
+        LaunchedEffect(dialogKey) {
+            errorText = ""
+            isTraversing = fileInfos.any { item -> item.isDirectory }
+            try {
+                fileState.summarizeFileProperties(fileInfos) { summary ->
+                    totalSize = summary.totalSize
+                    fileCount = summary.fileCount
+                    folderCount = summary.folderCount
+                }.onFailure { throwable ->
+                    errorText = throwable.message.orEmpty()
+                }
+            } finally {
+                isTraversing = false
+            }
+        }
+
+        val typeText = remember(fileInfos, fileFilterState.filterFileTypes) {
+            when {
+                fileInfos.isEmpty() -> "-"
+                selectedFolderCount == fileInfos.size -> if (fileInfos.size == 1) {
+                    AppStrings.ui_folder
+                } else {
+                    AppStrings.ui_folder_arg0.format(arg0 = selectedFolderCount.toString())
+                }
+                selectedFileCount == fileInfos.size -> {
+                    val filterNames = fileInfos.mapNotNull { item ->
+                        fileFilterState.filterFileTypes.getFilterByExtension(item.mineType)?.name
+                    }.distinct()
+                    when {
+                        filterNames.size == 1 ->
+                            AppStrings.ui_file_arg0_92fcc6ae.format(arg0 = filterNames.first())
+                        fileInfos.size == 1 -> AppStrings.ui_file
+                        else -> AppStrings.ui_file_arg0_item.format(arg0 = selectedFileCount.toString())
+                    }
+                }
+                else -> AppStrings.ui_mixed_arg0_files_arg1_folders.format(
+                    arg0 = selectedFileCount.toString(),
+                    arg1 = selectedFolderCount.toString(),
+                )
+            }
+        }
+        BatchFileInfoDialog(
+            uiState = BatchFileInfoDialogUiState(
+                itemCount = fileInfos.size,
+                selectionPath = selectionPath,
+                typeText = typeText,
+                totalSize = totalSize,
+                freeSpace = rootPath.freeSpace,
+                totalSpace = rootPath.totalSpace,
+                fileCount = fileCount,
+                folderCount = folderCount,
+                isTraversing = isTraversing,
+                errorText = errorText,
+            ),
+            onCancel = onCancel,
+        )
     }
 }
 

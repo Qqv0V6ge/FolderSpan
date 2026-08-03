@@ -27,12 +27,9 @@ import com.folderspan.data.main.network.Network
 import com.folderspan.data.main.share.Share
 import com.folderspan.data.main.share.ShareProtocol
 import com.folderspan.extensions.getIcon
-import com.folderspan.ui.state.main.DeviceState
-import com.folderspan.ui.state.main.NetworkState
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import org.koin.compose.koinInject
 import kotlin.time.Duration.Companion.milliseconds
 
 @Immutable
@@ -50,6 +47,9 @@ internal data class DiskSwitchMenuUiState(
 @Composable
 fun DiskSwitchButton(
     deskType: DiskBase,
+    deviceItems: List<Device>,
+    shareItems: List<Share>,
+    connectedNetworkItems: List<Network>,
     isSmallMode: Boolean = false,
     onSelectDesk: (FileProtocol, DiskBase) -> Unit,
 ) {
@@ -59,12 +59,6 @@ fun DiskSwitchButton(
     var expandedShare by remember { mutableStateOf(false) }
     var expandedNetwork by remember { mutableStateOf(false) }
 
-    val deviceState = koinInject<DeviceState>()
-    val networkState = koinInject<NetworkState>()
-
-    val deviceItems = deviceState.devices.toList()
-    val shareItems = deviceState.shares.toList()
-    val connectedNetworkItems = networkState.connectedNetworks
     val deviceMap = remember(deviceItems) { deviceItems.associateBy { item -> item.id } }
     val shareMap = remember(shareItems) {
         shareItems.associateBy { item -> "${item.protocol}:${item.id}" }

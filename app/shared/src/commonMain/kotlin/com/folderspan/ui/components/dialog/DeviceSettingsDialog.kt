@@ -20,10 +20,8 @@ import com.folderspan.data.main.device.DeviceConnectType
 import com.folderspan.data.main.device.DeviceConnectType.*
 import com.folderspan.ui.components.menu.EditableExposedDropdownMenu
 import com.folderspan.ui.components.model.StringListUiState
+import com.folderspan.ui.components.model.DeviceRoleOptionsUiState
 import com.folderspan.ui.components.model.buildDeviceConnectOptionsUiState
-import com.folderspan.ui.components.model.buildDeviceRoleOptionsUiState
-import com.folderspan.ui.state.device.DeviceRoleState
-import org.koin.compose.koinInject
 
 private val combinedServerConnectTypeNameMap = mapOf(
     AUTO_CONNECT to AppStrings.ui_automatic_consent,
@@ -69,14 +67,10 @@ fun EditCombinedDeviceDialog(
     deviceName: String,
     serverDevice: DeviceJoinDeviceRole?,
     clientDevice: DeviceJoinDeviceRole?,
+    roleOptions: DeviceRoleOptionsUiState,
     onDismissRequest: () -> Unit,
     onSaveChange: (CombinedDeviceEditResult) -> Unit
 ) {
-    val roleState = koinInject<DeviceRoleState>()
-    LaunchedEffect(roleState) {
-        roleState.refresh()
-    }
-    val roleOptions = buildDeviceRoleOptionsUiState(roleState.roles)
     val roleNames = roleOptions.names
     val defaultServerConnectType = combinedServerConnectTypeNameMap[APPROVED].orEmpty()
     val defaultClientConnectType = combinedClientConnectTypeNameMap[APPROVED].orEmpty()
@@ -96,7 +90,7 @@ fun EditCombinedDeviceDialog(
     var deviceRole by rememberSaveable(combinedDeviceKey, roleNames) {
         mutableStateOf(
             serverDevice?.roleName?.takeIf { roleName -> roleName.isNotBlank() }
-                ?: roleState.roles.firstOrNull()?.name.orEmpty()
+                ?: roleNames.firstOrNull().orEmpty()
         )
     }
 

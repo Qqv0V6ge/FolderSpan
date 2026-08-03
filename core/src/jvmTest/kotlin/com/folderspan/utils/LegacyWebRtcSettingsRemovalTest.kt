@@ -90,7 +90,7 @@ class LegacyWebRtcSettingsRemovalTest {
 
         listOf(
             "isShowWebRtc",
-            "AppDrawerWebRtc()",
+            "rememberAppDrawerWebRtcUiState()",
         ).forEach { token ->
             assertTrue(appDrawer.contains(token), "$token should remain in AppDrawer.kt")
         }

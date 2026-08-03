@@ -22,11 +22,6 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.unit.dp
 import com.folderspan.data.file.FileFilterSort
 import com.folderspan.ignore.IgnoreFileMenuItem
-import com.folderspan.ui.state.main.DeviceState
-import com.folderspan.utils.SettingsUtils
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import org.koin.compose.koinInject
 
 /**
  * 一个用于显示排序选项的组合按钮组件。
@@ -244,13 +239,10 @@ fun SortButton(
 @Composable
 fun IpsButton(
     ipAddresses: List<String>,
+    isScanning: Boolean,
+    onIpClick: (String) -> Unit,
 ) {
-    val deviceState = koinInject<DeviceState>()
-    val loadingDevices by deviceState.loadingDevices.collectAsState()
-
     var expanded by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-
 
     Box(modifier = Modifier.wrapContentSize(Alignment.TopStart)) {
         Icon(
@@ -270,18 +262,12 @@ fun IpsButton(
                 DropdownMenuItem(
                     text = { Text(ip) },
                     onClick = {
-                        if (!loadingDevices) {
-                            scope.launch(Dispatchers.Default) {
-                                deviceState.scanner(
-                                    listOf(ip),
-                                    SettingsUtils.fileShare.getPort(),
-                                    resumeIfPaused = true
-                                )
-                            }
+                        if (!isScanning) {
+                            onIpClick(ip)
                             expanded = false
                         }
                     },
-                    enabled = !loadingDevices,
+                    enabled = !isScanning,
                     leadingIcon = { Icon(Icons.Default.Dns, null) },
                 )
             }

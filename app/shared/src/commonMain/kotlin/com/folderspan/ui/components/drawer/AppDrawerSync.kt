@@ -49,11 +49,13 @@ import com.folderspan.ui.state.main.SyncTask
 import org.koin.compose.koinInject
 
 internal data class AppDrawerSyncUiState(
-    val mainState: MainState,
-    val syncState: SyncState,
-    val drawerState: DrawerState,
     val isExpanded: Boolean,
     val tasks: List<SyncTask>,
+    val onAddSync: () -> Unit,
+    val onManageSync: () -> Unit,
+    val onToggleExpanded: () -> Unit,
+    val onTaskClick: (SyncTask) -> Unit,
+    val onTaskAction: (SyncTask) -> Unit,
 )
 
 @Composable
@@ -68,11 +70,19 @@ internal fun rememberAppDrawerSyncUiState(): AppDrawerSyncUiState {
     }
 
     return AppDrawerSyncUiState(
-        mainState = mainState,
-        syncState = syncState,
-        drawerState = drawerState,
         isExpanded = isExpandSync,
         tasks = tasks,
+        onAddSync = { mainState.pushScreen(SyncEditScreen()) },
+        onManageSync = { mainState.pushScreen(SyncManageScreen) },
+        onToggleExpanded = { drawerState.updateExpandSync(!isExpandSync) },
+        onTaskClick = { task -> mainState.pushScreen(SyncRunDetailScreen(task.id)) },
+        onTaskAction = { task ->
+            if (task.lastStatus == SyncRunStatus.Running) {
+                syncState.cancelActiveRun(task.id)
+            } else {
+                syncState.runNow(task.id)
+            }
+        },
     )
 }
 
@@ -115,21 +125,21 @@ private fun AppDrawerSyncActions(uiState: AppDrawerSyncUiState) {
             Icons.Default.Add,
             null,
             Modifier.clip(RoundedCornerShape(25.dp))
-                .clickable { uiState.mainState.pushScreen(SyncEditScreen()) }
+                .clickable(onClick = uiState.onAddSync)
         )
         Spacer(Modifier.width(8.dp))
         Icon(
             Icons.Default.Settings,
             null,
             Modifier.clip(RoundedCornerShape(25.dp))
-                .clickable { uiState.mainState.pushScreen(SyncManageScreen) }
+                .clickable(onClick = uiState.onManageSync)
         )
         Spacer(Modifier.width(8.dp))
         Icon(
             if (uiState.isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
             null,
             Modifier.clip(RoundedCornerShape(25.dp))
-                .clickable { uiState.drawerState.updateExpandSync(!uiState.isExpanded) }
+                .clickable(onClick = uiState.onToggleExpanded)
         )
     }
 }
@@ -165,16 +175,10 @@ private fun AppDrawerSyncTaskItem(
                 },
                 Modifier
                     .clip(RoundedCornerShape(25.dp))
-                    .clickable {
-                        if (task.lastStatus == SyncRunStatus.Running) {
-                            uiState.syncState.cancelActiveRun(task.id)
-                        } else {
-                            uiState.syncState.runNow(task.id)
-                        }
-                    }
+                    .clickable { uiState.onTaskAction(task) }
             )
         },
-        onClick = { uiState.mainState.pushScreen(SyncRunDetailScreen(task.id)) },
+        onClick = { uiState.onTaskClick(task) },
         modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
     )
 }

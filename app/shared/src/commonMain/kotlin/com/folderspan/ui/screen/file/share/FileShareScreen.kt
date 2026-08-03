@@ -46,7 +46,7 @@ import com.folderspan.ui.components.dialog.FileShareQrCodeDialog
 import com.folderspan.ui.components.dialog.FileShareSelectFilesDialog
 import com.folderspan.ui.components.drawer.AppDrawerHeader
 import com.folderspan.ui.components.file.FileIcon
-import com.folderspan.ui.components.fileshare.FileShareLinkCard
+import com.folderspan.ui.components.fileshare.FileShareLinkCardContainer
 import com.folderspan.ui.components.grid.GridListFabPadding
 import com.folderspan.ui.components.model.FileSelectionUiState
 import com.folderspan.ui.components.model.StringListUiState
@@ -384,7 +384,7 @@ object FileShareScreen : AppScreenRoute {
                                     )
                                 })
                             AnimatedVisibility(isExpandLinkShare) {
-                                FileShareLinkCard(
+                                FileShareLinkCardContainer(
                                     fileShareState = fileShareState,
                                     httpShareFileServer = httpShareFileServer,
                                     ipAddresses = localIpAddresses,
@@ -545,7 +545,19 @@ object FileShareScreen : AppScreenRoute {
                                             }
                                     )
                                     Spacer(Modifier.width(8.dp))
-                                    IpsButton(localIpAddresses)
+                                    IpsButton(
+                                        ipAddresses = localIpAddresses,
+                                        isScanning = loadingDevices,
+                                        onIpClick = { ipAddress ->
+                                            scope.launch(Dispatchers.Default) {
+                                                deviceState.scanner(
+                                                    listOf(ipAddress),
+                                                    SettingsUtils.fileShare.getPort(),
+                                                    resumeIfPaused = true,
+                                                )
+                                            }
+                                        },
+                                    )
                                     Spacer(Modifier.width(8.dp))
                                     Icon(
                                         Icons.Default.Settings,

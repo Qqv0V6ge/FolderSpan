@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.dp
 import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.toIcon
 import com.folderspan.ui.navigation.pushSafe
-import com.folderspan.ui.components.dialog.TaskInfoDialog
+import com.folderspan.ui.components.dialog.TaskInfoDialogContainer
 import com.folderspan.ui.components.grid.GridList
 import com.folderspan.ui.components.grid.GridListErrorState
 import com.folderspan.ui.components.scaffold.AppScaffold
@@ -430,9 +430,8 @@ object TaskListScreen : AppScreenRoute {
         }
 
         if (checkedTask != null) {
-            TaskInfoDialog(
+            TaskInfoDialogContainer(
                 task = checkedTask!!,
-                onConfirm = {},
                 onDismiss = { checkedTask = null },
                 onToResult = {
                     navigator.pushSafe(TaskResultScreen(checkedTask!!))

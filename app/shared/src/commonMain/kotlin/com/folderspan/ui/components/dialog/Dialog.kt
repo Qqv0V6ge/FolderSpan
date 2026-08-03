@@ -33,75 +33,45 @@ import com.folderspan.data.file.FileInfo
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.extensions.*
 import com.folderspan.ui.components.file.FileIcon
-import com.folderspan.ui.components.model.FileListUiState
-import com.folderspan.ui.state.file.FileFilterState
-import com.folderspan.ui.state.file.FileOperationState
+import com.folderspan.ui.state.file.FileOperation
 import com.folderspan.ui.state.file.FileOperationType
-import com.folderspan.ui.state.file.FileState
-import org.koin.compose.koinInject
 import kotlin.math.roundToInt
+
+
+data class FileInfoDialogUiState(
+    val fileInfo: FileSimpleInfo,
+    val totalSize: Long,
+    val freeSpace: Long,
+    val totalSpace: Long,
+    val fileCount: Int,
+    val folderCount: Int,
+    val isTraversing: Boolean,
+    val errorText: String,
+    val fullInfo: FileInfo?,
+    val fullInfoError: String,
+    val fileTypeText: String,
+)
+
+data class BatchFileInfoDialogUiState(
+    val itemCount: Int,
+    val selectionPath: String,
+    val typeText: String,
+    val totalSize: Long,
+    val freeSpace: Long,
+    val totalSpace: Long,
+    val fileCount: Int,
+    val folderCount: Int,
+    val isTraversing: Boolean,
+    val errorText: String,
+)
 
 
 // 文件信息弹窗（大小统计与详情展示）
 @Composable
-fun FileInfoDialog(fileInfo: FileSimpleInfo, onCancel: () -> Unit) {
-    val fileState = koinInject<FileState>()
-    val rootPath by fileState.rootPath.collectAsState()
-
-    val fileFilterState = koinInject<FileFilterState>()
-
-    var errorText by remember {
-        mutableStateOf("")
-    }
-    var totalSize by remember {
-        mutableStateOf(0L)
-    }
-    var fileCount by remember {
-        mutableStateOf(0)
-    }
-    var folderCount by remember {
-        mutableStateOf(0)
-    }
-    var isTraversing by remember(fileInfo.path) {
-        mutableStateOf(false)
-    }
-
-    var fullInfo by remember(fileInfo.path) { mutableStateOf<FileInfo?>(null) }
-    var fullInfoError by remember { mutableStateOf("") }
-
-    LaunchedEffect(fileInfo) launched@{
-        errorText = ""
-        if (fileInfo.isDirectory) {
-            isTraversing = true
-            try {
-                val result = fileState.summarizeFileProperties(fileInfo) { summary ->
-                    totalSize = summary.totalSize
-                    fileCount = summary.fileCount
-                    folderCount = summary.folderCount
-                }
-                if (result.isFailure) {
-                    errorText = result.exceptionOrNull()?.message ?: ""
-                }
-            } finally {
-                isTraversing = false
-            }
-        } else {
-            totalSize = fileInfo.size
-            fileCount = 1
-            folderCount = 0
-            isTraversing = false
-        }
-    }
-
-    LaunchedEffect(fileInfo.path) {
-        fullInfoError = ""
-        val result = fileState.getFileInfo(fileInfo.path)
-        if (result.isSuccess) {
-            fullInfo = result.getOrNull()
-        } else {
-            fullInfoError = result.exceptionOrNull()?.message ?: ""
-        }
-    }
+fun FileInfoDialog(uiState: FileInfoDialogUiState, onCancel: () -> Unit) {
+    val fileInfo = uiState.fileInfo
+    val progressValue =
+        if (uiState.totalSpace <= 0) 0F else (uiState.totalSize.toFloat() / uiState.totalSpace.toFloat())
 
     AlertDialog(
         icon = { FileIcon(fileInfo) },
@@ -109,8 +79,6 @@ fun FileInfoDialog(fileInfo: FileSimpleInfo, onCancel: () -> Unit) {
         text = {
             SelectionContainer {
                 Column {
-                    val progressValue =
-                        if (rootPath.totalSpace <= 0) 0F else (totalSize.toFloat() / rootPath.totalSpace.toFloat())
                     LinearProgressIndicator(
                         progress = { progressValue },
                         modifier = Modifier
@@ -120,9 +88,9 @@ fun FileInfoDialog(fileInfo: FileSimpleInfo, onCancel: () -> Unit) {
                     )
                     Spacer(Modifier.height(4.dp))
                     DisableSelection {
-                        if (errorText.isNotEmpty()) {
+                        if (uiState.errorText.isNotEmpty()) {
                             Text(
-                                AppStrings.ui_failed_get_size_arg0.format(arg0 = (errorText).toString()),
+                                AppStrings.ui_failed_get_size_arg0.format(arg0 = uiState.errorText),
                                 modifier = Modifier.fillMaxWidth(),
                                 textAlign = TextAlign.Center
                             )
@@ -147,7 +115,7 @@ fun FileInfoDialog(fileInfo: FileSimpleInfo, onCancel: () -> Unit) {
                                     }
                                     Spacer(Modifier.height(2.dp))
                                     Text(
-                                        "${totalSize.formatFileSize()} (${(progressValue * 100).roundToInt()}%)",
+                                        "${uiState.totalSize.formatFileSize()} (${(progressValue * 100).roundToInt()}%)",
                                         style = MaterialTheme.typography.bodySmall,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -168,7 +136,7 @@ fun FileInfoDialog(fileInfo: FileSimpleInfo, onCancel: () -> Unit) {
                                     }
                                     Spacer(Modifier.height(2.dp))
                                     Text(
-                                        rootPath.freeSpace.formatFileSize(),
+                                        uiState.freeSpace.formatFileSize(),
                                         style = MaterialTheme.typography.bodySmall,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -189,7 +157,7 @@ fun FileInfoDialog(fileInfo: FileSimpleInfo, onCancel: () -> Unit) {
                                     }
                                     Spacer(Modifier.height(2.dp))
                                     Text(
-                                        rootPath.totalSpace.formatFileSize(),
+                                        uiState.totalSpace.formatFileSize(),
                                         style = MaterialTheme.typography.bodySmall,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -220,16 +188,7 @@ fun FileInfoDialog(fileInfo: FileSimpleInfo, onCancel: () -> Unit) {
                             }
                             Spacer(Modifier.width(8.dp))
                             DisableSelection {
-                                if (fileInfo.isDirectory) {
-                                    Text(AppStrings.ui_folder, Modifier.weight(0.7f))
-                                } else {
-                                    val fileFilter =
-                                        fileFilterState.filterFileTypes.getFilterByExtension(fileInfo.mineType)
-                                    Text(
-                                        AppStrings.ui_file_arg0.format(arg0 = (if (fileFilter != null) "(${fileFilter.name})" else "").toString()),
-                                        Modifier.weight(0.7f)
-                                    )
-                                }
+                                Text(uiState.fileTypeText, Modifier.weight(0.7f))
                             }
                         }
                         Row(Modifier.fillMaxWidth().padding(4.dp)) {
@@ -237,9 +196,12 @@ fun FileInfoDialog(fileInfo: FileSimpleInfo, onCancel: () -> Unit) {
                                 Text(AppStrings.ui_permissions, Modifier.weight(0.3f))
                             }
                             Spacer(Modifier.width(8.dp))
-                            val info = fullInfo
+                            val info = uiState.fullInfo
                             if (info == null) {
-                                Text(if (fullInfoError.isNotEmpty()) "-" else AppStrings.ui_loading_300ee3de, Modifier.weight(0.7f))
+                                Text(
+                                    if (uiState.fullInfoError.isNotEmpty()) "-" else AppStrings.ui_loading_300ee3de,
+                                    Modifier.weight(0.7f),
+                                )
                             } else {
                                 Text(
                                     "${info.permissions.formatPermissionsOctal()} (${info.permissions.formatPermissionsRwx()})",
@@ -247,7 +209,7 @@ fun FileInfoDialog(fileInfo: FileSimpleInfo, onCancel: () -> Unit) {
                                 )
                             }
                         }
-                        val info = fullInfo
+                        val info = uiState.fullInfo
                         if (info != null) {
                             if (info.user.isNotEmpty()) {
                                 Row(Modifier.fillMaxWidth().padding(4.dp)) {
@@ -265,26 +227,26 @@ fun FileInfoDialog(fileInfo: FileSimpleInfo, onCancel: () -> Unit) {
                             }
                         }
                         val countStatusSuffix = when {
-                            errorText.isNotEmpty() -> AppStrings.ui_failed_79e1b59b
-                            isTraversing -> AppStrings.ui_statistical
+                            uiState.errorText.isNotEmpty() -> AppStrings.ui_failed_79e1b59b
+                            uiState.isTraversing -> AppStrings.ui_statistical
                             else -> ""
                         }
-                        if (fileCount > 0 || fileInfo.isDirectory || errorText.isNotEmpty()) {
+                        if (uiState.fileCount > 0 || fileInfo.isDirectory || uiState.errorText.isNotEmpty()) {
                             Row(Modifier.fillMaxWidth().padding(4.dp)) {
                                 DisableSelection {
                                     Text(AppStrings.ui_file, Modifier.weight(0.3f))
                                 }
                                 Spacer(Modifier.width(8.dp))
-                                Text("$fileCount$countStatusSuffix", Modifier.weight(0.7f))
+                                Text("${uiState.fileCount}$countStatusSuffix", Modifier.weight(0.7f))
                             }
                         }
-                        if (folderCount > 0 || fileInfo.isDirectory || errorText.isNotEmpty()) {
+                        if (uiState.folderCount > 0 || fileInfo.isDirectory || uiState.errorText.isNotEmpty()) {
                             Row(Modifier.fillMaxWidth().padding(4.dp)) {
                                 DisableSelection {
                                     Text(AppStrings.ui_folder, Modifier.weight(0.3f))
                                 }
                                 Spacer(Modifier.width(8.dp))
-                                Text("$folderCount$countStatusSuffix", Modifier.weight(0.7f))
+                                Text("${uiState.folderCount}$countStatusSuffix", Modifier.weight(0.7f))
                             }
                         }
                         Row(Modifier.fillMaxWidth().padding(4.dp)) {
@@ -312,77 +274,18 @@ fun FileInfoDialog(fileInfo: FileSimpleInfo, onCancel: () -> Unit) {
 }
 
 @Composable
-fun BatchFileInfoDialog(
-    fileListUiState: FileListUiState,
-    selectionPath: String,
-    onCancel: () -> Unit,
-) {
-    val fileState = koinInject<FileState>()
-    val rootPath by fileState.rootPath.collectAsState()
-
-    val fileFilterState = koinInject<FileFilterState>()
-    val fileInfos = fileListUiState.files
-
-    val dialogKey = remember(fileInfos) { fileInfos.joinToString(separator = "|") { item -> item.path } }
-    val selectedFileCount = remember(fileInfos) { fileInfos.count { item -> !item.isDirectory } }
-    val selectedFolderCount = remember(fileInfos) { fileInfos.count { item -> item.isDirectory } }
-
-    var errorText by remember(dialogKey) { mutableStateOf("") }
-    var totalSize by remember(dialogKey) { mutableStateOf(0L) }
-    var fileCount by remember(dialogKey) { mutableStateOf(selectedFileCount) }
-    var folderCount by remember(dialogKey) { mutableStateOf(selectedFolderCount) }
-    var isTraversing by remember(dialogKey) { mutableStateOf(false) }
-
-    LaunchedEffect(dialogKey) {
-        errorText = ""
-        isTraversing = fileInfos.any { item -> item.isDirectory }
-
-        try {
-            val result = fileState.summarizeFileProperties(fileInfos) { summary ->
-                totalSize = summary.totalSize
-                fileCount = summary.fileCount
-                folderCount = summary.folderCount
-            }
-            if (result.isFailure) {
-                errorText = result.exceptionOrNull()?.message ?: ""
-            }
-        } finally {
-            isTraversing = false
-        }
-    }
-
+fun BatchFileInfoDialog(uiState: BatchFileInfoDialogUiState, onCancel: () -> Unit) {
     val progressValue =
-        if (rootPath.totalSpace <= 0) 0F else (totalSize.toFloat() / rootPath.totalSpace.toFloat())
+        if (uiState.totalSpace <= 0) 0F else (uiState.totalSize.toFloat() / uiState.totalSpace.toFloat())
     val countStatusSuffix = when {
-        errorText.isNotEmpty() -> AppStrings.ui_failed_79e1b59b
-        isTraversing -> AppStrings.ui_statistical
+        uiState.errorText.isNotEmpty() -> AppStrings.ui_failed_79e1b59b
+        uiState.isTraversing -> AppStrings.ui_statistical
         else -> ""
-    }
-    val typeText = when {
-        fileInfos.isEmpty() -> "-"
-        selectedFolderCount == fileInfos.size -> if (fileInfos.size == 1) {
-            AppStrings.ui_folder
-        } else {
-            AppStrings.ui_folder_arg0.format(arg0 = selectedFolderCount.toString())
-        }
-        selectedFileCount == fileInfos.size -> {
-            val filterNames = fileInfos.mapNotNull { item ->
-                fileFilterState.filterFileTypes.getFilterByExtension(item.mineType)?.name
-            }.distinct()
-            when {
-                filterNames.size == 1 ->
-                    AppStrings.ui_file_arg0_92fcc6ae.format(arg0 = filterNames.first())
-                fileInfos.size == 1 -> AppStrings.ui_file
-                else -> AppStrings.ui_file_arg0_item.format(arg0 = (selectedFileCount).toString())
-            }
-        }
-
-        else -> AppStrings.ui_mixed_arg0_files_arg1_folders.format(arg0 = (selectedFileCount).toString(), arg1 = (selectedFolderCount).toString())
     }
 
     AlertDialog(
         icon = { Icon(Icons.Default.Info, null) },
-        title = { SelectionContainer { Text(AppStrings.ui_properties_arg0_items.format(arg0 = (fileInfos.size).toString())) } },
+        title = { SelectionContainer { Text(AppStrings.ui_properties_arg0_items.format(arg0 = uiState.itemCount.toString())) } },
         text = {
             SelectionContainer {
                 Column {
@@ -395,9 +298,9 @@ fun BatchFileInfoDialog(
                     )
                     Spacer(Modifier.height(4.dp))
                     DisableSelection {
-                        if (errorText.isNotEmpty()) {
+                        if (uiState.errorText.isNotEmpty()) {
                             Text(
-                                AppStrings.ui_failed_get_size_arg0.format(arg0 = (errorText).toString()),
+                                AppStrings.ui_failed_get_size_arg0.format(arg0 = uiState.errorText),
                                 modifier = Modifier.fillMaxWidth(),
                                 textAlign = TextAlign.Center
                             )
@@ -421,7 +324,7 @@ fun BatchFileInfoDialog(
                                     }
                                     Spacer(Modifier.height(2.dp))
                                     Text(
-                                        "${totalSize.formatFileSize()} (${(progressValue * 100).roundToInt()}%)",
+                                        "${uiState.totalSize.formatFileSize()} (${(progressValue * 100).roundToInt()}%)",
                                         style = MaterialTheme.typography.bodySmall,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -441,7 +344,7 @@ fun BatchFileInfoDialog(
                                     }
                                     Spacer(Modifier.height(2.dp))
                                     Text(
-                                        rootPath.freeSpace.formatFileSize(),
+                                        uiState.freeSpace.formatFileSize(),
                                         style = MaterialTheme.typography.bodySmall,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -461,7 +364,7 @@ fun BatchFileInfoDialog(
                                     }
                                     Spacer(Modifier.height(2.dp))
                                     Text(
-                                        rootPath.totalSpace.formatFileSize(),
+                                        uiState.totalSpace.formatFileSize(),
                                         style = MaterialTheme.typography.bodySmall,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -475,11 +378,11 @@ fun BatchFileInfoDialog(
                     Spacer(Modifier.height(12.dp))
 
                     Column(Modifier.verticalScroll(rememberScrollState())) {
-                        BatchInfoRow(AppStrings.ui_location, selectionPath)
-                        BatchInfoRow(AppStrings.ui_type, typeText)
-                        BatchInfoRow(AppStrings.ui_project, fileInfos.size.toString())
-                        BatchInfoRow(AppStrings.ui_file, "$fileCount$countStatusSuffix")
-                        BatchInfoRow(AppStrings.ui_folder, "$folderCount$countStatusSuffix")
+                        BatchInfoRow(AppStrings.ui_location, uiState.selectionPath)
+                        BatchInfoRow(AppStrings.ui_type, uiState.typeText)
+                        BatchInfoRow(AppStrings.ui_project, uiState.itemCount.toString())
+                        BatchInfoRow(AppStrings.ui_file, "${uiState.fileCount}$countStatusSuffix")
+                        BatchInfoRow(AppStrings.ui_folder, "${uiState.folderCount}$countStatusSuffix")
                     }
                 }
             }
@@ -837,17 +740,18 @@ fun TextFieldWithTypeDialog(
 
 // 文件冲突处理弹窗
 @Composable
-fun FileWarningOperationDialog() {
-    val operationState = koinInject<FileOperationState>()
-
+fun FileWarningOperationDialog(
+    fileOperations: List<FileOperation>,
+    onOperationTypeChange: (FileOperation, FileOperationType) -> Unit,
+    onConfirm: () -> Unit,
+    onCancel: () -> Unit,
+) {
     AlertDialog(
         modifier = Modifier.padding(16.dp),
         onDismissRequest = {},
         title = { Text(AppStrings.ui_do_you_need_replace) },
         text = {
             LazyColumn {
-                val fileOperations = operationState.files.filter { item ->  item.isConflict }
-
                 itemsIndexed(
                     items = fileOperations,
                     key = { _, file -> "${file.src.path}->${file.dest.path}" }
@@ -890,11 +794,7 @@ fun FileWarningOperationDialog() {
                         FlowRow {
                             FileOperationType.entries.forEach { operationType ->
                                 FilterChip(
-                                    onClick = {
-                                        operationState.files.indexOf(file).takeIf { item ->  item >= 0 }?.let { index ->
-                                            operationState.files[index] = file.withCopy(type = operationType)
-                                        }
-                                    },
+                                    onClick = { onOperationTypeChange(file, operationType) },
                                     label = {
                                         val labelText = when {
                                             file.dest.isDirectory && file.src.isDirectory -> when (operationType) {
@@ -956,15 +856,10 @@ fun FileWarningOperationDialog() {
             }
         },
         confirmButton = {
-            TextButton({
-                operationState.updateWarningOperationDialog(false)
-            }) { Text(AppStrings.ui_confirm) }
+            TextButton(onClick = onConfirm) { Text(AppStrings.ui_confirm) }
         },
         dismissButton = {
-            TextButton({
-                operationState.files.clear()
-                operationState.updateWarningOperationDialog(false)
-            }) { Text(AppStrings.ui_cancel) }
+            TextButton(onClick = onCancel) { Text(AppStrings.ui_cancel) }
         }
     )
 }

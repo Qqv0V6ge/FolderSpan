@@ -19,7 +19,7 @@ import com.folderspan.ui.components.drawer.AppDrawerHeader
 import com.folderspan.ui.components.file.FileCard
 import com.folderspan.ui.components.file.FileMenu
 import com.folderspan.ui.components.file.FileMenuItems
-import com.folderspan.ui.components.fileshare.FileShareLinkCard
+import com.folderspan.ui.components.fileshare.FileShareLinkCardContainer
 import com.folderspan.ui.screen.file.share.LinkShareDeviceStatusListItem
 import com.folderspan.ui.state.file.FileShareLikeCategory.WAITING
 import com.folderspan.ui.state.file.FileShareState
@@ -74,7 +74,7 @@ internal fun LinkSharePageWidgetPreview(
             LinkSharePreviewInlineFileMenu()
         }
         if (shouldShowLinkSharePreviewCard(selectedStepIndex)) {
-            FileShareLinkCard(
+            FileShareLinkCardContainer(
                 fileShareState = fileShareState,
                 httpShareFileServer = httpShareFileServer,
                 ipAddresses = listOf("192.168.1.100"),

@@ -30,18 +30,20 @@ import com.folderspan.ui.state.main.NetworkState
 import org.koin.compose.koinInject
 
 internal data class AppDrawerNetworkUiState(
-    val mainState: MainState,
-    val fileState: FileState,
-    val networkState: NetworkState,
-    val drawerState: DrawerState,
     val currentDesk: DiskBase,
     val isLoading: Boolean,
     val isExpanded: Boolean,
     val connectedEntries: List<NetworkEntry>,
     val pinnedEntries: List<NetworkEntry>,
     val pendingConnect: NetworkEntry?,
-    val onRequireConnectDialog: (NetworkEntry) -> Unit,
+    val onAddNetwork: () -> Unit,
+    val onManageNetworks: () -> Unit,
+    val onToggleExpanded: () -> Unit,
+    val onConnectedEntryClick: (NetworkEntry) -> Unit,
+    val onDisconnectEntry: (NetworkEntry) -> Unit,
+    val onPinnedEntryClick: (NetworkEntry) -> Unit,
     val onDismissConnectDialog: () -> Unit,
+    val onConfirmConnectDialog: (NetworkEntry) -> Unit,
 )
 
 @Composable
@@ -68,18 +70,38 @@ internal fun rememberAppDrawerNetworkUiState(): AppDrawerNetworkUiState {
     }
 
     return AppDrawerNetworkUiState(
-        mainState = mainState,
-        fileState = fileState,
-        networkState = networkState,
-        drawerState = drawerState,
         currentDesk = currentDesk,
         isLoading = isLoading,
         isExpanded = isExpandNetwork,
         connectedEntries = connectedEntries,
         pinnedEntries = pinnedEntries,
         pendingConnect = pendingConnect,
-        onRequireConnectDialog = { entry -> pendingConnect = entry },
+        onAddNetwork = { mainState.pushScreen(NetworkAddEntryScreen()) },
+        onManageNetworks = { mainState.pushScreen(NetworkManageScreen()) },
+        onToggleExpanded = { drawerState.updateExpandNetwork(!isExpandNetwork) },
+        onConnectedEntryClick = { entry ->
+            fileState.updateDesk(FileProtocol.Network, entry.network)
+        },
+        onDisconnectEntry = { entry ->
+            entry.network.disconnect()
+            networkState.connectedEntries.removeAll { item -> item.id == entry.id }
+            if (currentDesk is Network && currentDesk == entry.network) {
+                fileState.updateDesk(FileProtocol.Local, Local())
+            }
+        },
+        onPinnedEntryClick = { entry ->
+            if (networkState.connectedEntries.any { item -> item.id == entry.id }) {
+                fileState.updateDesk(FileProtocol.Network, entry.network)
+            } else {
+                pendingConnect = entry
+            }
+        },
         onDismissConnectDialog = { pendingConnect = null },
+        onConfirmConnectDialog = { entry ->
+            pendingConnect = null
+            networkState.connectEntry(entry)
+            fileState.updateDesk(FileProtocol.Network, entry.network)
+        },
     )
 }
 
@@ -142,21 +164,21 @@ private fun AppDrawerNetworkActions(uiState: AppDrawerNetworkUiState) {
             Icons.Default.Add,
             null,
             Modifier.clip(RoundedCornerShape(25.dp))
-                .clickable { uiState.mainState.pushScreen(NetworkAddEntryScreen()) }
+                .clickable(onClick = uiState.onAddNetwork)
         )
         Spacer(Modifier.width(8.dp))
         Icon(
             Icons.Default.Settings,
             null,
             Modifier.clip(RoundedCornerShape(25.dp))
-                .clickable { uiState.mainState.pushScreen(NetworkManageScreen()) }
+                .clickable(onClick = uiState.onManageNetworks)
         )
         Spacer(Modifier.width(8.dp))
         Icon(
             if (uiState.isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
             null,
             Modifier.clip(RoundedCornerShape(25.dp))
-                .clickable { uiState.drawerState.updateExpandNetwork(!uiState.isExpanded) }
+                .clickable(onClick = uiState.onToggleExpanded)
         )
     }
 }
@@ -190,17 +212,11 @@ private fun AppDrawerConnectedNetworkItem(
                     AppStrings.ui_disconnect,
                     Modifier
                         .clip(RoundedCornerShape(25.dp))
-                        .clickable {
-                            network.disconnect()
-                            uiState.networkState.connectedEntries.removeAll { item -> item.id == entry.id }
-                            if (uiState.currentDesk is Network && uiState.currentDesk == network) {
-                                uiState.fileState.updateDesk(FileProtocol.Local, Local())
-                            }
-                        }
+                        .clickable { uiState.onDisconnectEntry(entry) }
                 )
             }
         },
-        onClick = { uiState.fileState.updateDesk(FileProtocol.Network, network) },
+        onClick = { uiState.onConnectedEntryClick(entry) },
         modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
     )
 }
@@ -216,14 +232,7 @@ private fun AppDrawerPinnedNetworkItem(
         icon = { Icon(Icons.Default.Language, contentDescription = null) },
         label = { Text("${network.name} ($protocolLabel)") },
         selected = uiState.currentDesk is Network && uiState.currentDesk == network,
-        onClick = {
-            val isConnected = uiState.networkState.connectedEntries.any { item -> item.id == entry.id }
-            if (isConnected) {
-                uiState.fileState.updateDesk(FileProtocol.Network, network)
-            } else {
-                uiState.onRequireConnectDialog(entry)
-            }
-        },
+        onClick = { uiState.onPinnedEntryClick(entry) },
         modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
     )
 }
@@ -234,11 +243,7 @@ internal fun AppDrawerNetworkDialog(uiState: AppDrawerNetworkUiState) {
         NetworkConnectDialog(
             name = entry.network.name,
             onDismissRequest = uiState.onDismissConnectDialog,
-            onConfirm = {
-                uiState.onDismissConnectDialog()
-                uiState.networkState.connectEntry(entry)
-                uiState.fileState.updateDesk(FileProtocol.Network, entry.network)
-            }
+            onConfirm = { uiState.onConfirmConnectDialog(entry) }
         )
     }
 }

@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.folderspan.data.file.FileSimpleInfo
+import com.folderspan.data.file.PathInfo
 import com.folderspan.data.main.share.Share
 import com.folderspan.data.main.share.ShareProtocol
 import com.folderspan.extensions.parsePath
@@ -26,6 +27,9 @@ import com.folderspan.ui.components.buttons.DiskSwitchButton
 import com.folderspan.ui.state.file.FileBookmarkState
 import com.folderspan.ui.state.file.FileFilterState
 import com.folderspan.ui.state.file.FileState
+import com.folderspan.ui.state.file.DrawerBookmark
+import com.folderspan.ui.state.main.DeviceState
+import com.folderspan.ui.state.main.NetworkState
 import com.folderspan.utils.NaturalOrderComparator
 import com.folderspan.utils.PathUtils
 import com.folderspan.utils.scrollToItemAfterFrame
@@ -36,14 +40,23 @@ import org.koin.compose.koinInject
 
 
 @Composable
-fun AppBarPath() {
+fun AppBarPathContainer() {
     val scope = rememberCoroutineScope()
 
     val fileState = koinInject<FileState>()
     val path by fileState.path.collectAsState()
     val rootPath by fileState.rootPath.collectAsState()
+    val rootPaths by fileState.rootPaths.collectAsState()
     val deskType by fileState.deskType.collectAsState()
     val pathSeparator = remember(deskType) { deskType.pathSeparator }
+    val deviceState = koinInject<DeviceState>()
+    val networkState = koinInject<NetworkState>()
+    val fileBookmarkState = koinInject<FileBookmarkState>()
+    val fileFilterState = koinInject<FileFilterState>()
+    val isHideFile by fileFilterState.isHideFile.collectAsState()
+    val deviceItems = deviceState.devices.toList()
+    val shareItems = deviceState.shares.toList()
+    val connectedNetworkItems = networkState.connectedNetworks
 
     fun splitPath(value: String): List<String> {
         if (value.isBlank()) return emptyList()
@@ -76,7 +89,10 @@ fun AppBarPath() {
 
     Row {
         DiskSwitchButton(
-            deskType,
+            deskType = deskType,
+            deviceItems = deviceItems,
+            shareItems = shareItems,
+            connectedNetworkItems = connectedNetworkItems,
             isSmallMode = true,
         ) { protocol, type ->
             fileState.updateDesk(protocol, type)
@@ -84,7 +100,15 @@ fun AppBarPath() {
 
         LazyRow(state = listState) {
             item {
-                RootPathSwitch()
+                RootPathSwitch(
+                    rootPath = rootPath,
+                    rootPaths = rootPaths,
+                    onSelectPath = { selectedPath ->
+                        scope.launch(Dispatchers.Default) {
+                            fileState.updatePath(selectedPath)
+                        }
+                    },
+                )
             }
 
             itemsIndexed(
@@ -94,9 +118,12 @@ fun AppBarPath() {
                 }
             ) { index, text ->
                 val nowPath = buildPath(rootPath.path, paths.subList(0, index), pathSeparator)
-                PathSwitch(
-                    text,
-                    nowPath,
+                PathSwitchContainer(
+                    name = text,
+                    path = nowPath,
+                    isHideFile = isHideFile,
+                    bookmarks = fileBookmarkState.bookmarks.toList(),
+                    loadFileAndFolder = fileState::getFileAndFolder,
                     onClick = {
                         scope.launch(Dispatchers.Default) {
                             if (!(deskType is Share && (deskType as Share).protocol == ShareProtocol.System)) {
@@ -124,13 +151,11 @@ fun AppBarPath() {
  * 根路径切换组件，用于显示根路径的切换按钮
  */
 @Composable
-fun RootPathSwitch() {
-    val scope = rememberCoroutineScope()
-
-    val fileState = koinInject<FileState>()
-    val rootPath by fileState.rootPath.collectAsState()
-    val rootPaths by fileState.rootPaths.collectAsState()
-
+fun RootPathSwitch(
+    rootPath: PathInfo,
+    rootPaths: List<PathInfo>,
+    onSelectPath: (String) -> Unit,
+) {
     var expanded by remember { mutableStateOf(false) }
 
     Box(modifier = Modifier.wrapContentSize(Alignment.TopStart)) {
@@ -156,11 +181,7 @@ fun RootPathSwitch() {
             } else {
                 null
             },
-            onClick = {
-                scope.launch(Dispatchers.Default) {
-                    fileState.updatePath(rootPath.path)
-                }
-            }
+            onClick = { onSelectPath(rootPath.path) }
         )
 
         DropdownMenu(
@@ -171,9 +192,7 @@ fun RootPathSwitch() {
                 DropdownMenuItem(
                     text = { Text(path) },
                     onClick = {
-                        scope.launch(Dispatchers.Default) {
-                            fileState.updatePath(path)
-                        }
+                        onSelectPath(path)
                         expanded = false
                     })
             }
@@ -214,25 +233,25 @@ internal data class PathSwitchDropdownUiState(
  * @param onSelected 选中回调函数，参数为选中的路径
  */
 @Composable
-fun PathSwitch(
+internal fun PathSwitchContainer(
     name: String,
     path: String,
+    isHideFile: Boolean,
+    bookmarks: List<DrawerBookmark>,
+    loadFileAndFolder: suspend (String) -> Result<List<FileSimpleInfo>>,
     selected: Boolean = false,
     onClick: () -> Unit,
     onSelected: (String) -> Unit
 ) {
-    val fileState = koinInject<FileState>()
-    val fileBookMarkState = koinInject<FileBookmarkState>()
     var fileInfos by remember { mutableStateOf<List<FileSimpleInfo>>(listOf()) }
+    val currentLoadFileAndFolder by rememberUpdatedState(loadFileAndFolder)
 
-    val fileFilterState = koinInject<FileFilterState>()
-
-    LaunchedEffect(path, fileFilterState.isHideFile.value) {
-        val fileAndFolder = fileState.getFileAndFolder(path)
+    LaunchedEffect(path, isHideFile) {
+        val fileAndFolder = currentLoadFileAndFolder(path)
         if (fileAndFolder.isSuccess) {
             fileInfos = (fileAndFolder.getOrNull() ?: emptyList())
                 .filter { item -> item.isDirectory }
-                .filter { item -> item.isHidden == fileFilterState.isHideFile.value }
+                .filter { item -> item.isHidden == isHideFile }
                 .sortedWith(NaturalOrderComparator())
         }
     }
@@ -244,7 +263,7 @@ fun PathSwitch(
     }
 
     // 尝试按路径命中书签：命中后替换显示名称，并准备左侧图标
-    val matchedBookmark = fileBookMarkState.bookmarks.firstOrNull { item -> item.path == fullPath }
+    val matchedBookmark = bookmarks.firstOrNull { item -> item.path == fullPath }
     var displayName = name
     if (matchedBookmark?.name != null) {
         displayName = "${matchedBookmark.name}(${name})"
@@ -265,7 +284,7 @@ fun PathSwitch(
         )
     }
 
-    RenderPathSwitch(displayName, dropdownUiState, selected, onClick, onSelected, leadingIcon)
+    PathSwitch(displayName, dropdownUiState, selected, onClick, onSelected, leadingIcon)
 }
 
 /**
@@ -278,7 +297,7 @@ fun PathSwitch(
  * @param leadingIcon 左侧图标插槽（命中书签时显示）
  */
 @Composable
-internal fun RenderPathSwitch(
+internal fun PathSwitch(
     name: String,
     dropdownUiState: PathSwitchDropdownUiState,
     selected: Boolean,
@@ -326,6 +345,18 @@ internal fun RenderPathSwitch(
             }
         }
     }
+}
+
+@Composable
+internal fun RenderPathSwitch(
+    name: String,
+    dropdownUiState: PathSwitchDropdownUiState,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onSelected: (String) -> Unit,
+    leadingIcon: (@Composable (() -> Unit))? = null,
+) {
+    PathSwitch(name, dropdownUiState, selected, onClick, onSelected, leadingIcon)
 }
 
 private const val PATH_SWITCH_LABEL_MAX_CHARS = 24

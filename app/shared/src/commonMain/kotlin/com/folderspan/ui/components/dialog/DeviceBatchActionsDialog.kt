@@ -16,10 +16,8 @@ import androidx.compose.ui.unit.dp
 import com.folderspan.data.main.device.DeviceConnectType
 import com.folderspan.ui.components.menu.EditableExposedDropdownMenu
 import com.folderspan.ui.components.model.DeviceConnectOptionsUiState
+import com.folderspan.ui.components.model.DeviceRoleOptionsUiState
 import com.folderspan.ui.components.model.StringListUiState
-import com.folderspan.ui.components.model.buildDeviceRoleOptionsUiState
-import com.folderspan.ui.state.device.DeviceRoleState
-import org.koin.compose.koinInject
 
 data class DeviceBatchServerAccessResult(
     val connectionType: DeviceConnectType,
@@ -31,14 +29,10 @@ fun DeviceBatchServerAccessDialog(
     count: Int,
     eligibleCount: Int,
     connectionOptions: DeviceConnectOptionsUiState,
+    roleOptions: DeviceRoleOptionsUiState,
     onDismissRequest: () -> Unit,
     onConfirm: (DeviceBatchServerAccessResult) -> Unit
 ) {
-    val roleState = koinInject<DeviceRoleState>()
-    LaunchedEffect(roleState) {
-        roleState.refresh()
-    }
-    val roleOptions = buildDeviceRoleOptionsUiState(roleState.roles)
     val roleNames = roleOptions.names
     var selectedConnection by remember(connectionOptions) {
         mutableStateOf(connectionOptions.labels.firstOrNull().orEmpty())

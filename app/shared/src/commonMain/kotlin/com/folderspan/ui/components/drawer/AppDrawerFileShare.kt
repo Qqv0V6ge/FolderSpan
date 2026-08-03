@@ -28,25 +28,28 @@ import org.koin.compose.koinInject
 
 private const val FILE_SHARE_ADDRESS_REFRESH_INTERVAL_MS = 10_000L
 
+internal data class AppDrawerFileShareUiState(
+    val isVisible: Boolean,
+    val address: String,
+    val port: Int,
+    val filesCount: Int,
+    val connectedDevicesCount: Int,
+    val isStoppingService: Boolean,
+    val onOpen: () -> Unit,
+    val onStopService: () -> Unit,
+)
+
 @Composable
-fun AppDrawerFileShare() {
+internal fun rememberAppDrawerFileShareUiState(): AppDrawerFileShareUiState {
     val mainState = koinInject<MainState>()
     val fileShareState = koinInject<FileShareState>()
     val settingsState = koinInject<SettingsState>()
     val httpShareFileServer = HttpShareFileServer.getInstance(fileShareState)
     val scope = rememberCoroutineScope()
 
-    // 使用共享状态
     val isServerRunning by fileShareState.isHttpServerRunning.collectAsState()
     val fileSharePort by settingsState.easyFileSharePort.collectAsState()
-
-    // 只有在服务运行时才显示
-    if (!isServerRunning) return
-
     val isDrawerExpanded by mainState.isExpandDrawer.collectAsState()
-
-    // 关闭服务确认对话框状态
-    var showStopServiceDialog by remember { mutableStateOf(false) }
     var isStoppingService by remember { mutableStateOf(false) }
 
     val address by produceState(
@@ -64,22 +67,54 @@ fun AppDrawerFileShare() {
     val connectedDevicesCount = fileShareState.authorizedLinkShareDevices.size
     val filesCount = fileShareState.files.size
 
+    return AppDrawerFileShareUiState(
+        isVisible = isServerRunning,
+        address = address,
+        port = fileSharePort,
+        filesCount = filesCount,
+        connectedDevicesCount = connectedDevicesCount,
+        isStoppingService = isStoppingService,
+        onOpen = { mainState.pushScreen(FileShareScreen) },
+        onStopService = {
+            if (!isStoppingService) {
+                scope.launch {
+                    isStoppingService = true
+                    try {
+                        withContext(Dispatchers.Default) {
+                            httpShareFileServer.stop()
+                        }
+                        fileShareState.clearLinkShareRuntimeAuthorizations()
+                    } finally {
+                        isStoppingService = false
+                    }
+                }
+            }
+        },
+    )
+}
+
+@Composable
+internal fun AppDrawerFileShare(uiState: AppDrawerFileShareUiState) {
+    if (!uiState.isVisible) return
+    var showStopServiceDialog by remember { mutableStateOf(false) }
+
     AppDrawerItem(AppStrings.ui_link_sharing, actions = {}) {
         NavigationDrawerItem(
             icon = { Icon(Icons.Default.Share, null) },
             label = {
                 Column {
-                    Text("$address:$fileSharePort")
+                    Text("${uiState.address}:${uiState.port}")
                     Text(
-                        AppStrings.ui_number_shares_arg0_connections_arg1.format(arg0 = (filesCount).toString(), arg1 = (connectedDevicesCount).toString()),
+                        AppStrings.ui_number_shares_arg0_connections_arg1.format(
+                            arg0 = uiState.filesCount.toString(),
+                            arg1 = uiState.connectedDevicesCount.toString(),
+                        ),
                         style = typography.bodySmall
                     )
                 }
             },
             selected = false,
-            onClick = {
-                mainState.pushScreen(FileShareScreen)
-            },
+            onClick = uiState.onOpen,
             badge = {
                 IconButton(
                     onClick = {
@@ -100,7 +135,7 @@ fun AppDrawerFileShare() {
     if (showStopServiceDialog) {
         AlertDialog(
             onDismissRequest = {
-                if (!isStoppingService) {
+                if (!uiState.isStoppingService) {
                     showStopServiceDialog = false
                 }
             },
@@ -109,23 +144,12 @@ fun AppDrawerFileShare() {
             confirmButton = {
                 TextButton(
                     onClick = {
-                        if (isStoppingService) return@TextButton
-                        scope.launch {
-                            isStoppingService = true
-                            try {
-                                withContext(Dispatchers.Default) {
-                                    httpShareFileServer.stop()
-                                }
-                                fileShareState.clearLinkShareRuntimeAuthorizations()
-                                showStopServiceDialog = false
-                            } finally {
-                                isStoppingService = false
-                            }
-                        }
+                        if (uiState.isStoppingService) return@TextButton
+                        uiState.onStopService()
                     },
-                    enabled = !isStoppingService
+                    enabled = !uiState.isStoppingService
                 ) {
-                    if (isStoppingService) {
+                    if (uiState.isStoppingService) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                             Spacer(Modifier.width(8.dp))
@@ -139,7 +163,7 @@ fun AppDrawerFileShare() {
             dismissButton = {
                 TextButton(
                     onClick = { showStopServiceDialog = false },
-                    enabled = !isStoppingService
+                    enabled = !uiState.isStoppingService
                 ) {
                     Text(AppStrings.ui_cancel)
                 }

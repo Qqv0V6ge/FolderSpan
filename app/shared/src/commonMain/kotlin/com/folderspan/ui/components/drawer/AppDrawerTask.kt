@@ -21,32 +21,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.toIcon
-import com.folderspan.ui.components.dialog.TaskInfoDialog
-import com.folderspan.ui.screen.task.TaskListScreen
-import com.folderspan.ui.screen.task.TaskResultScreen
-import com.folderspan.ui.state.main.MainState
 import com.folderspan.ui.state.main.Task
-import com.folderspan.ui.state.main.TaskState
-import org.koin.compose.koinInject
 
 @Composable
-fun AppDrawerTask() {
-    val taskState = koinInject<TaskState>()
-    val mainState = koinInject<MainState>()
-    val tasks = remember(taskState.revision) {
-        taskState.tasks.toList()
-    }
-    var checkedTask by remember {
-        mutableStateOf<Task?>(null)
-    }
-
-    LaunchedEffect(tasks, checkedTask?.key) {
-        val checkedTaskKey = checkedTask?.key ?: return@LaunchedEffect
-        if (tasks.none { item -> item.key == checkedTaskKey }) {
-            checkedTask = null
-        }
-    }
-
+fun AppDrawerTask(
+    tasks: List<Task>,
+    onOpenTaskList: () -> Unit,
+    onTaskClick: (Task) -> Unit,
+) {
     if (tasks.isEmpty()) {
         return
     }
@@ -56,7 +38,7 @@ fun AppDrawerTask() {
             Icons.Default.ChevronRight,
             AppStrings.ui_task_list,
             Modifier.clip(RoundedCornerShape(25.dp))
-                .clickable { mainState.pushScreen(TaskListScreen) }
+                .clickable(onClick = onOpenTaskList)
         )
     }) {
         if (tasks.size > 1) {
@@ -72,9 +54,7 @@ fun AppDrawerTask() {
                     }
                 },
                 selected = false,
-                onClick = {
-                    mainState.pushScreen(TaskListScreen)
-                },
+                onClick = onOpenTaskList,
                 badge = {
                     Icon(Icons.Default.ExpandLess, null, Modifier.rotate(90f))
                 },
@@ -103,9 +83,7 @@ fun AppDrawerTask() {
                 }
             },
             selected = false,
-            onClick = {
-                checkedTask = task
-            },
+            onClick = { onTaskClick(task) },
             badge = {
                 when (task.status) {
                     StatusEnum.SUCCESS -> {}
@@ -130,20 +108,6 @@ fun AppDrawerTask() {
                 }
             },
             modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
-        )
-    }
-    if (checkedTask != null) {
-        TaskInfoDialog(
-            checkedTask!!,
-            onConfirm = {},
-            onDismiss = {
-                checkedTask = null
-            },
-            onToResult = {
-                val task = checkedTask ?: return@TaskInfoDialog
-                mainState.pushScreen(TaskResultScreen(task))
-                checkedTask = null
-            }
         )
     }
 }

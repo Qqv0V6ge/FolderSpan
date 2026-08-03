@@ -88,7 +88,7 @@ private fun RemoteFilesLocalPastePreview(
     val snackbarHostState = remember { SnackbarHostState() }
 
     Column(modifier = modifier) {
-        HomeScreen.HomeBottomBar(
+        HomeScreen.HomeBottomBarContainer(
             snackbarHostState = snackbarHostState,
             previewState = HomeBottomBarPreviewState(
                 selectedFiles = listOf(remoteFilesPreviewRemoteFolder()),

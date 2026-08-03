@@ -20,29 +20,37 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.folderspan.data.StatusEnum
+import com.folderspan.data.file.FileFilterType
 import com.folderspan.data.file.FileFilterSort
+import com.folderspan.data.file.FileInfo
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.DiskMenuPermission
 import com.folderspan.data.main.share.Share
 import com.folderspan.extensions.fileOperationKey
+import com.folderspan.extensions.getFilterByExtension
+import com.folderspan.ignore.IgnoreFileMenuItem
 import com.folderspan.ui.components.buttons.FileFilterButtonGroup
+import com.folderspan.ui.components.buttons.FileFilterButtonGroupUiState
 import com.folderspan.ui.components.buttons.SortButton
 import com.folderspan.ui.components.buttons.buildFileFilterButtonGroupUiState
 import com.folderspan.ui.components.dialog.*
 import com.folderspan.ui.components.file.FileCard
-import com.folderspan.ui.components.file.FileCardMenu
 import com.folderspan.ui.components.file.FileGridCard
 import com.folderspan.ui.components.file.FileItemOperationStatus
+import com.folderspan.ui.components.file.FileMenu
 import com.folderspan.ui.components.file.FileMenuTrigger
 import com.folderspan.ui.components.file.hasAnyFileCardMenuPermission
+import com.folderspan.ui.components.file.resolveFileCardMenuPermission
 import com.folderspan.ui.components.grid.GridList
 import com.folderspan.ui.components.grid.GridListFabPadding
 import com.folderspan.ui.components.grid.toGridListErrorState
 import com.folderspan.ui.components.model.FileListUiState
 import com.folderspan.ui.navigation.LocalAppNavigator
+import com.folderspan.ui.screen.file.share.FileShareScreen
 import com.folderspan.ui.state.file.FileFavoriteState
 import com.folderspan.ui.state.file.FileFilterState
 import com.folderspan.ui.state.file.FileRecentState
+import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.main.*
 import com.folderspan.ui.state.main.DrawerState
@@ -62,6 +70,15 @@ private enum class FileListContentType {
     List,
     Grid,
 }
+
+data class FileFilterButtonsUiState(
+    val filterGroup: FileFilterButtonGroupUiState,
+    val sortType: FileFilterSort,
+    val isHideFile: Boolean,
+    val searchText: String,
+    val isSearchActive: Boolean,
+    val ignoreFileMenuItems: List<IgnoreFileMenuItem>,
+)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -93,13 +110,18 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
 
     val fileFilterState = koinInject<FileFilterState>()
     val updateKey by fileFilterState.updateKey.collectAsState()
+    val fileFilterSortType by fileFilterState.sortType.collectAsState()
     val isHideFile by fileFilterState.isHideFile.collectAsState()
+    val searchText by fileFilterState.searchText.collectAsState()
+    val isSearchActive by fileFilterState.isSearchText.collectAsState()
+    val ignoreFileMenuItems by fileFilterState.ignoreFileMenuItems.collectAsState()
     LaunchedEffect(deskType, path) {
         fileFilterState.bindPathPreferenceScope(deskType, path)
     }
 
     val fileFavoriteState = koinInject<FileFavoriteState>()
     val currentFavorites by fileFavoriteState.currentFavorites.collectAsState()
+    val fileShareState = koinInject<FileShareState>()
 
     val fileRecentState = koinInject<FileRecentState>()
 
@@ -285,12 +307,51 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
         }
     }
 
+    val filterFileTypes = fileFilterState.filterFileTypes.toList()
+    val selectedFilterTypes = fileFilterState.filterFileExtensions.toList()
+    val fileFilterButtonGroupUiState = remember(
+        displayEntries,
+        filterFileTypes,
+        selectedFilterTypes,
+        isHideFile,
+    ) {
+        buildFileFilterButtonGroupUiState(
+            fileAndFolder = displayEntries,
+            filterFileTypes = filterFileTypes,
+            filterFileExtensions = selectedFilterTypes,
+            isHide = isHideFile,
+        )
+    }
     FileFilterButtons(
-        fileListUiState = FileListUiState(displayEntries),
-        onHideFileToggle = {
+        uiState = FileFilterButtonsUiState(
+            filterGroup = fileFilterButtonGroupUiState,
+            sortType = fileFilterSortType,
+            isHideFile = isHideFile,
+            searchText = searchText,
+            isSearchActive = isSearchActive,
+            ignoreFileMenuItems = ignoreFileMenuItems,
+        ),
+        onFilterTypeChange = { isSelected, fileFilterType ->
+            val changed = if (isSelected) {
+                fileFilterState.filterFileExtensions.remove(fileFilterType)
+            } else if (fileFilterType !in fileFilterState.filterFileExtensions) {
+                fileFilterState.filterFileExtensions.add(fileFilterType)
+            } else {
+                false
+            }
+            if (changed) fileFilterState.updateFilerKey()
+        },
+        onSortChange = fileFilterState::updateSortType,
+        onHideFileChange = { newValue ->
+            fileFilterState.updateHideFile(newValue)
             userOverrideHideFile = true
             autoShowHiddenApplied = false
-        }
+        },
+        onIgnoreFileToggle = fileFilterState::toggleIgnoreFile,
+        onSearch = { query ->
+            fileFilterState.updateSearchText(query)
+            fileFilterState.updateSearch(query.isNotEmpty())
+        },
     )
 
     val navigator = LocalAppNavigator.current
@@ -395,9 +456,18 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
             }
             val anchoredMenuContent: @Composable (() -> Unit)? = if (isMenuTarget) {
                 {
-                    FileCardMenu(
+                    val menuPermission = resolveFileCardMenuPermission(
+                        basePermission = baseMenuPermission,
                         file = item,
-                        onRemove = onRemove,
+                        isFileChecked = isSelected,
+                        currentSelectionDisallowsPaste = selectionDisallowsPaste,
+                        isPasteCopyFile = isPasteCopyFile,
+                        isPasteMoveFile = isPasteMoveFile,
+                        hasNavigator = navigator != null,
+                    )
+                    FileMenu(
+                        permission = menuPermission,
+                        isFavorite = currentFavorites.contains(item.path),
                         showTrigger = false,
                         expanded = true,
                         onExpandedChange = { expanded ->
@@ -405,7 +475,53 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
                                 menuTargetKey = null
                             }
                         },
-                        actionScope = scope,
+                        onPaste = {
+                            scope.launch {
+                                if (isPasteCopyFile) homeState.pasteCopyFile(item)
+                                if (isPasteMoveFile) homeState.pasteMoveFile(item.path)
+                            }
+                        },
+                        onCopy = {
+                            if (isPasteCopyFile) homeState.cancelCopyFile()
+                            if (isPasteMoveFile) homeState.cancelMoveFile()
+                            homeState.clearCheckedFiles()
+                            homeState.checkedFileSimpleInfo.add(item)
+                            homeState.copyFile()
+                        },
+                        onMove = {
+                            if (isPasteCopyFile) homeState.cancelCopyFile()
+                            if (isPasteMoveFile) homeState.cancelMoveFile()
+                            homeState.clearCheckedFiles()
+                            homeState.checkedFileSimpleInfo.add(item)
+                            homeState.moveFile()
+                        },
+                        onDelete = onRemove,
+                        onRead = {
+                            navigator?.push(
+                                FileEditorScreen(
+                                    file = item,
+                                    canWrite = menuPermission.write,
+                                )
+                            )
+                        },
+                        onRename = {
+                            homeState.updateFileInfo(item)
+                            homeState.updateRenameFile(true)
+                        },
+                        onSetting = {
+                            println("需要设置的文件 ${homeState.checkedFileSimpleInfo.toList()}")
+                        },
+                        onFavorite = {
+                            scope.launch { fileFavoriteState.toggleFavorite(item) }
+                        },
+                        onShare = {
+                            fileShareState.updateIncomingFiles(listOf(item))
+                            navigator?.push(FileShareScreen)
+                        },
+                        onInfo = {
+                            homeState.updateFileInfo(item)
+                            homeState.updateViewFile(true)
+                        },
                     )
                 }
             } else {
@@ -479,10 +595,15 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
         }
     }
     if (isViewFile && fileInfo != null) {
-        FileInfoDialog(fileInfo!!) {
-            homeState.updateFileInfo(null)
-            homeState.updateViewFile(false)
-        }
+        FileInfoDialogContainer(
+            fileInfo = fileInfo!!,
+            fileState = fileState,
+            fileFilterState = fileFilterState,
+            onCancel = {
+                homeState.updateFileInfo(null)
+                homeState.updateViewFile(false)
+            },
+        )
     }
 
     if (isRemoteOpenConfirmDialog && remoteOpenFile != null) {
@@ -503,67 +624,108 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
 
 }
 
+@Composable
+private fun FileInfoDialogContainer(
+    fileInfo: FileSimpleInfo,
+    fileState: FileState,
+    fileFilterState: FileFilterState,
+    onCancel: () -> Unit,
+) {
+    val rootPath by fileState.rootPath.collectAsState()
+    var errorText by remember(fileInfo.path) { mutableStateOf("") }
+    var totalSize by remember(fileInfo.path) { mutableStateOf(if (fileInfo.isDirectory) 0L else fileInfo.size) }
+    var fileCount by remember(fileInfo.path) { mutableStateOf(if (fileInfo.isDirectory) 0 else 1) }
+    var folderCount by remember(fileInfo.path) { mutableStateOf(0) }
+    var isTraversing by remember(fileInfo.path) { mutableStateOf(false) }
+    var fullInfo by remember(fileInfo.path) { mutableStateOf<FileInfo?>(null) }
+    var fullInfoError by remember(fileInfo.path) { mutableStateOf("") }
+
+    LaunchedEffect(fileInfo) {
+        errorText = ""
+        if (fileInfo.isDirectory) {
+            isTraversing = true
+            try {
+                fileState.summarizeFileProperties(fileInfo) { summary ->
+                    totalSize = summary.totalSize
+                    fileCount = summary.fileCount
+                    folderCount = summary.folderCount
+                }.onFailure { throwable ->
+                    errorText = throwable.message.orEmpty()
+                }
+            } finally {
+                isTraversing = false
+            }
+        }
+    }
+
+    LaunchedEffect(fileInfo.path) {
+        fullInfoError = ""
+        fileState.getFileInfo(fileInfo.path)
+            .onSuccess { info -> fullInfo = info }
+            .onFailure { throwable -> fullInfoError = throwable.message.orEmpty() }
+    }
+
+    val fileTypeText = remember(fileInfo, fileFilterState.filterFileTypes) {
+        if (fileInfo.isDirectory) {
+            AppStrings.ui_folder
+        } else {
+            val filterName = fileFilterState.filterFileTypes
+                .getFilterByExtension(fileInfo.mineType)
+                ?.name
+                .orEmpty()
+            AppStrings.ui_file_arg0.format(arg0 = filterName.takeIf(String::isNotEmpty)?.let { "($it)" }.orEmpty())
+        }
+    }
+    FileInfoDialog(
+        uiState = FileInfoDialogUiState(
+            fileInfo = fileInfo,
+            totalSize = totalSize,
+            freeSpace = rootPath.freeSpace,
+            totalSpace = rootPath.totalSpace,
+            fileCount = fileCount,
+            folderCount = folderCount,
+            isTraversing = isTraversing,
+            errorText = errorText,
+            fullInfo = fullInfo,
+            fullInfoError = fullInfoError,
+            fileTypeText = fileTypeText,
+        ),
+        onCancel = onCancel,
+    )
+}
+
 
 @Composable
 fun FileFilterButtons(
-    fileListUiState: FileListUiState,
-    onHideFileToggle: (Boolean) -> Unit = {}
+    uiState: FileFilterButtonsUiState,
+    onFilterTypeChange: (Boolean, FileFilterType) -> Unit,
+    onSortChange: (FileFilterSort) -> Unit,
+    onHideFileChange: (Boolean) -> Unit,
+    onIgnoreFileToggle: (String) -> Unit,
+    onSearch: (String) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val fileFilterState = koinInject<FileFilterState>()
-    val fileFilterSortType by fileFilterState.sortType.collectAsState()
-    val isHideFile by fileFilterState.isHideFile.collectAsState()
-    val searchText by fileFilterState.searchText.collectAsState()
-    val isSearchActive by fileFilterState.isSearchText.collectAsState()
-    val ignoreFileMenuItems by fileFilterState.ignoreFileMenuItems.collectAsState()
-
     var showSearchDialog by remember { mutableStateOf(false) }
     var searchDraft by remember { mutableStateOf("") }
-    val fileAndFolder = fileListUiState.files
-    val filterFileTypes = fileFilterState.filterFileTypes.toList()
-    val selectedFilterTypes = fileFilterState.filterFileExtensions.toList()
-    val fileFilterButtonGroupUiState = remember(
-        fileAndFolder,
-        filterFileTypes,
-        selectedFilterTypes,
-        isHideFile,
-    ) {
-        buildFileFilterButtonGroupUiState(
-            fileAndFolder = fileAndFolder,
-            filterFileTypes = filterFileTypes,
-            filterFileExtensions = selectedFilterTypes,
-            isHide = isHideFile,
-        )
-    }
 
-    Row {
+    Row(modifier) {
         FileFilterButtonGroup(
-            uiState = fileFilterButtonGroupUiState,
-            onCheckedFileFilterTypeChange = { isSelected, fileFilterType ->
-                val changed = if (isSelected) {
-                    fileFilterState.filterFileExtensions.remove(fileFilterType)
-                } else if (fileFilterType !in fileFilterState.filterFileExtensions) {
-                    fileFilterState.filterFileExtensions.add(fileFilterType)
-                } else {
-                    false
-                }
-                if (changed) {
-                    fileFilterState.updateFilerKey()
-                }
-            },
+            uiState = uiState.filterGroup,
+            onCheckedFileFilterTypeChange = onFilterTypeChange,
             modifier = Modifier.weight(1f)
         )
 
         Row(Modifier.padding(end = 6.dp)) {
-            val isSearchChecked = isSearchActive && searchText.isNotEmpty()
+            val isSearchChecked = uiState.isSearchActive && uiState.searchText.isNotEmpty()
             val isSortButtonActive = isFileSortButtonActive(
-                sortType = fileFilterSortType,
-                isHideFile = isHideFile,
-                hasActiveIgnoreFile = ignoreFileMenuItems.any { item -> item.enabled },
+                sortType = uiState.sortType,
+                isHideFile = uiState.isHideFile,
+                hasActiveIgnoreFile = uiState.ignoreFileMenuItems.any { item -> item.enabled },
             )
 
             if (isSearchChecked) {
                 FilledIconButton(onClick = {
-                    searchDraft = searchText
+                    searchDraft = uiState.searchText
                     showSearchDialog = true
                 }) {
                     Icon(
@@ -573,7 +735,7 @@ fun FileFilterButtons(
                 }
             } else {
                 IconButton(onClick = {
-                    searchDraft = searchText
+                    searchDraft = uiState.searchText
                     showSearchDialog = true
                 }) {
                     Icon(
@@ -584,20 +746,13 @@ fun FileFilterButtons(
             }
 
             SortButton(
-                sortType = fileFilterSortType,
-                onUpdateSort = { nextSort ->
-                    fileFilterState.updateSortType(nextSort)
-                },
+                sortType = uiState.sortType,
+                onUpdateSort = onSortChange,
                 isFilled = isSortButtonActive,
-                isHideFile = isHideFile,
-                onHideFileChange = { newValue ->
-                    fileFilterState.updateHideFile(newValue)
-                    onHideFileToggle(newValue)
-                },
-                ignoreFileMenuItems = ignoreFileMenuItems,
-                onIgnoreFileToggle = { fileName ->
-                    fileFilterState.toggleIgnoreFile(fileName)
-                },
+                isHideFile = uiState.isHideFile,
+                onHideFileChange = onHideFileChange,
+                ignoreFileMenuItems = uiState.ignoreFileMenuItems,
+                onIgnoreFileToggle = onIgnoreFileToggle,
             )
         }
     }
@@ -609,16 +764,14 @@ fun FileFilterButtons(
             onQueryChange = { item -> searchDraft = item },
             onConfirm = {
                 val trimmed = searchDraft.trim()
-                fileFilterState.updateSearchText(trimmed)
-                fileFilterState.updateSearch(trimmed.isNotEmpty())
+                onSearch(trimmed)
                 showSearchDialog = false
             },
             onDismissRequest = { showSearchDialog = false },
             confirmText = AppStrings.ui_search,
             dismissText = AppStrings.ui_reset,
             onDismissButtonClick = {
-                fileFilterState.updateSearchText("")
-                fileFilterState.updateSearch(false)
+                onSearch("")
                 searchDraft = ""
                 showSearchDialog = false
             },

@@ -10,7 +10,19 @@ import com.folderspan.data.file.FileSimpleInfo
 @Composable
 private fun FileInfoDialogPreview() {
     FileInfoDialog(
-        fileInfo = FileSimpleInfo.nullFileSimpleInfo(),
+        uiState = FileInfoDialogUiState(
+            fileInfo = FileSimpleInfo.nullFileSimpleInfo(),
+            totalSize = 0,
+            freeSpace = 0,
+            totalSpace = 0,
+            fileCount = 0,
+            folderCount = 0,
+            isTraversing = false,
+            errorText = "",
+            fullInfo = null,
+            fullInfoError = "",
+            fileTypeText = AppStrings.ui_file,
+        ),
         onCancel = {}
     )
 }

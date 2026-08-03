@@ -39,16 +39,17 @@ import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
 internal data class AppDrawerBookmarkUiState(
-    val mainState: MainState,
-    val fileState: FileState,
-    val drawerState: DrawerState,
     val path: String,
     val deskType: DiskBase,
     val isExpanded: Boolean,
     val isFavorite: Boolean,
     val isRecent: Boolean,
     val bookmarks: List<DrawerBookmark>,
-    val scope: kotlinx.coroutines.CoroutineScope,
+    val onBookmarkClick: (DrawerBookmark) -> Unit,
+    val onOpenRecent: () -> Unit,
+    val onOpenFavorites: () -> Unit,
+    val onManageBookmarks: () -> Unit,
+    val onToggleExpanded: () -> Unit,
 )
 
 @Composable
@@ -75,16 +76,35 @@ internal fun rememberAppDrawerBookmarkUiState(): AppDrawerBookmarkUiState {
     val bookmarks = remember(bookmarkSnapshot) { bookmarkSnapshot }
 
     return AppDrawerBookmarkUiState(
-        mainState = mainState,
-        fileState = fileState,
-        drawerState = drawerState,
         path = path,
         deskType = deskType,
         isExpanded = isExpandBookmark,
         isFavorite = isFavorite,
         isRecent = isRecent,
         bookmarks = bookmarks,
-        scope = scope,
+        onBookmarkClick = { bookmark ->
+            scope.launch(Dispatchers.Default) {
+                if (deskType is Share) {
+                    fileState.updateDesk(
+                        protocol = FileProtocol.Local,
+                        type = Local(),
+                        pathOverride = bookmark.path,
+                    )
+                } else {
+                    fileState.updatePath(bookmark.path)
+                }
+            }
+            if (mainState.navigator?.canPop == true) {
+                mainState.navigator?.popUntilRoot()
+            }
+            if (mainState.windowSize == WindowSizeClass.Compact) {
+                mainState.updateExpandDrawer(false)
+            }
+        },
+        onOpenRecent = { mainState.pushScreen(RecentScreen()) },
+        onOpenFavorites = { mainState.pushScreen(FavoriteScreen()) },
+        onManageBookmarks = { mainState.pushScreen(BookmarkManageScreen()) },
+        onToggleExpanded = { drawerState.updateExpandBookmark(!isExpandBookmark) },
     )
 }
 
@@ -115,25 +135,7 @@ internal fun LazyListScope.appDrawerBookmark(uiState: AppDrawerBookmarkUiState) 
                 icon = { Icon(bookmark.icon(), null) },
                 label = { Text(bookmark.name) },
                 selected = !uiState.isFavorite && !uiState.isRecent && uiState.path == bookmark.path,
-                onClick = {
-                    uiState.scope.launch(Dispatchers.Default) {
-                        if (uiState.deskType is Share) {
-                            uiState.fileState.updateDesk(
-                                protocol = FileProtocol.Local,
-                                type = Local(),
-                                pathOverride = bookmark.path
-                            )
-                        } else {
-                            uiState.fileState.updatePath(bookmark.path)
-                        }
-                    }
-                    if (uiState.mainState.navigator?.canPop == true) {
-                        uiState.mainState.navigator?.popUntilRoot()
-                    }
-                    if (uiState.mainState.windowSize == WindowSizeClass.Compact) {
-                        uiState.mainState.updateExpandDrawer(false)
-                    }
-                },
+                onClick = { uiState.onBookmarkClick(bookmark) },
                 modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
             )
         }
@@ -154,7 +156,7 @@ private fun AppDrawerBookmarkActions(uiState: AppDrawerBookmarkUiState) {
             Icons.Default.History,
             null,
             Modifier.clip(RoundedCornerShape(25.dp))
-                .clickable { uiState.mainState.pushScreen(RecentScreen()) },
+                .clickable(onClick = uiState.onOpenRecent),
             tint = if (uiState.isRecent) MaterialTheme.colorScheme.primary else LocalContentColor.current
         )
         Spacer(Modifier.width(8.dp))
@@ -162,7 +164,7 @@ private fun AppDrawerBookmarkActions(uiState: AppDrawerBookmarkUiState) {
             Icons.Default.Favorite,
             null,
             Modifier.clip(RoundedCornerShape(25.dp))
-                .clickable { uiState.mainState.pushScreen(FavoriteScreen()) },
+                .clickable(onClick = uiState.onOpenFavorites),
             tint = if (uiState.isFavorite) MaterialTheme.colorScheme.primary else LocalContentColor.current
         )
         Spacer(Modifier.width(8.dp))
@@ -170,16 +172,14 @@ private fun AppDrawerBookmarkActions(uiState: AppDrawerBookmarkUiState) {
             Icons.Default.BookmarkAdd,
             null,
             Modifier.clip(RoundedCornerShape(25.dp))
-                .clickable {
-                    uiState.mainState.pushScreen(BookmarkManageScreen())
-                }
+                .clickable(onClick = uiState.onManageBookmarks),
         )
         Spacer(Modifier.width(8.dp))
         Icon(
             if (uiState.isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
             null,
             Modifier.clip(RoundedCornerShape(25.dp))
-                .clickable { uiState.drawerState.updateExpandBookmark(!uiState.isExpanded) }
+                .clickable(onClick = uiState.onToggleExpanded)
         )
     }
 }

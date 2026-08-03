@@ -34,9 +34,6 @@ import com.folderspan.ui.state.main.WebRtcRoomState
 import org.koin.compose.koinInject
 
 internal data class AppDrawerWebRtcUiState(
-    val mainState: MainState,
-    val deviceState: DeviceState,
-    val drawerState: DrawerState,
     val isExpanded: Boolean,
     val hasActiveRoomConfig: Boolean,
     val activeRoom: WebRtcRoomProfile?,
@@ -44,10 +41,16 @@ internal data class AppDrawerWebRtcUiState(
     val isConnecting: Boolean,
     val roomName: String,
     val roomSummary: String,
+    val onAddRoom: () -> Unit,
+    val onManageRooms: () -> Unit,
+    val onToggleExpanded: () -> Unit,
+    val onOpenActiveRoom: () -> Unit,
+    val onDisconnectActiveRoom: () -> Unit,
+    val onConnectRoom: (WebRtcRoomProfile) -> Unit,
 )
 
 @Composable
-internal fun AppDrawerWebRtc(): AppDrawerWebRtcUiState {
+internal fun rememberAppDrawerWebRtcUiState(): AppDrawerWebRtcUiState {
     val mainState = koinInject<MainState>()
     val roomState = koinInject<WebRtcRoomState>()
     val drawerState = koinInject<DrawerState>()
@@ -80,9 +83,6 @@ internal fun AppDrawerWebRtc(): AppDrawerWebRtcUiState {
     }
 
     return AppDrawerWebRtcUiState(
-        mainState = mainState,
-        deviceState = deviceState,
-        drawerState = drawerState,
         isExpanded = isExpandWebRtc,
         hasActiveRoomConfig = activeRoomConfig != null,
         activeRoom = activeRoom,
@@ -90,6 +90,12 @@ internal fun AppDrawerWebRtc(): AppDrawerWebRtcUiState {
         isConnecting = isConnecting,
         roomName = roomName,
         roomSummary = roomSummary,
+        onAddRoom = { mainState.pushScreen(WebRtcRoomEditScreen()) },
+        onManageRooms = { mainState.pushScreen(WebRtcRoomManageScreen()) },
+        onToggleExpanded = { drawerState.updateExpandWebRtc(!isExpandWebRtc) },
+        onOpenActiveRoom = { mainState.pushScreen(WebRtcRoomDevicesScreen()) },
+        onDisconnectActiveRoom = deviceState::disconnectWebRtcRoom,
+        onConnectRoom = deviceState::connectWebRtcRoom,
     )
 }
 
@@ -153,7 +159,7 @@ private fun AppDrawerWebRtcActions(uiState: AppDrawerWebRtcUiState) {
             null,
             Modifier
                 .clip(RoundedCornerShape(25.dp))
-                .clickable { uiState.mainState.pushScreen(WebRtcRoomEditScreen()) }
+                .clickable(onClick = uiState.onAddRoom)
         )
         Spacer(Modifier.width(8.dp))
         Icon(
@@ -161,7 +167,7 @@ private fun AppDrawerWebRtcActions(uiState: AppDrawerWebRtcUiState) {
             null,
             Modifier
                 .clip(RoundedCornerShape(25.dp))
-                .clickable { uiState.mainState.pushScreen(WebRtcRoomManageScreen()) }
+                .clickable(onClick = uiState.onManageRooms)
         )
         Spacer(Modifier.width(8.dp))
         Icon(
@@ -169,7 +175,7 @@ private fun AppDrawerWebRtcActions(uiState: AppDrawerWebRtcUiState) {
             null,
             Modifier
                 .clip(RoundedCornerShape(25.dp))
-                .clickable { uiState.drawerState.updateExpandWebRtc(!uiState.isExpanded) }
+                .clickable(onClick = uiState.onToggleExpanded)
         )
     }
 }
@@ -205,11 +211,11 @@ private fun AppDrawerActiveWebRtcRoomItem(uiState: AppDrawerWebRtcUiState) {
                     AppStrings.ui_disconnect,
                     Modifier
                         .clip(RoundedCornerShape(25.dp))
-                        .clickable { uiState.deviceState.disconnectWebRtcRoom() }
+                        .clickable(onClick = uiState.onDisconnectActiveRoom)
                 )
             }
         },
-        onClick = { uiState.mainState.pushScreen(WebRtcRoomDevicesScreen()) },
+        onClick = uiState.onOpenActiveRoom,
         modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
     )
 }
@@ -230,7 +236,7 @@ private fun AppDrawerPinnedWebRtcRoomItem(
         },
         badge = { Badge { Text(AppStrings.ui_not_connected) } },
         selected = false,
-        onClick = { uiState.deviceState.connectWebRtcRoom(room) },
+        onClick = { uiState.onConnectRoom(room) },
         modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
     )
 }

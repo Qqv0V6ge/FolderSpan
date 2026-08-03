@@ -25,8 +25,9 @@ import com.folderspan.data.main.DiskBase
 import com.folderspan.data.main.Local
 import com.folderspan.data.main.device.Device
 import com.folderspan.data.main.network.NetworkAccess
+import com.folderspan.db.FileFilter
 import com.folderspan.extensions.*
-import com.folderspan.ui.components.appbar.PathSwitch
+import com.folderspan.ui.components.appbar.PathSwitchContainer
 import com.folderspan.ui.components.buttons.FileFilterButtonGroup
 import com.folderspan.ui.components.buttons.SortButton
 import com.folderspan.ui.components.buttons.buildFileFilterButtonGroupUiState
@@ -35,11 +36,55 @@ import com.folderspan.ui.components.grid.GridListErrorState
 import com.folderspan.ui.components.grid.toGridListErrorState
 import com.folderspan.ui.components.model.FileFilterTypeListUiState
 import com.folderspan.ui.components.model.FileSelectionUiState
-import com.folderspan.ui.state.file.FileFilterState
+import com.folderspan.ui.state.file.DrawerBookmark
 import com.folderspan.utils.PathUtils
 import com.folderspan.utils.scrollToItemAfterFrame
 import kotlinx.coroutines.launch
-import org.koin.compose.koinInject
+
+@Immutable
+data class FileSelectorDependencies(
+    val configuredFileFilters: List<FileFilter> = emptyList(),
+    val bookmarks: List<DrawerBookmark> = emptyList(),
+)
+
+val LocalFileSelectorDependencies = staticCompositionLocalOf { FileSelectorDependencies() }
+
+private class FileSelectorDataSource(
+    val sessionKey: String,
+    val pathSeparator: String,
+    val loadRootPaths: suspend () -> Result<List<PathInfo>>,
+    val loadFiles: suspend (String) -> Result<List<FileSimpleInfo>>,
+)
+
+private fun createFileSelectorDataSource(deskType: DiskBase): FileSelectorDataSource {
+    val pathSeparator = deskType.pathSeparator.ifBlank { PathUtils.getPathSeparator() }
+    return when (deskType) {
+        is Local -> FileSelectorDataSource(
+            sessionKey = "local:${deskType.name}:$pathSeparator",
+            pathSeparator = pathSeparator,
+            loadRootPaths = PathUtils::getRootPaths,
+            loadFiles = { path -> path.getFileAndFolder() },
+        )
+        is Device -> FileSelectorDataSource(
+            sessionKey = "device:${deskType.id}:$pathSeparator",
+            pathSeparator = pathSeparator,
+            loadRootPaths = deskType.paths::getRootPaths,
+            loadFiles = deskType.paths::getList,
+        )
+        is NetworkAccess -> FileSelectorDataSource(
+            sessionKey = "network:${deskType.protocolId}:$pathSeparator",
+            pathSeparator = pathSeparator,
+            loadRootPaths = { Result.success(deskType.getRootPaths()) },
+            loadFiles = deskType::getList,
+        )
+        else -> FileSelectorDataSource(
+            sessionKey = "${deskType.name}:$pathSeparator",
+            pathSeparator = pathSeparator,
+            loadRootPaths = { Result.success(emptyList()) },
+            loadFiles = { Result.success(emptyList()) },
+        )
+    }
+}
 
 private fun splitPathSegments(path: String): List<String> {
     return path
@@ -137,6 +182,7 @@ fun FileSelector(
     onPathChanged: (String) -> Unit = {},
     fileFilterTypesUiState: FileFilterTypeListUiState = FileFilterTypeListUiState(),
     selectionFilterTypesUiState: FileFilterTypeListUiState = FileFilterTypeListUiState(),
+    dependencies: FileSelectorDependencies = LocalFileSelectorDependencies.current,
     isSingleSelection: Boolean = false,
 ) {
     // 协程作用域
@@ -146,16 +192,9 @@ fun FileSelector(
     val selectionFilterTypes = selectionFilterTypesUiState.items
     val currentOnPathChanged by rememberUpdatedState(onPathChanged)
 
-    val fileFilterState = koinInject<FileFilterState>()
-    val pathSeparator = remember(deskType.pathSeparator) {
-        deskType.pathSeparator.ifBlank { PathUtils.getPathSeparator() }
-    }
-    val selectorSessionKey = when (deskType) {
-        is Local -> "local:${deskType.name}:$pathSeparator"
-        is Device -> "device:${deskType.id}:$pathSeparator"
-        is NetworkAccess -> "network:${deskType.protocolId}:$pathSeparator"
-        else -> "${deskType.name}:$pathSeparator"
-    }
+    val dataSource = remember(deskType) { createFileSelectorDataSource(deskType) }
+    val pathSeparator = dataSource.pathSeparator
+    val selectorSessionKey = dataSource.sessionKey
 
     val rootFileInfos = remember { mutableStateListOf<PathInfo>() }
     var rootPath by remember { mutableStateOf("") }
@@ -189,12 +228,7 @@ fun FileSelector(
 
     LaunchedEffect(deskType, pathSeparator) {
         rootFileInfos.clear()
-
-        when (deskType) {
-            is Local -> rootFileInfos.addAll(PathUtils.getRootPaths().getOrDefault(listOf()))
-            is Device -> rootFileInfos.addAll(deskType.paths.getRootPaths().getOrDefault(listOf()))
-            is NetworkAccess -> rootFileInfos.addAll(deskType.getRootPaths())
-        }
+        rootFileInfos.addAll(dataSource.loadRootPaths().getOrDefault(emptyList()))
 
         updateRootPathFromPath(path, fallbackToFirst = true)
 
@@ -245,51 +279,16 @@ fun FileSelector(
         isLoading = true
 
         // 异步加载文件
-        when (deskType) {
-            is Local -> {
-                path.getFileAndFolder()
-                    .onSuccess { fileList ->
-                        files = fileList
-                        isLoading = false
-                    }
-                    .onFailure { error ->
-                        exception = error
-                        files = emptyList()
-                        isLoading = false
-                    }
+        dataSource.loadFiles(path)
+            .onSuccess { fileList ->
+                files = fileList
+                isLoading = false
             }
-
-            is Device -> {
-                deskType.paths.getList(path)
-                    .onSuccess { fileList ->
-                        files = fileList
-                        isLoading = false
-                    }
-                    .onFailure { error ->
-                        exception = error
-                        files = emptyList()
-                        isLoading = false
-                    }
-            }
-
-            is NetworkAccess -> {
-                deskType.getList(path)
-                    .onSuccess { fileList ->
-                        files = fileList
-                        isLoading = false
-                    }
-                    .onFailure { error ->
-                        exception = error
-                        files = emptyList()
-                        isLoading = false
-                    }
-            }
-
-            else -> {
+            .onFailure { error ->
+                exception = error
                 files = emptyList()
                 isLoading = false
             }
-        }
     }
 
     LaunchedEffect(path) {
@@ -364,9 +363,12 @@ fun FileSelector(
                         }
                     )
                 } else {
-                    PathSwitch(
-                        text,
-                        nowPath,
+                    PathSwitchContainer(
+                        name = text,
+                        path = nowPath,
+                        isHideFile = isHideFile,
+                        bookmarks = dependencies.bookmarks,
+                        loadFileAndFolder = dataSource.loadFiles,
                         onClick = {
                             val newPath = buildSelectorPath(basePath, paths.subList(0, index + 1), pathSeparator)
                             path = newPath
@@ -381,7 +383,10 @@ fun FileSelector(
             }
         }
 
-        val configuredFileFilters = fileFilterState.filterFileTypes.toList()
+        val configuredFileFilters = dependencies.configuredFileFilters
+        val configuredFiltersByExtension = remember(configuredFileFilters) {
+            configuredFileFilters.indexByExtension()
+        }
         val filterFiles = remember(
             files,
             isHideFile,
@@ -390,14 +395,12 @@ fun FileSelector(
             filterFileExtensions,
             fileFilterTypes,
         ) {
-            fileFilterState.prepareFileSimpleInfos(
-                files.filter(
+            files.filter(
                     isHidden = isHideFile,
                     sortType = fileFilterSortType,
                     filterFileTypes = configuredFileFilters,
                     filterFileExtensions = (filterFileExtensions + fileFilterTypes).toSet().toList(),
-                )
-            )
+                ).withFileFilterTypes(configuredFiltersByExtension)
         }
         val filterButtonGroupUiState = remember(
             filterFiles,
