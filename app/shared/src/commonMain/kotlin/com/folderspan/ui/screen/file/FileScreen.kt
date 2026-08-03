@@ -10,10 +10,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -32,7 +34,7 @@ import com.folderspan.ui.components.file.FileCardMenu
 import com.folderspan.ui.components.file.FileGridCard
 import com.folderspan.ui.components.file.FileItemOperationStatus
 import com.folderspan.ui.components.file.FileMenuTrigger
-import com.folderspan.ui.components.file.resolveFileCardMenuPermission
+import com.folderspan.ui.components.file.hasAnyFileCardMenuPermission
 import com.folderspan.ui.components.grid.GridList
 import com.folderspan.ui.components.grid.GridListFabPadding
 import com.folderspan.ui.components.grid.toGridListErrorState
@@ -50,6 +52,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+
+private data class FileListEntry(
+    val operationKey: String,
+    val file: FileSimpleInfo,
+)
+
+private enum class FileListContentType {
+    List,
+    Grid,
+}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -107,10 +119,17 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
     val files = remember(displayEntries, updateKey) {
         fileFilterState.filter(displayEntries, updateKey)
     }
+    val fileListEntries = remember(files) {
+        files.map { file ->
+            FileListEntry(
+                operationKey = file.fileOperationKey(),
+                file = file,
+            )
+        }
+    }
     val selectedFiles by remember(homeState) {
         derivedStateOf { homeState.checkedFileSimpleInfo.toList() }
     }
-    val selectedFileSet = remember(selectedFiles) { selectedFiles.toSet() }
     val selectedOperationKeys = remember(selectedFiles) {
         selectedFiles.map { item -> item.fileOperationKey() }.toSet()
     }
@@ -127,11 +146,36 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
     val initialScrollPosition = remember(scrollLocation) {
         fileState.getScrollPosition(scrollLocation)
     }
+    val cacheWindow = remember {
+        LazyLayoutCacheWindow(
+            aheadFraction = 0.5f,
+            behindFraction = 0.25f,
+        )
+    }
+    val lazyGridStateSaver = remember(cacheWindow) {
+        listSaver<LazyGridState, Int>(
+            save = { state ->
+                listOf(
+                    state.firstVisibleItemIndex,
+                    state.firstVisibleItemScrollOffset,
+                )
+            },
+            restore = { values ->
+                LazyGridState(
+                    cacheWindow = cacheWindow,
+                    firstVisibleItemIndex = values[0],
+                    firstVisibleItemScrollOffset = values[1],
+                )
+            },
+        )
+    }
     val lazyGridState = rememberSaveable(
         scrollLocation,
-        saver = LazyGridState.Saver,
+        cacheWindow,
+        saver = lazyGridStateSaver,
     ) {
         LazyGridState(
+            cacheWindow = cacheWindow,
             firstVisibleItemIndex = initialScrollPosition?.index ?: 0,
             firstVisibleItemScrollOffset = initialScrollPosition?.offset ?: 0,
         )
@@ -254,6 +298,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
     val selectionDisallowsPaste = remember(selectedFiles) {
         selectedFiles.size > 1 || selectedFiles.any { item -> item.isDirectory }
     }
+    val itemContentType = if (isFileGridView) FileListContentType.Grid else FileListContentType.List
 
     GridList(
         isLoading = isLoading && cachedEntries.isEmpty(),
@@ -265,8 +310,13 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
         horizontalSpacing = 0.dp,
         floatingActionButtonPadding = if (hasFloatingActionButton) GridListFabPadding else 0.dp
     ) {
-        items(files, key = { item -> item.fileOperationKey() }) { item ->
-            val itemOperationKey = item.fileOperationKey()
+        items(
+            items = fileListEntries,
+            key = FileListEntry::operationKey,
+            contentType = { itemContentType },
+        ) { entry ->
+            val item = entry.file
+            val itemOperationKey = entry.operationKey
             val isSelected = itemOperationKey in selectedOperationKeys
             val operationStatus = when {
                 itemOperationKey in deletingOperationKeys -> FileItemOperationStatus.Delete
@@ -274,16 +324,16 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
                 isSelected && isPasteMoveFile -> FileItemOperationStatus.Move
                 else -> null
             }
-            val menuPermission = resolveFileCardMenuPermission(
+            val hasMenuPermission = hasAnyFileCardMenuPermission(
                 basePermission = baseMenuPermission,
                 file = item,
-                isFileChecked = item in selectedFileSet,
+                isFileChecked = isSelected,
                 currentSelectionDisallowsPaste = selectionDisallowsPaste,
                 isPasteCopyFile = isPasteCopyFile,
                 isPasteMoveFile = isPasteMoveFile,
                 hasNavigator = navigator != null,
             )
-            val onMenuRequest: (() -> Unit)? = if (menuPermission.hasAnyPermission()) {
+            val onMenuRequest: (() -> Unit)? = if (hasMenuPermission) {
                 { menuTargetKey = itemOperationKey }
             } else {
                 null

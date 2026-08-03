@@ -121,6 +121,59 @@ class FileCardMenuTest {
         assertFalse(permission.write)
     }
 
+    @Test
+    fun lightweightMenuAvailabilityMatchesResolvedPermission() {
+        val basePermissions = listOf(
+            DiskMenuPermission(),
+            DiskMenuPermission(read = true),
+            DiskMenuPermission(write = true),
+            DiskMenuPermission(paste = true, copy = true, move = true),
+            DiskMenuPermission(share = true),
+            DiskMenuPermission(info = true),
+            allMenuPermissions,
+        )
+        val files = listOf(
+            file(path = "/file"),
+            file(path = "/folder", isDirectory = true),
+            file(path = "/shared-file", protocol = FileProtocol.Share),
+        )
+
+        for (basePermission in basePermissions) {
+            for (item in files) {
+                for (isFileChecked in listOf(false, true)) {
+                    for (selectionDisallowsPaste in listOf(false, true)) {
+                        for (isPasteCopyFile in listOf(false, true)) {
+                            for (isPasteMoveFile in listOf(false, true)) {
+                                for (hasNavigator in listOf(false, true)) {
+                                    val expected = resolveFileCardMenuPermission(
+                                        basePermission = basePermission,
+                                        file = item,
+                                        isFileChecked = isFileChecked,
+                                        currentSelectionDisallowsPaste = selectionDisallowsPaste,
+                                        isPasteCopyFile = isPasteCopyFile,
+                                        isPasteMoveFile = isPasteMoveFile,
+                                        hasNavigator = hasNavigator,
+                                    ).hasAnyPermission()
+                                    val actual = hasAnyFileCardMenuPermission(
+                                        basePermission = basePermission,
+                                        file = item,
+                                        isFileChecked = isFileChecked,
+                                        currentSelectionDisallowsPaste = selectionDisallowsPaste,
+                                        isPasteCopyFile = isPasteCopyFile,
+                                        isPasteMoveFile = isPasteMoveFile,
+                                        hasNavigator = hasNavigator,
+                                    )
+
+                                    assertEquals(expected, actual)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private val allMenuPermissions = DiskMenuPermission(
         read = true,
         write = true,

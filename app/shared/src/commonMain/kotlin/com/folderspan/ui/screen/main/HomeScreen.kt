@@ -14,11 +14,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.file.toIcon
 import com.folderspan.data.main.DiskMenuPermission
+import com.folderspan.extensions.fileOperationKey
 import com.folderspan.extensions.parsePath
 import com.folderspan.ui.components.appbar.AppBarPath
 import com.folderspan.ui.components.dialog.*
@@ -297,13 +301,30 @@ object HomeScreen : AppScreenRoute {
                     LazyColumn(modifier = Modifier.fillMaxWidth()) {
                         items(
                             items = selectedFiles,
-                            key = { item -> item.path }
+                            key = { item -> item.fileOperationKey() },
+                            contentType = { "selected-file" },
                         ) { file ->
+                            val headline = file.name.ifEmpty { file.path }
+                            val accessibilityDescription = remember(headline, file.path) {
+                                if (file.name.isEmpty()) headline else "$headline, ${file.path}"
+                            }
                             ListItem(
-                                modifier = Modifier.fillMaxWidth(),
-                                headlineContent = { Text(file.name.ifEmpty { file.path }) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .semantics {
+                                        contentDescription = accessibilityDescription
+                                    },
+                                headlineContent = {
+                                    Text(
+                                        text = headline,
+                                        modifier = Modifier.clearAndSetSemantics {},
+                                    )
+                                },
                                 supportingContent = {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Row(
+                                        modifier = Modifier.clearAndSetSemantics {},
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
                                         file.protocol.toIcon()
 
                                         if (file.name.isNotEmpty()) {
@@ -316,8 +337,13 @@ object HomeScreen : AppScreenRoute {
                                 },
                                 leadingContent = { FileIcon(file) },
                                 trailingContent = {
-                                    IconButton(onClick = { homeState.checkedFileSimpleInfo.remove(file) }) {
-                                        Icon(Icons.Default.Delete, contentDescription = AppStrings.ui_remove)
+                                    IconButton(
+                                        onClick = { homeState.checkedFileSimpleInfo.remove(file) },
+                                        modifier = Modifier.semantics {
+                                            contentDescription = AppStrings.ui_remove
+                                        },
+                                    ) {
+                                        Icon(Icons.Default.Delete, contentDescription = null)
                                     }
                                 }
                             )

@@ -17,6 +17,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -100,6 +103,22 @@ fun FileCard(
             if (file.isDirectory) AppStrings.ui_arg0_items.format(arg0 = (size).toString()) else size.formatFileSize()
         }
     }
+    val accessibilityDescription = remember(
+        file.name,
+        file.description,
+        sizeText,
+        createdDateText,
+        operationStatus,
+    ) {
+        listOfNotNull(
+            file.name.takeIf(String::isNotEmpty),
+            file.description.takeIf(String::isNotEmpty),
+            operationStatus?.label,
+            sizeText,
+            createdDateText,
+        ).joinToString(", ")
+    }
+    val selectionDescription = if (isSelected) AppStrings.ui_deselect else AppStrings.ui_select_file
     val itemModifier = if (itemAlpha < 1f) modifier.alpha(itemAlpha) else modifier
 
     ListItem(
@@ -109,7 +128,12 @@ fun FileCard(
             supportingColor = supportingColor
         ),
         overlineContent = if (file.description.isNotEmpty()) {
-            { Text(file.description) }
+            {
+                Text(
+                    text = file.description,
+                    modifier = Modifier.clearAndSetSemantics {},
+                )
+            }
         } else {
 //            if (file.isDirectory && bookmark != null) {
 //                { Text(bookmark.name) }
@@ -120,7 +144,9 @@ fun FileCard(
         headlineContent = {
             if (operationStatus != null) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clearAndSetSemantics {},
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -136,11 +162,19 @@ fun FileCard(
                     }
                 }
             } else if (file.name.isNotEmpty()) {
-                Text(file.name)
+                Text(
+                    text = file.name,
+                    modifier = Modifier.clearAndSetSemantics {},
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         },
         supportingContent = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.clearAndSetSemantics {},
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 file.protocol.toIcon()
 
                 if (isFavorite) {
@@ -167,12 +201,17 @@ fun FileCard(
             }
         },
         leadingContent = {
-            IconButton(onClick = onToggleSelect) {
+            IconButton(
+                onClick = onToggleSelect,
+                modifier = Modifier.semantics {
+                    contentDescription = selectionDescription
+                },
+            ) {
                 when {
                     isSelectionMode -> {
                         Icon(
                             imageVector = if (isSelected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
-                            contentDescription = if (isSelected) AppStrings.ui_deselect else AppStrings.ui_select_file
+                            contentDescription = null,
                         )
                     }
 
@@ -186,6 +225,9 @@ fun FileCard(
                 onClick = onClick,
                 onLongClick = onLongClick,
             )
+            .semantics(mergeDescendants = true) {
+                contentDescription = accessibilityDescription
+            }
     )
 }
 
@@ -228,6 +270,8 @@ fun FileGridCard(
         file.isHidden -> HIDDEN_FILE_ALPHA
         else -> 1f
     }
+    val accessibilityDescription = file.name.ifEmpty { AppStrings.ui_unnamed }
+    val selectionDescription = if (isSelected) AppStrings.ui_deselect else AppStrings.ui_select_file
     val itemModifier = if (itemAlpha < 1f) modifier.alpha(itemAlpha) else modifier
 
     Card(
@@ -236,7 +280,10 @@ fun FileGridCard(
             .combinedClickableWithContextClick(
                 onClick = onClick,
                 onLongClick = onLongClick,
-            ),
+            )
+            .semantics(mergeDescendants = true) {
+                contentDescription = accessibilityDescription
+            },
         shape = RoundedCornerShape(0.dp),
         colors = CardDefaults.cardColors(containerColor = containerColor)
     ) {
@@ -259,12 +306,19 @@ fun FileGridCard(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Spacer(Modifier.weight(1f))
-                IconButton(onClick = onToggleSelect, modifier = Modifier.size(52.dp)) {
+                IconButton(
+                    onClick = onToggleSelect,
+                    modifier = Modifier
+                        .size(52.dp)
+                        .semantics {
+                            contentDescription = selectionDescription
+                        },
+                ) {
                     when {
                         isSelectionMode -> {
                             Icon(
                                 imageVector = if (isSelected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
-                                contentDescription = if (isSelected) AppStrings.ui_deselect else AppStrings.ui_select_file,
+                                contentDescription = null,
                                 modifier = Modifier.size(34.dp),
                                 tint = headlineColor
                             )
@@ -279,6 +333,7 @@ fun FileGridCard(
                 Spacer(Modifier.weight(1f))
                 Text(
                     text = file.name.ifEmpty { AppStrings.ui_unnamed },
+                    modifier = Modifier.clearAndSetSemantics {},
                     style = MaterialTheme.typography.titleSmall,
                     color = headlineColor,
                     textAlign = TextAlign.Center,
@@ -565,6 +620,41 @@ internal fun resolveFileCardMenuPermission(
     )
 }
 
+internal fun hasAnyFileCardMenuPermission(
+    basePermission: DiskMenuPermission,
+    file: FileSimpleInfo,
+    isFileChecked: Boolean,
+    currentSelectionDisallowsPaste: Boolean,
+    isPasteCopyFile: Boolean,
+    isPasteMoveFile: Boolean,
+    hasNavigator: Boolean,
+): Boolean {
+    if (
+        basePermission.delete ||
+        basePermission.rename ||
+        basePermission.setting ||
+        basePermission.favorite ||
+        basePermission.info ||
+        (basePermission.share && hasNavigator)
+    ) {
+        return true
+    }
+    if (basePermission.read && !file.isDirectory && hasNavigator) {
+        return true
+    }
+
+    val applyPasteState = file.protocol != FileProtocol.Share
+    val canPaste = basePermission.paste &&
+        applyPasteState &&
+        (isPasteCopyFile || isPasteMoveFile) &&
+        !isFileChecked &&
+        !currentSelectionDisallowsPaste
+    val canCopyOrMove = (basePermission.copy || basePermission.move) &&
+        (!applyPasteState || (!isPasteCopyFile && !isPasteMoveFile)) &&
+        !isFileChecked
+    return canPaste || canCopyOrMove
+}
+
 internal fun resolveFileCardMenuPermission(
     basePermission: DiskMenuPermission,
     file: FileSimpleInfo,
@@ -743,10 +833,15 @@ fun FileMenu(
 
 @Composable
 internal fun FileMenuTrigger(onClick: () -> Unit) {
-    IconButton(onClick = onClick) {
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.semantics {
+            contentDescription = AppStrings.ui_more_actions
+        },
+    ) {
         Icon(
             Icons.Filled.MoreVert,
-            contentDescription = AppStrings.ui_more_actions,
+            contentDescription = null,
         )
     }
 }
