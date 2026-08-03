@@ -22,21 +22,21 @@ object DesktopDpiSupport {
         systemScale: Float? = readSystemScale()
     ) {
         if (!uiScalePropertyValue.isNullOrBlank()) {
-            LogKit.i(AppStrings.ui_desktop_ui_scaling_use_existing_jvm_configuration_uiscale_arg0.format(arg0 = (uiScalePropertyValue).toString()))
+            LogKit.i(AppStrings.ui_desktop_ui_scaling_use_existing_jvm_configuration_uiscale_arg0.format(arg0 = (uiScalePropertyValue)))
             return
         }
 
-        LogKit.i(AppStrings.ui_desktop_scale_automatic_detection_scale_arg0.format(arg0 = (systemScale?.let(::formatScale) ?: "unknown").toString()))
+        LogKit.i(AppStrings.ui_desktop_scale_automatic_detection_scale_arg0.format(arg0 = (systemScale?.let(::formatScale) ?: "unknown")))
 
         val targetScale = systemScale ?: return
         if (!shouldOverrideScale(currentScale = 1f, targetScale = targetScale)) {
-            LogKit.i(AppStrings.ui_desktop_ui_scaling_system_scaling_arg0_no_need_override.format(arg0 = (formatScale(targetScale)).toString()))
+            LogKit.i(AppStrings.ui_desktop_ui_scaling_system_scaling_arg0_no_need_override.format(arg0 = (formatScale(targetScale))))
             return
         }
 
         val scaleText = formatScale(targetScale)
         System.setProperty(UI_SCALE_PROPERTY, scaleText)
-        LogKit.i(AppStrings.ui_desktop_ui_scaling_auto_set_arg0.format(arg0 = (scaleText).toString()))
+        LogKit.i(AppStrings.ui_desktop_ui_scaling_auto_set_arg0.format(arg0 = (scaleText)))
     }
 
     fun readSystemScale(): Float? {
@@ -60,7 +60,7 @@ object DesktopDpiSupport {
             ?: macDetection?.asLogFields()
             ?: "platform=unsupported"
         LogKit.i(
-            AppStrings.ui_desktop_scaling_detection_os_arg0_arg1.format(arg0 = (osName).toString(), arg1 = (platformFields).toString()) +
+            AppStrings.ui_desktop_scaling_detection_os_arg0_arg1.format(arg0 = (osName), arg1 = (platformFields)) +
                 "transform=${transformScale?.let(::formatScale) ?: "unknown"}, " +
                 "dpi=${screenDpi ?: "unknown"}, dpiScale=${dpiScale?.let(::formatScale) ?: "unknown"}, " +
                 "selected=${systemScale?.let(::formatScale) ?: "unknown"}"
@@ -91,7 +91,7 @@ object DesktopDpiSupport {
         osName: String = System.getProperty("os.name").orEmpty()
     ): Float? {
         LogKit.i(
-            AppStrings.ui_compose_scaling_detection_os_arg0_current_arg1_target_arg2.format(arg0 = (osName).toString(), arg1 = (formatScale(currentDensity)).toString(), arg2 = (systemScale?.let(::formatScale) ?: "unknown").toString())
+            AppStrings.ui_compose_scaling_detection_os_arg0_current_arg1_target_arg2.format(arg0 = (osName), arg1 = (formatScale(currentDensity)), arg2 = (systemScale?.let(::formatScale) ?: "unknown"))
         )
 
         val targetScale = systemScale ?: return null
