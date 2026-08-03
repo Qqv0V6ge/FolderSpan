@@ -16,7 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.folderspan.data.file.getFileFilterType
+import com.folderspan.data.file.GetFileFilterType
 import com.folderspan.extensions.getExtensions
 import com.folderspan.ui.components.grid.GridList
 import com.folderspan.ui.components.grid.GridListFabPadding
@@ -86,7 +86,7 @@ class FileFilterScreen : AppScreenRoute {
                         } else {
                             null
                         },
-                        leadingContent = { getFileFilterType(fileFilter.type) },
+                        leadingContent = { GetFileFilterType(fileFilter.type) },
                         trailingContent = {
                             Icon(
                                 Icons.Outlined.Delete,

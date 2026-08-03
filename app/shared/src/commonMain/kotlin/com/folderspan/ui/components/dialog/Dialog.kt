@@ -839,7 +839,6 @@ fun TextFieldWithTypeDialog(
 @Composable
 fun FileWarningOperationDialog() {
     val operationState = koinInject<FileOperationState>()
-    val fileFilterState = koinInject<FileFilterState>()
 
     AlertDialog(
         modifier = Modifier.padding(16.dp),
@@ -865,7 +864,7 @@ fun FileWarningOperationDialog() {
                                 ListItem(
                                     headlineContent = { Text(file.src.name) },
                                     supportingContent = { FileWarningDialogItem(file.src) },
-                                    leadingContent = { FileIcon(file.src, fileFilterState = fileFilterState) },
+                                    leadingContent = { FileIcon(file.src) },
                                     trailingContent = {
                                         Badge(
                                             containerColor = MaterialTheme.colorScheme.primaryContainer
@@ -880,7 +879,7 @@ fun FileWarningOperationDialog() {
                                 ListItem(
                                     headlineContent = { Text(file.dest.name) },
                                     supportingContent = { FileWarningDialogItem(file.dest) },
-                                    leadingContent = { FileIcon(file.dest, fileFilterState = fileFilterState) },
+                                    leadingContent = { FileIcon(file.dest) },
                                     trailingContent = {
                                         Badge { Text(AppStrings.ui_old) }
                                     },

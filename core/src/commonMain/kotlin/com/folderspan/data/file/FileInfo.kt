@@ -12,6 +12,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.protobuf.ProtoNumber
 import kotlin.math.ceil
 import kotlin.time.Clock
@@ -55,6 +56,11 @@ data class FileSimpleInfo(
     @ProtoNumber(11) var protocolId: String = "",
     @ProtoNumber(12) val isIgnored: Boolean = false,
 ) {
+    @Transient
+    var fileFilterType: FileFilterType =
+        if (isDirectory) FileFilterType.Folder else FileFilterType.File
+        internal set
+
     companion object {
         fun nullFileSimpleInfo() = FileSimpleInfo(
             name = "",
@@ -95,7 +101,7 @@ data class FileSimpleInfo(
         protocolId: String? = null,
         isIgnored: Boolean? = null,
     ): FileSimpleInfo {
-        return FileSimpleInfo(
+        val copied = FileSimpleInfo(
             name = name ?: this.name,
             description = description ?: this.description,
             isDirectory = isDirectory ?: this.isDirectory,
@@ -109,6 +115,14 @@ data class FileSimpleInfo(
             protocolId = protocolId ?: this.protocolId,
             isIgnored = isIgnored ?: this.isIgnored,
         )
+        copied.fileFilterType = if (copied.isDirectory == this.isDirectory) {
+            fileFilterType
+        } else if (copied.isDirectory) {
+            FileFilterType.Folder
+        } else {
+            FileFilterType.File
+        }
+        return copied
     }
 
     suspend fun writeToFile(

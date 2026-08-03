@@ -126,7 +126,6 @@ private fun RemoteFilesPreviewFolderCard(
         modifier = modifier,
         onToggleSelect = {},
         onClick = {},
-        onRemove = {},
         trailingContent = {
             if (showMenuButton) {
                 FileMenu(

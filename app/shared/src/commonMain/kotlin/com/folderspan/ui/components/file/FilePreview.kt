@@ -27,7 +27,6 @@ private fun FileCardPreview() {
         isSelectionMode = true,
         onToggleSelect = {},
         onClick = {},
-        onRemove = {}
     )
 }
 
@@ -47,7 +46,6 @@ private fun FileCardOperationStatusPreview() {
             operationStatus = FileItemOperationStatus.Copy,
             onToggleSelect = {},
             onClick = {},
-            onRemove = {}
         )
 
         FileCard(
@@ -62,7 +60,6 @@ private fun FileCardOperationStatusPreview() {
             operationStatus = FileItemOperationStatus.Move,
             onToggleSelect = {},
             onClick = {},
-            onRemove = {}
         )
 
         FileCard(
@@ -77,7 +74,6 @@ private fun FileCardOperationStatusPreview() {
             operationStatus = FileItemOperationStatus.Delete,
             onToggleSelect = {},
             onClick = {},
-            onRemove = {}
         )
     }
 }
@@ -99,7 +95,6 @@ private fun FileGridCardPreview() {
             .aspectRatio(1.08f),
         onToggleSelect = {},
         onClick = {},
-        onRemove = {}
     )
 }
 

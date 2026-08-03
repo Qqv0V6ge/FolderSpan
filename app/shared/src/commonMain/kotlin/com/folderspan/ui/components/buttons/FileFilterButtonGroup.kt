@@ -15,7 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.folderspan.data.file.FileFilterType
 import com.folderspan.data.file.FileSimpleInfo
-import com.folderspan.data.file.getFileFilterType
+import com.folderspan.data.file.GetFileFilterType
 import com.folderspan.db.FileFilter
 
 @Immutable
@@ -126,7 +126,7 @@ fun FileFilterButtonGroup(
             FilterChip(
                 selected = uiState.folderSelected,
                 label = { Text(AppStrings.ui_folder_arg0.format(arg0 = (uiState.folderCount).toString())) },
-                leadingIcon = { getFileFilterType(FileFilterType.Folder) },
+                leadingIcon = { GetFileFilterType(FileFilterType.Folder) },
                 shape = RoundedCornerShape(25.dp),
                 onClick = { onCheckedFileFilterTypeChange(uiState.folderSelected, FileFilterType.Folder) },
             )
@@ -139,7 +139,7 @@ fun FileFilterButtonGroup(
             FilterChip(
                 selected = uiState.fileSelected,
                 label = { Text(AppStrings.ui_file_arg0_92fcc6ae.format(arg0 = (uiState.fileCount).toString())) },
-                leadingIcon = { getFileFilterType(FileFilterType.File) },
+                leadingIcon = { GetFileFilterType(FileFilterType.File) },
                 shape = RoundedCornerShape(25.dp),
                 onClick = { onCheckedFileFilterTypeChange(uiState.fileSelected, FileFilterType.File) },
             )
@@ -152,7 +152,7 @@ fun FileFilterButtonGroup(
             FilterChip(
                 selected = uiState.hiddenSelected,
                 label = { Text(AppStrings.ui_hide_arg0.format(arg0 = (uiState.hiddenCount).toString())) },
-                leadingIcon = { getFileFilterType(FileFilterType.Hidden) },
+                leadingIcon = { GetFileFilterType(FileFilterType.Hidden) },
                 shape = RoundedCornerShape(25.dp),
                 onClick = { onCheckedFileFilterTypeChange(uiState.hiddenSelected, FileFilterType.Hidden) },
             )
@@ -167,7 +167,7 @@ fun FileFilterButtonGroup(
             FilterChip(
                 selected = chip.selected,
                 label = { Text("${chip.name}(${chip.count})") },
-                leadingIcon = { getFileFilterType(chip.type) },
+                leadingIcon = { GetFileFilterType(chip.type) },
                 shape = RoundedCornerShape(25.dp),
                 onClick = { onCheckedFileFilterTypeChange(chip.selected, chip.type) },
             )

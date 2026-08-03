@@ -314,7 +314,7 @@ object HomeScreen : AppScreenRoute {
                                         }
                                     }
                                 },
-                                leadingContent = { FileIcon(file, fileFilterState = fileFilterState) },
+                                leadingContent = { FileIcon(file) },
                                 trailingContent = {
                                     IconButton(onClick = { homeState.checkedFileSimpleInfo.remove(file) }) {
                                         Icon(Icons.Default.Delete, contentDescription = AppStrings.ui_remove)

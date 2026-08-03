@@ -42,7 +42,6 @@ internal fun DeviceSharePageWidgetPreview(
                 modifier = Modifier.fillMaxWidth(),
                 onToggleSelect = {},
                 onClick = {},
-                onRemove = {},
                 trailingContent = {
                     if (shouldUseLinkSharePreviewFileItemMenu() &&
                         shouldShowDeviceSharePreviewFileItemMenuButton(selectedStepIndex)

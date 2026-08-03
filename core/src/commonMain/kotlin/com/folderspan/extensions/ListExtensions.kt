@@ -32,6 +32,25 @@ fun List<FileFilter>.indexByExtension(): Map<String, FileFilter> = buildMap {
 }
 
 /**
+ * 在数据准备阶段一次性为文件附加渲染所需的过滤类型。
+ *
+ * Compose 文件组件只读取 [FileSimpleInfo.fileFilterType]，不会在每个条目组合时查找扩展名。
+ */
+fun List<FileSimpleInfo>.withFileFilterTypes(
+    filtersByExtension: Map<String, FileFilter>,
+): List<FileSimpleInfo> = map { file ->
+    val resolvedType = when {
+        file.isDirectory -> FileFilterType.Folder
+        else -> filtersByExtension[file.mineType]?.type ?: FileFilterType.File
+    }
+    if (file.fileFilterType == resolvedType) {
+        file
+    } else {
+        file.withCopy().also { copy -> copy.fileFilterType = resolvedType }
+    }
+}
+
+/**
  * 获取指定文件类型的所有扩展名
  * @param type 文件类型
  * @return 该类型对应的所有扩展名列表

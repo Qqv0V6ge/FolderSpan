@@ -51,7 +51,6 @@ internal fun LinkSharePageWidgetPreview(
                 modifier = Modifier.fillMaxWidth(),
                 onToggleSelect = {},
                 onClick = {},
-                onRemove = {},
                 trailingContent = {
                     if (shouldUseLinkSharePreviewFileItemMenu() &&
                         shouldShowLinkSharePreviewFileItemMenuButton(selectedStepIndex)

@@ -381,21 +381,33 @@ fun FileSelector(
             }
         }
 
-        val filterFiles = files.filter(
-            isHidden = isHideFile,
-            sortType = fileFilterSortType,
-            filterFileTypes = fileFilterState.filterFileTypes,
-            filterFileExtensions = (filterFileExtensions + fileFilterTypes).toSet().toList(),
-        )
+        val configuredFileFilters = fileFilterState.filterFileTypes.toList()
+        val filterFiles = remember(
+            files,
+            isHideFile,
+            fileFilterSortType,
+            configuredFileFilters,
+            filterFileExtensions,
+            fileFilterTypes,
+        ) {
+            fileFilterState.prepareFileSimpleInfos(
+                files.filter(
+                    isHidden = isHideFile,
+                    sortType = fileFilterSortType,
+                    filterFileTypes = configuredFileFilters,
+                    filterFileExtensions = (filterFileExtensions + fileFilterTypes).toSet().toList(),
+                )
+            )
+        }
         val filterButtonGroupUiState = remember(
             filterFiles,
-            fileFilterState.filterFileTypes,
+            configuredFileFilters,
             filterFileExtensions,
             isHideFile,
         ) {
             buildFileFilterButtonGroupUiState(
                 fileAndFolder = filterFiles,
-                filterFileTypes = fileFilterState.filterFileTypes,
+                filterFileTypes = configuredFileFilters,
                 filterFileExtensions = filterFileExtensions,
                 isHide = isHideFile,
             )
@@ -458,7 +470,7 @@ fun FileSelector(
                     FileFilterType.Folder -> file.isDirectory
                     FileFilterType.File -> !file.isDirectory
                     FileFilterType.Hidden -> file.isHidden
-                    else -> fileFilterState.filterFileTypes.getExtensions(type).contains(file.mineType)
+                    else -> configuredFileFilters.getExtensions(type).contains(file.mineType)
                 }
             }
         }
@@ -504,8 +516,6 @@ fun FileSelector(
                             return@FileCard
                         }
                     },
-                    onRemove = {},
-                    fileFilterState = fileFilterState,
                     trailingContent = {
                         if (canSelectFile(file)) {
                             IconButton(
