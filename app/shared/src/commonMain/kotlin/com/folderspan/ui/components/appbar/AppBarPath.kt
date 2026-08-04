@@ -157,11 +157,14 @@ fun RootPathSwitch(
     onSelectPath: (String) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val displayText = remember(rootPath.path) {
+        middleEllipsize(rootPath.path, PATH_SWITCH_LABEL_MAX_CHARS)
+    }
 
     Box(modifier = Modifier.wrapContentSize(Alignment.TopStart)) {
         FilterChip(
             selected = false,
-            label = { Text(rootPath.path) },
+            label = { Text(displayText, maxLines = 1, softWrap = false) },
             border = null,
             shape = RoundedCornerShape(25.dp),
             leadingIcon = {
