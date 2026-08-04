@@ -205,8 +205,8 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
     }
     var isScrollRestored by remember(scrollLocation) { mutableStateOf(false) }
     var menuTargetKey by remember(scrollLocation) { mutableStateOf<String?>(null) }
-    var autoShowHiddenApplied by remember { mutableStateOf(false) }
-    var userOverrideHideFile by remember { mutableStateOf(false) }
+    var autoShowHiddenApplied by remember(scrollLocation) { mutableStateOf(false) }
+    var userOverrideHideFile by remember(scrollLocation) { mutableStateOf(false) }
 
     val hasEntries = displayEntries.isNotEmpty()
     val allEntriesHidden = hasEntries && displayEntries.all { item -> item.isHidden }
@@ -288,8 +288,16 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
         homeState.syncAutoHighlightSelection(currentEntries)
     }
 
-    LaunchedEffect(path, hasEntries, allEntriesHidden, isHideFile, userOverrideHideFile) {
-        if (userOverrideHideFile) return@LaunchedEffect
+    LaunchedEffect(
+        scrollLocation,
+        isCurrentLocationContent,
+        isLoading,
+        hasEntries,
+        allEntriesHidden,
+        isHideFile,
+        userOverrideHideFile,
+    ) {
+        if (!isCurrentLocationContent || isLoading || userOverrideHideFile) return@LaunchedEffect
 
         if (allEntriesHidden) {
             if (!isHideFile) {
