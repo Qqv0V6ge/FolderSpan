@@ -100,6 +100,65 @@ class OperationParallelTraversalTest {
     }
 
     @Test
+    fun traversalHonorsExplicitParallelismLimit() = runSuspendTest {
+        val activeMutex = Mutex()
+        var activeRequests = 0
+        var maxActiveRequests = 0
+        val tree = mutableMapOf<String, List<FileSimpleInfo>>()
+        tree["/root"] = (0 until 8).map { index -> directory("/root/dir-$index") }
+        repeat(8) { index -> tree["/root/dir-$index"] = emptyList() }
+
+        collectDirectoryEntriesAdaptive(
+            root = directory("/root"),
+            config = TraversalParallelismConfig(
+                initialParallelism = 8,
+                maxParallelism = 8,
+                queueCapacity = 32,
+                hardMaxParallelism = 8,
+            ),
+            pathSeparator = "/",
+            maxParallelismLimit = 2,
+            listChildren = { directory ->
+                activeMutex.withLock {
+                    activeRequests++
+                    maxActiveRequests = maxOf(maxActiveRequests, activeRequests)
+                }
+                if (directory.path != "/root") delay(40.milliseconds)
+                activeMutex.withLock { activeRequests-- }
+                Result.success(tree[directory.path] ?: emptyList())
+            },
+        )
+
+        assertEquals(2, maxActiveRequests)
+    }
+
+    @Test
+    fun localStreamingTraversalCanUseDepthFirstOrderWithoutPathRetention() = runSuspendTest {
+        val listedPaths = mutableListOf<String>()
+        val tree = mapOf(
+            "/root" to listOf(directory("/root/a"), directory("/root/b")),
+            "/root/a" to listOf(directory("/root/a/deep")),
+            "/root/a/deep" to emptyList(),
+            "/root/b" to emptyList(),
+        )
+
+        collectDirectoryEntriesAdaptive(
+            root = directory("/root"),
+            config = TraversalParallelismConfig(initialParallelism = 1, maxParallelism = 1, queueCapacity = 4),
+            pathSeparator = "/",
+            retainDiscoveredEntries = false,
+            deduplicateDirectories = false,
+            depthFirst = true,
+            listChildren = { directory ->
+                listedPaths += directory.path
+                Result.success(tree[directory.path] ?: emptyList())
+            },
+        )
+
+        assertEquals(listOf("/root", "/root/a", "/root/a/deep", "/root/b"), listedPaths)
+    }
+
+    @Test
     fun traversalStopsDispatchingWhenEnsureRunningFails() = runSuspendTest {
         var canceled = false
         val listedPaths = mutableListOf<String>()
@@ -203,6 +262,60 @@ class OperationParallelTraversalTest {
         }
 
         assertEquals(failure.message, thrown.message)
+    }
+
+    @Test
+    fun traversalCanRecordDirectoryErrorAndContinueRemainingQueue() = runSuspendTest {
+        val reportedErrors = mutableListOf<Pair<String, String?>>()
+        val listedPaths = mutableListOf<String>()
+
+        val entries = collectDirectoryEntriesAdaptive(
+            root = directory("/root"),
+            config = TraversalParallelismConfig(initialParallelism = 1, maxParallelism = 1, queueCapacity = 4),
+            pathSeparator = "/",
+            continueOnDirectoryError = true,
+            onDirectoryError = { directory, error ->
+                reportedErrors += directory.path to error.message
+            },
+            listChildren = { directory ->
+                listedPaths += directory.path
+                when (directory.path) {
+                    "/root" -> Result.success(
+                        listOf(
+                            directory("/root/unreadable"),
+                            directory("/root/readable"),
+                        )
+                    )
+                    "/root/unreadable" -> Result.failure(IllegalStateException("没有权限"))
+                    else -> Result.success(listOf(file("/root/readable/file.txt")))
+                }
+            },
+        )
+
+        assertEquals(
+            listOf("/root", "/root/unreadable", "/root/readable"),
+            listedPaths,
+        )
+        assertEquals(listOf<Pair<String, String?>>("/root/unreadable" to "没有权限"), reportedErrors)
+        assertEquals(
+            setOf("/root/unreadable", "/root/readable", "/root/readable/file.txt"),
+            entries.map { entry -> entry.path }.toSet(),
+        )
+    }
+
+    @Test
+    fun tolerantTraversalNeverSwallowsCancellation() = runSuspendTest {
+        assertFailsWith<CancellationException> {
+            collectDirectoryEntriesAdaptive(
+                root = directory("/root"),
+                config = TraversalParallelismConfig(initialParallelism = 1, maxParallelism = 1, queueCapacity = 4),
+                pathSeparator = "/",
+                continueOnDirectoryError = true,
+                listChildren = {
+                    Result.failure(CancellationException("任务已取消"))
+                },
+            )
+        }
     }
 
     @Test

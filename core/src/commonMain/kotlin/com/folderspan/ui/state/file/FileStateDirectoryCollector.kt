@@ -19,6 +19,9 @@ import com.folderspan.ui.state.main.NetworkState
 import com.folderspan.ui.state.main.ShareSessionUnavailableException
 import com.folderspan.ui.state.main.TaskEndpointUnavailableException
 import com.folderspan.utils.PathUtils
+import com.folderspan.utils.toFileListingIssueMessage
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 internal class FileStateDirectoryCollector(
     private val currentDesk: () -> DiskBase,
@@ -30,14 +33,32 @@ internal class FileStateDirectoryCollector(
         ensureRunning: suspend () -> Unit = {},
         requestBatchId: String? = null,
         onScanProgress: suspend (TraversalScanProgress) -> Unit = {},
+        maxParallelismLimit: Int? = null,
         retainDiscoveredEntries: Boolean = true,
+        deduplicateDirectories: Boolean = true,
+        depthFirst: Boolean = false,
         rejectSymbolicLinkEntries: Boolean = false,
+        continueOnDirectoryError: Boolean = false,
+        onScanIssues: suspend (Int, List<FilePropertyScanIssue>) -> Unit = { _, _ -> },
         onEntriesDiscovered: suspend (List<FileSimpleInfo>) -> Unit = {},
     ): List<FileSimpleInfo> {
         if (!root.isDirectory) return emptyList()
+        val reportDirectoryError: suspend (FileSimpleInfo, Throwable) -> Unit = { directory, error ->
+            onScanIssues(
+                1,
+                listOf(
+                    FilePropertyScanIssue(
+                        path = directory.path,
+                        message = error.toFileListingIssueMessage(),
+                    ),
+                ),
+            )
+        }
         return when (root.protocol) {
             FileProtocol.Local -> {
                 if (PathUtils.isSymbolicLink(root.path)) return emptyList()
+                val listingIssuesByDirectory = mutableMapOf<String, Pair<Int, List<FilePropertyScanIssue>>>()
+                val listingIssuesMutex = Mutex()
                 collectDirectoryEntriesAdaptive(
                     root = root,
                     config = resolveTraversalParallelism(TraversalEndpointKind.Local),
@@ -45,14 +66,44 @@ internal class FileStateDirectoryCollector(
                     ensureRunning = ensureRunning,
                     onCancel = { cancelTaskScanRequests(root, requestBatchId) },
                     onScanProgress = onScanProgress,
+                    onDirectoryListed = { directory ->
+                        val issueBatch = listingIssuesMutex.withLock {
+                            listingIssuesByDirectory.remove(directory.path)
+                        }
+                        if (issueBatch != null) {
+                            onScanIssues(issueBatch.first, issueBatch.second)
+                        }
+                    },
                     onEntriesDiscovered = onEntriesDiscovered,
                     dynamicMaxParallelismProvider = {
                         resolveTraversalRuntimeMaxParallelism(TraversalEndpointKind.Local)
                     },
+                    maxParallelismLimit = maxParallelismLimit,
                     retainDiscoveredEntries = retainDiscoveredEntries,
+                    deduplicateDirectories = deduplicateDirectories,
+                    depthFirst = depthFirst,
                     rejectSymbolicLinkEntries = rejectSymbolicLinkEntries,
+                    continueOnDirectoryError = continueOnDirectoryError,
+                    onDirectoryError = reportDirectoryError,
                 ) { directory ->
-                    PathUtils.getFileAndFolder(directory.path).map { entries ->
+                    val entriesResult: Result<List<FileSimpleInfo>> = if (continueOnDirectoryError) {
+                        val listing = PathUtils.getFileAndFolderWithIssues(directory.path)
+                            .getOrElse { error ->
+                                return@collectDirectoryEntriesAdaptive Result.failure(error)
+                            }
+                        if (listing.issueCount > 0) {
+                            val issues = listing.issues.map { issue ->
+                                FilePropertyScanIssue(path = issue.path, message = issue.message)
+                            }
+                            listingIssuesMutex.withLock {
+                                listingIssuesByDirectory[directory.path] = listing.issueCount to issues
+                            }
+                        }
+                        Result.success(listing.entries)
+                    } else {
+                        PathUtils.getFileAndFolder(directory.path)
+                    }
+                    entriesResult.map { entries ->
                         entries
                             .asSequence()
                             .map { entry ->
@@ -103,9 +154,14 @@ internal class FileStateDirectoryCollector(
                             remoteBusy = currentTransferStatusBusy(),
                         )
                     },
+                    maxParallelismLimit = maxParallelismLimit,
                     retainDiscoveredEntries = retainDiscoveredEntries,
+                    deduplicateDirectories = deduplicateDirectories,
+                    depthFirst = depthFirst,
                     requireKnownSymbolicLinkMetadata = true,
                     rejectSymbolicLinkEntries = rejectSymbolicLinkEntries,
+                    continueOnDirectoryError = continueOnDirectoryError,
+                    onDirectoryError = reportDirectoryError,
                 ) { directory ->
                     device.paths.getList(directory.path, batchId = requestBatchId).map { entries ->
                         entries.map { entry -> entry.withCopy(protocol = FileProtocol.Device, protocolId = root.protocolId) }
@@ -128,9 +184,14 @@ internal class FileStateDirectoryCollector(
                     dynamicMaxParallelismProvider = {
                         resolveTraversalRuntimeMaxParallelism(TraversalEndpointKind.Share)
                     },
+                    maxParallelismLimit = maxParallelismLimit,
                     retainDiscoveredEntries = retainDiscoveredEntries,
+                    deduplicateDirectories = deduplicateDirectories,
+                    depthFirst = depthFirst,
                     requireKnownSymbolicLinkMetadata = true,
                     rejectSymbolicLinkEntries = rejectSymbolicLinkEntries,
+                    continueOnDirectoryError = continueOnDirectoryError,
+                    onDirectoryError = reportDirectoryError,
                 ) { directory ->
                     share.getFileList(directory.path, batchId = requestBatchId).map { entries ->
                         entries.map { entry -> entry.withCopy(protocol = FileProtocol.Share, protocolId = root.protocolId) }
@@ -153,9 +214,14 @@ internal class FileStateDirectoryCollector(
                     dynamicMaxParallelismProvider = {
                         resolveTraversalRuntimeMaxParallelism(TraversalEndpointKind.Network)
                     },
+                    maxParallelismLimit = maxParallelismLimit,
                     retainDiscoveredEntries = retainDiscoveredEntries,
+                    deduplicateDirectories = deduplicateDirectories,
+                    depthFirst = depthFirst,
                     requireKnownSymbolicLinkMetadata = true,
                     rejectSymbolicLinkEntries = rejectSymbolicLinkEntries,
+                    continueOnDirectoryError = continueOnDirectoryError,
+                    onDirectoryError = reportDirectoryError,
                 ) { directory ->
                     networkAccess.getList(directory.path, batchId = requestBatchId).map { entries ->
                         entries.map { entry -> entry.withCopy(protocol = FileProtocol.Network, protocolId = root.protocolId) }

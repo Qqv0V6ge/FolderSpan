@@ -78,28 +78,42 @@ fun resolveSystemRootPathInfo(
     )
 }
 
-fun localGetFileAndFolder(path: String): Result<List<FileSimpleInfo>> {
+fun localGetFileAndFolder(path: String): Result<List<FileSimpleInfo>> =
+    localListDirectory(path, includeDirectoryEntryCount = true).map { listing -> listing.entries }
+
+fun localGetFileAndFolderWithIssues(path: String): Result<FileListingResult> =
+    localListDirectory(path, includeDirectoryEntryCount = false)
+
+private fun localListDirectory(
+    path: String,
+    includeDirectoryEntryCount: Boolean,
+): Result<FileListingResult> {
     if (path == "content://") {
         return Result.success(
-            SharedUriFileRegistry.entries()
-            .filter { (uri, _) -> uri.isShareTopLevelEntry() }
-            .map { (uri, files) ->
-                FileSimpleInfo(
-                    name = uri.path?.split(PathUtils.getPathSeparator())?.last().orEmpty(),
-                    description = uri.host.orEmpty(),
-                    isDirectory = files.isNotEmpty(),
-                    isHidden = false,
-                    path = uri.toString(),
-                    mineType = "file",
-                    size = files.size.toLong(),
-                    createdDate = Clock.System.now().toEpochMilliseconds(),
-                    updatedDate = Clock.System.now().toEpochMilliseconds(),
-                    protocol = FileProtocol.Share,
-                    protocolId = SYSTEM_SHARE_DESK_ID,
-                )
-            })
+            FileListingResult(
+                entries = SharedUriFileRegistry.entries()
+                    .filter { (uri, _) -> uri.isShareTopLevelEntry() }
+                    .map { (uri, files) ->
+                        FileSimpleInfo(
+                            name = uri.path?.split(PathUtils.getPathSeparator())?.last().orEmpty(),
+                            description = uri.host.orEmpty(),
+                            isDirectory = files.isNotEmpty(),
+                            isHidden = false,
+                            path = uri.toString(),
+                            mineType = "file",
+                            size = files.size.toLong(),
+                            createdDate = Clock.System.now().toEpochMilliseconds(),
+                            updatedDate = Clock.System.now().toEpochMilliseconds(),
+                            protocol = FileProtocol.Share,
+                            protocolId = SYSTEM_SHARE_DESK_ID,
+                        )
+                    }
+            )
+        )
     }
-    SharedUriFileRegistry.findByPath(path)?.let { item -> return Result.success(item) }
+    SharedUriFileRegistry.findByPath(path)?.let { item ->
+        return Result.success(FileListingResult(entries = item))
+    }
     if (path.isEmpty()) return Result.failure(AuthorityException("目录错误"))
 
     val file = File(path)
@@ -111,9 +125,28 @@ fun localGetFileAndFolder(path: String): Result<List<FileSimpleInfo>> {
         return Result.failure(EmptyDataException())
     }
 
-    return Result.success(listFiles.mapNotNull { child ->
-        runCatching { child.toFileSimpleInfo().getOrNull() }.getOrNull()
-    })
+    val entries = ArrayList<FileSimpleInfo>(listFiles.size)
+    val issues = ArrayList<FileListingIssue>(minOf(listFiles.size, FILE_LISTING_ISSUE_LIMIT))
+    var issueCount = 0
+    listFiles.forEach { child ->
+        runCatching {
+            child.toFileSimpleInfo(includeDirectoryEntryCount = includeDirectoryEntryCount).getOrThrow()
+        }
+            .onSuccess { entry -> entries += entry }
+            .onFailure { error ->
+                issueCount++
+                if (issues.size < FILE_LISTING_ISSUE_LIMIT) {
+                    issues += FileListingIssue(child.absolutePath, error.toFileListingIssueMessage())
+                }
+            }
+    }
+    return Result.success(
+        FileListingResult(
+            entries = entries,
+            issueCount = issueCount,
+            issues = issues,
+        )
+    )
 }
 
 fun localGetRootPaths(): Result<List<PathInfo>> = try {

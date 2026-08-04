@@ -8,6 +8,9 @@ actual object PathUtils {
     actual fun getFileAndFolder(path: String): Result<List<FileSimpleInfo>> =
         WebInMemoryFileStore.list(path)
 
+    actual fun getFileAndFolderWithIssues(path: String): Result<FileListingResult> =
+        WebInMemoryFileStore.list(path).map { entries -> FileListingResult(entries = entries) }
+
     actual fun isSymbolicLink(path: String): Boolean = false
 
     actual fun isPathWithinRoot(

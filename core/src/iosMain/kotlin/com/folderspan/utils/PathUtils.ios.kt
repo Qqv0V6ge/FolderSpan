@@ -19,17 +19,36 @@ actual object PathUtils {
     private val fileManager = NSFileManager.defaultManager
     private const val OPEN_IN_PLACE_ROOT = "open://"
 
-    actual fun getFileAndFolder(path: String): Result<List<FileSimpleInfo>> {
+    actual fun getFileAndFolder(path: String): Result<List<FileSimpleInfo>> =
+        getFileAndFolderWithIssues(path).map { listing -> listing.entries }
+
+    actual fun getFileAndFolderWithIssues(path: String): Result<FileListingResult> {
         val normalizedPath = path.trim()
         if (normalizedPath == OPEN_IN_PLACE_ROOT) {
             val registeredPaths = IosSecurityScopeStore.registeredPaths().asReversed()
-            val files = registeredPaths.mapNotNull { registeredPath ->
-                FileUtils.getFile(registeredPath).getOrNull()
+            val entries = mutableListOf<FileSimpleInfo>()
+            val issues = mutableListOf<FileListingIssue>()
+            var issueCount = 0
+            registeredPaths.forEach { registeredPath ->
+                FileUtils.getFile(registeredPath)
+                    .onSuccess { entry -> entries += entry }
+                    .onFailure { error ->
+                        issueCount++
+                        if (issues.size < FILE_LISTING_ISSUE_LIMIT) {
+                            issues += FileListingIssue(registeredPath, error.toFileListingIssueMessage())
+                        }
+                    }
             }
-            return if (files.isEmpty()) {
+            return if (entries.isEmpty() && issueCount == 0) {
                 Result.failure(EmptyDataException())
             } else {
-                Result.success(files)
+                Result.success(
+                    FileListingResult(
+                        entries = entries,
+                        issueCount = issueCount,
+                        issues = issues,
+                    )
+                )
             }
         }
         if (normalizedPath.isEmpty()) return Result.failure(AuthorityException("目录错误"))
@@ -50,13 +69,28 @@ actual object PathUtils {
                     val contents =
                         fileManager.contentsOfDirectoryAtPath(normalizedPath, error.ptr)
                             ?: throw mapFoundationError(error.value, AppStrings.ui_failed_read_directory)
-                    contents.mapNotNull { name ->
+                    val entries = mutableListOf<FileSimpleInfo>()
+                    val issues = mutableListOf<FileListingIssue>()
+                    var issueCount = 0
+                    contents.forEach { name ->
                         val fileName = name?.toString()?.trim().orEmpty()
-                        if (fileName.isEmpty()) return@mapNotNull null
+                        if (fileName.isEmpty()) return@forEach
                         val fullPath =
                             if (normalizedPath.endsWith("/")) "$normalizedPath$fileName" else "$normalizedPath/$fileName"
-                        FileUtils.getFile(fullPath).getOrNull()
+                        FileUtils.getFile(fullPath)
+                            .onSuccess { entry -> entries += entry }
+                            .onFailure { itemError ->
+                                issueCount++
+                                if (issues.size < FILE_LISTING_ISSUE_LIMIT) {
+                                    issues += FileListingIssue(fullPath, itemError.toFileListingIssueMessage())
+                                }
+                            }
                     }
+                    FileListingResult(
+                        entries = entries,
+                        issueCount = issueCount,
+                        issues = issues,
+                    )
                 }
             }.fold(
                 onSuccess = { Result.success(it) },

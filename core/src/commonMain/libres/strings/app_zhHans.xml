@@ -1399,6 +1399,8 @@
     <string name="ui_encoding_arg0">编码：${arg0}</string>
     <string name="ui_network_arg0">网络(${arg0})</string>
     <string name="ui_failed_get_size_arg0">获取大小失败：${arg0}</string>
+    <string name="ui_size_scan_skipped_arg0">失败 ${arg0} 项</string>
+    <string name="ui_more_scan_errors_arg0">另有 ${arg0} 个错误未显示</string>
     <string name="ui_role_arg0">角色: ${arg0}</string>
     <string name="ui_device_arg0">设备(${arg0})</string>
     <string name="ui_device_arg0_02329aa6">设备: ${arg0}</string>

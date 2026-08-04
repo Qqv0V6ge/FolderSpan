@@ -52,6 +52,7 @@ import com.folderspan.ui.state.file.FileFilterState
 import com.folderspan.ui.state.file.FileRecentState
 import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.ui.state.file.FileState
+import com.folderspan.ui.state.file.FilePropertySummary
 import com.folderspan.ui.state.main.*
 import com.folderspan.ui.state.main.DrawerState
 import com.folderspan.utils.VerificationUtils
@@ -633,22 +634,29 @@ private fun FileInfoDialogContainer(
 ) {
     val rootPath by fileState.rootPath.collectAsState()
     var errorText by remember(fileInfo.path) { mutableStateOf("") }
-    var totalSize by remember(fileInfo.path) { mutableStateOf(if (fileInfo.isDirectory) 0L else fileInfo.size) }
-    var fileCount by remember(fileInfo.path) { mutableStateOf(if (fileInfo.isDirectory) 0 else 1) }
-    var folderCount by remember(fileInfo.path) { mutableStateOf(0) }
+    var propertySummary by remember(fileInfo.path) {
+        mutableStateOf(
+            FilePropertySummary(
+                totalSize = if (fileInfo.isDirectory) 0L else fileInfo.size,
+                fileCount = if (fileInfo.isDirectory) 0 else 1,
+            )
+        )
+    }
     var isTraversing by remember(fileInfo.path) { mutableStateOf(false) }
     var fullInfo by remember(fileInfo.path) { mutableStateOf<FileInfo?>(null) }
     var fullInfoError by remember(fileInfo.path) { mutableStateOf("") }
 
     LaunchedEffect(fileInfo) {
         errorText = ""
+        propertySummary = FilePropertySummary(
+            totalSize = if (fileInfo.isDirectory) 0L else fileInfo.size,
+            fileCount = if (fileInfo.isDirectory) 0 else 1,
+        )
         if (fileInfo.isDirectory) {
             isTraversing = true
             try {
                 fileState.summarizeFileProperties(fileInfo) { summary ->
-                    totalSize = summary.totalSize
-                    fileCount = summary.fileCount
-                    folderCount = summary.folderCount
+                    propertySummary = summary
                 }.onFailure { throwable ->
                     errorText = throwable.message.orEmpty()
                 }
@@ -679,16 +687,18 @@ private fun FileInfoDialogContainer(
     FileInfoDialog(
         uiState = FileInfoDialogUiState(
             fileInfo = fileInfo,
-            totalSize = totalSize,
+            totalSize = propertySummary.totalSize,
             freeSpace = rootPath.freeSpace,
             totalSpace = rootPath.totalSpace,
-            fileCount = fileCount,
-            folderCount = folderCount,
+            fileCount = propertySummary.fileCount,
+            folderCount = propertySummary.folderCount,
             isTraversing = isTraversing,
             errorText = errorText,
             fullInfo = fullInfo,
             fullInfoError = fullInfoError,
             fileTypeText = fileTypeText,
+            skippedItemCount = propertySummary.skippedItemCount,
+            scanIssues = propertySummary.scanIssues,
         ),
         onCancel = onCancel,
     )

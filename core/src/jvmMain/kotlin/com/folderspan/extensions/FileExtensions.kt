@@ -3,35 +3,22 @@ package com.folderspan.extensions
 import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.text.toLowerCase
 import com.folderspan.data.file.FileSimpleInfo
-import kotlinx.io.IOException
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Paths
 import java.nio.file.attribute.BasicFileAttributes
 
-fun File.toFileSimpleInfo(): Result<FileSimpleInfo> {
+fun File.toFileSimpleInfo(includeDirectoryEntryCount: Boolean = true): Result<FileSimpleInfo> {
     val path = Paths.get(absolutePath)
     val isSymbolicLink = Files.isSymbolicLink(path)
     // 获取基本文件属性
-    val attrs: BasicFileAttributes? = try {
+    val attrs: BasicFileAttributes = runCatching {
         Files.readAttributes(path, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
-    } catch (e: NoSuchFileException) {
-        println("文件不存在: ${e.message}")
-        null
-    } catch (e: AccessDeniedException) {
-        println("访问被拒绝: ${e.message}")
-        null
-    } catch (e: IOException) {
-        println("发生IO异常: ${e.message}")
-        null
-    } catch (e: Exception) {
-        println("发生异常: ${e.message}")
-        null
-    }
+    }.getOrElse { error -> return Result.failure(error) }
     var mineType = ""
-    val isDirectoryWithoutFollowingLinks = attrs?.isDirectory == true && !isSymbolicLink
-    if (attrs?.isRegularFile == true && !isSymbolicLink) {
+    val isDirectoryWithoutFollowingLinks = attrs.isDirectory && !isSymbolicLink
+    if (attrs.isRegularFile && !isSymbolicLink) {
         val extension = extension.toLowerCase(Locale.current)
         if (extension.isNotEmpty()) {
             mineType = ".$extension"
@@ -71,10 +58,14 @@ fun File.toFileSimpleInfo(): Result<FileSimpleInfo> {
             isHidden = isHidden,
             path = absolutePath,
             mineType = mineType,
-            // TODO 并不是实际文件实际大小
-            size = if (isDirectoryWithoutFollowingLinks) (listFiles() ?: emptyArray<File>()).size.toLong() else attrs?.size() ?: length(),
-            createdDate = attrs?.creationTime()?.toMillis() ?: 0,
-            updatedDate = attrs?.lastModifiedTime()?.toMillis() ?: 0,
+            // 普通列表保留“子项数量”语义；递归统计会关闭它，避免每个目录被额外列举一次。
+            size = if (isDirectoryWithoutFollowingLinks) {
+                if (includeDirectoryEntryCount) (listFiles() ?: emptyArray<File>()).size.toLong() else 0L
+            } else {
+                attrs.size()
+            },
+            createdDate = attrs.creationTime().toMillis(),
+            updatedDate = attrs.lastModifiedTime().toMillis(),
             isSymbolicLink = isSymbolicLink,
             isSymbolicLinkKnown = true,
         )

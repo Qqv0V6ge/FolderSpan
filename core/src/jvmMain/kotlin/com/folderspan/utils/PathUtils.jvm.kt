@@ -24,7 +24,16 @@ import java.nio.file.attribute.BasicFileAttributes
 
 actual object PathUtils {
     // 获取目录下所有文件和文件夹
-    actual fun getFileAndFolder(path: String): Result<List<FileSimpleInfo>> {
+    actual fun getFileAndFolder(path: String): Result<List<FileSimpleInfo>> =
+        listDirectory(path, includeDirectoryEntryCount = true).map { listing -> listing.entries }
+
+    actual fun getFileAndFolderWithIssues(path: String): Result<FileListingResult> =
+        listDirectory(path, includeDirectoryEntryCount = false)
+
+    private fun listDirectory(
+        path: String,
+        includeDirectoryEntryCount: Boolean,
+    ): Result<FileListingResult> {
         if (path.isEmpty()) return Result.failure(AuthorityException("目录错误"))
         if (isSymbolicLink(path)) return Result.failure(AuthorityException("符号链接不能作为目录访问"))
         val file = File(path)
@@ -36,13 +45,28 @@ actual object PathUtils {
             return Result.failure(EmptyDataException())
         }
 
-        return Result.success(listFiles.mapNotNull { file ->
-            try {
-                file.toFileSimpleInfo().getOrNull()
-            } catch (e: Exception) {
-                null
+        val entries = ArrayList<FileSimpleInfo>(listFiles.size)
+        val issues = ArrayList<FileListingIssue>(minOf(listFiles.size, FILE_LISTING_ISSUE_LIMIT))
+        var issueCount = 0
+        listFiles.forEach { child ->
+            runCatching {
+                child.toFileSimpleInfo(includeDirectoryEntryCount = includeDirectoryEntryCount).getOrThrow()
             }
-        })
+                .onSuccess { entry -> entries += entry }
+                .onFailure { error ->
+                    issueCount++
+                    if (issues.size < FILE_LISTING_ISSUE_LIMIT) {
+                        issues += FileListingIssue(child.absolutePath, error.toFileListingIssueMessage())
+                    }
+                }
+        }
+        return Result.success(
+            FileListingResult(
+                entries = entries,
+                issueCount = issueCount,
+                issues = issues,
+            )
+        )
     }
 
     actual fun isSymbolicLink(path: String): Boolean =

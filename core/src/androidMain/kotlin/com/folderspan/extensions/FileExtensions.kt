@@ -12,7 +12,7 @@ import java.nio.file.LinkOption
 import java.nio.file.Paths
 import java.nio.file.attribute.BasicFileAttributes
 
-fun File.toFileSimpleInfo(): Result<FileSimpleInfo> {
+fun File.toFileSimpleInfo(includeDirectoryEntryCount: Boolean = true): Result<FileSimpleInfo> {
     val isSymbolicLink = runCatching {
         OsConstants.S_ISLNK(Os.lstat(absolutePath).st_mode)
     }.getOrDefault(false)
@@ -35,7 +35,7 @@ fun File.toFileSimpleInfo(): Result<FileSimpleInfo> {
             path = absolutePath,
             mineType = mineType,
             size = if (isDirectoryWithoutFollowingLinks) {
-                (listFiles() ?: emptyArray<File>()).size.toLong()
+                if (includeDirectoryEntryCount) (listFiles() ?: emptyArray<File>()).size.toLong() else 0L
             } else {
                 attrs["size"] ?: 0L
             },

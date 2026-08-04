@@ -29,6 +29,18 @@ actual object PathUtils {
         )
     }
 
+    actual fun getFileAndFolderWithIssues(path: String): Result<FileListingResult> {
+        if (isSymbolicLink(path)) {
+            return Result.failure(AuthorityException("符号链接不能作为目录访问"))
+        }
+        return withPrivilegedFallback(
+            primary = { localGetFileAndFolderWithIssues(path) },
+            fallback = { client ->
+                client.list(path).map { entries -> FileListingResult(entries = entries) }
+            }
+        )
+    }
+
     actual fun isSymbolicLink(path: String): Boolean =
         getPathMetadata(path).map { item -> item.isSymbolicLinkKnown && item.isSymbolicLink }
             .getOrDefault(false)

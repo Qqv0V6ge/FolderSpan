@@ -22,6 +22,27 @@ class PathUtilsJvmTest {
     }
 
     @Test
+    fun issueAwareListingDoesNotEnumerateChildDirectoryForDisplayCount() {
+        val root = Files.createTempDirectory("path-utils-stat-list")
+        val child = Files.createDirectory(root.resolve("child"))
+        val nestedFile = Files.createFile(child.resolve("nested.txt"))
+        try {
+            val normalEntry = PathUtils.getFileAndFolder(root.toString()).getOrThrow().single()
+            val statisticsEntry = PathUtils.getFileAndFolderWithIssues(root.toString())
+                .getOrThrow()
+                .entries
+                .single()
+
+            assertEquals(1L, normalEntry.size)
+            assertEquals(0L, statisticsEntry.size)
+        } finally {
+            Files.deleteIfExists(nestedFile)
+            Files.deleteIfExists(child)
+            Files.deleteIfExists(root)
+        }
+    }
+
+    @Test
     fun isSymbolicLinkDoesNotFollowDirectoryTarget() {
         val root = Files.createTempDirectory("path-utils-symlink")
         val target = Files.createDirectory(root.resolve("target"))

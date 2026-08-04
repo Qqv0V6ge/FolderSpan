@@ -179,16 +179,41 @@ internal data class PendingRuntimeQueue(
     val category: TaskRuntimeQueueCategory,
 )
 
+internal const val FILE_PROPERTY_SCAN_ISSUE_LIMIT = 20
+internal const val FILE_PROPERTY_TRAVERSAL_MAX_PARALLELISM = 8
+
+data class FilePropertyScanIssue(
+    val path: String,
+    val message: String,
+)
+
 data class FilePropertySummary(
     val totalSize: Long = 0L,
     val fileCount: Int = 0,
     val folderCount: Int = 0,
+    val skippedItemCount: Int = 0,
+    val scanIssues: List<FilePropertyScanIssue> = emptyList(),
 ) {
     operator fun plus(other: FilePropertySummary): FilePropertySummary {
         return FilePropertySummary(
             totalSize = totalSize + other.totalSize,
             fileCount = fileCount + other.fileCount,
             folderCount = folderCount + other.folderCount,
+            skippedItemCount = skippedItemCount + other.skippedItemCount,
+            scanIssues = (scanIssues + other.scanIssues).take(FILE_PROPERTY_SCAN_ISSUE_LIMIT),
+        )
+    }
+
+    fun withScanIssues(
+        issueCount: Int,
+        issues: List<FilePropertyScanIssue>,
+    ): FilePropertySummary {
+        val safeIssueCount = maxOf(issueCount, issues.size)
+        if (safeIssueCount == 0) return this
+        val remainingDetailSlots = (FILE_PROPERTY_SCAN_ISSUE_LIMIT - scanIssues.size).coerceAtLeast(0)
+        return copy(
+            skippedItemCount = skippedItemCount + safeIssueCount,
+            scanIssues = scanIssues + issues.take(remainingDetailSlots),
         )
     }
 }

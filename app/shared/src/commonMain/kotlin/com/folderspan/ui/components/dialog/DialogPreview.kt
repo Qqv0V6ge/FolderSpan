@@ -5,6 +5,7 @@ import strings.AppStrings
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import com.folderspan.data.file.FileSimpleInfo
+import com.folderspan.ui.state.file.FilePropertyScanIssue
 
 @Preview
 @Composable
@@ -22,8 +23,27 @@ private fun FileInfoDialogPreview() {
             fullInfo = null,
             fullInfoError = "",
             fileTypeText = AppStrings.ui_file,
+            skippedItemCount = 62,
+            scanIssues = listOf(
+                FilePropertyScanIssue("/home/webb/private", "没有权限"),
+            ),
         ),
         onCancel = {}
+    )
+}
+
+@Preview
+@Composable
+private fun PropertyScanIssuesDialogPreview() {
+    PropertyScanIssuesDialog(
+        failureCount = 62,
+        skippedItemCount = 62,
+        errorText = "",
+        scanIssues = listOf(
+            FilePropertyScanIssue("/home/webb/private", "没有权限"),
+            FilePropertyScanIssue("/home/webb/broken-link", "无法读取目录"),
+        ),
+        onDismissRequest = {},
     )
 }
 

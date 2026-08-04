@@ -4,6 +4,24 @@ import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.file.PathInfo
 import kotlinx.coroutines.flow.Flow
 
+internal const val FILE_LISTING_ISSUE_LIMIT = 20
+
+data class FileListingIssue(
+    val path: String,
+    val message: String,
+)
+
+data class FileListingResult(
+    val entries: List<FileSimpleInfo>,
+    val issueCount: Int = 0,
+    val issues: List<FileListingIssue> = emptyList(),
+)
+
+internal fun Throwable.toFileListingIssueMessage(): String =
+    message?.takeIf { value -> value.isNotBlank() }
+        ?: this::class.simpleName
+        ?: "Error"
+
 internal fun normalizePathForSecurityBoundary(path: String, separator: String): String? {
     if (path.isBlank()) return null
     val windowsStyle = separator == "\\"
@@ -45,6 +63,12 @@ expect object PathUtils {
      * @return 包含文件列表的 Result，如果失败返回错误信息。
      */
     fun getFileAndFolder(path: String): Result<List<FileSimpleInfo>>
+
+    /**
+     * 获取目录项，同时返回读取单个目录项元数据时发生的有限条错误详情。
+     * issueCount 保存完整错误数量，issues 最多保留 FILE_LISTING_ISSUE_LIMIT 条，避免错误集合占用过多内存。
+     */
+    fun getFileAndFolderWithIssues(path: String): Result<FileListingResult>
 
     /**
      * 判断路径本身是否为符号链接，不跟随链接目标。

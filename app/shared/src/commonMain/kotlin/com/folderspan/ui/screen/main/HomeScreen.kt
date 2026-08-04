@@ -38,6 +38,7 @@ import com.folderspan.ui.screen.file.share.FileShareScreen
 import com.folderspan.ui.state.file.FileFavoriteState
 import com.folderspan.ui.state.file.FileFilterState
 import com.folderspan.ui.state.file.FileOperationState
+import com.folderspan.ui.state.file.FilePropertySummary
 import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.main.*
@@ -554,19 +555,26 @@ object HomeScreen : AppScreenRoute {
         val selectedFileCount = remember(fileInfos) { fileInfos.count { item -> !item.isDirectory } }
         val selectedFolderCount = remember(fileInfos) { fileInfos.count { item -> item.isDirectory } }
         var errorText by remember(dialogKey) { mutableStateOf("") }
-        var totalSize by remember(dialogKey) { mutableStateOf(0L) }
-        var fileCount by remember(dialogKey) { mutableStateOf(selectedFileCount) }
-        var folderCount by remember(dialogKey) { mutableStateOf(selectedFolderCount) }
+        var propertySummary by remember(dialogKey) {
+            mutableStateOf(
+                FilePropertySummary(
+                    fileCount = selectedFileCount,
+                    folderCount = selectedFolderCount,
+                )
+            )
+        }
         var isTraversing by remember(dialogKey) { mutableStateOf(false) }
 
         LaunchedEffect(dialogKey) {
             errorText = ""
+            propertySummary = FilePropertySummary(
+                fileCount = selectedFileCount,
+                folderCount = selectedFolderCount,
+            )
             isTraversing = fileInfos.any { item -> item.isDirectory }
             try {
                 fileState.summarizeFileProperties(fileInfos) { summary ->
-                    totalSize = summary.totalSize
-                    fileCount = summary.fileCount
-                    folderCount = summary.folderCount
+                    propertySummary = summary
                 }.onFailure { throwable ->
                     errorText = throwable.message.orEmpty()
                 }
@@ -605,13 +613,15 @@ object HomeScreen : AppScreenRoute {
                 itemCount = fileInfos.size,
                 selectionPath = selectionPath,
                 typeText = typeText,
-                totalSize = totalSize,
+                totalSize = propertySummary.totalSize,
                 freeSpace = rootPath.freeSpace,
                 totalSpace = rootPath.totalSpace,
-                fileCount = fileCount,
-                folderCount = folderCount,
+                fileCount = propertySummary.fileCount,
+                folderCount = propertySummary.folderCount,
                 isTraversing = isTraversing,
                 errorText = errorText,
+                skippedItemCount = propertySummary.skippedItemCount,
+                scanIssues = propertySummary.scanIssues,
             ),
             onCancel = onCancel,
         )

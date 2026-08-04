@@ -9,19 +9,36 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlin.time.Clock
+
+private const val FILE_PROPERTY_PROGRESS_INTERVAL_MILLIS = 100L
 
 internal class FileStatePropertySummarizer(
     private val collectDirectoryEntries: suspend (
         root: FileSimpleInfo,
         ensureRunning: suspend () -> Unit,
+        onScanIssues: suspend (Int, List<FilePropertyScanIssue>) -> Unit,
         onEntriesDiscovered: suspend (List<FileSimpleInfo>) -> Unit,
     ) -> List<FileSimpleInfo>,
     private val resolveParallelism: (TraversalEndpointKind, String) -> OperationParallelismConfig,
     private val resolveRuntimeMax: (TraversalEndpointKind, String) -> Int,
+    private val releaseTemporaryMemory: suspend () -> Unit = {},
 ) {
     suspend fun summarizeFileProperties(
         file: FileSimpleInfo,
         onProgress: suspend (FilePropertySummary) -> Unit = {},
+    ): Result<FilePropertySummary> {
+        if (!file.isDirectory) return summarizeSingleFileProperties(file, onProgress)
+        return try {
+            summarizeSingleFileProperties(file, onProgress)
+        } finally {
+            releaseTemporaryMemorySafely()
+        }
+    }
+
+    private suspend fun summarizeSingleFileProperties(
+        file: FileSimpleInfo,
+        onProgress: suspend (FilePropertySummary) -> Unit,
     ): Result<FilePropertySummary> {
         return try {
             if (!file.isDirectory) {
@@ -31,16 +48,35 @@ internal class FileStatePropertySummarizer(
             }
 
             var summary = FilePropertySummary()
-            collectDirectoryEntries(
-                file,
-                { currentCoroutineContext().ensureActive() },
-            ) { entries ->
-                val delta = entries.toFilePropertySummary()
-                if (delta.hasContent()) {
-                    summary += delta
+            val summaryMutex = Mutex()
+            var lastProgressMillis: Long? = null
+            suspend fun reportProgress(force: Boolean = false) {
+                val nowMillis = Clock.System.now().toEpochMilliseconds()
+                val lastMillis = lastProgressMillis
+                if (force || lastMillis == null || nowMillis - lastMillis >= FILE_PROPERTY_PROGRESS_INTERVAL_MILLIS) {
+                    lastProgressMillis = nowMillis
                     onProgress(summary)
                 }
             }
+            collectDirectoryEntries(
+                file,
+                { currentCoroutineContext().ensureActive() },
+                { issueCount, issues ->
+                    summaryMutex.withLock {
+                        summary = summary.withScanIssues(issueCount, issues)
+                        reportProgress()
+                    }
+                },
+            ) { entries ->
+                val delta = entries.toFilePropertySummary()
+                if (delta.hasContent()) {
+                    summaryMutex.withLock {
+                        summary += delta
+                        reportProgress()
+                    }
+                }
+            }
+            summaryMutex.withLock { reportProgress(force = true) }
             Result.success(summary)
         } catch (cancel: CancellationException) {
             throw cancel
@@ -53,6 +89,20 @@ internal class FileStatePropertySummarizer(
         files: List<FileSimpleInfo>,
         onProgress: suspend (FilePropertySummary) -> Unit = {},
     ): Result<FilePropertySummary> {
+        if (files.none { item -> item.isDirectory }) {
+            return summarizeSelectedFileProperties(files, onProgress)
+        }
+        return try {
+            summarizeSelectedFileProperties(files, onProgress)
+        } finally {
+            releaseTemporaryMemorySafely()
+        }
+    }
+
+    private suspend fun summarizeSelectedFileProperties(
+        files: List<FileSimpleInfo>,
+        onProgress: suspend (FilePropertySummary) -> Unit,
+    ): Result<FilePropertySummary> {
         return try {
             if (files.isEmpty()) {
                 val summary = FilePropertySummary()
@@ -63,7 +113,16 @@ internal class FileStatePropertySummarizer(
             var summary = files.toSelectedFilePropertySummary()
             var firstError: Throwable? = null
             val summaryMutex = Mutex()
-            onProgress(summary)
+            var lastProgressMillis: Long? = null
+            suspend fun reportProgress(force: Boolean = false) {
+                val nowMillis = Clock.System.now().toEpochMilliseconds()
+                val lastMillis = lastProgressMillis
+                if (force || lastMillis == null || nowMillis - lastMillis >= FILE_PROPERTY_PROGRESS_INTERVAL_MILLIS) {
+                    lastProgressMillis = nowMillis
+                    onProgress(summary)
+                }
+            }
+            reportProgress(force = true)
 
             val directories = files.filter { item -> item.isDirectory }
             if (directories.isNotEmpty()) {
@@ -85,12 +144,18 @@ internal class FileStatePropertySummarizer(
                             collectDirectoryEntries(
                                 directory,
                                 { currentCoroutineContext().ensureActive() },
+                                { issueCount, issues ->
+                                    summaryMutex.withLock {
+                                        summary = summary.withScanIssues(issueCount, issues)
+                                        reportProgress()
+                                    }
+                                },
                             ) { entries ->
                                 val delta = entries.toFilePropertySummary()
                                 if (!delta.hasContent()) return@collectDirectoryEntries
                                 summaryMutex.withLock {
                                     summary += delta
-                                    onProgress(summary)
+                                    reportProgress()
                                 }
                             }
                         } catch (cancel: CancellationException) {
@@ -104,12 +169,21 @@ internal class FileStatePropertySummarizer(
                 }
             }
 
+            summaryMutex.withLock { reportProgress(force = true) }
             firstError?.let { error -> Result.failure(error) }
                 ?: Result.success(summary)
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (error: Throwable) {
             Result.failure(error)
+        }
+    }
+
+    private suspend fun releaseTemporaryMemorySafely() {
+        try {
+            releaseTemporaryMemory()
+        } catch (_: Throwable) {
+            // 内存回收是尽力而为，不能覆盖原始统计结果或取消信号。
         }
     }
 }

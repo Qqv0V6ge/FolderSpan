@@ -17,6 +17,7 @@ import com.folderspan.extensions.*
 import com.folderspan.service.operation.TraversalScanProgress
 import com.folderspan.ui.state.main.*
 import com.folderspan.utils.PathUtils
+import com.folderspan.utils.PlatformMemoryManager
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
@@ -103,11 +104,16 @@ class FileState : KoinComponent {
     }
     private val propertySummarizer by lazy {
         FileStatePropertySummarizer(
-            collectDirectoryEntries = { root, ensureRunning, onEntriesDiscovered ->
+            collectDirectoryEntries = { root, ensureRunning, onScanIssues, onEntriesDiscovered ->
                 directoryCollector.collectDirectoryEntries(
                     root = root,
                     ensureRunning = ensureRunning,
+                    maxParallelismLimit = FILE_PROPERTY_TRAVERSAL_MAX_PARALLELISM,
                     retainDiscoveredEntries = false,
+                    deduplicateDirectories = root.protocol != FileProtocol.Local,
+                    depthFirst = root.protocol == FileProtocol.Local,
+                    continueOnDirectoryError = true,
+                    onScanIssues = onScanIssues,
                     onEntriesDiscovered = onEntriesDiscovered,
                 )
             },
@@ -116,6 +122,13 @@ class FileState : KoinComponent {
             },
             resolveRuntimeMax = { endpointKind, protocolId ->
                 runtimeTaskExecutor.resolveOperationRuntimeMaxForEndpoint(endpointKind, protocolId)
+            },
+            releaseTemporaryMemory = {
+                mainScope.launch {
+                    withContext(Dispatchers.Default) {
+                        runCatching { PlatformMemoryManager.releaseUnusedMemory() }
+                    }
+                }
             },
         )
     }

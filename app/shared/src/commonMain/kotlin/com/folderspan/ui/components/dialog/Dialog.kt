@@ -26,7 +26,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.folderspan.data.file.FileInfo
@@ -35,6 +34,7 @@ import com.folderspan.extensions.*
 import com.folderspan.ui.components.file.FileIcon
 import com.folderspan.ui.state.file.FileOperation
 import com.folderspan.ui.state.file.FileOperationType
+import com.folderspan.ui.state.file.FilePropertyScanIssue
 import kotlin.math.roundToInt
 
 internal fun parentDisplayPath(path: String): String {
@@ -62,6 +62,8 @@ data class FileInfoDialogUiState(
     val fullInfo: FileInfo?,
     val fullInfoError: String,
     val fileTypeText: String,
+    val skippedItemCount: Int,
+    val scanIssues: List<FilePropertyScanIssue>,
 )
 
 data class BatchFileInfoDialogUiState(
@@ -75,6 +77,8 @@ data class BatchFileInfoDialogUiState(
     val folderCount: Int,
     val isTraversing: Boolean,
     val errorText: String,
+    val skippedItemCount: Int,
+    val scanIssues: List<FilePropertyScanIssue>,
 )
 
 
@@ -82,11 +86,31 @@ data class BatchFileInfoDialogUiState(
 @Composable
 fun FileInfoDialog(uiState: FileInfoDialogUiState, onCancel: () -> Unit) {
     val fileInfo = uiState.fileInfo
+    val failureCount = propertyScanFailureCount(uiState.skippedItemCount, uiState.errorText)
+    var showFailureDetails by remember(fileInfo.path) { mutableStateOf(false) }
     val progressValue =
         if (uiState.totalSpace <= 0) 0F else (uiState.totalSize.toFloat() / uiState.totalSpace.toFloat())
 
+    if (showFailureDetails && failureCount > 0) {
+        PropertyScanIssuesDialog(
+            failureCount = failureCount,
+            skippedItemCount = uiState.skippedItemCount,
+            errorText = uiState.errorText,
+            scanIssues = uiState.scanIssues,
+            onDismissRequest = { showFailureDetails = false },
+        )
+        return
+    }
+
     AlertDialog(
-        icon = { FileIcon(fileInfo) },
+        icon = {
+            PropertyDialogHeaderIcon(
+                failureCount = failureCount,
+                onFailureClick = { showFailureDetails = true },
+            ) {
+                FileIcon(fileInfo)
+            }
+        },
         title = { SelectionContainer { Text(fileInfo.name) } },
         text = {
             SelectionContainer {
@@ -100,14 +124,6 @@ fun FileInfoDialog(uiState: FileInfoDialogUiState, onCancel: () -> Unit) {
                     )
                     Spacer(Modifier.height(4.dp))
                     DisableSelection {
-                        if (uiState.errorText.isNotEmpty()) {
-                            Text(
-                                AppStrings.ui_failed_get_size_arg0.format(arg0 = uiState.errorText),
-                                modifier = Modifier.fillMaxWidth(),
-                                textAlign = TextAlign.Center
-                            )
-                            return@DisableSelection
-                        }
                         Column(Modifier.fillMaxWidth()) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -238,11 +254,7 @@ fun FileInfoDialog(uiState: FileInfoDialogUiState, onCancel: () -> Unit) {
                                 }
                             }
                         }
-                        val countStatusSuffix = when {
-                            uiState.errorText.isNotEmpty() -> AppStrings.ui_failed_79e1b59b
-                            uiState.isTraversing -> AppStrings.ui_statistical
-                            else -> ""
-                        }
+                        val countStatusSuffix = if (uiState.isTraversing) AppStrings.ui_statistical else ""
                         if (uiState.fileCount > 0 || fileInfo.isDirectory || uiState.errorText.isNotEmpty()) {
                             Row(Modifier.fillMaxWidth().padding(4.dp)) {
                                 DisableSelection {
@@ -287,16 +299,32 @@ fun FileInfoDialog(uiState: FileInfoDialogUiState, onCancel: () -> Unit) {
 
 @Composable
 fun BatchFileInfoDialog(uiState: BatchFileInfoDialogUiState, onCancel: () -> Unit) {
+    val failureCount = propertyScanFailureCount(uiState.skippedItemCount, uiState.errorText)
+    var showFailureDetails by remember(uiState.selectionPath, uiState.itemCount) { mutableStateOf(false) }
     val progressValue =
         if (uiState.totalSpace <= 0) 0F else (uiState.totalSize.toFloat() / uiState.totalSpace.toFloat())
-    val countStatusSuffix = when {
-        uiState.errorText.isNotEmpty() -> AppStrings.ui_failed_79e1b59b
-        uiState.isTraversing -> AppStrings.ui_statistical
-        else -> ""
+    val countStatusSuffix = if (uiState.isTraversing) AppStrings.ui_statistical else ""
+
+    if (showFailureDetails && failureCount > 0) {
+        PropertyScanIssuesDialog(
+            failureCount = failureCount,
+            skippedItemCount = uiState.skippedItemCount,
+            errorText = uiState.errorText,
+            scanIssues = uiState.scanIssues,
+            onDismissRequest = { showFailureDetails = false },
+        )
+        return
     }
 
     AlertDialog(
-        icon = { Icon(Icons.Default.Info, null) },
+        icon = {
+            PropertyDialogHeaderIcon(
+                failureCount = failureCount,
+                onFailureClick = { showFailureDetails = true },
+            ) {
+                Icon(Icons.Default.Info, null)
+            }
+        },
         title = { SelectionContainer { Text(AppStrings.ui_properties_arg0_items.format(arg0 = uiState.itemCount.toString())) } },
         text = {
             SelectionContainer {
@@ -310,14 +338,6 @@ fun BatchFileInfoDialog(uiState: BatchFileInfoDialogUiState, onCancel: () -> Uni
                     )
                     Spacer(Modifier.height(4.dp))
                     DisableSelection {
-                        if (uiState.errorText.isNotEmpty()) {
-                            Text(
-                                AppStrings.ui_failed_get_size_arg0.format(arg0 = uiState.errorText),
-                                modifier = Modifier.fillMaxWidth(),
-                                textAlign = TextAlign.Center
-                            )
-                            return@DisableSelection
-                        }
                         Column(Modifier.fillMaxWidth()) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -403,6 +423,124 @@ fun BatchFileInfoDialog(uiState: BatchFileInfoDialogUiState, onCancel: () -> Uni
         confirmButton = {},
         dismissButton = {}
     )
+}
+
+@Composable
+private fun PropertyDialogHeaderIcon(
+    failureCount: Int,
+    onFailureClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: @Composable () -> Unit,
+) {
+    Box(
+        modifier = modifier.fillMaxWidth().heightIn(min = 48.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        icon()
+        if (failureCount > 0) {
+            val failureText = AppStrings.ui_size_scan_skipped_arg0.format(arg0 = failureCount.toString())
+            IconButton(
+                onClick = onFailureClick,
+                modifier = Modifier.align(Alignment.TopEnd),
+            ) {
+                BadgedBox(
+                    badge = {
+                        Badge(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError,
+                        ) {
+                            Text(failureCount.toString())
+                        }
+                    },
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Warning,
+                        contentDescription = failureText,
+                        tint = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PropertyScanIssuesDialog(
+    failureCount: Int,
+    skippedItemCount: Int,
+    errorText: String,
+    scanIssues: List<FilePropertyScanIssue>,
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val hiddenIssueCount = (skippedItemCount - scanIssues.size).coerceAtLeast(0)
+    AlertDialog(
+        modifier = modifier,
+        onDismissRequest = onDismissRequest,
+        icon = {
+            Icon(
+                imageVector = Icons.Default.Warning,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.error,
+            )
+        },
+        title = {
+            Text(AppStrings.ui_size_scan_skipped_arg0.format(arg0 = failureCount.toString()))
+        },
+        text = {
+            SelectionContainer {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (errorText.isNotEmpty()) {
+                        item(key = "summary_error") {
+                            Text(
+                                text = AppStrings.ui_failed_get_size_arg0.format(arg0 = errorText),
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                    }
+                    itemsIndexed(
+                        items = scanIssues,
+                        key = { index, issue -> "${issue.path}:$index" },
+                    ) { _, issue ->
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = issue.path,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                            Text(
+                                text = issue.message,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
+                    if (hiddenIssueCount > 0) {
+                        item(key = "hidden_issue_count") {
+                            Text(
+                                text = AppStrings.ui_more_scan_errors_arg0.format(arg0 = hiddenIssueCount.toString()),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismissRequest) {
+                Text(AppStrings.ui_close)
+            }
+        },
+    )
+}
+
+private fun propertyScanFailureCount(skippedItemCount: Int, errorText: String): Int {
+    return maxOf(skippedItemCount.coerceAtLeast(0), if (errorText.isNotEmpty()) 1 else 0)
 }
 
 @Composable

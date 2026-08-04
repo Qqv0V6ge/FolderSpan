@@ -2,6 +2,7 @@ package com.folderspan.service.operation
 
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_LENGTH
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
@@ -60,6 +61,7 @@ internal data class TraversalScanProgress(
 )
 
 private data class TraversalWorkerResult(
+    val directory: FileSimpleInfo,
     val entries: Result<List<FileSimpleInfo>>,
     val durationMillis: Long,
 )
@@ -160,8 +162,12 @@ internal fun resolveTraversalRuntimeMaxParallelism(
 /**
  * 并行 BFS 收集目录树条目。
  *
- * 该方法只负责扫描和清单生成阶段：目录会去重，列表失败会 fail-fast，取消时会调用 onCancel。
+ * 该方法只负责扫描和清单生成阶段：目录会去重，默认在列表失败时 fail-fast，取消时会调用 onCancel。
+ * continueOnDirectoryError=true 时会报告失败目录并继续处理其余队列，适用于允许部分结果的统计任务。
+ * onDirectoryListed 在协调协程中回调成功列举的目录，供调用方安全地汇总 worker 产生的附加信息。
  * retainDiscoveredEntries=false 时仅通过 onEntriesDiscovered 流式消费条目，避免为统计任务保留完整清单。
+ * deduplicateDirectories=false 只适用于不会产生目录环的本地、非符号链接遍历，可避免保留全量目录路径。
+ * depthFirst=true 会优先处理刚发现的子目录，以缩小宽目录树的待处理队列。
  * 调用方负责传入对应端点的一层列表接口，例如本地列表、设备列表、分享列表或网络列表。
  */
 internal suspend fun collectDirectoryEntriesAdaptive(
@@ -171,17 +177,38 @@ internal suspend fun collectDirectoryEntriesAdaptive(
     ensureRunning: suspend () -> Unit = {},
     onCancel: suspend () -> Unit = {},
     onScanProgress: suspend (TraversalScanProgress) -> Unit = {},
+    onDirectoryListed: suspend (FileSimpleInfo) -> Unit = {},
     onEntriesDiscovered: suspend (List<FileSimpleInfo>) -> Unit = {},
     dynamicMaxParallelismProvider: (() -> Int)? = null,
+    maxParallelismLimit: Int? = null,
     retainDiscoveredEntries: Boolean = true,
+    deduplicateDirectories: Boolean = true,
+    depthFirst: Boolean = false,
     requireKnownSymbolicLinkMetadata: Boolean = false,
     rejectSymbolicLinkEntries: Boolean = false,
+    continueOnDirectoryError: Boolean = false,
+    onDirectoryError: suspend (FileSimpleInfo, Throwable) -> Unit = { _, _ -> },
     listChildren: suspend (FileSimpleInfo) -> Result<List<FileSimpleInfo>>,
 ): List<FileSimpleInfo> {
     if (!root.isDirectory || root.isSymbolicLink) return emptyList()
-    val safeConfig = config.normalized()
+    val normalizedConfig = config.normalized()
+    val safeConfig = maxParallelismLimit?.coerceAtLeast(1)?.let { limit ->
+        normalizedConfig.copy(
+            initialParallelism = minOf(normalizedConfig.initialParallelism, limit),
+            maxParallelism = minOf(normalizedConfig.maxParallelism, limit),
+            queueCapacity = minOf(
+                normalizedConfig.queueCapacity,
+                maxOf(TRAVERSAL_MIN_QUEUE_CAPACITY, limit * TRAVERSAL_QUEUE_CAPACITY_FACTOR),
+            ),
+            hardMaxParallelism = minOf(normalizedConfig.hardMaxParallelism, limit),
+        ).normalized()
+    } ?: normalizedConfig
     val normalizedSeparator = pathSeparator.ifBlank { "/" }
-    val rootKey = normalizeTraversalPath(root.path, normalizedSeparator)
+    val normalizedRootPath = if (retainDiscoveredEntries || deduplicateDirectories) {
+        normalizeTraversalPath(root.path, normalizedSeparator)
+    } else {
+        ""
+    }
 
     return coroutineScope {
         val workQueue = Channel<FileSimpleInfo>(safeConfig.queueCapacity)
@@ -199,14 +226,14 @@ internal suspend fun collectDirectoryEntriesAdaptive(
                         listChildren(directory).getOrElse { failure -> throw failure }
                     }
                     val durationMillis = Clock.System.now().toEpochMilliseconds() - startMillis
-                    resultQueue.send(TraversalWorkerResult(entries, durationMillis))
+                    resultQueue.send(TraversalWorkerResult(directory, entries, durationMillis))
                 }
             }
         }
 
         val pendingDirectories = ArrayDeque<FileSimpleInfo>()
-        val visitedDirectories = mutableSetOf(rootKey)
-        val emittedEntries = if (retainDiscoveredEntries) mutableSetOf(rootKey) else null
+        val visitedDirectories = if (deduplicateDirectories) mutableSetOf(normalizedRootPath) else null
+        val emittedEntries = if (retainDiscoveredEntries) mutableSetOf(normalizedRootPath) else null
         val collectedEntries = if (retainDiscoveredEntries) mutableListOf<FileSimpleInfo>() else null
         var discoveredEntryCount = 0
         var activeRequests = 0
@@ -230,14 +257,30 @@ internal suspend fun collectDirectoryEntriesAdaptive(
                     ensureRunning = ensureRunning,
                 )
                 activeRequests--
-                val listedEntries = workerResult.entries.getOrElse { failure ->
+                val listFailure = workerResult.entries.exceptionOrNull()
+                if (listFailure != null) {
                     parallelismController.recordResult(
                         durationMillis = workerResult.durationMillis,
                         success = false,
                         hasBacklog = pendingDirectories.isNotEmpty() || activeRequests > 0,
                     )
-                    throw failure
+                    if (listFailure is CancellationException || !continueOnDirectoryError) {
+                        throw listFailure
+                    }
+                    scannedDirectories++
+                    onDirectoryError(workerResult.directory, listFailure)
+                    onScanProgress(
+                        TraversalScanProgress(
+                            discoveredEntries = discoveredEntryCount,
+                            currentParallelism = parallelismController.currentParallelism,
+                            maxParallelism = parallelismController.currentMaxParallelism,
+                            activeRequests = activeRequests,
+                            scannedDirectories = scannedDirectories,
+                        )
+                    )
+                    continue
                 }
+                val listedEntries = workerResult.entries.getOrThrow()
                 if (
                     requireKnownSymbolicLinkMetadata &&
                     listedEntries.any { entry -> entry.isDirectory && !entry.isSymbolicLinkKnown }
@@ -250,21 +293,26 @@ internal suspend fun collectDirectoryEntriesAdaptive(
                         throw IllegalStateException("复制或打包目录时不支持符号链接：${entry.path}")
                     }
                 scannedDirectories++
-                val directoriesQueuedDuringDedup = emittedEntries == null
-                val uniqueEntries = emittedEntries?.let { retainedPaths ->
-                    listedEntries.filter { entry ->
-                        retainedPaths.add(normalizeTraversalPath(entry.path, normalizedSeparator))
+                onDirectoryListed(workerResult.directory)
+                val directoriesQueuedDuringFiltering = emittedEntries == null && visitedDirectories != null
+                val uniqueEntries = when {
+                    emittedEntries != null -> listedEntries.filter { entry ->
+                        emittedEntries.add(normalizeTraversalPath(entry.path, normalizedSeparator))
                     }
-                } ?: run {
-                    val batchPaths = mutableSetOf<String>()
-                    listedEntries.filter { entry ->
-                        val key = normalizeTraversalPath(entry.path, normalizedSeparator)
-                        val traversableDirectory =
-                            entry.isDirectory &&
-                                !entry.isSymbolicLink &&
-                                (!requireKnownSymbolicLinkMetadata || entry.isSymbolicLinkKnown)
-                        batchPaths.add(key) && (!traversableDirectory || visitedDirectories.add(key))
+
+                    visitedDirectories != null -> {
+                        val batchPaths = mutableSetOf<String>()
+                        listedEntries.filter { entry ->
+                            val key = normalizeTraversalPath(entry.path, normalizedSeparator)
+                            val traversableDirectory =
+                                entry.isDirectory &&
+                                    !entry.isSymbolicLink &&
+                                    (!requireKnownSymbolicLinkMetadata || entry.isSymbolicLinkKnown)
+                            batchPaths.add(key) && (!traversableDirectory || visitedDirectories.add(key))
+                        }
                     }
+
+                    else -> listedEntries
                 }
                 if (uniqueEntries.isNotEmpty()) {
                     discoveredEntryCount += uniqueEntries.size
@@ -272,7 +320,8 @@ internal suspend fun collectDirectoryEntriesAdaptive(
                     onEntriesDiscovered(uniqueEntries)
                 }
                 if (uniqueEntries.isNotEmpty()) {
-                    uniqueEntries
+                    val entriesToQueue = if (depthFirst) uniqueEntries.asReversed() else uniqueEntries
+                    entriesToQueue
                         .asSequence()
                         .filter { entry ->
                             entry.isDirectory &&
@@ -280,13 +329,16 @@ internal suspend fun collectDirectoryEntriesAdaptive(
                                 (!requireKnownSymbolicLinkMetadata || entry.isSymbolicLinkKnown)
                         }
                         .forEach { entry ->
-                            if (directoriesQueuedDuringDedup) {
-                                pendingDirectories.add(entry)
-                            } else {
-                                val key = normalizeTraversalPath(entry.path, normalizedSeparator)
-                                if (visitedDirectories.add(key)) {
-                                    pendingDirectories.add(entry)
+                            val shouldQueue = when {
+                                directoriesQueuedDuringFiltering -> true
+                                visitedDirectories == null -> true
+                                else -> {
+                                    val key = normalizeTraversalPath(entry.path, normalizedSeparator)
+                                    visitedDirectories.add(key)
                                 }
+                            }
+                            if (shouldQueue) {
+                                if (depthFirst) pendingDirectories.addFirst(entry) else pendingDirectories.addLast(entry)
                             }
                         }
                 }
