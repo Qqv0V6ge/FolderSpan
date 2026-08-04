@@ -78,6 +78,16 @@ fun MainScreen(screenType: WindowSizeClass) {
                 drawerWidth = DrawerDefaults.MaximumDrawerWidth,
             )
 
+        SideEffect {
+            mainState.updateNavigationDrawerPresentation(useModalNavigationDrawer)
+        }
+
+        DisposableEffect(mainState) {
+            onDispose {
+                mainState.updateNavigationDrawerPresentation(false)
+            }
+        }
+
         LaunchedEffect(useModalNavigationDrawer, compactDrawerState) {
             if (!useModalNavigationDrawer) {
                 return@LaunchedEffect

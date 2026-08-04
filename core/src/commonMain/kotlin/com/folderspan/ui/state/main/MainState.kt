@@ -25,11 +25,21 @@ class MainState {
         _isExpandDrawer.value = value
     }
 
-    fun pushScreen(route: AppRoute) {
-        val activeNavigator = navigator
-        if (windowSize == WindowSizeClass.Compact) {
+    private var usesModalNavigationDrawer: Boolean = false
+
+    fun updateNavigationDrawerPresentation(usesModalDrawer: Boolean) {
+        usesModalNavigationDrawer = usesModalDrawer
+    }
+
+    fun collapseDrawerAfterNavigation() {
+        if (windowSize == WindowSizeClass.Compact || usesModalNavigationDrawer) {
             updateExpandDrawer(false)
         }
+    }
+
+    fun pushScreen(route: AppRoute) {
+        val activeNavigator = navigator
+        collapseDrawerAfterNavigation()
         if (activeNavigator == null) {
             queuePendingRoute(route)
             return

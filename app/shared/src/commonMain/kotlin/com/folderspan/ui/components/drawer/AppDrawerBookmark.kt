@@ -33,7 +33,6 @@ import com.folderspan.ui.state.file.DrawerBookmark
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.main.DrawerState
 import com.folderspan.ui.state.main.MainState
-import com.folderspan.utils.WindowSizeClass
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
@@ -97,9 +96,7 @@ internal fun rememberAppDrawerBookmarkUiState(): AppDrawerBookmarkUiState {
             if (mainState.navigator?.canPop == true) {
                 mainState.navigator?.popUntilRoot()
             }
-            if (mainState.windowSize == WindowSizeClass.Compact) {
-                mainState.updateExpandDrawer(false)
-            }
+            mainState.collapseDrawerAfterNavigation()
         },
         onOpenRecent = { mainState.pushScreen(RecentScreen()) },
         onOpenFavorites = { mainState.pushScreen(FavoriteScreen()) },

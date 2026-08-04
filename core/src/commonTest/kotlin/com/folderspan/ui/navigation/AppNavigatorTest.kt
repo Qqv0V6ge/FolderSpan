@@ -165,6 +165,36 @@ class AppNavigatorTest {
     }
 
     @Test
+    fun mainStateCollapsesDrawerOnModalPush() {
+        val mainState = MainState().apply {
+            windowSize = WindowSizeClass.Medium
+            updateNavigationDrawerPresentation(usesModalDrawer = true)
+        }
+        val navigator = MutableAppNavigator(RootRoute)
+        mainState.updateNavigator(navigator)
+
+        mainState.pushScreen(SettingsRoute)
+
+        assertFalse(mainState.isExpandDrawer.value)
+        assertSame(SettingsRoute, navigator.currentRoute)
+    }
+
+    @Test
+    fun mainStateKeepsDrawerOpenOnInlinePush() {
+        val mainState = MainState().apply {
+            windowSize = WindowSizeClass.Expanded
+            updateNavigationDrawerPresentation(usesModalDrawer = false)
+        }
+        val navigator = MutableAppNavigator(RootRoute)
+        mainState.updateNavigator(navigator)
+
+        mainState.pushScreen(SettingsRoute)
+
+        assertTrue(mainState.isExpandDrawer.value)
+        assertSame(SettingsRoute, navigator.currentRoute)
+    }
+
+    @Test
     fun rootBackFallsThroughAndNonRootBackPops() {
         val navigator = MutableAppNavigator(RootRoute)
 
