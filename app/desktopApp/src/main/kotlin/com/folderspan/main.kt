@@ -10,17 +10,23 @@ import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.folderspan.cleanup.ApplicationDataCleanup
+import com.folderspan.data.main.device.DeviceCategory
+import com.folderspan.data.main.device.DeviceConnectType
+import com.folderspan.db.FolderSpanDatabase
 import com.folderspan.di.initKoin
+import com.folderspan.service.data.ConnectType
 import com.folderspan.service.data.SocketDevice
 import com.folderspan.service.http.server.startBackgroundShareServices
 import com.folderspan.ui.components.drawer.DeviceConnectNewDialog
 import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.ui.state.file.FileState
+import com.folderspan.ui.state.main.DeviceState
 import com.folderspan.ui.state.main.HomeState
 import com.folderspan.ui.state.settings.SettingsState
 import com.folderspan.ui.tray.FolderSpanTray
 import com.folderspan.utils.DesktopDpiSupport
 import com.folderspan.utils.DesktopFileDropHandler
+import com.folderspan.utils.awaitDatabaseReady
 import com.folderspan.composeapp.generated.resources.Res
 import com.folderspan.composeapp.generated.resources.app_icon
 import com.folderspan.composeapp.generated.resources.tray_icon
@@ -56,10 +62,14 @@ fun main() {
     application {
         initKoin()
 
-        val fileState = remember { GlobalContext.get().get<FileState>() }
-        val fileShareState = remember { GlobalContext.get().get<FileShareState>() }
-        val homeState = remember { GlobalContext.get().get<HomeState>() }
-        val settingsState = remember { GlobalContext.get().get<SettingsState>() }
+        val koin = remember { GlobalContext.get() }
+        val fileState = remember(koin) { koin.get<FileState>() }
+        val fileShareState = remember(koin) { koin.get<FileShareState>() }
+        val homeState = remember(koin) { koin.get<HomeState>() }
+        val deviceState = remember(koin) { koin.get<DeviceState>() }
+        val database = remember(koin) { koin.get<FolderSpanDatabase>() }
+        val settingsState = remember(koin) { koin.get<SettingsState>() }
+        val connectScope = rememberCoroutineScope()
         val resolvedLanguage by settingsState.resolvedAppLanguage.collectAsState()
         var isWindowVisible by remember { mutableStateOf(true) }
         var appWindow: AwtWindow? by remember { mutableStateOf(null) }
@@ -127,9 +137,26 @@ fun main() {
 
                 App()
 
-                if (trayConnectDevice != null) {
+                trayConnectDevice?.let { device ->
                     DeviceConnectNewDialog(
-                        trayConnectDevice!!,
+                        socketDevice = device,
+                        onConnect = { isAuto ->
+                            connectScope.launch {
+                                database.deviceConnectQueries.upsert(
+                                    id = device.id,
+                                    connectionType = if (isAuto) {
+                                        DeviceConnectType.AUTO_CONNECT
+                                    } else {
+                                        DeviceConnectType.WAITING
+                                    },
+                                    category = DeviceCategory.CLIENT,
+                                    roleId = -1L,
+                                ).awaitDatabaseReady()
+                                deviceState.updateSocketDeviceConnectType(device, ConnectType.Loading)
+                                deviceState.connectInBackground(device)
+                                trayConnectDevice = null
+                            }
+                        },
                         onCancel = { trayConnectDevice = null },
                     )
                 }
