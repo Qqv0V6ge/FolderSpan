@@ -1,5 +1,8 @@
 package com.folderspan.service.http.server
 
+import com.folderspan.localization.LocalizedMessage
+import com.folderspan.localization.LocalizedMessageKeys
+import com.folderspan.localization.LocalizedMessageValues
 import com.folderspan.notification.LocalNotifier
 import com.folderspan.notification.RequestNotificationBundle
 import com.folderspan.notification.RequestNotificationDispatcher
@@ -10,20 +13,39 @@ import com.folderspan.utils.LogKit
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
+enum class ServerStartNotificationService(val localizationId: String) {
+    FileSharing(LocalizedMessageValues.SERVER_SERVICE_FILE_SHARING),
+    SimpleSharing(LocalizedMessageValues.SERVER_SERVICE_SIMPLE_SHARING),
+}
+
 fun Throwable.toServerStartFailureMessage(port: Int): String {
+    return toServerStartFailureLocalizedMessage(port).render()
+}
+
+fun Throwable.toServerStartFailureLocalizedMessage(port: Int): LocalizedMessage {
     if (isPortInUseFailure()) {
-        return portInUseMessage(port)
+        return portInUseLocalizedMessage(port)
     }
     val detail = firstNonBlankMessage()
-    return if (detail == null) {
-        "服务启动失败，请稍后重试。"
+    return if (detail.isNullOrBlank()) {
+        LocalizedMessage(LocalizedMessageKeys.NOTIFICATION_SERVER_START_FAILURE_BODY)
     } else {
-        "服务启动失败：$detail"
+        LocalizedMessage(
+            key = LocalizedMessageKeys.NOTIFICATION_SERVER_START_FAILURE_BODY_WITH_DETAIL,
+            args = mapOf("detail" to detail),
+        )
     }
 }
 
 fun portInUseMessage(port: Int): String {
-    return "端口 $port 已被占用，请在设置中更换端口后重试，或关闭占用端口的应用。"
+    return portInUseLocalizedMessage(port).render()
+}
+
+fun portInUseLocalizedMessage(port: Int): LocalizedMessage {
+    return LocalizedMessage(
+        key = LocalizedMessageKeys.NOTIFICATION_SERVER_PORT_IN_USE_BODY,
+        args = mapOf("port" to port.toString()),
+    )
 }
 
 private fun Throwable.firstNonBlankMessage(): String? {
@@ -43,27 +65,34 @@ fun Throwable.isPortInUseFailure(): Boolean {
         }
 }
 
-fun notifyServerPortInUse(serviceName: String, port: Int) {
-    postServerStartFailureNotification(serviceName, port, portInUseMessage(port))
+fun notifyServerPortInUse(service: ServerStartNotificationService, port: Int) {
+    postServerStartFailureNotification(service, port, portInUseLocalizedMessage(port))
 }
 
-fun notifyServerStartFailure(serviceName: String, port: Int, error: Throwable) {
-    postServerStartFailureNotification(serviceName, port, error.toServerStartFailureMessage(port))
+fun notifyServerStartFailure(service: ServerStartNotificationService, port: Int, error: Throwable) {
+    postServerStartFailureNotification(service, port, error.toServerStartFailureLocalizedMessage(port))
 }
 
-private fun postServerStartFailureNotification(serviceName: String, port: Int, message: String) {
-    val title = "${serviceName}启动失败"
+private fun postServerStartFailureNotification(
+    service: ServerStartNotificationService,
+    port: Int,
+    localizedMessage: LocalizedMessage,
+) {
+    val localizedTitle = LocalizedMessage(
+        key = LocalizedMessageKeys.NOTIFICATION_SERVER_START_FAILURE_TITLE,
+        args = mapOf("service" to service.localizationId),
+    )
     val metadata = mapOf(
         "kind" to SERVER_START_FAILURE_NOTIFICATION_KIND,
-        "service" to serviceName,
+        "service" to service.localizationId,
         "port" to port.toString()
     )
-    val bundle = RequestNotificationFactory.buildCustomNotification(
+    val bundle = RequestNotificationFactory.buildLocalizedCustomNotification(
         kind = SERVER_START_FAILURE_NOTIFICATION_KIND,
-        title = title,
-        message = message,
+        localizedTitle = localizedTitle,
+        localizedMessage = localizedMessage,
         type = NotificationType.Error,
-        category = "服务",
+        localizedCategory = LocalizedMessage(LocalizedMessageKeys.CATEGORY_SERVICE),
         metadata = metadata
     )
 
@@ -78,8 +107,8 @@ private fun postServerStartFailureNotification(serviceName: String, port: Int, m
             val payload = bundle.systemNotification ?: return@runCatching
             LocalNotifier.notify(
                 id = payload.id,
-                title = payload.title,
-                body = payload.body,
+                title = payload.displayTitle(),
+                body = payload.displayBody(),
                 payloadData = payload.payloadData
             )
         }.onFailure { notifyError ->

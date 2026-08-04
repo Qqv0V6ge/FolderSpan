@@ -179,13 +179,67 @@ object RequestNotificationFactory {
         requestId: String = "custom:$kind:$timestamp",
         config: NotificationFactoryConfig = NotificationFactoryConfig()
     ): RequestNotificationBundle {
+        return buildCustomNotificationBundle(
+            kind = kind,
+            title = title,
+            message = message,
+            type = type,
+            category = category,
+            metadata = metadata,
+            timestamp = timestamp,
+            requestId = requestId,
+            config = config,
+            localizedTitle = LocalizedMessage.fromLegacy(title),
+            localizedMessage = LocalizedMessage.fromLegacy(message),
+            localizedCategory = LocalizedMessage.fromLegacy(category),
+        )
+    }
+
+    fun buildLocalizedCustomNotification(
+        kind: String,
+        localizedTitle: LocalizedMessage,
+        localizedMessage: LocalizedMessage,
+        type: NotificationType = NotificationType.Info,
+        localizedCategory: LocalizedMessage? = null,
+        metadata: Map<String, String> = emptyMap(),
+        timestamp: Long = Clock.System.now().toEpochMilliseconds(),
+        requestId: String = "custom:$kind:$timestamp",
+        config: NotificationFactoryConfig = NotificationFactoryConfig()
+    ): RequestNotificationBundle {
+        return buildCustomNotificationBundle(
+            kind = kind,
+            title = localizedTitle.render(),
+            message = localizedMessage.render(),
+            type = type,
+            category = localizedCategory?.render().orEmpty(),
+            metadata = metadata,
+            timestamp = timestamp,
+            requestId = requestId,
+            config = config,
+            localizedTitle = localizedTitle,
+            localizedMessage = localizedMessage,
+            localizedCategory = localizedCategory,
+        )
+    }
+
+    private fun buildCustomNotificationBundle(
+        kind: String,
+        title: String,
+        message: String,
+        type: NotificationType,
+        category: String,
+        metadata: Map<String, String>,
+        timestamp: Long,
+        requestId: String,
+        config: NotificationFactoryConfig,
+        localizedTitle: LocalizedMessage?,
+        localizedMessage: LocalizedMessage?,
+        localizedCategory: LocalizedMessage?,
+    ): RequestNotificationBundle {
         val mergedMetadata = metadata + mapOf(
             META_NOTIFICATION_KIND to kind,
             META_REQUEST_ID to requestId
         )
-        val localizedTitle = LocalizedMessage.fromLegacy(title)
-        val localizedMessage = LocalizedMessage.fromLegacy(message)
-        val localizedCategory = LocalizedMessage.fromLegacy(category)
         val displayOptions = config.toDisplayOptions()
         val notification = Notification(
             id = notificationIdFor(requestId),

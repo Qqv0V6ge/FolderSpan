@@ -80,9 +80,9 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
             runBlocking { stopAfterStartFailure() }
             fileShareState.updateHttpServerRunning(false)
             if (e.isPortInUseFailure()) {
-                notifyServerPortInUse(AppStrings.ui_simple_sharing_service, port)
+                notifyServerPortInUse(ServerStartNotificationService.SimpleSharing, port)
             } else {
-                notifyServerStartFailure(AppStrings.ui_simple_sharing_service, port, e)
+                notifyServerStartFailure(ServerStartNotificationService.SimpleSharing, port, e)
             }
         }
     }

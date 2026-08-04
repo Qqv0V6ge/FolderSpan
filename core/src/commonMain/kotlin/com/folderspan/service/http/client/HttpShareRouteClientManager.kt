@@ -10,6 +10,8 @@ import com.folderspan.data.main.device.DeviceType
 import com.folderspan.db.FolderSpanDatabase
 import com.folderspan.extensions.*
 import com.folderspan.getSocketDevice
+import com.folderspan.localization.LocalizedMessage
+import com.folderspan.localization.LocalizedMessageKeys
 import com.folderspan.notification.DeviceShareRequestAction
 import com.folderspan.notification.NotificationFactoryConfig
 import com.folderspan.notification.RequestNotificationDispatcher
@@ -606,23 +608,48 @@ class HttpShareRouteClientManager : KoinComponent {
         success: Boolean,
         errorMessage: String?
     ) {
-        val title = if (success) {
-            if (isAutoSave) "设备分享自动保存完成" else "设备分享保存完成"
+        val titleKey = if (success) {
+            if (isAutoSave) {
+                LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_AUTO_SAVE_SUCCESS_TITLE
+            } else {
+                LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_SAVE_SUCCESS_TITLE
+            }
         } else {
-            if (isAutoSave) "设备分享自动保存失败" else "设备分享保存失败"
+            if (isAutoSave) {
+                LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_AUTO_SAVE_FAILURE_TITLE
+            } else {
+                LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_SAVE_FAILURE_TITLE
+            }
         }
-        val message = if (success) {
-            "来自 $deviceName 的文件已保存到: $savePath"
+        val messageArgs = mapOf(
+            "deviceName" to deviceName,
+            "savePath" to savePath,
+        )
+        val localizedMessage = if (success) {
+            LocalizedMessage(
+                key = LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_SAVE_SUCCESS_BODY,
+                args = messageArgs,
+            )
         } else {
-            val reason = errorMessage?.takeIf { item -> item.isNotBlank() } ?: "保存失败"
-            "来自 $deviceName 的文件保存失败: $reason\n保存路径: $savePath"
+            val reason = errorMessage?.takeIf { item -> item.isNotBlank() }
+            if (reason == null) {
+                LocalizedMessage(
+                    key = LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_SAVE_FAILURE_BODY,
+                    args = messageArgs,
+                )
+            } else {
+                LocalizedMessage(
+                    key = LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_SAVE_FAILURE_BODY_WITH_DETAIL,
+                    args = messageArgs + ("reason" to reason),
+                )
+            }
         }
-        val bundle = RequestNotificationFactory.buildCustomNotification(
+        val bundle = RequestNotificationFactory.buildLocalizedCustomNotification(
             kind = if (isAutoSave) "device_share_auto_save" else "device_share_save",
-            title = title,
-            message = message,
+            localizedTitle = LocalizedMessage(titleKey),
+            localizedMessage = localizedMessage,
             type = if (success) NotificationType.Success else NotificationType.Error,
-            category = "分享",
+            localizedCategory = LocalizedMessage(LocalizedMessageKeys.CATEGORY_SHARE),
             config = NotificationFactoryConfig(sendSystemNotification = false)
         )
         RequestNotificationDispatcher.post(notificationState, bundle)
@@ -640,19 +667,41 @@ class HttpShareRouteClientManager : KoinComponent {
         success: Boolean,
         errorMessage: String?
     ) {
-        val title = if (success) "设备分享连接成功" else "设备分享连接失败"
-        val message = if (success) {
-            "已连接到 $deviceName 的共享内容。"
+        val localizedTitle = LocalizedMessage(
+            if (success) {
+                LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_VIEW_SUCCESS_TITLE
+            } else {
+                LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_VIEW_FAILURE_TITLE
+            }
+        )
+        val localizedMessage = if (success) {
+            LocalizedMessage(
+                key = LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_VIEW_SUCCESS_BODY,
+                args = mapOf("deviceName" to deviceName),
+            )
         } else {
-            val reason = errorMessage?.takeIf { item -> item.isNotBlank() } ?: "连接失败"
-            "无法连接到 $deviceName: $reason"
+            val reason = errorMessage?.takeIf { item -> item.isNotBlank() }
+            if (reason == null) {
+                LocalizedMessage(
+                    key = LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_VIEW_FAILURE_BODY,
+                    args = mapOf("deviceName" to deviceName),
+                )
+            } else {
+                LocalizedMessage(
+                    key = LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_VIEW_FAILURE_BODY_WITH_DETAIL,
+                    args = mapOf(
+                        "deviceName" to deviceName,
+                        "reason" to reason,
+                    ),
+                )
+            }
         }
-        val bundle = RequestNotificationFactory.buildCustomNotification(
+        val bundle = RequestNotificationFactory.buildLocalizedCustomNotification(
             kind = "device_share_view",
-            title = title,
-            message = message,
+            localizedTitle = localizedTitle,
+            localizedMessage = localizedMessage,
             type = if (success) NotificationType.Success else NotificationType.Error,
-            category = "分享",
+            localizedCategory = LocalizedMessage(LocalizedMessageKeys.CATEGORY_SHARE),
             config = notificationConfig
         )
         RequestNotificationDispatcher.post(notificationState, bundle)

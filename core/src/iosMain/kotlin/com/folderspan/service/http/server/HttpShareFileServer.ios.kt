@@ -47,7 +47,7 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
             val message = error.toServerStartFailureMessage(port)
             LogKit.e("启动 HttpShareFileServer(iOS raw) 失败: $message", error)
             fileShareState.updateHttpServerRunning(false)
-            notifyServerStartFailure(AppStrings.ui_simple_sharing_service, port, error)
+            notifyServerStartFailure(ServerStartNotificationService.SimpleSharing, port, error)
             return
         }
 
@@ -75,9 +75,9 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
             LogKit.e(AppStrings.ui_failed_start_httpsharefileserver_ios_raw_arg0.format(arg0 = (message).toString()), e)
             runBlocking { stop() }
             if (e.isPortInUseFailure()) {
-                notifyServerPortInUse(AppStrings.ui_simple_sharing_service, port)
+                notifyServerPortInUse(ServerStartNotificationService.SimpleSharing, port)
             } else {
-                notifyServerStartFailure(AppStrings.ui_simple_sharing_service, port, e)
+                notifyServerStartFailure(ServerStartNotificationService.SimpleSharing, port, e)
             }
         }
     }

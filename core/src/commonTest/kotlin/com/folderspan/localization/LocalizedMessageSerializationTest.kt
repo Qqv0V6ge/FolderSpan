@@ -69,6 +69,101 @@ class LocalizedMessageSerializationTest {
     }
 
     @Test
+    fun serverFailureNotificationRendersUsingCurrentLanguage() {
+        val source = Notification(
+            id = 2L,
+            title = "",
+            message = "",
+            category = "",
+            localizedTitle = LocalizedMessage(
+                key = LocalizedMessageKeys.NOTIFICATION_SERVER_START_FAILURE_TITLE,
+                args = mapOf(
+                    "service" to LocalizedMessageValues.SERVER_SERVICE_FILE_SHARING,
+                ),
+            ),
+            localizedMessage = LocalizedMessage(
+                key = LocalizedMessageKeys.NOTIFICATION_SERVER_PORT_IN_USE_BODY,
+                args = mapOf("port" to "12040"),
+            ),
+            localizedCategory = LocalizedMessage(LocalizedMessageKeys.CATEGORY_SERVICE),
+        )
+        val decoded = ProtoBuf.decodeFromByteArray<Notification>(
+            ProtoBuf.encodeToByteArray(source),
+        )
+
+        LibresSettings.languageCode = "en"
+        assertEquals("File sharing service failed to start", decoded.displayTitle())
+        assertEquals(
+            "Port 12040 is already in use. Change the port in Settings and try again, or close the app using it.",
+            decoded.displayMessage(),
+        )
+        assertEquals("Service", decoded.displayCategory())
+
+        LibresSettings.languageCode = "zhHans"
+        assertEquals("文件共享服务启动失败", decoded.displayTitle())
+        assertEquals(
+            "端口 12040 已被占用，请在设置中更换端口后重试，或关闭占用端口的应用。",
+            decoded.displayMessage(),
+        )
+        assertEquals("服务", decoded.displayCategory())
+    }
+
+    @Test
+    fun persistedLegacyServerFailureNotificationMigratesAtRenderTime() {
+        val source = Notification(
+            id = 3L,
+            title = "File sharing service启动失败",
+            message = "端口 12040 已被占用，请在设置中更换端口后重试，或关闭占用端口的应用。",
+            category = "服务",
+            localizedTitle = LocalizedMessage(
+                key = "",
+                fallbackDetail = "File sharing service启动失败",
+            ),
+            localizedMessage = LocalizedMessage(
+                key = "",
+                fallbackDetail = "端口 12040 已被占用，请在设置中更换端口后重试，或关闭占用端口的应用。",
+            ),
+            localizedCategory = LocalizedMessage(
+                key = "",
+                fallbackDetail = "服务",
+            ),
+        )
+        val decoded = ProtoBuf.decodeFromByteArray<Notification>(
+            ProtoBuf.encodeToByteArray(source),
+        )
+
+        LibresSettings.languageCode = "en"
+        assertEquals("File sharing service failed to start", decoded.displayTitle())
+        assertEquals(
+            "Port 12040 is already in use. Change the port in Settings and try again, or close the app using it.",
+            decoded.displayMessage(),
+        )
+        assertEquals("Service", decoded.displayCategory())
+    }
+
+    @Test
+    fun deviceShareResultMessagesRenderUsingCurrentLanguage() {
+        val title = LocalizedMessage(
+            LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_VIEW_FAILURE_TITLE,
+        )
+        val message = LocalizedMessage(
+            key = LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_VIEW_FAILURE_BODY_WITH_DETAIL,
+            args = mapOf(
+                "deviceName" to "Laptop",
+                "reason" to "Connection refused",
+            ),
+        )
+
+        LibresSettings.languageCode = "en"
+        assertEquals("Failed to connect to device share", title.render())
+        assertEquals("Unable to connect to Laptop: Connection refused", message.render())
+
+        LibresSettings.languageCode = "zhHans"
+        assertEquals("设备分享连接失败", title.render())
+        assertEquals("无法连接到 Laptop: Connection refused", message.render())
+    }
+
+    @Test
     fun mixedTaskPayloadPrefersLocalizedMessage() {
         val source = Task(
             taskType = TaskType.Copy,

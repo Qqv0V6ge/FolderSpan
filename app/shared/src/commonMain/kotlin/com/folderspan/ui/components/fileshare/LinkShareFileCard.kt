@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import com.folderspan.clipboard.writeClipboardText
 import com.folderspan.extensions.randomString
 import com.folderspan.service.http.server.HttpShareFileServer
+import com.folderspan.service.http.server.ServerStartNotificationService
 import com.folderspan.service.http.server.notifyServerStartFailure
 import com.folderspan.service.http.server.toServerStartFailureMessage
 import com.folderspan.ui.state.file.FileShareState
@@ -93,7 +94,7 @@ fun FileShareLinkCardContainer(
         }.onFailure { throwable ->
             val message = throwable.toServerStartFailureMessage(port)
             LogKit.e(AppStrings.ui_failed_start_simple_sharing_service_arg0.format(arg0 = (message).toString()), throwable)
-            notifyServerStartFailure(AppStrings.ui_simple_sharing_service, port, throwable)
+            notifyServerStartFailure(ServerStartNotificationService.SimpleSharing, port, throwable)
             onShowMessage(message)
         }
     }

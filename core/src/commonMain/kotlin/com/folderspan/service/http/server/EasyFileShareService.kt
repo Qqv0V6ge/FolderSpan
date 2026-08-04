@@ -82,9 +82,9 @@ internal suspend fun runEasyFileShareService(
         val message = error.toServerStartFailureMessage(port)
         LogKit.e("简易分享服务启动失败: $message", error)
         if (error.isPortInUseFailure()) {
-            notifyServerPortInUse("简易分享服务", port)
+            notifyServerPortInUse(ServerStartNotificationService.SimpleSharing, port)
         } else {
-            notifyServerStartFailure("简易分享服务", port, error)
+            notifyServerStartFailure(ServerStartNotificationService.SimpleSharing, port, error)
         }
     } finally {
         try {

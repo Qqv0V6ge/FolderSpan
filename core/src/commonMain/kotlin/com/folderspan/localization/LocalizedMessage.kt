@@ -25,9 +25,44 @@ object LocalizedMessageKeys {
     const val NOTIFICATION_PERMISSION_TITLE = "notification.permission.title"
     const val NOTIFICATION_PERMISSION_BODY = "notification.permission.body"
     const val NOTIFICATION_PERMISSION_BODY_WITH_ITEMS = "notification.permission.body_with_items"
+    const val NOTIFICATION_SERVER_START_FAILURE_TITLE = "notification.server_start_failure.title"
+    const val NOTIFICATION_SERVER_PORT_IN_USE_BODY = "notification.server_start_failure.port_in_use_body"
+    const val NOTIFICATION_SERVER_START_FAILURE_BODY = "notification.server_start_failure.body"
+    const val NOTIFICATION_SERVER_START_FAILURE_BODY_WITH_DETAIL =
+        "notification.server_start_failure.body_with_detail"
+    const val NOTIFICATION_DEVICE_SHARE_AUTO_SAVE_SUCCESS_TITLE =
+        "notification.device_share_auto_save.success_title"
+    const val NOTIFICATION_DEVICE_SHARE_AUTO_SAVE_FAILURE_TITLE =
+        "notification.device_share_auto_save.failure_title"
+    const val NOTIFICATION_DEVICE_SHARE_SAVE_SUCCESS_TITLE =
+        "notification.device_share_save.success_title"
+    const val NOTIFICATION_DEVICE_SHARE_SAVE_FAILURE_TITLE =
+        "notification.device_share_save.failure_title"
+    const val NOTIFICATION_DEVICE_SHARE_SAVE_SUCCESS_BODY =
+        "notification.device_share_save.success_body"
+    const val NOTIFICATION_DEVICE_SHARE_SAVE_FAILURE_BODY =
+        "notification.device_share_save.failure_body"
+    const val NOTIFICATION_DEVICE_SHARE_SAVE_FAILURE_BODY_WITH_DETAIL =
+        "notification.device_share_save.failure_body_with_detail"
+    const val NOTIFICATION_DEVICE_SHARE_VIEW_SUCCESS_TITLE =
+        "notification.device_share_view.success_title"
+    const val NOTIFICATION_DEVICE_SHARE_VIEW_FAILURE_TITLE =
+        "notification.device_share_view.failure_title"
+    const val NOTIFICATION_DEVICE_SHARE_VIEW_SUCCESS_BODY =
+        "notification.device_share_view.success_body"
+    const val NOTIFICATION_DEVICE_SHARE_VIEW_FAILURE_BODY =
+        "notification.device_share_view.failure_body"
+    const val NOTIFICATION_DEVICE_SHARE_VIEW_FAILURE_BODY_WITH_DETAIL =
+        "notification.device_share_view.failure_body_with_detail"
     const val CATEGORY_DEVICE = "category.device"
     const val CATEGORY_SHARE = "category.share"
     const val CATEGORY_PERMISSION = "category.permission"
+    const val CATEGORY_SERVICE = "category.service"
+}
+
+object LocalizedMessageValues {
+    const val SERVER_SERVICE_FILE_SHARING = "file_sharing"
+    const val SERVER_SERVICE_SIMPLE_SHARING = "simple_sharing"
 }
 
 @OptIn(ExperimentalSerializationApi::class)
@@ -96,12 +131,92 @@ data class LocalizedMessage(
                     items = renderPermissionItems(),
                 )
 
+            LocalizedMessageKeys.NOTIFICATION_SERVER_START_FAILURE_TITLE ->
+                AppStrings.notification_server_start_failure_title.format(
+                    serviceName = renderServerServiceName(),
+                )
+
+            LocalizedMessageKeys.NOTIFICATION_SERVER_PORT_IN_USE_BODY ->
+                AppStrings.notification_server_port_in_use_body.format(
+                    port = args["port"].orEmpty(),
+                )
+
+            LocalizedMessageKeys.NOTIFICATION_SERVER_START_FAILURE_BODY ->
+                AppStrings.notification_server_start_failure_body
+
+            LocalizedMessageKeys.NOTIFICATION_SERVER_START_FAILURE_BODY_WITH_DETAIL ->
+                AppStrings.notification_server_start_failure_body_with_detail.format(
+                    detail = args["detail"].orEmpty(),
+                )
+
+            LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_AUTO_SAVE_SUCCESS_TITLE ->
+                AppStrings.notification_device_share_auto_save_success_title
+
+            LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_AUTO_SAVE_FAILURE_TITLE ->
+                AppStrings.notification_device_share_auto_save_failure_title
+
+            LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_SAVE_SUCCESS_TITLE ->
+                AppStrings.notification_device_share_save_success_title
+
+            LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_SAVE_FAILURE_TITLE ->
+                AppStrings.notification_device_share_save_failure_title
+
+            LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_SAVE_SUCCESS_BODY ->
+                AppStrings.notification_device_share_save_success_body.format(
+                    deviceName = args["deviceName"].orEmpty(),
+                    savePath = args["savePath"].orEmpty(),
+                )
+
+            LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_SAVE_FAILURE_BODY ->
+                AppStrings.notification_device_share_save_failure_body.format(
+                    deviceName = args["deviceName"].orEmpty(),
+                    savePath = args["savePath"].orEmpty(),
+                )
+
+            LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_SAVE_FAILURE_BODY_WITH_DETAIL ->
+                AppStrings.notification_device_share_save_failure_body_with_detail.format(
+                    deviceName = args["deviceName"].orEmpty(),
+                    reason = args["reason"].orEmpty(),
+                    savePath = args["savePath"].orEmpty(),
+                )
+
+            LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_VIEW_SUCCESS_TITLE ->
+                AppStrings.notification_device_share_view_success_title
+
+            LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_VIEW_FAILURE_TITLE ->
+                AppStrings.notification_device_share_view_failure_title
+
+            LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_VIEW_SUCCESS_BODY ->
+                AppStrings.notification_device_share_view_success_body.format(
+                    deviceName = args["deviceName"].orEmpty(),
+                )
+
+            LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_VIEW_FAILURE_BODY ->
+                AppStrings.notification_device_share_view_failure_body.format(
+                    deviceName = args["deviceName"].orEmpty(),
+                )
+
+            LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_VIEW_FAILURE_BODY_WITH_DETAIL ->
+                AppStrings.notification_device_share_view_failure_body_with_detail.format(
+                    deviceName = args["deviceName"].orEmpty(),
+                    reason = args["reason"].orEmpty(),
+                )
+
             LocalizedMessageKeys.CATEGORY_DEVICE -> AppStrings.notification_category_device
             LocalizedMessageKeys.CATEGORY_SHARE -> AppStrings.notification_category_share
             LocalizedMessageKeys.CATEGORY_PERMISSION -> AppStrings.notification_category_permission
+            LocalizedMessageKeys.CATEGORY_SERVICE -> AppStrings.notification_category_service
             else -> null
         }
         return rendered ?: fallbackDetail.orEmpty()
+    }
+
+    private fun renderServerServiceName(): String {
+        return when (args["service"]) {
+            LocalizedMessageValues.SERVER_SERVICE_FILE_SHARING -> AppStrings.ui_file_sharing_service
+            LocalizedMessageValues.SERVER_SERVICE_SIMPLE_SHARING -> AppStrings.ui_simple_sharing_service
+            else -> args["serviceName"].orEmpty()
+        }
     }
 
     private fun renderPermissionItems(): String {
@@ -162,9 +277,28 @@ data class LocalizedMessage(
                     LocalizedMessage(LocalizedMessageKeys.NOTIFICATION_LINK_UPLOAD_TITLE)
 
                 "权限提醒" -> LocalizedMessage(LocalizedMessageKeys.NOTIFICATION_PERMISSION_TITLE)
+                "设备分享自动保存完成" ->
+                    LocalizedMessage(LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_AUTO_SAVE_SUCCESS_TITLE)
+
+                "设备分享自动保存失败" ->
+                    LocalizedMessage(LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_AUTO_SAVE_FAILURE_TITLE)
+
+                "设备分享保存完成" ->
+                    LocalizedMessage(LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_SAVE_SUCCESS_TITLE)
+
+                "设备分享保存失败" ->
+                    LocalizedMessage(LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_SAVE_FAILURE_TITLE)
+
+                "设备分享连接成功" ->
+                    LocalizedMessage(LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_VIEW_SUCCESS_TITLE)
+
+                "设备分享连接失败" ->
+                    LocalizedMessage(LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_VIEW_FAILURE_TITLE)
+
                 "设备" -> LocalizedMessage(LocalizedMessageKeys.CATEGORY_DEVICE)
                 "分享" -> LocalizedMessage(LocalizedMessageKeys.CATEGORY_SHARE)
                 "权限" -> LocalizedMessage(LocalizedMessageKeys.CATEGORY_PERMISSION)
+                "服务" -> LocalizedMessage(LocalizedMessageKeys.CATEGORY_SERVICE)
                 else -> recognizedLegacyPattern(legacy)
                     ?: LocalizedMessage(key = "", fallbackDetail = text)
             }
@@ -195,12 +329,94 @@ data class LocalizedMessage(
                     args = mapOf("deviceName" to match.groupValues[1]),
                 )
             }
+            Regex("""^(.+)启动失败$""").matchEntire(legacy)?.let { match ->
+                return LocalizedMessage(
+                    key = LocalizedMessageKeys.NOTIFICATION_SERVER_START_FAILURE_TITLE,
+                    args = legacyServerServiceArgs(match.groupValues[1]),
+                )
+            }
+            Regex("""^端口 (\d+) 已被占用，请在设置中更换端口后重试，或关闭占用端口的应用。$""")
+                .matchEntire(legacy)
+                ?.let { match ->
+                    return LocalizedMessage(
+                        key = LocalizedMessageKeys.NOTIFICATION_SERVER_PORT_IN_USE_BODY,
+                        args = mapOf("port" to match.groupValues[1]),
+                    )
+                }
+            if (legacy == "服务启动失败，请稍后重试。") {
+                return LocalizedMessage(LocalizedMessageKeys.NOTIFICATION_SERVER_START_FAILURE_BODY)
+            }
+            Regex("""^服务启动失败：(.+)$""").matchEntire(legacy)?.let { match ->
+                return LocalizedMessage(
+                    key = LocalizedMessageKeys.NOTIFICATION_SERVER_START_FAILURE_BODY_WITH_DETAIL,
+                    args = mapOf("detail" to match.groupValues[1]),
+                )
+            }
+            Regex("""^来自 (.+) 的文件已保存到: (.+)$""").matchEntire(legacy)?.let { match ->
+                return LocalizedMessage(
+                    key = LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_SAVE_SUCCESS_BODY,
+                    args = mapOf(
+                        "deviceName" to match.groupValues[1],
+                        "savePath" to match.groupValues[2],
+                    ),
+                )
+            }
+            Regex("""^来自 (.+) 的文件保存失败: (.+)\n保存路径: (.+)$""")
+                .matchEntire(legacy)
+                ?.let { match ->
+                    return LocalizedMessage(
+                        key = LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_SAVE_FAILURE_BODY_WITH_DETAIL,
+                        args = mapOf(
+                            "deviceName" to match.groupValues[1],
+                            "reason" to match.groupValues[2],
+                            "savePath" to match.groupValues[3],
+                        ),
+                    )
+                }
+            Regex("""^已连接到 (.+) 的共享内容。$""").matchEntire(legacy)?.let { match ->
+                return LocalizedMessage(
+                    key = LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_VIEW_SUCCESS_BODY,
+                    args = mapOf("deviceName" to match.groupValues[1]),
+                )
+            }
+            Regex("""^无法连接到 (.+): (.+)$""").matchEntire(legacy)?.let { match ->
+                return LocalizedMessage(
+                    key = LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_VIEW_FAILURE_BODY_WITH_DETAIL,
+                    args = mapOf(
+                        "deviceName" to match.groupValues[1],
+                        "reason" to match.groupValues[2],
+                    ),
+                )
+            }
             return null
+        }
+
+        private fun legacyServerServiceArgs(serviceName: String): Map<String, String> {
+            val normalized = serviceName.trim()
+            val service = when (normalized) {
+                "文件共享服务", "File sharing service" ->
+                    LocalizedMessageValues.SERVER_SERVICE_FILE_SHARING
+
+                "简易分享服务", "Simple sharing service" ->
+                    LocalizedMessageValues.SERVER_SERVICE_SIMPLE_SHARING
+
+                else -> null
+            }
+            return if (service == null) {
+                mapOf("serviceName" to normalized)
+            } else {
+                mapOf("service" to service)
+            }
         }
     }
 }
 
 fun LocalizedMessage?.renderOrLegacy(legacy: String): String {
-    val rendered = this?.render().orEmpty()
+    val localized = if (this != null && key.isBlank()) {
+        LocalizedMessage.fromLegacy(fallbackDetail ?: legacy)
+    } else {
+        this
+    }
+    val rendered = localized?.render().orEmpty()
     return rendered.ifBlank { legacy }
 }
