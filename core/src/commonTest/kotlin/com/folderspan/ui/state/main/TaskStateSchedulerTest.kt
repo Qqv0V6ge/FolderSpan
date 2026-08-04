@@ -1,12 +1,16 @@
 package com.folderspan.ui.state.main
 
 import com.folderspan.data.StatusEnum
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.channels.Channel
 import com.folderspan.test.runSuspendTest
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.milliseconds
 
 class TaskStateSchedulerTest {
@@ -129,6 +133,65 @@ class TaskStateSchedulerTest {
             assertEquals("A:done", events.receive())
             assertEquals("B:resume", events.receive())
             assertEquals("B:done", events.receive())
+        }
+    }
+
+    @Test
+    fun cancelStopsPausedRunningTaskWithoutWaitingForCooperativeCheckpoint() = runSuspendTest {
+        withTimeout(5_000.milliseconds) {
+            val taskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
+            val runningTask = task(key = 301L)
+            val nextTask = task(key = 302L)
+            val runningStarted = CompletableDeferred<Unit>()
+            val runningCancelled = CompletableDeferred<Unit>()
+            val nextStarted = CompletableDeferred<Unit>()
+
+            taskState.addOrUpdate(runningTask)
+            taskState.registerTaskHandler(runningTask) {
+                runningStarted.complete(Unit)
+                try {
+                    awaitCancellation()
+                } catch (_: CancellationException) {
+                    taskState.clearSignals(runningTask.key)
+                } finally {
+                    runningCancelled.complete(Unit)
+                }
+            }
+
+            runningStarted.await()
+            taskState.requestPause(taskState.getTask(runningTask.key)!!)
+            assertEquals(StatusEnum.PAUSE, taskState.getTask(runningTask.key)?.status)
+
+            taskState.addOrUpdate(nextTask)
+            taskState.registerTaskHandler(nextTask) {
+                nextStarted.complete(Unit)
+            }
+
+            taskState.requestCancel(taskState.getTask(runningTask.key)!!)
+
+            runningCancelled.await()
+            nextStarted.await()
+            while (taskState.getTask(runningTask.key)?.status != StatusEnum.FAILURE) {
+                delay(10.milliseconds)
+            }
+
+            assertEquals(StatusEnum.FAILURE, taskState.getTask(runningTask.key)?.status)
+        }
+    }
+
+    @Test
+    fun cancelDeletesPausedTaskWithoutRegisteredHandler() = runSuspendTest {
+        withTimeout(5_000.milliseconds) {
+            val taskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
+            val detachedTask = task(key = 401L).withStatus(StatusEnum.PAUSE)
+            taskState.addOrUpdate(detachedTask)
+
+            taskState.requestCancel(detachedTask)
+
+            while (taskState.getTask(detachedTask.key) != null) {
+                delay(10.milliseconds)
+            }
+            assertNull(taskState.getTask(detachedTask.key))
         }
     }
 

@@ -3,16 +3,20 @@ package com.folderspan.ui.state.main
 import strings.AppStrings
 
 import com.folderspan.data.StatusEnum
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 internal class TaskSerialScheduler(
     private val updateStatus: (Task, StatusEnum) -> Boolean,
@@ -68,24 +72,16 @@ internal class TaskSerialScheduler(
         cancelKeys.update { item -> item + task.key }
         pauseKeys.update { item -> item - task.key }
         onCancelRequested(task, reason)
-        taskScope.launch {
+        taskScope.launch(start = CoroutineStart.UNDISPATCHED) {
             var deleteImmediately = false
             var pauseWaiter: CompletableDeferred<TaskResumeSignal>? = null
+            var executionJob: Job? = null
             queueMutex.withLock {
-                val removed = removeQueuedTaskLocked(task.key)
+                removeQueuedTaskLocked(task.key)
                 val scheduled = scheduledTasks[task.key]
                 when {
                     scheduled == null -> {
-                        deleteImmediately = removed
-                    }
-
-                    runningTaskKey == task.key -> {
-                        deleteImmediately = false
-                    }
-
-                    scheduled.pauseWaiter != null -> {
-                        pauseWaiter = scheduled.pauseWaiter
-                        scheduled.pauseWaiter = null
+                        deleteImmediately = true
                     }
 
                     !scheduled.started -> {
@@ -94,13 +90,20 @@ internal class TaskSerialScheduler(
                     }
 
                     else -> {
-                        deleteImmediately = removed
+                        scheduled.cancelRequested = true
+                        scheduled.cancelReason = reason
+                        pauseWaiter = scheduled.pauseWaiter
+                        scheduled.pauseWaiter = null
+                        executionJob = scheduled.executionJob
                     }
                 }
             }
             pauseWaiter?.complete(TaskResumeSignal.Cancel)
+            executionJob?.cancel(CancellationException(reason))
             if (deleteImmediately) {
-                deleteTask(task)
+                if (!deleteTask(task)) {
+                    clearSignals(task.key)
+                }
             }
         }
     }
@@ -160,6 +163,10 @@ internal class TaskSerialScheduler(
                 if (scheduledTasks.containsKey(task.key)) {
                     return@withLock
                 }
+                if (cancelKeys.value.contains(task.key)) {
+                    getTask(task.key)?.let(deleteTask) ?: clearSignals(task.key)
+                    return@withLock
+                }
                 scheduledTasks[task.key] = ScheduledTask(work = work)
                 if (!pauseKeys.value.contains(task.key) && !cancelKeys.value.contains(task.key)) {
                     enqueueRunnableTaskLocked(task.key)
@@ -171,7 +178,7 @@ internal class TaskSerialScheduler(
 
     private fun launchTask(taskKey: Long, task: ScheduledTask) {
         task.started = true
-        taskScope.launch {
+        val executionJob = taskScope.launch(start = CoroutineStart.LAZY) {
             try {
                 if (isTaskCancelled(taskKey)) {
                     val latestTask = getTask(taskKey)
@@ -183,12 +190,21 @@ internal class TaskSerialScheduler(
                     return@launch
                 }
                 task.work()
+                if (task.cancelRequested || isTaskCancelled(taskKey)) {
+                    throw CancellationException(
+                        task.cancelReason.ifBlank { AppStrings.message_task_cancelled }
+                    )
+                }
             } catch (error: Exception) {
                 onTaskExecutionFailure(taskKey, getTask(taskKey), error)
             } finally {
-                finalizeTask(taskKey)
+                withContext(NonCancellable) {
+                    finalizeTask(taskKey)
+                }
             }
         }
+        task.executionJob = executionJob
+        executionJob.start()
     }
 
     private fun dispatchNextLocked() {
@@ -266,6 +282,9 @@ internal class TaskSerialScheduler(
         val work: suspend () -> Unit,
         var started: Boolean = false,
         var pauseWaiter: CompletableDeferred<TaskResumeSignal>? = null,
+        var executionJob: Job? = null,
+        var cancelRequested: Boolean = false,
+        var cancelReason: String = "",
     )
 
     private enum class TaskResumeSignal {
