@@ -24,6 +24,7 @@ object PermissionIds {
     const val ReadExternalStorage = "read_external_storage"
     const val AllFilesAccess = "all_files_access"
     const val Notifications = "notifications"
+    const val LocalNetwork = "local_network"
     const val BatteryOptimization = "battery_optimization"
     const val Shizuku = "shizuku"
     const val Root = "root"

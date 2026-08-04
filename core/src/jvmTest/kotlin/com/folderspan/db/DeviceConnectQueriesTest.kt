@@ -87,6 +87,7 @@ private fun createInMemoryDatabase(): TestDatabase {
         ),
         FileBookmarkAdapter = FileBookmark.Adapter(
             typeAdapter = drawerBookmarkTypeAdapter,
+            protocolAdapter = fileProtocolAdapter,
         ),
         FileFavoriteAdapter = FileFavorite.Adapter(
             protocolAdapter = fileProtocolAdapter,

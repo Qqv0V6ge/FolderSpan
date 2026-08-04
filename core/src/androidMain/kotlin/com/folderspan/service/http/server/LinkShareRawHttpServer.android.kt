@@ -2,6 +2,7 @@ package com.folderspan.service.http.server
 
 import strings.AppStrings
 
+import com.folderspan.service.http.server.linkshare.LinkShareHttpHeader
 import com.folderspan.service.http.server.linkshare.LinkShareHttpRequest
 import com.folderspan.service.http.server.linkshare.LinkShareHttpRequestBody
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponse
@@ -34,6 +35,7 @@ import javax.net.ssl.SSLSocket
 
 internal class LinkShareRawHttpServer(
     private val scheme: String,
+    private val maxRequestBodyBytes: Long = DEFAULT_MAX_REQUEST_BODY_BYTES,
     private val handler: suspend (LinkShareHttpRequest) -> LinkShareHttpResponse,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -167,6 +169,10 @@ internal class LinkShareRawHttpServer(
                     }
                 } catch (_: EOFException) {
                     // 客户端提前断开，忽略。
+                } catch (_: LinkShareRequestBodyTooLargeException) {
+                    runCatching {
+                        writeResponse(client.getOutputStream(), requestBodyTooLargeResponse(), keepAlive = false)
+                    }
                 } catch (error: Throwable) {
                     if (error.isExpectedLinkShareClientDisconnect()) return@withContext
                     LogKit.e(AppStrings.ui_linksharerawhttpserver_arg0_request_processing_exception_arg1.format(arg0 = (scheme).toString(), arg1 = (error.message).toString()), error)
@@ -213,8 +219,8 @@ internal class LinkShareRawHttpServer(
             ?.split(",")
             ?.map { item -> item.trim().lowercase() }
             .orEmpty()
-        val maxBodyBytes = MAX_REQUEST_BODY_BYTES
-        if (contentLength !in 0L..maxBodyBytes) throw IllegalArgumentException("请求体过大")
+        val maxBodyBytes = maxRequestBodyBytes
+        if (contentLength !in 0L..maxBodyBytes) throw LinkShareRequestBodyTooLargeException()
         val body = when {
             "chunked" in transferEncodings -> LinkShareHttpRequestBody.Bytes(input.readChunkedBody(maxBodyBytes))
             contentLength <= 0L -> LinkShareHttpRequestBody.Empty
@@ -388,7 +394,7 @@ internal class LinkShareRawHttpServer(
                 break
             }
             totalBytes += chunkSize
-            if (totalBytes > maxBodyBytes || chunkSize > Int.MAX_VALUE) throw IllegalArgumentException("请求体过大")
+            if (totalBytes > maxBodyBytes || chunkSize > Int.MAX_VALUE) throw LinkShareRequestBodyTooLargeException()
             chunks += readExact(chunkSize.toInt())
             val terminator = readHttpLine()
             if (terminator.isNotEmpty()) throw IllegalArgumentException("无效的 chunked 请求体")
@@ -443,11 +449,19 @@ internal class LinkShareRawHttpServer(
         private const val MAX_HEADER_LINE_BYTES = 16 * 1024
         private const val MAX_HEADER_COUNT = 96
         private const val MAX_HEADER_BYTES = 64 * 1024
-        private const val MAX_REQUEST_BODY_BYTES = 128L * 1024L * 1024L
+        private const val DEFAULT_MAX_REQUEST_BODY_BYTES = 128L * 1024L * 1024L
         private const val REQUEST_BODY_DISCARD_BUFFER_BYTES = 64 * 1024
         private const val BACKLOG = 64
     }
 }
+
+private class LinkShareRequestBodyTooLargeException : IllegalArgumentException("请求体过大")
+
+private fun requestBodyTooLargeResponse(): LinkShareHttpResponse = LinkShareHttpResponse.bytes(
+    statusCode = 413,
+    headers = listOf(LinkShareHttpHeader("Content-Type", "application/json; charset=utf-8")),
+    bytes = "{\"error\":\"request body exceeds limit\"}".encodeToByteArray(),
+)
 
 internal fun Throwable.isExpectedLinkShareClientDisconnect(): Boolean {
     var current: Throwable? = this

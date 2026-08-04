@@ -151,6 +151,7 @@ private val DATA_ROUTES = setOf(
     "/api/share/list",
     "/api/share/read-bytes",
     "/api/share/stream-file",
+    "/api/share/stream-upload",
     "/api/share/archive-download",
 )
 
@@ -158,6 +159,7 @@ private val STREAMING_REQUEST_BODY_ROUTES = setOf(
     "/api/files/write-bytes",
     "/api/files/stream-upload",
     "/api/files/archive-upload",
+    "/api/share/stream-upload",
 )
 
 data class RawHttpResponse(

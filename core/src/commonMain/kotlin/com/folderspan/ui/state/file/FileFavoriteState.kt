@@ -36,10 +36,6 @@ class FileFavoriteState : KoinComponent {
         protocolId: String,
         paths: List<String>
     ) {
-        if (protocol == FileProtocol.Share) {
-            _currentFavorites.value = emptySet()
-            return
-        }
         if (paths.isEmpty()) {
             _currentFavorites.value = emptySet()
             return
@@ -57,7 +53,6 @@ class FileFavoriteState : KoinComponent {
      * 添加收藏
      */
     suspend fun addFavorite(file: FileSimpleInfo) {
-        if (file.protocol == FileProtocol.Share) return
         withContext(Dispatchers.Default) {
             database.fileFavoriteQueries.insert(
                 name = file.name,
@@ -81,7 +76,6 @@ class FileFavoriteState : KoinComponent {
      * 移除收藏
      */
     suspend fun removeFavorite(file: FileSimpleInfo) {
-        if (file.protocol == FileProtocol.Share) return
         withContext(Dispatchers.Default) {
             val favorite = database.fileFavoriteQueries
                 .queryByPathProtocol(file.path, file.protocol, file.protocolId)
@@ -100,7 +94,6 @@ class FileFavoriteState : KoinComponent {
      * 切换收藏状态
      */
     suspend fun toggleFavorite(file: FileSimpleInfo) {
-        if (file.protocol == FileProtocol.Share) return
         if (_currentFavorites.value.contains(file.path)) {
             removeFavorite(file)
         } else {

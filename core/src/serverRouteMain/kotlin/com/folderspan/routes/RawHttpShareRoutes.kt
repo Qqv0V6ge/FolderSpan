@@ -34,12 +34,18 @@ private val sharePathListLimiter = defaultDirectoryListLimiter(
 )
 
 internal suspend fun RawHttpApiDispatcher.handleShare(request: RawHttpRequest): RawHttpResponse {
-    requireProtobuf(request)?.let { return it }
+    requireProtobuf(request, allowOctetStream = request.path == "/api/share/stream-upload")?.let { return it }
     return when (request.path) {
         "/api/share/list" -> handleShareList(request)
         "/api/share/read-bytes" -> handleShareReadBytes(request)
         "/api/share/stream-file" -> handleShareStreamFile(request)
         "/api/share/archive-download" -> handleShareArchiveDownload(request)
+        "/api/share/create-folder" -> handleShareCreateFolders(request)
+        "/api/share/create-file" -> handleShareCreateFiles(request)
+        "/api/share/rename" -> handleShareRenames(request)
+        "/api/share/delete" -> handleShareDeletes(request)
+        "/api/share/stream-upload" -> handleShareStreamUpload(request)
+        "/api/share/stream-upload-cancel" -> handleShareStreamUploadCancel(request)
         "/api/share/disconnect" -> handleShareDisconnect(request)
         "/api/share/heartbeat" -> handleShareHeartbeat(request)
         "/api/share/connect" -> handleShareConnect(request)
@@ -199,6 +205,9 @@ internal fun RawHttpApiDispatcher.validateShareAndGetFiles(
     fingerprint: ShareTokenFingerprint,
 ): Pair<Boolean, List<FileSimpleInfo>> {
     val deviceToken = validateShareSession(token, path, fingerprint)
+    if (!fileShareState.resolveDeviceShareCapabilities(deviceToken.deviceId).normalized().read) {
+        throw AuthorityException("共享会话不允许读取")
+    }
     return fileShareState.shareToDevices[deviceToken.deviceId]
         ?: throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
 }
@@ -213,6 +222,7 @@ internal fun RawHttpApiDispatcher.validateShareSession(
     if (!deviceToken.fingerprint.matches(fingerprint)) {
         fileShareState.deviceToken.remove(token)
         fileShareState.shareToDevices.remove(deviceToken.deviceId)
+        fileShareState.clearDeviceShareCapabilities(deviceToken.deviceId)
         throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
     }
     if (!fileShareState.shareToDevices.containsKey(deviceToken.deviceId)) {
@@ -331,6 +341,7 @@ internal fun RawHttpApiDispatcher.handleShareDisconnect(request: RawHttpRequest)
     if (!deviceToken.fingerprint.matches(request.buildShareTokenFingerprint())) {
         fileShareState.deviceToken.remove(token)
         fileShareState.shareToDevices.remove(deviceToken.deviceId)
+        fileShareState.clearDeviceShareCapabilities(deviceToken.deviceId)
         return shareFailure(AuthorityException("没有权限访问该路径"))
     }
     deviceState.markShareDisconnected(deviceToken.deviceId)
@@ -451,9 +462,15 @@ internal fun RawHttpApiDispatcher.handleShareConnect(request: RawHttpRequest): R
             deviceId = device.id,
             fingerprint = request.buildShareTokenFingerprint()
         )
-        protobuf(Pair(APPROVED, token))
+        protobuf(
+            ShareConnectResponse(
+                connectType = APPROVED,
+                token = token,
+                capabilities = fileShareState.resolveDeviceShareCapabilities(device.id),
+            )
+        )
     } else {
-        protobuf(Pair(REJECTED, ""))
+        protobuf(ShareConnectResponse(REJECTED, ""))
     }
 }
 

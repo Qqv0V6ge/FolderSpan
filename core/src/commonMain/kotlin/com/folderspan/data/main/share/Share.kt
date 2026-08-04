@@ -51,12 +51,21 @@ data class Share(
     val type: DeviceType,
     val token: String = "",
 ) : DiskBase(), KoinComponent {
-    override val menuPermission: DiskMenuPermission = DiskMenuPermission(
-        read = true,
-        copy = true,
-        share = true,
-        info = true
-    )
+    override val menuPermission: DiskMenuPermission
+        get() = clientManager.capabilities.let { capabilities ->
+            DiskMenuPermission(
+                read = capabilities.read,
+                write = capabilities.upload,
+                paste = capabilities.upload,
+                copy = capabilities.read,
+                move = capabilities.upload && capabilities.delete,
+                delete = capabilities.delete,
+                rename = capabilities.rename,
+                favorite = capabilities.read,
+                share = capabilities.read,
+                info = capabilities.read,
+            )
+        }
     private val fileState: FileState by inject()
     private val deviceState: DeviceState by inject()
 

@@ -239,6 +239,8 @@ class SyncState(
         return tasks.firstOrNull { item -> item.id == taskId }
     }
 
+    fun snapshotTasks(): List<SyncTask> = tasks.toList()
+
     fun duplicateTask(taskId: Long) {
         val source = getTask(taskId) ?: return
         val now = nowMillis()
@@ -315,6 +317,30 @@ class SyncState(
         scope.launch {
             runTaskInternal(task, trigger = "manual")
         }
+    }
+
+    /** Atomically marks a manual run accepted so repeated MCP requests cannot enqueue duplicates. */
+    fun runNowIfIdle(taskId: Long): SyncTask? {
+        val index = tasks.indexOfFirst { item -> item.id == taskId }
+        if (index < 0) return null
+        val current = tasks[index]
+        if (
+            current.lastStatus == SyncRunStatus.Running ||
+            current.lastStatus == SyncRunStatus.Queued ||
+            runningOperationTasks.containsKey(taskId)
+        ) {
+            return null
+        }
+        val accepted = current.copy(
+            lastStatus = SyncRunStatus.Queued,
+            lastMessage = "",
+            updatedAt = nowMillis(),
+        )
+        tasks[index] = accepted
+        saveTaskToStoreAsync(accepted)
+        notifyChanged()
+        scope.launch { runTaskInternal(accepted, trigger = "manual") }
+        return accepted
     }
 
     fun retryFailedItems(taskId: Long, runId: Long) {

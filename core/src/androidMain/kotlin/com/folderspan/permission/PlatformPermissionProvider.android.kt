@@ -25,6 +25,7 @@ import strings.AppStrings
 
 private const val PERMISSION_READ_EXTERNAL_STORAGE = "android.permission.READ_EXTERNAL_STORAGE"
 private const val PERMISSION_WRITE_EXTERNAL_STORAGE = "android.permission.WRITE_EXTERNAL_STORAGE"
+private const val PERMISSION_ACCESS_LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
 
 actual object PlatformPermissionProvider {
     private var requester: AndroidPermissionRequester? = null
@@ -62,6 +63,16 @@ actual object PlatformPermissionProvider {
                 )
             )
         }
+        if (Build.VERSION.SDK_INT >= 37) {
+            add(
+                PlatformPermission(
+                    PermissionIds.LocalNetwork,
+                    PermissionAction.Request,
+                    title = AppStrings.permission_local_network_title,
+                    description = AppStrings.permission_local_network_description,
+                )
+            )
+        }
         add(
             PlatformPermission(
                 PermissionIds.BatteryOptimization,
@@ -94,6 +105,7 @@ actual object PlatformPermissionProvider {
             PermissionIds.ReadExternalStorage -> storageStatus(context)
             PermissionIds.AllFilesAccess -> allFilesStatus()
             PermissionIds.Notifications -> notificationStatus(context)
+            PermissionIds.LocalNetwork -> localNetworkStatus(context)
             PermissionIds.BatteryOptimization -> batteryOptimizationStatus(context)
             PermissionIds.Shizuku -> shizukuStatus()
             PermissionIds.Root -> rootStatus()
@@ -107,6 +119,7 @@ actual object PlatformPermissionProvider {
             PermissionIds.ReadExternalStorage -> storageStatus(context)
             PermissionIds.AllFilesAccess -> allFilesStatus()
             PermissionIds.Notifications -> notificationStatus(context)
+            PermissionIds.LocalNetwork -> localNetworkStatus(context)
             PermissionIds.BatteryOptimization -> batteryOptimizationStatus(context)
             PermissionIds.Shizuku -> shizukuStatus()
             PermissionIds.Root -> rootStatus()
@@ -136,6 +149,7 @@ actual object PlatformPermissionProvider {
             PermissionIds.ReadExternalStorage -> requester.requestStorage { onResult(storageStatus(context)) }
             PermissionIds.AllFilesAccess -> requester.requestAllFilesAccess { onResult(allFilesStatus()) }
             PermissionIds.Notifications -> requester.requestNotifications { onResult(notificationStatus(context)) }
+            PermissionIds.LocalNetwork -> requester.requestLocalNetwork { onResult(localNetworkStatus(context)) }
             PermissionIds.BatteryOptimization -> requester.requestBatteryOptimization {
                 onResult(batteryOptimizationStatus(context))
             }
@@ -149,6 +163,7 @@ actual object PlatformPermissionProvider {
             PermissionIds.AllFilesAccess -> buildAllFilesAccessIntent(context)
                 ?: appDetailsIntent(context)
             PermissionIds.Notifications -> notificationSettingsIntent(context)
+            PermissionIds.LocalNetwork -> appDetailsIntent(context)
             PermissionIds.BatteryOptimization -> batteryOptimizationSettingsIntent(context)
             PermissionIds.ReadExternalStorage,
             PermissionIds.Shizuku,
@@ -180,6 +195,7 @@ private fun requestRootPermission(onResult: (PermissionStatus) -> Unit) {
 private class AndroidPermissionRequester(private val activity: ComponentActivity) {
     private var storageCallback: (() -> Unit)? = null
     private var notificationCallback: (() -> Unit)? = null
+    private var localNetworkCallback: (() -> Unit)? = null
     private var allFilesCallback: (() -> Unit)? = null
     private var batteryOptimizationCallback: (() -> Unit)? = null
 
@@ -196,6 +212,12 @@ private class AndroidPermissionRequester(private val activity: ComponentActivity
         activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) {
             notificationCallback?.invoke()
             notificationCallback = null
+        }
+
+    private val localNetworkPermissionLauncher =
+        activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+            localNetworkCallback?.invoke()
+            localNetworkCallback = null
         }
 
     private val manageAllFilesPermissionLauncher =
@@ -222,6 +244,15 @@ private class AndroidPermissionRequester(private val activity: ComponentActivity
         }
         notificationCallback = onResult
         notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    fun requestLocalNetwork(onResult: () -> Unit) {
+        if (Build.VERSION.SDK_INT < 37) {
+            onResult()
+            return
+        }
+        localNetworkCallback = onResult
+        localNetworkPermissionLauncher.launch(PERMISSION_ACCESS_LOCAL_NETWORK)
     }
 
     fun requestAllFilesAccess(onResult: () -> Unit) {
@@ -352,6 +383,15 @@ private fun notificationStatus(context: Context): PermissionStatus {
     val granted = ContextCompat.checkSelfPermission(
         context,
         Manifest.permission.POST_NOTIFICATIONS
+    ) == PackageManager.PERMISSION_GRANTED
+    return if (granted) PermissionStatus.Granted else PermissionStatus.Denied
+}
+
+private fun localNetworkStatus(context: Context): PermissionStatus {
+    if (Build.VERSION.SDK_INT < 37) return PermissionStatus.Granted
+    val granted = ContextCompat.checkSelfPermission(
+        context,
+        PERMISSION_ACCESS_LOCAL_NETWORK,
     ) == PackageManager.PERMISSION_GRANTED
     return if (granted) PermissionStatus.Granted else PermissionStatus.Denied
 }

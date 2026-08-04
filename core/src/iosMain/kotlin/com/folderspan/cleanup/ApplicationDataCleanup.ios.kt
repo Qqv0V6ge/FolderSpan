@@ -57,6 +57,7 @@ actual object ApplicationDataCleanup {
             FileSystem.SYSTEM.sink(marker).buffer().use { sink ->
                 sink.writeUtf8(encodeApplicationDataCleanupRequest(categories))
             }
+            Unit
         }
     }
 

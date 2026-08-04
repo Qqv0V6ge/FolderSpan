@@ -392,6 +392,32 @@ class DeviceState : KoinComponent {
         presenceMonitor.markSeen(deviceId)
     }
 
+    suspend fun snapshotSocketDevices(
+        transportType: DeviceTransportType? = null,
+    ): List<SocketDevice> = withContext(Dispatchers.Main) {
+        socketDevices
+            .filter { item -> transportType == null || item.transportType == transportType }
+            .map { item -> item.withCopy() }
+    }
+
+    suspend fun snapshotConnectionRequests(): Map<String, Pair<DeviceConnectType, Long>> =
+        withContext(Dispatchers.Main) { connectionRequest.toMap() }
+
+    suspend fun connectDiscoveredDevice(
+        deviceId: String,
+        transportType: DeviceTransportType,
+    ): SocketDevice {
+        val device = withContext(Dispatchers.Main) {
+            socketDevices.firstOrNull { item ->
+                item.id == deviceId && item.transportType == transportType
+            }?.withCopy()
+        } ?: throw NoSuchElementException("online device was not found")
+        connect(device)
+        return snapshotSocketDevices(transportType)
+            .firstOrNull { item -> item.id == deviceId }
+            ?: device
+    }
+
     init {
         remoteDeviceConnectionMonitor.start()
         webRtcPeerSessionStates
@@ -1656,6 +1682,7 @@ class DeviceState : KoinComponent {
             shareState.deviceToken.remove(token)
         }
         shareState.shareToDevices.remove(deviceId)
+        shareState.clearDeviceShareCapabilities(deviceId)
         shareState.sendFile.remove(deviceId)
     }
 

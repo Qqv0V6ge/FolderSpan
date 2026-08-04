@@ -1071,6 +1071,9 @@ class TaskState(
         tasks.firstOrNull { item -> item.key == taskKey }
     }
 
+    /** Thread-safe immutable snapshot for non-Compose automation consumers. */
+    fun snapshotTasks(): List<Task> = withMutableTaskSnapshot { tasks.toList() }
+
     fun replaceRetryEntries(task: Task, entries: List<TaskRetryEntry>): Boolean {
         return withMutableTaskSnapshot {
             val index = findIndexByKey(task.key)

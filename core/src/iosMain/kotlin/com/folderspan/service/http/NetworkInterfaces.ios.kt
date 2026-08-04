@@ -10,6 +10,7 @@ import kotlinx.cinterop.convert
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.pointed
 import kotlinx.cinterop.ptr
+import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.sizeOf
 import kotlinx.cinterop.toKString
 import kotlinx.cinterop.value
@@ -70,7 +71,17 @@ actual fun getNetworkInterfacesInfo(): List<NetworkInterfaceInfo> = memScoped {
                     if (resultCode == 0) {
                         val address = host.toKString().substringBefore("%")
                         if (address.isNotEmpty()) {
-                            entry.addresses.add(IpAddressInfo(address, isIpv6))
+                            val prefixLength = if (family == AF_INET) {
+                                ifa.ifa_netmask
+                                    ?.reinterpret<sockaddr_in>()
+                                    ?.pointed
+                                    ?.sin_addr
+                                    ?.s_addr
+                                    ?.countOneBits()
+                            } else {
+                                null
+                            }
+                            entry.addresses.add(IpAddressInfo(address, isIpv6, prefixLength))
                         }
                     }
                 }

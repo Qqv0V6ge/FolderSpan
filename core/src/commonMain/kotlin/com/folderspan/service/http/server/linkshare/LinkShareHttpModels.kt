@@ -412,6 +412,7 @@ fun linkShareReasonPhrase(statusCode: Int): String {
     return when (statusCode) {
         200 -> "OK"
         201 -> "Created"
+        202 -> "Accepted"
         204 -> "No Content"
         301 -> "Moved Permanently"
         302 -> "Found"
@@ -426,7 +427,10 @@ fun linkShareReasonPhrase(statusCode: Int): String {
         405 -> "Method Not Allowed"
         409 -> "Conflict"
         411 -> "Length Required"
+        413 -> "Content Too Large"
+        415 -> "Unsupported Media Type"
         416 -> "Range Not Satisfiable"
+        429 -> "Too Many Requests"
         500 -> "Internal Server Error"
         else -> "Status $statusCode"
     }

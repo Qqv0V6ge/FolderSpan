@@ -48,7 +48,7 @@ class BookmarkManageScreen : AppScreenRoute {
 
         val currentPath by fileState.path.collectAsState()
 
-        LaunchedEffect(Unit) {
+        LaunchedEffect(deskType) {
             bookmarkState.load()
         }
 

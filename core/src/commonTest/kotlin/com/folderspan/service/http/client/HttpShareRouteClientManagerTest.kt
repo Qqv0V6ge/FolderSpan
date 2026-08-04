@@ -3,9 +3,11 @@ package com.folderspan.service.http.client
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.share.SYSTEM_SHARE_DESK_ID
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class HttpShareRouteClientManagerTest {
@@ -94,6 +96,27 @@ class HttpShareRouteClientManagerTest {
                     localHosts = emptySet(),
                 )
             }
+        }
+    }
+
+    @Test
+    fun legacyShareSessionRejectsEveryWriteBeforeNetworkRequest() = runTest {
+        val manager = HttpShareRouteClientManager()
+
+        listOf(
+            manager.createFolders(listOf("/root/new-folder")),
+            manager.createFiles(listOf("/root/new.txt")),
+            manager.renames(emptyList()),
+            manager.deletes(listOf("/root/old.txt")),
+            manager.writeBytes(
+                fileSize = 1L,
+                blockIndex = 0L,
+                blockLength = 1L,
+                path = "/root/file.txt",
+                byteArray = byteArrayOf(1),
+            ),
+        ).forEach { result ->
+            assertIs<ShareCapabilityUnsupportedException>(result.exceptionOrNull())
         }
     }
 }

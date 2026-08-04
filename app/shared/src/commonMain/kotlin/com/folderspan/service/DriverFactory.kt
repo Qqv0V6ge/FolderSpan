@@ -72,6 +72,7 @@ fun createDatabase(driverFactory: DriverFactory): FolderSpanDatabase {
         ),
         FileBookmarkAdapter = FileBookmark.Adapter(
             typeAdapter = fileBookmarkAdapter,
+            protocolAdapter = fileProtocolAdapter,
         ),
         FileFavoriteAdapter = FileFavorite.Adapter(protocolAdapter = fileProtocolAdapter),
         FileRecentAdapter = FileRecent.Adapter(protocolAdapter = fileProtocolAdapter),

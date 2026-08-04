@@ -1,0 +1,373 @@
+package com.folderspan.routes
+
+import com.folderspan.data.file.FileSimpleInfo
+import com.folderspan.exception.AuthorityException
+import com.folderspan.exception.EmptyDataException
+import com.folderspan.exception.ParameterErrorException
+import com.folderspan.extensions.parsePath
+import com.folderspan.service.data.CreateFileRequest
+import com.folderspan.service.data.CreateFolderRequest
+import com.folderspan.service.data.DeleteRequest
+import com.folderspan.service.data.RenameInfo
+import com.folderspan.service.data.RenameRequest
+import com.folderspan.service.data.ShareCapabilities
+import com.folderspan.service.data.WriteBytesStreamRequest
+import com.folderspan.service.data.toSerializableResult
+import com.folderspan.service.http.client.HttpRouteClientManager
+import com.folderspan.ui.state.file.FileShareState
+import com.folderspan.ui.state.file.ShareTokenFingerprint
+import com.folderspan.utils.FileUtils
+import com.folderspan.utils.PathUtils
+import com.folderspan.utils.ProtoBufCodec
+import kotlin.io.encoding.Base64
+
+internal enum class ShareWriteOperation {
+    Upload,
+    Rename,
+    Delete,
+}
+
+internal data class AuthorizedShareTarget(
+    val absolutePath: String,
+    val rootPath: String,
+    val relativeSegments: List<String>,
+    val allowHidden: Boolean,
+    val capabilities: ShareCapabilities,
+)
+
+internal suspend fun RawHttpApiDispatcher.handleShareCreateFolders(request: RawHttpRequest): RawHttpResponse {
+    val body = request.decodeProtobuf<CreateFolderRequest>()
+    return shareBatchResponse(body.paths.map { path ->
+        runCatching {
+            val target = fileShareState.resolveAuthorizedShareCreateTarget(
+                request.authToken(),
+                path,
+                request.buildShareTokenFingerprint(),
+                ShareWriteOperation.Upload,
+            )
+            FileUtils.createFolder(target.absolutePath).getOrThrow()
+        }
+    })
+}
+
+internal suspend fun RawHttpApiDispatcher.handleShareCreateFiles(request: RawHttpRequest): RawHttpResponse {
+    val body = request.decodeProtobuf<CreateFileRequest>()
+    return shareBatchResponse(body.paths.map { path ->
+        runCatching {
+            val target = fileShareState.resolveAuthorizedShareCreateTarget(
+                request.authToken(),
+                path,
+                request.buildShareTokenFingerprint(),
+                ShareWriteOperation.Upload,
+            )
+            FileUtils.createFile(target.absolutePath).getOrThrow()
+        }
+    })
+}
+
+internal suspend fun RawHttpApiDispatcher.handleShareRenames(request: RawHttpRequest): RawHttpResponse {
+    val body = request.decodeProtobuf<RenameRequest>()
+    return shareBatchResponse(body.renameInfos.map { info ->
+        runCatching { renameSharedItem(fileShareState, request, info) }
+    })
+}
+
+private suspend fun renameSharedItem(
+    fileShareState: FileShareState,
+    request: RawHttpRequest,
+    info: RenameInfo,
+): Boolean {
+    if (info.hasEmptyField() || !info.oldName.isSafeShareFileName() || !info.newName.isSafeShareFileName()) {
+        throw ParameterErrorException("共享重命名参数无效")
+    }
+    val parent = info.path.normalizedShareEndpointPath()
+    val sourcePath = parent.appendShareName(info.oldName)
+    val targetPath = parent.appendShareName(info.newName)
+    val fingerprint = request.buildShareTokenFingerprint()
+    val source = fileShareState.resolveAuthorizedShareExistingTarget(
+        request.authToken(), sourcePath, fingerprint, ShareWriteOperation.Rename,
+    )
+    val target = fileShareState.resolveAuthorizedShareCreateTarget(
+        request.authToken(), targetPath, fingerprint, ShareWriteOperation.Rename,
+    )
+    if (source.rootPath != target.rootPath || source.relativeSegments.dropLast(1) != target.relativeSegments.dropLast(1)) {
+        throw AuthorityException("共享重命名不能跨越授权目录")
+    }
+    val separator = PathUtils.getPathSeparator()
+    val parentPath = source.absolutePath.substringBeforeLast(separator, "")
+    if (parentPath.isBlank()) throw ParameterErrorException("共享根目录不能重命名")
+    return FileUtils.rename(parentPath, info.oldName, info.newName).getOrThrow()
+}
+
+internal suspend fun RawHttpApiDispatcher.handleShareDeletes(request: RawHttpRequest): RawHttpResponse {
+    val body = request.decodeProtobuf<DeleteRequest>()
+    val results = MutableList<Result<Boolean>>(body.paths.size) {
+        Result.failure(IllegalStateException("删除尚未执行"))
+    }
+    body.paths.withIndex()
+        .sortedByDescending { indexed -> indexed.value.parsePath().size }
+        .forEach { indexed ->
+            results[indexed.index] = runCatching {
+                val target = fileShareState.resolveAuthorizedShareExistingTarget(
+                    request.authToken(),
+                    indexed.value,
+                    request.buildShareTokenFingerprint(),
+                    ShareWriteOperation.Delete,
+                )
+                if (target.relativeSegments.isEmpty()) throw AuthorityException("共享根目录不能删除")
+                FileUtils.deleteFile(target.absolutePath).getOrThrow()
+            }
+        }
+    return shareBatchResponse(results)
+}
+
+internal suspend fun RawHttpApiDispatcher.handleShareStreamUpload(request: RawHttpRequest): RawHttpResponse {
+    val metadataHeader = request.writeBytesMetadataHeader()
+        ?: return shareFailure(IllegalArgumentException("缺少写入元数据"))
+    val metadata = runCatching {
+        ProtoBufCodec.decode<WriteBytesStreamRequest>(Base64.decode(metadataHeader))
+    }.getOrElse { return shareFailure(IllegalArgumentException("写入元数据无效", it)) }
+    val token = request.authToken()
+    val target = runCatching {
+        fileShareState.resolveAuthorizedShareCreateTarget(
+            token,
+            metadata.path,
+            request.buildShareTokenFingerprint(),
+            ShareWriteOperation.Upload,
+            allowExistingUploadTemp = true,
+        )
+    }.getOrElse { return shareFailure(it.asException()) }
+    val result = writeSharedUploadBlock(
+        target = target,
+        token = token.orEmpty(),
+        metadata = metadata,
+        body = request.body,
+        bodyReader = request.bodyReader,
+    )
+    return result.fold(
+        onSuccess = { protobuf(Result.success(it).toSerializableResult()) },
+        onFailure = { shareFailure(it.asException()) },
+    )
+}
+
+internal suspend fun RawHttpApiDispatcher.handleShareStreamUploadCancel(request: RawHttpRequest): RawHttpResponse {
+    val body = request.decodeProtobuf<com.folderspan.service.data.ListRequest>()
+    val token = request.authToken()
+    val target = runCatching {
+        fileShareState.resolveAuthorizedShareCreateTarget(
+            token,
+            body.path,
+            request.buildShareTokenFingerprint(),
+            ShareWriteOperation.Upload,
+            allowExistingUploadTemp = true,
+        )
+    }.getOrElse { return shareFailure(it.asException()) }
+    val tempPath = target.uploadTempPath(token.orEmpty())
+    val result = if (FileUtils.getFile(tempPath).isSuccess) FileUtils.deleteFile(tempPath) else Result.success(true)
+    return protobuf(result.toSerializableResult())
+}
+
+internal suspend fun writeSharedUploadBlock(
+    target: AuthorizedShareTarget,
+    token: String,
+    metadata: WriteBytesStreamRequest,
+    body: ByteArray = byteArrayOf(),
+    bodyReader: RawHttpRequestBodyReader? = null,
+): Result<Boolean> = runCatching {
+    val fileSize = metadata.resolveFileSize().getOrThrow()
+    val blockOffset = metadata.resolveBlockStartOffset(HttpRouteClientManager.DEVICE_DIRECT_STREAM_RANGE_BYTES.toLong())
+        .getOrThrow()
+    val blockLength = metadata.blockLength
+    val maxBlockLength = HttpRouteClientManager.DEVICE_DIRECT_STREAM_RANGE_BYTES.toLong()
+    require(blockLength >= 0L && blockLength <= maxBlockLength && blockOffset >= 0L && blockOffset + blockLength <= fileSize) {
+        "共享上传范围无效"
+    }
+    val bodyLength = bodyReader?.contentLength ?: body.size.toLong()
+    require(bodyLength == blockLength) { "数据大小与声明块长度不匹配" }
+
+    val tempPath = target.uploadTempPath(token)
+    if (blockOffset == 0L) {
+        FileUtils.getFile(tempPath).getOrNull()?.let { FileUtils.deleteFile(tempPath) }
+    } else if (FileUtils.getFile(tempPath).isFailure) {
+        throw IllegalArgumentException("共享上传临时目标不存在，请从首块重试")
+    }
+    if (FileUtils.getFile(target.absolutePath).isSuccess) {
+        FileUtils.deleteFile(tempPath)
+        throw IllegalArgumentException("共享上传目标已存在")
+    }
+
+    val writeResult = if (fileSize == 0L) {
+        FileUtils.createFile(tempPath)
+    } else {
+        if (bodyReader != null) {
+            FileUtils.writeByteStream(
+                path = tempPath,
+                fileSize = fileSize,
+                startOffset = blockOffset,
+                expectedBytes = blockLength,
+                bufferSize = rawRequestBodyBufferBytes(blockLength),
+                readNext = { buffer, length -> bodyReader.read(buffer, 0, length) },
+                onBytesWritten = { _, _ -> },
+            )
+        } else {
+            FileUtils.writeBytes(tempPath, fileSize, body, blockOffset)
+        }
+    }
+    if (writeResult.isFailure || !writeResult.getOrDefault(false)) {
+        FileUtils.deleteFile(tempPath)
+        throw writeResult.exceptionOrNull() ?: Exception("共享上传失败")
+    }
+
+    val isComplete = blockOffset + blockLength == fileSize
+    if (isComplete) {
+        val separator = PathUtils.getPathSeparator()
+        val parentPath = target.absolutePath.substringBeforeLast(separator, "")
+        val finalName = target.absolutePath.substringAfterLast(separator)
+        val tempName = tempPath.substringAfterLast(separator)
+        val published = FileUtils.rename(parentPath, tempName, finalName)
+        if (published.isFailure || !published.getOrDefault(false)) {
+            FileUtils.deleteFile(tempPath)
+            throw published.exceptionOrNull() ?: Exception("共享上传发布失败")
+        }
+    }
+    true
+}
+
+private fun shareBatchResponse(results: List<Result<Boolean>>): RawHttpResponse = protobuf(
+    Result.success(results.map { result -> result.toSerializableResult() }).toSerializableResult()
+)
+
+internal fun FileShareState.resolveAuthorizedShareExistingTarget(
+    token: String?,
+    endpointPath: String,
+    fingerprint: ShareTokenFingerprint,
+    operation: ShareWriteOperation,
+): AuthorizedShareTarget {
+    val authorization = resolveCurrentShareAuthorization(token, endpointPath, fingerprint, operation)
+    val target = validateExistingSharePath(
+        root = authorization.root,
+        relativeSegments = authorization.relativeSegments,
+        allowHidden = authorization.allowHidden,
+    )
+    return AuthorizedShareTarget(
+        absolutePath = target.path,
+        rootPath = authorization.root.path,
+        relativeSegments = authorization.relativeSegments,
+        allowHidden = authorization.allowHidden,
+        capabilities = authorization.capabilities,
+    )
+}
+
+internal fun FileShareState.resolveAuthorizedShareCreateTarget(
+    token: String?,
+    endpointPath: String,
+    fingerprint: ShareTokenFingerprint,
+    operation: ShareWriteOperation,
+    allowExistingUploadTemp: Boolean = false,
+): AuthorizedShareTarget {
+    val authorization = resolveCurrentShareAuthorization(token, endpointPath, fingerprint, operation)
+    if (authorization.relativeSegments.isEmpty()) throw AuthorityException("共享根目录不能作为写入目标")
+    if (!authorization.allowHidden && authorization.relativeSegments.any { segment -> segment.startsWith('.') }) {
+        throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
+    }
+    val parentSegments = authorization.relativeSegments.dropLast(1)
+    val parent = validateExistingSharePath(authorization.root, parentSegments, authorization.allowHidden)
+    if (!parent.isDirectory) throw ParameterErrorException("共享写入目标的父路径不是目录")
+    val targetPath = buildSafeSharePath(authorization.root.path, authorization.relativeSegments)
+    if (!PathUtils.isPathWithinRoot(authorization.root.path, targetPath, allowNonExistentLeaf = true)) {
+        throw AuthorityException("共享路径不能经过符号链接")
+    }
+    if (!allowExistingUploadTemp && FileUtils.getFile(targetPath).isSuccess) {
+        throw IllegalArgumentException("共享写入目标已存在")
+    }
+    return AuthorizedShareTarget(
+        absolutePath = targetPath,
+        rootPath = authorization.root.path,
+        relativeSegments = authorization.relativeSegments,
+        allowHidden = authorization.allowHidden,
+        capabilities = authorization.capabilities,
+    )
+}
+
+private data class CurrentShareAuthorization(
+    val root: FileSimpleInfo,
+    val relativeSegments: List<String>,
+    val allowHidden: Boolean,
+    val capabilities: ShareCapabilities,
+)
+
+private fun FileShareState.resolveCurrentShareAuthorization(
+    token: String?,
+    endpointPath: String,
+    fingerprint: ShareTokenFingerprint,
+    operation: ShareWriteOperation,
+): CurrentShareAuthorization {
+    if (token.isNullOrBlank()) throw AuthorityException("没有权限访问该路径")
+    val deviceToken = deviceToken[token] ?: throw AuthorityException("没有权限访问该路径")
+    if (!deviceToken.fingerprint.matches(fingerprint)) {
+        this.deviceToken.remove(token)
+        shareToDevices.remove(deviceToken.deviceId)
+        clearDeviceShareCapabilities(deviceToken.deviceId)
+        throw AuthorityException("没有权限访问该路径")
+    }
+    val access = shareToDevices[deviceToken.deviceId] ?: throw AuthorityException("共享授权已撤销")
+    val capabilities = resolveDeviceShareCapabilities(deviceToken.deviceId).normalized()
+    val allowed = when (operation) {
+        ShareWriteOperation.Upload -> capabilities.upload
+        ShareWriteOperation.Rename -> capabilities.rename
+        ShareWriteOperation.Delete -> capabilities.delete
+    }
+    if (!allowed) throw AuthorityException("共享会话不允许 ${operation.name.lowercase()}")
+    val normalizedPath = endpointPath.normalizedShareEndpointPath()
+    val roots = access.second.filter { root -> access.first || !root.isHidden }
+    val root = roots.firstOrNull { item -> normalizedPath.matchesShareRootName(item.name) }
+        ?: throw EmptyDataException()
+    return CurrentShareAuthorization(
+        root = root,
+        relativeSegments = resolveSafeShareRelativeSegments(normalizedPath, root.name),
+        allowHidden = access.first,
+        capabilities = capabilities,
+    )
+}
+
+private fun validateExistingSharePath(
+    root: FileSimpleInfo,
+    relativeSegments: List<String>,
+    allowHidden: Boolean,
+): FileSimpleInfo {
+    val absolutePath = buildSafeSharePath(root.path, relativeSegments)
+    if (!PathUtils.isPathWithinRoot(root.path, absolutePath, allowNonExistentLeaf = false)) {
+        throw AuthorityException("共享路径不能经过符号链接")
+    }
+    relativeSegments.indices.forEach { index ->
+        val componentPath = buildSafeSharePath(root.path, relativeSegments.take(index + 1))
+        val component = FileUtils.getFile(componentPath).getOrNull() ?: throw EmptyDataException()
+        if (!component.isSymbolicLinkKnown || component.isSymbolicLink) {
+            throw AuthorityException("共享路径不能经过符号链接")
+        }
+        if (!allowHidden && component.isHidden) throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
+    }
+    val target = FileUtils.getFile(absolutePath).getOrNull() ?: throw EmptyDataException()
+    if (!target.isSymbolicLinkKnown || target.isSymbolicLink) throw AuthorityException("共享路径不能经过符号链接")
+    if (!allowHidden && target.isHidden) throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
+    return target
+}
+
+private fun String.normalizedShareEndpointPath(): String {
+    val value = trim()
+    if (value.isEmpty() || value == "/") throw ParameterErrorException("共享路径无效")
+    return (if (value.startsWith('/')) value else "/$value").trimEnd('/')
+}
+
+private fun String.appendShareName(name: String): String = trimEnd('/') + "/" + name
+
+private fun String.matchesShareRootName(rootName: String): Boolean =
+    this == "/$rootName" || startsWith("/$rootName/")
+
+private fun String.isSafeShareFileName(): Boolean =
+    isNotBlank() && this != "." && this != ".." && !contains('/') && !contains('\\') && !contains('\u0000')
+
+internal fun AuthorizedShareTarget.uploadTempPath(token: String): String {
+    val suffix = (31 * token.hashCode() + absolutePath.hashCode()).toUInt().toString(16)
+    return "$absolutePath.folderspan-upload-$suffix.tmp"
+}

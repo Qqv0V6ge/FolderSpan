@@ -40,6 +40,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.ExperimentalSerializationApi
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+import kotlin.io.encoding.Base64
 import kotlin.math.max
 
 private const val SHARE_COPY_STREAM_BUFFER_BYTES = HttpRouteClientManager.DEVICE_DIRECT_STREAM_BUFFER_BYTES
@@ -50,6 +51,9 @@ private const val SHARE_COPY_STREAM_TIMEOUT_MS = 120_000L
 private const val SHARE_COPY_BLOCK_TIMEOUT_MS = 20_000L
 private const val SHARE_COPY_PROGRESS_BYTES = 1024 * 1024
 internal const val SHARE_ENDPOINT_POINTS_TO_LOCAL_ERROR = "共享端点指向本机"
+
+class ShareCapabilityUnsupportedException(operation: String) :
+    UnsupportedOperationException("当前共享会话不支持 $operation")
 
 private fun shareArchiveRelativePath(path: String): String = path.trimStart('/', '\\')
 
@@ -157,6 +161,8 @@ class HttpShareRouteClientManager : KoinComponent {
 
     private lateinit var httpClient: HttpClient
     var token: String = ""
+    var capabilities: ShareCapabilities = ShareCapabilities.LegacyReadOnly
+        private set
     private var encryptedHttpTransport: Boolean = false
     private var currentShareId: String = ""
 
@@ -165,6 +171,112 @@ class HttpShareRouteClientManager : KoinComponent {
         if (deviceState.shares.none { share -> share.id == shareId }) {
             throw ShareSessionUnavailableException()
         }
+    }
+
+    private fun requireCapability(operation: String, allowed: ShareCapabilities.() -> Boolean) {
+        if (!capabilities.normalized().allowed()) throw ShareCapabilityUnsupportedException(operation)
+    }
+
+    private suspend fun postShareBatch(
+        endpoint: String,
+        body: ByteArray,
+    ): Result<List<Result<Boolean>>> = try {
+        val response = httpClient.post(endpoint) {
+            setFolderSpanRequestBody(body, encryptedHttpTransport)
+        }
+        if (!response.status.isSuccess()) throw readHttpResponseException(response)
+        val results = decodeHttpSuccessBody<List<SerializableResult>>(response.folderSpanBodyBytes())
+            .map { result -> result.toResult<Boolean>() }
+        Result.success(results)
+    } catch (error: Exception) {
+        Result.failure(error)
+    }
+
+    suspend fun createFolders(paths: List<String>): Result<List<Result<Boolean>>> {
+        return runCatching { requireCapability("创建文件夹") { upload } }
+            .fold(
+                onSuccess = {
+                    postShareBatch("/api/share/create-folder", ProtoBufCodec.encode(CreateFolderRequest(paths)))
+                },
+                onFailure = { error -> Result.failure(error) },
+            )
+    }
+
+    suspend fun createFiles(paths: List<String>): Result<List<Result<Boolean>>> {
+        return runCatching { requireCapability("创建文件") { upload } }
+            .fold(
+                onSuccess = {
+                    postShareBatch("/api/share/create-file", ProtoBufCodec.encode(CreateFileRequest(paths)))
+                },
+                onFailure = { error -> Result.failure(error) },
+            )
+    }
+
+    suspend fun renames(renameInfos: List<RenameInfo>): Result<List<Result<Boolean>>> {
+        return runCatching { requireCapability("重命名") { rename } }
+            .fold(
+                onSuccess = {
+                    postShareBatch("/api/share/rename", ProtoBufCodec.encode(RenameRequest(renameInfos)))
+                },
+                onFailure = { error -> Result.failure(error) },
+            )
+    }
+
+    suspend fun deletes(paths: List<String>): Result<List<Result<Boolean>>> {
+        return runCatching { requireCapability("删除") { delete } }
+            .fold(
+                onSuccess = {
+                    postShareBatch("/api/share/delete", ProtoBufCodec.encode(DeleteRequest(paths)))
+                },
+                onFailure = { error -> Result.failure(error) },
+            )
+    }
+
+    suspend fun writeBytes(
+        fileSize: Long,
+        blockIndex: Long,
+        blockLength: Long,
+        path: String,
+        byteArray: ByteArray,
+        startOffset: Long = -1L,
+    ): Result<Boolean> = try {
+        requireCapability("上传") { upload }
+        require(byteArray.size.toLong() == blockLength) { "写入数据大小与声明块长度不匹配" }
+        require(blockLength <= SHARE_COPY_STREAM_RANGE_BYTES) { "写入范围超过共享单块限制" }
+        val metadata = WriteBytesStreamRequest(
+            fileSize = fileSize.coerceAtMost(Int.MAX_VALUE.toLong()),
+            blockIndex = blockIndex,
+            blockLength = blockLength,
+            path = path,
+            actualFileSizeText = fileSize.toString(),
+            blockStartOffset = startOffset,
+        )
+        val response = httpClient.post("/api/share/stream-upload") {
+            timeout {
+                requestTimeoutMillis = HttpTimeoutConfig.INFINITE_TIMEOUT_MS
+                connectTimeoutMillis = SHARE_COPY_BLOCK_TIMEOUT_MS
+                socketTimeoutMillis = SHARE_COPY_STREAM_TIMEOUT_MS
+            }
+            contentType(ContentType.Application.OctetStream)
+            accept(ContentType.Application.ProtoBuf)
+            header(WRITE_BYTES_STREAM_REQUEST_HEADER, Base64.encode(ProtoBufCodec.encode(metadata)))
+            setFolderSpanRequestBody(byteArray, encryptedHttpTransport)
+        }
+        if (!response.status.isSuccess()) throw readHttpResponseException(response)
+        Result.success(decodeHttpSuccessBody<Boolean>(response.folderSpanBodyBytes()))
+    } catch (error: Exception) {
+        Result.failure(error)
+    }
+
+    suspend fun cancelUpload(path: String): Result<Boolean> = try {
+        requireCapability("取消上传") { upload }
+        val response = httpClient.post("/api/share/stream-upload-cancel") {
+            setFolderSpanRequestBody(ProtoBufCodec.encode(ListRequest(path)), encryptedHttpTransport)
+        }
+        if (!response.status.isSuccess()) throw readHttpResponseException(response)
+        Result.success(decodeHttpSuccessBody<Boolean>(response.folderSpanBodyBytes()))
+    } catch (error: Exception) {
+        Result.failure(error)
     }
 
     /**
@@ -269,12 +381,15 @@ class HttpShareRouteClientManager : KoinComponent {
                         throw error
                     }
                     val bytes = response.folderSpanBodyBytes()
-                    decodeHttpSuccessBody<Pair<DeviceConnectType, String>>(bytes)
+                    decodeHttpSuccessBody<ShareConnectResponse>(bytes)
                 }
             }
             tempClient.close()
 
-            val (connectType, t) = connectResponse.getOrElse { item -> throw item }
+            val connectResult = connectResponse.getOrElse { item -> throw item }
+            val connectType = connectResult.connectType
+            val t = connectResult.token
+            capabilities = connectResult.capabilities.normalized()
             token =
                 if (connectType == DeviceConnectType.APPROVED || connectType == DeviceConnectType.AUTO_CONNECT) t else ""
             LogKit.d("共享连接结果: type=$connectType, tokenLen=${token.length}")
@@ -566,6 +681,7 @@ class HttpShareRouteClientManager : KoinComponent {
                 runCatching { httpClient.close() }
             }
         }
+        capabilities = ShareCapabilities.LegacyReadOnly
         return true
     }
 

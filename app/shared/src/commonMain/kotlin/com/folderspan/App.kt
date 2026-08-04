@@ -23,9 +23,13 @@ import com.folderspan.pro.presentation.screen.sync.registerProSnapshotChangeSync
 import com.folderspan.service.http.client.HttpRouteClientManager.Companion.PORT
 import com.folderspan.service.http.server.SocketClientIPEnum
 import com.folderspan.service.http.server.getAllIPAddresses
+import com.folderspan.service.mcp.McpServerSettingsStore
+import com.folderspan.service.mcp.http.McpHttpServiceLifecycle
+import com.folderspan.service.mcp.http.McpHttpServiceInterface
 import com.folderspan.ui.components.crash.CrashBoundary
 import com.folderspan.ui.components.dialog.HttpDeviceConnectionFailureDialog
 import com.folderspan.ui.effects.OnAppResumeEffect
+import com.folderspan.ui.effects.McpServerLifecycleEffect
 import com.folderspan.ui.navigation.AppRoute
 import com.folderspan.ui.navigation.matchesScreen
 import com.folderspan.ui.screen.crash.CrashScreen
@@ -169,6 +173,8 @@ fun App(
     val fileShareState = koinInject<FileShareState>()
     val crashState = koinInject<CrashState>()
     val settings = koinInject<Settings>()
+    val mcpHttpService = koinInject<McpHttpServiceInterface>()
+    val mcpSettingsStore = koinInject<McpServerSettingsStore>()
     val scope = rememberCoroutineScope()
     val loadingDevices by deviceState.loadingDevices.collectAsState()
     val isFileLoading by fileState.isLoading.collectAsState()
@@ -180,6 +186,11 @@ fun App(
     var pendingResumeRefreshJob by remember { mutableStateOf<Job?>(null) }
     var showWelcomeAgreement by remember { mutableStateOf(shouldShowWelcomeAgreement()) }
     var showStandaloneOnboarding by remember { mutableStateOf(shouldShowStandaloneOnboarding()) }
+    val mcpServiceLifecycle = remember(mcpHttpService, mcpSettingsStore) {
+        McpHttpServiceLifecycle(mcpHttpService, mcpSettingsStore::read)
+    }
+
+    McpServerLifecycleEffect(mcpServiceLifecycle)
 
     LaunchedEffect(Unit) {
         installProWebRtcOfficialGatewayProvider()

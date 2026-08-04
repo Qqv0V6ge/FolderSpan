@@ -104,6 +104,19 @@ class NetworkState(private val database: FolderSpanDatabase) {
         connectedEntries.add(entry)
     }
 
+    fun snapshotEntries(): List<NetworkEntry> = entries.toList()
+
+    fun snapshotConnectedEntryIds(): Set<Long> = connectedEntries.mapTo(mutableSetOf()) { item -> item.id }
+
+    suspend fun connectValidated(entryId: Long): Result<NetworkEntry> = runCatching {
+        loadPersisted()
+        val entry = entries.firstOrNull { item -> item.id == entryId }
+            ?: throw NoSuchElementException("network entry was not found")
+        entry.network.getList(entry.network.pathSeparator).getOrThrow()
+        connectEntry(entry)
+        entry
+    }
+
     private fun updateConnectedEntry(oldEntry: NetworkEntry, newEntry: NetworkEntry) {
         val index = connectedEntries.indexOfFirst { item -> item.id == oldEntry.id }
         if (index >= 0) {

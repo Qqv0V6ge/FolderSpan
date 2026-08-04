@@ -1,0 +1,98 @@
+# MCP 局域网 HTTP 服务
+
+FolderSpan 内置 MCP（Model Context Protocol）服务，让同一局域网中的自动化客户端在 Token 授权范围内操作书签、收藏、最近记录、文件任务、设备、网络盘、同步任务和文件。入口位于“工具箱 → MCP”。
+
+## 启用与访问
+
+1. 在 MCP 管理页设置监听端口（默认 `52137`）和允许的 Origin。
+2. 创建 Token 并选择最小必要 Scope。完整 Token 仅在创建或轮换后显示一次。
+3. 启用服务，复制管理页展示的局域网 URL。
+
+服务只实现 MCP Streamable HTTP，不提供 stdio 或 WebSocket 传输。一个公共端口同时接受：
+
+- 有状态端点：`https://<LAN-IP>:52137/mcp` 或 `http://<LAN-IP>:52137/mcp`
+- 无状态端点：`https://<LAN-IP>:52137/mcp/stateless` 或 `http://<LAN-IP>:52137/mcp/stateless`
+
+所有请求必须带有：
+
+```http
+Authorization: Bearer fmcp_<lookupId>_<secret>
+Content-Type: application/json
+```
+
+例如：
+
+```bash
+curl --insecure \
+  -H 'Authorization: Bearer fmcp_xxx_xxx' \
+  -H 'Content-Type: application/json' \
+  --data '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"example","version":"1"}}}' \
+  https://192.168.1.10:52137/mcp
+```
+
+有状态客户端应保存响应中的 `Mcp-Session-Id`，后续 POST、GET/SSE 和 DELETE 请求均携带该请求头，并在初始化成功后发送 `notifications/initialized`。会话空闲 30 分钟过期，每个 Token 最多同时拥有 32 个会话。无状态端点仅接受 POST，不创建会话。
+
+## HTTPS 与明文 HTTP
+
+HTTPS 使用 FolderSpan 设备自签名证书。首次连接前应从 MCP 管理页复制 SHA-256 指纹并在客户端固定或人工核验；不应在生产自动化中无条件关闭证书校验。
+
+HTTP 会以明文传输 Token、路径和文件内容，仅适合可信且隔离的局域网。公共 Wi-Fi、访客网络或存在不可信设备的网段应使用 HTTPS。停用或轮换 Token 会立即阻止后续请求。
+
+Android 17（API 37）及以上首次启用时会请求“本地网络”权限；iOS 首次访问局域网时会显示系统本地网络权限提示。拒绝权限后需到系统设置重新授权。
+
+## Token Scope
+
+| Scope | 能力 |
+| --- | --- |
+| `bookmarks.read` / `bookmarks.write` | 按 Local、Share、Device、Network 实例读取或修改书签 |
+| `favorites.read` / `favorites.write` | 列表、添加、移除和置顶收藏 |
+| `recents.read` / `recents.write` | 列表、删除或清空最近记录 |
+| `tasks.read` / `tasks.control` | 查看任务，暂停、继续、取消或删除任务 |
+| `devices.read` / `devices.scan` / `devices.connect` | 查看在线 HTTP/WebRTC 设备、扫描 HTTP 设备、发起连接 |
+| `networks.read` / `networks.connect` | 查看网络源并在根目录探测成功后连接 |
+| `sync.read` / `sync.run` | 查看同步任务并手动执行空闲任务 |
+| `files.read` / `files.write` / `files.share` | 列表、元数据、范围读取、重命名、复制、移动、删除和分享 |
+
+管理页提供只读、操作员和管理员预设，也可以逐项选择 Scope。`tools/list` 只返回 Token 可见的工具，`tools/call` 会再次校验 Scope。
+
+## 工具清单
+
+- 书签：`folderspan_bookmarks_list/create/update/delete`
+- 收藏：`folderspan_favorites_list/add/remove/pin`
+- 最近：`folderspan_recents_list/delete/clear`
+- 任务：`folderspan_tasks_list/get/pause/resume/cancel/delete`
+- HTTP 设备：`folderspan_device_scan`、`folderspan_device_scan_status`、`folderspan_devices_list`、`folderspan_device_connect`
+- WebRTC 设备：`folderspan_webrtc_devices_list`、`folderspan_webrtc_device_connect`
+- 网络：`folderspan_networks_list`、`folderspan_network_connect`
+- 同步：`folderspan_sync_list`、`folderspan_sync_run`
+- 文件：`folderspan_files_list`、`folderspan_file_info`、`folderspan_file_read`、`folderspan_file_rename`、`folderspan_files_copy/move/delete`、`folderspan_files_share_link/device`
+
+未指定子网时，设备扫描会枚举所有活动 IPv4 接口的网段；也可以传入一个 CIDR。单次指定扫描最多包含 4096 个主机地址，扫描立即返回 operation ID，使用状态工具查询进度。WebRTC 工具仅处理当前发现的在线 peer，不扫描网段或管理房间。
+
+## 文件定位与跨源操作
+
+文件参数使用显式 locator，不会改变当前 UI 正在浏览的 Desk：
+
+```json
+{
+  "protocol": "Network",
+  "sourceId": "sftp:example",
+  "path": "/documents/report.txt"
+}
+```
+
+`protocol` 支持 `Local`、`Share`、`Device`、`Network`。Local 的 `sourceId` 必须为空，其他类型必须填写稳定的源 ID。四种源之间的全部有向组合均可复制或移动；冲突策略为 `error`（默认）、`skip`、`overwrite` 或 `rename`。移动仅在逐项复制成功后删除源；删除失败会作为独立阶段保留供重试。
+
+`folderspan_file_read` 默认读取 256 KiB，单次最多 4 MiB，可选择严格 UTF-8 或 base64，并返回 `offset`、总大小和 `hasMore`。复制、移动和删除属于异步文件任务，可通过任务工具查看和控制。
+
+Share 写入能力由远端握手协商；旧版本远端默认只读。上传权限不会隐含重命名或删除权限，服务端会按当前会话授权根、隐藏文件规则和最新 capability 逐操作校验。
+
+## 安全与排错
+
+- 只允许管理页列出的 Origin；无 Origin 的原生客户端仍需通过 Host 校验。
+- Host 必须是 loopback 或当前设备可广告地址，防止 DNS rebinding。
+- 请求体上限为 1 MiB；超限返回 `413`。并发请求、SSE 和会话容量超限返回 `429`。
+- 缺失、错误或已禁用 Token 返回 `401`，并携带 `WWW-Authenticate: Bearer`。
+- MCP 业务错误使用稳定错误码，如 `invalid_argument`、`not_found`、`not_connected`、`permission_denied`、`unsupported`、`conflict`、`io_error`、`cancelled`，错误文本不会返回凭据。
+- 端口被占用时管理页显示可恢复错误；修改端口或 Origin 后保存并重启即可。
+- JS/Wasm 构建会明确显示 MCP 服务不受支持，不会开启监听端口。

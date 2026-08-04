@@ -14,7 +14,12 @@ import org.koin.core.component.inject
 import kotlin.time.Clock
 
 internal fun supportsRecentTracking(file: FileSimpleInfo): Boolean {
-    return file.protocol != com.folderspan.data.file.FileProtocol.Share
+    return file.protocol in setOf(
+        com.folderspan.data.file.FileProtocol.Local,
+        com.folderspan.data.file.FileProtocol.Share,
+        com.folderspan.data.file.FileProtocol.Device,
+        com.folderspan.data.file.FileProtocol.Network,
+    )
 }
 
 class FileRecentState : KoinComponent {

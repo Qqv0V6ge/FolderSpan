@@ -14,6 +14,9 @@ object SettingsUtils {
     const val KEY_FILE_SHARE_ACCESS_KEY = "settings.fileShare.accessKey"
     const val KEY_FILE_SHARE_AUTO_AUTHORIZE_DEVICE_CONNECT = "settings.fileShare.autoAuthorizeDeviceConnect"
     const val KEY_FILE_SHARE_AUTO_AUTHORIZE_ROLE_ID = "settings.fileShare.autoAuthorizeRoleId"
+    const val KEY_MCP_ENABLED = "settings.mcp.enabled"
+    const val KEY_MCP_PORT = "settings.mcp.port"
+    const val KEY_MCP_ALLOWED_ORIGINS = "settings.mcp.allowedOrigins"
     const val KEY_EASY_FILE_SHARE_PORT = "settings.easyFileShare.port"
     const val KEY_EASY_FILE_SHARE_AUTO_START = "settings.easyFileShare.autoStart"
     const val KEY_EASY_FILE_SHARE_AUTO_START_ON_OPEN = "settings.easyFileShare.autoStartOnOpen"
@@ -151,6 +154,9 @@ object SettingsUtils {
      */
     val fileShare = FileShareSettings
 
+    /** MCP listener settings are device-local and intentionally absent from syncableSettings. */
+    val mcp = McpSettings
+
     /**
      * EasyFileShare 设置
      */
@@ -167,6 +173,7 @@ object SettingsUtils {
     fun init(settings: Settings) {
         this.settings = settings
         fileShare.init(settings)
+        mcp.init(settings)
         easyFileShare.init(settings)
         crypto.init(settings)
     }
@@ -254,6 +261,32 @@ object SettingsUtils {
      */
     fun setOnboardingCompleted(completed: Boolean) {
         settings.putBoolean(KEY_ONBOARDING_COMPLETED, completed)
+    }
+}
+
+object McpSettings {
+    private lateinit var settings: Settings
+
+    fun init(settings: Settings) {
+        this.settings = settings
+    }
+
+    fun isEnabled(): Boolean = settings.getBoolean(SettingsUtils.KEY_MCP_ENABLED, false)
+
+    fun getPort(defaultPort: Int): Int = settings.getInt(SettingsUtils.KEY_MCP_PORT, defaultPort)
+
+    fun getAllowedOriginsJson(): String = settings.getString(SettingsUtils.KEY_MCP_ALLOWED_ORIGINS, "[]")
+
+    fun putEnabled(enabled: Boolean) {
+        settings.putBoolean(SettingsUtils.KEY_MCP_ENABLED, enabled)
+    }
+
+    fun putPort(port: Int) {
+        settings.putInt(SettingsUtils.KEY_MCP_PORT, port)
+    }
+
+    fun putAllowedOriginsJson(value: String) {
+        settings.putString(SettingsUtils.KEY_MCP_ALLOWED_ORIGINS, value)
     }
 }
 

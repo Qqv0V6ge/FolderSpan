@@ -18,11 +18,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
-import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.main.DiskBase
-import com.folderspan.data.main.Local
 import com.folderspan.data.main.device.Device
-import com.folderspan.data.main.share.Share
 import com.folderspan.ui.navigation.matchesScreen
 import com.folderspan.ui.navigation.popUntilRoot
 import com.folderspan.ui.screen.bookmark.BookmarkManageScreen
@@ -83,15 +80,7 @@ internal fun rememberAppDrawerBookmarkUiState(): AppDrawerBookmarkUiState {
         bookmarks = bookmarks,
         onBookmarkClick = { bookmark ->
             scope.launch(Dispatchers.Default) {
-                if (deskType is Share) {
-                    fileState.updateDesk(
-                        protocol = FileProtocol.Local,
-                        type = Local(),
-                        pathOverride = bookmark.path,
-                    )
-                } else {
-                    fileState.updatePath(bookmark.path)
-                }
+                fileState.updatePath(bookmark.path)
             }
             if (mainState.navigator?.canPop == true) {
                 mainState.navigator?.popUntilRoot()

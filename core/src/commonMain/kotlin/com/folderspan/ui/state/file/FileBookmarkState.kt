@@ -5,11 +5,17 @@ import strings.AppStrings
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
-import com.folderspan.data.main.Local
-import com.folderspan.data.main.device.Device
 import com.folderspan.db.FileBookmark
-import com.folderspan.utils.BookmarkManager
+import com.folderspan.service.bookmark.BookmarkScope
+import com.folderspan.service.bookmark.DeviceBookmarkImporter
+import com.folderspan.service.bookmark.ScopedBookmarkInput
+import com.folderspan.service.bookmark.ScopedBookmarkRepository
+import com.folderspan.service.bookmark.toBookmarkScope
+import com.folderspan.data.main.device.Device
 import com.folderspan.utils.SyncSnapshotChangeNotifier
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -19,55 +25,62 @@ import kotlinx.serialization.protobuf.ProtoNumber
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
-class FileBookmarkState : KoinComponent {
+class FileBookmarkState(
+    private val repository: ScopedBookmarkRepository,
+    private val deviceBookmarkImporter: DeviceBookmarkImporter,
+) : KoinComponent {
     private val fileState by inject<FileState>()
 
     val bookmarks = mutableStateListOf<DrawerBookmark>()
+    var activeScope by mutableStateOf(BookmarkScope.Local)
+        private set
+    var sourceAvailable by mutableStateOf(true)
+        private set
 
     suspend fun load() {
-        val deskType = fileState.deskType.value
-        if (deskType is Local) {
-            // 直接从数据库加载所有书签
-            val localBookmarks = withContext(Dispatchers.Default) {
-                BookmarkManager.getBookmarks()
-            }
-            replaceBookmarks(localBookmarks)
+        val desk = fileState.deskType.value
+        if (desk is Device) {
+            deviceBookmarkImporter.importIfNeeded(desk.id) { desk.bookmarks.get() }
         }
-
-        if (deskType is Device) {
-            val remoteBookmarks = deskType.bookmarks.get()
-            if (remoteBookmarks.isSuccess) {
-                replaceBookmarks(remoteBookmarks.getOrDefault(listOf()))
-            }
-        }
+        val scope = desk.toBookmarkScope()
+        val nextBookmarks = mutableListOf<DrawerBookmark>()
+        var offset = 0L
+        var available = true
+        do {
+            val page = repository.list(
+                scope = scope,
+                offset = offset,
+                limit = ScopedBookmarkRepository.MAX_PAGE_SIZE,
+            )
+            available = page.sourceAvailable
+            nextBookmarks += page.items.map { bookmark -> bookmark.toDrawerBookmark() }
+            offset += page.items.size
+        } while (page.hasMore)
+        replaceBookmarks(scope, available, nextBookmarks)
     }
 
-    private suspend fun replaceBookmarks(nextBookmarks: List<DrawerBookmark>) {
+    private suspend fun replaceBookmarks(
+        scope: BookmarkScope,
+        available: Boolean,
+        nextBookmarks: List<DrawerBookmark>,
+    ) {
         withContext(Dispatchers.Main) {
+            activeScope = scope
+            sourceAvailable = available
             bookmarks.clear()
             bookmarks.addAll(nextBookmarks)
         }
     }
 
     suspend fun add(name: String, type: DrawerBookmarkType, path: String, icon: String? = null): Result<Boolean> {
-        val deskType = fileState.deskType.value
-        if (deskType is Local) {
-            return withContext(Dispatchers.Default) {
-                BookmarkManager.createBookmark(name, path, type, icon ?: "")
-                    .onSuccess { SyncSnapshotChangeNotifier.onBookmarksChanged() }
-            }
-        }
-
-        if (deskType is Device) {
-            return deskType.bookmarks.create(
-                name = name,
-                iconType = type,
-                path = path,
-                iconPath = icon ?: "",
+        return runCatching {
+            repository.create(
+                scope = fileState.deskType.value.toBookmarkScope(),
+                input = ScopedBookmarkInput(name, type, path, icon),
             )
+            SyncSnapshotChangeNotifier.onBookmarksChanged()
+            true
         }
-
-        return Result.failure(Exception("添加书签失败"))
     }
 
     suspend fun update(
@@ -77,52 +90,34 @@ class FileBookmarkState : KoinComponent {
         path: String,
         icon: String? = null
     ): Result<Boolean> {
-        val deskType = fileState.deskType.value
-        if (deskType is Local) {
-            return withContext(Dispatchers.Default) {
-                BookmarkManager.updateBookmark(id, name, path, type, icon ?: "")
-                    .onSuccess { SyncSnapshotChangeNotifier.onBookmarksChanged() }
-            }
+        return runCatching {
+            val updated = repository.update(
+                scope = fileState.deskType.value.toBookmarkScope(),
+                id = id,
+                input = ScopedBookmarkInput(name, type, path, icon),
+            ) ?: return@runCatching false
+            SyncSnapshotChangeNotifier.onBookmarksChanged()
+            updated.id == id
         }
-
-        if (deskType is Device) {
-            return deskType.bookmarks.update(id, name, path, type, icon ?: "")
-        }
-
-        return Result.failure(Exception("更新书签失败"))
     }
 
     suspend fun delete(id: Long): Result<Boolean> {
-        val deskType = fileState.deskType.value
-        if (deskType is Local) {
-            return withContext(Dispatchers.Default) {
-                BookmarkManager.deleteBookmark(id)
-                    .onSuccess { SyncSnapshotChangeNotifier.onBookmarksChanged() }
-            }
+        return runCatching {
+            val deleted = repository.delete(fileState.deskType.value.toBookmarkScope(), id)
+            if (deleted) SyncSnapshotChangeNotifier.onBookmarksChanged()
+            deleted
         }
-
-        if (deskType is Device) {
-            return deskType.bookmarks.delete(id)
-        }
-
-        return Result.failure(Exception("删除书签失败"))
     }
 
     suspend fun updateSort(bookmarks: List<DrawerBookmark>): Result<Boolean> {
-        val deskType = fileState.deskType.value
-        if (deskType is Local) {
-            return withContext(Dispatchers.Default) {
-                BookmarkManager.updateSort(bookmarks)
-                    .onSuccess { SyncSnapshotChangeNotifier.onBookmarksChanged() }
-            }
+        return runCatching {
+            val reordered = repository.reorder(
+                scope = fileState.deskType.value.toBookmarkScope(),
+                orderedIds = bookmarks.map { bookmark -> bookmark.id },
+            )
+            if (reordered) SyncSnapshotChangeNotifier.onBookmarksChanged()
+            reordered
         }
-
-        // 远程设备暂不支持排序
-        if (deskType is Device) {
-            return Result.failure(Exception("远程设备暂不支持排序"))
-        }
-
-        return Result.failure(Exception("更新排序失败"))
     }
 
 }

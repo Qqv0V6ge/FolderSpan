@@ -19,6 +19,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.SettingsEthernet
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -38,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.screen.device.DeviceScreen
+import com.folderspan.ui.screen.mcp.McpManageScreen
 import com.folderspan.ui.screen.network.NetworkManageScreen
 import com.folderspan.ui.screen.sync.SyncManageScreen
 import com.folderspan.ui.screen.webrtc.WebRtcRoomManageScreen
@@ -71,6 +73,11 @@ internal class ToolboxScreen : AppScreenRoute {
                 icon = Icons.Default.Devices,
                 onClick = { navigator.push(DeviceScreen()) },
             ),
+            ToolboxEntry(
+                title = AppStrings.ui_mcp,
+                icon = Icons.Default.SettingsEthernet,
+                onClick = { navigator.push(McpManageScreen) },
+            ),
         )
 
         AppScaffold(
@@ -91,7 +98,11 @@ internal class ToolboxScreen : AppScreenRoute {
                     .fillMaxSize()
                     .padding(paddingValues),
             ) {
-                items(tools, key = { item -> item.title }) { item ->
+                items(
+                    items = tools,
+                    key = { item -> item.title },
+                    contentType = { "toolbox_entry" },
+                ) { item ->
                     ToolboxGridItem(
                         item = item,
                         modifier = Modifier

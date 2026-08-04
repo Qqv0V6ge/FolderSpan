@@ -282,6 +282,7 @@ private fun createInMemoryDatabase(settings: PreferencesSettings): FolderSpanDat
         ),
         FileBookmarkAdapter = FileBookmark.Adapter(
             typeAdapter = drawerBookmarkTypeAdapter,
+            protocolAdapter = fileProtocolAdapter,
         ),
         FileFavoriteAdapter = FileFavorite.Adapter(
             protocolAdapter = fileProtocolAdapter,

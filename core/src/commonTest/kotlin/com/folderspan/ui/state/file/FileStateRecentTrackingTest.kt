@@ -46,14 +46,9 @@ class FileStateRecentTrackingTest {
     }
 
     @Test
-    fun failedCancelledOrUnsupportedTransferDoesNotRecordDestination() = runSuspendTest {
+    fun failedCancelledOrMoveTransferDoesNotRecordDestination() = runSuspendTest {
         val recorded = mutableListOf<FileSimpleInfo>()
         val destination = buildDestination(isDirectory = false)
-        val shareDestination = buildDestination(
-            isDirectory = false,
-            protocol = FileProtocol.Share,
-            protocolId = "share-id",
-        )
 
         recordTransferDestinationIfNeeded(
             taskType = TaskType.Copy,
@@ -79,16 +74,30 @@ class FileStateRecentTrackingTest {
         ) { file ->
             recorded += file
         }
-        recordTransferDestinationIfNeeded(
-            taskType = TaskType.Copy,
-            destination = shareDestination,
-            result = Result.success(true),
-            isTaskCancelled = false,
-        ) { file ->
-            recorded += file
+        assertTrue(recorded.isEmpty())
+    }
+
+    @Test
+    fun successfulCopyTracksEverySupportedDataSource() = runSuspendTest {
+        val recorded = mutableListOf<FileSimpleInfo>()
+
+        FileProtocol.entries.forEach { protocol ->
+            val destination = buildDestination(
+                isDirectory = false,
+                protocol = protocol,
+                protocolId = if (protocol == FileProtocol.Local) "" else "${protocol.name.lowercase()}-id",
+            )
+            recordTransferDestinationIfNeeded(
+                taskType = TaskType.Copy,
+                destination = destination,
+                result = Result.success(true),
+                isTaskCancelled = false,
+            ) { file ->
+                recorded += file
+            }
         }
 
-        assertTrue(recorded.isEmpty())
+        assertEquals(FileProtocol.entries, recorded.map { file -> file.protocol })
     }
 
     private fun buildDestination(

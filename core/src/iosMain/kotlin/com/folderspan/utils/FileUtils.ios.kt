@@ -31,6 +31,7 @@ import platform.posix.open
 import platform.posix.pread
 import platform.posix.pwrite
 import platform.posix.strerror
+import platform.posix.stat
 import platform.posix.timespec
 
 actual object FileUtils {

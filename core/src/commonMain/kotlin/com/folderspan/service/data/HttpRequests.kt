@@ -179,6 +179,39 @@ data class DeviceConnectResponse(
     @ProtoNumber(2) val token: String
 )
 
+const val SHARE_CAPABILITY_VERSION = 1
+
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+data class ShareCapabilities(
+    @ProtoNumber(1) val version: Int = 0,
+    @ProtoNumber(2) val read: Boolean = true,
+    @ProtoNumber(3) val upload: Boolean = false,
+    @ProtoNumber(4) val rename: Boolean = false,
+    @ProtoNumber(5) val delete: Boolean = false,
+) {
+    fun normalized(): ShareCapabilities = if (version <= 0) LegacyReadOnly else copy(
+        version = minOf(version, SHARE_CAPABILITY_VERSION),
+        read = read,
+        upload = upload,
+        rename = rename,
+        delete = delete,
+    )
+
+    companion object {
+        val LegacyReadOnly = ShareCapabilities(version = 0, read = true)
+        val Version1ReadOnly = ShareCapabilities(version = SHARE_CAPABILITY_VERSION, read = true)
+    }
+}
+
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+data class ShareConnectResponse(
+    @ProtoNumber(1) val connectType: DeviceConnectType,
+    @ProtoNumber(2) val token: String,
+    @ProtoNumber(3) val capabilities: ShareCapabilities = ShareCapabilities.LegacyReadOnly,
+)
+
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class ShareRequestPollRequest(
