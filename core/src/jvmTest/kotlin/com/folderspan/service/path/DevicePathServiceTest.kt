@@ -26,6 +26,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.io.path.absolutePathString
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
@@ -115,6 +116,96 @@ class DevicePathServiceTest {
         assertTrue(result.isFailure)
         assertIs<AuthorityException>(result.exceptionOrNull())
         assertTrue(Files.notExists(directory.resolve("new-folder")))
+    }
+
+    @Test
+    fun restrictedRoleCannotListOutsideRootThroughSymbolicLink() = runBlocking {
+        val database = createInMemoryDatabase()
+        val certificateState = DeviceCertificateState(database)
+        val service = DevicePathService(certificateState) { "local-device" }
+        val token = "token-restricted-link"
+        val parent = Files.createTempDirectory("device-path-link-boundary")
+        val allowedRoot = Files.createDirectory(parent.resolve("allowed"))
+        val outside = Files.createDirectory(parent.resolve("outside"))
+        Files.writeString(outside.resolve("secret.txt"), "secret")
+        val link = allowedRoot.resolve("escape")
+        try {
+            runCatching { Files.createSymbolicLink(link, outside) }.getOrNull() ?: return@runBlocking
+            grantPathPermission(database, roleId = 100L, permissionId = 100L, path = allowedRoot.absolutePathString())
+            certificateState.setTokenPermission(token, 100L)
+
+            val rootResult = service.list(token, ListRequest(allowedRoot.absolutePathString()))
+            val escapedResult = service.list(token, ListRequest(link.absolutePathString()))
+
+            assertTrue(rootResult.isSuccess)
+            val rootEntries = restoreDevicePathEntries(allowedRoot.absolutePathString(), rootResult.getOrThrow())
+            val linkInfo = rootEntries.single { item -> item.name == "escape" }
+            assertTrue(linkInfo.isSymbolicLinkKnown)
+            assertTrue(linkInfo.isSymbolicLink)
+            assertFalse(linkInfo.isDirectory)
+            assertTrue(escapedResult.isFailure)
+            assertIs<AuthorityException>(escapedResult.exceptionOrNull())
+        } finally {
+            Files.deleteIfExists(link)
+            parent.toFile().deleteRecursively()
+        }
+        Unit
+    }
+
+    @Test
+    fun restrictedRoleRejectsSimilarPathPrefix() = runBlocking {
+        val database = createInMemoryDatabase()
+        val certificateState = DeviceCertificateState(database)
+        val service = DevicePathService(certificateState) { "local-device" }
+        val token = "token-restricted-prefix"
+        val parent = Files.createTempDirectory("device-path-prefix-boundary")
+        val allowedRoot = Files.createDirectory(parent.resolve("share"))
+        val similarRoot = Files.createDirectory(parent.resolve("share-backup"))
+        try {
+            grantPathPermission(database, roleId = 101L, permissionId = 101L, path = allowedRoot.absolutePathString())
+            certificateState.setTokenPermission(token, 101L)
+
+            val result = service.list(token, ListRequest(similarRoot.absolutePathString()))
+
+            assertTrue(result.isFailure)
+            assertIs<AuthorityException>(result.exceptionOrNull())
+        } finally {
+            parent.toFile().deleteRecursively()
+        }
+        Unit
+    }
+
+    @Test
+    fun restrictedRoleCannotRemoveTerminalLinkThroughIntermediateLink() = runBlocking {
+        val database = createInMemoryDatabase()
+        val certificateState = DeviceCertificateState(database)
+        val token = "token-restricted-nested-link"
+        val parent = Files.createTempDirectory("device-path-terminal-link-boundary")
+        val allowedRoot = Files.createDirectory(parent.resolve("share"))
+        val outside = Files.createDirectory(parent.resolve("outside"))
+        val intermediateLink = allowedRoot.resolve("escape")
+        val terminalLink = outside.resolve("terminal")
+        try {
+            Files.writeString(outside.resolve("secret.txt"), "secret")
+            Files.createSymbolicLink(terminalLink, outside.resolve("secret.txt"))
+            Files.createSymbolicLink(intermediateLink, outside)
+            grantPathPermission(database, roleId = 102L, permissionId = 102L, path = allowedRoot.absolutePathString())
+            certificateState.setTokenPermission(token, 102L)
+
+            val denied = certificateState.checkPermission(
+                token = token,
+                path = intermediateLink.resolve("terminal").absolutePathString(),
+                permission = "remove",
+            )
+
+            assertTrue(denied)
+            assertTrue(Files.isSymbolicLink(terminalLink))
+        } finally {
+            Files.deleteIfExists(intermediateLink)
+            Files.deleteIfExists(terminalLink)
+            parent.toFile().deleteRecursively()
+        }
+        Unit
     }
 
     @Test
@@ -214,6 +305,27 @@ private fun upsertPathPreference(
         updatedAt = timestamp,
         lastAccessed = timestamp,
     )
+}
+
+private fun grantPathPermission(
+    database: FolderSpanDatabase,
+    roleId: Long,
+    permissionId: Long,
+    path: String,
+) {
+    database.deviceRoleQueries.insertWithId(roleId, "受限角色", "测试", 0L)
+    database.devicePermissionQueries.insertWithId(
+        permissionId,
+        path,
+        true,
+        true,
+        true,
+        true,
+        true,
+        0L,
+        "测试路径权限",
+    )
+    database.deviceRoleDevicePermissionQueries.insert(roleId, permissionId)
 }
 
 private fun createInMemoryDatabase(): FolderSpanDatabase {

@@ -53,6 +53,7 @@ class FileState : KoinComponent {
                     ensureRunning = { ensureQueuedTaskRunning(task) },
                     requestBatchId = buildTaskScanRequestBatchId(task),
                     onScanProgress = onScanProgress,
+                    rejectSymbolicLinkEntries = true,
                 )
             },
             ensureTaskRunning = { task -> ensureQueuedTaskRunning(task) },
@@ -103,9 +104,10 @@ class FileState : KoinComponent {
     private val propertySummarizer by lazy {
         FileStatePropertySummarizer(
             collectDirectoryEntries = { root, ensureRunning, onEntriesDiscovered ->
-                collectDirectoryEntries(
+                directoryCollector.collectDirectoryEntries(
                     root = root,
                     ensureRunning = ensureRunning,
+                    retainDiscoveredEntries = false,
                     onEntriesDiscovered = onEntriesDiscovered,
                 )
             },
@@ -552,12 +554,14 @@ class FileState : KoinComponent {
         requestBatchId: String? = null,
         onScanProgress: suspend (TraversalScanProgress) -> Unit = {},
         onEntriesDiscovered: suspend (List<FileSimpleInfo>) -> Unit = {},
+        rejectSymbolicLinkEntries: Boolean = false,
     ): List<FileSimpleInfo> = entryReader.collectDirectoryEntries(
         root = root,
         ensureRunning = ensureRunning,
         requestBatchId = requestBatchId,
         onScanProgress = onScanProgress,
         onEntriesDiscovered = onEntriesDiscovered,
+        rejectSymbolicLinkEntries = rejectSymbolicLinkEntries,
     )
 
     private fun resolveNetworkAccess(

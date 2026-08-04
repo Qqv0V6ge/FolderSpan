@@ -4,6 +4,36 @@ import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.file.PathInfo
 import kotlinx.coroutines.flow.Flow
 
+internal fun normalizePathForSecurityBoundary(path: String, separator: String): String? {
+    if (path.isBlank()) return null
+    val windowsStyle = separator == "\\"
+    val value = if (windowsStyle) path.trim().replace('\\', '/') else path.trim()
+    val drivePrefix = if (windowsStyle && value.length >= 2 && value[1] == ':') {
+        value.substring(0, 2).lowercase()
+    } else {
+        ""
+    }
+    val remainder = if (drivePrefix.isNotEmpty()) value.drop(2) else value
+    if (!remainder.startsWith('/')) return null
+
+    val components = mutableListOf<String>()
+    for (component in remainder.split('/')) {
+        when (component) {
+            "", "." -> Unit
+            ".." -> if (components.isEmpty()) return null else components.removeAt(components.lastIndex)
+            else -> components += component
+        }
+    }
+    val root = if (drivePrefix.isEmpty()) "/" else "$drivePrefix/"
+    return if (components.isEmpty()) root else root + components.joinToString("/")
+}
+
+internal fun isPathInsideRootLexically(rootPath: String, targetPath: String, separator: String): Boolean {
+    val root = normalizePathForSecurityBoundary(rootPath, separator) ?: return false
+    val target = normalizePathForSecurityBoundary(targetPath, separator) ?: return false
+    return target == root || target.startsWith(if (root.endsWith('/')) root else "$root/")
+}
+
 /**
  * 路径工具类，用于处理路径和目录操作的多平台实现。
  */
@@ -15,6 +45,21 @@ expect object PathUtils {
      * @return 包含文件列表的 Result，如果失败返回错误信息。
      */
     fun getFileAndFolder(path: String): Result<List<FileSimpleInfo>>
+
+    /**
+     * 判断路径本身是否为符号链接，不跟随链接目标。
+     */
+    fun isSymbolicLink(path: String): Boolean
+
+    /**
+     * 校验目标路径位于根内，且根以下的现有路径组件不包含符号链接。
+     * allowNonExistentLeaf 仅允许最终一级不存在，父目录仍必须可验证。
+     */
+    fun isPathWithinRoot(
+        rootPath: String,
+        targetPath: String,
+        allowNonExistentLeaf: Boolean = false,
+    ): Boolean
 
     /**
      * 获取应用程序当前工作目录。

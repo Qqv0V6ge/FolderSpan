@@ -11,14 +11,22 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import java.io.File
+import java.io.IOException
 import java.io.File.separator
+import java.nio.file.FileVisitResult
 import java.nio.file.FileSystems
 import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.Path
+import java.nio.file.Paths
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.attribute.BasicFileAttributes
 
 actual object PathUtils {
     // 获取目录下所有文件和文件夹
     actual fun getFileAndFolder(path: String): Result<List<FileSimpleInfo>> {
         if (path.isEmpty()) return Result.failure(AuthorityException("目录错误"))
+        if (isSymbolicLink(path)) return Result.failure(AuthorityException("符号链接不能作为目录访问"))
         val file = File(path)
         if (!file.exists()) return Result.failure(AuthorityException("该目录并不存在"))
         if (!file.canRead()) return Result.failure(AuthorityException("没有权限"))
@@ -36,6 +44,40 @@ actual object PathUtils {
             }
         })
     }
+
+    actual fun isSymbolicLink(path: String): Boolean =
+        runCatching { Files.isSymbolicLink(File(path).toPath()) }.getOrDefault(false)
+
+    actual fun isPathWithinRoot(
+        rootPath: String,
+        targetPath: String,
+        allowNonExistentLeaf: Boolean,
+    ): Boolean = runCatching {
+        val root = Paths.get(rootPath).toAbsolutePath().normalize()
+        val target = Paths.get(targetPath).toAbsolutePath().normalize()
+        if (
+            !target.startsWith(root) ||
+            !Files.exists(root, LinkOption.NOFOLLOW_LINKS) ||
+            Files.isSymbolicLink(root)
+        ) {
+            return@runCatching false
+        }
+        val realRoot = root.toRealPath()
+        val relativeComponents = root.relativize(target).toList()
+        var current = root
+        relativeComponents.forEachIndexed { index, component ->
+            current = current.resolve(component)
+            if (Files.isSymbolicLink(current)) return@runCatching false
+            if (!Files.exists(current, LinkOption.NOFOLLOW_LINKS)) {
+                val isAllowedMissingLeaf =
+                    allowNonExistentLeaf && index == relativeComponents.lastIndex
+                if (!isAllowedMissingLeaf) return@runCatching false
+                val parent = current.parent ?: return@runCatching false
+                return@runCatching parent.toRealPath().startsWith(realRoot)
+            }
+        }
+        target.toRealPath().startsWith(realRoot)
+    }.getOrDefault(false)
 
     // 获取用户目录
     actual fun getAppPath(): String = System.getProperty("user.dir")
@@ -93,49 +135,50 @@ actual object PathUtils {
             return@flow
         }
 
-        val directory = File(path)
-        if (!directory.exists()) {
-            emit(Result.failure(AuthorityException("该目录并不存在")))
-            return@flow
-        }
+        val pending = ArrayDeque<File>()
+        val visited = mutableSetOf<String>()
+        pending.add(File(path))
+        while (pending.isNotEmpty()) {
+            val directory = pending.removeFirst()
+            val directoryPath = directory.toPath()
+            val key = directoryPath.toAbsolutePath().normalize().toString()
+            if (!visited.add(key)) continue
 
-        if (!directory.canRead()) {
-            emit(Result.failure(AuthorityException("没有权限读取该目录")))
-            return@flow
-        }
+            if (!Files.exists(directoryPath, LinkOption.NOFOLLOW_LINKS)) {
+                emit(Result.failure(AuthorityException("该目录并不存在")))
+                continue
+            }
+            if (!directory.canRead()) {
+                emit(Result.failure(AuthorityException("没有权限读取该目录")))
+                continue
+            }
 
-        try {
-            if (directory.isDirectory) {
+            try {
+                if (Files.isSymbolicLink(directoryPath) || !directory.isDirectory) {
+                    emit(Result.success(listOf(directory.toFileSimpleInfo().getOrThrow())))
+                    continue
+                }
+
                 val files = directory.listFiles() ?: run {
-                    Napier.w { "traverse listFiles=null: path=$path, isDirectory=${directory.isDirectory}, exists=${directory.exists()}, canRead=${directory.canRead()}" }
+                    Napier.w { "traverse listFiles=null: path=${directory.path}, isDirectory=${directory.isDirectory}, exists=${directory.exists()}, canRead=${directory.canRead()}" }
                     throw EmptyDataException()
                 }
-                val fileList = mutableListOf<FileSimpleInfo>()
-
-                for (file in files) {
-                    try {
-                        fileList.add(file.toFileSimpleInfo().getOrNull()!!)
-                    } catch (e: Exception) {
-                        Napier.e { "文件处理失败：${e.message}" }
-                    }
+                val fileList = files.mapNotNull { file ->
+                    runCatching { file.toFileSimpleInfo().getOrThrow() }
+                        .onFailure { error -> Napier.e { "文件处理失败：${error.message}" } }
+                        .getOrNull()
                 }
-
                 emit(Result.success(fileList))
-
-                for (file in files) {
-                    if (file.isDirectory) {
-                        traverse(file.path).collect { result ->
-                            emit(result)
-                        }
+                files.forEach { file ->
+                    if (file.isDirectory && !Files.isSymbolicLink(file.toPath())) {
+                        pending.add(file)
                     }
                 }
-            } else {
-                emit(Result.success(listOf(directory.toFileSimpleInfo().getOrNull()!!)))
+            } catch (e: SecurityException) {
+                emit(Result.failure(AuthorityException("没有权限访问目录")))
+            } catch (e: Exception) {
+                emit(Result.failure(Exception("未知错误：${e.message}")))
             }
-        } catch (e: SecurityException) {
-            emit(Result.failure(AuthorityException("没有权限访问目录")))
-        } catch (e: Exception) {
-            emit(Result.failure(Exception("未知错误：${e.message}")))
         }
     }.flowOn(Dispatchers.IO)
 
@@ -153,11 +196,19 @@ actual object PathUtils {
     }
 
     actual fun deleteDirectory(path: String) {
-        val dir = File(path)
-        if (dir.exists()) {
-            if (!dir.deleteRecursively() && dir.exists()) {
-                throw Exception("删除目录失败")
+        val target = File(path).toPath()
+        if (!Files.exists(target, LinkOption.NOFOLLOW_LINKS)) return
+        Files.walkFileTree(target, object : SimpleFileVisitor<Path>() {
+            override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                Files.delete(file)
+                return FileVisitResult.CONTINUE
             }
-        }
+
+            override fun postVisitDirectory(dir: Path, exc: IOException?): FileVisitResult {
+                if (exc != null) throw exc
+                Files.delete(dir)
+                return FileVisitResult.CONTINUE
+            }
+        })
     }
 }

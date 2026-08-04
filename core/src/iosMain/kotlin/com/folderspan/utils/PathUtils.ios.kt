@@ -33,6 +33,9 @@ actual object PathUtils {
             }
         }
         if (normalizedPath.isEmpty()) return Result.failure(AuthorityException("目录错误"))
+        if (isSymbolicLink(normalizedPath)) {
+            return Result.failure(AuthorityException("符号链接不能作为目录访问"))
+        }
 
         return IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
             runCatching {
@@ -62,6 +65,31 @@ actual object PathUtils {
         }
     }
 
+    actual fun isSymbolicLink(path: String): Boolean = runCatching {
+        fileManager.attributesOfItemAtPath(path, error = null)?.get(NSFileType) == NSFileTypeSymbolicLink
+    }.getOrDefault(false)
+
+    actual fun isPathWithinRoot(
+        rootPath: String,
+        targetPath: String,
+        allowNonExistentLeaf: Boolean,
+    ): Boolean {
+        val root = normalizePathForSecurityBoundary(rootPath, "/") ?: return false
+        val target = normalizePathForSecurityBoundary(targetPath, "/") ?: return false
+        if (!isPathInsideRootLexically(root, target, "/") || !exists(root) || isSymbolicLink(root)) return false
+
+        val relativeComponents = target.removePrefix(root).trim('/').split('/').filter { it.isNotEmpty() }
+        var current = root
+        relativeComponents.forEachIndexed { index, component ->
+            current = if (current == "/") "/$component" else "$current/$component"
+            if (isSymbolicLink(current)) return false
+            if (!exists(current)) {
+                return allowNonExistentLeaf && index == relativeComponents.lastIndex
+            }
+        }
+        return true
+    }
+
     actual fun getAppPath(): String = NSHomeDirectory()
 
     actual fun getHomePath(): String = NSHomeDirectory()
@@ -82,15 +110,21 @@ actual object PathUtils {
     }
 
     actual fun traverse(path: String): Flow<Result<List<FileSimpleInfo>>> = flow {
-        suspend fun walk(current: String) {
+        val pending = ArrayDeque<String>()
+        val visited = mutableSetOf<String>()
+        pending.add(path)
+        while (pending.isNotEmpty()) {
+            val current = pending.removeFirst()
+            val key = normalizePathForSecurityBoundary(current, "/") ?: current
+            if (!visited.add(key)) continue
             val result = getFileAndFolder(current)
             emit(result)
-            val children = result.getOrNull().orEmpty().filter { item -> item.isDirectory }
-            for ((_, _, _, _, path1) in children) {
-                walk(path1)
+            result.getOrNull().orEmpty().forEach { item ->
+                if (item.isDirectory && item.isSymbolicLinkKnown && !item.isSymbolicLink) {
+                    pending.add(item.path)
+                }
             }
         }
-        walk(path)
     }.flowOn(Dispatchers.Default)
 
     actual fun exists(path: String): Boolean {

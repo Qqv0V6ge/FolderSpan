@@ -108,7 +108,12 @@ private fun buildSelectorPath(base: String, segments: List<String>, separator: S
 private fun findMatchedRootPath(path: String, rootFileInfos: List<PathInfo>): PathInfo? {
     return rootFileInfos
         .sortedByDescending { it.path.pathLevel() }
-        .firstOrNull { path.startsWith(it.path) }
+        .firstOrNull { root ->
+            path == root.path || when {
+                root.path.endsWith('/') || root.path.endsWith('\\') -> path.startsWith(root.path)
+                else -> path.startsWith("${root.path}/") || path.startsWith("${root.path}\\")
+            }
+        }
 }
 
 /**

@@ -161,6 +161,7 @@ internal fun resolveTraversalRuntimeMaxParallelism(
  * 并行 BFS 收集目录树条目。
  *
  * 该方法只负责扫描和清单生成阶段：目录会去重，列表失败会 fail-fast，取消时会调用 onCancel。
+ * retainDiscoveredEntries=false 时仅通过 onEntriesDiscovered 流式消费条目，避免为统计任务保留完整清单。
  * 调用方负责传入对应端点的一层列表接口，例如本地列表、设备列表、分享列表或网络列表。
  */
 internal suspend fun collectDirectoryEntriesAdaptive(
@@ -172,9 +173,12 @@ internal suspend fun collectDirectoryEntriesAdaptive(
     onScanProgress: suspend (TraversalScanProgress) -> Unit = {},
     onEntriesDiscovered: suspend (List<FileSimpleInfo>) -> Unit = {},
     dynamicMaxParallelismProvider: (() -> Int)? = null,
+    retainDiscoveredEntries: Boolean = true,
+    requireKnownSymbolicLinkMetadata: Boolean = false,
+    rejectSymbolicLinkEntries: Boolean = false,
     listChildren: suspend (FileSimpleInfo) -> Result<List<FileSimpleInfo>>,
 ): List<FileSimpleInfo> {
-    if (!root.isDirectory) return emptyList()
+    if (!root.isDirectory || root.isSymbolicLink) return emptyList()
     val safeConfig = config.normalized()
     val normalizedSeparator = pathSeparator.ifBlank { "/" }
     val rootKey = normalizeTraversalPath(root.path, normalizedSeparator)
@@ -202,8 +206,9 @@ internal suspend fun collectDirectoryEntriesAdaptive(
 
         val pendingDirectories = ArrayDeque<FileSimpleInfo>()
         val visitedDirectories = mutableSetOf(rootKey)
-        val emittedEntries = mutableSetOf(rootKey)
-        val collectedEntries = mutableListOf<FileSimpleInfo>()
+        val emittedEntries = if (retainDiscoveredEntries) mutableSetOf(rootKey) else null
+        val collectedEntries = if (retainDiscoveredEntries) mutableListOf<FileSimpleInfo>() else null
+        var discoveredEntryCount = 0
         var activeRequests = 0
         var scannedDirectories = 0
 
@@ -233,22 +238,55 @@ internal suspend fun collectDirectoryEntriesAdaptive(
                     )
                     throw failure
                 }
+                if (
+                    requireKnownSymbolicLinkMetadata &&
+                    listedEntries.any { entry -> entry.isDirectory && !entry.isSymbolicLinkKnown }
+                ) {
+                    throw IllegalStateException("远端未提供可信的符号链接元数据，请升级远端后重试")
+                }
+                listedEntries.firstOrNull { entry -> entry.isSymbolicLink }
+                    ?.takeIf { rejectSymbolicLinkEntries }
+                    ?.let { entry ->
+                        throw IllegalStateException("复制或打包目录时不支持符号链接：${entry.path}")
+                    }
                 scannedDirectories++
-                val uniqueEntries = listedEntries.filter { entry ->
-                    emittedEntries.add(normalizeTraversalPath(entry.path, normalizedSeparator))
+                val directoriesQueuedDuringDedup = emittedEntries == null
+                val uniqueEntries = emittedEntries?.let { retainedPaths ->
+                    listedEntries.filter { entry ->
+                        retainedPaths.add(normalizeTraversalPath(entry.path, normalizedSeparator))
+                    }
+                } ?: run {
+                    val batchPaths = mutableSetOf<String>()
+                    listedEntries.filter { entry ->
+                        val key = normalizeTraversalPath(entry.path, normalizedSeparator)
+                        val traversableDirectory =
+                            entry.isDirectory &&
+                                !entry.isSymbolicLink &&
+                                (!requireKnownSymbolicLinkMetadata || entry.isSymbolicLinkKnown)
+                        batchPaths.add(key) && (!traversableDirectory || visitedDirectories.add(key))
+                    }
                 }
                 if (uniqueEntries.isNotEmpty()) {
-                    collectedEntries += uniqueEntries
+                    discoveredEntryCount += uniqueEntries.size
+                    collectedEntries?.addAll(uniqueEntries)
                     onEntriesDiscovered(uniqueEntries)
                 }
                 if (uniqueEntries.isNotEmpty()) {
                     uniqueEntries
                         .asSequence()
-                        .filter { entry -> entry.isDirectory }
+                        .filter { entry ->
+                            entry.isDirectory &&
+                                !entry.isSymbolicLink &&
+                                (!requireKnownSymbolicLinkMetadata || entry.isSymbolicLinkKnown)
+                        }
                         .forEach { entry ->
-                            val key = normalizeTraversalPath(entry.path, normalizedSeparator)
-                            if (visitedDirectories.add(key)) {
+                            if (directoriesQueuedDuringDedup) {
                                 pendingDirectories.add(entry)
+                            } else {
+                                val key = normalizeTraversalPath(entry.path, normalizedSeparator)
+                                if (visitedDirectories.add(key)) {
+                                    pendingDirectories.add(entry)
+                                }
                             }
                         }
                 }
@@ -259,7 +297,7 @@ internal suspend fun collectDirectoryEntriesAdaptive(
                 )
                 onScanProgress(
                     TraversalScanProgress(
-                        discoveredEntries = collectedEntries.size,
+                        discoveredEntries = discoveredEntryCount,
                         currentParallelism = parallelismController.currentParallelism,
                         maxParallelism = parallelismController.currentMaxParallelism,
                         activeRequests = activeRequests,
@@ -269,7 +307,7 @@ internal suspend fun collectDirectoryEntriesAdaptive(
             }
             workQueue.close()
             workers.joinAll()
-            collectedEntries.toList()
+            collectedEntries?.toList().orEmpty()
         } catch (failure: Throwable) {
             runCatching { onCancel() }
             workQueue.close(failure)

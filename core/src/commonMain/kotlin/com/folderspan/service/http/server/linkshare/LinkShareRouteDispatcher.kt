@@ -390,6 +390,10 @@ class LinkShareRouteDispatcher(
         val relativeSegments = resolveSharedRelativeSegments(parentFileSimpleInfo, pathSegments)
             ?: return LinkShareHttpResponse.text(400, "路径无效")
         val path = buildSharedPath(parentFileSimpleInfo.path, relativeSegments, shareDisk.pathSeparator)
+        if (!isSharedPathSafe(parentFileSimpleInfo, shareDisk, relativeSegments)) {
+            LogKit.w("链接分享路径越过共享根或包含符号链接: $path")
+            return respondShareForbidden("无权访问该路径")
+        }
         val fileSimpleInfoResult = getSharedFileInfo(
             root = parentFileSimpleInfo,
             disk = shareDisk,
@@ -696,6 +700,15 @@ class LinkShareRouteDispatcher(
             relativeSegments = item.segments,
             separator = target.disk.pathSeparator
         )
+        if (!isSharedPathSafe(
+                root = target.root,
+                disk = target.disk,
+                relativeSegments = target.relativeSegments + item.segments,
+                allowNonExistentLeaf = true,
+            )
+        ) {
+            return reject(403, "上传路径越过共享目录或包含符号链接")
+        }
         val overwrite = request.query("overwrite") == "true"
         val contentLength = request.header("Content-Length")?.toLongOrNull()
             ?: request.body.contentLength
@@ -777,6 +790,9 @@ class LinkShareRouteDispatcher(
         val relativeSegments = resolveSharedRelativeSegments(parentFileSimpleInfo, pathSegments)
             ?: return reject(400, "上传目标路径无效")
         val path = buildSharedPath(parentFileSimpleInfo.path, relativeSegments, shareDisk.pathSeparator)
+        if (!isSharedPathSafe(parentFileSimpleInfo, shareDisk, relativeSegments)) {
+            return reject(403, "上传目标越过共享目录或包含符号链接")
+        }
 
         if (!authorizedFiles.allowHidden && containsHiddenSharedPath(
                 root = parentFileSimpleInfo,
@@ -797,7 +813,7 @@ class LinkShareRouteDispatcher(
             return reject(400, "上传目标不是目录")
         }
 
-        return ShareUploadTarget(parentFileSimpleInfo, shareDisk, path)
+        return ShareUploadTarget(parentFileSimpleInfo, shareDisk, path, relativeSegments)
     }
 
     private fun ensureShareUploadApiRequest(request: LinkShareHttpRequest): LinkShareHttpResponse? {
@@ -1213,6 +1229,40 @@ class LinkShareRouteDispatcher(
             else -> Result.failure(Exception("当前磁盘不支持链接分享"))
         }
         return result.map { files -> files.map { item -> item.withSharedProtocol(root) } }
+    }
+
+    private suspend fun isSharedPathSafe(
+        root: FileSimpleInfo,
+        disk: DiskBase,
+        relativeSegments: List<String>,
+        allowNonExistentLeaf: Boolean = false,
+    ): Boolean {
+        if (!relativeSegments.isSafeSharedRelativeSegments()) return false
+        val targetPath = buildSharedPath(root.path, relativeSegments, disk.pathSeparator)
+        if (disk is Local) {
+            if (root.path.startsWith("content://")) return true
+            return PathUtils.isPathWithinRoot(root.path, targetPath, allowNonExistentLeaf)
+        }
+        if (disk is Share && disk.protocol == ShareProtocol.System) return true
+        if (relativeSegments.isEmpty()) return true
+
+        var currentPath = root.path
+        relativeSegments.forEachIndexed { index, segment ->
+            val child = getSharedFileList(root, disk, currentPath)
+                .getOrNull()
+                ?.firstOrNull { item -> item.name == segment }
+            if (child == null) {
+                return allowNonExistentLeaf && index == relativeSegments.lastIndex
+            }
+            if (!child.isSymbolicLinkKnown || child.isSymbolicLink) return false
+            if (index < relativeSegments.lastIndex && !child.isDirectory) return false
+            currentPath = buildSharedPath(
+                root.path,
+                relativeSegments.subList(0, index + 1),
+                disk.pathSeparator,
+            )
+        }
+        return true
     }
 
     private suspend fun containsHiddenSharedPath(root: FileSimpleInfo, disk: DiskBase, relativeSegments: List<String>): Boolean {
@@ -1758,6 +1808,7 @@ private data class ShareUploadTarget(
     val root: FileSimpleInfo,
     val disk: DiskBase,
     val path: String,
+    val relativeSegments: List<String>,
 )
 
 private data class ShareUploadRequest(

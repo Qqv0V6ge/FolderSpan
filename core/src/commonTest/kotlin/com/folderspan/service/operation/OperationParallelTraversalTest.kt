@@ -69,6 +69,37 @@ class OperationParallelTraversalTest {
     }
 
     @Test
+    fun traversalStreamsEntriesWithoutRetainingFullResult() = runSuspendTest {
+        val discoveredPaths = mutableListOf<String>()
+        val reportedProgress = mutableListOf<TraversalScanProgress>()
+        val tree = mapOf(
+            "/root" to listOf(directory("/root/a"), directory("/root/a"), file("/root/file.txt")),
+            "/root/a" to listOf(file("/root/a/one.txt")),
+        )
+
+        val entries = collectDirectoryEntriesAdaptive(
+            root = directory("/root"),
+            config = TraversalParallelismConfig(initialParallelism = 1, maxParallelism = 1, queueCapacity = 4),
+            pathSeparator = "/",
+            onScanProgress = { progress -> reportedProgress += progress },
+            onEntriesDiscovered = { discovered ->
+                discoveredPaths += discovered.map { entry -> entry.path }
+            },
+            retainDiscoveredEntries = false,
+            listChildren = { directory ->
+                Result.success(tree[directory.path] ?: emptyList())
+            },
+        )
+
+        assertTrue(entries.isEmpty())
+        assertEquals(
+            setOf("/root/a", "/root/file.txt", "/root/a/one.txt"),
+            discoveredPaths.toSet(),
+        )
+        assertEquals(3, reportedProgress.last().discoveredEntries)
+    }
+
+    @Test
     fun traversalStopsDispatchingWhenEnsureRunningFails() = runSuspendTest {
         var canceled = false
         val listedPaths = mutableListOf<String>()
@@ -505,6 +536,68 @@ class OperationParallelTraversalTest {
                 runtimeBusy = false,
             ),
         )
+    }
+
+    @Test
+    fun traversalEmitsSymbolicLinkAsLeafWithoutListingItsTarget() = runSuspendTest {
+        val link = directory("/root/external").withCopy(
+            isDirectory = false,
+            isSymbolicLink = true,
+            isSymbolicLinkKnown = true,
+        )
+        val listedPaths = mutableListOf<String>()
+
+        val entries = collectDirectoryEntriesAdaptive(
+            root = directory("/root"),
+            config = TraversalParallelismConfig(initialParallelism = 1, maxParallelism = 1, queueCapacity = 4),
+            pathSeparator = "/",
+            listChildren = { directory ->
+                listedPaths += directory.path
+                Result.success(if (directory.path == "/root") listOf(link) else emptyList())
+            },
+        )
+
+        assertEquals(listOf("/root"), listedPaths)
+        assertEquals(listOf(link), entries)
+    }
+
+    @Test
+    fun remoteTraversalRejectsDirectoryWithUnknownLinkMetadata() = runSuspendTest {
+        val error = assertFailsWith<IllegalStateException> {
+            collectDirectoryEntriesAdaptive(
+                root = directory("/root"),
+                config = TraversalParallelismConfig(initialParallelism = 1, maxParallelism = 1, queueCapacity = 4),
+                pathSeparator = "/",
+                requireKnownSymbolicLinkMetadata = true,
+                listChildren = { Result.success(listOf(directory("/root/unknown"))) },
+            )
+        }
+
+        assertTrue(error.message.orEmpty().contains("符号链接元数据"))
+    }
+
+    @Test
+    fun copyTraversalRejectsSymbolicLinkLeaf() = runSuspendTest {
+        val error = assertFailsWith<IllegalStateException> {
+            collectDirectoryEntriesAdaptive(
+                root = directory("/root"),
+                config = TraversalParallelismConfig(initialParallelism = 1, maxParallelism = 1, queueCapacity = 4),
+                pathSeparator = "/",
+                rejectSymbolicLinkEntries = true,
+                listChildren = {
+                    Result.success(
+                        listOf(
+                            file("/root/link").withCopy(
+                                isSymbolicLink = true,
+                                isSymbolicLinkKnown = true,
+                            )
+                        )
+                    )
+                },
+            )
+        }
+
+        assertTrue(error.message.orEmpty().contains("不支持符号链接"))
     }
 
     @Test

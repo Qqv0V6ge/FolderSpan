@@ -197,11 +197,13 @@ internal class FileStateEntryReader(
         requestBatchId: String? = null,
         onScanProgress: suspend (TraversalScanProgress) -> Unit = {},
         onEntriesDiscovered: suspend (List<FileSimpleInfo>) -> Unit = {},
+        rejectSymbolicLinkEntries: Boolean = false,
     ): List<FileSimpleInfo> = directoryCollector.collectDirectoryEntries(
         root = root,
         ensureRunning = ensureRunning,
         requestBatchId = requestBatchId,
         onScanProgress = onScanProgress,
         onEntriesDiscovered = onEntriesDiscovered,
+        rejectSymbolicLinkEntries = rejectSymbolicLinkEntries,
     )
 }

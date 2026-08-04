@@ -23,6 +23,7 @@ private suspend fun collectLocalDirectoryEntriesAdaptive(
     onScanProgress: suspend (TraversalScanProgress) -> Unit = {},
     onEntriesDiscovered: suspend (List<FileSimpleInfo>) -> Unit = {},
 ): List<FileSimpleInfo> {
+    if (PathUtils.isSymbolicLink(root.path)) return emptyList()
     return collectDirectoryEntriesAdaptive(
         root = root.withCopy(protocol = FileProtocol.Local, protocolId = ""),
         config = resolveTraversalParallelism(TraversalEndpointKind.Local),
@@ -33,9 +34,18 @@ private suspend fun collectLocalDirectoryEntriesAdaptive(
         dynamicMaxParallelismProvider = {
             resolveTraversalRuntimeMaxParallelism(TraversalEndpointKind.Local)
         },
+        rejectSymbolicLinkEntries = true,
     ) { directory ->
         PathUtils.getFileAndFolder(directory.path).map { entries ->
-            entries.map { entry -> entry.withCopy(protocol = FileProtocol.Local, protocolId = "") }
+            entries.map { entry ->
+                entry.withCopy(
+                    protocol = FileProtocol.Local,
+                    protocolId = "",
+                    isSymbolicLink = entry.isSymbolicLinkKnown && entry.isSymbolicLink ||
+                        (!entry.isSymbolicLinkKnown && PathUtils.isSymbolicLink(entry.path)),
+                    isSymbolicLinkKnown = true,
+                )
+            }
         }
     }
 }
@@ -55,6 +65,8 @@ data class FileSimpleInfo(
     @ProtoNumber(10) var protocol: FileProtocol = FileProtocol.Local,
     @ProtoNumber(11) var protocolId: String = "",
     @ProtoNumber(12) val isIgnored: Boolean = false,
+    @ProtoNumber(13) val isSymbolicLink: Boolean = false,
+    @ProtoNumber(14) val isSymbolicLinkKnown: Boolean = false,
 ) {
     @Transient
     var fileFilterType: FileFilterType =
@@ -100,6 +112,8 @@ data class FileSimpleInfo(
         protocol: FileProtocol? = null,
         protocolId: String? = null,
         isIgnored: Boolean? = null,
+        isSymbolicLink: Boolean? = null,
+        isSymbolicLinkKnown: Boolean? = null,
     ): FileSimpleInfo {
         val copied = FileSimpleInfo(
             name = name ?: this.name,
@@ -114,6 +128,8 @@ data class FileSimpleInfo(
             protocol = protocol ?: this.protocol,
             protocolId = protocolId ?: this.protocolId,
             isIgnored = isIgnored ?: this.isIgnored,
+            isSymbolicLink = isSymbolicLink ?: this.isSymbolicLink,
+            isSymbolicLinkKnown = isSymbolicLinkKnown ?: this.isSymbolicLinkKnown,
         )
         copied.fileFilterType = if (copied.isDirectory == this.isDirectory) {
             fileFilterType
@@ -130,6 +146,9 @@ data class FileSimpleInfo(
         onProgress: (suspend (current: Int, total: Int, doneBytes: Long) -> Unit)? = null,
         shouldContinue: suspend () -> Boolean = { true }
     ): Result<Boolean> {
+        if (isSymbolicLink || (protocol == FileProtocol.Local && PathUtils.isSymbolicLink(path))) {
+            return Result.failure(IllegalStateException("不支持读取符号链接：$path"))
+        }
         if (!shouldContinue()) {
             return Result.failure(CancellationException("任务已取消"))
         }
@@ -181,6 +200,9 @@ data class FileSimpleInfo(
         shouldContinue: suspend () -> Boolean = { true },
         onProgress: (suspend (CopyPathProgress) -> Unit)? = null,
     ): Result<Boolean> {
+        if (isSymbolicLink || (protocol == FileProtocol.Local && PathUtils.isSymbolicLink(path))) {
+            return Result.failure(IllegalStateException("不支持复制符号链接：$path"))
+        }
         val cancellation = CancellationException("任务已取消")
 
         suspend fun ensureRunning() {
@@ -449,6 +471,9 @@ data class FileSimpleInfo(
         destPath: String,
         taskState: TaskState
     ): Result<Boolean> {
+        if (isSymbolicLink || (protocol == FileProtocol.Local && PathUtils.isSymbolicLink(path))) {
+            return Result.failure(IllegalStateException("不支持复制符号链接：$path"))
+        }
         val cancellation = CancellationException("任务已取消")
 
         suspend fun ensureRunning() {

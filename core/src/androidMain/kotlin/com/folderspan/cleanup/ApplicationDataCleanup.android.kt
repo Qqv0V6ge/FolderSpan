@@ -2,6 +2,7 @@ package com.folderspan.cleanup
 
 import android.content.Context
 import com.folderspan.androidContext
+import com.folderspan.utils.PathUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -114,8 +115,9 @@ private fun deleteDatabase(context: Context) {
 }
 
 private fun deleteRecursively(file: File) {
-    if (!file.exists()) return
-    check(file.deleteRecursively() || !file.exists()) {
+    if (!file.exists() && !PathUtils.isSymbolicLink(file.absolutePath)) return
+    PathUtils.deleteDirectory(file.absolutePath)
+    check(!file.exists() && !PathUtils.isSymbolicLink(file.absolutePath)) {
         "Unable to delete ${file.absolutePath}"
     }
 }

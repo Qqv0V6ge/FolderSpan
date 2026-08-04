@@ -149,6 +149,7 @@ class ShareNetworkRouteClient(
                 dynamicMaxParallelismProvider = {
                     resolveTraversalRuntimeMaxParallelism(TraversalEndpointKind.Share)
                 },
+                requireKnownSymbolicLinkMetadata = true,
             ) { directory ->
                 getList(directory.path, requestId = requestId, batchId = batchId)
                     .map { entries ->

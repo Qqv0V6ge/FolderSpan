@@ -189,18 +189,24 @@ open class Network(
         requestId: String?,
         batchId: String?,
     ): Flow<Result<List<FileSimpleInfo>>> = flow {
-        suspend fun walk(currentPath: String) {
+        val pendingDirectories = ArrayDeque<String>()
+        val visitedDirectories = mutableSetOf<String>()
+        pendingDirectories.add(path)
+        while (pendingDirectories.isNotEmpty()) {
+            val currentPath = pendingDirectories.removeFirst()
+            if (!visitedDirectories.add(currentPath)) continue
             val listResult = getList(currentPath, requestId, batchId)
             emit(listResult)
-            val entries = listResult.getOrNull() ?: return
-            for ((_, _, isDirectory, _, path1) in entries) {
-                if (isDirectory) {
-                    walk(path1)
-                }
+            val entries = listResult.getOrNull() ?: continue
+            if (entries.any { item -> item.isDirectory && !item.isSymbolicLinkKnown }) {
+                emit(Result.failure(IllegalStateException("远端未提供可信的符号链接元数据，请升级或更换协议后重试")))
+                return@flow
             }
+            entries
+                .asSequence()
+                .filter { item -> item.isDirectory && !item.isSymbolicLink }
+                .forEach { item -> pendingDirectories.add(item.path) }
         }
-
-        walk(path)
     }
 
     override fun getRootPaths(): List<PathInfo> {
@@ -383,6 +389,7 @@ open class Network(
                                 dynamicMaxParallelismProvider = {
                                     resolveTraversalRuntimeMaxParallelism(TraversalEndpointKind.Local)
                                 },
+                                rejectSymbolicLinkEntries = true,
                             ) { directory ->
                                 PathUtils.getFileAndFolder(directory.path).map { entries ->
                                     entries.map { entry ->
@@ -695,6 +702,8 @@ open class Network(
                                 dynamicMaxParallelismProvider = {
                                     resolveTraversalRuntimeMaxParallelism(TraversalEndpointKind.Network)
                                 },
+                                requireKnownSymbolicLinkMetadata = true,
+                                rejectSymbolicLinkEntries = true,
                             ) { directory ->
                                 client.list(directory.path).map { entries ->
                                     entries.map(::buildFileEntry)

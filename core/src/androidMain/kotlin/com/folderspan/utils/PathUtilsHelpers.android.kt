@@ -186,40 +186,41 @@ suspend fun traverseLocally(
         return
     }
 
-    val directory = File(path)
-    if (!directory.exists()) {
-        collector.emit(Result.failure(AuthorityException("该目录并不存在")))
-        return
-    }
-    if (!directory.canRead()) {
-        collector.emit(Result.failure(AuthorityException("没有权限读取该目录")))
-        return
-    }
+    val pending = ArrayDeque<File>()
+    val visited = mutableSetOf<String>()
+    pending.add(File(path))
+    while (pending.isNotEmpty()) {
+        val directory = pending.removeFirst()
+        val key = directory.absoluteFile.normalize().path
+        if (!visited.add(key)) continue
 
-    if (directory.isDirectory) {
+        val isSymbolicLink = PathUtils.isSymbolicLink(directory.path)
+        if (!directory.exists() && !isSymbolicLink) {
+            collector.emit(Result.failure(AuthorityException("该目录并不存在")))
+            continue
+        }
+        if (isSymbolicLink || !directory.isDirectory) {
+            val info = directory.toFileSimpleInfo().getOrElse { item -> throw item }
+            collector.emit(Result.success(listOf(info)))
+            continue
+        }
+        if (!directory.canRead()) {
+            collector.emit(Result.failure(AuthorityException("没有权限读取该目录")))
+            continue
+        }
+
         val files = directory.listFiles() ?: throw AuthorityException("没有权限访问目录")
-        if (files.isEmpty()) {
-            collector.emit(Result.success(emptyList()))
-            return
-        }
-
-        val fileList = mutableListOf<FileSimpleInfo>()
-        for (file in files) {
-            runCatching { file.toFileSimpleInfo().getOrNull() }
+        val fileList = files.mapNotNull { file ->
+            runCatching { file.toFileSimpleInfo().getOrThrow() }
                 .onFailure { error -> Napier.e(error) { "文件处理失败：${error.message}" } }
-                .getOrNull()?.let { item -> fileList.add(item) }
+                .getOrNull()
         }
-
         collector.emit(Result.success(fileList))
-
-        for (file in files) {
-            if (file.isDirectory) {
-                traverseLocally(file.path, collector)
+        files.forEach { file ->
+            if (file.isDirectory && !PathUtils.isSymbolicLink(file.path)) {
+                pending.add(file)
             }
         }
-    } else {
-        val info = directory.toFileSimpleInfo().getOrElse { item -> throw item }
-        collector.emit(Result.success(listOf(info)))
     }
 }
 
@@ -228,6 +229,11 @@ suspend fun traverseWithPrivilegedClient(
     client: PrivilegedFileClient,
     collector: FlowCollector<Result<List<FileSimpleInfo>>>
 ) {
+    val rootInfo = client.getFile(rootPath).getOrNull()
+    if (rootInfo?.isSymbolicLink == true) {
+        collector.emit(Result.success(listOf(rootInfo)))
+        return
+    }
     val queue = ArrayDeque<String>()
     val visited = mutableSetOf<String>()
     queue.add(rootPath)
@@ -252,6 +258,8 @@ suspend fun traverseWithPrivilegedClient(
             continue
         }
         collector.emit(Result.success(entries))
-        entries.filter { item -> item.isDirectory }.forEach { item -> queue.add(item.path) }
+        entries.filter { item ->
+            item.isDirectory && item.isSymbolicLinkKnown && !item.isSymbolicLink
+        }.forEach { item -> queue.add(item.path) }
     }
 }

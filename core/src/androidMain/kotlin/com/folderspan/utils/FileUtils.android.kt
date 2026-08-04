@@ -80,6 +80,9 @@ actual object FileUtils {
             }
             return
         }
+        if (PathUtils.isSymbolicLink(file)) {
+            throw AuthorityException("不允许打开符号链接")
+        }
         val target = File(file)
         val mimeType = MimeTypeMap.getSingleton()
             .getMimeTypeFromExtension(target.extension.lowercase(Locale.ROOT))
@@ -133,6 +136,7 @@ actual object FileUtils {
 
     actual fun createFolder(path: String): Result<Boolean> {
         if (path.startsWith("content://")) return contentUriReadOnlyFailure()
+        if (PathUtils.isSymbolicLink(path)) return symbolicLinkAccessFailure()
         return withPrivilegedFallback(
             primary = { localCreateFolder(path) },
             fallback = { client -> client.createDirectory(path) }
@@ -166,6 +170,7 @@ actual object FileUtils {
                 onFailure = { item -> Result.failure(item) }
             )
         }
+        if (PathUtils.isSymbolicLink(path)) return symbolicLinkAccessFailure()
         return withPrivilegedFallback(
             primary = { localReadFile(path) },
             fallback = { client -> remoteReadFile(client, path) }
@@ -182,6 +187,7 @@ actual object FileUtils {
                     onFailure = { item -> Result.failure(item) }
                 )
             }
+            if (PathUtils.isSymbolicLink(path)) return@run symbolicLinkAccessFailure()
             withPrivilegedFallback(
                 primary = { localReadFileRange(path, start, end) },
                 fallback = { client -> remoteReadFileRange(client, path, start, end) }
@@ -365,6 +371,9 @@ actual object FileUtils {
                 }
             }.flowOn(Dispatchers.IO)
         }
+        if (PathUtils.isSymbolicLink(path)) {
+            return flow { emit(symbolicLinkAccessFailure()) }
+        }
         return readFileChunksWithFallback(path, chunkSize).flowOn(Dispatchers.IO)
     }
 
@@ -377,6 +386,9 @@ actual object FileUtils {
         if (path.startsWith("content://")) {
             return readContentUriRangeChunks(path, start, end, chunkSize)
         }
+        if (PathUtils.isSymbolicLink(path)) {
+            return flow { emit(symbolicLinkAccessFailure()) }
+        }
         return readFileRangeChunksWithFallback(path, start, end, chunkSize).flowOn(Dispatchers.IO)
     }
 
@@ -388,6 +400,8 @@ actual object FileUtils {
     ): Result<Boolean> = withContext(Dispatchers.IO) {
         if (path.startsWith("content://")) {
             contentUriReadOnlyFailure()
+        } else if (PathUtils.isSymbolicLink(path)) {
+            symbolicLinkAccessFailure()
         } else {
             withPrivilegedFallback(
                 primary = { localWriteBytes(path, fileSize, data, offset) },
@@ -404,6 +418,8 @@ actual object FileUtils {
     ): Result<Boolean> = withContext(Dispatchers.IO) {
         if (path.startsWith("content://")) {
             contentUriReadOnlyFailure()
+        } else if (PathUtils.isSymbolicLink(path)) {
+            symbolicLinkAccessFailure()
         } else {
             PrivilegedFileBackends.beforeLocalIo()?.let { backend ->
                 val client = backend.withClient { item -> Result.success(item) }.getOrNull()
@@ -434,6 +450,8 @@ actual object FileUtils {
     ): Result<Boolean> = withContext(Dispatchers.IO) {
         if (path.startsWith("content://")) {
             contentUriReadOnlyFailure()
+        } else if (PathUtils.isSymbolicLink(path)) {
+            symbolicLinkAccessFailure()
         } else {
             PrivilegedFileBackends.beforeLocalIo()?.let { backend ->
                 val client = backend.withClient { item -> Result.success(item) }.getOrNull()
@@ -481,6 +499,7 @@ actual object FileUtils {
 
     actual fun createFile(path: String): Result<Boolean> {
         if (path.startsWith("content://")) return contentUriReadOnlyFailure()
+        if (PathUtils.isSymbolicLink(path)) return symbolicLinkAccessFailure()
         return withPrivilegedFallback(
             primary = { localCreateFile(path) },
             fallback = { client -> client.createFile(path) }
@@ -495,6 +514,7 @@ actual object FileUtils {
                 source.readAllLines()
             } ?: throw IllegalStateException("无法读取分享文件")
         }
+        if (PathUtils.isSymbolicLink(path)) throw AuthorityException("不允许读取符号链接")
         return PrivilegedFileAccess.withFallback(
             primary = {
                 runCatching { localReadFileLines(path) }.fold(
@@ -518,6 +538,7 @@ actual object FileUtils {
         if (path.startsWith("content://")) {
             throw contentUriReadOnlyException()
         }
+        if (PathUtils.isSymbolicLink(path)) throw AuthorityException("不允许写入符号链接")
         PrivilegedFileAccess.withFallback(
             primary = {
                 runCatching {
@@ -546,6 +567,9 @@ actual object FileUtils {
     }
 
     private fun contentUriReadOnlyFailure(): Result<Boolean> = Result.failure(contentUriReadOnlyException())
+
+    private fun <T> symbolicLinkAccessFailure(): Result<T> =
+        Result.failure(AuthorityException("不允许读写符号链接"))
 
     private fun contentUriReadOnlyException() = AuthorityException("分享文件仅支持读取")
 
@@ -582,6 +606,8 @@ actual object FileUtils {
                 updatedDate = now,
                 protocol = FileProtocol.Share,
                 protocolId = SYSTEM_SHARE_DESK_ID,
+                isSymbolicLink = false,
+                isSymbolicLinkKnown = true,
             )
         }.fold(
             onSuccess = { item -> Result.success(item) },

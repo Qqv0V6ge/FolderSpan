@@ -26,10 +26,10 @@ import platform.posix.S_IRUSR
 import platform.posix.S_IWUSR
 import platform.posix.close
 import platform.posix.ftruncate
+import platform.posix.lstat
 import platform.posix.open
 import platform.posix.pread
 import platform.posix.pwrite
-import platform.posix.stat
 import platform.posix.strerror
 import platform.posix.timespec
 
@@ -90,7 +90,7 @@ actual object FileUtils {
     actual fun deleteFile(path: String): Result<Boolean> {
         val normalizedPath = path.trim()
         return IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
-            if (!fileManager.fileExistsAtPath(normalizedPath)) {
+            if (!pathExistsNoFollow(normalizedPath)) {
                 return@withSecurityScopeIfNeeded Result.failure(Exception("File not found"))
             }
             memScoped {
@@ -112,6 +112,9 @@ actual object FileUtils {
     actual fun createFolder(path: String): Result<Boolean> {
         val normalizedPath = path.trim()
         return IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
+            if (PathUtils.isSymbolicLink(normalizedPath)) {
+                return@withSecurityScopeIfNeeded symbolicLinkAccessFailure()
+            }
             if (fileManager.fileExistsAtPath(normalizedPath)) return@withSecurityScopeIfNeeded Result.success(true)
             memScoped {
                 val error = alloc<ObjCObjectVar<NSError?>>()
@@ -134,10 +137,10 @@ actual object FileUtils {
         val oldPath = (if (path.endsWith("/")) "$path$oldName" else "$path/$oldName").trim()
         val newPath = (if (path.endsWith("/")) "$path$newName" else "$path/$newName").trim()
         return IosSecurityScopeStore.withSecurityScopeIfNeeded(oldPath) {
-            if (!fileManager.fileExistsAtPath(oldPath)) {
+            if (!pathExistsNoFollow(oldPath)) {
                 return@withSecurityScopeIfNeeded Result.failure(Exception("Source file not found"))
             }
-            if (fileManager.fileExistsAtPath(newPath)) {
+            if (pathExistsNoFollow(newPath)) {
                 return@withSecurityScopeIfNeeded Result.failure(Exception("Target already exists"))
             }
             memScoped {
@@ -156,6 +159,9 @@ actual object FileUtils {
         val normalizedPath = path.trim()
         return try {
             IosSecurityScopeStore.withCoordinatedReadIfNeeded(normalizedPath) { coordinatedPath ->
+                if (PathUtils.isSymbolicLink(coordinatedPath)) {
+                    return@withCoordinatedReadIfNeeded symbolicLinkAccessFailure()
+                }
                 if (!fileManager.fileExistsAtPath(coordinatedPath)) {
                     return@withCoordinatedReadIfNeeded Result.failure(Exception("File not found"))
                 }
@@ -186,6 +192,9 @@ actual object FileUtils {
             val normalizedPath = path.trim()
             try {
                 IosSecurityScopeStore.withCoordinatedReadIfNeeded(normalizedPath) { coordinatedPath ->
+                    if (PathUtils.isSymbolicLink(coordinatedPath)) {
+                        return@withCoordinatedReadIfNeeded symbolicLinkAccessFailure()
+                    }
                     if (!fileManager.fileExistsAtPath(coordinatedPath)) return@withCoordinatedReadIfNeeded Result.failure(Exception("File not found"))
                     if (start !in 0..end) return@withCoordinatedReadIfNeeded Result.failure(Exception("Invalid range"))
                     val fileSize = existingFileSize(coordinatedPath)
@@ -246,6 +255,7 @@ actual object FileUtils {
 
         val fileSize = try {
             IosSecurityScopeStore.withCoordinatedReadIfNeeded(normalizedPath) { coordinatedPath ->
+                if (PathUtils.isSymbolicLink(coordinatedPath)) throw symbolicLinkAccessException()
                 if (!fileManager.fileExistsAtPath(coordinatedPath)) {
                     throw Exception("File not found")
                 }
@@ -266,6 +276,7 @@ actual object FileUtils {
             val expectedSize = minOf(chunkSize, end - offset).toInt()
             val chunk = try {
                 IosSecurityScopeStore.withCoordinatedReadIfNeeded(normalizedPath) { coordinatedPath ->
+                    if (PathUtils.isSymbolicLink(coordinatedPath)) throw symbolicLinkAccessException()
                     val fd = openFileDescriptor(coordinatedPath, O_RDONLY)
                     try {
                         readBytesAt(fd, offset, expectedSize)
@@ -290,6 +301,9 @@ actual object FileUtils {
         withContext(Dispatchers.Default) {
             val normalizedPath = path.trim()
             IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
+                if (PathUtils.isSymbolicLink(normalizedPath)) {
+                    return@withSecurityScopeIfNeeded symbolicLinkAccessFailure()
+                }
                 runCatching {
                     if (!fileManager.fileExistsAtPath(normalizedPath)) {
                         fileSystem.sink(normalizedPath.toOkioPath()).buffer().use { }
@@ -322,6 +336,9 @@ actual object FileUtils {
     ): Result<Boolean> = withContext(Dispatchers.Default) {
         val normalizedPath = path.trim()
         IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
+            if (PathUtils.isSymbolicLink(normalizedPath)) {
+                return@withSecurityScopeIfNeeded symbolicLinkAccessFailure()
+            }
             runCatching {
                 if (!fileManager.fileExistsAtPath(normalizedPath)) {
                     fileSystem.sink(normalizedPath.toOkioPath()).buffer().use { }
@@ -363,6 +380,9 @@ actual object FileUtils {
     ): Result<Boolean> = withContext(Dispatchers.Default) {
         val normalizedPath = path.trim()
         IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
+            if (PathUtils.isSymbolicLink(normalizedPath)) {
+                return@withSecurityScopeIfNeeded symbolicLinkAccessFailure()
+            }
             runCatching {
                 if (startOffset < 0L || expectedBytes < 0L || startOffset + expectedBytes > fileSize) {
                     throw IllegalArgumentException("写入范围无效")
@@ -406,6 +426,9 @@ actual object FileUtils {
     actual fun createFile(path: String): Result<Boolean> {
         val normalizedPath = path.trim()
         return IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
+            if (PathUtils.isSymbolicLink(normalizedPath)) {
+                return@withSecurityScopeIfNeeded symbolicLinkAccessFailure()
+            }
             if (fileManager.fileExistsAtPath(normalizedPath)) {
                 return@withSecurityScopeIfNeeded Result.success(true)
             }
@@ -421,6 +444,7 @@ actual object FileUtils {
     actual fun readFileLines(path: String): List<String> {
         val normalizedPath = path.trim()
         return IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
+            if (PathUtils.isSymbolicLink(normalizedPath)) throw symbolicLinkAccessException()
             if (!fileManager.fileExistsAtPath(normalizedPath)) {
                 throw Exception("File not found")
             }
@@ -437,6 +461,7 @@ actual object FileUtils {
     actual fun appendToFile(path: String, content: String) {
         val normalizedPath = path.trim()
         IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
+            if (PathUtils.isSymbolicLink(normalizedPath)) throw symbolicLinkAccessException()
             if (!fileManager.fileExistsAtPath(normalizedPath)) {
                 throw Exception("File not found")
             }
@@ -524,9 +549,18 @@ actual object FileUtils {
     private fun existingFileSize(path: String): Long? {
         return memScoped {
             val statBuf = alloc<stat>()
-            if (stat(path, statBuf.ptr) != 0) null else statBuf.st_size
+            if (lstat(path, statBuf.ptr) != 0) null else statBuf.st_size
         }
     }
+
+    private fun pathExistsNoFollow(path: String): Boolean =
+        fileManager.fileExistsAtPath(path) || PathUtils.isSymbolicLink(path)
+
+    private fun symbolicLinkAccessException(): AuthorityException =
+        AuthorityException("拒绝通过符号链接访问文件")
+
+    private fun <T> symbolicLinkAccessFailure(): Result<T> =
+        Result.failure(symbolicLinkAccessException())
 
     private fun mapFileError(throwable: Throwable): Throwable {
         val message = throwable.message.orEmpty()
@@ -542,13 +576,15 @@ actual object FileUtils {
     private fun buildFileSimpleInfo(path: String): Result<FileSimpleInfo> {
         return runCatching {
             memScoped {
+                val isSymbolicLink =
+                    fileManager.attributesOfItemAtPath(path, error = null)?.get(NSFileType) == NSFileTypeSymbolicLink
                 val isDir = alloc<BooleanVar>()
-                val exists = fileManager.fileExistsAtPath(path, isDir.ptr)
+                val exists = isSymbolicLink || fileManager.fileExistsAtPath(path, isDir.ptr)
                 if (!exists) throw Exception("File not found")
                 val statBuf = alloc<stat>()
-                if (stat(path, statBuf.ptr) != 0) throw Exception("File not found")
+                if (lstat(path, statBuf.ptr) != 0) throw Exception("File not found")
                 val name = path.substringAfterLast('/')
-                val isDirectory = isDir.value
+                val isDirectory = !isSymbolicLink && isDir.value
                 val isHidden = name.startsWith(".")
                 val extension = name.substringAfterLast('.', "").lowercase()
                 val mineType = if (!isDirectory && extension.isNotEmpty()) ".${extension}" else ""
@@ -571,7 +607,9 @@ actual object FileUtils {
                     mineType = mineType,
                     size = directorySize,
                     createdDate = createdDate,
-                    updatedDate = updatedDate
+                    updatedDate = updatedDate,
+                    isSymbolicLink = isSymbolicLink,
+                    isSymbolicLinkKnown = true,
                 )
             }
         }

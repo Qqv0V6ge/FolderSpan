@@ -704,6 +704,7 @@ class HttpShareRouteClientManager : KoinComponent {
                         dynamicMaxParallelismProvider = {
                             resolveTraversalRuntimeMaxParallelism(TraversalEndpointKind.Share)
                         },
+                        requireKnownSymbolicLinkMetadata = true,
                     ) { directory ->
                         getListResult(directory.path, batchId = batchId)
                             .map { entries ->

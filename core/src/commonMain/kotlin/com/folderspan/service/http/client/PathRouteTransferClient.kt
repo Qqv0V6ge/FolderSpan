@@ -109,6 +109,7 @@ internal class PathRouteTransferClient(
                     dynamicMaxParallelismProvider = {
                         resolveTraversalRuntimeMaxParallelism(TraversalEndpointKind.Local)
                     },
+                    rejectSymbolicLinkEntries = true,
                 ) { directory ->
                     PathUtils.getFileAndFolder(directory.path).map { entries ->
                         entries.map { entry -> entry.withCopy(protocol = FileProtocol.Local, protocolId = "") }
@@ -144,6 +145,8 @@ internal class PathRouteTransferClient(
                                 remoteBusy = isRemoteBusy(),
                             )
                         },
+                        requireKnownSymbolicLinkMetadata = true,
+                        rejectSymbolicLinkEntries = true,
                     ) { directory ->
                         listPath(
                             request = ListRequest(directory.path),

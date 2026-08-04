@@ -204,8 +204,25 @@ class DeviceCertificateState(private val database: FolderSpanDatabase) {
                 return@firstOrNull false
             }
 
-            normalizedPath == permissionPath ||
-                (item.useAll == true && isChildPermissionPath(normalizedPath, permissionPath))
+            if (normalizedPath == permissionPath) {
+                return@firstOrNull true
+            }
+            if (item.useAll != true || !isChildPermissionPath(normalizedPath, permissionPath)) {
+                return@firstOrNull false
+            }
+
+            val terminalLinkOperation =
+                permission in setOf("remove", "rename") && PathUtils.isSymbolicLink(normalizedPath)
+            val terminalLinkParentIsSafe = terminalLinkOperation && PathUtils.isPathWithinRoot(
+                rootPath = permissionPath,
+                targetPath = parentPermissionPath(normalizedPath),
+                allowNonExistentLeaf = false,
+            )
+            terminalLinkParentIsSafe || PathUtils.isPathWithinRoot(
+                rootPath = permissionPath,
+                targetPath = normalizedPath,
+                allowNonExistentLeaf = permission == "write" || permission == "rename",
+            )
         }
 
         return firstOrNull == null
@@ -285,6 +302,20 @@ class DeviceCertificateState(private val database: FolderSpanDatabase) {
         val separator = if (permissionPath.contains('\\')) "\\" else "/"
         val root = permissionPath.trimEnd('/', '\\')
         return path.startsWith(root + separator)
+    }
+
+    private fun parentPermissionPath(path: String): String {
+        val separator = if (path.contains('\\')) '\\' else '/'
+        val normalized = path.trimEnd('/', '\\')
+        val separatorIndex = normalized.lastIndexOf(separator)
+        return when {
+            separatorIndex < 0 -> ""
+            separatorIndex == 0 -> separator.toString()
+            separator == '\\' && separatorIndex == 2 && normalized.getOrNull(1) == ':' ->
+                normalized.substring(0, separatorIndex + 1)
+
+            else -> normalized.substring(0, separatorIndex)
+        }
     }
 
     private fun normalizePathSegments(

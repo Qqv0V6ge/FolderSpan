@@ -64,6 +64,7 @@ class WebRtcDevicePathClient(
                     dynamicMaxParallelismProvider = {
                         resolveTraversalRuntimeMaxParallelism(TraversalEndpointKind.Device)
                     },
+                    requireKnownSymbolicLinkMetadata = true,
                 ) { directory ->
                     listPath(ListRequest(directory.path), requestId = requestId, batchId = batchId)
                 }

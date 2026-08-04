@@ -514,6 +514,8 @@ object WebInMemoryFileStore {
                 updatedDate = node.updatedAt,
                 protocol = FileProtocol.Local,
                 protocolId = "",
+                isSymbolicLink = false,
+                isSymbolicLinkKnown = true,
             )
             is FileNode -> FileSimpleInfo(
                 name = displayName,
@@ -527,6 +529,8 @@ object WebInMemoryFileStore {
                 updatedDate = node.updatedAt,
                 protocol = FileProtocol.Local,
                 protocolId = "",
+                isSymbolicLink = false,
+                isSymbolicLinkKnown = true,
             )
         }
     }

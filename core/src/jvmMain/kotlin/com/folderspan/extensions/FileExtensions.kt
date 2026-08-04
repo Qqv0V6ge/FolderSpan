@@ -6,14 +6,16 @@ import com.folderspan.data.file.FileSimpleInfo
 import kotlinx.io.IOException
 import java.io.File
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.Paths
 import java.nio.file.attribute.BasicFileAttributes
 
 fun File.toFileSimpleInfo(): Result<FileSimpleInfo> {
     val path = Paths.get(absolutePath)
+    val isSymbolicLink = Files.isSymbolicLink(path)
     // 获取基本文件属性
     val attrs: BasicFileAttributes? = try {
-        Files.readAttributes(path, BasicFileAttributes::class.java)
+        Files.readAttributes(path, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
     } catch (e: NoSuchFileException) {
         println("文件不存在: ${e.message}")
         null
@@ -28,7 +30,8 @@ fun File.toFileSimpleInfo(): Result<FileSimpleInfo> {
         null
     }
     var mineType = ""
-    if (isFile) {
+    val isDirectoryWithoutFollowingLinks = attrs?.isDirectory == true && !isSymbolicLink
+    if (attrs?.isRegularFile == true && !isSymbolicLink) {
         val extension = extension.toLowerCase(Locale.current)
         if (extension.isNotEmpty()) {
             mineType = ".$extension"
@@ -64,14 +67,16 @@ fun File.toFileSimpleInfo(): Result<FileSimpleInfo> {
         FileSimpleInfo(
             name = name,
             description = "",
-            isDirectory = isDirectory,
+            isDirectory = isDirectoryWithoutFollowingLinks,
             isHidden = isHidden,
             path = absolutePath,
             mineType = mineType,
             // TODO 并不是实际文件实际大小
-            size = if (isDirectory) (listFiles() ?: emptyArray<File>()).size.toLong() else attrs?.size() ?: length(),
+            size = if (isDirectoryWithoutFollowingLinks) (listFiles() ?: emptyArray<File>()).size.toLong() else attrs?.size() ?: length(),
             createdDate = attrs?.creationTime()?.toMillis() ?: 0,
-            updatedDate = attrs?.lastModifiedTime()?.toMillis() ?: 0
+            updatedDate = attrs?.lastModifiedTime()?.toMillis() ?: 0,
+            isSymbolicLink = isSymbolicLink,
+            isSymbolicLinkKnown = true,
         )
     )
 }

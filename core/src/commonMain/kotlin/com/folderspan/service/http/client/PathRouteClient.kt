@@ -222,6 +222,7 @@ class PathRouteClient(
                                 remoteBusy = isRemoteBusy(),
                             )
                         },
+                        requireKnownSymbolicLinkMetadata = true,
                     ) { directory ->
                         listPath(
                             request = ListRequest(directory.path),

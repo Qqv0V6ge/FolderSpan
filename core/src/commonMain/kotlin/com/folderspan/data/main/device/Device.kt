@@ -819,6 +819,7 @@ data class Device(
                         dynamicMaxParallelismProvider = {
                             resolveTraversalRuntimeMaxParallelism(TraversalEndpointKind.Local)
                         },
+                        rejectSymbolicLinkEntries = true,
                     ) { directory ->
                         PathUtils.getFileAndFolder(directory.path).map { entries ->
                             entries.map { entry -> entry.withCopy(protocol = FileProtocol.Local, protocolId = "") }
@@ -855,6 +856,8 @@ data class Device(
                                 remoteBusy = isRemoteBusy(),
                             )
                         },
+                        requireKnownSymbolicLinkMetadata = true,
+                        rejectSymbolicLinkEntries = true,
                     ) { directory ->
                         sourcePathClient
                             .listPath(

@@ -19,6 +19,7 @@ import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.Paths
 import java.nio.file.attribute.PosixFileAttributes
 import java.nio.file.attribute.PosixFilePermission.*
@@ -28,7 +29,7 @@ actual object FileUtils {
 
     actual fun getFileInfo(path: String): Result<FileInfo> {
         val file = File(path)
-        if (!file.exists()) return Result.failure(Exception("找不到文件"))
+        if (!file.exists() && !file.isSymbolicLinkNoFollow()) return Result.failure(Exception("找不到文件"))
 
         val simple = file.toFileSimpleInfo().getOrElse { item -> return Result.failure(item) }
 
@@ -37,7 +38,7 @@ actual object FileUtils {
         var userGroup = ""
         try {
             val p = Paths.get(file.absolutePath)
-            val attrs = Files.readAttributes(p, PosixFileAttributes::class.java)
+            val attrs = Files.readAttributes(p, PosixFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
             val perms = attrs.permissions()
             if (OWNER_READ in perms) permissions = 0 or (1 shl 8)
             if (OWNER_WRITE in perms) permissions = permissions or (1 shl 7)
@@ -79,7 +80,7 @@ actual object FileUtils {
 
     actual fun getFile(path: String): Result<FileSimpleInfo> {
         val file = File(path)
-        if (file.exists()) {
+        if (file.exists() || file.isSymbolicLinkNoFollow()) {
             return File(path).toFileSimpleInfo()
         }
         return Result.failure(Exception("找不到文件"))
@@ -87,11 +88,14 @@ actual object FileUtils {
 
     actual fun getFile(path: String, fileName: String): Result<FileSimpleInfo> = File(path, fileName).toFileSimpleInfo()
 
-    actual fun openFile(file: String) = Desktop.getDesktop().open(File(file))
+    actual fun openFile(file: String) {
+        File(file).requireNotSymbolicLink()
+        Desktop.getDesktop().open(File(file))
+    }
 
     actual fun deleteFile(path: String): Result<Boolean> {
         val file = File(path)
-        if (!file.exists()) {
+        if (!file.exists() && !file.isSymbolicLinkNoFollow()) {
             return Result.failure(Exception("找不到文件"))
         }
         return try {
@@ -113,6 +117,7 @@ actual object FileUtils {
 
     actual fun createFolder(path: String): Result<Boolean> {
         val file = File(path)
+        if (file.isSymbolicLinkNoFollow()) return Result.failure(AuthorityException("不允许写入符号链接"))
         if (file.exists()) return Result.success(true)
         return try {
             Result.success(file.mkdir())
@@ -127,8 +132,12 @@ actual object FileUtils {
         val oldFile = File(path, oldName)
         val newFile = File(path, newName)
 
-        if (!oldFile.exists()) return Result.failure(Exception("原文件不存在，无法重命名"))
-        if (newFile.exists()) return Result.failure(Exception("目标文件名已存在，无法重命名"))
+        if (!oldFile.exists() && !oldFile.isSymbolicLinkNoFollow()) {
+            return Result.failure(Exception("原文件不存在，无法重命名"))
+        }
+        if (newFile.exists() || newFile.isSymbolicLinkNoFollow()) {
+            return Result.failure(Exception("目标文件名已存在，无法重命名"))
+        }
 
         return try {
             if (oldFile.renameTo(newFile)) {
@@ -146,6 +155,7 @@ actual object FileUtils {
     actual fun readFile(path: String): Result<ByteArray> {
         return try {
             val file = File(path)
+            file.requireNotSymbolicLink()
             if (!file.exists()) {
                 Result.failure(Exception("文件不存在"))
             } else if (!file.canRead()) {
@@ -166,6 +176,7 @@ actual object FileUtils {
         run {
             try {
                 val file = File(path)
+                file.requireNotSymbolicLink()
                 if (!file.exists()) {
                     return@run Result.failure(Exception("文件不存在"))
                 }
@@ -191,6 +202,10 @@ actual object FileUtils {
 
     actual fun readFileChunks(path: String, chunkSize: Long): Flow<Result<Pair<Long, ByteArray>>> = flow {
         val file = File(path)
+        if (file.isSymbolicLinkNoFollow()) {
+            emit(Result.failure(AuthorityException("不允许读取符号链接")))
+            return@flow
+        }
         if (!file.exists()) {
             emit(Result.failure(Exception("文件不存在")))
             return@flow
@@ -245,6 +260,10 @@ actual object FileUtils {
         chunkSize: Long
     ): Flow<Result<Pair<Long, ByteArray>>> = flow {
         val file = File(path)
+        if (file.isSymbolicLinkNoFollow()) {
+            emit(Result.failure(AuthorityException("不允许读取符号链接")))
+            return@flow
+        }
         if (!file.exists()) {
             emit(Result.failure(Exception("文件不存在")))
             return@flow
@@ -284,6 +303,7 @@ actual object FileUtils {
     ): Result<Boolean> = withContext(Dispatchers.IO) {
         try {
             val file = File(path)
+            file.requireNotSymbolicLink()
 
             if (!file.exists()) {
                 fileSystem.sink(path.toOkioPath()).buffer().use { }
@@ -316,6 +336,7 @@ actual object FileUtils {
     ): Result<Boolean> = withContext(Dispatchers.IO) {
         try {
             val file = File(path)
+            file.requireNotSymbolicLink()
             file.parentFile?.let { parent ->
                 if (!parent.exists() && !parent.mkdirs()) {
                     return@withContext Result.failure(Exception("无法创建父目录"))
@@ -365,6 +386,7 @@ actual object FileUtils {
                 return@withContext Result.failure(IllegalArgumentException("写入范围无效"))
             }
             val file = File(path)
+            file.requireNotSymbolicLink()
             file.parentFile?.let { parent ->
                 if (!parent.exists() && !parent.mkdirs()) {
                     return@withContext Result.failure(Exception("无法创建父目录"))
@@ -410,6 +432,7 @@ actual object FileUtils {
     actual fun createFile(path: String): Result<Boolean> {
         return try {
             val file = File(path)
+            file.requireNotSymbolicLink()
 
             if (!file.exists()) {
                 fileSystem.sink(path.toOkioPath()).buffer().use { }
@@ -422,12 +445,14 @@ actual object FileUtils {
     }
 
     actual fun readFileLines(path: String): List<String> {
+        File(path).requireNotSymbolicLink()
         return fileSystem.source(path.toOkioPath()).buffer().use { source ->
             source.readAllLines()
         }
     }
 
     actual fun appendToFile(path: String, content: String) {
+        File(path).requireNotSymbolicLink()
         fileSystem.appendingSink(path.toOkioPath()).buffer().use { sink ->
             sink.writeUtf8(content)
         }
@@ -520,6 +545,14 @@ actual object FileUtils {
     }
 
     private fun String.toOkioPath() = toPath()
+
+    private fun File.isSymbolicLinkNoFollow(): Boolean = Files.isSymbolicLink(toPath())
+
+    private fun File.requireNotSymbolicLink() {
+        if (isSymbolicLinkNoFollow()) {
+            throw AuthorityException("不允许读写符号链接: $absolutePath")
+        }
+    }
 
     private val fileSystem = FileSystem.SYSTEM
 }

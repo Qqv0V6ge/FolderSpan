@@ -235,14 +235,19 @@ internal suspend fun RawHttpApiDispatcher.validatePathAndCheckHiddenFileAccess(
         return@withContext fileInfo
     }
     val pathSegments = resolveSafeShareRelativeSegments(normalizedRelativePath, parentFile.name)
-    val absolutePath = buildSafeSharePath(parentFile.path, pathSegments)
+    val absolutePath = buildValidatedLocalSharePath(parentFile.path, pathSegments)
     val fileInfo = FileUtils.getFile(absolutePath).getOrNull() ?: throw EmptyDataException()
+    if (!fileInfo.isSymbolicLinkKnown || fileInfo.isSymbolicLink) {
+        throw AuthorityException("共享路径不能经过符号链接")
+    }
     if (!accessPermission.first && fileInfo.isHidden) throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
     for (index in pathSegments.indices) {
         val intermediatePathToCheck = buildSafeSharePath(parentFile.path, pathSegments.subList(0, index + 1))
         val intermediateFileInfo = FileUtils.getFile(intermediatePathToCheck).getOrNull()
+        if (intermediateFileInfo == null || !intermediateFileInfo.isSymbolicLinkKnown || intermediateFileInfo.isSymbolicLink) {
+            throw AuthorityException("共享路径不能经过符号链接")
+        }
         if (
-            intermediateFileInfo != null &&
             !accessPermission.first &&
             intermediateFileInfo.isHidden
         ) {
@@ -295,6 +300,17 @@ internal fun buildSafeSharePath(
     if (relativeSegments.isEmpty()) return rootPath
     val separator = PathUtils.getPathSeparator()
     return rootPath.trimEnd('/', '\\') + separator + relativeSegments.joinToString(separator)
+}
+
+internal fun buildValidatedLocalSharePath(
+    rootPath: String,
+    relativeSegments: List<String>,
+): String {
+    val targetPath = buildSafeSharePath(rootPath, relativeSegments)
+    if (!PathUtils.isPathWithinRoot(rootPath, targetPath, allowNonExistentLeaf = false)) {
+        throw AuthorityException("共享路径不能经过符号链接")
+    }
+    return targetPath
 }
 
 private fun List<String>.isSafeShareRelativeSegments(): Boolean {

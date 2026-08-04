@@ -30,24 +30,42 @@ internal class FileStateDirectoryCollector(
         ensureRunning: suspend () -> Unit = {},
         requestBatchId: String? = null,
         onScanProgress: suspend (TraversalScanProgress) -> Unit = {},
+        retainDiscoveredEntries: Boolean = true,
+        rejectSymbolicLinkEntries: Boolean = false,
         onEntriesDiscovered: suspend (List<FileSimpleInfo>) -> Unit = {},
     ): List<FileSimpleInfo> {
         if (!root.isDirectory) return emptyList()
         return when (root.protocol) {
-            FileProtocol.Local -> collectDirectoryEntriesAdaptive(
-                root = root,
-                config = resolveTraversalParallelism(TraversalEndpointKind.Local),
-                pathSeparator = PathUtils.getPathSeparator(),
-                ensureRunning = ensureRunning,
-                onCancel = { cancelTaskScanRequests(root, requestBatchId) },
-                onScanProgress = onScanProgress,
-                onEntriesDiscovered = onEntriesDiscovered,
-                dynamicMaxParallelismProvider = {
-                    resolveTraversalRuntimeMaxParallelism(TraversalEndpointKind.Local)
-                },
-            ) { directory ->
-                PathUtils.getFileAndFolder(directory.path).map { entries ->
-                    entries.map { entry -> entry.withCopy(protocol = FileProtocol.Local, protocolId = "") }
+            FileProtocol.Local -> {
+                if (PathUtils.isSymbolicLink(root.path)) return emptyList()
+                collectDirectoryEntriesAdaptive(
+                    root = root,
+                    config = resolveTraversalParallelism(TraversalEndpointKind.Local),
+                    pathSeparator = PathUtils.getPathSeparator(),
+                    ensureRunning = ensureRunning,
+                    onCancel = { cancelTaskScanRequests(root, requestBatchId) },
+                    onScanProgress = onScanProgress,
+                    onEntriesDiscovered = onEntriesDiscovered,
+                    dynamicMaxParallelismProvider = {
+                        resolveTraversalRuntimeMaxParallelism(TraversalEndpointKind.Local)
+                    },
+                    retainDiscoveredEntries = retainDiscoveredEntries,
+                    rejectSymbolicLinkEntries = rejectSymbolicLinkEntries,
+                ) { directory ->
+                    PathUtils.getFileAndFolder(directory.path).map { entries ->
+                        entries
+                            .asSequence()
+                            .map { entry ->
+                                entry.withCopy(
+                                    protocol = FileProtocol.Local,
+                                    protocolId = "",
+                                    isSymbolicLink = entry.isSymbolicLinkKnown && entry.isSymbolicLink ||
+                                        (!entry.isSymbolicLinkKnown && PathUtils.isSymbolicLink(entry.path)),
+                                    isSymbolicLinkKnown = true,
+                                )
+                            }
+                            .toList()
+                    }
                 }
             }
 
@@ -85,6 +103,9 @@ internal class FileStateDirectoryCollector(
                             remoteBusy = currentTransferStatusBusy(),
                         )
                     },
+                    retainDiscoveredEntries = retainDiscoveredEntries,
+                    requireKnownSymbolicLinkMetadata = true,
+                    rejectSymbolicLinkEntries = rejectSymbolicLinkEntries,
                 ) { directory ->
                     device.paths.getList(directory.path, batchId = requestBatchId).map { entries ->
                         entries.map { entry -> entry.withCopy(protocol = FileProtocol.Device, protocolId = root.protocolId) }
@@ -107,6 +128,9 @@ internal class FileStateDirectoryCollector(
                     dynamicMaxParallelismProvider = {
                         resolveTraversalRuntimeMaxParallelism(TraversalEndpointKind.Share)
                     },
+                    retainDiscoveredEntries = retainDiscoveredEntries,
+                    requireKnownSymbolicLinkMetadata = true,
+                    rejectSymbolicLinkEntries = rejectSymbolicLinkEntries,
                 ) { directory ->
                     share.getFileList(directory.path, batchId = requestBatchId).map { entries ->
                         entries.map { entry -> entry.withCopy(protocol = FileProtocol.Share, protocolId = root.protocolId) }
@@ -129,6 +153,9 @@ internal class FileStateDirectoryCollector(
                     dynamicMaxParallelismProvider = {
                         resolveTraversalRuntimeMaxParallelism(TraversalEndpointKind.Network)
                     },
+                    retainDiscoveredEntries = retainDiscoveredEntries,
+                    requireKnownSymbolicLinkMetadata = true,
+                    rejectSymbolicLinkEntries = rejectSymbolicLinkEntries,
                 ) { directory ->
                     networkAccess.getList(directory.path, batchId = requestBatchId).map { entries ->
                         entries.map { entry -> entry.withCopy(protocol = FileProtocol.Network, protocolId = root.protocolId) }

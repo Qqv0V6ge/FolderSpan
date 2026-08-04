@@ -258,6 +258,74 @@ class LinkShareRouteDispatcherJvmTest {
         }
     }
 
+    @Test
+    fun browseRejectsSymbolicLinkEscapeFromSharedRoot() = runBlocking(Dispatchers.IO) {
+        withTestKoin {
+            withUploadSharedDirectory { root, state, sessionToken ->
+                val outside = Files.createTempDirectory("link-share-outside")
+                val sentinel = Files.writeString(outside.resolve("secret.txt"), "secret")
+                val link = File(root.path).toPath().resolve("escape")
+                try {
+                    runCatching { Files.createSymbolicLink(link, outside) }.getOrNull() ?: return@withUploadSharedDirectory
+                    val response = dispatcher(state).dispatch(
+                        LinkShareHttpRequest.from(
+                            method = "GET",
+                            rawUri = "/${root.name}/escape/${sentinel.fileName}",
+                            headers = linkShareHeadersOf(
+                                "User-Agent" to USER_AGENT,
+                                "X-FolderSpan-Link-Session" to sessionToken,
+                                "Cookie" to "FolderSpanLinkShareClient=$CLIENT_ID; FolderSpanLinkShareSession=$sessionToken",
+                                "X-API-Request" to "true",
+                            ),
+                            remoteHost = CLIENT_IP,
+                        )
+                    )
+
+                    assertEquals(403, response.statusCode, response.bodyText())
+                    assertEquals("secret", Files.readString(sentinel))
+                } finally {
+                    Files.deleteIfExists(link)
+                    outside.toFile().deleteRecursively()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun uploadRejectsSymbolicLinkParentOutsideSharedRoot() = runBlocking(Dispatchers.IO) {
+        withTestKoin {
+            withUploadSharedDirectory { root, state, sessionToken ->
+                val outside = Files.createTempDirectory("link-share-upload-outside")
+                val link = File(root.path).toPath().resolve("escape")
+                try {
+                    runCatching { Files.createSymbolicLink(link, outside) }.getOrNull() ?: return@withUploadSharedDirectory
+                    val body = byteArrayOf(1, 2, 3)
+                    val response = dispatcher(state).dispatch(
+                        LinkShareHttpRequest.from(
+                            method = "POST",
+                            rawUri = "/api/share/upload?target=/${root.name}/escape&relativePath=hacked.bin&type=file&size=${body.size}",
+                            headers = linkShareHeadersOf(
+                                "User-Agent" to USER_AGENT,
+                                "X-FolderSpan-Link-Session" to sessionToken,
+                                "Cookie" to "FolderSpanLinkShareClient=$CLIENT_ID; FolderSpanLinkShareSession=$sessionToken",
+                                "X-API-Request" to "true",
+                                "Content-Length" to body.size.toString(),
+                            ),
+                            remoteHost = CLIENT_IP,
+                            body = LinkShareHttpRequestBody.Bytes(body),
+                        )
+                    )
+
+                    assertEquals(403, response.statusCode, response.bodyText())
+                    assertFalse(outside.resolve("hacked.bin").toFile().exists())
+                } finally {
+                    Files.deleteIfExists(link)
+                    outside.toFile().deleteRecursively()
+                }
+            }
+        }
+    }
+
     private suspend fun withTestKoin(block: suspend () -> Unit) {
         stopKoin()
         startKoin {

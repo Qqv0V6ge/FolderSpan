@@ -37,6 +37,18 @@ import com.folderspan.ui.state.file.FileOperation
 import com.folderspan.ui.state.file.FileOperationType
 import kotlin.math.roundToInt
 
+internal fun parentDisplayPath(path: String): String {
+    if (path.isEmpty()) return ""
+    val normalized = path.trimEnd('/', '\\')
+    if (normalized.isEmpty()) return path.take(1)
+    val separatorIndex = maxOf(normalized.lastIndexOf('/'), normalized.lastIndexOf('\\'))
+    return when {
+        separatorIndex < 0 -> ""
+        separatorIndex == 0 -> normalized.take(1)
+        else -> normalized.substring(0, separatorIndex)
+    }
+}
+
 
 data class FileInfoDialogUiState(
     val fileInfo: FileSimpleInfo,
@@ -180,7 +192,7 @@ fun FileInfoDialog(uiState: FileInfoDialogUiState, onCancel: () -> Unit) {
                                 Text(AppStrings.ui_location, Modifier.weight(0.3f))
                             }
                             Spacer(Modifier.width(8.dp))
-                            Text(fileInfo.path.replace(fileInfo.name, ""), Modifier.weight(0.7f))
+                            Text(parentDisplayPath(fileInfo.path), Modifier.weight(0.7f))
                         }
                         Row(Modifier.fillMaxWidth().padding(4.dp)) {
                             DisableSelection {
@@ -870,8 +882,8 @@ internal fun FileWarningDialogItem(newFile: FileSimpleInfo) {
     val sizeText = remember(newFile.size, newFile.isDirectory) {
         if (newFile.isDirectory) AppStrings.ui_arg0_items.format(arg0 = (newFile.size).toString()) else newFile.size.formatFileSize()
     }
-    val parentPath = remember(newFile.path, newFile.name) {
-        newFile.path.replace(newFile.name, "")
+    val parentPath = remember(newFile.path) {
+        parentDisplayPath(newFile.path)
     }
     Row {
         Text(sizeText, style = MaterialTheme.typography.bodySmall)

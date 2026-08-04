@@ -621,8 +621,13 @@ object ShareHandler : KoinComponent {
             }
         }
 
-        fun walk(documentId: String, relativePath: String) {
-            val childrenUri = runCatching { buildChildrenUri(documentId) }.getOrNull() ?: return
+        val pendingDirectories = ArrayDeque<Pair<String, String>>()
+        val visitedDocumentIds = mutableSetOf<String>()
+        pendingDirectories.add(rootDocumentId to rootRelativePath)
+        while (pendingDirectories.isNotEmpty()) {
+            val (documentId, relativePath) = pendingDirectories.removeFirst()
+            if (!visitedDocumentIds.add(documentId)) continue
+            val childrenUri = runCatching { buildChildrenUri(documentId) }.getOrNull() ?: continue
 
             runCatching {
                 resolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
@@ -648,7 +653,9 @@ object ShareHandler : KoinComponent {
                         }
 
                         if (childMimeType == DocumentsContract.Document.MIME_TYPE_DIR) {
-                            walk(childId, childRelative)
+                            if (childId !in visitedDocumentIds) {
+                                pendingDirectories.add(childId to childRelative)
+                            }
                             continue
                         }
 
@@ -668,8 +675,6 @@ object ShareHandler : KoinComponent {
                 }
             }
         }
-
-        walk(rootDocumentId, rootRelativePath)
         return output
     }
 
@@ -752,12 +757,18 @@ object ShareHandler : KoinComponent {
         rootRelativeName: String
     ): List<DroppedFileEntry> {
         val root = File(rootAbsolutePath)
-        if (!root.exists() || !root.isDirectory) return emptyList()
+        if (!root.exists() || !root.isDirectory || PathUtils.isSymbolicLink(root.absolutePath)) return emptyList()
 
         val entries = mutableListOf<DroppedFileEntry>()
+        val pendingDirectories = ArrayDeque<Pair<File, String>>()
+        val visitedDirectories = mutableSetOf<String>()
+        pendingDirectories.add(root to rootRelativeName)
 
-        fun walk(directory: File, relativePath: String) {
-            val children = directory.listFiles() ?: return
+        while (pendingDirectories.isNotEmpty()) {
+            val (directory, relativePath) = pendingDirectories.removeFirst()
+            val directoryKey = directory.absolutePath
+            if (!visitedDirectories.add(directoryKey) || PathUtils.isSymbolicLink(directoryKey)) continue
+            val children = directory.listFiles() ?: continue
 
             if (children.isEmpty()) {
                 entries += DroppedFileEntry(
@@ -767,13 +778,14 @@ object ShareHandler : KoinComponent {
                     mimeType = DocumentsContract.Document.MIME_TYPE_DIR,
                     isDirectory = true
                 )
-                return
+                continue
             }
 
             children.forEach { child ->
+                if (PathUtils.isSymbolicLink(child.absolutePath)) return@forEach
                 val childRelativePath = "$relativePath/${child.name}"
                 if (child.isDirectory) {
-                    walk(child, childRelativePath)
+                    pendingDirectories.add(child to childRelativePath)
                 } else {
                     entries += DroppedFileEntry(
                         sourcePath = child.absolutePath,
@@ -785,8 +797,6 @@ object ShareHandler : KoinComponent {
                 }
             }
         }
-
-        walk(root, rootRelativeName)
 
         if (entries.isEmpty()) {
             entries += DroppedFileEntry(

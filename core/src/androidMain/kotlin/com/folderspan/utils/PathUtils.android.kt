@@ -1,10 +1,13 @@
 package com.folderspan.utils
 
 import android.os.Environment
+import android.system.Os
+import android.system.OsConstants
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.file.PathInfo
 import com.folderspan.androidContext
 import com.folderspan.exception.AuthorityException
+import com.folderspan.extensions.toFileSimpleInfo
 import com.folderspan.privileged.PrivilegedFileAccess
 import com.folderspan.privileged.PrivilegedFileBackends
 import kotlinx.coroutines.Dispatchers
@@ -16,10 +19,43 @@ import java.io.File.separator
 
 actual object PathUtils {
 
-    actual fun getFileAndFolder(path: String): Result<List<FileSimpleInfo>> = withPrivilegedFallback(
-        primary = { localGetFileAndFolder(path) },
-        fallback = { client -> client.list(path) }
-    )
+    actual fun getFileAndFolder(path: String): Result<List<FileSimpleInfo>> {
+        if (isSymbolicLink(path)) {
+            return Result.failure(AuthorityException("符号链接不能作为目录访问"))
+        }
+        return withPrivilegedFallback(
+            primary = { localGetFileAndFolder(path) },
+            fallback = { client -> client.list(path) }
+        )
+    }
+
+    actual fun isSymbolicLink(path: String): Boolean =
+        getPathMetadata(path).map { item -> item.isSymbolicLinkKnown && item.isSymbolicLink }
+            .getOrDefault(false)
+
+    actual fun isPathWithinRoot(
+        rootPath: String,
+        targetPath: String,
+        allowNonExistentLeaf: Boolean,
+    ): Boolean {
+        val root = normalizePathForSecurityBoundary(rootPath, separator) ?: return false
+        val target = normalizePathForSecurityBoundary(targetPath, separator) ?: return false
+        if (!isPathInsideRootLexically(root, target, separator) || !exists(root)) return false
+        val rootMetadata = getPathMetadata(root).getOrNull() ?: return false
+        if (!rootMetadata.isSymbolicLinkKnown || rootMetadata.isSymbolicLink) return false
+
+        val relativeComponents = target.removePrefix(root).trim('/').split('/').filter { it.isNotEmpty() }
+        var current = root
+        relativeComponents.forEachIndexed { index, component ->
+            current = if (current == "/") "/$component" else "$current/$component"
+            val metadata = getPathMetadata(current).getOrNull()
+            if (metadata == null) {
+                return allowNonExistentLeaf && index == relativeComponents.lastIndex && !exists(current)
+            }
+            if (!metadata.isSymbolicLinkKnown || metadata.isSymbolicLink) return false
+        }
+        return true
+    }
 
     actual fun getAppPath(): String = androidContext().filesDir.absolutePath
 
@@ -140,9 +176,9 @@ actual object PathUtils {
         }
 
         val dir = File(path)
-        if (!dir.exists()) return
+        if (!dir.exists() && !isSymbolicLink(path)) return
         try {
-            if (dir.deleteRecursively() || !dir.exists()) return
+            if (deleteLocalDirectoryNoFollow(dir) || (!dir.exists() && !isSymbolicLink(path))) return
             val deleted = PrivilegedFileAccess.withFallback(
                 primary = { Result.failure(AuthorityException("没有权限删除目录")) },
                 operation = { client -> client.deleteDirectory(path) }
@@ -158,5 +194,26 @@ actual object PathUtils {
                 .getOrElse { item -> throw item }
             if (!deleted) throw Exception("删除目录失败")
         }
+    }
+
+    private fun getPathMetadata(path: String): Result<FileSimpleInfo> = withPrivilegedFallback(
+        primary = {
+            runCatching {
+                Os.lstat(path)
+                File(path).toFileSimpleInfo().getOrThrow()
+            }
+        },
+        fallback = { client -> client.getFile(path) },
+    )
+
+    private fun deleteLocalDirectoryNoFollow(file: File): Boolean {
+        if (isSymbolicLink(file.absolutePath)) return file.delete()
+        if (!file.exists()) return true
+        if (!file.isDirectory) return file.delete()
+        val children = file.listFiles() ?: return false
+        for (child in children) {
+            if (!deleteLocalDirectoryNoFollow(child)) return false
+        }
+        return file.delete()
     }
 }

@@ -8,6 +8,22 @@ actual object PathUtils {
     actual fun getFileAndFolder(path: String): Result<List<FileSimpleInfo>> =
         WebInMemoryFileStore.list(path)
 
+    actual fun isSymbolicLink(path: String): Boolean = false
+
+    actual fun isPathWithinRoot(
+        rootPath: String,
+        targetPath: String,
+        allowNonExistentLeaf: Boolean,
+    ): Boolean {
+        val root = normalizePathForSecurityBoundary(rootPath, "/") ?: return false
+        val target = normalizePathForSecurityBoundary(targetPath, "/") ?: return false
+        if (!isPathInsideRootLexically(root, target, "/") || !WebInMemoryFileStore.exists(root)) return false
+        if (WebInMemoryFileStore.exists(target)) return true
+        if (!allowNonExistentLeaf || target == root) return false
+        val parent = target.substringBeforeLast('/', missingDelimiterValue = "/").ifEmpty { "/" }
+        return WebInMemoryFileStore.exists(parent)
+    }
+
     actual fun getAppPath(): String = "/"
 
     actual fun getHomePath(): String = "/"
