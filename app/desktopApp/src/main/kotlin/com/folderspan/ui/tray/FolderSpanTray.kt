@@ -23,11 +23,8 @@ import com.folderspan.ui.state.main.DeviceState
 import com.folderspan.ui.state.main.MainState
 import com.folderspan.utils.SettingsUtils
 import com.kdroid.composetray.tray.api.Tray
-import com.folderspan.composeapp.generated.resources.Res
-import com.folderspan.composeapp.generated.resources.tray_icon
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import org.jetbrains.compose.resources.painterResource
 import org.koin.compose.koinInject
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
@@ -40,7 +37,6 @@ fun ApplicationScope.FolderSpanTray(
     onExit: () -> Unit
 ) {
     if (!isTraySupported) return
-    val trayIcon = painterResource(Res.drawable.tray_icon)
 
     val mainState = koinInject<MainState>()
     val deviceState = koinInject<DeviceState>()
@@ -145,7 +141,7 @@ fun ApplicationScope.FolderSpanTray(
     }
 
     Tray(
-        icon = trayIcon,
+        icon = folderSpanTrayIcon,
         tooltip = "FolderSpan",
         primaryAction = { onOpenApp() }
     ) {

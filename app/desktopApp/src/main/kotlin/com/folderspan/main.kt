@@ -29,7 +29,6 @@ import com.folderspan.utils.DesktopFileDropHandler
 import com.folderspan.utils.awaitDatabaseReady
 import com.folderspan.composeapp.generated.resources.Res
 import com.folderspan.composeapp.generated.resources.app_icon
-import com.folderspan.composeapp.generated.resources.tray_icon
 import io.github.aakira.napier.DebugAntilog
 import io.github.aakira.napier.Napier
 import kotlinx.coroutines.Dispatchers
