@@ -169,7 +169,7 @@ class DeviceCertificateState(private val database: FolderSpanDatabase) {
      * 检查是否具备指定权限。
      * 路径匹配前会规范化，兼容 Windows 分隔符和大小写差异。
      *
-     * @param fileAccessPermission 是否允许在权限校验期间观察本地文件系统；外部设备请求必须传入 Denied
+     * @param fileAccessPermission 是否允许在权限校验期间观察本地文件系统；调用方应先完成认证与敏感路径分类
      * @param token 设备认证 token
      * @param path 目标路径
      * @param permission 权限类型（read/write/remove/rename）
@@ -218,8 +218,8 @@ class DeviceCertificateState(private val database: FolderSpanDatabase) {
                 return@firstOrNull false
             }
 
-            // 外部请求只完成数据库和词法范围校验，不能为了授权判断而探测目标路径。
-            // 后续 FileUtils/PathUtils 调用仍会使用同一个 Denied 决策并返回权限错误。
+            // Denied 仅用于调用方明确禁止文件系统探测的场景；授权后的普通外部路径使用
+            // Allowed，以便校验根目录边界和符号链接安全性。
             if (fileAccessPermission == FileAccessPermission.Denied) {
                 return@firstOrNull true
             }

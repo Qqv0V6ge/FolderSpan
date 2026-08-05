@@ -1,6 +1,5 @@
 package com.folderspan.service.file
 
-import com.folderspan.utils.FileAccessPermission
 import com.folderspan.createSettings
 import com.folderspan.data.file.FileInfo
 import com.folderspan.data.file.FileProtocol
@@ -11,11 +10,12 @@ import com.folderspan.service.data.*
 import com.folderspan.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
 import com.folderspan.service.operation.*
 import com.folderspan.ui.state.device.DeviceCertificateState
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.PathUtils
 import com.folderspan.utils.SettingsUtils
-import com.folderspan.utils.deniedFileAccessResult
+import com.folderspan.utils.SensitiveFileAccessPolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -69,7 +69,9 @@ class DeviceFileService(
     private var folderCreateRuntimeMaxParallelismProvider: () -> Int = {
         resolveOperationRuntimeMaxParallelism(TraversalEndpointKind.Local)
     }
-    private var createFolder: suspend (String) -> Result<Boolean> = { path -> FileUtils.createFolder(FileAccessPermission.Denied, path) }
+    private var createFolder: suspend (String) -> Result<Boolean> = { path ->
+        FileUtils.createFolder(FileAccessPermission.Allowed, path)
+    }
 
     suspend fun renames(authToken: String, request: RenameRequest): Result<List<Result<Boolean>>> {
         val authResult = ensureAuthorized(authToken)
@@ -85,17 +87,26 @@ class DeviceFileService(
             if (!renameInfo.oldName.isSafeRenameFileName() || !renameInfo.newName.isSafeRenameFileName()) {
                 return@map Result.failure(IllegalArgumentException("重命名文件名无效"))
             }
+            val separator = PathUtils.getPathSeparator()
+            val sourcePath = "${renameInfo.path}$separator${renameInfo.oldName}"
+            val targetPath = "${renameInfo.path}$separator${renameInfo.newName}"
+            SensitiveFileAccessPolicy.deniedException(sourcePath)?.let { error ->
+                return@map Result.failure(error)
+            }
+            SensitiveFileAccessPolicy.deniedException(targetPath)?.let { error ->
+                return@map Result.failure(error)
+            }
             if (deviceCertificateState.checkPermission(
-                    FileAccessPermission.Denied,
+                    FileAccessPermission.Allowed,
                     authToken,
-                    "${renameInfo.path}${PathUtils.getPathSeparator()}${renameInfo.oldName}",
+                    sourcePath,
                     "rename"
                 )
             ) {
                 return@map Result.failure(AuthorityException("没有权限"))
             }
             withContext(Dispatchers.Default) {
-                FileUtils.rename(FileAccessPermission.Denied, renameInfo.path, renameInfo.oldName, renameInfo.newName)
+                FileUtils.rename(FileAccessPermission.Allowed, renameInfo.path, renameInfo.oldName, renameInfo.newName)
             }
         }
         return Result.success(results)
@@ -113,7 +124,10 @@ class DeviceFileService(
         val createRequests = mutableListOf<IndexedFolderCreateRequest>()
         request.paths.forEachIndexed { index, path ->
             val parentPath = path.parentPath(separator)
-            if (deviceCertificateState.checkPermission(FileAccessPermission.Denied, authToken, parentPath, "write")) {
+            val protectedError = SensitiveFileAccessPolicy.deniedException(path)
+            if (protectedError != null) {
+                results[index] = Result.failure(protectedError)
+            } else if (deviceCertificateState.checkPermission(FileAccessPermission.Allowed, authToken, parentPath, "write")) {
                 results[index] = Result.failure(AuthorityException("没有权限"))
             } else {
                 createRequests += IndexedFolderCreateRequest(index, path)
@@ -153,11 +167,14 @@ class DeviceFileService(
         val separator = PathUtils.getPathSeparator()
         val results = request.paths.map { path ->
             val parentPath = path.parentPath(separator)
-            if (deviceCertificateState.checkPermission(FileAccessPermission.Denied, authToken, parentPath, "write")) {
+            SensitiveFileAccessPolicy.deniedException(path)?.let { error ->
+                return@map Result.failure(error)
+            }
+            if (deviceCertificateState.checkPermission(FileAccessPermission.Allowed, authToken, parentPath, "write")) {
                 return@map Result.failure(AuthorityException("没有权限"))
             }
             withContext(Dispatchers.Default) {
-                FileUtils.createFile(FileAccessPermission.Denied, path)
+                FileUtils.createFile(FileAccessPermission.Allowed, path)
             }
         }
         return Result.success(results)
@@ -171,11 +188,14 @@ class DeviceFileService(
         }
 
         val results = request.paths.map { path ->
-            if (deviceCertificateState.checkPermission(FileAccessPermission.Denied, authToken, path, "remove")) {
+            SensitiveFileAccessPolicy.deniedException(path)?.let { error ->
+                return@map Result.failure(error)
+            }
+            if (deviceCertificateState.checkPermission(FileAccessPermission.Allowed, authToken, path, "remove")) {
                 return@map Result.failure(AuthorityException("没有权限"))
             }
             withContext(Dispatchers.Default) {
-                FileUtils.deleteFile(FileAccessPermission.Denied, path)
+                FileUtils.deleteFile(FileAccessPermission.Allowed, path)
             }
         }
         return Result.success(results)
@@ -188,7 +208,7 @@ class DeviceFileService(
         if (request.byteArray.size.toLong() != prepared.blockLength) {
             return Result.failure(IllegalArgumentException("数据大小与声明的块长度不匹配"))
         }
-        return FileUtils.writeBytes(FileAccessPermission.Denied,
+        return FileUtils.writeBytes(FileAccessPermission.Allowed,
             prepared.path,
             prepared.fileSize,
             request.byteArray,
@@ -205,7 +225,10 @@ class DeviceFileService(
         if (authResult.isFailure) return Result.failure(authResult.exceptionOrNull()!!)
 
         val resolvedFileSize = request.resolveFileSize().getOrElse { return Result.failure(it) }
-        if (deviceCertificateState.checkPermission(FileAccessPermission.Denied, authToken, request.path, "write")) {
+        SensitiveFileAccessPolicy.deniedException(request.path)?.let { error ->
+            return Result.failure(error)
+        }
+        if (deviceCertificateState.checkPermission(FileAccessPermission.Allowed, authToken, request.path, "write")) {
             return Result.failure(AuthorityException("没有权限写入该路径"))
         }
         if (request.blockIndex < 0L || request.blockLength < 0L || request.path.isEmpty()) {
@@ -223,7 +246,14 @@ class DeviceFileService(
         if (blockEnd > resolvedFileSize) {
             return Result.failure(IllegalArgumentException("块范围超过文件大小"))
         }
-        return deniedFileAccessResult()
+        return Result.success(
+            PreparedWriteBytesRequest(
+                path = request.path,
+                fileSize = resolvedFileSize,
+                blockOffset = blockOffset,
+                blockLength = request.blockLength,
+            )
+        )
     }
 
     suspend fun readBytes(authToken: String, request: ReadBytesRequest): Result<ByteArray> {
@@ -231,7 +261,7 @@ class DeviceFileService(
             return Result.failure(it)
         }
         return withContext(Dispatchers.Default) {
-            FileUtils.readFileRange(FileAccessPermission.Denied, prepared.path, prepared.startOffset, prepared.endOffset)
+            FileUtils.readFileRange(FileAccessPermission.Allowed, prepared.path, prepared.startOffset, prepared.endOffset)
         }.mapCatching { data ->
             if (data.size.toLong() != prepared.requestSize) {
                 throw IllegalStateException("读取的数据长度与请求范围不匹配")
@@ -248,7 +278,10 @@ class DeviceFileService(
         val authResult = ensureAuthorized(authToken)
         if (authResult.isFailure) return Result.failure(authResult.exceptionOrNull()!!)
 
-        if (deviceCertificateState.checkPermission(FileAccessPermission.Denied, authToken, request.path, "read")) {
+        SensitiveFileAccessPolicy.deniedException(request.path)?.let { error ->
+            return Result.failure(error)
+        }
+        if (deviceCertificateState.checkPermission(FileAccessPermission.Allowed, authToken, request.path, "read")) {
             return Result.failure(AuthorityException("没有权限读取该路径"))
         }
         if (request.startOffset < 0L || request.endOffset < 0L || request.path.isEmpty() || request.startOffset > request.endOffset) {
@@ -260,7 +293,7 @@ class DeviceFileService(
             return Result.failure(IllegalArgumentException("单次读取数据过大"))
         }
         val fileInfo = withContext(Dispatchers.Default) {
-            FileUtils.getFile(FileAccessPermission.Denied, request.path)
+            FileUtils.getFile(FileAccessPermission.Allowed, request.path)
         }.getOrElse { error ->
             return Result.failure(error)
         }
@@ -298,7 +331,7 @@ class DeviceFileService(
         return getFileSimpleInfo(
             authToken = authToken,
             path = request.path,
-            load = { FileUtils.getFile(FileAccessPermission.Denied, request.path) }
+            load = { FileUtils.getFile(FileAccessPermission.Allowed, request.path) }
         )
     }
 
@@ -314,7 +347,7 @@ class DeviceFileService(
                     Result.success(Unit)
                 }
             },
-            load = { FileUtils.getFile(FileAccessPermission.Denied, request.path, request.name) }
+            load = { FileUtils.getFile(FileAccessPermission.Allowed, request.path, request.name) }
         )
     }
 
@@ -322,7 +355,7 @@ class DeviceFileService(
         return getFileInfo(
             authToken = authToken,
             path = request.path,
-            load = { FileUtils.getFileInfo(FileAccessPermission.Denied, request.path) }
+            load = { FileUtils.getFileInfo(FileAccessPermission.Allowed, request.path) }
         )
     }
 
@@ -338,21 +371,24 @@ class DeviceFileService(
                     Result.success(Unit)
                 }
             },
-            load = { FileUtils.getFileInfo(FileAccessPermission.Denied, fullPath) }
+            load = { FileUtils.getFileInfo(FileAccessPermission.Allowed, fullPath) }
         )
     }
 
     suspend fun readFileLines(authToken: String, request: ReadFileLinesRequest): Result<List<String>> {
         val authResult = ensureAuthorized(authToken)
         if (authResult.isFailure) return Result.failure(authResult.exceptionOrNull()!!)
-        if (deviceCertificateState.checkPermission(FileAccessPermission.Denied, authToken, request.path, "read")) {
+        SensitiveFileAccessPolicy.deniedException(request.path)?.let { error ->
+            return Result.failure(error)
+        }
+        if (deviceCertificateState.checkPermission(FileAccessPermission.Allowed, authToken, request.path, "read")) {
             return Result.failure(AuthorityException("没有权限读取该文件"))
         }
         if (request.path.isEmpty()) {
             return Result.failure(IllegalArgumentException("路径不能为空"))
         }
         return withContext(Dispatchers.Default) {
-            runCatching { FileUtils.readFileLines(FileAccessPermission.Denied, request.path) }
+            runCatching { FileUtils.readFileLines(FileAccessPermission.Allowed, request.path) }
         }.onFailure { error ->
             LogKit.e("读取文件行失败: ${error.message}", error)
         }
@@ -361,7 +397,10 @@ class DeviceFileService(
     suspend fun appendToFile(authToken: String, request: AppendToFileRequest): Result<Boolean> {
         val authResult = ensureAuthorized(authToken)
         if (authResult.isFailure) return Result.failure(authResult.exceptionOrNull()!!)
-        if (deviceCertificateState.checkPermission(FileAccessPermission.Denied, authToken, request.path, "write")) {
+        SensitiveFileAccessPolicy.deniedException(request.path)?.let { error ->
+            return Result.failure(error)
+        }
+        if (deviceCertificateState.checkPermission(FileAccessPermission.Allowed, authToken, request.path, "write")) {
             return Result.failure(AuthorityException("没有权限写入该文件"))
         }
         if (request.path.isEmpty()) {
@@ -369,7 +408,7 @@ class DeviceFileService(
         }
         return withContext(Dispatchers.Default) {
             runCatching {
-                FileUtils.appendToFile(FileAccessPermission.Denied, request.path, request.content)
+                FileUtils.appendToFile(FileAccessPermission.Allowed, request.path, request.content)
                 true
             }
         }.onFailure { error ->
@@ -381,7 +420,7 @@ class DeviceFileService(
         return getFileSimpleInfo(
             authToken = authToken,
             path = path,
-            load = { FileUtils.getFile(FileAccessPermission.Denied, path) }
+            load = { FileUtils.getFile(FileAccessPermission.Allowed, path) }
         ).mapCatching { info ->
             if (info.isDirectory) {
                 throw IllegalArgumentException("暂不支持目录流传输")
@@ -399,10 +438,13 @@ class DeviceFileService(
         if (fileSize < 0L) {
             return Result.failure(IllegalArgumentException("文件大小无效"))
         }
-        if (deviceCertificateState.checkPermission(FileAccessPermission.Denied, authToken, path, "write")) {
+        SensitiveFileAccessPolicy.deniedException(path)?.let { error ->
+            return Result.failure(error)
+        }
+        if (deviceCertificateState.checkPermission(FileAccessPermission.Allowed, authToken, path, "write")) {
             return Result.failure(AuthorityException("没有权限写入该路径"))
         }
-        return deniedFileAccessResult()
+        return Result.success(true)
     }
 
     private suspend fun getFileSimpleInfo(
@@ -416,7 +458,10 @@ class DeviceFileService(
     ): Result<FileSimpleInfo> {
         val authResult = ensureAuthorized(authToken)
         if (authResult.isFailure) return Result.failure(authResult.exceptionOrNull()!!)
-        if (deviceCertificateState.checkPermission(FileAccessPermission.Denied, authToken, path, "read")) {
+        SensitiveFileAccessPolicy.deniedException(path)?.let { error ->
+            return Result.failure(error)
+        }
+        if (deviceCertificateState.checkPermission(FileAccessPermission.Allowed, authToken, path, "read")) {
             return Result.failure(AuthorityException(AppStrings.error_path_access_denied))
         }
         val validateResult = validate()
@@ -440,7 +485,10 @@ class DeviceFileService(
     ): Result<FileInfo> {
         val authResult = ensureAuthorized(authToken)
         if (authResult.isFailure) return Result.failure(authResult.exceptionOrNull()!!)
-        if (deviceCertificateState.checkPermission(FileAccessPermission.Denied, authToken, path, "read")) {
+        SensitiveFileAccessPolicy.deniedException(path)?.let { error ->
+            return Result.failure(error)
+        }
+        if (deviceCertificateState.checkPermission(FileAccessPermission.Allowed, authToken, path, "read")) {
             return Result.failure(AuthorityException(AppStrings.error_path_access_denied))
         }
         val validateResult = validate()

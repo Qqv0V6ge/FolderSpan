@@ -20,7 +20,7 @@ class DeviceBookmarkService(
             return Result.failure(authResult.exceptionOrNull() ?: AuthorityException("无效的认证令牌"))
         }
         val denied = deviceCertificateState.checkPermission(
-            FileAccessPermission.Denied,
+            FileAccessPermission.Allowed,
             authToken,
             "bookmark",
             "read",
@@ -73,7 +73,7 @@ class DeviceBookmarkService(
             return Result.failure(authResult.exceptionOrNull() ?: AuthorityException("无效的认证令牌"))
         }
         val denied = deviceCertificateState.checkPermission(
-            FileAccessPermission.Denied,
+            FileAccessPermission.Allowed,
             authToken,
             "bookmark",
             permission,

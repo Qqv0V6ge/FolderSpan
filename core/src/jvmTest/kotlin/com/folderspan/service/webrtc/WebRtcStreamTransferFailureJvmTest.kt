@@ -71,7 +71,7 @@ class WebRtcStreamTransferFailureJvmTest {
             }
 
             assertTrue(result.isFailure)
-            assertEquals(AppStrings.error_path_access_denied, result.exceptionOrNull()?.message)
+            assertEquals(AppStrings.webrtc_receiver_not_ready, result.exceptionOrNull()?.message)
             assertFalse(Files.exists(directory.resolve("dest.bin")))
         } finally {
             scope.cancel()

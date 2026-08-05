@@ -3,6 +3,7 @@ package com.folderspan.service.mcp.file
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.DiskMenuPermission
+import com.folderspan.utils.FileSensitivity
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -42,6 +43,14 @@ data class FileEndpointPermissions(
     val share: Boolean,
 ) {
     companion object {
+        val None = FileEndpointPermissions(
+            read = false,
+            write = false,
+            rename = false,
+            delete = false,
+            share = false,
+        )
+
         fun from(permission: DiskMenuPermission?): FileEndpointPermissions = FileEndpointPermissions(
             read = permission?.read == true,
             write = permission?.write == true || permission?.paste == true,
@@ -66,6 +75,8 @@ data class FileEndpointEntry(
     val isHidden: Boolean,
     val isSymbolicLink: Boolean,
     val isSymbolicLinkKnown: Boolean,
+    val sensitivity: FileSensitivity = FileSensitivity.None,
+    val sensitivityCategory: String = "",
 )
 
 fun FileSimpleInfo.toEndpointEntry(
@@ -80,10 +91,12 @@ fun FileSimpleInfo.toEndpointEntry(
     createdAt = createdDate,
     updatedAt = updatedDate,
     endpoint = endpoint,
-    permissions = permissions,
+    permissions = if (sensitivity == FileSensitivity.None) permissions else FileEndpointPermissions.None,
     isHidden = isHidden,
     isSymbolicLink = isSymbolicLink,
     isSymbolicLinkKnown = isSymbolicLinkKnown,
+    sensitivity = sensitivity,
+    sensitivityCategory = sensitivityCategory,
 )
 
 enum class FileEndpointErrorCode(val wireValue: String) {

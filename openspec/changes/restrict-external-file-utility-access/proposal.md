@@ -6,9 +6,10 @@
 
 - Add a required `FileAccessPermission` enum to every filesystem-touching `PathUtils` and `FileUtils` API, with explicit `Allowed` and `Denied` states and no permissive default.
 - Reject `Denied` before path probing, logging, task creation, or filesystem I/O, using failure shapes appropriate to each existing API.
-- Thread `Allowed` through current trusted local flows and `Denied` through device services and MCP operations that directly touch local filesystem utilities.
+- Keep trusted local flows on `Allowed`; device services and MCP operations derive the final utility decision from existing role/Token authorization plus a maintained sensitive-path registry.
+- Classify externally listed entries as `none`, `sensitive`, or `critical`, and expose a non-secret category label while denying direct access to protected entries.
 - Add a normative document listing sensitive and important files/directories, their platform locations, risks, and ownership rules.
-- **BREAKING**: authenticated device file/path operations and MCP Local filesystem operations are denied even when their existing role or token scopes would otherwise permit access.
+- **BREAKING**: authenticated device and MCP file operations remain subject to a non-overridable sensitive-path policy even when role or Token scopes otherwise permit access.
 - **BREAKING**: callers of filesystem-touching `PathUtils` and `FileUtils` methods must supply the new permission argument.
 
 ## Capabilities
@@ -24,6 +25,6 @@
 ## Impact
 
 - Common and platform-specific `PathUtils`/`FileUtils` declarations, implementations, extensions, and tests across Android, JVM, iOS, JS, and Wasm.
-- Local UI, editor, synchronization, task persistence, sharing, HTTP/WebRTC device services, and MCP file gateways that call those utilities.
-- Existing device and MCP behavior, tests, and OpenSpec contracts.
+- Local UI, editor, synchronization, task persistence, sharing, HTTP/WebRTC device services, MCP file gateways, and MCP-owned staging that call those utilities.
+- Existing device and MCP behavior, tests, metadata contracts, and OpenSpec contracts.
 - Repository documentation and `md_descriptions_paths.md`; no database migration, wire-format enum, operating-system ACL, or encryption algorithm change.

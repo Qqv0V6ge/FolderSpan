@@ -85,6 +85,8 @@ Android 17（API 37）及以上首次启用时会请求“本地网络”权限�
 
 `folderspan_file_read` 默认读取 256 KiB，单次最多 4 MiB，可选择严格 UTF-8 或 base64，并返回 `offset`、总大小和 `hasMore`。复制、移动和删除属于异步文件任务，可通过任务工具查看和控制。
 
+通过 Token Scope、端点能力及设备路径权限校验的普通 Local/Device 路径可以正常列举、读取和变更。列表项包含 `sensitivity`（`none`、`sensitive`、`critical`）与稳定的 `sensitivityCategory`；FolderSpan 数据库、TLS 身份、运行态、恢复缓存和 MCP 内部暂存区等受保护项可在已授权父目录列表中被标注，但不提供任何文件操作能力，直接访问会在文件系统探测前返回 `permission_denied`。完整分类见[敏感与重要文件、目录清单](sensitive-files-and-directories.md)。
+
 Share 写入能力由远端握手协商；旧版本远端默认只读。上传权限不会隐含重命名或删除权限，服务端会按当前会话授权根、隐藏文件规则和最新 capability 逐操作校验。
 
 ## 安全与排错
@@ -94,5 +96,6 @@ Share 写入能力由远端握手协商；旧版本远端默认只读。上传�
 - 请求体上限为 1 MiB；超限返回 `413`。并发请求、SSE 和会话容量超限返回 `429`。
 - 缺失、错误或已禁用 Token 返回 `401`，并携带 `WWW-Authenticate: Bearer`。
 - MCP 业务错误使用稳定错误码，如 `invalid_argument`、`not_found`、`not_connected`、`permission_denied`、`unsupported`、`conflict`、`io_error`、`cancelled`，错误文本不会返回凭据。
+- 受保护路径错误只返回稳定敏感类别，不回显被拒绝的真实路径；敏感标记不会替代或扩大 Token Scope、设备角色与端点授权。
 - 端口被占用时管理页显示可恢复错误；修改端口或 Origin 后保存并重启即可。
 - JS/Wasm 构建会明确显示 MCP 服务不受支持，不会开启监听端口。

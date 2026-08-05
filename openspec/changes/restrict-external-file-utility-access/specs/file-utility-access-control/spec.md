@@ -33,16 +33,27 @@ A filesystem operation invoked with `Denied` MUST fail before path probing, exis
 - **THEN** the result is false regardless of whether the path exists
 - **AND** the target path is not logged
 
-### Requirement: External device access cannot override utility denial
-Device HTTP and WebRTC services SHALL invoke local common filesystem utilities with `Denied`. Authentication, device approval, and role-based path permissions MUST NOT override this denial.
+### Requirement: External access combines authorization with sensitive-path classification
+Device HTTP/WebRTC and MCP services SHALL authenticate first, validate their existing scope or role/path permissions, classify the requested path without filesystem probing, and invoke common filesystem utilities with `Allowed` only for an authorized non-sensitive path. A protected-path classification MUST produce `Denied` and MUST NOT be overridden by authentication, device approval, role permissions, or MCP scopes.
 
-#### Scenario: Valid device token requests a file
-- **WHEN** a device presents a valid token with read permission and requests local file content or metadata
-- **THEN** the request fails with an authority error before local filesystem access
+#### Scenario: Valid device token requests an ordinary file
+- **WHEN** a device presents a valid token with read permission for a non-sensitive path
+- **THEN** the request proceeds with the existing filesystem behavior
 
-#### Scenario: Valid device token requests a mutation
-- **WHEN** a device presents a valid token with write, rename, or delete permission
-- **THEN** the request fails before task creation or filesystem mutation
+#### Scenario: Valid device token requests a protected file
+- **WHEN** a device presents a valid token and role permission for a protected path
+- **THEN** the request fails with an authority error before protected-path probing or mutation
+
+### Requirement: Sensitive paths have stable machine-readable labels
+The sensitive storage inventory SHALL be backed by a cross-platform path registry. A classification SHALL contain a sensitivity level (`none`, `sensitive`, or `critical`) and a stable category identifier that does not disclose credentials, file content, or an otherwise unknown target path. Platform implementations SHALL register their application-private roots and common code SHALL register maintained runtime, staging, editor, and recovery locations.
+
+#### Scenario: Authorized parent contains protected storage
+- **WHEN** an external listing has already been authorized for a parent containing a registered protected child
+- **THEN** the child can be labeled without treating that label as permission to inspect or mutate it
+
+#### Scenario: Malformed external path cannot be classified
+- **WHEN** an external path is relative, escapes above its root, or cannot be normalized for the platform
+- **THEN** classification fails closed and no filesystem probe occurs
 
 ### Requirement: Sensitive storage inventory is maintained
 The repository SHALL maintain a document that identifies sensitive and important files and directories, their platform locations or storage providers, contained data, compromise impact, and ownership rules. The inventory MUST include databases and sidecars, settings stores, TLS identity material, application data stores, editor recovery and content caches, task and transfer state, staging data, and device request logs without including real credentials or user data.

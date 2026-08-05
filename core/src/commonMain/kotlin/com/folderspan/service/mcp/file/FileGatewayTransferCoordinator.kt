@@ -5,6 +5,7 @@ import com.folderspan.data.file.FileProtocol
 import com.folderspan.ui.state.main.Task
 import com.folderspan.ui.state.main.TaskState
 import com.folderspan.ui.state.main.TaskType
+import com.folderspan.utils.SensitiveFileAccessPolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.serialization.Serializable
@@ -313,7 +314,7 @@ class FileGatewayTaskSubmitter(
     ): Long = submit(TaskType.Move, sources, target, policy)
 
     fun submitDelete(sources: List<FileLocator>): Long {
-        rejectDeniedTaskEndpoints(sources, rejectNetworkStaging = false)
+        rejectProtectedLocalPaths(sources)
         val task = createTask(TaskType.Delete, sources, null, null)
         taskState.addOrUpdate(task)
         taskState.registerTaskHandler(task) {
@@ -327,11 +328,10 @@ class FileGatewayTaskSubmitter(
         val report = task.values[REPORT_VALUE_KEY]?.let { runCatching { JSON.decodeFromString<FileTransferReport>(it) }.getOrNull() }
             ?: return false
         if (report.sourceDeleteFailedCount == 0) return false
-        rejectDeniedTaskEndpoints(
+        rejectProtectedLocalPaths(
             report.items
                 .filter { item -> item.status == FileTransferItemStatus.SourceDeleteFailed }
                 .map { item -> item.source },
-            rejectNetworkStaging = false,
         )
         taskState.updateStatus(task, StatusEnum.LOADING)
         taskState.registerTaskHandler(task) {
@@ -346,7 +346,7 @@ class FileGatewayTaskSubmitter(
         target: FileLocator,
         policy: FileConflictPolicy,
     ): Long {
-        rejectDeniedTaskEndpoints(sources + target, rejectNetworkStaging = true)
+        rejectProtectedLocalPaths(sources + target)
         val task = createTask(type, sources, target, policy)
         taskState.addOrUpdate(task)
         taskState.registerTaskHandler(task) {
@@ -358,19 +358,15 @@ class FileGatewayTaskSubmitter(
         return task.key
     }
 
-    private fun rejectDeniedTaskEndpoints(
-        locators: List<FileLocator>,
-        rejectNetworkStaging: Boolean,
-    ) {
-        val requiresDeniedFileAccess = locators.any { locator ->
-            locator.endpoint.protocol == FileProtocol.Local ||
-                locator.endpoint.protocol == FileProtocol.Device ||
-                (rejectNetworkStaging && locator.endpoint.protocol == FileProtocol.Network)
-        }
-        if (requiresDeniedFileAccess) {
+    private fun rejectProtectedLocalPaths(locators: List<FileLocator>) {
+        val protected = locators.asSequence()
+            .filter { locator -> locator.endpoint.protocol == FileProtocol.Local }
+            .map { locator -> SensitiveFileAccessPolicy.classify(locator.path) }
+            .firstOrNull { classification -> classification.isProtected }
+        if (protected != null) {
             throw FileEndpointException(
                 FileEndpointErrorCode.PermissionDenied,
-                "operation requires denied local filesystem access",
+                SensitiveFileAccessPolicy.protectedPathMessage(protected),
             )
         }
     }

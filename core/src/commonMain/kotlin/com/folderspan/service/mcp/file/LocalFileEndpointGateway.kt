@@ -1,12 +1,14 @@
 package com.folderspan.service.mcp.file
 
-import com.folderspan.utils.FileAccessPermission
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.main.Local
 import com.folderspan.extensions.getFileAndFolder
+import com.folderspan.utils.FileAccessPermission
+import com.folderspan.utils.FileSensitivity
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.PathUtils
-import com.folderspan.utils.requireFileAccess
+import com.folderspan.utils.SensitiveFileAccessPolicy
+import com.folderspan.utils.SensitivePathClassification
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -18,12 +20,19 @@ class LocalFileEndpointGateway : FileEndpointGateway {
     override suspend fun list(path: String): Result<List<FileEndpointEntry>> = withContext(Dispatchers.Default) {
         runCatching {
             val normalized = normalizeEndpointPath(path, pathSeparator)
-            val parent = FileUtils.getFile(FileAccessPermission.Denied, normalized).getOrThrow()
+            requireOrdinaryPath(normalized)
+            val parent = FileUtils.getFile(FileAccessPermission.Allowed, normalized).getOrThrow()
             rejectUnsafeLocalEntry(parent)
             if (!parent.isDirectory) throw FileEndpointException(FileEndpointErrorCode.InvalidArgument, "path is not a directory")
-            normalized.getFileAndFolder(FileAccessPermission.Denied).getOrThrow().map { child ->
-                rejectUnsafeLocalEntry(child)
-                child.withCopy(protocol = FileProtocol.Local, protocolId = "")
+            normalized.getFileAndFolder(FileAccessPermission.Allowed).getOrThrow().map { child ->
+                val classification = SensitiveFileAccessPolicy.classify(child.path)
+                if (!classification.isProtected) rejectUnsafeLocalEntry(child)
+                child.withCopy(
+                    protocol = FileProtocol.Local,
+                    protocolId = "",
+                    sensitivity = classification.sensitivity,
+                    sensitivityCategory = classification.category,
+                )
                     .toEndpointEntry(endpoint, permissions)
             }
         }
@@ -31,7 +40,9 @@ class LocalFileEndpointGateway : FileEndpointGateway {
 
     override suspend fun info(path: String): Result<FileEndpointEntry> = withContext(Dispatchers.Default) {
         runCatching {
-            val entry = FileUtils.getFile(FileAccessPermission.Denied, normalizeEndpointPath(path, pathSeparator)).getOrThrow()
+            val normalized = normalizeEndpointPath(path, pathSeparator)
+            requireOrdinaryPath(normalized)
+            val entry = FileUtils.getFile(FileAccessPermission.Allowed, normalized).getOrThrow()
             rejectUnsafeLocalEntry(entry)
             entry.withCopy(protocol = FileProtocol.Local, protocolId = "")
                 .toEndpointEntry(endpoint, permissions)
@@ -42,13 +53,15 @@ class LocalFileEndpointGateway : FileEndpointGateway {
         withContext(Dispatchers.Default) {
             runCatching {
                 requireRange(offset, length)
-                val entry = FileUtils.getFile(FileAccessPermission.Denied, normalizeEndpointPath(path, pathSeparator)).getOrThrow()
+                val normalized = normalizeEndpointPath(path, pathSeparator)
+                requireOrdinaryPath(normalized)
+                val entry = FileUtils.getFile(FileAccessPermission.Allowed, normalized).getOrThrow()
                 rejectUnsafeLocalEntry(entry)
                 if (entry.isDirectory) throw FileEndpointException(FileEndpointErrorCode.InvalidArgument, "directory content cannot be read")
                 if (offset > entry.size) throw FileEndpointException(FileEndpointErrorCode.InvalidArgument, "offset exceeds file size")
                 val end = (offset + length).coerceAtMost(entry.size)
                 FileRangeResult(
-                    bytes = FileUtils.readFileRange(FileAccessPermission.Denied, entry.path, offset, end).getOrThrow(),
+                    bytes = FileUtils.readFileRange(FileAccessPermission.Allowed, entry.path, offset, end).getOrThrow(),
                     totalSize = entry.size,
                     offset = offset,
                 )
@@ -58,10 +71,13 @@ class LocalFileEndpointGateway : FileEndpointGateway {
     override suspend fun rename(path: String, newName: String): Result<FileEndpointEntry> = withContext(Dispatchers.Default) {
         runCatching {
             validateEndpointLeafName(newName)
-            val (parent, oldName) = parentAndName(path, pathSeparator)
-            val source = FileUtils.getFile(FileAccessPermission.Denied, path).getOrThrow()
+            val normalized = normalizeEndpointPath(path, pathSeparator)
+            val (parent, oldName) = parentAndName(normalized, pathSeparator)
+            requireOrdinaryPath(normalized)
+            requireOrdinaryPath(joinEndpointPath(parent, newName, pathSeparator))
+            val source = FileUtils.getFile(FileAccessPermission.Allowed, normalized).getOrThrow()
             rejectUnsafeLocalEntry(source)
-            FileUtils.rename(FileAccessPermission.Denied, parent, oldName, newName).getOrThrow()
+            FileUtils.rename(FileAccessPermission.Allowed, parent, oldName, newName).getOrThrow()
             info(joinEndpointPath(parent, newName, pathSeparator)).getOrThrow()
         }
     }
@@ -69,8 +85,9 @@ class LocalFileEndpointGateway : FileEndpointGateway {
     override suspend fun createDirectory(path: String): Result<FileEndpointEntry> = withContext(Dispatchers.Default) {
         runCatching {
             val normalized = normalizeEndpointPath(path, pathSeparator)
+            requireOrdinaryPath(normalized)
             rejectUnsafeLocalParent(normalized)
-            FileUtils.createFolder(FileAccessPermission.Denied, normalized).getOrThrow()
+            FileUtils.createFolder(FileAccessPermission.Allowed, normalized).getOrThrow()
             info(normalized).getOrThrow()
         }
     }
@@ -78,18 +95,21 @@ class LocalFileEndpointGateway : FileEndpointGateway {
     override suspend fun createFile(path: String): Result<FileEndpointEntry> = withContext(Dispatchers.Default) {
         runCatching {
             val normalized = normalizeEndpointPath(path, pathSeparator)
+            requireOrdinaryPath(normalized)
             rejectUnsafeLocalParent(normalized)
-            FileUtils.createFile(FileAccessPermission.Denied, normalized).getOrThrow()
+            FileUtils.createFile(FileAccessPermission.Allowed, normalized).getOrThrow()
             info(normalized).getOrThrow()
         }
     }
 
     override suspend fun delete(path: String): Result<Boolean> = withContext(Dispatchers.Default) {
         runCatching {
-            parentAndName(path, pathSeparator)
-            val entry = FileUtils.getFile(FileAccessPermission.Denied, path).getOrThrow()
+            val normalized = normalizeEndpointPath(path, pathSeparator)
+            parentAndName(normalized, pathSeparator)
+            requireOrdinaryPath(normalized)
+            val entry = FileUtils.getFile(FileAccessPermission.Allowed, normalized).getOrThrow()
             rejectUnsafeLocalEntry(entry)
-            FileUtils.deleteFile(FileAccessPermission.Denied, entry.path).getOrThrow()
+            FileUtils.deleteFile(FileAccessPermission.Allowed, entry.path).getOrThrow()
         }
     }
 
@@ -100,33 +120,50 @@ class LocalFileEndpointGateway : FileEndpointGateway {
                     throw FileEndpointException(FileEndpointErrorCode.InvalidArgument, "write range is invalid")
                 }
                 val normalized = normalizeEndpointPath(path, pathSeparator)
+                requireOrdinaryPath(normalized)
                 rejectUnsafeLocalParent(normalized)
-                FileUtils.writeBytes(FileAccessPermission.Denied, normalized, fileSize, bytes, offset).getOrThrow()
+                FileUtils.writeBytes(FileAccessPermission.Allowed, normalized, fileSize, bytes, offset).getOrThrow()
             }
         }
 
     override suspend fun abortWrite(path: String): Result<Boolean> = withContext(Dispatchers.Default) {
         runCatching {
-            requireFileAccess(FileAccessPermission.Denied)
             val normalized = normalizeEndpointPath(path, pathSeparator)
-            val entry = FileUtils.getFile(FileAccessPermission.Denied, normalized).getOrThrow()
-            FileUtils.deleteFile(FileAccessPermission.Denied, entry.path).getOrThrow()
+            requireOrdinaryPath(normalized)
+            val entry = FileUtils.getFile(FileAccessPermission.Allowed, normalized).getOrThrow()
+            FileUtils.deleteFile(FileAccessPermission.Allowed, entry.path).getOrThrow()
         }
     }
 
-    override fun availableBytes(path: String): Long? = FileUtils.freeSpace(FileAccessPermission.Denied, path).takeIf { it >= 0L }
+    override fun availableBytes(path: String): Long? {
+        val normalized = runCatching { normalizeEndpointPath(path, pathSeparator) }.getOrNull() ?: return null
+        if (SensitiveFileAccessPolicy.classify(normalized).isProtected) return null
+        return FileUtils.freeSpace(FileAccessPermission.Allowed, normalized).takeIf { it >= 0L }
+    }
 
     private fun rejectUnsafeLocalParent(path: String) {
         val (parent) = parentAndName(path, pathSeparator)
-        val parentInfo = FileUtils.getFile(FileAccessPermission.Denied, parent).getOrThrow()
+        requireOrdinaryPath(parent)
+        val parentInfo = FileUtils.getFile(FileAccessPermission.Allowed, parent).getOrThrow()
         rejectUnsafeLocalEntry(parentInfo)
         if (!parentInfo.isDirectory) throw FileEndpointException(FileEndpointErrorCode.InvalidArgument, "parent is not a directory")
     }
 
     private fun rejectUnsafeLocalEntry(entry: com.folderspan.data.file.FileSimpleInfo) {
-        if (!entry.isSymbolicLinkKnown || entry.isSymbolicLink || PathUtils.isSymbolicLink(FileAccessPermission.Denied, entry.path)) {
+        if (!entry.isSymbolicLinkKnown || entry.isSymbolicLink || PathUtils.isSymbolicLink(FileAccessPermission.Allowed, entry.path)) {
             throw FileEndpointException(FileEndpointErrorCode.PermissionDenied, "symbolic links are not accessible")
         }
+    }
+
+    private fun requireOrdinaryPath(path: String): SensitivePathClassification {
+        val classification = SensitiveFileAccessPolicy.classify(path)
+        if (classification.sensitivity != FileSensitivity.None) {
+            throw FileEndpointException(
+                FileEndpointErrorCode.PermissionDenied,
+                SensitiveFileAccessPolicy.protectedPathMessage(classification),
+            )
+        }
+        return classification
     }
 }
 

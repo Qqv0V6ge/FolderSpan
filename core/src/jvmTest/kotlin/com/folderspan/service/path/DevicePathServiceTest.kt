@@ -17,6 +17,7 @@ import com.folderspan.ui.state.device.DeviceCertificateState
 import com.folderspan.ui.state.file.DrawerBookmarkType
 import com.folderspan.utils.DatabaseReady
 import com.folderspan.utils.FileAccessPermission
+import com.folderspan.utils.FileSensitivity
 import com.folderspan.utils.SettingsUtils
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -34,7 +35,7 @@ import kotlin.time.Duration.Companion.milliseconds
 
 class DevicePathServiceTest {
     @Test
-    fun defaultDevicePathAdapterDeniesDirectoryListingForAdminToken() = runBlocking {
+    fun defaultDevicePathAdapterAllowsDirectoryListingForAdminToken() = runBlocking {
         val database = createInMemoryDatabase()
         val certificateState = DeviceCertificateState(database)
         val service = DevicePathService(certificateState) { "local-device" }
@@ -45,8 +46,9 @@ class DevicePathServiceTest {
             val result = service.list(token, ListRequest(directory.absolutePathString()))
             val rootPathsResult = service.rootPaths(token)
 
-            assertIs<AuthorityException>(result.exceptionOrNull())
-            assertIs<AuthorityException>(rootPathsResult.exceptionOrNull())
+            assertTrue(result.isSuccess)
+            assertTrue(rootPathsResult.isSuccess)
+            assertTrue(rootPathsResult.getOrThrow().isNotEmpty())
         } finally {
             directory.toFile().deleteRecursively()
         }
@@ -54,7 +56,7 @@ class DevicePathServiceTest {
     }
 
     @Test
-    fun listRejectsLocalFilesForAuthorizedToken() = runBlocking {
+    fun listReturnsLocalFilesForAuthorizedToken() = runBlocking {
         val database = createInMemoryDatabase()
         val certificateState = DeviceCertificateState(database)
         val service = DevicePathService(certificateState) { "local-device" }
@@ -67,12 +69,14 @@ class DevicePathServiceTest {
 
         val result = service.list(token, ListRequest(directory.absolutePathString()))
 
-        assertIs<AuthorityException>(result.exceptionOrNull())
+        val entries = result.getOrThrow().values.flatten()
+        assertEquals(setOf("docs", "hello.txt"), entries.map { entry -> entry.name }.toSet())
+        assertTrue(entries.all { entry -> entry.sensitivity == FileSensitivity.None })
         Unit
     }
 
     @Test
-    fun listRejectsEmptyDirectoryForAuthorizedToken() = runBlocking {
+    fun listReturnsEmptyResultForAuthorizedEmptyDirectory() = runBlocking {
         val database = createInMemoryDatabase()
         val certificateState = DeviceCertificateState(database)
         val service = DevicePathService(certificateState) { "local-device" }
@@ -83,7 +87,7 @@ class DevicePathServiceTest {
 
         val result = service.list(token, ListRequest(directory.absolutePathString()))
 
-        assertIs<AuthorityException>(result.exceptionOrNull())
+        assertTrue(result.getOrThrow().isEmpty())
         Unit
     }
 
@@ -136,7 +140,7 @@ class DevicePathServiceTest {
     }
 
     @Test
-    fun restrictedRoleCannotListRootOrEscapeThroughSymbolicLink() = runBlocking {
+    fun restrictedRoleCanListAuthorizedRootButCannotEscapeThroughSymbolicLink() = runBlocking {
         val database = createInMemoryDatabase()
         val certificateState = DeviceCertificateState(database)
         val service = DevicePathService(certificateState) { "local-device" }
@@ -154,7 +158,7 @@ class DevicePathServiceTest {
             val rootResult = service.list(token, ListRequest(allowedRoot.absolutePathString()))
             val escapedResult = service.list(token, ListRequest(link.absolutePathString()))
 
-            assertIs<AuthorityException>(rootResult.exceptionOrNull())
+            assertTrue(rootResult.isSuccess)
             assertIs<AuthorityException>(escapedResult.exceptionOrNull())
         } finally {
             Files.deleteIfExists(link)
@@ -221,7 +225,7 @@ class DevicePathServiceTest {
     }
 
     @Test
-    fun listRejectsDirectoryEvenWhenIgnorePreferencesExist() = runBlocking {
+    fun listAllowsDirectoryWhenIgnorePreferencesExist() = runBlocking {
         val database = createInMemoryDatabase()
         val certificateState = DeviceCertificateState(database)
         val service = DevicePathService(certificateState) { "local-device" }
@@ -242,12 +246,12 @@ class DevicePathServiceTest {
 
         val result = service.list(token, ListRequest(child.absolutePathString()))
 
-        assertIs<AuthorityException>(result.exceptionOrNull())
+        assertTrue(result.isSuccess)
         Unit
     }
 
     @Test
-    fun listRejectsIgnoredDirectoryDirectAccess() = runBlocking {
+    fun listAllowsDirectAccessToAuthorizedIgnoredDirectory() = runBlocking {
         val database = createInMemoryDatabase()
         val certificateState = DeviceCertificateState(database)
         val service = DevicePathService(certificateState) { "local-device" }
@@ -263,7 +267,7 @@ class DevicePathServiceTest {
 
         val result = service.list(token, ListRequest(ignoredDirectory.absolutePathString()))
 
-        assertIs<AuthorityException>(result.exceptionOrNull())
+        assertTrue(result.isSuccess)
         Unit
     }
 

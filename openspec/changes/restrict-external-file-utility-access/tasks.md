@@ -20,3 +20,11 @@
 - [x] 4.1 Add common/JVM tests for allowed regression and denied Result, Flow, boolean probe, throwing API, listing, read, and mutation behavior
 - [x] 4.2 Update device and MCP tests to assert authority failures occur before filesystem side effects or task creation
 - [x] 4.3 Run OpenSpec strict validation, core/shared JVM tests, Android debug build, and JS/Wasm compilation checks; resolve all failures attributable to this change
+
+## 5. Correct over-broad external denial
+
+- [x] 5.1 Revise the design and capability specs so configured device/MCP permissions authorize ordinary paths while protected paths remain denied
+- [x] 5.2 Add a cross-platform sensitive-path registry with stable sensitivity/category labels and fail-closed lexical matching
+- [x] 5.3 Restore MCP Local, MCP staging, and device service access for authorized ordinary paths; keep protected paths and symbolic links denied
+- [x] 5.4 Expose sensitivity metadata for listed MCP entries without turning the label into an access grant
+- [x] 5.5 Replace blanket-denial tests with ordinary-path success and protected-path denial coverage, then run strict OpenSpec and targeted builds/tests

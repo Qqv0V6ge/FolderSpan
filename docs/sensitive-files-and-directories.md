@@ -1,14 +1,26 @@
 # 敏感与重要文件、目录清单
 
-本文档列出 FolderSpan 自身产生或持有的敏感、重要数据。它用于开发、运维、备份和安全审查，不代表应用会根据文件名自动判定权限；文件系统调用方必须在进入 `PathUtils`、`FileUtils` 前完成信任判断，并显式传入 `FileAccessPermission`。
+本文档列出 FolderSpan 自身产生或持有的敏感、重要数据。它既用于开发、运维、备份和安全审查，也是 `SensitiveFileAccessPolicy` 路径注册表的维护依据。文件系统调用方必须先完成 Token/设备角色授权和敏感路径分类，再为普通路径向 `PathUtils`、`FileUtils` 显式传入 `FileAccessPermission.Allowed`。
 
 ## 保护原则
 
-- `Local` 可信流程仅在用户明确发起或应用内部确有需要时传入 `Allowed`；本地受限模式传入 `Denied`。
-- Device/WebRTC RPC 与 MCP 等对外开放入口不得接受远端提供的权限值，也不得把请求路径转换成 `Allowed`。当前这些入口的直接本地文件操作统一使用 `Denied`。
-- `Denied` 必须在路径探测、目录枚举、日志记录和 I/O 之前生效，避免泄露路径是否存在、文件类型、大小或目录内容。
+- `FileAccessPermission` 表示单次底层 I/O 决策，不再用于区分“本地调用者”和“外部调用者”。任何远端请求都不得直接提供或反序列化该值。
+- Device/WebRTC RPC 先校验认证 Token、设备角色、路径范围和符号链接；MCP 先校验 Token Scope、端点能力和路径安全。只有通过授权且分类为 `none` 的路径才能传入 `Allowed`。
+- `SensitiveFileAccessPolicy` 使用平台应用私有根目录和下表中的已知目录进行纯词法分类。无效或无法规范化的外部路径按 `critical` 失败关闭。
+- 受保护路径必须在存在性探测、目录枚举、日志记录和 I/O 之前被拒绝。错误可以包含稳定类别，但不得包含被拒绝的真实路径。
+- 已授权父目录的列表结果可以显示受保护子项的名称，但必须标注敏感度和类别，并把读取、写入、重命名、删除、共享能力全部设为不可用；该标记本身不是访问授权。
 - 不得将本清单中的真实数据、密钥、口令、Token 或数据库副本提交到仓库、问题单、日志和测试夹具。
 - 备份、迁移或清理这些数据前，应同时处理数据库旁路文件、临时文件和平台密钥材料；不要只复制或删除主文件。
+
+## 对外敏感度标记
+
+| 标记 | 含义 | 对外文件接口行为 |
+| --- | --- | --- |
+| `none` | 不在 FolderSpan 受保护存储注册表中；仍需通过 Token Scope、设备角色、端点能力和符号链接校验。 | 可按既有权限执行普通文件操作。 |
+| `sensitive` | 用户正文副本、运行态、历史、日志或恢复缓存。 | 父目录列表可返回名称和稳定类别，直接元数据、内容和变更操作拒绝。 |
+| `critical` | 数据库、凭据、身份密钥或整个应用私有数据根。 | 与 `sensitive` 相同地拒绝，并按最高敏感级别处理。 |
+
+当前稳定类别包括 `application_private_data`、`application_cache`、`database`、`tls_identity`、`sync_tasks`、`share_history`、`task_runtime`、`task_failure_results`、`sync_staging`、`device_logs`、`editor_backups`、`editor_recovery`、`editor_content_cache`、`editor_line_index` 和 `mcp_staging`。新增或改名时必须同步修改注册表、本文档和覆盖测试。
 
 ## 最高敏感级别
 
@@ -44,8 +56,9 @@
 | `file-editor-recovery/` | 崩溃恢复日志与待恢复编辑内容。 |
 | `editor-content/` | 编辑器分页或内容缓存，可能包含完整正文。 |
 | `file-editor-line-index/` | 大文件行索引及与源文件结构相关的缓存。 |
+| `mcp-file-staging/` | MCP Network 读取或分块写入使用的内部暂存文件，可能包含完整远端文件。 |
 
-缓存清理可以由应用的专用生命周期逻辑执行，但 Device/MCP 通用文件接口不得读取或修改这些目录。
+缓存清理可以由应用的专用生命周期逻辑以可信内部上下文执行，但 Device/MCP 通用文件接口不得读取或修改这些目录。
 
 ## 平台位置
 

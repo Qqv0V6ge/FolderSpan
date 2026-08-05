@@ -1,6 +1,7 @@
 package com.folderspan.data.file
 
 import com.folderspan.utils.FileAccessPermission
+import com.folderspan.utils.FileSensitivity
 import com.folderspan.extensions.*
 import com.folderspan.service.data.CopyPathProgress
 import com.folderspan.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
@@ -69,6 +70,8 @@ data class FileSimpleInfo(
     @ProtoNumber(12) val isIgnored: Boolean = false,
     @ProtoNumber(13) val isSymbolicLink: Boolean = false,
     @ProtoNumber(14) val isSymbolicLinkKnown: Boolean = false,
+    @ProtoNumber(15) val sensitivity: FileSensitivity = FileSensitivity.None,
+    @ProtoNumber(16) val sensitivityCategory: String = "",
 ) {
     @Transient
     var fileFilterType: FileFilterType =
@@ -116,6 +119,8 @@ data class FileSimpleInfo(
         isIgnored: Boolean? = null,
         isSymbolicLink: Boolean? = null,
         isSymbolicLinkKnown: Boolean? = null,
+        sensitivity: FileSensitivity? = null,
+        sensitivityCategory: String? = null,
     ): FileSimpleInfo {
         val copied = FileSimpleInfo(
             name = name ?: this.name,
@@ -132,6 +137,8 @@ data class FileSimpleInfo(
             isIgnored = isIgnored ?: this.isIgnored,
             isSymbolicLink = isSymbolicLink ?: this.isSymbolicLink,
             isSymbolicLinkKnown = isSymbolicLinkKnown ?: this.isSymbolicLinkKnown,
+            sensitivity = sensitivity ?: this.sensitivity,
+            sensitivityCategory = sensitivityCategory ?: this.sensitivityCategory,
         )
         copied.fileFilterType = if (copied.isDirectory == this.isDirectory) {
             fileFilterType

@@ -1,6 +1,5 @@
 package com.folderspan.service.file
 
-import com.folderspan.utils.FileAccessPermission
 import com.folderspan.exception.AuthorityException
 import com.folderspan.extensions.parentPath
 import com.folderspan.service.data.CopyPathControlAction
@@ -8,9 +7,12 @@ import com.folderspan.service.data.CopyPathControlRequest
 import com.folderspan.service.data.CopyPathProgress
 import com.folderspan.service.data.CopyPathRequest
 import com.folderspan.ui.state.device.DeviceCertificateState
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.PathUtils
+import com.folderspan.utils.SensitiveFileAccessPolicy
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.isActive
 import strings.AppStrings
 
@@ -28,19 +30,28 @@ class DeviceFileCopyService(
         if (request.srcPath.isBlank() || request.destPath.isBlank()) {
             return Result.failure(IllegalArgumentException("复制路径不能为空"))
         }
-        if (deviceCertificateState.checkPermission(FileAccessPermission.Denied, authToken, request.srcPath, "read")) {
+        SensitiveFileAccessPolicy.deniedException(request.srcPath)?.let { error ->
+            return Result.failure(error)
+        }
+        SensitiveFileAccessPolicy.deniedException(request.destPath)?.let { error ->
+            return Result.failure(error)
+        }
+        if (deviceCertificateState.checkPermission(FileAccessPermission.Allowed, authToken, request.srcPath, "read")) {
             return Result.failure(AuthorityException("没有权限读取该路径"))
         }
 
         val separator = PathUtils.getPathSeparator()
         val destParentPath = request.destPath.parentPath(separator)
-        if (deviceCertificateState.checkPermission(FileAccessPermission.Denied, authToken, destParentPath, "write")) {
+        if (deviceCertificateState.checkPermission(FileAccessPermission.Allowed, authToken, destParentPath, "write")) {
             return Result.failure(AuthorityException("没有权限写入该路径"))
         }
 
-        val sourceInfo = FileUtils.getFile(FileAccessPermission.Denied, request.srcPath)
+        val sourceInfo = FileUtils.getFile(FileAccessPermission.Allowed, request.srcPath)
         if (sourceInfo.isFailure) {
             return Result.failure(sourceInfo.exceptionOrNull() ?: Exception("源文件不存在"))
+        }
+        ensureCopyTreeIsOrdinary(sourceInfo.getOrThrow(), request.destPath).exceptionOrNull()?.let { error ->
+            return Result.failure(error)
         }
 
         var latestProgress = CopyPathProgress(path = request.destPath)
@@ -136,5 +147,24 @@ class DeviceFileCopyService(
             return Result.failure(AuthorityException("无效的认证令牌"))
         }
         return Result.success(Unit)
+    }
+
+    private suspend fun ensureCopyTreeIsOrdinary(
+        source: com.folderspan.data.file.FileSimpleInfo,
+        destinationRoot: String,
+    ): Result<Unit> = runCatching {
+        if (!source.isDirectory) return@runCatching
+        PathUtils.traverse(FileAccessPermission.Allowed, source.path).collect { batch ->
+            batch.getOrThrow().forEach { entry ->
+                if (!entry.isSymbolicLinkKnown || entry.isSymbolicLink ||
+                    PathUtils.isSymbolicLink(FileAccessPermission.Allowed, entry.path)
+                ) {
+                    throw AuthorityException("symbolic links are not accessible")
+                }
+                SensitiveFileAccessPolicy.deniedException(entry.path)?.let { throw it }
+                val destinationPath = entry.path.replaceFirst(source.path, destinationRoot)
+                SensitiveFileAccessPolicy.deniedException(destinationPath)?.let { throw it }
+            }
+        }
     }
 }

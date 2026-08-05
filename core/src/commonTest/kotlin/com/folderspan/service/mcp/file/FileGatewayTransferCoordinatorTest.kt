@@ -8,6 +8,7 @@ import com.folderspan.service.mcp.automation.McpFileSharing
 import com.folderspan.service.mcp.automation.McpLinkShareDto
 import com.folderspan.ui.state.main.TaskState
 import com.folderspan.ui.state.main.TaskType
+import com.folderspan.utils.PathUtils
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
@@ -135,7 +136,7 @@ class FileGatewayTransferCoordinatorTest {
     }
 
     @Test
-    fun taskSubmitterRejectsDeniedEndpointsBeforeTaskCreation() = runTest {
+    fun taskSubmitterRejectsProtectedLocalPathBeforeTaskCreation() = runTest {
         val share = MemoryGateway(FileEndpointRef(FileProtocol.Share, "share"))
         val resolver = resolverFor(share)
         val taskState = TaskState().also { state -> state.tasks.clear() }
@@ -145,21 +146,16 @@ class FileGatewayTransferCoordinatorTest {
             scope = backgroundScope,
         )
 
-        assertFailsWith<FileEndpointException> {
-            submitter.submitDelete(listOf(FileLocator(FileEndpointRef(FileProtocol.Local), "/secret")))
-        }
-        assertFailsWith<FileEndpointException> {
-            submitter.submitCopy(
-                sources = listOf(FileLocator(FileEndpointRef(FileProtocol.Network, "network"), "/source")),
-                target = FileLocator(share.endpoint, "/target"),
+        val separator = PathUtils.getPathSeparator()
+        val protectedPath = PathUtils.getCachePath().trimEnd('/', '\\') +
+            separator + "mcp-file-staging" + separator + "secret.tmp"
+        val error = assertFailsWith<FileEndpointException> {
+            submitter.submitDelete(
+                listOf(FileLocator(FileEndpointRef(FileProtocol.Local), protectedPath))
             )
         }
-        assertFailsWith<FileEndpointException> {
-            submitter.submitMove(
-                sources = listOf(FileLocator(share.endpoint, "/source")),
-                target = FileLocator(FileEndpointRef(FileProtocol.Device, "device"), "/target"),
-            )
-        }
+
+        assertEquals(FileEndpointErrorCode.PermissionDenied, error.code)
         assertTrue(taskState.tasks.isEmpty())
     }
 
