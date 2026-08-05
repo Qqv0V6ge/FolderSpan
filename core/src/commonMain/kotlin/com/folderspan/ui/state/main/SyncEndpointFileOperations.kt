@@ -7,6 +7,7 @@ import com.folderspan.data.main.device.Device
 import com.folderspan.data.main.network.Network
 import com.folderspan.data.main.network.NetworkAccess
 import com.folderspan.exception.EmptyDataException
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.PathUtils
 
@@ -30,7 +31,11 @@ internal class SyncEndpointFileOperations {
 
         return when (type) {
             SyncEndpointType.Local -> {
-                wrapReadResult(FileUtils.getFile(normalized), FileProtocol.Local, "")
+                wrapReadResult(
+                    FileUtils.getFile(FileAccessPermission.Allowed, normalized),
+                    FileProtocol.Local,
+                    "",
+                )
             }
 
             SyncEndpointType.Device -> {
@@ -54,7 +59,7 @@ internal class SyncEndpointFileOperations {
         path: String,
     ): Result<List<FileSimpleInfo>> {
         val result = when (type) {
-            SyncEndpointType.Local -> PathUtils.getFileAndFolder(path)
+            SyncEndpointType.Local -> PathUtils.getFileAndFolder(FileAccessPermission.Allowed, path)
             SyncEndpointType.Device -> {
                 val device = desk as? Device
                     ?: return Result.failure(IllegalStateException("设备端点不可用"))
@@ -95,7 +100,7 @@ internal class SyncEndpointFileOperations {
         val normalized = normalizePathForCompare(path, separator)
 
         return when (type) {
-            SyncEndpointType.Local -> FileUtils.createFolder(normalized)
+            SyncEndpointType.Local -> FileUtils.createFolder(FileAccessPermission.Allowed, normalized)
             SyncEndpointType.Device -> {
                 val device = desk as? Device
                     ?: return Result.failure(IllegalStateException("设备端点不可用"))
@@ -127,7 +132,7 @@ internal class SyncEndpointFileOperations {
         isDirectory: Boolean,
     ): Result<Boolean> {
         return when (type) {
-            SyncEndpointType.Local -> FileUtils.deleteFile(path)
+            SyncEndpointType.Local -> FileUtils.deleteFile(FileAccessPermission.Allowed, path)
             SyncEndpointType.Device -> {
                 val device = desk as? Device
                     ?: return Result.failure(IllegalStateException("设备端点不可用"))

@@ -36,6 +36,7 @@ import com.folderspan.ui.state.file.FileFavoriteState
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.main.DeviceState
 import com.folderspan.ui.state.main.NetworkState
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
@@ -188,7 +189,7 @@ class FavoriteScreen : AppScreenRoute {
 
                 if (!isDirectory) {
                     withContext(Dispatchers.Default) {
-                        FileUtils.openFile(path)
+                        FileUtils.openFile(FileAccessPermission.Allowed, path)
                     }
                 }
                 navigator.pop()

@@ -2,6 +2,7 @@ package com.folderspan.ui.state.main
 
 import com.folderspan.data.StatusEnum
 import com.folderspan.test.ChineseLocalizationTest
+import strings.AppStrings
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import com.folderspan.test.runSuspendTest
@@ -47,7 +48,10 @@ class TaskStateExecutionFailureTest : ChineseLocalizationTest() {
 
             val latestFailedTask = assertNotNull(taskState.getTask(failedTask.key))
             assertEquals(StatusEnum.FAILURE, latestFailedTask.status)
-            assertEquals("设备离线", taskState.getMeaningfulResult(latestFailedTask, "/target"))
+            assertEquals(
+                AppStrings.message_task_target_device_disconnected,
+                taskState.getMeaningfulResult(latestFailedTask, "/target"),
+            )
 
             assertEquals("next:start", events.receive())
             assertEquals("next:done", events.receive())

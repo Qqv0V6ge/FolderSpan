@@ -2,21 +2,29 @@ package com.folderspan.ui.screen.sync
 
 import strings.AppStrings
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.folderspan.data.main.Local
 import com.folderspan.data.main.network.buildProtocolId
 import com.folderspan.db.FolderSpanDatabase
+import com.folderspan.ignore.normalizeSupportedIgnoreFileNames
 import com.folderspan.ui.components.dialog.SyncPathSelectorDialog
 import com.folderspan.ui.components.grid.GridList
 import com.folderspan.ui.components.grid.GridListFabPadding
@@ -69,6 +77,20 @@ class SyncEditScreen(
         var targetPath by rememberSaveable(taskId) { mutableStateOf(template.targetPath) }
         var includeSubdirectories by rememberSaveable(taskId) { mutableStateOf(template.includeSubdirectories) }
         var includeEmptyDirectories by rememberSaveable(taskId) { mutableStateOf(template.includeEmptyDirectories) }
+        var useIgnoreFiles by rememberSaveable(taskId) { mutableStateOf(template.useIgnoreFiles) }
+        var ignoreFileSelection by rememberSaveable(taskId) {
+            mutableStateOf(encodeIgnoreFileSelection(template.ignoreFileNames))
+        }
+        var ignoreFileDraftSelection by rememberSaveable(taskId) {
+            mutableStateOf(encodeIgnoreFileSelection(template.ignoreFileNames))
+        }
+        var availableIgnoreFileNames by remember(taskId) { mutableStateOf(emptyList<String>()) }
+        var showIgnoreFileSelection by rememberSaveable(taskId) { mutableStateOf(false) }
+        var previousSourceType by remember(taskId) { mutableStateOf(template.sourceType) }
+        var previousSourceRef by remember(taskId) { mutableStateOf(template.sourceRef) }
+        var previousSourcePath by remember(taskId) { mutableStateOf(template.sourcePath) }
+        val ignoreFileNames = decodeIgnoreFileSelection(ignoreFileSelection)
+        val ignoreFileDraftNames = decodeIgnoreFileSelection(ignoreFileDraftSelection)
         var filterRaw by rememberSaveable(taskId) { mutableStateOf(template.filterRaw) }
         var conflictPolicy by rememberSaveable(taskId) { mutableStateOf(template.conflictPolicy) }
         var scheduleType by rememberSaveable(taskId) { mutableStateOf(template.scheduleType) }
@@ -234,6 +256,54 @@ class SyncEditScreen(
                 targetRef = targetOptions.firstOrNull()?.ref.orEmpty()
             }
         }
+        LaunchedEffect(sourceType, sourceRef, sourcePath, useIgnoreFiles) {
+            val sourceChanged = syncSourceChanged(
+                previousType = previousSourceType,
+                previousRef = previousSourceRef,
+                previousPath = previousSourcePath,
+                currentType = sourceType,
+                currentRef = sourceRef,
+                currentPath = sourcePath,
+            )
+            var selectionForSource = ignoreFileNames
+            if (sourceChanged) {
+                selectionForSource = emptyList()
+                ignoreFileSelection = encodeIgnoreFileSelection(emptyList())
+                ignoreFileDraftSelection = encodeIgnoreFileSelection(emptyList())
+                availableIgnoreFileNames = emptyList()
+                showIgnoreFileSelection = false
+            }
+            previousSourceType = sourceType
+            previousSourceRef = sourceRef
+            previousSourcePath = sourcePath
+
+            if (
+                !useIgnoreFiles ||
+                sourcePath.isBlank() ||
+                (sourceType != SyncEndpointType.Local && sourceRef.isBlank())
+            ) {
+                availableIgnoreFileNames = emptyList()
+                showIgnoreFileSelection = false
+                return@LaunchedEffect
+            }
+
+            val discoveredFileNames = syncState.discoverSourceIgnoreFileNames(
+                sourceType = sourceType,
+                sourceRef = sourceRef,
+                sourcePath = sourcePath,
+            ).getOrElse {
+                availableIgnoreFileNames = emptyList()
+                showIgnoreFileSelection = false
+                return@LaunchedEffect
+            }
+            availableIgnoreFileNames = discoveredFileNames
+            val retainedSelection = retainAvailableIgnoreFileSelection(
+                selectedFileNames = selectionForSource,
+                availableFileNames = discoveredFileNames,
+            )
+            ignoreFileSelection = encodeIgnoreFileSelection(retainedSelection)
+            ignoreFileDraftSelection = encodeIgnoreFileSelection(retainedSelection)
+        }
 
         val strictEndpointValidation = editingTask == null
 
@@ -301,6 +371,8 @@ class SyncEditScreen(
                                 targetPath = targetPath.trim(),
                                 includeSubdirectories = includeSubdirectories,
                                 includeEmptyDirectories = includeEmptyDirectories,
+                                useIgnoreFiles = useIgnoreFiles,
+                                ignoreFileNames = ignoreFileNames,
                                 filterRaw = filterRaw.trim(),
                                 conflictPolicy = conflictPolicy,
                                 scheduleType = scheduleType,
@@ -534,6 +606,24 @@ class SyncEditScreen(
                     }
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) {
+                    AdvancedIgnoreConfiguration(
+                        enabled = useIgnoreFiles,
+                        selectedFileNames = ignoreFileNames,
+                        availableFileNames = availableIgnoreFileNames,
+                        onEnabledChange = { value ->
+                            useIgnoreFiles = value
+                            if (!value) {
+                                ignoreFileDraftSelection = ignoreFileSelection
+                                showIgnoreFileSelection = false
+                            }
+                        },
+                        onSelectFiles = {
+                            ignoreFileDraftSelection = ignoreFileSelection
+                            showIgnoreFileSelection = true
+                        },
+                    )
+                }
+                item(span = { GridItemSpan(maxLineSpan) }) {
                     OutlinedTextField(
                         value = filterRaw,
                         onValueChange = { item -> filterRaw = item },
@@ -620,6 +710,24 @@ class SyncEditScreen(
                 onDismiss = { showTargetPathSelector = false }
             )
         }
+
+        if (showIgnoreFileSelection) {
+            IgnoreFileSelectionDialog(
+                availableFileNames = availableIgnoreFileNames,
+                selectedFileNames = ignoreFileDraftNames,
+                onSelectionChange = { fileNames ->
+                    ignoreFileDraftSelection = encodeIgnoreFileSelection(fileNames)
+                },
+                onConfirm = {
+                    ignoreFileSelection = ignoreFileDraftSelection
+                    showIgnoreFileSelection = false
+                },
+                onDismiss = {
+                    ignoreFileDraftSelection = ignoreFileSelection
+                    showIgnoreFileSelection = false
+                },
+            )
+        }
     }
 }
 
@@ -645,3 +753,179 @@ private fun SyncPathTextField(
         singleLine = true,
     )
 }
+
+@Composable
+internal fun AdvancedIgnoreConfiguration(
+    enabled: Boolean,
+    selectedFileNames: List<String>,
+    availableFileNames: List<String>,
+    onEnabledChange: (Boolean) -> Unit,
+    onSelectFiles: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val normalizedSelection = normalizeSupportedIgnoreFileNames(selectedFileNames)
+    val normalizedAvailable = normalizeSupportedIgnoreFileNames(availableFileNames)
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 16.dp),
+            ) {
+                Text(AppStrings.ui_advanced_ignore)
+                Text(
+                    text = AppStrings.ui_advanced_ignore_description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = enabled,
+                onCheckedChange = onEnabledChange,
+                modifier = Modifier.testTag("sync-advanced-ignore-switch"),
+            )
+        }
+
+        if (enabled) {
+            Spacer(modifier = Modifier.height(8.dp))
+            if (normalizedAvailable.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("sync-ignore-file-selector")
+                        .clickable(onClick = onSelectFiles)
+                        .padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 16.dp),
+                    ) {
+                        Text(AppStrings.ui_ignore_files)
+                        Text(
+                            text = normalizedSelection
+                                .takeIf { fileNames -> fileNames.isNotEmpty() }
+                                ?.joinToString(", ")
+                                ?: AppStrings.ui_no_ignore_files_selected,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Default.ChevronRight,
+                        contentDescription = AppStrings.ui_select_ignore_files,
+                    )
+                }
+            } else {
+                Text(
+                    text = AppStrings.ui_no_ignore_files_found_in_source,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun IgnoreFileSelectionDialog(
+    availableFileNames: List<String>,
+    selectedFileNames: List<String>,
+    onSelectionChange: (List<String>) -> Unit,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val normalizedAvailable = normalizeSupportedIgnoreFileNames(availableFileNames)
+    val normalizedSelection = retainAvailableIgnoreFileSelection(
+        selectedFileNames = selectedFileNames,
+        availableFileNames = normalizedAvailable,
+    )
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(AppStrings.ui_ignore_file_selection) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 400.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                normalizedAvailable.forEach { fileName ->
+                    val selected = fileName in normalizedSelection
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("sync-ignore-file-$fileName")
+                            .toggleable(
+                                value = selected,
+                                role = Role.Checkbox,
+                                onValueChange = { checked ->
+                                    val updated = if (checked) {
+                                        normalizedSelection + fileName
+                                    } else {
+                                        normalizedSelection - fileName
+                                    }
+                                    onSelectionChange(
+                                        retainAvailableIgnoreFileSelection(
+                                            selectedFileNames = updated,
+                                            availableFileNames = normalizedAvailable,
+                                        )
+                                    )
+                                },
+                            )
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(
+                            checked = selected,
+                            onCheckedChange = null,
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(fileName)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(AppStrings.ui_confirm)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(AppStrings.ui_cancel)
+            }
+        },
+    )
+}
+
+internal fun encodeIgnoreFileSelection(fileNames: List<String>): String =
+    normalizeSupportedIgnoreFileNames(fileNames).joinToString("\n")
+
+internal fun decodeIgnoreFileSelection(encoded: String): List<String> =
+    normalizeSupportedIgnoreFileNames(encoded.lineSequence().toList())
+
+internal fun retainAvailableIgnoreFileSelection(
+    selectedFileNames: List<String>,
+    availableFileNames: List<String>,
+): List<String> {
+    val available = normalizeSupportedIgnoreFileNames(availableFileNames).toSet()
+    return normalizeSupportedIgnoreFileNames(selectedFileNames)
+        .filter { fileName -> fileName in available }
+}
+
+internal fun syncSourceChanged(
+    previousType: SyncEndpointType,
+    previousRef: String,
+    previousPath: String,
+    currentType: SyncEndpointType,
+    currentRef: String,
+    currentPath: String,
+): Boolean =
+    previousType != currentType || previousRef != currentRef || previousPath != currentPath

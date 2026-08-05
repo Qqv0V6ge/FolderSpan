@@ -14,6 +14,7 @@ import com.folderspan.editor.FileEditorSourceChangedException
 import com.folderspan.editor.FileEditorSourceSnapshot
 import com.folderspan.editor.FileEditorUnsupportedOperationException
 import com.folderspan.service.data.RenameInfo
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.PathUtils
 import kotlinx.coroutines.Dispatchers
@@ -117,13 +118,14 @@ private fun localEditorContentSource(
     ),
     snapshotBlock = {
         withContext(Dispatchers.Default) {
-            FileUtils.getFile(path).map(FileSimpleInfo::toEditorSourceSnapshot)
+            FileUtils.getFile(FileAccessPermission.Allowed, path)
+                .map(FileSimpleInfo::toEditorSourceSnapshot)
         }
     },
     readBlock = { start, end -> readLocalRange(path, start, end) },
     writeRangeBlock = { currentSize, start, data ->
         withContext(Dispatchers.Default) {
-            FileUtils.writeBytes(path, currentSize, data, start).mapCatching { success ->
+            FileUtils.writeBytes(FileAccessPermission.Allowed, path, currentSize, data, start).mapCatching { success ->
                 if (!success) throw IllegalStateException("写入本地文件范围失败")
             }
         }
@@ -193,7 +195,7 @@ private suspend fun openCachedNetworkEditorContentSource(
     }
 
     val actualSize = withContext(Dispatchers.Default) {
-        FileUtils.getFile(initialCachePath).map { cached -> cached.size }
+        FileUtils.getFile(FileAccessPermission.Allowed, initialCachePath).map { cached -> cached.size }
     }.getOrElse { error ->
         deleteLocalFileBestEffort(initialCachePath)
         return Result.failure(error)
@@ -410,6 +412,7 @@ private suspend fun readLocalRange(
     if (startOffset == endOffsetExclusive) return Result.success(byteArrayOf())
     val requestedSize = endOffsetExclusive - startOffset
     return FileUtils.readFileRangeChunks(
+        permission = FileAccessPermission.Allowed,
         path = path,
         start = startOffset,
         end = endOffsetExclusive,
@@ -440,7 +443,7 @@ private suspend fun replaceLocalFileAtomically(
     }
 
     val backup = withContext(Dispatchers.Default) {
-        FileUtils.rename(parts.parent, parts.name, backupName)
+        FileUtils.rename(FileAccessPermission.Allowed, parts.parent, parts.name, backupName)
     }
     if (backup.isFailure || !backup.getOrDefault(false)) {
         deleteLocalFileBestEffort(stagedPath)
@@ -448,11 +451,11 @@ private suspend fun replaceLocalFileAtomically(
     }
 
     val activate = withContext(Dispatchers.Default) {
-        FileUtils.rename(parts.parent, stagedName, parts.name)
+        FileUtils.rename(FileAccessPermission.Allowed, parts.parent, stagedName, parts.name)
     }
     if (activate.isFailure || !activate.getOrDefault(false)) {
         withContext(Dispatchers.Default) {
-            FileUtils.rename(parts.parent, backupName, parts.name)
+            FileUtils.rename(FileAccessPermission.Allowed, parts.parent, backupName, parts.name)
         }
         deleteLocalFileBestEffort(stagedPath)
         return Result.failure(activate.exceptionOrNull() ?: Exception("替换文件失败"))
@@ -525,15 +528,16 @@ private suspend fun writeFlowToLocalFile(
         val validation = validateEmptyContent(content)
         if (validation.isFailure) return validation
         val created = withContext(Dispatchers.Default) {
-            if (PathUtils.exists(path)) {
-                val deleted = FileUtils.deleteFile(path)
+            if (PathUtils.exists(FileAccessPermission.Allowed, path)) {
+                val deleted = FileUtils.deleteFile(FileAccessPermission.Allowed, path)
                 if (deleted.isFailure || !deleted.getOrDefault(false)) {
                     return@withContext Result.failure(
                         deleted.exceptionOrNull() ?: Exception("清空文件失败")
                     )
                 }
             }
-            FileUtils.createFile(path).flatMapBoolean(AppStrings.ui_failed_create_empty_file)
+            FileUtils.createFile(FileAccessPermission.Allowed, path)
+                .flatMapBoolean(AppStrings.ui_failed_create_empty_file)
         }
         if (created.isSuccess) {
             onProgress(0L, 0L)
@@ -557,6 +561,7 @@ private suspend fun writeFlowToLocalFile(
         }
     }
     return FileUtils.writeByteRanges(
+        permission = FileAccessPermission.Allowed,
         path = path,
         fileSize = newSize,
         ranges = ranges,
@@ -658,7 +663,9 @@ private suspend fun deleteDeviceFileBestEffort(device: Device, path: String) {
 private suspend fun deleteLocalFileBestEffort(path: String) {
     withContext(Dispatchers.Default) {
         runCatching {
-            if (PathUtils.exists(path)) FileUtils.deleteFile(path)
+            if (PathUtils.exists(FileAccessPermission.Allowed, path)) {
+                FileUtils.deleteFile(FileAccessPermission.Allowed, path)
+            }
         }
     }
 }
@@ -668,13 +675,16 @@ private suspend fun cleanupStaleEditorContentCaches(activePaths: Set<String> = e
         val separator = PathUtils.getPathSeparator()
         val cacheRoot = PathUtils.getCachePath().trimEnd('/', '\\')
         val directory = joinEditorPath(cacheRoot, FILE_EDITOR_CACHE_DIRECTORY, separator)
-        if (!PathUtils.exists(directory)) return@withContext
-        val entries = PathUtils.getFileAndFolder(directory).getOrDefault(emptyList())
+        if (!PathUtils.exists(FileAccessPermission.Allowed, directory)) return@withContext
+        val entries = PathUtils.getFileAndFolder(FileAccessPermission.Allowed, directory)
+            .getOrDefault(emptyList())
         selectStaleEditorCachePaths(
             entries = entries,
             activePaths = activePaths,
             nowMillis = Clock.System.now().toEpochMilliseconds(),
-        ).forEach { path -> runCatching { FileUtils.deleteFile(path) } }
+        ).forEach { path ->
+            runCatching { FileUtils.deleteFile(FileAccessPermission.Allowed, path) }
+        }
     }
 }
 
@@ -702,7 +712,7 @@ private fun buildEditorCachePath(name: String, suffix: String = "source"): Strin
     val separator = PathUtils.getPathSeparator()
     val cacheRoot = PathUtils.getCachePath().trimEnd('/', '\\')
     val directory = joinEditorPath(cacheRoot, FILE_EDITOR_CACHE_DIRECTORY, separator)
-    PathUtils.createDirectoryIfNotExists(directory)
+    PathUtils.createDirectoryIfNotExists(FileAccessPermission.Allowed, directory)
     val safeName = sanitizeEditorFileName(name.ifBlank { "file" })
     return joinEditorPath(
         directory,

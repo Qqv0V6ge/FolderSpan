@@ -18,6 +18,7 @@ import com.folderspan.ui.state.main.DeviceState
 import com.folderspan.ui.state.main.NetworkState
 import com.folderspan.ui.state.main.ShareSessionUnavailableException
 import com.folderspan.ui.state.main.TaskEndpointUnavailableException
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.PathUtils
 import com.folderspan.utils.toFileListingIssueMessage
 import kotlinx.coroutines.sync.Mutex
@@ -56,7 +57,7 @@ internal class FileStateDirectoryCollector(
         }
         return when (root.protocol) {
             FileProtocol.Local -> {
-                if (PathUtils.isSymbolicLink(root.path)) return emptyList()
+                if (PathUtils.isSymbolicLink(FileAccessPermission.Allowed, root.path)) return emptyList()
                 val listingIssuesByDirectory = mutableMapOf<String, Pair<Int, List<FilePropertyScanIssue>>>()
                 val listingIssuesMutex = Mutex()
                 collectDirectoryEntriesAdaptive(
@@ -87,7 +88,10 @@ internal class FileStateDirectoryCollector(
                     onDirectoryError = reportDirectoryError,
                 ) { directory ->
                     val entriesResult: Result<List<FileSimpleInfo>> = if (continueOnDirectoryError) {
-                        val listing = PathUtils.getFileAndFolderWithIssues(directory.path)
+                        val listing = PathUtils.getFileAndFolderWithIssues(
+                            FileAccessPermission.Allowed,
+                            directory.path,
+                        )
                             .getOrElse { error ->
                                 return@collectDirectoryEntriesAdaptive Result.failure(error)
                             }
@@ -101,7 +105,7 @@ internal class FileStateDirectoryCollector(
                         }
                         Result.success(listing.entries)
                     } else {
-                        PathUtils.getFileAndFolder(directory.path)
+                        PathUtils.getFileAndFolder(FileAccessPermission.Allowed, directory.path)
                     }
                     entriesResult.map { entries ->
                         entries
@@ -111,7 +115,10 @@ internal class FileStateDirectoryCollector(
                                     protocol = FileProtocol.Local,
                                     protocolId = "",
                                     isSymbolicLink = entry.isSymbolicLinkKnown && entry.isSymbolicLink ||
-                                        (!entry.isSymbolicLinkKnown && PathUtils.isSymbolicLink(entry.path)),
+                                        (!entry.isSymbolicLinkKnown && PathUtils.isSymbolicLink(
+                                            FileAccessPermission.Allowed,
+                                            entry.path,
+                                        )),
                                     isSymbolicLinkKnown = true,
                                 )
                             }

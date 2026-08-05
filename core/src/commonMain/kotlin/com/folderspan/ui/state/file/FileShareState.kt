@@ -17,6 +17,7 @@ import com.folderspan.ui.state.main.DeviceState
 import com.folderspan.ui.state.main.NetworkState
 import com.folderspan.ui.state.main.NotificationState
 import com.folderspan.utils.DeviceRequestLogUtils
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.SettingsUtils
 import kotlinx.coroutines.Dispatchers
@@ -523,7 +524,9 @@ class FileShareState : KoinComponent {
 
         val defaultShareFiles = withContext(Dispatchers.Default) {
             SettingsUtils.easyFileShare.getSharePaths()
-                .mapNotNull { path -> FileUtils.getFile(path).getOrNull() }
+                .mapNotNull { path ->
+                    FileUtils.getFile(FileAccessPermission.Allowed, path).getOrNull()
+                }
                 .distinctBy { item -> item.path }
         }
         files.apply {

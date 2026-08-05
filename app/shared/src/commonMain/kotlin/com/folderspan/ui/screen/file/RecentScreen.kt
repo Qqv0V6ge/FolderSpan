@@ -68,6 +68,7 @@ import com.folderspan.ui.state.file.FileRecentState
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.main.DeviceState
 import com.folderspan.ui.state.main.NetworkState
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
@@ -245,7 +246,7 @@ class RecentScreen : AppScreenRoute {
 
                     if (!recent.isDirectory) {
                         withContext(Dispatchers.Default) {
-                            FileUtils.openFile(recent.path)
+                            FileUtils.openFile(FileAccessPermission.Allowed, recent.path)
                         }
                     }
                     navigator.pop()

@@ -3,6 +3,7 @@ package com.folderspan.service.network
 import com.folderspan.data.main.network.Network
 import com.folderspan.exception.NetworkUnsupportedException
 import com.folderspan.service.http.client.createNoProxyHttpClient
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
 import io.ktor.client.*
@@ -219,7 +220,13 @@ internal class KtorS3NetworkClient(
                     if (read <= 0) break
                     val chunk = buffer.copyOf(read)
                     val fileSize = if (totalBytes > 0L) totalBytes else offset + read
-                    val writeResult = FileUtils.writeBytes(localPath, fileSize, chunk, offset)
+                    val writeResult = FileUtils.writeBytes(
+                        FileAccessPermission.Allowed,
+                        localPath,
+                        fileSize,
+                        chunk,
+                        offset,
+                    )
                     if (writeResult.isFailure) {
                         val error = writeResult.exceptionOrNull() ?: Exception("写入失败")
                         return@executeSignedRequest Result.failure(error)
@@ -425,7 +432,11 @@ internal class KtorS3NetworkClient(
 
                     override suspend fun writeTo(channel: ByteWriteChannel) {
                         var doneBytes = 0L
-                        FileUtils.readFileChunks(localPath, 1024L * 1024L).collect { result ->
+                        FileUtils.readFileChunks(
+                            FileAccessPermission.Allowed,
+                            localPath,
+                            1024L * 1024L,
+                        ).collect { result ->
                             val chunk = result.getOrElse { error -> throw error }.second
                             if (chunk.isEmpty()) return@collect
                             channel.writeFully(chunk)
@@ -526,7 +537,7 @@ internal class KtorS3NetworkClient(
             if (endExclusive <= start) continue
 
             val partBytesResult = withBlockingFileIo {
-                FileUtils.readFileRange(localPath, start, endExclusive)
+                FileUtils.readFileRange(FileAccessPermission.Allowed, localPath, start, endExclusive)
             }
             if (partBytesResult.isFailure) {
                 return Result.failure(partBytesResult.exceptionOrNull() ?: Exception("读取分片失败"))
@@ -785,7 +796,9 @@ internal class KtorS3NetworkClient(
         fileSize: Long,
         partSize: Long,
     ): S3MultipartResumeState? = withBlockingFileIo {
-        val lines = runCatching { FileUtils.readFileLines(statePath) }.getOrDefault(emptyList())
+        val lines = runCatching {
+            FileUtils.readFileLines(FileAccessPermission.Allowed, statePath)
+        }.getOrDefault(emptyList())
         if (lines.isEmpty()) return@withBlockingFileIo null
 
         var version: String? = null
@@ -863,12 +876,12 @@ internal class KtorS3NetworkClient(
         }
 
         runCatching {
-            runCatching { FileUtils.deleteFile(statePath) }
-            val createResult = FileUtils.createFile(statePath)
+            runCatching { FileUtils.deleteFile(FileAccessPermission.Allowed, statePath) }
+            val createResult = FileUtils.createFile(FileAccessPermission.Allowed, statePath)
             if (createResult.isFailure) {
                 throw createResult.exceptionOrNull() ?: Exception("创建续传状态文件失败")
             }
-            FileUtils.appendToFile(statePath, content)
+            FileUtils.appendToFile(FileAccessPermission.Allowed, statePath, content)
         }.onFailure { error ->
             LogKit.w("S3 保存续传状态失败: ${error.message}")
         }
@@ -876,12 +889,12 @@ internal class KtorS3NetworkClient(
 
     private suspend fun clearMultipartState(statePath: String) = withBlockingFileIo {
         runCatching {
-            FileUtils.deleteFile(statePath)
+            FileUtils.deleteFile(FileAccessPermission.Allowed, statePath)
         }
     }
 
     private suspend fun localExistingFileSize(localPath: String): Long = withBlockingFileIo {
-        val localFile = FileUtils.getFile(localPath).getOrNull()
+        val localFile = FileUtils.getFile(FileAccessPermission.Allowed, localPath).getOrNull()
         if (localFile == null || localFile.isDirectory) {
             0L
         } else {
@@ -892,13 +905,13 @@ internal class KtorS3NetworkClient(
     private suspend fun prepareLocalFileForDownload(localPath: String, keepExisting: Boolean): Result<Boolean> =
         withBlockingFileIo {
             if (!keepExisting) {
-                runCatching { FileUtils.deleteFile(localPath) }
+                runCatching { FileUtils.deleteFile(FileAccessPermission.Allowed, localPath) }
             }
-            val exists = FileUtils.getFile(localPath).isSuccess
+            val exists = FileUtils.getFile(FileAccessPermission.Allowed, localPath).isSuccess
             if (exists) {
                 Result.success(true)
             } else {
-                FileUtils.createFile(localPath)
+                FileUtils.createFile(FileAccessPermission.Allowed, localPath)
             }
         }
 
@@ -1241,7 +1254,7 @@ internal class KtorS3NetworkClient(
             return hintedSize
         }
         return withBlockingFileIo {
-            FileUtils.getFile(localPath).getOrNull()?.size ?: -1L
+            FileUtils.getFile(FileAccessPermission.Allowed, localPath).getOrNull()?.size ?: -1L
         }
     }
 

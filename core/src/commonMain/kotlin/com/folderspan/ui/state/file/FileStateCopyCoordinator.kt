@@ -23,6 +23,7 @@ import com.folderspan.service.file.runDeviceTransportPipeline
 import com.folderspan.service.operation.delayForHttpTransferBackoff
 import com.folderspan.service.webrtc.client.WebRtcDeviceFileClient
 import com.folderspan.ui.state.main.*
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.PathUtils
@@ -567,7 +568,7 @@ internal class FileStateCopyCoordinator(
                 }
                 networkAccess.copyTo(task, tempInfo, destination)
             } finally {
-                runCatching { FileUtils.deleteFile(tempPath) }
+                runCatching { FileUtils.deleteFile(FileAccessPermission.Allowed, tempPath) }
             }
         }
     }
@@ -772,7 +773,7 @@ internal class FileStateCopyCoordinator(
 
         if (declaredSize == 0L) {
             ensureSourceDeviceConnected()
-            val createResult = FileUtils.createFile(tempInfo.path)
+            val createResult = FileUtils.createFile(FileAccessPermission.Allowed, tempInfo.path)
             if (createResult.isFailure || !createResult.getOrDefault(false)) {
                 return Result.failure(createResult.exceptionOrNull() ?: Exception("创建临时文件失败"))
             }
@@ -914,6 +915,7 @@ internal class FileStateCopyCoordinator(
             writeChunk = { chunk: DeviceTransportChunk ->
                 ensureRunning()
                 FileUtils.writeBytes(
+                    permission = FileAccessPermission.Allowed,
                     path = tempInfo.path,
                     fileSize = declaredSize,
                     data = chunk.bytes,
@@ -944,7 +946,7 @@ internal class FileStateCopyCoordinator(
             }
             copyFromTemp(tempInfo)
         } finally {
-            runCatching { FileUtils.deleteFile(tempPath) }
+            runCatching { FileUtils.deleteFile(FileAccessPermission.Allowed, tempPath) }
         }
     }
 
@@ -997,7 +999,7 @@ internal class FileStateCopyCoordinator(
     private fun buildSyncTempPath(name: String): String {
         val separator = PathUtils.getPathSeparator()
         val directory = PathUtils.getCachePath().trimEnd('/', '\\') + separator + "sync-stage"
-        PathUtils.createDirectoryIfNotExists(directory)
+        PathUtils.createDirectoryIfNotExists(FileAccessPermission.Allowed, directory)
         val safeName = name.ifBlank { "sync-item" }
         return directory + separator + "${Clock.System.now().toEpochMilliseconds()}-$safeName"
     }

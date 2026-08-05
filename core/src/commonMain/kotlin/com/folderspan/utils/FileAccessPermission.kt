@@ -1,6 +1,7 @@
 package com.folderspan.utils
 
 import com.folderspan.exception.AuthorityException
+import strings.AppStrings
 
 /**
  * 可信调用方为单次文件系统操作作出的访问决定。
@@ -22,7 +23,7 @@ internal fun hasFileAccess(permission: FileAccessPermission): Boolean =
     permission == FileAccessPermission.Allowed
 
 internal fun fileAccessDeniedException(): AuthorityException =
-    AuthorityException("没有权限访问文件系统")
+    AuthorityException(AppStrings.error_path_access_denied)
 
 internal fun <T> deniedFileAccessResult(): Result<T> =
     Result.failure(fileAccessDeniedException())

@@ -15,6 +15,7 @@ import com.folderspan.ui.state.main.TaskEndpointUnavailableException
 import com.folderspan.ui.state.main.TaskState
 import com.folderspan.ui.state.main.TaskType
 import com.folderspan.ui.state.main.resolveTaskFailureMessage
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.PathUtils
 import kotlinx.coroutines.CancellationException
@@ -180,10 +181,11 @@ internal class FilePasteTaskExecutor(
             FileProtocol.Local -> withContext(Dispatchers.Default) {
                 runCatching {
                     if (target.isDirectory) {
-                        PathUtils.deleteDirectory(target.path)
+                        PathUtils.deleteDirectory(FileAccessPermission.Allowed, target.path)
                         true
                     } else {
-                        FileUtils.deleteFile(target.path).getOrElse { failure -> throw failure }
+                        FileUtils.deleteFile(FileAccessPermission.Allowed, target.path)
+                            .getOrElse { failure -> throw failure }
                     }
                 }.fold(
                     onSuccess = { Result.success(it) },

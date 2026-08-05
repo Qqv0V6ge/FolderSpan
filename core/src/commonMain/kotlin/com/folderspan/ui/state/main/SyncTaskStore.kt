@@ -2,6 +2,7 @@ package com.folderspan.ui.state.main
 
 import strings.AppStrings
 
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.PathUtils
@@ -47,8 +48,8 @@ class TempSyncTaskStore(
 
     override fun loadTasks(): List<SyncTask> = withOperationLock {
         val taskDir = buildTaskDirPath()
-        if (!PathUtils.exists(taskDir)) return@withOperationLock emptyList()
-        PathUtils.getFileAndFolder(taskDir)
+        if (!PathUtils.exists(FileAccessPermission.Allowed, taskDir)) return@withOperationLock emptyList()
+        PathUtils.getFileAndFolder(FileAccessPermission.Allowed, taskDir)
             .getOrDefault(emptyList())
             .filter { file -> !file.isDirectory && file.name.startsWith(SYNC_TASK_STORE_TASK_FILE_PREFIX) }
             .mapNotNull { file -> loadTaskFile(file.path) }
@@ -77,11 +78,12 @@ class TempSyncTaskStore(
 
     override fun appendRun(record: SyncRunRecord) = withOperationLock {
         ensureParentDirectory(buildRunFilePath(record.taskId))
-        FileUtils.createFile(buildRunFilePath(record.taskId)).onFailure { error ->
+        FileUtils.createFile(FileAccessPermission.Allowed, buildRunFilePath(record.taskId)).onFailure { error ->
             LogKit.e(AppStrings.ui_failed_create_synchronization_running_record_taskid_arg0.format(arg0 = (record.taskId).toString()), error)
         }
         runCatching {
             FileUtils.appendToFile(
+                FileAccessPermission.Allowed,
                 buildRunFilePath(record.taskId),
                 encodeProtoLine(record) + "\n",
             )
@@ -103,7 +105,9 @@ class TempSyncTaskStore(
 
     private fun loadTaskFile(path: String): SyncTask? {
         return runCatching {
-            val content = FileUtils.readFile(path).getOrElse { failure -> throw failure }.decodeToString()
+            val content = FileUtils.readFile(FileAccessPermission.Allowed, path)
+                .getOrElse { failure -> throw failure }
+                .decodeToString()
             decodeProtoLine<SyncTask>(content)
         }.onFailure { error ->
             LogKit.e(AppStrings.ui_failed_read_synchronization_task_file_path_arg0.format(arg0 = (path).toString()), error)
@@ -126,9 +130,11 @@ class TempSyncTaskStore(
 
     private fun loadMeta(): SyncTaskStoreMeta {
         val path = buildMetaFilePath()
-        if (!PathUtils.exists(path)) return SyncTaskStoreMeta()
+        if (!PathUtils.exists(FileAccessPermission.Allowed, path)) return SyncTaskStoreMeta()
         return runCatching {
-            val content = FileUtils.readFile(path).getOrElse { failure -> throw failure }.decodeToString()
+            val content = FileUtils.readFile(FileAccessPermission.Allowed, path)
+                .getOrElse { failure -> throw failure }
+                .decodeToString()
             decodeProtoLine<SyncTaskStoreMeta>(content)
         }.onFailure { error ->
             LogKit.e(AppStrings.ui_failed_read_synchronization_task_warehouse_metadata_path_arg0.format(arg0 = (path).toString()), error)
@@ -149,8 +155,8 @@ class TempSyncTaskStore(
 
     private fun loadRunRecordsLocked(taskId: Long): List<SyncRunRecord> {
         val path = buildRunFilePath(taskId)
-        if (!PathUtils.exists(path)) return emptyList()
-        return FileUtils.readFileLines(path)
+        if (!PathUtils.exists(FileAccessPermission.Allowed, path)) return emptyList()
+        return FileUtils.readFileLines(FileAccessPermission.Allowed, path)
             .mapNotNull { line ->
                 val trimmed = line.trim()
                 if (trimmed.isEmpty()) return@mapNotNull null
@@ -181,13 +187,16 @@ class TempSyncTaskStore(
         ensureParentDirectory(path)
         val tempPath = "$path.tmp"
         runCatching {
-            if (PathUtils.exists(tempPath)) {
-                FileUtils.deleteFile(tempPath).getOrElse { failure -> throw failure }
+            if (PathUtils.exists(FileAccessPermission.Allowed, tempPath)) {
+                FileUtils.deleteFile(FileAccessPermission.Allowed, tempPath)
+                    .getOrElse { failure -> throw failure }
             }
-            FileUtils.createFile(tempPath).getOrElse { failure -> throw failure }
-            FileUtils.appendToFile(tempPath, content)
-            if (PathUtils.exists(path)) {
-                FileUtils.deleteFile(path).getOrElse { failure -> throw failure }
+            FileUtils.createFile(FileAccessPermission.Allowed, tempPath)
+                .getOrElse { failure -> throw failure }
+            FileUtils.appendToFile(FileAccessPermission.Allowed, tempPath, content)
+            if (PathUtils.exists(FileAccessPermission.Allowed, path)) {
+                FileUtils.deleteFile(FileAccessPermission.Allowed, path)
+                    .getOrElse { failure -> throw failure }
             }
             renameSiblingFile(tempPath, path).getOrElse { failure -> throw failure }
         }.onFailure { error ->
@@ -196,8 +205,8 @@ class TempSyncTaskStore(
     }
 
     private fun deleteFileIfExists(path: String, label: String) {
-        if (!PathUtils.exists(path)) return
-        FileUtils.deleteFile(path).onFailure { error ->
+        if (!PathUtils.exists(FileAccessPermission.Allowed, path)) return
+        FileUtils.deleteFile(FileAccessPermission.Allowed, path).onFailure { error ->
             LogKit.e(AppStrings.ui_failed_delete_arg0_path_arg1.format(arg0 = (label).toString(), arg1 = (path).toString()), error)
         }
     }
@@ -205,6 +214,7 @@ class TempSyncTaskStore(
     private fun renameSiblingFile(fromPath: String, toPath: String): Result<Boolean> {
         val separator = PathUtils.getPathSeparator()
         return FileUtils.rename(
+            permission = FileAccessPermission.Allowed,
             path = buildParentPath(fromPath),
             oldName = fromPath.substringAfterLast(separator),
             newName = toPath.substringAfterLast(separator),
@@ -212,7 +222,7 @@ class TempSyncTaskStore(
     }
 
     private fun ensureParentDirectory(path: String) {
-        PathUtils.createDirectoryIfNotExists(buildParentPath(path))
+        PathUtils.createDirectoryIfNotExists(FileAccessPermission.Allowed, buildParentPath(path))
     }
 
     private fun buildTaskDirPath(): String {

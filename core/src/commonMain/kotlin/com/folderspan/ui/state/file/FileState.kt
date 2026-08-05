@@ -16,6 +16,7 @@ import com.folderspan.exception.EmptyDataException
 import com.folderspan.extensions.*
 import com.folderspan.service.operation.TraversalScanProgress
 import com.folderspan.ui.state.main.*
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.PathUtils
 import com.folderspan.utils.PlatformMemoryManager
 import kotlinx.coroutines.*
@@ -214,7 +215,7 @@ class FileState : KoinComponent {
     val rootPaths: StateFlow<List<PathInfo>> = _rootPaths
 
     init {
-        PathUtils.getRootPaths().onSuccess {
+        PathUtils.getRootPaths(FileAccessPermission.Allowed).onSuccess {
             _rootPaths.value = it
             _rootPath.value = it.firstOrNull() ?: PathInfo("", 0, 0)
         }

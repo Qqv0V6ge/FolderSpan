@@ -7,6 +7,7 @@ import com.folderspan.service.data.UpdateBookmarkRequest
 import com.folderspan.ui.state.device.DeviceCertificateState
 import com.folderspan.ui.state.file.DrawerBookmark
 import com.folderspan.utils.BookmarkManager
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.LogKit
 
 class DeviceBookmarkService(
@@ -18,7 +19,12 @@ class DeviceBookmarkService(
         if (authResult.isFailure) {
             return Result.failure(authResult.exceptionOrNull() ?: AuthorityException("无效的认证令牌"))
         }
-        val denied = deviceCertificateState.checkPermission(authToken, "bookmark", "read")
+        val denied = deviceCertificateState.checkPermission(
+            FileAccessPermission.Denied,
+            authToken,
+            "bookmark",
+            "read",
+        )
         if (denied) {
             return Result.failure(AuthorityException("没有权限访问"))
         }
@@ -66,7 +72,12 @@ class DeviceBookmarkService(
         if (authResult.isFailure) {
             return Result.failure(authResult.exceptionOrNull() ?: AuthorityException("无效的认证令牌"))
         }
-        val denied = deviceCertificateState.checkPermission(authToken, "bookmark", permission)
+        val denied = deviceCertificateState.checkPermission(
+            FileAccessPermission.Denied,
+            authToken,
+            "bookmark",
+            permission,
+        )
         if (denied) {
             return Result.failure(AuthorityException(forbiddenMessage))
         }

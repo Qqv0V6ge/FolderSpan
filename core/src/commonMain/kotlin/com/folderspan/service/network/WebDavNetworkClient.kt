@@ -5,6 +5,7 @@ import com.folderspan.data.main.network.WebDavAuthType
 import com.folderspan.data.main.network.WebDavDriveExtras
 import com.folderspan.exception.NetworkUnsupportedException
 import com.folderspan.service.http.client.createNoProxyHttpClient
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
 import strings.AppStrings
@@ -118,7 +119,7 @@ internal class WebDavNetworkClient(
                     return@execute Result.failure(Exception(body))
                 }
                 val createResult = withContext(Dispatchers.Default) {
-                    FileUtils.createFile(localPath)
+                    FileUtils.createFile(FileAccessPermission.Allowed, localPath)
                 }
                 if (createResult.isFailure) {
                     return@execute Result.failure(createResult.exceptionOrNull() ?: Exception("创建文件失败"))
@@ -131,7 +132,13 @@ internal class WebDavNetworkClient(
                     if (read <= 0) break
                     val chunk = buffer.copyOf(read)
                     val fileSize = maxOf(size, offset + read)
-                    val writeResult = FileUtils.writeBytes(localPath, fileSize, chunk, offset)
+                    val writeResult = FileUtils.writeBytes(
+                        FileAccessPermission.Allowed,
+                        localPath,
+                        fileSize,
+                        chunk,
+                        offset,
+                    )
                     if (writeResult.isFailure) {
                         return@execute Result.failure(writeResult.exceptionOrNull() ?: Exception("写入失败"))
                     }
@@ -209,7 +216,11 @@ internal class WebDavNetworkClient(
 
                     override suspend fun writeTo(channel: ByteWriteChannel) {
                         var doneBytes = 0L
-                        FileUtils.readFileChunks(localPath, WEBDAV_CHUNK_SIZE).collect { result ->
+                        FileUtils.readFileChunks(
+                            FileAccessPermission.Allowed,
+                            localPath,
+                            WEBDAV_CHUNK_SIZE,
+                        ).collect { result ->
                             val chunk = result.getOrElse { error ->
                                 throw error
                             }.second

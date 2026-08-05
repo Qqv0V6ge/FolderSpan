@@ -454,7 +454,7 @@ class DeviceState : KoinComponent {
         try {
             val path = "${PathUtils.getCachePath()}${PathUtils.getPathSeparator()}scanner_server_cache"
             val readFile = withContext(Dispatchers.Default) {
-                FileUtils.readFile(path)
+                FileUtils.readFile(FileAccessPermission.Allowed, path)
             }
             currentCoroutineContext().ensureActive()
             // 扫描结果收集到本地集合，避免跨线程修改共享可变集合
@@ -535,10 +535,11 @@ class DeviceState : KoinComponent {
 
             val toByteArray = scannedIps.joinToString(",").toByteArray()
             FileUtils.writeBytes(
-                path,
+                permission = FileAccessPermission.Allowed,
+                path = path,
                 fileSize = toByteArray.size.toLong(),
                 data = toByteArray,
-                offset = 0
+                offset = 0,
             )
         } finally {
             if (scannerJob == currentJob) {

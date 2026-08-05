@@ -292,6 +292,8 @@ data class SyncTask(
     @EncodeDefault val includeSubdirectories: Boolean = true,
     @EncodeDefault val includeEmptyDirectories: Boolean = true,
     @EncodeDefault val filterRaw: String = "",
+    @EncodeDefault val useIgnoreFiles: Boolean = false,
+    @EncodeDefault val ignoreFileNames: List<String> = emptyList(),
     @EncodeDefault val conflictPolicy: SyncConflictPolicy = SyncConflictPolicy.Replace,
     @EncodeDefault val scheduleType: SyncScheduleType = SyncScheduleType.Manual,
     @EncodeDefault val intervalMinutes: Long = 0,

@@ -17,6 +17,7 @@ import com.folderspan.ui.state.main.ShareSessionUnavailableException
 import com.folderspan.ui.state.main.Task
 import com.folderspan.ui.state.main.TaskEndpointUnavailableException
 import com.folderspan.ui.state.main.TaskType
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -57,7 +58,7 @@ internal class FileOperationIgnoreResolver(
     ): Result<List<String>> {
         return when (protocol) {
             FileProtocol.Local -> withContext(Dispatchers.Default) {
-                runCatching { FileUtils.readFileLines(filePath) }
+                runCatching { FileUtils.readFileLines(FileAccessPermission.Allowed, filePath) }
             }
 
             FileProtocol.Device -> {

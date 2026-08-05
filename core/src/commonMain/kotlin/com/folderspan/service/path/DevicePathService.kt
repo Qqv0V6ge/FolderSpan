@@ -12,6 +12,7 @@ import com.folderspan.service.data.DeleteDirectoryRequest
 import com.folderspan.service.data.ListRequest
 import com.folderspan.service.data.PathExistsRequest
 import com.folderspan.ui.state.device.DeviceCertificateState
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.PathUtils
 import com.folderspan.utils.SettingsUtils
@@ -36,7 +37,7 @@ class DevicePathService internal constructor(
         deviceCertificateState = deviceCertificateState,
         listDirectory = { path ->
             withContext(Dispatchers.Default) {
-                path.getFileAndFolder()
+                path.getFileAndFolder(FileAccessPermission.Denied)
             }
         },
         listLimiter = defaultDirectoryListLimiter(
@@ -50,7 +51,12 @@ class DevicePathService internal constructor(
         if (authResult.isFailure) {
             return Result.failure(authResult.exceptionOrNull() ?: AuthorityException("无效的认证令牌"))
         }
-        val denied = deviceCertificateState.checkPermission(authToken, request.path, "read")
+        val denied = deviceCertificateState.checkPermission(
+            FileAccessPermission.Denied,
+            authToken,
+            request.path,
+            "read",
+        )
         if (denied) {
             return Result.failure(AuthorityException(AppStrings.error_path_access_denied))
         }
@@ -84,19 +90,19 @@ class DevicePathService internal constructor(
         if (authResult.isFailure) {
             return Result.failure(authResult.exceptionOrNull() ?: AuthorityException("无效的认证令牌"))
         }
-        val denied = deviceCertificateState.checkPermission(authToken, "rootPaths", "read")
+        val denied = deviceCertificateState.checkPermission(
+            FileAccessPermission.Denied,
+            authToken,
+            "rootPaths",
+            "read",
+        )
         if (denied) {
             return Result.failure(AuthorityException("没有权限访问根目录"))
         }
         val rootPaths = withContext(Dispatchers.Default) {
-            PathUtils.getRootPaths()
+            PathUtils.getRootPaths(FileAccessPermission.Denied)
         }
-        val result = if (rootPaths.isFailure) {
-            emptyList()
-        } else {
-            rootPaths.getOrNull() ?: emptyList()
-        }
-        return Result.success(result)
+        return rootPaths
     }
 
     suspend fun exists(authToken: String, request: PathExistsRequest): Result<Boolean> {
@@ -106,7 +112,7 @@ class DevicePathService internal constructor(
             permission = "read",
             emptyPathMessage = "路径不能为空",
         ) {
-            PathUtils.exists(request.path)
+            PathUtils.exists(FileAccessPermission.Denied, request.path)
         }
     }
 
@@ -117,7 +123,7 @@ class DevicePathService internal constructor(
             permission = "write",
             emptyPathMessage = "路径不能为空",
         ) {
-            PathUtils.createDirectoryIfNotExists(request.path)
+            PathUtils.createDirectoryIfNotExists(FileAccessPermission.Denied, request.path)
             true
         }
     }
@@ -129,7 +135,7 @@ class DevicePathService internal constructor(
             permission = "remove",
             emptyPathMessage = "路径不能为空",
         ) {
-            PathUtils.deleteDirectory(request.path)
+            PathUtils.deleteDirectory(FileAccessPermission.Denied, request.path)
             true
         }
     }
@@ -145,7 +151,12 @@ class DevicePathService internal constructor(
         if (authResult.isFailure) {
             return Result.failure(authResult.exceptionOrNull() ?: AuthorityException("无效的认证令牌"))
         }
-        val denied = deviceCertificateState.checkPermission(authToken, path, permission)
+        val denied = deviceCertificateState.checkPermission(
+            FileAccessPermission.Denied,
+            authToken,
+            path,
+            permission,
+        )
         if (denied) {
             return Result.failure(AuthorityException(AppStrings.error_path_access_denied))
         }

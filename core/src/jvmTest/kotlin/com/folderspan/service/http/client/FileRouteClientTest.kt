@@ -12,6 +12,7 @@ import com.folderspan.service.operation.HttpTransferRuntimeMemoryStatus
 import com.folderspan.service.operation.HttpTransferRuntimeTuning
 import com.folderspan.service.operation.HttpTransferStatus
 import com.folderspan.service.operation.HttpTransferStatusHeaders
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.ProtoBufCodec
 import com.folderspan.utils.SettingsUtils
@@ -141,7 +142,12 @@ class FileRouteClientTest {
             assertEquals(payload.size.toLong(), target.length())
             assertContentEquals(
                 payload,
-                FileUtils.readFileRange(target.absolutePath, 0L, payload.size.toLong()).getOrThrow()
+                FileUtils.readFileRange(
+                    FileAccessPermission.Allowed,
+                    target.absolutePath,
+                    0L,
+                    payload.size.toLong(),
+                ).getOrThrow()
             )
         }
     }
@@ -193,6 +199,7 @@ class FileRouteClientTest {
             assertContentEquals(
                 payload,
                 FileUtils.readFileRange(
+                    FileAccessPermission.Allowed,
                     target.absolutePath,
                     localOffset,
                     localOffset + payload.size.toLong(),
@@ -365,7 +372,12 @@ class FileRouteClientTest {
                 assertEquals(payload.size, progressEvents.sumOf { it.second })
                 assertContentEquals(
                     payload,
-                    FileUtils.readFileRange(target.absolutePath, 0L, payload.size.toLong()).getOrThrow()
+                    FileUtils.readFileRange(
+                        FileAccessPermission.Allowed,
+                        target.absolutePath,
+                        0L,
+                        payload.size.toLong(),
+                    ).getOrThrow()
                 )
             }
         }
@@ -491,6 +503,7 @@ class FileRouteClientTest {
             assertContentEquals(
                 payload,
                 FileUtils.readFileRange(
+                    FileAccessPermission.Allowed,
                     File(tempDir, "nested/small.bin").absolutePath,
                     0L,
                     payload.size.toLong(),
@@ -545,7 +558,12 @@ class FileRouteClientTest {
             assertEquals(setOf("one-mib.bin", "tiny.bin"), result.getOrThrow())
             assertContentEquals(
                 payload,
-                FileUtils.readFileRange(File(tempDir, "one-mib.bin").absolutePath, 0L, payload.size.toLong()).getOrThrow()
+                FileUtils.readFileRange(
+                    FileAccessPermission.Allowed,
+                    File(tempDir, "one-mib.bin").absolutePath,
+                    0L,
+                    payload.size.toLong(),
+                ).getOrThrow()
             )
         }
     }
@@ -594,7 +612,12 @@ class FileRouteClientTest {
             assertEquals(setOf("done.bin"), result.exceptionOrNull()?.completedArchiveRelativePaths().orEmpty())
             assertContentEquals(
                 firstPayload,
-                FileUtils.readFileRange(File(tempDir, "done.bin").absolutePath, 0L, firstPayload.size.toLong()).getOrThrow()
+                FileUtils.readFileRange(
+                    FileAccessPermission.Allowed,
+                    File(tempDir, "done.bin").absolutePath,
+                    0L,
+                    firstPayload.size.toLong(),
+                ).getOrThrow()
             )
         }
     }

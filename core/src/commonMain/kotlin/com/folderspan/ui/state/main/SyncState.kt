@@ -10,6 +10,9 @@ import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.DiskBase
 import com.folderspan.data.main.Local
 import com.folderspan.data.main.network.buildProtocolId
+import com.folderspan.ignore.SupportedIgnoreFileNames
+import com.folderspan.ignore.findExistingSupportedIgnoreFileNames
+import com.folderspan.ignore.normalizeSupportedIgnoreFileNames
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.utils.PathUtils
 import com.folderspan.utils.SyncSnapshotChangeNotifier
@@ -201,11 +204,44 @@ class SyncState(
             return Result.failure(IllegalArgumentException(error))
         }
 
+        val normalizedIgnoreFileNames = normalizeSupportedIgnoreFileNames(task.ignoreFileNames)
+        if (task.useIgnoreFiles) {
+            val unsupported = task.ignoreFileNames.firstOrNull { fileName ->
+                fileName !in SupportedIgnoreFileNames
+            }
+            if (unsupported != null) {
+                return Result.failure(
+                    IllegalArgumentException(
+                        AppStrings.ui_unsupported_ignore_file_arg0.format(arg0 = unsupported)
+                    )
+                )
+            }
+            if (normalizedIgnoreFileNames.isEmpty()) {
+                return Result.failure(
+                    IllegalArgumentException(AppStrings.ui_select_at_least_one_ignore_file)
+                )
+            }
+            val discovered = discoverSourceIgnoreFileNames(
+                sourceType = task.sourceType,
+                sourceRef = task.sourceRef,
+                sourcePath = task.sourcePath,
+            ).getOrElse { error -> return Result.failure(error) }
+            val missing = normalizedIgnoreFileNames.firstOrNull { fileName -> fileName !in discovered }
+            if (missing != null) {
+                return Result.failure(
+                    IllegalArgumentException(
+                        AppStrings.ui_ignore_file_not_found_in_source_arg0.format(arg0 = missing)
+                    )
+                )
+            }
+        }
+
         val now = nowMillis()
         val normalized = task.copy(
             id = task.id.coerceAtLeast(0L),
             sourcePath = normalizePath(task.sourcePath),
             targetPath = normalizePath(task.targetPath),
+            ignoreFileNames = normalizedIgnoreFileNames,
             createdAt = if (task.createdAt > 0L) task.createdAt else now,
             updatedAt = now,
             nextRunAt = computeNextRun(task.copy(updatedAt = now), now),
@@ -217,6 +253,33 @@ class SyncState(
         notifyChanged()
         SyncSnapshotChangeNotifier.onSyncTasksConfigurationChanged()
         return Result.success(saved)
+    }
+
+    suspend fun discoverSourceIgnoreFileNames(
+        sourceType: SyncEndpointType,
+        sourceRef: String,
+        sourcePath: String,
+    ): Result<List<String>> {
+        val sourceDesk = resolveEndpoint(sourceType, sourceRef)
+            ?: return Result.failure(IllegalStateException(AppStrings.ui_source_endpoint_unavailable))
+        val normalizedSourcePath = normalizePath(sourcePath)
+        val sourceInfo = endpointFiles.readPathInfo(
+            type = sourceType,
+            ref = sourceRef,
+            desk = sourceDesk,
+            path = normalizedSourcePath,
+        ).getOrElse { error -> return Result.failure(error) }
+        if (sourceInfo?.isDirectory != true) {
+            return Result.failure(
+                IllegalArgumentException(AppStrings.ui_advanced_ignore_requires_directory_source)
+            )
+        }
+        return endpointFiles.listChildren(
+            type = sourceType,
+            ref = sourceRef,
+            desk = sourceDesk,
+            path = normalizedSourcePath,
+        ).map(::findExistingSupportedIgnoreFileNames)
     }
 
     fun newTaskTemplate(): SyncTask {

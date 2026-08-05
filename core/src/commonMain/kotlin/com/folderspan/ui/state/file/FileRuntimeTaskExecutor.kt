@@ -17,6 +17,7 @@ import com.folderspan.service.http.client.*
 import com.folderspan.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_LENGTH
 import com.folderspan.service.operation.*
 import com.folderspan.ui.state.main.*
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.PathUtils
@@ -1828,7 +1829,12 @@ internal class FileRuntimeTaskExecutor(
 
         suspend fun readChunk(startOffset: Long, endOffset: Long): Result<ByteArray> {
             return when (entry.srcProtocol) {
-                FileProtocol.Local -> FileUtils.readFileRange(entry.srcPath, startOffset, endOffset)
+                FileProtocol.Local -> FileUtils.readFileRange(
+                    FileAccessPermission.Allowed,
+                    entry.srcPath,
+                    startOffset,
+                    endOffset,
+                )
                 FileProtocol.Device -> sourceClient?.readBytes(entry.srcPath, startOffset, endOffset)
                     ?: Result.failure(
                         DeviceEndpointUnavailableException(AppStrings.message_task_source_device_disconnected)
@@ -1846,6 +1852,7 @@ internal class FileRuntimeTaskExecutor(
         ): Result<Boolean> {
             return when (entry.destProtocol) {
                 FileProtocol.Local -> FileUtils.writeBytes(
+                    permission = FileAccessPermission.Allowed,
                     path = entry.destPath,
                     fileSize = entry.size,
                     data = bytes,
@@ -1993,7 +2000,7 @@ internal class FileRuntimeTaskExecutor(
 
     private suspend fun createDirectoryForQueueEntry(entry: TaskRuntimeQueueEntry): Result<Boolean> {
         return when (entry.destProtocol) {
-            FileProtocol.Local -> FileUtils.createFolder(entry.destPath)
+            FileProtocol.Local -> FileUtils.createFolder(FileAccessPermission.Allowed, entry.destPath)
 
             FileProtocol.Device -> {
                 val device = resolveDevice(currentDesk(), entry.destProtocolId)
@@ -2022,7 +2029,7 @@ internal class FileRuntimeTaskExecutor(
 
     private suspend fun createEmptyFileForQueueEntry(entry: TaskRuntimeQueueEntry): Result<Boolean> {
         return when (entry.destProtocol) {
-            FileProtocol.Local -> FileUtils.createFile(entry.destPath)
+            FileProtocol.Local -> FileUtils.createFile(FileAccessPermission.Allowed, entry.destPath)
 
             FileProtocol.Device -> {
                 val device = resolveDevice(currentDesk(), entry.destProtocolId)
@@ -2126,10 +2133,11 @@ internal class FileRuntimeTaskExecutor(
         return when (entry.srcProtocol) {
             FileProtocol.Local -> runCatching {
                 if (entry.isDirectory) {
-                    PathUtils.deleteDirectory(entry.srcPath)
+                    PathUtils.deleteDirectory(FileAccessPermission.Allowed, entry.srcPath)
                     true
                 } else {
-                    FileUtils.deleteFile(entry.srcPath).getOrElse { failure -> throw failure }
+                    FileUtils.deleteFile(FileAccessPermission.Allowed, entry.srcPath)
+                        .getOrElse { failure -> throw failure }
                 }
             }.fold(
                 onSuccess = { Result.success(it) },
@@ -2275,7 +2283,7 @@ internal class FileRuntimeTaskExecutor(
     ): Long? {
         if (path.isBlank()) return null
         return when (protocol) {
-            FileProtocol.Local -> FileUtils.getFile(path)
+            FileProtocol.Local -> FileUtils.getFile(FileAccessPermission.Allowed, path)
                 .getOrNull()
                 ?.takeIf { file -> !file.isDirectory }
                 ?.size

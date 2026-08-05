@@ -5,6 +5,7 @@ import com.folderspan.data.main.Local
 import com.folderspan.data.main.device.Device
 import com.folderspan.data.main.network.NetworkAccess
 import com.folderspan.service.data.RenameInfo
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.PathUtils
 import kotlinx.coroutines.Dispatchers
@@ -17,7 +18,7 @@ internal class FileStateBasicOperations(
     suspend fun rename(path: String, oldName: String, newName: String): Result<Boolean> {
         return withContext(Dispatchers.Default) {
             val result = when (val desk = currentDesk()) {
-                is Local -> FileUtils.rename(path, oldName, newName)
+                is Local -> FileUtils.rename(FileAccessPermission.Allowed, path, oldName, newName)
                 is Device -> {
                     val renameResults = desk.files.rename(listOf(RenameInfo(path, oldName, newName)))
                     renameResults.fold(
@@ -42,7 +43,10 @@ internal class FileStateBasicOperations(
     suspend fun createFolder(path: String, name: String): Result<Boolean> {
         return withContext(Dispatchers.Default) {
             when (val desk = currentDesk()) {
-                is Local -> FileUtils.createFolder("$path${PathUtils.getPathSeparator()}$name")
+                is Local -> FileUtils.createFolder(
+                    FileAccessPermission.Allowed,
+                    "$path${PathUtils.getPathSeparator()}$name",
+                )
                 is Device -> {
                     val createResults = desk.files.createFolders(listOf("$path${desk.pathSeparator}$name"))
                     createResults.fold(
@@ -63,7 +67,10 @@ internal class FileStateBasicOperations(
     suspend fun createFile(path: String, name: String): Result<Boolean> {
         return withContext(Dispatchers.Default) {
             when (val desk = currentDesk()) {
-                is Local -> FileUtils.createFile("$path${PathUtils.getPathSeparator()}$name")
+                is Local -> FileUtils.createFile(
+                    FileAccessPermission.Allowed,
+                    "$path${PathUtils.getPathSeparator()}$name",
+                )
                 is Device -> {
                     val createResults = desk.files.createFiles(listOf("$path${desk.pathSeparator}$name"))
                     createResults.fold(

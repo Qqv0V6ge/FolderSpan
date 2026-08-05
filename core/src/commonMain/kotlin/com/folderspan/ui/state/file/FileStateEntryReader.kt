@@ -17,6 +17,7 @@ import com.folderspan.exception.AuthorityException
 import com.folderspan.exception.EmptyDataException
 import com.folderspan.extensions.*
 import com.folderspan.service.operation.TraversalScanProgress
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.PathUtils
 import kotlinx.coroutines.CancellationException
@@ -59,13 +60,13 @@ internal class FileStateEntryReader(
     suspend fun getFileAndFolder(path: String): Result<List<FileSimpleInfo>> {
         return withContext(Dispatchers.Default) {
             when (val desk = currentDesk()) {
-                is Local -> path.getFileAndFolder()
+                is Local -> path.getFileAndFolder(FileAccessPermission.Allowed)
                 is Device -> desk.paths.getList(path, batchId = buildListRequestBatchId(desk))
                 is Share -> {
                     if (desk.protocol == ShareProtocol.System) {
                         when {
-                            path == "/" -> "content://".getFileAndFolder()
-                            path.startsWith("content://") -> path.getFileAndFolder()
+                            path == "/" -> "content://".getFileAndFolder(FileAccessPermission.Allowed)
+                            path.startsWith("content://") -> path.getFileAndFolder(FileAccessPermission.Allowed)
                             else -> Result.failure(AuthorityException("系统分享不支持访问该路径"))
                         }
                     } else {
@@ -82,7 +83,7 @@ internal class FileStateEntryReader(
     suspend fun getRootPaths(): List<PathInfo> {
         return withContext(Dispatchers.Default) {
             when (val desk = currentDesk()) {
-                is Local -> PathUtils.getRootPaths().getOrDefault(listOf())
+                is Local -> PathUtils.getRootPaths(FileAccessPermission.Allowed).getOrDefault(listOf())
                 is Device -> desk.paths.getRootPaths().getOrDefault(listOf())
                 is Share -> listOf(PathInfo("/", 0L, 0L))
                 is NetworkAccess -> desk.getRootPaths()
@@ -94,7 +95,7 @@ internal class FileStateEntryReader(
     suspend fun getFileInfo(path: String): Result<FileInfo> {
         return withContext(Dispatchers.Default) {
             when (val desk = currentDesk()) {
-                is Local -> FileUtils.getFileInfo(path)
+                is Local -> FileUtils.getFileInfo(FileAccessPermission.Allowed, path)
                 is Device -> desk.files.getInfo(path)
                 is Share -> if (desk.protocol == ShareProtocol.System) {
                     when {
@@ -105,7 +106,7 @@ internal class FileStateEntryReader(
                             )
                         )
 
-                        path.startsWith("content://") -> FileUtils.getFileInfo(path)
+                        path.startsWith("content://") -> FileUtils.getFileInfo(FileAccessPermission.Allowed, path)
                         else -> Result.failure(AuthorityException("系统分享不支持访问该路径"))
                     }
                 } else {
@@ -167,7 +168,7 @@ internal class FileStateEntryReader(
     suspend fun getFile(path: String): Result<FileSimpleInfo> {
         return withContext(Dispatchers.Default) {
             when (val desk = currentDesk()) {
-                is Local -> FileUtils.getFile(path)
+                is Local -> FileUtils.getFile(FileAccessPermission.Allowed, path)
                 is Device -> desk.files.get(path)
                 is Share -> if (desk.protocol == ShareProtocol.System) {
                     when {
@@ -178,7 +179,7 @@ internal class FileStateEntryReader(
                             )
                         )
 
-                        path.startsWith("content://") -> FileUtils.getFile(path)
+                        path.startsWith("content://") -> FileUtils.getFile(FileAccessPermission.Allowed, path)
                         else -> Result.failure(AuthorityException("系统分享不支持访问该路径"))
                     }
                 } else {

@@ -13,6 +13,7 @@ import com.folderspan.extensions.replaceLast
 import com.folderspan.ui.state.file.FileOperationState
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.settings.SettingsState
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.PathUtils
@@ -154,7 +155,7 @@ class HomeState : KoinComponent {
             fileState.deskType.value is Local ||
             (fileState.deskType.value is Share && (fileState.deskType.value as Share).protocol == ShareProtocol.System)
         ) {
-            FileUtils.openFile(file.path)
+            FileUtils.openFile(FileAccessPermission.Allowed, file.path)
             return
         }
         _remoteOpenFile.value = file
@@ -232,7 +233,7 @@ class HomeState : KoinComponent {
         }
         val sourceFiles = withContext(Dispatchers.Default) {
             request.sourcePaths.mapNotNull { path ->
-                FileUtils.getFile(path).getOrNull()?.withCopy(
+                FileUtils.getFile(FileAccessPermission.Allowed, path).getOrNull()?.withCopy(
                     protocol = FileProtocol.Local,
                     protocolId = ""
                 )

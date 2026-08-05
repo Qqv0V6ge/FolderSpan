@@ -9,6 +9,7 @@ import com.folderspan.ui.state.main.Task
 import com.folderspan.ui.state.main.TaskState
 import com.folderspan.ui.state.main.TaskType
 import com.folderspan.ui.state.main.resolveTaskFailureMessage
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.PathUtils
@@ -83,7 +84,7 @@ internal class FileStateTaskSubmissionCoordinator(
         val separator = PathUtils.getPathSeparator()
         val targetDirectory = if (destDirectory.endsWith(separator)) destDirectory else destDirectory + separator
         val targetPath = targetDirectory + file.name
-        PathUtils.createDirectoryIfNotExists(destDirectory)
+        PathUtils.createDirectoryIfNotExists(FileAccessPermission.Allowed, destDirectory)
 
         val destFileInfo = FileSimpleInfo.nullFileSimpleInfo().copy(
             name = file.name,
@@ -113,7 +114,7 @@ internal class FileStateTaskSubmissionCoordinator(
                     val hasFailedEntries = taskState.hasFailedRetryEntries(task)
                     finishSuccessfulTask(task)
                     if (!hasFailedEntries) {
-                        FileUtils.openFile(targetPath)
+                        FileUtils.openFile(FileAccessPermission.Allowed, targetPath)
                     }
                 } else {
                     val message = taskState.resolveTaskFailureMessage(
