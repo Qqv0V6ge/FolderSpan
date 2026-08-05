@@ -189,7 +189,7 @@ internal fun FeatureTextField(
             {
                 Icon(
                     imageVector = icon,
-                    contentDescription = AppStrings.ui_arg0_icon.format(arg0 = (label).toString()),
+                    contentDescription = AppStrings.ui_arg0_icon.format(arg0 = label),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -232,7 +232,7 @@ internal fun FeaturePasswordField(
         leadingIcon = {
             Icon(
                 imageVector = Icons.Filled.Lock,
-                contentDescription = AppStrings.ui_arg0_icon.format(arg0 = (label).toString()),
+                contentDescription = AppStrings.ui_arg0_icon.format(arg0 = label),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         },

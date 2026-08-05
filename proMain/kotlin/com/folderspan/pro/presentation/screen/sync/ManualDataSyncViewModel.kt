@@ -86,7 +86,9 @@ class ManualDataSyncViewModel(
                             } else {
                                 SectionFeedback(
                                     tone = AuthStatusTone.Error,
-                                    text = AppStrings.ui_partial_sync_failed_arg0.format(arg0 = (syncResult.failed.keys.joinToString("、") { item -> item.label }).toString()),
+                                    text = AppStrings.ui_partial_sync_failed_arg0.format(
+                                        arg0 = syncResult.failed.keys.joinToString("、") { item -> item.label },
+                                    ),
                                 )
                             }
                         },

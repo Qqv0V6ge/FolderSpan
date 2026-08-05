@@ -90,7 +90,7 @@ fun PersonalSettingsPage(
                             onCopyTargetRequest = { target ->
                                 scope.launch {
                                     val result = snackbarHostState.showProSnackbar(
-                                        message = AppStrings.ui_copy_arg0_this_device.format(arg0 = (target.name).toString()),
+                                        message = AppStrings.ui_copy_arg0_this_device.format(arg0 = target.name),
                                         tone = AuthStatusTone.Info,
                                         actionLabel = AppStrings.ui_confirm,
                                         withDismissAction = true,
