@@ -2,6 +2,7 @@ package com.folderspan.ui.tray
 
 import strings.AppStrings
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.window.ApplicationScope
 import com.folderspan.data.file.FileProtocol
@@ -21,6 +22,12 @@ import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.main.DeviceState
 import com.folderspan.ui.state.main.MainState
+import com.folderspan.ui.state.settings.SettingsState
+import com.folderspan.ui.state.settings.ThemeMode
+import com.folderspan.ui.theme.CustomColorScheme
+import com.folderspan.ui.theme.getDefaultColorScheme
+import com.folderspan.ui.theme.parseHexColor
+import com.folderspan.ui.theme.withCustomColors
 import com.folderspan.utils.SettingsUtils
 import com.kdroid.composetray.tray.api.Tray
 import kotlinx.coroutines.Dispatchers
@@ -42,6 +49,31 @@ fun ApplicationScope.FolderSpanTray(
     val deviceState = koinInject<DeviceState>()
     val fileState = koinInject<FileState>()
     val fileShareState = koinInject<FileShareState>()
+    val settingsState = koinInject<SettingsState>()
+    val themeMode by settingsState.themeMode.collectAsState()
+    val customColorEnabled by settingsState.customColorEnabled.collectAsState()
+    val customSeedHex by settingsState.customSeedColor.collectAsState()
+    val remoteColorScheme by mainState.remoteColorScheme.collectAsState()
+    val systemDarkTheme = isSystemInDarkTheme()
+    val currentDarkTheme = when (themeMode) {
+        ThemeMode.System -> systemDarkTheme
+        ThemeMode.Light -> false
+        ThemeMode.Dark -> true
+    }
+    val localTrayIconColor = remember(currentDarkTheme, customColorEnabled, customSeedHex) {
+        val baseColorScheme = getDefaultColorScheme(currentDarkTheme)
+        val customSeedColor = parseHexColor(customSeedHex)
+        if (customColorEnabled && customSeedColor != null) {
+            baseColorScheme.withCustomColors(
+                customColors = CustomColorScheme(seed = customSeedColor),
+                darkTheme = currentDarkTheme,
+            ).primary
+        } else {
+            baseColorScheme.primary
+        }
+    }
+    val trayIconColor = remoteColorScheme?.primary ?: localTrayIconColor
+    val trayIcon = remember(trayIconColor) { createFolderSpanTrayIcon(trayIconColor) }
     val httpShareFileServer = HttpShareFileServer.getInstance(fileShareState)
     val loadingDevices by deviceState.loadingDevices.collectAsState()
     val isServerRunning by fileShareState.isHttpServerRunning.collectAsState()
@@ -141,7 +173,7 @@ fun ApplicationScope.FolderSpanTray(
     }
 
     Tray(
-        icon = folderSpanTrayIcon,
+        icon = trayIcon,
         tooltip = "FolderSpan",
         primaryAction = { onOpenApp() }
     ) {

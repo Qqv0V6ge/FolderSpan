@@ -7,19 +7,22 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.dp
 
-internal val folderSpanTrayIcon: ImageVector by lazy {
+internal fun createFolderSpanTrayIcon(fillColor: Color): ImageVector =
     ImageVector.Builder(
         name = "FolderSpanTrayIcon",
         defaultWidth = 24.dp,
         defaultHeight = 24.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f,
-    ).addPath(
-        pathData = PathParser().parsePathString(folderSpanTrayPath).toNodes(),
-        pathFillType = PathFillType.EvenOdd,
-        fill = SolidColor(Color.Black),
-    ).build()
-}
+        viewportWidth = 20f,
+        viewportHeight = 16f,
+    ).apply {
+        addGroup(translationX = -2f, translationY = -4f)
+        addPath(
+            pathData = PathParser().parsePathString(folderSpanTrayPath).toNodes(),
+            pathFillType = PathFillType.EvenOdd,
+            fill = SolidColor(fillColor),
+        )
+        clearGroup()
+    }.build()
 
 private val folderSpanTrayPath = """
     M10 4H4c-1.1 0-1.99 0.9-1.99 2L2 18c0 1.1 0.9 2 2 2h16c1.1 0 2-0.9 2-2V8
