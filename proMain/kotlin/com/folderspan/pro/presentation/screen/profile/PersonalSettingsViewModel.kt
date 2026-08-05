@@ -137,7 +137,7 @@ class PersonalSettingsViewModel(
                         it.copy(
                             feedback = SectionFeedback(
                                 tone = AuthStatusTone.Success,
-                                text = AppStrings.ui_arg0_copied_3f93349a.format(arg0 = (source.name).toString()),
+                                text = AppStrings.ui_arg0_copied_3f93349a.format(arg0 = source.name),
                             ),
                         )
                     }
@@ -211,7 +211,7 @@ class PersonalSettingsViewModel(
                         it.copy(
                             feedback = SectionFeedback(
                                 tone = AuthStatusTone.Success,
-                                text = AppStrings.ui_switched_setting_arg0.format(arg0 = (source.name).toString()),
+                                text = AppStrings.ui_switched_setting_arg0.format(arg0 = source.name),
                             ),
                         )
                     }
@@ -282,7 +282,7 @@ class PersonalSettingsViewModel(
                         it.copy(
                             feedback = SectionFeedback(
                                 tone = AuthStatusTone.Success,
-                                text = AppStrings.ui_arg0_has_been_deleted.format(arg0 = (target.name).toString()),
+                                text = AppStrings.ui_arg0_has_been_deleted.format(arg0 = target.name),
                             ),
                         )
                     }

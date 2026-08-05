@@ -497,7 +497,7 @@ private fun RemoveDeviceConfirmationDialog(
         title = { Text(AppStrings.ui_confirm_remove_device) },
         text = {
             Text(
-                text = AppStrings.ui_this_sensitive_operation_after_removal_device_arg0_will_need.format(arg0 = (device.deviceName).toString()),
+                text = AppStrings.ui_this_sensitive_operation_after_removal_device_arg0_will_need.format(arg0 = device.deviceName),
                 style = MaterialTheme.typography.bodyMedium
             )
         },
@@ -1143,7 +1143,7 @@ internal fun DeleteTargetSettingsDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    text = AppStrings.ui_all_personalization_settings_under_arg0_will_deleted_this_action.format(arg0 = (target.name).toString()),
+                    text = AppStrings.ui_all_personalization_settings_under_arg0_will_deleted_this_action.format(arg0 = target.name),
                     style = MaterialTheme.typography.bodyMedium
                 )
                 OutlinedTextField(
@@ -1151,7 +1151,7 @@ internal fun DeleteTargetSettingsDialog(
                     onValueChange = { confirmationText = it },
                     enabled = !isSubmitting,
                     singleLine = true,
-                    label = { Text(AppStrings.ui_enter_arg0.format(arg0 = (DeleteTargetConfirmationText).toString())) },
+                    label = { Text(AppStrings.ui_enter_arg0.format(arg0 = DeleteTargetConfirmationText)) },
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -1524,7 +1524,7 @@ private fun UserProfileViewData.initials(): String {
 }
 
 internal fun loginDeviceSupportingText(device: UserDeviceViewData): String =
-    AppStrings.ui_login_time_arg0.format(arg0 = (formatDeviceLoginAt(device.createdAt)).toString())
+    AppStrings.ui_login_time_arg0.format(arg0 = formatDeviceLoginAt(device.createdAt))
 
 internal fun settingTargetSupportingText(target: SettingTargetViewData): String? =
     target.deviceKey?.let { AppStrings.ui_can_copied_this_device }

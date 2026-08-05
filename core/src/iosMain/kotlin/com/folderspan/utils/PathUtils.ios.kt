@@ -19,10 +19,17 @@ actual object PathUtils {
     private val fileManager = NSFileManager.defaultManager
     private const val OPEN_IN_PLACE_ROOT = "open://"
 
-    actual fun getFileAndFolder(path: String): Result<List<FileSimpleInfo>> =
-        getFileAndFolderWithIssues(path).map { listing -> listing.entries }
+    actual fun getFileAndFolder(
+        permission: FileAccessPermission,
+        path: String,
+    ): Result<List<FileSimpleInfo>> =
+        getFileAndFolderWithIssues(permission, path).map { listing -> listing.entries }
 
-    actual fun getFileAndFolderWithIssues(path: String): Result<FileListingResult> {
+    actual fun getFileAndFolderWithIssues(
+        permission: FileAccessPermission,
+        path: String,
+    ): Result<FileListingResult> {
+        if (!hasFileAccess(permission)) return deniedFileAccessResult()
         val normalizedPath = path.trim()
         if (normalizedPath == OPEN_IN_PLACE_ROOT) {
             val registeredPaths = IosSecurityScopeStore.registeredPaths().asReversed()
@@ -30,7 +37,7 @@ actual object PathUtils {
             val issues = mutableListOf<FileListingIssue>()
             var issueCount = 0
             registeredPaths.forEach { registeredPath ->
-                FileUtils.getFile(registeredPath)
+                FileUtils.getFile(permission, registeredPath)
                     .onSuccess { entry -> entries += entry }
                     .onFailure { error ->
                         issueCount++
@@ -52,7 +59,7 @@ actual object PathUtils {
             }
         }
         if (normalizedPath.isEmpty()) return Result.failure(AuthorityException("目录错误"))
-        if (isSymbolicLink(normalizedPath)) {
+        if (isSymbolicLink(permission, normalizedPath)) {
             return Result.failure(AuthorityException("符号链接不能作为目录访问"))
         }
 
@@ -77,7 +84,7 @@ actual object PathUtils {
                         if (fileName.isEmpty()) return@forEach
                         val fullPath =
                             if (normalizedPath.endsWith("/")) "$normalizedPath$fileName" else "$normalizedPath/$fileName"
-                        FileUtils.getFile(fullPath)
+                        FileUtils.getFile(permission, fullPath)
                             .onSuccess { entry -> entries += entry }
                             .onFailure { itemError ->
                                 issueCount++
@@ -99,25 +106,34 @@ actual object PathUtils {
         }
     }
 
-    actual fun isSymbolicLink(path: String): Boolean = runCatching {
-        fileManager.attributesOfItemAtPath(path, error = null)?.get(NSFileType) == NSFileTypeSymbolicLink
-    }.getOrDefault(false)
+    actual fun isSymbolicLink(permission: FileAccessPermission, path: String): Boolean =
+        hasFileAccess(permission) && runCatching {
+            fileManager.attributesOfItemAtPath(path, error = null)?.get(NSFileType) == NSFileTypeSymbolicLink
+        }.getOrDefault(false)
 
     actual fun isPathWithinRoot(
+        permission: FileAccessPermission,
         rootPath: String,
         targetPath: String,
         allowNonExistentLeaf: Boolean,
     ): Boolean {
+        if (!hasFileAccess(permission)) return false
         val root = normalizePathForSecurityBoundary(rootPath, "/") ?: return false
         val target = normalizePathForSecurityBoundary(targetPath, "/") ?: return false
-        if (!isPathInsideRootLexically(root, target, "/") || !exists(root) || isSymbolicLink(root)) return false
+        if (
+            !isPathInsideRootLexically(root, target, "/") ||
+            !exists(permission, root) ||
+            isSymbolicLink(permission, root)
+        ) {
+            return false
+        }
 
         val relativeComponents = target.removePrefix(root).trim('/').split('/').filter { it.isNotEmpty() }
         var current = root
         relativeComponents.forEachIndexed { index, component ->
             current = if (current == "/") "/$component" else "$current/$component"
-            if (isSymbolicLink(current)) return false
-            if (!exists(current)) {
+            if (isSymbolicLink(permission, current)) return false
+            if (!exists(permission, current)) {
                 return allowNonExistentLeaf && index == relativeComponents.lastIndex
             }
         }
@@ -132,7 +148,8 @@ actual object PathUtils {
 
     actual fun getPathSeparator(): String = "/"
 
-    actual fun getRootPaths(): Result<List<PathInfo>> {
+    actual fun getRootPaths(permission: FileAccessPermission): Result<List<PathInfo>> {
+        if (!hasFileAccess(permission)) return deniedFileAccessResult()
         val home = getHomePath()
         val total = getFileSystemAttribute(home, NSFileSystemSize)
         val free = getFileSystemAttribute(home, NSFileSystemFreeSize)
@@ -143,7 +160,14 @@ actual object PathUtils {
         return Result.success(roots)
     }
 
-    actual fun traverse(path: String): Flow<Result<List<FileSimpleInfo>>> = flow {
+    actual fun traverse(
+        permission: FileAccessPermission,
+        path: String,
+    ): Flow<Result<List<FileSimpleInfo>>> = flow {
+        if (!hasFileAccess(permission)) {
+            emit(deniedFileAccessResult())
+            return@flow
+        }
         val pending = ArrayDeque<String>()
         val visited = mutableSetOf<String>()
         pending.add(path)
@@ -151,7 +175,7 @@ actual object PathUtils {
             val current = pending.removeFirst()
             val key = normalizePathForSecurityBoundary(current, "/") ?: current
             if (!visited.add(key)) continue
-            val result = getFileAndFolder(current)
+            val result = getFileAndFolder(permission, current)
             emit(result)
             result.getOrNull().orEmpty().forEach { item ->
                 if (item.isDirectory && item.isSymbolicLinkKnown && !item.isSymbolicLink) {
@@ -161,12 +185,14 @@ actual object PathUtils {
         }
     }.flowOn(Dispatchers.Default)
 
-    actual fun exists(path: String): Boolean {
+    actual fun exists(permission: FileAccessPermission, path: String): Boolean {
+        if (!hasFileAccess(permission)) return false
         val normalizedPath = path.trim()
         return normalizedPath == OPEN_IN_PLACE_ROOT || fileManager.fileExistsAtPath(normalizedPath)
     }
 
-    actual fun createDirectoryIfNotExists(path: String) {
+    actual fun createDirectoryIfNotExists(permission: FileAccessPermission, path: String) {
+        requireFileAccess(permission)
         val normalizedPath = path.trim()
         if (normalizedPath == OPEN_IN_PLACE_ROOT) return
         if (normalizedPath.isEmpty()) throw AuthorityException("目录错误")
@@ -185,7 +211,8 @@ actual object PathUtils {
         }
     }
 
-    actual fun deleteDirectory(path: String) {
+    actual fun deleteDirectory(permission: FileAccessPermission, path: String) {
+        requireFileAccess(permission)
         val normalizedPath = path.trim()
         if (normalizedPath == OPEN_IN_PLACE_ROOT) return
         if (normalizedPath.isEmpty()) throw AuthorityException("目录错误")

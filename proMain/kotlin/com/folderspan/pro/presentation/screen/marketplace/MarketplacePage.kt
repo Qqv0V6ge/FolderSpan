@@ -831,8 +831,8 @@ private fun MarketplaceDynamicPluginCard(
         category = card.category,
         summary = card.summary,
         rating = card.rating,
-        ratingCount = AppStrings.ui_arg0_rating.format(arg0 = (card.ratingCount).toString()),
-        downloads = AppStrings.ui_arg0_download.format(arg0 = (card.downloads).toString()),
+        ratingCount = AppStrings.ui_arg0_rating.format(arg0 = card.ratingCount),
+        downloads = AppStrings.ui_arg0_download.format(arg0 = card.downloads),
         version = card.version,
         pluginId = card.pluginId,
         authorId = card.authorId,
@@ -849,7 +849,7 @@ private fun marketplacePublisherText(category: String): String {
     return if (publisher.isEmpty()) {
         AppStrings.ui_plugin_author
     } else {
-        AppStrings.ui_arg0.format(arg0 = (publisher).toString())
+        AppStrings.ui_arg0.format(arg0 = publisher)
     }
 }
 
