@@ -11,7 +11,7 @@ internal fun createFolderSpanTrayIcon(fillColor: Color): ImageVector =
     ImageVector.Builder(
         name = "FolderSpanTrayIcon",
         defaultWidth = 24.dp,
-        defaultHeight = 24.dp,
+        defaultHeight = 19.2.dp,
         viewportWidth = 20f,
         viewportHeight = 16f,
     ).apply {
