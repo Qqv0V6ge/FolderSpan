@@ -63,4 +63,4 @@ class WaitingTemplate : BaseTemplate() {
             }
         }
     }
-} 
+}

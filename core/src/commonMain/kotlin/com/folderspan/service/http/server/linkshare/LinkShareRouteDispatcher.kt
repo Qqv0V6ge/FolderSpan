@@ -1,5 +1,6 @@
 package com.folderspan.service.http.server.linkshare
 
+import com.folderspan.utils.FileAccessPermission
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import com.folderspan.data.file.FileSimpleInfo
@@ -70,7 +71,7 @@ private val linkShareLocalListLimiter = defaultDirectoryListLimiter(
 private suspend fun listLocalSharedFiles(path: String): Result<List<FileSimpleInfo>> {
     return linkShareLocalListLimiter.withPermit {
         withContext(Dispatchers.Default) {
-            PathUtils.getFileAndFolder(path)
+            PathUtils.getFileAndFolder(FileAccessPermission.Allowed, path)
         }
     }
 }
@@ -859,7 +860,7 @@ class LinkShareRouteDispatcher(
 
     private suspend fun getUploadExistingInfo(disk: DiskBase, path: String): FileSimpleInfo? {
         return when (disk) {
-            is Local -> withContext(Dispatchers.Default) { FileUtils.getFile(path).getOrNull() }
+            is Local -> withContext(Dispatchers.Default) { FileUtils.getFile(FileAccessPermission.Allowed, path).getOrNull() }
             is Device -> disk.files.get(path).getOrNull()
             else -> null
         }
@@ -869,7 +870,7 @@ class LinkShareRouteDispatcher(
         return when (disk) {
             is Local -> withContext(Dispatchers.Default) {
                 runCatching {
-                    PathUtils.createDirectoryIfNotExists(path)
+                    PathUtils.createDirectoryIfNotExists(FileAccessPermission.Allowed, path)
                     true
                 }
             }
@@ -886,10 +887,10 @@ class LinkShareRouteDispatcher(
             is Local -> withContext(Dispatchers.Default) {
                 runCatching {
                     if (isDirectory) {
-                        PathUtils.deleteDirectory(path)
+                        PathUtils.deleteDirectory(FileAccessPermission.Allowed, path)
                         true
                     } else {
-                        FileUtils.deleteFile(path).getOrElse { error -> throw error }
+                        FileUtils.deleteFile(FileAccessPermission.Allowed, path).getOrElse { error -> throw error }
                     }
                 }
             }
@@ -986,7 +987,7 @@ class LinkShareRouteDispatcher(
 
     private suspend fun createUploadFile(disk: DiskBase, path: String): Result<Boolean> {
         return when (disk) {
-            is Local -> withContext(Dispatchers.Default) { FileUtils.createFile(path) }
+            is Local -> withContext(Dispatchers.Default) { FileUtils.createFile(FileAccessPermission.Allowed, path) }
             is Device -> disk.files.createFiles(listOf(path)).fold(
                 onSuccess = { results -> results.firstOrNull() ?: Result.success(false) },
                 onFailure = { error -> Result.failure(error) }
@@ -1005,7 +1006,7 @@ class LinkShareRouteDispatcher(
     ): Result<Boolean> {
         return when (disk) {
             is Local -> withContext(Dispatchers.Default) {
-                FileUtils.writeBytes(path, fileSize, bytes, offset)
+                FileUtils.writeBytes(FileAccessPermission.Allowed, path, fileSize, bytes, offset)
             }
             is Device -> {
                 val client = disk.resolveUploadFileClient()
@@ -1189,11 +1190,11 @@ class LinkShareRouteDispatcher(
 
     private suspend fun getSharedFileByPath(root: FileSimpleInfo, disk: DiskBase, path: String): Result<FileSimpleInfo> {
         val result = when (disk) {
-            is Local -> withContext(Dispatchers.Default) { FileUtils.getFile(path) }
+            is Local -> withContext(Dispatchers.Default) { FileUtils.getFile(FileAccessPermission.Allowed, path) }
             is Device -> disk.files.get(path)
             is Share -> {
                 if (disk.protocol == ShareProtocol.System) {
-                    withContext(Dispatchers.Default) { FileUtils.getFile(path) }
+                    withContext(Dispatchers.Default) { FileUtils.getFile(FileAccessPermission.Allowed, path) }
                 } else {
                     Result.failure(Exception("远程共享不支持直接查询文件信息"))
                 }
@@ -1241,7 +1242,7 @@ class LinkShareRouteDispatcher(
         val targetPath = buildSharedPath(root.path, relativeSegments, disk.pathSeparator)
         if (disk is Local) {
             if (root.path.startsWith("content://")) return true
-            return PathUtils.isPathWithinRoot(root.path, targetPath, allowNonExistentLeaf)
+            return PathUtils.isPathWithinRoot(FileAccessPermission.Allowed, root.path, targetPath, allowNonExistentLeaf)
         }
         if (disk is Share && disk.protocol == ShareProtocol.System) return true
         if (relativeSegments.isEmpty()) return true
@@ -1586,7 +1587,7 @@ class LinkShareRouteDispatcher(
             val currentRoot = root?.takeIf { item -> item.isNotBlank() } ?: return null
             val candidate = "$currentRoot/core/src/commonMain/composeResources/$normalizedPath"
             val bytes = runCatching {
-                FileUtils.readFile(candidate).getOrNull()
+                FileUtils.readFile(FileAccessPermission.Allowed, candidate).getOrNull()
             }.getOrNull()
             if (bytes != null) return bytes
             root = currentRoot.parentPath()

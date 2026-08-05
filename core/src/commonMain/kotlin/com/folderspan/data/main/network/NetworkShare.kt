@@ -1,5 +1,6 @@
 package com.folderspan.data.main.network
 
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.file.PathInfo
@@ -93,7 +94,7 @@ class NetworkShare(
             return Result.failure(NetworkUnsupportedException("目录不支持作为编辑器内容源"))
         }
         if (file.size == 0L) {
-            return FileUtils.createFile(localPath)
+            return FileUtils.createFile(FileAccessPermission.Allowed, localPath)
         }
         var completedBytes = 0L
         return routeClient.writeBytes(
@@ -103,7 +104,7 @@ class NetworkShare(
             val totalBytes = contentLength
                 ?.takeIf { value -> value >= 0L }
                 ?: maxOf(file.size, offset + chunk.size)
-            val write = FileUtils.writeBytes(
+            val write = FileUtils.writeBytes(FileAccessPermission.Allowed,
                 path = localPath,
                 fileSize = totalBytes,
                 data = chunk,

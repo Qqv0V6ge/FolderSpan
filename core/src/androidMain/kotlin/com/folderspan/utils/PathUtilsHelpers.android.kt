@@ -211,6 +211,7 @@ fun localGetRootPaths(): Result<List<PathInfo>> = try {
 }
 
 suspend fun traverseLocally(
+    permission: FileAccessPermission,
     path: String,
     collector: FlowCollector<Result<List<FileSimpleInfo>>>
 ) {
@@ -227,7 +228,7 @@ suspend fun traverseLocally(
         val key = directory.absoluteFile.normalize().path
         if (!visited.add(key)) continue
 
-        val isSymbolicLink = PathUtils.isSymbolicLink(directory.path)
+        val isSymbolicLink = PathUtils.isSymbolicLink(permission, directory.path)
         if (!directory.exists() && !isSymbolicLink) {
             collector.emit(Result.failure(AuthorityException("该目录并不存在")))
             continue
@@ -250,7 +251,7 @@ suspend fun traverseLocally(
         }
         collector.emit(Result.success(fileList))
         files.forEach { file ->
-            if (file.isDirectory && !PathUtils.isSymbolicLink(file.path)) {
+            if (file.isDirectory && !PathUtils.isSymbolicLink(permission, file.path)) {
                 pending.add(file)
             }
         }

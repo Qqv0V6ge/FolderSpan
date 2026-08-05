@@ -1,5 +1,6 @@
 package com.folderspan.service.http.client
 
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.extensions.*
@@ -112,7 +113,7 @@ internal class PathRouteTransferClient(
                     },
                     rejectSymbolicLinkEntries = true,
                 ) { directory ->
-                    PathUtils.getFileAndFolder(directory.path).map { entries ->
+                    PathUtils.getFileAndFolder(FileAccessPermission.Allowed, directory.path).map { entries ->
                         entries.map { entry -> entry.withCopy(protocol = FileProtocol.Local, protocolId = "") }
                     }
                 }
@@ -333,7 +334,7 @@ internal class PathRouteTransferClient(
 
             taskState.putValue(task, "progressMax", "1")
             taskState.putCreatingFolderProgress(task, destFileSimpleInfo.path)
-            val result = FileUtils.createFolder(destFileSimpleInfo.path)
+            val result = FileUtils.createFolder(FileAccessPermission.Allowed, destFileSimpleInfo.path)
             taskState.putValue(task, "progressCur", "1")
             return result.fold(
                 onSuccess = { status ->
@@ -368,9 +369,9 @@ internal class PathRouteTransferClient(
                     taskState.putCreatingFolderProgress(task, destFileSimpleInfo.path)
                 }
                 val result = if (srcFileSimpleInfo.isDirectory)
-                    FileUtils.createFolder(destFileSimpleInfo.path)
+                    FileUtils.createFolder(FileAccessPermission.Allowed, destFileSimpleInfo.path)
                 else
-                    FileUtils.createFile(destFileSimpleInfo.path)
+                    FileUtils.createFile(FileAccessPermission.Allowed, destFileSimpleInfo.path)
 
                 taskState.putValue(task, "progressCur", "1")
                 if (srcFileSimpleInfo.isDirectory && result.isSuccess && result.getOrDefault(false)) {
@@ -397,7 +398,7 @@ internal class PathRouteTransferClient(
             if (destFileSimpleInfo.protocol == FileProtocol.Local) {
                 ensureActive()
                 taskState.putCreatingFolderProgress(task, destFileSimpleInfo.path)
-                val createFolder = FileUtils.createFolder(destFileSimpleInfo.path)
+                val createFolder = FileUtils.createFolder(FileAccessPermission.Allowed, destFileSimpleInfo.path)
                 taskState.putValue(task, "progressCur", "1")
                 if (createFolder.isFailure) {
                     markCopyFailure(
@@ -517,7 +518,7 @@ internal class PathRouteTransferClient(
                         for ((entry, targetPath) in chunk) {
                             ensureActive()
                             taskState.putCreatingFolderProgress(task, targetPath)
-                            val result = FileUtils.createFolder(targetPath)
+                            val result = FileUtils.createFolder(FileAccessPermission.Allowed, targetPath)
                             if (result.isSuccess && result.getOrDefault(false)) {
                                 recordEntrySuccess(srcFileSimpleInfo.path + entry.path, targetPath, true)
                             } else {

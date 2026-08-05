@@ -1,5 +1,6 @@
 package com.folderspan.ui.screen.settings
 
+import com.folderspan.utils.FileAccessPermission
 import strings.AppStrings
 
 import androidx.compose.foundation.clickable
@@ -489,7 +490,7 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
 
         if (shouldShowSharePaths && showSharePathSelector) {
             val presetShareFiles = remember(easyFileShareSharePaths) {
-                easyFileShareSharePaths.mapNotNull { item ->  FileUtils.getFile(item).getOrNull() }
+                easyFileShareSharePaths.mapNotNull { item ->  FileUtils.getFile(FileAccessPermission.Allowed, item).getOrNull() }
             }
             EasyFileSharePathSelectorDialog(
                 openPath = PathUtils.getHomePath(),

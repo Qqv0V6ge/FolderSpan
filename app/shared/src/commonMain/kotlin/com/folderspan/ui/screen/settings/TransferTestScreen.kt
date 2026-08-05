@@ -1,5 +1,6 @@
 package com.folderspan.ui.screen.settings
 
+import com.folderspan.utils.FileAccessPermission
 import strings.AppStrings
 
 import androidx.compose.foundation.clickable
@@ -475,7 +476,7 @@ private suspend fun copyDeviceFilesToLocal(
     val localDirectory = requirePathValue(localTargetDirectory, AppStrings.ui_local_target_directory)
     val localSeparator = PathUtils.getPathSeparator()
     withContext(Dispatchers.Default) {
-        PathUtils.createDirectoryIfNotExists(localDirectory)
+        PathUtils.createDirectoryIfNotExists(FileAccessPermission.Allowed, localDirectory)
     }
 
     val operations = mutableListOf<Pair<FileSimpleInfo, FileSimpleInfo>>()
@@ -486,14 +487,14 @@ private suspend fun copyDeviceFilesToLocal(
             localSeparator
         )
         withContext(Dispatchers.Default) {
-            PathUtils.createDirectoryIfNotExists(deviceDirectory)
+            PathUtils.createDirectoryIfNotExists(FileAccessPermission.Allowed, deviceDirectory)
         }
         val sourceEntries = resolveDeviceSources(device, remotePaths, includeNonEmptyDirectories = true)
         val directoryEntries = sourceEntries.filter { entry -> entry.source.isDirectory }
         val fileEntries = sourceEntries.filterNot { entry -> entry.source.isDirectory }
         withContext(Dispatchers.Default) {
             directoryEntries.forEach { entry ->
-                PathUtils.createDirectoryIfNotExists(joinTransferTestPath(deviceDirectory, entry.relativePath, localSeparator))
+                PathUtils.createDirectoryIfNotExists(FileAccessPermission.Allowed, joinTransferTestPath(deviceDirectory, entry.relativePath, localSeparator))
             }
         }
         for ((source, relativePath) in fileEntries) {
@@ -558,7 +559,7 @@ private suspend fun deleteLocalTargets(
         withContext(Dispatchers.Default) {
             for ((_, relativePath) in remoteEntries) {
                 val localPath = joinTransferTestPath(deviceDirectory, relativePath, localSeparator)
-                FileUtils.getFile(localPath).getOrNull()?.let { file ->
+                FileUtils.getFile(FileAccessPermission.Allowed, localPath).getOrNull()?.let { file ->
                     targets.add(file.withCopy(protocol = FileProtocol.Local, protocolId = ""))
                 }
             }
@@ -583,7 +584,7 @@ private suspend fun resolveLocalSources(
     return buildList {
         for (path in paths) {
             val source = withContext(Dispatchers.Default) {
-                FileUtils.getFile(path).getOrElse { error ->
+                FileUtils.getFile(FileAccessPermission.Allowed, path).getOrElse { error ->
                     throw IllegalArgumentException(
                         AppStrings.transfer_local_file_query_failed.format(
                             path = path,
@@ -634,7 +635,7 @@ private suspend fun expandLocalSource(
         includeNonEmptyDirectories = includeNonEmptyDirectories,
         listChildren = { directory ->
             withContext(Dispatchers.Default) {
-                PathUtils.getFileAndFolder(directory.path).getOrElse { error ->
+                PathUtils.getFileAndFolder(FileAccessPermission.Allowed, directory.path).getOrElse { error ->
                     throw IllegalArgumentException(
                         AppStrings.transfer_local_directory_walk_failed.format(
                             path = directory.path,

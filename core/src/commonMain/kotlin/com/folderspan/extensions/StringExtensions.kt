@@ -1,6 +1,7 @@
 package com.folderspan.extensions
 
 import com.folderspan.data.file.FileSimpleInfo
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.PathUtils
 
 fun String.replaceLast(oldValue: String, newValue: String): String {
@@ -9,7 +10,8 @@ fun String.replaceLast(oldValue: String, newValue: String): String {
     return this.substring(0, lastIndex) + newValue + this.substring(lastIndex + oldValue.length)
 }
 
-fun String.getFileAndFolder(): Result<List<FileSimpleInfo>> = PathUtils.getFileAndFolder(this)
+fun String.getFileAndFolder(permission: FileAccessPermission): Result<List<FileSimpleInfo>> =
+    PathUtils.getFileAndFolder(permission, this)
 
 fun String.pathLevel(): Int {
     val normalized = this.replace('\\', '/').trim('/')

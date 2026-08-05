@@ -1,5 +1,6 @@
 package com.folderspan.routes
 
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.device.DeviceConnectType.*
@@ -74,7 +75,7 @@ internal suspend fun RawHttpApiDispatcher.handleShareList(request: RawHttpReques
         )
     }.getOrElse { return shareFailure(it.asException()) }
     val children = sharePathListLimiter.withPermit {
-        parent.path.getFileAndFolder()
+        parent.path.getFileAndFolder(FileAccessPermission.Allowed)
     }.getOrElse { error ->
         return shareFailure((error as? Exception) ?: EmptyDataException())
     }.filter { file -> validation.first || !file.isHidden }
@@ -108,7 +109,7 @@ internal suspend fun RawHttpApiDispatcher.handleShareReadBytes(request: RawHttpR
             transferStatusHeaders()
         )
         val data = withContext(Dispatchers.Default) {
-            FileUtils.readFileRange(fileInfo.path, body.startOffset, body.endOffset)
+            FileUtils.readFileRange(FileAccessPermission.Allowed, fileInfo.path, body.startOffset, body.endOffset)
         }.getOrElse { error ->
             return@withTransferStatus shareFailure(
                 (error as? Exception) ?: Exception(error.message, error),
@@ -164,7 +165,7 @@ internal suspend fun RawHttpApiDispatcher.handleShareStreamFile(request: RawHttp
         }
         RawHttpResponse.stream(200, headers, contentLength = requestSize) {
             var bytesWritten = 0L
-            FileUtils.readFileRangeChunks(
+            FileUtils.readFileRangeChunks(FileAccessPermission.Allowed,
                 path = fileInfo.path,
                 start = body.startOffset,
                 end = body.endOffset,
@@ -244,20 +245,20 @@ internal suspend fun RawHttpApiDispatcher.validatePathAndCheckHiddenFileAccess(
     val normalizedRelativePath = if (relativePath.startsWith("/")) relativePath else "/$relativePath"
     if (parentFile.path.startsWith("content://") && !parentFile.isDirectory) {
         if (normalizedRelativePath != "/${parentFile.name}") throw EmptyDataException()
-        val fileInfo = FileUtils.getFile(parentFile.path).getOrNull() ?: throw EmptyDataException()
+        val fileInfo = FileUtils.getFile(FileAccessPermission.Allowed, parentFile.path).getOrNull() ?: throw EmptyDataException()
         if (!accessPermission.first && fileInfo.isHidden) throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
         return@withContext fileInfo
     }
     val pathSegments = resolveSafeShareRelativeSegments(normalizedRelativePath, parentFile.name)
     val absolutePath = buildValidatedLocalSharePath(parentFile.path, pathSegments)
-    val fileInfo = FileUtils.getFile(absolutePath).getOrNull() ?: throw EmptyDataException()
+    val fileInfo = FileUtils.getFile(FileAccessPermission.Allowed, absolutePath).getOrNull() ?: throw EmptyDataException()
     if (!fileInfo.isSymbolicLinkKnown || fileInfo.isSymbolicLink) {
         throw AuthorityException("共享路径不能经过符号链接")
     }
     if (!accessPermission.first && fileInfo.isHidden) throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
     for (index in pathSegments.indices) {
         val intermediatePathToCheck = buildSafeSharePath(parentFile.path, pathSegments.subList(0, index + 1))
-        val intermediateFileInfo = FileUtils.getFile(intermediatePathToCheck).getOrNull()
+        val intermediateFileInfo = FileUtils.getFile(FileAccessPermission.Allowed, intermediatePathToCheck).getOrNull()
         if (intermediateFileInfo == null || !intermediateFileInfo.isSymbolicLinkKnown || intermediateFileInfo.isSymbolicLink) {
             throw AuthorityException("共享路径不能经过符号链接")
         }
@@ -321,7 +322,7 @@ internal fun buildValidatedLocalSharePath(
     relativeSegments: List<String>,
 ): String {
     val targetPath = buildSafeSharePath(rootPath, relativeSegments)
-    if (!PathUtils.isPathWithinRoot(rootPath, targetPath, allowNonExistentLeaf = false)) {
+    if (!PathUtils.isPathWithinRoot(FileAccessPermission.Allowed, rootPath, targetPath, allowNonExistentLeaf = false)) {
         throw AuthorityException("共享路径不能经过符号链接")
     }
     return targetPath

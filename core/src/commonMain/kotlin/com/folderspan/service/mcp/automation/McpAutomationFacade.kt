@@ -6,6 +6,7 @@ import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.db.FileFavorite
 import com.folderspan.db.FileRecent
 import com.folderspan.db.FolderSpanDatabase
+import com.folderspan.exception.AuthorityException
 import com.folderspan.service.bookmark.BookmarkScope
 import com.folderspan.service.bookmark.ScopedBookmark
 import com.folderspan.service.bookmark.ScopedBookmarkInput
@@ -96,6 +97,7 @@ class McpAutomationException(
 internal fun Throwable.toMcpAutomationException(): McpAutomationException = when (this) {
     is McpAutomationException -> this
     is FileEndpointException -> McpAutomationException(code.wireValue, message.orEmpty(), this)
+    is AuthorityException -> McpAutomationException("permission_denied", "local filesystem access is denied", this)
     is IllegalArgumentException -> McpAutomationException("invalid_argument", message ?: "invalid argument", this)
     is NoSuchElementException -> McpAutomationException("not_found", "requested item was not found", this)
     else -> McpAutomationException("internal_error", "operation failed", this)

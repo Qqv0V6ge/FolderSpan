@@ -1,5 +1,6 @@
 package com.folderspan.service.http.client
 
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.extensions.*
@@ -397,7 +398,7 @@ internal class PathRouteWriteTransferClient(
 
         // 本地 to 远程
         if (srcFileSimpleInfo.protocol == FileProtocol.Local && destFileSimpleInfo.protocol == FileProtocol.Device) {
-            val currentSource = FileUtils.getFile(srcFileSimpleInfoPath)
+            val currentSource = FileUtils.getFile(FileAccessPermission.Allowed, srcFileSimpleInfoPath)
             if (currentSource.isFailure) {
                 val error = currentSource.exceptionOrNull()
                 if (error.isMissingSourceFileFailure()) {
@@ -464,7 +465,7 @@ internal class PathRouteWriteTransferClient(
                     taskState,
                     onProgress,
                 )
-                val readResult = FileUtils.readFileRange(srcFileSimpleInfoPath, 0L, totalBytes)
+                val readResult = FileUtils.readFileRange(FileAccessPermission.Allowed, srcFileSimpleInfoPath, 0L, totalBytes)
                 if (readResult.isFailure) {
                     val error = readResult.exceptionOrNull()
                     if (error.isMissingSourceFileFailure()) {
@@ -635,7 +636,7 @@ internal class PathRouteWriteTransferClient(
                 val start = blockIndex * chunkSize.toLong()
                 val end = minOf(start + chunkSize.toLong(), config.totalBytes)
                 ensureActive()
-                val readResult = FileUtils.readFileRange(srcFileSimpleInfoPath, start, end)
+                val readResult = FileUtils.readFileRange(FileAccessPermission.Allowed, srcFileSimpleInfoPath, start, end)
 
                 if (readResult.isFailure) {
                     val error = readResult.exceptionOrNull()
@@ -730,7 +731,7 @@ internal class PathRouteWriteTransferClient(
         if (srcFileSimpleInfo.protocol == FileProtocol.Device && destFileSimpleInfo.protocol == FileProtocol.Local) {
             if (fileSimpleInfo.size == 0L) {
                 ensureActive()
-                return FileUtils.createFile(destFileSimpleInfoPath)
+                return FileUtils.createFile(FileAccessPermission.Allowed, destFileSimpleInfoPath)
                     .fold(
                         onSuccess = { item ->  Result.success(item) },
                         onFailure = { failure ->

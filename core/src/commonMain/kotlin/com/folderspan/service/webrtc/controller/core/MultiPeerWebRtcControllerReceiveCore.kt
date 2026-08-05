@@ -1,5 +1,6 @@
 package com.folderspan.service.webrtc.controller.core
 
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.data.file.FileInfo
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.service.bookmark.DeviceBookmarkService
@@ -1440,12 +1441,12 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
     }
 
     private fun cleanupPath(path: String) {
-        if (!PathUtils.exists(path)) return
-        val file = FileUtils.getFile(path).getOrNull() ?: return
+        if (!PathUtils.exists(FileAccessPermission.Allowed, path)) return
+        val file = FileUtils.getFile(FileAccessPermission.Allowed, path).getOrNull() ?: return
         if (file.isDirectory) {
-            PathUtils.deleteDirectory(path)
+            PathUtils.deleteDirectory(FileAccessPermission.Allowed, path)
         } else {
-            runCatching { FileUtils.deleteFile(path) }.getOrNull()
+            runCatching { FileUtils.deleteFile(FileAccessPermission.Allowed, path) }.getOrNull()
         }
     }
 

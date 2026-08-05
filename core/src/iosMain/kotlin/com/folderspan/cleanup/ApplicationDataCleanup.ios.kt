@@ -1,5 +1,6 @@
 package com.folderspan.cleanup
 
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.PathUtils
 import com.russhwolf.settings.NSUserDefaultsSettings
 import kotlinx.coroutines.Dispatchers
@@ -106,6 +107,6 @@ private fun cleanupRequestPath(): Path =
     "${PathUtils.getAppPath().trimEnd('/')}/Library/$CLEANUP_REQUEST_FILE".toPath()
 
 private fun deleteRecursively(path: String) {
-    if (!PathUtils.exists(path)) return
-    PathUtils.deleteDirectory(path)
+    if (!PathUtils.exists(FileAccessPermission.Allowed, path)) return
+    PathUtils.deleteDirectory(FileAccessPermission.Allowed, path)
 }

@@ -24,18 +24,24 @@ import java.nio.file.attribute.BasicFileAttributes
 
 actual object PathUtils {
     // 获取目录下所有文件和文件夹
-    actual fun getFileAndFolder(path: String): Result<List<FileSimpleInfo>> =
-        listDirectory(path, includeDirectoryEntryCount = true).map { listing -> listing.entries }
+    actual fun getFileAndFolder(permission: FileAccessPermission, path: String): Result<List<FileSimpleInfo>> {
+        if (!hasFileAccess(permission)) return deniedFileAccessResult()
+        return listDirectory(path, includeDirectoryEntryCount = true, permission = permission)
+            .map { listing -> listing.entries }
+    }
 
-    actual fun getFileAndFolderWithIssues(path: String): Result<FileListingResult> =
-        listDirectory(path, includeDirectoryEntryCount = false)
+    actual fun getFileAndFolderWithIssues(permission: FileAccessPermission, path: String): Result<FileListingResult> {
+        if (!hasFileAccess(permission)) return deniedFileAccessResult()
+        return listDirectory(path, includeDirectoryEntryCount = false, permission = permission)
+    }
 
     private fun listDirectory(
         path: String,
         includeDirectoryEntryCount: Boolean,
+        permission: FileAccessPermission,
     ): Result<FileListingResult> {
         if (path.isEmpty()) return Result.failure(AuthorityException("目录错误"))
-        if (isSymbolicLink(path)) return Result.failure(AuthorityException("符号链接不能作为目录访问"))
+        if (isSymbolicLink(permission, path)) return Result.failure(AuthorityException("符号链接不能作为目录访问"))
         val file = File(path)
         if (!file.exists()) return Result.failure(AuthorityException("该目录并不存在"))
         if (!file.canRead()) return Result.failure(AuthorityException("没有权限"))
@@ -69,14 +75,16 @@ actual object PathUtils {
         )
     }
 
-    actual fun isSymbolicLink(path: String): Boolean =
-        runCatching { Files.isSymbolicLink(File(path).toPath()) }.getOrDefault(false)
+    actual fun isSymbolicLink(permission: FileAccessPermission, path: String): Boolean =
+        hasFileAccess(permission) && runCatching { Files.isSymbolicLink(File(path).toPath()) }.getOrDefault(false)
 
     actual fun isPathWithinRoot(
+        permission: FileAccessPermission,
         rootPath: String,
         targetPath: String,
         allowNonExistentLeaf: Boolean,
     ): Boolean = runCatching {
+        if (!hasFileAccess(permission)) return@runCatching false
         val root = Paths.get(rootPath).toAbsolutePath().normalize()
         val target = Paths.get(targetPath).toAbsolutePath().normalize()
         if (
@@ -116,7 +124,8 @@ actual object PathUtils {
     actual fun getPathSeparator(): String = separator
 
     // 获取根目录
-    actual fun getRootPaths(): Result<List<PathInfo>> {
+    actual fun getRootPaths(permission: FileAccessPermission): Result<List<PathInfo>> {
+        if (!hasFileAccess(permission)) return deniedFileAccessResult()
         return try {
             val rootCandidates = linkedMapOf<String, FileStoreInfo>()
 
@@ -153,7 +162,11 @@ actual object PathUtils {
     }
 
     // 遍历目录
-    actual fun traverse(path: String): Flow<Result<List<FileSimpleInfo>>> = flow {
+    actual fun traverse(permission: FileAccessPermission, path: String): Flow<Result<List<FileSimpleInfo>>> = flow {
+        if (!hasFileAccess(permission)) {
+            emit(deniedFileAccessResult())
+            return@flow
+        }
         if (path.isEmpty()) {
             emit(Result.failure(AuthorityException("路径错误")))
             return@flow
@@ -206,11 +219,11 @@ actual object PathUtils {
         }
     }.flowOn(Dispatchers.IO)
 
-    actual fun exists(path: String): Boolean {
-        return File(path).exists()
-    }
+    actual fun exists(permission: FileAccessPermission, path: String): Boolean =
+        hasFileAccess(permission) && File(path).exists()
 
-    actual fun createDirectoryIfNotExists(path: String) {
+    actual fun createDirectoryIfNotExists(permission: FileAccessPermission, path: String) {
+        requireFileAccess(permission)
         val dir = File(path)
         if (!dir.exists()) {
             if (!dir.mkdirs() && !dir.exists()) {
@@ -219,7 +232,8 @@ actual object PathUtils {
         }
     }
 
-    actual fun deleteDirectory(path: String) {
+    actual fun deleteDirectory(permission: FileAccessPermission, path: String) {
+        requireFileAccess(permission)
         val target = File(path).toPath()
         if (!Files.exists(target, LinkOption.NOFOLLOW_LINKS)) return
         Files.walkFileTree(target, object : SimpleFileVisitor<Path>() {

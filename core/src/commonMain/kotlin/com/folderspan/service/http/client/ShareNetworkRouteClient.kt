@@ -1,5 +1,6 @@
 package com.folderspan.service.http.client
 
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.extensions.formatDuration
@@ -287,7 +288,7 @@ class ShareNetworkRouteClient(
 
                     ensureRunning()
                     val rootResult = withBlockingFileIo {
-                        FileUtils.createFolder(destFileSimpleInfo.path)
+                        FileUtils.createFolder(FileAccessPermission.Allowed, destFileSimpleInfo.path)
                     }
                     if (rootResult.isFailure || !rootResult.getOrDefault(false)) {
                         val message = rootResult.exceptionOrNull().toTaskFailureMessage(AppStrings.ui_folder_creation_failed)
@@ -321,14 +322,14 @@ class ShareNetworkRouteClient(
                             )
                         }
                         val result = if (entry.info.size == 0L) {
-                            withBlockingFileIo { FileUtils.createFile(destPath) }
+                            withBlockingFileIo { FileUtils.createFile(FileAccessPermission.Allowed, destPath) }
                         } else {
                             writeBytes(
                                 path = entry.info.path,
                                 batchId = batchId,
                                 onChunk = { chunk, offset, _ ->
                                     ensureRunning()
-                                    val writeResult = FileUtils.writeBytes(destPath, entry.info.size, chunk, offset)
+                                    val writeResult = FileUtils.writeBytes(FileAccessPermission.Allowed, destPath, entry.info.size, chunk, offset)
                                     if (writeResult.isFailure || !writeResult.getOrDefault(false)) {
                                         return@writeBytes Result.failure(
                                             writeResult.exceptionOrNull()
@@ -445,7 +446,7 @@ class ShareNetworkRouteClient(
                                     ensureRunning()
                                     val destPath = buildDestPath(destFileSimpleInfo.path, relativePath)
                                     taskState.putCreatingFolderProgress(task, destPath)
-                                    val result = withBlockingFileIo { FileUtils.createFolder(destPath) }
+                                    val result = withBlockingFileIo { FileUtils.createFolder(FileAccessPermission.Allowed, destPath) }
                                     result.fold(
                                         onSuccess = { created ->
                                             if (created) {
@@ -550,7 +551,7 @@ class ShareNetworkRouteClient(
         if (srcFileSimpleInfo.size == 0L) {
             taskState.putValue(task, "progressMax", "1")
             taskState.putValue(task, "progressCur", "1")
-            return withBlockingFileIo { FileUtils.createFile(destFileSimpleInfo.path) }
+            return withBlockingFileIo { FileUtils.createFile(FileAccessPermission.Allowed, destFileSimpleInfo.path) }
         }
 
         val maxChunkSize = HttpRouteClientManager.MAX_LENGTH
@@ -578,7 +579,7 @@ class ShareNetworkRouteClient(
                 onChunk = { chunk, offset, _ ->
                     ensureRunning()
                     val writeResult =
-                        FileUtils.writeBytes(destFileSimpleInfo.path, srcFileSimpleInfo.size, chunk, offset)
+                        FileUtils.writeBytes(FileAccessPermission.Allowed, destFileSimpleInfo.path, srcFileSimpleInfo.size, chunk, offset)
                     if (writeResult.isFailure || !writeResult.getOrDefault(false)) {
                         return@writeBytes Result.failure(
                             writeResult.exceptionOrNull() ?: Exception(AppStrings.ui_writing_file_failed)

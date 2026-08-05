@@ -1,5 +1,6 @@
 package com.folderspan.routes
 
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.data.file.FileInfo
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.exception.AuthorityException
@@ -156,7 +157,7 @@ private suspend fun RawHttpApiDispatcher.handleWriteBytesBody(
                     extraHeaders = deviceTransferStatusHeaders()
                 )
             }
-            FileUtils.writeByteStream(
+            FileUtils.writeByteStream(FileAccessPermission.Allowed,
                 path = prepared.path,
                 fileSize = prepared.fileSize,
                 startOffset = prepared.blockOffset,
@@ -174,7 +175,7 @@ private suspend fun RawHttpApiDispatcher.handleWriteBytesBody(
                     extraHeaders = deviceTransferStatusHeaders()
                 )
             }
-            FileUtils.writeBytes(
+            FileUtils.writeBytes(FileAccessPermission.Allowed,
                 path = prepared.path,
                 fileSize = prepared.fileSize,
                 data = request.body,
@@ -225,7 +226,7 @@ internal suspend fun RawHttpApiDispatcher.handleDeviceStreamFile(request: RawHtt
         }
         RawHttpResponse.stream(200, headers, contentLength = prepared.requestSize) {
             var bytesWritten = 0L
-            FileUtils.readFileRangeChunks(
+            FileUtils.readFileRangeChunks(FileAccessPermission.Allowed,
                 path = prepared.path,
                 start = prepared.startOffset,
                 end = prepared.endOffset,

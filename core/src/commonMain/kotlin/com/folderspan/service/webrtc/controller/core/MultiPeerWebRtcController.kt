@@ -1,5 +1,6 @@
 package com.folderspan.service.webrtc.controller.core
 
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.PlatformType
 import com.folderspan.createSettings
 import com.folderspan.data.file.FileInfo
@@ -136,7 +137,7 @@ object FileSystemIncomingFileChunkWriter : IncomingFileChunkWriter {
         fileSize: Long,
         data: ByteArray,
         offset: Long,
-    ): Result<Boolean> = FileUtils.writeBytes(
+    ): Result<Boolean> = FileUtils.writeBytes(FileAccessPermission.Allowed,
         path = path,
         fileSize = fileSize,
         data = data,

@@ -31,6 +31,47 @@ import kotlin.time.Duration.Companion.milliseconds
 
 class DeviceFileServiceTest {
     @Test
+    fun defaultDeviceFileAdaptersDenyLocalFileAccessForAdminToken() = runBlocking {
+        val database = createInMemoryDatabase()
+        val certificateState = DeviceCertificateState(database)
+        val service = DeviceFileService(certificateState) { "device-a" }
+        val token = "file-admin-denied"
+        certificateState.setTokenPermission(token, 1L)
+        val directory = Files.createTempDirectory("device-file-default-denied")
+        val target = directory.resolve("blocked.txt")
+        try {
+            val createResult = service.createFiles(
+                token,
+                CreateFileRequest(listOf(target.absolutePathString())),
+            ).getOrThrow().single()
+            val metadataResult = service.getFileByPath(
+                token,
+                GetFileByPathRequest(target.absolutePathString()),
+            )
+            val folderTarget = directory.resolve("blocked-folder")
+            val folderResult = service.createFolders(
+                token,
+                CreateFolderRequest(listOf(folderTarget.absolutePathString())),
+            ).getOrThrow().single()
+            val streamWriteResult = service.prepareStreamWrite(
+                token,
+                target.absolutePathString(),
+                fileSize = 3L,
+            )
+
+            assertIs<AuthorityException>(createResult.exceptionOrNull())
+            assertIs<AuthorityException>(metadataResult.exceptionOrNull())
+            assertIs<AuthorityException>(folderResult.exceptionOrNull())
+            assertIs<AuthorityException>(streamWriteResult.exceptionOrNull())
+            assertTrue(Files.notExists(target))
+            assertTrue(Files.notExists(folderTarget))
+        } finally {
+            directory.toFile().deleteRecursively()
+        }
+        Unit
+    }
+
+    @Test
     fun createFoldersRunsAuthorizedPathsConcurrentlyAndPreservesResultOrder() = runBlocking {
         val database = createInMemoryDatabase()
         val certificateState = DeviceCertificateState(database)
@@ -112,7 +153,7 @@ class DeviceFileServiceTest {
     }
 
     @Test
-    fun createFileAndGetFileByPathWorkForAuthorizedToken() = runBlocking {
+    fun createFileAndGetFileByPathAreDeniedForAuthorizedToken() = runBlocking {
         val database = createInMemoryDatabase()
         val certificateState = DeviceCertificateState(database)
         val service = DeviceFileService(certificateState) { "device-a" }
@@ -123,19 +164,15 @@ class DeviceFileServiceTest {
         val target = directory.resolve("hello.txt").absolutePathString()
 
         val createResult = service.createFiles(token, CreateFileRequest(listOf(target)))
-        assertTrue(createResult.isSuccess)
-        assertTrue(createResult.getOrThrow().single().getOrThrow())
+        assertIs<AuthorityException>(createResult.getOrThrow().single().exceptionOrNull())
 
         val fileResult = service.getFileByPath(token, GetFileByPathRequest(target))
-        assertTrue(fileResult.isSuccess)
-        val file = fileResult.getOrThrow()
-        assertEquals("hello.txt", file.name)
-        assertEquals(FileProtocol.Device, file.protocol)
-        assertEquals("device-a", file.protocolId)
+        assertIs<AuthorityException>(fileResult.exceptionOrNull())
+        assertTrue(Files.notExists(Path.of(target)))
     }
 
     @Test
-    fun writeBytesAndReadBytesRoundTrip() = runBlocking {
+    fun writeBytesAndReadBytesAreDenied() = runBlocking {
         val database = createInMemoryDatabase()
         val certificateState = DeviceCertificateState(database)
         val service = DeviceFileService(certificateState)
@@ -157,18 +194,18 @@ class DeviceFileServiceTest {
                 actualFileSizeText = data.size.toString(),
             )
         )
-        assertTrue(writeResult.isSuccess)
+        assertIs<AuthorityException>(writeResult.exceptionOrNull())
 
         val readResult = service.readBytes(
             token,
             ReadBytesRequest(target, 0L, data.size.toLong())
         )
-        assertTrue(readResult.isSuccess)
-        assertContentEquals(data, readResult.getOrThrow())
+        assertIs<AuthorityException>(readResult.exceptionOrNull())
+        assertTrue(Files.notExists(Path.of(target)))
     }
 
     @Test
-    fun ignoredFileLookupAndReadFollowNormalPermissions() = runBlocking {
+    fun ignoredFileLookupAndReadAreStillDenied() = runBlocking {
         val database = createInMemoryDatabase()
         val certificateState = DeviceCertificateState(database)
         val service = DeviceFileService(certificateState)
@@ -184,14 +221,13 @@ class DeviceFileServiceTest {
         val lookup = service.getFileByPath(token, GetFileByPathRequest(target.absolutePathString()))
         val read = service.readBytes(token, ReadBytesRequest(target.absolutePathString(), 0L, 6L))
 
-        assertTrue(lookup.isSuccess)
-        assertEquals("secret.txt", lookup.getOrThrow().name)
-        assertTrue(read.isSuccess)
-        assertContentEquals("secret".encodeToByteArray(), read.getOrThrow())
+        assertIs<AuthorityException>(lookup.exceptionOrNull())
+        assertIs<AuthorityException>(read.exceptionOrNull())
+        assertEquals("secret", Files.readString(target))
     }
 
     @Test
-    fun writeBytesSupportsExplicitStartOffset() = runBlocking {
+    fun writeBytesRejectsExplicitStartOffsets() = runBlocking {
         val database = createInMemoryDatabase()
         val certificateState = DeviceCertificateState(database)
         val service = DeviceFileService(certificateState)
@@ -216,7 +252,7 @@ class DeviceFileServiceTest {
                 blockStartOffset = 0L,
             )
         )
-        assertTrue(firstWrite.isSuccess)
+        assertIs<AuthorityException>(firstWrite.exceptionOrNull())
 
         val secondWrite = service.writeBytes(
             token,
@@ -230,18 +266,18 @@ class DeviceFileServiceTest {
                 blockStartOffset = head.size.toLong(),
             )
         )
-        assertTrue(secondWrite.isSuccess)
+        assertIs<AuthorityException>(secondWrite.exceptionOrNull())
 
         val readResult = service.readBytes(
             token,
             ReadBytesRequest(target, 0L, fileSize)
         )
-        assertTrue(readResult.isSuccess)
-        assertContentEquals("hello-webrtc".encodeToByteArray(), readResult.getOrThrow())
+        assertIs<AuthorityException>(readResult.exceptionOrNull())
+        assertTrue(Files.notExists(Path.of(target)))
     }
 
     @Test
-    fun deviceDirectServiceCanAcceptLargerExplicitByteRangesWithoutBreakingLegacyOffsets() = runBlocking {
+    fun deviceDirectServiceRejectsPreparedByteRanges() = runBlocking {
         val database = createInMemoryDatabase()
         val certificateState = DeviceCertificateState(database)
         val token = "file-admin"
@@ -281,8 +317,8 @@ class DeviceFileServiceTest {
         val largerRead = deviceDirectService.prepareReadBytes(
             token,
             ReadBytesRequest(target, 0L, largerThanGeneric)
-        ).getOrThrow()
-        assertEquals(largerThanGeneric, largerRead.requestSize)
+        )
+        assertIs<AuthorityException>(largerRead.exceptionOrNull())
 
         val largerRange = deviceDirectService.prepareWriteBytes(
             token,
@@ -295,9 +331,8 @@ class DeviceFileServiceTest {
                 actualFileSizeText = largerThanGeneric.toString(),
                 blockStartOffset = 0L,
             ).toStreamRequest()
-        ).getOrThrow()
-        assertEquals(largerThanGeneric, largerRange.blockLength)
-        assertEquals(0L, largerRange.blockOffset)
+        )
+        assertIs<AuthorityException>(largerRange.exceptionOrNull())
 
         val legacyOffset = deviceDirectService.prepareWriteBytes(
             token,
@@ -309,12 +344,13 @@ class DeviceFileServiceTest {
                 byteArray = byteArrayOf(),
                 actualFileSizeText = largerThanGeneric.toString(),
             ).toStreamRequest()
-        ).getOrThrow()
-        assertEquals(HttpRouteClientManager.MAX_LENGTH.toLong(), legacyOffset.blockOffset)
+        )
+        assertIs<AuthorityException>(legacyOffset.exceptionOrNull())
+        Unit
     }
 
     @Test
-    fun deviceDirectStreamFileAllowsLongRangesWithoutRelaxingReadBytesLimit() = runBlocking {
+    fun deviceDirectStreamFileRejectsLongRanges() = runBlocking {
         val database = createInMemoryDatabase()
         val certificateState = DeviceCertificateState(database)
         val token = "file-admin"
@@ -342,13 +378,14 @@ class DeviceFileServiceTest {
             authToken = token,
             request = DeviceStreamFileRequest(target, 0L, streamRangeSize),
             maxRangeLength = HttpRouteClientManager.DEVICE_DIRECT_STREAM_RANGE_BYTES.toLong(),
-        ).getOrThrow()
+        )
 
-        assertEquals(streamRangeSize, stream.requestSize)
+        assertIs<AuthorityException>(stream.exceptionOrNull())
+        Unit
     }
 
     @Test
-    fun appendAndReadLinesWork() = runBlocking {
+    fun appendAndReadLinesAreDenied() = runBlocking {
         val database = createInMemoryDatabase()
         val certificateState = DeviceCertificateState(database)
         val service = DeviceFileService(certificateState)
@@ -358,12 +395,14 @@ class DeviceFileServiceTest {
         val directory = Files.createTempDirectory("device-file-lines")
         val target = directory.resolve("log.txt").absolutePathString()
 
-        service.appendToFile(token, AppendToFileRequest(target, "a\n"))
-        service.appendToFile(token, AppendToFileRequest(target, "b\n"))
+        val firstAppend = service.appendToFile(token, AppendToFileRequest(target, "a\n"))
+        val secondAppend = service.appendToFile(token, AppendToFileRequest(target, "b\n"))
 
         val result = service.readFileLines(token, ReadFileLinesRequest(target))
-        assertTrue(result.isSuccess)
-        assertEquals(listOf("a", "b"), result.getOrThrow())
+        assertIs<AuthorityException>(firstAppend.exceptionOrNull())
+        assertIs<AuthorityException>(secondAppend.exceptionOrNull())
+        assertIs<AuthorityException>(result.exceptionOrNull())
+        assertTrue(Files.notExists(Path.of(target)))
     }
 
     @Test
@@ -414,7 +453,7 @@ class DeviceFileServiceTest {
     }
 
     @Test
-    fun copyPathEmitsTerminalProgressAndCopiesContent() = runBlocking {
+    fun copyPathIsDeniedBeforeProgressOrContentCopy() = runBlocking {
         val database = createInMemoryDatabase()
         val certificateState = DeviceCertificateState(database)
         val service = DeviceFileCopyService(certificateState)
@@ -437,16 +476,14 @@ class DeviceFileServiceTest {
             onProgress = { progressEvents += it }
         )
 
-        assertTrue(result.isSuccess)
-        assertEquals("copy-me", Files.readString(dest))
-        assertTrue(progressEvents.isNotEmpty())
-        assertTrue(progressEvents.last().done)
-        assertTrue(progressEvents.last().success)
+        assertIs<AuthorityException>(result.exceptionOrNull())
+        assertTrue(Files.notExists(dest))
+        assertTrue(progressEvents.isEmpty())
         assertFalse(listFileNames(directory).any { it.startsWith(".dest.txt.copying-") })
     }
 
     @Test
-    fun copyPathOverwritesExistingFileWithoutBackupPath() = runBlocking {
+    fun copyPathDoesNotOverwriteExistingFileWhenDenied() = runBlocking {
         val database = createInMemoryDatabase()
         val certificateState = DeviceCertificateState(database)
         val service = DeviceFileCopyService(certificateState)
@@ -469,15 +506,15 @@ class DeviceFileServiceTest {
             onProgress = {}
         )
 
-        assertTrue(result.isSuccess)
-        assertEquals("new", Files.readString(dest))
+        assertIs<AuthorityException>(result.exceptionOrNull())
+        assertEquals("old-content", Files.readString(dest))
         val names = listFileNames(directory)
         assertFalse(names.any { it.startsWith(".dest.txt.copying-") })
         assertFalse(names.any { it.startsWith(".dest.txt.backup-") })
     }
 
     @Test
-    fun copyPathCopiesDirectoryDirectlyToDestinationPath() = runBlocking {
+    fun copyPathDoesNotCopyDirectoryWhenDenied() = runBlocking {
         val database = createInMemoryDatabase()
         val certificateState = DeviceCertificateState(database)
         val service = DeviceFileCopyService(certificateState)
@@ -502,10 +539,9 @@ class DeviceFileServiceTest {
             onProgress = { progressEvents += it }
         )
 
-        assertTrue(result.isSuccess)
-        assertEquals("copy-dir", Files.readString(dest.resolve("nested").resolve("file.txt")))
-        assertTrue(progressEvents.last().done)
-        assertTrue(progressEvents.last().success)
+        assertIs<AuthorityException>(result.exceptionOrNull())
+        assertTrue(Files.notExists(dest))
+        assertTrue(progressEvents.isEmpty())
         val names = listFileNames(directory)
         assertFalse(names.any { it.startsWith(".dest-dir.copying-") })
         assertFalse(names.any { it.startsWith(".dest-dir.backup-") })

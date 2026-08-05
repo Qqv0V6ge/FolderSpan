@@ -35,7 +35,7 @@ data class SerializableResult(
 
         fun failure(exception: Throwable): SerializableResult {
             return SerializableResult(
-                isSuccess = false, 
+                isSuccess = false,
                 errorMessage = exception.message ?: "Unknown error",
                 errorType = exception::class.simpleName
             )

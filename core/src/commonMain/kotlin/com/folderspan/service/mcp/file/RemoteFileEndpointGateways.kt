@@ -1,5 +1,6 @@
 package com.folderspan.service.mcp.file
 
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.device.Device
@@ -8,6 +9,7 @@ import com.folderspan.data.main.share.Share
 import com.folderspan.service.data.RenameInfo
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.PathUtils
+import com.folderspan.utils.requireFileAccess
 
 class DeviceFileEndpointGateway(
     private val device: Device,
@@ -29,6 +31,7 @@ class DeviceFileEndpointGateway(
 
     override suspend fun readRange(path: String, offset: Long, length: Int): Result<FileRangeResult> = runCatching {
         requireRange(offset, length)
+        requireFileAccess(FileAccessPermission.Denied)
         val entry = info(path).getOrThrow()
         if (entry.isDirectory) throw FileEndpointException(FileEndpointErrorCode.InvalidArgument, "directory content cannot be read")
         if (offset > entry.size) throw FileEndpointException(FileEndpointErrorCode.InvalidArgument, "offset exceeds file size")
@@ -169,6 +172,7 @@ class NetworkFileEndpointGateway(
 
     override suspend fun readRange(path: String, offset: Long, length: Int): Result<FileRangeResult> = runCatching {
         requireRange(offset, length)
+        requireFileAccess(FileAccessPermission.Denied)
         val entry = info(path).getOrThrow()
         if (entry.isDirectory) throw FileEndpointException(FileEndpointErrorCode.InvalidArgument, "directory content cannot be read")
         if (offset > entry.size) throw FileEndpointException(FileEndpointErrorCode.InvalidArgument, "offset exceeds file size")
@@ -177,9 +181,9 @@ class NetworkFileEndpointGateway(
             ensureStagingParent(stage)
             network.downloadFileToLocal(entry.toFileSimpleInfo(), stage).getOrThrow()
             val end = (offset + length).coerceAtMost(entry.size)
-            FileRangeResult(FileUtils.readFileRange(stage, offset, end).getOrThrow(), entry.size, offset)
+            FileRangeResult(FileUtils.readFileRange(FileAccessPermission.Denied, stage, offset, end).getOrThrow(), entry.size, offset)
         } finally {
-            FileUtils.deleteFile(stage)
+            FileUtils.deleteFile(FileAccessPermission.Denied, stage)
         }
     }
 
@@ -213,30 +217,33 @@ class NetworkFileEndpointGateway(
         if (fileSize < 0L || offset < 0L || offset + bytes.size > fileSize) {
             throw FileEndpointException(FileEndpointErrorCode.InvalidArgument, "write range is invalid")
         }
+        requireFileAccess(FileAccessPermission.Denied)
         val normalized = normalizeEndpointPath(path, pathSeparator)
         val stage = stagingPath(endpoint.sourceId, normalized)
         try {
             ensureStagingParent(stage)
-            val stageExists = FileUtils.getFile(stage).isSuccess
+            val stageExists = FileUtils.getFile(FileAccessPermission.Denied, stage).isSuccess
             if (offset == 0L && stageExists) {
-                FileUtils.deleteFile(stage).getOrThrow()
+                FileUtils.deleteFile(FileAccessPermission.Denied, stage).getOrThrow()
             } else if (offset > 0L && !stageExists) {
                 val current = info(normalized).getOrThrow()
                 network.downloadFileToLocal(current.toFileSimpleInfo(), stage).getOrThrow()
             }
-            FileUtils.writeBytes(stage, fileSize, bytes, offset).getOrThrow()
+            FileUtils.writeBytes(FileAccessPermission.Denied, stage, fileSize, bytes, offset).getOrThrow()
             if (offset + bytes.size == fileSize) {
                 network.uploadFileFromLocal(stage, normalized, fileSize).getOrThrow()
             }
             true
         } finally {
-            if (offset + bytes.size == fileSize) FileUtils.deleteFile(stage)
+            if (offset + bytes.size == fileSize) FileUtils.deleteFile(FileAccessPermission.Denied, stage)
         }
     }
 
     override suspend fun abortWrite(path: String): Result<Boolean> = runCatching {
+        requireFileAccess(FileAccessPermission.Denied)
         val stage = stagingPath(endpoint.sourceId, normalizeEndpointPath(path, pathSeparator))
-        if (FileUtils.getFile(stage).isSuccess) FileUtils.deleteFile(stage).getOrThrow() else true
+        val entry = FileUtils.getFile(FileAccessPermission.Denied, stage).getOrThrow()
+        FileUtils.deleteFile(FileAccessPermission.Denied, entry.path).getOrThrow()
     }
 }
 
@@ -273,5 +280,5 @@ private fun stagingPath(sourceId: String, path: String): String {
 private fun ensureStagingParent(path: String) {
     val separator = PathUtils.getPathSeparator()
     val parent = path.substringBeforeLast(separator)
-    if (FileUtils.getFile(parent).isFailure) FileUtils.createFolder(parent).getOrThrow()
+    if (FileUtils.getFile(FileAccessPermission.Denied, parent).isFailure) FileUtils.createFolder(FileAccessPermission.Denied, parent).getOrThrow()
 }

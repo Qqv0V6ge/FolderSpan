@@ -1,5 +1,6 @@
 package com.folderspan.service.http.client
 
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
@@ -498,7 +499,7 @@ class HttpShareRouteClientManager : KoinComponent {
         savePath: String
     ): AutoSaveResult {
         val destFileSimpleInfo = withBlockingFileIo {
-            FileUtils.getFile(savePath)
+            FileUtils.getFile(FileAccessPermission.Allowed, savePath)
         }.getOrElse { failure ->
             val message = failure.message ?: "保存路径不可用"
             LogKit.e("自动接收目标路径获取失败: $message", failure)
@@ -1205,7 +1206,7 @@ class HttpShareRouteClientManager : KoinComponent {
                 taskState.putValue(task, "progressMax", "1")
                 ensureActive()
                 taskState.putCreatingFolderProgress(task, destFileSimpleInfo.path)
-                val result = withBlockingFileIo { FileUtils.createFolder(destFileSimpleInfo.path) }
+                val result = withBlockingFileIo { FileUtils.createFolder(FileAccessPermission.Allowed, destFileSimpleInfo.path) }
                 val finalResult = if (result.isSuccess && result.getOrDefault(false)) {
                     completeDirectCopy()
                 } else {
@@ -1278,7 +1279,7 @@ class HttpShareRouteClientManager : KoinComponent {
             }
 
             taskState.putCreatingFolderProgress(task, destFileSimpleInfo.path)
-            val rootResult = withBlockingFileIo { FileUtils.createFolder(destFileSimpleInfo.path) }
+            val rootResult = withBlockingFileIo { FileUtils.createFolder(FileAccessPermission.Allowed, destFileSimpleInfo.path) }
             if (rootResult.isFailure || !rootResult.getOrDefault(false)) {
                 val message = rootResult.exceptionOrNull().toTaskFailureMessage(AppStrings.ui_folder_creation_failed)
                 markCopyFailure(
@@ -1299,7 +1300,7 @@ class HttpShareRouteClientManager : KoinComponent {
                 val destPath = destFileSimpleInfo.path + normalizedEntry.path
                 val visibleDestPath = destFileSimpleInfo.path + normalizedEntry.path
                 taskState.putCreatingFolderProgress(task, visibleDestPath)
-                val result = withBlockingFileIo { FileUtils.createFolder(destPath) }
+                val result = withBlockingFileIo { FileUtils.createFolder(FileAccessPermission.Allowed, destPath) }
                 result.fold(
                     onSuccess = { created ->
                         if (created) {
@@ -1656,7 +1657,7 @@ class HttpShareRouteClientManager : KoinComponent {
 
             if (fileSimpleInfo.size == 0L) {
                 ensureActive()
-                val result = withBlockingFileIo { FileUtils.createFile(destPath) }
+                val result = withBlockingFileIo { FileUtils.createFile(FileAccessPermission.Allowed, destPath) }
                 result.onSuccess { created ->
                     if (created) {
                         taskState.finishRuntimeByteItem(task, visibleDestPath, totalBytes)
@@ -1723,7 +1724,7 @@ class HttpShareRouteClientManager : KoinComponent {
                 AppStrings.task_start_operation.format(operation = AppStrings.ui_download),
             )
 
-            val prepareResult = withBlockingFileIo { FileUtils.createFile(destPath) }
+            val prepareResult = withBlockingFileIo { FileUtils.createFile(FileAccessPermission.Allowed, destPath) }
             if (prepareResult.isFailure || !prepareResult.getOrDefault(false)) {
                 val error = prepareResult.exceptionOrNull() ?: Exception(AppStrings.ui_creation_failed)
                 taskState.putResult(task, visibleDestPath, error.toTaskFailureMessage(AppStrings.ui_creation_failed))

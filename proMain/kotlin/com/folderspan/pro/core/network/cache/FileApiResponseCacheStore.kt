@@ -14,7 +14,7 @@ class FileApiResponseCacheStore(
 ) : ApiResponseCacheStore {
     override suspend fun read(key: ApiCacheKey, namespace: String): JsonElement? {
         val path = cacheFilePath(namespace, key)
-        val bytes = FileUtils.readFile(path).getOrNull() ?: return null
+        val bytes = FileUtils.readFile(com.folderspan.utils.FileAccessPermission.Allowed, path).getOrNull() ?: return null
         val encryptedPayload = runCatching {
             defaultJson.decodeFromString(EncryptedCacheFile.serializer(), bytes.decodeToString())
         }.getOrElse {
@@ -63,7 +63,7 @@ class FileApiResponseCacheStore(
             payloadJson = payload,
         )
         val directory = namespaceDirectory(policy.namespace)
-        PathUtils.createDirectoryIfNotExists(directory)
+        PathUtils.createDirectoryIfNotExists(com.folderspan.utils.FileAccessPermission.Allowed, directory)
         val path = cacheFilePath(policy.namespace, key)
         val plainText = defaultJson.encodeToString(CacheEntry.serializer(), entry).encodeToByteArray()
         val encrypted = crypto.encrypt(
@@ -79,13 +79,13 @@ class FileApiResponseCacheStore(
             tag = encrypted.tag,
         )
         val bytes = defaultJson.encodeToString(EncryptedCacheFile.serializer(), cacheFile).encodeToByteArray()
-        FileUtils.writeBytes(path, bytes.size.toLong(), bytes, 0)
+        FileUtils.writeBytes(com.folderspan.utils.FileAccessPermission.Allowed, path, bytes.size.toLong(), bytes, 0)
     }
 
     override suspend fun remove(key: ApiCacheKey, namespace: String) {
         val path = cacheFilePath(namespace, key)
-        if (PathUtils.exists(path)) {
-            FileUtils.deleteFile(path)
+        if (PathUtils.exists(com.folderspan.utils.FileAccessPermission.Allowed, path)) {
+            FileUtils.deleteFile(com.folderspan.utils.FileAccessPermission.Allowed, path)
         }
     }
 

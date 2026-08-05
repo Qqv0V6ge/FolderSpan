@@ -34,7 +34,8 @@ actual object FileUtils {
 
     private const val CONTENT_URI_READ_ONLY_PERMISSIONS = 0b100100100
 
-    actual fun getFileInfo(path: String): Result<FileInfo> {
+    actual fun getFileInfo(permission: FileAccessPermission, path: String): Result<FileInfo> {
+        if (!hasFileAccess(permission)) return deniedFileAccessResult()
         if (path.startsWith("content://")) {
             return contentUriToFileInfo(path)
         }
@@ -44,7 +45,8 @@ actual object FileUtils {
         )
     }
 
-    actual fun getFile(path: String): Result<FileSimpleInfo> {
+    actual fun getFile(permission: FileAccessPermission, path: String): Result<FileSimpleInfo> {
+        if (!hasFileAccess(permission)) return deniedFileAccessResult()
         if (path.startsWith("content://")) {
             return contentUriToFileSimpleInfo(path)
         }
@@ -54,12 +56,20 @@ actual object FileUtils {
         )
     }
 
-    actual fun getFile(path: String, fileName: String): Result<FileSimpleInfo> = withPrivilegedFallback(
-        primary = { localGetFile(path, fileName) },
-        fallback = { client -> client.getFile(path, fileName) }
-    )
+    actual fun getFile(
+        permission: FileAccessPermission,
+        path: String,
+        fileName: String,
+    ): Result<FileSimpleInfo> {
+        if (!hasFileAccess(permission)) return deniedFileAccessResult()
+        return withPrivilegedFallback(
+            primary = { localGetFile(path, fileName) },
+            fallback = { client -> client.getFile(path, fileName) }
+        )
+    }
 
-    actual fun openFile(file: String) {
+    actual fun openFile(permission: FileAccessPermission, file: String) {
+        requireFileAccess(permission)
         val context = androidContext()
         if (file.startsWith("content://")) {
             val uri = file.toUri()
@@ -80,7 +90,7 @@ actual object FileUtils {
             }
             return
         }
-        if (PathUtils.isSymbolicLink(file)) {
+        if (PathUtils.isSymbolicLink(permission, file)) {
             throw AuthorityException("不允许打开符号链接")
         }
         val target = File(file)
@@ -106,7 +116,8 @@ actual object FileUtils {
         }
     }
 
-    actual fun deleteFile(path: String): Result<Boolean> {
+    actual fun deleteFile(permission: FileAccessPermission, path: String): Result<Boolean> {
+        if (!hasFileAccess(permission)) return deniedFileAccessResult()
         if (path.startsWith("content://")) return contentUriReadOnlyFailure()
         return withPrivilegedFallback(
             primary = { localDeleteFile(path) },
@@ -114,7 +125,8 @@ actual object FileUtils {
         )
     }
 
-    actual fun totalSpace(path: String): Long {
+    actual fun totalSpace(permission: FileAccessPermission, path: String): Long {
+        requireFileAccess(permission)
         return PrivilegedFileAccess.withFallback(
             primary = {
                 localTotalSpace(path)?.let { value -> Result.success(value) }
@@ -124,7 +136,8 @@ actual object FileUtils {
         ).getOrElse { 0L }
     }
 
-    actual fun freeSpace(path: String): Long {
+    actual fun freeSpace(permission: FileAccessPermission, path: String): Long {
+        requireFileAccess(permission)
         return PrivilegedFileAccess.withFallback(
             primary = {
                 localFreeSpace(path)?.let { value -> Result.success(value) }
@@ -134,16 +147,23 @@ actual object FileUtils {
         ).getOrElse { 0L }
     }
 
-    actual fun createFolder(path: String): Result<Boolean> {
+    actual fun createFolder(permission: FileAccessPermission, path: String): Result<Boolean> {
+        if (!hasFileAccess(permission)) return deniedFileAccessResult()
         if (path.startsWith("content://")) return contentUriReadOnlyFailure()
-        if (PathUtils.isSymbolicLink(path)) return symbolicLinkAccessFailure()
+        if (PathUtils.isSymbolicLink(permission, path)) return symbolicLinkAccessFailure()
         return withPrivilegedFallback(
             primary = { localCreateFolder(path) },
             fallback = { client -> client.createDirectory(path) }
         )
     }
 
-    actual fun rename(path: String, oldName: String, newName: String): Result<Boolean> {
+    actual fun rename(
+        permission: FileAccessPermission,
+        path: String,
+        oldName: String,
+        newName: String,
+    ): Result<Boolean> {
+        if (!hasFileAccess(permission)) return deniedFileAccessResult()
         if (path.startsWith("content://")) return contentUriReadOnlyFailure()
         return withPrivilegedFallback(
             primary = { localRename(path, oldName, newName) },
@@ -151,7 +171,8 @@ actual object FileUtils {
         )
     }
 
-    actual fun readFile(path: String): Result<ByteArray> {
+    actual fun readFile(permission: FileAccessPermission, path: String): Result<ByteArray> {
+        if (!hasFileAccess(permission)) return deniedFileAccessResult()
         if (path.startsWith("content://")) {
             return runCatching {
                 val context = androidContext()
@@ -170,15 +191,21 @@ actual object FileUtils {
                 onFailure = { item -> Result.failure(item) }
             )
         }
-        if (PathUtils.isSymbolicLink(path)) return symbolicLinkAccessFailure()
+        if (PathUtils.isSymbolicLink(permission, path)) return symbolicLinkAccessFailure()
         return withPrivilegedFallback(
             primary = { localReadFile(path) },
             fallback = { client -> remoteReadFile(client, path) }
         )
     }
 
-    actual fun readFileRange(path: String, start: Long, end: Long): Result<ByteArray> =
+    actual fun readFileRange(
+        permission: FileAccessPermission,
+        path: String,
+        start: Long,
+        end: Long,
+    ): Result<ByteArray> =
         run {
+            if (!hasFileAccess(permission)) return@run deniedFileAccessResult()
             if (path.startsWith("content://")) {
                 return@run runCatching {
                     readContentUriRange(path, start, end)
@@ -187,7 +214,7 @@ actual object FileUtils {
                     onFailure = { item -> Result.failure(item) }
                 )
             }
-            if (PathUtils.isSymbolicLink(path)) return@run symbolicLinkAccessFailure()
+            if (PathUtils.isSymbolicLink(permission, path)) return@run symbolicLinkAccessFailure()
             withPrivilegedFallback(
                 primary = { localReadFileRange(path, start, end) },
                 fallback = { client -> remoteReadFileRange(client, path, start, end) }
@@ -340,9 +367,11 @@ actual object FileUtils {
     }.flowOn(Dispatchers.IO)
 
     actual fun readFileChunks(
+        permission: FileAccessPermission,
         path: String,
-        chunkSize: Long
+        chunkSize: Long,
     ): Flow<Result<Pair<Long, ByteArray>>> {
+        if (!hasFileAccess(permission)) return flow { emit(deniedFileAccessResult()) }
         if (path.startsWith("content://")) {
             return flow {
                 val context = androidContext()
@@ -371,36 +400,40 @@ actual object FileUtils {
                 }
             }.flowOn(Dispatchers.IO)
         }
-        if (PathUtils.isSymbolicLink(path)) {
+        if (PathUtils.isSymbolicLink(permission, path)) {
             return flow { emit(symbolicLinkAccessFailure()) }
         }
         return readFileChunksWithFallback(path, chunkSize).flowOn(Dispatchers.IO)
     }
 
     actual fun readFileRangeChunks(
+        permission: FileAccessPermission,
         path: String,
         start: Long,
         end: Long,
-        chunkSize: Long
+        chunkSize: Long,
     ): Flow<Result<Pair<Long, ByteArray>>> {
+        if (!hasFileAccess(permission)) return flow { emit(deniedFileAccessResult()) }
         if (path.startsWith("content://")) {
             return readContentUriRangeChunks(path, start, end, chunkSize)
         }
-        if (PathUtils.isSymbolicLink(path)) {
+        if (PathUtils.isSymbolicLink(permission, path)) {
             return flow { emit(symbolicLinkAccessFailure()) }
         }
         return readFileRangeChunksWithFallback(path, start, end, chunkSize).flowOn(Dispatchers.IO)
     }
 
     actual suspend fun writeBytes(
+        permission: FileAccessPermission,
         path: String,
         fileSize: Long,
         data: ByteArray,
-        offset: Long
+        offset: Long,
     ): Result<Boolean> = withContext(Dispatchers.IO) {
+        if (!hasFileAccess(permission)) return@withContext deniedFileAccessResult()
         if (path.startsWith("content://")) {
             contentUriReadOnlyFailure()
-        } else if (PathUtils.isSymbolicLink(path)) {
+        } else if (PathUtils.isSymbolicLink(permission, path)) {
             symbolicLinkAccessFailure()
         } else {
             withPrivilegedFallback(
@@ -411,14 +444,16 @@ actual object FileUtils {
     }
 
     actual suspend fun writeByteRanges(
+        permission: FileAccessPermission,
         path: String,
         fileSize: Long,
         ranges: Flow<Pair<Long, ByteArray>>,
-        onRangeWritten: suspend (offset: Long, bytesWritten: Int) -> Unit
+        onRangeWritten: suspend (offset: Long, bytesWritten: Int) -> Unit,
     ): Result<Boolean> = withContext(Dispatchers.IO) {
+        if (!hasFileAccess(permission)) return@withContext deniedFileAccessResult()
         if (path.startsWith("content://")) {
             contentUriReadOnlyFailure()
-        } else if (PathUtils.isSymbolicLink(path)) {
+        } else if (PathUtils.isSymbolicLink(permission, path)) {
             symbolicLinkAccessFailure()
         } else {
             PrivilegedFileBackends.beforeLocalIo()?.let { backend ->
@@ -440,17 +475,19 @@ actual object FileUtils {
     }
 
     actual suspend fun writeByteStream(
+        permission: FileAccessPermission,
         path: String,
         fileSize: Long,
         startOffset: Long,
         expectedBytes: Long,
         bufferSize: Int,
         readNext: suspend (buffer: ByteArray, length: Int) -> Int,
-        onBytesWritten: suspend (offset: Long, bytesWritten: Int) -> Unit
+        onBytesWritten: suspend (offset: Long, bytesWritten: Int) -> Unit,
     ): Result<Boolean> = withContext(Dispatchers.IO) {
+        if (!hasFileAccess(permission)) return@withContext deniedFileAccessResult()
         if (path.startsWith("content://")) {
             contentUriReadOnlyFailure()
-        } else if (PathUtils.isSymbolicLink(path)) {
+        } else if (PathUtils.isSymbolicLink(permission, path)) {
             symbolicLinkAccessFailure()
         } else {
             PrivilegedFileBackends.beforeLocalIo()?.let { backend ->
@@ -497,16 +534,18 @@ actual object FileUtils {
         }
     }
 
-    actual fun createFile(path: String): Result<Boolean> {
+    actual fun createFile(permission: FileAccessPermission, path: String): Result<Boolean> {
+        if (!hasFileAccess(permission)) return deniedFileAccessResult()
         if (path.startsWith("content://")) return contentUriReadOnlyFailure()
-        if (PathUtils.isSymbolicLink(path)) return symbolicLinkAccessFailure()
+        if (PathUtils.isSymbolicLink(permission, path)) return symbolicLinkAccessFailure()
         return withPrivilegedFallback(
             primary = { localCreateFile(path) },
             fallback = { client -> client.createFile(path) }
         )
     }
 
-    actual fun readFileLines(path: String): List<String> {
+    actual fun readFileLines(permission: FileAccessPermission, path: String): List<String> {
+        requireFileAccess(permission)
         if (path.startsWith("content://")) {
             val context = androidContext()
             val uri = path.toUri()
@@ -514,7 +553,7 @@ actual object FileUtils {
                 source.readAllLines()
             } ?: throw IllegalStateException("无法读取分享文件")
         }
-        if (PathUtils.isSymbolicLink(path)) throw AuthorityException("不允许读取符号链接")
+        if (PathUtils.isSymbolicLink(permission, path)) throw AuthorityException("不允许读取符号链接")
         return PrivilegedFileAccess.withFallback(
             primary = {
                 runCatching { localReadFileLines(path) }.fold(
@@ -534,11 +573,12 @@ actual object FileUtils {
         ).getOrElse { error -> throw error }
     }
 
-    actual fun appendToFile(path: String, content: String) {
+    actual fun appendToFile(permission: FileAccessPermission, path: String, content: String) {
+        requireFileAccess(permission)
         if (path.startsWith("content://")) {
             throw contentUriReadOnlyException()
         }
-        if (PathUtils.isSymbolicLink(path)) throw AuthorityException("不允许写入符号链接")
+        if (PathUtils.isSymbolicLink(permission, path)) throw AuthorityException("不允许写入符号链接")
         PrivilegedFileAccess.withFallback(
             primary = {
                 runCatching {

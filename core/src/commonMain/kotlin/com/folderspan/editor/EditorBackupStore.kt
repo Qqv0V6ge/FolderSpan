@@ -1,5 +1,6 @@
 package com.folderspan.editor
 
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.PathUtils
 import com.folderspan.utils.ProtoBufCodec
@@ -47,7 +48,7 @@ interface EditorBackupStore {
 
 class ApplicationPrivateEditorBackupStore : EditorBackupStore {
     override fun availableBytes(): Long? = runCatching {
-        FileUtils.freeSpace(backupDirectory()).takeIf { it >= 0L }
+        FileUtils.freeSpace(FileAccessPermission.Allowed, backupDirectory()).takeIf { it >= 0L }
     }.getOrNull()
 
     override suspend fun createCompleteBackup(
@@ -71,7 +72,7 @@ class ApplicationPrivateEditorBackupStore : EditorBackupStore {
                 }
                 check(offset == size) { "完整备份读取长度不匹配" }
             }
-            check(FileUtils.writeByteRanges(path, size, ranges) { _, _ -> }.getOrThrow()) {
+            check(FileUtils.writeByteRanges(FileAccessPermission.Allowed, path, size, ranges) { _, _ -> }.getOrThrow()) {
                 "无法写入完整备份"
             }
             EditorBackupHandle(id, path, EditorBackupMode.CompleteFile, size)
@@ -97,7 +98,7 @@ class ApplicationPrivateEditorBackupStore : EditorBackupStore {
                 )
             )
             recreateFile(path)
-            check(FileUtils.writeBytes(path, payload.size.toLong(), payload, 0L).getOrThrow()) {
+            check(FileUtils.writeBytes(FileAccessPermission.Allowed, path, payload.size.toLong(), payload, 0L).getOrThrow()) {
                 "无法写入范围备份"
             }
             EditorBackupHandle(
@@ -111,7 +112,7 @@ class ApplicationPrivateEditorBackupStore : EditorBackupStore {
 
     override suspend fun cleanup(maxEntries: Int) = withContext(Dispatchers.Default) {
         require(maxEntries >= 0)
-        val entries = PathUtils.getFileAndFolder(backupDirectory()).getOrDefault(emptyList())
+        val entries = PathUtils.getFileAndFolder(FileAccessPermission.Allowed, backupDirectory()).getOrDefault(emptyList())
             .filter { entry ->
                 !entry.isDirectory && (
                     entry.name.endsWith(EDITOR_COMPLETE_BACKUP_EXTENSION) ||
@@ -119,12 +120,12 @@ class ApplicationPrivateEditorBackupStore : EditorBackupStore {
                     )
             }
             .sortedByDescending { it.updatedDate }
-        entries.drop(maxEntries).forEach { FileUtils.deleteFile(it.path) }
+        entries.drop(maxEntries).forEach { FileUtils.deleteFile(FileAccessPermission.Allowed, it.path) }
     }
 
     private fun recreateFile(path: String) {
-        if (PathUtils.exists(path)) FileUtils.deleteFile(path).getOrThrow()
-        check(FileUtils.createFile(path).getOrThrow()) { "无法创建编辑器备份" }
+        if (PathUtils.exists(FileAccessPermission.Allowed, path)) FileUtils.deleteFile(FileAccessPermission.Allowed, path).getOrThrow()
+        check(FileUtils.createFile(FileAccessPermission.Allowed, path).getOrThrow()) { "无法创建编辑器备份" }
     }
 
     private fun backupId(key: String, snapshot: FileEditorSourceSnapshot): String =
@@ -133,7 +134,7 @@ class ApplicationPrivateEditorBackupStore : EditorBackupStore {
 
     private fun backupDirectory(): String {
         val directory = joinPath(PathUtils.getCachePath(), EDITOR_BACKUP_DIRECTORY)
-        PathUtils.createDirectoryIfNotExists(directory)
+        PathUtils.createDirectoryIfNotExists(FileAccessPermission.Allowed, directory)
         return directory
     }
 }

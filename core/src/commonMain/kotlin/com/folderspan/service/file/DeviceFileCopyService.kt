@@ -1,5 +1,6 @@
 package com.folderspan.service.file
 
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.exception.AuthorityException
 import com.folderspan.extensions.parentPath
 import com.folderspan.service.data.CopyPathControlAction
@@ -27,17 +28,17 @@ class DeviceFileCopyService(
         if (request.srcPath.isBlank() || request.destPath.isBlank()) {
             return Result.failure(IllegalArgumentException("复制路径不能为空"))
         }
-        if (deviceCertificateState.checkPermission(authToken, request.srcPath, "read")) {
+        if (deviceCertificateState.checkPermission(FileAccessPermission.Denied, authToken, request.srcPath, "read")) {
             return Result.failure(AuthorityException("没有权限读取该路径"))
         }
 
         val separator = PathUtils.getPathSeparator()
         val destParentPath = request.destPath.parentPath(separator)
-        if (deviceCertificateState.checkPermission(authToken, destParentPath, "write")) {
+        if (deviceCertificateState.checkPermission(FileAccessPermission.Denied, authToken, destParentPath, "write")) {
             return Result.failure(AuthorityException("没有权限写入该路径"))
         }
 
-        val sourceInfo = FileUtils.getFile(request.srcPath)
+        val sourceInfo = FileUtils.getFile(FileAccessPermission.Denied, request.srcPath)
         if (sourceInfo.isFailure) {
             return Result.failure(sourceInfo.exceptionOrNull() ?: Exception("源文件不存在"))
         }

@@ -1,5 +1,6 @@
 package com.folderspan.routes
 
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.exception.AuthorityException
 import com.folderspan.exception.EmptyDataException
@@ -46,7 +47,7 @@ internal suspend fun RawHttpApiDispatcher.handleShareCreateFolders(request: RawH
                 request.buildShareTokenFingerprint(),
                 ShareWriteOperation.Upload,
             )
-            FileUtils.createFolder(target.absolutePath).getOrThrow()
+            FileUtils.createFolder(FileAccessPermission.Allowed, target.absolutePath).getOrThrow()
         }
     })
 }
@@ -61,7 +62,7 @@ internal suspend fun RawHttpApiDispatcher.handleShareCreateFiles(request: RawHtt
                 request.buildShareTokenFingerprint(),
                 ShareWriteOperation.Upload,
             )
-            FileUtils.createFile(target.absolutePath).getOrThrow()
+            FileUtils.createFile(FileAccessPermission.Allowed, target.absolutePath).getOrThrow()
         }
     })
 }
@@ -97,7 +98,7 @@ private suspend fun renameSharedItem(
     val separator = PathUtils.getPathSeparator()
     val parentPath = source.absolutePath.substringBeforeLast(separator, "")
     if (parentPath.isBlank()) throw ParameterErrorException("共享根目录不能重命名")
-    return FileUtils.rename(parentPath, info.oldName, info.newName).getOrThrow()
+    return FileUtils.rename(FileAccessPermission.Allowed, parentPath, info.oldName, info.newName).getOrThrow()
 }
 
 internal suspend fun RawHttpApiDispatcher.handleShareDeletes(request: RawHttpRequest): RawHttpResponse {
@@ -116,7 +117,7 @@ internal suspend fun RawHttpApiDispatcher.handleShareDeletes(request: RawHttpReq
                     ShareWriteOperation.Delete,
                 )
                 if (target.relativeSegments.isEmpty()) throw AuthorityException("共享根目录不能删除")
-                FileUtils.deleteFile(target.absolutePath).getOrThrow()
+                FileUtils.deleteFile(FileAccessPermission.Allowed, target.absolutePath).getOrThrow()
             }
         }
     return shareBatchResponse(results)
@@ -164,7 +165,7 @@ internal suspend fun RawHttpApiDispatcher.handleShareStreamUploadCancel(request:
         )
     }.getOrElse { return shareFailure(it.asException()) }
     val tempPath = target.uploadTempPath(token.orEmpty())
-    val result = if (FileUtils.getFile(tempPath).isSuccess) FileUtils.deleteFile(tempPath) else Result.success(true)
+    val result = if (FileUtils.getFile(FileAccessPermission.Allowed, tempPath).isSuccess) FileUtils.deleteFile(FileAccessPermission.Allowed, tempPath) else Result.success(true)
     return protobuf(result.toSerializableResult())
 }
 
@@ -188,20 +189,20 @@ internal suspend fun writeSharedUploadBlock(
 
     val tempPath = target.uploadTempPath(token)
     if (blockOffset == 0L) {
-        FileUtils.getFile(tempPath).getOrNull()?.let { FileUtils.deleteFile(tempPath) }
-    } else if (FileUtils.getFile(tempPath).isFailure) {
+        FileUtils.getFile(FileAccessPermission.Allowed, tempPath).getOrNull()?.let { FileUtils.deleteFile(FileAccessPermission.Allowed, tempPath) }
+    } else if (FileUtils.getFile(FileAccessPermission.Allowed, tempPath).isFailure) {
         throw IllegalArgumentException("共享上传临时目标不存在，请从首块重试")
     }
-    if (FileUtils.getFile(target.absolutePath).isSuccess) {
-        FileUtils.deleteFile(tempPath)
+    if (FileUtils.getFile(FileAccessPermission.Allowed, target.absolutePath).isSuccess) {
+        FileUtils.deleteFile(FileAccessPermission.Allowed, tempPath)
         throw IllegalArgumentException("共享上传目标已存在")
     }
 
     val writeResult = if (fileSize == 0L) {
-        FileUtils.createFile(tempPath)
+        FileUtils.createFile(FileAccessPermission.Allowed, tempPath)
     } else {
         if (bodyReader != null) {
-            FileUtils.writeByteStream(
+            FileUtils.writeByteStream(FileAccessPermission.Allowed,
                 path = tempPath,
                 fileSize = fileSize,
                 startOffset = blockOffset,
@@ -211,11 +212,11 @@ internal suspend fun writeSharedUploadBlock(
                 onBytesWritten = { _, _ -> },
             )
         } else {
-            FileUtils.writeBytes(tempPath, fileSize, body, blockOffset)
+            FileUtils.writeBytes(FileAccessPermission.Allowed, tempPath, fileSize, body, blockOffset)
         }
     }
     if (writeResult.isFailure || !writeResult.getOrDefault(false)) {
-        FileUtils.deleteFile(tempPath)
+        FileUtils.deleteFile(FileAccessPermission.Allowed, tempPath)
         throw writeResult.exceptionOrNull() ?: Exception("共享上传失败")
     }
 
@@ -225,9 +226,9 @@ internal suspend fun writeSharedUploadBlock(
         val parentPath = target.absolutePath.substringBeforeLast(separator, "")
         val finalName = target.absolutePath.substringAfterLast(separator)
         val tempName = tempPath.substringAfterLast(separator)
-        val published = FileUtils.rename(parentPath, tempName, finalName)
+        val published = FileUtils.rename(FileAccessPermission.Allowed, parentPath, tempName, finalName)
         if (published.isFailure || !published.getOrDefault(false)) {
-            FileUtils.deleteFile(tempPath)
+            FileUtils.deleteFile(FileAccessPermission.Allowed, tempPath)
             throw published.exceptionOrNull() ?: Exception("共享上传发布失败")
         }
     }
@@ -275,10 +276,10 @@ internal fun FileShareState.resolveAuthorizedShareCreateTarget(
     val parent = validateExistingSharePath(authorization.root, parentSegments, authorization.allowHidden)
     if (!parent.isDirectory) throw ParameterErrorException("共享写入目标的父路径不是目录")
     val targetPath = buildSafeSharePath(authorization.root.path, authorization.relativeSegments)
-    if (!PathUtils.isPathWithinRoot(authorization.root.path, targetPath, allowNonExistentLeaf = true)) {
+    if (!PathUtils.isPathWithinRoot(FileAccessPermission.Allowed, authorization.root.path, targetPath, allowNonExistentLeaf = true)) {
         throw AuthorityException("共享路径不能经过符号链接")
     }
-    if (!allowExistingUploadTemp && FileUtils.getFile(targetPath).isSuccess) {
+    if (!allowExistingUploadTemp && FileUtils.getFile(FileAccessPermission.Allowed, targetPath).isSuccess) {
         throw IllegalArgumentException("共享写入目标已存在")
     }
     return AuthorizedShareTarget(
@@ -337,18 +338,18 @@ private fun validateExistingSharePath(
     allowHidden: Boolean,
 ): FileSimpleInfo {
     val absolutePath = buildSafeSharePath(root.path, relativeSegments)
-    if (!PathUtils.isPathWithinRoot(root.path, absolutePath, allowNonExistentLeaf = false)) {
+    if (!PathUtils.isPathWithinRoot(FileAccessPermission.Allowed, root.path, absolutePath, allowNonExistentLeaf = false)) {
         throw AuthorityException("共享路径不能经过符号链接")
     }
     relativeSegments.indices.forEach { index ->
         val componentPath = buildSafeSharePath(root.path, relativeSegments.take(index + 1))
-        val component = FileUtils.getFile(componentPath).getOrNull() ?: throw EmptyDataException()
+        val component = FileUtils.getFile(FileAccessPermission.Allowed, componentPath).getOrNull() ?: throw EmptyDataException()
         if (!component.isSymbolicLinkKnown || component.isSymbolicLink) {
             throw AuthorityException("共享路径不能经过符号链接")
         }
         if (!allowHidden && component.isHidden) throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
     }
-    val target = FileUtils.getFile(absolutePath).getOrNull() ?: throw EmptyDataException()
+    val target = FileUtils.getFile(FileAccessPermission.Allowed, absolutePath).getOrNull() ?: throw EmptyDataException()
     if (!target.isSymbolicLinkKnown || target.isSymbolicLink) throw AuthorityException("共享路径不能经过符号链接")
     if (!allowHidden && target.isHidden) throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
     return target

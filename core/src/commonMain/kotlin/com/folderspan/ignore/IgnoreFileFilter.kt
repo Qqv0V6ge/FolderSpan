@@ -1,5 +1,6 @@
 package com.folderspan.ignore
 
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.db.FolderSpanDatabase
@@ -94,7 +95,7 @@ class LocalIgnoreFileFilter(
             separator = separator,
         ) ?: return null
         return loadResolvedIgnoreMatcher(preference) { filePath ->
-            runCatching { FileUtils.readFileLines(filePath) }
+            runCatching { FileUtils.readFileLines(FileAccessPermission.Allowed, filePath) }
         }
     }
 

@@ -27,7 +27,8 @@ import java.nio.file.attribute.PosixFilePermission.*
 actual object FileUtils {
     private const val MAX_IN_MEMORY_READ_BYTES = 64L * 1024 * 1024
 
-    actual fun getFileInfo(path: String): Result<FileInfo> {
+    actual fun getFileInfo(permission: FileAccessPermission, path: String): Result<FileInfo> {
+        if (!hasFileAccess(permission)) return deniedFileAccessResult()
         val file = File(path)
         if (!file.exists() && !file.isSymbolicLinkNoFollow()) return Result.failure(Exception("找不到文件"))
 
@@ -78,7 +79,8 @@ actual object FileUtils {
         )
     }
 
-    actual fun getFile(path: String): Result<FileSimpleInfo> {
+    actual fun getFile(permission: FileAccessPermission, path: String): Result<FileSimpleInfo> {
+        if (!hasFileAccess(permission)) return deniedFileAccessResult()
         val file = File(path)
         if (file.exists() || file.isSymbolicLinkNoFollow()) {
             return File(path).toFileSimpleInfo()
@@ -86,14 +88,21 @@ actual object FileUtils {
         return Result.failure(Exception("找不到文件"))
     }
 
-    actual fun getFile(path: String, fileName: String): Result<FileSimpleInfo> = File(path, fileName).toFileSimpleInfo()
+    actual fun getFile(
+        permission: FileAccessPermission,
+        path: String,
+        fileName: String,
+    ): Result<FileSimpleInfo> =
+        if (hasFileAccess(permission)) File(path, fileName).toFileSimpleInfo() else deniedFileAccessResult()
 
-    actual fun openFile(file: String) {
+    actual fun openFile(permission: FileAccessPermission, file: String) {
+        requireFileAccess(permission)
         File(file).requireNotSymbolicLink()
         Desktop.getDesktop().open(File(file))
     }
 
-    actual fun deleteFile(path: String): Result<Boolean> {
+    actual fun deleteFile(permission: FileAccessPermission, path: String): Result<Boolean> {
+        if (!hasFileAccess(permission)) return deniedFileAccessResult()
         val file = File(path)
         if (!file.exists() && !file.isSymbolicLinkNoFollow()) {
             return Result.failure(Exception("找不到文件"))
@@ -111,11 +120,18 @@ actual object FileUtils {
         }
     }
 
-    actual fun totalSpace(path: String): Long = File(path).totalSpace
+    actual fun totalSpace(permission: FileAccessPermission, path: String): Long {
+        requireFileAccess(permission)
+        return File(path).totalSpace
+    }
 
-    actual fun freeSpace(path: String): Long = File(path).freeSpace
+    actual fun freeSpace(permission: FileAccessPermission, path: String): Long {
+        requireFileAccess(permission)
+        return File(path).freeSpace
+    }
 
-    actual fun createFolder(path: String): Result<Boolean> {
+    actual fun createFolder(permission: FileAccessPermission, path: String): Result<Boolean> {
+        if (!hasFileAccess(permission)) return deniedFileAccessResult()
         val file = File(path)
         if (file.isSymbolicLinkNoFollow()) return Result.failure(AuthorityException("不允许写入符号链接"))
         if (file.exists()) return Result.success(true)
@@ -128,7 +144,13 @@ actual object FileUtils {
         }
     }
 
-    actual fun rename(path: String, oldName: String, newName: String): Result<Boolean> {
+    actual fun rename(
+        permission: FileAccessPermission,
+        path: String,
+        oldName: String,
+        newName: String,
+    ): Result<Boolean> {
+        if (!hasFileAccess(permission)) return deniedFileAccessResult()
         val oldFile = File(path, oldName)
         val newFile = File(path, newName)
 
@@ -152,7 +174,8 @@ actual object FileUtils {
         }
     }
 
-    actual fun readFile(path: String): Result<ByteArray> {
+    actual fun readFile(permission: FileAccessPermission, path: String): Result<ByteArray> {
+        if (!hasFileAccess(permission)) return deniedFileAccessResult()
         return try {
             val file = File(path)
             file.requireNotSymbolicLink()
@@ -172,8 +195,14 @@ actual object FileUtils {
         }
     }
 
-    actual fun readFileRange(path: String, start: Long, end: Long): Result<ByteArray> =
+    actual fun readFileRange(
+        permission: FileAccessPermission,
+        path: String,
+        start: Long,
+        end: Long,
+    ): Result<ByteArray> =
         run {
+            if (!hasFileAccess(permission)) return@run deniedFileAccessResult()
             try {
                 val file = File(path)
                 file.requireNotSymbolicLink()
@@ -200,7 +229,15 @@ actual object FileUtils {
             }
         }
 
-    actual fun readFileChunks(path: String, chunkSize: Long): Flow<Result<Pair<Long, ByteArray>>> = flow {
+    actual fun readFileChunks(
+        permission: FileAccessPermission,
+        path: String,
+        chunkSize: Long,
+    ): Flow<Result<Pair<Long, ByteArray>>> = flow {
+        if (!hasFileAccess(permission)) {
+            emit(deniedFileAccessResult())
+            return@flow
+        }
         val file = File(path)
         if (file.isSymbolicLinkNoFollow()) {
             emit(Result.failure(AuthorityException("不允许读取符号链接")))
@@ -254,11 +291,16 @@ actual object FileUtils {
     }.flowOn(Dispatchers.IO)
 
     actual fun readFileRangeChunks(
+        permission: FileAccessPermission,
         path: String,
         start: Long,
         end: Long,
-        chunkSize: Long
+        chunkSize: Long,
     ): Flow<Result<Pair<Long, ByteArray>>> = flow {
+        if (!hasFileAccess(permission)) {
+            emit(deniedFileAccessResult())
+            return@flow
+        }
         val file = File(path)
         if (file.isSymbolicLinkNoFollow()) {
             emit(Result.failure(AuthorityException("不允许读取符号链接")))
@@ -296,11 +338,13 @@ actual object FileUtils {
     }.flowOn(Dispatchers.IO)
 
     actual suspend fun writeBytes(
+        permission: FileAccessPermission,
         path: String,
         fileSize: Long,
         data: ByteArray,
-        offset: Long
+        offset: Long,
     ): Result<Boolean> = withContext(Dispatchers.IO) {
+        if (!hasFileAccess(permission)) return@withContext deniedFileAccessResult()
         try {
             val file = File(path)
             file.requireNotSymbolicLink()
@@ -329,11 +373,13 @@ actual object FileUtils {
     }
 
     actual suspend fun writeByteRanges(
+        permission: FileAccessPermission,
         path: String,
         fileSize: Long,
         ranges: Flow<Pair<Long, ByteArray>>,
-        onRangeWritten: suspend (offset: Long, bytesWritten: Int) -> Unit
+        onRangeWritten: suspend (offset: Long, bytesWritten: Int) -> Unit,
     ): Result<Boolean> = withContext(Dispatchers.IO) {
+        if (!hasFileAccess(permission)) return@withContext deniedFileAccessResult()
         try {
             val file = File(path)
             file.requireNotSymbolicLink()
@@ -373,14 +419,16 @@ actual object FileUtils {
     }
 
     actual suspend fun writeByteStream(
+        permission: FileAccessPermission,
         path: String,
         fileSize: Long,
         startOffset: Long,
         expectedBytes: Long,
         bufferSize: Int,
         readNext: suspend (buffer: ByteArray, length: Int) -> Int,
-        onBytesWritten: suspend (offset: Long, bytesWritten: Int) -> Unit
+        onBytesWritten: suspend (offset: Long, bytesWritten: Int) -> Unit,
     ): Result<Boolean> = withContext(Dispatchers.IO) {
+        if (!hasFileAccess(permission)) return@withContext deniedFileAccessResult()
         try {
             if (startOffset < 0L || expectedBytes < 0L || startOffset + expectedBytes > fileSize) {
                 return@withContext Result.failure(IllegalArgumentException("写入范围无效"))
@@ -429,7 +477,8 @@ actual object FileUtils {
         }
     }
 
-    actual fun createFile(path: String): Result<Boolean> {
+    actual fun createFile(permission: FileAccessPermission, path: String): Result<Boolean> {
+        if (!hasFileAccess(permission)) return deniedFileAccessResult()
         return try {
             val file = File(path)
             file.requireNotSymbolicLink()
@@ -444,14 +493,16 @@ actual object FileUtils {
         }
     }
 
-    actual fun readFileLines(path: String): List<String> {
+    actual fun readFileLines(permission: FileAccessPermission, path: String): List<String> {
+        requireFileAccess(permission)
         File(path).requireNotSymbolicLink()
         return fileSystem.source(path.toOkioPath()).buffer().use { source ->
             source.readAllLines()
         }
     }
 
-    actual fun appendToFile(path: String, content: String) {
+    actual fun appendToFile(permission: FileAccessPermission, path: String, content: String) {
+        requireFileAccess(permission)
         File(path).requireNotSymbolicLink()
         fileSystem.appendingSink(path.toOkioPath()).buffer().use { sink ->
             sink.writeUtf8(content)

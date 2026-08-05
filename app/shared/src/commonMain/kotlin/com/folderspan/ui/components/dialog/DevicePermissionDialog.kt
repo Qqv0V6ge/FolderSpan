@@ -1,5 +1,6 @@
 package com.folderspan.ui.components.dialog
 
+import com.folderspan.utils.FileAccessPermission
 import strings.AppStrings
 
 import androidx.compose.foundation.layout.Column
@@ -148,7 +149,7 @@ private fun DevicePermissionPathSelectorDialog(
                 initialSelectionUiState = FileSelectionUiState(
                     selectedFolderPath
                         ?.takeIf { path -> path.isNotEmpty() }
-                        ?.let { path -> FileUtils.getFile(path).getOrNull()?.let { file -> listOf(file) } }
+                        ?.let { path -> FileUtils.getFile(FileAccessPermission.Allowed, path).getOrNull()?.let { file -> listOf(file) } }
                         ?: emptyList()
                 ),
                 fileFilterTypesUiState = FileFilterTypeListUiState(listOf(FileFilterType.Folder)),

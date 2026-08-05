@@ -62,24 +62,25 @@ expect object PathUtils {
      * @param path 目录路径。
      * @return 包含文件列表的 Result，如果失败返回错误信息。
      */
-    fun getFileAndFolder(path: String): Result<List<FileSimpleInfo>>
+    fun getFileAndFolder(permission: FileAccessPermission, path: String): Result<List<FileSimpleInfo>>
 
     /**
      * 获取目录项，同时返回读取单个目录项元数据时发生的有限条错误详情。
      * issueCount 保存完整错误数量，issues 最多保留 FILE_LISTING_ISSUE_LIMIT 条，避免错误集合占用过多内存。
      */
-    fun getFileAndFolderWithIssues(path: String): Result<FileListingResult>
+    fun getFileAndFolderWithIssues(permission: FileAccessPermission, path: String): Result<FileListingResult>
 
     /**
      * 判断路径本身是否为符号链接，不跟随链接目标。
      */
-    fun isSymbolicLink(path: String): Boolean
+    fun isSymbolicLink(permission: FileAccessPermission, path: String): Boolean
 
     /**
      * 校验目标路径位于根内，且根以下的现有路径组件不包含符号链接。
      * allowNonExistentLeaf 仅允许最终一级不存在，父目录仍必须可验证。
      */
     fun isPathWithinRoot(
+        permission: FileAccessPermission,
         rootPath: String,
         targetPath: String,
         allowNonExistentLeaf: Boolean = false,
@@ -118,7 +119,7 @@ expect object PathUtils {
      *
      * @return 包含根路径列表的 Result，每个根路径包含路径、总空间和可用空间信息。
      */
-    fun getRootPaths(): Result<List<PathInfo>>
+    fun getRootPaths(permission: FileAccessPermission): Result<List<PathInfo>>
 
     /**
      * 递归遍历指定路径下的所有文件和文件夹。
@@ -126,7 +127,7 @@ expect object PathUtils {
      * @param path 要遍历的目录路径。
      * @return Flow，发射每个子目录的文件列表。
      */
-    fun traverse(path: String): Flow<Result<List<FileSimpleInfo>>>
+    fun traverse(permission: FileAccessPermission, path: String): Flow<Result<List<FileSimpleInfo>>>
 
     /**
      * 检查文件或目录是否存在。
@@ -134,19 +135,19 @@ expect object PathUtils {
      * @param path 文件或目录路径。
      * @return 如果存在返回 true，否则返回 false。
      */
-    fun exists(path: String): Boolean
+    fun exists(permission: FileAccessPermission, path: String): Boolean
 
     /**
      * 如果目录不存在则创建目录。
      *
      * @param path 目录路径。
      */
-    fun createDirectoryIfNotExists(path: String)
+    fun createDirectoryIfNotExists(permission: FileAccessPermission, path: String)
 
     /**
      * 删除目录及其所有内容。
      *
      * @param path 目录路径。
      */
-    fun deleteDirectory(path: String)
+    fun deleteDirectory(permission: FileAccessPermission, path: String)
 }

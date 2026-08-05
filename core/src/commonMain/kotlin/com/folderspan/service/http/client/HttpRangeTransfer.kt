@@ -1,5 +1,6 @@
 package com.folderspan.service.http.client
 
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.service.operation.HttpTransferRuntimeTuning
 import com.folderspan.service.operation.OperationParallelismConfig
 import com.folderspan.service.operation.processItemsAdaptive
@@ -158,7 +159,7 @@ internal suspend fun streamHttpRangeToFile(
                 maxParallelRequests = 1,
             ).recommendedChunkBytes.coerceIn(1, bufferSize.coerceAtLeast(1))
             val channel = response.bodyAsChannel()
-            val write = FileUtils.writeByteStream(
+            val write = FileUtils.writeByteStream(FileAccessPermission.Allowed,
                 path = localPath,
                 fileSize = fileSize,
                 startOffset = localOffset,

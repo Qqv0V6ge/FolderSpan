@@ -1,5 +1,6 @@
 package com.folderspan.editor
 
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.PathUtils
 import kotlinx.coroutines.CancellationException
@@ -27,32 +28,32 @@ interface EditorLineIndexCacheStore {
 class ApplicationPrivateEditorLineIndexCache : EditorLineIndexCacheStore {
     override suspend fun read(key: String): ByteArray? = withContext(Dispatchers.Default) {
         val path = cachePath(key)
-        if (PathUtils.exists(path)) FileUtils.readFile(path).getOrNull() else null
+        if (PathUtils.exists(FileAccessPermission.Allowed, path)) FileUtils.readFile(FileAccessPermission.Allowed, path).getOrNull() else null
     }
 
     override suspend fun write(key: String, bytes: ByteArray) = withContext(Dispatchers.Default) {
         val path = cachePath(key)
-        if (PathUtils.exists(path)) FileUtils.deleteFile(path).getOrThrow()
-        check(FileUtils.createFile(path).getOrThrow()) { "无法创建行索引缓存" }
-        check(FileUtils.writeBytes(path, bytes.size.toLong(), bytes, 0L).getOrThrow()) {
+        if (PathUtils.exists(FileAccessPermission.Allowed, path)) FileUtils.deleteFile(FileAccessPermission.Allowed, path).getOrThrow()
+        check(FileUtils.createFile(FileAccessPermission.Allowed, path).getOrThrow()) { "无法创建行索引缓存" }
+        check(FileUtils.writeBytes(FileAccessPermission.Allowed, path, bytes.size.toLong(), bytes, 0L).getOrThrow()) {
             "无法写入行索引缓存"
         }
     }
 
     override suspend fun remove(key: String) = withContext(Dispatchers.Default) {
         val path = cachePath(key)
-        if (PathUtils.exists(path)) FileUtils.deleteFile(path)
+        if (PathUtils.exists(FileAccessPermission.Allowed, path)) FileUtils.deleteFile(FileAccessPermission.Allowed, path)
         Unit
     }
 
     override suspend fun cleanup(maxEntries: Int) = withContext(Dispatchers.Default) {
         require(maxEntries >= 0)
         val directory = cacheDirectory()
-        val entries = PathUtils.getFileAndFolder(directory).getOrDefault(emptyList())
+        val entries = PathUtils.getFileAndFolder(FileAccessPermission.Allowed, directory).getOrDefault(emptyList())
             .filter { !it.isDirectory && it.name.endsWith(EDITOR_LINE_INDEX_CACHE_EXTENSION) }
             .sortedByDescending { it.updatedDate }
         entries.drop(maxEntries).forEach { entry ->
-            FileUtils.deleteFile(entry.path)
+            FileUtils.deleteFile(FileAccessPermission.Allowed, entry.path)
         }
     }
 
@@ -64,7 +65,7 @@ class ApplicationPrivateEditorLineIndexCache : EditorLineIndexCacheStore {
 
     private fun cacheDirectory(): String {
         val directory = joinPath(PathUtils.getCachePath(), EDITOR_LINE_INDEX_CACHE_DIRECTORY)
-        PathUtils.createDirectoryIfNotExists(directory)
+        PathUtils.createDirectoryIfNotExists(FileAccessPermission.Allowed, directory)
         return directory
     }
 

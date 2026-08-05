@@ -6,18 +6,28 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 
 actual object FileUtils {
-    actual fun getFile(path: String): Result<FileSimpleInfo> = WebInMemoryFileStore.get(path)
+    actual fun getFile(permission: FileAccessPermission, path: String): Result<FileSimpleInfo> =
+        if (hasFileAccess(permission)) WebInMemoryFileStore.get(path) else deniedFileAccessResult()
 
-    actual fun getFile(path: String, fileName: String): Result<FileSimpleInfo> {
+    actual fun getFile(
+        permission: FileAccessPermission,
+        path: String,
+        fileName: String,
+    ): Result<FileSimpleInfo> {
+        if (!hasFileAccess(permission)) return deniedFileAccessResult()
         val fullPath = if (path.endsWith("/")) "$path$fileName" else "$path/$fileName"
         return WebInMemoryFileStore.get(fullPath)
     }
 
-    actual fun getFileInfo(path: String): Result<FileInfo> = WebInMemoryFileStore.getInfo(path)
+    actual fun getFileInfo(permission: FileAccessPermission, path: String): Result<FileInfo> =
+        if (hasFileAccess(permission)) WebInMemoryFileStore.getInfo(path) else deniedFileAccessResult()
 
-    actual fun openFile(file: String) {}
+    actual fun openFile(permission: FileAccessPermission, file: String) {
+        requireFileAccess(permission)
+    }
 
-    actual fun deleteFile(path: String): Result<Boolean> {
+    actual fun deleteFile(permission: FileAccessPermission, path: String): Result<Boolean> {
+        if (!hasFileAccess(permission)) return deniedFileAccessResult()
         val result = WebInMemoryFileStore.delete(path)
         if (result.getOrDefault(false)) {
             WebFileSystemApiStore.delete(path)
@@ -25,11 +35,18 @@ actual object FileUtils {
         return result
     }
 
-    actual fun totalSpace(path: String): Long = 0L
+    actual fun totalSpace(permission: FileAccessPermission, path: String): Long {
+        requireFileAccess(permission)
+        return 0L
+    }
 
-    actual fun freeSpace(path: String): Long = 0L
+    actual fun freeSpace(permission: FileAccessPermission, path: String): Long {
+        requireFileAccess(permission)
+        return 0L
+    }
 
-    actual fun createFolder(path: String): Result<Boolean> {
+    actual fun createFolder(permission: FileAccessPermission, path: String): Result<Boolean> {
+        if (!hasFileAccess(permission)) return deniedFileAccessResult()
         val result = WebInMemoryFileStore.createDirectory(path)
         if (result.getOrDefault(false)) {
             WebFileSystemApiStore.ensureDirectory(path)
@@ -37,7 +54,13 @@ actual object FileUtils {
         return result
     }
 
-    actual fun rename(path: String, oldName: String, newName: String): Result<Boolean> {
+    actual fun rename(
+        permission: FileAccessPermission,
+        path: String,
+        oldName: String,
+        newName: String,
+    ): Result<Boolean> {
+        if (!hasFileAccess(permission)) return deniedFileAccessResult()
         val result = WebInMemoryFileStore.rename(path, oldName, newName)
         if (result.getOrDefault(false)) {
             WebFileSystemApiStore.rename(path, oldName, newName)
@@ -45,7 +68,8 @@ actual object FileUtils {
         return result
     }
 
-    actual fun readFile(path: String): Result<ByteArray> {
+    actual fun readFile(permission: FileAccessPermission, path: String): Result<ByteArray> {
+        if (!hasFileAccess(permission)) return deniedFileAccessResult()
         WebFileSystemApiStore.requestRead(path)
         WebFileSystemApiStore.readCached(path)?.let { item ->
             return Result.success(item)
@@ -66,15 +90,29 @@ actual object FileUtils {
         }
     }
 
-    actual fun readFileRange(path: String, start: Long, end: Long): Result<ByteArray> =
+    actual fun readFileRange(
+        permission: FileAccessPermission,
+        path: String,
+        start: Long,
+        end: Long,
+    ): Result<ByteArray> =
         run {
+            if (!hasFileAccess(permission)) return@run deniedFileAccessResult()
             if (start !in 0..end) return@run Result.failure(Exception("无效的范围"))
-            val bytes = readFile(path).getOrElse { item -> return@run Result.failure(item) }
+            val bytes = readFile(permission, path).getOrElse { item -> return@run Result.failure(item) }
             if (end > bytes.size.toLong()) return@run Result.failure(Exception("无效的范围"))
             Result.success(bytes.copyOfRange(start.toInt(), end.toInt()))
         }
 
-    actual fun readFileChunks(path: String, chunkSize: Long): Flow<Result<Pair<Long, ByteArray>>> = flow {
+    actual fun readFileChunks(
+        permission: FileAccessPermission,
+        path: String,
+        chunkSize: Long,
+    ): Flow<Result<Pair<Long, ByteArray>>> = flow {
+        if (!hasFileAccess(permission)) {
+            emit(deniedFileAccessResult())
+            return@flow
+        }
         if (chunkSize <= 0L || chunkSize > Int.MAX_VALUE.toLong()) {
             emit(Result.failure(Exception("无效的块大小")))
             return@flow
@@ -102,7 +140,7 @@ actual object FileUtils {
             }
             return@flow
         }
-        val allBytes = readFile(path).getOrElse { item ->
+        val allBytes = readFile(permission, path).getOrElse { item ->
             emit(Result.failure(item))
             return@flow
         }
@@ -122,11 +160,16 @@ actual object FileUtils {
     }
 
     actual fun readFileRangeChunks(
+        permission: FileAccessPermission,
         path: String,
         start: Long,
         end: Long,
-        chunkSize: Long
+        chunkSize: Long,
     ): Flow<Result<Pair<Long, ByteArray>>> = flow {
+        if (!hasFileAccess(permission)) {
+            emit(deniedFileAccessResult())
+            return@flow
+        }
         if (chunkSize <= 0L || chunkSize > Int.MAX_VALUE.toLong() || start < 0L || end < start) {
             emit(Result.failure(Exception("无效的范围")))
             return@flow
@@ -152,7 +195,7 @@ actual object FileUtils {
             }
             return@flow
         }
-        val allBytes = readFile(path).getOrElse { item ->
+        val allBytes = readFile(permission, path).getOrElse { item ->
             emit(Result.failure(item))
             return@flow
         }
@@ -168,8 +211,15 @@ actual object FileUtils {
         }
     }
 
-    actual suspend fun writeBytes(path: String, fileSize: Long, data: ByteArray, offset: Long): Result<Boolean> =
+    actual suspend fun writeBytes(
+        permission: FileAccessPermission,
+        path: String,
+        fileSize: Long,
+        data: ByteArray,
+        offset: Long,
+    ): Result<Boolean> =
         run {
+            if (!hasFileAccess(permission)) return@run deniedFileAccessResult()
             val result = WebInMemoryFileStore.writeBytesMetadataOnly(path, fileSize, data.size, offset)
             if (result.getOrDefault(false)) {
                 WebFileSystemApiStore.persistLocalFile(
@@ -183,14 +233,16 @@ actual object FileUtils {
         }
 
     actual suspend fun writeByteRanges(
+        permission: FileAccessPermission,
         path: String,
         fileSize: Long,
         ranges: Flow<Pair<Long, ByteArray>>,
-        onRangeWritten: suspend (offset: Long, bytesWritten: Int) -> Unit
+        onRangeWritten: suspend (offset: Long, bytesWritten: Int) -> Unit,
     ): Result<Boolean> {
+        if (!hasFileAccess(permission)) return deniedFileAccessResult()
         return runCatching {
             ranges.collect { (offset, data) ->
-                val result = writeBytes(path, fileSize, data, offset)
+                val result = writeBytes(permission, path, fileSize, data, offset)
                 if (result.isFailure || !result.getOrDefault(false)) {
                     throw (result.exceptionOrNull() ?: Exception("写入失败"))
                 }
@@ -204,14 +256,16 @@ actual object FileUtils {
     }
 
     actual suspend fun writeByteStream(
+        permission: FileAccessPermission,
         path: String,
         fileSize: Long,
         startOffset: Long,
         expectedBytes: Long,
         bufferSize: Int,
         readNext: suspend (buffer: ByteArray, length: Int) -> Int,
-        onBytesWritten: suspend (offset: Long, bytesWritten: Int) -> Unit
+        onBytesWritten: suspend (offset: Long, bytesWritten: Int) -> Unit,
     ): Result<Boolean> {
+        if (!hasFileAccess(permission)) return deniedFileAccessResult()
         if (startOffset < 0L || expectedBytes < 0L || startOffset + expectedBytes > fileSize) {
             return Result.failure(IllegalArgumentException("写入范围无效"))
         }
@@ -236,7 +290,8 @@ actual object FileUtils {
         )
     }
 
-    actual fun createFile(path: String): Result<Boolean> {
+    actual fun createFile(permission: FileAccessPermission, path: String): Result<Boolean> {
+        if (!hasFileAccess(permission)) return deniedFileAccessResult()
         val result = WebInMemoryFileStore.createFile(path)
         if (result.getOrDefault(false)) {
             WebFileSystemApiStore.cacheAndPersist(path, byteArrayOf())
@@ -244,15 +299,17 @@ actual object FileUtils {
         return result
     }
 
-    actual fun readFileLines(path: String): List<String> {
-        val bytes = readFile(path).getOrElse { item -> throw item }
+    actual fun readFileLines(permission: FileAccessPermission, path: String): List<String> {
+        requireFileAccess(permission)
+        val bytes = readFile(permission, path).getOrElse { item -> throw item }
         val content = runCatching { bytes.decodeToString() }.getOrElse { item ->
             throw Exception(item.message ?: "读取文件失败", item)
         }
         return content.split("\n")
     }
 
-    actual fun appendToFile(path: String, content: String) {
+    actual fun appendToFile(permission: FileAccessPermission, path: String, content: String) {
+        requireFileAccess(permission)
         WebInMemoryFileStore.appendToFile(path, content).getOrElse { item -> throw item }
         val bytes = WebInMemoryFileStore.readFile(path).getOrElse { item -> throw item }
         WebFileSystemApiStore.cacheAndPersist(path, bytes)

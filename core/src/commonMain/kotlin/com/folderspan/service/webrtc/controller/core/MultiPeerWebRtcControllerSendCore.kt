@@ -1,5 +1,6 @@
 package com.folderspan.service.webrtc.controller.core
 
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.PlatformType
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.extensions.formatFileSize
@@ -268,7 +269,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
                 onProgress = onProgress,
                 controlState = controlState,
             ) { emit ->
-                FileUtils.readFileChunks(file.path, chunkSize.toLong()).collect { result ->
+                FileUtils.readFileChunks(FileAccessPermission.Allowed, file.path, chunkSize.toLong()).collect { result ->
                     awaitFileStreamTransferRunning(controlState)
                     if (result.isFailure) {
                         val cause = result.exceptionOrNull()
@@ -438,7 +439,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
         ) { emit ->
             splitWebRtcFileStreamMissingRanges(missingRanges, framePayloadCapacity).forEach { range ->
                 awaitFileStreamTransferRunning(controlState)
-                FileUtils.readFileRangeChunks(
+                FileUtils.readFileRangeChunks(FileAccessPermission.Allowed,
                     path = file.path,
                     start = range.startOffset,
                     end = range.endOffsetExclusive,

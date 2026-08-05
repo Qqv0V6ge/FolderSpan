@@ -1,5 +1,6 @@
 package com.folderspan.data.file
 
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.extensions.*
 import com.folderspan.service.data.CopyPathProgress
 import com.folderspan.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
@@ -24,7 +25,7 @@ private suspend fun collectLocalDirectoryEntriesAdaptive(
     onScanProgress: suspend (TraversalScanProgress) -> Unit = {},
     onEntriesDiscovered: suspend (List<FileSimpleInfo>) -> Unit = {},
 ): List<FileSimpleInfo> {
-    if (PathUtils.isSymbolicLink(root.path)) return emptyList()
+    if (PathUtils.isSymbolicLink(FileAccessPermission.Allowed, root.path)) return emptyList()
     return collectDirectoryEntriesAdaptive(
         root = root.withCopy(protocol = FileProtocol.Local, protocolId = ""),
         config = resolveTraversalParallelism(TraversalEndpointKind.Local),
@@ -37,13 +38,13 @@ private suspend fun collectLocalDirectoryEntriesAdaptive(
         },
         rejectSymbolicLinkEntries = true,
     ) { directory ->
-        PathUtils.getFileAndFolder(directory.path).map { entries ->
+        PathUtils.getFileAndFolder(FileAccessPermission.Allowed, directory.path).map { entries ->
             entries.map { entry ->
                 entry.withCopy(
                     protocol = FileProtocol.Local,
                     protocolId = "",
                     isSymbolicLink = entry.isSymbolicLinkKnown && entry.isSymbolicLink ||
-                        (!entry.isSymbolicLinkKnown && PathUtils.isSymbolicLink(entry.path)),
+                        (!entry.isSymbolicLinkKnown && PathUtils.isSymbolicLink(FileAccessPermission.Allowed, entry.path)),
                     isSymbolicLinkKnown = true,
                 )
             }
@@ -147,7 +148,7 @@ data class FileSimpleInfo(
         onProgress: (suspend (current: Int, total: Int, doneBytes: Long) -> Unit)? = null,
         shouldContinue: suspend () -> Boolean = { true }
     ): Result<Boolean> {
-        if (isSymbolicLink || (protocol == FileProtocol.Local && PathUtils.isSymbolicLink(path))) {
+        if (isSymbolicLink || (protocol == FileProtocol.Local && PathUtils.isSymbolicLink(FileAccessPermission.Allowed, path))) {
             return Result.failure(
                 IllegalStateException(
                     AppStrings.file_symbolic_link_read_not_supported.format(path = path)
@@ -159,23 +160,23 @@ data class FileSimpleInfo(
         }
         if (size == 0L) {
             if (isDirectory) {
-                return FileUtils.createFolder(destPath)
+                return FileUtils.createFolder(FileAccessPermission.Allowed, destPath)
             }
-            return FileUtils.createFile(destPath)
+            return FileUtils.createFile(FileAccessPermission.Allowed, destPath)
         }
 
         val totalChunks = getChunkCount()
         var completedChunks = 0
         var writtenBytes = 0L
         return try {
-            FileUtils.readFileChunks(path, MAX_LENGTH.toLong()).collect { item ->
+            FileUtils.readFileChunks(FileAccessPermission.Allowed, path, MAX_LENGTH.toLong()).collect { item ->
                 if (!shouldContinue()) {
                     throw CancellationException(AppStrings.message_task_cancelled)
                 }
                 val result = item.getOrNull() ?: throw (item.exceptionOrNull() ?: Exception(AppStrings.file_read_failed))
                 val chunkIndex = result.first
                 val chunkBytes = result.second
-                val writeSuccess = FileUtils.writeBytes(
+                val writeSuccess = FileUtils.writeBytes(FileAccessPermission.Allowed,
                     destPath,
                     size,
                     chunkBytes,
@@ -205,7 +206,7 @@ data class FileSimpleInfo(
         shouldContinue: suspend () -> Boolean = { true },
         onProgress: (suspend (CopyPathProgress) -> Unit)? = null,
     ): Result<Boolean> {
-        if (isSymbolicLink || (protocol == FileProtocol.Local && PathUtils.isSymbolicLink(path))) {
+        if (isSymbolicLink || (protocol == FileProtocol.Local && PathUtils.isSymbolicLink(FileAccessPermission.Allowed, path))) {
             return Result.failure(
                 IllegalStateException(
                     AppStrings.file_symbolic_link_copy_not_supported.format(path = path)
@@ -291,7 +292,7 @@ data class FileSimpleInfo(
             val totalUnits = if (size == 0L) 1L else getChunkCount().toLong()
             val progressTracker = DetailedCopyProgressTracker(size)
             return if (size == 0L) {
-                val result = if (isDirectory) FileUtils.createFolder(destPath) else FileUtils.createFile(destPath)
+                val result = if (isDirectory) FileUtils.createFolder(FileAccessPermission.Allowed, destPath) else FileUtils.createFile(FileAccessPermission.Allowed, destPath)
                 if (result.isSuccess && result.getOrDefault(false)) {
                     emitProgress(1, totalUnits, destPath, AppStrings.ui_copy_completed)
                 }
@@ -359,7 +360,7 @@ data class FileSimpleInfo(
 
             ensureRunning()
             emitProgress(0, totalUnits, destPath, buildCreatingFolderMessage(destPath))
-            val rootFolder = FileUtils.createFolder(destPath)
+            val rootFolder = FileUtils.createFolder(FileAccessPermission.Allowed, destPath)
             if (rootFolder.isFailure) {
                 return Result.failure(rootFolder.exceptionOrNull() ?: Exception(AppStrings.ui_folder_creation_failed))
             }
@@ -383,7 +384,7 @@ data class FileSimpleInfo(
             orderedEntries.filter { item -> item.isDirectory }.forEach { entry ->
                 ensureRunning()
                 val targetPath = entry.path.replaceFirst(srcRootPath, destPath)
-                val created = FileUtils.createFolder(targetPath)
+                val created = FileUtils.createFolder(FileAccessPermission.Allowed, targetPath)
                 if (created.isFailure) {
                     throw (created.exceptionOrNull() ?: Exception(AppStrings.ui_folder_creation_failed))
                 }
@@ -412,7 +413,7 @@ data class FileSimpleInfo(
                 ensureRunning()
                 val targetFilePath = entry.path.replaceFirst(srcRootPath, destPath)
                 if (entry.size == 0L) {
-                    val createFile = FileUtils.createFile(targetFilePath)
+                    val createFile = FileUtils.createFile(FileAccessPermission.Allowed, targetFilePath)
                     if (createFile.isFailure) {
                         throw (createFile.exceptionOrNull() ?: Exception(AppStrings.ui_writing_file_failed))
                     }
@@ -491,7 +492,7 @@ data class FileSimpleInfo(
         destPath: String,
         taskState: TaskState
     ): Result<Boolean> {
-        if (isSymbolicLink || (protocol == FileProtocol.Local && PathUtils.isSymbolicLink(path))) {
+        if (isSymbolicLink || (protocol == FileProtocol.Local && PathUtils.isSymbolicLink(FileAccessPermission.Allowed, path))) {
             return Result.failure(
                 IllegalStateException(
                     AppStrings.file_symbolic_link_copy_not_supported.format(path = path)
@@ -702,7 +703,7 @@ data class FileSimpleInfo(
             val normalizedEntry = entry.withCopy(protocol = protocol, protocolId = protocolId)
             val targetPath = entry.path.replaceFirst(path, destPath)
             taskState.putCreatingFolderProgress(task, targetPath)
-            val result = FileUtils.createFolder(targetPath)
+            val result = FileUtils.createFolder(FileAccessPermission.Allowed, targetPath)
             if (result.isSuccess && result.getOrDefault(false)) {
                 recordDirectorySuccess(normalizedEntry, targetPath)
             } else {
@@ -825,7 +826,7 @@ data class FileSimpleInfo(
         taskState.putValue(task, "progressCur", "0")
 
         taskState.putCreatingFolderProgress(task, destPath)
-        val rootFolder = FileUtils.createFolder(destPath)
+        val rootFolder = FileUtils.createFolder(FileAccessPermission.Allowed, destPath)
         if (rootFolder.isFailure || !rootFolder.getOrDefault(false)) {
             taskState.putValue(task, "progressCur", "1")
             markFailure(

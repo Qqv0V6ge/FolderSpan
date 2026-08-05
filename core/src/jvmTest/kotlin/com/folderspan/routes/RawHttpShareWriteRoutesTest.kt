@@ -1,5 +1,6 @@
 package com.folderspan.routes
 
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.exception.AuthorityException
 import com.folderspan.service.data.ShareCapabilities
@@ -79,7 +80,7 @@ class RawHttpShareWriteRoutesTest {
         val rootDirectory = Files.createTempDirectory("raw-share-write-auth-").toFile()
         try {
             val existing = File(rootDirectory, "existing.txt").apply { writeText("data") }
-            val root = FileUtils.getFile(rootDirectory.absolutePath).getOrThrow()
+            val root = FileUtils.getFile(FileAccessPermission.Allowed, rootDirectory.absolutePath).getOrThrow()
             val state = FileShareState()
             val fingerprint = ShareTokenFingerprint("192.168.1.30", "FolderSpan Test")
             state.shareToDevices[DEVICE_ID] = false to listOf(root)

@@ -197,7 +197,7 @@ private suspend fun startDropUpload(
     }
     val sourceFiles = withContext(Dispatchers.Default) {
         sourcePaths.mapNotNull { path ->
-            FileUtils.getFile(path).getOrNull()?.withCopy(
+            FileUtils.getFile(FileAccessPermission.Allowed, path).getOrNull()?.withCopy(
                 protocol = FileProtocol.Local,
                 protocolId = ""
             )

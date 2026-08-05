@@ -12,6 +12,7 @@
 - docs / Local/Device/Share/Network/WebRTC 任务传输与状态提示文本说明（含目录创建路径、扫描速度/并发与传输剩余时间）：docs/transfer-task-status-texts.md
 - docs / 设置与数据同步白名单（含远端较新值覆盖策略、文件共享访问密钥、手动同步分类、数据快照 key、单项上传、失败补推及本机设置排除项）：docs/settings-sync-whitelist.md
 - docs / MCP 局域网 Streamable HTTP 服务（含 Token Scope、HTTP/HTTPS 端点、工具清单、四数据源跨源操作、4 MiB 文件读取上限与安全说明）：docs/mcp-http-server.md
+- docs / FolderSpan 敏感与重要文件、目录清单（含数据库、TLS 身份、平台设置、运行态、暂存数据及编辑器恢复缓存的保护要求）：docs/sensitive-files-and-directories.md
 - openspec/specs / 同步任务能力主规范（含任务级高级 Ignore 文件配置、严格加载、联合过滤与规则刷新）：openspec/specs/manage-sync-tasks/spec.md
 - openspec/changes/archive / 高级 Ignore 文件过滤变更提案：openspec/changes/archive/2026-08-05-add-sync-ignore-file-filter/proposal.md
 - openspec/changes/archive / 高级 Ignore 文件过滤技术设计：openspec/changes/archive/2026-08-05-add-sync-ignore-file-filter/design.md

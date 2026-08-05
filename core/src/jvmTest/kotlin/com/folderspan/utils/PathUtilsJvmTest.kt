@@ -12,7 +12,7 @@ class PathUtilsJvmTest {
     fun getFileAndFolderReturnsEmptyListForEmptyDirectory() {
         val directory = Files.createTempDirectory("path-utils-empty").toFile()
         try {
-            val result = PathUtils.getFileAndFolder(directory.absolutePath)
+            val result = PathUtils.getFileAndFolder(FileAccessPermission.Allowed, directory.absolutePath)
 
             assertTrue(result.isSuccess)
             assertEquals(emptyList(), result.getOrThrow())
@@ -27,8 +27,8 @@ class PathUtilsJvmTest {
         val child = Files.createDirectory(root.resolve("child"))
         val nestedFile = Files.createFile(child.resolve("nested.txt"))
         try {
-            val normalEntry = PathUtils.getFileAndFolder(root.toString()).getOrThrow().single()
-            val statisticsEntry = PathUtils.getFileAndFolderWithIssues(root.toString())
+            val normalEntry = PathUtils.getFileAndFolder(FileAccessPermission.Allowed, root.toString()).getOrThrow().single()
+            val statisticsEntry = PathUtils.getFileAndFolderWithIssues(FileAccessPermission.Allowed, root.toString())
                 .getOrThrow()
                 .entries
                 .single()
@@ -50,8 +50,8 @@ class PathUtilsJvmTest {
         try {
             runCatching { Files.createSymbolicLink(link, target) }.getOrNull() ?: return
 
-            assertTrue(PathUtils.isSymbolicLink(link.toString()))
-            assertFalse(PathUtils.isSymbolicLink(target.toString()))
+            assertTrue(PathUtils.isSymbolicLink(FileAccessPermission.Allowed, link.toString()))
+            assertFalse(PathUtils.isSymbolicLink(FileAccessPermission.Allowed, target.toString()))
         } finally {
             Files.deleteIfExists(link)
             root.toFile().deleteRecursively()
@@ -66,7 +66,7 @@ class PathUtilsJvmTest {
         try {
             runCatching { Files.createSymbolicLink(link, outside) }.getOrNull() ?: return
 
-            val listed = PathUtils.getFileAndFolder(root.toString()).getOrThrow().single()
+            val listed = PathUtils.getFileAndFolder(FileAccessPermission.Allowed, root.toString()).getOrThrow().single()
 
             assertTrue(listed.isSymbolicLinkKnown)
             assertTrue(listed.isSymbolicLink)
@@ -88,17 +88,17 @@ class PathUtilsJvmTest {
         try {
             runCatching { Files.createSymbolicLink(link, outside) }.getOrNull() ?: return
 
-            assertTrue(PathUtils.isPathWithinRoot(root.toString(), root.toString()))
+            assertTrue(PathUtils.isPathWithinRoot(FileAccessPermission.Allowed, root.toString(), root.toString()))
             assertTrue(
-                PathUtils.isPathWithinRoot(
+                PathUtils.isPathWithinRoot(FileAccessPermission.Allowed,
                     root.toString(),
                     root.resolve("new.txt").toString(),
                     allowNonExistentLeaf = true,
                 )
             )
-            assertFalse(PathUtils.isPathWithinRoot(root.toString(), similar.resolve("file.txt").toString(), true))
-            assertFalse(PathUtils.isPathWithinRoot(root.toString(), link.toString()))
-            assertFalse(PathUtils.isPathWithinRoot(root.toString(), link.resolve("secret.txt").toString(), true))
+            assertFalse(PathUtils.isPathWithinRoot(FileAccessPermission.Allowed, root.toString(), similar.resolve("file.txt").toString(), true))
+            assertFalse(PathUtils.isPathWithinRoot(FileAccessPermission.Allowed, root.toString(), link.toString()))
+            assertFalse(PathUtils.isPathWithinRoot(FileAccessPermission.Allowed, root.toString(), link.resolve("secret.txt").toString(), true))
         } finally {
             Files.deleteIfExists(link)
             parent.toFile().deleteRecursively()
@@ -115,7 +115,7 @@ class PathUtilsJvmTest {
         try {
             runCatching { Files.createSymbolicLink(link, outside) }.getOrNull() ?: return
 
-            PathUtils.deleteDirectory(root.toString())
+            PathUtils.deleteDirectory(FileAccessPermission.Allowed, root.toString())
 
             assertFalse(Files.exists(root))
             assertTrue(Files.exists(sentinel))
@@ -135,7 +135,7 @@ class PathUtilsJvmTest {
         val destination = root.resolve("copied.txt")
         try {
             runCatching { Files.createSymbolicLink(link, outside) }.getOrNull() ?: return@runSuspendTest
-            val linkInfo = PathUtils.getFileAndFolder(root.toString()).getOrThrow().single()
+            val linkInfo = PathUtils.getFileAndFolder(FileAccessPermission.Allowed, root.toString()).getOrThrow().single()
 
             val result = linkInfo.writeToFile(destination.toString())
 

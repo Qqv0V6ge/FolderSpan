@@ -14,6 +14,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -105,7 +106,7 @@ class FileGatewayTransferCoordinatorTest {
 
     @Test
     fun deleteReturnsTaskIdBeforeBackgroundDeletionCompletes() = runTest {
-        val source = MemoryGateway(FileEndpointRef(FileProtocol.Local)).apply {
+        val source = MemoryGateway(FileEndpointRef(FileProtocol.Share, "share")).apply {
             putFile("/delete.txt", "delete".encodeToByteArray())
             deleteGate = CompletableDeferred()
         }
@@ -131,6 +132,35 @@ class FileGatewayTransferCoordinatorTest {
             while (taskState.getTask(taskId)?.status != StatusEnum.SUCCESS) yield()
         }
         assertFalse(source.fileBytes("/delete.txt") != null)
+    }
+
+    @Test
+    fun taskSubmitterRejectsDeniedEndpointsBeforeTaskCreation() = runTest {
+        val share = MemoryGateway(FileEndpointRef(FileProtocol.Share, "share"))
+        val resolver = resolverFor(share)
+        val taskState = TaskState().also { state -> state.tasks.clear() }
+        val submitter = FileGatewayTaskSubmitter(
+            taskState = taskState,
+            coordinator = FileGatewayTransferCoordinator(resolver),
+            scope = backgroundScope,
+        )
+
+        assertFailsWith<FileEndpointException> {
+            submitter.submitDelete(listOf(FileLocator(FileEndpointRef(FileProtocol.Local), "/secret")))
+        }
+        assertFailsWith<FileEndpointException> {
+            submitter.submitCopy(
+                sources = listOf(FileLocator(FileEndpointRef(FileProtocol.Network, "network"), "/source")),
+                target = FileLocator(share.endpoint, "/target"),
+            )
+        }
+        assertFailsWith<FileEndpointException> {
+            submitter.submitMove(
+                sources = listOf(FileLocator(share.endpoint, "/source")),
+                target = FileLocator(FileEndpointRef(FileProtocol.Device, "device"), "/target"),
+            )
+        }
+        assertTrue(taskState.tasks.isEmpty())
     }
 
     @Test

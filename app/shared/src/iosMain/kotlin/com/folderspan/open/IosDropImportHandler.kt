@@ -1,5 +1,6 @@
 package com.folderspan.open
 
+import com.folderspan.utils.FileAccessPermission
 import strings.AppStrings
 
 import com.folderspan.data.StatusEnum
@@ -46,7 +47,7 @@ fun handleIosDroppedFile(url: NSURL?) {
 
     dropImportScope.launch {
         val sourceFile = withContext(Dispatchers.Default) {
-            FileUtils.getFile(sourcePath).getOrNull()?.withCopy(
+            FileUtils.getFile(FileAccessPermission.Allowed, sourcePath).getOrNull()?.withCopy(
                 protocol = FileProtocol.Local,
                 protocolId = "",
             )
@@ -210,7 +211,7 @@ private fun cleanupStagedDropSource(path: String) {
     }
 
     runCatching {
-        FileUtils.deleteFile(normalizedPath).getOrThrow()
+        FileUtils.deleteFile(FileAccessPermission.Allowed, normalizedPath).getOrThrow()
     }.onFailure { error ->
         LogKit.w(AppStrings.ui_ios_drag_import_cleanup_failed_arg0.format(arg0 = (error.message).toString()), error)
     }
@@ -219,7 +220,7 @@ private fun cleanupStagedDropSource(path: String) {
     val parentPath = normalizedPath.substringBeforeLast(separator, "")
     if (parentPath.isNotEmpty() && parentPath.startsWith(stagingRoot)) {
         runCatching {
-            FileUtils.deleteFile(parentPath).getOrThrow()
+            FileUtils.deleteFile(FileAccessPermission.Allowed, parentPath).getOrThrow()
         }
     }
 }

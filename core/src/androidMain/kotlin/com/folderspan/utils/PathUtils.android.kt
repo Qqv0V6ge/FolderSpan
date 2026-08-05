@@ -19,8 +19,9 @@ import java.io.File.separator
 
 actual object PathUtils {
 
-    actual fun getFileAndFolder(path: String): Result<List<FileSimpleInfo>> {
-        if (isSymbolicLink(path)) {
+    actual fun getFileAndFolder(permission: FileAccessPermission, path: String): Result<List<FileSimpleInfo>> {
+        if (!hasFileAccess(permission)) return deniedFileAccessResult()
+        if (isSymbolicLink(permission, path)) {
             return Result.failure(AuthorityException("符号链接不能作为目录访问"))
         }
         return withPrivilegedFallback(
@@ -29,8 +30,9 @@ actual object PathUtils {
         )
     }
 
-    actual fun getFileAndFolderWithIssues(path: String): Result<FileListingResult> {
-        if (isSymbolicLink(path)) {
+    actual fun getFileAndFolderWithIssues(permission: FileAccessPermission, path: String): Result<FileListingResult> {
+        if (!hasFileAccess(permission)) return deniedFileAccessResult()
+        if (isSymbolicLink(permission, path)) {
             return Result.failure(AuthorityException("符号链接不能作为目录访问"))
         }
         return withPrivilegedFallback(
@@ -41,18 +43,20 @@ actual object PathUtils {
         )
     }
 
-    actual fun isSymbolicLink(path: String): Boolean =
-        getPathMetadata(path).map { item -> item.isSymbolicLinkKnown && item.isSymbolicLink }
+    actual fun isSymbolicLink(permission: FileAccessPermission, path: String): Boolean =
+        hasFileAccess(permission) && getPathMetadata(path).map { item -> item.isSymbolicLinkKnown && item.isSymbolicLink }
             .getOrDefault(false)
 
     actual fun isPathWithinRoot(
+        permission: FileAccessPermission,
         rootPath: String,
         targetPath: String,
         allowNonExistentLeaf: Boolean,
     ): Boolean {
+        if (!hasFileAccess(permission)) return false
         val root = normalizePathForSecurityBoundary(rootPath, separator) ?: return false
         val target = normalizePathForSecurityBoundary(targetPath, separator) ?: return false
-        if (!isPathInsideRootLexically(root, target, separator) || !exists(root)) return false
+        if (!isPathInsideRootLexically(root, target, separator) || !exists(permission, root)) return false
         val rootMetadata = getPathMetadata(root).getOrNull() ?: return false
         if (!rootMetadata.isSymbolicLinkKnown || rootMetadata.isSymbolicLink) return false
 
@@ -62,7 +66,7 @@ actual object PathUtils {
             current = if (current == "/") "/$component" else "$current/$component"
             val metadata = getPathMetadata(current).getOrNull()
             if (metadata == null) {
-                return allowNonExistentLeaf && index == relativeComponents.lastIndex && !exists(current)
+                return allowNonExistentLeaf && index == relativeComponents.lastIndex && !exists(permission, current)
             }
             if (!metadata.isSymbolicLinkKnown || metadata.isSymbolicLink) return false
         }
@@ -77,7 +81,8 @@ actual object PathUtils {
 
     actual fun getPathSeparator(): String = separator
 
-    actual fun getRootPaths(): Result<List<PathInfo>> {
+    actual fun getRootPaths(permission: FileAccessPermission): Result<List<PathInfo>> {
+        if (!hasFileAccess(permission)) return deniedFileAccessResult()
         val localResult = localGetRootPaths()
         val pathInfoMap = linkedMapOf<String, PathInfo>()
         localResult.getOrDefault(emptyList()).forEach { item ->
@@ -107,7 +112,11 @@ actual object PathUtils {
         return Result.success(pathInfoMap.values.toList())
     }
 
-    actual fun traverse(path: String): Flow<Result<List<FileSimpleInfo>>> = flow {
+    actual fun traverse(permission: FileAccessPermission, path: String): Flow<Result<List<FileSimpleInfo>>> = flow {
+        if (!hasFileAccess(permission)) {
+            emit(deniedFileAccessResult())
+            return@flow
+        }
         PrivilegedFileBackends.beforeLocalIo()?.let { backend ->
             val client = backend.withClient { item -> Result.success(item) }.getOrNull()
             if (client == null) {
@@ -119,7 +128,7 @@ actual object PathUtils {
         }
 
         val localResult = runCatching {
-            traverseLocally(path, this)
+            traverseLocally(permission, path, this)
         }
         val error = localResult.exceptionOrNull()
         if (error != null) {
@@ -138,7 +147,8 @@ actual object PathUtils {
         }
     }.flowOn(Dispatchers.IO)
 
-    actual fun exists(path: String): Boolean {
+    actual fun exists(permission: FileAccessPermission, path: String): Boolean {
+        if (!hasFileAccess(permission)) return false
         return PrivilegedFileAccess.withFallback(
             primary = {
                 runCatching { File(path).exists() }.fold(
@@ -150,7 +160,8 @@ actual object PathUtils {
         ).getOrElse { false }
     }
 
-    actual fun createDirectoryIfNotExists(path: String) {
+    actual fun createDirectoryIfNotExists(permission: FileAccessPermission, path: String) {
+        requireFileAccess(permission)
         PrivilegedFileBackends.beforeLocalIo()?.let { backend ->
             val created = backend.withClient { client -> client.createDirectory(path) }
                 .getOrElse { item -> throw item }
@@ -179,7 +190,8 @@ actual object PathUtils {
         }
     }
 
-    actual fun deleteDirectory(path: String) {
+    actual fun deleteDirectory(permission: FileAccessPermission, path: String) {
+        requireFileAccess(permission)
         PrivilegedFileBackends.beforeLocalIo()?.let { backend ->
             val deleted = backend.withClient { client -> client.deleteDirectory(path) }
                 .getOrElse { item -> throw item }
@@ -188,9 +200,9 @@ actual object PathUtils {
         }
 
         val dir = File(path)
-        if (!dir.exists() && !isSymbolicLink(path)) return
+        if (!dir.exists() && !isSymbolicLink(permission, path)) return
         try {
-            if (deleteLocalDirectoryNoFollow(dir) || (!dir.exists() && !isSymbolicLink(path))) return
+            if (deleteLocalDirectoryNoFollow(dir, permission) || (!dir.exists() && !isSymbolicLink(permission, path))) return
             val deleted = PrivilegedFileAccess.withFallback(
                 primary = { Result.failure(AuthorityException("没有权限删除目录")) },
                 operation = { client -> client.deleteDirectory(path) }
@@ -218,13 +230,13 @@ actual object PathUtils {
         fallback = { client -> client.getFile(path) },
     )
 
-    private fun deleteLocalDirectoryNoFollow(file: File): Boolean {
-        if (isSymbolicLink(file.absolutePath)) return file.delete()
+    private fun deleteLocalDirectoryNoFollow(file: File, permission: FileAccessPermission): Boolean {
+        if (isSymbolicLink(permission, file.absolutePath)) return file.delete()
         if (!file.exists()) return true
         if (!file.isDirectory) return file.delete()
         val children = file.listFiles() ?: return false
         for (child in children) {
-            if (!deleteLocalDirectoryNoFollow(child)) return false
+            if (!deleteLocalDirectoryNoFollow(child, permission)) return false
         }
         return file.delete()
     }

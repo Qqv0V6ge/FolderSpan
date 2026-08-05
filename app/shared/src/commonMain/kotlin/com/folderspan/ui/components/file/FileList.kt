@@ -1,5 +1,6 @@
 package com.folderspan.ui.components.file
 
+import com.folderspan.utils.FileAccessPermission
 import strings.AppStrings
 
 import androidx.compose.foundation.clickable
@@ -62,8 +63,8 @@ private fun createFileSelectorDataSource(deskType: DiskBase): FileSelectorDataSo
         is Local -> FileSelectorDataSource(
             sessionKey = "local:${deskType.name}:$pathSeparator",
             pathSeparator = pathSeparator,
-            loadRootPaths = PathUtils::getRootPaths,
-            loadFiles = { path -> path.getFileAndFolder() },
+            loadRootPaths = { PathUtils.getRootPaths(FileAccessPermission.Allowed) },
+            loadFiles = { path -> path.getFileAndFolder(FileAccessPermission.Allowed) },
         )
         is Device -> FileSelectorDataSource(
             sessionKey = "device:${deskType.id}:$pathSeparator",

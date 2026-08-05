@@ -5,19 +5,25 @@ import com.folderspan.data.file.PathInfo
 import kotlinx.coroutines.flow.Flow
 
 actual object PathUtils {
-    actual fun getFileAndFolder(path: String): Result<List<FileSimpleInfo>> =
-        WebInMemoryFileStore.list(path)
+    actual fun getFileAndFolder(permission: FileAccessPermission, path: String): Result<List<FileSimpleInfo>> =
+        if (hasFileAccess(permission)) WebInMemoryFileStore.list(path) else deniedFileAccessResult()
 
-    actual fun getFileAndFolderWithIssues(path: String): Result<FileListingResult> =
-        WebInMemoryFileStore.list(path).map { entries -> FileListingResult(entries = entries) }
+    actual fun getFileAndFolderWithIssues(permission: FileAccessPermission, path: String): Result<FileListingResult> =
+        if (hasFileAccess(permission)) {
+            WebInMemoryFileStore.list(path).map { entries -> FileListingResult(entries = entries) }
+        } else {
+            deniedFileAccessResult()
+        }
 
-    actual fun isSymbolicLink(path: String): Boolean = false
+    actual fun isSymbolicLink(permission: FileAccessPermission, path: String): Boolean = false
 
     actual fun isPathWithinRoot(
+        permission: FileAccessPermission,
         rootPath: String,
         targetPath: String,
         allowNonExistentLeaf: Boolean,
     ): Boolean {
+        if (!hasFileAccess(permission)) return false
         val root = normalizePathForSecurityBoundary(rootPath, "/") ?: return false
         val target = normalizePathForSecurityBoundary(targetPath, "/") ?: return false
         if (!isPathInsideRootLexically(root, target, "/") || !WebInMemoryFileStore.exists(root)) return false
@@ -35,19 +41,22 @@ actual object PathUtils {
 
     actual fun getPathSeparator(): String = "/"
 
-    actual fun getRootPaths(): Result<List<PathInfo>> =
-        Result.success(listOf(PathInfo("/", 0, 0)))
+    actual fun getRootPaths(permission: FileAccessPermission): Result<List<PathInfo>> =
+        if (hasFileAccess(permission)) Result.success(listOf(PathInfo("/", 0, 0))) else deniedFileAccessResult()
 
-    actual fun traverse(path: String): Flow<Result<List<FileSimpleInfo>>> =
-        WebInMemoryFileStore.traverse(path)
+    actual fun traverse(permission: FileAccessPermission, path: String): Flow<Result<List<FileSimpleInfo>>> =
+        if (hasFileAccess(permission)) WebInMemoryFileStore.traverse(path) else kotlinx.coroutines.flow.flowOf(deniedFileAccessResult())
 
-    actual fun exists(path: String): Boolean = WebInMemoryFileStore.exists(path)
+    actual fun exists(permission: FileAccessPermission, path: String): Boolean =
+        hasFileAccess(permission) && WebInMemoryFileStore.exists(path)
 
-    actual fun createDirectoryIfNotExists(path: String) {
+    actual fun createDirectoryIfNotExists(permission: FileAccessPermission, path: String) {
+        requireFileAccess(permission)
         WebInMemoryFileStore.ensureDirectory(path).getOrElse { item ->  throw item }
     }
 
-    actual fun deleteDirectory(path: String) {
+    actual fun deleteDirectory(permission: FileAccessPermission, path: String) {
+        requireFileAccess(permission)
         WebInMemoryFileStore.deleteDirectory(path).getOrElse { item ->  throw item }
     }
 }

@@ -1,5 +1,6 @@
 package com.folderspan.service.file
 
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.data.file.FileInfo
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.service.data.CopyPathControlAction
@@ -50,7 +51,7 @@ interface DeviceFileClient {
         if (bytes.size.toLong() != expectedBytes) {
             return Result.failure(IllegalStateException("读取的数据长度与请求范围不匹配"))
         }
-        val write = FileUtils.writeBytes(
+        val write = FileUtils.writeBytes(FileAccessPermission.Allowed,
             path = localPath,
             fileSize = fileSize,
             data = bytes,

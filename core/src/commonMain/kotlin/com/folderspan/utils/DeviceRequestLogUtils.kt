@@ -48,7 +48,7 @@ class DeviceRequestLogUtils(private val device: Device) {
     suspend fun clear() = withContext(Dispatchers.Default) {
         mutex.withLock {
             memoryLogs.clear()
-            FileUtils.deleteFile(logFilePath)
+            FileUtils.deleteFile(FileAccessPermission.Allowed, logFilePath)
         }
     }
 
@@ -59,7 +59,7 @@ class DeviceRequestLogUtils(private val device: Device) {
         try {
             ensureLogDirExists()
             val content = memoryLogs.joinToString("\n") + "\n"
-            FileUtils.appendToFile(logFilePath, content)
+            FileUtils.appendToFile(FileAccessPermission.Allowed, logFilePath, content)
         } catch (e: Exception) {
             e.printStackTrace()
         }
@@ -70,10 +70,10 @@ class DeviceRequestLogUtils(private val device: Device) {
      */
     private fun readFromFile(): List<String> {
         return try {
-            if (!PathUtils.exists(logFilePath)) {
+            if (!PathUtils.exists(FileAccessPermission.Allowed, logFilePath)) {
                 return emptyList()
             }
-            FileUtils.readFileLines(logFilePath)
+            FileUtils.readFileLines(FileAccessPermission.Allowed, logFilePath)
         } catch (e: Exception) {
             e.printStackTrace()
             emptyList()
@@ -82,7 +82,7 @@ class DeviceRequestLogUtils(private val device: Device) {
 
     private fun ensureLogDirExists() {
         val dirPath = "${PathUtils.getCachePath()}${PathUtils.getPathSeparator()}device_logs"
-        PathUtils.createDirectoryIfNotExists(dirPath)
+        PathUtils.createDirectoryIfNotExists(FileAccessPermission.Allowed, dirPath)
     }
 
     companion object {
@@ -92,7 +92,7 @@ class DeviceRequestLogUtils(private val device: Device) {
         suspend fun clearAllLogs() = withContext(Dispatchers.Default) {
             try {
                 val dirPath = "${PathUtils.getCachePath()}${PathUtils.getPathSeparator()}device_logs"
-                PathUtils.deleteDirectory(dirPath)
+                PathUtils.deleteDirectory(FileAccessPermission.Allowed, dirPath)
             } catch (e: Exception) {
                 e.printStackTrace()
             }

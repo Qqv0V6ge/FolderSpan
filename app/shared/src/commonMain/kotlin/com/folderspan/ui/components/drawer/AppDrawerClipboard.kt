@@ -1,5 +1,6 @@
 package com.folderspan.ui.components.drawer
 
+import com.folderspan.utils.FileAccessPermission
 import strings.AppStrings
 
 import androidx.compose.foundation.clickable
@@ -116,7 +117,7 @@ internal class ClipboardOpenState(
     private fun resolveClipboardCandidates(paths: List<String>): List<ClipboardPathCandidate> {
         val result = LinkedHashMap<String, ClipboardPathCandidate>()
         paths.forEach { rawPath ->
-            val info = FileUtils.getFile(rawPath).getOrNull() ?: return@forEach
+            val info = FileUtils.getFile(FileAccessPermission.Allowed, rawPath).getOrNull() ?: return@forEach
             val parentPath = info.path.replaceLast(info.name, "")
             val openPath = parentPath.ifBlank { info.path }
             if (openPath.isNotBlank() && info.path.isNotBlank()) {

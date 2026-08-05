@@ -1,5 +1,6 @@
 package com.folderspan.data.file
 
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.data.main.device.DeviceType
 import com.folderspan.ui.state.file.FileShareStatus
 import com.folderspan.ui.state.main.TaskRuntimeStoreLock
@@ -161,11 +162,11 @@ class TempShareHistoryStore(
 
     private fun appendRecord(record: ShareHistoryRecord) {
         ensureParentDirectory(buildHistoryFilePath())
-        FileUtils.createFile(buildHistoryFilePath()).onFailure { error ->
+        FileUtils.createFile(FileAccessPermission.Allowed, buildHistoryFilePath()).onFailure { error ->
             LogKit.e("创建分享历史文件失败", error)
         }
         runCatching {
-            FileUtils.appendToFile(
+            FileUtils.appendToFile(FileAccessPermission.Allowed,
                 buildHistoryFilePath(),
                 encodeProtoLine(record) + "\n",
             )
@@ -176,8 +177,8 @@ class TempShareHistoryStore(
 
     private fun loadRecords(): List<ShareHistoryRecord> {
         val path = buildHistoryFilePath()
-        if (!PathUtils.exists(path)) return emptyList()
-        return FileUtils.readFileLines(path)
+        if (!PathUtils.exists(FileAccessPermission.Allowed, path)) return emptyList()
+        return FileUtils.readFileLines(FileAccessPermission.Allowed, path)
             .mapNotNull { line ->
                 val trimmed = line.trim()
                 if (trimmed.isEmpty()) return@mapNotNull null
@@ -210,9 +211,9 @@ class TempShareHistoryStore(
 
     private fun loadMeta(): ShareHistoryStoreMeta {
         val path = buildMetaFilePath()
-        if (!PathUtils.exists(path)) return ShareHistoryStoreMeta()
+        if (!PathUtils.exists(FileAccessPermission.Allowed, path)) return ShareHistoryStoreMeta()
         return runCatching {
-            val content = FileUtils.readFile(path).getOrElse { failure -> throw failure }.decodeToString()
+            val content = FileUtils.readFile(FileAccessPermission.Allowed, path).getOrElse { failure -> throw failure }.decodeToString()
             decodeProtoLine<ShareHistoryStoreMeta>(content)
         }.onFailure { error ->
             LogKit.e("读取分享历史元数据失败: path=$path", error)
@@ -231,13 +232,13 @@ class TempShareHistoryStore(
         ensureParentDirectory(path)
         val tempPath = "$path.tmp"
         runCatching {
-            if (PathUtils.exists(tempPath)) {
-                FileUtils.deleteFile(tempPath).getOrElse { failure -> throw failure }
+            if (PathUtils.exists(FileAccessPermission.Allowed, tempPath)) {
+                FileUtils.deleteFile(FileAccessPermission.Allowed, tempPath).getOrElse { failure -> throw failure }
             }
-            FileUtils.createFile(tempPath).getOrElse { failure -> throw failure }
-            FileUtils.appendToFile(tempPath, content)
-            if (PathUtils.exists(path)) {
-                FileUtils.deleteFile(path).getOrElse { failure -> throw failure }
+            FileUtils.createFile(FileAccessPermission.Allowed, tempPath).getOrElse { failure -> throw failure }
+            FileUtils.appendToFile(FileAccessPermission.Allowed, tempPath, content)
+            if (PathUtils.exists(FileAccessPermission.Allowed, path)) {
+                FileUtils.deleteFile(FileAccessPermission.Allowed, path).getOrElse { failure -> throw failure }
             }
             renameSiblingFile(tempPath, path).getOrElse { failure -> throw failure }
         }.onFailure { error ->
@@ -246,15 +247,15 @@ class TempShareHistoryStore(
     }
 
     private fun deleteFileIfExists(path: String, label: String) {
-        if (!PathUtils.exists(path)) return
-        FileUtils.deleteFile(path).onFailure { error ->
+        if (!PathUtils.exists(FileAccessPermission.Allowed, path)) return
+        FileUtils.deleteFile(FileAccessPermission.Allowed, path).onFailure { error ->
             LogKit.e("删除${label}失败: path=$path", error)
         }
     }
 
     private fun renameSiblingFile(fromPath: String, toPath: String): Result<Boolean> {
         val separator = PathUtils.getPathSeparator()
-        return FileUtils.rename(
+        return FileUtils.rename(FileAccessPermission.Allowed,
             path = buildParentPath(fromPath),
             oldName = fromPath.substringAfterLast(separator),
             newName = toPath.substringAfterLast(separator),
@@ -262,7 +263,7 @@ class TempShareHistoryStore(
     }
 
     private fun ensureParentDirectory(path: String) {
-        PathUtils.createDirectoryIfNotExists(buildParentPath(path))
+        PathUtils.createDirectoryIfNotExists(FileAccessPermission.Allowed, buildParentPath(path))
     }
 
     private fun buildMetaFilePath(): String {

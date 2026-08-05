@@ -1,5 +1,6 @@
 package com.folderspan.ui.state.device
 
+import com.folderspan.utils.FileAccessPermission
 import strings.AppStrings
 
 import com.folderspan.db.FolderSpanDatabase
@@ -168,12 +169,18 @@ class DeviceCertificateState(private val database: FolderSpanDatabase) {
      * 检查是否具备指定权限。
      * 路径匹配前会规范化，兼容 Windows 分隔符和大小写差异。
      *
+     * @param fileAccessPermission 是否允许在权限校验期间观察本地文件系统；外部设备请求必须传入 Denied
      * @param token 设备认证 token
      * @param path 目标路径
      * @param permission 权限类型（read/write/remove/rename）
      * @return true 表示无权限（应拒绝），false 表示允许
      */
-    suspend fun checkPermission(token: String, path: String, permission: String): Boolean {
+    suspend fun checkPermission(
+        fileAccessPermission: FileAccessPermission,
+        token: String,
+        path: String,
+        permission: String,
+    ): Boolean {
         val roleId = authState.value.permissions[token] ?: return true
 
         val rolePermissions = withContext(Dispatchers.Default) {
@@ -211,14 +218,20 @@ class DeviceCertificateState(private val database: FolderSpanDatabase) {
                 return@firstOrNull false
             }
 
+            // 外部请求只完成数据库和词法范围校验，不能为了授权判断而探测目标路径。
+            // 后续 FileUtils/PathUtils 调用仍会使用同一个 Denied 决策并返回权限错误。
+            if (fileAccessPermission == FileAccessPermission.Denied) {
+                return@firstOrNull true
+            }
+
             val terminalLinkOperation =
-                permission in setOf("remove", "rename") && PathUtils.isSymbolicLink(normalizedPath)
-            val terminalLinkParentIsSafe = terminalLinkOperation && PathUtils.isPathWithinRoot(
+                permission in setOf("remove", "rename") && PathUtils.isSymbolicLink(fileAccessPermission, normalizedPath)
+            val terminalLinkParentIsSafe = terminalLinkOperation && PathUtils.isPathWithinRoot(fileAccessPermission,
                 rootPath = permissionPath,
                 targetPath = parentPermissionPath(normalizedPath),
                 allowNonExistentLeaf = false,
             )
-            terminalLinkParentIsSafe || PathUtils.isPathWithinRoot(
+            terminalLinkParentIsSafe || PathUtils.isPathWithinRoot(fileAccessPermission,
                 rootPath = permissionPath,
                 targetPath = normalizedPath,
                 allowNonExistentLeaf = permission == "write" || permission == "rename",

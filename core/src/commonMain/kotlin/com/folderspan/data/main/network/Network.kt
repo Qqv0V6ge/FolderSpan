@@ -1,5 +1,6 @@
 package com.folderspan.data.main.network
 
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.file.PathInfo
@@ -396,7 +397,7 @@ open class Network(
                                 },
                                 rejectSymbolicLinkEntries = true,
                             ) { directory ->
-                                PathUtils.getFileAndFolder(directory.path).map { entries ->
+                                PathUtils.getFileAndFolder(FileAccessPermission.Allowed, directory.path).map { entries ->
                                     entries.map { entry ->
                                         entry.withCopy(protocol = FileProtocol.Local, protocolId = "")
                                     }
@@ -738,7 +739,7 @@ open class Network(
                             return Result.failure(error)
                         }
                         taskState.putCreatingFolderProgress(task, destRoot)
-                        val rootFolder = FileUtils.createFolder(destRoot)
+                        val rootFolder = FileUtils.createFolder(FileAccessPermission.Allowed, destRoot)
                         if (rootFolder.isFailure || !rootFolder.getOrDefault(false)) {
                             taskState.removeResult(task, "")
                             val message = rootFolder.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
@@ -813,7 +814,7 @@ open class Network(
                             val localPath = buildLocalPath(entry.path)
                             updateTaskPath(task, localPath)
                             taskState.putCreatingFolderProgress(task, localPath)
-                            val createFolder = FileUtils.createFolder(localPath)
+                            val createFolder = FileUtils.createFolder(FileAccessPermission.Allowed, localPath)
                             val success = createFolder.isSuccess && createFolder.getOrDefault(false)
                             if (success) {
                                 markCopySuccess(
@@ -982,7 +983,7 @@ open class Network(
             return Result.failure(NetworkUnsupportedException(AppStrings.network_directory_editor_source_not_supported))
         }
         if (file.size == 0L) {
-            return FileUtils.createFile(localPath)
+            return FileUtils.createFile(FileAccessPermission.Allowed, localPath)
         }
         return client.download(
             remotePath = file.path,

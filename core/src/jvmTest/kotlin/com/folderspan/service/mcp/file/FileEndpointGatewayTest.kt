@@ -1,5 +1,7 @@
 package com.folderspan.service.mcp.file
 
+import com.folderspan.exception.AuthorityException
+import com.folderspan.service.mcp.automation.toMcpAutomationException
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.network.Network
@@ -9,13 +11,44 @@ import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.Test
-import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class FileEndpointGatewayTest {
+    @Test
+    fun localAndStagingGatewaysDenyDirectLocalFileAccess() = runBlocking(Dispatchers.IO) {
+        val directory = Files.createTempDirectory("mcp-file-default-denied-").toFile()
+        try {
+            val localGateway = LocalFileEndpointGateway()
+            val target = File(directory, "blocked.bin")
+            val localResult = localGateway.createFile(target.absolutePath)
+
+            val network = RecordingNetwork()
+            val networkGateway = NetworkFileEndpointGateway(network)
+            val stagingResult = networkGateway.writeRange(
+                path = "/target.bin",
+                fileSize = 3L,
+                offset = 0L,
+                bytes = "abc".encodeToByteArray(),
+            )
+            val stagingReadResult = networkGateway.readRange("/target.bin", 0L, 3)
+            val stagingAbortResult = networkGateway.abortWrite("/target.bin")
+
+            assertIs<AuthorityException>(localResult.exceptionOrNull())
+            assertIs<AuthorityException>(stagingResult.exceptionOrNull())
+            assertIs<AuthorityException>(stagingReadResult.exceptionOrNull())
+            assertIs<AuthorityException>(stagingAbortResult.exceptionOrNull())
+            assertFalse(target.exists())
+            assertEquals(0, network.downloadCalls)
+            assertEquals(null, network.uploaded)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     @Test
     fun endpointIdentityAndPathValidationAreStrict() {
         assertFailsWith<IllegalArgumentException> { FileEndpointRef(FileProtocol.Local, "device") }
@@ -34,79 +67,80 @@ class FileEndpointGatewayTest {
     }
 
     @Test
-    fun localGatewaySupportsMetadataRangesAndMutations() = runBlocking(Dispatchers.IO) {
+    fun deniedUtilityFailureMapsToMcpPermissionDenied() {
+        val mapped = AuthorityException("没有权限访问文件系统").toMcpAutomationException()
+
+        assertEquals("permission_denied", mapped.code)
+        assertFalse(mapped.message.orEmpty().contains("/"))
+    }
+
+    @Test
+    fun localGatewayRejectsMetadataRangesAndMutations() = runBlocking(Dispatchers.IO) {
         val directory = Files.createTempDirectory("mcp-local-gateway-").toFile()
         try {
             val gateway = LocalFileEndpointGateway()
             val source = File(directory, "hello.txt").apply { writeText("hello world") }
 
-            val listed = gateway.list(directory.absolutePath).getOrThrow()
-            assertEquals(listOf("hello.txt"), listed.map { it.name })
-            assertEquals(11L, gateway.info(source.absolutePath).getOrThrow().size)
-            assertContentEquals(
-                "world".encodeToByteArray(),
-                gateway.readRange(source.absolutePath, 6L, 32).getOrThrow().bytes,
+            val results = listOf(
+                gateway.list(directory.absolutePath),
+                gateway.info(source.absolutePath),
+                gateway.readRange(source.absolutePath, 6L, 32),
+                gateway.rename(source.absolutePath, "renamed.txt"),
+                gateway.createDirectory(File(directory, "nested").absolutePath),
+                gateway.createFile(File(directory, "empty.bin").absolutePath),
+                gateway.delete(source.absolutePath),
+                gateway.writeRange(source.absolutePath, 11L, 0L, "blocked".encodeToByteArray()),
+                gateway.abortWrite(source.absolutePath),
             )
 
-            val renamed = gateway.rename(source.absolutePath, "renamed.txt").getOrThrow()
-            assertEquals("renamed.txt", renamed.name)
-            val folder = gateway.createDirectory(File(directory, "nested").absolutePath).getOrThrow()
-            assertTrue(folder.isDirectory)
-            val created = gateway.createFile(File(directory, "empty.bin").absolutePath).getOrThrow()
-            assertFalse(created.isDirectory)
-            assertTrue(gateway.delete(created.path).getOrThrow())
+            assertTrue(results.all { result -> result.exceptionOrNull() is AuthorityException })
+            assertFailsWith<AuthorityException> { gateway.availableBytes(directory.absolutePath) }
+            assertTrue(source.exists())
+            assertFalse(File(directory, "renamed.txt").exists())
+            assertFalse(File(directory, "nested").exists())
+            assertFalse(File(directory, "empty.bin").exists())
         } finally {
             directory.deleteRecursively()
         }
     }
 
     @Test
-    fun contentReaderEnforcesBoundsAndStrictEncoding() = runBlocking(Dispatchers.IO) {
+    fun contentReaderRejectsLocalContentButStillEnforcesBounds() = runBlocking(Dispatchers.IO) {
         val directory = Files.createTempDirectory("mcp-file-reader-").toFile()
         try {
             val gateway = LocalFileEndpointGateway()
             val resolver = FileEndpointResolver(mapOf(FileProtocol.Local to { gateway }))
             val reader = FileContentReader(resolver)
             val text = File(directory, "text.txt").apply { writeText("abcdef") }
-            val binary = File(directory, "binary.bin").apply { writeBytes(byteArrayOf(0xC3.toByte(), 0x28)) }
-
-            val chunk = reader.read(
+            val denied = reader.read(
                 FileLocator(gateway.endpoint, text.absolutePath),
                 length = 3,
-            ).getOrThrow()
-            assertEquals("abc", chunk.data)
-            assertTrue(chunk.hasMore)
-
-            val utf8Failure = reader.read(FileLocator(gateway.endpoint, binary.absolutePath)).exceptionOrNull()
-            assertTrue(utf8Failure is FileEndpointException)
-            assertTrue(utf8Failure.message.orEmpty().contains("base64"))
-
-            val base64 = reader.read(
-                FileLocator(gateway.endpoint, binary.absolutePath),
-                encoding = FileReadEncoding.Base64,
-            ).getOrThrow()
-            assertEquals("wyg=", base64.data)
+            )
 
             val oversized = reader.read(
                 FileLocator(gateway.endpoint, text.absolutePath),
                 length = MAX_FILE_RANGE_BYTES + 1,
             )
-            assertTrue(oversized.isFailure)
+            assertIs<AuthorityException>(denied.exceptionOrNull())
+            assertIs<FileEndpointException>(oversized.exceptionOrNull())
+            Unit
         } finally {
             directory.deleteRecursively()
         }
     }
 
     @Test
-    fun networkGatewayKeepsMultiChunkStagingUntilFinalUpload() = runBlocking(Dispatchers.IO) {
+    fun networkGatewayRejectsLocalStagingBeforeUpload() = runBlocking(Dispatchers.IO) {
         val network = RecordingNetwork()
         val gateway = NetworkFileEndpointGateway(network)
 
-        assertTrue(gateway.writeRange("/target.bin", 6, 0, "abc".encodeToByteArray()).getOrThrow())
-        assertTrue(gateway.writeRange("/target.bin", 6, 3, "def".encodeToByteArray()).getOrThrow())
+        val first = gateway.writeRange("/target.bin", 6, 0, "abc".encodeToByteArray())
+        val second = gateway.writeRange("/target.bin", 6, 3, "def".encodeToByteArray())
 
+        assertIs<AuthorityException>(first.exceptionOrNull())
+        assertIs<AuthorityException>(second.exceptionOrNull())
         assertEquals(0, network.downloadCalls)
-        assertEquals("abcdef", network.uploaded?.decodeToString())
+        assertEquals(null, network.uploaded)
     }
 }
 

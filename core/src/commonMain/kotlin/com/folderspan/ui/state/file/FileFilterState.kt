@@ -1,5 +1,6 @@
 package com.folderspan.ui.state.file
 
+import com.folderspan.utils.FileAccessPermission
 import androidx.compose.runtime.mutableStateListOf
 import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.FileFilterSort
@@ -360,7 +361,7 @@ class FileFilterState(private val settings: Settings) : KoinComponent {
     private suspend fun readIgnoreFileLines(desk: DiskBase, filePath: String): Result<List<String>> {
         return when (desk) {
             is Local -> withContext(Dispatchers.Default) {
-                runCatching { FileUtils.readFileLines(filePath) }
+                runCatching { FileUtils.readFileLines(FileAccessPermission.Allowed, filePath) }
             }
 
             is Device -> desk.files.readLines(filePath)
@@ -461,7 +462,7 @@ class FileFilterState(private val settings: Settings) : KoinComponent {
         _ignoreFileMenuItems.value = buildIgnoreFileMenuItems(_currentPathIgnoreFiles.value) { fileName ->
             when (currentDesk) {
                 is Local -> localBasePath?.let { basePath ->
-                    PathUtils.exists(joinIgnorePath(basePath, fileName, separator))
+                    PathUtils.exists(FileAccessPermission.Allowed, joinIgnorePath(basePath, fileName, separator))
                 } ?: false
 
                 else -> fileName in existingNames

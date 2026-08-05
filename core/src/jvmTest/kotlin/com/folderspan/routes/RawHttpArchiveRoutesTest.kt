@@ -1,5 +1,6 @@
 package com.folderspan.routes
 
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
 import kotlinx.coroutines.runBlocking
 import java.io.File
@@ -31,7 +32,7 @@ class RawHttpArchiveRoutesTest {
             assertTrue(reader.readCalls > 1, "expected streaming reads instead of one whole-payload read")
             assertContentEquals(
                 payload,
-                FileUtils.readFileRange(target.absolutePath, 0L, payload.size.toLong()).getOrThrow()
+                FileUtils.readFileRange(FileAccessPermission.Allowed, target.absolutePath, 0L, payload.size.toLong()).getOrThrow()
             )
         } finally {
             tempDir.deleteRecursively()

@@ -2,6 +2,7 @@
 
 package com.folderspan.open
 
+import com.folderspan.utils.FileAccessPermission
 import strings.AppStrings
 
 import com.folderspan.data.file.FileProtocol
@@ -65,7 +66,7 @@ private fun handleIosDocumentOpenSources(urls: List<NSURL>) {
         val isSingleSourceInSandbox = singleSource != null &&
             (singleSource.path == home || singleSource.path.startsWith("$home/"))
         if (isSingleSourceInSandbox) {
-            val localRoot = PathUtils.getRootPaths()
+            val localRoot = PathUtils.getRootPaths(FileAccessPermission.Allowed)
                 .getOrNull()
                 ?.firstOrNull { item -> item.path != OPEN_IN_PLACE_ROOT }
                 ?: PathInfo(home, 0, 0)
@@ -78,7 +79,7 @@ private fun handleIosDocumentOpenSources(urls: List<NSURL>) {
         val openedFileInfo = withContext(Dispatchers.Default) {
             sources.mapNotNull { source ->
                 IosSecurityScopeStore.register(source.url)
-                FileUtils.getFile(source.path).onFailure { error ->
+                FileUtils.getFile(FileAccessPermission.Allowed, source.path).onFailure { error ->
                     LogKit.e(AppStrings.ui_ios_failed_open_file_place_arg0_arg1.format(arg0 = (source.path).toString(), arg1 = (error.message).toString()), error)
                 }.getOrNull()
             }

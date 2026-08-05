@@ -1,5 +1,6 @@
 package com.folderspan.service.http.client
 
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.service.http.archive.*
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.PathUtils
@@ -44,7 +45,7 @@ internal suspend fun extractFolderSpanArchiveToLocal(
             val targetPath = FolderSpanArchiveCodec.buildTargetPath(destinationRootPath, relativePath)
             when (header.kind) {
                 FolderSpanArchiveEntryKind.Directory -> {
-                    PathUtils.createDirectoryIfNotExists(targetPath)
+                    PathUtils.createDirectoryIfNotExists(FileAccessPermission.Allowed, targetPath)
                 }
 
                 FolderSpanArchiveEntryKind.File -> {
@@ -93,7 +94,7 @@ private suspend fun ByteReadChannel.writeArchivePayloadToFile(
     path: String,
     fileSize: Long,
 ): Result<Boolean> =
-    FileUtils.writeByteStream(
+    FileUtils.writeByteStream(FileAccessPermission.Allowed,
         path = path,
         fileSize = fileSize,
         startOffset = 0L,
@@ -109,6 +110,6 @@ private fun createArchiveParentDirectoryIfNeeded(path: String) {
     val separator = PathUtils.getPathSeparator().ifBlank { "/" }
     val parent = path.substringBeforeLast(separator, missingDelimiterValue = "")
     if (parent.isNotBlank()) {
-        PathUtils.createDirectoryIfNotExists(parent)
+        PathUtils.createDirectoryIfNotExists(FileAccessPermission.Allowed, parent)
     }
 }

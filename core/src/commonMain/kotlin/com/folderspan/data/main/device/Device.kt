@@ -1,5 +1,6 @@
 package com.folderspan.data.main.device
 
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.PlatformType
 import com.folderspan.data.file.FileInfo
 import com.folderspan.data.file.FileProtocol
@@ -473,7 +474,7 @@ data class Device(
             if (file.size == 0L) {
                 return when {
                     targetDevice != null -> createRemoteFile(targetPath, targetDevice.resolveTransferFileClient())
-                    else -> FileUtils.createFile(targetPath)
+                    else -> FileUtils.createFile(FileAccessPermission.Allowed, targetPath)
                 }
             }
 
@@ -689,7 +690,7 @@ data class Device(
                                 endOffset,
                             )
                         }
-                        else -> FileUtils.readFileRange(sourcePath, startOffset, endOffset)
+                        else -> FileUtils.readFileRange(FileAccessPermission.Allowed, sourcePath, startOffset, endOffset)
                     }.mapCatching { bytes ->
                         val expectedBytes = (endOffset - startOffset).coerceAtLeast(0L)
                         if (bytes.size.toLong() != expectedBytes) {
@@ -713,7 +714,7 @@ data class Device(
                                 startOffset = chunk.startOffset,
                             )
                         }
-                        else -> FileUtils.writeBytes(
+                        else -> FileUtils.writeBytes(FileAccessPermission.Allowed,
                             path = targetPath,
                             fileSize = file.size,
                             data = chunk.bytes,
@@ -795,7 +796,7 @@ data class Device(
                 if (!destFileSimpleInfo.isDirectory) return Result.success(true)
                 return when {
                     targetDevice != null -> createRemoteDirectory(destFileSimpleInfo.path, targetDevice.resolveTransferFileClient())
-                    else -> FileUtils.createFolder(destFileSimpleInfo.path)
+                    else -> FileUtils.createFolder(FileAccessPermission.Allowed, destFileSimpleInfo.path)
                 }
             }
 
@@ -848,7 +849,7 @@ data class Device(
                         },
                         rejectSymbolicLinkEntries = true,
                     ) { directory ->
-                        PathUtils.getFileAndFolder(directory.path).map { entries ->
+                        PathUtils.getFileAndFolder(FileAccessPermission.Allowed, directory.path).map { entries ->
                             entries.map { entry -> entry.withCopy(protocol = FileProtocol.Local, protocolId = "") }
                         }
                     }
@@ -916,7 +917,7 @@ data class Device(
                 taskState.putCreatingFolderProgress(task, targetPath)
                 val result = when {
                     targetDevice != null -> createRemoteDirectory(targetPath, targetDevice.resolveTransferFileClient())
-                    else -> FileUtils.createFolder(targetPath)
+                    else -> FileUtils.createFolder(FileAccessPermission.Allowed, targetPath)
                 }
                 val success = result.isSuccess && result.getOrDefault(false)
                 if (success) {

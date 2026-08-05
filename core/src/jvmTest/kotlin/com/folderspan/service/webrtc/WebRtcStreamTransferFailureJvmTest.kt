@@ -51,7 +51,7 @@ class WebRtcStreamTransferFailureJvmTest {
             val sourcePath = directory.resolve("source.bin")
             Files.write(sourcePath, ByteArray(32) { index -> index.toByte() })
             val destPath = directory.resolve("dest.bin").absolutePathString()
-            val source = FileUtils.getFile(sourcePath.absolutePathString()).getOrThrow()
+            val source = FileUtils.getFile(FileAccessPermission.Allowed, sourcePath.absolutePathString()).getOrThrow()
                 .withCopy(protocol = FileProtocol.Device, protocolId = remoteId)
 
             controller.attachLoopbackSession(

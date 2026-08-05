@@ -1,5 +1,6 @@
 package com.folderspan.routes
 
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.exception.AuthorityException
 import com.folderspan.exception.ParameterErrorException
 import com.folderspan.service.data.ReadBytesRequest
@@ -229,7 +230,7 @@ internal suspend fun RawHttpRequestBodyReader.writeArchivePayloadToFile(
     expectedBytes: Long,
     bufferSize: Int,
 ): Result<Boolean> =
-    FileUtils.writeByteStream(
+    FileUtils.writeByteStream(FileAccessPermission.Allowed,
         path = path,
         fileSize = fileSize,
         startOffset = startOffset,
@@ -242,7 +243,7 @@ internal suspend fun RawHttpRequestBodyReader.writeArchivePayloadToFile(
     )
 
 private suspend fun RawHttpResponseBodyWriter.writeFileRangeToArchive(path: String, startOffset: Long, endOffset: Long) {
-    FileUtils.readFileRangeChunks(
+    FileUtils.readFileRangeChunks(FileAccessPermission.Allowed,
         path = path,
         start = startOffset,
         end = endOffset,

@@ -1,5 +1,6 @@
 package com.folderspan.service.http.client
 
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.data.file.FileInfo
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.exception.DeviceCopyUnsupportedException
@@ -70,7 +71,7 @@ private data class ArchiveUploadStreamPlan(
                     channel.writeFully(item.headerBytes)
                     if (!item.entry.directory) {
                         var writtenBytes = 0L
-                        FileUtils.readFileRangeChunks(
+                        FileUtils.readFileRangeChunks(FileAccessPermission.Allowed,
                             path = item.entry.sourcePath,
                             start = 0L,
                             end = item.entry.size,
@@ -540,7 +541,7 @@ class FileRouteClient(
 
                     override suspend fun writeTo(channel: ByteWriteChannel) {
                         var writtenBytes = 0L
-                        FileUtils.readFileRangeChunks(
+                        FileUtils.readFileRangeChunks(FileAccessPermission.Allowed,
                             path = sourcePath,
                             start = sourceOffset,
                             end = sourceOffset + expectedBytes,
@@ -722,7 +723,7 @@ class FileRouteClient(
                     target = data,
                     endOfStreamMessage = "文件字节流提前结束",
                 )
-                val write = FileUtils.writeBytes(
+                val write = FileUtils.writeBytes(FileAccessPermission.Allowed,
                     path = localPath,
                     fileSize = fileSize,
                     data = data,

@@ -1,5 +1,6 @@
 package com.folderspan.editor
 
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.PathUtils
 import com.folderspan.utils.ProtoBufCodec
@@ -50,8 +51,8 @@ class ApplicationPrivateEditorRecoveryJournalStore : EditorRecoveryJournalStore 
         withContext(Dispatchers.Default) {
             runCatching {
                 val path = recoveryPath(key)
-                if (!PathUtils.exists(path)) null
-                else ProtoBufCodec.decode<EditorRecoveryJournal>(FileUtils.readFile(path).getOrThrow())
+                if (!PathUtils.exists(FileAccessPermission.Allowed, path)) null
+                else ProtoBufCodec.decode<EditorRecoveryJournal>(FileUtils.readFile(FileAccessPermission.Allowed, path).getOrThrow())
             }
         }
 
@@ -60,9 +61,9 @@ class ApplicationPrivateEditorRecoveryJournalStore : EditorRecoveryJournalStore 
             runCatching {
                 val path = recoveryPath(key)
                 val payload = ProtoBufCodec.encode(journal)
-                if (PathUtils.exists(path)) FileUtils.deleteFile(path).getOrThrow()
-                check(FileUtils.createFile(path).getOrThrow()) { "无法创建编辑器恢复日志" }
-                check(FileUtils.writeBytes(path, payload.size.toLong(), payload, 0L).getOrThrow()) {
+                if (PathUtils.exists(FileAccessPermission.Allowed, path)) FileUtils.deleteFile(FileAccessPermission.Allowed, path).getOrThrow()
+                check(FileUtils.createFile(FileAccessPermission.Allowed, path).getOrThrow()) { "无法创建编辑器恢复日志" }
+                check(FileUtils.writeBytes(FileAccessPermission.Allowed, path, payload.size.toLong(), payload, 0L).getOrThrow()) {
                     "无法写入编辑器恢复日志"
                 }
             }
@@ -71,16 +72,16 @@ class ApplicationPrivateEditorRecoveryJournalStore : EditorRecoveryJournalStore 
     override suspend fun remove(key: String): Result<Unit> = withContext(Dispatchers.Default) {
         runCatching {
             val path = recoveryPath(key)
-            if (PathUtils.exists(path)) FileUtils.deleteFile(path).getOrThrow()
+            if (PathUtils.exists(FileAccessPermission.Allowed, path)) FileUtils.deleteFile(FileAccessPermission.Allowed, path).getOrThrow()
         }
     }
 
     override suspend fun cleanup(maxEntries: Int) = withContext(Dispatchers.Default) {
         require(maxEntries >= 0)
-        val entries = PathUtils.getFileAndFolder(recoveryDirectory()).getOrDefault(emptyList())
+        val entries = PathUtils.getFileAndFolder(FileAccessPermission.Allowed, recoveryDirectory()).getOrDefault(emptyList())
             .filter { !it.isDirectory && it.name.endsWith(EDITOR_RECOVERY_EXTENSION) }
             .sortedByDescending { it.updatedDate }
-        entries.drop(maxEntries).forEach { FileUtils.deleteFile(it.path) }
+        entries.drop(maxEntries).forEach { FileUtils.deleteFile(FileAccessPermission.Allowed, it.path) }
     }
 
     private fun recoveryPath(key: String): String = joinRecoveryPath(
@@ -92,7 +93,7 @@ class ApplicationPrivateEditorRecoveryJournalStore : EditorRecoveryJournalStore 
 
     private fun recoveryDirectory(): String {
         val directory = joinRecoveryPath(PathUtils.getCachePath(), EDITOR_RECOVERY_DIRECTORY)
-        PathUtils.createDirectoryIfNotExists(directory)
+        PathUtils.createDirectoryIfNotExists(FileAccessPermission.Allowed, directory)
         return directory
     }
 }

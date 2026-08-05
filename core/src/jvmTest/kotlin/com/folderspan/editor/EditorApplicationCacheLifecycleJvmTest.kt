@@ -1,5 +1,6 @@
 package com.folderspan.editor
 
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.PathUtils
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
@@ -42,9 +43,9 @@ class EditorApplicationCacheLifecycleJvmTest {
             size = 3L,
             content = flowOf(byteArrayOf(4, 5, 6)),
         ).getOrThrow()
-        assertTrue(PathUtils.exists(backup.path))
+        assertTrue(PathUtils.exists(FileAccessPermission.Allowed, backup.path))
         backups.cleanup(maxEntries = 0)
-        assertFalse(PathUtils.exists(backup.path))
+        assertFalse(PathUtils.exists(FileAccessPermission.Allowed, backup.path))
 
     }
 }

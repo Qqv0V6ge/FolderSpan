@@ -1,5 +1,6 @@
 package com.folderspan.routes
 
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.exception.EmptyDataException
 import com.folderspan.service.data.SerializableResult
 import com.folderspan.service.data.toResult
@@ -35,7 +36,7 @@ class RawHttpFileRoutesTest {
         val missingPath = Files.createTempDirectory("raw-http-missing-file")
             .resolve("missing.txt")
             .absolutePathString()
-        val response = fileFailure(runCatching { FileUtils.readFileLines(missingPath) })
+        val response = fileFailure(runCatching { FileUtils.readFileLines(FileAccessPermission.Allowed, missingPath) })
 
         assertEquals(404, response.statusCode)
         val body = response.body as RawHttpBody.Bytes

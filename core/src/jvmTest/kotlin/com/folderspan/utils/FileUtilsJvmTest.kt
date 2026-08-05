@@ -17,7 +17,7 @@ class FileUtilsJvmTest {
         withTempDir("fileutils-jvm-create-") { tempDir ->
             val target = File(tempDir, "created.bin")
 
-            val result = FileUtils.writeBytes(target.absolutePath, 3L, byteArrayOf(1, 2, 3), 0L)
+            val result = FileUtils.writeBytes(FileAccessPermission.Allowed, target.absolutePath, 3L, byteArrayOf(1, 2, 3), 0L)
 
             assertTrue(result.isSuccess, result.exceptionOrNull()?.stackTraceToString().orEmpty())
             assertTrue(result.getOrThrow())
@@ -31,9 +31,9 @@ class FileUtilsJvmTest {
             val target = File(tempDir, "chunks.txt")
             val path = target.absolutePath
 
-            FileUtils.writeBytes(path, 6L, "Hel".encodeToByteArray(), 0L).getOrThrow()
-            FileUtils.writeBytes(path, 6L, "lo".encodeToByteArray(), 3L).getOrThrow()
-            FileUtils.writeBytes(path, 6L, "!".encodeToByteArray(), 5L).getOrThrow()
+            FileUtils.writeBytes(FileAccessPermission.Allowed, path, 6L, "Hel".encodeToByteArray(), 0L).getOrThrow()
+            FileUtils.writeBytes(FileAccessPermission.Allowed, path, 6L, "lo".encodeToByteArray(), 3L).getOrThrow()
+            FileUtils.writeBytes(FileAccessPermission.Allowed, path, 6L, "!".encodeToByteArray(), 5L).getOrThrow()
 
             assertEquals("Hello!", target.readText())
         }
@@ -44,7 +44,7 @@ class FileUtilsJvmTest {
         withTempDir("fileutils-jvm-offset-") { tempDir ->
             val target = File(tempDir, "offset.bin")
 
-            val result = FileUtils.writeBytes(target.absolutePath, 6L, byteArrayOf(9, 8), 4L)
+            val result = FileUtils.writeBytes(FileAccessPermission.Allowed, target.absolutePath, 6L, byteArrayOf(9, 8), 4L)
 
             assertTrue(result.isSuccess, result.exceptionOrNull()?.stackTraceToString().orEmpty())
             assertContentEquals(byteArrayOf(0, 0, 0, 0, 9, 8), target.readBytes())
@@ -57,7 +57,7 @@ class FileUtilsJvmTest {
             val target = File(tempDir, "truncate.bin")
             target.writeBytes(byteArrayOf(1, 2, 3, 4, 5))
 
-            val result = FileUtils.writeBytes(target.absolutePath, 3L, byteArrayOf(9), 1L)
+            val result = FileUtils.writeBytes(FileAccessPermission.Allowed, target.absolutePath, 3L, byteArrayOf(9), 1L)
 
             assertTrue(result.isSuccess, result.exceptionOrNull()?.stackTraceToString().orEmpty())
             assertContentEquals(byteArrayOf(1, 9, 3), target.readBytes())
@@ -70,7 +70,7 @@ class FileUtilsJvmTest {
             val target = File(tempDir, "zero.bin")
             target.writeBytes(byteArrayOf(7, 7))
 
-            val result = FileUtils.writeBytes(target.absolutePath, 0L, byteArrayOf(1, 2, 3), 0L)
+            val result = FileUtils.writeBytes(FileAccessPermission.Allowed, target.absolutePath, 0L, byteArrayOf(1, 2, 3), 0L)
 
             assertTrue(result.isSuccess, result.exceptionOrNull()?.stackTraceToString().orEmpty())
             assertContentEquals(byteArrayOf(7, 7), target.readBytes())
@@ -87,18 +87,18 @@ class FileUtilsJvmTest {
             val tail = byteArrayOf(4, 5, 6)
             val tailOffset = fileSize - tail.size
 
-            val firstWrite = FileUtils.writeBytes(path, fileSize, head, 0L)
+            val firstWrite = FileUtils.writeBytes(FileAccessPermission.Allowed, path, fileSize, head, 0L)
             assertTrue(firstWrite.isSuccess, firstWrite.exceptionOrNull()?.stackTraceToString().orEmpty())
             assertTrue(firstWrite.getOrThrow())
             assertEquals(head.size.toLong(), target.length(), "首块写入后不应把最终文件大小提前铺满")
 
-            val secondWrite = FileUtils.writeBytes(path, fileSize, tail, tailOffset)
+            val secondWrite = FileUtils.writeBytes(FileAccessPermission.Allowed, path, fileSize, tail, tailOffset)
             assertTrue(secondWrite.isSuccess, secondWrite.exceptionOrNull()?.stackTraceToString().orEmpty())
             assertTrue(secondWrite.getOrThrow())
 
             assertEquals(fileSize, target.length())
-            assertContentEquals(head, FileUtils.readFileRange(path, 0L, head.size.toLong()).getOrThrow())
-            assertContentEquals(tail, FileUtils.readFileRange(path, tailOffset, fileSize).getOrThrow())
+            assertContentEquals(head, FileUtils.readFileRange(FileAccessPermission.Allowed, path, 0L, head.size.toLong()).getOrThrow())
+            assertContentEquals(tail, FileUtils.readFileRange(FileAccessPermission.Allowed, path, tailOffset, fileSize).getOrThrow())
         }
     }
 
@@ -110,7 +110,7 @@ class FileUtilsJvmTest {
             var readOffset = 0
             var writes = 0
 
-            val result = FileUtils.writeByteStream(
+            val result = FileUtils.writeByteStream(FileAccessPermission.Allowed,
                 path = target.absolutePath,
                 fileSize = 32L,
                 startOffset = 8L,
@@ -134,7 +134,7 @@ class FileUtilsJvmTest {
             assertTrue(result.isSuccess, result.exceptionOrNull()?.stackTraceToString().orEmpty())
             assertTrue(result.getOrThrow())
             assertEquals(32L, target.length())
-            assertContentEquals(source, FileUtils.readFileRange(target.absolutePath, 8L, 8L + source.size).getOrThrow())
+            assertContentEquals(source, FileUtils.readFileRange(FileAccessPermission.Allowed, target.absolutePath, 8L, 8L + source.size).getOrThrow())
             assertTrue(writes > 1, "bufferSize should force multiple direct writes")
         }
     }
@@ -149,7 +149,7 @@ class FileUtilsJvmTest {
                 handle.resize(64L * 1024 * 1024 + 1L)
             }
 
-            val result = FileUtils.readFile(target.absolutePath)
+            val result = FileUtils.readFile(FileAccessPermission.Allowed, target.absolutePath)
             assertTrue(result.isFailure)
             assertEquals(
                 "文件过大，无法一次性读入内存：${target.length()} bytes，请改用分块读取",

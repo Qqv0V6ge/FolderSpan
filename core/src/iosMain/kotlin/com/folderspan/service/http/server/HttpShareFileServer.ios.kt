@@ -1,5 +1,6 @@
 package com.folderspan.service.http.server
 
+import com.folderspan.utils.FileAccessPermission
 import strings.AppStrings
 
 import com.folderspan.extensions.classNames
@@ -107,7 +108,7 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
     }
 
     override suspend fun downloadLocalFile(filePath: String, request: LinkShareHttpRequest): LinkShareHttpResponse {
-        val fileInfo = FileUtils.getFile(filePath).getOrNull()
+        val fileInfo = FileUtils.getFile(FileAccessPermission.Allowed, filePath).getOrNull()
             ?: return LinkShareHttpResponse.text(404, AppStrings.ui_arg0_does_not_exist.format(arg0 = (filePath).toString()))
         val fileSize = fileInfo.size
         val range = parseRangeHeader(request.header("Range"), fileSize)

@@ -1,0 +1,67 @@
+# 敏感与重要文件、目录清单
+
+本文档列出 FolderSpan 自身产生或持有的敏感、重要数据。它用于开发、运维、备份和安全审查，不代表应用会根据文件名自动判定权限；文件系统调用方必须在进入 `PathUtils`、`FileUtils` 前完成信任判断，并显式传入 `FileAccessPermission`。
+
+## 保护原则
+
+- `Local` 可信流程仅在用户明确发起或应用内部确有需要时传入 `Allowed`；本地受限模式传入 `Denied`。
+- Device/WebRTC RPC 与 MCP 等对外开放入口不得接受远端提供的权限值，也不得把请求路径转换成 `Allowed`。当前这些入口的直接本地文件操作统一使用 `Denied`。
+- `Denied` 必须在路径探测、目录枚举、日志记录和 I/O 之前生效，避免泄露路径是否存在、文件类型、大小或目录内容。
+- 不得将本清单中的真实数据、密钥、口令、Token 或数据库副本提交到仓库、问题单、日志和测试夹具。
+- 备份、迁移或清理这些数据前，应同时处理数据库旁路文件、临时文件和平台密钥材料；不要只复制或删除主文件。
+
+## 最高敏感级别
+
+| 文件或目录 | 数据内容与风险 | 处理要求 |
+| --- | --- | --- |
+| `folderspan.db` | SQLDelight/SQLite 主数据库，包含设备与连接记录、角色和权限、收藏/书签/最近记录、同步与共享配置；`NetworkDrive.password` 保存网络盘口令，`WebRtcRoom.turnPassword` 保存 TURN 口令，`McpToken.secretHash` 保存 MCP Token 哈希。 | 禁止通过 Device/MCP 文件接口读取、写入、重命名或删除；备份时按敏感凭据处理。 |
+| `folderspan.db-wal`、`folderspan.db-shm`、`folderspan.db-journal` | SQLite 事务与恢复旁路文件，可能包含主数据库的历史页或未提交敏感数据。 | 与主数据库同级保护；复制数据库时使用一致性快照，不单独公开旁路文件。 |
+| `tls-identity/` | 设备 HTTPS/TLS 身份材料。Android、Desktop 和 iOS 实现均使用该目录。 | 禁止导出或远程浏览；删除会导致设备身份变化或连接信任失效。 |
+| `tls-identity/*.fmi` | TLS 身份的加密载荷；文件名由加密名称转十六进制生成。 | 即使载荷已加密也按私钥材料保护，不得公开、替换或回滚。 |
+| `tls-identity/.*.tmp` | TLS 身份原子写入期间产生的临时文件，可能包含完整加密载荷。 | 与正式 `.fmi` 文件同级保护；仅由身份存储实现清理。 |
+| Android `secure_settings` DataStore | 经 Tink AEAD 加密的设置，包括设备标识、连接与服务配置等。 | 仅允许应用私有访问；不得复制到公共存储或日志。 |
+| Android Tink 密钥集 SharedPreferences / Android Keystore 项 | 用于解密 `secure_settings` 的密钥材料。 | 最高敏感；禁止导出、同步或由通用文件工具管理。 |
+| Desktop Preferences、iOS `NSUserDefaults`、Web `localStorage` 中的 FolderSpan 设置 | 可能包含设备 ID、共享访问配置、服务端口、同步选项及其他连接设置。不同平台的持久化机制并不等价于加密。 | 按账号与连接凭据处理；远端接口不得枚举或修改。 |
+
+## 重要应用数据
+
+| 目录 | 主要内容 | 影响 |
+| --- | --- | --- |
+| `sync-tasks/` | 同步任务定义、运行记录及相关持久化数据。 | 泄露本地/远端路径和同步关系；修改可能造成错误覆盖或删除。 |
+| `share-history/` | 文件共享历史及其 Protobuf 行式记录。 | 泄露文件名、路径、设备和传输时间等隐私。 |
+| `task-runtime/` | 正在执行或待恢复任务的运行态、队列和进度文件。 | 修改会破坏恢复、重复执行或造成任务状态不一致。 |
+| `task-failure-results/` | 任务失败明细及错误记录。 | 可能包含路径、设备、网络端点和错误上下文。 |
+| `sync-stage/` | 同步过程的暂存文件。 | 可能包含用户文件的完整或部分副本；不得视为普通缓存公开。 |
+| `device_logs/` | 按设备保存的请求/诊断日志。 | 可能泄露设备 ID、请求路径、端点和错误信息。 |
+
+## 编辑器与恢复缓存
+
+以下内容虽然位于缓存目录，仍可能包含用户文件正文或可恢复片段，必须按用户数据保护：
+
+| 目录 | 主要内容 |
+| --- | --- |
+| `file-editor-backups/` | 编辑器备份和范围备份。 |
+| `file-editor-recovery/` | 崩溃恢复日志与待恢复编辑内容。 |
+| `editor-content/` | 编辑器分页或内容缓存，可能包含完整正文。 |
+| `file-editor-line-index/` | 大文件行索引及与源文件结构相关的缓存。 |
+
+缓存清理可以由应用的专用生命周期逻辑执行，但 Device/MCP 通用文件接口不得读取或修改这些目录。
+
+## 平台位置
+
+实际根路径由平台沙箱和系统 API 决定，不能通过字符串拼接假定所有设备一致：
+
+- Android：`folderspan.db` 位于应用私有数据库目录；`tls-identity/` 位于 `filesDir`；上述运行态和编辑器目录主要位于应用私有 files/cache 目录。
+- Desktop：应用数据根目录为 macOS `~/Library/Application Support/FolderSpan`、Windows `%APPDATA%/FolderSpan`、Linux `~/.local/share/FolderSpan`；数据库和 `tls-identity/` 位于该应用数据根目录。运行态、编辑器及日志目录可能位于工作目录或系统临时目录。
+- iOS：`folderspan.db` 位于应用沙箱；TLS 身份位于 `Library/Application Support/FolderSpan/tls-identity`；设置位于 FolderSpan 的 `NSUserDefaults` 域。
+- Web：设置位于浏览器 `localStorage`；文件和运行态数据可能位于内存文件系统、OPFS 或 `/tmp` 风格的虚拟路径。浏览器存储仍属于用户敏感数据。
+
+## 新增数据时的维护要求
+
+新增以下任一内容时，必须同步更新本文档，并检查权限入口、清理逻辑与测试：
+
+- 凭据、Token、哈希、密钥、证书或加密载荷；
+- 数据库、事务旁路文件或数据库迁移产生的新文件；
+- 用户文件副本、编辑器恢复数据、同步/传输暂存数据；
+- 记录设备、路径、网络端点或操作历史的日志与索引；
+- 新的平台设置存储、密钥库或应用数据根目录。

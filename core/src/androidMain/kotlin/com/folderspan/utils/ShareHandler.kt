@@ -757,7 +757,7 @@ object ShareHandler : KoinComponent {
         rootRelativeName: String
     ): List<DroppedFileEntry> {
         val root = File(rootAbsolutePath)
-        if (!root.exists() || !root.isDirectory || PathUtils.isSymbolicLink(root.absolutePath)) return emptyList()
+        if (!root.exists() || !root.isDirectory || PathUtils.isSymbolicLink(FileAccessPermission.Allowed, root.absolutePath)) return emptyList()
 
         val entries = mutableListOf<DroppedFileEntry>()
         val pendingDirectories = ArrayDeque<Pair<File, String>>()
@@ -767,7 +767,7 @@ object ShareHandler : KoinComponent {
         while (pendingDirectories.isNotEmpty()) {
             val (directory, relativePath) = pendingDirectories.removeFirst()
             val directoryKey = directory.absolutePath
-            if (!visitedDirectories.add(directoryKey) || PathUtils.isSymbolicLink(directoryKey)) continue
+            if (!visitedDirectories.add(directoryKey) || PathUtils.isSymbolicLink(FileAccessPermission.Allowed, directoryKey)) continue
             val children = directory.listFiles() ?: continue
 
             if (children.isEmpty()) {
@@ -782,7 +782,7 @@ object ShareHandler : KoinComponent {
             }
 
             children.forEach { child ->
-                if (PathUtils.isSymbolicLink(child.absolutePath)) return@forEach
+                if (PathUtils.isSymbolicLink(FileAccessPermission.Allowed, child.absolutePath)) return@forEach
                 val childRelativePath = "$relativePath/${child.name}"
                 if (child.isDirectory) {
                     pendingDirectories.add(child to childRelativePath)
