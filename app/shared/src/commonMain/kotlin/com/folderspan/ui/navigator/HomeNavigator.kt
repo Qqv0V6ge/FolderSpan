@@ -3,14 +3,17 @@ package com.folderspan.ui.navigator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.ui.NavDisplay
+import com.folderspan.ui.navigation.AppNavigator
 import com.folderspan.ui.navigation.AppRoute
 import com.folderspan.ui.navigation.AppRoutePayloadStore
 import com.folderspan.ui.navigation.BackStackAppNavigator
 import com.folderspan.ui.navigation.LocalAppNavigator
+import com.folderspan.ui.navigation.currentOrThrow
 import com.folderspan.ui.screen.main.HomeScreen
 import com.folderspan.ui.state.main.MainState
 import org.koin.compose.koinInject
@@ -23,12 +26,7 @@ fun HomeNavigator() {
     val backStack = remember { NavBackStack(resolveHomeInitialRoute()) }
     val appNavigator = remember(backStack) { BackStackAppNavigator(backStack) }
 
-    DisposableEffect(appNavigator) {
-        mainState.updateNavigator(appNavigator)
-        onDispose {
-            mainState.clearNavigator(appNavigator)
-        }
-    }
+    HomeNavigatorBindingEffect(mainState, appNavigator)
 
     CompositionLocalProvider(LocalAppNavigator provides appNavigator) {
         NavDisplay(
@@ -39,22 +37,52 @@ fun HomeNavigator() {
     }
 }
 
-private fun homeNavEntry(route: AppRoute): NavEntry<AppRoute> =
-    NavEntry(
-        key = route,
-        contentKey = when (route) {
-            AppRoute.Home -> "home"
-            is AppRoute.Payload -> route.payloadId
-            else -> route.toString()
-        }
-    ) { key ->
-        when (key) {
-            AppRoute.Home -> HomeScreen.Content()
-            is AppRoute.Payload -> {
-                val screen = AppRoutePayloadStore.resolve(key)
-                    ?: error("Missing payload for route: ${key.routeKey}")
-                screen.Content()
-            }
-            else -> error("Unknown app route: $key")
+@Composable
+internal fun HomeNavigatorBindingEffect(
+    mainState: MainState,
+    appNavigator: AppNavigator
+) {
+    DisposableEffect(mainState, appNavigator) {
+        mainState.updateNavigator(appNavigator)
+        onDispose {
+            mainState.clearNavigator(appNavigator)
+            AppRoutePayloadStore.release(appNavigator.routes)
         }
     }
+}
+
+internal fun homeNavEntry(route: AppRoute): NavEntry<AppRoute> =
+    when (route) {
+        AppRoute.Home -> NavEntry(
+            key = route,
+            contentKey = "home"
+        ) {
+            HomeScreen.Content()
+        }
+
+        is AppRoute.Payload -> {
+            // NavDisplay keeps popped entries composed until their exit transition finishes.
+            val screen = AppRoutePayloadStore.resolve(route)
+            NavEntry(
+                key = route,
+                contentKey = route.payloadId
+            ) {
+                if (screen != null) {
+                    screen.Content()
+                } else {
+                    MissingPayloadRouteContent(route)
+                }
+            }
+        }
+
+        else -> error("Unknown app route: $route")
+    }
+
+@Composable
+private fun MissingPayloadRouteContent(route: AppRoute.Payload) {
+    val navigator = LocalAppNavigator.currentOrThrow
+
+    LaunchedEffect(route.payloadId) {
+        navigator.replaceRoot(AppRoute.Home)
+    }
+}

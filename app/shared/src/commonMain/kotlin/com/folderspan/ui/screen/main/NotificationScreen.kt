@@ -25,7 +25,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.folderspan.data.main.device.DeviceConnectType
 import com.folderspan.db.FolderSpanDatabase
-import com.folderspan.ui.navigation.pushSafe
 import com.folderspan.extensions.timestampToAdaptiveDateTime
 import com.folderspan.extensions.timestampToLocalDateTime
 import com.folderspan.notification.*
@@ -37,6 +36,11 @@ import com.folderspan.ui.components.dialog.DeviceShareSavePathDialog
 import com.folderspan.ui.components.model.buildDeviceRoleOptionsUiState
 import com.folderspan.ui.notification.RequestNotificationInfo
 import com.folderspan.ui.notification.toRequestInfo
+import com.folderspan.ui.navigation.AppNavigator
+import com.folderspan.ui.navigation.AppScreenRoute
+import com.folderspan.ui.navigation.LocalAppNavigator
+import com.folderspan.ui.navigation.currentOrThrow
+import com.folderspan.ui.navigation.pushSafe
 import com.folderspan.ui.screen.settings.PermissionSettingsScreen
 import com.folderspan.ui.state.device.DeviceRoleState
 import com.folderspan.ui.state.file.FileShareState
@@ -44,9 +48,6 @@ import com.folderspan.ui.state.main.DeviceState
 import com.folderspan.ui.state.main.Notification
 import com.folderspan.ui.state.main.NotificationState
 import com.folderspan.ui.state.main.NotificationType
-import com.folderspan.ui.navigation.AppScreenRoute
-import com.folderspan.ui.navigation.LocalAppNavigator
-import com.folderspan.ui.navigation.currentOrThrow
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import kotlin.time.Clock
@@ -67,7 +68,6 @@ class NotificationScreen : AppScreenRoute {
         var selectedFilter by remember { mutableStateOf<Boolean?>(null) } // null=全部, false=未读, true=已读
         var selectionMode by remember { mutableStateOf(false) }
         var selectedNotifications by remember { mutableStateOf(setOf<Long>()) }
-        var checkedNotification by remember { mutableStateOf<Notification?>(null) }
         var pendingRoleRequest by remember { mutableStateOf<PendingRoleRequest?>(null) }
         var pendingShareAutoApprove by remember { mutableStateOf<PendingShareAutoApprove?>(null) }
         val pendingOpenRequestId = notificationState.pendingOpenRequestId
@@ -83,8 +83,8 @@ class NotificationScreen : AppScreenRoute {
             if (!target.isRead) {
                 notificationState.markAsRead(target.id)
             }
-            checkedNotification = target
             notificationState.consumePendingOpenRequestId(requestId)
+            openNotificationDetail(navigator, target)
         }
 
         val filteredNotifications = when (selectedFilter) {
@@ -409,7 +409,7 @@ class NotificationScreen : AppScreenRoute {
                                             StartupPermissionReminderCoordinator.markReminderHandled()
                                             navigator.pushSafe(PermissionSettingsScreen())
                                         } else {
-                                            checkedNotification = notification
+                                            openNotificationDetail(navigator, notification)
                                         }
                                     }
                                 },
@@ -520,13 +520,14 @@ class NotificationScreen : AppScreenRoute {
                 onDismissRequest = {}
             )
         }
-
-        // 通知详情对话框
-        if (checkedNotification != null) {
-            navigator.pushSafe(NotificationDetailScreen(checkedNotification!!))
-            checkedNotification = null
-        }
     }
+}
+
+internal fun openNotificationDetail(
+    navigator: AppNavigator,
+    notification: Notification
+) {
+    navigator.pushSafe(NotificationDetailScreen(notification))
 }
 
 internal data class PendingRoleRequest(
