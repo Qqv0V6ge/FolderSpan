@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.mcp
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Card
@@ -10,12 +12,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
+import com.folderspan.service.mcp.auth.McpTokenRecord
 import com.folderspan.service.mcp.auth.McpTokenScope
+import com.folderspan.service.mcp.http.McpAdvertisedEndpoint
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -23,9 +30,16 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalTestApi::class)
 class McpManageScreenTest {
     @Test
-    fun responsiveGridUsesOneColumnOnNarrowWindowsAndTwoOnWideWindows() {
+    fun responsiveLayoutUsesOneColumnOnNarrowWindowsAndTwoOnWideWindows() {
         assertEquals(1, mcpManageColumnCount(480.dp))
         assertEquals(2, mcpManageColumnCount(900.dp))
+    }
+
+    @Test
+    fun permissionEditorUsesOneColumnOnPhonesAndTwoInWideDialogs() {
+        assertEquals(1, mcpPermissionEditorColumnCount(480.dp))
+        assertEquals(2, mcpPermissionEditorColumnCount(560.dp))
+        assertEquals(2, mcpPermissionEditorColumnCount(712.dp))
     }
 
     @Test
@@ -41,35 +55,82 @@ class McpManageScreenTest {
     }
 
     @Test
-    fun narrowGridStacksCardsAndRendersInLightTheme() = runComposeUiTest {
+    fun permissionSummaryRecognizesLevelsAndGroupsScopesByUserFacingArea() {
+        val readOnly = mcpPresetScopes(McpTokenPreset.ReadOnly)
+        val operator = mcpPresetScopes(McpTokenPreset.Operator)
+        val custom = setOf(McpTokenScope.FilesRead, McpTokenScope.FilesShare)
+
+        assertEquals(McpPermissionLevel.ReadOnly, mcpPermissionLevel(readOnly))
+        assertEquals(McpPermissionLevel.Operator, mcpPermissionLevel(operator))
+        assertEquals(McpPermissionLevel.Custom, mcpPermissionLevel(custom))
+        assertEquals(
+            listOf(
+                McpPermissionGroup(
+                    area = McpPermissionArea.Files,
+                    scopes = listOf(McpTokenScope.FilesRead, McpTokenScope.FilesShare),
+                )
+            ),
+            mcpPermissionGroups(custom),
+        )
+    }
+
+    @Test
+    fun endpointPickerShowsEachAddressOnceAndPrefersHttps() {
+        val http = endpoint(scheme = "http", host = "192.168.1.25")
+        val https = endpoint(scheme = "https", host = "192.168.1.25")
+        val other = endpoint(scheme = "https", host = "10.0.0.8")
+        val endpoints = preferredMcpEndpoints(listOf(http, other, https))
+
+        assertEquals(listOf(other, https), endpoints)
+        assertEquals(listOf(other), filterMcpEndpoints(endpoints, "10.0.0.8"))
+        assertEquals(listOf(other, https), filterMcpEndpoints(endpoints, "HTTPS"))
+        assertEquals(listOf(http), preferredMcpEndpoints(listOf(http)))
+    }
+
+    @Test
+    fun narrowLayoutStacksPrimarySectionsBeforeTokens() = runComposeUiTest {
         setContent {
             MaterialTheme(colorScheme = lightColorScheme()) {
-                TestMcpGrid(width = 480)
+                TestMcpLayout(width = 480)
             }
         }
 
-        val first = onNodeWithTag("mcp-test-first").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        val second = onNodeWithTag("mcp-test-second").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        assertEquals(first.left, second.left)
-        assertTrue(second.top > first.top)
+        val service = onNodeWithTag("mcp-test-service").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val endpoints = onNodeWithTag("mcp-test-endpoints").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val origins = onNodeWithTag("mcp-test-origins").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val tokens = onNodeWithTag("mcp-test-tokens").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+
+        assertEquals(service.left, endpoints.left)
+        assertEquals(service.left, origins.left)
+        assertEquals(service.left, tokens.left)
+        assertTrue(endpoints.top > service.top)
+        assertTrue(origins.top > endpoints.top)
+        assertTrue(tokens.top > origins.top)
     }
 
     @Test
-    fun wideGridPlacesCardsSideBySideInDarkTheme() = runComposeUiTest {
+    fun wideLayoutKeepsServiceEndpointsAndOriginsLeftAndTokensRight() = runComposeUiTest {
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
-                TestMcpGrid(width = 900)
+                TestMcpLayout(width = 900)
             }
         }
 
-        val first = onNodeWithTag("mcp-test-first").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        val second = onNodeWithTag("mcp-test-second").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        assertEquals(first.top, second.top)
-        assertTrue(second.left > first.left)
+        val service = onNodeWithTag("mcp-test-service").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val endpoints = onNodeWithTag("mcp-test-endpoints").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val origins = onNodeWithTag("mcp-test-origins").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val tokens = onNodeWithTag("mcp-test-tokens").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+
+        assertEquals(service.left, endpoints.left)
+        assertEquals(service.left, origins.left)
+        assertTrue(endpoints.top > service.top)
+        assertTrue(origins.top > endpoints.top)
+        assertEquals(service.top, tokens.top)
+        assertTrue(tokens.left > service.left)
     }
 
     @Test
-    fun responsiveGridUsesSuppliedDynamicLikeColorScheme() = runComposeUiTest {
+    fun responsiveLayoutUsesSuppliedDynamicLikeColorScheme() = runComposeUiTest {
         setContent {
             MaterialTheme(
                 colorScheme = lightColorScheme(
@@ -77,34 +138,117 @@ class McpManageScreenTest {
                     surface = Color(0xfffffbfe),
                 )
             ) {
-                TestMcpGrid(width = 900)
+                TestMcpLayout(width = 900)
             }
         }
 
-        onNodeWithTag("mcp_manage_grid").assertIsDisplayed()
-        onNodeWithTag("mcp-test-first").assertIsDisplayed()
-        onNodeWithTag("mcp-test-second").assertIsDisplayed()
+        onNodeWithTag("mcp_manage_layout").assertIsDisplayed()
+        onNodeWithTag("mcp-test-service").assertIsDisplayed()
+        onNodeWithTag("mcp-test-tokens").assertIsDisplayed()
+    }
+
+    @Test
+    fun tokenDetailsAreCollapsedByDefaultAndCanBeExpandedIndependently() = runComposeUiTest {
+        val token = McpTokenRecord(
+            lookupId = "token-1",
+            name = "Test token",
+            enabled = true,
+            createdAt = 0L,
+            updatedAt = 0L,
+            lastUsedAt = null,
+            scopes = mcpPresetScopes(McpTokenPreset.Operator),
+        )
+        setContent {
+            MaterialTheme(colorScheme = lightColorScheme()) {
+                Column {
+                    McpTokenItemCard(
+                        token = token,
+                        onEdit = {},
+                        onEnabledChange = {},
+                        onRotate = {},
+                        onDelete = {},
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    McpTokenItemCard(
+                        token = token.copy(lookupId = "token-2", name = "Another token"),
+                        onEdit = {},
+                        onEnabledChange = {},
+                        onRotate = {},
+                        onDelete = {},
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+
+        onAllNodesWithTag("mcp_token_details_token-1").assertCountEquals(0)
+        onAllNodesWithTag("mcp_token_details_token-2").assertCountEquals(0)
+        onNodeWithTag("mcp_token_details_toggle_token-1").performClick()
+        onNodeWithTag("mcp_token_details_token-1").assertIsDisplayed()
+        onAllNodesWithTag("mcp_token_details_token-2").assertCountEquals(0)
+
+        onNodeWithTag("mcp_token_details_toggle_token-1").performClick()
+        waitForIdle()
+        onAllNodesWithTag("mcp_token_details_token-1").assertCountEquals(0)
+    }
+
+    @Test
+    fun oneTimeSecretCopiesTokenAndAuthorizationHeadersFromTheirRegionsAndAction() = runComposeUiTest {
+        val token = "fmcp_0011223344556677_8899aabbccddeeff"
+        val copiedValues = mutableListOf<String>()
+        setContent {
+            MaterialTheme(colorScheme = lightColorScheme()) {
+                McpOneTimeSecretDialog(
+                    secret = token,
+                    onCopy = copiedValues::add,
+                    onClose = {},
+                )
+            }
+        }
+
+        onNodeWithTag("mcp_secret_token_copy_region").performClick()
+        assertEquals(token, copiedValues.last())
+
+        onNodeWithTag("mcp_secret_headers_copy_region").performClick()
+        assertEquals(
+            "Authorization: Bearer $token\nContent-Type: application/json",
+            copiedValues.last(),
+        )
+
+        onNodeWithTag("mcp_secret_copy_action").performClick()
+        assertEquals(token, copiedValues.last())
     }
 }
 
+private fun endpoint(scheme: String, host: String): McpAdvertisedEndpoint = McpAdvertisedEndpoint(
+    scheme = scheme,
+    host = host,
+    port = 8042,
+    statefulUrl = "$scheme://$host:8042/mcp",
+    statelessUrl = "$scheme://$host:8042/mcp/stateless",
+)
+
 @Composable
-private fun TestMcpGrid(width: Int) {
-    McpManageResponsiveGrid(
-        modifier = Modifier.size(width.dp, 400.dp),
-    ) {
-        item(key = "first") {
-            Card(
-                modifier = Modifier
-                    .height(96.dp)
-                    .testTag("mcp-test-first"),
-            ) {}
-        }
-        item(key = "second") {
-            Card(
-                modifier = Modifier
-                    .height(96.dp)
-                    .testTag("mcp-test-second"),
-            ) {}
-        }
-    }
+private fun TestMcpLayout(width: Int) {
+    McpManageResponsiveLayout(
+        modifier = Modifier.size(width.dp, 560.dp),
+        primaryColumn = {
+            TestSectionCard("mcp-test-service")
+            TestSectionCard("mcp-test-endpoints")
+            TestSectionCard("mcp-test-origins")
+        },
+        secondaryColumn = {
+            TestSectionCard("mcp-test-tokens")
+        },
+    )
+}
+
+@Composable
+private fun TestSectionCard(tag: String) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(96.dp)
+            .testTag(tag),
+    ) {}
 }
