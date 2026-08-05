@@ -15,3 +15,6 @@ internal actual fun platformSensitivePathRules(): List<SensitivePathRule> = list
         category = "application_cache",
     ),
 )
+
+// 默认 APFS 数据卷大小写不敏感。
+internal actual val securityBoundaryCaseInsensitive: Boolean = true

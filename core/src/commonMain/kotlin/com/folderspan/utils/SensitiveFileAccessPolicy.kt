@@ -35,6 +35,12 @@ internal data class SensitivePathRule(
 internal expect fun platformSensitivePathRules(): List<SensitivePathRule>
 
 /**
+ * 当前平台默认文件系统在安全边界比较中是否大小写不敏感。
+ * 不能以路径分隔符推断：macOS/iOS 分隔符为 "/"，但默认 APFS 卷大小写不敏感。
+ */
+internal expect val securityBoundaryCaseInsensitive: Boolean
+
+/**
  * 对外部文件请求执行不触碰文件系统的敏感路径分类。
  *
  * Token scope、设备角色和路径授权仍由各自服务负责；本策略只负责在授权之后阻止
@@ -46,7 +52,7 @@ object SensitiveFileAccessPolicy {
     }
 
     fun classify(path: String): SensitivePathClassification =
-        classify(path, PathUtils.getPathSeparator(), rules)
+        classify(path, PathUtils.getPathSeparator(), rules, securityBoundaryCaseInsensitive)
 
     fun permissionForExternalPath(path: String): FileAccessPermission =
         if (classify(path).isProtected) FileAccessPermission.Denied else FileAccessPermission.Allowed
@@ -66,8 +72,9 @@ object SensitiveFileAccessPolicy {
         path: String,
         separator: String,
         rules: List<SensitivePathRule>,
+        caseInsensitive: Boolean = separator == "\\",
     ): SensitivePathClassification {
-        val target = comparablePath(path, separator)
+        val target = comparablePath(path, separator, caseInsensitive)
             ?: return SensitivePathClassification(
                 sensitivity = FileSensitivity.Critical,
                 category = INVALID_PATH_CATEGORY,
@@ -75,7 +82,7 @@ object SensitiveFileAccessPolicy {
             )
 
         val matched = rules.mapNotNull { rule ->
-            val root = comparablePath(rule.path, separator) ?: return@mapNotNull null
+            val root = comparablePath(rule.path, separator, caseInsensitive) ?: return@mapNotNull null
             val matches = target == root || (
                 rule.includeDescendants &&
                     target.startsWith(if (root.endsWith('/')) root else "$root/")
@@ -144,9 +151,9 @@ object SensitiveFileAccessPolicy {
         return rules
     }
 
-    private fun comparablePath(path: String, separator: String): String? {
+    private fun comparablePath(path: String, separator: String, caseInsensitive: Boolean): String? {
         val normalized = normalizePathForSecurityBoundary(path, separator) ?: return null
-        return if (separator == "\\") normalized.lowercase() else normalized
+        return if (caseInsensitive) normalized.lowercase() else normalized
     }
 
     private fun joinPath(base: String, child: String, separator: String): String =

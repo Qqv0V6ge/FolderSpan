@@ -17,3 +17,6 @@ internal actual fun platformSensitivePathRules(): List<SensitivePathRule> {
         ),
     )
 }
+
+// Android 数据分区（ext4/f2fs）大小写敏感。
+internal actual val securityBoundaryCaseInsensitive: Boolean = false

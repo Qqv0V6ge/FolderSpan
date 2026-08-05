@@ -65,6 +65,73 @@ class SensitiveFileAccessPolicyTest {
     }
 
     @Test
+    fun classifyStripsWindowsVerbatimPrefixesBeforeMatching() {
+        val rules = listOf(
+            SensitivePathRule(
+                path = "c:\\app\\private",
+                sensitivity = FileSensitivity.Critical,
+                category = "credentials",
+            ),
+            SensitivePathRule(
+                path = "\\\\server\\share\\private",
+                sensitivity = FileSensitivity.Sensitive,
+                category = "shared_credentials",
+            ),
+        )
+
+        listOf(
+            "\\\\?\\C:\\app\\private\\token.bin",
+            "\\\\?\\c:\\APP\\PRIVATE\\Token.bin",
+            "\\\\.\\C:\\app\\private\\token.bin",
+            "\\??\\C:\\app\\private\\token.bin",
+            "//?/C:/app/private/token.bin",
+        ).forEach { path ->
+            val classification = SensitiveFileAccessPolicy.classify(path, "\\", rules)
+            assertEquals(FileSensitivity.Critical, classification.sensitivity, "path=$path")
+            assertEquals("credentials", classification.category, "path=$path")
+        }
+
+        val unc = SensitiveFileAccessPolicy.classify("\\\\?\\UNC\\server\\share\\private\\token.bin", "\\", rules)
+        assertEquals(FileSensitivity.Sensitive, unc.sensitivity)
+        assertEquals("shared_credentials", unc.category)
+    }
+
+    @Test
+    fun classifyFoldsCaseWhenPlatformFilesystemIsCaseInsensitive() {
+        val rules = listOf(
+            SensitivePathRule(
+                path = "/Users/webb/Library/Application Support/FolderSpan",
+                sensitivity = FileSensitivity.Critical,
+                category = "application_private_data",
+            ),
+        )
+
+        val bypass = SensitiveFileAccessPolicy.classify(
+            path = "/users/webb/library/application support/folderspan/folderspan.db",
+            separator = "/",
+            rules = rules,
+            caseInsensitive = true,
+        )
+        val exact = SensitiveFileAccessPolicy.classify(
+            path = "/Users/webb/Library/Application Support/FolderSpan/tls-identity/key.pem",
+            separator = "/",
+            rules = rules,
+            caseInsensitive = true,
+        )
+        val unrelated = SensitiveFileAccessPolicy.classify(
+            path = "/users/webb/documents/folderspan.db",
+            separator = "/",
+            rules = rules,
+            caseInsensitive = true,
+        )
+
+        assertEquals(FileSensitivity.Critical, bypass.sensitivity)
+        assertEquals("application_private_data", bypass.category)
+        assertEquals(FileSensitivity.Critical, exact.sensitivity)
+        assertEquals(FileSensitivity.None, unrelated.sensitivity)
+    }
+
+    @Test
     fun desktopApplicationDataIsProtectedButHomeRootIsNotBlanketBlocked() {
         val applicationData = SensitiveFileAccessPolicy.classify(
             resolveDesktopApplicationDataDirectory().resolve("folderspan.db").toString()

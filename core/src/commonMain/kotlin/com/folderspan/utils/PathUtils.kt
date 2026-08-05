@@ -22,10 +22,29 @@ internal fun Throwable.toFileListingIssueMessage(): String =
         ?: this::class.simpleName
         ?: "Error"
 
+/**
+ * 剥离 Win32 扩展长度/设备路径前缀，避免 `\\?\C:\...`、`\\.\C:\...`、`\??\C:\...`
+ * 这类原义路径在纯词法比较中绕过安全边界，而文件系统仍按同一真实文件打开。
+ * `\\?\UNC\server\share` 还原为 `\\server\share` 的规范化形式。
+ */
+private fun stripWindowsVerbatimPathPrefix(value: String): String {
+    if (!value.startsWith('/')) return value
+    val lower = value.lowercase()
+    return when {
+        lower.startsWith("//?/unc/") -> "/" + value.substring(VERBATIM_UNC_PREFIX_LENGTH)
+        lower.startsWith("//?/") || lower.startsWith("//./") || value.startsWith("/??/") ->
+            value.substring(VERBATIM_PREFIX_LENGTH)
+        else -> value
+    }
+}
+
+private const val VERBATIM_PREFIX_LENGTH = 4
+private const val VERBATIM_UNC_PREFIX_LENGTH = 8
+
 internal fun normalizePathForSecurityBoundary(path: String, separator: String): String? {
     if (path.isBlank()) return null
     val windowsStyle = separator == "\\"
-    val value = if (windowsStyle) path.trim().replace('\\', '/') else path.trim()
+    val value = if (windowsStyle) stripWindowsVerbatimPathPrefix(path.trim().replace('\\', '/')) else path.trim()
     val drivePrefix = if (windowsStyle && value.length >= 2 && value[1] == ':') {
         value.substring(0, 2).lowercase()
     } else {

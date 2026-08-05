@@ -64,6 +64,10 @@ class FileEndpointGatewayTest {
         assertFailsWith<IllegalArgumentException> { FileEndpointRef(FileProtocol.Device, "") }
         assertFailsWith<FileEndpointException> { normalizeEndpointPath("../secret", "/") }
         assertFailsWith<FileEndpointException> { normalizeEndpointPath("relative/file", "/") }
+        assertFailsWith<FileEndpointException> { normalizeEndpointPath("\\\\?\\C:\\data\\file.txt", "\\") }
+        assertFailsWith<FileEndpointException> { normalizeEndpointPath("\\\\.\\C:\\data\\file.txt", "\\") }
+        assertFailsWith<FileEndpointException> { normalizeEndpointPath("\\??\\C:\\data\\file.txt", "\\") }
+        assertFailsWith<FileEndpointException> { normalizeEndpointPath("//?/C:/data/file.txt", "\\") }
 
         val local = LocalFileEndpointGateway()
         val resolver = FileEndpointResolver(

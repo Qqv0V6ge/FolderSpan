@@ -180,6 +180,9 @@ fun normalizeEndpointPath(path: String, separator: String): String {
         (value.length >= 3 && value[1] == ':' && (value[2] == '/' || value[2] == '\\'))
     if (!isAbsolute) throw FileEndpointException(FileEndpointErrorCode.InvalidArgument, "path must be absolute")
     val comparable = value.replace('\\', '/')
+    if (comparable.startsWith("//?/") || comparable.startsWith("//./") || comparable.startsWith("/??/")) {
+        throw FileEndpointException(FileEndpointErrorCode.InvalidArgument, "verbatim path prefixes are not allowed")
+    }
     if (comparable.split('/').any { it == "." || it == ".." }) {
         throw FileEndpointException(FileEndpointErrorCode.InvalidArgument, "path traversal is not allowed")
     }
