@@ -189,6 +189,28 @@ class FileEndpointGatewayTest {
         assertFalse(error.message.orEmpty().contains(protectedPath))
         assertNull(gateway.availableBytes(protectedPath))
     }
+
+    @Test
+    fun contentWriterRejectsProtectedApplicationDataBeforeMutation() = runBlocking(Dispatchers.IO) {
+        val gateway = LocalFileEndpointGateway()
+        val resolver = FileEndpointResolver(mapOf(FileProtocol.Local to { gateway }))
+        val writer = FileContentWriter(resolver)
+        val protectedFile = resolveDesktopApplicationDataDirectory().resolve("mcp-direct-write-test.txt").toFile()
+
+        val write = writer.write(FileLocator(gateway.endpoint, protectedFile.absolutePath), "secret")
+        val directory = writer.createDirectory(FileLocator(gateway.endpoint, protectedFile.absolutePath + ".dir"))
+
+        assertEquals(
+            FileEndpointErrorCode.PermissionDenied,
+            assertIs<FileEndpointException>(write.exceptionOrNull()).code,
+        )
+        assertEquals(
+            FileEndpointErrorCode.PermissionDenied,
+            assertIs<FileEndpointException>(directory.exceptionOrNull()).code,
+        )
+        assertFalse(protectedFile.exists())
+        assertFalse(File(protectedFile.absolutePath + ".dir").exists())
+    }
 }
 
 private class RecordingNetwork : Network(

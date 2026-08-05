@@ -51,7 +51,7 @@ Android 17（API 37）及以上首次启用时会请求“本地网络”权限�
 | `devices.read` / `devices.scan` / `devices.connect` | 查看在线 HTTP/WebRTC 设备、扫描 HTTP 设备、发起连接 |
 | `networks.read` / `networks.connect` | 查看网络源并在根目录探测成功后连接 |
 | `sync.read` / `sync.run` | 查看同步任务并手动执行空闲任务 |
-| `files.read` / `files.write` / `files.share` | 列表、元数据、范围读取、重命名、复制、移动、删除和分享 |
+| `files.read` / `files.write` / `files.share` | 列表、元数据、范围读取、直接写入、创建目录、重命名、复制、移动、删除和分享 |
 
 管理页提供只读、操作员和管理员预设，也可以逐项选择 Scope。`tools/list` 只返回 Token 可见的工具，`tools/call` 会再次校验 Scope。
 
@@ -65,7 +65,7 @@ Android 17（API 37）及以上首次启用时会请求“本地网络”权限�
 - WebRTC 设备：`folderspan_webrtc_devices_list`、`folderspan_webrtc_device_connect`
 - 网络：`folderspan_networks_list`、`folderspan_network_connect`
 - 同步：`folderspan_sync_list`、`folderspan_sync_run`
-- 文件：`folderspan_files_list`、`folderspan_file_info`、`folderspan_file_read`、`folderspan_file_rename`、`folderspan_files_copy/move/delete`、`folderspan_files_share_link/device`
+- 文件：`folderspan_files_list`、`folderspan_file_info`、`folderspan_file_read`、`folderspan_file_write`、`folderspan_directory_create`、`folderspan_file_rename`、`folderspan_files_copy/move/delete`、`folderspan_files_share_link/device`
 
 未指定子网时，设备扫描会枚举所有活动 IPv4 接口的网段；也可以传入一个 CIDR。单次指定扫描最多包含 4096 个主机地址，扫描立即返回 operation ID，使用状态工具查询进度。WebRTC 工具仅处理当前发现的在线 peer，不扫描网段或管理房间。
 
@@ -83,7 +83,27 @@ Android 17（API 37）及以上首次启用时会请求“本地网络”权限�
 
 `protocol` 支持 `Local`、`Share`、`Device`、`Network`。Local 的 `sourceId` 必须为空，其他类型必须填写稳定的源 ID。四种源之间的全部有向组合均可复制或移动；冲突策略为 `error`（默认）、`skip`、`overwrite` 或 `rename`。移动仅在逐项复制成功后删除源；删除失败会作为独立阶段保留供重试。
 
-`folderspan_file_read` 默认读取 256 KiB，单次最多 4 MiB，可选择严格 UTF-8 或 base64，并返回 `offset`、总大小和 `hasMore`。复制、移动和删除属于异步文件任务，可通过任务工具查看和控制。
+`folderspan_file_read` 默认读取 256 KiB，单次最多 4 MiB，可选择严格 UTF-8 或 base64，并返回 `offset`、总大小和 `hasMore`。
+
+`folderspan_file_write` 在 `files.write` Scope 下直接创建或修改小文件。`data` 支持 `utf8`（默认）和 `base64`，按解码后的内容计算，单次最多 512 KiB。`mode` 支持 `overwrite`（默认，文件不存在时创建，空内容会清空现有文件）和 `append`（仅允许已存在的普通文件）。成功结果包含最新的 `entry`、`bytesWritten` 和实际 `mode`。例如：
+
+```json
+{
+  "locator": {
+    "protocol": "Local",
+    "path": "/home/user/project/notes.txt"
+  },
+  "data": "追加一行\n",
+  "encoding": "utf8",
+  "mode": "append",
+  "expectedSize": 128,
+  "expectedUpdatedAt": 1786000000000
+}
+```
+
+`expectedSize` 和 `expectedUpdatedAt` 均为可选的非负乐观并发条件。只要提供其中任意一项，目标就必须已存在且所有已提供字段都与写入前的元数据一致；否则返回 `conflict`，不会写入。该检查不是文件系统事务，适合在 `folderspan_file_info` 或读取后避免无意覆盖近期变更。
+
+`folderspan_directory_create` 创建 locator 指定的单层目录，父目录必须已经存在；目标已经是目录时幂等成功，目标是普通文件时返回 `conflict`。复制、移动和删除仍属于异步文件任务，可通过任务工具查看和控制；超过 512 KiB 的内容继续使用复制或传输路径。
 
 通过 Token Scope、端点能力及设备路径权限校验的普通 Local/Device 路径可以正常列举、读取和变更。列表项包含 `sensitivity`（`none`、`sensitive`、`critical`）与稳定的 `sensitivityCategory`；FolderSpan 数据库、TLS 身份、运行态、恢复缓存和 MCP 内部暂存区等受保护项可在已授权父目录列表中被标注，但不提供任何文件操作能力，直接访问会在文件系统探测前返回 `permission_denied`。完整分类见[敏感与重要文件、目录清单](sensitive-files-and-directories.md)。
 
@@ -94,6 +114,7 @@ Share 写入能力由远端握手协商；旧版本远端默认只读。上传�
 - 只允许管理页列出的 Origin；无 Origin 的原生客户端仍需通过 Host 校验。
 - Host 必须是 loopback 或当前设备可广告地址，防止 DNS rebinding。
 - 请求体上限为 1 MiB；超限返回 `413`。并发请求、SSE 和会话容量超限返回 `429`。
+- 直接写入按 UTF-8 编码或 Base64 解码后的字节数限制为 512 KiB；编码错误、超限数据和负数元数据条件返回 `invalid_argument`，并且会在解析目标端点前被拒绝。
 - 缺失、错误或已禁用 Token 返回 `401`，并携带 `WWW-Authenticate: Bearer`。
 - MCP 业务错误使用稳定错误码，如 `invalid_argument`、`not_found`、`not_connected`、`permission_denied`、`unsupported`、`conflict`、`io_error`、`cancelled`，错误文本不会返回凭据。
 - 受保护路径错误只返回稳定敏感类别，不回显被拒绝的真实路径；敏感标记不会替代或扩大 Token Scope、设备角色与端点授权。

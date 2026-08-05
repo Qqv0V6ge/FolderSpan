@@ -12,6 +12,8 @@ import com.folderspan.service.mcp.file.FileConflictPolicy
 import com.folderspan.service.mcp.file.FileEndpointRef
 import com.folderspan.service.mcp.file.FileLocator
 import com.folderspan.service.mcp.file.FileReadEncoding
+import com.folderspan.service.mcp.file.FileWriteMode
+import com.folderspan.service.mcp.file.MAX_FILE_WRITE_BYTES
 import com.folderspan.service.mcp.protocol.McpCallToolResult
 import com.folderspan.service.mcp.protocol.McpContent
 import com.folderspan.service.mcp.protocol.McpToolAnnotations
@@ -94,7 +96,9 @@ class McpToolRegistry(
     }
 
     private fun builtInTools(): List<McpRegisteredTool> {
-        val facade = requireNotNull(facade) { "McpAutomationFacade is required for built-in tools" }
+        val facade by lazy(LazyThreadSafetyMode.NONE) {
+            checkNotNull(this@McpToolRegistry.facade) { "McpAutomationFacade is required to call built-in tools" }
+        }
         return listOf(
         tool("folderspan_bookmarks_list", "List scoped bookmarks.", McpTokenScope.BookmarksRead, scopePageSchema(), readOnly = true) { args ->
             json(facade.catalog.listBookmarks(args.protocol(), args.sourceId(), args.string("cursor"), args.int("limit")))
@@ -202,6 +206,32 @@ class McpToolRegistry(
                     parseReadEncoding(args.string("encoding") ?: "utf8"),
                 ),
             )
+        },
+        tool(
+            "folderspan_file_write",
+            "Create, replace, or append bounded UTF-8 or base64 file content.",
+            McpTokenScope.FilesWrite,
+            fileWriteSchema(),
+            destructive = true,
+        ) { args ->
+            json(
+                facade.file.write(
+                    locator = args.locator(),
+                    data = args.requiredStringValue("data"),
+                    encoding = parseReadEncoding(args.string("encoding") ?: "utf8"),
+                    mode = parseWriteMode(args.string("mode") ?: "overwrite"),
+                    expectedSize = args.long("expectedSize"),
+                    expectedUpdatedAt = args.long("expectedUpdatedAt"),
+                ),
+            )
+        },
+        tool(
+            "folderspan_directory_create",
+            "Create one directory, or return an existing directory.",
+            McpTokenScope.FilesWrite,
+            locatorSchema(),
+        ) { args ->
+            json(facade.file.createDirectory(args.locator()))
         },
         tool("folderspan_file_rename", "Rename one endpoint item.", McpTokenScope.FilesWrite, renameSchema()) { args ->
             json(facade.file.rename(args.locator(), args.requiredString("newName")))
@@ -397,6 +427,18 @@ private fun fileReadSchema(): JsonObject = objectSchema(
     setOf("locator"),
 )
 
+private fun fileWriteSchema(): JsonObject = objectSchema(
+    mapOf(
+        "locator" to locatorObjectSchema(),
+        "data" to stringSchema(maxLength = ((MAX_FILE_WRITE_BYTES + 2) / 3) * 4),
+        "encoding" to enumSchema(listOf("utf8", "base64")),
+        "mode" to enumSchema(listOf("overwrite", "append")),
+        "expectedSize" to integerSchema(minimum = 0),
+        "expectedUpdatedAt" to integerSchema(minimum = 0),
+    ),
+    setOf("locator", "data"),
+)
+
 private fun renameSchema(): JsonObject = objectSchema(
     mapOf("locator" to locatorObjectSchema(), "newName" to stringSchema(minLength = 1, maxLength = 1024)),
     setOf("locator", "newName"),
@@ -511,7 +553,16 @@ private fun parseReadEncoding(value: String): FileReadEncoding = when (value) {
     else -> throw McpAutomationException("invalid_argument", "encoding is invalid")
 }
 
+private fun parseWriteMode(value: String): FileWriteMode = when (value) {
+    "overwrite" -> FileWriteMode.Overwrite
+    "append" -> FileWriteMode.Append
+    else -> throw McpAutomationException("invalid_argument", "mode is invalid")
+}
+
 private fun JsonObject.requiredString(name: String): String = string(name)?.takeIf(String::isNotBlank)
+    ?: throw McpAutomationException("invalid_argument", "$name is required")
+
+private fun JsonObject.requiredStringValue(name: String): String = string(name)
     ?: throw McpAutomationException("invalid_argument", "$name is required")
 
 private fun JsonObject.string(name: String): String? = (this[name] as? JsonPrimitive)?.contentOrNull

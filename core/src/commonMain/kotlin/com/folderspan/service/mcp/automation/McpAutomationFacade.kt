@@ -16,6 +16,7 @@ import com.folderspan.service.data.DeviceTransportType
 import com.folderspan.service.data.SocketDevice
 import com.folderspan.service.mcp.file.FileConflictPolicy
 import com.folderspan.service.mcp.file.FileContentReader
+import com.folderspan.service.mcp.file.FileContentWriter
 import com.folderspan.service.mcp.file.FileEndpointEntry
 import com.folderspan.service.mcp.file.FileEndpointErrorCode
 import com.folderspan.service.mcp.file.FileEndpointException
@@ -24,6 +25,8 @@ import com.folderspan.service.mcp.file.FileGatewayTaskSubmitter
 import com.folderspan.service.mcp.file.FileLocator
 import com.folderspan.service.mcp.file.FileReadEncoding
 import com.folderspan.service.mcp.file.FileReadResult
+import com.folderspan.service.mcp.file.FileWriteMode
+import com.folderspan.service.mcp.file.FileWriteResult
 import com.folderspan.service.http.server.HttpShareFileServerInterface
 import com.folderspan.service.http.tls.currentDeviceTlsFingerprint
 import com.folderspan.ui.state.file.DrawerBookmarkType
@@ -513,6 +516,7 @@ class McpFileFacade(
     private val reader: FileContentReader,
     private val submitter: FileGatewayTaskSubmitter,
     private val sharing: McpFileSharing? = null,
+    private val writer: FileContentWriter = FileContentWriter(resolver),
 ) {
     suspend fun list(locator: FileLocator, cursor: String?, limit: Int?): McpPage<FileEndpointEntry> = catchingSuspend {
         val (gateway, path) = resolver.resolve(locator)
@@ -532,6 +536,21 @@ class McpFileFacade(
         length: Int,
         encoding: FileReadEncoding,
     ): FileReadResult = catchingSuspend { reader.read(locator, offset, length, encoding).getOrThrow() }
+
+    suspend fun write(
+        locator: FileLocator,
+        data: String,
+        encoding: FileReadEncoding,
+        mode: FileWriteMode,
+        expectedSize: Long?,
+        expectedUpdatedAt: Long?,
+    ): FileWriteResult = catchingSuspend {
+        writer.write(locator, data, encoding, mode, expectedSize, expectedUpdatedAt).getOrThrow()
+    }
+
+    suspend fun createDirectory(locator: FileLocator): FileEndpointEntry = catchingSuspend {
+        writer.createDirectory(locator).getOrThrow()
+    }
 
     suspend fun rename(locator: FileLocator, newName: String): FileEndpointEntry = catchingSuspend {
         val (gateway, path) = resolver.resolve(locator)

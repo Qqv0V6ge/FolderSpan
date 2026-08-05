@@ -29,6 +29,7 @@ import com.folderspan.service.mcp.automation.McpShareAddressProvider
 import com.folderspan.service.mcp.automation.McpSyncFacade
 import com.folderspan.service.mcp.automation.McpTaskFacade
 import com.folderspan.service.mcp.file.FileContentReader
+import com.folderspan.service.mcp.file.FileContentWriter
 import com.folderspan.service.mcp.file.FileGatewayTaskSubmitter
 import com.folderspan.service.mcp.file.FileGatewayTransferCoordinator
 import com.folderspan.service.mcp.file.FolderSpanFileEndpointResolver
@@ -108,6 +109,7 @@ val commonScreenModule = module {
     single { McpTokenRepository(get()) }
     single { FolderSpanFileEndpointResolver(get(), get()).resolver }
     single { FileContentReader(get()) }
+    single { FileContentWriter(get()) }
     single { FileGatewayTransferCoordinator(get()) }
     single {
         FileGatewayTaskSubmitter(
@@ -133,7 +135,7 @@ val commonScreenModule = module {
     single { McpDeviceFacade(get(), get()) }
     single { McpNetworkFacade(get()) }
     single { McpSyncFacade(get()) }
-    single { McpFileFacade(get(), get(), get(), get()) }
+    single { McpFileFacade(get(), get(), get(), get(), get()) }
     single { McpAutomationFacade(get(), get(), get(), get(), get(), get()) }
     single { McpToolRegistry(get()) }
     single { RawMcpStreamableHttpTransport(get(), serverVersion = "1.0") }
