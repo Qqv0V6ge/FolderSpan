@@ -64,7 +64,7 @@ internal class ToolboxScreen : AppScreenRoute {
                 onClick = { navigator.push(NetworkManageScreen()) },
             ),
             ToolboxEntry(
-                title = "WebRTC",
+                title = AppStrings.webrtc_label,
                 icon = Icons.Default.Link,
                 onClick = { navigator.push(WebRtcRoomManageScreen()) },
             ),

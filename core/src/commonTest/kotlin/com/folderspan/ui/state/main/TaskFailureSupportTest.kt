@@ -4,6 +4,7 @@ import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.exception.AuthorityException
 import com.folderspan.test.ChineseLocalizationTest
+import strings.AppStrings
 import kotlin.test.*
 
 class TaskFailureSupportTest : ChineseLocalizationTest() {
@@ -16,13 +17,14 @@ class TaskFailureSupportTest : ChineseLocalizationTest() {
         )
         taskState.addOrUpdate(task)
 
-        taskState.putResult(task, "/target/file.txt", "开始传输")
-        taskState.putResult(task, "/target/file.txt", "传输进度 50% (1/2), 速度 1 MB/s, 剩余 1 秒")
+        val progress = taskProgress(AppStrings.ui_transfer_progress, "50%", "1", "2", "1 MB/s", "1 秒")
+        taskState.putResult(task, "/target/file.txt", AppStrings.ui_start_transfer)
+        taskState.putResult(task, "/target/file.txt", progress)
 
         assertEquals(true, taskState.getTask(task.key)?.result?.isEmpty())
-        assertEquals("传输进度 50% (1/2), 速度 1 MB/s, 剩余 1 秒", taskState.getTask(task.key)?.transientResultMessage())
+        assertEquals(progress, taskState.getTask(task.key)?.transientResultMessage())
         assertEquals(
-            mapOf("/target/file.txt" to "传输进度 50% (1/2), 速度 1 MB/s, 剩余 1 秒"),
+            mapOf("/target/file.txt" to progress),
             taskState.getTask(task.key)?.activeResults,
         )
         assertNull(taskState.getMeaningfulResult(task, "/target/file.txt"))
@@ -45,7 +47,7 @@ class TaskFailureSupportTest : ChineseLocalizationTest() {
         )
         taskState.addOrUpdate(task)
 
-        taskState.putResult(task, "/target/file.txt", "下载进度 50% (1/2), 速度 1 MB/s, 剩余 1 秒")
+        taskState.putResult(task, "/target/file.txt", taskProgress(AppStrings.ui_download_progress, "50%", "1", "2", "1 MB/s", "1 秒"))
         taskState.putResult(task, "/target", "设备离线")
 
         assertEquals(
@@ -201,11 +203,12 @@ class TaskFailureSupportTest : ChineseLocalizationTest() {
                 currentEntryPath = "/target/a.txt",
             )
         )
-        taskState.putTransientResult(task, "/target/a.txt", "下载进度 50% (1/2), 速度 1 MB/s, 剩余 1 秒")
+        val progress = taskProgress(AppStrings.ui_download_progress, "50%", "1", "2", "1 MB/s", "1 秒")
+        taskState.putTransientResult(task, "/target/a.txt", progress)
 
         assertEquals(
             listOf(
-                "/target/a.txt" to "下载进度 50% (1/2), 速度 1 MB/s, 剩余 1 秒",
+                "/target/a.txt" to progress,
             ),
             taskState.loadTaskDisplayResults(task),
         )
@@ -264,13 +267,14 @@ class TaskFailureSupportTest : ChineseLocalizationTest() {
             status = StatusEnum.LOADING,
         )
         taskState.addOrUpdate(task)
-        taskState.putTransientResult(task, "/target/a.txt", "下载进度 50% (1/2), 速度 1 MB/s, 剩余 1 秒")
-        taskState.putTransientResult(task, "/target/b.txt", "下载进度 25% (1/4), 速度 1 MB/s, 剩余 3 秒")
-        taskState.putTransientResult(task, "/target/a.txt", "下载进度 75% (3/4), 速度 1 MB/s, 剩余 1 秒")
+        taskState.putTransientResult(task, "/target/a.txt", taskProgress(AppStrings.ui_download_progress, "50%", "1", "2", "1 MB/s", "1 秒"))
+        taskState.putTransientResult(task, "/target/b.txt", taskProgress(AppStrings.ui_download_progress, "25%", "1", "4", "1 MB/s", "3 秒"))
+        val latestProgress = taskProgress(AppStrings.ui_download_progress, "75%", "3", "4", "1 MB/s", "1 秒")
+        taskState.putTransientResult(task, "/target/a.txt", latestProgress)
 
         assertEquals(
             listOf(
-                "/target/a.txt" to "下载进度 75% (3/4), 速度 1 MB/s, 剩余 1 秒",
+                "/target/a.txt" to latestProgress,
             ),
             taskState.loadTaskDisplayResults(task),
         )
@@ -287,11 +291,11 @@ class TaskFailureSupportTest : ChineseLocalizationTest() {
 
         val path = "/target/file.txt"
         listOf(
-            "长流下载降级，补齐剩余数据",
-            "远端暂停请求失败",
-            "远端继续请求失败",
-            "正在替换已有项目",
-            "复制完成",
+            AppStrings.ui_downgrading_long_term_downloads,
+            AppStrings.ui_remote_pause_request_failed,
+            AppStrings.ui_remote_continued_request_failed,
+            AppStrings.ui_replacement,
+            AppStrings.ui_copy_completed,
         ).forEach { message ->
             taskState.putResult(task, path, message)
             val latestTask = assertNotNull(taskState.getTask(task.key))
@@ -310,7 +314,7 @@ class TaskFailureSupportTest : ChineseLocalizationTest() {
         )
         taskState.addOrUpdate(task)
 
-        taskState.putTransientResult(task, "/target/file.txt", "开始传输")
+        taskState.putTransientResult(task, "/target/file.txt", AppStrings.ui_start_transfer)
         taskState.removeResult(task, "/target/file.txt")
 
         val latestTask = assertNotNull(taskState.getTask(task.key))
@@ -484,3 +488,19 @@ class TaskFailureSupportTest : ChineseLocalizationTest() {
         )
     }
 }
+
+private fun taskProgress(
+    progress: String,
+    percent: String,
+    current: String,
+    total: String,
+    speed: String,
+    remaining: String,
+): String = AppStrings.message_task_progress_with_metrics.format(
+    progress = progress,
+    percent = percent,
+    current = current,
+    total = total,
+    speed = speed,
+    remaining = remaining,
+)

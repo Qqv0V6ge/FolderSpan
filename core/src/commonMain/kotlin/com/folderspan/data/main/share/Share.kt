@@ -22,6 +22,7 @@ import kotlinx.io.IOException
 import kotlinx.serialization.Serializable
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+import strings.AppStrings
 
 @Serializable
 enum class ShareProtocol {
@@ -34,7 +35,7 @@ const val SYSTEM_SHARE_DESK_ID = "system-share"
 fun buildSystemShareDesk(): Share {
     return Share(
         id = SYSTEM_SHARE_DESK_ID,
-        name = "来自其他应用",
+        name = AppStrings.ui_other_apps,
         pathSeparator = "/",
         clientManager = HttpShareRouteClientManager(),
         protocol = ShareProtocol.System,

@@ -4,10 +4,17 @@ import com.folderspan.service.webrtc.models.WebRtcConfig
 import com.folderspan.service.webrtc.models.WebRtcConnectionStatus
 import com.folderspan.service.webrtc.models.buildWebRtcIceServers
 import com.folderspan.service.webrtc.signaling.isValidRoomId
+import strings.AppStrings
 
-enum class WebRtcRoomSource(val label: String) {
-    Other("其他"),
-    Official("官方")
+enum class WebRtcRoomSource {
+    Other,
+    Official;
+
+    val label: String
+        get() = when (this) {
+            Other -> AppStrings.ui_others
+            Official -> AppStrings.ui_official
+        }
 }
 
 interface WebRtcOfficialGatewayProvider {

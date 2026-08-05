@@ -17,6 +17,7 @@ import com.folderspan.utils.PathUtils
 import com.folderspan.utils.SettingsUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import strings.AppStrings
 
 typealias DevicePathEntries = Map<Pair<FileProtocol, String>, MutableList<FileSimpleInfo>>
 
@@ -51,7 +52,7 @@ class DevicePathService internal constructor(
         }
         val denied = deviceCertificateState.checkPermission(authToken, request.path, "read")
         if (denied) {
-            return Result.failure(AuthorityException("没有权限访问该路径"))
+            return Result.failure(AuthorityException(AppStrings.error_path_access_denied))
         }
         if (request.path.isEmpty()) {
             return Result.failure(IllegalArgumentException("路径不能为空"))
@@ -146,7 +147,7 @@ class DevicePathService internal constructor(
         }
         val denied = deviceCertificateState.checkPermission(authToken, path, permission)
         if (denied) {
-            return Result.failure(AuthorityException("没有权限访问该路径"))
+            return Result.failure(AuthorityException(AppStrings.error_path_access_denied))
         }
         if (path.isEmpty()) {
             return Result.failure(IllegalArgumentException(emptyPathMessage))

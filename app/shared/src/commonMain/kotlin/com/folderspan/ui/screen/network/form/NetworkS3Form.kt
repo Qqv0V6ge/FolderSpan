@@ -61,7 +61,7 @@ internal fun LazyGridScope.NetworkS3Form(
         OutlinedTextField(
             value = endpoint,
             onValueChange = onEndpointChange,
-            label = { Text("Endpoint") },
+            label = { Text(AppStrings.network_endpoint_label) },
             placeholder = { Text("https://s3.us-east-1.amazonaws.com") },
             isError = endpointError,
             singleLine = true,
@@ -82,7 +82,7 @@ internal fun LazyGridScope.NetworkS3Form(
         OutlinedTextField(
             value = accessKeyId,
             onValueChange = onAccessKeyIdChange,
-            label = { Text("AccessKeyId") },
+            label = { Text(AppStrings.network_access_key_id_label) },
             isError = accessKeyIdError,
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
@@ -92,7 +92,7 @@ internal fun LazyGridScope.NetworkS3Form(
         PasswordOutlinedTextField(
             value = secretAccessKey,
             onValueChange = onSecretAccessKeyChange,
-            label = { Text("SecretAccessKey") },
+            label = { Text(AppStrings.network_secret_access_key_label) },
             singleLine = true,
             isError = secretAccessKeyError,
             supportingText = secretAccessKeySupportingText,
@@ -116,7 +116,7 @@ internal fun LazyGridScope.NetworkS3Form(
         OutlinedTextField(
             value = bucket,
             onValueChange = onBucketChange,
-            label = { Text("Bucket") },
+            label = { Text(AppStrings.network_bucket_label) },
             isError = bucketError,
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
@@ -126,7 +126,7 @@ internal fun LazyGridScope.NetworkS3Form(
         OutlinedTextField(
             value = region,
             onValueChange = onRegionChange,
-            label = { Text("Region") },
+            label = { Text(AppStrings.network_region_label) },
             isError = regionError,
             singleLine = true,
             supportingText = {
@@ -139,7 +139,7 @@ internal fun LazyGridScope.NetworkS3Form(
     }
     item(span = { GridItemSpan(maxLineSpan) }) {
         ListItem(
-            headlineContent = { Text("Force Path Style") },
+            headlineContent = { Text(AppStrings.network_force_path_style_label) },
             trailingContent = {
                 Switch(
                     checked = forcePathStyle,

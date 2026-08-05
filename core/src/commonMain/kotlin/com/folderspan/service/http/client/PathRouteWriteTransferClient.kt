@@ -17,6 +17,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
+import strings.AppStrings
 import kotlin.time.Duration.Companion.milliseconds
 
 internal class PathRouteWriteTransferClient(
@@ -257,8 +258,14 @@ internal class PathRouteWriteTransferClient(
                         now = now,
                         force = totalBytes in 1..doneBytes,
                     )
-                    val resultText =
-                        "$progressMessage ${doneBytes.formatPercent(totalBytes)} (${doneUnits}/${totalBlocks}), 速度 ${rateSample.speedPerSecond.formatSpeed()}, 剩余 ${rateSample.etaMs.formatDuration()}"
+                    val resultText = AppStrings.message_task_progress_with_metrics.format(
+                        progress = progressMessage,
+                        percent = doneBytes.formatPercent(totalBytes),
+                        current = doneUnits.toString(),
+                        total = totalBlocks.toString(),
+                        speed = rateSample.speedPerSecond.formatSpeed(),
+                        remaining = rateSample.etaMs.formatDuration(),
+                    )
                     if (infoLogEnabled) {
                         LogKit.i(resultText)
                     }
@@ -306,38 +313,40 @@ internal class PathRouteWriteTransferClient(
                         runCatching {
                             manager.fileRouteClient.controlCopy(copyRequestId, CopyPathControlAction.Cancel)
                         }
-                        manager.cancelRequest(copyRequestId, "任务已取消")
+                        manager.cancelRequest(copyRequestId, AppStrings.message_task_cancelled)
                         break
                     }
 
                     val paused = taskState.isTaskPaused(task.key)
                     if (lastPaused != paused) {
                         if (paused) {
-                            taskState.putResult(task, destFileSimpleInfo.path, "正在请求远端暂停")
+                            taskState.putResult(task, destFileSimpleInfo.path, TASK_REMOTE_PAUSE_REQUEST_MESSAGE)
                             val result = runCatching {
                                 manager.fileRouteClient.controlCopy(copyRequestId, CopyPathControlAction.Pause)
                             }.getOrNull()
                             if (result?.isSuccess == true && result.getOrDefault(false)) {
-                                taskState.putResult(task, destFileSimpleInfo.path, "暂停请求已发送，等待远端就绪")
+                                taskState.putResult(task, destFileSimpleInfo.path, TASK_REMOTE_PAUSE_WAITING_MESSAGE)
                             } else {
                                 taskState.putResult(
                                     task,
                                     destFileSimpleInfo.path,
-                                    result?.exceptionOrNull()?.message ?: "远端暂停请求失败"
+                                    result?.exceptionOrNull()?.message
+                                        ?: TASK_REMOTE_PAUSE_FAILURE_MESSAGE
                                 )
                             }
                         } else if (lastPaused != null) {
-                            taskState.putResult(task, destFileSimpleInfo.path, "正在请求远端继续")
+                            taskState.putResult(task, destFileSimpleInfo.path, TASK_REMOTE_RESUME_REQUEST_MESSAGE)
                             val result = runCatching {
                                 manager.fileRouteClient.controlCopy(copyRequestId, CopyPathControlAction.Resume)
                             }.getOrNull()
                             if (result?.isSuccess == true && result.getOrDefault(false)) {
-                                taskState.putResult(task, destFileSimpleInfo.path, "已恢复，等待继续复制")
+                                taskState.putResult(task, destFileSimpleInfo.path, TASK_REMOTE_RESUME_WAITING_MESSAGE)
                             } else {
                                 taskState.putResult(
                                     task,
                                     destFileSimpleInfo.path,
-                                    result?.exceptionOrNull()?.message ?: "远端继续请求失败"
+                                    result?.exceptionOrNull()?.message
+                                        ?: TASK_REMOTE_RESUME_FAILURE_MESSAGE
                                 )
                             }
                         }
@@ -348,7 +357,7 @@ internal class PathRouteWriteTransferClient(
             }
             taskState.putValue(task, "progressCur", "0")
             taskState.putValue(task, "progressMax", "0")
-            taskState.putResult(task, destFileSimpleInfo.path, "正在设备内复制")
+            taskState.putResult(task, destFileSimpleInfo.path, AppStrings.ui_copying_within_device)
             val copyResult = try {
                 manager.fileRouteClient.copyPath(
                     srcPath = srcFileSimpleInfo.path,
@@ -379,7 +388,7 @@ internal class PathRouteWriteTransferClient(
                         task = task,
                         preferredPath = destFileSimpleInfo.path,
                         error = copyResult.exceptionOrNull(),
-                        fallback = "复制失败",
+                        fallback = AppStrings.ui_copy_failed,
                     )
                 )
             }
@@ -396,9 +405,9 @@ internal class PathRouteWriteTransferClient(
                     taskState.removeResult(task, destFileSimpleInfoPath)
                     return Result.success(true)
                 }
-                val msg = error.toTaskFailureMessage("读取失败")
+                val msg = error.toTaskFailureMessage(AppStrings.file_read_failed)
                 taskState.putResult(task, destFileSimpleInfoPath, msg)
-                return Result.failure(error ?: Exception("读取失败"))
+                return Result.failure(error ?: Exception(AppStrings.file_read_failed))
             }
             val currentSourceSize = currentSource.getOrNull()?.size ?: fileSimpleInfo.size
             if (currentSourceSize != fileSimpleInfo.size) {
@@ -419,7 +428,7 @@ internal class PathRouteWriteTransferClient(
                             if (item.isNotEmpty()) {
                                 val first = item.first()
                                 if (first.isFailure) {
-                                    val msg = first.exceptionOrNull().toTaskFailureMessage("创建失败")
+                                    val msg = first.exceptionOrNull().toTaskFailureMessage(AppStrings.ui_creation_failed)
                                     taskState.putResult(task, destFileSimpleInfoPath, msg)
                                 }
                                 first
@@ -431,7 +440,7 @@ internal class PathRouteWriteTransferClient(
                             taskState.putResult(
                                 task,
                                 destFileSimpleInfoPath,
-                                error.toTaskFailureMessage("创建失败")
+                                error.toTaskFailureMessage(AppStrings.ui_creation_failed)
                             )
                             Result.failure(error)
                         }
@@ -442,7 +451,11 @@ internal class PathRouteWriteTransferClient(
             if (fileSimpleInfo.size <= chunkSize.toLong()) {
                 val totalBytes = fileSimpleInfo.size
                 LogKit.i("开始上传: ${fileSimpleInfo.name} 大小=${totalBytes.formatBytes()}")
-                taskState.putResult(task, destFileSimpleInfoPath, "开始上传")
+                taskState.putResult(
+                    task,
+                    destFileSimpleInfoPath,
+                    AppStrings.task_start_operation.format(operation = AppStrings.ui_upload),
+                )
                 val progressTracker = ProgressTracker(
                     task,
                     destFileSimpleInfoPath,
@@ -459,9 +472,9 @@ internal class PathRouteWriteTransferClient(
                         taskState.removeResult(task, destFileSimpleInfoPath)
                         return Result.success(true)
                     }
-                    val msg = error.toTaskFailureMessage("读取失败")
+                    val msg = error.toTaskFailureMessage(AppStrings.file_read_failed)
                     taskState.putResult(task, destFileSimpleInfoPath, msg)
-                    return Result.failure(error ?: Exception("读取失败"))
+                    return Result.failure(error ?: Exception(AppStrings.file_read_failed))
                 }
                 val blockData = readResult.getOrNull() ?: byteArrayOf()
                 ensureActive()
@@ -476,12 +489,14 @@ internal class PathRouteWriteTransferClient(
                 )
                 val writeOk = writeResult.isSuccess && writeResult.getOrDefault(false)
                 if (!writeOk) {
-                    val msg = writeResult.exceptionOrNull().toTaskFailureMessage("写入失败")
+                    val msg = writeResult.exceptionOrNull().toTaskFailureMessage(AppStrings.ui_writing_file_failed)
                     taskState.putResult(task, destFileSimpleInfoPath, msg)
-                    return Result.failure(writeResult.exceptionOrNull() ?: Exception("写入失败"))
+                    return Result.failure(
+                        writeResult.exceptionOrNull() ?: Exception(AppStrings.ui_writing_file_failed)
+                    )
                 }
                 ensureActive()
-                progressTracker.updateProgress(blockData.size.toLong(), "上传进度")
+                progressTracker.updateProgress(blockData.size.toLong(), AppStrings.ui_upload_progress)
                 taskState.removeResult(task, destFileSimpleInfoPath)
                 return Result.success(true)
             }
@@ -494,7 +509,11 @@ internal class PathRouteWriteTransferClient(
             val streamChunkCount = httpSegmentCount(fileSimpleInfo.size, streamChunkSize)
             val streamWrittenBytes = LongArray(streamChunkCount)
             LogKit.i("开始长流上传: ${fileSimpleInfo.name} 大小=${fileSimpleInfo.size.formatBytes()}")
-            taskState.putResult(task, destFileSimpleInfoPath, "开始上传")
+            taskState.putResult(
+                task,
+                destFileSimpleInfoPath,
+                AppStrings.task_start_operation.format(operation = AppStrings.ui_upload),
+            )
             val streamProgressTracker = ProgressTracker(
                 task,
                 destFileSimpleInfoPath,
@@ -538,14 +557,14 @@ internal class PathRouteWriteTransferClient(
                             val delta = segmentProgress - streamWrittenBytes[segmentIndex]
                             if (delta > 0L) {
                                 streamWrittenBytes[segmentIndex] = segmentProgress
-                                streamProgressTracker.updateProgress(delta, "上传进度")
+                                streamProgressTracker.updateProgress(delta, AppStrings.ui_upload_progress)
                             }
                         }
                     }
                     if (upload.isFailure || !upload.getOrDefault(false)) {
-                        val error = upload.exceptionOrNull() ?: Exception("写入失败")
+                        val error = upload.exceptionOrNull() ?: Exception(AppStrings.ui_writing_file_failed)
                         if (!shouldFallbackDeviceDirectStreamFailure(error)) {
-                            val message = error.toTaskFailureMessage("写入失败")
+                            val message = error.toTaskFailureMessage(AppStrings.ui_writing_file_failed)
                             taskState.putResult(task, destFileSimpleInfoPath, message)
                             throw error
                         }
@@ -555,14 +574,14 @@ internal class PathRouteWriteTransferClient(
                     val missingProgress = expectedBytes - streamWrittenBytes[segmentIndex]
                     if (missingProgress > 0L) {
                         streamWrittenBytes[segmentIndex] = expectedBytes
-                        streamProgressTracker.updateProgress(missingProgress, "上传进度")
+                        streamProgressTracker.updateProgress(missingProgress, AppStrings.ui_upload_progress)
                     }
                     true
                 }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                taskState.putResult(task, destFileSimpleInfoPath, error.toTaskFailureMessage("写入失败"))
+                taskState.putResult(task, destFileSimpleInfoPath, error.toTaskFailureMessage(AppStrings.ui_writing_file_failed))
                 return Result.failure(error)
             }
             if (streamOk) {
@@ -579,7 +598,11 @@ internal class PathRouteWriteTransferClient(
             val progressUnits = httpSegmentCount(fileSimpleInfo.size, DEVICE_COPY_PROGRESS_BYTES).coerceAtLeast(1)
             val config = TransferConfig(fileSimpleInfo.size, chunkCount, workerCount)
             LogKit.i("开始上传: ${fileSimpleInfo.name} 大小=${config.totalBytes.formatBytes()}")
-            taskState.putResult(task, destFileSimpleInfoPath, "开始上传")
+            taskState.putResult(
+                task,
+                destFileSimpleInfoPath,
+                AppStrings.task_start_operation.format(operation = AppStrings.ui_upload),
+            )
 
             val progressTracker = ProgressTracker(
                 task, destFileSimpleInfoPath, config.totalBytes, progressUnits.toLong(), taskState, onProgress
@@ -616,7 +639,7 @@ internal class PathRouteWriteTransferClient(
 
                 if (readResult.isFailure) {
                     val error = readResult.exceptionOrNull()
-                    val msg = error.toTaskFailureMessage("读取失败")
+                    val msg = error.toTaskFailureMessage(AppStrings.file_read_failed)
                     if (error.isMissingSourceFileFailure()) {
                         uploadStateMutex.withLock {
                             sourceMissingDuringUpload = true
@@ -660,7 +683,7 @@ internal class PathRouteWriteTransferClient(
 
                 val writeOk = writeResult.isSuccess && writeResult.getOrDefault(false)
                 if (!writeOk) {
-                    val msg = writeResult.exceptionOrNull().toTaskFailureMessage("写入失败")
+                    val msg = writeResult.exceptionOrNull().toTaskFailureMessage(AppStrings.ui_writing_file_failed)
                     uploadStateMutex.withLock {
                         nonSkipFailureDuringUpload = true
                     }
@@ -676,7 +699,7 @@ internal class PathRouteWriteTransferClient(
                 }
 
                 ensureActive()
-                progressTracker.updateProgress(blockBytes, "上传进度")
+                progressTracker.updateProgress(blockBytes, AppStrings.ui_upload_progress)
                 true
             }
 
@@ -714,7 +737,7 @@ internal class PathRouteWriteTransferClient(
                             taskState.putResult(
                                 task,
                                 destFileSimpleInfoPath,
-                                failure.toTaskFailureMessage("写入失败")
+                                failure.toTaskFailureMessage(AppStrings.ui_writing_file_failed)
                             )
                             Result.failure(failure)
                         }
@@ -733,7 +756,11 @@ internal class PathRouteWriteTransferClient(
                 if (writeDownloadInfoLog) {
                     LogKit.i("开始下载: ${fileSimpleInfo.name} 大小=${totalBytes.formatBytes()}")
                 }
-                taskState.putResult(task, destFileSimpleInfoPath, "开始下载")
+                taskState.putResult(
+                    task,
+                    destFileSimpleInfoPath,
+                    AppStrings.task_start_operation.format(operation = AppStrings.ui_download),
+                )
                 val progressTracker = ProgressTracker(
                     task,
                     destFileSimpleInfoPath,
@@ -753,15 +780,15 @@ internal class PathRouteWriteTransferClient(
                     localOffset = 0L,
                 ) { _, bytesWritten ->
                     ensureActive()
-                    progressTracker.updateProgress(bytesWritten.toLong(), "下载进度")
+                    progressTracker.updateProgress(bytesWritten.toLong(), AppStrings.ui_download_progress)
                 }
                 if (download.isFailure || !download.getOrDefault(false)) {
                     taskState.putResult(
                         task,
                         destFileSimpleInfoPath,
-                        download.exceptionOrNull().toTaskFailureMessage("读取失败")
+                        download.exceptionOrNull().toTaskFailureMessage(AppStrings.file_read_failed)
                     )
-                    return Result.failure(download.exceptionOrNull() ?: Exception("读取失败"))
+                    return Result.failure(download.exceptionOrNull() ?: Exception(AppStrings.file_read_failed))
                 }
 
                 ensureActive()
@@ -783,7 +810,11 @@ internal class PathRouteWriteTransferClient(
             if (writeDownloadInfoLog) {
                 LogKit.i("开始长流下载: ${fileSimpleInfo.name} 大小=${streamConfig.totalBytes.formatBytes()}")
             }
-            taskState.putResult(task, destFileSimpleInfoPath, "开始下载")
+            taskState.putResult(
+                task,
+                destFileSimpleInfoPath,
+                AppStrings.task_start_operation.format(operation = AppStrings.ui_download),
+            )
 
             val progressTracker = ProgressTracker(
                 task,
@@ -838,14 +869,14 @@ internal class PathRouteWriteTransferClient(
                             val delta = segmentProgress - streamWrittenBytes[segmentIndex]
                             if (delta > 0L) {
                                 streamWrittenBytes[segmentIndex] = segmentProgress
-                                progressTracker.updateProgress(delta, "下载进度")
+                                progressTracker.updateProgress(delta, AppStrings.ui_download_progress)
                             }
                         }
                     }
                     if (download.isFailure || !download.getOrDefault(false)) {
-                        val error = download.exceptionOrNull() ?: Exception("读取失败")
+                        val error = download.exceptionOrNull() ?: Exception(AppStrings.file_read_failed)
                         if (!shouldFallbackDeviceDirectStreamFailure(error)) {
-                            val message = error.toTaskFailureMessage("读取失败")
+                            val message = error.toTaskFailureMessage(AppStrings.file_read_failed)
                             LogKit.w("长流下载分段停止: $message")
                             taskState.putResult(task, destFileSimpleInfoPath, message)
                             throw error
@@ -856,14 +887,14 @@ internal class PathRouteWriteTransferClient(
                     val missingProgress = expectedBytes - streamWrittenBytes[segmentIndex]
                     if (missingProgress > 0L) {
                         streamWrittenBytes[segmentIndex] = expectedBytes
-                        progressTracker.updateProgress(missingProgress, "下载进度")
+                        progressTracker.updateProgress(missingProgress, AppStrings.ui_download_progress)
                     }
                     true
                 }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                taskState.putResult(task, destFileSimpleInfoPath, error.toTaskFailureMessage("读取失败"))
+                taskState.putResult(task, destFileSimpleInfoPath, error.toTaskFailureMessage(AppStrings.file_read_failed))
                 return Result.failure(error)
             }
 
@@ -891,7 +922,7 @@ internal class PathRouteWriteTransferClient(
             }
 
             LogKit.w("长流下载未完成，回退分片补齐: ${fileSimpleInfo.name}, remainingRanges=${fallbackRanges.size}")
-            taskState.putResult(task, destFileSimpleInfoPath, "长流下载降级，补齐剩余数据")
+            taskState.putResult(task, destFileSimpleInfoPath, AppStrings.ui_downgrading_long_term_downloads)
             val fallbackWorkerCount = transferWorkerCount(fallbackRanges.size, fallbackChunkSize, sourceFileService)
             val allOk = processConcurrentChunks(
                 chunkCount = fallbackRanges.size,
@@ -926,12 +957,12 @@ internal class PathRouteWriteTransferClient(
                         localOffset = startOffset,
                     ) { _, bytesWritten ->
                         ensureActive()
-                        progressTracker.updateProgress(bytesWritten.toLong(), "下载进度")
+                        progressTracker.updateProgress(bytesWritten.toLong(), AppStrings.ui_download_progress)
                     }
                 }
                 if (download.isFailure || !download.getOrDefault(false)) {
-                    val error = download.exceptionOrNull() ?: Exception("读取失败")
-                    taskState.putResult(task, destFileSimpleInfoPath, error.toTaskFailureMessage("读取失败"))
+                    val error = download.exceptionOrNull() ?: Exception(AppStrings.file_read_failed)
+                    taskState.putResult(task, destFileSimpleInfoPath, error.toTaskFailureMessage(AppStrings.file_read_failed))
                     return@processConcurrentChunks false
                 }
                 true
@@ -944,7 +975,7 @@ internal class PathRouteWriteTransferClient(
                         task = task,
                         preferredPath = destFileSimpleInfoPath,
                         error = null,
-                        fallback = "下载失败",
+                        fallback = AppStrings.ui_file_download_failed,
                     )
                 )
             }
@@ -967,8 +998,8 @@ internal class PathRouteWriteTransferClient(
                 val socketDevice =
                     deviceState.socketDevices.firstOrNull { device -> device.id == destFileSimpleInfo.protocolId && device.httpClient != null }
                 if (socketDevice == null) {
-                    val error = DeviceEndpointUnavailableException("目标设备已断开连接")
-                    taskState.putResult(task, destFileSimpleInfoPath, error.message ?: "复制失败")
+                    val error = DeviceEndpointUnavailableException(AppStrings.message_task_target_device_disconnected)
+                    taskState.putResult(task, destFileSimpleInfoPath, error.toTaskFailureMessage(AppStrings.ui_copy_failed))
                     return Result.failure(error)
                 }
                 destFileService = socketDevice.httpClient!!.fileRouteClient
@@ -981,7 +1012,7 @@ internal class PathRouteWriteTransferClient(
                             if (item.isNotEmpty()) {
                                 val first = item.first()
                                 if (first.isFailure) {
-                                    val msg = first.exceptionOrNull().toTaskFailureMessage("创建失败")
+                                    val msg = first.exceptionOrNull().toTaskFailureMessage(AppStrings.ui_creation_failed)
                                     taskState.putResult(task, destFileSimpleInfoPath, msg)
                                 }
                                 first
@@ -993,7 +1024,7 @@ internal class PathRouteWriteTransferClient(
                             taskState.putResult(
                                 task,
                                 destFileSimpleInfoPath,
-                                error.toTaskFailureMessage("创建失败")
+                                error.toTaskFailureMessage(AppStrings.ui_creation_failed)
                             )
                             Result.failure(error)
                         }
@@ -1011,7 +1042,7 @@ internal class PathRouteWriteTransferClient(
             if (fileSimpleInfo.size <= chunkSize.toLong()) {
                 val totalBytes = fileSimpleInfo.size
                 LogKit.i("开始传输: ${fileSimpleInfo.name} 大小=${totalBytes.formatBytes()}")
-                taskState.putResult(task, destFileSimpleInfoPath, "开始传输")
+                taskState.putResult(task, destFileSimpleInfoPath, AppStrings.ui_start_transfer)
                 val progressTracker = ProgressTracker(
                     task,
                     destFileSimpleInfoPath,
@@ -1030,9 +1061,9 @@ internal class PathRouteWriteTransferClient(
                     taskState.putResult(
                         task,
                         destFileSimpleInfoPath,
-                        read.exceptionOrNull().toTaskFailureMessage("读取失败")
+                        read.exceptionOrNull().toTaskFailureMessage(AppStrings.file_read_failed)
                     )
-                    return Result.failure(read.exceptionOrNull() ?: Exception("读取失败"))
+                    return Result.failure(read.exceptionOrNull() ?: Exception(AppStrings.file_read_failed))
                 }
 
                 val bytes = read.getOrNull() ?: byteArrayOf()
@@ -1051,13 +1082,15 @@ internal class PathRouteWriteTransferClient(
                     taskState.putResult(
                         task,
                         destFileSimpleInfoPath,
-                        write.exceptionOrNull().toTaskFailureMessage("写入失败")
+                        write.exceptionOrNull().toTaskFailureMessage(AppStrings.ui_writing_file_failed)
                     )
-                    return Result.failure(write.exceptionOrNull() ?: Exception("写入失败"))
+                    return Result.failure(
+                        write.exceptionOrNull() ?: Exception(AppStrings.ui_writing_file_failed)
+                    )
                 }
 
                 ensureActive()
-                progressTracker.updateProgress(bytes.size.toLong(), "传输进度")
+                progressTracker.updateProgress(bytes.size.toLong(), AppStrings.ui_transfer_progress)
                 taskState.removeResult(task, destFileSimpleInfoPath)
                 return Result.success(true)
             }
@@ -1071,7 +1104,7 @@ internal class PathRouteWriteTransferClient(
             val progressUnits = httpSegmentCount(fileSimpleInfo.size, DEVICE_COPY_PROGRESS_BYTES).coerceAtLeast(1)
             val config = TransferConfig(fileSimpleInfo.size, chunkCount, workerCount)
             LogKit.i("开始传输: ${fileSimpleInfo.name} 大小=${config.totalBytes.formatBytes()}")
-            taskState.putResult(task, destFileSimpleInfoPath, "开始传输")
+            taskState.putResult(task, destFileSimpleInfoPath, AppStrings.ui_start_transfer)
 
             val progressTracker = ProgressTracker(
                 task, destFileSimpleInfoPath, config.totalBytes, progressUnits.toLong(), taskState, onProgress
@@ -1111,7 +1144,7 @@ internal class PathRouteWriteTransferClient(
                             taskState.putResult(
                                 task,
                                 destFileSimpleInfoPath,
-                                read.exceptionOrNull().toTaskFailureMessage("读取失败")
+                                read.exceptionOrNull().toTaskFailureMessage(AppStrings.file_read_failed)
                             )
                         }
                         read
@@ -1133,7 +1166,7 @@ internal class PathRouteWriteTransferClient(
                             taskState.putResult(
                                 task,
                                 destFileSimpleInfoPath,
-                                write.exceptionOrNull().toTaskFailureMessage("写入失败")
+                                write.exceptionOrNull().toTaskFailureMessage(AppStrings.ui_writing_file_failed)
                             )
                         }
                         write
@@ -1143,7 +1176,7 @@ internal class PathRouteWriteTransferClient(
                     ensureActive()
                     val deltaBytes = progress.transferredBytes - committedBytes
                     committedBytes = progress.transferredBytes
-                    progressTracker.updateProgress(deltaBytes, "传输进度")
+                    progressTracker.updateProgress(deltaBytes, AppStrings.ui_transfer_progress)
                 },
             )
             pipelineResult.exceptionOrNull()?.let { error ->
@@ -1158,7 +1191,7 @@ internal class PathRouteWriteTransferClient(
                 taskState.putResult(
                     task,
                     destFileSimpleInfoPath,
-                    pipelineResult.exceptionOrNull().toTaskFailureMessage("传输失败")
+                    pipelineResult.exceptionOrNull().toTaskFailureMessage(AppStrings.task_transfer_failed)
                 )
             }
             return Result.success(allOk)

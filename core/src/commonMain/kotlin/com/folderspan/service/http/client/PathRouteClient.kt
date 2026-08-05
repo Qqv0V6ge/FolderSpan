@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.sync.Semaphore
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+import strings.AppStrings
 
 class PathRouteClient(
     private val httpClient: HttpClient,
@@ -58,10 +59,10 @@ class PathRouteClient(
     private fun findConnectedDevice(deviceId: String) =
         deviceState.socketDevices.firstOrNull { device -> device.id == deviceId && device.httpClient != null }
 
-    private fun ensureDeviceConnected(deviceId: String, label: String) {
+    private fun ensureDeviceConnected(deviceId: String, errorMessage: String) {
         if (deviceId.isBlank()) return
         if (findConnectedDevice(deviceId) == null) {
-            throw DeviceEndpointUnavailableException("${label}已断开连接")
+            throw DeviceEndpointUnavailableException(errorMessage)
         }
     }
 
@@ -71,16 +72,22 @@ class PathRouteClient(
         destFileSimpleInfo: FileSimpleInfo? = null,
     ) {
         if (!taskState.awaitIfPaused(task.key)) {
-            throw CancellationException("任务已取消")
+            throw CancellationException(AppStrings.message_task_cancelled)
         }
         if (taskState.isTaskCancelled(task.key)) {
-            throw CancellationException("任务已取消")
+            throw CancellationException(AppStrings.message_task_cancelled)
         }
         if (srcFileSimpleInfo?.protocol == FileProtocol.Device) {
-            ensureDeviceConnected(srcFileSimpleInfo.protocolId, "源设备")
+            ensureDeviceConnected(
+                srcFileSimpleInfo.protocolId,
+                AppStrings.message_task_source_device_disconnected,
+            )
         }
         if (destFileSimpleInfo?.protocol == FileProtocol.Device) {
-            ensureDeviceConnected(destFileSimpleInfo.protocolId, "目标设备")
+            ensureDeviceConnected(
+                destFileSimpleInfo.protocolId,
+                AppStrings.message_task_target_device_disconnected,
+            )
         }
     }
 

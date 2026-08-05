@@ -82,7 +82,10 @@ fun GridList(
 
             is GridListErrorState.Failure -> when (errorState.type) {
                 GridListErrorType.Authority -> {
-                    ErrorBlock(errorState.message, modifier = Modifier.fillMaxSize())
+                    ErrorBlock(
+                        errorState.message ?: AppStrings.message_task_permission_denied,
+                        modifier = Modifier.fillMaxSize(),
+                    )
                 }
 
                 GridListErrorType.Cancellation -> {
@@ -94,7 +97,12 @@ fun GridList(
                 }
 
                 GridListErrorType.General -> {
-                    ErrorBase(AppStrings.ui_exception_occurs_arg0.format(arg0 = (errorState.message).toString()), modifier = Modifier.fillMaxSize())
+                    ErrorBase(
+                        AppStrings.ui_exception_occurs_arg0.format(
+                            arg0 = errorState.message ?: AppStrings.ui_operation_failed,
+                        ),
+                        modifier = Modifier.fillMaxSize(),
+                    )
                 }
             }
         }

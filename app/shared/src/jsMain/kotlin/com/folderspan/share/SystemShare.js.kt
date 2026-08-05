@@ -1,5 +1,6 @@
 package com.folderspan.share
 
+import strings.AppStrings
 import kotlinx.browser.window
 
 actual fun shareSystemItems(items: List<SystemShareItem>): Boolean {
@@ -13,7 +14,7 @@ actual fun shareSystemItems(items: List<SystemShareItem>): Boolean {
     if (!isSupported) return false
 
     val data = js("{}")
-    data.title = "FolderSpan"
+    data.title = AppStrings.app_name
     data.text = payload.joinToString("\n")
 
     return try {

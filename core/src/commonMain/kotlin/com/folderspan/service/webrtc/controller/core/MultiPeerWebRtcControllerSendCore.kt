@@ -27,13 +27,14 @@ import kotlinx.serialization.protobuf.ProtoBuf
 import kotlin.math.min
 import kotlin.random.Random
 import kotlin.time.Duration.Companion.milliseconds
+import strings.AppStrings
 
 internal fun formatWebRtcFileReadFailure(error: Throwable?): String {
     val reason = error?.message.orEmpty()
     return if (reason.isBlank()) {
-        "读取文件失败"
+        AppStrings.webrtc_read_file_failed
     } else {
-        "读取文件失败: $reason"
+        AppStrings.webrtc_read_file_failed_with_detail.format(detail = reason)
     }
 }
 
@@ -125,15 +126,15 @@ abstract class MultiPeerWebRtcControllerSendCore(
             session.activeOutgoingTransferCount.coerceAtLeast(1)
         }
         session.peerConnection ?: run {
-            val error = IllegalStateException("目标设备连接未就绪")
-            notifyRemoteFailure(error.message ?: "目标设备连接未就绪")
+            val error = IllegalStateException(AppStrings.webrtc_receiver_not_ready)
+            notifyRemoteFailure(AppStrings.webrtc_receiver_not_ready)
             return Result.failure(error)
         }
         val control = session.controlChannel?.takeIf { it.state == WebRtcDataChannelState.Open }
             ?: session.primaryChannel()
             ?: run {
-                val error = IllegalStateException("目标设备数据通道未打开")
-                notifyRemoteFailure(error.message ?: "目标设备数据通道未打开")
+                val error = IllegalStateException(AppStrings.webrtc_data_channel_not_open)
+                notifyRemoteFailure(AppStrings.webrtc_data_channel_not_open)
                 return Result.failure(error)
             }
         val progressId = buildWebRtcTransferProgressId(session.remoteId, transferId)
@@ -175,9 +176,9 @@ abstract class MultiPeerWebRtcControllerSendCore(
             generation = generation
         )
         if (payloadChannel == null) {
-            markTransferFailed(progressId, "数据通道未打开")
-            notifyRemoteFailure("数据通道未打开")
-            return Result.failure(IllegalStateException("数据通道未打开"))
+            markTransferFailed(progressId, AppStrings.webrtc_data_channel_not_open)
+            notifyRemoteFailure(AppStrings.webrtc_data_channel_not_open)
+            return Result.failure(IllegalStateException(AppStrings.webrtc_data_channel_not_open))
         }
         val openChannels = listOf(payloadChannel)
         LogKit.i(
@@ -198,9 +199,9 @@ abstract class MultiPeerWebRtcControllerSendCore(
         )
         val metaPayload = json.encodeToString(FileMeta.serializer(), meta).encodeToByteArray()
         if (!sendFrameWithBackpressure(control, wrapFrame(frameMeta, metaPayload))) {
-            markTransferFailed(progressId, "发送文件信息失败")
-            notifyRemoteFailure("发送文件信息失败")
-            return Result.failure(IllegalStateException("发送文件信息失败"))
+            markTransferFailed(progressId, AppStrings.webrtc_send_file_info_failed)
+            notifyRemoteFailure(AppStrings.webrtc_send_file_info_failed)
+            return Result.failure(IllegalStateException(AppStrings.webrtc_send_file_info_failed))
         }
         logTransferMeta(TransferDirection.Send, meta, session)
 
@@ -211,13 +212,13 @@ abstract class MultiPeerWebRtcControllerSendCore(
                 controlState = controlState,
                 suspendTimeoutWhilePaused = true,
             ).getOrElse { error ->
-                val message = error.message ?: "接收端未就绪"
+                val message = error.message ?: AppStrings.webrtc_receiver_not_ready
                 notifyRemoteFailure(message)
                 markTransferFailed(progressId, message)
                 return Result.failure(error)
             }
             if (!payloadReady.success) {
-                val message = payloadReady.errorMessage.ifBlank { "接收端未就绪" }
+                val message = payloadReady.errorMessage.ifBlank { AppStrings.webrtc_receiver_not_ready }
                 markTransferFailed(progressId, message)
                 return Result.failure(IllegalStateException(message))
             }
@@ -234,12 +235,14 @@ abstract class MultiPeerWebRtcControllerSendCore(
                     controlState = controlState,
                 )
                 if (receiverResult.isFailure) {
-                    val failure = receiverResult.exceptionOrNull() ?: IllegalStateException("接收端写入失败")
-                    notifyRemoteFailure(failure.message ?: "接收端写入失败")
+                    val failure = receiverResult.exceptionOrNull()
+                        ?: IllegalStateException(AppStrings.webrtc_receiver_write_failed)
+                    notifyRemoteFailure(failure.message ?: AppStrings.webrtc_receiver_write_failed)
                     return Result.failure(failure)
                 }
                 if (!receiverResult.getOrThrow().success) {
-                    val message = receiverResult.getOrThrow().errorMessage.ifBlank { "接收端写入失败" }
+                    val message = receiverResult.getOrThrow().errorMessage
+                        .ifBlank { AppStrings.webrtc_receiver_write_failed }
                     notifyRemoteFailure(message)
                     return Result.failure(IllegalStateException(message))
                 }
@@ -302,8 +305,9 @@ abstract class MultiPeerWebRtcControllerSendCore(
                         controlState = controlState,
                     )
                     if (recoveryResult.isFailure) {
-                        val failure = recoveryResult.exceptionOrNull() ?: IllegalStateException("接收端写入失败")
-                        notifyRemoteFailure(failure.message ?: "接收端写入失败")
+                        val failure = recoveryResult.exceptionOrNull()
+                            ?: IllegalStateException(AppStrings.webrtc_receiver_write_failed)
+                        notifyRemoteFailure(failure.message ?: AppStrings.webrtc_receiver_write_failed)
                         return Result.failure(failure)
                     }
                 }
@@ -312,9 +316,9 @@ abstract class MultiPeerWebRtcControllerSendCore(
             Result.success(sentBytes)
         } catch (error: Throwable) {
             if (_transfers.value[progressId]?.status != TransferStatus.Failed) {
-                markTransferFailed(progressId, error.message ?: "发送失败")
+                markTransferFailed(progressId, error.message ?: AppStrings.webrtc_send_failed)
             }
-            notifyRemoteFailure(error.message ?: "发送失败")
+            notifyRemoteFailure(error.message ?: AppStrings.webrtc_send_failed)
             Result.failure(error)
         }
     }
@@ -337,8 +341,8 @@ abstract class MultiPeerWebRtcControllerSendCore(
         repeat(fileStreamRecoveryMaxRounds) { round ->
             awaitFileStreamTransferRunning(controlState)
             if (!sendPayloadCompleteFrame(session, control, transferId, round)) {
-                markTransferFailed(progressId, "发送传输完成确认失败")
-                return Result.failure(IllegalStateException("发送传输完成确认失败"))
+                markTransferFailed(progressId, AppStrings.webrtc_completion_ack_failed)
+                return Result.failure(IllegalStateException(AppStrings.webrtc_completion_ack_failed))
             }
             val receiverResult = awaitReceiverTransferResult(
                 session = session,
@@ -357,12 +361,14 @@ abstract class MultiPeerWebRtcControllerSendCore(
 
             val missingRanges = normalizeWebRtcFileStreamMissingRanges(envelope.missingRanges, file.size)
             if (missingRanges.isEmpty()) {
-                val message = envelope.errorMessage.ifBlank { "接收端写入失败" }
+                val message = envelope.errorMessage.ifBlank { AppStrings.webrtc_receiver_write_failed }
                 markTransferFailed(progressId, message)
                 return Result.failure(IllegalStateException(message))
             }
             if (round == fileStreamRecoveryMaxRounds - 1) {
-                val message = "缺块重传仍未完成: ranges=${missingRanges.size}"
+                val message = AppStrings.webrtc_retransmission_incomplete.format(
+                    count = missingRanges.size.toString(),
+                )
                 markTransferFailed(progressId, message)
                 return Result.failure(IllegalStateException(message))
             }
@@ -396,7 +402,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
                 controlState = controlState,
             )
         }
-        return Result.failure(IllegalStateException("缺块重传超出上限"))
+        return Result.failure(IllegalStateException(AppStrings.webrtc_retransmission_limit_exceeded))
     }
 
     private suspend fun retransmitMissingRanges(
@@ -527,7 +533,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
                 generation = generation
             )
             if (payloadChannel == null) {
-                markTransferFailed(progressId, "数据通道未打开")
+                markTransferFailed(progressId, AppStrings.webrtc_data_channel_not_open)
                 return
             }
             val openChannels = listOf(payloadChannel)
@@ -549,7 +555,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
             )
             val metaPayload = json.encodeToString(FileMeta.serializer(), meta).encodeToByteArray()
             if (!sendFrameWithBackpressure(control, wrapFrame(frameMeta, metaPayload))) {
-                markTransferFailed(progressId, "发送文件信息失败")
+                markTransferFailed(progressId, AppStrings.webrtc_send_file_info_failed)
                 return
             }
             logTransferMeta(TransferDirection.Send, meta, session)
@@ -587,7 +593,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
                 }
             } catch (error: Throwable) {
                 if (_transfers.value[progressId]?.status != TransferStatus.Failed) {
-                    markTransferFailed(progressId, error.message ?: "发送失败")
+                    markTransferFailed(progressId, error.message ?: AppStrings.webrtc_send_failed)
                 }
             }
         } finally {
@@ -1186,10 +1192,10 @@ abstract class MultiPeerWebRtcControllerSendCore(
             ?.let { token ->
                 return Result.success(token)
             }
-        val config = currentConfig ?: return Result.failure(IllegalStateException("请先加入房间"))
+        val config = currentConfig ?: return Result.failure(IllegalStateException(AppStrings.webrtc_not_in_room))
         val session = peerSessions[remoteId]
             ?.takeIf { it.isConnected() }
-            ?: return Result.failure(IllegalStateException("目标设备未连接"))
+            ?: return Result.failure(IllegalStateException(AppStrings.webrtc_target_device_not_connected))
         val (waiter, created) = pendingPeerAccessTokenRequestMutex.withLock {
             pendingPeerAccessTokenRequests[remoteId]?.let { existing ->
                 existing to false
@@ -1217,7 +1223,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
                 waiter.await()
             }
         } catch (_: TimeoutCancellationException) {
-            Result.failure(IllegalStateException("等待远端访问授权超时"))
+            Result.failure(IllegalStateException(AppStrings.webrtc_access_authorization_timeout))
         } finally {
             if (created) {
                 pendingPeerAccessTokenRequestMutex.withLock {
@@ -1297,9 +1303,9 @@ abstract class MultiPeerWebRtcControllerSendCore(
         }
         val session = peerSessions[remoteId]
             ?.takeIf { it.isConnected() }
-            ?: return Result.failure(IllegalStateException("目标设备未连接"))
+            ?: return Result.failure(IllegalStateException(AppStrings.webrtc_target_device_not_connected))
         val channel = session.primaryChannel()
-            ?: return Result.failure(IllegalStateException("目标设备数据通道未打开"))
+            ?: return Result.failure(IllegalStateException(AppStrings.webrtc_data_channel_not_open))
         val requestId = "device:${method.name}:${12.randomString(includeSpecial = false)}"
         val deferred = CompletableDeferred<WebRtcDeviceRpcEnvelope>()
 
@@ -1323,7 +1329,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
                 frame
             )
             if (!sent) {
-                return Result.failure(IllegalStateException("数据通道已关闭"))
+                return Result.failure(IllegalStateException(AppStrings.webrtc_data_channel_closed))
             }
             val response = withTimeout(deviceRpcTimeoutMs.milliseconds) {
                 deferred.await()

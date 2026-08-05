@@ -1028,7 +1028,9 @@ internal class FileStateCopyCoordinator(
             device.id == deviceId && device.hasActiveConnection()
         }
         if (!isConnected) {
-            throw DeviceEndpointUnavailableException("${label}已断开连接")
+            throw DeviceEndpointUnavailableException(
+                AppStrings.ui_arg0_has_been_disconnected.format(arg0 = label)
+            )
         }
     }
 

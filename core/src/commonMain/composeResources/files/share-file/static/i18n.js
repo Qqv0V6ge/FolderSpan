@@ -465,6 +465,7 @@
   "访问验证": "Access verification",
   "选择文件": "Select file",
   "页面路径": "Page path",
+  "首页": "Home",
   "验证访问": "Verify access",
   " 剩余": "Remaining",
   " 完成": "Complete",
@@ -486,16 +487,62 @@
 };
   const replacementEntries = Object.entries(legacyTranslations)
     .sort((left, right) => right[0].length - left[0].length);
+  const hanCharacterPattern = /[\u3400-\u9fff]/;
+
+  function translateDynamicLegacyValue(value) {
+    let match = /^来自(.+)的分享$/.exec(value);
+    if (match) return "Share from " + match[1];
+
+    match = /^(\d+) 个文件夹 · (\d+) 个文件$/.exec(value);
+    if (match) {
+      const folderLabel = match[1] === "1" ? " folder" : " folders";
+      const fileLabel = match[2] === "1" ? " file" : " files";
+      return match[1] + folderLabel + " · " + match[2] + fileLabel;
+    }
+
+    match = /^(\d+) 个文件夹$/.exec(value);
+    if (match) return match[1] + (match[1] === "1" ? " folder" : " folders");
+
+    match = /^(\d+) 个文件$/.exec(value);
+    if (match) return match[1] + (match[1] === "1" ? " file" : " files");
+
+    match = /^(\d+)\s*项$/.exec(value);
+    if (match) return match[1] + (match[1] === "1" ? " item" : " items");
+
+    return value;
+  }
+
+  function translateUnknownLegacyStatus(value) {
+    if (!hanCharacterPattern.test(value)) return value;
+    if (/完成|成功|已保存|已创建|已删除|已连接/.test(value) && !/失败|未完成|不完整|错误|异常/.test(value)) {
+      return "Completed";
+    }
+    if (/正在|开始|等待|准备中|处理中|加载中/.test(value) && !/失败|错误|异常|超时/.test(value)) {
+      return "Processing…";
+    }
+    if (/权限|无权|未授权|拒绝访问|不允许访问/.test(value)) return "Permission denied";
+    if (/超时/.test(value)) return "The request timed out";
+    if (/取消|已停止|终止/.test(value)) return "Canceled";
+    if (/不存在|未找到|找不到/.test(value)) return "The requested item was not found";
+    if (/已存在|重复|冲突/.test(value)) return "The destination already exists";
+    if (/不支持|不可用|无法使用|未启用/.test(value)) return "This operation is not supported";
+    if (/无效|不匹配|不能为空|为空|缺少|超过限制|过大/.test(value)) return "The request is invalid";
+    if (/连接失败|无法连接|网络异常|网络错误/.test(value)) return "Connection failed";
+    if (/失败|错误|异常|无法/.test(value)) return "Operation failed";
+    return "Operation failed";
+  }
 
   i18n.language = language;
   i18n.resolveLanguage = resolveLanguage;
   i18n.t = function(value) {
     if (language === "zhHans" || value == null) return value;
     let translated = String(value);
+    const dynamicTranslation = translateDynamicLegacyValue(translated);
+    if (dynamicTranslation !== translated) return dynamicTranslation;
     replacementEntries.forEach(([source, target]) => {
       if (translated.includes(source)) translated = translated.split(source).join(target);
     });
-    return translated;
+    return translateUnknownLegacyStatus(translated);
   };
 
   i18n.applyDocument = function(root) {

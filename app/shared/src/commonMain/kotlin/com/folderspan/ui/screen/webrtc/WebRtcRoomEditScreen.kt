@@ -317,7 +317,7 @@ private fun LazyGridScope.WebRtcRoomForm(
         }
         item(span = { GridItemSpan(maxLineSpan) }) {
             WebRtcRoomTextField(
-                label = "Room ID",
+                label = AppStrings.webrtc_room_id_label,
                 value = roomId,
                 onValueChange = onRoomIdChange,
                 isError = roomIdBlank || roomIdError,
@@ -483,12 +483,12 @@ private fun WebRtcIceTurnFields(
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 WebRtcRoomTextField(
-                    label = "STUN URL",
+                label = AppStrings.webrtc_stun_url_label,
                     value = stunUrl,
                     onValueChange = onStunUrlChange
                 )
                 WebRtcRoomTextField(
-                    label = "TURN URL",
+                label = AppStrings.webrtc_turn_url_label,
                     value = turnUrl,
                     onValueChange = onTurnUrlChange
                 )
@@ -513,13 +513,13 @@ private fun WebRtcIceTurnFields(
                     horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     WebRtcRoomTextField(
-                        label = "STUN URL",
+                        label = AppStrings.webrtc_stun_url_label,
                         value = stunUrl,
                         onValueChange = onStunUrlChange,
                         modifier = Modifier.weight(1f)
                     )
                     WebRtcRoomTextField(
-                        label = "TURN URL",
+                        label = AppStrings.webrtc_turn_url_label,
                         value = turnUrl,
                         onValueChange = onTurnUrlChange,
                         modifier = Modifier.weight(1f)

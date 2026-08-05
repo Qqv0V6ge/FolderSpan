@@ -1,5 +1,7 @@
 package com.folderspan.exception
 
+import strings.AppStrings
+
 /**
  * 表示设备端明确不支持在远程设备内直接复制路径。
  *
@@ -7,5 +9,5 @@ package com.folderspan.exception
  * 权限、连接和路径错误必须保持原失败。
  */
 class DeviceCopyUnsupportedException(
-    message: String = "当前设备不支持设备内直接复制"
+    message: String = AppStrings.device_direct_copy_not_supported,
 ) : Exception(message)

@@ -123,7 +123,7 @@ internal class FileStateDirectoryCollector(
             FileProtocol.Device -> {
                 ensureRunning()
                 val device = resolveDevice(currentDesk(), root.protocolId)
-                    ?: throw DeviceEndpointUnavailableException("源设备已断开连接")
+                    ?: throw DeviceEndpointUnavailableException(AppStrings.message_task_source_device_disconnected)
                 fun currentTransferStatus() = device.paths
                     .transferStatus()
                     .clamped()
@@ -202,7 +202,7 @@ internal class FileStateDirectoryCollector(
             FileProtocol.Network -> {
                 ensureRunning()
                 val networkAccess = resolveNetworkAccess(currentDesk(), root.protocolId)
-                    ?: throw TaskEndpointUnavailableException("来源网络已断开连接")
+                    ?: throw TaskEndpointUnavailableException(AppStrings.message_task_source_network_disconnected)
                 collectDirectoryEntriesAdaptive(
                     root = root,
                     config = resolveTraversalParallelism(TraversalEndpointKind.Network),

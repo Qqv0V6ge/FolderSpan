@@ -1,5 +1,7 @@
 package com.folderspan.exception
 
+import strings.AppStrings
+
 class NetworkUnsupportedException(
-    message: String = "当前平台不支持该网络协议"
+    message: String = AppStrings.network_protocol_not_supported,
 ) : Exception(message)

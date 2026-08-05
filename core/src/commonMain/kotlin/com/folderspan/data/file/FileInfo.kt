@@ -14,6 +14,7 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 import kotlinx.serialization.protobuf.ProtoNumber
+import strings.AppStrings
 import kotlin.math.ceil
 import kotlin.time.Clock
 
@@ -147,10 +148,14 @@ data class FileSimpleInfo(
         shouldContinue: suspend () -> Boolean = { true }
     ): Result<Boolean> {
         if (isSymbolicLink || (protocol == FileProtocol.Local && PathUtils.isSymbolicLink(path))) {
-            return Result.failure(IllegalStateException("不支持读取符号链接：$path"))
+            return Result.failure(
+                IllegalStateException(
+                    AppStrings.file_symbolic_link_read_not_supported.format(path = path)
+                )
+            )
         }
         if (!shouldContinue()) {
-            return Result.failure(CancellationException("任务已取消"))
+            return Result.failure(CancellationException(AppStrings.message_task_cancelled))
         }
         if (size == 0L) {
             if (isDirectory) {
@@ -165,9 +170,9 @@ data class FileSimpleInfo(
         return try {
             FileUtils.readFileChunks(path, MAX_LENGTH.toLong()).collect { item ->
                 if (!shouldContinue()) {
-                    throw CancellationException("任务已取消")
+                    throw CancellationException(AppStrings.message_task_cancelled)
                 }
-                val result = item.getOrNull() ?: throw (item.exceptionOrNull() ?: Exception("读取失败"))
+                val result = item.getOrNull() ?: throw (item.exceptionOrNull() ?: Exception(AppStrings.file_read_failed))
                 val chunkIndex = result.first
                 val chunkBytes = result.second
                 val writeSuccess = FileUtils.writeBytes(
@@ -177,7 +182,7 @@ data class FileSimpleInfo(
                     chunkIndex * MAX_LENGTH
                 ).getOrElse { throw it }
                 if (!writeSuccess) {
-                    throw Exception("写入失败")
+                    throw Exception(AppStrings.ui_writing_file_failed)
                 }
                 completedChunks++
                 writtenBytes = (writtenBytes + chunkBytes.size.toLong()).coerceAtMost(size)
@@ -186,7 +191,7 @@ data class FileSimpleInfo(
             if (completedChunks == totalChunks) {
                 Result.success(true)
             } else {
-                Result.failure(Exception("写入未完成"))
+                Result.failure(Exception(AppStrings.file_write_incomplete))
             }
         } catch (cancel: CancellationException) {
             Result.failure(cancel)
@@ -201,9 +206,13 @@ data class FileSimpleInfo(
         onProgress: (suspend (CopyPathProgress) -> Unit)? = null,
     ): Result<Boolean> {
         if (isSymbolicLink || (protocol == FileProtocol.Local && PathUtils.isSymbolicLink(path))) {
-            return Result.failure(IllegalStateException("不支持复制符号链接：$path"))
+            return Result.failure(
+                IllegalStateException(
+                    AppStrings.file_symbolic_link_copy_not_supported.format(path = path)
+                )
+            )
         }
-        val cancellation = CancellationException("任务已取消")
+        val cancellation = CancellationException(AppStrings.message_task_cancelled)
 
         suspend fun ensureRunning() {
             if (!shouldContinue()) {
@@ -231,7 +240,11 @@ data class FileSimpleInfo(
             fun build(current: Long, total: Long, prefix: String): String {
                 val normalizedCurrent = current.coerceAtMost(total.coerceAtLeast(0L))
                 if (totalBytes <= 0L) {
-                    return "$prefix ($normalizedCurrent/$total)"
+                    return AppStrings.message_task_progress_units.format(
+                        progress = prefix,
+                        current = normalizedCurrent.toString(),
+                        total = total.toString(),
+                    )
                 }
 
                 val now = Clock.System.now().toEpochMilliseconds()
@@ -243,7 +256,14 @@ data class FileSimpleInfo(
                     force = totalBytes in 1..normalizedDoneBytes,
                 )
 
-                return "$prefix ${normalizedDoneBytes.formatPercent(totalBytes)} ($normalizedCurrent/$total), 速度 ${rateSample.speedPerSecond.formatSpeed()}, 剩余 ${rateSample.etaMs.formatDuration()}"
+                return AppStrings.message_task_progress_with_metrics.format(
+                    progress = prefix,
+                    percent = normalizedDoneBytes.formatPercent(totalBytes),
+                    current = normalizedCurrent.toString(),
+                    total = total.toString(),
+                    speed = rateSample.speedPerSecond.formatSpeed(),
+                    remaining = rateSample.etaMs.formatDuration(),
+                )
             }
         }
 
@@ -273,7 +293,7 @@ data class FileSimpleInfo(
             return if (size == 0L) {
                 val result = if (isDirectory) FileUtils.createFolder(destPath) else FileUtils.createFile(destPath)
                 if (result.isSuccess && result.getOrDefault(false)) {
-                    emitProgress(1, totalUnits, destPath, "复制完成")
+                    emitProgress(1, totalUnits, destPath, AppStrings.ui_copy_completed)
                 }
                 result
             } else {
@@ -288,14 +308,14 @@ data class FileSimpleInfo(
                             message = progressTracker.build(
                                 current = current.toLong(),
                                 total = total.toLong(),
-                                prefix = "复制进度"
+                                prefix = AppStrings.ui_copy_progress
                             )
                         )
                     },
                     shouldContinue = shouldContinue
                 ).onSuccess { success ->
                     if (success) {
-                        emitProgress(totalUnits, totalUnits, destPath, "复制完成")
+                        emitProgress(totalUnits, totalUnits, destPath, AppStrings.ui_copy_completed)
                     }
                 }
             }
@@ -341,10 +361,10 @@ data class FileSimpleInfo(
             emitProgress(0, totalUnits, destPath, buildCreatingFolderMessage(destPath))
             val rootFolder = FileUtils.createFolder(destPath)
             if (rootFolder.isFailure) {
-                return Result.failure(rootFolder.exceptionOrNull() ?: Exception("创建文件夹失败"))
+                return Result.failure(rootFolder.exceptionOrNull() ?: Exception(AppStrings.ui_folder_creation_failed))
             }
             if (!rootFolder.getOrDefault(false)) {
-                return Result.failure(Exception("创建文件夹失败"))
+                return Result.failure(Exception(AppStrings.ui_folder_creation_failed))
             }
             completedUnits++
             progressTracker.setDone(completedBytes)
@@ -365,10 +385,10 @@ data class FileSimpleInfo(
                 val targetPath = entry.path.replaceFirst(srcRootPath, destPath)
                 val created = FileUtils.createFolder(targetPath)
                 if (created.isFailure) {
-                    throw (created.exceptionOrNull() ?: Exception("创建文件夹失败"))
+                    throw (created.exceptionOrNull() ?: Exception(AppStrings.ui_folder_creation_failed))
                 }
                 if (!created.getOrDefault(false)) {
-                    throw Exception("创建文件夹失败")
+                    throw Exception(AppStrings.ui_folder_creation_failed)
                 }
                 completedUnits++
                 progressTracker.setDone(completedBytes)
@@ -394,10 +414,10 @@ data class FileSimpleInfo(
                 if (entry.size == 0L) {
                     val createFile = FileUtils.createFile(targetFilePath)
                     if (createFile.isFailure) {
-                        throw (createFile.exceptionOrNull() ?: Exception("写入失败"))
+                        throw (createFile.exceptionOrNull() ?: Exception(AppStrings.ui_writing_file_failed))
                     }
                     if (!createFile.getOrDefault(false)) {
-                        throw Exception("写入失败")
+                        throw Exception(AppStrings.ui_writing_file_failed)
                     }
                     progressMutex.withLock {
                         completedUnits++
@@ -406,7 +426,7 @@ data class FileSimpleInfo(
                             completedUnits,
                             totalUnits,
                             targetFilePath,
-                            progressTracker.build(completedUnits, totalUnits, "已复制空文件")
+                            progressTracker.build(completedUnits, totalUnits, AppStrings.ui_copy_completed)
                         )
                     }
                     return@processItemsAdaptive
@@ -426,7 +446,7 @@ data class FileSimpleInfo(
                                 message = progressTracker.build(
                                     current = currentUnits,
                                     total = totalUnits,
-                                    prefix = "正在复制 ${entry.name}"
+                                    prefix = AppStrings.ui_copy_arg0.format(arg0 = entry.name)
                                 )
                             )
                         }
@@ -434,10 +454,10 @@ data class FileSimpleInfo(
                     shouldContinue = shouldContinue
                 )
                 if (write.isFailure) {
-                    throw (write.exceptionOrNull() ?: Exception("写入失败"))
+                    throw (write.exceptionOrNull() ?: Exception(AppStrings.ui_writing_file_failed))
                 }
                 if (!write.getOrDefault(false)) {
-                    throw Exception("写入失败")
+                    throw Exception(AppStrings.ui_writing_file_failed)
                 }
                 progressMutex.withLock {
                     completedUnits += fileTotalUnits
@@ -446,7 +466,7 @@ data class FileSimpleInfo(
                 }
             }
 
-            emitProgress(totalUnits, totalUnits, destPath, "复制完成")
+            emitProgress(totalUnits, totalUnits, destPath, AppStrings.ui_copy_completed)
             Result.success(true)
         } catch (cancel: CancellationException) {
             Result.failure(cancel)
@@ -472,9 +492,13 @@ data class FileSimpleInfo(
         taskState: TaskState
     ): Result<Boolean> {
         if (isSymbolicLink || (protocol == FileProtocol.Local && PathUtils.isSymbolicLink(path))) {
-            return Result.failure(IllegalStateException("不支持复制符号链接：$path"))
+            return Result.failure(
+                IllegalStateException(
+                    AppStrings.file_symbolic_link_copy_not_supported.format(path = path)
+                )
+            )
         }
-        val cancellation = CancellationException("任务已取消")
+        val cancellation = CancellationException(AppStrings.message_task_cancelled)
 
         suspend fun ensureRunning() {
             if (!taskState.awaitIfPaused(task.key)) {
@@ -558,7 +582,14 @@ data class FileSimpleInfo(
                     force = totalBytes in 1..normalizedDoneBytes,
                 )
                 val normalizedBlocks = doneBlocks.coerceAtMost(totalBlocks)
-                return "传输进度 ${normalizedDoneBytes.formatPercent(totalBytes)} ($normalizedBlocks/$totalBlocks), 速度 ${rateSample.speedPerSecond.formatSpeed()}, 剩余 ${rateSample.etaMs.formatDuration()}"
+                return AppStrings.message_task_progress_with_metrics.format(
+                    progress = AppStrings.ui_transfer_progress,
+                    percent = normalizedDoneBytes.formatPercent(totalBytes),
+                    current = normalizedBlocks.toString(),
+                    total = totalBlocks.toString(),
+                    speed = rateSample.speedPerSecond.formatSpeed(),
+                    remaining = rateSample.etaMs.formatDuration(),
+                )
             }
         }
 
@@ -570,7 +601,7 @@ data class FileSimpleInfo(
             val progressGate = TaskProgressUpdateGate()
             beginRuntimeByteMetrics(size)
             startRuntimeByteItem(targetFilePath, size)
-            taskState.putResult(task, targetFilePath, "开始传输")
+            taskState.putResult(task, targetFilePath, AppStrings.ui_start_transfer)
             return try {
                 ensureRunning()
                 writeToFile(
@@ -606,13 +637,13 @@ data class FileSimpleInfo(
                     } else {
                         failureCount++
                         clearRuntimeByteItem(targetFilePath)
-                        markFailure(this, targetFilePath, "写入失败", "写入失败")
+                        markFailure(this, targetFilePath, AppStrings.ui_writing_file_failed, AppStrings.ui_writing_file_failed)
                     }
                 }
                     .onFailure { item ->
                         clearRuntimeByteItem(targetFilePath)
                         if (item is CancellationException) throw item
-                        markFailure(this, targetFilePath, item.message ?: "", "写入失败")
+                        markFailure(this, targetFilePath, item.message ?: "", AppStrings.ui_writing_file_failed)
                         failureCount++
                     }
                 Result.success(successCount == 1 && failureCount == 0)
@@ -629,7 +660,7 @@ data class FileSimpleInfo(
         val progressMutex = Mutex()
 
         fun recordFailure(path: String, message: String) {
-            val normalizedMessage = message.ifBlank { "写入失败" }
+            val normalizedMessage = message.ifBlank { AppStrings.ui_writing_file_failed }
             taskState.putResult(task, path, normalizedMessage)
             if (firstFailedPath == null) {
                 firstFailedPath = path
@@ -678,8 +709,8 @@ data class FileSimpleInfo(
                 recordEntryFailure(
                     src = normalizedEntry,
                     targetPath = targetPath,
-                    message = result.exceptionOrNull()?.message ?: "文件夹创建失败",
-                    fallback = "文件夹创建失败",
+                    message = result.exceptionOrNull()?.message ?: AppStrings.ui_folder_creation_failed,
+                    fallback = AppStrings.ui_folder_creation_failed,
                 )
             }
         }
@@ -692,7 +723,7 @@ data class FileSimpleInfo(
             val progressTracker = UploadProgressTracker(entry.size, totalBlocks)
             val progressGate = TaskProgressUpdateGate()
             startRuntimeByteItem(targetPath, entry.size)
-            taskState.putResult(task, targetPath, "开始传输")
+            taskState.putResult(task, targetPath, AppStrings.ui_start_transfer)
             val write = entry.writeToFile(
                 targetPath,
                 onProgress = { current, total, doneBytes ->
@@ -732,8 +763,8 @@ data class FileSimpleInfo(
                 recordEntryFailure(
                     src = normalizedEntry,
                     targetPath = targetPath,
-                    message = failure?.message ?: "写入失败",
-                    fallback = "写入失败",
+                    message = failure?.message ?: AppStrings.ui_writing_file_failed,
+                    fallback = AppStrings.ui_writing_file_failed,
                 )
             }
         }
@@ -783,7 +814,7 @@ data class FileSimpleInfo(
         } catch (cancel: CancellationException) {
             return Result.failure(cancel)
         } catch (error: Throwable) {
-            val message = markFailure(this, destPath, error.message ?: "读取失败", "读取失败")
+            val message = markFailure(this, destPath, error.message ?: AppStrings.file_read_failed, AppStrings.file_read_failed)
             taskState.putResult(task, destPath, message)
             return Result.failure(error)
         }
@@ -800,10 +831,10 @@ data class FileSimpleInfo(
             markFailure(
                 this,
                 destPath,
-                rootFolder.exceptionOrNull()?.message ?: "文件夹创建失败",
-                "文件夹创建失败",
+                rootFolder.exceptionOrNull()?.message ?: AppStrings.ui_folder_creation_failed,
+                AppStrings.ui_folder_creation_failed,
             )
-            return Result.failure(rootFolder.exceptionOrNull() ?: Exception("文件夹创建失败"))
+            return Result.failure(rootFolder.exceptionOrNull() ?: Exception(AppStrings.ui_folder_creation_failed))
         }
 
         if (plannedEntries == 0) {
@@ -818,7 +849,7 @@ data class FileSimpleInfo(
             taskState.removeResult(task, "")
             if (failureCount > 0) {
                 val summary = buildBatchTaskFailureMessage(
-                    operation = "复制",
+                    operation = AppStrings.ui_copy,
                     failureCount = failureCount,
                     firstFailedPath = firstFailedPath,
                     firstError = firstError,
@@ -832,7 +863,7 @@ data class FileSimpleInfo(
         } catch (cancel: CancellationException) {
             Result.failure(cancel)
         } catch (error: Throwable) {
-            val message = markFailure(this, destPath, error.message ?: "读取失败", "读取失败")
+            val message = markFailure(this, destPath, error.message ?: AppStrings.file_read_failed, AppStrings.file_read_failed)
             taskState.putResult(task, destPath, message)
             Result.failure(error)
         }

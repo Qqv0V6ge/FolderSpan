@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.dp
 import com.folderspan.data.main.webrtc.WebRtcRoomProfile
 import com.folderspan.data.main.webrtc.matchesActiveConfig
 import com.folderspan.service.webrtc.models.WebRtcConnectionStatus
-import com.folderspan.service.webrtc.models.toRoomChineseLabel
+import com.folderspan.service.webrtc.models.toRoomDisplayLabel
 import com.folderspan.ui.screen.webrtc.WebRtcRoomDevicesScreen
 import com.folderspan.ui.screen.webrtc.WebRtcRoomEditScreen
 import com.folderspan.ui.screen.webrtc.WebRtcRoomManageScreen
@@ -79,7 +79,7 @@ internal fun rememberAppDrawerWebRtcUiState(): AppDrawerWebRtcUiState {
     val roomSummary = when (connectionStatus) {
         WebRtcConnectionStatus.Connected,
         WebRtcConnectionStatus.Connecting -> AppStrings.ui_arg0_devices.format(arg0 = (peerSessionStates.size).toString())
-        else -> connectionStatus.toRoomChineseLabel()
+        else -> connectionStatus.toRoomDisplayLabel()
     }
 
     return AppDrawerWebRtcUiState(
@@ -105,7 +105,7 @@ internal fun LazyListScope.appDrawerWebRtc(uiState: AppDrawerWebRtcUiState) {
         contentType = "drawer_group_header",
     ) {
         AppDrawerHeader(
-            title = "WebRTC",
+            title = AppStrings.webrtc_label,
             actions = { AppDrawerWebRtcActions(uiState) },
         )
     }

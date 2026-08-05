@@ -32,6 +32,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+import strings.AppStrings
 import kotlin.math.ceil
 
 private const val NETWORK_PROGRESS_BLOCK_SIZE = 1024 * 1024L
@@ -199,7 +200,7 @@ open class Network(
             emit(listResult)
             val entries = listResult.getOrNull() ?: continue
             if (entries.any { item -> item.isDirectory && !item.isSymbolicLinkKnown }) {
-                emit(Result.failure(IllegalStateException("远端未提供可信的符号链接元数据，请升级或更换协议后重试")))
+                emit(Result.failure(IllegalStateException(AppStrings.network_untrusted_symbolic_link_metadata)))
                 return@flow
             }
             entries
@@ -228,7 +229,7 @@ open class Network(
     ): Result<Boolean> {
         if (srcFileSimpleInfo.isDirectory || destFileSimpleInfo.isDirectory) {
             return Result.failure(
-                NetworkUnsupportedException("同一网络端点的目录复制必须按文件任务执行")
+                NetworkUnsupportedException(AppStrings.network_same_endpoint_directory_copy_requires_file_tasks)
             )
         }
         if (
@@ -238,19 +239,19 @@ open class Network(
             srcFileSimpleInfo.protocolId != destFileSimpleInfo.protocolId ||
             srcFileSimpleInfo.protocolId != protocolId
         ) {
-            return Result.failure(IllegalArgumentException("来源和目标不属于同一个网络端点"))
+            return Result.failure(IllegalArgumentException(AppStrings.network_source_target_endpoint_mismatch))
         }
         if (srcFileSimpleInfo.path == destFileSimpleInfo.path) {
-            return Result.failure(IllegalArgumentException("来源路径和目标路径不能相同"))
+            return Result.failure(IllegalArgumentException(AppStrings.ui_source_target_cannot_same))
         }
         if (!taskState.awaitIfPaused(task.key) || taskState.isTaskCancelled(task.key)) {
-            return Result.failure(CancellationException("任务已取消"))
+            return Result.failure(CancellationException(AppStrings.message_task_cancelled))
         }
 
         updateTaskDetails(task, srcFileSimpleInfo.path, destFileSimpleInfo.path)
         updateTaskPath(task, destFileSimpleInfo.path)
         updateTaskProgress(task, 0, 1)
-        taskState.putResult(task, destFileSimpleInfo.path, "正在网络端复制")
+        taskState.putResult(task, destFileSimpleInfo.path, AppStrings.ui_copying)
 
         val result = client.copyFile(
             sourcePath = srcFileSimpleInfo.path,
@@ -262,7 +263,7 @@ open class Network(
         } else {
             val message = result.exceptionOrNull()?.message
                 ?.takeIf { it.isNotBlank() }
-                ?: "网络端复制失败"
+                ?: AppStrings.network_endpoint_copy_failed
             taskState.putResult(task, destFileSimpleInfo.path, message)
         }
         return result
@@ -273,7 +274,7 @@ open class Network(
         srcFileSimpleInfo: FileSimpleInfo,
         destFileSimpleInfo: FileSimpleInfo,
     ): Result<Boolean> {
-        val cancellation = CancellationException("任务已取消")
+        val cancellation = CancellationException(AppStrings.message_task_cancelled)
 
         fun markCopySuccess(src: FileSimpleInfo, dest: FileSimpleInfo) {
             taskState.removeResult(task, dest.path)
@@ -319,7 +320,11 @@ open class Network(
                         val totalBlocks = calculateTotalBlocks(totalBytes)
                         updateTaskPath(task, destFileSimpleInfo.path)
                         updateTaskProgress(task, 0, totalBlocks)
-                        taskState.putResult(task, destFileSimpleInfo.path, "开始上传")
+                        taskState.putResult(
+                            task,
+                            destFileSimpleInfo.path,
+                            AppStrings.task_start_operation.format(operation = AppStrings.ui_upload),
+                        )
                         val tracker = NetworkProgressTracker(
                             task = task,
                             destPath = destFileSimpleInfo.path,
@@ -343,12 +348,12 @@ open class Network(
                                 }
                                 val blocks = calculateDoneBlocks(doneBytes, resolvedBlocks)
                                 updateTaskProgress(task, blocks, resolvedBlocks)
-                                tracker.update(doneBytes, "上传进度")
+                                tracker.update(doneBytes, AppStrings.ui_upload_progress)
                             }
                         )
                         if (result.isSuccess) {
                             updateTaskProgress(task, totalBlocks, totalBlocks)
-                            tracker.update(totalBytes, "上传进度")
+                            tracker.update(totalBytes, AppStrings.ui_upload_progress)
                             markCopySuccess(srcFileSimpleInfo, destFileSimpleInfo)
                         }
                         if (taskState.isTaskCancelled(task.key)) {
@@ -359,7 +364,7 @@ open class Network(
                                 srcFileSimpleInfo,
                                 destFileSimpleInfo,
                                 result.exceptionOrNull()?.message.orEmpty(),
-                                "上传失败",
+                                AppStrings.network_upload_failed,
                             )
                         }
                         result
@@ -400,12 +405,13 @@ open class Network(
                         } catch (cancel: CancellationException) {
                             throw cancel
                         } catch (error: Throwable) {
-                            val message = error.message?.takeIf { it.isNotBlank() } ?: "遍历源目录失败"
+                            val message = error.message?.takeIf { it.isNotBlank() }
+                                ?: AppStrings.ui_failed_read_source_directory
                             markCopyFailure(
                                 srcFileSimpleInfo,
                                 destFileSimpleInfo,
                                 message,
-                                "遍历源目录失败",
+                                AppStrings.ui_failed_read_source_directory,
                             )
                             return Result.failure(error)
                         }
@@ -416,8 +422,8 @@ open class Network(
                             taskState.removeResult(task, "")
                             val message = rootCreateResult.exceptionOrNull()?.message
                                 ?.takeIf { it.isNotBlank() }
-                                ?: "创建目标文件夹失败"
-                            markCopyFailure(srcFileSimpleInfo, destFileSimpleInfo, message, "创建目标文件夹失败")
+                                ?: AppStrings.ui_folder_creation_failed
+                            markCopyFailure(srcFileSimpleInfo, destFileSimpleInfo, message, AppStrings.ui_folder_creation_failed)
                             return Result.failure(rootCreateResult.exceptionOrNull() ?: Exception(message))
                         }
                         updateTaskPath(task, destFileSimpleInfo.path)
@@ -431,7 +437,7 @@ open class Network(
                         updateTaskProgress(task, processed, resolvedProgressMax)
 
                         fun recordFailure(path: String, message: String, isDirectory: Boolean) {
-                            val errorText = message.ifBlank { "上传失败" }
+                            val errorText = message.ifBlank { AppStrings.network_upload_failed }
                             val relative = path.removePrefix(destFileSimpleInfo.path).removePrefix(pathSeparator)
                             val srcPath = if (relative.isBlank()) {
                                 srcFileSimpleInfo.path
@@ -452,7 +458,7 @@ open class Network(
                                     isDirectory = isDirectory,
                                 ),
                                 message = errorText,
-                                fallback = "上传失败",
+                                fallback = AppStrings.network_upload_failed,
                             )
                             failureCount++
                             if (firstFailedPath == null) {
@@ -503,7 +509,7 @@ open class Network(
                                 recordFailure(
                                     remotePath,
                                     result.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
-                                        ?: "创建文件夹失败",
+                                        ?: AppStrings.ui_folder_creation_failed,
                                     true,
                                 )
                             }
@@ -518,7 +524,11 @@ open class Network(
                             updateTaskPath(task, remotePath)
                             val totalBytes = entry.size.coerceAtLeast(0L)
                             val totalBlocks = calculateTotalBlocks(totalBytes)
-                            taskState.putResult(task, remotePath, "开始上传")
+                            taskState.putResult(
+                                task,
+                                remotePath,
+                                AppStrings.task_start_operation.format(operation = AppStrings.ui_upload),
+                            )
                             val tracker = NetworkProgressTracker(
                                 task = task,
                                 destPath = remotePath,
@@ -534,11 +544,11 @@ open class Network(
                                     if (taskState.isTaskCancelled(task.key)) {
                                         throw cancellation
                                     }
-                                    tracker.update(doneBytes, "上传进度")
+                                    tracker.update(doneBytes, AppStrings.ui_upload_progress)
                                 }
                             )
                             if (result.isSuccess) {
-                                tracker.update(totalBytes, "上传进度")
+                                tracker.update(totalBytes, AppStrings.ui_upload_progress)
                                 markCopySuccess(
                                     src = entry.copy(protocol = srcFileSimpleInfo.protocol, protocolId = srcFileSimpleInfo.protocolId),
                                     dest = buildRetryFileSimpleInfo(
@@ -554,7 +564,7 @@ open class Network(
                                 recordFailure(
                                     remotePath,
                                     result.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
-                                        ?: "上传失败",
+                                        ?: AppStrings.network_upload_failed,
                                     false,
                                 )
                             }
@@ -598,19 +608,20 @@ open class Network(
                         } catch (cancel: CancellationException) {
                             throw cancel
                         } catch (error: Throwable) {
-                            val message = error.message?.takeIf { it.isNotBlank() } ?: "遍历源目录失败"
+                            val message = error.message?.takeIf { it.isNotBlank() }
+                                ?: AppStrings.ui_failed_read_source_directory
                             markCopyFailure(
                                 srcFileSimpleInfo,
                                 destFileSimpleInfo,
                                 message,
-                                "遍历源目录失败",
+                                AppStrings.ui_failed_read_source_directory,
                             )
                             return Result.failure(error)
                         }
                         taskState.removeResult(task, "")
                         if (failureCount > 0) {
                             val summary = buildBatchTaskFailureMessage(
-                                operation = "上传",
+                                operation = AppStrings.ui_upload,
                                 failureCount = failureCount,
                                 firstFailedPath = firstFailedPath,
                                 firstError = firstError
@@ -631,7 +642,11 @@ open class Network(
                         val totalBlocks = calculateTotalBlocks(totalBytes)
                         updateTaskPath(task, destFileSimpleInfo.path)
                         updateTaskProgress(task, 0, totalBlocks)
-                        taskState.putResult(task, destFileSimpleInfo.path, "开始下载")
+                        taskState.putResult(
+                            task,
+                            destFileSimpleInfo.path,
+                            AppStrings.task_start_operation.format(operation = AppStrings.ui_download),
+                        )
                         val tracker = NetworkProgressTracker(
                             task = task,
                             destPath = destFileSimpleInfo.path,
@@ -655,12 +670,12 @@ open class Network(
                                 }
                                 val blocks = calculateDoneBlocks(doneBytes, resolvedBlocks)
                                 updateTaskProgress(task, blocks, resolvedBlocks)
-                                tracker.update(doneBytes, "下载进度")
+                                tracker.update(doneBytes, AppStrings.ui_download_progress)
                             }
                         )
                         if (result.isSuccess) {
                             updateTaskProgress(task, totalBlocks, totalBlocks)
-                            tracker.update(totalBytes, "下载进度")
+                            tracker.update(totalBytes, AppStrings.ui_download_progress)
                             markCopySuccess(srcFileSimpleInfo, destFileSimpleInfo)
                         }
                         if (taskState.isTaskCancelled(task.key)) {
@@ -671,7 +686,7 @@ open class Network(
                                 srcFileSimpleInfo,
                                 destFileSimpleInfo,
                                 result.exceptionOrNull()?.message.orEmpty(),
-                                "下载失败",
+                                AppStrings.ui_file_download_failed,
                             )
                         }
                         result
@@ -712,12 +727,13 @@ open class Network(
                         } catch (cancel: CancellationException) {
                             throw cancel
                         } catch (error: Throwable) {
-                            val message = error.message?.takeIf { it.isNotBlank() } ?: "遍历源目录失败"
+                            val message = error.message?.takeIf { it.isNotBlank() }
+                                ?: AppStrings.ui_failed_read_source_directory
                             markCopyFailure(
                                 srcFileSimpleInfo,
                                 destFileSimpleInfo,
                                 message,
-                                "遍历源目录失败",
+                                AppStrings.ui_failed_read_source_directory,
                             )
                             return Result.failure(error)
                         }
@@ -726,8 +742,8 @@ open class Network(
                         if (rootFolder.isFailure || !rootFolder.getOrDefault(false)) {
                             taskState.removeResult(task, "")
                             val message = rootFolder.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
-                                ?: "创建目标文件夹失败"
-                            markCopyFailure(srcFileSimpleInfo, destFileSimpleInfo, message, "创建目标文件夹失败")
+                                ?: AppStrings.ui_folder_creation_failed
+                            markCopyFailure(srcFileSimpleInfo, destFileSimpleInfo, message, AppStrings.ui_folder_creation_failed)
                             return Result.failure(rootFolder.exceptionOrNull() ?: Exception(message))
                         }
                         updateTaskPath(task, destRoot)
@@ -739,7 +755,7 @@ open class Network(
                         val progressMutex = Mutex()
 
                         fun recordFailure(path: String, message: String, isDirectory: Boolean) {
-                            val errorText = message.ifBlank { "下载失败" }
+                            val errorText = message.ifBlank { AppStrings.ui_file_download_failed }
                             val relative = path.removePrefix(destRoot).removePrefix(localSeparator)
                             val remotePath = if (relative.isBlank()) {
                                 srcFileSimpleInfo.path
@@ -760,7 +776,7 @@ open class Network(
                                     isDirectory = isDirectory,
                                 ),
                                 message = errorText,
-                                fallback = "下载失败",
+                                fallback = AppStrings.ui_file_download_failed,
                             )
                             failureCount++
                             if (firstFailedPath == null) {
@@ -818,7 +834,7 @@ open class Network(
                                 recordFailure(
                                     localPath,
                                     createFolder.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
-                                        ?: "文件夹创建失败",
+                                        ?: AppStrings.ui_folder_creation_failed,
                                     true,
                                 )
                             }
@@ -834,7 +850,11 @@ open class Network(
                             taskState.removeResult(task, "")
                             val totalBytes = entry.size.coerceAtLeast(0L)
                             val totalBlocks = calculateTotalBlocks(totalBytes)
-                            taskState.putResult(task, localPath, "开始下载")
+                            taskState.putResult(
+                                task,
+                                localPath,
+                                AppStrings.task_start_operation.format(operation = AppStrings.ui_download),
+                            )
                             val tracker = NetworkProgressTracker(
                                 task = task,
                                 destPath = localPath,
@@ -850,11 +870,11 @@ open class Network(
                                     if (taskState.isTaskCancelled(task.key)) {
                                         throw cancellation
                                     }
-                                    tracker.update(doneBytes, "下载进度")
+                                    tracker.update(doneBytes, AppStrings.ui_download_progress)
                                 }
                             )
                             if (result.isSuccess) {
-                                tracker.update(totalBytes, "下载进度")
+                                tracker.update(totalBytes, AppStrings.ui_download_progress)
                                 markCopySuccess(
                                     src = buildRetryFileSimpleInfo(
                                         path = entry.path,
@@ -875,7 +895,7 @@ open class Network(
                                 recordFailure(
                                     localPath,
                                     result.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
-                                        ?: "下载失败",
+                                        ?: AppStrings.ui_file_download_failed,
                                     false,
                                 )
                             }
@@ -913,12 +933,13 @@ open class Network(
                         } catch (cancel: CancellationException) {
                             throw cancel
                         } catch (error: Throwable) {
-                            val message = error.message?.takeIf { it.isNotBlank() } ?: "遍历源目录失败"
+                            val message = error.message?.takeIf { it.isNotBlank() }
+                                ?: AppStrings.ui_failed_read_source_directory
                             markCopyFailure(
                                 srcFileSimpleInfo,
                                 destFileSimpleInfo,
                                 message,
-                                "遍历源目录失败",
+                                AppStrings.ui_failed_read_source_directory,
                             )
                             return Result.failure(error)
                         }
@@ -926,7 +947,7 @@ open class Network(
                         taskState.removeResult(task, "")
                         if (failureCount > 0) {
                             val summary = buildBatchTaskFailureMessage(
-                                operation = "下载",
+                                operation = AppStrings.ui_download,
                                 failureCount = failureCount,
                                 firstFailedPath = firstFailedPath,
                                 firstError = firstError,
@@ -939,7 +960,7 @@ open class Network(
                         }
                     }
                 }
-                else -> Result.failure(Exception("复制失败"))
+                else -> Result.failure(Exception(AppStrings.ui_copy_failed))
             }
         } catch (cancel: CancellationException) {
             Result.failure(cancel)
@@ -958,7 +979,7 @@ open class Network(
         onProgress: (completedBytes: Long, totalBytes: Long) -> Unit,
     ): Result<Boolean> {
         if (file.isDirectory) {
-            return Result.failure(NetworkUnsupportedException("目录不支持作为编辑器内容源"))
+            return Result.failure(NetworkUnsupportedException(AppStrings.network_directory_editor_source_not_supported))
         }
         if (file.size == 0L) {
             return FileUtils.createFile(localPath)
@@ -978,7 +999,7 @@ open class Network(
         onProgress: (completedBytes: Long, totalBytes: Long) -> Unit,
     ): Result<Boolean> {
         if (menuPermission.write.not()) {
-            return Result.failure(NetworkUnsupportedException("当前协议不支持写入文件"))
+            return Result.failure(NetworkUnsupportedException(AppStrings.network_protocol_write_not_supported))
         }
         return client.upload(
             localPath = localPath,
@@ -1006,10 +1027,10 @@ open class Network(
         onChunk: suspend (chunk: ByteArray, totalBytes: Long) -> Result<Unit>,
     ): Result<Boolean> {
         if (srcFileSimpleInfo.isDirectory) {
-            return Result.failure(NetworkUnsupportedException("目录暂不支持流式中继"))
+            return Result.failure(NetworkUnsupportedException(AppStrings.network_directory_stream_relay_not_supported))
         }
         val chunkClient = client as? ChunkReadableNetworkClient
-            ?: return Result.failure(NetworkUnsupportedException("当前协议暂不支持流式中继"))
+            ?: return Result.failure(NetworkUnsupportedException(AppStrings.network_protocol_stream_relay_not_supported))
         return chunkClient.downloadByChunks(
             remotePath = srcFileSimpleInfo.path,
             size = srcFileSimpleInfo.size,
@@ -1074,9 +1095,21 @@ private class NetworkProgressTracker(
         val text = if (totalBytes > 0) {
             val doneBlocks = ((this.doneBytes + NETWORK_PROGRESS_BLOCK_SIZE - 1) / NETWORK_PROGRESS_BLOCK_SIZE)
                 .coerceAtMost(totalBlocks.toLong())
-            "$message ${this.doneBytes.formatPercent(totalBytes)} ($doneBlocks/$totalBlocks), 速度 ${rateSample.speedPerSecond.formatSpeed()}, 剩余 ${rateSample.etaMs.formatDuration()}"
+            AppStrings.message_task_progress_with_metrics.format(
+                progress = message,
+                percent = this.doneBytes.formatPercent(totalBytes),
+                current = doneBlocks.toString(),
+                total = totalBlocks.toString(),
+                speed = rateSample.speedPerSecond.formatSpeed(),
+                remaining = rateSample.etaMs.formatDuration(),
+            )
         } else {
-            "$message ${this.doneBytes.formatBytes()}, 速度 ${rateSample.speedPerSecond.formatSpeed()}, 剩余 ${rateSample.etaMs.formatDuration()}"
+            AppStrings.message_task_progress_with_bytes.format(
+                progress = message,
+                bytes = this.doneBytes.formatBytes(),
+                speed = rateSample.speedPerSecond.formatSpeed(),
+                remaining = rateSample.etaMs.formatDuration(),
+            )
         }
         taskState.putResult(task, destPath, text)
         lastLogMs = now

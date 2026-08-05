@@ -42,6 +42,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.ExperimentalSerializationApi
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+import strings.AppStrings
 import kotlin.io.encoding.Base64
 import kotlin.math.max
 
@@ -424,7 +425,7 @@ class HttpShareRouteClientManager : KoinComponent {
                     savePath = resolvedSavePath,
                     isAutoSave = action == DeviceShareRequestAction.AutoSave,
                     success = autoSaveResult.success,
-                    errorMessage = autoSaveResult.message
+                    errorMessage = autoSaveResult.message,
                 )
                 deviceState.shares.remove(share)
                 return
@@ -439,7 +440,7 @@ class HttpShareRouteClientManager : KoinComponent {
                     savePath = resolvedSavePath,
                     isAutoSave = action == DeviceShareRequestAction.AutoSave,
                     success = false,
-                    errorMessage = e.message
+                    errorMessage = e.message,
                 )
             } else if (action == DeviceShareRequestAction.View) {
                 postShareViewNotification(connectDevice.name, success = false, errorMessage = e.message)
@@ -606,7 +607,7 @@ class HttpShareRouteClientManager : KoinComponent {
         savePath: String,
         isAutoSave: Boolean,
         success: Boolean,
-        errorMessage: String?
+        errorMessage: String?,
     ) {
         val titleKey = if (success) {
             if (isAutoSave) {
@@ -665,7 +666,7 @@ class HttpShareRouteClientManager : KoinComponent {
     private fun postShareViewNotification(
         deviceName: String,
         success: Boolean,
-        errorMessage: String?
+        errorMessage: String?,
     ) {
         val localizedTitle = LocalizedMessage(
             if (success) {
@@ -1107,7 +1108,7 @@ class HttpShareRouteClientManager : KoinComponent {
                 )
             }
 
-            val cancellation = CancellationException("任务已取消")
+            val cancellation = CancellationException(AppStrings.message_task_cancelled)
             suspend fun ensureActive() {
                 if (!taskState.awaitIfPaused(task.key)) {
                     throw cancellation
@@ -1144,7 +1145,7 @@ class HttpShareRouteClientManager : KoinComponent {
 
             suspend fun completeDirectCopy(): Result<Boolean> {
                 ensureActive()
-                taskState.putResult(task, destFileSimpleInfo.path, "正在完成复制结果")
+                taskState.putResult(task, destFileSimpleInfo.path, AppStrings.ui_copying)
                 return try {
                     taskState.removeResult(task, destFileSimpleInfo.path)
                     Result.success(true)
@@ -1189,11 +1190,11 @@ class HttpShareRouteClientManager : KoinComponent {
                     result
                 }
                 val success = finalResult.isSuccess && finalResult.getOrDefault(false)
-                val message = if (success) "" else finalResult.exceptionOrNull().toTaskFailureMessage("复制失败")
+                val message = if (success) "" else finalResult.exceptionOrNull().toTaskFailureMessage(AppStrings.ui_copy_failed)
                 if (success) {
                     markCopySuccess(srcFileSimpleInfo, destFileSimpleInfo)
                 } else {
-                    markCopyFailure(srcFileSimpleInfo, destFileSimpleInfo, message, "复制失败")
+                    markCopyFailure(srcFileSimpleInfo, destFileSimpleInfo, message, AppStrings.ui_copy_failed)
                 }
                 recordHistory(success, message)
                 return finalResult
@@ -1216,13 +1217,23 @@ class HttpShareRouteClientManager : KoinComponent {
                         taskState.removeResult(task, "")
                         markCopySuccess(srcFileSimpleInfo, destFileSimpleInfo)
                     } else {
-                        markCopyFailure(srcFileSimpleInfo, destFileSimpleInfo, "创建失败", "创建失败")
+                        markCopyFailure(
+                            srcFileSimpleInfo,
+                            destFileSimpleInfo,
+                            AppStrings.ui_creation_failed,
+                            AppStrings.ui_creation_failed,
+                        )
                     }
                 }.onFailure { failure ->
-                    markCopyFailure(srcFileSimpleInfo, destFileSimpleInfo, failure.message.orEmpty(), "创建失败")
+                    markCopyFailure(
+                        srcFileSimpleInfo,
+                        destFileSimpleInfo,
+                        failure.message.orEmpty(),
+                        AppStrings.ui_creation_failed,
+                    )
                 }
                 val success = finalResult.isSuccess && finalResult.getOrDefault(false)
-                val message = if (success) "" else finalResult.exceptionOrNull().toTaskFailureMessage("创建失败")
+                val message = if (success) "" else finalResult.exceptionOrNull().toTaskFailureMessage(AppStrings.ui_creation_failed)
                 recordHistory(success, message)
                 return finalResult
             }
@@ -1245,7 +1256,7 @@ class HttpShareRouteClientManager : KoinComponent {
                         }
                     } else {
                         progressState.failureCount++
-                        val errorText = message.ifEmpty { "复制失败" }
+                        val errorText = message.ifEmpty { AppStrings.ui_copy_failed }
                         taskState.putResult(task, path, errorText)
                         if (progressState.firstFailedPath == null) {
                             progressState.firstFailedPath = path
@@ -1269,10 +1280,17 @@ class HttpShareRouteClientManager : KoinComponent {
             taskState.putCreatingFolderProgress(task, destFileSimpleInfo.path)
             val rootResult = withBlockingFileIo { FileUtils.createFolder(destFileSimpleInfo.path) }
             if (rootResult.isFailure || !rootResult.getOrDefault(false)) {
-                val message = rootResult.exceptionOrNull().toTaskFailureMessage("文件夹创建失败")
-                markCopyFailure(srcFileSimpleInfo, destFileSimpleInfo, message.ifEmpty { "文件夹创建失败" }, "文件夹创建失败")
+                val message = rootResult.exceptionOrNull().toTaskFailureMessage(AppStrings.ui_folder_creation_failed)
+                markCopyFailure(
+                    srcFileSimpleInfo,
+                    destFileSimpleInfo,
+                    message.ifEmpty { AppStrings.ui_folder_creation_failed },
+                    AppStrings.ui_folder_creation_failed,
+                )
                 recordHistory(false, message)
-                return Result.failure(rootResult.exceptionOrNull() ?: Exception("文件夹创建失败"))
+                return Result.failure(
+                    rootResult.exceptionOrNull() ?: Exception(AppStrings.ui_folder_creation_failed)
+                )
             }
 
             suspend fun processDirectoryEntry(entry: FileSimpleInfo) {
@@ -1313,11 +1331,11 @@ class HttpShareRouteClientManager : KoinComponent {
                                     protocolId = destFileSimpleInfo.protocolId,
                                     isDirectory = true,
                                 ),
-                                message = "创建失败",
-                                fallback = "创建失败",
+                                message = AppStrings.ui_creation_failed,
+                                fallback = AppStrings.ui_creation_failed,
                             )
                         }
-                        updateProgress(created, visibleDestPath, if (created) "" else "创建失败")
+                        updateProgress(created, visibleDestPath, if (created) "" else AppStrings.ui_creation_failed)
                     },
                     onFailure = { failure ->
                         markCopyFailure(
@@ -1334,7 +1352,7 @@ class HttpShareRouteClientManager : KoinComponent {
                                 isDirectory = true,
                             ),
                             message = failure.message.orEmpty(),
-                            fallback = "创建失败",
+                            fallback = AppStrings.ui_creation_failed,
                         )
                         updateProgress(false, visibleDestPath, failure.message.orEmpty())
                     }
@@ -1352,7 +1370,7 @@ class HttpShareRouteClientManager : KoinComponent {
                     fileSimpleInfo = normalizedEntry,
                 )
                 val success = result.isSuccess && result.getOrDefault(false)
-                val message = if (success) "" else result.exceptionOrNull().toTaskFailureMessage("复制失败")
+                val message = if (success) "" else result.exceptionOrNull().toTaskFailureMessage(AppStrings.ui_copy_failed)
                 if (success) {
                     markCopySuccess(
                         src = normalizedEntry.copy(
@@ -1381,7 +1399,7 @@ class HttpShareRouteClientManager : KoinComponent {
                             isDirectory = false,
                         ),
                         message = message,
-                        fallback = "复制失败",
+                        fallback = AppStrings.ui_copy_failed,
                     )
                 }
                 updateProgress(success, destPath, message)
@@ -1523,15 +1541,20 @@ class HttpShareRouteClientManager : KoinComponent {
                     if (result.isSuccess) {
                         traversalEntries += result.getOrDefault(emptyList())
                     } else {
-                        throw (result.exceptionOrNull() ?: Exception("遍历源目录失败"))
+                        throw (result.exceptionOrNull() ?: Exception(AppStrings.ui_failed_read_source_directory))
                     }
                 }
                 enqueueTraversalBatch(traversalEntries)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                val message = e.toTaskFailureMessage("遍历源目录失败")
-                markCopyFailure(srcFileSimpleInfo, destFileSimpleInfo, message, "遍历源目录失败")
+                val message = e.toTaskFailureMessage(AppStrings.ui_failed_read_source_directory)
+                markCopyFailure(
+                    srcFileSimpleInfo,
+                    destFileSimpleInfo,
+                    message,
+                    AppStrings.ui_failed_read_source_directory,
+                )
                 recordHistory(false, message)
                 return Result.failure(e)
             }
@@ -1542,11 +1565,17 @@ class HttpShareRouteClientManager : KoinComponent {
                 taskState.putValue(task, "progressCur", "1")
                 val completeResult = completeDirectCopy()
                 val success = completeResult.isSuccess && completeResult.getOrDefault(false)
-                val message = if (success) "" else completeResult.exceptionOrNull().toTaskFailureMessage("完成复制结果失败")
+                val message = if (success) "" else completeResult.exceptionOrNull()
+                    .toTaskFailureMessage(AppStrings.task_finalize_copy_failed)
                 if (success) {
                     markCopySuccess(srcFileSimpleInfo, destFileSimpleInfo)
                 } else {
-                    markCopyFailure(srcFileSimpleInfo, destFileSimpleInfo, message, "完成复制结果失败")
+                    markCopyFailure(
+                        srcFileSimpleInfo,
+                        destFileSimpleInfo,
+                        message,
+                        AppStrings.task_finalize_copy_failed,
+                    )
                 }
                 recordHistory(success, message)
                 return completeResult
@@ -1554,7 +1583,7 @@ class HttpShareRouteClientManager : KoinComponent {
             val historySuccess = progressState.failureCount == 0 && progressState.successCount == progressState.plannedEntries
             if (!historySuccess) {
                 val summary = buildBatchTaskFailureMessage(
-                    operation = "复制",
+                    operation = AppStrings.ui_copy,
                     failureCount = progressState.failureCount,
                     firstFailedPath = progressState.firstFailedPath,
                     firstError = progressState.firstError,
@@ -1565,8 +1594,14 @@ class HttpShareRouteClientManager : KoinComponent {
             }
             val completeResult = completeDirectCopy()
             if (completeResult.isFailure || !completeResult.getOrDefault(false)) {
-                val message = completeResult.exceptionOrNull().toTaskFailureMessage("完成复制结果失败")
-                markCopyFailure(srcFileSimpleInfo, destFileSimpleInfo, message, "完成复制结果失败")
+                val message = completeResult.exceptionOrNull()
+                    .toTaskFailureMessage(AppStrings.task_finalize_copy_failed)
+                markCopyFailure(
+                    srcFileSimpleInfo,
+                    destFileSimpleInfo,
+                    message,
+                    AppStrings.task_finalize_copy_failed,
+                )
                 recordHistory(false, message)
                 return completeResult
             }
@@ -1605,7 +1640,7 @@ class HttpShareRouteClientManager : KoinComponent {
         try {
             taskState.putValue(task, "path", visibleDestPath)
 
-            val cancellation = CancellationException("任务已取消")
+            val cancellation = CancellationException(AppStrings.message_task_cancelled)
             suspend fun ensureActive() {
                 if (!taskState.awaitIfPaused(task.key)) {
                     throw cancellation
@@ -1628,12 +1663,12 @@ class HttpShareRouteClientManager : KoinComponent {
                         taskState.removeResult(task, visibleDestPath)
                     } else {
                         taskState.clearRuntimeByteItem(task, visibleDestPath)
-                        taskState.putResult(task, visibleDestPath, "创建失败")
+                        taskState.putResult(task, visibleDestPath, AppStrings.ui_creation_failed)
                     }
                     onProgress?.invoke(1, 1)
                 }.onFailure { failure ->
                     taskState.clearRuntimeByteItem(task, visibleDestPath)
-                    taskState.putResult(task, visibleDestPath, failure.toTaskFailureMessage("创建失败"))
+                    taskState.putResult(task, visibleDestPath, failure.toTaskFailureMessage(AppStrings.ui_creation_failed))
                 }
                 return result
             }
@@ -1665,7 +1700,14 @@ class HttpShareRouteClientManager : KoinComponent {
                             force = force || isComplete,
                         )
                         val resultText =
-                            "下载进度 ${doneBytes.formatPercent(totalBytes)} (${doneBytes.formatBytes()}/${totalBytes.formatBytes()}), 速度 ${rateSample.speedPerSecond.formatSpeed()}, 剩余 ${rateSample.etaMs.formatDuration()}"
+                            AppStrings.message_task_progress_with_metrics.format(
+                                progress = AppStrings.ui_download_progress,
+                                percent = doneBytes.formatPercent(totalBytes),
+                                current = doneBytes.formatBytes(),
+                                total = totalBytes.formatBytes(),
+                                speed = rateSample.speedPerSecond.formatSpeed(),
+                                remaining = rateSample.etaMs.formatDuration(),
+                            )
                         LogKit.i(resultText)
                         taskState.putResult(task, visibleDestPath, resultText)
                         taskState.putRuntimeByteProgress(task, visibleDestPath, doneBytes)
@@ -1675,12 +1717,16 @@ class HttpShareRouteClientManager : KoinComponent {
                 }
             }
 
-            taskState.putResult(task, visibleDestPath, "开始下载")
+            taskState.putResult(
+                task,
+                visibleDestPath,
+                AppStrings.task_start_operation.format(operation = AppStrings.ui_download),
+            )
 
             val prepareResult = withBlockingFileIo { FileUtils.createFile(destPath) }
             if (prepareResult.isFailure || !prepareResult.getOrDefault(false)) {
-                val error = prepareResult.exceptionOrNull() ?: Exception("创建失败")
-                taskState.putResult(task, visibleDestPath, error.toTaskFailureMessage("创建失败"))
+                val error = prepareResult.exceptionOrNull() ?: Exception(AppStrings.ui_creation_failed)
+                taskState.putResult(task, visibleDestPath, error.toTaskFailureMessage(AppStrings.ui_creation_failed))
                 return Result.failure(error)
             }
 
@@ -1735,9 +1781,9 @@ class HttpShareRouteClientManager : KoinComponent {
                     }
                 }
                 if (streamResult.isFailure || !streamResult.getOrDefault(false)) {
-                    val error = streamResult.exceptionOrNull() ?: Exception("读取失败")
+                    val error = streamResult.exceptionOrNull() ?: Exception(AppStrings.file_read_failed)
                     recordFailure(error)
-                    taskState.putResult(task, visibleDestPath, error.toTaskFailureMessage("读取失败"))
+                    taskState.putResult(task, visibleDestPath, error.toTaskFailureMessage(AppStrings.file_read_failed))
                     LogKit.w("共享长流下载分段失败: task=${task.key}, dest=$visibleDestPath, error=${error.message}")
                     return@processHttpChunksUntilFailure false
                 }
@@ -1750,9 +1796,9 @@ class HttpShareRouteClientManager : KoinComponent {
             }
 
             if (!streamOk) {
-                val error = firstFailure ?: Exception("读取失败")
+                val error = firstFailure ?: Exception(AppStrings.file_read_failed)
                 taskState.clearRuntimeByteItem(task, visibleDestPath)
-                taskState.putResult(task, visibleDestPath, error.toTaskFailureMessage("读取失败"))
+                taskState.putResult(task, visibleDestPath, error.toTaskFailureMessage(AppStrings.file_read_failed))
                 return Result.failure(error)
             }
 
@@ -1765,7 +1811,7 @@ class HttpShareRouteClientManager : KoinComponent {
             return Result.failure(e)
         } catch (e: Exception) {
             taskState.clearRuntimeByteItem(task, visibleDestPath)
-            taskState.putResult(task, visibleDestPath, e.toTaskFailureMessage("下载失败"))
+            taskState.putResult(task, visibleDestPath, e.toTaskFailureMessage(AppStrings.ui_file_download_failed))
             LogKit.e("共享文件下载异常: task=${task.key}, dest=$visibleDestPath, error=${e.message}", e)
             return Result.failure(e)
         }

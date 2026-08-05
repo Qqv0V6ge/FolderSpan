@@ -524,8 +524,11 @@ data class Task(
     fun resultMessage(key: String, legacy: String): String =
         resultMessages[key].renderOrLegacy(legacy)
 
-    fun activeResultMessage(key: String, legacy: String): String =
-        activeResultMessages[key].renderOrLegacy(legacy)
+    fun activeResultMessage(key: String, displayText: String): String =
+        activeResultMessages[key]
+            ?.render()
+            ?.takeIf { message -> message.isNotBlank() }
+            ?: displayText
 
     fun displayMessage(legacy: String): String = localizedMessage.renderOrLegacy(legacy)
 

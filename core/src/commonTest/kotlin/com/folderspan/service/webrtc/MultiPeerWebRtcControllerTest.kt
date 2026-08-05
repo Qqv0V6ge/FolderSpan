@@ -20,6 +20,7 @@ import com.folderspan.test.createInMemorySettings
 import com.folderspan.test.runSuspendTest
 import com.folderspan.utils.SettingsUtils
 import kotlinx.coroutines.*
+import strings.AppStrings
 import kotlin.test.*
 
 class MultiPeerWebRtcControllerTest {
@@ -196,14 +197,19 @@ class MultiPeerWebRtcControllerTest {
 
         val formatted = formatWebRtcFileReadFailure(error)
 
-        assertEquals("读取文件失败: 文件仅保存在本地，不在内存中", formatted)
+        assertEquals(
+            AppStrings.webrtc_read_file_failed_with_detail.format(
+                detail = "文件仅保存在本地，不在内存中"
+            ),
+            formatted,
+        )
     }
 
     @Test
     fun fileReadFailureFallsBackToGenericReason() {
         val formatted = formatWebRtcFileReadFailure(null)
 
-        assertEquals("读取文件失败", formatted)
+        assertEquals(AppStrings.webrtc_read_file_failed, formatted)
     }
 
     @Test

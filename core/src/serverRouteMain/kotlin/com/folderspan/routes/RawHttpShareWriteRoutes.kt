@@ -20,6 +20,7 @@ import com.folderspan.utils.FileUtils
 import com.folderspan.utils.PathUtils
 import com.folderspan.utils.ProtoBufCodec
 import kotlin.io.encoding.Base64
+import strings.AppStrings
 
 internal enum class ShareWriteOperation {
     Upload,
@@ -302,13 +303,13 @@ private fun FileShareState.resolveCurrentShareAuthorization(
     fingerprint: ShareTokenFingerprint,
     operation: ShareWriteOperation,
 ): CurrentShareAuthorization {
-    if (token.isNullOrBlank()) throw AuthorityException("没有权限访问该路径")
-    val deviceToken = deviceToken[token] ?: throw AuthorityException("没有权限访问该路径")
+    if (token.isNullOrBlank()) throw AuthorityException(AppStrings.error_path_access_denied)
+    val deviceToken = deviceToken[token] ?: throw AuthorityException(AppStrings.error_path_access_denied)
     if (!deviceToken.fingerprint.matches(fingerprint)) {
         this.deviceToken.remove(token)
         shareToDevices.remove(deviceToken.deviceId)
         clearDeviceShareCapabilities(deviceToken.deviceId)
-        throw AuthorityException("没有权限访问该路径")
+        throw AuthorityException(AppStrings.error_path_access_denied)
     }
     val access = shareToDevices[deviceToken.deviceId] ?: throw AuthorityException("共享授权已撤销")
     val capabilities = resolveDeviceShareCapabilities(deviceToken.deviceId).normalized()

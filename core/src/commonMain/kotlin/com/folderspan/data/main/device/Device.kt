@@ -44,6 +44,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+import strings.AppStrings
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -301,7 +302,7 @@ data class Device(
 
         private fun Device.resolveTransferFileClient(): DeviceFileClient {
             return fileClient ?: host.values.firstOrNull()?.fileRouteClient
-            ?: throw DeviceEndpointUnavailableException("设备已断开连接")
+            ?: throw DeviceEndpointUnavailableException(AppStrings.message_task_device_disconnected)
         }
 
         private fun Device.peekTransferFileClient(): DeviceFileClient? {
@@ -310,7 +311,7 @@ data class Device(
 
         private fun Device.resolveTransferPathClient(): DevicePathClient {
             return pathClient ?: host.values.firstOrNull()?.pathRouteClient
-            ?: throw DeviceEndpointUnavailableException("设备已断开连接")
+            ?: throw DeviceEndpointUnavailableException(AppStrings.message_task_device_disconnected)
         }
 
         private fun Device.requiresTransportAgnosticCopy(): Boolean {
@@ -380,23 +381,23 @@ data class Device(
             destDevice: Device?,
         ) {
             if (!taskState.awaitIfPaused(task.key)) {
-                throw CancellationException("任务已取消")
+                throw CancellationException(AppStrings.message_task_cancelled)
             }
             if (taskState.isTaskCancelled(task.key)) {
-                throw CancellationException("任务已取消")
+                throw CancellationException(AppStrings.message_task_cancelled)
             }
             if (srcDevice != null && srcDevice.id != this@Device.id && deviceState.devices.none { it.id == srcDevice.id }) {
-                throw DeviceEndpointUnavailableException("源设备已断开连接")
+                throw DeviceEndpointUnavailableException(AppStrings.message_task_source_device_disconnected)
             }
             if (destDevice != null && destDevice.id != this@Device.id && deviceState.devices.none { it.id == destDevice.id }) {
-                throw DeviceEndpointUnavailableException("目标设备已断开连接")
+                throw DeviceEndpointUnavailableException(AppStrings.message_task_target_device_disconnected)
             }
         }
 
         private suspend fun createRemoteDirectory(path: String, client: DeviceFileClient): Result<Boolean> {
             return client.createFolders(listOf(path)).fold(
                 onSuccess = { results ->
-                    if (results.isNotEmpty()) results.first() else Result.failure(Exception("文件夹创建失败"))
+                    if (results.isNotEmpty()) results.first() else Result.failure(Exception(AppStrings.ui_folder_creation_failed))
                 },
                 onFailure = { error -> Result.failure(error) }
             )
@@ -405,7 +406,7 @@ data class Device(
         private suspend fun createRemoteFile(path: String, client: DeviceFileClient): Result<Boolean> {
             return client.createFiles(listOf(path)).fold(
                 onSuccess = { results ->
-                    if (results.isNotEmpty()) results.first() else Result.failure(Exception("创建失败"))
+                    if (results.isNotEmpty()) results.first() else Result.failure(Exception(AppStrings.ui_creation_failed))
                 },
                 onFailure = { error -> Result.failure(error) }
             )
@@ -422,11 +423,16 @@ data class Device(
         ): Result<Boolean> {
             suspend fun ensureRunning() = ensureTransportCopyActive(task, sourceDevice, targetDevice)
             val progressLabel = when {
-                sourceDevice == null && targetDevice != null -> "上传"
-                sourceDevice != null && targetDevice == null -> "下载"
-                else -> "传输"
+                sourceDevice == null && targetDevice != null -> AppStrings.ui_upload
+                sourceDevice != null && targetDevice == null -> AppStrings.ui_download
+                else -> AppStrings.ui_transfer
             }
-            val startText = "开始$progressLabel"
+            val progressText = when {
+                sourceDevice == null && targetDevice != null -> AppStrings.ui_upload_progress
+                sourceDevice != null && targetDevice == null -> AppStrings.ui_download_progress
+                else -> AppStrings.ui_transfer_progress
+            }
+            val startText = AppStrings.task_start_operation.format(operation = progressLabel)
             // Directory copies keep task counters on item granularity; only single-file
             // transfers should expose chunk counts as the task-level progress range.
             fun updateTaskChunkProgress(
@@ -491,7 +497,7 @@ data class Device(
                     while (isActive) {
                         if (taskState.isTaskCancelled(task.key)) {
                             runCatching {
-                                sourceWebRtcClient.cancelTransfer(streamRequestId, "任务已取消")
+                                sourceWebRtcClient.cancelTransfer(streamRequestId, AppStrings.message_task_cancelled)
                             }
                             break
                         }
@@ -555,7 +561,14 @@ data class Device(
                             taskState.putResult(
                                 task,
                                 targetPath,
-                                "下载进度 ${transferredBytes.formatPercent(totalBytes)} (${completedChunks}/${chunkCount}), 速度 ${rateSample.speedPerSecond.formatSpeed()}, 剩余 ${rateSample.etaMs.formatDuration()}"
+                                AppStrings.message_task_progress_with_metrics.format(
+                                    progress = AppStrings.ui_download_progress,
+                                    percent = transferredBytes.formatPercent(totalBytes),
+                                    current = completedChunks.toString(),
+                                    total = chunkCount.toString(),
+                                    speed = rateSample.speedPerSecond.formatSpeed(),
+                                    remaining = rateSample.etaMs.formatDuration(),
+                                )
                             )
                         },
                         requestId = streamRequestId,
@@ -574,7 +587,7 @@ data class Device(
                     while (isActive) {
                         if (taskState.isTaskCancelled(task.key)) {
                             runCatching {
-                                targetWebRtcClient.cancelTransfer(streamRequestId, "任务已取消")
+                                targetWebRtcClient.cancelTransfer(streamRequestId, AppStrings.message_task_cancelled)
                             }
                             break
                         }
@@ -638,7 +651,14 @@ data class Device(
                             taskState.putResult(
                                 task,
                                 targetPath,
-                                "上传进度 ${transferredBytes.formatPercent(totalBytes)} (${completedChunks}/${chunkCount}), 速度 ${rateSample.speedPerSecond.formatSpeed()}, 剩余 ${rateSample.etaMs.formatDuration()}"
+                                AppStrings.message_task_progress_with_metrics.format(
+                                    progress = AppStrings.ui_upload_progress,
+                                    percent = transferredBytes.formatPercent(totalBytes),
+                                    current = completedChunks.toString(),
+                                    total = chunkCount.toString(),
+                                    speed = rateSample.speedPerSecond.formatSpeed(),
+                                    remaining = rateSample.etaMs.formatDuration(),
+                                )
                             )
                         },
                         requestId = streamRequestId,
@@ -716,7 +736,14 @@ data class Device(
                     taskState.putResult(
                         task,
                         targetPath,
-                        "${progressLabel}进度 ${progress.transferredBytes.formatPercent(file.size)} (${doneBlocks}/${totalBlocks}), 速度 ${rateSample.speedPerSecond.formatSpeed()}, 剩余 ${rateSample.etaMs.formatDuration()}"
+                        AppStrings.message_task_progress_with_metrics.format(
+                            progress = progressText,
+                            percent = progress.transferredBytes.formatPercent(file.size),
+                            current = doneBlocks.toString(),
+                            total = totalBlocks.toString(),
+                            speed = rateSample.speedPerSecond.formatSpeed(),
+                            remaining = rateSample.etaMs.formatDuration(),
+                        )
                     )
                 },
             ).map { true }
@@ -740,8 +767,8 @@ data class Device(
             fun recordFailure(targetPath: String, message: String) {
                 failureCount++
                 if (firstFailedPath == null) firstFailedPath = targetPath
-                if (firstError == null) firstError = message.ifBlank { "复制失败" }
-                taskState.putResult(task, targetPath, message.ifBlank { "复制失败" })
+                if (firstError == null) firstError = message.ifBlank { AppStrings.ui_copy_failed }
+                taskState.putResult(task, targetPath, message.ifBlank { AppStrings.ui_copy_failed })
             }
 
             suspend fun recordEntryResult(
@@ -902,7 +929,7 @@ data class Device(
                             task = task,
                             preferredPath = targetPath,
                             error = result.exceptionOrNull(),
-                            fallback = "文件夹创建失败",
+                            fallback = AppStrings.ui_folder_creation_failed,
                         )
                     )
                 }
@@ -933,7 +960,7 @@ data class Device(
                             task = task,
                             preferredPath = targetPath,
                             error = result.exceptionOrNull(),
-                            fallback = "复制失败",
+                            fallback = AppStrings.ui_copy_failed,
                         )
                     )
                 }
@@ -1005,7 +1032,7 @@ data class Device(
 
             if (failureCount > 0) {
                 val summary = buildBatchTaskFailureMessage(
-                    operation = "复制",
+                    operation = AppStrings.ui_copy,
                     failureCount = failureCount,
                     firstFailedPath = firstFailedPath,
                     firstError = firstError,
@@ -1090,31 +1117,33 @@ data class Device(
                             val paused = taskState.isTaskPaused(task.key)
                             if (lastPaused != paused) {
                                 if (paused) {
-                                    taskState.putResult(task, destFileSimpleInfo.path, "正在请求远端暂停")
+                                    taskState.putResult(task, destFileSimpleInfo.path, TASK_REMOTE_PAUSE_REQUEST_MESSAGE)
                                     val result = runCatching {
                                         activeFileClient.controlCopy(copyRequestId, CopyPathControlAction.Pause)
                                     }.getOrNull()
                                     if (result?.isSuccess == true && result.getOrDefault(false)) {
-                                        taskState.putResult(task, destFileSimpleInfo.path, "暂停请求已发送，等待远端就绪")
+                                        taskState.putResult(task, destFileSimpleInfo.path, TASK_REMOTE_PAUSE_WAITING_MESSAGE)
                                     } else {
                                         taskState.putResult(
                                             task,
                                             destFileSimpleInfo.path,
-                                            result?.exceptionOrNull()?.message ?: "远端暂停请求失败"
+                                            result?.exceptionOrNull()?.message
+                                                ?: TASK_REMOTE_PAUSE_FAILURE_MESSAGE
                                         )
                                     }
                                 } else if (lastPaused != null) {
-                                    taskState.putResult(task, destFileSimpleInfo.path, "正在请求远端继续")
+                                    taskState.putResult(task, destFileSimpleInfo.path, TASK_REMOTE_RESUME_REQUEST_MESSAGE)
                                     val result = runCatching {
                                         activeFileClient.controlCopy(copyRequestId, CopyPathControlAction.Resume)
                                     }.getOrNull()
                                     if (result?.isSuccess == true && result.getOrDefault(false)) {
-                                        taskState.putResult(task, destFileSimpleInfo.path, "已恢复，等待继续复制")
+                                        taskState.putResult(task, destFileSimpleInfo.path, TASK_REMOTE_RESUME_WAITING_MESSAGE)
                                     } else {
                                         taskState.putResult(
                                             task,
                                             destFileSimpleInfo.path,
-                                            result?.exceptionOrNull()?.message ?: "远端继续请求失败"
+                                            result?.exceptionOrNull()?.message
+                                                ?: TASK_REMOTE_RESUME_FAILURE_MESSAGE
                                         )
                                     }
                                 }
@@ -1125,7 +1154,7 @@ data class Device(
                     }
                     taskState.putValue(task, "progressCur", "0")
                     taskState.putValue(task, "progressMax", "0")
-                    taskState.putResult(task, destFileSimpleInfo.path, "正在设备内复制")
+                    taskState.putResult(task, destFileSimpleInfo.path, AppStrings.ui_copying_within_device)
                     val copyResult = try {
                         activeFileClient.copyPath(
                             srcPath = srcFileSimpleInfo.path,
@@ -1135,9 +1164,13 @@ data class Device(
                                 taskState.putValue(task, "path", progress.path.ifBlank { destFileSimpleInfo.path })
                                 taskState.putValue(task, "progressCur", progress.progressCur.toString())
                                 taskState.putValue(task, "progressMax", progress.progressMax.toString())
-                                if (progress.message.isNotBlank()) {
-                                    taskState.putResult(task, destFileSimpleInfo.path, progress.message)
-                                }
+                                val message = progress.message.takeIf { it.isNotBlank() }
+                                    ?: AppStrings.message_task_progress_units.format(
+                                        progress = AppStrings.ui_copy_progress,
+                                        current = progress.progressCur.toString(),
+                                        total = progress.progressMax.toString(),
+                                    )
+                                taskState.putResult(task, destFileSimpleInfo.path, message)
                             }
                         )
                     } finally {
@@ -1153,7 +1186,7 @@ data class Device(
                                 task = task,
                                 preferredPath = destFileSimpleInfo.path,
                                 error = copyResult.exceptionOrNull(),
-                                fallback = "复制失败",
+                                fallback = AppStrings.ui_copy_failed,
                             )
                         )
                     }

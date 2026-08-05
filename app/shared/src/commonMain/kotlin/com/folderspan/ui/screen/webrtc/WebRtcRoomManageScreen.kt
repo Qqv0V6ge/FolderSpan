@@ -22,7 +22,7 @@ import com.folderspan.data.main.webrtc.isBusy
 import com.folderspan.data.main.webrtc.matchesActiveConfig
 import com.folderspan.service.webrtc.models.WebRtcConfig
 import com.folderspan.service.webrtc.models.WebRtcConnectionStatus
-import com.folderspan.service.webrtc.models.toRoomChineseLabel
+import com.folderspan.service.webrtc.models.toRoomDisplayLabel
 import com.folderspan.ui.components.filter.FilterOptionChip
 import com.folderspan.ui.components.filter.FilterSectionCard
 import com.folderspan.ui.components.filter.FilterSheetFrame
@@ -470,7 +470,7 @@ private fun WebRtcRoomListContent(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val connectionLabel = when {
-        isActiveRoom -> connectionStatus.toRoomChineseLabel()
+        isActiveRoom -> connectionStatus.toRoomDisplayLabel()
         !room.roomIdValid -> AppStrings.ui_configuration_exception
         else -> AppStrings.ui_not_connected
     }

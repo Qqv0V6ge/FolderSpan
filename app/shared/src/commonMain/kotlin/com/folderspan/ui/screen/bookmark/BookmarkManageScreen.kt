@@ -247,7 +247,10 @@ class BookmarkManageScreen : AppScreenRoute {
                                         {},
                                         modifier = Modifier.draggableHandle(),
                                     ) {
-                                        Icon(Icons.Rounded.DragHandle, contentDescription = "Reorder")
+                                        Icon(
+                                            Icons.Rounded.DragHandle,
+                                            contentDescription = AppStrings.ui_reorder,
+                                        )
                                     }
                                     return@BookmarkListItem
                                 }

@@ -26,6 +26,7 @@ import com.folderspan.utils.SettingsUtils
 import com.folderspan.utils.executeAsOneOrNullAwait
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import strings.AppStrings
 import kotlin.time.Clock
 
 private const val SHARE_PATH_LIST_MAX_CONCURRENT_REQUESTS = 24
@@ -55,7 +56,7 @@ internal suspend fun RawHttpApiDispatcher.handleShare(request: RawHttpRequest): 
 
 internal suspend fun RawHttpApiDispatcher.handleShareList(request: RawHttpRequest): RawHttpResponse {
     val body = request.decodeProtobuf<ListRequest>()
-    val token = request.authToken() ?: return shareFailure(AuthorityException("没有权限访问该路径"))
+    val token = request.authToken() ?: return shareFailure(AuthorityException(AppStrings.error_path_access_denied))
     val validation = runCatching {
         validateShareAndGetFiles(token, body.path, request.buildShareTokenFingerprint())
     }.getOrElse { return shareFailure(it.asException()) }
@@ -85,7 +86,7 @@ internal suspend fun RawHttpApiDispatcher.handleShareReadBytes(request: RawHttpR
         val body = request.decodeProtobuf<ReadBytesRequest>()
         val token = request.authToken()
             ?: return@withTransferStatus shareFailure(
-                AuthorityException("没有权限访问该路径"),
+                AuthorityException(AppStrings.error_path_access_denied),
                 transferStatusHeaders()
             )
         if (body.startOffset < 0L || body.endOffset < 0L || body.path.isEmpty() || body.startOffset > body.endOffset) {
@@ -132,7 +133,10 @@ internal suspend fun RawHttpApiDispatcher.handleShareStreamFile(request: RawHttp
     return withTransferStatus {
         val body = request.decodeProtobuf<ShareStreamFileRequest>()
         val token = request.authToken()
-            ?: return@withTransferStatus shareFailure(AuthorityException("没有权限访问该路径"), transferStatusHeaders())
+            ?: return@withTransferStatus shareFailure(
+                AuthorityException(AppStrings.error_path_access_denied),
+                transferStatusHeaders(),
+            )
         if (body.path.isBlank() || body.startOffset < 0L || body.endOffset < 0L || body.startOffset > body.endOffset) {
             return@withTransferStatus shareFailure(ParameterErrorException("读取参数无效"), transferStatusHeaders())
         }
@@ -335,14 +339,14 @@ private fun List<String>.isSafeShareRelativeSegments(): Boolean {
 
 internal fun RawHttpApiDispatcher.handleShareDisconnect(request: RawHttpRequest): RawHttpResponse {
     request.decodeProtobuf<EmptyRequest>()
-    val token = request.authToken() ?: return shareFailure(AuthorityException("没有权限访问该路径"))
+    val token = request.authToken() ?: return shareFailure(AuthorityException(AppStrings.error_path_access_denied))
     val deviceToken = fileShareState.deviceToken[token]
-        ?: return shareFailure(AuthorityException("没有权限访问该路径"))
+        ?: return shareFailure(AuthorityException(AppStrings.error_path_access_denied))
     if (!deviceToken.fingerprint.matches(request.buildShareTokenFingerprint())) {
         fileShareState.deviceToken.remove(token)
         fileShareState.shareToDevices.remove(deviceToken.deviceId)
         fileShareState.clearDeviceShareCapabilities(deviceToken.deviceId)
-        return shareFailure(AuthorityException("没有权限访问该路径"))
+        return shareFailure(AuthorityException(AppStrings.error_path_access_denied))
     }
     deviceState.markShareDisconnected(deviceToken.deviceId)
     return protobuf(Result.success(true).toSerializableResult())

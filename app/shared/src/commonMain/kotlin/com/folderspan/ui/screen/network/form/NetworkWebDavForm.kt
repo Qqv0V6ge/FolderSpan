@@ -156,7 +156,7 @@ internal fun LazyGridScope.NetworkWebDavForm(
             OutlinedTextField(
                 value = token,
                 onValueChange = onTokenChange,
-                label = { Text("Token") },
+                label = { Text(AppStrings.network_token_label) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )

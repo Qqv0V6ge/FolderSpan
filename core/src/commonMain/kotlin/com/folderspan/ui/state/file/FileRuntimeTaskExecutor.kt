@@ -1779,7 +1779,9 @@ internal class FileRuntimeTaskExecutor(
         val sourceClient = when (entry.srcProtocol) {
             FileProtocol.Local -> null
             FileProtocol.Device -> resolveDeviceFileClient(sourceDesk, entry.srcProtocolId)
-                ?: return Result.failure(DeviceEndpointUnavailableException("源设备已断开连接"))
+                ?: return Result.failure(
+                    DeviceEndpointUnavailableException(AppStrings.message_task_source_device_disconnected)
+                )
 
             FileProtocol.Share,
             FileProtocol.Network -> return null
@@ -1787,7 +1789,9 @@ internal class FileRuntimeTaskExecutor(
         val targetClient = when (entry.destProtocol) {
             FileProtocol.Local -> null
             FileProtocol.Device -> resolveDeviceFileClient(targetDesk, entry.destProtocolId)
-                ?: return Result.failure(DeviceEndpointUnavailableException("目标设备已断开连接"))
+                ?: return Result.failure(
+                    DeviceEndpointUnavailableException(AppStrings.message_task_target_device_disconnected)
+                )
 
             FileProtocol.Share,
             FileProtocol.Network -> return null
@@ -1826,7 +1830,9 @@ internal class FileRuntimeTaskExecutor(
             return when (entry.srcProtocol) {
                 FileProtocol.Local -> FileUtils.readFileRange(entry.srcPath, startOffset, endOffset)
                 FileProtocol.Device -> sourceClient?.readBytes(entry.srcPath, startOffset, endOffset)
-                    ?: Result.failure(DeviceEndpointUnavailableException("源设备已断开连接"))
+                    ?: Result.failure(
+                        DeviceEndpointUnavailableException(AppStrings.message_task_source_device_disconnected)
+                    )
 
                 FileProtocol.Share,
                 FileProtocol.Network -> Result.failure(Exception("不支持文件恢复"))
@@ -1853,7 +1859,9 @@ internal class FileRuntimeTaskExecutor(
                     path = entry.destPath,
                     byteArray = bytes,
                     startOffset = startOffset,
-                ) ?: Result.failure(DeviceEndpointUnavailableException("目标设备已断开连接"))
+                ) ?: Result.failure(
+                    DeviceEndpointUnavailableException(AppStrings.message_task_target_device_disconnected)
+                )
 
                 FileProtocol.Share,
                 FileProtocol.Network -> Result.failure(Exception("不支持文件恢复"))
@@ -1989,7 +1997,9 @@ internal class FileRuntimeTaskExecutor(
 
             FileProtocol.Device -> {
                 val device = resolveDevice(currentDesk(), entry.destProtocolId)
-                    ?: return Result.failure(DeviceEndpointUnavailableException("目标设备已断开连接"))
+                    ?: return Result.failure(
+                        DeviceEndpointUnavailableException(AppStrings.message_task_target_device_disconnected)
+                    )
                 device.files.createFolders(listOf(entry.destPath)).fold(
                     onSuccess = { results -> results.firstOrNull() ?: Result.failure(Exception("文件夹创建失败")) },
                     onFailure = { failure -> Result.failure(failure) }
@@ -1998,7 +2008,9 @@ internal class FileRuntimeTaskExecutor(
 
             FileProtocol.Network -> {
                 val networkAccess = resolveNetworkAccess(currentDesk(), entry.destProtocolId)
-                    ?: return Result.failure(TaskEndpointUnavailableException("目标网络已断开连接"))
+                    ?: return Result.failure(
+                        TaskEndpointUnavailableException(AppStrings.message_task_target_network_disconnected)
+                    )
                 val separator = resolveProtocolPathSeparator(entry.destProtocol, entry.destProtocolId)
                 val (parentPath, name) = splitParentAndName(entry.destPath, separator)
                 networkAccess.createFolder(parentPath, name)
@@ -2014,7 +2026,9 @@ internal class FileRuntimeTaskExecutor(
 
             FileProtocol.Device -> {
                 val device = resolveDevice(currentDesk(), entry.destProtocolId)
-                    ?: return Result.failure(DeviceEndpointUnavailableException("目标设备已断开连接"))
+                    ?: return Result.failure(
+                        DeviceEndpointUnavailableException(AppStrings.message_task_target_device_disconnected)
+                    )
                 device.files.createFiles(listOf(entry.destPath)).fold(
                     onSuccess = { results -> results.firstOrNull() ?: Result.failure(Exception("创建空文件失败")) },
                     onFailure = { failure -> Result.failure(failure) }
@@ -2023,7 +2037,9 @@ internal class FileRuntimeTaskExecutor(
 
             FileProtocol.Network -> {
                 val networkAccess = resolveNetworkAccess(currentDesk(), entry.destProtocolId)
-                    ?: return Result.failure(TaskEndpointUnavailableException("目标网络已断开连接"))
+                    ?: return Result.failure(
+                        TaskEndpointUnavailableException(AppStrings.message_task_target_network_disconnected)
+                    )
                 val separator = resolveProtocolPathSeparator(entry.destProtocol, entry.destProtocolId)
                 val (parentPath, name) = splitParentAndName(entry.destPath, separator)
                 networkAccess.createFile(parentPath, name)
@@ -2122,7 +2138,9 @@ internal class FileRuntimeTaskExecutor(
 
             FileProtocol.Device -> {
                 val device = resolveDevice(currentDesk(), entry.srcProtocolId)
-                    ?: return Result.failure(DeviceEndpointUnavailableException("来源设备已断开连接"))
+                    ?: return Result.failure(
+                        DeviceEndpointUnavailableException(AppStrings.message_task_source_device_disconnected)
+                    )
                 if (entry.isDirectory) {
                     device.paths.deleteDirectory(entry.srcPath)
                 } else {
@@ -2137,7 +2155,9 @@ internal class FileRuntimeTaskExecutor(
 
             FileProtocol.Network -> {
                 val networkAccess = resolveNetworkAccess(currentDesk(), entry.srcProtocolId)
-                    ?: return Result.failure(TaskEndpointUnavailableException("来源网络已断开连接"))
+                    ?: return Result.failure(
+                        TaskEndpointUnavailableException(AppStrings.message_task_source_network_disconnected)
+                    )
                 networkAccess.delete(entry.srcPath, entry.isDirectory)
             }
 
@@ -2165,12 +2185,35 @@ internal class FileRuntimeTaskExecutor(
         protocol: FileProtocol,
         isSource: Boolean,
     ): Throwable {
-        val label = if (isSource) AppStrings.ui_source else AppStrings.ui_target
         return when (protocol) {
-            FileProtocol.Device -> DeviceEndpointUnavailableException("${label}设备已断开连接")
-            FileProtocol.Share -> ShareSessionUnavailableException("${label}共享会话已失效")
-            FileProtocol.Network -> TaskEndpointUnavailableException("${label}网络已断开连接")
-            FileProtocol.Local -> Exception("${label}路径不可用")
+            FileProtocol.Device -> DeviceEndpointUnavailableException(
+                if (isSource) {
+                    AppStrings.message_task_source_device_disconnected
+                } else {
+                    AppStrings.message_task_target_device_disconnected
+                }
+            )
+            FileProtocol.Share -> ShareSessionUnavailableException(
+                if (isSource) {
+                    AppStrings.message_task_source_share_session_expired
+                } else {
+                    AppStrings.message_task_target_share_session_expired
+                }
+            )
+            FileProtocol.Network -> TaskEndpointUnavailableException(
+                if (isSource) {
+                    AppStrings.message_task_source_network_disconnected
+                } else {
+                    AppStrings.message_task_target_network_disconnected
+                }
+            )
+            FileProtocol.Local -> Exception(
+                if (isSource) {
+                    AppStrings.message_task_source_path_unavailable
+                } else {
+                    AppStrings.message_task_target_path_unavailable
+                }
+            )
         }
     }
 

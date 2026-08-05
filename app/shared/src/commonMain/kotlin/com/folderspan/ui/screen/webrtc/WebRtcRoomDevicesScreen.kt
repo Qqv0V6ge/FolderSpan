@@ -22,7 +22,7 @@ import com.folderspan.extensions.DeviceIcon
 import com.folderspan.service.webrtc.controller.core.WebRtcPeerSessionSummary
 import com.folderspan.service.webrtc.models.WebRtcConnectionStatus
 import com.folderspan.service.webrtc.models.WebRtcPeerSessionDisplayStatus
-import com.folderspan.service.webrtc.models.toChineseLabel
+import com.folderspan.service.webrtc.models.toDisplayLabel
 import com.folderspan.service.webrtc.signaling.SignalingDevice
 import com.folderspan.ui.components.grid.GridListErrorState
 import com.folderspan.ui.navigation.AppScreenRoute
@@ -152,7 +152,7 @@ private fun RoomPeerCard(
                 MaterialTheme.colorScheme.onSurfaceVariant
             }
         ),
-        overlineContent = { Text(peerState.displayStatus.toChineseLabel()) },
+        overlineContent = { Text(peerState.displayStatus.toDisplayLabel()) },
         headlineContent = {
             Text(
                 text = peerState.peer.displayName(),

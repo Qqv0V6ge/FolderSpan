@@ -11,6 +11,7 @@ import com.folderspan.utils.FileUtils
 import com.folderspan.utils.PathUtils
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
+import strings.AppStrings
 
 class DeviceFileCopyService(
     private val deviceCertificateState: DeviceCertificateState,
@@ -61,7 +62,7 @@ class DeviceFileCopyService(
                                     progressCur = latestProgress.progressCur,
                                     progressMax = latestProgress.progressMax,
                                     path = latestProgress.path.ifBlank { request.destPath },
-                                    message = "已暂停，等待继续复制"
+                                    message = AppStrings.task_copy_paused_waiting
                                 )
                             )
                         }
@@ -81,7 +82,7 @@ class DeviceFileCopyService(
                                 progressCur = latestProgress.progressCur,
                                 progressMax = latestProgress.progressMax,
                                 path = request.destPath,
-                                message = "正在完成复制结果"
+                                message = AppStrings.task_copy_finalizing
                             )
                         )
 
@@ -102,7 +103,7 @@ class DeviceFileCopyService(
                 progressMax = latestProgress.progressMax,
                 path = request.destPath,
                 message = copyResult.exceptionOrNull()?.message
-                    ?: if (copyResult.getOrDefault(false)) "复制完成" else "复制失败",
+                    ?: if (copyResult.getOrDefault(false)) AppStrings.ui_copy_completed else AppStrings.ui_copy_failed,
                 done = true,
                 success = copyResult.isSuccess && copyResult.getOrDefault(false),
             )

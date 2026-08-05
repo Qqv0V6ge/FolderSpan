@@ -666,7 +666,7 @@ private fun FileInfoDialogContainer(
                 fileState.summarizeFileProperties(fileInfo) { summary ->
                     propertySummary = summary
                 }.onFailure { throwable ->
-                    errorText = throwable.message.orEmpty()
+                    errorText = throwable.message ?: AppStrings.ui_operation_failed
                 }
             } finally {
                 isTraversing = false
@@ -678,7 +678,9 @@ private fun FileInfoDialogContainer(
         fullInfoError = ""
         fileState.getFileInfo(fileInfo.path)
             .onSuccess { info -> fullInfo = info }
-            .onFailure { throwable -> fullInfoError = throwable.message.orEmpty() }
+            .onFailure { throwable ->
+                fullInfoError = throwable.message ?: AppStrings.ui_operation_failed
+            }
     }
 
     val fileTypeText = remember(fileInfo, fileFilterState.filterFileTypes) {

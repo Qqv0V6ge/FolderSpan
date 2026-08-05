@@ -354,7 +354,7 @@ fun appDrawerAccountHeaderClickRoute(): AppScreenRoute =
     ProRoutes.userProfileScreen()
 
 fun appDrawerAccountHeader(session: AuthSession?): AppDrawerAccountHeader {
-    if (session == null) return AppDrawerAccountHeader(title = "FolderSpan")
+    if (session == null) return AppDrawerAccountHeader(title = AppStrings.app_name)
 
     val loginData = session.loginData
     val name = loginData.stringValue("name")

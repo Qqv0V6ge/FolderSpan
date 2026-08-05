@@ -81,7 +81,7 @@ class LegacyWebRtcSettingsRemovalTest {
         }
 
         listOf(
-            "WebRTC",
+            "AppStrings.webrtc_label",
             "isShowWebRtc",
             "updateShowWebRtc",
         ).forEach { token ->

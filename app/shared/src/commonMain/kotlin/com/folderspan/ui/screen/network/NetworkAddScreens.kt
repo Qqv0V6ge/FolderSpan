@@ -432,7 +432,8 @@ class NetworkAddEntryScreen : AppScreenRoute {
                         AppStrings.ui_connection_successful
                     } else {
                         val reason = result.exceptionOrNull()?.message?.ifBlank { null }
-                        reason?.let { AppStrings.ui_connection_failed_arg0.format(arg0 = (it).toString()) } ?: AppStrings.ui_connection_failed
+                        reason?.let { AppStrings.ui_connection_failed_arg0.format(arg0 = it) }
+                            ?: AppStrings.ui_connection_failed
                     }
                     snackbarHostState.showSnackbar(message)
                 } catch (t: Throwable) {
@@ -441,7 +442,8 @@ class NetworkAddEntryScreen : AppScreenRoute {
                         reason?.contains("Fail to fetch", ignoreCase = true) == true ||
                                 reason?.contains("Failed to fetch", ignoreCase = true) == true ->
                             AppStrings.ui_connection_failed_browser_cannot_access_target_service_check_endpoint
-                        else -> reason?.let { AppStrings.ui_connection_failed_arg0.format(arg0 = (it).toString()) } ?: AppStrings.ui_connection_failed
+                        else -> reason?.let { AppStrings.ui_connection_failed_arg0.format(arg0 = it) }
+                            ?: AppStrings.ui_connection_failed
                     }
                     snackbarHostState.showSnackbar(message)
                 } finally {

@@ -576,7 +576,7 @@ object HomeScreen : AppScreenRoute {
                 fileState.summarizeFileProperties(fileInfos) { summary ->
                     propertySummary = summary
                 }.onFailure { throwable ->
-                    errorText = throwable.message.orEmpty()
+                    errorText = throwable.message ?: AppStrings.ui_operation_failed
                 }
             } finally {
                 isTraversing = false

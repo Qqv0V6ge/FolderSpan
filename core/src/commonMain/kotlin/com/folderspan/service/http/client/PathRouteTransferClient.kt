@@ -15,6 +15,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import strings.AppStrings
 
 internal class PathRouteTransferClient(
     private val manager: HttpRouteClientManager,
@@ -282,7 +283,9 @@ internal class PathRouteTransferClient(
                 val socketDevice =
                     deviceState.socketDevices.firstOrNull { device -> device.id == destFileSimpleInfo.protocolId && device.httpClient != null }
                 if (socketDevice == null) {
-                    return Result.failure(DeviceEndpointUnavailableException("目标设备已断开连接"))
+                    return Result.failure(
+                        DeviceEndpointUnavailableException(AppStrings.message_task_target_device_disconnected)
+                    )
                 }
                 val fileService: FileRouteClient = socketDevice.httpClient!!.fileRouteClient
 
@@ -420,7 +423,9 @@ internal class PathRouteTransferClient(
                         deviceState.socketDevices
                             .firstOrNull { device -> device.id == destFileSimpleInfo.protocolId && device.httpClient != null }
                     if (socketDevice == null) {
-                        return Result.failure(DeviceEndpointUnavailableException("目标设备已断开连接"))
+                        return Result.failure(
+                            DeviceEndpointUnavailableException(AppStrings.message_task_target_device_disconnected)
+                        )
                     }
                     fileService = socketDevice.httpClient!!.fileRouteClient
                 }
@@ -498,7 +503,7 @@ internal class PathRouteTransferClient(
                             .firstOrNull { device -> device.id == destFileSimpleInfo.protocolId && device.httpClient != null }
                     if (socketDevice == null) {
                         taskState.removeResult(task, "")
-                        throw DeviceEndpointUnavailableException("目标设备已断开连接")
+                        throw DeviceEndpointUnavailableException(AppStrings.message_task_target_device_disconnected)
                     }
                     fileService = socketDevice.httpClient!!.fileRouteClient
                 }
@@ -577,7 +582,7 @@ internal class PathRouteTransferClient(
                         task = task,
                         preferredPath = targetPath,
                         error = result.exceptionOrNull(),
-                        fallback = "复制失败",
+                        fallback = AppStrings.ui_copy_failed,
                     ),
                     false,
                 )
@@ -785,7 +790,7 @@ internal class PathRouteTransferClient(
         taskState.removeResult(task, "")
         if (failureCount > 0) {
             val summary = buildBatchTaskFailureMessage(
-                operation = "复制",
+                operation = AppStrings.ui_copy,
                 failureCount = failureCount,
                 firstFailedPath = firstFailedPath,
                 firstError = firstError,

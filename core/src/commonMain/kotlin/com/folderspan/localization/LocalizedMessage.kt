@@ -412,10 +412,10 @@ data class LocalizedMessage(
 }
 
 fun LocalizedMessage?.renderOrLegacy(legacy: String): String {
-    val localized = if (this != null && key.isBlank()) {
-        LocalizedMessage.fromLegacy(fallbackDetail ?: legacy)
-    } else {
-        this
+    val localized = when {
+        this == null -> LocalizedMessage.fromLegacy(legacy)
+        key.isBlank() -> LocalizedMessage.fromLegacy(fallbackDetail ?: legacy)
+        else -> this
     }
     val rendered = localized?.render().orEmpty()
     return rendered.ifBlank { legacy }

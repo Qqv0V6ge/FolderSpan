@@ -31,6 +31,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
+import strings.AppStrings
 
 class WebRtcStreamTransferFailureJvmTest {
     @Test
@@ -69,7 +70,7 @@ class WebRtcStreamTransferFailureJvmTest {
             }
 
             assertTrue(result.isFailure)
-            assertEquals("目标设备连接未就绪", result.exceptionOrNull()?.message)
+            assertEquals(AppStrings.error_path_access_denied, result.exceptionOrNull()?.message)
             assertFalse(Files.exists(directory.resolve("dest.bin")))
         } finally {
             scope.cancel()

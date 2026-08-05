@@ -19,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import strings.AppStrings
 
 data class PreparedWriteBytesRequest(
     val path: String,
@@ -420,7 +421,7 @@ class DeviceFileService(
         val authResult = ensureAuthorized(authToken)
         if (authResult.isFailure) return Result.failure(authResult.exceptionOrNull()!!)
         if (deviceCertificateState.checkPermission(authToken, path, "read")) {
-            return Result.failure(AuthorityException("没有权限访问该路径"))
+            return Result.failure(AuthorityException(AppStrings.error_path_access_denied))
         }
         val validateResult = validate()
         if (validateResult.isFailure) return Result.failure(validateResult.exceptionOrNull()!!)
@@ -444,7 +445,7 @@ class DeviceFileService(
         val authResult = ensureAuthorized(authToken)
         if (authResult.isFailure) return Result.failure(authResult.exceptionOrNull()!!)
         if (deviceCertificateState.checkPermission(authToken, path, "read")) {
-            return Result.failure(AuthorityException("没有权限访问该路径"))
+            return Result.failure(AuthorityException(AppStrings.error_path_access_denied))
         }
         val validateResult = validate()
         if (validateResult.isFailure) return Result.failure(validateResult.exceptionOrNull()!!)

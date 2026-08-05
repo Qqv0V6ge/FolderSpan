@@ -16,6 +16,7 @@ import com.folderspan.service.webrtc.signaling.isValidRoomId
 import com.folderspan.utils.LogKit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import strings.AppStrings
 
 abstract class MultiPeerWebRtcControllerConnection(
     scope: CoroutineScope,
@@ -156,7 +157,10 @@ abstract class MultiPeerWebRtcControllerConnection(
         }
     }
 
-    fun rejectConnectRequest(remoteId: String, message: String = "连接请求已被拒绝") {
+    fun rejectConnectRequest(
+        remoteId: String,
+        message: String = AppStrings.webrtc_connection_request_rejected,
+    ) {
         val config = currentConfig ?: return
         val session = ensureSession(remoteId)
         val isConnected = session.isConnected()

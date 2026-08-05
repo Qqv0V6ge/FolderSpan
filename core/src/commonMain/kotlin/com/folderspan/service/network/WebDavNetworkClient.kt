@@ -7,6 +7,7 @@ import com.folderspan.exception.NetworkUnsupportedException
 import com.folderspan.service.http.client.createNoProxyHttpClient
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
+import strings.AppStrings
 import io.ktor.client.*
 import io.ktor.client.plugins.auth.*
 import io.ktor.client.plugins.auth.providers.*
@@ -255,7 +256,9 @@ internal class WebDavNetworkClient(
             if (!response.status.isSuccess()) {
                 val body = response.bodyAsText()
                 LogKit.w("WebDav 复制失败: HTTP ${response.status.value} $body")
-                val message = body.ifBlank { "WebDav 复制失败: HTTP ${response.status.value}" }
+                val message = body.ifBlank {
+                    "${AppStrings.ui_copy_failed}: HTTP ${response.status.value}"
+                }
                 val error = when (response.status) {
                     HttpStatusCode.MethodNotAllowed,
                     HttpStatusCode.NotImplemented -> NetworkUnsupportedException(message)

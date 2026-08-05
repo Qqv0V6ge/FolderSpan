@@ -1,5 +1,6 @@
 package com.folderspan.service.webrtc.models
 
+import strings.AppStrings
 enum class WebRtcPeerSessionDisplayStatus {
     Idle,
     WaitingForApproval,
@@ -36,25 +37,24 @@ fun resolveWebRtcPeerSessionDisplayStatus(
     }
 }
 
-fun WebRtcPeerSessionDisplayStatus.toChineseLabel(): String {
+fun WebRtcPeerSessionDisplayStatus.toDisplayLabel(): String {
     return when (this) {
-        WebRtcPeerSessionDisplayStatus.Idle -> "未连接"
-        WebRtcPeerSessionDisplayStatus.WaitingForApproval -> "等待对端批准"
-        WebRtcPeerSessionDisplayStatus.IceNegotiating -> "ICE 协商中"
-        WebRtcPeerSessionDisplayStatus.EstablishingDataChannel -> "数据通道建立中"
-        WebRtcPeerSessionDisplayStatus.Connected -> "已连接"
-        WebRtcPeerSessionDisplayStatus.Disconnected -> "已断开"
-        WebRtcPeerSessionDisplayStatus.Error -> "错误"
+        WebRtcPeerSessionDisplayStatus.Idle -> AppStrings.ui_not_connected
+        WebRtcPeerSessionDisplayStatus.WaitingForApproval -> AppStrings.webrtc_waiting_for_peer_approval
+        WebRtcPeerSessionDisplayStatus.IceNegotiating -> AppStrings.webrtc_ice_negotiating
+        WebRtcPeerSessionDisplayStatus.EstablishingDataChannel -> AppStrings.webrtc_establishing_data_channel
+        WebRtcPeerSessionDisplayStatus.Connected -> AppStrings.ui_connected
+        WebRtcPeerSessionDisplayStatus.Disconnected -> AppStrings.webrtc_disconnected
+        WebRtcPeerSessionDisplayStatus.Error -> AppStrings.ui_error
     }
 }
 
-fun WebRtcConnectionStatus.toRoomChineseLabel(): String {
+fun WebRtcConnectionStatus.toRoomDisplayLabel(): String {
     return when (this) {
-        WebRtcConnectionStatus.Idle -> "未加入房间"
-        WebRtcConnectionStatus.Connecting -> "等待加入房间"
-        WebRtcConnectionStatus.Connected -> "已连接"
-        WebRtcConnectionStatus.Disconnected -> "已离开房间"
-        WebRtcConnectionStatus.Error -> "错误"
+        WebRtcConnectionStatus.Idle -> AppStrings.webrtc_not_in_room
+        WebRtcConnectionStatus.Connecting -> AppStrings.webrtc_waiting_to_join_room
+        WebRtcConnectionStatus.Connected -> AppStrings.ui_connected
+        WebRtcConnectionStatus.Disconnected -> AppStrings.webrtc_left_room
+        WebRtcConnectionStatus.Error -> AppStrings.ui_error
     }
 }
-

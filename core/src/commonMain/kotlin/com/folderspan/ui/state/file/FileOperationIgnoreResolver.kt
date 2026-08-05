@@ -20,6 +20,7 @@ import com.folderspan.ui.state.main.TaskType
 import com.folderspan.utils.FileUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import strings.AppStrings
 
 internal class FileOperationIgnoreResolver(
     private val database: FolderSpanDatabase,
@@ -61,7 +62,9 @@ internal class FileOperationIgnoreResolver(
 
             FileProtocol.Device -> {
                 val device = resolveDevice(currentDesk(), protocolId)
-                    ?: return Result.failure(DeviceEndpointUnavailableException("源设备已断开连接"))
+                    ?: return Result.failure(
+                        DeviceEndpointUnavailableException(AppStrings.message_task_source_device_disconnected)
+                    )
                 device.files.readLines(filePath)
             }
 
@@ -76,12 +79,14 @@ internal class FileOperationIgnoreResolver(
         separator: String,
     ): Result<List<String>> {
         val share = deviceState.shares.firstOrNull { item -> item.id == protocolId }
-            ?: return Result.failure(ShareSessionUnavailableException("源共享会话已失效"))
+            ?: return Result.failure(
+                ShareSessionUnavailableException(AppStrings.message_task_source_share_session_expired)
+            )
         val file = resolveOperationIgnoreFileInfo(filePath, separator) { parent ->
             share.getFileList(parent)
-        } ?: return Result.failure(IllegalStateException("ignore 文件不存在"))
+        } ?: return Result.failure(IllegalStateException(AppStrings.operation_ignore_file_not_found))
         if (file.isDirectory || file.size < 0 || file.size > IGNORE_FILE_OPERATION_MAX_BYTES) {
-            return Result.failure(IllegalArgumentException("ignore 文件不可读取"))
+            return Result.failure(IllegalArgumentException(AppStrings.operation_ignore_file_unreadable))
         }
         return share.readBytes(file.path, 0, file.size)
             .map { bytes -> bytes.decodeToString().lines() }
@@ -93,14 +98,18 @@ internal class FileOperationIgnoreResolver(
         separator: String,
     ): Result<List<String>> {
         val networkAccess = resolveNetworkAccess(currentDesk(), protocolId)
-            ?: return Result.failure(TaskEndpointUnavailableException("来源网络已断开连接"))
+            ?: return Result.failure(
+                TaskEndpointUnavailableException(AppStrings.message_task_source_network_disconnected)
+            )
         val reader = networkAccess as? ChunkReadableNetworkAccess
-            ?: return Result.failure(IllegalStateException("当前网络磁盘不支持读取 ignore 文件"))
+            ?: return Result.failure(
+                IllegalStateException(AppStrings.operation_ignore_network_read_not_supported)
+            )
         val file = resolveOperationIgnoreFileInfo(filePath, separator) { parent ->
             networkAccess.getList(parent)
-        } ?: return Result.failure(IllegalStateException("ignore 文件不存在"))
+        } ?: return Result.failure(IllegalStateException(AppStrings.operation_ignore_file_not_found))
         if (file.isDirectory || file.size < 0 || file.size > IGNORE_FILE_OPERATION_MAX_BYTES) {
-            return Result.failure(IllegalArgumentException("ignore 文件不可读取"))
+            return Result.failure(IllegalArgumentException(AppStrings.operation_ignore_file_unreadable))
         }
 
         val chunks = mutableListOf<ByteArray>()

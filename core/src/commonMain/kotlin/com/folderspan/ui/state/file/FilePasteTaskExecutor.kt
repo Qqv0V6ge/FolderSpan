@@ -193,7 +193,9 @@ internal class FilePasteTaskExecutor(
 
             FileProtocol.Device -> {
                 val device = resolveDevice(currentDesk(), target.protocolId)
-                    ?: return Result.failure(DeviceEndpointUnavailableException("目标设备已断开连接"))
+                    ?: return Result.failure(
+                        DeviceEndpointUnavailableException(AppStrings.message_task_target_device_disconnected)
+                    )
                 if (target.isDirectory) {
                     device.paths.deleteDirectory(target.path)
                 } else {
@@ -208,7 +210,9 @@ internal class FilePasteTaskExecutor(
 
             FileProtocol.Network -> {
                 val networkAccess = resolveNetworkAccess(currentDesk(), target.protocolId)
-                    ?: return Result.failure(TaskEndpointUnavailableException("目标网络已断开连接"))
+                    ?: return Result.failure(
+                        TaskEndpointUnavailableException(AppStrings.message_task_target_network_disconnected)
+                    )
                 networkAccess.delete(target.path, target.isDirectory)
             }
 

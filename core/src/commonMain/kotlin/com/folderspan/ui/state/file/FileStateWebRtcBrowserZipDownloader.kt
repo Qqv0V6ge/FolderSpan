@@ -148,9 +148,13 @@ internal class FileStateWebRtcBrowserZipDownloader(
         root: FileSimpleInfo,
     ): Result<Boolean> {
         val device = findWebRtcDeviceForDownload(root)
-            ?: return Result.failure(DeviceEndpointUnavailableException("源设备已断开连接"))
+            ?: return Result.failure(
+                DeviceEndpointUnavailableException(AppStrings.message_task_source_device_disconnected)
+            )
         val webRtcClient = device.fileClient as? WebRtcDeviceFileClient
-            ?: return Result.failure(DeviceEndpointUnavailableException("源设备未启用 WebRTC 文件传输"))
+            ?: return Result.failure(
+                DeviceEndpointUnavailableException(AppStrings.message_task_source_device_webrtc_disabled)
+            )
         return try {
             taskState.putResult(task, root.path, AppStrings.ui_scanning_folder)
             val scanProgressPublisher = taskState.buildCopyScanProgressPublisher(task)
@@ -265,9 +269,13 @@ internal class FileStateWebRtcBrowserZipDownloader(
     ): Result<Boolean> {
         if (plan.roots.isEmpty()) return Result.success(true)
         val device = findWebRtcDeviceForDownload(plan.roots.first().source)
-            ?: return Result.failure(DeviceEndpointUnavailableException("源设备已断开连接"))
+            ?: return Result.failure(
+                DeviceEndpointUnavailableException(AppStrings.message_task_source_device_disconnected)
+            )
         val webRtcClient = device.fileClient as? WebRtcDeviceFileClient
-            ?: return Result.failure(DeviceEndpointUnavailableException("源设备未启用 WebRTC 文件传输"))
+            ?: return Result.failure(
+                DeviceEndpointUnavailableException(AppStrings.message_task_source_device_webrtc_disabled)
+            )
         return try {
             taskState.putResult(task, plan.fileName, AppStrings.ui_scanning_files)
             val separator = device.pathSeparator.ifBlank { "/" }

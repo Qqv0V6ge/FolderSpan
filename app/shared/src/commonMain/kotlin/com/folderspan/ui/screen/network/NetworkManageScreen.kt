@@ -241,7 +241,7 @@ class NetworkManageScreen : AppScreenRoute {
                                         }
                                     )
                                     DropdownMenuItem(
-                                        text = { Text("Host") },
+                                        text = { Text(AppStrings.network_host_label) },
                                         onClick = {
                                             val isCurrent = sortOption == NetworkSortOption.Host
                                             sortOption = NetworkSortOption.Host
@@ -835,7 +835,7 @@ private fun NetworkFilterSheet(
                     )
                     FilterOptionChip(
                         selected = filterByHost,
-                        label = "Host",
+                        label = AppStrings.network_host_label,
                         onClick = {
                             if (filterByHost && !filterByName) return@FilterOptionChip
                             onFilterByHostChange(!filterByHost)

@@ -81,7 +81,7 @@ class PageSettingsScreen : AppScreenRoute {
 
                 item {
                     PageVisibilitySwitchItem(
-                        title = "WebRTC",
+                        title = AppStrings.webrtc_label,
                         subtitle = AppStrings.ui_show_webrtc_page_sidebar,
                         checked = isShowWebRtc,
                         onCheckedChange = drawerState::updateShowWebRtc

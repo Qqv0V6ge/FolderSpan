@@ -42,6 +42,10 @@ class LocalizedMessageSerializationTest {
 
         assertEquals(legacy.result, decoded.result)
         assertTrue(decoded.resultMessages.isEmpty())
+        LibresSettings.languageCode = "en"
+        assertEquals("Device offline", decoded.resultMessage("/tmp/a", "设备离线"))
+
+        LibresSettings.languageCode = "zhHans"
         assertEquals("设备离线", decoded.resultMessage("/tmp/a", "设备离线"))
     }
 
@@ -228,6 +232,38 @@ class LocalizedMessageSerializationTest {
 
         assertEquals("", migrated.key)
         assertEquals("远端返回：E_CUSTOM", migrated.render())
+    }
+
+    @Test
+    fun unknownLegacyFailurePreservesOriginalDetail() {
+        val task = Task(
+            taskType = TaskType.Copy,
+            status = StatusEnum.FAILURE,
+            result = mapOf("/tmp/a" to "创建父目录失败"),
+        )
+
+        LibresSettings.languageCode = "en"
+        assertEquals("创建父目录失败", task.resultMessage("/tmp/a", "创建父目录失败"))
+
+        LibresSettings.languageCode = "zhHans"
+        assertEquals("创建父目录失败", task.resultMessage("/tmp/a", "创建父目录失败"))
+    }
+
+    @Test
+    fun localizedNotificationPreservesFailureDetail() {
+        val message = LocalizedMessage(
+            key = LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_VIEW_FAILURE_BODY_WITH_DETAIL,
+            args = mapOf(
+                "deviceName" to "Laptop",
+                "reason" to "远端路径不存在",
+            ),
+        )
+
+        LibresSettings.languageCode = "en"
+        assertEquals("Unable to connect to Laptop: 远端路径不存在", message.render())
+
+        LibresSettings.languageCode = "zhHans"
+        assertEquals("无法连接到 Laptop: 远端路径不存在", message.render())
     }
 
     @Test

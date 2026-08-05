@@ -20,6 +20,7 @@ import kotlinx.serialization.decodeFromByteArray
 import kotlinx.serialization.encodeToByteArray
 import kotlinx.serialization.protobuf.ProtoBuf
 import kotlin.time.Duration.Companion.milliseconds
+import strings.AppStrings
 
 @OptIn(ExperimentalSerializationApi::class)
 abstract class MultiPeerWebRtcControllerReceiveCore(
@@ -301,7 +302,7 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
         session: PeerSession,
         envelope: WebRtcFileStreamControlEnvelope,
     ): Result<Boolean> {
-        val reason = envelope.errorMessage.ifBlank { "任务已取消" }
+        val reason = envelope.errorMessage.ifBlank { AppStrings.message_task_cancelled }
         return when (envelope.type) {
             WebRtcFileStreamControlType.PauseTransfer -> {
                 setFileStreamTransferPaused(envelope.transferId, paused = true)
@@ -862,7 +863,8 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
         )
         val prepareResult = state.incomingFileTarget?.prepare()
         if (prepareResult != null && (prepareResult.isFailure || !prepareResult.getOrDefault(false))) {
-            val message = prepareResult.exceptionOrNull()?.message ?: "准备接收失败"
+            val message = prepareResult.exceptionOrNull()?.message
+                ?: AppStrings.webrtc_prepare_receive_failed
             finalizeIncomingFileTransfer(
                 session = session,
                 state = state,
@@ -1000,7 +1002,8 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
                 incomingFileTarget.writeChunk(chunkBytes, chunk.offset)
             }
             if (writeResult.isFailure || !writeResult.getOrDefault(false)) {
-                val message = writeResult.exceptionOrNull()?.message ?: "写入接收文件失败"
+                val message = writeResult.exceptionOrNull()?.message
+                    ?: AppStrings.webrtc_write_received_file_failed
                 finalizeIncomingFileTransfer(
                     session = session,
                     state = state,
@@ -1087,7 +1090,8 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
                 incomingFileTarget.writeChunk(chunkBytes, currentOffset)
             }
             if (writeResult.isFailure || !writeResult.getOrDefault(false)) {
-                val message = writeResult.exceptionOrNull()?.message ?: "写入接收文件失败"
+                val message = writeResult.exceptionOrNull()?.message
+                    ?: AppStrings.webrtc_write_received_file_failed
                 finalizeIncomingFileTransfer(
                     session = session,
                     state = state,
@@ -1173,11 +1177,19 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
             commitIncomingFileTarget(target)
         } else if (target != null) {
             cleanupIncomingFileTarget(target)
-            Result.failure(IllegalStateException(errorMessage.ifBlank { "接收文件失败" }))
+            Result.failure(
+                IllegalStateException(
+                    errorMessage.ifBlank { AppStrings.webrtc_receive_file_failed }
+                )
+            )
         } else if (success) {
             Result.success(true)
         } else {
-            Result.failure(IllegalStateException(errorMessage.ifBlank { "接收文件失败" }))
+            Result.failure(
+                IllegalStateException(
+                    errorMessage.ifBlank { AppStrings.webrtc_receive_file_failed }
+                )
+            )
         }
 
         if (finalResult.isSuccess && finalResult.getOrDefault(false)) {
@@ -1185,7 +1197,8 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
         } else {
             markTransferFailed(
                 state.progressId,
-                finalResult.exceptionOrNull()?.message ?: errorMessage.ifBlank { "接收文件失败" }
+                finalResult.exceptionOrNull()?.message
+                    ?: errorMessage.ifBlank { AppStrings.webrtc_receive_file_failed }
             )
         }
 

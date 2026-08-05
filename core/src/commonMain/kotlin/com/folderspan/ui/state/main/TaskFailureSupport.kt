@@ -58,12 +58,17 @@ internal fun Throwable?.toTaskFailureMessage(fallback: String): String {
     val defaultMessage = fallback.ifBlank { AppStrings.message_task_operation_failed }
     return when (this) {
         is CancellationException -> message?.takeIf { it.isNotBlank() } ?: AppStrings.message_task_cancelled
-        is DeviceEndpointUnavailableException -> AppStrings.message_task_device_offline
+        is DeviceEndpointUnavailableException ->
+            message?.takeIf { it.isNotBlank() } ?: AppStrings.message_task_device_offline
+        is ShareSessionUnavailableException ->
+            message?.takeIf { it.isNotBlank() } ?: AppStrings.message_task_share_session_expired
         is TaskEndpointUnavailableException -> message?.takeIf { it.isNotBlank() } ?: defaultMessage
         is HttpRequestTimeoutException -> AppStrings.message_task_request_timeout
         is TimeoutException -> message.takeIf { it.isNotBlank() } ?: AppStrings.message_task_request_timeout
-        is AuthorityException -> (message?.takeIf { it.isNotBlank() } ?: AppStrings.message_task_permission_denied)
-            .toExplicitPermissionFailureMessage()
+        is AuthorityException -> message
+            ?.takeIf { it.isNotBlank() }
+            ?.toExplicitPermissionFailureMessage()
+            ?: AppStrings.message_task_permission_denied
         else -> (this?.message?.takeIf { it.isNotBlank() } ?: defaultMessage)
             .toExplicitPermissionFailureMessage()
     }
@@ -73,15 +78,24 @@ internal fun String?.toExplicitPermissionFailureMessage(): String {
     val normalized = this?.trim().orEmpty()
     if (normalized.isBlank()) return normalized
     if (!normalized.isPermissionFailureMessage()) return normalized
-    if (normalized.startsWith("权限不足")) return normalized
+    if (
+        normalized.startsWith("权限不足：") ||
+        normalized.startsWith("Permission denied:", ignoreCase = true)
+    ) {
+        return normalized
+    }
 
     val reason = normalized.trimEnd('。', '.', '；', ';')
-    return AppStrings.ui_insufficient_permissions_arg0_please_check_remote_device_authorization_system.format(arg0 = (reason).toString())
+    return AppStrings.message_task_permission_denied_with_detail.format(detail = reason)
 }
 
 private fun String.isPermissionFailureMessage(): Boolean {
     return contains(AppStrings.message_task_permission_denied) ||
         contains(AppStrings.ui_insufficient_permissions) ||
+        contains("没有权限") ||
+        contains("权限不足") ||
+        contains("无权") ||
+        contains("未授权") ||
         contains("AccessDeniedException") ||
         contains("Permission denied", ignoreCase = true) ||
         contains("Operation not permitted", ignoreCase = true) ||
@@ -162,5 +176,19 @@ internal fun String.isTransientTaskResultMessage(): Boolean {
         AppStrings.ui_copy_completed,
         AppStrings.ui_synchronization_completed,
     )
-    return transientPrefixes.any { prefix -> message.startsWith(prefix) }
+    val legacyChineseTransientPrefixes = listOf(
+        "开始",
+        "正在",
+        "等待",
+        "复制进度",
+        "上传进度",
+        "下载进度",
+        "传输进度",
+        "暂停请求",
+        "已暂停",
+        "已恢复",
+        "重试",
+    )
+    return transientPrefixes.any { prefix -> message.startsWith(prefix) } ||
+        legacyChineseTransientPrefixes.any { prefix -> message.startsWith(prefix) }
 }

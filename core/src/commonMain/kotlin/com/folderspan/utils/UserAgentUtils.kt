@@ -1,6 +1,11 @@
 package com.folderspan.utils
 
-internal fun buildUserAgentDisplayName(userAgent: String, fallback: String = "Web 客户端"): String {
+import strings.AppStrings
+
+internal fun buildUserAgentDisplayName(
+    userAgent: String,
+    fallback: String = AppStrings.ui_web_client,
+): String {
     if (userAgent.isBlank()) return fallback
 
     val browser = parseBrowser(userAgent)

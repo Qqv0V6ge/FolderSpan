@@ -2,6 +2,7 @@ package com.folderspan.service.webrtc
 
 import com.folderspan.service.webrtc.signaling.SignalingMessage
 import com.folderspan.test.runSuspendTest
+import io.github.skeptick.libres.LibresSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
@@ -12,6 +13,11 @@ import kotlin.test.*
 import kotlin.time.Duration.Companion.milliseconds
 
 class WebRtcRoomConnectionTesterTest {
+    @BeforeTest
+    fun useEnglish() {
+        LibresSettings.languageCode = "en"
+    }
+
     @Test
     fun blankWebSocketUrlFailsWithoutCreatingClient() = runSuspendTest {
         var factoryCalls = 0
@@ -25,7 +31,7 @@ class WebRtcRoomConnectionTesterTest {
         val result = tester.testWebSocketConnection("   ")
 
         val failure = assertIs<WebRtcRoomConnectionTestResult.Failure>(result)
-        assertEquals("WebSocket 地址不能为空。", failure.message)
+        assertEquals("WebSocket address cannot be empty.", failure.message)
         assertEquals(0, factoryCalls)
     }
 
@@ -98,7 +104,7 @@ class WebRtcRoomConnectionTesterTest {
         )
 
         val failure = assertIs<WebRtcRoomConnectionTestResult.Failure>(result)
-        assertTrue(failure.message.contains("超时"))
+        assertEquals("The WebSocket connection test timed out. Check the address or network.", failure.message)
         assertNotEquals(0, client.connectCalls)
     }
 

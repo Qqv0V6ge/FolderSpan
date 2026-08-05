@@ -10,6 +10,7 @@ import com.folderspan.utils.FileUtils
 import com.folderspan.utils.PathUtils
 import com.folderspan.utils.ProtoBufCodec
 import kotlin.io.encoding.Base64
+import strings.AppStrings
 
 internal suspend fun RawHttpApiDispatcher.handleDeviceArchiveDownload(
     request: RawHttpRequest,
@@ -69,7 +70,10 @@ internal suspend fun RawHttpApiDispatcher.handleShareArchiveDownload(request: Ra
     FolderSpanArchiveCodec.validateDownloadRequest(body)
     return withTransferStatus {
         val token = request.authToken()
-            ?: return@withTransferStatus shareFailure(AuthorityException("没有权限访问该路径"), transferStatusHeaders())
+            ?: return@withTransferStatus shareFailure(
+                AuthorityException(AppStrings.error_path_access_denied),
+                transferStatusHeaders(),
+            )
         RawHttpResponse.stream(
             statusCode = 200,
             headers = commonHeaders() + transferStatusHeaders() + mapOf(

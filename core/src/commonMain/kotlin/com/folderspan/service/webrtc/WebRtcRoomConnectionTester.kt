@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
+import strings.AppStrings
 import kotlin.time.Duration.Companion.milliseconds
 
 const val DEFAULT_WEBRTC_ROOM_CONNECTION_TEST_TIMEOUT_MS = 8_000L
@@ -75,14 +76,14 @@ class WebRtcRoomConnectionTester(
                         },
                         client.closedEvents.map {
                             WebRtcRoomConnectionTestResult.Failure(
-                                message = "WebSocket 连接已关闭，请重试。"
+                                message = AppStrings.webrtc_test_connection_closed,
                             )
                         }
                     ).first()
                 }
             } catch (_: TimeoutCancellationException) {
                 WebRtcRoomConnectionTestResult.Failure(
-                    message = "WebSocket 连接测试超时，请检查地址或网络状态。"
+                    message = AppStrings.webrtc_test_connection_timeout,
                 )
             } catch (error: Throwable) {
                 WebRtcRoomConnectionTestResult.Failure(
@@ -97,7 +98,7 @@ class WebRtcRoomConnectionTester(
 
     private fun validate(wssUrl: String): WebRtcRoomConnectionTestResult.Failure? {
         return if (wssUrl.isBlank()) {
-            WebRtcRoomConnectionTestResult.Failure("WebSocket 地址不能为空。")
+            WebRtcRoomConnectionTestResult.Failure(AppStrings.ui_websocket_address_cannot_empty)
         } else {
             null
         }
@@ -107,13 +108,13 @@ class WebRtcRoomConnectionTester(
 private fun normalizeTransportErrorMessage(error: Throwable): String {
     val message = error.message?.trim().orEmpty()
     return when {
-        error is UnresolvedAddressException -> "无法解析信令服务器地址，请检查地址格式。"
-        error.isConnectionException() -> "无法连接到信令服务器，请检查地址或网络状态。"
+        error is UnresolvedAddressException -> AppStrings.webrtc_test_address_unresolved
+        error.isConnectionException() -> AppStrings.webrtc_test_connection_failed
         message.contains("tls", ignoreCase = true) || message.contains("ssl", ignoreCase = true) -> {
-            "TLS 连接失败，请检查服务器证书或地址配置。"
+            AppStrings.webrtc_test_tls_failed
         }
 
         message.isNotBlank() -> message
-        else -> "连接测试失败，请稍后重试。"
+        else -> AppStrings.webrtc_test_failed
     }
 }

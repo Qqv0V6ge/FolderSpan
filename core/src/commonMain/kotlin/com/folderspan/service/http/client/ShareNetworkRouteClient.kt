@@ -32,6 +32,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+import strings.AppStrings
 
 internal fun calculateCompletedBlocks(doneBytes: Long, totalBytes: Long, maxChunkSize: Int, totalBlocks: Long): Long {
     if (totalBlocks <= 0L) return 0L
@@ -181,7 +182,7 @@ class ShareNetworkRouteClient(
         srcFileSimpleInfo: FileSimpleInfo,
         destFileSimpleInfo: FileSimpleInfo,
     ): Result<Boolean> {
-        val cancellation = CancellationException("任务已取消")
+        val cancellation = CancellationException(AppStrings.message_task_cancelled)
         fun markCopySuccess(src: FileSimpleInfo, dest: FileSimpleInfo) {
             taskState.removeResult(task, dest.path)
         }
@@ -254,7 +255,7 @@ class ShareNetworkRouteClient(
                                 }
                             } else {
                                 failureCount++
-                                val errorText = message.ifEmpty { "复制失败" }
+                                val errorText = message.ifEmpty { AppStrings.ui_copy_failed }
                                 if (firstFailedPath == null) {
                                     firstFailedPath = destPath
                                 }
@@ -289,9 +290,16 @@ class ShareNetworkRouteClient(
                         FileUtils.createFolder(destFileSimpleInfo.path)
                     }
                     if (rootResult.isFailure || !rootResult.getOrDefault(false)) {
-                        val message = rootResult.exceptionOrNull().toTaskFailureMessage("文件夹创建失败")
-                        markCopyFailure(srcFileSimpleInfo, destFileSimpleInfo, message.ifEmpty { "文件夹创建失败" }, "文件夹创建失败")
-                        return@coroutineScope Result.failure(rootResult.exceptionOrNull() ?: Exception("文件夹创建失败"))
+                        val message = rootResult.exceptionOrNull().toTaskFailureMessage(AppStrings.ui_folder_creation_failed)
+                        markCopyFailure(
+                            srcFileSimpleInfo,
+                            destFileSimpleInfo,
+                            message.ifEmpty { AppStrings.ui_folder_creation_failed },
+                            AppStrings.ui_folder_creation_failed,
+                        )
+                        return@coroutineScope Result.failure(
+                            rootResult.exceptionOrNull() ?: Exception(AppStrings.ui_folder_creation_failed)
+                        )
                     }
 
                     suspend fun copyDiscoveredFile(entry: ShareNetworkEntry) {
@@ -306,7 +314,11 @@ class ShareNetworkRouteClient(
                         var doneBytes = 0L
                         taskState.startRuntimeByteItem(task, destPath, totalBytes)
                         if (totalBytes > 0L) {
-                            taskState.putResult(task, destPath, "开始下载")
+                            taskState.putResult(
+                                task,
+                                destPath,
+                                AppStrings.task_start_operation.format(operation = AppStrings.ui_download),
+                            )
                         }
                         val result = if (entry.info.size == 0L) {
                             withBlockingFileIo { FileUtils.createFile(destPath) }
@@ -319,7 +331,8 @@ class ShareNetworkRouteClient(
                                     val writeResult = FileUtils.writeBytes(destPath, entry.info.size, chunk, offset)
                                     if (writeResult.isFailure || !writeResult.getOrDefault(false)) {
                                         return@writeBytes Result.failure(
-                                            writeResult.exceptionOrNull() ?: Exception("写入失败")
+                                            writeResult.exceptionOrNull()
+                                                ?: Exception(AppStrings.ui_writing_file_failed)
                                         )
                                     }
                                     doneBytes += chunk.size
@@ -338,7 +351,14 @@ class ShareNetworkRouteClient(
                                             force = totalBytes in 1..doneBytes,
                                         )
                                         val resultText =
-                                            "下载进度 ${doneBytes.formatPercent(totalBytes)} (${completedBlocks}/${totalBlocks}), 速度 ${rateSample.speedPerSecond.formatSpeed()}, 剩余 ${rateSample.etaMs.formatDuration()}"
+                                            AppStrings.message_task_progress_with_metrics.format(
+                                                progress = AppStrings.ui_download_progress,
+                                                percent = doneBytes.formatPercent(totalBytes),
+                                                current = completedBlocks.toString(),
+                                                total = totalBlocks.toString(),
+                                                speed = rateSample.speedPerSecond.formatSpeed(),
+                                                remaining = rateSample.etaMs.formatDuration(),
+                                            )
                                         taskState.putResult(task, destPath, resultText)
                                         taskState.putRuntimeByteProgress(task, destPath, doneBytes)
                                         lastLogMs = now
@@ -348,7 +368,7 @@ class ShareNetworkRouteClient(
                             )
                         }
                         val success = result.isSuccess && result.getOrDefault(false)
-                        val message = if (success) "" else result.exceptionOrNull().toTaskFailureMessage("复制失败")
+                        val message = if (success) "" else result.exceptionOrNull().toTaskFailureMessage(AppStrings.ui_copy_failed)
                         if (success) {
                             taskState.finishRuntimeByteItem(task, destPath, totalBytes)
                             markCopySuccess(
@@ -376,7 +396,7 @@ class ShareNetworkRouteClient(
                                     isDirectory = false,
                                 ),
                                 message = message,
-                                fallback = "复制失败",
+                                fallback = AppStrings.ui_copy_failed,
                             )
                             taskState.clearRuntimeByteItem(task, destPath)
                         }
@@ -393,7 +413,7 @@ class ShareNetworkRouteClient(
                         ensureRunning()
                         if (result.isFailure) {
                             traversalError = result.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
-                                ?: "遍历源目录失败"
+                                ?: AppStrings.ui_failed_read_source_directory
                             LogKit.w("链接分享遍历失败: $traversalError")
                             return@collect
                         }
@@ -445,7 +465,11 @@ class ShareNetworkRouteClient(
                                                     ),
                                                 )
                                             }
-                                            updateProgress(created, destPath, if (created) "" else "创建失败")
+                                            updateProgress(
+                                                created,
+                                                destPath,
+                                                if (created) "" else AppStrings.ui_creation_failed,
+                                            )
                                         },
                                         onFailure = { failure ->
                                             markCopyFailure(
@@ -462,7 +486,7 @@ class ShareNetworkRouteClient(
                                                     isDirectory = true,
                                                 ),
                                                 message = failure.message.orEmpty(),
-                                                fallback = "创建失败",
+                                                fallback = AppStrings.ui_creation_failed,
                                             )
                                             updateProgress(false, destPath, failure.message.orEmpty())
                                         }
@@ -476,7 +500,12 @@ class ShareNetworkRouteClient(
 
                     val sourceTraversalError = traversalError
                     if (sourceTraversalError != null) {
-                        markCopyFailure(srcFileSimpleInfo, destFileSimpleInfo, sourceTraversalError, "遍历源目录失败")
+                        markCopyFailure(
+                            srcFileSimpleInfo,
+                            destFileSimpleInfo,
+                            sourceTraversalError,
+                            AppStrings.ui_failed_read_source_directory,
+                        )
                         return@coroutineScope Result.failure(Exception(sourceTraversalError))
                     }
 
@@ -501,7 +530,7 @@ class ShareNetworkRouteClient(
                     taskState.putValue(task, "progressCur", processed.toString())
                     if (failureCount > 0) {
                         val summary = buildBatchTaskFailureMessage(
-                            operation = "复制",
+                            operation = AppStrings.ui_copy,
                             failureCount = failureCount,
                             firstFailedPath = firstFailedPath,
                             firstError = firstError,
@@ -537,7 +566,11 @@ class ShareNetworkRouteClient(
 
         return try {
             if (totalBytes > 0L) {
-                taskState.putResult(task, destFileSimpleInfo.path, "开始下载")
+                taskState.putResult(
+                    task,
+                    destFileSimpleInfo.path,
+                    AppStrings.task_start_operation.format(operation = AppStrings.ui_download),
+                )
             }
             val result = writeBytes(
                 path = srcFileSimpleInfo.path,
@@ -547,7 +580,9 @@ class ShareNetworkRouteClient(
                     val writeResult =
                         FileUtils.writeBytes(destFileSimpleInfo.path, srcFileSimpleInfo.size, chunk, offset)
                     if (writeResult.isFailure || !writeResult.getOrDefault(false)) {
-                        return@writeBytes Result.failure(writeResult.exceptionOrNull() ?: Exception("写入失败"))
+                        return@writeBytes Result.failure(
+                            writeResult.exceptionOrNull() ?: Exception(AppStrings.ui_writing_file_failed)
+                        )
                     }
                     doneBytes += chunk.size
                     val completedBlocks = calculateCompletedBlocks(
@@ -565,7 +600,14 @@ class ShareNetworkRouteClient(
                             force = totalBytes in 1..doneBytes,
                         )
                         val resultText =
-                            "下载进度 ${doneBytes.formatPercent(totalBytes)} (${completedBlocks}/${totalChunks}), 速度 ${rateSample.speedPerSecond.formatSpeed()}, 剩余 ${rateSample.etaMs.formatDuration()}"
+                            AppStrings.message_task_progress_with_metrics.format(
+                                progress = AppStrings.ui_download_progress,
+                                percent = doneBytes.formatPercent(totalBytes),
+                                current = completedBlocks.toString(),
+                                total = totalChunks.toString(),
+                                speed = rateSample.speedPerSecond.formatSpeed(),
+                                remaining = rateSample.etaMs.formatDuration(),
+                            )
                         taskState.putResult(task, destFileSimpleInfo.path, resultText)
                         lastLogMs = now
                     }
@@ -583,8 +625,8 @@ class ShareNetworkRouteClient(
                 markCopyFailure(
                     srcFileSimpleInfo,
                     destFileSimpleInfo,
-                    result.exceptionOrNull().toTaskFailureMessage("复制失败"),
-                    "复制失败",
+                    result.exceptionOrNull().toTaskFailureMessage(AppStrings.ui_copy_failed),
+                    AppStrings.ui_copy_failed,
                 )
             }
             result
@@ -628,7 +670,9 @@ class ShareNetworkRouteClient(
                         if (read <= 0) break
                         val result = onChunk(buffer.copyOf(read), offset, contentLength)
                         if (result.isFailure) {
-                            return@execute Result.failure(result.exceptionOrNull() ?: Exception("下载失败"))
+                            return@execute Result.failure(
+                                result.exceptionOrNull() ?: Exception(AppStrings.ui_file_download_failed)
+                            )
                         }
                         offset += read
                     }

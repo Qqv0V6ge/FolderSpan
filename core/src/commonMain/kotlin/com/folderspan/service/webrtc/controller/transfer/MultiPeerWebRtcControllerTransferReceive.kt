@@ -17,6 +17,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
+import strings.AppStrings
 import kotlin.time.Duration.Companion.milliseconds
 
 abstract class MultiPeerWebRtcControllerTransferReceive(
@@ -52,7 +53,7 @@ abstract class MultiPeerWebRtcControllerTransferReceive(
 
     suspend fun cancelFileStreamTransfer(
         transferId: String,
-        reason: String = "任务已取消",
+        reason: String = AppStrings.message_task_cancelled,
     ): Result<Boolean> {
         return requestFileStreamTransferControl(
             transferId = transferId,
@@ -70,14 +71,14 @@ abstract class MultiPeerWebRtcControllerTransferReceive(
         writer: IncomingFileChunkWriter? = null,
     ): Result<Boolean> {
         if (source.isDirectory) {
-            return Result.failure(IllegalArgumentException("暂不支持目录流传输"))
+            return Result.failure(IllegalArgumentException(AppStrings.webrtc_directory_stream_not_supported))
         }
         val authToken = awaitPeerAccessToken(remoteId).getOrElse { error ->
             return Result.failure(error)
         }
         val session = peerSessions[remoteId]
             ?.takeIf { it.isConnected() }
-            ?: return Result.failure(IllegalStateException("目标设备未连接"))
+            ?: return Result.failure(IllegalStateException(AppStrings.webrtc_target_device_not_connected))
         val transferId = requestId.ifBlank { 12.randomString(includeSpecial = false) }
         val controlState = registerFileStreamTransferControl(
             transferId = transferId,
@@ -115,7 +116,7 @@ abstract class MultiPeerWebRtcControllerTransferReceive(
                 controlState = controlState,
                 suspendTimeoutWhilePaused = true,
             ).getOrElse { error ->
-                val reason = error.message ?: "等待文件流控制超时"
+                val reason = error.message ?: AppStrings.webrtc_file_stream_control_timeout
                 runCatching {
                     cancelFileStreamTransfer(transferId, reason)
                 }
@@ -126,7 +127,11 @@ abstract class MultiPeerWebRtcControllerTransferReceive(
                 session.receiveMutex.withLock {
                     session.pendingIncomingFileTargets.remove(transferId)
                 }
-                return Result.failure(IllegalStateException(ready.errorMessage.ifBlank { "远端拒绝发送文件" }))
+                return Result.failure(
+                    IllegalStateException(
+                        ready.errorMessage.ifBlank { AppStrings.webrtc_remote_rejected_file }
+                    )
+                )
             }
             val downloadIdleTimeoutMs = if (session.isRelayConnection && source.size > 0) {
                 val conservativeSpeedBps = 256L * 1024L
@@ -147,7 +152,7 @@ abstract class MultiPeerWebRtcControllerTransferReceive(
                     },
                 )
             } catch (error: Throwable) {
-                val reason = error.message ?: "等待文件流接收结果超时"
+                val reason = error.message ?: AppStrings.webrtc_file_receive_result_timeout
                 runCatching {
                     cancelFileStreamTransfer(transferId, reason)
                 }
@@ -167,9 +172,9 @@ abstract class MultiPeerWebRtcControllerTransferReceive(
         reason: String = "",
     ): Result<Boolean> {
         val controlState = getFileStreamTransferControl(transferId)
-            ?: return Result.failure(IllegalStateException("传输未进行中"))
+            ?: return Result.failure(IllegalStateException(AppStrings.webrtc_transfer_not_in_progress))
         val previousPaused = isFileStreamTransferPaused(controlState)
-        val cancelReason = reason.ifBlank { "任务已取消" }
+        val cancelReason = reason.ifBlank { AppStrings.message_task_cancelled }
 
         when (action) {
             WebRtcFileStreamTransferControlAction.Pause -> setFileStreamTransferPaused(transferId, paused = true)
@@ -183,7 +188,7 @@ abstract class MultiPeerWebRtcControllerTransferReceive(
         }
 
         val resultType = action.toControlType().resultTypeForControl()
-            ?: return Result.failure(IllegalStateException("控制类型无结果类型"))
+            ?: return Result.failure(IllegalStateException(AppStrings.webrtc_control_result_type_missing))
         val deferred = registerPendingFileStreamControlResult(transferId, resultType)
         val session = peerSessions[controlState.remoteId]
         return try {
@@ -202,7 +207,7 @@ abstract class MultiPeerWebRtcControllerTransferReceive(
                 return if (action == WebRtcFileStreamTransferControlAction.Cancel || controlState.localSendsPayload) {
                     Result.success(true)
                 } else {
-                    Result.failure(IllegalStateException("发送控制消息失败"))
+                    Result.failure(IllegalStateException(AppStrings.webrtc_send_control_failed))
                 }
             }
 
@@ -216,7 +221,11 @@ abstract class MultiPeerWebRtcControllerTransferReceive(
                 if (!controlState.localSendsPayload && action != WebRtcFileStreamTransferControlAction.Cancel) {
                     setFileStreamTransferPaused(transferId, previousPaused)
                 }
-                return Result.failure(IllegalStateException(response.errorMessage.ifBlank { "远端拒绝控制请求" }))
+                return Result.failure(
+                    IllegalStateException(
+                        response.errorMessage.ifBlank { AppStrings.webrtc_remote_rejected_control }
+                    )
+                )
             }
             Result.success(true)
         } catch (error: Throwable) {
@@ -277,7 +286,7 @@ abstract class MultiPeerWebRtcControllerTransferReceive(
                 )
             }
         }
-        throw IllegalStateException("等待文件流接收结果超时")
+        throw IllegalStateException(AppStrings.webrtc_file_receive_result_timeout)
     }
 
     private suspend fun readIncomingFileTransferProgress(
@@ -319,7 +328,7 @@ abstract class MultiPeerWebRtcControllerTransferReceive(
                 type = WebRtcFileStreamControlType.TransferResult,
                 transferId = state.rawTransferId,
                 success = false,
-                errorMessage = "接收空闲，主动请求缺块重传",
+                errorMessage = AppStrings.webrtc_receiver_idle_retransmission_requested,
                 missingRanges = completion.missingRanges,
             )
         )
