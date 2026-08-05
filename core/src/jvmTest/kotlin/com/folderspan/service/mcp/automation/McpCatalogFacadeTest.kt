@@ -7,22 +7,10 @@ import com.folderspan.data.main.network.NetworkProtocol
 import com.folderspan.service.bookmark.ScopedBookmarkRepository
 import com.folderspan.service.mcp.file.FileEndpointResolver
 import com.folderspan.service.mcp.http.createMcpHttpTestDatabase
-import com.folderspan.ui.state.main.NetworkState
-import com.folderspan.ui.state.main.SyncEndpointType
-import com.folderspan.ui.state.main.SyncRunRecord
-import com.folderspan.ui.state.main.SyncRunStatus
-import com.folderspan.ui.state.main.SyncState
-import com.folderspan.ui.state.main.SyncTask
-import com.folderspan.ui.state.main.SyncTaskStore
+import com.folderspan.ui.state.main.*
 import kotlinx.coroutines.test.runTest
-import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import kotlin.test.AfterTest
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertFailsWith
-import kotlin.test.assertTrue
+import kotlin.test.*
 
 class McpCatalogFacadeTest {
     private val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
@@ -140,9 +128,7 @@ class McpCatalogFacadeTest {
 
     @Test
     fun syncFacadeListsTasksAndRejectsDuplicateActiveRun() = runTest {
-        val state = SyncState(EmptySyncTaskStore)
-        state.tasks.clear()
-        state.tasks += SyncTask(
+        val runningTask = SyncTask(
             id = 7,
             name = "Documents mirror",
             sourceType = SyncEndpointType.Local,
@@ -151,6 +137,13 @@ class McpCatalogFacadeTest {
             targetPath = "/target",
             lastStatus = SyncRunStatus.Running,
         )
+        val state = SyncState(
+            object : SyncTaskStore by EmptySyncTaskStore {
+                override fun loadTasks(): List<SyncTask> = listOf(runningTask)
+            },
+        )
+        state.tasks.clear()
+        state.tasks += runningTask
         val facade = McpSyncFacade(state)
 
         assertEquals("Documents mirror", facade.list(null, 10).items.single().name)
