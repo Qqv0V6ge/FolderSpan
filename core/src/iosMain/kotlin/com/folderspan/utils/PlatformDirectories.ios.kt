@@ -34,7 +34,7 @@ actual fun getPlatformDirectories(): List<PlatformDirectoryItem> {
     add(AppStrings.ui_library_directory, AppStrings.ui_application_library_directory, searchPath(NSLibraryDirectory))
     add(AppStrings.ui_temporary_directory, AppStrings.ui_system_temporary_directory, NSTemporaryDirectory())
 
-    PathUtils.getRootPaths()
+    PathUtils.getRootPaths(FileAccessPermission.Allowed)
         .getOrNull()
         .orEmpty()
         .forEach { root ->
