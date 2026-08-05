@@ -29,6 +29,21 @@ val SupportedIgnoreFileNames: List<String> = listOf(
     ".ebignore",
 )
 
+fun normalizeSupportedIgnoreFileNames(fileNames: List<String>): List<String> {
+    val selected = fileNames.toSet()
+    return SupportedIgnoreFileNames.filter { fileName -> fileName in selected }
+}
+
+fun findExistingSupportedIgnoreFileNames(entries: List<FileSimpleInfo>): List<String> {
+    return normalizeSupportedIgnoreFileNames(
+        entries
+            .asSequence()
+            .filterNot { item -> item.isDirectory || item.isSymbolicLink }
+            .map { item -> item.name }
+            .toList()
+    )
+}
+
 data class IgnoreFileMenuItem(
     val fileName: String,
     val enabled: Boolean,
@@ -43,12 +58,27 @@ data class IgnorePreferenceScope(
     val separator: String,
 )
 
+class IgnoreFileReadException(
+    val fileName: String,
+    cause: Throwable,
+) : IllegalStateException("Failed to read Ignore file: $fileName", cause)
+
 data class ResolvedIgnoreMatcher(
     val preference: IgnorePreferenceScope,
     val matcher: IgnoreMatcher,
 ) {
     fun matchesOperationSkip(path: String, isDirectory: Boolean): Boolean {
-        return isEnabledIgnoreFile(path, isDirectory) || matches(path, isDirectory)
+        val relativePath = relativePathUnder(
+            basePath = preference.basePath,
+            targetPath = path,
+            separator = preference.separator,
+        ) ?: return false
+        return matchesRelativeOperationSkip(relativePath, isDirectory)
+    }
+
+    fun matchesRelativeOperationSkip(relativePath: String, isDirectory: Boolean): Boolean {
+        val normalized = relativePath.replace('\\', '/').trim('/')
+        return (!isDirectory && normalized in preference.ignoreFiles) || matcher.matches(normalized, isDirectory)
     }
 
     fun isEnabledIgnoreFile(path: String, isDirectory: Boolean): Boolean {
@@ -303,6 +333,39 @@ suspend fun loadResolvedIgnoreMatcher(
         }
     }
     return ResolvedIgnoreMatcher(preference, IgnoreMatcher(rules))
+}
+
+suspend fun loadResolvedIgnoreMatcherStrict(
+    preference: IgnorePreferenceScope,
+    readLines: suspend (String) -> Result<List<String>>,
+): Result<ResolvedIgnoreMatcher> {
+    val unsupported = preference.ignoreFiles.firstOrNull { fileName -> fileName !in SupportedIgnoreFileNames }
+    if (unsupported != null) {
+        return Result.failure(IllegalArgumentException("Unsupported Ignore file: $unsupported"))
+    }
+    val normalizedPreference = preference.copy(
+        ignoreFiles = normalizeSupportedIgnoreFileNames(preference.ignoreFiles),
+        separator = preference.separator.ifBlank { "/" },
+    )
+    if (normalizedPreference.ignoreFiles.isEmpty()) {
+        return Result.failure(IllegalArgumentException("No Ignore files selected"))
+    }
+    return runCatching {
+        val rules = buildList {
+            for (fileName in normalizedPreference.ignoreFiles) {
+                val filePath = joinIgnorePath(
+                    normalizedPreference.basePath,
+                    fileName,
+                    normalizedPreference.separator,
+                )
+                val lines = readLines(filePath).getOrElse { error ->
+                    throw IgnoreFileReadException(fileName, error)
+                }
+                addAll(IgnoreMatcher.parse(lines))
+            }
+        }
+        ResolvedIgnoreMatcher(normalizedPreference, IgnoreMatcher(rules))
+    }
 }
 
 fun joinIgnorePath(basePath: String, fileName: String, separator: String): String {
