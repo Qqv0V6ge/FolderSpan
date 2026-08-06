@@ -23,7 +23,7 @@ import com.folderspan.service.mcp.file.FileEndpointException
 import com.folderspan.service.mcp.file.FileEndpointResolver
 import com.folderspan.service.mcp.file.FileGatewayTaskSubmitter
 import com.folderspan.service.mcp.file.FileLocator
-import com.folderspan.service.mcp.file.FileReadEncoding
+import com.folderspan.service.mcp.file.FileContentEncoding
 import com.folderspan.service.mcp.file.FileReadResult
 import com.folderspan.service.mcp.file.FileWriteMode
 import com.folderspan.service.mcp.file.FileWriteResult
@@ -534,13 +534,13 @@ class McpFileFacade(
         locator: FileLocator,
         offset: Long,
         length: Int,
-        encoding: FileReadEncoding,
+        encoding: FileContentEncoding,
     ): FileReadResult = catchingSuspend { reader.read(locator, offset, length, encoding).getOrThrow() }
 
     suspend fun write(
         locator: FileLocator,
         data: String,
-        encoding: FileReadEncoding,
+        encoding: FileContentEncoding,
         mode: FileWriteMode,
         expectedSize: Long?,
         expectedUpdatedAt: Long?,

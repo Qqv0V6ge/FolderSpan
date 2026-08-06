@@ -6,12 +6,13 @@ import com.folderspan.service.http.client.HttpRouteClientManager
 import com.folderspan.service.mcp.auth.McpTokenScope
 import com.folderspan.service.mcp.automation.McpAutomationException
 import com.folderspan.service.mcp.automation.McpAutomationFacade
+import com.folderspan.service.mcp.automation.McpFileFacade
 import com.folderspan.service.mcp.automation.toMcpAutomationException
 import com.folderspan.service.mcp.file.DEFAULT_FILE_RANGE_BYTES
+import com.folderspan.service.mcp.file.FileContentEncoding
 import com.folderspan.service.mcp.file.FileConflictPolicy
 import com.folderspan.service.mcp.file.FileEndpointRef
 import com.folderspan.service.mcp.file.FileLocator
-import com.folderspan.service.mcp.file.FileReadEncoding
 import com.folderspan.service.mcp.file.FileWriteMode
 import com.folderspan.service.mcp.file.MAX_FILE_WRITE_BYTES
 import com.folderspan.service.mcp.protocol.McpCallToolResult
@@ -46,6 +47,7 @@ data class McpRegisteredTool(
 class McpToolRegistry(
     private val facade: McpAutomationFacade? = null,
     tools: List<McpRegisteredTool> = emptyList(),
+    private val fileFacade: McpFileFacade? = facade?.file,
 ) {
     private val tools = linkedMapOf<String, McpRegisteredTool>()
 
@@ -98,6 +100,9 @@ class McpToolRegistry(
     private fun builtInTools(): List<McpRegisteredTool> {
         val facade by lazy(LazyThreadSafetyMode.NONE) {
             checkNotNull(this@McpToolRegistry.facade) { "McpAutomationFacade is required to call built-in tools" }
+        }
+        val fileFacade by lazy(LazyThreadSafetyMode.NONE) {
+            checkNotNull(this@McpToolRegistry.fileFacade) { "McpFileFacade is required to call built-in file tools" }
         }
         return listOf(
         tool("folderspan_bookmarks_list", "List scoped bookmarks.", McpTokenScope.BookmarksRead, scopePageSchema(), readOnly = true) { args ->
@@ -192,18 +197,18 @@ class McpToolRegistry(
             json(facade.sync.run(args.requiredLong("id")))
         },
         tool("folderspan_files_list", "List direct children of a file locator.", McpTokenScope.FilesRead, locatorPageSchema(), readOnly = true) { args ->
-            json(facade.file.list(args.locator(), args.string("cursor"), args.int("limit")))
+            json(fileFacade.list(args.locator(), args.string("cursor"), args.int("limit")))
         },
         tool("folderspan_file_info", "Read metadata for a file locator.", McpTokenScope.FilesRead, locatorSchema(), readOnly = true) { args ->
-            json(facade.file.info(args.locator()))
+            json(fileFacade.info(args.locator()))
         },
         tool("folderspan_file_read", "Read a bounded file range as UTF-8 or base64.", McpTokenScope.FilesRead, fileReadSchema(), readOnly = true) { args ->
             json(
-                facade.file.read(
+                fileFacade.read(
                     args.locator(),
                     args.long("offset") ?: 0L,
                     args.int("length") ?: DEFAULT_FILE_RANGE_BYTES,
-                    parseReadEncoding(args.string("encoding") ?: "utf8"),
+                    parseContentEncoding(args.string("encoding") ?: "utf8"),
                 ),
             )
         },
@@ -215,10 +220,10 @@ class McpToolRegistry(
             destructive = true,
         ) { args ->
             json(
-                facade.file.write(
+                fileFacade.write(
                     locator = args.locator(),
-                    data = args.requiredStringValue("data"),
-                    encoding = parseReadEncoding(args.string("encoding") ?: "utf8"),
+                    data = args.requiredStringAllowingEmpty("data"),
+                    encoding = parseContentEncoding(args.string("encoding") ?: "utf8"),
                     mode = parseWriteMode(args.string("mode") ?: "overwrite"),
                     expectedSize = args.long("expectedSize"),
                     expectedUpdatedAt = args.long("expectedUpdatedAt"),
@@ -230,24 +235,25 @@ class McpToolRegistry(
             "Create one directory, or return an existing directory.",
             McpTokenScope.FilesWrite,
             locatorSchema(),
+            destructive = true,
         ) { args ->
-            json(facade.file.createDirectory(args.locator()))
+            json(fileFacade.createDirectory(args.locator()))
         },
-        tool("folderspan_file_rename", "Rename one endpoint item.", McpTokenScope.FilesWrite, renameSchema()) { args ->
-            json(facade.file.rename(args.locator(), args.requiredString("newName")))
+        tool("folderspan_file_rename", "Rename one endpoint item.", McpTokenScope.FilesWrite, renameSchema(), destructive = true) { args ->
+            json(fileFacade.rename(args.locator(), args.requiredString("newName")))
         },
         tool("folderspan_files_copy", "Start an asynchronous cross-endpoint copy task.", McpTokenScope.FilesWrite, transferSchema()) { args ->
-            jsonObject("taskId", facade.file.copy(args.locators("sources"), args.locator("target"), args.conflictPolicy()))
+            jsonObject("taskId", fileFacade.copy(args.locators("sources"), args.locator("target"), args.conflictPolicy()))
         },
         tool("folderspan_files_move", "Start an asynchronous cross-endpoint move task.", McpTokenScope.FilesWrite, transferSchema(), destructive = true) { args ->
-            jsonObject("taskId", facade.file.move(args.locators("sources"), args.locator("target"), args.conflictPolicy()))
+            jsonObject("taskId", fileFacade.move(args.locators("sources"), args.locator("target"), args.conflictPolicy()))
         },
         tool("folderspan_files_delete", "Start an asynchronous delete task.", McpTokenScope.FilesWrite, locatorsSchema(), destructive = true) { args ->
-            jsonObject("taskId", facade.file.delete(args.locators("sources")))
+            jsonObject("taskId", fileFacade.delete(args.locators("sources")))
         },
         tool("folderspan_files_share_link", "Create a time-limited LAN link share.", McpTokenScope.FilesShare, shareLinkSchema()) { args ->
             json(
-                facade.file.shareLink(
+                fileFacade.shareLink(
                     args.locators("locators"),
                     args.boolean("allowHidden") ?: false,
                     args.boolean("allowUpload") ?: false,
@@ -256,7 +262,7 @@ class McpToolRegistry(
         },
         tool("folderspan_files_share_device", "Start the existing share flow to an online connected device.", McpTokenScope.FilesShare, shareDeviceSchema()) { args ->
             json(
-                facade.file.shareDevice(
+                fileFacade.shareDevice(
                     args.locators("locators"),
                     args.requiredString("deviceId"),
                     args.boolean("allowHidden") ?: false,
@@ -547,9 +553,9 @@ private fun JsonObject.conflictPolicy(): FileConflictPolicy = when (string("conf
     else -> throw McpAutomationException("invalid_argument", "conflictPolicy is invalid")
 }
 
-private fun parseReadEncoding(value: String): FileReadEncoding = when (value) {
-    "utf8" -> FileReadEncoding.Utf8
-    "base64" -> FileReadEncoding.Base64
+private fun parseContentEncoding(value: String): FileContentEncoding = when (value) {
+    "utf8" -> FileContentEncoding.Utf8
+    "base64" -> FileContentEncoding.Base64
     else -> throw McpAutomationException("invalid_argument", "encoding is invalid")
 }
 
@@ -562,7 +568,7 @@ private fun parseWriteMode(value: String): FileWriteMode = when (value) {
 private fun JsonObject.requiredString(name: String): String = string(name)?.takeIf(String::isNotBlank)
     ?: throw McpAutomationException("invalid_argument", "$name is required")
 
-private fun JsonObject.requiredStringValue(name: String): String = string(name)
+private fun JsonObject.requiredStringAllowingEmpty(name: String): String = string(name)
     ?: throw McpAutomationException("invalid_argument", "$name is required")
 
 private fun JsonObject.string(name: String): String? = (this[name] as? JsonPrimitive)?.contentOrNull

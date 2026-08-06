@@ -6,6 +6,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class FileContentWriterTest {
@@ -27,7 +28,7 @@ class FileContentWriterTest {
             val appended = writer.write(
                 locator = locator,
                 data = "IQ==",
-                encoding = FileReadEncoding.Base64,
+                encoding = FileContentEncoding.Base64,
                 mode = FileWriteMode.Append,
             ).getOrThrow()
             val cleared = writer.write(locator, "").getOrThrow()
@@ -64,7 +65,7 @@ class FileContentWriterTest {
             FileEndpointErrorCode.InvalidArgument,
         )
         assertEndpointError(
-            writer.write(locator, "not base64!", FileReadEncoding.Base64),
+            writer.write(locator, "not base64!", FileContentEncoding.Base64),
             FileEndpointErrorCode.InvalidArgument,
         )
         assertEndpointError(
@@ -129,6 +130,21 @@ class FileContentWriterTest {
         assertEquals(0, readOnlyGateway.writeCalls)
     }
 
+    @Test
+    fun cleanupFailureDoesNotReplaceTheOriginalWriteFailure() = runTest {
+        val writeFailure = FileEndpointException(FileEndpointErrorCode.IoError, "write failed")
+        val gateway = WriterMemoryGateway(FileEndpointRef(FileProtocol.Local)).apply {
+            failWritesWith = writeFailure
+            failAbortWith = IllegalStateException("cleanup failed")
+        }
+        val writer = FileContentWriter(resolverFor(gateway))
+
+        val result = writer.write(FileLocator(gateway.endpoint, "/new.txt"), "new")
+
+        assertSame(writeFailure, result.exceptionOrNull())
+        assertEquals(1, gateway.abortCalls)
+    }
+
     private fun resolverFor(vararg gateways: WriterMemoryGateway): FileEndpointResolver = FileEndpointResolver().apply {
         gateways.groupBy { gateway -> gateway.endpoint.protocol }.forEach { (protocol, candidates) ->
             register(protocol) { sourceId -> candidates.firstOrNull { gateway -> gateway.endpoint.sourceId == sourceId } }
@@ -162,6 +178,10 @@ private class WriterMemoryGateway(
         private set
     var createDirectoryCalls = 0
         private set
+    var abortCalls = 0
+        private set
+    var failWritesWith: Throwable? = null
+    var failAbortWith: Throwable? = null
 
     fun putFile(path: String, bytes: ByteArray, updatedAt: Long = clock++) {
         files[path] = bytes
@@ -217,6 +237,7 @@ private class WriterMemoryGateway(
         bytes: ByteArray,
     ): Result<Boolean> = runCatching {
         writeCalls++
+        failWritesWith?.let { error -> throw error }
         if (path in directories) throw FileEndpointException(FileEndpointErrorCode.InvalidArgument, "directory")
         val old = files[path] ?: byteArrayOf()
         val target = ByteArray(fileSize.toInt())
@@ -225,6 +246,12 @@ private class WriterMemoryGateway(
         files[path] = target
         updatedAt[path] = clock++
         true
+    }
+
+    override suspend fun abortWrite(path: String): Result<Boolean> = runCatching {
+        abortCalls++
+        failAbortWith?.let { error -> throw error }
+        delete(path).getOrThrow()
     }
 
     private fun entry(path: String, isDirectory: Boolean, size: Long): FileEndpointEntry = FileEndpointEntry(

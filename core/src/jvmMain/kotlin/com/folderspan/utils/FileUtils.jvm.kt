@@ -354,6 +354,9 @@ actual object FileUtils {
             }
 
             if (fileSize == 0L) {
+                RandomAccessFile(file, "rw").use { output ->
+                    output.setLength(0L)
+                }
                 Result.success(true)
             } else {
                 RandomAccessFile(file, "rw").use { output ->

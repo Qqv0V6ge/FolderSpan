@@ -26,7 +26,7 @@ class FileContentWriter(
     suspend fun write(
         locator: FileLocator,
         data: String,
-        encoding: FileReadEncoding = FileReadEncoding.Utf8,
+        encoding: FileContentEncoding = FileContentEncoding.Utf8,
         mode: FileWriteMode = FileWriteMode.Overwrite,
         expectedSize: Long? = null,
         expectedUpdatedAt: Long? = null,
@@ -35,6 +35,7 @@ class FileContentWriter(
         val bytes = decode(data, encoding)
         val (gateway, path) = resolver.resolve(locator)
         requireWriteCapability(gateway)
+        // Validation is intentional: the root path has no parent/leaf pair and must not be mutated.
         parentAndName(path, gateway.pathSeparator)
 
         val probe = probeTarget(gateway, path)
@@ -49,6 +50,8 @@ class FileContentWriter(
             FileWriteMode.Append -> append(gateway, path, bytes, current)
         }
 
+        // Gateway writes do not return metadata. Remote backends may be eventually consistent, so a delayed
+        // metadata refresh can report an operation error after the content mutation has completed.
         FileWriteResult(
             entry = gateway.info(path).getOrThrow(),
             bytesWritten = bytes.size,
@@ -59,6 +62,7 @@ class FileContentWriter(
     suspend fun createDirectory(locator: FileLocator): Result<FileEndpointEntry> = runCatching {
         val (gateway, path) = resolver.resolve(locator)
         requireWriteCapability(gateway)
+        // Validation is intentional: the root path has no parent/leaf pair and must not be mutated.
         parentAndName(path, gateway.pathSeparator)
 
         val current = probeTarget(gateway, path).entry
@@ -80,10 +84,10 @@ class FileContentWriter(
         }
     }
 
-    private fun decode(data: String, encoding: FileReadEncoding): ByteArray {
+    private fun decode(data: String, encoding: FileContentEncoding): ByteArray {
         val bytes = when (encoding) {
-            FileReadEncoding.Utf8 -> data.encodeToByteArray()
-            FileReadEncoding.Base64 -> runCatching { Base64.decode(data) }.getOrElse { error ->
+            FileContentEncoding.Utf8 -> data.encodeToByteArray()
+            FileContentEncoding.Base64 -> runCatching { Base64.decode(data) }.getOrElse { error ->
                 throw FileEndpointException(FileEndpointErrorCode.InvalidArgument, "data is not valid base64", error)
             }
         }
@@ -173,7 +177,9 @@ class FileContentWriter(
                 throw FileEndpointException(FileEndpointErrorCode.IoError, "endpoint did not write the file content")
             }
         } catch (error: Throwable) {
-            if (abortOnFailure) gateway.abortWrite(path)
+            if (abortOnFailure) {
+                runCatching { gateway.abortWrite(path).getOrThrow() }
+            }
             throw error
         }
     }

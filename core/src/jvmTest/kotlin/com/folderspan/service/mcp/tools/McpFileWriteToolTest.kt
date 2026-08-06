@@ -2,6 +2,13 @@ package com.folderspan.service.mcp.tools
 
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.service.mcp.auth.McpTokenScope
+import com.folderspan.service.mcp.automation.McpFileFacade
+import com.folderspan.service.mcp.file.FileContentReader
+import com.folderspan.service.mcp.file.FileEndpointResolver
+import com.folderspan.service.mcp.file.FileGatewayTaskSubmitter
+import com.folderspan.service.mcp.file.FileGatewayTransferCoordinator
+import com.folderspan.service.mcp.file.LocalFileEndpointGateway
+import com.folderspan.ui.state.main.TaskState
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
@@ -30,6 +37,8 @@ class McpFileWriteToolTest {
             assertTrue("folderspan_file_write" in writeToolNames)
             assertTrue("folderspan_directory_create" in writeToolNames)
             assertTrue(writeTools.single { it.name == "folderspan_file_write" }.annotations?.destructiveHint == true)
+            assertTrue(writeTools.single { it.name == "folderspan_directory_create" }.annotations?.destructiveHint == true)
+            assertTrue(writeTools.single { it.name == "folderspan_file_rename" }.annotations?.destructiveHint == true)
 
             val writeSchema = writeTools.single { it.name == "folderspan_file_write" }.inputSchema
             assertEquals(false, writeSchema["additionalProperties"]?.jsonPrimitive?.content?.toBoolean())
@@ -79,19 +88,48 @@ class McpFileWriteToolTest {
             )
             assertToolError(negativePrecondition, "invalid_argument")
 
-            val emptyDataPassedSchema = registry.call(
-                "folderspan_file_write",
-                writeArgs(target, ""),
-                setOf(McpTokenScope.FilesWrite),
-            )
-            assertToolError(emptyDataPassedSchema, "internal_error")
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
 
-            val directoryPassedSchema = registry.call(
-                "folderspan_directory_create",
-                buildJsonObject { put("locator", locatorObject(File(directory, "created"))) },
-                setOf(McpTokenScope.FilesWrite),
+    @Test
+    fun toolsWriteThroughTheRealLocalFacadeAndGateway() = runTest {
+        val directory = Files.createTempDirectory("mcp-write-tool-local-").toFile()
+        try {
+            val gateway = LocalFileEndpointGateway()
+            val resolver = FileEndpointResolver(mapOf(FileProtocol.Local to { gateway }))
+            val fileFacade = McpFileFacade(
+                resolver = resolver,
+                reader = FileContentReader(resolver),
+                submitter = FileGatewayTaskSubmitter(
+                    taskState = TaskState().also { state -> state.tasks.clear() },
+                    coordinator = FileGatewayTransferCoordinator(resolver),
+                    scope = backgroundScope,
+                ),
             )
-            assertToolError(directoryPassedSchema, "internal_error")
+            val registry = McpToolRegistry(fileFacade = fileFacade)
+            val target = File(directory, "notes.txt")
+            val createdDirectory = File(directory, "created")
+            val scopes = setOf(McpTokenScope.FilesWrite)
+
+            val overwritten = registry.call("folderspan_file_write", writeArgs(target, "hello"), scopes)
+            val appended = registry.call("folderspan_file_write", writeArgs(target, "!", mode = "append"), scopes)
+            val cleared = registry.call("folderspan_file_write", writeArgs(target, ""), scopes)
+            val directoryResult = registry.call(
+                "folderspan_directory_create",
+                buildJsonObject { put("locator", locatorObject(createdDirectory)) },
+                scopes,
+            )
+
+            assertFalse(overwritten.isError)
+            assertEquals(5L, overwritten.structuredContent?.get("bytesWritten")?.jsonPrimitive?.content?.toLong())
+            assertFalse(appended.isError)
+            assertEquals(6L, appended.structuredContent?.get("entry")?.jsonObject?.get("size")?.jsonPrimitive?.content?.toLong())
+            assertFalse(cleared.isError)
+            assertEquals(0L, target.length())
+            assertFalse(directoryResult.isError)
+            assertTrue(createdDirectory.isDirectory)
         } finally {
             directory.deleteRecursively()
         }

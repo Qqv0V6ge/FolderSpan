@@ -4,7 +4,7 @@ import kotlin.io.encoding.Base64
 import kotlinx.serialization.Serializable
 
 @Serializable
-enum class FileReadEncoding {
+enum class FileContentEncoding {
     Utf8,
     Base64,
 }
@@ -15,7 +15,7 @@ data class FileReadResult(
     val offset: Long,
     val returnedLength: Int,
     val hasMore: Boolean,
-    val encoding: FileReadEncoding,
+    val encoding: FileContentEncoding,
     val data: String,
 )
 
@@ -26,7 +26,7 @@ class FileContentReader(
         locator: FileLocator,
         offset: Long = 0L,
         length: Int = DEFAULT_FILE_RANGE_BYTES,
-        encoding: FileReadEncoding = FileReadEncoding.Utf8,
+        encoding: FileContentEncoding = FileContentEncoding.Utf8,
     ): Result<FileReadResult> = runCatching {
         requireRange(offset, length)
         val (gateway, path) = resolver.resolve(locator)
@@ -35,7 +35,7 @@ class FileContentReader(
         }
         val range = gateway.readRange(path, offset, length).getOrThrow()
         val data = when (encoding) {
-            FileReadEncoding.Utf8 -> runCatching {
+            FileContentEncoding.Utf8 -> runCatching {
                 range.bytes.decodeToString(throwOnInvalidSequence = true)
             }.getOrElse { error ->
                 throw FileEndpointException(
@@ -44,7 +44,7 @@ class FileContentReader(
                     error,
                 )
             }
-            FileReadEncoding.Base64 -> Base64.encode(range.bytes)
+            FileContentEncoding.Base64 -> Base64.encode(range.bytes)
         }
         FileReadResult(
             totalSize = range.totalSize,

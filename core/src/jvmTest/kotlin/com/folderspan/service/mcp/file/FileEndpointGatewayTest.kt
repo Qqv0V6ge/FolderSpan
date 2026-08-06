@@ -177,6 +177,30 @@ class FileEndpointGatewayTest {
     }
 
     @Test
+    fun contentWriterOverwritesAppendsAndClearsRealLocalFiles() = runBlocking(Dispatchers.IO) {
+        val directory = Files.createTempDirectory("mcp-file-writer-").toFile()
+        try {
+            val gateway = LocalFileEndpointGateway()
+            val resolver = FileEndpointResolver(mapOf(FileProtocol.Local to { gateway }))
+            val writer = FileContentWriter(resolver)
+            val target = File(directory, "notes.txt").apply { writeText("old content") }
+            val locator = FileLocator(gateway.endpoint, target.absolutePath)
+
+            val overwritten = writer.write(locator, "hello").getOrThrow()
+            val appended = writer.write(locator, "!", mode = FileWriteMode.Append).getOrThrow()
+            val cleared = writer.write(locator, "").getOrThrow()
+
+            assertEquals(5L, overwritten.entry.size)
+            assertEquals(6L, appended.entry.size)
+            assertEquals(0L, cleared.entry.size)
+            assertEquals(0L, target.length())
+            assertEquals("", target.readText())
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
     fun localGatewayRejectsProtectedApplicationDataBeforeFileSystemAccess() = runBlocking(Dispatchers.IO) {
         val gateway = LocalFileEndpointGateway()
         val protectedPath = resolveDesktopApplicationDataDirectory().resolve("secret.db").toString()

@@ -65,7 +65,7 @@ class FileUtilsJvmTest {
     }
 
     @Test
-    fun writeBytesWithZeroFileSizeDoesNotWriteData() = runBlocking {
+    fun writeBytesWithZeroFileSizeTruncatesExistingFile() = runBlocking {
         withTempDir("fileutils-jvm-zero-") { tempDir ->
             val target = File(tempDir, "zero.bin")
             target.writeBytes(byteArrayOf(7, 7))
@@ -73,7 +73,7 @@ class FileUtilsJvmTest {
             val result = FileUtils.writeBytes(FileAccessPermission.Allowed, target.absolutePath, 0L, byteArrayOf(1, 2, 3), 0L)
 
             assertTrue(result.isSuccess, result.exceptionOrNull()?.stackTraceToString().orEmpty())
-            assertContentEquals(byteArrayOf(7, 7), target.readBytes())
+            assertContentEquals(byteArrayOf(), target.readBytes())
         }
     }
 

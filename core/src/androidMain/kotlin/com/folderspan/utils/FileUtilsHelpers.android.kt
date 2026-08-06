@@ -404,6 +404,9 @@ fun localWriteBytes(
             fileSystem.sink(path.toOkioPath()).buffer().use { }
         }
         if (fileSize == 0L) {
+            RandomAccessFile(file, "rw").use { output ->
+                output.setLength(0L)
+            }
             return Result.success(true)
         }
         RandomAccessFile(file, "rw").use { output ->

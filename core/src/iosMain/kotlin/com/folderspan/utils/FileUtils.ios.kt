@@ -360,7 +360,13 @@ actual object FileUtils {
                         fileSystem.sink(normalizedPath.toOkioPath()).buffer().use { }
                     }
                     if (fileSize == 0L) {
-                        return@withSecurityScopeIfNeeded Result.success(true)
+                        val fd = openFileDescriptor(normalizedPath, O_RDWR or O_CREAT)
+                        try {
+                            truncateFile(fd, 0L)
+                        } finally {
+                            close(fd)
+                        }
+                        return@runCatching Result.success(true)
                     }
                     val fd = openFileDescriptor(normalizedPath, O_RDWR or O_CREAT)
                     try {

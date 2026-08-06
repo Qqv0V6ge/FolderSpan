@@ -16,4 +16,4 @@
 
 ## 4. Validation
 
-- [ ] 4.1 Run strict OpenSpec validation, Core and Shared JVM tests, Android debug assembly, and Core JS/Wasm compilation
+- [x] 4.1 Run strict OpenSpec validation, Core and Shared JVM tests, Android debug assembly, and Core JS/Wasm compilation
