@@ -154,7 +154,10 @@ private fun createInMemoryDatabase(): FolderSpanDatabase {
             connectionTypeAdapter = deviceConnectTypeAdapter,
             categoryAdapter = deviceCategoryAdapter,
         ),
-        FileBookmarkAdapter = FileBookmark.Adapter(typeAdapter = drawerBookmarkTypeAdapter),
+        FileBookmarkAdapter = FileBookmark.Adapter(
+            typeAdapter = drawerBookmarkTypeAdapter,
+            protocolAdapter = fileProtocolAdapter,
+        ),
         FileFavoriteAdapter = FileFavorite.Adapter(protocolAdapter = fileProtocolAdapter),
         FileRecentAdapter = FileRecent.Adapter(protocolAdapter = fileProtocolAdapter),
         FileFilterAdapter = FileFilter.Adapter(

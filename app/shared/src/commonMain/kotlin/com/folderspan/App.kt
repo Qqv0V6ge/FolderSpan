@@ -18,6 +18,7 @@ import com.folderspan.pro.core.datastore.SessionManager
 import com.folderspan.pro.core.datastore.SettingsAuthSessionStore
 import com.folderspan.pro.core.network.installProWebRtcOfficialGatewayProvider
 import com.folderspan.pro.di.AppServices
+import com.folderspan.pro.di.AccountDeviceConnectionRuntime
 import com.folderspan.pro.presentation.screen.sync.registerProDeviceSettingChangeSync
 import com.folderspan.pro.presentation.screen.sync.registerProSnapshotChangeSync
 import com.folderspan.service.http.client.HttpRouteClientManager.Companion.PORT
@@ -175,6 +176,7 @@ fun App(
     val settings = koinInject<Settings>()
     val mcpHttpService = koinInject<McpHttpServiceInterface>()
     val mcpSettingsStore = koinInject<McpServerSettingsStore>()
+    val accountDeviceConnectionRuntime = koinInject<AccountDeviceConnectionRuntime>()
     val scope = rememberCoroutineScope()
     val loadingDevices by deviceState.loadingDevices.collectAsState()
     val isFileLoading by fileState.isLoading.collectAsState()
@@ -191,6 +193,11 @@ fun App(
     }
 
     McpServerLifecycleEffect(mcpServiceLifecycle)
+
+    DisposableEffect(accountDeviceConnectionRuntime, scope) {
+        accountDeviceConnectionRuntime.start(scope)
+        onDispose(accountDeviceConnectionRuntime::cancel)
+    }
 
     LaunchedEffect(Unit) {
         installProWebRtcOfficialGatewayProvider()

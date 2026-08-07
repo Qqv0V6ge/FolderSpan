@@ -2,6 +2,11 @@
 
 package com.folderspan.routes
 
+import com.folderspan.service.account.AccountDeviceAuthorizationDecision
+import com.folderspan.service.account.AccountDeviceAuthorizationInput
+import com.folderspan.service.account.AccountDeviceTransport
+import com.folderspan.service.account.resolveAccountDeviceAuthorization
+
 import com.folderspan.data.main.device.DeviceCategory
 import com.folderspan.data.main.device.DeviceConnectType.*
 import com.folderspan.exception.AuthorityException
@@ -98,6 +103,44 @@ internal suspend fun RawHttpApiDispatcher.handleDeviceConnect(request: RawHttpRe
         .queryByIdAndCategory(device.id, DeviceCategory.SERVER)
         .executeAsOneOrNullAwait()
     val token = 32.randomString()
+
+    val accountPresence = accountDevicePresenceRegistry.state.value
+    val accountAuthorization = resolveAccountDeviceAuthorization(
+        input = AccountDeviceAuthorizationInput(
+            featureEnabled = settings.getBoolean(
+                SettingsUtils.KEY_FILE_SHARE_ACCOUNT_DEVICE_AUTO_CONNECT_ENABLED,
+                false,
+            ),
+            sessionValid = accountPresence.sessionGeneration != null,
+            requestDeviceKey = device.id,
+            transport = AccountDeviceTransport.Https,
+            tlsFingerprintSha256 = device.tlsFingerprintSha256,
+            permanentlyRejected = queriedDevice?.connectionType == PERMANENTLY_BANNED,
+        ),
+        snapshot = accountPresence,
+    )
+
+    if (accountAuthorization == AccountDeviceAuthorizationDecision.Reject) {
+        LogKit.w("拒绝账号设备连接：设备策略或身份校验未通过，deviceId=${device.id}")
+        return protobuf(DeviceConnectResponse(REJECTED, ""))
+    }
+
+    if (accountAuthorization == AccountDeviceAuthorizationDecision.AutoApprove) {
+        val roleId = queriedDevice?.roleId?.takeIf { item -> item > 0L }
+            ?: resolveAutoAuthorizeRoleId(autoAuthorizeRoleId)
+        if (roleId != null) {
+            insertUnknownDeviceIfNeeded(device, ConnectType.UnConnect)
+            issueDeviceToken(device, token, roleId, requestFingerprint)
+            deviceState.markAccountDeviceAutoAuthorized(device.id)
+            if (queriedDevice != null) {
+                database.deviceConnectQueries.updateLastConnectionByCategoryAndId(
+                    device.id,
+                    DeviceCategory.SERVER,
+                ).awaitDatabaseReady()
+            }
+            return protobuf(DeviceConnectResponse(APPROVED, token))
+        }
+    }
 
     if (queriedDevice != null) {
         val response = when (queriedDevice.connectionType) {

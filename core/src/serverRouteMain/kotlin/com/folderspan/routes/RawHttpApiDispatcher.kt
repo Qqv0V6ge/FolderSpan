@@ -5,6 +5,7 @@ import com.folderspan.db.FolderSpanDatabase
 import com.folderspan.exception.EmptyDataException
 import com.folderspan.exception.ParameterErrorException
 import com.folderspan.service.bookmark.DeviceBookmarkService
+import com.folderspan.service.account.AccountDevicePresenceRegistry
 import com.folderspan.service.file.DeviceFileCopyService
 import com.folderspan.service.file.DeviceFileService
 import com.folderspan.service.http.FILE_SHARE_ACCESS_KEY_HEADER
@@ -34,6 +35,7 @@ class RawHttpApiDispatcher(
     internal val fileState by inject<FileState>()
     internal val fileShareState by inject<FileShareState>()
     internal val fileBookmarkState by inject<com.folderspan.ui.state.file.FileBookmarkState>()
+    internal val accountDevicePresenceRegistry by inject<AccountDevicePresenceRegistry>()
     internal val rawHttpWebRtcSignalingHub = HttpWebRtcSignalingHub()
 
     internal val fileService by lazy {

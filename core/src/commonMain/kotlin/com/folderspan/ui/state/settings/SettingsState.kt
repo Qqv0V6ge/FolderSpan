@@ -33,6 +33,7 @@ import com.folderspan.utils.SettingsUtils.KEY_EASY_FILE_SHARE_PORT
 import com.folderspan.utils.SettingsUtils.KEY_EASY_FILE_SHARE_SHARE_PATHS
 import com.folderspan.utils.SettingsUtils.KEY_EASY_FILE_SHARE_TAP_TO_SEND
 import com.folderspan.utils.SettingsUtils.KEY_FILE_SHARE_ACCESS_KEY
+import com.folderspan.utils.SettingsUtils.KEY_FILE_SHARE_ACCOUNT_DEVICE_AUTO_CONNECT_ENABLED
 import com.folderspan.utils.SettingsUtils.KEY_FILE_SHARE_AUTO_AUTHORIZE_DEVICE_CONNECT
 import com.folderspan.utils.SettingsUtils.KEY_FILE_SHARE_AUTO_AUTHORIZE_ROLE_ID
 import com.folderspan.utils.SettingsUtils.KEY_FILE_SHARE_ENABLED
@@ -80,6 +81,10 @@ class SettingsState(
     private val _fileShareAutoAuthorizeRoleId =
         MutableStateFlow(settings.getLong(KEY_FILE_SHARE_AUTO_AUTHORIZE_ROLE_ID, 2L))
     val fileShareAutoAuthorizeRoleId = _fileShareAutoAuthorizeRoleId.asStateFlow()
+
+    private val _fileShareAccountDeviceAutoConnectEnabled =
+        MutableStateFlow(settings.getBoolean(KEY_FILE_SHARE_ACCOUNT_DEVICE_AUTO_CONNECT_ENABLED, false))
+    val fileShareAccountDeviceAutoConnectEnabled = _fileShareAccountDeviceAutoConnectEnabled.asStateFlow()
 
     // 远程文件打开前提示开关（true=提示）
     private val _remoteOpenConfirmEnabled =
@@ -208,6 +213,8 @@ class SettingsState(
         _fileShareAutoAuthorizeDeviceConnect.value =
             settings.getBoolean(KEY_FILE_SHARE_AUTO_AUTHORIZE_DEVICE_CONNECT, false)
         _fileShareAutoAuthorizeRoleId.value = settings.getLong(KEY_FILE_SHARE_AUTO_AUTHORIZE_ROLE_ID, 2L)
+        _fileShareAccountDeviceAutoConnectEnabled.value =
+            settings.getBoolean(KEY_FILE_SHARE_ACCOUNT_DEVICE_AUTO_CONNECT_ENABLED, false)
         _remoteOpenConfirmEnabled.value = settings.getBoolean(KEY_REMOTE_OPEN_CONFIRM, true)
         _remoteOpenDownloadDirectory.value = settings.getString(KEY_REMOTE_OPEN_DOWNLOAD_DIR, "")
         _rootStartupRequestEnabled.value = settings.getBoolean(KEY_ROOT_REQUEST_ON_STARTUP, false)
@@ -273,6 +280,12 @@ class SettingsState(
         settings.putLong(KEY_FILE_SHARE_AUTO_AUTHORIZE_ROLE_ID, roleId)
         _fileShareAutoAuthorizeRoleId.value = roleId
         notifySettingChanged(KEY_FILE_SHARE_AUTO_AUTHORIZE_ROLE_ID)
+    }
+
+    // 同账号设备自动连接与授权是本机设置，不触发 Pro 配置同步。
+    fun setFileShareAccountDeviceAutoConnectEnabled(enabled: Boolean) {
+        settings.putBoolean(KEY_FILE_SHARE_ACCOUNT_DEVICE_AUTO_CONNECT_ENABLED, enabled)
+        _fileShareAccountDeviceAutoConnectEnabled.value = enabled
     }
 
     // 保存远程打开提示开关

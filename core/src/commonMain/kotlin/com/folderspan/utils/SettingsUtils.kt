@@ -14,6 +14,8 @@ object SettingsUtils {
     const val KEY_FILE_SHARE_ACCESS_KEY = "settings.fileShare.accessKey"
     const val KEY_FILE_SHARE_AUTO_AUTHORIZE_DEVICE_CONNECT = "settings.fileShare.autoAuthorizeDeviceConnect"
     const val KEY_FILE_SHARE_AUTO_AUTHORIZE_ROLE_ID = "settings.fileShare.autoAuthorizeRoleId"
+    const val KEY_FILE_SHARE_ACCOUNT_DEVICE_AUTO_CONNECT_ENABLED =
+        "settings.fileShare.accountDeviceAutoConnectEnabled"
     const val KEY_MCP_ENABLED = "settings.mcp.enabled"
     const val KEY_MCP_PORT = "settings.mcp.port"
     const val KEY_MCP_ALLOWED_ORIGINS = "settings.mcp.allowedOrigins"
@@ -316,6 +318,17 @@ object FileShareSettings {
      */
     fun getPort(): Int {
         return settings.getInt(SettingsUtils.KEY_FILE_SHARE_PORT, 12040)
+    }
+
+    /**
+     * 同账号设备自动连接与授权只在本机生效，默认关闭。
+     */
+    fun isAccountDeviceAutoConnectEnabled(): Boolean {
+        return settings.getBoolean(SettingsUtils.KEY_FILE_SHARE_ACCOUNT_DEVICE_AUTO_CONNECT_ENABLED, false)
+    }
+
+    fun putAccountDeviceAutoConnectEnabled(enabled: Boolean) {
+        settings.putBoolean(SettingsUtils.KEY_FILE_SHARE_ACCOUNT_DEVICE_AUTO_CONNECT_ENABLED, enabled)
     }
 
 }

@@ -74,6 +74,7 @@
 | `settings.crypto.*` | 加密密钥和算法配置，包含敏感材料或安全关键参数。 |
 | `settings.app.lastCrash`、`settings.app.lastSessionForeground` | 运行状态和诊断信息，不属于用户偏好。 |
 | `settings.file.remoteOpenDownloadDir` | 本机绝对路径，跨设备不可移植。 |
+| `settings.fileShare.accountDeviceAutoConnectEnabled` | 同账号设备自动连接与授权开关；默认关闭，必须由每台设备分别开启，不能被其它设备的 Pro 设置同步覆盖。 |
 | `settings.bookmark.defaultInitialized` | 初始化状态，不属于用户偏好。 |
 | `settings.notification.startupPermissionReminderHandled` | 本机提醒状态。 |
 | `settings.app.onboarding.completed` | 首次引导状态，本机态。 |

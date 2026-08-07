@@ -1158,6 +1158,14 @@
     <string name="ui_automatic_line_wrapping">自动换行</string>
     <string name="ui_automatically_grant_device_permission_connect">自动授予设备连接权限</string>
     <string name="ui_automatic_authorization">自动授权</string>
+    <string name="ui_account_device_auto_connect">同账号设备自动连接与授权</string>
+    <string name="ui_account_device_auto_connect_description">每台设备需要单独开启，仅在账号已登录时生效。</string>
+    <string name="ui_account_device_waiting_for_login">登录账号后即可连接同账号设备。</string>
+    <string name="ui_account_device_connecting">正在连接同账号设备…</string>
+    <string name="ui_account_device_active">已在线，可自动连接并授权已验证的同账号设备。</string>
+    <string name="ui_account_device_backoff">连接暂时中断，稍后会自动重试。</string>
+    <string name="ui_account_device_revoked">当前设备已不属于该账号，请重新注册后登录。</string>
+    <string name="ui_account_device_protocol_unsupported">请更新 FolderSpan 后使用同账号设备连接。</string>
     <string name="ui_automatically_organize_emails_remind_important_messages_keep_your_inbox">自动整理邮件并提醒重要消息，让收件箱更清爽。</string>
     <string name="ui_automatically_connect">自动连接</string>
     <string name="ui_custom_header">自定义 Header</string>

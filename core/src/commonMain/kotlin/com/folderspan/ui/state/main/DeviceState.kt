@@ -13,12 +13,20 @@ import com.folderspan.data.main.device.DeviceConnectType
 import com.folderspan.data.main.device.DeviceType
 import com.folderspan.data.main.share.Share
 import com.folderspan.data.main.webrtc.WebRtcRoomProfile
+import com.folderspan.data.main.webrtc.WebRtcOfficialGateway
 import com.folderspan.data.main.webrtc.toWebRtcConfigResult
 import com.folderspan.db.FolderSpanDatabase
 import com.folderspan.extensions.getSubnetIps
 import com.folderspan.extensions.randomString
 import com.folderspan.getSocketDevice
 import com.folderspan.notification.*
+import com.folderspan.service.account.AccountDeviceAutomation
+import com.folderspan.service.account.AccountDeviceAuthorizationDecision
+import com.folderspan.service.account.AccountDeviceAuthorizationInput
+import com.folderspan.service.account.AccountDevicePresence
+import com.folderspan.service.account.AccountDevicePresenceRegistry
+import com.folderspan.service.account.AccountDeviceTransport
+import com.folderspan.service.account.resolveAccountDeviceAuthorization
 import com.folderspan.service.bookmark.DeviceBookmarkService
 import com.folderspan.service.data.*
 import com.folderspan.service.data.ConnectType.Fail
@@ -108,13 +116,14 @@ internal fun canUseBrowserWebRtcSignalingBaseUrl(
     )
 }
 
-class DeviceState : KoinComponent {
+class DeviceState : KoinComponent, AccountDeviceAutomation {
     private val database by inject<FolderSpanDatabase>()
     private val shareHistoryStore by inject<ShareHistoryStore>()
     private val deviceCertificateState by inject<DeviceCertificateState>()
     private val fileShareState by inject<FileShareState>()
     private val notificationState by inject<NotificationState>()
     private val mainState by inject<MainState>()
+    private val accountDevicePresenceRegistry by inject<AccountDevicePresenceRegistry>()
     private val mainScope = MainScope()
     private val notificationConfig = NotificationFactoryConfig(
         showInBell = true,
@@ -123,6 +132,7 @@ class DeviceState : KoinComponent {
     )
     private val connectionTimeoutJobs = mutableMapOf<String, Job>()
     private val shareTimeoutJobs = mutableMapOf<String, Job>()
+    private val accountAuthorizedDeviceIds = mutableSetOf<String>()
     private val client = createDiscoveryNoProxyHttpClient {
         expectSuccess = false
         install(HttpTimeout) {
@@ -805,6 +815,117 @@ class DeviceState : KoinComponent {
         connectHttpDevice(connectDevice)
     }
 
+    override suspend fun isPermanentlyRejected(deviceKey: String): Boolean {
+        val clientDecision = database.deviceConnectQueries
+            .queryByIdAndCategory(deviceKey, DeviceCategory.CLIENT)
+            .executeAsOneOrNullAwait()
+        val serverDecision = database.deviceConnectQueries
+            .queryByIdAndCategory(deviceKey, DeviceCategory.SERVER)
+            .executeAsOneOrNullAwait()
+        return clientDecision?.connectionType == DeviceConnectType.PERMANENTLY_BANNED ||
+            serverDecision?.connectionType == DeviceConnectType.PERMANENTLY_BANNED
+    }
+
+    override suspend fun isConnectedOrConnecting(deviceKey: String): Boolean = withContext(Dispatchers.Main) {
+        socketDevices.any { item ->
+            item.id == deviceKey &&
+                (item.connectType == ConnectType.Connect || item.connectType == ConnectType.Loading)
+        }
+    }
+
+    override suspend fun connect(device: AccountDevicePresence): Result<Unit> = runCatching {
+        require(device.deviceKey.isNotBlank()) { "账号设备标识为空" }
+        val registeredDevice = accountDevicePresenceRegistry.state.value
+            .takeIf { snapshot -> snapshot.authoritative }
+            ?.devices
+            ?.get(device.deviceKey)
+            ?: throw IllegalStateException("设备已不在账号在线列表中")
+        check(!isPermanentlyRejected(device.deviceKey)) { "设备已被永久拒绝" }
+        if (isConnectedOrConnecting(device.deviceKey)) return@runCatching
+
+        val deviceType = DeviceType.entries.firstOrNull { item ->
+            item.name.equals(registeredDevice.type, ignoreCase = true)
+        } ?: throw IllegalArgumentException("不支持的账号设备类型")
+        val httpsEndpoint = registeredDevice.httpsEndpoint?.takeIf { endpoint -> endpoint.isValid() }
+        val officialGatewayUrl = WebRtcOfficialGateway.websocketUrl()
+        val officialWebRtcReady = officialGatewayUrl.isNotBlank() &&
+            webRtcRoomConfig.value?.wssUrl == officialGatewayUrl
+        val existingWebRtcDevice = withContext(Dispatchers.Main) {
+            socketDevices.firstOrNull { item ->
+                item.id == registeredDevice.deviceKey && item.transportType == DeviceTransportType.WebRtc
+            }
+        }
+        val connectDevice = when {
+            httpsEndpoint != null -> SocketDevice(
+                id = registeredDevice.deviceKey,
+                name = registeredDevice.name,
+                pathSeparator = registeredDevice.pathSeparator,
+                host = httpsEndpoint.host,
+                port = httpsEndpoint.port,
+                type = deviceType,
+                connectType = ConnectType.Loading,
+                transportType = DeviceTransportType.Http,
+                httpsPort = httpsEndpoint.port,
+                tlsFingerprintSha256 = httpsEndpoint.tlsFingerprintSha256,
+            )
+
+            existingWebRtcDevice != null && "webrtc" in registeredDevice.capabilities && officialWebRtcReady ->
+                existingWebRtcDevice.withCopy(connectType = ConnectType.Loading)
+
+            else -> throw IllegalStateException("账号设备当前没有可验证的连接方式")
+        }
+
+        withContext(Dispatchers.Main) {
+            val index = socketDevices.indexOfFirst { item -> item.matchesRecord(connectDevice) }
+            if (index >= 0) {
+                socketDevices[index] = connectDevice
+            } else {
+                socketDevices.add(connectDevice)
+            }
+        }
+        try {
+            connect(connectDevice)
+            val connected = withContext(Dispatchers.Main) {
+                socketDevices.any { item ->
+                    item.id == connectDevice.id && item.connectType == ConnectType.Connect
+                }
+            }
+            check(connected) { "账号设备连接未获授权" }
+            withContext(Dispatchers.Main) {
+                accountAuthorizedDeviceIds.add(registeredDevice.deviceKey)
+            }
+        } catch (error: Throwable) {
+            if (error is CancellationException) throw error
+            withContext(Dispatchers.Main) {
+                updateSocketDeviceConnectType(connectDevice, Fail)
+            }
+            throw error
+        }
+    }
+
+    suspend fun markAccountDeviceAutoAuthorized(deviceKey: String) {
+        withContext(Dispatchers.Main) {
+            accountAuthorizedDeviceIds.add(deviceKey)
+        }
+    }
+
+    override suspend fun revokeTemporaryTrust(deviceKey: String, disconnect: Boolean) {
+        withContext(Dispatchers.Main) {
+            if (!accountAuthorizedDeviceIds.remove(deviceKey)) return@withContext
+            deviceCertificateState.removeDeviceToken(deviceKey)
+            revokeWebRtcApprovalToken(deviceKey)
+            remoteDeviceConnections.remove(deviceKey)
+            if (disconnect) {
+                socketDevices.filter { item -> item.id == deviceKey }.toList().forEach(::disconnectSocketDevice)
+            }
+        }
+    }
+
+    override suspend fun clearTemporaryTrust(disconnect: Boolean) {
+        val deviceKeys = withContext(Dispatchers.Main) { accountAuthorizedDeviceIds.toList() }
+        deviceKeys.forEach { deviceKey -> revokeTemporaryTrust(deviceKey, disconnect) }
+    }
+
     private suspend fun connectBrowserWebRtcDevice(connectDevice: SocketDevice) {
         val baseUrl = connectDevice.browserWebRtcBaseUrl()
         if (baseUrl.isBlank()) {
@@ -1220,14 +1341,18 @@ class DeviceState : KoinComponent {
             ?: ConnectType.UnConnect
         upsertWebRtcSocketDevice(peer, currentConnectType)
 
-        when (resolveWebRtcConnectDecision(peer.id)) {
-            WebRtcConnectDecision.Approve -> {
+        val connectDecision = resolveWebRtcConnectDecision(peer.id, controller)
+        when (connectDecision) {
+            WebRtcConnectDecision.Approve,
+            WebRtcConnectDecision.ApproveAccount -> {
+                val accountAuthorized = connectDecision == WebRtcConnectDecision.ApproveAccount
                 pendingWebRtcConnectRequests.remove(peer.id)
-                val authToken = issueWebRtcApprovalToken(peer.id)
+                val authToken = issueWebRtcApprovalToken(peer.id, allowDefaultRole = accountAuthorized)
                 if (authToken.isNullOrBlank()) {
                     LogKit.w(AppStrings.ui_webrtc_auto_approval_failed_failed_generate_access_token_device.format(arg0 = (peer.id).toString()))
                     controller.rejectConnectRequest(peer.id, AppStrings.ui_no_available_permissions_configured)
                 } else {
+                    if (accountAuthorized) markAccountDeviceAutoAuthorized(peer.id)
                     controller.approveConnectRequest(peer.id, authToken)
                 }
             }
@@ -1248,13 +1373,42 @@ class DeviceState : KoinComponent {
         }
     }
 
-    private suspend fun resolveWebRtcConnectDecision(deviceId: String): WebRtcConnectDecision {
+    private suspend fun resolveWebRtcConnectDecision(
+        deviceId: String,
+        controller: MultiPeerWebRtcController,
+    ): WebRtcConnectDecision {
         val queriedDevice = database.deviceConnectQueries
             .queryByIdAndCategory(deviceId, DeviceCategory.SERVER)
             .executeAsOneOrNullAwait()
 
+        if (queriedDevice?.connectionType == DeviceConnectType.PERMANENTLY_BANNED) {
+            return WebRtcConnectDecision.Reject
+        }
+        val snapshot = accountDevicePresenceRegistry.state.value
+        val officialGatewayUrl = WebRtcOfficialGateway.websocketUrl()
+        val officialIdentityVerified =
+            controller === webRtcController &&
+                officialGatewayUrl.isNotBlank() &&
+                webRtcRoomConfig.value?.wssUrl == officialGatewayUrl
+        when (
+            resolveAccountDeviceAuthorization(
+                input = AccountDeviceAuthorizationInput(
+                    featureEnabled = SettingsUtils.fileShare.isAccountDeviceAutoConnectEnabled(),
+                    sessionValid = snapshot.sessionGeneration != null,
+                    requestDeviceKey = deviceId,
+                    transport = AccountDeviceTransport.OfficialWebRtc,
+                    officialWebRtcIdentityVerified = officialIdentityVerified,
+                    permanentlyRejected = false,
+                ),
+                snapshot = snapshot,
+            )
+        ) {
+            AccountDeviceAuthorizationDecision.AutoApprove -> return WebRtcConnectDecision.ApproveAccount
+            AccountDeviceAuthorizationDecision.Reject -> return WebRtcConnectDecision.Reject
+            AccountDeviceAuthorizationDecision.DeferToExistingFlow -> Unit
+        }
+
         return when {
-            queriedDevice?.connectionType == DeviceConnectType.PERMANENTLY_BANNED -> WebRtcConnectDecision.Reject
             queriedDevice?.connectionType == DeviceConnectType.AUTO_CONNECT -> WebRtcConnectDecision.Approve
             SettingsUtils.getBoolean(SettingsUtils.KEY_FILE_SHARE_AUTO_AUTHORIZE_DEVICE_CONNECT, false) ->
                 WebRtcConnectDecision.Approve
@@ -1262,7 +1416,10 @@ class DeviceState : KoinComponent {
         }
     }
 
-    private suspend fun issueWebRtcApprovalToken(deviceId: String): String? {
+    private suspend fun issueWebRtcApprovalToken(
+        deviceId: String,
+        allowDefaultRole: Boolean = false,
+    ): String? {
         val queriedDevice = database.deviceConnectQueries
             .queryByIdAndCategory(deviceId, DeviceCategory.SERVER)
             .executeAsOneOrNullAwait()
@@ -1273,6 +1430,10 @@ class DeviceState : KoinComponent {
                     SettingsUtils.getLong(SettingsUtils.KEY_FILE_SHARE_AUTO_AUTHORIZE_ROLE_ID, 2L)
                 )
             }
+
+            allowDefaultRole -> resolveAutoAuthorizeRoleId(
+                SettingsUtils.getLong(SettingsUtils.KEY_FILE_SHARE_AUTO_AUTHORIZE_ROLE_ID, 2L)
+            )
 
             else -> null
         } ?: return null
@@ -1321,6 +1482,7 @@ class DeviceState : KoinComponent {
 
     private enum class WebRtcConnectDecision {
         Approve,
+        ApproveAccount,
         Reject,
         Waiting
     }
