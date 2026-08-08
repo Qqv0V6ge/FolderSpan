@@ -31,6 +31,42 @@ actual object DeviceTlsIdentity {
         return loadOrCreateCached().info
     }
 
+    actual fun publicKeyPem(): String? = runCatching {
+        val encoded = loadOrCreateCached().keyStore.getCertificate(ALIAS).publicKey.encoded
+        "-----BEGIN PUBLIC KEY-----\n" +
+            Base64.getMimeEncoder(64, "\n".encodeToByteArray()).encodeToString(encoded) +
+            "\n-----END PUBLIC KEY-----"
+    }.getOrNull()
+
+    actual fun signSha256WithRsa(payload: ByteArray): String? = runCatching {
+        val privateKey = loadOrCreateCached().keyStore.getKey(ALIAS, PASSWORD.toCharArray()) as PrivateKey
+        val signature = Signature.getInstance("SHA256withRSA").apply {
+            initSign(privateKey)
+            update(payload)
+        }.sign()
+        Base64.getEncoder().encodeToString(signature)
+    }.getOrNull()
+
+    actual fun verifySha256WithRsa(
+        publicKeyPem: String,
+        payload: ByteArray,
+        signature: String,
+    ): Boolean = runCatching {
+        val encodedPublicKey = Base64.getDecoder().decode(
+            publicKeyPem
+                .replace("-----BEGIN PUBLIC KEY-----", "")
+                .replace("-----END PUBLIC KEY-----", "")
+                .filterNot(Char::isWhitespace)
+        )
+        val publicKey = KeyFactory.getInstance("RSA")
+            .generatePublic(java.security.spec.X509EncodedKeySpec(encodedPublicKey))
+        Signature.getInstance("SHA256withRSA").run {
+            initVerify(publicKey)
+            update(payload)
+            verify(Base64.getDecoder().decode(signature))
+        }
+    }.getOrDefault(false)
+
     internal fun createServerSslContext(): SSLContext {
         val identity = loadOrCreateCached()
         val keyManagerFactory = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm())

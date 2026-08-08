@@ -115,6 +115,111 @@ static inline char *fm_private_key_to_pem(EVP_PKEY *pkey) {
     return out;
 }
 
+static inline EVP_PKEY *fm_read_private_key_pem(const char *pem);
+
+static inline char *fm_x509_public_key_to_pem(X509 *cert) {
+    EVP_PKEY *pkey = X509_get_pubkey(cert);
+    if (pkey == NULL) return NULL;
+    BIO *bio = BIO_new(BIO_s_mem());
+    if (bio == NULL) {
+        EVP_PKEY_free(pkey);
+        return NULL;
+    }
+    if (PEM_write_bio_PUBKEY(bio, pkey) != 1) {
+        BIO_free(bio);
+        EVP_PKEY_free(pkey);
+        return NULL;
+    }
+    BUF_MEM *mem = NULL;
+    BIO_get_mem_ptr(bio, &mem);
+    char *out = mem == NULL ? NULL : (char *)malloc(mem->length + 1);
+    if (out != NULL) {
+        memcpy(out, mem->data, mem->length);
+        out[mem->length] = '\0';
+    }
+    BIO_free(bio);
+    EVP_PKEY_free(pkey);
+    return out;
+}
+
+static inline char *fm_sign_sha256_rsa_hex(
+    const char *private_key_pem,
+    const unsigned char *payload,
+    size_t payload_len
+) {
+    EVP_PKEY *pkey = fm_read_private_key_pem(private_key_pem);
+    EVP_MD_CTX *ctx = EVP_MD_CTX_new();
+    if (pkey == NULL || ctx == NULL) {
+        EVP_PKEY_free(pkey);
+        EVP_MD_CTX_free(ctx);
+        return NULL;
+    }
+    size_t signature_len = 0;
+    int ok = EVP_DigestSignInit(ctx, NULL, EVP_sha256(), NULL, pkey) == 1 &&
+        EVP_DigestSignUpdate(ctx, payload, payload_len) == 1 &&
+        EVP_DigestSignFinal(ctx, NULL, &signature_len) == 1;
+    unsigned char *signature = ok ? (unsigned char *)malloc(signature_len) : NULL;
+    if (signature == NULL || EVP_DigestSignFinal(ctx, signature, &signature_len) != 1) {
+        free(signature);
+        EVP_MD_CTX_free(ctx);
+        EVP_PKEY_free(pkey);
+        return NULL;
+    }
+    static const char hex[] = "0123456789abcdef";
+    char *out = (char *)malloc(signature_len * 2 + 1);
+    if (out != NULL) {
+        for (size_t i = 0; i < signature_len; i++) {
+            out[i * 2] = hex[signature[i] >> 4];
+            out[i * 2 + 1] = hex[signature[i] & 0x0f];
+        }
+        out[signature_len * 2] = '\0';
+    }
+    free(signature);
+    EVP_MD_CTX_free(ctx);
+    EVP_PKEY_free(pkey);
+    return out;
+}
+
+static inline int fm_verify_sha256_rsa_hex(
+    const char *public_key_pem,
+    const unsigned char *payload,
+    size_t payload_len,
+    const char *signature_hex
+) {
+    size_t hex_len = strlen(signature_hex);
+    if (hex_len == 0 || (hex_len % 2) != 0) return 0;
+    BIO *bio = BIO_new_mem_buf(public_key_pem, -1);
+    EVP_PKEY *pkey = bio == NULL ? NULL : PEM_read_bio_PUBKEY(bio, NULL, NULL, NULL);
+    BIO_free(bio);
+    EVP_MD_CTX *ctx = EVP_MD_CTX_new();
+    unsigned char *signature = (unsigned char *)malloc(hex_len / 2);
+    if (pkey == NULL || ctx == NULL || signature == NULL) {
+        EVP_PKEY_free(pkey);
+        EVP_MD_CTX_free(ctx);
+        free(signature);
+        return 0;
+    }
+    for (size_t i = 0; i < hex_len; i += 2) {
+        char pair[3] = { signature_hex[i], signature_hex[i + 1], '\0' };
+        char *end = NULL;
+        long value = strtol(pair, &end, 16);
+        if (end == NULL || *end != '\0') {
+            EVP_PKEY_free(pkey);
+            EVP_MD_CTX_free(ctx);
+            free(signature);
+            return 0;
+        }
+        signature[i / 2] = (unsigned char)value;
+    }
+    int ok = EVP_DigestVerifyInit(ctx, NULL, EVP_sha256(), NULL, pkey) == 1 &&
+        EVP_DigestVerifyUpdate(ctx, payload, payload_len) == 1 &&
+        EVP_DigestVerifyFinal(ctx, signature, hex_len / 2) == 1;
+    EVP_PKEY_free(pkey);
+    EVP_MD_CTX_free(ctx);
+    free(signature);
+    return ok;
+}
+
 static inline X509 *fm_read_x509_pem(const char *pem) {
     BIO *bio = BIO_new_mem_buf(pem, -1);
     if (bio == NULL) return NULL;

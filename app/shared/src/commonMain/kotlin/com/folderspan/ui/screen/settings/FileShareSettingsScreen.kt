@@ -17,8 +17,6 @@ import androidx.compose.ui.unit.dp
 import com.folderspan.crash.exitApp
 import com.folderspan.data.main.Local
 import com.folderspan.extensions.randomString
-import com.folderspan.service.account.AccountDeviceConnectionPhase
-import com.folderspan.service.account.AccountDeviceConnectionStatusStore
 import com.folderspan.service.http.FileShareAccessKeyConfig
 import com.folderspan.service.http.isValidFileShareAccessKeyValue
 import com.folderspan.ui.components.dialog.DeviceRoleSelectionDialog
@@ -50,7 +48,6 @@ class FileShareSettingsScreen : AppScreenRoute {
         val navigator = LocalAppNavigator.currentOrThrow
         val settingsState = koinInject<SettingsState>()
         val roleState = koinInject<DeviceRoleState>()
-        val accountDeviceConnectionStatusStore = koinInject<AccountDeviceConnectionStatusStore>()
         val snackbarHostState = remember { SnackbarHostState() }
         val scope = rememberCoroutineScope()
 
@@ -61,7 +58,6 @@ class FileShareSettingsScreen : AppScreenRoute {
         val fileShareAutoAuthorizeRoleId by settingsState.fileShareAutoAuthorizeRoleId.collectAsState()
         val fileShareAccountDeviceAutoConnectEnabled by
             settingsState.fileShareAccountDeviceAutoConnectEnabled.collectAsState()
-        val accountDeviceConnectionStatus by accountDeviceConnectionStatusStore.state.collectAsState()
         val remoteOpenConfirmEnabled by settingsState.remoteOpenConfirmEnabled.collectAsState()
         val remoteOpenDownloadDirectory by settingsState.remoteOpenDownloadDirectory.collectAsState()
         val displayDownloadDirectory = remoteOpenDownloadDirectory.ifBlank { PathUtils.getCachePath() }
@@ -238,35 +234,9 @@ class FileShareSettingsScreen : AppScreenRoute {
                 }
 
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    val supportingText = when {
-                        !fileShareAccountDeviceAutoConnectEnabled ->
-                            AppStrings.ui_account_device_auto_connect_description
-
-                        accountDeviceConnectionStatus.phase == AccountDeviceConnectionPhase.WaitingForLogin ||
-                            accountDeviceConnectionStatus.phase == AccountDeviceConnectionPhase.LoginRequired ->
-                            AppStrings.ui_account_device_waiting_for_login
-
-                        accountDeviceConnectionStatus.phase == AccountDeviceConnectionPhase.RequestingTicket ||
-                            accountDeviceConnectionStatus.phase == AccountDeviceConnectionPhase.Connecting ->
-                            AppStrings.ui_account_device_connecting
-
-                        accountDeviceConnectionStatus.phase == AccountDeviceConnectionPhase.Active ->
-                            AppStrings.ui_account_device_active
-
-                        accountDeviceConnectionStatus.phase == AccountDeviceConnectionPhase.Backoff ->
-                            AppStrings.ui_account_device_backoff
-
-                        accountDeviceConnectionStatus.phase == AccountDeviceConnectionPhase.DeviceRevoked ->
-                            AppStrings.ui_account_device_revoked
-
-                        accountDeviceConnectionStatus.phase == AccountDeviceConnectionPhase.ProtocolUnsupported ->
-                            AppStrings.ui_account_device_protocol_unsupported
-
-                        else -> AppStrings.ui_account_device_auto_connect_description
-                    }
                     ListItem(
                         headlineContent = { Text(AppStrings.ui_account_device_auto_connect) },
-                        supportingContent = { Text(supportingText) },
+                        supportingContent = { Text(AppStrings.ui_account_device_auto_connect_description) },
                         trailingContent = {
                             Switch(
                                 checked = fileShareAccountDeviceAutoConnectEnabled,

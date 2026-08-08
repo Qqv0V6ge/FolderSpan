@@ -2,12 +2,7 @@ package com.folderspan.pro.core.network
 
 import com.folderspan.pro.data.remote.api.SettingApiService
 import com.folderspan.pro.data.remote.api.UserApiService
-import com.folderspan.pro.data.remote.account.AccountDeviceWebSocketExecutor
-import com.folderspan.pro.data.remote.account.AccountDeviceWebSocketRequest
-import com.folderspan.pro.data.remote.account.KtorAccountDeviceChannel
 import com.folderspan.pro.data.remote.dto.SettingCloneTargetRequest
-import com.folderspan.pro.domain.usecase.AccountDeviceChannelFailure
-import com.folderspan.pro.domain.usecase.AccountDeviceChannelListener
 import io.ktor.client.*
 import io.ktor.client.engine.mock.*
 import io.ktor.client.request.*
@@ -20,131 +15,6 @@ import java.io.PrintStream
 import kotlin.test.*
 
 class ProNetworkHeadersTest {
-    @Test
-    fun accountDeviceChannelRequestsSignedSingleUseTicketForEveryConnection() = runTest {
-        val ticketRequests = mutableListOf<HttpRequestData>()
-        var ticketSequence = 0
-        val engine = MockEngine { request ->
-            ticketRequests += request
-            ticketSequence++
-            respond(
-                content = """{"code":0,"msg":"OK","data":{"ticket":"ticket-$ticketSequence","expiresAt":31000}}""",
-                status = HttpStatusCode.Created,
-                headers = headersOf(
-                    HttpHeaders.ContentType to listOf(ContentType.Application.Json.toString()),
-                    HttpHeaders.CacheControl to listOf("no-store"),
-                ),
-            )
-        }
-        val client = HttpClient(engine) {
-            installCommonConfig(
-                requestSigningConfig = RequestSigningConfig(
-                    timestampProvider = { "1000" },
-                    nonceProvider = { "nonce-$ticketSequence" },
-                ),
-                deviceIdentity = DeviceIdentity(
-                    type = "JVM",
-                    key = "device-a",
-                    name = "Workstation",
-                ),
-            )
-        }
-        val webSocketRequests = mutableListOf<AccountDeviceWebSocketRequest>()
-        val channel = KtorAccountDeviceChannel(
-            client = client,
-            userApiService = UserApiService(client, GatewayConfig(baseUrl = "https://example.test")),
-            gatewayBaseUrl = "https://example.test",
-            nowMillis = { 1_000L },
-            messageIdProvider = { "message-id" },
-            webSocketExecutor = AccountDeviceWebSocketExecutor { request, helloMessage, _ ->
-                webSocketRequests += request
-                assertEquals(
-                    "device.hello",
-                    defaultJson.parseToJsonElement(helloMessage).jsonObject["type"]?.jsonPrimitive?.content,
-                )
-                assertFalse(helloMessage.contains("access-token"))
-                assertFalse(helloMessage.contains("ticket-"))
-            },
-        )
-        val declaration = AccountDeviceDeclarationPayload(
-            name = "Workstation",
-            type = "JVM",
-            pathSeparator = "/",
-            appVersion = "1",
-            capabilities = listOf("webrtc"),
-        )
-        val listener = object : AccountDeviceChannelListener {
-            override suspend fun onConnecting() = Unit
-
-            override suspend fun onMessage(message: AccountDeviceServerMessage): Boolean = false
-        }
-
-        channel.run("access-token", declaration, listener)
-        channel.run("access-token", declaration, listener)
-
-        assertEquals(2, ticketRequests.size)
-        ticketRequests.forEach { request ->
-            assertEquals(HttpMethod.Post, request.method)
-            assertEquals("/api/v1/user/devices/ws-tickets", request.url.encodedPath)
-            assertEquals("Bearer access-token", request.headers[HttpHeaders.Authorization])
-            assertEquals("device-a", request.headers["X-Device-Key"])
-            assertFalse(request.headers["X-Signature"].isNullOrBlank())
-        }
-        assertEquals(2, webSocketRequests.size)
-        assertEquals(ACCOUNT_DEVICE_WEBSOCKET_SUBPROTOCOL, webSocketRequests[0].subprotocol)
-        assertEquals(ACCOUNT_DEVICE_WEBSOCKET_SUBPROTOCOL, webSocketRequests[1].subprotocol)
-        assertTrue(webSocketRequests[0].url.endsWith("/api/v1/user/devices/ws?ticket=ticket-1"))
-        assertTrue(webSocketRequests[1].url.endsWith("/api/v1/user/devices/ws?ticket=ticket-2"))
-        assertNotEquals(webSocketRequests[0].url, webSocketRequests[1].url)
-    }
-
-    @Test
-    fun accountDeviceChannelRejectsExpiredTicketBeforeWebSocketUpgrade() = runTest {
-        val engine = MockEngine {
-            respond(
-                content = """{"code":0,"msg":"OK","data":{"ticket":"expired-ticket","expiresAt":999}}""",
-                status = HttpStatusCode.Created,
-                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
-            )
-        }
-        val client = HttpClient(engine) {
-            installCommonConfig(
-                requestSigningConfig = RequestSigningConfig(
-                    timestampProvider = { "1000" },
-                    nonceProvider = { "nonce" },
-                ),
-            )
-        }
-        var webSocketCalls = 0
-        val channel = KtorAccountDeviceChannel(
-            client = client,
-            userApiService = UserApiService(client, GatewayConfig(baseUrl = "https://example.test")),
-            gatewayBaseUrl = "https://example.test",
-            nowMillis = { 1_000L },
-            webSocketExecutor = AccountDeviceWebSocketExecutor { _, _, _ -> webSocketCalls++ },
-        )
-        val failure = runCatching {
-            channel.run(
-                token = "access-token",
-                declaration = AccountDeviceDeclarationPayload(
-                    name = "Workstation",
-                    type = "JVM",
-                    pathSeparator = "/",
-                    appVersion = "1",
-                    capabilities = listOf("webrtc"),
-                ),
-                listener = object : AccountDeviceChannelListener {
-                    override suspend fun onConnecting() = Unit
-
-                    override suspend fun onMessage(message: AccountDeviceServerMessage): Boolean = false
-                },
-            )
-        }.exceptionOrNull()
-
-        assertIs<AccountDeviceChannelFailure>(failure)
-        assertEquals(0, webSocketCalls)
-    }
-
     @Test
     fun commonConfigUsesCentralHeaderValuesAndInjectedDeviceIdentity() = runTest {
         var headers = Headers.Empty

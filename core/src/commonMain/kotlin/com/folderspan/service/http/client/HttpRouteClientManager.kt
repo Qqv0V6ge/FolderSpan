@@ -2,13 +2,23 @@ package com.folderspan.service.http.client
 
 import com.folderspan.data.main.device.DeviceConnectType
 import com.folderspan.getSocketDevice
+import com.folderspan.service.account.ACCOUNT_DEVICE_CONNECT_PURPOSE
+import com.folderspan.service.account.AccountDeviceProofContext
+import com.folderspan.service.account.AccountDeviceTrustRefreshTrigger
+import com.folderspan.service.account.AccountDeviceTrustRegistry
+import com.folderspan.service.account.accountDeviceSha256
+import com.folderspan.service.account.createAccountDeviceProof
+import com.folderspan.service.account.newAccountDeviceNonce
 import com.folderspan.service.data.ConnectType
+import com.folderspan.service.data.DeviceConnectAuthorizationMode
 import com.folderspan.service.data.DeviceConnectRequest
 import com.folderspan.service.data.SocketDevice
 import com.folderspan.service.http.plugins.CloseOnUnauthorized
 import com.folderspan.service.http.tls.DEVICE_CERTIFICATE_FINGERPRINT_MISMATCH_MESSAGE
 import com.folderspan.service.http.tls.TrustedDeviceCertificateStore
 import com.folderspan.ui.state.main.DeviceState
+import com.folderspan.utils.ProtoBufCodec
+import com.folderspan.utils.SettingsUtils
 import io.ktor.client.*
 import io.ktor.client.plugins.*
 import io.ktor.client.plugins.contentnegotiation.*
@@ -19,6 +29,7 @@ import kotlinx.coroutines.*
 import kotlinx.serialization.ExperimentalSerializationApi
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+import kotlin.time.Clock
 
 internal enum class HttpRouteDisconnectReason {
     Unauthorized,
@@ -35,6 +46,8 @@ internal fun DeviceConnectType.toHttpConnectType(): ConnectType = when (this) {
 
 class HttpRouteClientManager : KoinComponent {
     private val deviceState by inject<DeviceState>()
+    private val accountDeviceTrustRegistry by inject<AccountDeviceTrustRegistry>()
+    private val accountDeviceTrustRefreshTrigger by inject<AccountDeviceTrustRefreshTrigger>()
 
     internal val requestRegistry = HttpClientRequestRegistry()
 
@@ -169,6 +182,7 @@ class HttpRouteClientManager : KoinComponent {
     suspend fun connect(
         connectDevice: SocketDevice,
         allowChangedTrustedCertificate: Boolean = false,
+        accountDeviceAuthorization: Boolean = false,
     ) {
         val tlsFingerprint = connectDevice.normalizedTlsFingerprint()
         if (tlsFingerprint.isBlank()) {
@@ -188,8 +202,45 @@ class HttpRouteClientManager : KoinComponent {
         // 先获取认证令牌
         val tempClient = createHttpClient(baseUrl, tlsFingerprint)
         val tempDeviceClient = DeviceRouteClient(tempClient, this)
+        val selfDevice = getSocketDevice()
+        val featureEnabled = SettingsUtils.fileShare.isAccountDeviceAutoConnectEnabled()
+        if (accountDeviceAuthorization && featureEnabled &&
+            accountDeviceTrustRegistry.state.value.isNearExpiry(Clock.System.now().toEpochMilliseconds())
+        ) {
+            accountDeviceTrustRefreshTrigger.refreshIfNeeded(force = false)
+        }
+        val trustSnapshot = accountDeviceTrustRegistry.state.value
+        val nowEpochMillis = Clock.System.now().toEpochMilliseconds()
+        val authorizationMode = if (accountDeviceAuthorization) {
+            DeviceConnectAuthorizationMode.ACCOUNT_DEVICE
+        } else {
+            DeviceConnectAuthorizationMode.STANDARD
+        }
+        val unsignedRequest = DeviceConnectRequest(
+            device = selfDevice,
+            authorizationMode = authorizationMode,
+        )
+        val accountProof = if (accountDeviceAuthorization) {
+            check(featureEnabled) { "账号设备自动连接已关闭" }
+            check(trustSnapshot.isFresh(nowEpochMillis)) { "账号设备可信列表已过期" }
+            check(trustSnapshot.devices.containsKey(connectDevice.id)) { "目标设备不在当前账号可信列表中" }
+            val nonce = newAccountDeviceNonce()
+            checkNotNull(createAccountDeviceProof(
+                AccountDeviceProofContext(
+                    purpose = ACCOUNT_DEVICE_CONNECT_PURPOSE,
+                    signerDeviceKey = selfDevice.id,
+                    targetDeviceKey = connectDevice.id,
+                    targetPath = "/api/devices/connect",
+                    nonce = nonce,
+                    issuedAtEpochSeconds = nowEpochMillis / 1_000L,
+                    payloadSha256 = ProtoBufCodec.encode(unsignedRequest).accountDeviceSha256(),
+                )
+            )) { "无法生成账号设备连接证明" }
+        } else {
+            null
+        }
         val result = try {
-            tempDeviceClient.connectDevice(DeviceConnectRequest(getSocketDevice()))
+            tempDeviceClient.connectDevice(unsignedRequest.copy(accountDeviceProof = accountProof))
         } finally {
             tempClient.close()
         }
@@ -199,9 +250,15 @@ class HttpRouteClientManager : KoinComponent {
         }
 
         val connectResponse = result.getOrThrow()
+        check(connectResponse.authorizationMode != DeviceConnectAuthorizationMode.UNSPECIFIED) {
+            "设备连接响应缺少授权模式"
+        }
         val resolvedConnectType = connectResponse.connectType.toHttpConnectType()
         if (connectResponse.connectType == DeviceConnectType.APPROVED) {
             TrustedDeviceCertificateStore.save(connectDevice.id, tlsFingerprint)
+            if (connectResponse.authorizationMode == DeviceConnectAuthorizationMode.ACCOUNT_DEVICE) {
+                deviceState.markAccountDeviceAutoAuthorized(connectDevice.id)
+            }
         } else {
             withContext(Dispatchers.Main) {
                 val rejectedDevice = connectDevice.withCopy(

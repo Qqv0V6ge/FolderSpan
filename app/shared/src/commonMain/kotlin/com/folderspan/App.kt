@@ -18,7 +18,7 @@ import com.folderspan.pro.core.datastore.SessionManager
 import com.folderspan.pro.core.datastore.SettingsAuthSessionStore
 import com.folderspan.pro.core.network.installProWebRtcOfficialGatewayProvider
 import com.folderspan.pro.di.AppServices
-import com.folderspan.pro.di.AccountDeviceConnectionRuntime
+import com.folderspan.pro.di.AccountDeviceTrustRuntime
 import com.folderspan.pro.presentation.screen.sync.registerProDeviceSettingChangeSync
 import com.folderspan.pro.presentation.screen.sync.registerProSnapshotChangeSync
 import com.folderspan.service.http.client.HttpRouteClientManager.Companion.PORT
@@ -176,7 +176,7 @@ fun App(
     val settings = koinInject<Settings>()
     val mcpHttpService = koinInject<McpHttpServiceInterface>()
     val mcpSettingsStore = koinInject<McpServerSettingsStore>()
-    val accountDeviceConnectionRuntime = koinInject<AccountDeviceConnectionRuntime>()
+    val accountDeviceTrustRuntime = koinInject<AccountDeviceTrustRuntime>()
     val scope = rememberCoroutineScope()
     val loadingDevices by deviceState.loadingDevices.collectAsState()
     val isFileLoading by fileState.isLoading.collectAsState()
@@ -194,9 +194,9 @@ fun App(
 
     McpServerLifecycleEffect(mcpServiceLifecycle)
 
-    DisposableEffect(accountDeviceConnectionRuntime, scope) {
-        accountDeviceConnectionRuntime.start(scope)
-        onDispose(accountDeviceConnectionRuntime::cancel)
+    DisposableEffect(accountDeviceTrustRuntime, scope) {
+        accountDeviceTrustRuntime.start(scope)
+        onDispose(accountDeviceTrustRuntime::cancel)
     }
 
     LaunchedEffect(Unit) {
@@ -266,6 +266,9 @@ fun App(
 
     // 应用从后台/隐藏恢复时触发设备扫描（扫描中则跳过）
     OnAppResumeEffect {
+        scope.launch(Dispatchers.Default) {
+            accountDeviceTrustRuntime.refreshIfNeeded(force = false)
+        }
         val isFirstResume = ignoreFirstResume
         if (ignoreFirstResume) {
             ignoreFirstResume = false

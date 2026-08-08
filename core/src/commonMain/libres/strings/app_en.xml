@@ -1158,14 +1158,8 @@
     <string name="ui_automatic_line_wrapping">Automatic line wrapping</string>
     <string name="ui_automatically_grant_device_permission_connect">Automatically grant device permission to connect</string>
     <string name="ui_automatic_authorization">Automatic authorization</string>
-    <string name="ui_account_device_auto_connect">Automatically connect and authorize devices on this account</string>
-    <string name="ui_account_device_auto_connect_description">Enable this separately on each device. It is active only while you are signed in.</string>
-    <string name="ui_account_device_waiting_for_login">Sign in to connect devices on this account.</string>
-    <string name="ui_account_device_connecting">Connecting devices on this account…</string>
-    <string name="ui_account_device_active">Online and ready to connect verified devices on this account.</string>
-    <string name="ui_account_device_backoff">Connection was interrupted and will retry automatically.</string>
-    <string name="ui_account_device_revoked">This device is no longer registered to the account. Sign in again after registering it.</string>
-    <string name="ui_account_device_protocol_unsupported">Update FolderSpan to use account device connections.</string>
+    <string name="ui_account_device_auto_connect">Automatically connect my devices</string>
+    <string name="ui_account_device_auto_connect_description">After sign-in, automatically connect and accept requests from your devices found on the same local network.</string>
     <string name="ui_automatically_organize_emails_remind_important_messages_keep_your_inbox">Automatically organize emails and remind important messages to keep your inbox cleaner.</string>
     <string name="ui_automatically_connect">Automatically connect</string>
     <string name="ui_custom_header">Custom Header</string>

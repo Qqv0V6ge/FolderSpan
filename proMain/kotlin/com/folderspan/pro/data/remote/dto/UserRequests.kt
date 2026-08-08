@@ -46,16 +46,3 @@ data class ChangePasswordRequest(
     val oldPassword: String,
     val newPassword: String,
 )
-
-@Serializable
-data class AccountDeviceWebSocketTicketResponse(
-    val code: Int = 0,
-    val msg: String = "",
-    val data: AccountDeviceWebSocketTicket,
-)
-
-@Serializable
-data class AccountDeviceWebSocketTicket(
-    val ticket: String,
-    val expiresAt: Long,
-)

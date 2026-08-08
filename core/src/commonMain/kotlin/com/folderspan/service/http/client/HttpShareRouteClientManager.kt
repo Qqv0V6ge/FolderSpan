@@ -373,7 +373,8 @@ class HttpShareRouteClientManager : KoinComponent {
                             ProtoBufCodec.encode(
                                 DeviceConnectRequest(
                                     device = localDevice,
-                                    shareNonce = connectDevice.shareConnectNonce
+                                    shareNonce = connectDevice.shareConnectNonce,
+                                    authorizationMode = DeviceConnectAuthorizationMode.STANDARD,
                                 )
                             ),
                             encryptedHttpTransport

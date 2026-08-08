@@ -1,5 +1,7 @@
 package com.folderspan.service.data
 
+import com.folderspan.service.account.AccountDeviceProof
+
 import com.folderspan.data.main.device.DeviceConnectType
 import com.folderspan.ui.state.file.DrawerBookmarkType
 import com.folderspan.ui.state.file.FileShareStatus
@@ -167,16 +169,27 @@ data class CreateFileRequest(
 
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
+enum class DeviceConnectAuthorizationMode {
+    UNSPECIFIED,
+    STANDARD,
+    ACCOUNT_DEVICE,
+}
+
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
 data class DeviceConnectRequest(
     @ProtoNumber(1) val device: SocketDevice,
     @ProtoNumber(2) val shareNonce: String = "",
+    @ProtoNumber(3) val authorizationMode: DeviceConnectAuthorizationMode,
+    @ProtoNumber(4) val accountDeviceProof: AccountDeviceProof? = null,
 )
 
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class DeviceConnectResponse(
     @ProtoNumber(1) val connectType: DeviceConnectType,
-    @ProtoNumber(2) val token: String
+    @ProtoNumber(2) val token: String,
+    @ProtoNumber(3) val authorizationMode: DeviceConnectAuthorizationMode,
 )
 
 const val SHARE_CAPABILITY_VERSION = 1

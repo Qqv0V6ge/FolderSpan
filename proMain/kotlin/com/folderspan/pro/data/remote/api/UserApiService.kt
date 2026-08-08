@@ -3,14 +3,12 @@ package com.folderspan.pro.data.remote.api
 import com.folderspan.pro.core.common.ApiResult
 import com.folderspan.pro.core.common.JsonResult
 import com.folderspan.pro.core.network.GatewayConfig
-import com.folderspan.pro.core.network.defaultJson
 import com.folderspan.pro.core.network.cache.ApiCachePolicy
 import com.folderspan.pro.core.network.cache.ApiResponseCacheStore
 import com.folderspan.pro.core.network.cache.FileApiResponseCacheStore
 import com.folderspan.pro.data.remote.dto.*
 import io.ktor.client.*
 import io.ktor.client.request.*
-import kotlinx.serialization.json.decodeFromJsonElement
 
 /**
  * user-api wrapper for requests defined under http/user-api.
@@ -161,31 +159,6 @@ class UserApiService(
             client.get(url) {
                 auth(token)
             }
-        }
-    }
-
-    suspend fun createAccountDeviceWebSocketTicket(
-        token: String,
-    ): ApiResult<AccountDeviceWebSocketTicket> {
-        val result = jsonCall {
-            client.post(routes.user("/devices/ws-tickets")) {
-                auth(token)
-            }
-        }
-        return when (result) {
-            is ApiResult.Success -> runCatching {
-                defaultJson.decodeFromJsonElement<AccountDeviceWebSocketTicketResponse>(result.data).data
-            }.fold(
-                onSuccess = { ticket -> ApiResult.Success(ticket) },
-                onFailure = { error ->
-                    ApiResult.Failure(
-                        message = "Invalid account-device ticket response",
-                        cause = error,
-                    )
-                },
-            )
-
-            is ApiResult.Failure -> result
         }
     }
 

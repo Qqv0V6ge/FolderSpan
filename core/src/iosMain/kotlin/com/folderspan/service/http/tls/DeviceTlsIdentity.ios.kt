@@ -14,7 +14,10 @@ import platform.openssl.fm_generate_self_signed_cert
 import platform.openssl.fm_openssl_init
 import platform.openssl.fm_private_key_to_pem
 import platform.openssl.fm_read_x509_pem
+import platform.openssl.fm_sign_sha256_rsa_hex
+import platform.openssl.fm_verify_sha256_rsa_hex
 import platform.openssl.fm_x509_sha256_fingerprint
+import platform.openssl.fm_x509_public_key_to_pem
 import platform.openssl.fm_x509_to_pem
 import platform.posix.free
 
@@ -24,6 +27,48 @@ actual object DeviceTlsIdentity {
 
     actual fun loadOrCreate(): DeviceTlsIdentityInfo {
         return loadOrCreateCached().info
+    }
+
+    actual fun publicKeyPem(): String? {
+        val cert = fm_read_x509_pem(loadOrCreateCached().certPem) ?: return null
+        return try {
+            fm_x509_public_key_to_pem(cert)?.let { pointer ->
+                try {
+                    pointer.toKString()
+                } finally {
+                    free(pointer)
+                }
+            }
+        } finally {
+            X509_free(cert)
+        }
+    }
+
+    actual fun signSha256WithRsa(payload: ByteArray): String? = payload.usePinned { pinned ->
+        fm_sign_sha256_rsa_hex(
+            loadOrCreateCached().privateKeyPem,
+            pinned.addressOf(0).reinterpret(),
+            payload.size.convert(),
+        )?.let { pointer ->
+            try {
+                pointer.toKString()
+            } finally {
+                free(pointer)
+            }
+        }
+    }
+
+    actual fun verifySha256WithRsa(
+        publicKeyPem: String,
+        payload: ByteArray,
+        signature: String,
+    ): Boolean = payload.usePinned { pinned ->
+        fm_verify_sha256_rsa_hex(
+            publicKeyPem,
+            pinned.addressOf(0).reinterpret(),
+            payload.size.convert(),
+            signature,
+        ) == 1
     }
 
     internal fun createServerContext(): ServerContext {

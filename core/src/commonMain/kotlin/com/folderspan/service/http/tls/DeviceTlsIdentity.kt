@@ -6,6 +6,14 @@ data class DeviceTlsIdentityInfo(
 
 expect object DeviceTlsIdentity {
     fun loadOrCreate(): DeviceTlsIdentityInfo
+
+    /** 返回可公开登记的 PEM 公钥；平台不支持时返回 null。 */
+    fun publicKeyPem(): String?
+
+    /** 使用本机 TLS 身份私钥签名，私钥不会离开平台身份存储。 */
+    fun signSha256WithRsa(payload: ByteArray): String?
+
+    fun verifySha256WithRsa(publicKeyPem: String, payload: ByteArray, signature: String): Boolean
 }
 
 fun currentDeviceTlsFingerprint(): String {

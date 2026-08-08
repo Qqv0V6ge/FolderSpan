@@ -2,10 +2,18 @@
 
 package com.folderspan.routes
 
-import com.folderspan.service.account.AccountDeviceAuthorizationDecision
-import com.folderspan.service.account.AccountDeviceAuthorizationInput
-import com.folderspan.service.account.AccountDeviceTransport
-import com.folderspan.service.account.resolveAccountDeviceAuthorization
+import com.folderspan.service.account.ACCOUNT_DEVICE_CHALLENGE_HEADER
+import com.folderspan.service.account.ACCOUNT_DEVICE_CONNECT_PURPOSE
+import com.folderspan.service.account.ACCOUNT_DEVICE_DISCOVERY_PURPOSE
+import com.folderspan.service.account.AccountDeviceLanDecision
+import com.folderspan.service.account.AccountDeviceProofContext
+import com.folderspan.service.account.AccountDeviceProofVerification
+import com.folderspan.service.account.accountDeviceSha256
+import com.folderspan.service.account.createAccountDeviceProof
+import com.folderspan.service.account.resolveAccountDevicePreferredRoleId
+import com.folderspan.service.account.resolveAccountDeviceLanDecision
+import com.folderspan.service.account.toHeaders
+import com.folderspan.service.account.verifyAccountDeviceProof
 
 import com.folderspan.data.main.device.DeviceCategory
 import com.folderspan.data.main.device.DeviceConnectType.*
@@ -55,9 +63,25 @@ internal suspend fun RawHttpApiDispatcher.handlePing(request: RawHttpRequest): R
         deviceState.markHttpDeviceSeen(discoveredDevice.id)
         insertUnknownDeviceIfNeeded(discoveredDevice, ConnectType.New)
     }
+    val responseBody = ProtoBuf.encodeToByteArray(SocketDeviceSerializer(), selfDevice)
+    val challenge = request.header(ACCOUNT_DEVICE_CHALLENGE_HEADER).orEmpty()
+    val proof = challenge.takeIf(String::isNotBlank)?.let {
+        createAccountDeviceProof(
+            AccountDeviceProofContext(
+                purpose = ACCOUNT_DEVICE_DISCOVERY_PURPOSE,
+                signerDeviceKey = selfDevice.id,
+                targetDeviceKey = device.id,
+                targetPath = "/ping",
+                nonce = challenge,
+                issuedAtEpochSeconds = Clock.System.now().epochSeconds,
+                payloadSha256 = responseBody.accountDeviceSha256(),
+            )
+        )
+    }
     return rawBytes(
-        ProtoBuf.encodeToByteArray(SocketDeviceSerializer(), selfDevice),
-        contentType = PROTOBUF_CONTENT_TYPE
+        responseBody,
+        contentType = PROTOBUF_CONTENT_TYPE,
+        headers = commonHeaders() + proof?.toHeaders().orEmpty(),
     )
 }
 
@@ -104,47 +128,100 @@ internal suspend fun RawHttpApiDispatcher.handleDeviceConnect(request: RawHttpRe
         .executeAsOneOrNullAwait()
     val token = 32.randomString()
 
-    val accountPresence = accountDevicePresenceRegistry.state.value
-    val accountAuthorization = resolveAccountDeviceAuthorization(
-        input = AccountDeviceAuthorizationInput(
-            featureEnabled = settings.getBoolean(
-                SettingsUtils.KEY_FILE_SHARE_ACCOUNT_DEVICE_AUTO_CONNECT_ENABLED,
-                false,
-            ),
-            sessionValid = accountPresence.sessionGeneration != null,
-            requestDeviceKey = device.id,
-            transport = AccountDeviceTransport.Https,
-            tlsFingerprintSha256 = device.tlsFingerprintSha256,
-            permanentlyRejected = queriedDevice?.connectionType == PERMANENTLY_BANNED,
-        ),
-        snapshot = accountPresence,
-    )
-
-    if (accountAuthorization == AccountDeviceAuthorizationDecision.Reject) {
-        LogKit.w("拒绝账号设备连接：设备策略或身份校验未通过，deviceId=${device.id}")
-        return protobuf(DeviceConnectResponse(REJECTED, ""))
+    if (queriedDevice?.connectionType == PERMANENTLY_BANNED) {
+        return protobuf(DeviceConnectResponse(REJECTED, "", DeviceConnectAuthorizationMode.STANDARD))
     }
 
-    if (accountAuthorization == AccountDeviceAuthorizationDecision.AutoApprove) {
-        val roleId = queriedDevice?.roleId?.takeIf { item -> item > 0L }
-            ?: resolveAutoAuthorizeRoleId(autoAuthorizeRoleId)
-        if (roleId != null) {
-            insertUnknownDeviceIfNeeded(device, ConnectType.UnConnect)
-            issueDeviceToken(device, token, roleId, requestFingerprint)
-            deviceState.markAccountDeviceAutoAuthorized(device.id)
-            if (queriedDevice != null) {
-                database.deviceConnectQueries.updateLastConnectionByCategoryAndId(
-                    device.id,
-                    DeviceCategory.SERVER,
-                ).awaitDatabaseReady()
-            }
-            return protobuf(DeviceConnectResponse(APPROVED, token))
+    val accountFeatureEnabled = settings.getBoolean(
+        SettingsUtils.KEY_FILE_SHARE_ACCOUNT_DEVICE_AUTO_CONNECT_ENABLED,
+        false,
+    )
+    val trustSnapshot = accountDeviceTrustRegistry.state.value
+    val nowEpochMillis = Clock.System.now().toEpochMilliseconds()
+    val accountProof = body.accountDeviceProof
+    if (body.authorizationMode == DeviceConnectAuthorizationMode.UNSPECIFIED) {
+        LogKit.w("拒绝设备连接：请求缺少授权模式")
+        return protobuf(DeviceConnectResponse(REJECTED, "", DeviceConnectAuthorizationMode.STANDARD))
+    }
+    val accountAuthorizationRequested =
+        body.authorizationMode == DeviceConnectAuthorizationMode.ACCOUNT_DEVICE
+    if (accountAuthorizationRequested != (accountProof != null)) {
+        LogKit.w("拒绝设备连接：授权模式与账号设备证明不一致")
+        return protobuf(DeviceConnectResponse(REJECTED, "", DeviceConnectAuthorizationMode.STANDARD))
+    }
+    val proofVerification = if (!accountAuthorizationRequested || !accountFeatureEnabled) {
+        AccountDeviceProofVerification.Missing
+    } else {
+        val verifiedAccountProof = accountProof
+            ?: return protobuf(DeviceConnectResponse(REJECTED, "", DeviceConnectAuthorizationMode.STANDARD))
+        val unsignedBody = body.copy(accountDeviceProof = null)
+        verifyAccountDeviceProof(
+            proof = verifiedAccountProof,
+            snapshot = trustSnapshot,
+            context = AccountDeviceProofContext(
+                purpose = ACCOUNT_DEVICE_CONNECT_PURPOSE,
+                signerDeviceKey = device.id,
+                targetDeviceKey = getSocketDevice().id,
+                targetPath = "/api/devices/connect",
+                nonce = verifiedAccountProof.nonce,
+                issuedAtEpochSeconds = verifiedAccountProof.issuedAtEpochSeconds,
+                payloadSha256 = ProtoBufCodec.encode(unsignedBody).accountDeviceSha256(),
+            ),
+            nowEpochMillis = nowEpochMillis,
+            replayCache = accountDeviceNonceReplayCache,
+        )
+    }
+    val accountDecision = if (accountAuthorizationRequested) {
+        resolveAccountDeviceLanDecision(
+            featureEnabled = accountFeatureEnabled,
+            snapshot = trustSnapshot,
+            nowEpochMillis = nowEpochMillis,
+            deviceKey = device.id,
+            proofVerification = proofVerification,
+            permanentlyRejected = false,
+            connectedOrConnecting = false,
+        )
+    } else {
+        AccountDeviceLanDecision.DeferToExistingFlow
+    }
+
+    if (accountAuthorizationRequested && accountDecision != AccountDeviceLanDecision.AutoConnect) {
+        LogKit.w("拒绝账号设备连接：身份证明校验未通过，类别=${proofVerification.name}")
+        return protobuf(DeviceConnectResponse(REJECTED, "", DeviceConnectAuthorizationMode.STANDARD))
+    }
+
+    if (
+        accountDecision == AccountDeviceLanDecision.AutoConnect &&
+        queriedDevice?.connectionType != AUTO_CONNECT
+    ) {
+        val roleId = resolveAutoAuthorizeRoleId(
+            resolveAccountDevicePreferredRoleId(queriedDevice?.roleId)
+        )
+        if (roleId == null) {
+            LogKit.w("拒绝账号设备连接：没有可用的最小权限角色")
+            return protobuf(DeviceConnectResponse(REJECTED, "", DeviceConnectAuthorizationMode.STANDARD))
         }
+        insertUnknownDeviceIfNeeded(device, ConnectType.UnConnect)
+        issueDeviceToken(device, token, roleId, requestFingerprint)
+        deviceState.markAccountDeviceAutoAuthorized(device.id)
+        if (queriedDevice != null) {
+            database.deviceConnectQueries.updateLastConnectionByCategoryAndId(
+                device.id,
+                DeviceCategory.SERVER,
+            ).awaitDatabaseReady()
+        }
+        return protobuf(
+            DeviceConnectResponse(
+                connectType = APPROVED,
+                token = token,
+                authorizationMode = DeviceConnectAuthorizationMode.ACCOUNT_DEVICE,
+            )
+        )
     }
 
     if (queriedDevice != null) {
         val response = when (queriedDevice.connectionType) {
-            PERMANENTLY_BANNED -> DeviceConnectResponse(REJECTED, "")
+            PERMANENTLY_BANNED -> DeviceConnectResponse(REJECTED, "", DeviceConnectAuthorizationMode.STANDARD)
             AUTO_CONNECT -> approveAutoConnectedDevice(
                 device = device,
                 token = token,
@@ -153,7 +230,7 @@ internal suspend fun RawHttpApiDispatcher.handleDeviceConnect(request: RawHttpRe
             )
 
             APPROVED, REJECTED -> waitForDeviceApproval(device, token, queriedDevice.roleId, requestFingerprint)
-            else -> DeviceConnectResponse(REJECTED, "")
+            else -> DeviceConnectResponse(REJECTED, "", DeviceConnectAuthorizationMode.STANDARD)
         }
         database.deviceConnectQueries.updateLastConnectionByCategoryAndId(
             device.id,
@@ -173,7 +250,7 @@ internal suspend fun RawHttpApiDispatcher.handleDeviceConnect(request: RawHttpRe
                 roleId = resolvedRoleId
             ).awaitDatabaseReady()
             issueDeviceToken(device, token, resolvedRoleId, requestFingerprint)
-            return protobuf(DeviceConnectResponse(APPROVED, token))
+            return protobuf(DeviceConnectResponse(APPROVED, token, DeviceConnectAuthorizationMode.STANDARD))
         }
     }
 
@@ -198,11 +275,11 @@ internal suspend fun RawHttpApiDispatcher.approveAutoConnectedDevice(
     }
     if (!TrustedDeviceCertificateStore.verify(device.id, tlsFingerprint)) {
         LogKit.w("自动连接设备 TLS 指纹不匹配，拒绝连接: id=${device.id}")
-        return DeviceConnectResponse(REJECTED, "")
+        return DeviceConnectResponse(REJECTED, "", DeviceConnectAuthorizationMode.STANDARD)
     }
 
     issueDeviceToken(device, token, roleId, fingerprint)
-    return DeviceConnectResponse(APPROVED, token)
+    return DeviceConnectResponse(APPROVED, token, DeviceConnectAuthorizationMode.STANDARD)
 }
 
 internal suspend fun RawHttpApiDispatcher.issueDeviceToken(
@@ -246,7 +323,7 @@ internal suspend fun RawHttpApiDispatcher.waitForDeviceApproval(
             when (deviceState.connectionRequest[device.id]!!.first) {
                 AUTO_CONNECT, APPROVED -> {
                     issueDeviceToken(device, token, roleId, fingerprint)
-                    DeviceConnectResponse(APPROVED, token)
+                    DeviceConnectResponse(APPROVED, token, DeviceConnectAuthorizationMode.STANDARD)
                 }
 
                 else -> throw Exception("Connection rejected")
@@ -254,7 +331,7 @@ internal suspend fun RawHttpApiDispatcher.waitForDeviceApproval(
         }
     }.getOrElse {
         deviceState.removeConnectionRequest(device.id)
-        DeviceConnectResponse(REJECTED, "")
+        DeviceConnectResponse(REJECTED, "", DeviceConnectAuthorizationMode.STANDARD)
     }
 }
 
@@ -285,11 +362,11 @@ internal suspend fun RawHttpApiDispatcher.waitForFirstDeviceApproval(
                 else -> throw Exception("Connection rejected")
             }
             issueDeviceToken(device, token, roleId, fingerprint)
-            DeviceConnectResponse(APPROVED, token)
+            DeviceConnectResponse(APPROVED, token, DeviceConnectAuthorizationMode.STANDARD)
         }
     }.getOrElse {
         deviceState.removeConnectionRequest(device.id)
-        DeviceConnectResponse(REJECTED, "")
+        DeviceConnectResponse(REJECTED, "", DeviceConnectAuthorizationMode.STANDARD)
     }
 }
 

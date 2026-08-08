@@ -10,9 +10,10 @@ import com.folderspan.service.bookmark.BookmarkSourceAvailability
 import com.folderspan.service.bookmark.DeviceBookmarkImporter
 import com.folderspan.service.bookmark.ScopedBookmarkRepository
 import com.folderspan.service.account.AccountDeviceAutomation
-import com.folderspan.service.account.AccountDeviceConnectionStatusStore
-import com.folderspan.service.account.AccountDevicePresenceRegistry
-import com.folderspan.service.account.InMemoryAccountDevicePresenceRegistry
+import com.folderspan.service.account.AccountDeviceNonceReplayCache
+import com.folderspan.service.account.AccountDeviceTrustRefreshTrigger
+import com.folderspan.service.account.AccountDeviceTrustRegistry
+import com.folderspan.service.account.InMemoryAccountDeviceTrustRegistry
 import com.folderspan.service.http.server.HttpShareFileServer
 import com.folderspan.service.http.server.HttpShareFileServerInterface
 import com.folderspan.service.http.server.SocketClientIPEnum
@@ -52,7 +53,7 @@ import com.folderspan.ui.state.file.*
 import com.folderspan.ui.state.main.*
 import com.folderspan.ui.state.settings.SettingsState
 import com.folderspan.utils.SettingsUtils
-import com.folderspan.pro.di.AccountDeviceConnectionRuntime
+import com.folderspan.pro.di.AccountDeviceTrustRuntime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -77,8 +78,8 @@ val commonScreenModule = module {
     single { DrawerState(get()) }
     single { CrashState(get()) }
     single { DeviceState() }
-    single<AccountDevicePresenceRegistry> { InMemoryAccountDevicePresenceRegistry() }
-    single { AccountDeviceConnectionStatusStore() }
+    single<AccountDeviceTrustRegistry> { InMemoryAccountDeviceTrustRegistry() }
+    single { AccountDeviceNonceReplayCache() }
     single<AccountDeviceAutomation> { get<DeviceState>() }
     single { NetworkState(get()) }
     single { WebRtcRoomState(get()) }
@@ -107,7 +108,8 @@ val commonScreenModule = module {
     single { FileRecentState() }
     single { FileShareState() }
     single { SettingsState(get()) }
-    single { AccountDeviceConnectionRuntime(get(), get(), get(), get()) }
+    single { AccountDeviceTrustRuntime(get(), get(), get()) }
+    single<AccountDeviceTrustRefreshTrigger> { get<AccountDeviceTrustRuntime>() }
     single { ApplicationDataCleanupState() }
     single { DeviceRoleState(get()) }
     single { DevicePermissionState(get()) }
