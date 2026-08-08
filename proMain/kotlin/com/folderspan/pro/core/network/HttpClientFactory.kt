@@ -1,5 +1,6 @@
 package com.folderspan.pro.core.network
 
+import com.folderspan.localization.DefaultAppLanguagePlatform
 import io.ktor.client.*
 import io.ktor.client.engine.*
 import io.ktor.client.plugins.*
@@ -30,6 +31,8 @@ internal val defaultJson = Json {
 internal fun <T : HttpClientEngineConfig> HttpClientConfig<T>.installCommonConfig(
     requestSigningConfig: RequestSigningConfig = RequestSigningConfig(),
     deviceIdentity: DeviceIdentity = runtimeDeviceIdentity(),
+    deviceLanguageTagsProvider: () -> List<String> =
+        DefaultAppLanguagePlatform::preferredLanguageTags,
 ) {
     runtimeHttpProxyConfig()
         ?.takeIf { isExplicitHttpProxySupported() }
@@ -51,6 +54,9 @@ internal fun <T : HttpClientEngineConfig> HttpClientConfig<T>.installCommonConfi
     defaultRequest {
         header(HttpHeaders.ContentType, ContentType.Application.Json)
         header(HttpHeaders.Accept, ContentType.Application.Json)
+        deviceLanguageTagsProvider().toAcceptLanguageHeaderValue()?.let { languageTags ->
+            header(HttpHeaders.AcceptLanguage, languageTags)
+        }
         header(HttpHeaders.Host, PRO_API_HOST_HEADER_VALUE)
         header(PRO_API_DEVICE_TYPE_HEADER, deviceIdentity.type)
         header(PRO_API_DEVICE_KEY_HEADER, deviceIdentity.key)
@@ -60,3 +66,16 @@ internal fun <T : HttpClientEngineConfig> HttpClientConfig<T>.installCommonConfi
 
 private fun isExplicitHttpProxySupported(): Boolean =
     !PlatformUtils.IS_JS && !PlatformUtils.IS_WASM_JS
+
+private fun List<String>.toAcceptLanguageHeaderValue(): String? =
+    asSequence()
+        .map { languageTag ->
+            languageTag
+                .trim()
+                .substringBefore('@')
+                .replace('_', '-')
+        }
+        .filter(String::isNotEmpty)
+        .distinct()
+        .joinToString(",")
+        .takeIf(String::isNotEmpty)

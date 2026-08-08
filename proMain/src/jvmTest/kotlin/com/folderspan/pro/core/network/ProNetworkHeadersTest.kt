@@ -33,6 +33,7 @@ class ProNetworkHeadersTest {
                     key = "device-id",
                     name = "Workstation",
                 ),
+                deviceLanguageTagsProvider = { listOf("zh_Hans_CN", "en-US") },
             )
         }
 
@@ -40,6 +41,7 @@ class ProNetworkHeadersTest {
 
         assertEquals("application/json", headers[HttpHeaders.ContentType])
         assertEquals("application/json", headers[HttpHeaders.Accept])
+        assertEquals("zh-Hans-CN,en-US", headers[HttpHeaders.AcceptLanguage])
         assertEquals("127.0.0.1:8888", headers[HttpHeaders.Host])
         assertEquals("desktop-app", headers["X-App-Key"])
         assertEquals("1000", headers["X-Timestamp"])
