@@ -1,6 +1,6 @@
 ## MODIFIED Requirements
 
-### Requirement: WebRTC-connected devices SHALL support authorized file operations
+### Requirement: WebRTC-connected devices SHALL support file operations
 The system SHALL retain the WebRTC file RPC method and response contracts. After token and role/path authorization, the receiving service SHALL support file lookup, metadata, content, create, append, write, rename, delete, and same-device copy for ordinary paths. It MUST reject protected paths before local filesystem probing or mutation. Batch requests SHALL preserve request order and report per-item failures.
 
 #### Scenario: Read authorized ordinary file metadata and content

@@ -1,6 +1,6 @@
 ## MODIFIED Requirements
 
-### Requirement: WebRTC-connected devices SHALL support authorized remote path browsing
+### Requirement: WebRTC-connected devices SHALL support remote path browsing
 The system SHALL retain the WebRTC path RPC method and response contracts. After token and role/path authorization, the receiving service SHALL support list, root-path discovery, existence probing, directory creation, and directory deletion for ordinary paths. It MUST reject protected paths before local filesystem probing or mutation.
 
 #### Scenario: List an authorized ordinary remote path

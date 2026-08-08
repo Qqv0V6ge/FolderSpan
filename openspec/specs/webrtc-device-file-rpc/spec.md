@@ -4,47 +4,36 @@
 TBD - created by archiving change add-webrtc-file-rpc. Update Purpose after archive.
 ## Requirements
 ### Requirement: WebRTC-connected devices SHALL support file operations
-The system SHALL allow an approved WebRTC-connected device to execute the same file operations that are available through HTTP `FileRoutes`. Batch folder creation requests SHALL preserve HTTP-compatible per-path result order while allowing the receiving service to execute authorized folder creations with bounded adaptive parallelism.
+The system SHALL retain the WebRTC file RPC method and response contracts. After token and role/path authorization, the receiving service SHALL support file lookup, metadata, content, create, append, write, rename, delete, and same-device copy for ordinary paths. It MUST reject protected paths before local filesystem probing or mutation. Batch requests SHALL preserve request order and report per-item failures.
 
-#### Scenario: Rename, create, or delete remote files over WebRTC
-- **WHEN** a device has an approved WebRTC connection to another device
-- **THEN** it can rename files, create files/folders, and delete files through device RPC
-- **AND** the returned batch result semantics match the HTTP file route behavior
+#### Scenario: Read authorized ordinary file metadata and content
+- **WHEN** an approved WebRTC-connected device requests an ordinary path covered by its read permission
+- **THEN** the request returns the existing metadata or content response
 
-#### Scenario: Batch folder creation preserves result order while running in parallel
-- **WHEN** a device sends a batch create-folder request containing multiple folder paths
-- **THEN** the receiving service SHALL be allowed to create authorized folders concurrently
-- **AND** the response list SHALL keep the same order as the requested paths
-- **AND** a failed folder creation SHALL NOT prevent other authorized folder paths in the same batch from being attempted
+#### Scenario: Mutate an authorized ordinary file
+- **WHEN** an approved device requests an ordinary path covered by its write, rename, or remove permission
+- **THEN** the existing mutation behavior is preserved
 
-#### Scenario: Read remote file metadata and content over WebRTC
-- **WHEN** a device has an approved WebRTC connection to another device
-- **THEN** it can request file info, file lookup by path, file lookup by path and name, file lines, and chunked byte ranges
-- **AND** the returned payload shapes match the HTTP file route behavior
+#### Scenario: Reject protected file access
+- **WHEN** an approved device requests a protected source or target path
+- **THEN** the request returns an authority failure before protected-path I/O
 
-#### Scenario: Write remote file content over WebRTC
-- **WHEN** a device has an approved WebRTC connection to another device
-- **THEN** it can append content and write byte ranges to remote files
-- **AND** the returned success semantics match the HTTP file route behavior
-
-#### Scenario: Start and control same-device remote copy over WebRTC
-- **WHEN** a device has an approved WebRTC connection to another device
-- **THEN** it can request the remote device to copy one remote path to another remote path
-- **AND** it can pause, resume, or cancel that copy through copy-control
-- **AND** it receives copy progress updates until the remote copy completes or fails
+#### Scenario: Batch operations preserve result order
+- **WHEN** a device sends a batch file or folder mutation request
+- **THEN** the response list keeps the same order as the requested paths
+- **AND** each unauthorized or protected item reports its own authority failure
 
 ### Requirement: WebRTC file RPC SHALL reuse HTTP file permissions
-The system SHALL validate WebRTC file RPC requests through the same role-based permission model used by HTTP file routes.
+The system SHALL validate WebRTC file RPC requests through the same authentication and role-based permission model used by HTTP file routes and SHALL additionally enforce the sensitive-path policy. Authentication or role permission success MUST NOT override a protected-path denial.
 
 #### Scenario: Missing or invalid token
 - **WHEN** a WebRTC file RPC request does not provide a valid approval-scoped token
 - **THEN** the request is rejected
 - **AND** no file operation is executed
 
-#### Scenario: Permission denied for target path
-- **WHEN** the peer token maps to a role that lacks permission for the requested file operation
-- **THEN** the WebRTC file RPC request fails
-- **AND** the returned error semantics match the HTTP route behavior
+#### Scenario: Valid token and role authorize an ordinary path
+- **WHEN** the peer token is valid, its role grants the operation, and the path is not protected
+- **THEN** the file RPC may execute the requested operation
 
 ### Requirement: WebRTC copy progress SHALL preserve HTTP terminal semantics
 The system SHALL preserve the same terminal copy semantics over WebRTC that HTTP `/api/files/copy` exposes through its progress stream.
@@ -59,4 +48,3 @@ The system SHALL preserve the same terminal copy semantics over WebRTC that HTTP
 - **THEN** the caller receives a terminal progress event with `done = true`
 - **AND** `success = false`
 - **AND** the terminal message explains the failure or cancellation reason
-
