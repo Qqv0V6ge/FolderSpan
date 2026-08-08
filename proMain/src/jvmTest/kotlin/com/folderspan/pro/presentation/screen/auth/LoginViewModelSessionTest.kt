@@ -16,6 +16,34 @@ import org.junit.runner.Description
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+
+class AuthValidationTest {
+    @Test
+    fun registrationDoesNotRequireNickname() {
+        val result = validateRegistration(
+            email = "user@example.com",
+            password = "password",
+            confirmPassword = "password",
+            agreed = true,
+        )
+
+        assertNull(result)
+    }
+
+    @Test
+    fun registrationStillRequiresEmail() {
+        val result = validateRegistration(
+            email = "",
+            password = "password",
+            confirmPassword = "password",
+            agreed = true,
+        )
+
+        assertNotNull(result)
+    }
+}
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LoginViewModelSessionTest {

@@ -8,16 +8,62 @@ import com.folderspan.pro.core.network.cache.ApiResponseCacheStore
 import com.folderspan.pro.data.remote.api.UserApiService
 import io.ktor.client.*
 import io.ktor.client.engine.mock.*
+import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.plugins.contentnegotiation.*
 import io.ktor.http.*
+import io.ktor.http.content.OutgoingContent
+import io.ktor.http.content.TextContent
 import io.ktor.serialization.kotlinx.json.*
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.time.Duration.Companion.days
+
+class AuthRepositoryRequestTest {
+    @Test
+    fun blankNicknameIsOmittedFromRegistrationRequest() = runTest {
+        var requestBody = ""
+        val client = HttpClient(
+            MockEngine { request ->
+                requestBody = request.body.registrationBodyText()
+                respond(
+                    content = """{"code":0,"data":{}}""",
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+                )
+            },
+        ) {
+            install(ContentNegotiation) {
+                json(com.folderspan.pro.core.network.defaultJson)
+            }
+            defaultRequest {
+                headers.append(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+            }
+        }
+        val repository = DefaultAuthRepository(
+            UserApiService(
+                client = client,
+                config = GatewayConfig(baseUrl = "https://example.test"),
+            ),
+        )
+
+        repository.register(
+            name = "   ",
+            email = "user@example.com",
+            password = "password",
+        )
+
+        val body = com.folderspan.pro.core.network.defaultJson.parseToJsonElement(requestBody).jsonObject
+        assertFalse("name" in body)
+        assertEquals("user@example.com", body["email"]?.jsonPrimitive?.content)
+    }
+}
 
 class UserRepositoryCachePolicyTest {
     @Test
@@ -87,3 +133,10 @@ class UserRepositoryCachePolicyTest {
             }
         }
 }
+
+private fun OutgoingContent.registrationBodyText(): String =
+    when (this) {
+        is TextContent -> text
+        is OutgoingContent.ByteArrayContent -> bytes().decodeToString()
+        else -> toString()
+    }

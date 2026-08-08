@@ -45,7 +45,6 @@ class RegistrationViewModel(
         val current = state.value
         if (current.isSubmitting) return
         val validationMessage = validateRegistration(
-            name = current.name,
             email = current.email,
             password = current.password,
             confirmPassword = current.confirmPassword,
@@ -59,7 +58,7 @@ class RegistrationViewModel(
             _state.update { it.copy(isSubmitting = true, errorMessage = null, successMessage = null) }
             when (
                 val result = repository.register(
-                    name = current.name.ifBlank { current.email.substringBefore("@") },
+                    name = current.name,
                     email = current.email.trim(),
                     password = current.password,
                 )

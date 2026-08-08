@@ -4,9 +4,9 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 data class RegisterRequest(
-    val name: String,
     val email: String,
     val password: String,
+    val name: String? = null,
     val avatar: String? = null,
     val signature: String? = null,
 )

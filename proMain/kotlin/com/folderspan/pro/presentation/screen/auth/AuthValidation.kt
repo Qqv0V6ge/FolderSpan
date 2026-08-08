@@ -12,14 +12,12 @@ fun validateLogin(email: String, password: String, agreed: Boolean): String? =
     }
 
 fun validateRegistration(
-    name: String,
     email: String,
     password: String,
     confirmPassword: String,
     agreed: Boolean,
 ): String? =
     when {
-        name.isBlank() -> AppStrings.ui_please_enter_nickname
         email.isBlank() -> AppStrings.ui_please_enter_your_email_address
         "@" !in email -> AppStrings.ui_please_enter_valid_email_address
         password.length < 6 -> AppStrings.ui_password_requires_least_6_characters

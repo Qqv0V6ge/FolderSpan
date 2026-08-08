@@ -14,7 +14,13 @@ class DefaultAuthRepository(
         userApiService.login(LoginRequest(email = email, password = password))
 
     override suspend fun register(name: String, email: String, password: String): JsonResult =
-        userApiService.register(RegisterRequest(name = name, email = email, password = password))
+        userApiService.register(
+            RegisterRequest(
+                name = name.takeIf { it.isNotBlank() },
+                email = email,
+                password = password,
+            ),
+        )
 
     override suspend fun requestPasswordReset(email: String): JsonResult =
         userApiService.forgotPassword(email)
