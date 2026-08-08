@@ -15,7 +15,7 @@
 - docs / FolderSpan 敏感路径注册表与分级标记（含数据库、TLS 身份、平台设置、运行态、MCP 暂存数据、编辑器恢复缓存及对外访问保护要求）：docs/sensitive-files-and-directories.md
 - docs / 同账号设备局域网自动连接（含本机默认关闭开关、五分钟可信快照、严格身份字段、显式授权模式、发现/连接签名证明、防重放与临时授权撤销）：docs/account-device-lan-auto-connect.md
 - openspec/specs / 文件工具显式权限与敏感路径安全边界主规范：openspec/specs/file-utility-access-control/spec.md
-- openspec/specs / MCP 四类端点文件访问主规范（含敏感度标记、范围读取、跨源操作与权限边界）：openspec/specs/mcp-file-access/spec.md
+- openspec/specs / MCP 四类端点文件访问主规范（含敏感度标记、范围读取、有界直接写入、目录创建、跨源操作与权限边界）：openspec/specs/mcp-file-access/spec.md
 - openspec/specs / WebRTC 设备文件 RPC 主规范（含普通路径操作、敏感路径拒绝、权限复用与复制终态）：openspec/specs/webrtc-device-file-rpc/spec.md
 - openspec/specs / WebRTC 设备路径 RPC 主规范（含路径浏览、敏感目录拒绝、角色权限及符号链接边界）：openspec/specs/webrtc-device-path-rpc/spec.md
 - openspec/specs / 同账号设备局域网自动连接主规范（含短期账号信任、局域网发现证明、显式授权、自动同意与临时信任撤销）：openspec/specs/account-device-lan-connectivity/spec.md
@@ -26,6 +26,10 @@
 - openspec/changes/archive / 同账号设备局域网自动连接实施任务清单：openspec/changes/archive/2026-08-08-simplify-account-device-lan-auto-connect/tasks.md
 - openspec/changes/archive / 同账号设备局域网连接与授权增量规范：openspec/changes/archive/2026-08-08-simplify-account-device-lan-auto-connect/specs/account-device-lan-connectivity/spec.md
 - openspec/changes/archive / 简易文件分享“自动连接我的设备”设置增量规范：openspec/changes/archive/2026-08-08-simplify-account-device-lan-auto-connect/specs/manage-easy-file-share-settings/spec.md
+- openspec/changes/archive / MCP 文件直接写入与目录创建提案：openspec/changes/archive/2026-08-08-add-mcp-file-write-tools/proposal.md
+- openspec/changes/archive / MCP 有界写入、乐观前置条件与目录创建技术设计：openspec/changes/archive/2026-08-08-add-mcp-file-write-tools/design.md
+- openspec/changes/archive / MCP 文件写入工具实施任务清单：openspec/changes/archive/2026-08-08-add-mcp-file-write-tools/tasks.md
+- openspec/changes/archive / MCP 文件直接写入与目录创建增量规范：openspec/changes/archive/2026-08-08-add-mcp-file-write-tools/specs/mcp-file-access/spec.md
 - openspec/changes/archive / 外部文件工具敏感路径访问限制提案：openspec/changes/archive/2026-08-08-restrict-external-file-utility-access/proposal.md
 - openspec/changes/archive / 外部文件工具显式权限与敏感路径策略技术设计：openspec/changes/archive/2026-08-08-restrict-external-file-utility-access/design.md
 - openspec/changes/archive / 外部文件工具访问限制实施任务清单：openspec/changes/archive/2026-08-08-restrict-external-file-utility-access/tasks.md
