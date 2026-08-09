@@ -5,6 +5,7 @@ import io.ktor.client.*
 import io.ktor.client.engine.*
 import io.ktor.client.plugins.*
 import io.ktor.client.plugins.contentnegotiation.*
+import io.ktor.client.plugins.sse.SSE
 import io.ktor.client.request.header
 import io.ktor.client.plugins.websocket.WebSockets
 import io.ktor.http.*
@@ -45,6 +46,7 @@ internal fun <T : HttpClientEngineConfig> HttpClientConfig<T>.installCommonConfi
         json(defaultJson)
     }
     install(WebSockets)
+    install(SSE)
     install(RequestSigningPlugin) {
         appKey = requestSigningConfig.appKey
         secret = requestSigningConfig.secret

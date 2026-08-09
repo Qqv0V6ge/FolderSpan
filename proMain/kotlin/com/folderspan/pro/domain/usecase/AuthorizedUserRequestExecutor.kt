@@ -17,12 +17,12 @@ class AuthorizedUserRequestExecutor(
     private val refreshToken: suspend (String) -> JsonResult,
     private val currentEpochSeconds: () -> Long = { Clock.System.now().epochSeconds },
 ) {
-    suspend fun execute(
+    suspend fun <T> execute(
         session: AuthSession?,
         actionLabel: String,
         onUnauthorized: () -> Unit,
-        request: suspend (String) -> ApiResult<JsonElement>,
-    ): ApiResult<JsonElement> {
+        request: suspend (String) -> ApiResult<T>,
+    ): ApiResult<T> {
         val currentSession = session ?: SessionManager.currentSession()
             ?: return ApiResult.Failure(AppStrings.ui_please_log_before_continuing)
 
@@ -86,11 +86,11 @@ class AuthorizedUserRequestExecutor(
         }
     }
 
-    private suspend fun retryWithRefreshedSession(
+    private suspend fun <T> retryWithRefreshedSession(
         currentSession: AuthSession,
         onUnauthorized: () -> Unit,
-        request: suspend (String) -> ApiResult<JsonElement>,
-    ): ApiResult<JsonElement> {
+        request: suspend (String) -> ApiResult<T>,
+    ): ApiResult<T> {
         val refreshedSession = when (val refreshResult = refreshSession(currentSession, onUnauthorized)) {
             is ApiResult.Success -> refreshResult.data
             is ApiResult.Failure -> return refreshResult

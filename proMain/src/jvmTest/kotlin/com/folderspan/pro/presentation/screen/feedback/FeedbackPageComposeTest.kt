@@ -1,0 +1,494 @@
+package com.folderspan.pro.presentation.screen.feedback
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import com.folderspan.pro.domain.model.FeedbackAttachment
+import com.folderspan.pro.domain.model.FeedbackCategory
+import com.folderspan.pro.domain.model.FeedbackEvent
+import com.folderspan.pro.testing.feedbackCase
+import com.folderspan.pro.testing.feedbackSummary
+import strings.AppStrings
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalTestApi::class)
+class FeedbackPageComposeTest {
+    @Test
+    fun compactFormCanScrollToPrimaryAction() = runComposeUiTest {
+        setContent {
+            MaterialTheme {
+                Box(Modifier.size(392.dp, 544.dp)) {
+                    FeedbackHomePage(
+                        state = FeedbackFormUiState(),
+                        onNavigateBack = {},
+                        onOpenTickets = {},
+                        onTypeChange = {},
+                        onCategoryChange = {},
+                        onContentChange = {},
+                        onContactChange = {},
+                        onRetryCategories = {},
+                        onSubmit = {},
+                        onSubmitAnother = {},
+                    )
+                }
+            }
+        }
+
+        onNodeWithText(AppStrings.ui_feedback_submit)
+            .performScrollTo()
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun compactFormWrapsAllCategoryChips() = runComposeUiTest {
+        val categories = listOf(
+            FeedbackCategory("bug", "Bug or failure"),
+            FeedbackCategory("feature", "Feature request"),
+            FeedbackCategory("experience", "Interface experience"),
+            FeedbackCategory("performance", "Performance diagnostics"),
+        )
+        setContent {
+            MaterialTheme {
+                Box(Modifier.size(392.dp, 800.dp)) {
+                    FeedbackHomePage(
+                        state = FeedbackFormUiState(categories = categories),
+                        onNavigateBack = {},
+                        onOpenTickets = {},
+                        onTypeChange = {},
+                        onCategoryChange = {},
+                        onContentChange = {},
+                        onContactChange = {},
+                        onRetryCategories = {},
+                        onSubmit = {},
+                        onSubmitAnother = {},
+                    )
+                }
+            }
+        }
+
+        onNodeWithText("Performance diagnostics").assertIsDisplayed()
+    }
+
+    @Test
+    fun formAcceptsKeyboardInputAndSubmitsThroughPrimaryAction() = runComposeUiTest {
+        var state by mutableStateOf(FeedbackFormUiState())
+        var submitCount = 0
+        setContent {
+            MaterialTheme {
+                FeedbackHomePage(
+                    state = state,
+                    onNavigateBack = {},
+                    onOpenTickets = {},
+                    onTypeChange = { state = state.copy(type = it) },
+                    onCategoryChange = { state = state.copy(selectedCategory = it) },
+                    onContentChange = { state = state.copy(content = it) },
+                    onContactChange = { state = state.copy(contact = it) },
+                    onRetryCategories = {},
+                    onSubmit = { submitCount++ },
+                    onSubmitAnother = {},
+                )
+            }
+        }
+
+        onNodeWithText(AppStrings.ui_feedback_content)
+            .performClick()
+            .assertIsFocused()
+            .performTextInput("A reproducible issue")
+        onNodeWithText(AppStrings.ui_feedback_contact_optional).performTextInput("contact@example.test")
+        onNodeWithText(AppStrings.ui_feedback_submit).performClick()
+
+        assertEquals("A reproducible issue", state.content)
+        assertEquals("contact@example.test", state.contact)
+        assertEquals(1, submitCount)
+    }
+
+    @Test
+    fun formShowsValidationInDarkThemeWithLabeledNavigation() = runComposeUiTest {
+        setContent {
+            MaterialTheme(colorScheme = darkColorScheme()) {
+                FeedbackHomePage(
+                    state = FeedbackFormUiState(contentErrorMessage = AppStrings.ui_feedback_content_required),
+                    onNavigateBack = {},
+                    onOpenTickets = {},
+                    onTypeChange = {},
+                    onCategoryChange = {},
+                    onContentChange = {},
+                    onContactChange = {},
+                    onRetryCategories = {},
+                    onSubmit = {},
+                    onSubmitAnother = {},
+                )
+            }
+        }
+
+        onNodeWithText(AppStrings.ui_feedback_content_required).assertIsDisplayed()
+        onNodeWithContentDescription(AppStrings.ui_return).assertIsDisplayed()
+        onNodeWithText(AppStrings.ui_feedback_submit).assertHasClickAction()
+    }
+
+    @Test
+    fun detailRequiresConfirmationBeforeDelete() = runComposeUiTest {
+        var deleteCount = 0
+        setContent {
+            MaterialTheme {
+                FeedbackTicketDetailPane(
+                    state = FeedbackTicketDetailUiState(
+                        uuid = "ticket",
+                        ticket = feedbackCase("ticket"),
+                        editContent = "content",
+                    ),
+                    onRefresh = {},
+                    onEditContentChange = {},
+                    onUpdate = {},
+                    onDelete = { deleteCount++ },
+                    onSupplementContentChange = {},
+                    onSupplement = {},
+                    onWithdrawalReasonChange = {},
+                    onWithdraw = {},
+                    onUploadAttachment = {},
+                    onDownloadAttachment = { _, _ -> },
+                    onCancelOperation = {},
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+
+        onNodeWithText(AppStrings.ui_feedback_delete).performScrollTo().performClick()
+        onNodeWithText(AppStrings.ui_feedback_confirm_delete_title).assertIsDisplayed()
+        assertEquals(0, deleteCount)
+        onAllNodesWithText(AppStrings.ui_feedback_delete).onLast().performClick()
+        assertEquals(1, deleteCount)
+    }
+
+    @Test
+    fun attachmentDownloadActionHasScreenReaderLabel() = runComposeUiTest {
+        val ticket = feedbackCase("ticket").copy(
+            attachments = listOf(
+                FeedbackAttachment(
+                    uuid = "attachment",
+                    originalName = "diagnostic.log",
+                    contentType = "text/plain",
+                    size = 3,
+                    createdAt = "now",
+                ),
+            ),
+        )
+        setContent {
+            MaterialTheme {
+                FeedbackTicketDetailPane(
+                    state = FeedbackTicketDetailUiState(uuid = "ticket", ticket = ticket, editContent = "content"),
+                    onRefresh = {},
+                    onEditContentChange = {},
+                    onUpdate = {},
+                    onDelete = {},
+                    onSupplementContentChange = {},
+                    onSupplement = {},
+                    onWithdrawalReasonChange = {},
+                    onWithdraw = {},
+                    onUploadAttachment = {},
+                    onDownloadAttachment = { _, _ -> },
+                    onCancelOperation = {},
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+
+        onNodeWithContentDescription(AppStrings.ui_feedback_download_attachment)
+            .performScrollTo()
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun compactListShowsDetailInsideTicketWorkspaceAndBackReturnsToList() = runComposeUiTest {
+        var outerBackCount = 0
+        setContent {
+            MaterialTheme {
+                Box(Modifier.size(600.dp, 800.dp)) {
+                    FeedbackTicketListPage(
+                        state = ticketListState(),
+                        onNavigateBack = { outerBackCount++ },
+                        onSignIn = {},
+                        onRefresh = {},
+                        onLoadMore = {},
+                        onUpdateFilters = { _, _, _, _ -> },
+                        onSubmitFeedback = {},
+                        ticketDetail = { uuid, modifier, _ ->
+                            Box(modifier) { Text("detail-$uuid") }
+                        },
+                    )
+                }
+            }
+        }
+
+        onNodeWithText("content-one").performClick()
+        onNodeWithText("detail-one").assertIsDisplayed()
+        onNodeWithContentDescription(AppStrings.ui_return).performClick()
+        onNodeWithText("content-one").assertIsDisplayed()
+        onNodeWithText("detail-one").assertDoesNotExist()
+        assertEquals(0, outerBackCount)
+    }
+
+    @Test
+    fun compactWorkspaceDisplaysNotificationRequestedTicketWithoutASeparateRoute() = runComposeUiTest {
+        setContent {
+            MaterialTheme {
+                Box(Modifier.size(600.dp, 800.dp)) {
+                    FeedbackTicketListPage(
+                        state = ticketListState(),
+                        initialTicketUuid = "requested-ticket",
+                        onNavigateBack = {},
+                        onSignIn = {},
+                        onRefresh = {},
+                        onLoadMore = {},
+                        onUpdateFilters = { _, _, _, _ -> },
+                        onSubmitFeedback = {},
+                        ticketDetail = { uuid, modifier, _ ->
+                            Box(modifier) { Text("detail-$uuid") }
+                        },
+                    )
+                }
+            }
+        }
+
+        onNodeWithText("detail-requested-ticket").assertIsDisplayed()
+        onNodeWithText("content-one").assertDoesNotExist()
+    }
+
+    @Test
+    fun compactListMakesTicketStateAndContextImmediatelyVisible() = runComposeUiTest {
+        val ticket = feedbackSummary(
+            uuid = "one",
+            unreadCount = 3,
+            status = "waiting_user",
+        ).copy(
+            priority = "high",
+            statusNote = "Please attach the latest diagnostic log",
+        )
+        setContent {
+            MaterialTheme {
+                Box(Modifier.size(392.dp, 544.dp)) {
+                    FeedbackTicketListPage(
+                        state = ticketListState().copy(items = listOf(ticket)),
+                        onNavigateBack = {},
+                        onSignIn = {},
+                        onRefresh = {},
+                        onLoadMore = {},
+                        onUpdateFilters = { _, _, _, _ -> },
+                        onSubmitFeedback = {},
+                        ticketDetail = { _, _, _ -> },
+                    )
+                }
+            }
+        }
+
+        onNodeWithText(
+            AppStrings.ui_feedback_type_category_arg0_arg1.format(
+                arg0 = AppStrings.ui_feedback,
+                arg1 = AppStrings.ui_feedback_category_bug,
+            ),
+        ).assertIsDisplayed()
+        onNodeWithText(AppStrings.ui_feedback_status_waiting_user).assertIsDisplayed()
+        onNodeWithText(
+            AppStrings.ui_feedback_priority_arg0.format(arg0 = AppStrings.ui_feedback_priority_high),
+        ).assertIsDisplayed()
+        onNodeWithText(
+            AppStrings.ui_feedback_status_note_arg0.format(
+                arg0 = "Please attach the latest diagnostic log",
+            ),
+        ).assertIsDisplayed()
+        onNodeWithText("linux").assertIsDisplayed()
+        onNodeWithContentDescription(
+            AppStrings.ui_feedback_unread_arg0.format(arg0 = "3"),
+        ).assertIsDisplayed()
+    }
+
+    @Test
+    fun ticketFilterActionUsesAppProvidedSheetAndAppliesSelection() = runComposeUiTest {
+        var appliedSelection by mutableStateOf<FeedbackTicketFilterSelection?>(null)
+        val filterSheet = object : FeedbackTicketFilterSheet {
+            @Composable
+            override fun Content(
+                selection: FeedbackTicketFilterSelection,
+                onApply: (FeedbackTicketFilterSelection) -> Unit,
+                onDismiss: () -> Unit,
+            ) {
+                Dialog(onDismissRequest = onDismiss) {
+                    Button(
+                        onClick = {
+                            onApply(selection.copy(type = "suggestion", platform = "linux"))
+                            onDismiss()
+                        },
+                    ) {
+                        Text("apply-test-filter")
+                    }
+                }
+            }
+        }
+        setContent {
+            MaterialTheme {
+                CompositionLocalProvider(LocalFeedbackTicketFilterSheet provides filterSheet) {
+                    FeedbackTicketListPage(
+                        state = ticketListState(),
+                        onNavigateBack = {},
+                        onSignIn = {},
+                        onRefresh = {},
+                        onLoadMore = {},
+                        onUpdateFilters = { type, platform, start, end ->
+                            appliedSelection = FeedbackTicketFilterSelection(type, platform, start, end)
+                        },
+                        onSubmitFeedback = {},
+                        ticketDetail = { _, _, _ -> },
+                    )
+                }
+            }
+        }
+
+        onNodeWithContentDescription(AppStrings.ui_feedback_filter_tickets).performClick()
+        onNodeWithText("apply-test-filter").performClick()
+        waitForIdle()
+
+        assertEquals("suggestion", appliedSelection?.type)
+        assertEquals("linux", appliedSelection?.platform)
+    }
+
+    @Test
+    fun expandedListDisplaysFullDetailWithoutOpeningAnotherRoute() = runComposeUiTest {
+        setContent {
+            MaterialTheme {
+                Box(Modifier.size(2_400.dp, 1_200.dp)) {
+                    FeedbackTicketListPage(
+                        state = ticketListState().copy(
+                            items = listOf(feedbackSummary("one"), feedbackSummary("two")),
+                            total = 2,
+                        ),
+                        onNavigateBack = {},
+                        onSignIn = {},
+                        onRefresh = {},
+                        onLoadMore = {},
+                        onUpdateFilters = { _, _, _, _ -> },
+                        onSubmitFeedback = {},
+                        ticketDetail = { uuid, modifier, _ ->
+                            val ticket = feedbackCase(uuid).copy(
+                                feedback = feedbackSummary(uuid).copy(statusNote = "detail-$uuid"),
+                            )
+                            FeedbackTicketDetailPane(
+                                state = FeedbackTicketDetailUiState(
+                                    uuid = uuid,
+                                    ticket = ticket,
+                                    editContent = ticket.feedback.content,
+                                ),
+                                onRefresh = {},
+                                onEditContentChange = {},
+                                onUpdate = {},
+                                onDelete = {},
+                                onSupplementContentChange = {},
+                                onSupplement = {},
+                                onWithdrawalReasonChange = {},
+                                onWithdraw = {},
+                                onUploadAttachment = {},
+                                onDownloadAttachment = { _, _ -> },
+                                onCancelOperation = {},
+                                modifier = modifier,
+                            )
+                        },
+                    )
+                }
+            }
+        }
+
+        onNodeWithText("detail-one").assertIsDisplayed()
+        onAllNodesWithText("content-two").onFirst().performClick()
+        waitForIdle()
+        onNodeWithText("detail-two").assertIsDisplayed()
+        onNodeWithText(AppStrings.ui_feedback_current_status).assertIsDisplayed()
+        onNodeWithText(AppStrings.ui_feedback_timeline).performScrollTo().assertIsDisplayed()
+        val paneWidth = onNodeWithTag(FeedbackTicketDetailPaneTestTag)
+            .fetchSemanticsNode().boundsInRoot.width
+        val contentWidth = onNodeWithTag(FeedbackTicketDetailContentTestTag)
+            .fetchSemanticsNode().boundsInRoot.width
+        assertTrue(contentWidth >= paneWidth - 1f)
+    }
+
+    @Test
+    fun expandedDetailSurfacesStatusLatestProgressAndMetadataFirst() = runComposeUiTest {
+        val ticket = feedbackCase("ticket").copy(
+            feedback = feedbackSummary("ticket", status = "waiting_user").copy(
+                statusNote = "Please attach a fresh diagnostic log",
+                priority = "high",
+                dueAt = "2026-08-12T05:58:15Z",
+            ),
+            events = listOf(
+                FeedbackEvent(
+                    uuid = "event-one",
+                    actorType = "admin",
+                    actorName = "Support",
+                    eventType = "replied",
+                    fromStatus = "in_progress",
+                    toStatus = "waiting_user",
+                    message = "We need one more log to continue",
+                    createdAt = "2026-08-09T06:26:58Z",
+                ),
+            ),
+        )
+        setContent {
+            MaterialTheme {
+                Box(Modifier.size(1_440.dp, 900.dp)) {
+                    FeedbackTicketDetailPane(
+                        state = FeedbackTicketDetailUiState(
+                            uuid = "ticket",
+                            ticket = ticket,
+                            editContent = ticket.feedback.content,
+                        ),
+                        onRefresh = {},
+                        onEditContentChange = {},
+                        onUpdate = {},
+                        onDelete = {},
+                        onSupplementContentChange = {},
+                        onSupplement = {},
+                        onWithdrawalReasonChange = {},
+                        onWithdraw = {},
+                        onUploadAttachment = {},
+                        onDownloadAttachment = { _, _ -> },
+                        onCancelOperation = {},
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+        }
+
+        onNodeWithText(AppStrings.ui_feedback_current_status).assertIsDisplayed()
+        onAllNodesWithText(AppStrings.ui_feedback_status_waiting_user).onFirst().assertIsDisplayed()
+        onNodeWithText(AppStrings.ui_feedback_status_note).assertIsDisplayed()
+        onNodeWithText("Please attach a fresh diagnostic log").assertIsDisplayed()
+        onNodeWithText(AppStrings.ui_feedback_latest_progress).assertIsDisplayed()
+        onNodeWithText("We need one more log to continue").assertIsDisplayed()
+        onNodeWithText(AppStrings.ui_feedback_ticket_information).assertIsDisplayed()
+        onAllNodesWithText(AppStrings.ui_feedback_platform).onFirst().assertIsDisplayed()
+        onAllNodesWithText("linux").onFirst().assertIsDisplayed()
+        onNodeWithContentDescription(AppStrings.ui_reload).assertDoesNotExist()
+    }
+
+    private fun ticketListState() = FeedbackTicketListUiState(
+        isSignedIn = true,
+        items = listOf(feedbackSummary("one")),
+        total = 1,
+        page = 1,
+        hasMore = false,
+    )
+}

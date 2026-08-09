@@ -29,15 +29,13 @@ import com.folderspan.crash.exitApp
 import com.folderspan.extensions.DeviceIcon
 import com.folderspan.pro.core.datastore.AuthSession
 import com.folderspan.pro.core.datastore.SessionManager
+import com.folderspan.pro.di.UserNotificationRuntime
 import com.folderspan.pro.presentation.navigation.ProRoutes
 import com.folderspan.service.http.server.SocketClientIPEnum
 import com.folderspan.service.http.server.getAllIPAddresses
 import com.folderspan.ui.components.dialog.TextFieldDialog
 import com.folderspan.ui.components.dialog.TaskInfoDialogContainer
 import com.folderspan.ui.navigation.AppScreenRoute
-import com.folderspan.ui.screen.device.DeviceScreen
-import com.folderspan.ui.screen.file.filter.FileFilterScreen
-import com.folderspan.ui.screen.file.share.FileShareManageScreen
 import com.folderspan.ui.screen.main.NotificationScreen
 import com.folderspan.ui.screen.main.ToolboxScreen
 import com.folderspan.ui.screen.settings.SettingsScreen
@@ -110,9 +108,11 @@ fun AppDrawerContainer() {
         }
     }
     val revision = notificationState.revision
-    val unreadCount = remember(revision) {
+    val accountNotificationState by koinInject<UserNotificationRuntime>().state.collectAsState()
+    val localUnreadCount = remember(revision) {
         notificationState.notifications.count { item -> !item.isRead && item.shouldShowInBell() }
     }
+    val unreadCount = localUnreadCount + accountNotificationState.unreadTotal
     val clipboardOpenState = rememberClipboardOpenState(fileState, homeState)
     fun navigateToAccount() {
         mainState.pushScreen(appDrawerAccountHeaderClickRoute())
@@ -137,7 +137,7 @@ fun AppDrawerContainer() {
                 }) {
                     BadgedBox(badge = {
                         if (unreadCount > 0) {
-                            Badge { Text(unreadCount.toString()) }
+                            Badge { Text(if (unreadCount > 99) "99+" else unreadCount.toString()) }
                         }
                     }) {
                         Icon(Icons.Default.Notifications, null)
@@ -145,10 +145,8 @@ fun AppDrawerContainer() {
                 }
 
                 MoreOptionsDropdown(
-                    onOpenFileFilters = { mainState.pushScreen(FileFilterScreen()) },
-                    onOpenDevices = { mainState.pushScreen(DeviceScreen()) },
-                    onOpenShares = { mainState.pushScreen(FileShareManageScreen()) },
                     onOpenFromClipboard = clipboardOpenState::openFromClipboard,
+                    onOpenFeedback = { mainState.pushScreen(ProRoutes.feedbackScreen()) },
                     onOpenSettings = { mainState.pushScreen(SettingsScreen()) },
                     onExit = ::exitApp,
                 )
@@ -463,11 +461,9 @@ private fun JsonObject?.objectValue(name: String): JsonObject? =
     this?.get(name) as? JsonObject
 
 @Composable
-private fun MoreOptionsDropdown(
-    onOpenFileFilters: () -> Unit,
-    onOpenDevices: () -> Unit,
-    onOpenShares: () -> Unit,
+internal fun MoreOptionsDropdown(
     onOpenFromClipboard: () -> Unit,
+    onOpenFeedback: () -> Unit,
     onOpenSettings: () -> Unit,
     onExit: () -> Unit,
 ) {
@@ -483,34 +479,18 @@ private fun MoreOptionsDropdown(
             onDismissRequest = { showDropdownMenu = false }
         ) {
             DropdownMenuItem(
-                leadingIcon = { Icon(Icons.Default.GridView, null) },
-                text = { Text(AppStrings.ui_filter_type) },
-                onClick = {
-                    onOpenFileFilters()
-                    showDropdownMenu = false
-                }
-            )
-            DropdownMenuItem(
-                leadingIcon = { Icon(Icons.Default.Devices, null) },
-                text = { Text(AppStrings.ui_equipment) },
-                onClick = {
-                    onOpenDevices()
-                    showDropdownMenu = false
-                }
-            )
-            DropdownMenuItem(
-                leadingIcon = { Icon(Icons.Default.Share, null) },
-                text = { Text(AppStrings.ui_share) },
-                onClick = {
-                    onOpenShares()
-                    showDropdownMenu = false
-                }
-            )
-            DropdownMenuItem(
                 leadingIcon = { Icon(Icons.Default.ContentPaste, null) },
                 text = { Text(AppStrings.ui_open_clipboard) },
                 onClick = {
                     onOpenFromClipboard()
+                    showDropdownMenu = false
+                }
+            )
+            DropdownMenuItem(
+                leadingIcon = { Icon(Icons.Default.Feedback, null) },
+                text = { Text(AppStrings.ui_feedback_and_suggestions) },
+                onClick = {
+                    onOpenFeedback()
                     showDropdownMenu = false
                 }
             )

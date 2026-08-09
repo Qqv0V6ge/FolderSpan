@@ -54,6 +54,7 @@ import com.folderspan.ui.state.main.*
 import com.folderspan.ui.state.settings.SettingsState
 import com.folderspan.utils.SettingsUtils
 import com.folderspan.pro.di.AccountDeviceTrustRuntime
+import com.folderspan.pro.di.UserNotificationRuntime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -109,6 +110,7 @@ val commonScreenModule = module {
     single { FileShareState() }
     single { SettingsState(get()) }
     single { AccountDeviceTrustRuntime(get(), get(), get()) }
+    single { UserNotificationRuntime() }
     single<AccountDeviceTrustRefreshTrigger> { get<AccountDeviceTrustRuntime>() }
     single { ApplicationDataCleanupState() }
     single { DeviceRoleState(get()) }

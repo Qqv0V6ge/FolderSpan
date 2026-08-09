@@ -1,0 +1,55 @@
+package com.folderspan.pro.presentation.screen.feedback
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
+import com.folderspan.pro.domain.model.FeedbackDownload
+import com.folderspan.pro.domain.model.FeedbackUpload
+import com.folderspan.pro.domain.model.MAX_FEEDBACK_ATTACHMENT_BYTES
+import strings.AppStrings
+
+interface FeedbackAttachmentController {
+    fun select(onResult: (Result<FeedbackUpload?>) -> Unit)
+    fun save(download: FeedbackDownload, onResult: (Result<Boolean>) -> Unit)
+}
+
+fun interface FeedbackAttachmentPicker {
+    fun select(onResult: (Result<FeedbackUpload?>) -> Unit)
+}
+
+val LocalFeedbackAttachmentPicker = staticCompositionLocalOf<FeedbackAttachmentPicker?> { null }
+
+@Composable
+expect fun rememberFeedbackAttachmentController(): FeedbackAttachmentController
+
+internal fun validateFeedbackUpload(upload: FeedbackUpload): Result<FeedbackUpload> {
+    if (upload.bytes.size.toLong() > MAX_FEEDBACK_ATTACHMENT_BYTES) {
+        return Result.failure(IllegalArgumentException(AppStrings.ui_feedback_attachment_limit))
+    }
+    val extension = upload.fileName.substringAfterLast('.', "").lowercase()
+    if (extension !in SupportedFeedbackAttachmentExtensions) {
+        return Result.failure(IllegalArgumentException(AppStrings.ui_feedback_attachment_type_unsupported))
+    }
+    val safeName = sanitizeFeedbackAttachmentFileName(upload.fileName)
+        ?: return Result.failure(IllegalArgumentException(AppStrings.ui_feedback_attachment_type_unsupported))
+    return Result.success(upload.copy(fileName = safeName, contentType = upload.contentType.ifBlank { feedbackMimeType(safeName) }))
+}
+
+internal fun sanitizeFeedbackAttachmentFileName(value: String?): String? = value
+    ?.replace('\\', '/')
+    ?.substringAfterLast('/')
+    ?.filterNot { it.code < 32 || it == '\u007F' }
+    ?.trim()
+    ?.trim('.')
+    ?.take(180)
+    ?.takeIf { it.isNotBlank() && it != ".." }
+
+internal fun feedbackMimeType(fileName: String): String = when (fileName.substringAfterLast('.', "").lowercase()) {
+    "jpg", "jpeg" -> "image/jpeg"
+    "png" -> "image/png"
+    "webp" -> "image/webp"
+    "pdf" -> "application/pdf"
+    "txt", "log" -> "text/plain"
+    else -> "application/octet-stream"
+}
+
+internal val SupportedFeedbackAttachmentExtensions = setOf("jpg", "jpeg", "png", "webp", "pdf", "txt", "log")

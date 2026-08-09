@@ -46,6 +46,7 @@ kotlin {
     sourceSets {
         val commonMain = getByName("commonMain")
         val commonTest = getByName("commonTest")
+        val androidMain = getByName("androidMain")
         val jvmTest = getByName("jvmTest")
 
         commonMain.kotlin.srcDir("kotlin")
@@ -81,8 +82,14 @@ kotlin {
             implementation(libs.kotlinx.coroutines.test)
             implementation(libs.ktor.client.mock)
             implementation(libs.multiplatform.settings.test)
+            @OptIn(org.jetbrains.compose.ExperimentalComposeLibrary::class)
+            implementation(compose.uiTest)
+        }
+        androidMain.dependencies {
+            implementation(libs.androidx.activity.compose)
         }
         jvmTest.dependencies {
+            implementation(compose.desktop.currentOs)
             implementation(libs.koin.test)
             implementation(libs.kotlinx.coroutines.swing)
             implementation(libs.ktor.client.mock)

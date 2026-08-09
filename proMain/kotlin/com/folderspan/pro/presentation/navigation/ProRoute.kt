@@ -46,3 +46,15 @@ data object ProPersonalSettingsRoute : ProRoute
 @Serializable
 @SerialName("manual_data_sync")
 data object ProManualDataSyncRoute : ProRoute
+
+@Serializable
+@SerialName("feedback")
+data object ProFeedbackRoute : ProRoute
+
+@Serializable
+@SerialName("feedback_tickets")
+data class ProFeedbackTicketsRoute(val initialTicketUuid: String? = null) : ProRoute
+
+@Serializable
+@SerialName("feedback_login")
+data class ProFeedbackLoginRoute(val ticketUuid: String? = null) : ProRoute

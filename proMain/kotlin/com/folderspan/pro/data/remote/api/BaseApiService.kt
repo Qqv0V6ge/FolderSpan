@@ -44,6 +44,31 @@ abstract class BaseApiService(
             )
         }
 
+    protected suspend fun <T> responseCall(
+        request: suspend () -> HttpResponse,
+        transform: suspend (HttpResponse) -> T,
+    ): ApiResult<T> =
+        try {
+            val response = request()
+            if (response.status.value !in 200..299) {
+                throw ApiHttpStatusException(
+                    statusCode = response.status.value,
+                    message = parseApiMessage(response.bodyAsText())
+                        ?: AppStrings.ui_operation_failed_please_try_again_later,
+                )
+            }
+            ApiResult.Success(transform(response))
+        } catch (c: CancellationException) {
+            throw c
+        } catch (t: Throwable) {
+            ApiResult.Failure(
+                message = resolveFailureMessage(t),
+                cause = t,
+                statusCode = t.responseStatusCode(),
+                apiCode = (t as? ApiBusinessException)?.apiCode,
+            )
+        }
+
     protected suspend fun jsonCall(
         cachePolicy: ApiCachePolicy? = null,
         cacheKey: ApiCacheKey? = null,
@@ -154,12 +179,12 @@ private suspend fun resolveFailureMessage(throwable: Throwable): String =
         else -> throwable.message ?: AppStrings.ui_operation_failed_please_try_again_later
     }
 
-private class ApiBusinessException(
+internal class ApiBusinessException(
     val apiCode: Int,
     message: String,
 ) : IllegalStateException(message)
 
-private class ApiHttpStatusException(
+internal class ApiHttpStatusException(
     val statusCode: Int,
     message: String,
 ) : IllegalStateException(message)

@@ -9,6 +9,8 @@ import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.pro.presentation.screen.auth.LoginRoute as LoginScreenRoute
 import com.folderspan.pro.presentation.screen.auth.RecoveryRoute as RecoveryScreenRoute
 import com.folderspan.pro.presentation.screen.auth.RegistrationRoute as RegistrationScreenRoute
+import com.folderspan.pro.presentation.screen.feedback.FeedbackHomeRoute as FeedbackHomeScreenRoute
+import com.folderspan.pro.presentation.screen.feedback.FeedbackTicketListRoute as FeedbackTicketListScreenRoute
 import com.folderspan.pro.presentation.screen.marketplace.MarketplaceRoute as MarketplaceScreenRoute
 import com.folderspan.pro.presentation.screen.profile.ChangePasswordRoute as ChangePasswordScreenRoute
 import com.folderspan.pro.presentation.screen.profile.EditProfileRoute as EditProfileScreenRoute
@@ -21,6 +23,7 @@ object ProRoutes {
 
     fun userProfileScreen(): AppScreenRoute = screen(ProUserProfileRoute)
     fun manualDataSyncScreen(): AppScreenRoute = screen(ProManualDataSyncRoute)
+    fun feedbackScreen(): AppScreenRoute = screen(ProFeedbackRoute)
 
     fun screen(initialRoute: ProRoute): AppScreenRoute = ProScreen(initialRoute)
 }
@@ -28,7 +31,13 @@ object ProRoutes {
 private class ProScreen(
     private val initialRoute: ProRoute,
 ) : AppScreenRoute {
-    override val routeKey: String = "Pro:${initialRoute::class.simpleName ?: initialRoute.toString()}"
+    private val baseRouteKey = "Pro:${initialRoute::class.simpleName ?: initialRoute.toString()}"
+    override val routeKey: String = when (initialRoute) {
+        is ProFeedbackTicketsRoute -> initialRoute.initialTicketUuid
+            ?.let { "$baseRouteKey:${it.hashCode()}" }
+            ?: baseRouteKey
+        else -> baseRouteKey
+    }
 
     @Composable
     override fun Content() {
@@ -63,6 +72,11 @@ private fun ProRoutesContent(initialRoute: ProRoute) {
         if (!popBackStack(backStack)) {
             hostNavigator?.pop()
         }
+    }
+
+    fun replaceLast(route: ProRoute) {
+        if (backStack.isNotEmpty()) backStack.removeAt(backStack.lastIndex)
+        backStack.add(route)
     }
 
     fun logout() {
@@ -100,6 +114,21 @@ private fun ProRoutesContent(initialRoute: ProRoute) {
             onNavigateBack = ::pop,
             onNavigateToLogin = { backStack.replaceWith(ProLoginRoute) },
         )
+
+        is ProFeedbackLoginRoute -> {
+            val route = backStack.last() as ProFeedbackLoginRoute
+            LoginScreenRoute(
+                viewModelKey = proRouteViewModelKey(serviceScopeKey, route),
+                repository = services.authRepository,
+                onAuthorized = {
+                    replaceLast(ProFeedbackTicketsRoute(route.ticketUuid))
+                },
+                onNavigateBack = ::pop,
+                onNavigateToRegistration = { push(ProRegistrationRoute) },
+                onNavigateToRecovery = { push(ProRecoveryRoute) },
+                onSessionAuthorized = { token -> services.deviceSettingsSyncService.sync(settings, token) },
+            )
+        }
 
         ProMarketplaceRoute -> MarketplaceScreenRoute(
             viewModelKey = proRouteViewModelKey(serviceScopeKey, ProMarketplaceRoute),
@@ -155,6 +184,29 @@ private fun ProRoutesContent(initialRoute: ProRoute) {
             deviceSettingsSyncService = services.deviceSettingsSyncService,
             onNavigateBack = ::pop,
         )
+
+        ProFeedbackRoute -> FeedbackHomeScreenRoute(
+            viewModelKey = proRouteViewModelKey(serviceScopeKey, ProFeedbackRoute),
+            repository = services.feedbackRepository,
+            sessionService = services.feedbackSessionService,
+            onNavigateBack = ::pop,
+            onOpenTickets = {
+                if (session == null) push(ProFeedbackLoginRoute()) else push(ProFeedbackTicketsRoute())
+            },
+            onUnauthorized = { SessionManager.clear() },
+        )
+
+        is ProFeedbackTicketsRoute -> {
+            val route = backStack.last() as ProFeedbackTicketsRoute
+            FeedbackTicketListScreenRoute(
+                initialTicketUuid = route.initialTicketUuid,
+                viewModelKey = proRouteViewModelKey(serviceScopeKey, route),
+                sessionService = services.feedbackSessionService,
+                onNavigateBack = ::pop,
+                onSignIn = { replaceLast(ProFeedbackLoginRoute(route.initialTicketUuid)) },
+                onUnauthorized = { SessionManager.clear() },
+            )
+        }
 
         null -> Unit
     }

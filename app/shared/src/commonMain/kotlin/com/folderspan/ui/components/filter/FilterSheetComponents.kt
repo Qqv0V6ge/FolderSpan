@@ -44,6 +44,7 @@ internal fun FilterSheetFrame(
     searchPlaceholder: String,
     onReset: () -> Unit,
     onApply: () -> Unit,
+    showSearch: Boolean = true,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Column(
@@ -53,37 +54,39 @@ internal fun FilterSheetFrame(
             .padding(horizontal = 24.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        OutlinedTextField(
-            value = searchQuery,
-            onValueChange = onSearchQueryChange,
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            shape = RoundedCornerShape(12.dp),
-            placeholder = {
-                Text(
-                    text = searchPlaceholder,
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            },
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.Default.Search,
-                    contentDescription = null
-                )
-            },
-            trailingIcon = if (searchQuery.isNotBlank()) {
-                {
-                    IconButton(onClick = { onSearchQueryChange("") }) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = AppStrings.ui_clear_search
-                        )
+        if (showSearch) {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = onSearchQueryChange,
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                placeholder = {
+                    Text(
+                        text = searchPlaceholder,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = null
+                    )
+                },
+                trailingIcon = if (searchQuery.isNotBlank()) {
+                    {
+                        IconButton(onClick = { onSearchQueryChange("") }) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = AppStrings.ui_clear_search
+                            )
+                        }
                     }
+                } else {
+                    null
                 }
-            } else {
-                null
-            }
-        )
+            )
+        }
 
         content()
 

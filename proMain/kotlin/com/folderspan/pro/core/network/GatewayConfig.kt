@@ -5,6 +5,8 @@ private const val PLUGIN_PREFIX = "/api/v1/plugins"
 private const val PLUGIN_SIMPLE_PREFIX = "/api/v1/plugins/simple"
 private const val ORDER_PREFIX = "/api/v1/orders"
 private const val SETTINGS_PREFIX = "/api/v1/settings"
+private const val FEEDBACK_PREFIX = "/api/v1/feedbacks"
+private const val MESSAGE_PREFIX = "/api/v1/messages"
 
 data class GatewayConfig(
     val baseUrl: String = runtimeGatewayBaseUrl(),
@@ -13,6 +15,8 @@ data class GatewayConfig(
     val pluginSimplePrefix: String = PLUGIN_SIMPLE_PREFIX,
     val orderPrefix: String = ORDER_PREFIX,
     val settingsPrefix: String = SETTINGS_PREFIX,
+    val feedbackPrefix: String = FEEDBACK_PREFIX,
+    val messagePrefix: String = MESSAGE_PREFIX,
 )
 
 class RouteBuilder(private val config: GatewayConfig) {
@@ -29,4 +33,7 @@ class RouteBuilder(private val config: GatewayConfig) {
     fun pluginSimple(path: String = "") = build(config.pluginSimplePrefix, path)
     fun order(path: String) = build(config.orderPrefix, path)
     fun settings(path: String) = build(config.settingsPrefix, path)
+    fun feedback(path: String = ""): String =
+        if (path.isEmpty()) build(config.feedbackPrefix, "/").removeSuffix("/") else build(config.feedbackPrefix, path)
+    fun message(path: String) = build(config.messagePrefix, path)
 }

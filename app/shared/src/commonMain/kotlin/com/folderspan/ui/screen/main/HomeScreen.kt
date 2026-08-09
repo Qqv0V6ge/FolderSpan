@@ -47,6 +47,7 @@ import com.folderspan.ui.navigation.AppScreenRoute
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+import com.folderspan.pro.di.UserNotificationRuntime
 
 object HomeScreen : AppScreenRoute {
     @Composable
@@ -57,10 +58,12 @@ object HomeScreen : AppScreenRoute {
         val editPath by mainState.isEditPath.collectAsState()
         val expandDrawer by mainState.isExpandDrawer.collectAsState()
         val notificationState = koinInject<NotificationState>()
+        val accountNotificationState by koinInject<UserNotificationRuntime>().state.collectAsState()
         val notificationRevision = notificationState.revision
-        val unreadCount = remember(notificationRevision) {
+        val localUnreadCount = remember(notificationRevision) {
             notificationState.notifications.count { item -> !item.isRead && item.shouldShowInBell() }
         }
+        val unreadCount = localUnreadCount + accountNotificationState.unreadTotal
 
         val fileState = koinInject<FileState>()
         val homeState = koinInject<HomeState>()
@@ -223,7 +226,7 @@ object HomeScreen : AppScreenRoute {
                 IconButton(onClick = onToggleDrawer) {
                     BadgedBox(badge = {
                         if (!isDrawerExpanded && unreadCount > 0) {
-                            Badge { Text(unreadCount.toString()) }
+                            Badge { Text(if (unreadCount > 99) "99+" else unreadCount.toString()) }
                         }
                     }) {
                         Icon(if (isDrawerExpanded) Icons.Default.Close else Icons.Default.Menu, null)

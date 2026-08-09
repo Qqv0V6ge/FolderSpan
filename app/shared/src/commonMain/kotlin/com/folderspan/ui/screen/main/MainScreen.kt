@@ -13,8 +13,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import com.folderspan.ui.components.drawer.AppDrawerContainer
+import com.folderspan.ui.components.dialog.FeedbackAttachmentPickerProvider
 import com.folderspan.ui.components.file.FileSelectorDependencies
 import com.folderspan.ui.components.file.LocalFileSelectorDependencies
+import com.folderspan.ui.components.filter.FeedbackTicketFilterSheetProvider
 import com.folderspan.ui.components.scaffold.AppScaffoldBannerUiState
 import com.folderspan.ui.components.scaffold.LocalAppScaffoldBannerUiState
 import com.folderspan.ui.navigator.HomeNavigator
@@ -67,80 +69,84 @@ fun MainScreen(screenType: WindowSizeClass) {
         confirmStateChange = { true },
     )
 
-    CompositionLocalProvider(
-        LocalAppScaffoldBannerUiState provides scaffoldBannerUiState,
-        LocalFileSelectorDependencies provides fileSelectorDependencies,
-    ) {
-        BoxWithConstraints {
-        val useModalNavigationDrawer = screenType == WindowSizeClass.Compact ||
-            shouldUseModalNavigationDrawer(
-                screenWidth = maxWidth,
-                drawerWidth = DrawerDefaults.MaximumDrawerWidth,
-            )
+    FeedbackTicketFilterSheetProvider {
+        FeedbackAttachmentPickerProvider {
+            CompositionLocalProvider(
+                LocalAppScaffoldBannerUiState provides scaffoldBannerUiState,
+                LocalFileSelectorDependencies provides fileSelectorDependencies,
+            ) {
+                BoxWithConstraints {
+                    val useModalNavigationDrawer = screenType == WindowSizeClass.Compact ||
+                        shouldUseModalNavigationDrawer(
+                            screenWidth = maxWidth,
+                            drawerWidth = DrawerDefaults.MaximumDrawerWidth,
+                        )
 
-        SideEffect {
-            mainState.updateNavigationDrawerPresentation(useModalNavigationDrawer)
-        }
-
-        DisposableEffect(mainState) {
-            onDispose {
-                mainState.updateNavigationDrawerPresentation(false)
-            }
-        }
-
-        LaunchedEffect(useModalNavigationDrawer, compactDrawerState) {
-            if (!useModalNavigationDrawer) {
-                return@LaunchedEffect
-            }
-
-            snapshotFlow { compactDrawerState.currentValue }
-                .distinctUntilChanged()
-                .collect { currentValue ->
-                    val isOpen = currentValue == DrawerValue.Open
-                    val currentExpandDrawer = mainState.isExpandDrawer.value
-
-                    if (currentExpandDrawer != isOpen) {
-                        mainState.updateExpandDrawer(isOpen)
+                    SideEffect {
+                        mainState.updateNavigationDrawerPresentation(useModalNavigationDrawer)
                     }
-                }
-        }
 
-        LaunchedEffect(useModalNavigationDrawer, expandDrawer) {
-            if (!useModalNavigationDrawer) {
-                return@LaunchedEffect
-            }
-
-            val targetValue = if (expandDrawer) DrawerValue.Open else DrawerValue.Closed
-            if (compactDrawerState.targetValue == targetValue) {
-                return@LaunchedEffect
-            }
-
-            if (targetValue == DrawerValue.Open) {
-                compactDrawerState.open()
-            } else {
-                compactDrawerState.close()
-            }
-        }
-
-            if (useModalNavigationDrawer) {
-                ModalNavigationDrawer(
-                    drawerState = compactDrawerState,
-                    drawerContent = {
-                        AppDrawerContainer()
-                    },
-                ) {
-                    homeNavigator()
-                }
-            } else {
-                Row(Modifier.background(colorScheme.background)) {
-                    AnimatedVisibility(
-                        visible = expandDrawer,
-                        enter = expandHorizontally() + fadeIn(),
-                        exit = shrinkHorizontally() + fadeOut(),
-                    ) {
-                        AppDrawerContainer()
+                    DisposableEffect(mainState) {
+                        onDispose {
+                            mainState.updateNavigationDrawerPresentation(false)
+                        }
                     }
-                    homeNavigator()
+
+                    LaunchedEffect(useModalNavigationDrawer, compactDrawerState) {
+                        if (!useModalNavigationDrawer) {
+                            return@LaunchedEffect
+                        }
+
+                        snapshotFlow { compactDrawerState.currentValue }
+                            .distinctUntilChanged()
+                            .collect { currentValue ->
+                                val isOpen = currentValue == DrawerValue.Open
+                                val currentExpandDrawer = mainState.isExpandDrawer.value
+
+                                if (currentExpandDrawer != isOpen) {
+                                    mainState.updateExpandDrawer(isOpen)
+                                }
+                            }
+                    }
+
+                    LaunchedEffect(useModalNavigationDrawer, expandDrawer) {
+                        if (!useModalNavigationDrawer) {
+                            return@LaunchedEffect
+                        }
+
+                        val targetValue = if (expandDrawer) DrawerValue.Open else DrawerValue.Closed
+                        if (compactDrawerState.targetValue == targetValue) {
+                            return@LaunchedEffect
+                        }
+
+                        if (targetValue == DrawerValue.Open) {
+                            compactDrawerState.open()
+                        } else {
+                            compactDrawerState.close()
+                        }
+                    }
+
+                    if (useModalNavigationDrawer) {
+                        ModalNavigationDrawer(
+                            drawerState = compactDrawerState,
+                            drawerContent = {
+                                AppDrawerContainer()
+                            },
+                        ) {
+                            homeNavigator()
+                        }
+                    } else {
+                        Row(Modifier.background(colorScheme.background)) {
+                            AnimatedVisibility(
+                                visible = expandDrawer,
+                                enter = expandHorizontally() + fadeIn(),
+                                exit = shrinkHorizontally() + fadeOut(),
+                            ) {
+                                AppDrawerContainer()
+                            }
+                            homeNavigator()
+                        }
+                    }
                 }
             }
         }

@@ -4,19 +4,23 @@ import com.folderspan.pro.core.network.KEY_PRO_API_HEADER_OVERRIDE
 import com.folderspan.pro.core.network.cache.FileApiResponseCacheStore
 import com.folderspan.pro.core.network.decodeProApiHeaderOverride
 import com.folderspan.pro.core.network.httpClient
+import com.folderspan.pro.data.remote.api.FeedbackApiService
 import com.folderspan.pro.data.remote.api.PluginApiService
 import com.folderspan.pro.data.remote.api.SettingApiService
 import com.folderspan.pro.data.remote.api.UserApiService
 import com.folderspan.pro.data.repository.DefaultAuthRepository
+import com.folderspan.pro.data.repository.DefaultFeedbackRepository
 import com.folderspan.pro.data.repository.DefaultPluginRepository
 import com.folderspan.pro.data.repository.DefaultSettingRepository
 import com.folderspan.pro.data.repository.DefaultUserRepository
+import com.folderspan.pro.domain.repository.FeedbackRepository
 import com.folderspan.pro.domain.repository.PluginRepository
 import com.folderspan.pro.domain.repository.SettingRepository
 import com.folderspan.pro.domain.repository.UserRepository
 import com.folderspan.pro.domain.usecase.DefaultConfigurationSnapshots
 import com.folderspan.pro.domain.usecase.DefaultSyncSnapshots
 import com.folderspan.pro.domain.usecase.DeviceSettingsSyncService
+import com.folderspan.pro.domain.usecase.FeedbackSessionService
 import com.folderspan.ui.state.main.DrawerState
 import com.folderspan.ui.state.settings.SettingsState
 import com.russhwolf.settings.Settings
@@ -36,10 +40,13 @@ class AppServices(
         cacheStore = apiResponseCacheStore,
         headerOverrideProvider = { settings.proApiHeaderOverride() },
     )
+    val feedbackApiService: FeedbackApiService = FeedbackApiService(client)
     val authRepository: DefaultAuthRepository = DefaultAuthRepository(userApiService)
     val userRepository: UserRepository = DefaultUserRepository(userApiService)
     val pluginRepository: PluginRepository = DefaultPluginRepository(pluginApiService)
     val settingRepository: SettingRepository = DefaultSettingRepository(settingApiService)
+    val feedbackRepository: FeedbackRepository = DefaultFeedbackRepository(feedbackApiService)
+    val feedbackSessionService: FeedbackSessionService = FeedbackSessionService(feedbackRepository, userRepository)
     val syncSnapshots: DefaultSyncSnapshots = DefaultSyncSnapshots(settings)
     val configurationSnapshots: DefaultConfigurationSnapshots = DefaultConfigurationSnapshots()
     val deviceSettingsSyncService: DeviceSettingsSyncService = DeviceSettingsSyncService(

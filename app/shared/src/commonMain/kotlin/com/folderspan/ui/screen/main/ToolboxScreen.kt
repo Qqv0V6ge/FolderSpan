@@ -17,9 +17,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Devices
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.SettingsEthernet
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -39,6 +41,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.screen.device.DeviceScreen
+import com.folderspan.ui.screen.file.filter.FileFilterScreen
+import com.folderspan.ui.screen.file.share.FileShareManageScreen
 import com.folderspan.ui.screen.mcp.McpManageScreen
 import com.folderspan.ui.screen.network.NetworkManageScreen
 import com.folderspan.ui.screen.sync.SyncManageScreen
@@ -72,6 +76,16 @@ internal class ToolboxScreen : AppScreenRoute {
                 title = AppStrings.ui_device_management,
                 icon = Icons.Default.Devices,
                 onClick = { navigator.push(DeviceScreen()) },
+            ),
+            ToolboxEntry(
+                title = AppStrings.ui_share,
+                icon = Icons.Default.Share,
+                onClick = { navigator.push(FileShareManageScreen()) },
+            ),
+            ToolboxEntry(
+                title = AppStrings.ui_filter_type,
+                icon = Icons.Default.GridView,
+                onClick = { navigator.push(FileFilterScreen()) },
             ),
             ToolboxEntry(
                 title = AppStrings.ui_mcp,

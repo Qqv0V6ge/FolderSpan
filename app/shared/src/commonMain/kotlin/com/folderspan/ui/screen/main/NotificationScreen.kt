@@ -53,7 +53,7 @@ import org.koin.compose.koinInject
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
-class NotificationScreen : AppScreenRoute {
+private class LegacyNotificationScreen : AppScreenRoute {
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {

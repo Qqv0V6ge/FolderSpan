@@ -8,6 +8,7 @@ import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.ui.state.main.DeviceState
 import com.folderspan.ui.state.main.MainState
 import com.folderspan.ui.state.main.NotificationState
+import com.folderspan.pro.domain.model.AccountNotificationPayloadKeys
 import com.folderspan.utils.LogKit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,6 +34,13 @@ object NotificationDeepLinkHandler : KoinComponent {
         if (registered) return
         registered = true
         LocalNotifier.addClickListener { data: NotificationPayload ->
+            if (data[AccountNotificationPayloadKeys.Source] == AccountNotificationPayloadKeys.SourceAccount) {
+                openAccountNotification(
+                    mainState = mainState,
+                    link = data[AccountNotificationPayloadKeys.Link],
+                )
+                return@addClickListener
+            }
             val requestId = data[RequestNotificationFactory.META_REQUEST_ID]?.trim().orEmpty()
             if (requestId.isEmpty()) return@addClickListener
             val actionId = data[NotificationActionKeys.ACTION_ID]?.trim()

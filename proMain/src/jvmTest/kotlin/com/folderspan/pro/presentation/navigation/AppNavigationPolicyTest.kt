@@ -40,4 +40,47 @@ class AppNavigationPolicyTest {
 
         assertEquals(false, firstKey == secondKey)
     }
+
+    @Test
+    fun signedOutFeedbackWorkspaceKeepsRequestedTicketForLoginHandoff() {
+        val backStack = mutableListOf<ProRoute>(ProFeedbackRoute, ProFeedbackTicketsRoute("ticket-1"))
+
+        reconcileBackStackWithSession(backStack, session = null)
+
+        assertEquals(listOf<ProRoute>(ProFeedbackRoute, ProFeedbackLoginRoute("ticket-1")), backStack)
+    }
+
+    @Test
+    fun feedbackLoginReturnsToWorkspaceWithRequestedTicketAfterAuthorization() {
+        val backStack = mutableListOf<ProRoute>(ProFeedbackRoute, ProFeedbackLoginRoute("ticket-1"))
+
+        reconcileBackStackWithSession(backStack, AuthSession(accessToken = "token-value"))
+
+        assertEquals(listOf<ProRoute>(ProFeedbackRoute, ProFeedbackTicketsRoute("ticket-1")), backStack)
+    }
+
+    @Test
+    fun publicFeedbackRouteRemainsAvailableWhenSignedOut() {
+        val backStack = mutableListOf<ProRoute>(ProFeedbackRoute)
+
+        reconcileBackStackWithSession(backStack, session = null)
+
+        assertEquals(listOf<ProRoute>(ProFeedbackRoute), backStack)
+    }
+
+    @Test
+    fun ticketWorkspaceViewModelKeysDifferByInitialTicketIdentity() {
+        val first = proRouteViewModelKey("services", ProFeedbackTicketsRoute("one"))
+        val second = proRouteViewModelKey("services", ProFeedbackTicketsRoute("two"))
+
+        assertEquals(false, first == second)
+    }
+
+    @Test
+    fun notificationRequestedTicketWorkspacesHaveDistinctHostRouteKeys() {
+        val first = ProRoutes.screen(ProFeedbackTicketsRoute("one")).routeKey
+        val second = ProRoutes.screen(ProFeedbackTicketsRoute("two")).routeKey
+
+        assertEquals(false, first == second)
+    }
 }

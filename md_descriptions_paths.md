@@ -1,6 +1,6 @@
 # Markdown Files
 
-本文件用于汇总仓库中的专项 Markdown 文件及其路径（根目录仅登记专项规范，已排除根目录其他通用文档和 `server/`；`openspec/` 仅登记主规范与已归档变更）；描述按“目录名 + 文档内容”生成。
+本文件用于汇总仓库中的专项 Markdown 文件及其路径（根目录仅登记专项规范，已排除根目录其他通用文档和 `server/`；`openspec/` 登记主规范、活跃变更与已归档变更）；描述按“目录名 + 文档内容”生成。
 
 - 根目录 / FolderSpan Compose Multiplatform 页面设计规范（Material 3、Widget 分层、五档宽度/三档高度、大屏 pane 空间利用、双屏折叠适配、无障碍与跨平台测试）：PAGE_DESIGN_GUIDELINES.md
 
@@ -51,3 +51,7 @@
 - ui/screen/network/form / 网络表单：app/shared/src/commonMain/kotlin/com/folderspan/ui/screen/network/form/README.md
 - ui / UI Agents 概览：app/shared/src/commonMain/kotlin/com/folderspan/ui/AGENTS.md
 - ui/components / 组件规范：app/shared/src/commonMain/kotlin/com/folderspan/ui/components/README.md
+- openspec/changes/add-feedback-ticket / 反馈与建议及统一反馈工单工作区变更提案（抽屉菜单入口、动机、范围、能力与影响）：openspec/changes/add-feedback-ticket/proposal.md
+- openspec/changes/add-feedback-ticket / 反馈与建议及反馈工单行为规格（公开提交、登录工单、工作流操作、附件、鉴权与无障碍）：openspec/changes/add-feedback-ticket/specs/feedback-ticket-management/spec.md
+- openspec/changes/add-feedback-ticket / 反馈与建议及反馈工单技术设计（抽屉菜单入口、Pro 分层、网关路由、会话、单路由工单工作区、软件内置附件选择器、跨平台保存与验证策略）：openspec/changes/add-feedback-ticket/design.md
+- openspec/changes/add-feedback-ticket / 反馈与建议抽屉菜单入口及单路由反馈工单工作区实施任务清单：openspec/changes/add-feedback-ticket/tasks.md

@@ -9,7 +9,11 @@ fun reconcileBackStackWithSession(
     val currentRoute = backStack.lastOrNull() as? ProRoute
     when {
         backStack.isEmpty() -> backStack.replaceWith(if (session == null) ProLoginRoute else ProUserProfileRoute)
+        session == null && currentRoute is ProFeedbackTicketsRoute ->
+            backStack.replaceLastWith(ProFeedbackLoginRoute(currentRoute.initialTicketUuid))
         session == null && currentRoute.isAuthenticatedRoute() -> backStack.replaceWith(ProLoginRoute)
+        session != null && currentRoute is ProFeedbackLoginRoute ->
+            backStack.replaceLastWith(ProFeedbackTicketsRoute(currentRoute.ticketUuid))
         session != null && currentRoute == ProLoginRoute -> backStack.replaceWith(ProUserProfileRoute)
         session != null && currentRoute.isUnauthenticatedRoute() -> backStack.replaceWith(ProMarketplaceRoute)
     }
@@ -26,8 +30,13 @@ fun MutableList<in ProRoute>.replaceWith(route: ProRoute) {
     add(route)
 }
 
+private fun MutableList<in ProRoute>.replaceLastWith(route: ProRoute) {
+    if (isNotEmpty()) removeAt(lastIndex)
+    add(route)
+}
+
 fun proRouteViewModelKey(serviceScopeKey: String, route: ProRoute): String =
-    "ProViewModel:$serviceScopeKey:${route::class.simpleName ?: route.toString()}"
+    "ProViewModel:$serviceScopeKey:${route::class.simpleName ?: "Route"}:${route}"
 
 private fun ProRoute?.isAuthenticatedRoute(): Boolean =
     when (this) {
@@ -38,11 +47,14 @@ private fun ProRoute?.isAuthenticatedRoute(): Boolean =
         ProChangePasswordRoute,
         ProPersonalSettingsRoute,
         ProManualDataSyncRoute,
+        is ProFeedbackTicketsRoute,
         -> true
 
         ProLoginRoute,
         ProRegistrationRoute,
         ProRecoveryRoute,
+        ProFeedbackRoute,
+        is ProFeedbackLoginRoute,
         null,
         -> false
     }
@@ -61,6 +73,9 @@ private fun ProRoute?.isUnauthenticatedRoute(): Boolean =
         ProChangePasswordRoute,
         ProPersonalSettingsRoute,
         ProManualDataSyncRoute,
+        ProFeedbackRoute,
+        is ProFeedbackTicketsRoute,
+        is ProFeedbackLoginRoute,
         null,
         -> false
     }

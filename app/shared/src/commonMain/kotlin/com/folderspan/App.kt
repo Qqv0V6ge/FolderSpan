@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import com.folderspan.crash.installPlatformCrashHandler
 import com.folderspan.data.main.device.DeviceType
 import com.folderspan.data.main.share.Share
@@ -19,6 +20,7 @@ import com.folderspan.pro.core.datastore.SettingsAuthSessionStore
 import com.folderspan.pro.core.network.installProWebRtcOfficialGatewayProvider
 import com.folderspan.pro.di.AppServices
 import com.folderspan.pro.di.AccountDeviceTrustRuntime
+import com.folderspan.pro.di.UserNotificationRuntime
 import com.folderspan.pro.presentation.screen.sync.registerProDeviceSettingChangeSync
 import com.folderspan.pro.presentation.screen.sync.registerProSnapshotChangeSync
 import com.folderspan.service.http.client.HttpRouteClientManager.Companion.PORT
@@ -29,8 +31,10 @@ import com.folderspan.service.mcp.http.McpHttpServiceLifecycle
 import com.folderspan.service.mcp.http.McpHttpServiceInterface
 import com.folderspan.ui.components.crash.CrashBoundary
 import com.folderspan.ui.components.dialog.HttpDeviceConnectionFailureDialog
+import com.folderspan.ui.components.notification.AccountNotificationBannerHost
 import com.folderspan.ui.effects.OnAppResumeEffect
 import com.folderspan.ui.effects.McpServerLifecycleEffect
+import com.folderspan.ui.effects.UserNotificationLifecycleEffect
 import com.folderspan.ui.navigation.AppRoute
 import com.folderspan.ui.navigation.matchesScreen
 import com.folderspan.ui.screen.crash.CrashScreen
@@ -177,6 +181,7 @@ fun App(
     val mcpHttpService = koinInject<McpHttpServiceInterface>()
     val mcpSettingsStore = koinInject<McpServerSettingsStore>()
     val accountDeviceTrustRuntime = koinInject<AccountDeviceTrustRuntime>()
+    val userNotificationRuntime = koinInject<UserNotificationRuntime>()
     val scope = rememberCoroutineScope()
     val loadingDevices by deviceState.loadingDevices.collectAsState()
     val isFileLoading by fileState.isLoading.collectAsState()
@@ -193,10 +198,16 @@ fun App(
     }
 
     McpServerLifecycleEffect(mcpServiceLifecycle)
+    UserNotificationLifecycleEffect(userNotificationRuntime)
 
     DisposableEffect(accountDeviceTrustRuntime, scope) {
         accountDeviceTrustRuntime.start(scope)
         onDispose(accountDeviceTrustRuntime::cancel)
+    }
+
+    DisposableEffect(userNotificationRuntime, scope) {
+        userNotificationRuntime.start(scope)
+        onDispose(userNotificationRuntime::cancel)
     }
 
     LaunchedEffect(Unit) {
@@ -249,6 +260,11 @@ fun App(
                                     MainScreen(windowSizeClass)
                                 }
                             }
+                            AccountNotificationBannerHost(
+                                runtime = userNotificationRuntime,
+                                mainState = mainState,
+                                modifier = Modifier.align(Alignment.TopCenter),
+                            )
                             overlayContent()
                         }
                     }
