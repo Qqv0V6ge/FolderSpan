@@ -744,7 +744,7 @@ a {
     color: var(--color-surface-on);
     background: transparent;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 48px;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     gap: var(--spacing-xs);
     animation: md3FadeUp var(--motion-duration-long) var(--motion-easing-decelerated) both;
@@ -763,11 +763,52 @@ a {
     background: color-mix(in srgb, var(--color-primary) 10%, transparent);
 }
 
+.file-card__actions {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+}
+
+.file-card__open:focus-visible,
+.file-card__download:focus-visible {
+    outline: 3px solid color-mix(in srgb, var(--color-primary) 36%, transparent);
+    outline-offset: 1px;
+    background: color-mix(in srgb, var(--color-primary) 10%, transparent);
+}
+
 .file-card__content {
     min-width: 0;
+    align-self: stretch;
     display: flex;
     align-items: center;
     gap: var(--spacing-md);
+}
+
+.file-card--file {
+    position: relative;
+}
+
+.file-card--file .file-card__content {
+    cursor: pointer;
+}
+
+.file-card--file .file-card__content::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+}
+
+.file-card--file .file-card__content:focus-visible {
+    outline: none;
+}
+
+.file-card--file:has(.file-card__content:focus-visible) {
+    outline: 3px solid color-mix(in srgb, var(--color-primary) 36%, transparent);
+    outline-offset: 2px;
+    background: color-mix(in srgb, var(--color-primary) 10%, transparent);
 }
 
 .file-card__icon {
@@ -817,6 +858,7 @@ a {
 }
 
 .file-card__action,
+.file-card__open,
 .file-card__download {
     width: 40px;
     height: 40px;
@@ -832,8 +874,12 @@ a {
         color var(--motion-duration-short) var(--motion-easing-standard);
 }
 
-.file-card:hover .file-card__action,
-.file-card:hover .file-card__download {
+.file-card:hover .file-card__action {
+    color: var(--color-primary);
+}
+
+.file-card__open:hover,
+.file-card__download:hover {
     color: var(--color-primary);
     background: color-mix(in srgb, var(--color-primary) 10%, transparent);
 }
@@ -1417,7 +1463,7 @@ a {
     .file-card {
         min-height: 68px;
         padding-left: var(--spacing-sm);
-        grid-template-columns: minmax(0, 1fr) 40px;
+        grid-template-columns: minmax(0, 1fr) auto;
     }
 
     .file-card__content {

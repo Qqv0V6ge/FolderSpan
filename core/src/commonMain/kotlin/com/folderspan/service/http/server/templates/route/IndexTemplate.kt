@@ -4,6 +4,7 @@ import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.extensions.formatFileSize
 import com.folderspan.getSocketDevice
 import com.folderspan.service.http.server.LinkSharePageConfig
+import com.folderspan.service.http.server.linkshare.resolveLinkShareBrowserPreviewContentType
 import com.folderspan.service.http.server.templates.BaseTemplate
 import com.folderspan.service.http.server.templates.PageAssets
 import com.folderspan.service.http.server.templates.SvgIcon
@@ -258,7 +259,7 @@ class IndexTemplate : BaseTemplate() {
         }
     }
 
-    private fun FlowContent.renderFileGrid(files: List<FileSimpleInfo>) {
+    internal fun FlowContent.renderFileGrid(files: List<FileSimpleInfo>) {
         div {
             id = "fileGrid"
             classes = setOf("file-grid")
@@ -308,44 +309,74 @@ class IndexTemplate : BaseTemplate() {
                         }
 
                         span {
-                            classes = setOf("file-card__action", "ripple")
+                            classes = setOf("file-card__action")
                             attributes["aria-hidden"] = "true"
                             svgIcon(SvgIcon.ChevronRight)
                         }
                     }
                 } else {
-                    a {
-                        href = file.path
-                        attributes["download"] = file.name
-                        classes = setOf("file-card", "file-card--file", "ripple")
+                    val previewContentType = resolveLinkShareBrowserPreviewContentType(
+                        fileName = file.name,
+                        fileMimeTypeHint = file.mineType,
+                    )
+                    div {
+                        classes = setOf("file-card", "file-card--file")
 
-                        div {
+                        a {
+                            href = file.path
                             classes = setOf("file-card__content")
-
-                            div {
-                                classes = setOf("file-card__icon")
-                                svgIcon(SvgIcon.File)
-                            }
-
-                            div {
-                                classes = setOf("file-card__text")
-                                span {
-                                    classes = setOf("file-card__title")
-                                    +file.name
-                                }
-                                span {
-                                    classes = setOf("file-card__meta")
-                                    +file.size.formatFileSize()
-                                }
-                            }
+                            attributes["download"] = file.name
+                            attributes["aria-label"] = "下载 ${file.name}"
+                            renderFileCardContent(file)
                         }
 
                         div {
-                            classes = setOf("file-card__download")
-                            svgIcon(SvgIcon.Download)
+                            classes = setOf("file-card__actions")
+
+                            if (previewContentType != null) {
+                                a {
+                                    href = linkSharePreviewUrl(file.path)
+                                    classes = setOf("file-card__open")
+                                    attributes["target"] = "_blank"
+                                    attributes["rel"] = "noopener"
+                                    attributes["type"] = previewContentType
+                                    attributes["data-preview-mime"] = previewContentType
+                                    attributes["aria-label"] = "在浏览器中打开 ${file.name}"
+                                    attributes["title"] = "在浏览器中打开"
+                                    svgIcon(SvgIcon.OpenInNew)
+                                }
+                            }
+
+                            a {
+                                href = file.path
+                                attributes["download"] = file.name
+                                attributes["aria-label"] = "下载 ${file.name}"
+                                attributes["title"] = "下载"
+                                classes = setOf("file-card__download")
+                                svgIcon(SvgIcon.Download)
+                            }
                         }
                     }
                 }
+            }
+        }
+    }
+
+    private fun FlowContent.renderFileCardContent(file: FileSimpleInfo) {
+        div {
+            classes = setOf("file-card__icon")
+            svgIcon(SvgIcon.File)
+        }
+
+        div {
+            classes = setOf("file-card__text")
+            span {
+                classes = setOf("file-card__title")
+                +file.name
+            }
+            span {
+                classes = setOf("file-card__meta")
+                +file.size.formatFileSize()
             }
         }
     }
@@ -755,7 +786,7 @@ class IndexTemplate : BaseTemplate() {
             src = "/static/share/share-zip-download.js"
         }
         script {
-            src = "/static/share/share-index.js"
+            src = "/static/share/share-index.js?v=browser-preview-actions-2"
         }
         if (allowUpload) {
             script {
@@ -763,4 +794,12 @@ class IndexTemplate : BaseTemplate() {
             }
         }
     }
+}
+
+internal fun linkSharePreviewUrl(path: String): String {
+    val fragmentIndex = path.indexOf('#')
+    val basePath = if (fragmentIndex >= 0) path.substring(0, fragmentIndex) else path
+    val fragment = if (fragmentIndex >= 0) path.substring(fragmentIndex) else ""
+    val separator = if ('?' in basePath) '&' else '?'
+    return "$basePath${separator}preview=1$fragment"
 }

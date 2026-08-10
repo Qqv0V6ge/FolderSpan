@@ -11,6 +11,7 @@ enum class SvgIcon {
     Home,
     Folder,
     File,
+    OpenInNew,
     Download,
     Upload,
     Refresh,
@@ -60,6 +61,12 @@ private val ICON_DEFINITIONS = mapOf(
         viewBox = "0 -960 960 960",
         paths = listOf(
             "M320-240h320v-80H320v80Zm0-160h320v-80H320v80ZM240-80q-33 0-56.5-23.5T160-160v-640q0-33 23.5-56.5T240-880h320l240 240v480q0 33-23.5 56.5T720-80H240Zm280-520h200L520-800v200Z"
+        )
+    ),
+    SvgIcon.OpenInNew to IconDefinition(
+        viewBox = "0 -960 960 960",
+        paths = listOf(
+            "M200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h280v80H200v560h560v-280h80v280q0 33-23.5 56.5T760-120H200Zm188-212-56-56 372-372H560v-80h280v280h-80v-144L388-332Z"
         )
     ),
     SvgIcon.Download to IconDefinition(

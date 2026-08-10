@@ -2,9 +2,13 @@ package com.folderspan.service.http.server
 
 import strings.AppStrings
 
+import com.folderspan.data.file.FileSimpleInfo
+import com.folderspan.service.http.server.linkshare.LinkShareFileDelivery
+import com.folderspan.service.http.server.linkshare.LinkShareFilePresentation
 import com.folderspan.service.http.server.linkshare.LinkShareHttpHeader
 import com.folderspan.service.http.server.linkshare.LinkShareHttpRequest
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponse
+import com.folderspan.service.http.server.linkshare.resolveLinkShareFilePresentation
 import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.utils.LogKit
 import kotlinx.coroutines.Dispatchers
@@ -13,6 +17,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.InputStream
 import java.net.ServerSocket
+import java.nio.file.Files
 
 actual class HttpShareFileServer private actual constructor(fileShareState: FileShareState) :
     HttpShareFileServerCommon(fileShareState) {
@@ -99,25 +104,35 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
         return httpServer?.isRunning() == true || httpsServer?.isRunning() == true
     }
 
-    override suspend fun downloadLocalFile(filePath: String, request: LinkShareHttpRequest): LinkShareHttpResponse {
-        val file = File(filePath)
-        if (!file.exists()) {
+    override suspend fun downloadLocalFile(
+        filePath: String,
+        file: FileSimpleInfo?,
+        request: LinkShareHttpRequest,
+        delivery: LinkShareFileDelivery,
+    ): LinkShareHttpResponse {
+        val target = File(filePath)
+        if (!target.exists()) {
             return LinkShareHttpResponse.text(404, AppStrings.ui_arg0_does_not_exist.format(arg0 = (filePath).toString()))
         }
+        val platformMimeType = runCatching { Files.probeContentType(target.toPath()) }.getOrNull()
+        val presentation = resolveLinkShareFilePresentation(
+            fileName = target.name,
+            requestedDelivery = delivery,
+            fileMimeTypeHint = file?.mineType,
+            platformMimeTypeHint = platformMimeType,
+        )
         return respondDownload(
-            fileName = file.name,
-            fileSize = file.length(),
-            contentType = "application/octet-stream",
+            fileSize = target.length(),
+            presentation = presentation,
             notFoundMessage = AppStrings.ui_arg0_does_not_exist.format(arg0 = (filePath).toString()),
             rangeHeader = request.header("Range"),
-            inputProvider = { file.inputStream() }
+            inputProvider = { target.inputStream() }
         )
     }
 
     private fun respondDownload(
-        fileName: String,
         fileSize: Long,
-        contentType: String,
+        presentation: LinkShareFilePresentation,
         notFoundMessage: String,
         rangeHeader: String?,
         inputProvider: () -> InputStream?,
@@ -127,11 +142,7 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
             .getOrNull()
             ?: return LinkShareHttpResponse.text(404, notFoundMessage)
 
-        val headers = mutableListOf(
-            LinkShareHttpHeader("Content-Disposition", contentDispositionAttachment(fileName)),
-            LinkShareHttpHeader("Cache-Control", "no-cache, no-store, must-revalidate"),
-            LinkShareHttpHeader("Accept-Ranges", "bytes"),
-        )
+        val headers = presentation.headers.toMutableList()
         val range = parseRangeHeader(rangeHeader, fileSize)
         val statusCode: Int
         val start: Long
@@ -152,7 +163,7 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
         return LinkShareHttpResponse.stream(
             statusCode = statusCode,
             contentLength = length,
-            contentType = contentType,
+            contentType = presentation.contentType,
             headers = headers,
         ) {
             input.use { stream ->
@@ -212,9 +223,4 @@ internal fun InputStream.skipFully(target: Long) {
             remaining -= skipped
         }
     }
-}
-
-internal fun contentDispositionAttachment(fileName: String): String {
-    val escaped = fileName.replace("\\", "\\\\").replace("\"", "\\\"")
-    return "attachment; filename=\"$escaped\""
 }

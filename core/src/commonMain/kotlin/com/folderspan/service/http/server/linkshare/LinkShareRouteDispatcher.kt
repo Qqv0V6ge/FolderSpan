@@ -60,7 +60,12 @@ import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
 interface LinkSharePlatformFileResponder {
-    suspend fun downloadLocalFile(filePath: String, request: LinkShareHttpRequest): LinkShareHttpResponse
+    suspend fun downloadLocalFile(
+        filePath: String,
+        file: FileSimpleInfo?,
+        request: LinkShareHttpRequest,
+        delivery: LinkShareFileDelivery,
+    ): LinkShareHttpResponse
 }
 
 private const val LINK_SHARE_LOCAL_LIST_MAX_CONCURRENT_REQUESTS = 24
@@ -331,8 +336,15 @@ class LinkShareRouteDispatcher(
 
             val shareDisk = fileShareState.resolveLinkShareDisk(sharedRoot)
             if (shareDisk != null && fileShareState.isLinkShareFileAllowed(sharedRoot)) {
-                LogKit.i("单文件分享，直接下载: ${sharedRoot.path}")
-                return downloadSharedFile(sharedRoot, shareDisk, sharedRoot, sharedRoot.path, request)
+                LogKit.i("单文件分享，在浏览器中打开: ${sharedRoot.path}")
+                return downloadSharedFile(
+                    root = sharedRoot,
+                    disk = shareDisk,
+                    file = sharedRoot,
+                    path = sharedRoot.path,
+                    request = request,
+                    delivery = LinkShareFileDelivery.Preview,
+                )
             }
         }
 
@@ -405,7 +417,12 @@ class LinkShareRouteDispatcher(
         if (fileSimpleInfoResult == null) {
             if (shareDisk is Local && path.startsWith("content://")) {
                 LogKit.i("下载文件(内容Uri): $path")
-                return platformFileResponder.downloadLocalFile(path, request)
+                return platformFileResponder.downloadLocalFile(
+                    filePath = path,
+                    file = null,
+                    request = request,
+                    delivery = request.resolveFileDelivery(),
+                )
             }
             if (request.isApiRequest()) {
                 LogKit.w("API 请求文件不存在: $path")
@@ -427,7 +444,14 @@ class LinkShareRouteDispatcher(
 
         if (!fileSimpleInfoResult.isDirectory) {
             LogKit.i("下载文件: ${fileSimpleInfoResult.path}")
-            return downloadSharedFile(parentFileSimpleInfo, shareDisk, fileSimpleInfoResult, path, request)
+            return downloadSharedFile(
+                root = parentFileSimpleInfo,
+                disk = shareDisk,
+                file = fileSimpleInfoResult,
+                path = path,
+                request = request,
+                delivery = request.resolveFileDelivery(),
+            )
         }
 
         val search = request.query("search")
@@ -1043,11 +1067,18 @@ class LinkShareRouteDispatcher(
         file: FileSimpleInfo,
         path: String,
         request: LinkShareHttpRequest,
+        delivery: LinkShareFileDelivery = request.resolveFileDelivery(),
     ): LinkShareHttpResponse {
         return when (disk) {
-            is Local -> platformFileResponder.downloadLocalFile(path, request)
+            is Local -> platformFileResponder.downloadLocalFile(path, file, request, delivery)
             is Device,
-            is Share -> respondSharedByteRangeDownload(disk, file.withSharedProtocol(root), path, request)
+            is Share -> respondSharedByteRangeDownload(
+                disk = disk,
+                file = file.withSharedProtocol(root),
+                path = path,
+                request = request,
+                delivery = delivery,
+            )
             else -> LinkShareHttpResponse.text(400, "当前磁盘不支持链接下载")
         }
     }
@@ -1057,18 +1088,24 @@ class LinkShareRouteDispatcher(
         file: FileSimpleInfo,
         path: String,
         request: LinkShareHttpRequest,
+        delivery: LinkShareFileDelivery,
     ): LinkShareHttpResponse {
-        val headers = mutableListOf(
-            LinkShareHttpHeader("Content-Disposition", contentDispositionAttachment(file.name)),
-            LinkShareHttpHeader("Cache-Control", "no-cache, no-store, must-revalidate"),
-            LinkShareHttpHeader("Accept-Ranges", "bytes"),
+        val presentation = resolveLinkShareFilePresentation(
+            fileName = file.name,
+            requestedDelivery = delivery,
+            fileMimeTypeHint = file.mineType,
         )
+        val headers = presentation.headers.toMutableList()
 
         val fileSize = file.size.coerceAtLeast(0L)
         val range = parseRangeHeader(request.header("Range"), fileSize)
         if (fileSize == 0L) {
             headers += LinkShareHttpHeader("Content-Length", "0")
-            return LinkShareHttpResponse.bytes(bytes = byteArrayOf(), contentType = "application/octet-stream", headers = headers)
+            return LinkShareHttpResponse.bytes(
+                bytes = byteArrayOf(),
+                contentType = presentation.contentType,
+                headers = headers,
+            )
         }
 
         val start = range?.first ?: 0L
@@ -1082,7 +1119,7 @@ class LinkShareRouteDispatcher(
         headers += LinkShareHttpHeader("Content-Length", contentLength.toString())
         return LinkShareHttpResponse.stream(
             statusCode = statusCode,
-            contentType = "application/octet-stream",
+            contentType = presentation.contentType,
             contentLength = contentLength,
             headers = headers,
         ) {
@@ -1762,11 +1799,6 @@ private fun encodeUrlPathPart(value: String): String {
             }
         }
     }
-}
-
-private fun contentDispositionAttachment(fileName: String): String {
-    val escaped = fileName.replace("\\", "\\\\").replace("\"", "\\\"")
-    return "attachment; filename=\"$escaped\""
 }
 
 data class StaticResource(

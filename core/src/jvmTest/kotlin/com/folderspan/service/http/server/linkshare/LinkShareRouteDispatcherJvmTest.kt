@@ -20,11 +20,148 @@ import kotlin.test.assertTrue
 
 class LinkShareRouteDispatcherJvmTest {
     @Test
+    fun previewFileUsesBrowserMediaTypeAndInlineDisposition() = runBlocking(Dispatchers.IO) {
+        withTestKoin {
+            withSharedLocalFile("guide.pdf", "%PDF-test".encodeToByteArray()) { root, state, sessionToken ->
+                val response = dispatcher(state).dispatch(
+                    sharedFileRequest(root, "guide.pdf", sessionToken, preview = true)
+                )
+
+                assertEquals(200, response.statusCode, response.bodyText())
+                assertEquals("application/pdf", response.header("Content-Type"))
+                assertTrue(response.header("Content-Disposition").orEmpty().startsWith("inline;"))
+                assertEquals("bytes", response.header("Accept-Ranges"))
+                assertEquals("%PDF-test", response.bodyText())
+            }
+        }
+    }
+
+    @Test
+    fun textPreviewDeclaresUtf8CharsetAndKeepsOriginalBytes() = runBlocking(Dispatchers.IO) {
+        withTestKoin {
+            val expectedBytes = "你好，FolderSpan".encodeToByteArray()
+            withSharedLocalFile("notes.txt", expectedBytes) { root, state, sessionToken ->
+                val response = dispatcher(state).dispatch(
+                    sharedFileRequest(root, "notes.txt", sessionToken, preview = true)
+                )
+
+                assertEquals(200, response.statusCode, response.bodyText())
+                assertEquals("text/plain; charset=UTF-8", response.header("Content-Type"))
+                assertTrue(response.header("Content-Disposition").orEmpty().startsWith("inline;"))
+                val body = response.body as LinkShareHttpResponseBody.Bytes
+                assertContentEquals(expectedBytes, body.bytes)
+            }
+        }
+    }
+
+    @Test
+    fun previewRangeUsesSameInlineResponseWithPartialBytes() = runBlocking(Dispatchers.IO) {
+        withTestKoin {
+            withSharedLocalFile("clip.mp4", "0123456789".encodeToByteArray()) { root, state, sessionToken ->
+                val response = dispatcher(state).dispatch(
+                    sharedFileRequest(root, "clip.mp4", sessionToken, preview = true, range = "bytes=2-5")
+                )
+
+                assertEquals(206, response.statusCode, response.bodyText())
+                assertEquals("video/mp4", response.header("Content-Type"))
+                assertEquals("bytes 2-5/10", response.header("Content-Range"))
+                assertEquals("4", response.header("Content-Length"))
+                assertTrue(response.header("Content-Disposition").orEmpty().startsWith("inline;"))
+                assertEquals("2345", response.bodyText())
+            }
+        }
+    }
+
+    @Test
+    fun directAndApiFileRequestsRemainAttachments() = runBlocking(Dispatchers.IO) {
+        withTestKoin {
+            withSharedLocalFile("notes.txt", "hello".encodeToByteArray()) { root, state, sessionToken ->
+                val directResponse = dispatcher(state).dispatch(
+                    sharedFileRequest(root, "notes.txt", sessionToken)
+                )
+                val apiPreviewResponse = dispatcher(state).dispatch(
+                    sharedFileRequest(root, "notes.txt", sessionToken, preview = true, api = true)
+                )
+
+                assertEquals(200, directResponse.statusCode, directResponse.bodyText())
+                assertTrue(directResponse.header("Content-Disposition").orEmpty().startsWith("attachment;"))
+                assertEquals(200, apiPreviewResponse.statusCode, apiPreviewResponse.bodyText())
+                assertTrue(apiPreviewResponse.header("Content-Disposition").orEmpty().startsWith("attachment;"))
+            }
+        }
+    }
+
+    @Test
+    fun unknownPreviewTypeFallsBackToAttachmentAndEmptyFileKeepsZeroLength() = runBlocking(Dispatchers.IO) {
+        withTestKoin {
+            withSharedLocalFile("payload.folderspan-unknown", byteArrayOf()) { root, state, sessionToken ->
+                val response = dispatcher(state).dispatch(
+                    sharedFileRequest(root, "payload.folderspan-unknown", sessionToken, preview = true)
+                )
+
+                assertEquals(200, response.statusCode, response.bodyText())
+                assertEquals("application/octet-stream", response.header("Content-Type"))
+                assertEquals("0", response.header("Content-Length"))
+                assertTrue(response.header("Content-Disposition").orEmpty().startsWith("attachment;"))
+            }
+        }
+    }
+
+    @Test
+    fun singleFileShareRootUsesPreviewForBrowser() = runBlocking(Dispatchers.IO) {
+        withTestKoin {
+            withSingleSharedLocalFile("photo.png", byteArrayOf(1, 2, 3), "image/png") { state, sessionToken ->
+                val browserResponse = dispatcher(state).dispatch(authorizedRequest("/", sessionToken))
+
+                assertEquals(200, browserResponse.statusCode, browserResponse.bodyText())
+                assertEquals("image/png", browserResponse.header("Content-Type"))
+                assertTrue(browserResponse.header("Content-Disposition").orEmpty().startsWith("inline;"))
+            }
+        }
+    }
+
+    @Test
+    fun unsupportedSingleFileShareRootFallsBackToAttachment() = runBlocking(Dispatchers.IO) {
+        withTestKoin {
+            withSingleSharedLocalFile(
+                "gradle.properties",
+                "org.gradle.jvmargs=-Xmx2g".encodeToByteArray(),
+                ".properties",
+            ) { state, sessionToken ->
+                val browserResponse = dispatcher(state).dispatch(authorizedRequest("/", sessionToken))
+
+                assertEquals(200, browserResponse.statusCode, browserResponse.bodyText())
+                assertTrue(
+                    browserResponse.header("Content-Disposition").orEmpty().startsWith("attachment;"),
+                )
+            }
+        }
+    }
+
+    @Test
+    fun previewParameterCannotBypassMissingAuthorization() = runBlocking(Dispatchers.IO) {
+        withTestKoin {
+            withSharedLocalFile("public.txt", "public".encodeToByteArray()) { root, state, _ ->
+                val unauthorized = dispatcher(state).dispatch(
+                    LinkShareHttpRequest.from(
+                        method = "GET",
+                        rawUri = "/${root.name}/public.txt?preview=1",
+                        headers = linkShareHeadersOf("User-Agent" to USER_AGENT),
+                        remoteHost = CLIENT_IP,
+                    )
+                )
+                assertEquals(302, unauthorized.statusCode, unauthorized.bodyText())
+                assertEquals("/", unauthorized.header("Location"))
+            }
+        }
+    }
+
+    @Test
     fun browserHiddenFileAccessRedirectsToRoot() = runBlocking(Dispatchers.IO) {
         withTestKoin {
             withHiddenSharedFile { root, state, sessionToken ->
                 val dispatcher = dispatcher(state)
-                val response = dispatcher.dispatch(linkShareRequest(root, sessionToken, api = false))
+                val response = dispatcher.dispatch(linkShareRequest(root, sessionToken, api = false, preview = true))
 
                 assertEquals(302, response.statusCode, response.bodyText())
                 assertEquals("/", response.header("Location"))
@@ -37,7 +174,7 @@ class LinkShareRouteDispatcherJvmTest {
         withTestKoin {
             withHiddenSharedFile { root, state, sessionToken ->
                 val dispatcher = dispatcher(state)
-                val response = dispatcher.dispatch(linkShareRequest(root, sessionToken, api = true))
+                val response = dispatcher.dispatch(linkShareRequest(root, sessionToken, api = true, preview = true))
 
                 assertEquals(403, response.statusCode, response.bodyText())
                 assertEquals("无权访问隐藏文件", response.bodyText())
@@ -270,7 +407,7 @@ class LinkShareRouteDispatcherJvmTest {
                     val response = dispatcher(state).dispatch(
                         LinkShareHttpRequest.from(
                             method = "GET",
-                            rawUri = "/${root.name}/escape/${sentinel.fileName}",
+                            rawUri = "/${root.name}/escape/${sentinel.fileName}?preview=1",
                             headers = linkShareHeadersOf(
                                 "User-Agent" to USER_AGENT,
                                 "X-FolderSpan-Link-Session" to sessionToken,
@@ -363,6 +500,69 @@ class LinkShareRouteDispatcherJvmTest {
         }
     }
 
+    private suspend fun withSharedLocalFile(
+        fileName: String,
+        bytes: ByteArray,
+        block: suspend (root: FileSimpleInfo, state: FileShareState, sessionToken: String) -> Unit,
+    ) = withContext(Dispatchers.IO) {
+        val tempRoot = Files.createTempDirectory("link-share-preview-root").toFile()
+        try {
+            tempRoot.resolve(fileName).writeBytes(bytes)
+            val root = FileSimpleInfo(
+                name = tempRoot.name,
+                isDirectory = true,
+                isHidden = false,
+                path = tempRoot.absolutePath,
+                mineType = "",
+                size = 0L,
+                createdDate = 0L,
+                updatedDate = 0L,
+            )
+            val state = FileShareState()
+            val session = state.issueLinkShareSession(
+                clientId = CLIENT_ID,
+                fingerprint = ShareTokenFingerprint(clientIp = CLIENT_IP, userAgent = USER_AGENT),
+                allowHidden = false,
+                files = listOf(root),
+            )
+            block(root, state, session.token)
+        } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
+
+    private suspend fun withSingleSharedLocalFile(
+        fileName: String,
+        bytes: ByteArray,
+        mimeType: String,
+        block: suspend (state: FileShareState, sessionToken: String) -> Unit,
+    ) = withContext(Dispatchers.IO) {
+        val tempRoot = Files.createTempDirectory("link-share-single-preview-root").toFile()
+        try {
+            val target = tempRoot.resolve(fileName).apply { writeBytes(bytes) }
+            val file = FileSimpleInfo(
+                name = fileName,
+                isDirectory = false,
+                isHidden = false,
+                path = target.absolutePath,
+                mineType = mimeType,
+                size = bytes.size.toLong(),
+                createdDate = 0L,
+                updatedDate = 0L,
+            )
+            val state = FileShareState()
+            val session = state.issueLinkShareSession(
+                clientId = CLIENT_ID,
+                fingerprint = ShareTokenFingerprint(clientIp = CLIENT_IP, userAgent = USER_AGENT),
+                allowHidden = false,
+                files = listOf(file),
+            )
+            block(state, session.token)
+        } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
+
     private suspend fun withHiddenSharedFile(
         block: suspend (root: FileSimpleInfo, state: FileShareState, sessionToken: String) -> Unit,
     ) = withContext(Dispatchers.IO) {
@@ -427,11 +627,76 @@ class LinkShareRouteDispatcherJvmTest {
             platformFileResponder = object : LinkSharePlatformFileResponder {
                 override suspend fun downloadLocalFile(
                     filePath: String,
+                    file: FileSimpleInfo?,
                     request: LinkShareHttpRequest,
+                    delivery: LinkShareFileDelivery,
                 ): LinkShareHttpResponse {
-                    return LinkShareHttpResponse.bytes(statusCode = 500)
+                    val target = File(filePath)
+                    if (!target.exists()) return LinkShareHttpResponse.bytes(statusCode = 404)
+                    val bytes = target.readBytes()
+                    val presentation = resolveLinkShareFilePresentation(
+                        fileName = target.name,
+                        requestedDelivery = delivery,
+                        fileMimeTypeHint = file?.mineType,
+                        platformMimeTypeHint = Files.probeContentType(target.toPath()),
+                    )
+                    val range = parseTestRangeHeader(request.header("Range"), bytes.size.toLong())
+                    val responseBytes = range?.let { item ->
+                        bytes.copyOfRange(item.first.toInt(), item.last.toInt() + 1)
+                    } ?: bytes
+                    val headers = presentation.headers.toMutableList()
+                    if (range != null) {
+                        headers += LinkShareHttpHeader(
+                            "Content-Range",
+                            "bytes ${range.first}-${range.last}/${bytes.size}",
+                        )
+                    }
+                    return LinkShareHttpResponse.bytes(
+                        statusCode = if (range == null) 200 else 206,
+                        bytes = responseBytes,
+                        contentType = presentation.contentType,
+                        headers = headers,
+                    )
                 }
             },
+        )
+    }
+
+    private fun sharedFileRequest(
+        root: FileSimpleInfo,
+        fileName: String,
+        sessionToken: String,
+        preview: Boolean = false,
+        api: Boolean = false,
+        range: String? = null,
+    ): LinkShareHttpRequest {
+        val query = if (preview) "?preview=1" else ""
+        return authorizedRequest(
+            rawUri = "/${root.name}/$fileName$query",
+            sessionToken = sessionToken,
+            api = api,
+            range = range,
+        )
+    }
+
+    private fun authorizedRequest(
+        rawUri: String,
+        sessionToken: String,
+        api: Boolean = false,
+        range: String? = null,
+    ): LinkShareHttpRequest {
+        val headers = buildList {
+            add("User-Agent" to USER_AGENT)
+            add("X-FolderSpan-Link-Session" to sessionToken)
+            add("Cookie" to "FolderSpanLinkShareClient=$CLIENT_ID; FolderSpanLinkShareSession=$sessionToken")
+            if (api) add("X-API-Request" to "true")
+            if (range != null) add("Range" to range)
+        }
+        return LinkShareHttpRequest.from(
+            method = "GET",
+            rawUri = rawUri,
+            headers = linkShareHeadersOf(*headers.toTypedArray()),
+            remoteHost = CLIENT_IP,
         )
     }
 
@@ -439,6 +704,7 @@ class LinkShareRouteDispatcherJvmTest {
         root: FileSimpleInfo,
         sessionToken: String,
         api: Boolean,
+        preview: Boolean = false,
     ): LinkShareHttpRequest {
         val headers = buildList {
             add("User-Agent" to USER_AGENT)
@@ -448,7 +714,7 @@ class LinkShareRouteDispatcherJvmTest {
         }
         return LinkShareHttpRequest.from(
             method = "GET",
-            rawUri = "/${root.name}/$HIDDEN_FILE_NAME",
+            rawUri = "/${root.name}/$HIDDEN_FILE_NAME${if (preview) "?preview=1" else ""}",
             headers = linkShareHeadersOf(*headers.toTypedArray()),
             remoteHost = CLIENT_IP,
         )
@@ -571,6 +837,16 @@ class LinkShareRouteDispatcherJvmTest {
             LinkShareHttpResponseBody.Empty -> ""
             is LinkShareHttpResponseBody.Stream -> "<stream>"
         }
+    }
+
+    private fun parseTestRangeHeader(header: String?, fileSize: Long): LongRange? {
+        if (header == null || fileSize <= 0L || !header.startsWith("bytes=")) return null
+        val rangeParts = header.removePrefix("bytes=").substringBefore(',').split('-', limit = 2)
+        if (rangeParts.size != 2) return null
+        val start = rangeParts[0].toLongOrNull() ?: return null
+        val endInclusive = rangeParts[1].toLongOrNull() ?: (fileSize - 1)
+        if (start < 0L || start >= fileSize || endInclusive < start) return null
+        return start..minOf(endInclusive, fileSize - 1)
     }
 }
 

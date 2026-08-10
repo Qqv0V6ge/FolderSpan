@@ -1,10 +1,39 @@
 document.addEventListener("DOMContentLoaded", function() {
+  initBrowserPreviewActions();
   initBatchDownloadModal();
 });
 
 const ZIP_DOWNLOAD_SCRIPT_URL = "/static/share/share-zip-download.js";
 const HTTPS_CONSENT_STORAGE_KEY = "FolderSpan.LinkShare.HttpsConsentKey";
 const ZIP_DOWNLOAD_AUTO_START_QUERY = "fm_zip_download";
+
+function initBrowserPreviewActions() {
+  const actions = document.querySelectorAll("a.file-card__open[data-preview-mime]");
+  actions.forEach((action) => {
+    const contentType = action.getAttribute("data-preview-mime") || "";
+    if (!browserSupportsLinkSharePreview(contentType)) {
+      action.remove();
+    }
+  });
+}
+
+function browserSupportsLinkSharePreview(contentType) {
+  const mimeType = String(contentType).split(";", 1)[0].trim().toLowerCase();
+  if (!mimeType) return false;
+
+  if (mimeType === "application/pdf" && typeof navigator.pdfViewerEnabled === "boolean") {
+    return navigator.pdfViewerEnabled;
+  }
+
+  const mediaKind = mimeType.startsWith("audio/")
+    ? "audio"
+    : mimeType.startsWith("video/") ? "video" : "";
+  if (!mediaKind) return true;
+
+  const media = document.createElement(mediaKind);
+  if (!media || typeof media.canPlayType !== "function") return true;
+  return media.canPlayType(mimeType) !== "";
+}
 
 function initBatchDownloadModal() {
   const floatingBtn = document.getElementById("floatingBatchDownloadBtn");

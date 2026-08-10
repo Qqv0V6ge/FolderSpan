@@ -3,10 +3,13 @@ package com.folderspan.service.http.server
 import com.folderspan.utils.FileAccessPermission
 import strings.AppStrings
 
+import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.extensions.classNames
+import com.folderspan.service.http.server.linkshare.LinkShareFileDelivery
 import com.folderspan.service.http.server.linkshare.LinkShareHttpHeader
 import com.folderspan.service.http.server.linkshare.LinkShareHttpRequest
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponse
+import com.folderspan.service.http.server.linkshare.resolveLinkShareFilePresentation
 import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
@@ -107,16 +110,22 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
         }
     }
 
-    override suspend fun downloadLocalFile(filePath: String, request: LinkShareHttpRequest): LinkShareHttpResponse {
-        val fileInfo = FileUtils.getFile(FileAccessPermission.Allowed, filePath).getOrNull()
+    override suspend fun downloadLocalFile(
+        filePath: String,
+        file: FileSimpleInfo?,
+        request: LinkShareHttpRequest,
+        delivery: LinkShareFileDelivery,
+    ): LinkShareHttpResponse {
+        val resolvedFile = FileUtils.getFile(FileAccessPermission.Allowed, filePath).getOrNull()
             ?: return LinkShareHttpResponse.text(404, AppStrings.ui_arg0_does_not_exist.format(arg0 = (filePath).toString()))
-        val fileSize = fileInfo.size
+        val fileSize = resolvedFile.size
         val range = parseRangeHeader(request.header("Range"), fileSize)
-        val headers = mutableListOf(
-            LinkShareHttpHeader("Content-Disposition", contentDispositionAttachment(fileInfo.name)),
-            LinkShareHttpHeader("Cache-Control", "no-cache, no-store, must-revalidate"),
-            LinkShareHttpHeader("Accept-Ranges", "bytes"),
+        val presentation = resolveLinkShareFilePresentation(
+            fileName = resolvedFile.name,
+            requestedDelivery = delivery,
+            fileMimeTypeHint = file?.mineType ?: resolvedFile.mineType,
         )
+        val headers = presentation.headers.toMutableList()
         val statusCode: Int
         val start: Long
         val length: Long
@@ -134,14 +143,14 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
         if (length <= 0L) {
             return LinkShareHttpResponse.bytes(
                 bytes = byteArrayOf(),
-                contentType = "application/octet-stream",
+                contentType = presentation.contentType,
                 headers = headers,
             )
         }
         return LinkShareHttpResponse.stream(
             statusCode = statusCode,
             contentLength = length,
-            contentType = "application/octet-stream",
+            contentType = presentation.contentType,
             headers = headers,
         ) {
             runCatching {
@@ -177,11 +186,6 @@ internal fun parseRangeHeader(rangeHeader: String?, fileSize: Long): LongRange? 
     val end = if (rangeParts[1].isNotEmpty()) rangeParts[1].toLongOrNull() ?: return null else fileSize - 1
     if (start < 0 || end >= fileSize || start > end) return null
     return start..end
-}
-
-internal fun contentDispositionAttachment(fileName: String): String {
-    val escaped = fileName.replace("\\", "\\\\").replace("\"", "\\\"")
-    return "attachment; filename=\"$escaped\""
 }
 
 private fun Throwable.isExpectedClientDisconnect(): Boolean {
