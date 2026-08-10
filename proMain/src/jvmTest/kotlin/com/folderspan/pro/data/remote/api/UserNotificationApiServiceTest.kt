@@ -7,12 +7,14 @@ import com.folderspan.pro.core.network.defaultJson
 import com.folderspan.pro.data.repository.DefaultUserNotificationRepository
 import com.folderspan.pro.domain.model.UserNotificationQuery
 import com.folderspan.pro.domain.model.UserNotificationStatus
+import com.sun.net.httpserver.HttpServer
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
+import io.ktor.client.plugins.sse.SSE
 import io.ktor.client.request.HttpRequestData
 import io.ktor.client.request.HttpResponseData
 import io.ktor.client.request.header
@@ -20,14 +22,17 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.HeadersBuilder
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
+import java.net.InetSocketAddress
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 
 class UserNotificationApiServiceTest {
     @Test
@@ -113,6 +118,86 @@ class UserNotificationApiServiceTest {
         assertEquals(100, bodyIdCount(requests[1]))
         assertEquals(100, bodyIdCount(requests[2]))
         assertEquals(5, bodyIdCount(requests[3]))
+    }
+
+    @Test
+    fun unreadAndDeleteOperationsUseSwaggerMethodsAndRoutes() = runTest {
+        val requests = mutableListOf<HttpRequestData>()
+        val service = UserNotificationApiService(recordingClient(requests), testConfig())
+
+        service.markUnread("notice-unread", "unread-token")
+        service.delete("notice-delete", "delete-token")
+
+        assertEquals(HttpMethod.Patch, requests[0].method)
+        assertEquals(
+            "/api/v1/messages/user/notifications/notice-unread/unread",
+            requests[0].url.encodedPath,
+        )
+        assertEquals("Bearer unread-token", requests[0].headers[HttpHeaders.Authorization])
+        assertEquals(HttpMethod.Delete, requests[1].method)
+        assertEquals(
+            "/api/v1/messages/user/notifications/notice-delete",
+            requests[1].url.encodedPath,
+        )
+        assertEquals("Bearer delete-token", requests[1].headers[HttpHeaders.Authorization])
+    }
+
+    @Test
+    fun streamAcceptHeaderReplacesTheDefaultJsonAccept() {
+        val headers = HeadersBuilder().apply {
+            append(HttpHeaders.Accept, ContentType.Application.Json.toString())
+        }
+
+        headers.useEventStreamAccept()
+
+        assertEquals(
+            listOf(ContentType.Text.EventStream.toString()),
+            headers.getAll(HttpHeaders.Accept),
+        )
+    }
+
+    @Test
+    fun streamUsesTheDedicatedStreamingClient() = runTest {
+        val restClient = HttpClient(MockEngine {
+            error("The REST client must not execute the SSE request")
+        })
+        val streamServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        var authorizationHeader: String? = null
+        var acceptHeader: String? = null
+        streamServer.createContext("/api/v1/messages/user/notifications/stream") { exchange ->
+            authorizationHeader = exchange.requestHeaders.getFirst(HttpHeaders.Authorization)
+            acceptHeader = exchange.requestHeaders.getFirst(HttpHeaders.Accept)
+            val body = "event: connected\ndata: {}\n\n".encodeToByteArray()
+            exchange.responseHeaders.add(HttpHeaders.ContentType, ContentType.Text.EventStream.toString())
+            exchange.sendResponseHeaders(HttpStatusCode.OK.value, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        streamServer.start()
+        val streamClient = HttpClient { install(SSE) }
+        try {
+            val service = UserNotificationApiService(
+                client = restClient,
+                config = GatewayConfig(baseUrl = "http://127.0.0.1:${streamServer.address.port}"),
+                streamClient = streamClient,
+            )
+
+            val result = service.stream(token = "stream-token") {}
+
+            assertIs<ApiResult.Success<*>>(result, result.toString())
+            assertEquals("Bearer stream-token", authorizationHeader)
+            assertTrue(
+                acceptHeader
+                    .orEmpty()
+                    .split(',')
+                    .map(String::trim)
+                    .all { it == ContentType.Text.EventStream.toString() },
+                acceptHeader,
+            )
+        } finally {
+            restClient.close()
+            streamClient.close()
+            streamServer.stop(0)
+        }
     }
 
     @Test

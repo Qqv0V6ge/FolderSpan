@@ -22,7 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.folderspan.data.main.device.DeviceConnectType
 import com.folderspan.db.FolderSpanDatabase
-import com.folderspan.extensions.timestampToAdaptiveDateTime
+import com.folderspan.extensions.timestampToSyncDate
 import com.folderspan.notification.*
 import com.folderspan.service.data.SocketDevice
 import com.folderspan.ui.components.dialog.DeviceRoleSelectionDialog
@@ -172,7 +172,7 @@ data class NotificationDetailScreen(
                 TopAppBar(
                     title = { Text(AppStrings.ui_notification_details) },
                     navigationIcon = {
-                        IconButton(onClick = { navigator.pop() }) {
+                        IconButton(onClick = { navigateBackToNotificationList(navigator) }) {
                             Icon(Icons.AutoMirrored.Default.ArrowBack, contentDescription = null)
                         }
                     },
@@ -241,7 +241,7 @@ data class NotificationDetailScreen(
                                 )
                             }
                             Text(
-                                text = notification.timestamp.timestampToAdaptiveDateTime(),
+                                text = notification.timestamp.timestampToSyncDate(),
                                 style = typography.bodyMedium,
                                 color = colorScheme.onSurfaceVariant
                             )

@@ -1,27 +1,25 @@
 package com.folderspan.ui.screen.main
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -30,7 +28,6 @@ import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.ErrorOutline
@@ -42,8 +39,6 @@ import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -52,8 +47,10 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -74,14 +71,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.folderspan.data.main.device.DeviceConnectType
 import com.folderspan.db.FolderSpanDatabase
 import com.folderspan.extensions.timestampToAdaptiveDateTime
+import com.folderspan.extensions.timestampToSyncDate
 import com.folderspan.notification.DeviceConnectActionResult
 import com.folderspan.notification.DeviceShareRequestAction
 import com.folderspan.notification.RequestNotificationFactory
@@ -113,17 +114,28 @@ import com.folderspan.ui.state.main.DeviceState
 import com.folderspan.ui.state.main.MainState
 import com.folderspan.ui.state.main.Notification
 import com.folderspan.ui.state.main.NotificationState
-import com.folderspan.utils.WindowSizeClass
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import strings.AppStrings
 import kotlin.time.Clock
-import kotlin.time.ExperimentalTime
 
-private enum class NotificationSourceFilter { All, Device, Account }
+internal enum class NotificationTab { Local, Account }
 
-private enum class NotificationReadFilter { All, Unread, Read }
+internal enum class NotificationReadFilter { All, Unread, Read }
+
+internal fun NotificationTab.showsLocalNotifications(): Boolean =
+    this == NotificationTab.Local
+
+internal fun NotificationTab.showsAccountNotifications(loggedIn: Boolean): Boolean =
+    this == NotificationTab.Account && loggedIn
+
+private val NotificationSplitPaneMinWidth = 840.dp
+private val NotificationListPaneMinWidth = 360.dp
+private val NotificationListPaneMaxWidth = 440.dp
+
+internal fun shouldUseNotificationSplitPane(availableWidth: Dp): Boolean =
+    availableWidth >= NotificationSplitPaneMinWidth
 
 private sealed interface TimelineNotification {
     val key: UnifiedNotificationKey
@@ -149,8 +161,13 @@ private sealed interface TimelineNotification {
     }
 }
 
-class NotificationScreen : AppScreenRoute {
-    @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalTime::class)
+class NotificationScreen internal constructor(
+    initialTab: NotificationTab = NotificationTab.Local,
+) : AppScreenRoute {
+    internal var selectedTab by mutableStateOf(initialTab)
+    internal var readFilter by mutableStateOf(NotificationReadFilter.All)
+
+    @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
         val navigator = LocalAppNavigator.currentOrThrow
@@ -168,31 +185,40 @@ class NotificationScreen : AppScreenRoute {
         val revision = notificationState.revision
         val localNotifications = remember(revision) { notificationState.notifications.toList() }
 
-        var sourceFilter by remember { mutableStateOf(NotificationSourceFilter.All) }
-        var readFilter by remember { mutableStateOf(NotificationReadFilter.All) }
         var selectionMode by remember { mutableStateOf(false) }
         var selectedKeys by remember { mutableStateOf<Set<UnifiedNotificationKey>>(emptySet()) }
         var detailKey by remember { mutableStateOf<UnifiedNotificationKey?>(null) }
+        var splitPaneActive by remember { mutableStateOf(false) }
+        var notificationLayoutResolved by remember { mutableStateOf(false) }
         var pendingRoleRequest by remember { mutableStateOf<PendingRoleRequest?>(null) }
         var pendingShareAutoApprove by remember { mutableStateOf<PendingShareAutoApprove?>(null) }
 
-        val isWide = mainState.windowSize != WindowSizeClass.Compact
         LaunchedEffect(loggedIn) {
-            if (!loggedIn && sourceFilter == NotificationSourceFilter.Account) {
-                sourceFilter = NotificationSourceFilter.All
+            if (!loggedIn && selectedTab == NotificationTab.Account) {
+                selectedTab = NotificationTab.Local
             }
         }
-        LaunchedEffect(readFilter, loggedIn) {
-            if (loggedIn) accountRuntime.setStatusFilter(readFilter.toAccountStatus())
+        LaunchedEffect(readFilter, loggedIn, selectedTab) {
+            if (loggedIn && selectedTab == NotificationTab.Account) {
+                accountRuntime.setStatusFilter(readFilter.toAccountStatus())
+            }
         }
 
-        val timelineItems by remember(localNotifications, accountState.items, sourceFilter, readFilter, loggedIn) {
+        val localNotificationsVisible = selectedTab.showsLocalNotifications()
+        val accountNotificationsVisible = selectedTab.showsAccountNotifications(loggedIn)
+        val timelineItems by remember(
+            localNotifications,
+            accountState.items,
+            localNotificationsVisible,
+            accountNotificationsVisible,
+            readFilter,
+        ) {
             derivedStateOf {
                 buildList {
-                    if (sourceFilter != NotificationSourceFilter.Account) {
+                    if (localNotificationsVisible) {
                         addAll(localNotifications.map(TimelineNotification::Local))
                     }
-                    if (loggedIn && sourceFilter != NotificationSourceFilter.Device) {
+                    if (accountNotificationsVisible) {
                         addAll(accountState.items.map(TimelineNotification::Account))
                     }
                 }.filter { readFilter.matches(it.isRead) }
@@ -203,16 +229,25 @@ class NotificationScreen : AppScreenRoute {
         val selectedItems = timelineItems.filter { it.key in selectedKeys }
         val detailItem = timelineItems.firstOrNull { it.key == detailKey }
         val localUnread = localNotifications.count { !it.isRead }
-        val unreadTotal = localUnread + if (loggedIn) accountState.unreadTotal else 0
+        val accountTabSelected = selectedTab == NotificationTab.Account
+        val unreadTotal = when (selectedTab) {
+            NotificationTab.Local -> localUnread
+            NotificationTab.Account -> if (loggedIn) accountState.unreadTotal else 0
+        }
         val pendingOpenRequestId = notificationState.pendingOpenRequestId
 
-        LaunchedEffect(pendingOpenRequestId, revision) {
+        LaunchedEffect(pendingOpenRequestId, revision, notificationLayoutResolved) {
+            if (!notificationLayoutResolved) return@LaunchedEffect
             val requestId = pendingOpenRequestId ?: return@LaunchedEffect
             val target = notificationState.findByRequestId(requestId) ?: return@LaunchedEffect
             if (!target.isRead) notificationState.markAsRead(target.id)
             notificationState.consumePendingOpenRequestId(requestId)
-            if (isWide) detailKey = UnifiedNotificationKey.Local(target.id)
-            else openNotificationDetail(navigator, target)
+            if (splitPaneActive) {
+                selectedTab = NotificationTab.Local
+                detailKey = UnifiedNotificationKey.Local(target.id)
+            } else {
+                openNotificationDetail(navigator, target)
+            }
         }
 
         LaunchedEffect(timelineItems.map(TimelineNotification::key), selectionMode) {
@@ -279,7 +314,7 @@ class NotificationScreen : AppScreenRoute {
             }
         }
 
-        fun openItem(item: TimelineNotification) {
+        fun openItem(item: TimelineNotification, showDetailPane: Boolean) {
             when (item) {
                 is TimelineNotification.Local -> {
                     val notification = item.notification
@@ -287,7 +322,7 @@ class NotificationScreen : AppScreenRoute {
                     if (RequestNotificationFactory.isPermissionReminderMetadata(notification.metadata)) {
                         StartupPermissionReminderCoordinator.markReminderHandled()
                         navigator.pushSafe(PermissionSettingsScreen())
-                    } else if (isWide) {
+                    } else if (showDetailPane) {
                         detailKey = item.key
                     } else {
                         openNotificationDetail(navigator, notification)
@@ -296,7 +331,7 @@ class NotificationScreen : AppScreenRoute {
 
                 is TimelineNotification.Account -> {
                     if (!item.isRead) scope.launch { accountRuntime.markRead(listOf(item.notification.id)) }
-                    if (isWide) detailKey = item.key
+                    if (showDetailPane) detailKey = item.key
                     else navigator.pushSafe(AccountNotificationDetailScreen(item.notification))
                 }
             }
@@ -311,26 +346,13 @@ class NotificationScreen : AppScreenRoute {
             topBar = {
                 TopAppBar(
                     title = {
-                        Column {
-                            Text(
-                                if (selectionMode) {
-                                    AppStrings.ui_arg0_items_selected.format(arg0 = selectedKeys.size.toString())
-                                } else {
-                                    AppStrings.ui_notification_center
-                                },
-                            )
-                            if (!selectionMode && loggedIn) {
-                                Text(
-                                    if (accountState.isStreaming) {
-                                        AppStrings.ui_notification_stream_connected
-                                    } else {
-                                        AppStrings.ui_notification_stream_disconnected
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
+                        Text(
+                            if (selectionMode) {
+                                AppStrings.ui_arg0_items_selected.format(arg0 = selectedKeys.size.toString())
+                            } else {
+                                AppStrings.ui_notification_center
+                            },
+                        )
                     },
                     navigationIcon = {
                         IconButton(onClick = {
@@ -356,9 +378,11 @@ class NotificationScreen : AppScreenRoute {
                         } else {
                             if (unreadTotal > 0) {
                                 IconButton(onClick = {
-                                    scope.launch {
-                                        notificationState.markAllAsRead()
-                                        if (loggedIn) accountRuntime.markAllLoadedRead()
+                                    when (selectedTab) {
+                                        NotificationTab.Local -> notificationState.markAllAsRead()
+                                        NotificationTab.Account -> if (loggedIn) {
+                                            scope.launch { accountRuntime.markAllLoadedRead() }
+                                        }
                                     }
                                 }) {
                                     Icon(Icons.Default.DoneAll, AppStrings.ui_notification_loaded_all_read)
@@ -369,7 +393,7 @@ class NotificationScreen : AppScreenRoute {
                                     Icon(Icons.Default.Checklist, AppStrings.ui_notification_select)
                                 }
                             }
-                            if (loggedIn) {
+                            if (loggedIn && accountTabSelected) {
                                 IconButton(onClick = { scope.launch { accountRuntime.refresh(reset = true) } }) {
                                     Icon(Icons.Default.Refresh, AppStrings.ui_notification_retry)
                                 }
@@ -396,21 +420,29 @@ class NotificationScreen : AppScreenRoute {
                             selectionMode = false
                         },
                         onMarkUnread = {
-                            notificationState.markMultipleAsUnread(
-                                selectedItems.filterIsInstance<TimelineNotification.Local>()
-                                    .map { it.notification.id }.toSet(),
-                            )
+                            val localIds = selectedItems.filterIsInstance<TimelineNotification.Local>()
+                                .filter(TimelineNotification::isRead)
+                                .map { it.notification.id }
+                                .toSet()
+                            val accountIds = selectedItems.filterIsInstance<TimelineNotification.Account>()
+                                .filter(TimelineNotification::isRead)
+                                .map { it.notification.id }
+                            notificationState.markMultipleAsUnread(localIds)
+                            scope.launch { accountRuntime.markUnread(accountIds) }
                             selectedKeys = emptySet()
                             selectionMode = false
                         },
                         onDelete = {
                             val local = selectedItems.filterIsInstance<TimelineNotification.Local>()
+                            val accountIds = selectedItems.filterIsInstance<TimelineNotification.Account>()
+                                .map { it.notification.id }
                             local.forEach { item ->
                                 if (RequestNotificationFactory.isPermissionReminderMetadata(item.notification.metadata)) {
                                     StartupPermissionReminderCoordinator.markReminderHandled()
                                 }
                             }
                             notificationState.deleteMultiple(local.map { it.notification.id }.toSet())
+                            scope.launch { accountRuntime.delete(accountIds) }
                             selectedKeys = emptySet()
                             selectionMode = false
                         },
@@ -418,69 +450,57 @@ class NotificationScreen : AppScreenRoute {
                 }
             },
         ) { padding ->
-            Column(Modifier.padding(padding).fillMaxSize()) {
-                NotificationSummary(
-                    unreadCount = unreadTotal,
-                    totalCount = localNotifications.size + if (loggedIn) accountState.items.size else 0,
+            Column(
+                Modifier
+                    .padding(padding)
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.surface),
+            ) {
+                NotificationTabs(
+                    selected = selectedTab,
+                    accountTabEnabled = loggedIn,
+                    onChange = { tab ->
+                        selectedTab = tab
+                        selectionMode = false
+                        selectedKeys = emptySet()
+                        detailKey = null
+                    },
                 )
-                NotificationFilters(
-                    loggedIn = loggedIn,
-                    source = sourceFilter,
+                NotificationStatusFilters(
                     read = readFilter,
-                    onSourceChange = { sourceFilter = it },
                     onReadChange = { readFilter = it },
                 )
-                if (accountState.errorMessage != null && loggedIn && sourceFilter != NotificationSourceFilter.Device) {
+                if (accountState.errorMessage != null && accountNotificationsVisible) {
                     AccountNotificationError(
                         message = accountState.errorMessage.orEmpty(),
                         onRetry = { scope.launch { accountRuntime.refresh(reset = true) } },
                     )
                 }
-                if (isWide) {
-                    Row(Modifier.fillMaxSize()) {
-                        NotificationTimeline(
-                            items = timelineItems,
-                            selectedKeys = selectedKeys,
-                            selectionMode = selectionMode,
-                            selectedDetailKey = detailKey,
-                            accountState = accountState,
-                            onClick = { if (selectionMode) toggleSelection(it) else openItem(it) },
-                            onLongClick = {
-                                if (it.isSelectable()) {
-                                    selectionMode = true
-                                    toggleSelection(it)
-                                }
-                            },
-                            onRequestAction = ::handleRequestAction,
-                            onLoadMore = { scope.launch { accountRuntime.loadMore() } },
-                            modifier = Modifier.width(380.dp).fillMaxHeight(),
-                        )
-                        VerticalDivider()
-                        NotificationDetailPane(
-                            item = detailItem,
-                            mainState = mainState,
-                            modifier = Modifier.weight(1f).fillMaxHeight(),
-                        )
-                    }
-                } else {
-                    NotificationTimeline(
-                        items = timelineItems,
-                        selectedKeys = selectedKeys,
-                        selectionMode = selectionMode,
-                        selectedDetailKey = null,
-                        accountState = accountState,
-                        onClick = { if (selectionMode) toggleSelection(it) else openItem(it) },
-                        onLongClick = {
-                            if (it.isSelectable()) {
-                                selectionMode = true
-                                toggleSelection(it)
-                            }
-                        },
-                        onRequestAction = ::handleRequestAction,
-                        onLoadMore = { scope.launch { accountRuntime.loadMore() } },
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
+                NotificationWorkspace(
+                    items = timelineItems,
+                    selectedKeys = selectedKeys,
+                    selectionMode = selectionMode,
+                    detailItem = detailItem,
+                    accountState = accountState,
+                    accountNotificationsVisible = accountNotificationsVisible,
+                    mainState = mainState,
+                    onSplitPaneChanged = {
+                        splitPaneActive = it
+                        notificationLayoutResolved = true
+                    },
+                    onClick = { item, showDetailPane ->
+                        if (selectionMode) toggleSelection(item) else openItem(item, showDetailPane)
+                    },
+                    onLongClick = {
+                        if (it.isSelectable()) {
+                            selectionMode = true
+                            toggleSelection(it)
+                        }
+                    },
+                    onRequestAction = ::handleRequestAction,
+                    onLoadMore = { scope.launch { accountRuntime.loadMore() } },
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
 
@@ -545,77 +565,64 @@ private fun NotificationReadFilter.matches(isRead: Boolean): Boolean = when (thi
 
 private fun TimelineNotification.isSelectable(): Boolean = when (this) {
     is TimelineNotification.Local -> notification.toRequestInfo() == null
-    is TimelineNotification.Account -> !isRead
+    is TimelineNotification.Account -> true
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun NotificationSummary(unreadCount: Int, totalCount: Int) {
-    Surface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.secondaryContainer,
+private fun NotificationTabs(
+    selected: NotificationTab,
+    accountTabEnabled: Boolean,
+    onChange: (NotificationTab) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    PrimaryTabRow(
+        selectedTabIndex = selected.ordinal,
+        modifier = modifier.fillMaxWidth(),
+        containerColor = Color.Transparent,
     ) {
-        Row(
-            Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Icon(Icons.Default.Notifications, contentDescription = null)
-            Column(Modifier.weight(1f)) {
-                Text(AppStrings.ui_notification_center, style = MaterialTheme.typography.titleMedium)
-                Text(
-                    AppStrings.ui_unread_arg0.format(arg0 = unreadCount.toString()),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                )
-            }
-            Text(
-                totalCount.toString(),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
+        Tab(
+            selected = selected == NotificationTab.Local,
+            onClick = { onChange(NotificationTab.Local) },
+            text = { Text(AppStrings.ui_notification_tab_local) },
+        )
+        Tab(
+            selected = selected == NotificationTab.Account,
+            onClick = { onChange(NotificationTab.Account) },
+            enabled = accountTabEnabled,
+            text = { Text(AppStrings.ui_notification_tab_account) },
+        )
     }
 }
 
 @Composable
-private fun NotificationFilters(
-    loggedIn: Boolean,
-    source: NotificationSourceFilter,
+private fun NotificationStatusFilters(
     read: NotificationReadFilter,
-    onSourceChange: (NotificationSourceFilter) -> Unit,
     onReadChange: (NotificationReadFilter) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (loggedIn) {
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                SourceChip(NotificationSourceFilter.All, AppStrings.ui_all, source, onSourceChange)
-                SourceChip(NotificationSourceFilter.Device, AppStrings.ui_notification_source_device, source, onSourceChange)
-                SourceChip(NotificationSourceFilter.Account, AppStrings.ui_notification_source_account, source, onSourceChange)
-            }
-        }
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+    Column(modifier.fillMaxWidth()) {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             ReadChip(NotificationReadFilter.All, AppStrings.ui_all, read, onReadChange)
-            ReadChip(NotificationReadFilter.Unread, AppStrings.ui_notification_filter_unread, read, onReadChange)
-            ReadChip(NotificationReadFilter.Read, AppStrings.ui_notification_filter_read, read, onReadChange)
+            ReadChip(
+                NotificationReadFilter.Unread,
+                AppStrings.ui_notification_filter_unread,
+                read,
+                onReadChange,
+            )
+            ReadChip(
+                NotificationReadFilter.Read,
+                AppStrings.ui_notification_filter_read,
+                read,
+                onReadChange,
+            )
         }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
-}
-
-@Composable
-private fun SourceChip(
-    value: NotificationSourceFilter,
-    label: String,
-    selected: NotificationSourceFilter,
-    onChange: (NotificationSourceFilter) -> Unit,
-) {
-    FilterChip(selected = value == selected, onClick = { onChange(value) }, label = { Text(label) })
 }
 
 @Composable
@@ -625,15 +632,18 @@ private fun ReadChip(
     selected: NotificationReadFilter,
     onChange: (NotificationReadFilter) -> Unit,
 ) {
-    FilterChip(selected = value == selected, onClick = { onChange(value) }, label = { Text(label) })
+    FilterChip(
+        selected = value == selected,
+        onClick = { onChange(value) },
+        label = { Text(label) },
+    )
 }
 
 @Composable
 private fun AccountNotificationError(message: String, onRetry: () -> Unit) {
     Surface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.errorContainer,
-        shape = MaterialTheme.shapes.medium,
     ) {
         Row(
             Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -648,36 +658,129 @@ private fun AccountNotificationError(message: String, onRetry: () -> Unit) {
 }
 
 @Composable
+private fun NotificationWorkspace(
+    items: List<TimelineNotification>,
+    selectedKeys: Set<UnifiedNotificationKey>,
+    selectionMode: Boolean,
+    detailItem: TimelineNotification?,
+    accountState: com.folderspan.pro.domain.model.UserNotificationSnapshot,
+    accountNotificationsVisible: Boolean,
+    mainState: MainState,
+    onSplitPaneChanged: (Boolean) -> Unit,
+    onClick: (TimelineNotification, Boolean) -> Unit,
+    onLongClick: (TimelineNotification) -> Unit,
+    onRequestAction: (RequestNotificationInfo, RequestAction) -> Unit,
+    onLoadMore: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    BoxWithConstraints(modifier) {
+        val showDetailPane = shouldUseNotificationSplitPane(maxWidth)
+        LaunchedEffect(showDetailPane) { onSplitPaneChanged(showDetailPane) }
+        if (showDetailPane) {
+            val listPaneWidth = (maxWidth * 0.4f).coerceIn(
+                NotificationListPaneMinWidth,
+                NotificationListPaneMaxWidth,
+            )
+            Row(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .width(listPaneWidth)
+                        .fillMaxHeight(),
+                ) {
+                    NotificationTimeline(
+                        items = items,
+                        selectedKeys = selectedKeys,
+                        selectionMode = selectionMode,
+                        selectedDetailKey = detailItem?.key,
+                        accountState = accountState,
+                        accountNotificationsVisible = accountNotificationsVisible,
+                        onClick = { onClick(it, true) },
+                        onLongClick = onLongClick,
+                        onRequestAction = onRequestAction,
+                        onLoadMore = onLoadMore,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(0.dp),
+                    )
+                }
+                VerticalDivider(Modifier.fillMaxHeight(), color = MaterialTheme.colorScheme.outlineVariant)
+                NotificationDetailPane(
+                    item = detailItem,
+                    mainState = mainState,
+                    onRequestAction = onRequestAction,
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                )
+            }
+        } else {
+            NotificationTimeline(
+                items = items,
+                selectedKeys = selectedKeys,
+                selectionMode = selectionMode,
+                selectedDetailKey = null,
+                accountState = accountState,
+                accountNotificationsVisible = accountNotificationsVisible,
+                onClick = { onClick(it, false) },
+                onLongClick = onLongClick,
+                onRequestAction = onRequestAction,
+                onLoadMore = onLoadMore,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 16.dp),
+            )
+        }
+    }
+}
+
+@Composable
 private fun NotificationTimeline(
     items: List<TimelineNotification>,
     selectedKeys: Set<UnifiedNotificationKey>,
     selectionMode: Boolean,
     selectedDetailKey: UnifiedNotificationKey?,
     accountState: com.folderspan.pro.domain.model.UserNotificationSnapshot,
+    accountNotificationsVisible: Boolean,
     onClick: (TimelineNotification) -> Unit,
     onLongClick: (TimelineNotification) -> Unit,
     onRequestAction: (RequestNotificationInfo, RequestAction) -> Unit,
     onLoadMore: () -> Unit,
     modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(12.dp),
 ) {
     val listState = rememberLazyListState()
-    LaunchedEffect(listState, accountState.hasMore, items.size) {
+    LaunchedEffect(listState, accountNotificationsVisible, accountState.hasMore, items.size) {
+        if (!accountNotificationsVisible) return@LaunchedEffect
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
             .distinctUntilChanged()
             .collect { lastVisible ->
                 if (accountState.hasMore && lastVisible >= items.lastIndex - 5) onLoadMore()
             }
     }
-    if (items.isEmpty() && !accountState.isRefreshing) {
+    val accountLoading = accountNotificationsVisible &&
+        (accountState.isRefreshing || accountState.isLoadingMore)
+    if (items.isEmpty()) {
         Box(modifier, contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(
-                    Icons.Default.Notifications,
-                    contentDescription = null,
-                    modifier = Modifier.size(56.dp),
-                    tint = MaterialTheme.colorScheme.outline,
+            if (accountLoading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(28.dp),
+                    strokeWidth = 3.dp,
                 )
-                Text(AppStrings.ui_no_notification_yet, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                Column(
+                    modifier = Modifier.padding(horizontal = 32.dp, vertical = 28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Icon(
+                        Icons.Default.Notifications,
+                        contentDescription = null,
+                        modifier = Modifier.size(36.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        AppStrings.ui_no_notification_yet,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                }
             }
         }
         return
@@ -685,10 +788,13 @@ private fun NotificationTimeline(
     LazyColumn(
         state = listState,
         modifier = modifier,
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        contentPadding = contentPadding,
     ) {
-        items(items, key = { it.key.toString() }) { item ->
+        items(
+            items = items,
+            key = { it.key.toString() },
+            contentType = { if (it is TimelineNotification.Account) "account" else "local" },
+        ) { item ->
             TimelineNotificationRow(
                 item = item,
                 selected = item.key in selectedKeys,
@@ -697,9 +803,10 @@ private fun NotificationTimeline(
                 onClick = { onClick(item) },
                 onLongClick = { onLongClick(item) },
                 onRequestAction = onRequestAction,
+                modifier = Modifier.animateItem(),
             )
         }
-        if (accountState.isLoadingMore || accountState.isRefreshing) {
+        if (accountLoading) {
             item("loading") {
                 Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(Modifier.size(24.dp))
@@ -709,7 +816,6 @@ private fun NotificationTimeline(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TimelineNotificationRow(
     item: TimelineNotification,
@@ -719,102 +825,145 @@ private fun TimelineNotificationRow(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onRequestAction: (RequestNotificationInfo, RequestAction) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val container = when {
         selected -> MaterialTheme.colorScheme.primaryContainer
         detailSelected -> MaterialTheme.colorScheme.secondaryContainer
-        !item.isRead -> MaterialTheme.colorScheme.surfaceContainerHigh
-        else -> MaterialTheme.colorScheme.surfaceContainerLow
+        !item.isRead -> MaterialTheme.colorScheme.surfaceContainer
+        else -> Color.Transparent
     }
     val requestInfo = (item as? TimelineNotification.Local)?.notification?.toRequestInfo()
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .semantics { this.selected = selected || detailSelected }
-            .combinedClickableWithContextClick(onClick = onClick, onLongClick = onLongClick),
-        colors = CardDefaults.cardColors(containerColor = container),
-        border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
-    ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-                if (selectionMode && item.isSelectable()) {
-                    Checkbox(checked = selected, onCheckedChange = { onClick() })
-                } else {
-                    NotificationSourceIcon(item)
+    Column(modifier.fillMaxWidth()) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics {
+                    this.selected = selected || detailSelected
+                    role = Role.Button
                 }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                .combinedClickableWithContextClick(onClick = onClick, onLongClick = onLongClick),
+            color = container,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+                    if (selectionMode && item.isSelectable()) {
+                        Checkbox(checked = selected, onCheckedChange = { onClick() })
+                    } else {
+                        NotificationSourceIcon(item, size = 40.dp)
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (!item.isRead) {
+                                Box(Modifier.size(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
+                            }
+                            Text(
+                                item.title,
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = if (item.isRead) FontWeight.Medium else FontWeight.SemiBold,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                         Text(
-                            item.title,
-                            modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = if (item.isRead) FontWeight.Medium else FontWeight.Bold,
+                            item.body,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            item.timestamp.timestampToAdaptiveDateTime(),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        if (!item.isRead) {
-                            Box(Modifier.size(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
-                        }
-                    }
-                    Text(
-                        item.body,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            if (item is TimelineNotification.Account) {
-                                AppStrings.ui_notification_account_label
-                            } else {
-                                AppStrings.ui_notification_device_label
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        Spacer(Modifier.weight(1f))
-                        Text(
-                            item.timestamp.timestampToAdaptiveDateTime(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
                 }
-            }
-            if (!selectionMode && requestInfo != null) {
-                RequestActionRow(requestInfo, onRequestAction, Modifier.fillMaxWidth())
+                if (!selectionMode && requestInfo != null) {
+                    RequestActionRow(
+                        requestInfo = requestInfo,
+                        onAction = onRequestAction,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
         }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    }
+}
+
+private data class NotificationIconPalette(
+    val icon: ImageVector,
+    val contentColor: Color,
+)
+
+@Composable
+private fun NotificationSourceIcon(
+    item: TimelineNotification,
+    modifier: Modifier = Modifier,
+    size: Dp = 44.dp,
+) {
+    val palette = notificationIconPalette(item)
+    Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
+        Icon(
+            palette.icon,
+            contentDescription = null,
+            modifier = Modifier.size(size * 0.55f),
+            tint = palette.contentColor,
+        )
     }
 }
 
 @Composable
-private fun NotificationSourceIcon(item: TimelineNotification) {
-    val (icon, tint) = when (item) {
-        is TimelineNotification.Local -> item.notification.getIcon() to MaterialTheme.colorScheme.primary
-        is TimelineNotification.Account -> accountIcon(item.notification.type) to accountIconColor(item.notification.type)
+private fun notificationIconPalette(item: TimelineNotification): NotificationIconPalette = when (item) {
+    is TimelineNotification.Local -> NotificationIconPalette(
+        icon = item.notification.getIcon(),
+        contentColor = MaterialTheme.colorScheme.primary,
+    )
+    is TimelineNotification.Account -> when (item.notification.type.lowercase()) {
+        "error" -> NotificationIconPalette(
+            Icons.Default.ErrorOutline,
+            MaterialTheme.colorScheme.error,
+        )
+        "system" -> NotificationIconPalette(
+            Icons.Default.WarningAmber,
+            MaterialTheme.colorScheme.tertiary,
+        )
+        "support_case" -> NotificationIconPalette(
+            Icons.Default.SupportAgent,
+            MaterialTheme.colorScheme.secondary,
+        )
+        else -> NotificationIconPalette(
+            Icons.Default.AccountCircle,
+            MaterialTheme.colorScheme.primary,
+        )
     }
-    Surface(Modifier.size(42.dp), shape = CircleShape, color = tint.copy(alpha = 0.12f)) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
-        }
-    }
-}
-
-private fun accountIcon(type: String): ImageVector = when (type.lowercase()) {
-    "support_case" -> Icons.Default.SupportAgent
-    "system" -> Icons.Default.WarningAmber
-    "error" -> Icons.Default.ErrorOutline
-    else -> Icons.Default.AccountCircle
 }
 
 @Composable
-private fun accountIconColor(type: String): Color = when (type.lowercase()) {
-    "system" -> MaterialTheme.colorScheme.tertiary
-    "error" -> MaterialTheme.colorScheme.error
-    "support_case" -> MaterialTheme.colorScheme.secondary
-    else -> MaterialTheme.colorScheme.primary
+private fun NotificationReadBadge(item: TimelineNotification, modifier: Modifier = Modifier) {
+    Text(
+        text = if (item.isRead) {
+            AppStrings.ui_notification_filter_read
+        } else {
+            AppStrings.ui_notification_filter_unread
+        },
+        modifier = modifier,
+        color = if (item.isRead) {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        } else {
+            MaterialTheme.colorScheme.tertiary
+        },
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.Medium,
+    )
 }
 
 @Composable
@@ -822,35 +971,102 @@ private fun NotificationDetailPane(
     item: TimelineNotification?,
     mainState: MainState,
     modifier: Modifier = Modifier,
+    onRequestAction: ((RequestNotificationInfo, RequestAction) -> Unit)? = null,
 ) {
-    if (item == null) {
-        Box(modifier.padding(24.dp), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(Icons.Default.Info, contentDescription = null, modifier = Modifier.size(48.dp))
-                Text(AppStrings.ui_notification_detail_placeholder, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        return
-    }
-    Column(
-        modifier.padding(24.dp).widthIn(max = 760.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+    Surface(
+        modifier = modifier,
+        color = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
-        NotificationSourceIcon(item)
-        Text(item.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-        Text(
-            item.timestamp.timestampToAdaptiveDateTime(),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        HorizontalDivider()
-        Text(item.body, style = MaterialTheme.typography.bodyLarge)
+        if (item == null) {
+            Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Icon(
+                        Icons.Default.Info,
+                        contentDescription = null,
+                        modifier = Modifier.size(34.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        AppStrings.ui_notification_detail_placeholder,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            return@Surface
+        }
+        val scrollState = rememberScrollState()
+        LaunchedEffect(item.key) { scrollState.scrollTo(0) }
         val account = (item as? TimelineNotification.Account)?.notification
-        if (account?.link.isActionableNotificationLink()) {
-            Button(onClick = { openAccountNotification(mainState, account) }) {
-                Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(AppStrings.ui_notification_related_content)
+        val requestInfo = (item as? TimelineNotification.Local)?.notification?.toRequestInfo()
+        Column(Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                NotificationSourceIcon(item, size = 48.dp)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        item.title,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            item.timestamp.timestampToSyncDate(),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text("·", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.outline)
+                        NotificationReadBadge(item)
+                    }
+                }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(scrollState)
+                        .padding(horizontal = 24.dp, vertical = 20.dp),
+                ) {
+                    Text(
+                        text = item.body,
+                        modifier = Modifier.fillMaxWidth(),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                }
+            }
+            if (requestInfo != null && onRequestAction != null) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                RequestActionRow(
+                    requestInfo = requestInfo,
+                    onAction = onRequestAction,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
+                )
+            } else if (account?.link.isActionableNotificationLink()) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp)) {
+                    Button(onClick = { openAccountNotification(mainState, account) }) {
+                        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(AppStrings.ui_notification_related_content)
+                    }
+                }
             }
         }
     }
@@ -863,29 +1079,63 @@ private fun NotificationSelectionBar(
     onMarkUnread: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    val allLocal = selectedItems.all { it is TimelineNotification.Local }
-    BottomAppBar {
+    BottomAppBar(
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        contentPadding = PaddingValues(horizontal = 8.dp),
+        tonalElevation = 3.dp,
+    ) {
         if (selectedItems.any { !it.isRead }) {
-            TextButton(onClick = onMarkRead) {
-                Icon(Icons.Default.Done, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
-                Text(AppStrings.ui_mark_read)
-            }
+            NotificationSelectionAction(
+                icon = Icons.Default.Done,
+                label = AppStrings.ui_mark_read,
+                onClick = onMarkRead,
+                modifier = Modifier.weight(1f),
+            )
         }
-        if (allLocal && selectedItems.any(TimelineNotification::isRead)) {
-            TextButton(onClick = onMarkUnread) {
-                Icon(Icons.Default.Markunread, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
-                Text(AppStrings.ui_mark_unread)
-            }
+        if (selectedItems.any(TimelineNotification::isRead)) {
+            NotificationSelectionAction(
+                icon = Icons.Default.Markunread,
+                label = AppStrings.ui_mark_unread,
+                onClick = onMarkUnread,
+                modifier = Modifier.weight(1f),
+            )
         }
-        Spacer(Modifier.weight(1f))
-        if (allLocal) {
-            TextButton(onClick = onDelete) {
-                Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
-                Spacer(Modifier.width(6.dp))
-                Text(AppStrings.ui_delete, color = MaterialTheme.colorScheme.error)
-            }
+        NotificationSelectionAction(
+            icon = Icons.Default.Delete,
+            label = AppStrings.ui_delete,
+            onClick = onDelete,
+            destructive = true,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun NotificationSelectionAction(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    destructive: Boolean = false,
+) {
+    val contentColor = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+    TextButton(
+        onClick = onClick,
+        modifier = modifier,
+        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Icon(icon, contentDescription = null, tint = contentColor, modifier = Modifier.size(20.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -907,7 +1157,14 @@ private class AccountNotificationDetailScreen(
                 TopAppBar(
                     title = { Text(AppStrings.ui_notification_details) },
                     navigationIcon = {
-                        IconButton(onClick = navigator::pop) {
+                        IconButton(
+                            onClick = {
+                                navigateBackToNotificationList(
+                                    navigator = navigator,
+                                    targetTab = NotificationTab.Account,
+                                )
+                            },
+                        ) {
                             Icon(Icons.AutoMirrored.Default.ArrowBack, contentDescription = AppStrings.ui_close)
                         }
                     },

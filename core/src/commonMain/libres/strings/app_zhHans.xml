@@ -2334,19 +2334,15 @@
     <string name="ui_feedback_event_withdrawn">反馈已撤回</string>
     <string name="ui_feedback_event_attachment_uploaded">已上传附件</string>
     <string name="ui_notification_center">通知中心</string>
-    <string name="ui_notification_source_device">此设备</string>
-    <string name="ui_notification_source_account">账号</string>
+    <string name="ui_notification_tab_local">设备消息</string>
+    <string name="ui_notification_tab_account">账号消息</string>
     <string name="ui_notification_filter_unread">未读</string>
     <string name="ui_notification_filter_read">已读</string>
     <string name="ui_notification_loaded_all_read">将已加载消息设为已读</string>
-    <string name="ui_notification_account_label">账号通知</string>
-    <string name="ui_notification_device_label">设备通知</string>
     <string name="ui_notification_account_unavailable">暂时无法加载账号通知</string>
     <string name="ui_notification_retry">重试</string>
     <string name="ui_notification_related_content">查看相关内容</string>
     <string name="ui_notification_select">选择通知</string>
     <string name="ui_notification_dismiss">关闭通知</string>
     <string name="ui_notification_detail_placeholder">选择一条通知查看详情</string>
-    <string name="ui_notification_stream_connected">实时接收中</string>
-    <string name="ui_notification_stream_disconnected">实时连接已断开</string>
 </resources>

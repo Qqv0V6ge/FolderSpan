@@ -21,6 +21,12 @@ class DefaultUserNotificationRepository(
     override suspend fun markRead(id: String, token: String): ApiResult<Unit> =
         api.markRead(id.trim(), token)
 
+    override suspend fun markUnread(id: String, token: String): ApiResult<Unit> =
+        api.markUnread(id.trim(), token)
+
+    override suspend fun delete(id: String, token: String): ApiResult<Unit> =
+        api.delete(id.trim(), token)
+
     override suspend fun batchMarkRead(ids: List<String>, token: String): ApiResult<Unit> {
         val normalized = ids.map(String::trim).filter(String::isNotEmpty).distinct()
         if (normalized.isEmpty()) return ApiResult.Success(Unit)

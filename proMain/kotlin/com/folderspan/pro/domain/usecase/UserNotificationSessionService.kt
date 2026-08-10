@@ -22,6 +22,12 @@ class UserNotificationSessionService(
     suspend fun markRead(id: String): ApiResult<Unit> =
         authorized { token -> repository.markRead(id, token) }
 
+    suspend fun markUnread(id: String): ApiResult<Unit> =
+        authorized { token -> repository.markUnread(id, token) }
+
+    suspend fun delete(id: String): ApiResult<Unit> =
+        authorized { token -> repository.delete(id, token) }
+
     suspend fun batchMarkRead(ids: List<String>): ApiResult<Unit> =
         authorized { token -> repository.batchMarkRead(ids, token) }
 

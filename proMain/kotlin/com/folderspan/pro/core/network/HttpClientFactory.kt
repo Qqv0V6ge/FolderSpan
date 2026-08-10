@@ -18,8 +18,12 @@ internal const val PRO_API_DEVICE_KEY_HEADER = "X-Device-Key"
 internal const val PRO_API_DEVICE_NAME_HEADER = "X-Device-Name"
 internal const val PRO_API_HOST_HEADER_VALUE = "127.0.0.1:8888"
 
-fun httpClient(): HttpClient = HttpClient {
-    installCommonConfig()
+fun httpClient(): HttpClient = configuredHttpClient(useProxy = true)
+
+internal fun directHttpClient(): HttpClient = configuredHttpClient(useProxy = false)
+
+private fun configuredHttpClient(useProxy: Boolean): HttpClient = HttpClient {
+    installCommonConfig(useProxy = useProxy)
 }
 
 internal val defaultJson = Json {
@@ -34,14 +38,17 @@ internal fun <T : HttpClientEngineConfig> HttpClientConfig<T>.installCommonConfi
     deviceIdentity: DeviceIdentity = runtimeDeviceIdentity(),
     deviceLanguageTagsProvider: () -> List<String> =
         DefaultAppLanguagePlatform::preferredLanguageTags,
+    useProxy: Boolean = true,
 ) {
-    runtimeHttpProxyConfig()
-        ?.takeIf { isExplicitHttpProxySupported() }
-        ?.let { proxyConfig ->
-            engine {
-                proxy = ProxyBuilder.http(proxyConfig.url)
+    if (useProxy) {
+        runtimeHttpProxyConfig()
+            ?.takeIf { isExplicitHttpProxySupported() }
+            ?.let { proxyConfig ->
+                engine {
+                    proxy = ProxyBuilder.http(proxyConfig.url)
+                }
             }
-        }
+    }
     install(ContentNegotiation) {
         json(defaultJson)
     }

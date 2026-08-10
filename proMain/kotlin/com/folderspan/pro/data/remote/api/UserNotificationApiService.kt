@@ -10,8 +10,8 @@ import com.folderspan.pro.data.remote.dto.UserNotificationListDataDto
 import com.folderspan.pro.domain.model.UserNotificationQuery
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.sse.sse
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
-import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.request.patch
 import io.ktor.client.request.post
@@ -20,14 +20,12 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
-import kotlinx.coroutines.flow.collect
-import kotlinx.serialization.decodeFromString
 
 class UserNotificationApiService(
     client: HttpClient,
     config: GatewayConfig = GatewayConfig(),
+    private val streamClient: HttpClient = client,
 ) : BaseApiService(client, config) {
-
     suspend fun list(
         query: UserNotificationQuery,
         token: String,
@@ -56,6 +54,18 @@ class UserNotificationApiService(
         }
     }
 
+    suspend fun markUnread(id: String, token: String): ApiResult<Unit> = operationCall {
+        client.patch(routes.message("/user/notifications/${id.safePathSegment()}/unread")) {
+            auth(token)
+        }
+    }
+
+    suspend fun delete(id: String, token: String): ApiResult<Unit> = operationCall {
+        client.delete(routes.message("/user/notifications/${id.safePathSegment()}")) {
+            auth(token)
+        }
+    }
+
     suspend fun batchMarkRead(ids: List<String>, token: String): ApiResult<Unit> = operationCall {
         client.post(routes.message("/user/notifications/batch-read")) {
             auth(token)
@@ -67,11 +77,11 @@ class UserNotificationApiService(
         token: String,
         onMessage: suspend (UserNotificationDto) -> Unit,
     ): ApiResult<Unit> = safeCall {
-        client.sse(
+        streamClient.sse(
             urlString = routes.message("/user/notifications/stream"),
             request = {
                 auth(token)
-                header(HttpHeaders.Accept, ContentType.Text.EventStream)
+                headers.useEventStreamAccept()
             },
         ) {
             incoming.collect { event ->
@@ -103,3 +113,8 @@ private fun String.safePathSegment(): String =
     trim().also { require(it.isNotEmpty()) { "Empty notification identifier" } }
         .replace("/", "")
         .replace("\\", "")
+
+internal fun io.ktor.http.HeadersBuilder.useEventStreamAccept() {
+    remove(HttpHeaders.Accept)
+    append(HttpHeaders.Accept, ContentType.Text.EventStream.toString())
+}

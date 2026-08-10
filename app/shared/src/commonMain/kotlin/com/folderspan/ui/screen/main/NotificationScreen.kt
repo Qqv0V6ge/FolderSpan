@@ -37,10 +37,13 @@ import com.folderspan.ui.components.model.buildDeviceRoleOptionsUiState
 import com.folderspan.ui.notification.RequestNotificationInfo
 import com.folderspan.ui.notification.toRequestInfo
 import com.folderspan.ui.navigation.AppNavigator
+import com.folderspan.ui.navigation.AppRoute
+import com.folderspan.ui.navigation.AppRoutePayloadStore
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
 import com.folderspan.ui.navigation.pushSafe
+import com.folderspan.ui.navigation.toAppRoute
 import com.folderspan.ui.screen.settings.PermissionSettingsScreen
 import com.folderspan.ui.state.device.DeviceRoleState
 import com.folderspan.ui.state.file.FileShareState
@@ -530,6 +533,24 @@ internal fun openNotificationDetail(
     navigator.pushSafe(NotificationDetailScreen(notification))
 }
 
+internal fun navigateBackToNotificationList(
+    navigator: AppNavigator,
+    targetTab: NotificationTab = NotificationTab.Local,
+) {
+    if (!navigator.pop()) {
+        navigator.replaceRoot(NotificationScreen(targetTab).toAppRoute())
+        return
+    }
+
+    val currentScreen = (navigator.currentRoute as? AppRoute.Payload)
+        ?.let(AppRoutePayloadStore::resolve)
+    if (currentScreen is NotificationScreen) {
+        currentScreen.selectedTab = targetTab
+    } else {
+        navigator.pushSafe(NotificationScreen(targetTab))
+    }
+}
+
 internal data class PendingRoleRequest(
     val socketDevice: SocketDevice,
     val connectionType: DeviceConnectType
@@ -824,7 +845,7 @@ internal fun RequestActionRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                FilledTonalButton(
+                Button(
                     onClick = { onAction(requestInfo, RequestAction.Approve) },
                     modifier = Modifier.weight(1f)
                 ) {
@@ -876,7 +897,7 @@ internal fun RequestActionRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                FilledTonalButton(
+                Button(
                     onClick = { onAction(requestInfo, RequestAction.Save) },
                     modifier = Modifier.weight(1f)
                 ) {
@@ -940,7 +961,7 @@ internal fun RequestActionRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                FilledTonalButton(
+                Button(
                     onClick = { onAction(requestInfo, RequestAction.Approve) },
                     modifier = Modifier.weight(1f)
                 ) {
