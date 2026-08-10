@@ -39,7 +39,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -49,17 +48,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.folderspan.ui.components.scaffold.AppScaffold
+import com.folderspan.ui.components.status.StatusWidget
+import com.folderspan.ui.components.status.StatusWidgetDefaults
 import com.folderspan.utils.WindowSizeClass
 import com.folderspan.utils.calculateWindowSizeClass
 
@@ -403,15 +401,18 @@ private fun FileListPaneWidget(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
             when {
-                state.isLoading -> ReferenceLoadingWidget(
-                    description = text.loadingDescription,
+                state.isLoading -> StatusWidget(
+                    title = text.loadingDescription,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth(),
-                )
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(StatusWidgetDefaults.VisualSize),
+                    )
+                }
 
-                state.errorMessage != null -> ReferenceStatusWidget(
-                    icon = Icons.Default.ErrorOutline,
+                state.errorMessage != null -> StatusWidget(
                     title = text.errorTitle,
                     supportingText = state.errorMessage,
                     actionLabel = text.retryLabel,
@@ -421,15 +422,26 @@ private fun FileListPaneWidget(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth(),
-                )
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.ErrorOutline,
+                        contentDescription = null,
+                        modifier = Modifier.size(StatusWidgetDefaults.VisualSize),
+                    )
+                }
 
-                state.files.isEmpty() -> ReferenceStatusWidget(
-                    icon = Icons.Default.Folder,
+                state.files.isEmpty() -> StatusWidget(
                     title = text.emptyFilesMessage,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth(),
-                )
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Folder,
+                        contentDescription = null,
+                        modifier = Modifier.size(StatusWidgetDefaults.VisualSize),
+                    )
+                }
 
                 else -> LazyColumn(
                     modifier = Modifier
@@ -680,102 +692,16 @@ private fun ReferenceEmptyDetailWidget(
     message: String,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier.padding(PageDesignTokens.spacingLg),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+    StatusWidget(
+        title = message,
+        modifier = modifier,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
     ) {
         Icon(
             imageVector = Icons.Default.Info,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(PageDesignTokens.detailIconSize),
+            modifier = Modifier.size(StatusWidgetDefaults.VisualSize),
         )
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = PageDesignTokens.spacingMd),
-        )
-    }
-}
-
-@Composable
-private fun ReferenceLoadingWidget(
-    description: String,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier
-            .padding(PageDesignTokens.spacingLg)
-            .semantics { liveRegion = LiveRegionMode.Polite },
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        CircularProgressIndicator()
-        Text(
-            text = description,
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.padding(top = PageDesignTokens.spacingMd),
-        )
-    }
-}
-
-@Composable
-private fun ReferenceStatusWidget(
-    icon: ImageVector,
-    title: String,
-    modifier: Modifier = Modifier,
-    supportingText: String? = null,
-    actionLabel: String? = null,
-    onAction: () -> Unit = {},
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
-    contentColor: Color = MaterialTheme.colorScheme.onSurface,
-) {
-    Surface(
-        modifier = modifier,
-        color = containerColor,
-        contentColor = contentColor,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(PageDesignTokens.spacingLg)
-                .semantics { liveRegion = LiveRegionMode.Polite },
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier.size(PageDesignTokens.detailIconSize),
-            )
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier
-                    .padding(top = PageDesignTokens.spacingMd)
-                    .semantics { heading() },
-            )
-            supportingText?.let { message ->
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(top = PageDesignTokens.spacingSm),
-                )
-            }
-            if (actionLabel != null) {
-                TextButton(
-                    onClick = onAction,
-                    modifier = Modifier
-                        .padding(top = PageDesignTokens.spacingSm)
-                        .sizeIn(minHeight = PageDesignTokens.minimumTouchTarget),
-                    colors = ButtonDefaults.textButtonColors(contentColor = contentColor),
-                ) {
-                    Text(actionLabel)
-                }
-            }
-        }
     }
 }
 
