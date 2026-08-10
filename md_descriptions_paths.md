@@ -28,7 +28,7 @@
 - openspec/changes/add-feedback-ticket / 反馈与建议及反馈工单行为规格（公开提交、登录工单、工作流操作、附件、鉴权与无障碍）：openspec/changes/add-feedback-ticket/specs/feedback-ticket-management/spec.md
 - openspec/changes/add-feedback-ticket / 反馈与建议及反馈工单技术设计（抽屉菜单入口、Pro 分层、网关路由、会话、单路由工单工作区、软件内置附件选择器、跨平台保存与验证策略）：openspec/changes/add-feedback-ticket/design.md
 - openspec/changes/add-feedback-ticket / 反馈与建议抽屉菜单入口及单路由反馈工单工作区实施任务清单：openspec/changes/add-feedback-ticket/tasks.md
-- openspec/changes/add-linkshare-browser-preview / 链接分享浏览器原生文件预览变更提案（保守预览资格、浏览器最终显示、卡片主体下载与安全边界）：openspec/changes/add-linkshare-browser-preview/proposal.md
-- openspec/changes/add-linkshare-browser-preview / 链接分享浏览器原生预览规格（浏览器能力、UTF-8 文本、卡片主体下载、附件回退、Range、安全隔离与图标交互状态）：openspec/changes/add-linkshare-browser-preview/specs/browse-share-network/spec.md
-- openspec/changes/add-linkshare-browser-preview / 链接分享浏览器原生预览技术设计（跨平台 MIME、浏览器能力、卡片主体下载、响应交付、文件卡片与安全策略）：openspec/changes/add-linkshare-browser-preview/design.md
-- openspec/changes/add-linkshare-browser-preview / 链接分享浏览器原生文件预览实施与回归任务清单：openspec/changes/add-linkshare-browser-preview/tasks.md
+- openspec/changes/archive/2026-08-10-add-linkshare-browser-preview / 已归档的链接分享浏览器原生文件预览变更提案（保守预览资格、浏览器最终显示、卡片主体下载与安全边界）：openspec/changes/archive/2026-08-10-add-linkshare-browser-preview/proposal.md
+- openspec/changes/archive/2026-08-10-add-linkshare-browser-preview / 已归档的链接分享浏览器原生预览规格（浏览器能力、UTF-8 文本、卡片主体下载、附件回退、Range、安全隔离与图标交互状态）：openspec/changes/archive/2026-08-10-add-linkshare-browser-preview/specs/browse-share-network/spec.md
+- openspec/changes/archive/2026-08-10-add-linkshare-browser-preview / 已归档的链接分享浏览器原生预览技术设计（跨平台 MIME、浏览器能力、卡片主体下载、响应交付、文件卡片与安全策略）：openspec/changes/archive/2026-08-10-add-linkshare-browser-preview/design.md
+- openspec/changes/archive/2026-08-10-add-linkshare-browser-preview / 已归档的链接分享浏览器原生文件预览实施与回归任务清单：openspec/changes/archive/2026-08-10-add-linkshare-browser-preview/tasks.md
