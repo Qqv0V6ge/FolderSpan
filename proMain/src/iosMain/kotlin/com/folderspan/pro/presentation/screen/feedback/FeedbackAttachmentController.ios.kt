@@ -1,4 +1,7 @@
-@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+@file:OptIn(
+    kotlinx.cinterop.BetaInteropApi::class,
+    kotlinx.cinterop.ExperimentalForeignApi::class,
+)
 
 package com.folderspan.pro.presentation.screen.feedback
 
@@ -11,20 +14,22 @@ import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.usePinned
 import platform.Foundation.NSData
 import platform.Foundation.NSFileManager
-import platform.Foundation.NSObject
 import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSURL
 import platform.Foundation.NSUUID
+import platform.Foundation.create
+import platform.Foundation.dataWithContentsOfURL
+import platform.Foundation.writeToFile
 import platform.UIKit.UIApplication
 import platform.UIKit.UIDocumentPickerDelegateProtocol
-import platform.UIKit.UIDocumentPickerModeExportToService
-import platform.UIKit.UIDocumentPickerModeOpen
+import platform.UIKit.UIDocumentPickerMode
 import platform.UIKit.UIDocumentPickerViewController
 import platform.UIKit.UISceneActivationStateForegroundActive
 import platform.UIKit.UIViewController
 import platform.UIKit.UIWindow
 import platform.UIKit.UIWindowScene
 import platform.UIKit.popoverPresentationController
+import platform.darwin.NSObject
 import platform.posix.memcpy
 
 @Composable
@@ -43,7 +48,7 @@ private class IosFeedbackAttachmentController : FeedbackAttachmentController {
         }
         val picker = UIDocumentPickerViewController(
             documentTypes = listOf("public.jpeg", "public.png", "org.webmproject.webp", "com.adobe.pdf", "public.plain-text"),
-            inMode = UIDocumentPickerModeOpen,
+            inMode = UIDocumentPickerMode.UIDocumentPickerModeOpen,
         )
         val delegate = FeedbackDocumentPickerDelegate(
             onPicked = { url ->
@@ -84,7 +89,10 @@ private class IosFeedbackAttachmentController : FeedbackAttachmentController {
             onResult(Result.failure(it))
             return
         }
-        val picker = UIDocumentPickerViewController(URL = tempUrl, inMode = UIDocumentPickerModeExportToService)
+        val picker = UIDocumentPickerViewController(
+            uRL = tempUrl,
+            inMode = UIDocumentPickerMode.UIDocumentPickerModeExportToService,
+        )
         val delegate = FeedbackDocumentPickerDelegate(
             onPicked = { url ->
                 activeDelegate = null
