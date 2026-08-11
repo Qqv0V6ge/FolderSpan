@@ -6,6 +6,8 @@ import com.folderspan.shizuku.ShizukuManager
 object ShizukuPrivilegedFileBackend : PrivilegedFileBackend {
     override fun isAuthorized(): Boolean = ShizukuManager.hasPermission()
 
+    override suspend fun awaitReady(): Boolean = ShizukuManager.awaitServiceReady()
+
     override fun <T> withClient(operation: (PrivilegedFileClient) -> Result<T>): Result<T> =
         ShizukuManager.withClient { client -> operation(client) }
 }
@@ -14,6 +16,8 @@ object RootPrivilegedFileBackend : PrivilegedFileBackend {
     override fun isAuthorized(): Boolean = RootManager.hasPermission()
 
     override fun usesBeforeLocalIo(): Boolean = RootManager.hasPermission()
+
+    override suspend fun awaitReady(): Boolean = RootManager.awaitServiceReady()
 
     override fun <T> withClient(operation: (PrivilegedFileClient) -> Result<T>): Result<T> =
         RootManager.withClient(operation)

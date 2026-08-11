@@ -16,6 +16,7 @@ import com.topjohnwu.superuser.ipc.RootService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -92,6 +93,21 @@ object RootManager {
     }
 
     fun hasPermission(): Boolean = permissionStateInternal.value == RootPermissionState.Granted
+
+    suspend fun awaitServiceReady(): Boolean {
+        updatePassivePermissionState()
+        if (!hasPermission()) return false
+        if (serviceClient != null) return true
+        val context = contextRef.get() ?: return false
+
+        bindRootService(context)
+        val state = serviceStateInternal.first { item ->
+            item is RootServiceState.Bound ||
+                item is RootServiceState.Disconnected ||
+                item is RootServiceState.Failed
+        }
+        return state is RootServiceState.Bound && serviceClient != null
+    }
 
     fun requestPermission(): RootPermissionResult {
         val context = contextRef.get() ?: return RootPermissionResult.Unavailable.also {

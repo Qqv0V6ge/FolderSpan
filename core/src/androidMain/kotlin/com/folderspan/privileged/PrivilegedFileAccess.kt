@@ -3,6 +3,17 @@ package com.folderspan.privileged
 import com.folderspan.utils.isPermissionError
 
 object PrivilegedFileAccess {
+    suspend fun awaitPreferredBackendReady(): Boolean =
+        awaitPreferredBackendReady(PrivilegedFileBackends.defaults())
+
+    internal suspend fun awaitPreferredBackendReady(
+        backends: List<PrivilegedFileBackend>
+    ): Boolean {
+        val backend = backends.firstOrNull { item -> item.isAuthorized() }
+            ?: return true
+        return backend.awaitReady()
+    }
+
     fun <T> withFallback(
         primary: () -> Result<T>,
         operation: (PrivilegedFileClient) -> Result<T>

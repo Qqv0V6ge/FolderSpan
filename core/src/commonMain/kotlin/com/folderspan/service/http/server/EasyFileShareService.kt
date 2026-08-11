@@ -14,10 +14,18 @@ import kotlinx.coroutines.sync.withLock
 private val easyShareServiceLock = Mutex()
 private var easyShareServiceStartingOrRunning = false
 
-suspend fun startBackgroundShareServices(fileShareState: FileShareState) {
+suspend fun startBackgroundShareServices(
+    fileShareState: FileShareState,
+    awaitEasyShareInitializationReady: suspend () -> Boolean = { true },
+) {
     runBackgroundShareServices(
         startFileShare = { startFileShareService() },
-        startEasyShare = { startEasyFileShareService(fileShareState) }
+        startEasyShare = {
+            startEasyFileShareService(
+                fileShareState = fileShareState,
+                awaitInitializationReady = awaitEasyShareInitializationReady,
+            )
+        }
     )
 }
 
@@ -31,7 +39,10 @@ internal suspend fun runBackgroundShareServices(
     }
 }
 
-suspend fun startEasyFileShareService(fileShareState: FileShareState) {
+suspend fun startEasyFileShareService(
+    fileShareState: FileShareState,
+    awaitInitializationReady: suspend () -> Boolean = { true },
+) {
     val shouldStart = easyShareServiceLock.withLock {
         if (easyShareServiceStartingOrRunning) {
             false
@@ -53,6 +64,16 @@ suspend fun startEasyFileShareService(fileShareState: FileShareState) {
         runEasyFileShareService(
             port = port,
             server = server,
+            awaitInitializationReady = {
+                if (
+                    SettingsUtils.easyFileShare.isAutoStart() &&
+                    SettingsUtils.easyFileShare.getSharePaths().isNotEmpty()
+                ) {
+                    awaitInitializationReady()
+                } else {
+                    true
+                }
+            },
             initializeIfNeeded = fileShareState::initializeEasyShareIfNeeded
         )
     } finally {
@@ -65,8 +86,10 @@ suspend fun startEasyFileShareService(fileShareState: FileShareState) {
 internal suspend fun runEasyFileShareService(
     port: Int,
     server: HttpShareFileServerInterface,
+    awaitInitializationReady: suspend () -> Boolean = { true },
     initializeIfNeeded: suspend () -> Boolean,
 ) {
+    if (!awaitInitializationReady()) return
     if (!initializeIfNeeded()) return
 
     try {

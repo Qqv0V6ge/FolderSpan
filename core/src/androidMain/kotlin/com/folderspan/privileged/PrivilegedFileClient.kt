@@ -27,5 +27,7 @@ interface PrivilegedFileBackend {
 
     fun usesBeforeLocalIo(): Boolean = false
 
+    suspend fun awaitReady(): Boolean = isAuthorized()
+
     fun <T> withClient(operation: (PrivilegedFileClient) -> Result<T>): Result<T>
 }

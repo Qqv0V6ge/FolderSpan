@@ -1,5 +1,6 @@
 package com.folderspan.service.http.server
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
@@ -85,13 +86,70 @@ class EasyFileShareServiceTest {
     @Test
     fun easyShareServiceDoesNothingWhenInitializationReturnsFalse() = runTest {
         val server = FakeHttpShareFileServer(runningAfterStart = true)
+        var initializationAttempts = 0
 
         runEasyFileShareService(
             port = 18_082,
             server = server,
-            initializeIfNeeded = { false }
+            initializeIfNeeded = {
+                initializationAttempts += 1
+                false
+            }
         )
 
+        assertEquals(1, initializationAttempts)
+        assertEquals(emptyList(), server.events)
+    }
+
+    @Test
+    fun easyShareServiceWaitsForInitializationReadinessSignal() = runTest {
+        val server = FakeHttpShareFileServer(runningAfterStart = false)
+        val readiness = CompletableDeferred<Unit>()
+        var initialized = false
+
+        val job = launch {
+            runEasyFileShareService(
+                port = 18_083,
+                server = server,
+                awaitInitializationReady = {
+                    readiness.await()
+                    true
+                },
+                initializeIfNeeded = {
+                    initialized = true
+                    true
+                }
+            )
+        }
+        runCurrent()
+
+        assertTrue(job.isActive)
+        assertEquals(false, initialized)
+        assertEquals(emptyList(), server.events)
+
+        readiness.complete(Unit)
+        job.join()
+
+        assertTrue(initialized)
+        assertEquals(listOf("start:18083", "stop"), server.events)
+    }
+
+    @Test
+    fun easyShareServiceDoesNotInitializeWhenReadinessFails() = runTest {
+        val server = FakeHttpShareFileServer(runningAfterStart = true)
+        var initialized = false
+
+        runEasyFileShareService(
+            port = 18_084,
+            server = server,
+            awaitInitializationReady = { false },
+            initializeIfNeeded = {
+                initialized = true
+                true
+            }
+        )
+
+        assertEquals(false, initialized)
         assertEquals(emptyList(), server.events)
     }
 

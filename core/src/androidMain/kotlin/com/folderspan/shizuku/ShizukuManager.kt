@@ -10,6 +10,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.suspendCancellableCoroutine
 import rikka.shizuku.Shizuku
 import java.util.concurrent.atomic.AtomicBoolean
@@ -86,6 +87,20 @@ object ShizukuManager {
 
     fun hasPermission(): Boolean =
         permissionStateInternal.value == ShizukuPermissionState.Granted
+
+    suspend fun awaitServiceReady(): Boolean {
+        if (!hasPermission()) return false
+        if (serviceClient != null) return true
+        if (contextRef.get() == null) return false
+
+        bindUserService()
+        val state = serviceStateInternal.first { item ->
+            item is ShizukuServiceState.Bound ||
+                item is ShizukuServiceState.Disconnected ||
+                item is ShizukuServiceState.Failed
+        }
+        return state is ShizukuServiceState.Bound && serviceClient != null
+    }
 
     suspend fun requestPermission(): ShizukuPermissionResult {
         if (!Shizuku.pingBinder()) {

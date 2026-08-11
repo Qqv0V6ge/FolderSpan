@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
+import com.folderspan.privileged.PrivilegedFileAccess
 import com.folderspan.service.http.server.startBackgroundShareServices
 import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.utils.LogKit
@@ -42,7 +43,12 @@ class BackgroundService : Service() {
         serviceScope.launch {
             val fileShareState = GlobalContext.get().get<FileShareState>()
             try {
-                startBackgroundShareServices(fileShareState)
+                startBackgroundShareServices(
+                    fileShareState = fileShareState,
+                    awaitEasyShareInitializationReady = {
+                        PrivilegedFileAccess.awaitPreferredBackendReady()
+                    },
+                )
             } finally {
                 stopForegroundService(AppStrings.ui_end_background_sharing_service)
             }
