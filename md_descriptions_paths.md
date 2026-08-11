@@ -28,3 +28,7 @@
 - openspec/changes/add-share-list-drop-import / 分享页拖放导入行为规格（分享页优先路由、批量合并、平台资源保留与离页回退）：openspec/changes/add-share-list-drop-import/specs/share-list-drop-import/spec.md
 - openspec/changes/add-share-list-drop-import / 分享页拖放导入技术设计（共享注册表、平台归一化、content-URI、暂存资源与批次清理）：openspec/changes/add-share-list-drop-import/design.md
 - openspec/changes/add-share-list-drop-import / 分享页拖放导入实施、平台验证与构建测试任务清单：openspec/changes/add-share-list-drop-import/tasks.md
+- openspec/changes/archive/2026-08-11-browse-share-network / 链接分享隐藏条目透明度区分变更提案（隐藏数据视觉识别与交互行为保持）：openspec/changes/archive/2026-08-11-browse-share-network/proposal.md
+- openspec/changes/archive/2026-08-11-browse-share-network / 链接分享隐藏条目透明度行为规格（隐藏/非隐藏文件与目录的渲染及交互约束）：openspec/changes/archive/2026-08-11-browse-share-network/specs/browse-share-network/spec.md
+- openspec/changes/archive/2026-08-11-browse-share-network / 链接分享隐藏条目透明度技术设计（卡片修饰类、整卡透明度、淡入动画终态与模板测试）：openspec/changes/archive/2026-08-11-browse-share-network/design.md
+- openspec/changes/archive/2026-08-11-browse-share-network / 链接分享隐藏条目透明度实施、测试、校验与文档索引任务清单：openspec/changes/archive/2026-08-11-browse-share-network/tasks.md

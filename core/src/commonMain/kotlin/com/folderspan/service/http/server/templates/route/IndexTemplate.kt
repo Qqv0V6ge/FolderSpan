@@ -285,7 +285,8 @@ class IndexTemplate : BaseTemplate() {
                 if (file.isDirectory) {
                     a {
                         href = file.path
-                        classes = setOf("file-card", "file-card--directory", "ripple")
+                        classes = setOf("file-card", "file-card--directory", "ripple") +
+                            if (file.isHidden) setOf("file-card--hidden") else emptySet()
 
                         div {
                             classes = setOf("file-card__content")
@@ -320,7 +321,8 @@ class IndexTemplate : BaseTemplate() {
                         fileMimeTypeHint = file.mineType,
                     )
                     div {
-                        classes = setOf("file-card", "file-card--file")
+                        classes = setOf("file-card", "file-card--file") +
+                            if (file.isHidden) setOf("file-card--hidden") else emptySet()
 
                         a {
                             href = file.path

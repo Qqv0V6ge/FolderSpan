@@ -95,6 +95,56 @@ class IndexTemplateTest {
     }
 
     @Test
+    fun hiddenEntriesRenderWithDistinctCardClassAndKeepInteractions() {
+        fun render(file: FileSimpleInfo): String = createHTML(prettyPrint = false).div {
+            val content = this
+            with(IndexTemplate()) {
+                content.renderFileGrid(listOf(file))
+            }
+        }
+
+        val hiddenFileHtml = render(
+            file(
+                name = ".secret.pdf",
+                path = "/shared/.secret.pdf",
+                isHidden = true,
+            )
+        )
+        assertContains(hiddenFileHtml, "class=\"file-card file-card--file file-card--hidden\"")
+        assertContains(hiddenFileHtml, "href=\"/shared/.secret.pdf\"")
+        assertContains(hiddenFileHtml, "download=\".secret.pdf\"")
+
+        val hiddenDirectoryHtml = render(
+            file(
+                name = ".private",
+                path = "/shared/.private",
+                isDirectory = true,
+                isHidden = true,
+            )
+        )
+        assertContains(
+            hiddenDirectoryHtml,
+            "class=\"file-card file-card--directory ripple file-card--hidden\"",
+        )
+        assertContains(hiddenDirectoryHtml, "href=\"/shared/.private\"")
+        assertTrue("download=" !in hiddenDirectoryHtml)
+
+        val visibleFileHtml = render(file(name = "visible.pdf", path = "/shared/visible.pdf"))
+        assertContains(visibleFileHtml, "class=\"file-card file-card--file\"")
+        assertTrue("file-card--hidden" !in visibleFileHtml)
+
+        val visibleDirectoryHtml = render(
+            file(
+                name = "visible-dir",
+                path = "/shared/visible-dir",
+                isDirectory = true,
+            )
+        )
+        assertContains(visibleDirectoryHtml, "class=\"file-card file-card--directory ripple\"")
+        assertTrue("file-card--hidden" !in visibleDirectoryHtml)
+    }
+
+    @Test
     fun previewUrlPreservesExistingQueryAndFragment() {
         assertEquals(
             "/shared/file.txt?token=abc&preview=1#page",
@@ -106,12 +156,13 @@ class IndexTemplateTest {
         name: String,
         path: String,
         isDirectory: Boolean = false,
+        isHidden: Boolean = false,
         mineType: String = if (isDirectory) "" else "application/pdf",
     ): FileSimpleInfo {
         return FileSimpleInfo(
             name = name,
             isDirectory = isDirectory,
-            isHidden = false,
+            isHidden = isHidden,
             path = path,
             mineType = mineType,
             size = if (isDirectory) 2L else 128L,

@@ -98,6 +98,17 @@ a {
     }
 }
 
+@keyframes md3FadeUpHidden {
+    from {
+        opacity: 0;
+        transform: translateY(12px);
+    }
+    to {
+        opacity: 0.56;
+        transform: translateY(0);
+    }
+}
+
 @keyframes md3DialogEnter {
     from {
         opacity: 0;
@@ -751,6 +762,11 @@ a {
     transition:
         background-color var(--motion-duration-short) var(--motion-easing-standard),
         color var(--motion-duration-short) var(--motion-easing-standard);
+}
+
+.file-card--hidden {
+    opacity: 0.56;
+    animation-name: md3FadeUpHidden;
 }
 
 .file-card:hover {
