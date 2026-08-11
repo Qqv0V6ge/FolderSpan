@@ -29,6 +29,7 @@ import com.folderspan.share.ShareIntentHandler
 import com.folderspan.shizuku.ShizukuManager
 import com.folderspan.ui.navigation.AppRoute
 import com.folderspan.ui.screen.file.share.FileShareScreen
+import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.main.MainState
 import com.folderspan.ui.state.settings.SettingsState
@@ -68,6 +69,7 @@ class MainActivity : ComponentActivity() {
 
     private val mainState: MainState by inject(MainState::class.java)
     private val fileState: FileState by inject(FileState::class.java)
+    private val fileShareState: FileShareState by inject(FileShareState::class.java)
     private val settingsState: SettingsState by inject(SettingsState::class.java)
     private val launcherIconManager by lazy { LauncherIconManager(this) }
     private lateinit var shareIntentHandler: ShareIntentHandler
@@ -115,7 +117,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         LocalNotifier.handleIntent(intent)
         PlatformPermissionProvider.bind(this)
-        shareIntentHandler = ShareIntentHandler(this, fileState)
+        shareIntentHandler = ShareIntentHandler(this, fileState, fileShareState, mainState)
         prepareInitialScreen(intent)
         startBackgroundService()
 
@@ -178,13 +180,16 @@ class MainActivity : ComponentActivity() {
     private fun prepareInitialScreen(intent: Intent?) {
         if (shareIntentHandler.hasShareData(intent)) {
             shareIntentHandler.prepare(intent)
-            mainState.requestOpenScreen(AppRoute.Home)
+            if (shareIntentHandler.opensFileShareScreen(intent)) {
+                mainState.requestOpenScreen(FileShareScreen)
+            } else {
+                mainState.requestOpenScreen(AppRoute.Home)
+            }
         }
     }
 
     private fun handleEntryIntent(intent: Intent?) {
         if (shareIntentHandler.handle(intent)) {
-            mainState.requestOpenScreen(AppRoute.Home)
             return
         }
         handleShortcutIntent(intent)

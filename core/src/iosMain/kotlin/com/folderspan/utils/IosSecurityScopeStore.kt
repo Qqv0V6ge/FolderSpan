@@ -55,6 +55,17 @@ object IosSecurityScopeStore {
         }
     }
 
+    fun unregister(paths: Iterable<String>) {
+        val pathSet = paths.map { item -> item.trim() }.filter { item -> item.isNotEmpty() }.toSet()
+        if (pathSet.isEmpty()) return
+        lock.lock()
+        try {
+            pathSet.forEach(urlsByPath::remove)
+        } finally {
+            lock.unlock()
+        }
+    }
+
     fun hasRegisteredPaths(): Boolean {
         lock.lock()
         return try {

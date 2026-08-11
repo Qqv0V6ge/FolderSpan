@@ -6,15 +6,13 @@ import com.folderspan.utils.FileAccessPermission
 import strings.AppStrings
 
 import com.folderspan.data.file.FileProtocol
-import com.folderspan.data.file.PathInfo
-import com.folderspan.data.main.Local
 import com.folderspan.di.initKoin
-import com.folderspan.ui.state.file.FileState
-import com.folderspan.ui.state.main.HomeState
+import com.folderspan.share.openIncomingFilesInFileShare
+import com.folderspan.ui.state.file.FileShareState
+import com.folderspan.ui.state.main.MainState
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.IosSecurityScopeStore
 import com.folderspan.utils.LogKit
-import com.folderspan.utils.PathUtils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -25,7 +23,6 @@ import platform.Foundation.NSArray
 import platform.Foundation.NSURL
 
 private val openScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-private const val OPEN_IN_PLACE_ROOT = "open://"
 
 fun handleIosDocumentOpen(url: NSURL?) {
     handleIosDocumentOpenSources(listOfNotNull(url))
@@ -51,44 +48,36 @@ private fun handleIosDocumentOpenSources(urls: List<NSURL>) {
 
     initKoin()
     val koin = KoinPlatformTools.defaultContext().get()
-    val fileState = koin.get<FileState>()
-    val homeState = koin.get<HomeState>()
+    val fileShareState = koin.get<FileShareState>()
+    val mainState = koin.get<MainState>()
 
     openScope.launch {
-        val home = PathUtils.getHomePath().trimEnd('/')
-
-        val isLocalDesk = fileState.deskType.value is Local
-        if (!isLocalDesk) {
-            fileState.updateDesk(FileProtocol.Local, Local(), isRefresh = false)
-        }
-
-        val singleSource = sources.singleOrNull()
-        val isSingleSourceInSandbox = singleSource != null &&
-            (singleSource.path == home || singleSource.path.startsWith("$home/"))
-        if (isSingleSourceInSandbox) {
-            val localRoot = PathUtils.getRootPaths(FileAccessPermission.Allowed)
-                .getOrNull()
-                ?.firstOrNull { item -> item.path != OPEN_IN_PLACE_ROOT }
-                ?: PathInfo(home, 0, 0)
-
-            fileState.updateRootPath(localRoot)
-            homeState.openPathWithHighlight(singleSource.path)
-            return@launch
-        }
-
-        val openedFileInfo = withContext(Dispatchers.Default) {
-            sources.mapNotNull { source ->
+        val sourceResults = withContext(Dispatchers.Default) {
+            sources.map { source ->
                 IosSecurityScopeStore.register(source.url)
-                FileUtils.getFile(FileAccessPermission.Allowed, source.path).onFailure { error ->
-                    LogKit.e(AppStrings.ui_ios_failed_open_file_place_arg0_arg1.format(arg0 = (source.path).toString(), arg1 = (error.message).toString()), error)
-                }.getOrNull()
+                source.path to FileUtils.getFile(FileAccessPermission.Allowed, source.path)
+                    .onFailure { error ->
+                        LogKit.e(AppStrings.ui_ios_failed_open_file_place_arg0_arg1.format(arg0 = (source.path).toString(), arg1 = (error.message).toString()), error)
+                    }
+                    .getOrNull()
+                    ?.withCopy(
+                        protocol = FileProtocol.Local,
+                        protocolId = "",
+                    )
             }
         }
-        if (openedFileInfo.isEmpty()) return@launch
+        val failedPaths = sourceResults.mapNotNull { (path, file) -> path.takeIf { file == null } }
+        IosSecurityScopeStore.unregister(failedPaths)
+        val openedFiles = sourceResults.mapNotNull { (_, file) -> file }
+        if (openedFiles.isEmpty()) return@launch
 
-        fileState.getRootPaths()
-        homeState.applyAutoHighlight(openedFileInfo)
-        fileState.updatePath(OPEN_IN_PLACE_ROOT)
+        val retainedPaths = openedFiles.map { item -> item.path }
+        openIncomingFilesInFileShare(
+            files = openedFiles,
+            fileShareState = fileShareState,
+            mainState = mainState,
+            releaseResources = { IosSecurityScopeStore.unregister(retainedPaths) },
+        )
     }
 }
 

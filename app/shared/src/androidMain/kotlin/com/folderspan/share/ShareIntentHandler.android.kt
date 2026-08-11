@@ -7,17 +7,23 @@ import android.net.Uri
 import android.os.Build
 import android.view.DragAndDropPermissions
 import android.view.DragEvent
+import com.folderspan.ui.navigation.AppRoute
+import com.folderspan.ui.screen.file.share.FileShareScreen
+import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.file.ShareListDropRegistry
 import com.folderspan.ui.state.file.ShareListDropResourceRegistry
+import com.folderspan.ui.state.main.MainState
 import com.folderspan.utils.ShareHandler
 
 /**
- * 负责处理所有入口 Intent 中的分享/查看操作，并同步到 FileState。
+ * 负责处理所有入口 Intent 中的分享/查看操作。
  */
 class ShareIntentHandler(
     private val activity: Activity,
-    private val fileState: FileState
+    private val fileState: FileState,
+    private val fileShareState: FileShareState,
+    private val mainState: MainState,
 ) {
     private val heldDropPermissions = mutableListOf<DragAndDropPermissions>()
     private var preparedShareIntent: Intent? = null
@@ -35,6 +41,16 @@ class ShareIntentHandler(
         if (!hasShareData(intent) || preparedShareIntent === intent) return
         preparedShareIntent = intent
         fileState.beginExternalShareHandling()
+    }
+
+    fun opensFileShareScreen(intent: Intent?): Boolean {
+        return intent != null && when (intent.action) {
+            Intent.ACTION_SEND ->
+                intent.type?.startsWith("text/") != true &&
+                    intent.getParcelableUriExtra(Intent.EXTRA_STREAM) != null
+            Intent.ACTION_SEND_MULTIPLE -> hasSendMultipleData(intent)
+            else -> false
+        }
     }
 
     fun handle(intent: Intent?): Boolean {
@@ -117,11 +133,12 @@ class ShareIntentHandler(
     private fun handleSend(intent: Intent, onComplete: () -> Unit): Boolean {
         if (intent.type?.startsWith("text/") == true) {
             val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return false
+            openHomeScreen()
             ShareHandler.handleSharedText(activity, fileState, sharedText, onComplete)
             return true
         }
         val uri = intent.getParcelableUriExtra(Intent.EXTRA_STREAM) ?: return false
-        ShareHandler.handleSharedFiles(activity, fileState, listOf(uri), onComplete)
+        handleSharedFiles(listOf(uri), onComplete)
         return true
     }
 
@@ -130,7 +147,7 @@ class ShareIntentHandler(
      */
     private fun handleSendMultiple(intent: Intent, onComplete: () -> Unit): Boolean {
         val uris = intent.getParcelableUriListExtra(Intent.EXTRA_STREAM) ?: return false
-        ShareHandler.handleSharedFiles(activity, fileState, uris, onComplete)
+        handleSharedFiles(uris, onComplete)
         return true
     }
 
@@ -139,8 +156,26 @@ class ShareIntentHandler(
      */
     private fun handleView(intent: Intent, onComplete: () -> Unit): Boolean {
         val uri = intent.data ?: return false
+        openHomeScreen()
         ShareHandler.handleOpenFile(activity, fileState, uri, onComplete)
         return true
+    }
+
+    private fun handleSharedFiles(uris: List<Uri>, onComplete: () -> Unit) {
+        ShareHandler.handleSharedFilesForShare(activity, uris) { files ->
+            openIncomingFilesInFileShare(
+                files = files,
+                fileShareState = fileShareState,
+                mainState = mainState,
+            )
+            onComplete()
+        }
+    }
+
+    private fun openHomeScreen() {
+        if (mainState.currentRoute != AppRoute.Home) {
+            mainState.requestOpenScreen(AppRoute.Home)
+        }
     }
 
     private fun hasSendData(intent: Intent): Boolean {

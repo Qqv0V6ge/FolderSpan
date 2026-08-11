@@ -138,7 +138,11 @@ object FileShareScreen : AppScreenRoute {
                 previousShareFiles != null && previousShareFiles != currentShareFiles
 
             ShareListDropResourceRegistry.retainReferencedPaths(
-                currentShareFiles.map { item -> item.path }
+                buildList {
+                    addAll(currentShareFiles.map { item -> item.path })
+                    addAll(fileShareState.incomingFiles.map { item -> item.path })
+                    addAll(pendingIncomingFiles.orEmpty().map { item -> item.path })
+                }
             )
             synchronizeCurrentShareFiles()
 

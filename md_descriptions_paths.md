@@ -24,10 +24,10 @@
 - ui/screen/network/form / 网络表单：app/shared/src/commonMain/kotlin/com/folderspan/ui/screen/network/form/README.md
 - ui / UI Agents 概览：app/shared/src/commonMain/kotlin/com/folderspan/ui/AGENTS.md
 - ui/components / 组件规范：app/shared/src/commonMain/kotlin/com/folderspan/ui/components/README.md
-- openspec/changes/add-share-list-drop-import / 分享页拖放导入变更提案（跨平台拖入分享列表、资源生命周期与既有文件浏览回退）：openspec/changes/add-share-list-drop-import/proposal.md
-- openspec/changes/add-share-list-drop-import / 分享页拖放导入行为规格（分享页优先路由、批量合并、平台资源保留与离页回退）：openspec/changes/add-share-list-drop-import/specs/share-list-drop-import/spec.md
-- openspec/changes/add-share-list-drop-import / 分享页拖放导入技术设计（共享注册表、平台归一化、content-URI、暂存资源与批次清理）：openspec/changes/add-share-list-drop-import/design.md
-- openspec/changes/add-share-list-drop-import / 分享页拖放导入实施、平台验证与构建测试任务清单：openspec/changes/add-share-list-drop-import/tasks.md
+- openspec/changes/archive/2026-08-11-add-share-list-drop-import / 分享列表外部文件导入提案（Desktop 拖放、Android 系统分享、iOS 文件打开与 Web 能力边界）：openspec/changes/archive/2026-08-11-add-share-list-drop-import/proposal.md
+- openspec/changes/archive/2026-08-11-add-share-list-drop-import / 分享列表外部文件导入规格（Desktop 路由、移动端直达分享页、合并语义与资源存活期）：openspec/changes/archive/2026-08-11-add-share-list-drop-import/specs/share-list-drop-import/spec.md
+- openspec/changes/archive/2026-08-11-add-share-list-drop-import / 分享列表外部文件导入设计（共享状态优先协调、移动端导航去重、Android content-URI 与 iOS security scope）：openspec/changes/archive/2026-08-11-add-share-list-drop-import/design.md
+- openspec/changes/archive/2026-08-11-add-share-list-drop-import / 分享列表外部文件导入任务清单（Desktop 拖放、Android/iOS 系统入口、Web 不启用分享及跨平台构建验证）：openspec/changes/archive/2026-08-11-add-share-list-drop-import/tasks.md
 - openspec/changes/archive/2026-08-11-browse-share-network / 链接分享隐藏条目透明度区分变更提案（隐藏数据视觉识别与交互行为保持）：openspec/changes/archive/2026-08-11-browse-share-network/proposal.md
 - openspec/changes/archive/2026-08-11-browse-share-network / 链接分享隐藏条目透明度行为规格（隐藏/非隐藏文件与目录的渲染及交互约束）：openspec/changes/archive/2026-08-11-browse-share-network/specs/browse-share-network/spec.md
 - openspec/changes/archive/2026-08-11-browse-share-network / 链接分享隐藏条目透明度技术设计（卡片修饰类、整卡透明度、淡入动画终态与模板测试）：openspec/changes/archive/2026-08-11-browse-share-network/design.md

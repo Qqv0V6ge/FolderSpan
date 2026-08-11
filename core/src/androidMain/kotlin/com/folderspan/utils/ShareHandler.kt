@@ -368,6 +368,55 @@ object ShareHandler : KoinComponent {
     }
 
     /**
+     * 把 ACTION_SEND / ACTION_SEND_MULTIPLE 的文件 URI 归一化为分享列表条目。
+     */
+    fun handleSharedFilesForShare(
+        activity: Activity,
+        uris: List<Uri>,
+        onComplete: (List<FileSimpleInfo>) -> Unit,
+    ) {
+        val uniqueUris = uris.distinctBy { item -> item.toString() }
+        if (uniqueUris.isEmpty()) {
+            Toast.makeText(activity, AppStrings.ui_no_files_process, Toast.LENGTH_SHORT).show()
+            onComplete(emptyList())
+            return
+        }
+
+        CoroutineScope(Dispatchers.Main).launch {
+            var sharedFiles = emptyList<FileSimpleInfo>()
+            try {
+                shareMutex.withLock {
+                    sharedFiles = withContext(Dispatchers.IO) {
+                        val now = System.currentTimeMillis()
+                        uniqueUris.mapNotNull { uri ->
+                            val info = getFileInfoFromUri(activity.contentResolver, uri)
+                                ?: return@mapNotNull null
+                            FileSimpleInfo(
+                                name = info.name,
+                                description = "",
+                                isDirectory = false,
+                                isHidden = false,
+                                path = uri.toString(),
+                                mineType = info.mimeType ?: "",
+                                size = info.size,
+                                createdDate = now,
+                                updatedDate = now,
+                                protocol = FileProtocol.Share,
+                                protocolId = SYSTEM_SHARE_DESK_ID,
+                            )
+                        }
+                    }
+                    if (sharedFiles.isEmpty()) {
+                        Toast.makeText(activity, AppStrings.ui_unable_read_shared_file, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            } finally {
+                onComplete(normalizeShareListDropFiles(sharedFiles))
+            }
+        }
+    }
+
+    /**
      * 处理跨应用拖拽导入：
      * - 文件：直接登记为可复制条目
      * - 文件夹：递归展开为文件条目（保留相对路径）
