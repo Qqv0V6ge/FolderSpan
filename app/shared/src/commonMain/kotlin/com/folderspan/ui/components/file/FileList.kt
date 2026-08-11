@@ -3,10 +3,10 @@ package com.folderspan.ui.components.file
 import com.folderspan.utils.FileAccessPermission
 import strings.AppStrings
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,6 +17,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.folderspan.data.file.FileFilterSort
 import com.folderspan.data.file.FileFilterType
@@ -129,6 +132,8 @@ private fun findMatchedRootPath(path: String, rootFileInfos: List<PathInfo>): Pa
  *   - 包含其他类型时：只能选择对应扩展名的文件类型
  * @param isSingleSelection 是否为单选模式，true表示只能选择一个文件/文件夹
  * @param onPathChanged 当前浏览路径变化回调
+ * @param displayConstraints 显示约束；与已有显示分类过滤取交集，并先于选择约束执行
+ * @param selectionConstraints 选择约束；仅对通过显示阶段的项目执行，拒绝项目仍保持可见
  *
  * @sample
  * ```kotlin
@@ -190,6 +195,8 @@ fun FileSelector(
     selectionFilterTypesUiState: FileFilterTypeListUiState = FileFilterTypeListUiState(),
     dependencies: FileSelectorDependencies = LocalFileSelectorDependencies.current,
     isSingleSelection: Boolean = false,
+    displayConstraints: FileSelectorConstraints = FileSelectorConstraints.Unrestricted,
+    selectionConstraints: FileSelectorConstraints = FileSelectorConstraints.Unrestricted,
 ) {
     // 协程作用域
     val scope = rememberCoroutineScope()
@@ -197,6 +204,7 @@ fun FileSelector(
     val fileFilterTypes = fileFilterTypesUiState.items
     val selectionFilterTypes = selectionFilterTypesUiState.items
     val currentOnPathChanged by rememberUpdatedState(onPathChanged)
+    val currentOnFilesSelected by rememberUpdatedState(onFilesSelected)
 
     val dataSource = remember(deskType) { createFileSelectorDataSource(deskType) }
     val pathSeparator = dataSource.pathSeparator
@@ -220,6 +228,7 @@ fun FileSelector(
             addAll(defaultCheckedFiles)
         }
     }
+    var selectionRejectionMessage by remember { mutableStateOf<String?>(null) }
 
     fun updateRootPathFromPath(targetPath: String, fallbackToFirst: Boolean = false) {
         val matchedRootPathInfo = findMatchedRootPath(targetPath, rootFileInfos)
@@ -298,11 +307,12 @@ fun FileSelector(
     }
 
     LaunchedEffect(path) {
+        selectionRejectionMessage = null
         currentOnPathChanged(path)
         loadFilesFromPath()
     }
 
-    Column {
+    Column(Modifier.fillMaxSize()) {
         val firstVisibleIndex = remember(paths.size) { (paths.size - 1).coerceAtLeast(0) }
         val listState = rememberLazyListState(initialFirstVisibleItemIndex = firstVisibleIndex)
         LazyRow(state = listState) {
@@ -408,14 +418,35 @@ fun FileSelector(
                     filterFileExtensions = (filterFileExtensions + fileFilterTypes).toSet().toList(),
                 ).withFileFilterTypes(configuredFiltersByExtension)
         }
-        val filterButtonGroupUiState = remember(
+        val selectedFiles = checkedFiles.toList()
+        val selectorEntries = remember(
             filterFiles,
+            selectedFiles,
+            selectionFilterTypes,
+            configuredFileFilters,
+            displayConstraints,
+            selectionConstraints,
+        ) {
+            prepareFileSelectorEntries(
+                files = filterFiles,
+                checkedFiles = selectedFiles,
+                selectionFilterTypes = selectionFilterTypes,
+                configuredFileFilters = configuredFileFilters,
+                displayConstraints = displayConstraints,
+                selectionConstraints = selectionConstraints,
+            )
+        }
+        val visibleFiles = remember(selectorEntries) {
+            selectorEntries.map { entry -> entry.file }
+        }
+        val filterButtonGroupUiState = remember(
+            visibleFiles,
             configuredFileFilters,
             filterFileExtensions,
             isHideFile,
         ) {
             buildFileFilterButtonGroupUiState(
-                fileAndFolder = filterFiles,
+                fileAndFolder = visibleFiles,
                 filterFileTypes = configuredFileFilters,
                 filterFileExtensions = filterFileExtensions,
                 isHide = isHideFile,
@@ -470,90 +501,114 @@ fun FileSelector(
             listState.scrollToItemAfterFrame(paths.size)
         }
 
-        val isSelectionMode = checkedFiles.isNotEmpty()
-
-        // 检查文件是否符合选择过滤条件的辅助函数
-        fun canSelectFile(file: FileSimpleInfo): Boolean {
-            return selectionFilterTypes.isEmpty() || selectionFilterTypes.any { type ->
-                when (type) {
-                    FileFilterType.Folder -> file.isDirectory
-                    FileFilterType.File -> !file.isDirectory
-                    FileFilterType.Hidden -> file.isHidden
-                    else -> configuredFileFilters.getExtensions(type).contains(file.mineType)
-                }
+        LaunchedEffect(
+            displayConstraints,
+            selectionConstraints,
+            selectionFilterTypes,
+            configuredFileFilters,
+        ) {
+            val retainedSelections = retainValidFileSelectorSelections(
+                selectedFiles = checkedFiles.toList(),
+                selectionFilterTypes = selectionFilterTypes,
+                configuredFileFilters = configuredFileFilters,
+                displayConstraints = displayConstraints,
+                selectionConstraints = selectionConstraints,
+            )
+            if (retainedSelections.size != checkedFiles.size) {
+                checkedFiles.clear()
+                checkedFiles.addAll(retainedSelections)
+                currentOnFilesSelected(retainedSelections)
             }
         }
 
-        GridList(
-            isLoading = isLoading,
-            errorState = if (filterFiles.isEmpty()) {
-                GridListErrorState.EmptyData()
-            } else {
-                exception?.toGridListErrorState()
+        fun showSelectionRejection(entry: FileSelectorEntryUiModel) {
+            selectionRejectionMessage = entry.selectionRejection?.localizedMessage()
+        }
+
+        fun toggleSelection(entry: FileSelectorEntryUiModel) {
+            if (entry.selectionRejection != null) {
+                showSelectionRejection(entry)
+                return
             }
-        ) {
-            items(filterFiles, key = { item -> item.path }) { file ->
-                val isSelected = checkedFiles.contains(file)
-                FileCard(
-                    file = file,
-                    isSelected = isSelected,
-                    isSelectionMode = false,
-                    onToggleSelect = {},
-                    onClick = {
-                        if (checkedFiles.contains(file)) {
-                            checkedFiles.remove(file)
-                            onFilesSelected(checkedFiles.toList())
-                            return@FileCard
-                        }
-                        if (file.isDirectory) {
-                            path = file.path
-                            return@FileCard
-                        }
-                        if (canSelectFile(file) && !file.isDirectory) {
-                            if (isSingleSelection) {
-                                checkedFiles.clear()
-                            }
-                            checkedFiles.add(file)
-                            onFilesSelected(checkedFiles.toList())
-                            return@FileCard
-                        }
-                        if (isSelectionMode && canSelectFile(file)) {
-                            if (!isSingleSelection) {
-                                checkedFiles.add(file)
-                                onFilesSelected(checkedFiles.toList())
-                            }
-                            return@FileCard
-                        }
-                    },
-                    trailingContent = {
-                        if (canSelectFile(file)) {
-                            IconButton(
-                                onClick = {
-                                    if (isSingleSelection) {
-                                        checkedFiles.clear()
-                                        if (!isSelected) {
-                                            checkedFiles.add(file)
-                                        }
-                                        onFilesSelected(checkedFiles.toList())
-                                        return@IconButton
-                                    }
-                                    if (isSelected) {
-                                        checkedFiles.remove(file)
-                                    } else {
-                                        checkedFiles.add(file)
-                                    }
-                                    onFilesSelected(checkedFiles.toList())
-                                }
-                            ) {
-                                Icon(
-                                    imageVector = if (isSelected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
-                                    contentDescription = if (isSelected) AppStrings.ui_deselect else AppStrings.ui_select_file
-                                )
-                            }
-                        }
-                    }
+            if (isSingleSelection) {
+                checkedFiles.clear()
+                if (!entry.isSelected) {
+                    checkedFiles.add(entry.file)
+                }
+            } else if (entry.isSelected) {
+                checkedFiles.removeAll { selected -> selected.path == entry.file.path }
+            } else {
+                checkedFiles.add(entry.file)
+            }
+            selectionRejectionMessage = null
+            currentOnFilesSelected(checkedFiles.toList())
+        }
+
+        fun activateEntry(entry: FileSelectorEntryUiModel) {
+            if (entry.isSelected) {
+                toggleSelection(entry)
+                return
+            }
+            if (entry.file.isDirectory) {
+                path = entry.file.path
+                return
+            }
+            if (entry.selectionRejection != null) {
+                showSelectionRejection(entry)
+                return
+            }
+            toggleSelection(entry)
+        }
+
+        selectionRejectionMessage?.let { message ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        shape = MaterialTheme.shapes.small,
+                    )
+                    .semantics { liveRegion = LiveRegionMode.Assertive }
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Default.ErrorOutline,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                )
+                Text(
+                    text = message,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    style = MaterialTheme.typography.bodyMedium,
                 )
             }
+        }
+
+        val entryErrorState = if (selectorEntries.isEmpty()) {
+            GridListErrorState.EmptyData()
+        } else {
+            exception?.toGridListErrorState()
+        }
+        if (isLoading || entryErrorState != null) {
+            GridList(
+                isLoading = isLoading,
+                errorState = entryErrorState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+            ) {}
+        } else {
+            FileSelectorEntryRegion(
+                entries = selectorEntries,
+                path = path,
+                onActivate = ::activateEntry,
+                onToggleSelection = ::toggleSelection,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+            )
         }
     }
 }

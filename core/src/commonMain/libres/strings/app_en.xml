@@ -2351,4 +2351,14 @@
     <string name="ui_notification_detail_placeholder">Select a notification to see its details</string>
     <string name="ui_share_drop_no_importable_content">No content that can be added to the share list was detected</string>
     <string name="ui_share_drop_content_uri_unavailable">This content URI cannot be used for link sharing and was skipped</string>
+    <string name="ui_file_selector_kind_not_allowed_arg0_arg1">Cannot select this ${arg0}. Allowed kinds: ${arg1}</string>
+    <string name="ui_file_selector_extension_not_allowed_arg0_arg1">Cannot select ${arg0}. Supported extensions: ${arg1}</string>
+    <string name="ui_file_selector_no_extension">File without an extension</string>
+    <string name="ui_file_selector_size_unavailable_arg0">File size is unavailable. Required size: ${arg0}</string>
+    <string name="ui_file_selector_too_small_arg0_arg1">File size is ${arg0}; the minimum is ${arg1}</string>
+    <string name="ui_file_selector_too_large_arg0_arg1">File size is ${arg0}; the maximum is ${arg1}</string>
+    <string name="ui_file_selector_size_between_arg0_arg1">${arg0} to ${arg1}</string>
+    <string name="ui_file_selector_size_at_least_arg0">At least ${arg0}</string>
+    <string name="ui_file_selector_size_at_most_arg0">At most ${arg0}</string>
+    <string name="ui_file_selector_selection_not_allowed">This item cannot be selected</string>
 </resources>

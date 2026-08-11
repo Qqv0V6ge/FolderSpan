@@ -32,3 +32,8 @@
 - openspec/changes/archive/2026-08-11-browse-share-network / 链接分享隐藏条目透明度行为规格（隐藏/非隐藏文件与目录的渲染及交互约束）：openspec/changes/archive/2026-08-11-browse-share-network/specs/browse-share-network/spec.md
 - openspec/changes/archive/2026-08-11-browse-share-network / 链接分享隐藏条目透明度技术设计（卡片修饰类、整卡透明度、淡入动画终态与模板测试）：openspec/changes/archive/2026-08-11-browse-share-network/design.md
 - openspec/changes/archive/2026-08-11-browse-share-network / 链接分享隐藏条目透明度实施、测试、校验与文档索引任务清单：openspec/changes/archive/2026-08-11-browse-share-network/tasks.md
+- openspec/changes/enhance-file-selector / FileSelector 双阶段约束、响应式 List/Grid 与全尺寸选择弹窗变更提案：openspec/changes/enhance-file-selector/proposal.md
+- openspec/changes/enhance-file-selector / FileSelector 显示约束、选择约束、类型/大小规则、目录导航与兼容性规格：openspec/changes/enhance-file-selector/specs/file-selector-constraints/spec.md
+- openspec/changes/enhance-file-selector / FileSelector 紧凑列表、自适应网格、扁平条目与全尺寸选择弹窗规格：openspec/changes/enhance-file-selector/specs/adaptive-file-selector-layout/spec.md
+- openspec/changes/enhance-file-selector / FileSelector 约束模型、响应式布局与可复用全尺寸弹窗技术设计：openspec/changes/enhance-file-selector/design.md
+- openspec/changes/enhance-file-selector / FileSelector 双参数、List/Grid、扁平网格条目、弹窗与跨平台验证任务清单：openspec/changes/enhance-file-selector/tasks.md

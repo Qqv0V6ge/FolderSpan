@@ -2351,4 +2351,14 @@
     <string name="ui_notification_detail_placeholder">选择一条通知查看详情</string>
     <string name="ui_share_drop_no_importable_content">未检测到可加入分享列表的内容</string>
     <string name="ui_share_drop_content_uri_unavailable">此内容 URI 无法用于链接分享，已跳过</string>
+    <string name="ui_file_selector_kind_not_allowed_arg0_arg1">无法选择此${arg0}。允许的类型：${arg1}</string>
+    <string name="ui_file_selector_extension_not_allowed_arg0_arg1">无法选择${arg0}。支持的扩展名：${arg1}</string>
+    <string name="ui_file_selector_no_extension">无扩展名文件</string>
+    <string name="ui_file_selector_size_unavailable_arg0">无法获取文件大小。要求的大小：${arg0}</string>
+    <string name="ui_file_selector_too_small_arg0_arg1">文件大小为 ${arg0}，最小需为 ${arg1}</string>
+    <string name="ui_file_selector_too_large_arg0_arg1">文件大小为 ${arg0}，最大允许 ${arg1}</string>
+    <string name="ui_file_selector_size_between_arg0_arg1">${arg0} 至 ${arg1}</string>
+    <string name="ui_file_selector_size_at_least_arg0">至少 ${arg0}</string>
+    <string name="ui_file_selector_size_at_most_arg0">最多 ${arg0}</string>
+    <string name="ui_file_selector_selection_not_allowed">此项目不可选择</string>
 </resources>
