@@ -53,6 +53,9 @@ import com.folderspan.ui.components.model.StringListUiState
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.state.file.FileShareLikeCategory
 import com.folderspan.ui.state.file.FileShareLikeCategory.*
+import com.folderspan.ui.state.file.ShareListDropReceiver
+import com.folderspan.ui.state.file.ShareListDropRegistry
+import com.folderspan.ui.state.file.ShareListDropResourceRegistry
 import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.ui.state.file.FileShareStatus
 import com.folderspan.ui.state.file.FileShareType
@@ -82,6 +85,18 @@ object FileShareScreen : AppScreenRoute {
 
         val fileShareState = koinInject<FileShareState>()
         val settingsState = koinInject<SettingsState>()
+        val shareListDropReceiver: ShareListDropReceiver = remember(fileShareState) {
+            { droppedFiles -> fileShareState.updateIncomingFiles(droppedFiles) }
+        }
+        DisposableEffect(shareListDropReceiver) {
+            ShareListDropRegistry.register(shareListDropReceiver)
+            onDispose {
+                ShareListDropRegistry.unregister(shareListDropReceiver)
+                ShareListDropResourceRegistry.retainReferencedPaths(
+                    fileShareState.files.map { item -> item.path }
+                )
+            }
+        }
         var localIpAddresses by remember { mutableStateOf<List<String>>(emptyList()) }
         var pendingIncomingFiles by remember { mutableStateOf<List<FileSimpleInfo>?>(null) }
         var showFileMergeDialog by remember { mutableStateOf(false) }
@@ -122,6 +137,9 @@ object FileShareScreen : AppScreenRoute {
             val shareListChanged =
                 previousShareFiles != null && previousShareFiles != currentShareFiles
 
+            ShareListDropResourceRegistry.retainReferencedPaths(
+                currentShareFiles.map { item -> item.path }
+            )
             synchronizeCurrentShareFiles()
 
             val hasUnsynchronizedDevices = shareListChanged && (
@@ -1016,6 +1034,9 @@ object FileShareScreen : AppScreenRoute {
                     onCancel = {
                         pendingIncomingFiles = null
                         showFileMergeDialog = false
+                        ShareListDropResourceRegistry.retainReferencedPaths(
+                            fileShareState.files.map { item -> item.path }
+                        )
                     }
                 )
             }

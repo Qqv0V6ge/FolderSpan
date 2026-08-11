@@ -8,6 +8,8 @@ import android.os.Build
 import android.view.DragAndDropPermissions
 import android.view.DragEvent
 import com.folderspan.ui.state.file.FileState
+import com.folderspan.ui.state.file.ShareListDropRegistry
+import com.folderspan.ui.state.file.ShareListDropResourceRegistry
 import com.folderspan.utils.ShareHandler
 
 /**
@@ -82,10 +84,25 @@ class ShareIntentHandler(
                 if (uris.isEmpty()) {
                     false
                 } else {
-                    requestDropPermissions(event)?.let { permission ->
-                        heldDropPermissions += permission
+                    val permission = requestDropPermissions(event)
+                    if (ShareListDropRegistry.hasReceiver()) {
+                        ShareHandler.handleDroppedFilesForShare(activity, fileState, uris) { result ->
+                            when {
+                                result.deliveredToShareList -> {
+                                    ShareListDropResourceRegistry.register(result.referencedPaths) {
+                                        ShareHandler.releaseDroppedRegistry(result.registryPaths)
+                                        permission?.let { item -> runCatching { item.release() } }
+                                    }
+                                }
+                                permission == null -> Unit
+                                result.retainPermission -> heldDropPermissions += permission
+                                else -> runCatching { permission.release() }
+                            }
+                        }
+                    } else {
+                        permission?.let { item -> heldDropPermissions += item }
+                        ShareHandler.handleDroppedFiles(activity, fileState, uris)
                     }
-                    ShareHandler.handleDroppedFiles(activity, fileState, uris)
                     true
                 }
             }
@@ -164,6 +181,7 @@ class ShareIntentHandler(
             runCatching { permission.release() }
         }
         heldDropPermissions.clear()
+        ShareListDropResourceRegistry.releaseAll()
     }
 
     /**

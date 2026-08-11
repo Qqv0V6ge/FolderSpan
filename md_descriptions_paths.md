@@ -24,3 +24,7 @@
 - ui/screen/network/form / 网络表单：app/shared/src/commonMain/kotlin/com/folderspan/ui/screen/network/form/README.md
 - ui / UI Agents 概览：app/shared/src/commonMain/kotlin/com/folderspan/ui/AGENTS.md
 - ui/components / 组件规范：app/shared/src/commonMain/kotlin/com/folderspan/ui/components/README.md
+- openspec/changes/add-share-list-drop-import / 分享页拖放导入变更提案（跨平台拖入分享列表、资源生命周期与既有文件浏览回退）：openspec/changes/add-share-list-drop-import/proposal.md
+- openspec/changes/add-share-list-drop-import / 分享页拖放导入行为规格（分享页优先路由、批量合并、平台资源保留与离页回退）：openspec/changes/add-share-list-drop-import/specs/share-list-drop-import/spec.md
+- openspec/changes/add-share-list-drop-import / 分享页拖放导入技术设计（共享注册表、平台归一化、content-URI、暂存资源与批次清理）：openspec/changes/add-share-list-drop-import/design.md
+- openspec/changes/add-share-list-drop-import / 分享页拖放导入实施、平台验证与构建测试任务清单：openspec/changes/add-share-list-drop-import/tasks.md

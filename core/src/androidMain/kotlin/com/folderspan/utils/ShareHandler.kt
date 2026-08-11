@@ -20,6 +20,8 @@ import com.folderspan.data.main.share.SYSTEM_SHARE_DESK_ID
 import com.folderspan.data.main.share.Share
 import com.folderspan.data.main.share.buildSystemShareDesk
 import com.folderspan.ui.state.file.FileState
+import com.folderspan.ui.state.file.ShareListDropRegistry
+import com.folderspan.ui.state.file.normalizeShareListDropFiles
 import com.folderspan.ui.state.main.DeviceState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -68,6 +70,11 @@ object SharedUriFileRegistry {
         cache.clear()
     }
 
+    fun remove(paths: Iterable<String>) = synchronized(cache) {
+        val pathSet = paths.toSet()
+        cache.keys.removeAll { uri -> uri.toString() in pathSet }
+    }
+
     /**
      * 根据路径查找对应的文件列表
      *
@@ -96,6 +103,13 @@ object ShareHandler : KoinComponent {
         val size: Long,
         val mimeType: String?,
         val isDirectory: Boolean = false
+    )
+
+    data class DroppedFilesResult(
+        val deliveredToShareList: Boolean,
+        val retainPermission: Boolean,
+        val referencedPaths: Set<String>,
+        val registryPaths: Set<String>,
     )
 
     private fun ensureSystemShareDesk(): Share {
@@ -404,6 +418,76 @@ object ShareHandler : KoinComponent {
                 onComplete()
             }
         }
+    }
+
+    /**
+     * 将跨应用拖入条目登记为系统分享文件，并把本次拖入的顶层条目投递到分享列表。
+     */
+    fun handleDroppedFilesForShare(
+        activity: Activity,
+        fileState: FileState,
+        uris: List<Uri>,
+        onComplete: (DroppedFilesResult) -> Unit,
+    ) {
+        val uniqueUris = uris.distinctBy { item -> item.toString() }
+        if (uniqueUris.isEmpty()) {
+            onComplete(DroppedFilesResult(false, false, emptySet(), emptySet()))
+            return
+        }
+
+        CoroutineScope(Dispatchers.Main).launch {
+            var result = DroppedFilesResult(false, false, emptySet(), emptySet())
+            try {
+                shareMutex.withLock {
+                    val droppedEntries = withContext(Dispatchers.IO) {
+                        uniqueUris.flatMap { uri -> collectDroppedEntries(activity, uri) }
+                    }
+                    if (droppedEntries.isEmpty()) {
+                        Toast.makeText(activity, AppStrings.ui_share_drop_no_importable_content, Toast.LENGTH_SHORT).show()
+                        return@withLock
+                    }
+
+                    val bundleUri = "content://bundle/${System.currentTimeMillis()}".toUri()
+                    val registryEntries = buildDroppedRegistryEntries(
+                        bundlePath = bundleUri.toString(),
+                        droppedEntries = droppedEntries,
+                        now = System.currentTimeMillis(),
+                    )
+                    registryEntries.forEach { (path, files) ->
+                        SharedUriFileRegistry.put(path, files)
+                    }
+
+                    val topLevelFiles = normalizeShareListDropFiles(
+                        registryEntries[bundleUri].orEmpty()
+                    )
+                    if (topLevelFiles.isEmpty()) {
+                        Toast.makeText(activity, AppStrings.ui_share_drop_no_importable_content, Toast.LENGTH_SHORT).show()
+                        return@withLock
+                    }
+
+                    val delivered = ShareListDropRegistry.deliver(topLevelFiles)
+                    if (!delivered) {
+                        fileState.updateDesk(
+                            FileProtocol.Share,
+                            ensureSystemShareDesk(),
+                            pathOverride = bundleUri.toString(),
+                        )
+                    }
+                    result = DroppedFilesResult(
+                        deliveredToShareList = delivered,
+                        retainPermission = true,
+                        referencedPaths = topLevelFiles.map { item -> item.path }.toSet(),
+                        registryPaths = registryEntries.keys.map { uri -> uri.toString() }.toSet(),
+                    )
+                }
+            } finally {
+                onComplete(result)
+            }
+        }
+    }
+
+    fun releaseDroppedRegistry(paths: Iterable<String>) {
+        SharedUriFileRegistry.remove(paths)
     }
 
     private fun collectDroppedEntries(activity: Activity, uri: Uri): List<DroppedFileEntry> {

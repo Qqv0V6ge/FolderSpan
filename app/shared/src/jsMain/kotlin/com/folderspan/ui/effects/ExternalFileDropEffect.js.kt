@@ -8,6 +8,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import com.folderspan.ui.state.file.FileState
+import com.folderspan.ui.state.file.ShareListDropRegistry
+import com.folderspan.ui.state.file.ShareListDropResourceRegistry
+import com.folderspan.ui.state.file.normalizeShareListDropFiles
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.WebExternalFileSource
 import com.folderspan.utils.WebInMemoryFileStore
@@ -20,6 +23,7 @@ import org.w3c.dom.DragEvent
 import org.w3c.dom.events.Event
 import kotlin.io.encoding.Base64
 import kotlin.js.Promise
+import kotlin.time.Clock
 
 private external interface DroppedWebItem : JsAny {
     val relativePath: String?
@@ -91,8 +95,16 @@ private suspend fun extractDroppedItems(dataTransfer: DataTransfer): List<Droppe
 }
 
 private suspend fun applyDroppedItems(fileState: FileState, droppedItems: List<DroppedWebItem>) {
-    if (droppedItems.isEmpty()) return
-    val basePath = fileState.path.value.ifBlank { "/" }
+    if (droppedItems.isEmpty()) {
+        LogKit.w(AppStrings.ui_share_drop_no_importable_content)
+        return
+    }
+    val deliverToShareList = ShareListDropRegistry.hasReceiver()
+    val dropRootName = ".folderspan-share-drop-${Clock.System.now().toEpochMilliseconds()}"
+    val basePath = if (deliverToShareList) "/$dropRootName" else fileState.path.value.ifBlank { "/" }
+    if (deliverToShareList) {
+        WebInMemoryFileStore.overwriteDirectory("/", dropRootName)
+    }
 
     val directories = droppedItems
         .asSequence()
@@ -116,7 +128,25 @@ private suspend fun applyDroppedItems(fileState: FileState, droppedItems: List<D
         WebInMemoryFileStore.putFile(basePath, relativePath, size, lastModified, source)
     }
 
-    fileState.updateFileAndFolder()
+    if (deliverToShareList) {
+        val topLevelFiles = normalizeShareListDropFiles(
+            WebInMemoryFileStore.list(basePath).getOrDefault(emptyList())
+        )
+        if (topLevelFiles.isEmpty()) {
+            WebInMemoryFileStore.delete(basePath)
+            LogKit.w(AppStrings.ui_share_drop_no_importable_content)
+            return
+        }
+        if (ShareListDropRegistry.deliver(topLevelFiles)) {
+            ShareListDropResourceRegistry.register(topLevelFiles.map { item -> item.path }) {
+                WebInMemoryFileStore.delete(basePath)
+            }
+        } else {
+            WebInMemoryFileStore.delete(basePath)
+        }
+    } else {
+        fileState.updateFileAndFolder()
+    }
 }
 
 private fun normalizeRelativePath(raw: String?): String? {

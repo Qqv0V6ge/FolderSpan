@@ -1,3 +1,5 @@
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class, kotlinx.cinterop.BetaInteropApi::class)
+
 package com.folderspan.open
 
 import com.folderspan.utils.FileAccessPermission
@@ -11,6 +13,9 @@ import com.folderspan.data.main.device.Device
 import com.folderspan.data.main.network.NetworkAccess
 import com.folderspan.di.initKoin
 import com.folderspan.ui.state.file.FileState
+import com.folderspan.ui.state.file.ShareListDropRegistry
+import com.folderspan.ui.state.file.ShareListDropResourceRegistry
+import com.folderspan.ui.state.file.normalizeShareListDropFiles
 import com.folderspan.ui.state.main.Task
 import com.folderspan.ui.state.main.TaskType
 import com.folderspan.utils.FileUtils
@@ -23,6 +28,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.mp.KoinPlatformTools
+import platform.Foundation.NSArray
 import platform.Foundation.NSURL
 
 private val dropImportScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -37,31 +43,75 @@ private data class DropImportTarget(
 )
 
 fun handleIosDroppedFile(url: NSURL?) {
-    val sourceUrl = url ?: return
-    val sourcePath = sourceUrl.path?.trim().orEmpty()
-    if (sourcePath.isEmpty()) return
+    handleIosDroppedSources(listOfNotNull(url))
+}
+
+fun handleIosDroppedFiles(urls: NSArray) {
+    val sourceUrls = buildList {
+        repeat(urls.count.toInt()) { index ->
+            (urls.objectAtIndex(index.toULong()) as? NSURL)?.let(::add)
+        }
+    }
+    handleIosDroppedSources(sourceUrls)
+}
+
+private fun handleIosDroppedSources(urls: List<NSURL>) {
+    val sourcePaths = urls.mapNotNull { sourceUrl ->
+        sourceUrl.path?.trim()?.takeIf { path -> path.isNotEmpty() }
+    }.distinct()
+    if (sourcePaths.isEmpty()) return
+
+    val deliverToShareList = ShareListDropRegistry.hasReceiver()
 
     initKoin()
     val koin = KoinPlatformTools.defaultContext().get()
     val fileState = koin.get<FileState>()
 
     dropImportScope.launch {
-        val sourceFile = withContext(Dispatchers.Default) {
-            FileUtils.getFile(FileAccessPermission.Allowed, sourcePath).getOrNull()?.withCopy(
-                protocol = FileProtocol.Local,
-                protocolId = "",
-            )
+        val sourceResults = withContext(Dispatchers.Default) {
+            sourcePaths.map { sourcePath ->
+                sourcePath to FileUtils.getFile(FileAccessPermission.Allowed, sourcePath)
+                    .getOrNull()
+                    ?.withCopy(
+                        protocol = FileProtocol.Local,
+                        protocolId = "",
+                    )
+            }
         }
 
-        if (sourceFile == null) {
+        sourceResults.filter { (_, sourceFile) -> sourceFile == null }.forEach { (sourcePath, _) ->
             LogKit.e(AppStrings.ui_ios_drag_drop_import_failed_unable_read_temporary_file.format(arg0 = (sourcePath).toString()))
             cleanupStagedDropSource(sourcePath)
+        }
+        val sourceFiles = sourceResults.mapNotNull { (_, sourceFile) -> sourceFile }
+        if (sourceFiles.isEmpty()) {
+            LogKit.w(AppStrings.ui_share_drop_no_importable_content)
+            return@launch
+        }
+
+        if (deliverToShareList) {
+            val normalizedFiles = normalizeShareListDropFiles(sourceFiles)
+            if (ShareListDropRegistry.deliver(normalizedFiles)) {
+                normalizedFiles.forEach { file ->
+                    ShareListDropResourceRegistry.register(listOf(file.path)) {
+                        cleanupStagedDropSource(file.path)
+                    }
+                }
+            } else {
+                normalizedFiles.forEach { file -> cleanupStagedDropSource(file.path) }
+            }
             return@launch
         }
 
         val target = resolveDropImportTarget(fileState)
-        enqueueDropImport(fileState, sourceFile, target)
+        sourceFiles.forEach { sourceFile ->
+            enqueueDropImport(fileState, sourceFile, target)
+        }
     }
+}
+
+fun releaseIosDropImportResources() {
+    ShareListDropResourceRegistry.releaseAll()
 }
 
 private suspend fun resolveDropImportTarget(fileState: FileState): DropImportTarget {

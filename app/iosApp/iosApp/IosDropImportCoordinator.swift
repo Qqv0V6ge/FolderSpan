@@ -18,20 +18,33 @@ enum IosDropImportCoordinator {
         guard !supportedProviders.isEmpty else {
             return false
         }
-        supportedProviders.forEach { provider in
-            loadDroppedItem(from: provider)
+
+        let group = DispatchGroup()
+        let resultLock = NSLock()
+        var stagedURLs = Array<URL?>(repeating: nil, count: supportedProviders.count)
+        for (index, provider) in supportedProviders.enumerated() {
+            group.enter()
+            loadDroppedItem(from: provider) { stagedURL in
+                resultLock.lock()
+                stagedURLs[index] = stagedURL
+                resultLock.unlock()
+                group.leave()
+            }
+        }
+        group.notify(queue: .main) {
+            let completedURLs = stagedURLs.compactMap { $0 }
+            guard !completedURLs.isEmpty else { return }
+            IosDropImportHandlerKt.handleIosDroppedFiles(
+                urls: completedURLs.map { $0 as Any }
+            )
         }
         return true
     }
 
-    private static func loadDroppedItem(from provider: NSItemProvider) {
-        let completion: (URL?) -> Void = { stagedURL in
-            guard let stagedURL else { return }
-            DispatchQueue.main.async {
-                IosDropImportHandlerKt.handleIosDroppedFile(url: stagedURL)
-            }
-        }
-
+    private static func loadDroppedItem(
+        from provider: NSItemProvider,
+        completion: @escaping (URL?) -> Void
+    ) {
         if let typeIdentifier = preferredTypeIdentifier(for: provider) {
             loadDroppedURL(from: provider, typeIdentifier: typeIdentifier, completion: completion)
             return

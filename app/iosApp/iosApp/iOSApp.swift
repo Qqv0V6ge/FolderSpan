@@ -118,6 +118,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
         let handled = QuickActionHandlerKt.handleQuickAction(type: shortcutItem.type)
         completionHandler(handled)
     }
+
+    func applicationWillTerminate(_ application: UIApplication) {
+        IosDropImportHandlerKt.releaseIosDropImportResources()
+    }
 }
 
 class SceneDelegate: UIResponder, UIWindowSceneDelegate {

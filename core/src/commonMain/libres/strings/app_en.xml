@@ -2345,4 +2345,6 @@
     <string name="ui_notification_select">Select notifications</string>
     <string name="ui_notification_dismiss">Dismiss notification</string>
     <string name="ui_notification_detail_placeholder">Select a notification to see its details</string>
+    <string name="ui_share_drop_no_importable_content">No content that can be added to the share list was detected</string>
+    <string name="ui_share_drop_content_uri_unavailable">This content URI cannot be used for link sharing and was skipped</string>
 </resources>
