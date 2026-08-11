@@ -101,9 +101,9 @@ private fun FeedbackTicketDetailPaneRoute(
     }
     val state by viewModel.state.collectAsState()
     val session by SessionManager.session.collectAsState()
-    val attachmentController = rememberFeedbackAttachmentController()
     val attachmentPicker = LocalFeedbackAttachmentPicker.current
-    val attachmentSaver = LocalFeedbackAttachmentSaver.current
+    val destinationPicker = LocalFeedbackDownloadDestinationPicker.current
+    val attachmentTransferSaver = LocalFeedbackAttachmentTransferSaver.current
     val currentOnDeleted by rememberUpdatedState(onDeleted)
     val currentOnTicketChanged by rememberUpdatedState(onTicketChanged)
 
@@ -111,26 +111,11 @@ private fun FeedbackTicketDetailPaneRoute(
         viewModel.onSessionChanged(session)
         if (session != null) viewModel.load()
     }
-    LaunchedEffect(viewModel, attachmentController, attachmentSaver) {
+    LaunchedEffect(viewModel) {
         viewModel.effect.collect { effect ->
             when (effect) {
                 FeedbackDetailEffect.Changed -> currentOnTicketChanged()
                 FeedbackDetailEffect.Deleted -> currentOnDeleted()
-                is FeedbackDetailEffect.SaveDownload -> {
-                    val onResult = { result: Result<Boolean> ->
-                        viewModel.reportMessage(
-                            result.fold(
-                                onSuccess = { saved -> if (saved) AppStrings.ui_feedback_attachment_saved else null },
-                                onFailure = { it.message ?: AppStrings.ui_feedback_attachment_save_failed },
-                            ),
-                        )
-                    }
-                    if (attachmentSaver != null) {
-                        attachmentSaver.save(effect.file, onResult)
-                    } else {
-                        attachmentController.save(effect.file, onResult)
-                    }
-                }
             }
         }
     }
@@ -151,7 +136,26 @@ private fun FeedbackTicketDetailPaneRoute(
         }
     }
     val onDownloadAttachment = { attachmentUuid: String, originalName: String ->
-        viewModel.download(attachmentUuid, originalName)
+        viewModel.beginDownloadDestinationSelection(attachmentUuid, originalName)
+        val picker = destinationPicker
+        val saver = attachmentTransferSaver
+        if (picker == null || saver == null) {
+            viewModel.cancelDownloadDestinationSelection()
+            viewModel.reportMessage(AppStrings.ui_feedback_attachment_save_failed)
+        } else {
+            picker.select(originalName) { result ->
+                result.fold(
+                    onSuccess = { destination ->
+                        if (destination == null) viewModel.cancelDownloadDestinationSelection()
+                        else viewModel.confirmDownloadDestination(destination, saver)
+                    },
+                    onFailure = { error ->
+                        viewModel.cancelDownloadDestinationSelection()
+                        viewModel.reportMessage(error.message)
+                    },
+                )
+            }
+        }
     }
 
     FeedbackTicketDetailPane(

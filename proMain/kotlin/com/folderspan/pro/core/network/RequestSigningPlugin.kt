@@ -31,6 +31,10 @@ internal data class RequestSigningConfig(
     val nonceProvider: () -> String = { generateNonceBlocking() },
 )
 
+internal interface ReplayableRequestContent {
+    fun replayableBodyBytes(): ByteArray
+}
+
 internal val RequestSigningPlugin = createClientPlugin(
     "RequestSigningPlugin",
     ::RequestSigningPluginConfig,
@@ -78,6 +82,7 @@ private fun Parameters.toPairs(): List<Pair<String, String>> =
 private fun OutgoingContent.replayableBodyBytes(): ByteArray =
     when {
         isEmpty() -> ByteArray(0)
+        this is ReplayableRequestContent -> replayableBodyBytes()
         this is OutgoingContent.ByteArrayContent -> bytes()
         this is OutgoingContent.ContentWrapper -> delegate().replayableBodyBytes()
         else -> error("Request signing only supports replayable request bodies: ${this::class}")

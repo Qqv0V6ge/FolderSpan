@@ -4,11 +4,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.folderspan.pro.core.common.ApiResult
 import com.folderspan.pro.core.datastore.AuthSession
-import com.folderspan.pro.domain.model.FeedbackDownload
+import com.folderspan.pro.domain.model.FeedbackTransferProgress
 import com.folderspan.pro.domain.model.FeedbackUpdate
 import com.folderspan.pro.domain.model.FeedbackUpload
 import com.folderspan.pro.domain.usecase.FeedbackSessionService
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -21,7 +22,6 @@ import kotlinx.coroutines.launch
 sealed interface FeedbackDetailEffect {
     data object Changed : FeedbackDetailEffect
     data object Deleted : FeedbackDetailEffect
-    data class SaveDownload(val file: FeedbackDownload) : FeedbackDetailEffect
 }
 
 class FeedbackTicketDetailViewModel(
@@ -37,6 +37,7 @@ class FeedbackTicketDetailViewModel(
     private var session: AuthSession? = null
     private var loadJob: Job? = null
     private var operationJob: Job? = null
+    private var attachmentTransferJob: Job? = null
 
     fun onSessionChanged(session: AuthSession?) {
         this.session = session
@@ -128,10 +129,40 @@ class FeedbackTicketDetailViewModel(
         },
     )
 
-    fun upload(upload: FeedbackUpload) = runOperation(
-        operation = FeedbackDetailOperation.Upload,
-        block = { current -> sessionService.upload(current.uuid, upload, session, onUnauthorized) },
-    )
+    fun upload(upload: FeedbackUpload) {
+        if (!canStartAttachmentTransfer()) return
+        _state.update {
+            it.copy(
+                refreshMessage = null,
+                attachmentTransfer = FeedbackAttachmentTransferState(
+                    kind = FeedbackAttachmentTransferKind.Upload,
+                    fileName = upload.fileName,
+                    phase = FeedbackAttachmentTransferPhase.Preparing,
+                    totalBytes = upload.bytes.size.toLong(),
+                ),
+            )
+        }
+        startAttachmentTransfer {
+            updateTransferPhase(FeedbackAttachmentTransferPhase.Transferring)
+            val publish = TransferProgressPublisher(::publishTransferProgress)
+            when (
+                val result = sessionService.upload(
+                    _state.value.uuid,
+                    upload,
+                    session,
+                    onUnauthorized,
+                    publish::emit,
+                )
+            ) {
+                is ApiResult.Success -> {
+                    completeTransfer(upload.bytes.size.toLong())
+                    _effect.tryEmit(FeedbackDetailEffect.Changed)
+                    load(force = true)
+                }
+                is ApiResult.Failure -> failTransfer(result.message)
+            }
+        }
+    }
 
     fun deleteAttachment(attachmentUuid: String) = runOperation(
         operation = FeedbackDetailOperation.DeleteAttachment,
@@ -140,24 +171,107 @@ class FeedbackTicketDetailViewModel(
         },
     )
 
-    fun download(attachmentUuid: String, fallbackFileName: String?) = runOperation(
-        operation = FeedbackDetailOperation.Download,
-        refreshAfterSuccess = false,
-        refreshAfterFailure = false,
-        block = { current -> sessionService.download(current.uuid, attachmentUuid, session, onUnauthorized) },
-        onSuccess = { result ->
-            _effect.tryEmit(
-                FeedbackDetailEffect.SaveDownload(
-                    result.copy(
-                        fileName = sanitizeFeedbackAttachmentFileName(result.fileName)
-                            ?: sanitizeFeedbackAttachmentFileName(fallbackFileName),
-                    ),
+    fun beginDownloadDestinationSelection(attachmentUuid: String, fallbackFileName: String?) {
+        if (!canStartAttachmentTransfer()) return
+        val safeName = sanitizeFeedbackAttachmentFileName(fallbackFileName) ?: "feedback-attachment.bin"
+        _state.update {
+            it.copy(
+                refreshMessage = null,
+                attachmentTransfer = FeedbackAttachmentTransferState(
+                    kind = FeedbackAttachmentTransferKind.Download,
+                    attachmentUuid = attachmentUuid,
+                    fileName = safeName,
+                    phase = FeedbackAttachmentTransferPhase.SelectingDestination,
                 ),
             )
-        },
-    )
+        }
+    }
+
+    fun cancelDownloadDestinationSelection() {
+        val transfer = _state.value.attachmentTransfer ?: return
+        if (transfer.phase != FeedbackAttachmentTransferPhase.SelectingDestination) return
+        _state.update { it.copy(attachmentTransfer = null) }
+    }
+
+    fun confirmDownloadDestination(
+        destination: FeedbackDownloadDestination,
+        saver: FeedbackAttachmentTransferSaver,
+    ) {
+        val pending = _state.value.attachmentTransfer ?: return
+        if (pending.phase != FeedbackAttachmentTransferPhase.SelectingDestination) return
+        _state.update {
+            it.copy(
+                attachmentTransfer = pending.copy(
+                    destination = destination,
+                    phase = FeedbackAttachmentTransferPhase.Preparing,
+                ),
+            )
+        }
+        startAttachmentTransfer {
+            updateTransferPhase(FeedbackAttachmentTransferPhase.Transferring)
+            val downloadPublisher = TransferProgressPublisher(::publishTransferProgress)
+            when (
+                val result = sessionService.download(
+                    uuid = _state.value.uuid,
+                    attachmentUuid = pending.attachmentUuid.orEmpty(),
+                    session = session,
+                    onUnauthorized = onUnauthorized,
+                    onProgress = downloadPublisher::emit,
+                )
+            ) {
+                is ApiResult.Failure -> failTransfer(result.message)
+                is ApiResult.Success -> {
+                    val safeName = sanitizeFeedbackAttachmentFileName(result.data.fileName)
+                        ?: sanitizeFeedbackAttachmentFileName(pending.fileName)
+                        ?: "feedback-attachment.bin"
+                    val download = result.data.copy(fileName = safeName)
+                    updateTransferPhase(
+                        phase = FeedbackAttachmentTransferPhase.Saving,
+                        fileName = safeName,
+                        transferredBytes = 0L,
+                        totalBytes = download.bytes.size.toLong(),
+                    )
+                    val savePublisher = TransferProgressPublisher(::publishTransferProgress)
+                    saver.save(destination, download, savePublisher::emit).fold(
+                        onSuccess = { saved ->
+                            if (saved) {
+                                completeTransfer(download.bytes.size.toLong())
+                                reportMessage(strings.AppStrings.ui_feedback_attachment_saved)
+                            } else {
+                                failTransfer(strings.AppStrings.ui_feedback_attachment_save_failed)
+                            }
+                        },
+                        onFailure = { error ->
+                            failTransfer(
+                                error.message ?: strings.AppStrings.ui_feedback_attachment_save_failed,
+                            )
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    fun cancelAttachmentTransfer() {
+        attachmentTransferJob?.cancel()
+        attachmentTransferJob = null
+        _state.update { state ->
+            val transfer = state.attachmentTransfer
+            if (transfer?.isActive == true) {
+                state.copy(
+                    attachmentTransfer = transfer.copy(
+                        phase = FeedbackAttachmentTransferPhase.Cancelled,
+                        cancelled = true,
+                    ),
+                )
+            } else {
+                state
+            }
+        }
+    }
 
     fun cancelOperation() {
+        cancelAttachmentTransfer()
         operationJob?.cancel()
         operationJob = null
         loadJob?.cancel()
@@ -169,7 +283,7 @@ class FeedbackTicketDetailViewModel(
     }
 
     private fun markReadInBackground() {
-        if (_state.value.operation != null) return
+        if (_state.value.operation != null || _state.value.attachmentTransfer?.isActive == true) return
         viewModelScope.launch {
             _state.update { it.copy(operation = FeedbackDetailOperation.MarkRead) }
             val result = sessionService.markRead(_state.value.uuid, session, onUnauthorized)
@@ -190,7 +304,7 @@ class FeedbackTicketDetailViewModel(
         block: suspend (FeedbackTicketDetailUiState) -> ApiResult<T>,
         onSuccess: (T) -> Unit = {},
     ) {
-        if (_state.value.operation != null) return
+        if (_state.value.operation != null || _state.value.attachmentTransfer?.isActive == true) return
         _state.update { it.copy(operation = operation, refreshMessage = null) }
         val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             try {
@@ -220,6 +334,118 @@ class FeedbackTicketDetailViewModel(
         }
         operationJob = job
         job.start()
+    }
+
+    private fun canStartAttachmentTransfer(): Boolean =
+        _state.value.operation == null && _state.value.attachmentTransfer?.isActive != true
+
+    private fun startAttachmentTransfer(block: suspend () -> Unit) {
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            try {
+                block()
+            } catch (error: CancellationException) {
+                _state.update { state ->
+                    val transfer = state.attachmentTransfer
+                    if (transfer?.isActive == true) {
+                        state.copy(
+                            attachmentTransfer = transfer.copy(
+                                phase = FeedbackAttachmentTransferPhase.Cancelled,
+                                cancelled = true,
+                            ),
+                        )
+                    } else {
+                        state
+                    }
+                }
+            } catch (error: Throwable) {
+                failTransfer(error.message ?: strings.AppStrings.ui_operation_failed)
+            } finally {
+                val currentJob = currentCoroutineContext()[Job]
+                if (attachmentTransferJob === currentJob) attachmentTransferJob = null
+            }
+        }
+        attachmentTransferJob = job
+        job.start()
+    }
+
+    private fun updateTransferPhase(
+        phase: FeedbackAttachmentTransferPhase,
+        fileName: String? = null,
+        transferredBytes: Long? = null,
+        totalBytes: Long? = null,
+    ) {
+        _state.update { state ->
+            val transfer = state.attachmentTransfer ?: return@update state
+            state.copy(
+                attachmentTransfer = transfer.copy(
+                    phase = phase,
+                    fileName = fileName ?: transfer.fileName,
+                    transferredBytes = transferredBytes ?: transfer.transferredBytes,
+                    totalBytes = totalBytes ?: transfer.totalBytes,
+                ),
+            )
+        }
+    }
+
+    private fun publishTransferProgress(progress: FeedbackTransferProgress) {
+        _state.update { state ->
+            val transfer = state.attachmentTransfer ?: return@update state
+            val transferred = progress.transferredBytes.coerceAtLeast(transfer.transferredBytes)
+            val total = progress.totalBytes ?: transfer.totalBytes
+            state.copy(
+                attachmentTransfer = transfer.copy(
+                    transferredBytes = total?.let { transferred.coerceAtMost(it) } ?: transferred,
+                    totalBytes = total,
+                ),
+            )
+        }
+    }
+
+    private fun completeTransfer(totalBytes: Long) {
+        _state.update { state ->
+            val transfer = state.attachmentTransfer ?: return@update state
+            state.copy(
+                attachmentTransfer = transfer.copy(
+                    phase = FeedbackAttachmentTransferPhase.Completed,
+                    transferredBytes = totalBytes,
+                    totalBytes = totalBytes,
+                    completed = true,
+                ),
+            )
+        }
+    }
+
+    private fun failTransfer(message: String) {
+        _state.update { state ->
+            val transfer = state.attachmentTransfer ?: return@update state
+            state.copy(
+                refreshMessage = message.takeIf(String::isNotBlank),
+                attachmentTransfer = transfer.copy(
+                    phase = FeedbackAttachmentTransferPhase.Failed,
+                    failureMessage = message,
+                ),
+            )
+        }
+    }
+}
+
+private class TransferProgressPublisher(
+    private val publish: (FeedbackTransferProgress) -> Unit,
+) {
+    private var lastPublishedBytes = -1L
+
+    suspend fun emit(progress: FeedbackTransferProgress) {
+        val transferred = progress.transferredBytes.coerceAtLeast(0L)
+        if (transferred < lastPublishedBytes) return
+        val terminal = progress.totalBytes?.let { transferred >= it } == true
+        if (
+            lastPublishedBytes < 0L ||
+            terminal ||
+            transferred - lastPublishedBytes >= 256L * 1024L
+        ) {
+            lastPublishedBytes = transferred
+            publish(progress.copy(transferredBytes = transferred))
+        }
     }
 }
 

@@ -22,6 +22,8 @@ import com.folderspan.pro.domain.model.FeedbackOperationResult
 import com.folderspan.pro.domain.model.FeedbackPage
 import com.folderspan.pro.domain.model.FeedbackUpdate
 import com.folderspan.pro.domain.model.FeedbackUpload
+import com.folderspan.pro.domain.model.FeedbackTransferProgressCallback
+import com.folderspan.pro.domain.model.SUPPORTED_FEEDBACK_ATTACHMENT_EXTENSIONS
 import com.folderspan.pro.domain.repository.FeedbackRepository
 import strings.AppStrings
 
@@ -90,11 +92,17 @@ class DefaultFeedbackRepository(
         uuid: String,
         upload: FeedbackUpload,
         token: String,
+        onProgress: FeedbackTransferProgressCallback,
     ): ApiResult<FeedbackAttachment> {
         if (upload.bytes.size.toLong() > MAX_FEEDBACK_ATTACHMENT_BYTES) {
             return ApiResult.Failure(AppStrings.ui_feedback_attachment_limit)
         }
-        return api.upload(uuid, upload, token).flatMapSuccess { it.toFeedbackAttachmentResult() }
+        val extension = upload.fileName.substringAfterLast('.', "").lowercase()
+        if (extension !in SUPPORTED_FEEDBACK_ATTACHMENT_EXTENSIONS) {
+            return ApiResult.Failure(AppStrings.ui_feedback_attachment_type_unsupported)
+        }
+        return api.upload(uuid, upload, token, onProgress)
+            .flatMapSuccess { it.toFeedbackAttachmentResult() }
     }
 
     override suspend fun deleteAttachment(
@@ -109,7 +117,8 @@ class DefaultFeedbackRepository(
         uuid: String,
         attachmentUuid: String,
         token: String,
-    ): ApiResult<FeedbackDownload> = api.download(uuid, attachmentUuid, token)
+        onProgress: FeedbackTransferProgressCallback,
+    ): ApiResult<FeedbackDownload> = api.download(uuid, attachmentUuid, token, onProgress)
 }
 
 private inline fun <T, R> ApiResult<T>.flatMapSuccess(transform: (T) -> ApiResult<R>): ApiResult<R> =

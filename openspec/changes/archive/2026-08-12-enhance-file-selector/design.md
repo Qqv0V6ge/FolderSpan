@@ -52,9 +52,9 @@ Extension and size rules apply only to non-directory entries. Directories remain
 
 ### 3. Derive List or Grid from actual container width
 
-`FileSelector` measures its own available width instead of reading a global window-size class. Below 600 dp it keeps the information-dense `LazyColumn`. At 600 dp and above it uses `LazyVerticalGrid` with adaptive columns and an approximate minimum tile width of 220 dp.
+`FileSelector` measures its own available width instead of reading a global window-size class. Below 600 dp it keeps the information-dense `LazyColumn`. At 600 dp and above it uses `LazyVerticalGrid` with adaptive columns, a 280 dp minimum tile width, and a 168 dp minimum tile height. This avoids excessive column counts on wide desktop windows.
 
-Both layouts consume the same sorted, filtered, and selection-aware entry model. They share directory activation, constraints, hidden-file behavior, sorting, rejection feedback, focus, keyboard, and accessibility semantics. Grid tiles use a flat treatment with icon, name, useful metadata, focus/hover state, and selection indication rather than a Card per file.
+Both layouts consume the same sorted, filtered, and selection-aware entry model. They share directory activation, constraints, hidden-file behavior, sorting, rejection feedback, focus, keyboard, and accessibility semantics. Grid tiles use a flat treatment with a prominent centered icon, centered name and useful metadata, plus a top-end selection indication, rather than a Card per file.
 
 Path and selection state survive responsive changes. Scroll state is keyed by current path and the nearest visible item is restored when switching between List and Grid.
 
@@ -78,7 +78,7 @@ Compose tests cover display-only and selection-only behavior, simultaneous const
 
 - [File metadata can be stale or unavailable] → Treat selector constraints as early user feedback, return a typed unavailable-size violation, and require callers to retain authoritative validation before side effects.
 - [Switching lazy containers can lose scroll position] → Key state by path and restore the nearest visible entry during layout transitions.
-- [Grid tiles can become too narrow or truncate names] → Use adaptive columns with a tested minimum tile width and bounded metadata lines.
+- [Grid tiles can become too narrow or look like miniature list rows] → Use adaptive columns with tested minimum width and height, a prominent icon, and bounded text lines.
 - [A full-size dialog can overlap system bars or software keyboards] → Apply safe drawing and IME insets while keeping header/footer independently laid out.
 - [Two new constraints can conflict with existing filters] → Define intersection semantics explicitly and keep unrestricted defaults for source compatibility.
 

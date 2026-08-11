@@ -6,6 +6,8 @@ import com.folderspan.pro.core.datastore.SessionManager
 import com.folderspan.pro.domain.model.FeedbackAttachment
 import com.folderspan.pro.domain.model.FeedbackDownload
 import com.folderspan.pro.domain.model.FeedbackPage
+import com.folderspan.pro.domain.model.FeedbackTransferProgress
+import com.folderspan.pro.domain.model.FeedbackUpload
 import com.folderspan.pro.domain.usecase.FeedbackSessionService
 import com.folderspan.pro.testing.FakeFeedbackRepository
 import com.folderspan.pro.testing.FakeUserRepository
@@ -14,9 +16,7 @@ import com.folderspan.pro.testing.feedbackSummary
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.*
 import kotlinx.datetime.TimeZone
 import org.junit.Rule
@@ -172,26 +172,168 @@ class FeedbackViewModelTest {
     }
 
     @Test
-    fun downloadFallsBackToSanitizedAttachmentMetadataName() = runTest {
+    fun destinationSelectionCancelDoesNotStartDownload() = runTest {
+        var downloadCalls = 0
         val repository = FakeFeedbackRepository().apply {
-            downloadHandler = { _, _, _ ->
+            downloadHandler = { _, _, _, _ ->
+                downloadCalls++
+                ApiResult.Failure("unexpected")
+            }
+        }
+        val viewModel = detailViewModel(repository)
+        viewModel.onSessionChanged(AuthSession("token"))
+
+        viewModel.beginDownloadDestinationSelection("attachment", "diagnostic.log")
+        assertEquals(
+            FeedbackAttachmentTransferPhase.SelectingDestination,
+            viewModel.state.value.attachmentTransfer?.phase,
+        )
+        viewModel.cancelDownloadDestinationSelection()
+        advanceUntilIdle()
+
+        assertEquals(0, downloadCalls)
+        assertEquals(null, viewModel.state.value.attachmentTransfer)
+    }
+
+    @Test
+    fun downloadFallsBackToSanitizedMetadataNameAndPublishesDownloadAndSavePhases() = runTest {
+        val observedNetworkProgress = mutableListOf<FeedbackTransferProgress>()
+        val networkGate = CompletableDeferred<Unit>()
+        val saveGate = CompletableDeferred<Unit>()
+        val repository = FakeFeedbackRepository().apply {
+            downloadHandler = { _, _, _, onProgress ->
+                onProgress(FeedbackTransferProgress(0, 3))
+                onProgress(FeedbackTransferProgress(3, 3))
+                observedNetworkProgress += FeedbackTransferProgress(3, 3)
+                networkGate.await()
                 ApiResult.Success(FeedbackDownload(fileName = null, contentType = "text/plain", bytes = byteArrayOf(1)))
             }
         }
-        val viewModel = FeedbackTicketDetailViewModel(
-            uuid = "ticket",
-            sessionService = FeedbackSessionService(repository, FakeUserRepository(), sessionProvider = { null }),
-            onUnauthorized = {},
-        )
+        val viewModel = detailViewModel(repository)
         viewModel.onSessionChanged(AuthSession("token"))
-        val effect = backgroundScope.async { viewModel.effect.first() }
-        runCurrent()
+        var savedName: String? = null
+        val destination = FeedbackDownloadDestination("/exports")
+        val saver = FeedbackAttachmentTransferSaver { actualDestination, download, onProgress ->
+            assertEquals(destination, actualDestination)
+            savedName = download.fileName
+            onProgress(FeedbackTransferProgress(0, download.bytes.size.toLong()))
+            saveGate.await()
+            onProgress(FeedbackTransferProgress(download.bytes.size.toLong(), download.bytes.size.toLong()))
+            Result.success(true)
+        }
 
-        viewModel.download("attachment", "../diagnostic.log")
+        viewModel.beginDownloadDestinationSelection("attachment", "../diagnostic.log")
+        viewModel.confirmDownloadDestination(destination, saver)
+        assertEquals(
+            FeedbackAttachmentTransferPhase.Preparing,
+            viewModel.state.value.attachmentTransfer?.phase,
+        )
+        runCurrent()
+        assertEquals(
+            FeedbackAttachmentTransferPhase.Transferring,
+            viewModel.state.value.attachmentTransfer?.phase,
+        )
+        networkGate.complete(Unit)
+        runCurrent()
+        assertEquals(
+            FeedbackAttachmentTransferPhase.Saving,
+            viewModel.state.value.attachmentTransfer?.phase,
+        )
+        saveGate.complete(Unit)
         advanceUntilIdle()
 
-        val saved = assertIs<FeedbackDetailEffect.SaveDownload>(effect.await()).file
-        assertEquals("diagnostic.log", saved.fileName)
+        val transfer = assertNotNull(viewModel.state.value.attachmentTransfer)
+        assertEquals("diagnostic.log", savedName)
+        assertEquals(destination, transfer.destination)
+        assertEquals(FeedbackAttachmentTransferPhase.Completed, transfer.phase)
+        assertTrue(transfer.completed)
+        assertTrue(observedNetworkProgress.isNotEmpty())
+        assertEquals(strings.AppStrings.ui_feedback_attachment_saved, viewModel.state.value.refreshMessage)
+    }
+
+    @Test
+    fun uploadOwnsSingleTransferJobPublishesMonotonicProgressAndRefreshesAfterSuccess() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        var detailCalls = 0
+        val repository = FakeFeedbackRepository().apply {
+            detailHandler = { uuid, _ ->
+                detailCalls++
+                ApiResult.Success(feedbackCase(uuid))
+            }
+            uploadHandler = { _, upload, _, onProgress ->
+                onProgress(FeedbackTransferProgress(0, upload.bytes.size.toLong()))
+                onProgress(FeedbackTransferProgress(300_000, upload.bytes.size.toLong()))
+                onProgress(FeedbackTransferProgress(100_000, upload.bytes.size.toLong()))
+                gate.await()
+                onProgress(FeedbackTransferProgress(upload.bytes.size.toLong(), upload.bytes.size.toLong()))
+                ApiResult.Success(
+                    FeedbackAttachment("uploaded", upload.fileName, upload.contentType, upload.bytes.size.toLong(), "now"),
+                )
+            }
+        }
+        val viewModel = detailViewModel(repository)
+        viewModel.onSessionChanged(AuthSession("token"))
+        val upload = FeedbackUpload("trace.log", "text/plain", ByteArray(400_000))
+
+        viewModel.upload(upload)
+        runCurrent()
+        assertEquals(FeedbackAttachmentTransferKind.Upload, viewModel.state.value.attachmentTransfer?.kind)
+        assertEquals(300_000, viewModel.state.value.attachmentTransfer?.transferredBytes)
+
+        viewModel.beginDownloadDestinationSelection("other", "other.log")
+        assertEquals(FeedbackAttachmentTransferKind.Upload, viewModel.state.value.attachmentTransfer?.kind)
+
+        gate.complete(Unit)
+        advanceUntilIdle()
+        val transfer = assertNotNull(viewModel.state.value.attachmentTransfer)
+        assertEquals(FeedbackAttachmentTransferPhase.Completed, transfer.phase)
+        assertEquals(400_000, transfer.transferredBytes)
+        assertEquals(1, detailCalls)
+    }
+
+    @Test
+    fun cancellingTransferCancelsWorkAndPublishesTerminalCancellation() = runTest {
+        val started = CompletableDeferred<Unit>()
+        val cancelled = CompletableDeferred<Unit>()
+        val repository = FakeFeedbackRepository().apply {
+            uploadHandler = { _, _, _, _ ->
+                started.complete(Unit)
+                try {
+                    awaitCancellation()
+                } finally {
+                    cancelled.complete(Unit)
+                }
+            }
+        }
+        val viewModel = detailViewModel(repository)
+        viewModel.onSessionChanged(AuthSession("token"))
+
+        viewModel.upload(FeedbackUpload("trace.log", "text/plain", byteArrayOf(1)))
+        runCurrent()
+        started.await()
+        viewModel.cancelAttachmentTransfer()
+        runCurrent()
+
+        assertTrue(cancelled.isCompleted)
+        val transfer = assertNotNull(viewModel.state.value.attachmentTransfer)
+        assertEquals(FeedbackAttachmentTransferPhase.Cancelled, transfer.phase)
+        assertTrue(transfer.cancelled)
+    }
+
+    @Test
+    fun transferFailureIsAssociatedWithTheAttachmentAction() = runTest {
+        val repository = FakeFeedbackRepository().apply {
+            uploadHandler = { _, _, _, _ -> ApiResult.Failure("network down") }
+        }
+        val viewModel = detailViewModel(repository)
+        viewModel.onSessionChanged(AuthSession("token"))
+
+        viewModel.upload(FeedbackUpload("trace.log", "text/plain", byteArrayOf(1)))
+        advanceUntilIdle()
+
+        val transfer = assertNotNull(viewModel.state.value.attachmentTransfer)
+        assertEquals(FeedbackAttachmentTransferPhase.Failed, transfer.phase)
+        assertEquals("network down", transfer.failureMessage)
     }
 
     @Test
@@ -255,6 +397,12 @@ class FeedbackViewModelTest {
         assertEquals("server-time", formatFeedbackDateTime("server-time", shanghai))
         assertEquals(strings.AppStrings.ui_unknown, formatFeedbackDateTime("", shanghai))
     }
+
+    private fun detailViewModel(repository: FakeFeedbackRepository) = FeedbackTicketDetailViewModel(
+        uuid = "ticket",
+        sessionService = FeedbackSessionService(repository, FakeUserRepository(), sessionProvider = { null }),
+        onUnauthorized = {},
+    )
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)

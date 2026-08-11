@@ -71,6 +71,26 @@ class FileSelectorEntryRegionTest {
     }
 
     @Test
+    fun wideGridKeepsTilesLargeEnoughToReadComfortably() = runComposeUiTest {
+        setContent {
+            MaterialTheme {
+                Box(Modifier.size(1200.dp, 400.dp)) {
+                    TestEntryRegion(entries = sampleEntries())
+                }
+            }
+        }
+
+        lateinit var firstBounds: DpRect
+        runOnIdle {
+            firstBounds = onNodeWithTag(fileSelectorEntryTestTag("/first.txt"))
+                .getUnclippedBoundsInRoot()
+        }
+
+        assertTrue(firstBounds.right - firstBounds.left >= 280.dp)
+        assertTrue(firstBounds.bottom - firstBounds.top >= 168.dp)
+    }
+
+    @Test
     fun runtimeResizeRetainsSelectionAndRestoresNearestVisibleEntry() = runComposeUiTest {
         var width by mutableStateOf(599.dp)
         var selected by mutableStateOf(false)

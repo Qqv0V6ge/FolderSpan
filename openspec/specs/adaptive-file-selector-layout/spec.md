@@ -1,8 +1,10 @@
+# adaptive-file-selector-layout Specification
+
 ## Purpose
 
 Use the available window area efficiently by adapting file browsing between compact lists and multi-column grids while keeping selector dialogs usable at full size.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: File selector adapts its item layout to available width
 The file selector SHALL render entries as a single-column list in compact containers and as an adaptive multi-column grid when the container has sufficient horizontal space.
@@ -41,6 +43,11 @@ The adaptive grid SHALL present compact, readable file tiles without wrapping ev
 - **WHEN** the selector uses grid layout
 - **THEN** each entry uses a flat tile with clear icon, name, metadata, focus, hover, and selected states
 - **AND** selection remains distinguishable without a persistent card background
+
+#### Scenario: Expanded grid remains readable on a wide window
+- **WHEN** the selector uses grid layout with abundant horizontal space
+- **THEN** adaptive entries remain at least 280 dp wide and 168 dp high
+- **AND** each entry presents a prominent centered file icon instead of collapsing into a miniature list row
 
 ### Requirement: Full-size file-selector dialogs use all available space
 The reusable full-size file-selector dialog shell SHALL use the available window width and height, subject only to safe drawing insets, instead of applying a fixed maximum content width.

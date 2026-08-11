@@ -12,6 +12,7 @@ import com.folderspan.pro.domain.model.FeedbackOperationResult
 import com.folderspan.pro.domain.model.FeedbackPage
 import com.folderspan.pro.domain.model.FeedbackUpdate
 import com.folderspan.pro.domain.model.FeedbackUpload
+import com.folderspan.pro.domain.model.FeedbackTransferProgressCallback
 import com.folderspan.pro.domain.repository.FeedbackRepository
 import com.folderspan.pro.domain.repository.UserRepository
 import strings.AppStrings
@@ -112,9 +113,10 @@ class FeedbackSessionService(
         upload: FeedbackUpload,
         session: AuthSession?,
         onUnauthorized: () -> Unit,
+        onProgress: FeedbackTransferProgressCallback = {},
     ): ApiResult<FeedbackAttachment> =
         authorized(session, AppStrings.ui_feedback_upload_attachment, onUnauthorized) { token ->
-            repository.upload(uuid, upload, token)
+            repository.upload(uuid, upload, token, onProgress)
         }
 
     suspend fun deleteAttachment(
@@ -132,9 +134,10 @@ class FeedbackSessionService(
         attachmentUuid: String,
         session: AuthSession?,
         onUnauthorized: () -> Unit,
+        onProgress: FeedbackTransferProgressCallback = {},
     ): ApiResult<FeedbackDownload> =
         authorized(session, AppStrings.ui_feedback_download_attachment, onUnauthorized) { token ->
-            repository.download(uuid, attachmentUuid, token)
+            repository.download(uuid, attachmentUuid, token, onProgress)
         }
 
     private suspend fun <T> authorized(

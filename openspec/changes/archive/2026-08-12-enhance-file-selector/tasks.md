@@ -16,9 +16,10 @@
 
 - [x] 3.1 Add Compose tests that assert containers below 600dp render List and containers at least 600dp wide render multiple Grid columns.
 - [x] 3.2 Refactor selector entry preparation so List and Grid consume the same sorted, filtered, and selection-aware item model.
-- [x] 3.3 Implement container-width switching with adaptive Grid columns, approximately 220dp minimum tile width, and path-keyed scroll restoration across resize.
+- [x] 3.3 Implement container-width switching with adaptive Grid columns, a tested minimum tile width, and path-keyed scroll restoration across resize.
 - [x] 3.4 Implement a flat grid tile with file icon, name, metadata, focus, hover, selected, rejected, keyboard, and accessibility states without Card containers.
 - [x] 3.5 Verify navigation, filters, hidden-file controls, sorting, constraints, selection, and rejection feedback behave identically in both layouts.
+- [x] 3.6 Add a wide-window geometry regression test and enlarge flat Grid entries to a readable 280dp by 168dp minimum with a prominent centered icon.
 
 ## 4. Full-Size Selector Dialog Shell
 

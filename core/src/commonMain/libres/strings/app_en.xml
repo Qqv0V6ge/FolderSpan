@@ -2298,6 +2298,14 @@
     <string name="ui_feedback_attachment_type_unsupported">This file type is not supported</string>
     <string name="ui_feedback_attachment_saved">Attachment saved</string>
     <string name="ui_feedback_attachment_save_failed">Unable to save the attachment</string>
+    <string name="ui_feedback_transfer_selecting_destination">Choosing save location</string>
+    <string name="ui_feedback_transfer_preparing">Preparing</string>
+    <string name="ui_feedback_transfer_uploading">Uploading</string>
+    <string name="ui_feedback_transfer_downloading">Downloading</string>
+    <string name="ui_feedback_transfer_saving">Saving</string>
+    <string name="ui_feedback_transfer_cancelled">Transfer cancelled</string>
+    <string name="ui_feedback_transfer_completed">Transfer completed</string>
+    <string name="ui_feedback_transfer_failed">Transfer failed</string>
     <string name="ui_feedback_operation_in_progress">Finishing the current action…</string>
     <string name="ui_feedback_content_required">Enter feedback details before submitting</string>
     <string name="ui_feedback_content_too_long">Feedback details are too long</string>

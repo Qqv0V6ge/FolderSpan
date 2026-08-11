@@ -4,13 +4,17 @@ import com.folderspan.pro.core.common.ApiResult
 import com.folderspan.pro.core.network.GatewayConfig
 import com.folderspan.pro.core.network.RequestSigningConfig
 import com.folderspan.pro.core.network.RequestSigner
+import com.folderspan.pro.core.network.ReplayableRequestContent
 import com.folderspan.pro.core.network.RouteBuilder
 import com.folderspan.pro.core.network.defaultJson
 import com.folderspan.pro.core.network.installCommonConfig
 import com.folderspan.pro.data.remote.dto.FeedbackSubmitRequest
 import com.folderspan.pro.data.remote.dto.FeedbackUpdateRequest
+import com.folderspan.pro.data.repository.DefaultFeedbackRepository
 import com.folderspan.pro.domain.model.FeedbackListQuery
 import com.folderspan.pro.domain.model.FeedbackUpload
+import com.folderspan.pro.domain.model.FeedbackTransferProgress
+import com.folderspan.pro.domain.model.MAX_FEEDBACK_ATTACHMENT_BYTES
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -27,12 +31,14 @@ import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.CancellationException
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.test.assertFailsWith
 
 class FeedbackApiServiceTest {
     @Test
@@ -123,6 +129,7 @@ class FeedbackApiServiceTest {
                         headers = headersOf(
                             HttpHeaders.ContentType to listOf("text/plain"),
                             HttpHeaders.ContentDisposition to listOf("attachment; filename*=UTF-8''..%2Fnotes.log"),
+                            HttpHeaders.ContentLength to listOf("3"),
                         ),
                     )
                 } else {
@@ -144,27 +151,33 @@ class FeedbackApiServiceTest {
             )
         }
         val service = FeedbackApiService(client, testConfig())
+        val uploadProgress = mutableListOf<FeedbackTransferProgress>()
+        val downloadProgress = mutableListOf<FeedbackTransferProgress>()
 
         val upload = service.upload(
             uuid = "ticket",
             upload = FeedbackUpload("../notes\".log", "text/plain", byteArrayOf(1, 2, 3)),
             token = "upload-token",
+            onProgress = { uploadProgress += it },
         )
-        val download = service.download("ticket", "download", "download-token")
+        val download = service.download("ticket", "download", "download-token") {
+            downloadProgress += it
+        }
 
         assertIs<ApiResult.Success<*>>(upload)
         val uploadRequest = requests[0]
         assertRequest(uploadRequest, HttpMethod.Post, "/api/v1/feedbacks/ticket/attachments", "upload-token")
-        val uploadBody = assertIs<OutgoingContent.ByteArrayContent>(uploadRequest.body)
+        val uploadBody = assertIs<ReplayableRequestContent>(uploadRequest.body)
+        val uploadBytes = uploadBody.replayableBodyBytes()
         assertTrue(uploadRequest.body.contentType?.match(ContentType.MultiPart.FormData) == true)
-        assertContains(uploadBody.bytes().decodeToString(), "name=\"file\"; filename=\"notes\\\".log\"")
-        assertContains(uploadBody.bytes().decodeToString(), "Content-Type: text/plain")
+        assertContains(uploadBytes.decodeToString(), "name=\"file\"; filename=\"notes\\\".log\"")
+        assertContains(uploadBytes.decodeToString(), "Content-Type: text/plain")
         assertEquals(
             RequestSigner.sign(
                 method = "POST",
                 path = "/api/v1/feedbacks/ticket/attachments",
                 query = emptyList(),
-                body = uploadBody.bytes(),
+                body = uploadBytes,
                 timestamp = "1000",
                 nonce = "nonce",
                 secret = "test-secret",
@@ -176,6 +189,10 @@ class FeedbackApiServiceTest {
         assertEquals("notes.log", (payload as com.folderspan.pro.domain.model.FeedbackDownload).fileName)
         assertEquals("text/plain", payload.contentType)
         assertTrue(payload.bytes.contentEquals(byteArrayOf(1, 2, 3)))
+        assertEquals(FeedbackTransferProgress(0, 3), uploadProgress.first())
+        assertEquals(FeedbackTransferProgress(3, 3), uploadProgress.last())
+        assertEquals(FeedbackTransferProgress(0, 3), downloadProgress.first())
+        assertEquals(FeedbackTransferProgress(3, 3), downloadProgress.last())
         assertRequest(
             requests[1],
             HttpMethod.Get,
@@ -225,6 +242,80 @@ class FeedbackApiServiceTest {
     }
 
     @Test
+    fun downloadPreservesUnknownTotalAndReportsMonotonicTerminalBytes() = runTest {
+        val bytes = ByteArray(70_000) { (it % 127).toByte() }
+        val progress = mutableListOf<FeedbackTransferProgress>()
+        val client = HttpClient(
+            MockEngine {
+                respond(
+                    content = bytes,
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/octet-stream"),
+                )
+            },
+        )
+
+        val result = FeedbackApiService(client, testConfig()).download(
+            "ticket",
+            "file",
+            "token",
+        ) { progress += it }
+
+        assertTrue(assertIs<ApiResult.Success<*>>(result).data is com.folderspan.pro.domain.model.FeedbackDownload)
+        assertTrue(progress.all { it.totalBytes == null })
+        assertEquals(bytes.size.toLong(), progress.last().transferredBytes)
+        assertEquals(progress.sortedBy { it.transferredBytes }, progress)
+    }
+
+    @Test
+    fun downloadRejectsDeclaredContentLengthAboveAttachmentLimitBeforeCollection() = runTest {
+        val client = HttpClient(
+            MockEngine {
+                respond(
+                    content = byteArrayOf(1),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(
+                        HttpHeaders.ContentLength,
+                        (10L * 1024L * 1024L + 1L).toString(),
+                    ),
+                )
+            },
+        )
+
+        val result = FeedbackApiService(client, testConfig()).download("ticket", "file", "token")
+
+        assertIs<ApiResult.Failure>(result)
+    }
+
+    @Test
+    fun uploadAndDownloadProgressCallbacksRemainCancellable() = runTest {
+        var requests = 0
+        val client = HttpClient(
+            MockEngine {
+                requests++
+                respond(byteArrayOf(1, 2, 3), HttpStatusCode.OK)
+            },
+        )
+        val service = FeedbackApiService(client, testConfig())
+
+        assertFailsWith<CancellationException> {
+            service.upload(
+                "ticket",
+                FeedbackUpload("trace.log", "text/plain", byteArrayOf(1)),
+                "token",
+            ) { throw CancellationException("cancel upload") }
+        }
+        assertEquals(0, requests)
+
+        assertFailsWith<CancellationException> {
+            service.download("ticket", "file", "token") { progress ->
+                if (progress.transferredBytes > 0) throw CancellationException("cancel download")
+            }
+        }
+        assertEquals(1, requests)
+    }
+
+    @Test
     fun contentDispositionParserPrefersEncodedAndRemovesPathsAndControls() {
         assertEquals(
             "报告 1.pdf",
@@ -234,6 +325,44 @@ class FeedbackApiServiceTest {
         )
         assertEquals("safe.log", sanitizeFeedbackFileName("../bad\u0000/safe.log"))
         assertNull(sanitizeFeedbackFileName(".."))
+    }
+
+    @Test
+    fun repositoryRejectsChangedUnsupportedExtensionBeforeRequestConstruction() = runTest {
+        val requests = mutableListOf<HttpRequestData>()
+        val repository = DefaultFeedbackRepository(
+            FeedbackApiService(recordingJsonClient(requests), testConfig()),
+        )
+
+        val result = repository.upload(
+            uuid = "ticket",
+            upload = FeedbackUpload("trace.zip", "application/zip", byteArrayOf(1)),
+            token = "token",
+        )
+
+        assertIs<ApiResult.Failure>(result)
+        assertTrue(requests.isEmpty())
+    }
+
+    @Test
+    fun repositoryRejectsActualBytesAboveLimitBeforeRequestConstruction() = runTest {
+        val requests = mutableListOf<HttpRequestData>()
+        val repository = DefaultFeedbackRepository(
+            FeedbackApiService(recordingJsonClient(requests), testConfig()),
+        )
+
+        val result = repository.upload(
+            uuid = "ticket",
+            upload = FeedbackUpload(
+                "trace.log",
+                "text/plain",
+                ByteArray((MAX_FEEDBACK_ATTACHMENT_BYTES + 1).toInt()),
+            ),
+            token = "token",
+        )
+
+        assertIs<ApiResult.Failure>(result)
+        assertTrue(requests.isEmpty())
     }
 
     private fun testConfig() = GatewayConfig(baseUrl = "https://example.test")

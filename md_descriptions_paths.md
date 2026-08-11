@@ -32,8 +32,19 @@
 - openspec/changes/archive/2026-08-11-browse-share-network / 链接分享隐藏条目透明度行为规格（隐藏/非隐藏文件与目录的渲染及交互约束）：openspec/changes/archive/2026-08-11-browse-share-network/specs/browse-share-network/spec.md
 - openspec/changes/archive/2026-08-11-browse-share-network / 链接分享隐藏条目透明度技术设计（卡片修饰类、整卡透明度、淡入动画终态与模板测试）：openspec/changes/archive/2026-08-11-browse-share-network/design.md
 - openspec/changes/archive/2026-08-11-browse-share-network / 链接分享隐藏条目透明度实施、测试、校验与文档索引任务清单：openspec/changes/archive/2026-08-11-browse-share-network/tasks.md
-- openspec/changes/enhance-file-selector / FileSelector 双阶段约束、响应式 List/Grid 与全尺寸选择弹窗变更提案：openspec/changes/enhance-file-selector/proposal.md
-- openspec/changes/enhance-file-selector / FileSelector 显示约束、选择约束、类型/大小规则、目录导航与兼容性规格：openspec/changes/enhance-file-selector/specs/file-selector-constraints/spec.md
-- openspec/changes/enhance-file-selector / FileSelector 紧凑列表、自适应网格、扁平条目与全尺寸选择弹窗规格：openspec/changes/enhance-file-selector/specs/adaptive-file-selector-layout/spec.md
-- openspec/changes/enhance-file-selector / FileSelector 约束模型、响应式布局与可复用全尺寸弹窗技术设计：openspec/changes/enhance-file-selector/design.md
-- openspec/changes/enhance-file-selector / FileSelector 双参数、List/Grid、扁平网格条目、弹窗与跨平台验证任务清单：openspec/changes/enhance-file-selector/tasks.md
+- openspec/specs/file-selector-constraints / FileSelector 独立显示与选择约束、文件类型、大小、目录导航及兼容性主规格：openspec/specs/file-selector-constraints/spec.md
+- openspec/specs/adaptive-file-selector-layout / FileSelector 紧凑列表、宽屏可读扁平网格与全尺寸选择弹窗主规格：openspec/specs/adaptive-file-selector-layout/spec.md
+- openspec/changes/archive/2026-08-12-enhance-file-selector / FileSelector 双阶段约束、响应式 List/Grid 与全尺寸选择弹窗变更提案：openspec/changes/archive/2026-08-12-enhance-file-selector/proposal.md
+- openspec/changes/archive/2026-08-12-enhance-file-selector / FileSelector 显示约束、选择约束、类型/大小规则、目录导航与兼容性规格：openspec/changes/archive/2026-08-12-enhance-file-selector/specs/file-selector-constraints/spec.md
+- openspec/changes/archive/2026-08-12-enhance-file-selector / FileSelector 紧凑列表、自适应大尺寸网格、扁平条目与全尺寸选择弹窗规格：openspec/changes/archive/2026-08-12-enhance-file-selector/specs/adaptive-file-selector-layout/spec.md
+- openspec/changes/archive/2026-08-12-enhance-file-selector / FileSelector 约束模型、宽屏可读网格与可复用全尺寸弹窗技术设计：openspec/changes/archive/2026-08-12-enhance-file-selector/design.md
+- openspec/changes/archive/2026-08-12-enhance-file-selector / FileSelector 双参数、List/Grid、宽屏扁平网格条目、弹窗与跨平台验证任务清单：openspec/changes/archive/2026-08-12-enhance-file-selector/tasks.md
+- openspec/changes/archive/2026-08-11-add-feedback-ticket / 反馈与建议提交、登录用户工单跟踪及基础附件操作提案：openspec/changes/archive/2026-08-11-add-feedback-ticket/proposal.md
+- openspec/changes/archive/2026-08-11-add-feedback-ticket / 反馈工单表单、列表、详情、工作流、基础附件与安全展示规格：openspec/changes/archive/2026-08-11-add-feedback-ticket/specs/feedback-ticket-management/spec.md
+- openspec/changes/archive/2026-08-11-add-feedback-ticket / 反馈工单分层架构、网关接口、认证导航、基础附件选择与跨平台保存设计：openspec/changes/archive/2026-08-11-add-feedback-ticket/design.md
+- openspec/changes/archive/2026-08-11-add-feedback-ticket / 反馈工单 API、仓库、导航、UI、基础附件及验证已完成任务清单：openspec/changes/archive/2026-08-11-add-feedback-ticket/tasks.md
+- openspec/specs/feedback-attachment-transfers / 反馈附件双约束选择、分层校验、上传下载进度、安全保存与滚动可见性主规格：openspec/specs/feedback-attachment-transfers/spec.md
+- openspec/changes/archive/2026-08-12-improve-feedback-attachment-transfers / 延续反馈工单的附件双约束、响应式选择器、真实进度与目的地优先下载提案：openspec/changes/archive/2026-08-12-improve-feedback-attachment-transfers/proposal.md
+- openspec/changes/archive/2026-08-12-improve-feedback-attachment-transfers / 反馈附件选择、分层校验、上传下载进度、安全保存与滚动可见性规格：openspec/changes/archive/2026-08-12-improve-feedback-attachment-transfers/specs/feedback-attachment-transfers/spec.md
+- openspec/changes/archive/2026-08-12-improve-feedback-attachment-transfers / 反馈附件选择器依赖、传输状态机、可重放进度、目的地优先下载与行内 UI 设计：openspec/changes/archive/2026-08-12-improve-feedback-attachment-transfers/design.md
+- openspec/changes/archive/2026-08-12-improve-feedback-attachment-transfers / 反馈附件选择接入、分层校验、传输状态、网络进度、安全保存、UI 与跨平台验证结果及限制任务：openspec/changes/archive/2026-08-12-improve-feedback-attachment-transfers/tasks.md

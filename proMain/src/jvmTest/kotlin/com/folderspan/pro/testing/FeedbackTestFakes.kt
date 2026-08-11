@@ -19,8 +19,8 @@ class FakeFeedbackRepository : FeedbackRepository {
     var markReadHandler: suspend (String, String) -> ApiResult<FeedbackOperationResult> = { _, _ -> ApiResult.Success(operationResult()) }
     var supplementHandler: suspend (String, String, String) -> ApiResult<FeedbackOperationResult> = { _, _, _ -> ApiResult.Success(operationResult()) }
     var withdrawHandler: suspend (String, String?, String) -> ApiResult<FeedbackOperationResult> = { _, _, _ -> ApiResult.Success(operationResult()) }
-    var uploadHandler: suspend (String, FeedbackUpload, String) -> ApiResult<FeedbackAttachment> = { _, _, _ -> ApiResult.Failure("unexpected upload") }
-    var downloadHandler: suspend (String, String, String) -> ApiResult<FeedbackDownload> = { _, _, _ -> ApiResult.Failure("unexpected download") }
+    var uploadHandler: suspend (String, FeedbackUpload, String, FeedbackTransferProgressCallback) -> ApiResult<FeedbackAttachment> = { _, _, _, _ -> ApiResult.Failure("unexpected upload") }
+    var downloadHandler: suspend (String, String, String, FeedbackTransferProgressCallback) -> ApiResult<FeedbackDownload> = { _, _, _, _ -> ApiResult.Failure("unexpected download") }
     var deleteAttachmentHandler: suspend (String, String, String) -> ApiResult<Boolean> = { _, _, _ -> ApiResult.Failure("unexpected attachment delete") }
 
     override suspend fun categories() = categoriesResult
@@ -36,8 +36,8 @@ class FakeFeedbackRepository : FeedbackRepository {
     override suspend fun markRead(uuid: String, token: String) = markReadHandler(uuid, token)
     override suspend fun supplement(uuid: String, content: String, token: String) = supplementHandler(uuid, content, token)
     override suspend fun withdraw(uuid: String, reason: String?, token: String) = withdrawHandler(uuid, reason, token)
-    override suspend fun upload(uuid: String, upload: FeedbackUpload, token: String) = uploadHandler(uuid, upload, token)
-    override suspend fun download(uuid: String, attachmentUuid: String, token: String) = downloadHandler(uuid, attachmentUuid, token)
+    override suspend fun upload(uuid: String, upload: FeedbackUpload, token: String, onProgress: FeedbackTransferProgressCallback) = uploadHandler(uuid, upload, token, onProgress)
+    override suspend fun download(uuid: String, attachmentUuid: String, token: String, onProgress: FeedbackTransferProgressCallback) = downloadHandler(uuid, attachmentUuid, token, onProgress)
     override suspend fun deleteAttachment(uuid: String, attachmentUuid: String, token: String) =
         deleteAttachmentHandler(uuid, attachmentUuid, token)
 }

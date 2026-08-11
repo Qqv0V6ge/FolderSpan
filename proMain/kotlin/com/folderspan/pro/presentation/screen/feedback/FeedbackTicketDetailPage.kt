@@ -4,6 +4,7 @@ import strings.AppStrings
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Delete
@@ -15,12 +16,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.folderspan.pro.domain.model.FeedbackAttachment
 import com.folderspan.pro.domain.model.FeedbackEvent
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun FeedbackTicketDetailPane(
@@ -42,7 +46,7 @@ internal fun FeedbackTicketDetailPane(
     var confirmDelete by remember { mutableStateOf(false) }
     var confirmWithdraw by remember { mutableStateOf(false) }
     var attachmentPendingDelete by remember { mutableStateOf<FeedbackAttachment?>(null) }
-    val busy = state.operation != null
+    val busy = state.operation != null || state.attachmentTransfer?.isActive == true
 
     Box(
         modifier = modifier.testTag(FeedbackTicketDetailPaneTestTag),
@@ -164,8 +168,17 @@ private fun FeedbackTicketDetailContent(
     val ticket = state.ticket ?: return
     BoxWithConstraints(modifier, contentAlignment = Alignment.TopCenter) {
         val expanded = maxWidth >= 1_000.dp
+        val listState = rememberLazyListState()
+        val scope = rememberCoroutineScope()
+        val primaryTransferKey = if (expanded) "workspace" else "attachments"
+        val primaryTransferVisible by remember(listState, primaryTransferKey) {
+            derivedStateOf {
+                listState.layoutInfo.visibleItemsInfo.any { item -> item.key == primaryTransferKey }
+            }
+        }
         LazyColumn(
             modifier = Modifier.fillMaxSize().testTag(FeedbackTicketDetailContentTestTag),
+            state = listState,
             contentPadding = PaddingValues(if (expanded) 28.dp else 16.dp),
             verticalArrangement = Arrangement.spacedBy(if (expanded) 22.dp else 16.dp),
         ) {
@@ -184,7 +197,7 @@ private fun FeedbackTicketDetailContent(
                     }
                 }
             }
-            if (busy) {
+            if (state.operation != null) {
                 item(key = "busy") {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -217,9 +230,11 @@ private fun FeedbackTicketDetailContent(
                             FeedbackAttachments(
                                 attachments = ticket.attachments,
                                 busy = busy,
+                                transfer = state.attachmentTransfer,
                                 onUpload = onUploadAttachment,
                                 onDownload = onDownloadAttachment,
                                 onDelete = onRequestDeleteAttachment,
+                                onCancelTransfer = onCancelOperation,
                             )
                         }
                         Column(
@@ -267,9 +282,11 @@ private fun FeedbackTicketDetailContent(
                     FeedbackAttachments(
                         attachments = ticket.attachments,
                         busy = busy,
+                        transfer = state.attachmentTransfer,
                         onUpload = onUploadAttachment,
                         onDownload = onDownloadAttachment,
                         onDelete = onRequestDeleteAttachment,
+                        onCancelTransfer = onCancelOperation,
                     )
                 }
                 if (ticket.canSupplement) {
@@ -291,6 +308,21 @@ private fun FeedbackTicketDetailContent(
                     }
                 }
             }
+        }
+        val transfer = state.attachmentTransfer
+        if (transfer?.isActive == true && !primaryTransferVisible) {
+            FeedbackTransferBottomStrip(
+                transfer = transfer,
+                onClick = {
+                    val leadingItems =
+                        (if (state.refreshMessage != null) 1 else 0) +
+                            (if (state.operation != null) 1 else 0)
+                    val targetIndex = leadingItems + if (expanded) 1 else 3
+                    scope.launch { listState.animateScrollToItem(targetIndex) }
+                },
+                onCancel = onCancelOperation,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
         }
     }
 }
@@ -730,9 +762,11 @@ private fun FeedbackTimelineEvent(
 private fun FeedbackAttachments(
     attachments: List<FeedbackAttachment>,
     busy: Boolean,
+    transfer: FeedbackAttachmentTransferState?,
     onUpload: () -> Unit,
     onDownload: (String, String) -> Unit,
     onDelete: (FeedbackAttachment) -> Unit,
+    onCancelTransfer: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     FeedbackSection(
@@ -753,6 +787,13 @@ private fun FeedbackAttachments(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (transfer?.kind == FeedbackAttachmentTransferKind.Upload) {
+            FeedbackAttachmentTransferProgress(
+                transfer = transfer,
+                onCancel = onCancelTransfer,
+                modifier = Modifier.testTag(FeedbackUploadTransferProgressTestTag),
+            )
+        }
         if (attachments.isEmpty()) {
             Row(
                 modifier = Modifier
@@ -777,7 +818,10 @@ private fun FeedbackAttachments(
         }
         attachments.forEachIndexed { index, attachment ->
             Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("$FeedbackAttachmentRowTestTagPrefix${attachment.uuid}")
+                    .padding(vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -801,6 +845,19 @@ private fun FeedbackAttachments(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    if (
+                        transfer?.kind == FeedbackAttachmentTransferKind.Download &&
+                        transfer.attachmentUuid == attachment.uuid
+                    ) {
+                        FeedbackAttachmentTransferProgress(
+                            transfer = transfer,
+                            onCancel = onCancelTransfer,
+                            compact = true,
+                            modifier = Modifier.testTag(
+                                "$FeedbackDownloadTransferProgressTestTagPrefix${attachment.uuid}",
+                            ),
+                        )
+                    }
                 }
                 IconButton(
                     onClick = { onDownload(attachment.uuid, attachment.originalName) },
@@ -825,6 +882,130 @@ private fun FeedbackAttachments(
             if (index < attachments.lastIndex) HorizontalDivider()
         }
     }
+}
+
+@Composable
+private fun FeedbackAttachmentTransferProgress(
+    transfer: FeedbackAttachmentTransferState,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+) {
+    val phaseLabel = feedbackAttachmentTransferPhaseLabel(transfer)
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics {
+                liveRegion = LiveRegionMode.Polite
+                contentDescription = "$phaseLabel · ${transfer.fileName}"
+            },
+        verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 7.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = transfer.fileName,
+                    style = if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = buildString {
+                        append(phaseLabel)
+                        append(" · ")
+                        append(formatFeedbackTransferBytes(transfer))
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (transfer.isActive && transfer.phase != FeedbackAttachmentTransferPhase.SelectingDestination) {
+                TextButton(onClick = onCancel) { Text(AppStrings.ui_cancel) }
+            }
+        }
+        val total = transfer.totalBytes
+        if (transfer.isActive) {
+            if (total != null && total > 0L) {
+                LinearProgressIndicator(
+                    progress = { (transfer.transferredBytes.toFloat() / total).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } else {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+        }
+    }
+}
+
+@Composable
+private fun FeedbackTransferBottomStrip(
+    transfer: FeedbackAttachmentTransferState,
+    onClick: () -> Unit,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag(FeedbackTransferBottomStripTestTag),
+        shape = androidx.compose.ui.graphics.RectangleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        tonalElevation = 2.dp,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    transfer.fileName,
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    "${feedbackAttachmentTransferPhaseLabel(transfer)} · ${formatFeedbackTransferBytes(transfer)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            TextButton(onClick = onCancel) { Text(AppStrings.ui_cancel) }
+        }
+    }
+}
+
+private fun feedbackAttachmentTransferPhaseLabel(transfer: FeedbackAttachmentTransferState): String =
+    when (transfer.phase) {
+        FeedbackAttachmentTransferPhase.SelectingDestination -> AppStrings.ui_feedback_transfer_selecting_destination
+        FeedbackAttachmentTransferPhase.Preparing -> AppStrings.ui_feedback_transfer_preparing
+        FeedbackAttachmentTransferPhase.Transferring ->
+            if (transfer.kind == FeedbackAttachmentTransferKind.Upload) {
+                AppStrings.ui_feedback_transfer_uploading
+            } else {
+                AppStrings.ui_feedback_transfer_downloading
+            }
+        FeedbackAttachmentTransferPhase.Saving -> AppStrings.ui_feedback_transfer_saving
+        FeedbackAttachmentTransferPhase.Completed -> AppStrings.ui_feedback_transfer_completed
+        FeedbackAttachmentTransferPhase.Cancelled -> AppStrings.ui_feedback_transfer_cancelled
+        FeedbackAttachmentTransferPhase.Failed -> AppStrings.ui_feedback_transfer_failed
+    }
+
+private fun formatFeedbackTransferBytes(transfer: FeedbackAttachmentTransferState): String {
+    val transferred = formatFeedbackByteSize(transfer.transferredBytes)
+    return transfer.totalBytes?.let { total ->
+        val percentage = if (total > 0L) {
+            (transfer.transferredBytes * 100L / total).coerceIn(0L, 100L)
+        } else {
+            100L
+        }
+        "$transferred / ${formatFeedbackByteSize(total)} · $percentage%"
+    } ?: transferred
 }
 
 @Composable
@@ -880,3 +1061,7 @@ internal fun formatFeedbackByteSize(size: Long): String = when {
 internal const val FeedbackTicketDetailPaneTestTag = "feedback-ticket-detail-pane"
 internal const val FeedbackTicketDetailContentTestTag = "feedback-ticket-detail-content"
 internal const val FeedbackAttachmentEmptyStateTestTag = "feedback-attachment-empty-state"
+internal const val FeedbackUploadTransferProgressTestTag = "feedback-upload-transfer-progress"
+internal const val FeedbackAttachmentRowTestTagPrefix = "feedback-attachment-row-"
+internal const val FeedbackDownloadTransferProgressTestTagPrefix = "feedback-download-transfer-progress-"
+internal const val FeedbackTransferBottomStripTestTag = "feedback-transfer-bottom-strip"

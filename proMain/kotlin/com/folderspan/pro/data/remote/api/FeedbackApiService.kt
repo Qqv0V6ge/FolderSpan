@@ -3,6 +3,7 @@ package com.folderspan.pro.data.remote.api
 import com.folderspan.pro.core.common.ApiResult
 import com.folderspan.pro.core.common.JsonResult
 import com.folderspan.pro.core.network.GatewayConfig
+import com.folderspan.pro.core.network.ReplayableRequestContent
 import com.folderspan.pro.data.remote.dto.FeedbackDeleteRequest
 import com.folderspan.pro.data.remote.dto.FeedbackSubmitRequest
 import com.folderspan.pro.data.remote.dto.FeedbackSupplementRequest
@@ -10,6 +11,8 @@ import com.folderspan.pro.data.remote.dto.FeedbackUpdateRequest
 import com.folderspan.pro.data.remote.dto.FeedbackWithdrawRequest
 import com.folderspan.pro.domain.model.FeedbackDownload
 import com.folderspan.pro.domain.model.FeedbackListQuery
+import com.folderspan.pro.domain.model.FeedbackTransferProgress
+import com.folderspan.pro.domain.model.FeedbackTransferProgressCallback
 import com.folderspan.pro.domain.model.FeedbackUpload
 import com.folderspan.pro.domain.model.MAX_FEEDBACK_ATTACHMENT_BYTES
 import io.ktor.client.HttpClient
@@ -21,12 +24,15 @@ import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsChannel
+import io.ktor.client.statement.HttpResponse
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.decodeURLPart
 import io.ktor.util.generateNonceBlocking
 import io.ktor.utils.io.readAvailable
+import io.ktor.utils.io.ByteWriteChannel
+import io.ktor.utils.io.writeFully
 
 class FeedbackApiService(
     client: HttpClient,
@@ -92,12 +98,20 @@ class FeedbackApiService(
         }
     }
 
-    suspend fun upload(uuid: String, upload: FeedbackUpload, token: String): JsonResult = jsonCall {
-        client.post(routes.feedback("/${uuid.pathSegment()}/attachments")) {
+    suspend fun upload(
+        uuid: String,
+        upload: FeedbackUpload,
+        token: String,
+        onProgress: FeedbackTransferProgressCallback = {},
+    ): JsonResult = jsonCall {
+        onProgress(FeedbackTransferProgress(0L, upload.bytes.size.toLong()))
+        val response = client.post(routes.feedback("/${uuid.pathSegment()}/attachments")) {
             auth(token)
-            val multipartContent = upload.toReplayableMultipartContent()
+            val multipartContent = upload.toReplayableMultipartContent(onProgress)
             setBody(multipartContent)
         }
+        onProgress(FeedbackTransferProgress(upload.bytes.size.toLong(), upload.bytes.size.toLong()))
+        response
     }
 
     suspend fun deleteAttachment(uuid: String, attachmentUuid: String, token: String): JsonResult = jsonCall {
@@ -112,6 +126,7 @@ class FeedbackApiService(
         uuid: String,
         attachmentUuid: String,
         token: String,
+        onProgress: FeedbackTransferProgressCallback = {},
     ): ApiResult<FeedbackDownload> = responseCall(
         request = {
             client.get(
@@ -121,18 +136,26 @@ class FeedbackApiService(
             ) { auth(token) }
         },
         transform = { response ->
+            val totalBytes = response.feedbackContentLength()
+            onProgress(FeedbackTransferProgress(0L, totalBytes))
             FeedbackDownload(
                 fileName = parseFeedbackContentDispositionFileName(
                     response.headers[HttpHeaders.ContentDisposition],
                 ),
                 contentType = response.headers[HttpHeaders.ContentType],
-                bytes = response.bodyAsChannel().readAllBytesBounded(MAX_FEEDBACK_ATTACHMENT_BYTES),
+                bytes = response.bodyAsChannel().readAllBytesBounded(
+                    limit = MAX_FEEDBACK_ATTACHMENT_BYTES,
+                    totalBytes = totalBytes,
+                    onProgress = onProgress,
+                ),
             )
         },
     )
 }
 
-private fun FeedbackUpload.toReplayableMultipartContent(): OutgoingContent.ByteArrayContent {
+private fun FeedbackUpload.toReplayableMultipartContent(
+    onProgress: FeedbackTransferProgressCallback,
+): OutgoingContent.WriteChannelContent {
     val boundaryNonce = generateNonceBlocking()
         .filter { character ->
             character in 'a'..'z' || character in 'A'..'Z' || character in '0'..'9'
@@ -160,12 +183,47 @@ private fun FeedbackUpload.toReplayableMultipartContent(): OutgoingContent.ByteA
     bytes.copyInto(payload, destinationOffset = prefix.size)
     suffix.copyInto(payload, destinationOffset = prefix.size + bytes.size)
 
-    return object : OutgoingContent.ByteArrayContent() {
-        override val contentType: ContentType = ContentType.MultiPart.FormData.withParameter("boundary", boundary)
+    return ReplayableMultipartContent(
+        payload = payload,
+        fileOffset = prefix.size,
+        fileSize = bytes.size,
+        multipartContentType = ContentType.MultiPart.FormData.withParameter("boundary", boundary),
+        onProgress = onProgress,
+    )
+}
 
-        override fun bytes(): ByteArray = payload
+private class ReplayableMultipartContent(
+    private val payload: ByteArray,
+    private val fileOffset: Int,
+    private val fileSize: Int,
+    private val multipartContentType: ContentType,
+    private val onProgress: FeedbackTransferProgressCallback,
+) : OutgoingContent.WriteChannelContent(), ReplayableRequestContent {
+    override val contentType: ContentType = multipartContentType
+    override val contentLength: Long = payload.size.toLong()
+
+    override fun replayableBodyBytes(): ByteArray = payload
+
+    override suspend fun writeTo(channel: ByteWriteChannel) {
+        channel.writeFully(payload, 0, fileOffset)
+        var written = 0
+        while (written < fileSize) {
+            val count = minOf(64 * 1024, fileSize - written)
+            channel.writeFully(payload, fileOffset + written, count)
+            written += count
+            onProgress(FeedbackTransferProgress(written.toLong(), fileSize.toLong()))
+        }
+        val suffixOffset = fileOffset + fileSize
+        channel.writeFully(payload, suffixOffset, payload.size - suffixOffset)
+        if (fileSize == 0) onProgress(FeedbackTransferProgress(0L, 0L))
     }
 }
+
+private fun HttpResponse.feedbackContentLength(): Long? =
+    headers[HttpHeaders.ContentLength]
+        ?.toLongOrNull()
+        ?.takeIf { it >= 0L }
+        ?.also { require(it <= MAX_FEEDBACK_ATTACHMENT_BYTES) { "Attachment exceeds download limit" } }
 
 private fun String.escapeMultipartQuotedValue(): String = buildString(length) {
     for (character in this@escapeMultipartQuotedValue) {
@@ -206,7 +264,11 @@ private fun String.pathSegment(): String =
         .replace("/", "")
         .replace("\\", "")
 
-private suspend fun io.ktor.utils.io.ByteReadChannel.readAllBytesBounded(limit: Long): ByteArray {
+private suspend fun io.ktor.utils.io.ByteReadChannel.readAllBytesBounded(
+    limit: Long,
+    totalBytes: Long?,
+    onProgress: FeedbackTransferProgressCallback,
+): ByteArray {
     val chunks = mutableListOf<ByteArray>()
     var total = 0
     val buffer = ByteArray(64 * 1024)
@@ -216,6 +278,7 @@ private suspend fun io.ktor.utils.io.ByteReadChannel.readAllBytesBounded(limit: 
         total += read
         require(total.toLong() <= limit) { "Attachment exceeds download limit" }
         chunks += buffer.copyOf(read)
+        onProgress(FeedbackTransferProgress(total.toLong(), totalBytes))
     }
     return ByteArray(total).also { result ->
         var offset = 0
@@ -223,5 +286,6 @@ private suspend fun io.ktor.utils.io.ByteReadChannel.readAllBytesBounded(limit: 
             chunk.copyInto(result, offset)
             offset += chunk.size
         }
+        onProgress(FeedbackTransferProgress(total.toLong(), totalBytes))
     }
 }

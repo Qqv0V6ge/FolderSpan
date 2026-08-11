@@ -54,6 +54,42 @@ enum class FeedbackDetailOperation {
     Download,
 }
 
+enum class FeedbackAttachmentTransferKind {
+    Upload,
+    Download,
+}
+
+enum class FeedbackAttachmentTransferPhase {
+    SelectingDestination,
+    Preparing,
+    Transferring,
+    Saving,
+    Completed,
+    Cancelled,
+    Failed,
+}
+
+data class FeedbackAttachmentTransferState(
+    val kind: FeedbackAttachmentTransferKind,
+    val attachmentUuid: String? = null,
+    val fileName: String,
+    val phase: FeedbackAttachmentTransferPhase,
+    val transferredBytes: Long = 0L,
+    val totalBytes: Long? = null,
+    val destination: FeedbackDownloadDestination? = null,
+    val cancelled: Boolean = false,
+    val completed: Boolean = false,
+    val failureMessage: String? = null,
+) {
+    val isActive: Boolean
+        get() = phase in setOf(
+            FeedbackAttachmentTransferPhase.SelectingDestination,
+            FeedbackAttachmentTransferPhase.Preparing,
+            FeedbackAttachmentTransferPhase.Transferring,
+            FeedbackAttachmentTransferPhase.Saving,
+        )
+}
+
 data class FeedbackTicketDetailUiState(
     val uuid: String,
     val ticket: FeedbackCase? = null,
@@ -64,4 +100,5 @@ data class FeedbackTicketDetailUiState(
     val editContent: String = "",
     val supplementContent: String = "",
     val withdrawalReason: String = "",
+    val attachmentTransfer: FeedbackAttachmentTransferState? = null,
 )

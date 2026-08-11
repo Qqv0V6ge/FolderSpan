@@ -2298,6 +2298,14 @@
     <string name="ui_feedback_attachment_type_unsupported">暂不支持这种文件类型</string>
     <string name="ui_feedback_attachment_saved">附件已保存</string>
     <string name="ui_feedback_attachment_save_failed">无法保存附件</string>
+    <string name="ui_feedback_transfer_selecting_destination">正在选择保存位置</string>
+    <string name="ui_feedback_transfer_preparing">正在准备</string>
+    <string name="ui_feedback_transfer_uploading">正在上传</string>
+    <string name="ui_feedback_transfer_downloading">正在下载</string>
+    <string name="ui_feedback_transfer_saving">正在保存</string>
+    <string name="ui_feedback_transfer_cancelled">传输已取消</string>
+    <string name="ui_feedback_transfer_completed">传输已完成</string>
+    <string name="ui_feedback_transfer_failed">传输失败</string>
     <string name="ui_feedback_operation_in_progress">正在完成当前操作…</string>
     <string name="ui_feedback_content_required">请先填写反馈内容</string>
     <string name="ui_feedback_content_too_long">反馈内容过长</string>

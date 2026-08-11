@@ -1,6 +1,14 @@
 package com.folderspan.pro.domain.model
 
 const val MAX_FEEDBACK_ATTACHMENT_BYTES: Long = 10L * 1024L * 1024L
+val SUPPORTED_FEEDBACK_ATTACHMENT_EXTENSIONS = listOf("jpg", "jpeg", "png", "webp", "pdf", "txt", "log")
+
+data class FeedbackTransferProgress(
+    val transferredBytes: Long,
+    val totalBytes: Long? = null,
+)
+
+typealias FeedbackTransferProgressCallback = suspend (FeedbackTransferProgress) -> Unit
 
 data class FeedbackCategory(
     val key: String,

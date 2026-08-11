@@ -4,7 +4,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.folderspan.pro.domain.model.FeedbackDownload
 import com.folderspan.pro.domain.model.FeedbackUpload
+import com.folderspan.pro.domain.model.FeedbackTransferProgressCallback
 import com.folderspan.pro.domain.model.MAX_FEEDBACK_ATTACHMENT_BYTES
+import com.folderspan.pro.domain.model.SUPPORTED_FEEDBACK_ATTACHMENT_EXTENSIONS
 import strings.AppStrings
 
 interface FeedbackAttachmentController {
@@ -20,8 +22,32 @@ fun interface FeedbackAttachmentSaver {
     fun save(download: FeedbackDownload, onResult: (Result<Boolean>) -> Unit)
 }
 
+data class FeedbackDownloadDestination(
+    val directory: String,
+    val displayName: String = directory,
+)
+
+fun interface FeedbackDownloadDestinationPicker {
+    fun select(
+        suggestedFileName: String?,
+        onResult: (Result<FeedbackDownloadDestination?>) -> Unit,
+    )
+}
+
+fun interface FeedbackAttachmentTransferSaver {
+    suspend fun save(
+        destination: FeedbackDownloadDestination,
+        download: FeedbackDownload,
+        onProgress: FeedbackTransferProgressCallback,
+    ): Result<Boolean>
+}
+
 val LocalFeedbackAttachmentPicker = staticCompositionLocalOf<FeedbackAttachmentPicker?> { null }
 val LocalFeedbackAttachmentSaver = staticCompositionLocalOf<FeedbackAttachmentSaver?> { null }
+val LocalFeedbackDownloadDestinationPicker =
+    staticCompositionLocalOf<FeedbackDownloadDestinationPicker?> { null }
+val LocalFeedbackAttachmentTransferSaver =
+    staticCompositionLocalOf<FeedbackAttachmentTransferSaver?> { null }
 
 @Composable
 expect fun rememberFeedbackAttachmentController(): FeedbackAttachmentController
@@ -57,7 +83,7 @@ internal fun feedbackMimeType(fileName: String): String = when (fileName.substri
     else -> "application/octet-stream"
 }
 
-internal val SupportedFeedbackAttachmentExtensions = listOf("jpg", "jpeg", "png", "webp", "pdf", "txt", "log")
+val SupportedFeedbackAttachmentExtensions = SUPPORTED_FEEDBACK_ATTACHMENT_EXTENSIONS
 
 internal fun supportedFeedbackAttachmentExtensionsLabel(): String =
     SupportedFeedbackAttachmentExtensions.joinToString(", ") { it.uppercase() }

@@ -310,6 +310,110 @@ class FeedbackPageComposeTest {
     }
 
     @Test
+    fun uploadProgressIsRenderedInsideAttachmentSectionWithAccessibleCancel() = runComposeUiTest {
+        var cancelCount = 0
+        setContent {
+            MaterialTheme {
+                FeedbackTicketDetailPane(
+                    state = FeedbackTicketDetailUiState(
+                        uuid = "ticket",
+                        ticket = feedbackCase("ticket"),
+                        editContent = "content",
+                        attachmentTransfer = FeedbackAttachmentTransferState(
+                            kind = FeedbackAttachmentTransferKind.Upload,
+                            fileName = "trace.log",
+                            phase = FeedbackAttachmentTransferPhase.Transferring,
+                            transferredBytes = 512,
+                            totalBytes = 1_024,
+                        ),
+                    ),
+                    onRefresh = {}, onEditContentChange = {}, onUpdate = {}, onDelete = {},
+                    onSupplementContentChange = {}, onSupplement = {},
+                    onWithdrawalReasonChange = {}, onWithdraw = {}, onUploadAttachment = {},
+                    onDownloadAttachment = { _, _ -> }, onCancelOperation = { cancelCount++ },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+
+        onNodeWithTag(FeedbackUploadTransferProgressTestTag).performScrollTo().assertIsDisplayed()
+        onNodeWithText("trace.log").assertIsDisplayed()
+        onAllNodesWithText(AppStrings.ui_cancel).onLast().performClick()
+        assertEquals(1, cancelCount)
+    }
+
+    @Test
+    fun downloadProgressIsAssociatedOnlyWithAffectedAttachmentRow() = runComposeUiTest {
+        val attachments = listOf(
+            FeedbackAttachment("one", "one.log", "text/plain", 10, "now"),
+            FeedbackAttachment("two", "two.log", "text/plain", 20, "now"),
+        )
+        setContent {
+            MaterialTheme {
+                FeedbackTicketDetailPane(
+                    state = FeedbackTicketDetailUiState(
+                        uuid = "ticket",
+                        ticket = feedbackCase("ticket").copy(attachments = attachments),
+                        editContent = "content",
+                        attachmentTransfer = FeedbackAttachmentTransferState(
+                            kind = FeedbackAttachmentTransferKind.Download,
+                            attachmentUuid = "two",
+                            fileName = "two.log",
+                            phase = FeedbackAttachmentTransferPhase.Saving,
+                            transferredBytes = 5,
+                            totalBytes = 20,
+                        ),
+                    ),
+                    onRefresh = {}, onEditContentChange = {}, onUpdate = {}, onDelete = {},
+                    onSupplementContentChange = {}, onSupplement = {},
+                    onWithdrawalReasonChange = {}, onWithdraw = {}, onUploadAttachment = {},
+                    onDownloadAttachment = { _, _ -> }, onCancelOperation = {},
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+
+        onNodeWithTag("$FeedbackDownloadTransferProgressTestTagPrefix${attachments[1].uuid}")
+            .performScrollTo()
+            .assertIsDisplayed()
+        onNodeWithTag("$FeedbackDownloadTransferProgressTestTagPrefix${attachments[0].uuid}")
+            .assertDoesNotExist()
+    }
+
+    @Test
+    fun offscreenTransferUsesFlatBottomStripAndActivatingItRevealsPrimaryProgress() = runComposeUiTest {
+        setContent {
+            MaterialTheme {
+                Box(Modifier.size(392.dp, 360.dp)) {
+                    FeedbackTicketDetailPane(
+                        state = FeedbackTicketDetailUiState(
+                            uuid = "ticket",
+                            ticket = feedbackCase("ticket"),
+                            editContent = "content",
+                            attachmentTransfer = FeedbackAttachmentTransferState(
+                                kind = FeedbackAttachmentTransferKind.Upload,
+                                fileName = "trace.log",
+                                phase = FeedbackAttachmentTransferPhase.Transferring,
+                                transferredBytes = 1,
+                                totalBytes = 10,
+                            ),
+                        ),
+                        onRefresh = {}, onEditContentChange = {}, onUpdate = {}, onDelete = {},
+                        onSupplementContentChange = {}, onSupplement = {},
+                        onWithdrawalReasonChange = {}, onWithdraw = {}, onUploadAttachment = {},
+                        onDownloadAttachment = { _, _ -> }, onCancelOperation = {},
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+        }
+
+        onNodeWithTag(FeedbackTransferBottomStripTestTag).assertIsDisplayed().performClick()
+        waitForIdle()
+        onNodeWithTag(FeedbackUploadTransferProgressTestTag).assertIsDisplayed()
+    }
+
+    @Test
     fun compactListShowsDetailInsideTicketWorkspaceAndBackReturnsToList() = runComposeUiTest {
         var outerBackCount = 0
         setContent {

@@ -11,6 +11,7 @@ import com.folderspan.pro.domain.model.FeedbackOperationResult
 import com.folderspan.pro.domain.model.FeedbackPage
 import com.folderspan.pro.domain.model.FeedbackUpdate
 import com.folderspan.pro.domain.model.FeedbackUpload
+import com.folderspan.pro.domain.model.FeedbackTransferProgressCallback
 
 interface FeedbackRepository {
     suspend fun categories(): ApiResult<List<FeedbackCategory>>
@@ -22,7 +23,17 @@ interface FeedbackRepository {
     suspend fun markRead(uuid: String, token: String): ApiResult<FeedbackOperationResult>
     suspend fun supplement(uuid: String, content: String, token: String): ApiResult<FeedbackOperationResult>
     suspend fun withdraw(uuid: String, reason: String?, token: String): ApiResult<FeedbackOperationResult>
-    suspend fun upload(uuid: String, upload: FeedbackUpload, token: String): ApiResult<FeedbackAttachment>
+    suspend fun upload(
+        uuid: String,
+        upload: FeedbackUpload,
+        token: String,
+        onProgress: FeedbackTransferProgressCallback = {},
+    ): ApiResult<FeedbackAttachment>
     suspend fun deleteAttachment(uuid: String, attachmentUuid: String, token: String): ApiResult<Boolean>
-    suspend fun download(uuid: String, attachmentUuid: String, token: String): ApiResult<FeedbackDownload>
+    suspend fun download(
+        uuid: String,
+        attachmentUuid: String,
+        token: String,
+        onProgress: FeedbackTransferProgressCallback = {},
+    ): ApiResult<FeedbackDownload>
 }
