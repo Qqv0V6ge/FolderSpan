@@ -103,25 +103,33 @@ private fun FeedbackTicketDetailPaneRoute(
     val session by SessionManager.session.collectAsState()
     val attachmentController = rememberFeedbackAttachmentController()
     val attachmentPicker = LocalFeedbackAttachmentPicker.current
+    val attachmentSaver = LocalFeedbackAttachmentSaver.current
     val currentOnDeleted by rememberUpdatedState(onDeleted)
     val currentOnTicketChanged by rememberUpdatedState(onTicketChanged)
 
-    LaunchedEffect(session?.accessToken) {
+    LaunchedEffect(viewModel, session?.accessToken) {
         viewModel.onSessionChanged(session)
         if (session != null) viewModel.load()
     }
-    LaunchedEffect(viewModel, attachmentController) {
+    LaunchedEffect(viewModel, attachmentController, attachmentSaver) {
         viewModel.effect.collect { effect ->
             when (effect) {
                 FeedbackDetailEffect.Changed -> currentOnTicketChanged()
                 FeedbackDetailEffect.Deleted -> currentOnDeleted()
-                is FeedbackDetailEffect.SaveDownload -> attachmentController.save(effect.file) { result ->
-                    viewModel.reportMessage(
-                        result.fold(
-                            onSuccess = { saved -> if (saved) AppStrings.ui_feedback_attachment_saved else null },
-                            onFailure = { it.message ?: AppStrings.ui_feedback_attachment_save_failed },
-                        ),
-                    )
+                is FeedbackDetailEffect.SaveDownload -> {
+                    val onResult = { result: Result<Boolean> ->
+                        viewModel.reportMessage(
+                            result.fold(
+                                onSuccess = { saved -> if (saved) AppStrings.ui_feedback_attachment_saved else null },
+                                onFailure = { it.message ?: AppStrings.ui_feedback_attachment_save_failed },
+                            ),
+                        )
+                    }
+                    if (attachmentSaver != null) {
+                        attachmentSaver.save(effect.file, onResult)
+                    } else {
+                        attachmentController.save(effect.file, onResult)
+                    }
                 }
             }
         }
@@ -158,6 +166,7 @@ private fun FeedbackTicketDetailPaneRoute(
         onWithdraw = viewModel::withdraw,
         onUploadAttachment = onUploadAttachment,
         onDownloadAttachment = onDownloadAttachment,
+        onDeleteAttachment = viewModel::deleteAttachment,
         onCancelOperation = viewModel::cancelOperation,
         modifier = modifier,
     )

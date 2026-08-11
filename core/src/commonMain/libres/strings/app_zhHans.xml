@@ -2290,6 +2290,10 @@
     <string name="ui_feedback_withdrawal_reason_optional">撤回原因（可选）</string>
     <string name="ui_feedback_upload_attachment">上传附件</string>
     <string name="ui_feedback_download_attachment">下载附件</string>
+    <string name="ui_feedback_delete_attachment">删除附件</string>
+    <string name="ui_feedback_confirm_delete_attachment_title">删除这个附件？</string>
+    <string name="ui_feedback_confirm_delete_attachment_message_arg0">“${arg0}”将被永久删除，且无法恢复。</string>
+    <string name="ui_feedback_attachment_supported_types_arg0">支持的文件类型：${arg0}（单个文件最大 10 MiB）</string>
     <string name="ui_feedback_attachment_limit">文件大小不能超过 10 MiB</string>
     <string name="ui_feedback_attachment_type_unsupported">暂不支持这种文件类型</string>
     <string name="ui_feedback_attachment_saved">附件已保存</string>

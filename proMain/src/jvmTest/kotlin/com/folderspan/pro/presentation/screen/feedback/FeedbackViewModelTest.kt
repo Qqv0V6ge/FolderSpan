@@ -3,6 +3,7 @@ package com.folderspan.pro.presentation.screen.feedback
 import com.folderspan.pro.core.common.ApiResult
 import com.folderspan.pro.core.datastore.AuthSession
 import com.folderspan.pro.core.datastore.SessionManager
+import com.folderspan.pro.domain.model.FeedbackAttachment
 import com.folderspan.pro.domain.model.FeedbackDownload
 import com.folderspan.pro.domain.model.FeedbackPage
 import com.folderspan.pro.domain.usecase.FeedbackSessionService
@@ -17,6 +18,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.*
+import kotlinx.datetime.TimeZone
 import org.junit.Rule
 import org.junit.rules.TestWatcher
 import org.junit.runner.Description
@@ -193,12 +195,65 @@ class FeedbackViewModelTest {
     }
 
     @Test
+    fun deleteAttachmentPassesIdentifiersAndRefreshesAttachmentList() = runTest {
+        val attachment = FeedbackAttachment(
+            uuid = "attachment",
+            originalName = "diagnostic.log",
+            contentType = "text/plain",
+            size = 3,
+            createdAt = "now",
+        )
+        var detailCall = 0
+        var deletedArguments: Triple<String, String, String>? = null
+        val repository = FakeFeedbackRepository().apply {
+            detailHandler = { uuid, _ ->
+                detailCall++
+                ApiResult.Success(
+                    feedbackCase(uuid).copy(
+                        attachments = if (detailCall == 1) listOf(attachment) else emptyList(),
+                    ),
+                )
+            }
+            deleteAttachmentHandler = { uuid, attachmentUuid, token ->
+                deletedArguments = Triple(uuid, attachmentUuid, token)
+                ApiResult.Success(true)
+            }
+        }
+        val viewModel = FeedbackTicketDetailViewModel(
+            uuid = "ticket",
+            sessionService = FeedbackSessionService(repository, FakeUserRepository(), sessionProvider = { null }),
+            onUnauthorized = {},
+        )
+        viewModel.onSessionChanged(AuthSession("token"))
+        viewModel.load()
+        advanceUntilIdle()
+
+        viewModel.deleteAttachment("attachment")
+        advanceUntilIdle()
+
+        assertEquals(Triple("ticket", "attachment", "token"), deletedArguments)
+        assertTrue(viewModel.state.value.ticket?.attachments.orEmpty().isEmpty())
+    }
+
+    @Test
     fun unknownServerValuesRemainReadableAndBounded() {
         assertEquals("future state", feedbackStatusLabel("future_state"))
         assertEquals("custom", feedbackPriorityLabel("custom"))
         assertEquals(strings.AppStrings.ui_feedback, feedbackTypeLabel("feedback"))
         assertEquals(strings.AppStrings.ui_feedback_event_status_changed, feedbackEventLabel("status_changed"))
         assertTrue(safeFeedbackServerLabel("x".repeat(200)).length <= 80)
+    }
+
+    @Test
+    fun feedbackTimestampsUseReadableLocalDateTimeFormat() {
+        val shanghai = TimeZone.of("Asia/Shanghai")
+
+        assertEquals(
+            "2026-08-11 01:01:52",
+            formatFeedbackDateTime("2026-08-10T17:01:52Z", shanghai),
+        )
+        assertEquals("server-time", formatFeedbackDateTime("server-time", shanghai))
+        assertEquals(strings.AppStrings.ui_unknown, formatFeedbackDateTime("", shanghai))
     }
 }
 

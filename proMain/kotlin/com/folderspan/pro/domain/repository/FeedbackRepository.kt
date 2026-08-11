@@ -23,5 +23,6 @@ interface FeedbackRepository {
     suspend fun supplement(uuid: String, content: String, token: String): ApiResult<FeedbackOperationResult>
     suspend fun withdraw(uuid: String, reason: String?, token: String): ApiResult<FeedbackOperationResult>
     suspend fun upload(uuid: String, upload: FeedbackUpload, token: String): ApiResult<FeedbackAttachment>
+    suspend fun deleteAttachment(uuid: String, attachmentUuid: String, token: String): ApiResult<Boolean>
     suspend fun download(uuid: String, attachmentUuid: String, token: String): ApiResult<FeedbackDownload>
 }

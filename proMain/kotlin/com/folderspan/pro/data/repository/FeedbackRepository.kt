@@ -97,6 +97,14 @@ class DefaultFeedbackRepository(
         return api.upload(uuid, upload, token).flatMapSuccess { it.toFeedbackAttachmentResult() }
     }
 
+    override suspend fun deleteAttachment(
+        uuid: String,
+        attachmentUuid: String,
+        token: String,
+    ): ApiResult<Boolean> =
+        api.deleteAttachment(uuid.trim(), attachmentUuid.trim(), token)
+            .flatMapSuccess { it.toBooleanOperationResult() }
+
     override suspend fun download(
         uuid: String,
         attachmentUuid: String,

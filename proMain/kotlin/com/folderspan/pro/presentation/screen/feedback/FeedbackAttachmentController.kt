@@ -16,7 +16,12 @@ fun interface FeedbackAttachmentPicker {
     fun select(onResult: (Result<FeedbackUpload?>) -> Unit)
 }
 
+fun interface FeedbackAttachmentSaver {
+    fun save(download: FeedbackDownload, onResult: (Result<Boolean>) -> Unit)
+}
+
 val LocalFeedbackAttachmentPicker = staticCompositionLocalOf<FeedbackAttachmentPicker?> { null }
+val LocalFeedbackAttachmentSaver = staticCompositionLocalOf<FeedbackAttachmentSaver?> { null }
 
 @Composable
 expect fun rememberFeedbackAttachmentController(): FeedbackAttachmentController
@@ -34,7 +39,7 @@ internal fun validateFeedbackUpload(upload: FeedbackUpload): Result<FeedbackUplo
     return Result.success(upload.copy(fileName = safeName, contentType = upload.contentType.ifBlank { feedbackMimeType(safeName) }))
 }
 
-internal fun sanitizeFeedbackAttachmentFileName(value: String?): String? = value
+fun sanitizeFeedbackAttachmentFileName(value: String?): String? = value
     ?.replace('\\', '/')
     ?.substringAfterLast('/')
     ?.filterNot { it.code < 32 || it == '\u007F' }
@@ -52,7 +57,10 @@ internal fun feedbackMimeType(fileName: String): String = when (fileName.substri
     else -> "application/octet-stream"
 }
 
-internal val SupportedFeedbackAttachmentExtensions = setOf("jpg", "jpeg", "png", "webp", "pdf", "txt", "log")
+internal val SupportedFeedbackAttachmentExtensions = listOf("jpg", "jpeg", "png", "webp", "pdf", "txt", "log")
+
+internal fun supportedFeedbackAttachmentExtensionsLabel(): String =
+    SupportedFeedbackAttachmentExtensions.joinToString(", ") { it.uppercase() }
 
 internal class FeedbackExportCompletion(
     private val cleanup: () -> Unit,

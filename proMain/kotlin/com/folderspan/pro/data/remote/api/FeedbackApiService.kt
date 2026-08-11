@@ -14,8 +14,6 @@ import com.folderspan.pro.domain.model.FeedbackUpload
 import com.folderspan.pro.domain.model.MAX_FEEDBACK_ATTACHMENT_BYTES
 import io.ktor.client.HttpClient
 import io.ktor.client.request.delete
-import io.ktor.client.request.forms.MultiPartFormDataContent
-import io.ktor.client.request.forms.formData
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
@@ -24,9 +22,10 @@ import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.ContentType
-import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
+import io.ktor.http.content.OutgoingContent
 import io.ktor.http.decodeURLPart
+import io.ktor.util.generateNonceBlocking
 import io.ktor.utils.io.readAvailable
 
 class FeedbackApiService(
@@ -94,28 +93,19 @@ class FeedbackApiService(
     }
 
     suspend fun upload(uuid: String, upload: FeedbackUpload, token: String): JsonResult = jsonCall {
-        val contentType = runCatching { ContentType.parse(upload.contentType) }
-            .getOrDefault(ContentType.Application.OctetStream)
         client.post(routes.feedback("/${uuid.pathSegment()}/attachments")) {
             auth(token)
-            setBody(
-                MultiPartFormDataContent(
-                    formData {
-                        append(
-                            key = "file",
-                            value = upload.bytes,
-                            headers = Headers.build {
-                                append(HttpHeaders.ContentType, contentType.toString())
-                                append(
-                                    HttpHeaders.ContentDisposition,
-                                    "filename=\"${sanitizeFeedbackFileName(upload.fileName) ?: "attachment"}\"",
-                                )
-                            },
-                        )
-                    },
-                ),
-            )
+            val multipartContent = upload.toReplayableMultipartContent()
+            setBody(multipartContent)
         }
+    }
+
+    suspend fun deleteAttachment(uuid: String, attachmentUuid: String, token: String): JsonResult = jsonCall {
+        client.delete(
+            routes.feedback(
+                "/${uuid.pathSegment()}/attachments/${attachmentUuid.pathSegment()}",
+            ),
+        ) { auth(token) }
     }
 
     suspend fun download(
@@ -140,6 +130,51 @@ class FeedbackApiService(
             )
         },
     )
+}
+
+private fun FeedbackUpload.toReplayableMultipartContent(): OutgoingContent.ByteArrayContent {
+    val boundaryNonce = generateNonceBlocking()
+        .filter { character ->
+            character in 'a'..'z' || character in 'A'..'Z' || character in '0'..'9'
+        }
+        .take(40)
+    require(boundaryNonce.isNotEmpty()) { "Unable to generate multipart boundary" }
+    val boundary = "FolderSpanBoundary$boundaryNonce"
+    val safeFileName = (sanitizeFeedbackFileName(fileName) ?: "attachment").escapeMultipartQuotedValue()
+    val fileContentType = runCatching { ContentType.parse(contentType) }
+        .getOrDefault(ContentType.Application.OctetStream)
+    val prefix = buildString {
+        append("--")
+        append(boundary)
+        append("\r\n")
+        append("Content-Disposition: form-data; name=\"file\"; filename=\"")
+        append(safeFileName)
+        append("\"\r\n")
+        append("Content-Type: ")
+        append(fileContentType)
+        append("\r\n\r\n")
+    }.encodeToByteArray()
+    val suffix = "\r\n--$boundary--\r\n".encodeToByteArray()
+    val payload = ByteArray(prefix.size + bytes.size + suffix.size)
+    prefix.copyInto(payload)
+    bytes.copyInto(payload, destinationOffset = prefix.size)
+    suffix.copyInto(payload, destinationOffset = prefix.size + bytes.size)
+
+    return object : OutgoingContent.ByteArrayContent() {
+        override val contentType: ContentType = ContentType.MultiPart.FormData.withParameter("boundary", boundary)
+
+        override fun bytes(): ByteArray = payload
+    }
+}
+
+private fun String.escapeMultipartQuotedValue(): String = buildString(length) {
+    for (character in this@escapeMultipartQuotedValue) {
+        when (character) {
+            '\\' -> append("\\\\")
+            '"' -> append("\\\"")
+            else -> append(character)
+        }
+    }
 }
 
 internal fun parseFeedbackContentDispositionFileName(value: String?): String? {

@@ -50,6 +50,7 @@ enum class FeedbackDetailOperation {
     Supplement,
     Withdraw,
     Upload,
+    DeleteAttachment,
     Download,
 }
 

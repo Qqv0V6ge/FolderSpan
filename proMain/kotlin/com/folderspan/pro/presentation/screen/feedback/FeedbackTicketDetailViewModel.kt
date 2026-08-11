@@ -133,6 +133,13 @@ class FeedbackTicketDetailViewModel(
         block = { current -> sessionService.upload(current.uuid, upload, session, onUnauthorized) },
     )
 
+    fun deleteAttachment(attachmentUuid: String) = runOperation(
+        operation = FeedbackDetailOperation.DeleteAttachment,
+        block = { current ->
+            sessionService.deleteAttachment(current.uuid, attachmentUuid, session, onUnauthorized)
+        },
+    )
+
     fun download(attachmentUuid: String, fallbackFileName: String?) = runOperation(
         operation = FeedbackDetailOperation.Download,
         refreshAfterSuccess = false,

@@ -2,8 +2,11 @@ package com.folderspan.pro.data.remote.api
 
 import com.folderspan.pro.core.common.ApiResult
 import com.folderspan.pro.core.network.GatewayConfig
+import com.folderspan.pro.core.network.RequestSigningConfig
+import com.folderspan.pro.core.network.RequestSigner
 import com.folderspan.pro.core.network.RouteBuilder
 import com.folderspan.pro.core.network.defaultJson
+import com.folderspan.pro.core.network.installCommonConfig
 import com.folderspan.pro.data.remote.dto.FeedbackSubmitRequest
 import com.folderspan.pro.data.remote.dto.FeedbackUpdateRequest
 import com.folderspan.pro.domain.model.FeedbackListQuery
@@ -108,7 +111,7 @@ class FeedbackApiServiceTest {
     }
 
     @Test
-    fun uploadUsesMultipartAndDownloadParsesSafeFilename() = runTest {
+    fun uploadUsesReplayableSignedMultipartAndDownloadParsesSafeFilename() = runTest {
         val requests = mutableListOf<HttpRequestData>()
         val client = HttpClient(
             MockEngine { request ->
@@ -131,22 +134,43 @@ class FeedbackApiServiceTest {
                 }
             },
         ) {
-            install(ContentNegotiation) { json(defaultJson) }
-            defaultRequest { header(HttpHeaders.ContentType, ContentType.Application.Json.toString()) }
+            installCommonConfig(
+                requestSigningConfig = RequestSigningConfig(
+                    secret = "test-secret",
+                    timestampProvider = { "1000" },
+                    nonceProvider = { "nonce" },
+                ),
+                useProxy = false,
+            )
         }
         val service = FeedbackApiService(client, testConfig())
 
-        service.upload(
+        val upload = service.upload(
             uuid = "ticket",
-            upload = FeedbackUpload("../notes.log", "text/plain", byteArrayOf(1, 2, 3)),
+            upload = FeedbackUpload("../notes\".log", "text/plain", byteArrayOf(1, 2, 3)),
             token = "upload-token",
         )
         val download = service.download("ticket", "download", "download-token")
 
+        assertIs<ApiResult.Success<*>>(upload)
         val uploadRequest = requests[0]
         assertRequest(uploadRequest, HttpMethod.Post, "/api/v1/feedbacks/ticket/attachments", "upload-token")
-        assertIs<OutgoingContent.WriteChannelContent>(uploadRequest.body)
+        val uploadBody = assertIs<OutgoingContent.ByteArrayContent>(uploadRequest.body)
         assertTrue(uploadRequest.body.contentType?.match(ContentType.MultiPart.FormData) == true)
+        assertContains(uploadBody.bytes().decodeToString(), "name=\"file\"; filename=\"notes\\\".log\"")
+        assertContains(uploadBody.bytes().decodeToString(), "Content-Type: text/plain")
+        assertEquals(
+            RequestSigner.sign(
+                method = "POST",
+                path = "/api/v1/feedbacks/ticket/attachments",
+                query = emptyList(),
+                body = uploadBody.bytes(),
+                timestamp = "1000",
+                nonce = "nonce",
+                secret = "test-secret",
+            ).signature,
+            uploadRequest.headers["X-Signature"],
+        )
 
         val payload = assertIs<ApiResult.Success<*>>(download).data
         assertEquals("notes.log", (payload as com.folderspan.pro.domain.model.FeedbackDownload).fileName)
@@ -157,6 +181,26 @@ class FeedbackApiServiceTest {
             HttpMethod.Get,
             "/api/v1/feedbacks/ticket/attachments/download",
             "download-token",
+        )
+    }
+
+    @Test
+    fun deleteAttachmentUsesExpectedRouteAndAuth() = runTest {
+        val requests = mutableListOf<HttpRequestData>()
+        val service = FeedbackApiService(recordingJsonClient(requests), testConfig())
+
+        val result = service.deleteAttachment(
+            uuid = "ticket",
+            attachmentUuid = "attachment",
+            token = "delete-attachment-token",
+        )
+
+        assertIs<ApiResult.Success<*>>(result)
+        assertRequest(
+            requests.single(),
+            HttpMethod.Delete,
+            "/api/v1/feedbacks/ticket/attachments/attachment",
+            "delete-attachment-token",
         )
     }
 

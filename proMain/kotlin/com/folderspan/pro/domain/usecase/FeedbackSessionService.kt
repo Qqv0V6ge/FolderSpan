@@ -117,6 +117,16 @@ class FeedbackSessionService(
             repository.upload(uuid, upload, token)
         }
 
+    suspend fun deleteAttachment(
+        uuid: String,
+        attachmentUuid: String,
+        session: AuthSession?,
+        onUnauthorized: () -> Unit,
+    ): ApiResult<Boolean> =
+        authorized(session, AppStrings.ui_feedback_delete_attachment, onUnauthorized) { token ->
+            repository.deleteAttachment(uuid, attachmentUuid, token)
+        }
+
     suspend fun download(
         uuid: String,
         attachmentUuid: String,

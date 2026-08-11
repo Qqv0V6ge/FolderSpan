@@ -2,6 +2,8 @@ package com.folderspan.pro.presentation.screen.feedback
 
 import strings.AppStrings
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -22,6 +24,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.folderspan.pro.domain.model.FeedbackSummary
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
+import kotlin.time.Instant
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -92,7 +97,7 @@ fun FeedbackTicketListPage(
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text(AppStrings.ui_feedback_tickets) },
+                    title = { Text("${AppStrings.ui_feedback_tickets}(${state.total})") },
                     navigationIcon = {
                         IconButton(
                             onClick = {
@@ -152,11 +157,6 @@ fun FeedbackTicketListPage(
             Box(Modifier.fillMaxSize().padding(padding)) {
             val listPane: @Composable (Modifier) -> Unit = { modifier ->
                 Column(modifier) {
-                    FeedbackTicketListOverview(
-                        total = state.total,
-                        activeFilterCount = filterSelection.activeCount,
-                    )
-                    HorizontalDivider()
                     when {
                         state.isLoading && state.items.isEmpty() -> Box(
                             Modifier.fillMaxSize(),
@@ -212,6 +212,7 @@ fun FeedbackTicketListPage(
                                         selectedUuid = ticket.uuid
                                     },
                                 )
+                                HorizontalDivider(modifier = Modifier.padding(start = 16.dp))
                             }
                             if (state.hasMore) {
                                 item(key = "load-more") {
@@ -273,30 +274,6 @@ fun FeedbackTicketListPage(
     }
 }
 
-@Composable
-private fun FeedbackTicketListOverview(
-    total: Int,
-    activeFilterCount: Int,
-) {
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Text(
-            text = AppStrings.ui_feedback_ticket_count_arg0.format(arg0 = total.toString()),
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        if (activeFilterCount > 0) {
-            Text(
-                text = AppStrings.ui_feedback_active_filters_arg0.format(arg0 = activeFilterCount.toString()),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
-        }
-    }
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FeedbackTicketRow(
@@ -308,16 +285,16 @@ private fun FeedbackTicketRow(
     val containerColor = when {
         selected -> MaterialTheme.colorScheme.secondaryContainer
         ticket.unreadCount > 0 -> MaterialTheme.colorScheme.surfaceContainerHigh
-        else -> MaterialTheme.colorScheme.surfaceContainerLow
+        else -> MaterialTheme.colorScheme.surface
     }
-    Card(
-        onClick = onClick,
-        modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-        colors = CardDefaults.cardColors(containerColor = containerColor),
-        shape = MaterialTheme.shapes.large,
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(containerColor)
+            .clickable(onClick = onClick),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -404,7 +381,9 @@ private fun FeedbackTicketRow(
                 )
                 Spacer(Modifier.weight(1f))
                 Text(
-                    text = AppStrings.ui_feedback_updated_arg0.format(arg0 = ticket.updatedAt),
+                    text = AppStrings.ui_feedback_updated_arg0.format(
+                        arg0 = formatFeedbackDateTime(ticket.updatedAt),
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -490,6 +469,33 @@ internal fun safeFeedbackServerLabel(value: String): String = value
     .take(80)
     .replace('_', ' ')
     .ifBlank { AppStrings.ui_unknown }
+
+internal fun formatFeedbackDateTime(
+    value: String,
+    timeZone: TimeZone = TimeZone.currentSystemDefault(),
+): String {
+    val source = value.trim()
+    if (source.isEmpty()) return AppStrings.ui_unknown
+
+    return runCatching {
+        val localDateTime = Instant.parse(source).toLocalDateTime(timeZone)
+        buildString {
+            append(localDateTime.year)
+            append('-')
+            append((localDateTime.month.ordinal + 1).toString().padStart(2, '0'))
+            append('-')
+            append(localDateTime.day.toString().padStart(2, '0'))
+            append(' ')
+            append(localDateTime.hour.toString().padStart(2, '0'))
+            append(':')
+            append(localDateTime.minute.toString().padStart(2, '0'))
+            append(':')
+            append(localDateTime.second.toString().padStart(2, '0'))
+        }
+    }.getOrElse {
+        safeFeedbackServerLabel(source)
+    }
+}
 
 internal fun feedbackStatusLabel(value: String): String = when (value.lowercase()) {
     "submitted", "pending", "open" -> AppStrings.ui_feedback_status_submitted

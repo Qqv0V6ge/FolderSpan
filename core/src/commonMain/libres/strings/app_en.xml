@@ -2290,6 +2290,10 @@
     <string name="ui_feedback_withdrawal_reason_optional">Reason (optional)</string>
     <string name="ui_feedback_upload_attachment">Upload attachment</string>
     <string name="ui_feedback_download_attachment">Download attachment</string>
+    <string name="ui_feedback_delete_attachment">Delete attachment</string>
+    <string name="ui_feedback_confirm_delete_attachment_title">Delete this attachment?</string>
+    <string name="ui_feedback_confirm_delete_attachment_message_arg0">“${arg0}” will be permanently deleted and cannot be restored.</string>
+    <string name="ui_feedback_attachment_supported_types_arg0">Supported file types: ${arg0} (10 MiB max per file)</string>
     <string name="ui_feedback_attachment_limit">Files must be 10 MiB or smaller</string>
     <string name="ui_feedback_attachment_type_unsupported">This file type is not supported</string>
     <string name="ui_feedback_attachment_saved">Attachment saved</string>

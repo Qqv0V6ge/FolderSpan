@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -34,11 +35,13 @@ internal fun FeedbackTicketDetailPane(
     onWithdraw: () -> Unit,
     onUploadAttachment: () -> Unit,
     onDownloadAttachment: (String, String) -> Unit,
+    onDeleteAttachment: (String) -> Unit = {},
     onCancelOperation: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var confirmDelete by remember { mutableStateOf(false) }
     var confirmWithdraw by remember { mutableStateOf(false) }
+    var attachmentPendingDelete by remember { mutableStateOf<FeedbackAttachment?>(null) }
     val busy = state.operation != null
 
     Box(
@@ -66,6 +69,7 @@ internal fun FeedbackTicketDetailPane(
                 onRequestWithdraw = { confirmWithdraw = true },
                 onUploadAttachment = onUploadAttachment,
                 onDownloadAttachment = onDownloadAttachment,
+                onRequestDeleteAttachment = { attachmentPendingDelete = it },
                 onCancelOperation = onCancelOperation,
                 modifier = Modifier.fillMaxSize(),
             )
@@ -109,6 +113,36 @@ internal fun FeedbackTicketDetailPane(
             dismissButton = { TextButton(onClick = { confirmWithdraw = false }) { Text(AppStrings.ui_cancel) } },
         )
     }
+
+    attachmentPendingDelete?.let { attachment ->
+        AlertDialog(
+            onDismissRequest = { if (!busy) attachmentPendingDelete = null },
+            title = { Text(AppStrings.ui_feedback_confirm_delete_attachment_title) },
+            text = {
+                Text(
+                    AppStrings.ui_feedback_confirm_delete_attachment_message_arg0.format(
+                        arg0 = attachment.originalName.ifBlank { AppStrings.ui_feedback_attachments },
+                    ),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        attachmentPendingDelete = null
+                        onDeleteAttachment(attachment.uuid)
+                    },
+                    enabled = !busy,
+                ) {
+                    Text(AppStrings.ui_feedback_delete_attachment, color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { attachmentPendingDelete = null }, enabled = !busy) {
+                    Text(AppStrings.ui_cancel)
+                }
+            },
+        )
+    }
 }
 
 @Composable
@@ -123,6 +157,7 @@ private fun FeedbackTicketDetailContent(
     onRequestWithdraw: () -> Unit,
     onUploadAttachment: () -> Unit,
     onDownloadAttachment: (String, String) -> Unit,
+    onRequestDeleteAttachment: (FeedbackAttachment) -> Unit,
     onCancelOperation: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -184,13 +219,14 @@ private fun FeedbackTicketDetailContent(
                                 busy = busy,
                                 onUpload = onUploadAttachment,
                                 onDownload = onDownloadAttachment,
+                                onDelete = onRequestDeleteAttachment,
                             )
                         }
                         Column(
                             modifier = Modifier.weight(0.88f),
                             verticalArrangement = Arrangement.spacedBy(22.dp),
                         ) {
-                            FeedbackEditCard(
+                            FeedbackEditSection(
                                 value = state.editContent,
                                 busy = busy,
                                 onValueChange = onEditContentChange,
@@ -198,7 +234,7 @@ private fun FeedbackTicketDetailContent(
                                 onDelete = onRequestDelete,
                             )
                             if (ticket.canSupplement) {
-                                FeedbackSupplementCard(
+                                FeedbackSupplementSection(
                                     value = state.supplementContent,
                                     busy = busy,
                                     onValueChange = onSupplementContentChange,
@@ -219,7 +255,7 @@ private fun FeedbackTicketDetailContent(
                     FeedbackTimeline(ticket.events)
                 }
                 item(key = "edit", contentType = "detail-section") {
-                    FeedbackEditCard(
+                    FeedbackEditSection(
                         value = state.editContent,
                         busy = busy,
                         onValueChange = onEditContentChange,
@@ -233,11 +269,12 @@ private fun FeedbackTicketDetailContent(
                         busy = busy,
                         onUpload = onUploadAttachment,
                         onDownload = onDownloadAttachment,
+                        onDelete = onRequestDeleteAttachment,
                     )
                 }
                 if (ticket.canSupplement) {
                     item(key = "supplement", contentType = "detail-section") {
-                        FeedbackSupplementCard(
+                        FeedbackSupplementSection(
                             value = state.supplementContent,
                             busy = busy,
                             onValueChange = onSupplementContentChange,
@@ -268,141 +305,128 @@ private fun FeedbackDetailSummary(
     val ticket = state.ticket ?: return
     val feedback = ticket.feedback
     val latestEvent = remember(ticket.events) { ticket.events.maxByOrNull(FeedbackEvent::createdAt) }
-    ElevatedCard(
+    Column(
         modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
-        shape = MaterialTheme.shapes.extraLarge,
+        verticalArrangement = Arrangement.spacedBy(if (expanded) 20.dp else 16.dp),
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(if (expanded) 26.dp else 18.dp),
-            verticalArrangement = Arrangement.spacedBy(if (expanded) 20.dp else 16.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = AppStrings.ui_feedback_type_category_arg0_arg1.format(
-                        arg0 = feedbackTypeLabel(feedback.type),
-                        arg1 = feedbackCategoryLabel(feedback.category),
-                    ),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.weight(1f),
-                )
-                if (feedback.unreadCount > 0) {
-                    Badge(
-                        modifier = Modifier.semantics {
-                            contentDescription = AppStrings.ui_feedback_unread_arg0.format(
-                                arg0 = feedback.unreadCount.toString(),
-                            )
-                        },
-                    ) {
-                        Text(feedback.unreadCount.coerceAtMost(99).toString())
-                    }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = AppStrings.ui_feedback_type_category_arg0_arg1.format(
+                    arg0 = feedbackTypeLabel(feedback.type),
+                    arg1 = feedbackCategoryLabel(feedback.category),
+                ),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.weight(1f),
+            )
+            if (feedback.unreadCount > 0) {
+                Badge(
+                    modifier = Modifier.semantics {
+                        contentDescription = AppStrings.ui_feedback_unread_arg0.format(
+                            arg0 = feedback.unreadCount.toString(),
+                        )
+                    },
+                ) {
+                    Text(feedback.unreadCount.coerceAtMost(99).toString())
                 }
             }
+        }
 
-            if (expanded) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(22.dp),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    Text(
-                        text = feedback.content,
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1.35f).semantics { heading() },
-                    )
-                    FeedbackCurrentStatus(
-                        status = feedback.status,
-                        priority = feedback.priority,
-                        modifier = Modifier.weight(0.65f),
-                    )
-                }
-            } else {
+        if (expanded) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(22.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
                 Text(
                     text = feedback.content,
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.semantics { heading() },
+                    modifier = Modifier.weight(1.35f).semantics { heading() },
                 )
                 FeedbackCurrentStatus(
                     status = feedback.status,
                     priority = feedback.priority,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.weight(0.65f),
                 )
             }
-
-            if (feedback.statusNote.isNotBlank()) {
-                Surface(
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    shape = MaterialTheme.shapes.large,
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            text = AppStrings.ui_feedback_status_note,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(feedback.statusNote, style = MaterialTheme.typography.bodyLarge)
-                    }
-                }
-            }
-
-            latestEvent?.let { event ->
-                FeedbackLatestProgress(event)
-            }
-
-            HorizontalDivider()
+        } else {
             Text(
-                text = AppStrings.ui_feedback_ticket_information,
-                style = MaterialTheme.typography.titleMedium,
+                text = feedback.content,
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.semantics { heading() },
             )
-            FlowRow(
-                maxItemsInEachRow = if (expanded) 4 else 2,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+            FeedbackCurrentStatus(
+                status = feedback.status,
+                priority = feedback.priority,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
+        if (feedback.statusNote.isNotBlank()) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                Text(
+                    text = AppStrings.ui_feedback_status_note,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.secondary,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(feedback.statusNote, style = MaterialTheme.typography.bodyLarge)
+            }
+        }
+
+        latestEvent?.let { event ->
+            FeedbackLatestProgress(event)
+        }
+
+        HorizontalDivider()
+        Text(
+            text = AppStrings.ui_feedback_ticket_information,
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.semantics { heading() },
+        )
+        FlowRow(
+            maxItemsInEachRow = if (expanded) 4 else 2,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            FeedbackDetailMetric(
+                AppStrings.ui_feedback_platform,
+                safeFeedbackServerLabel(feedback.platform),
+                Modifier.weight(1f).widthIn(min = 140.dp),
+            )
+            FeedbackDetailMetric(
+                AppStrings.ui_feedback_app_version,
+                feedback.appVersion.ifBlank { AppStrings.ui_unknown },
+                Modifier.weight(1f).widthIn(min = 140.dp),
+            )
+            FeedbackDetailMetric(
+                AppStrings.ui_feedback_created,
+                formatFeedbackDateTime(feedback.createdAt),
+                Modifier.weight(1f).widthIn(min = 140.dp),
+            )
+            FeedbackDetailMetric(
+                AppStrings.ui_feedback_updated,
+                formatFeedbackDateTime(feedback.updatedAt),
+                Modifier.weight(1f).widthIn(min = 140.dp),
+            )
+            feedback.dueAt?.takeIf(String::isNotBlank)?.let { dueAt ->
                 FeedbackDetailMetric(
-                    AppStrings.ui_feedback_platform,
-                    safeFeedbackServerLabel(feedback.platform),
+                    AppStrings.ui_feedback_due,
+                    formatFeedbackDateTime(dueAt),
                     Modifier.weight(1f).widthIn(min = 140.dp),
                 )
+            }
+            feedback.contact.takeIf(String::isNotBlank)?.let { contact ->
                 FeedbackDetailMetric(
-                    AppStrings.ui_feedback_app_version,
-                    feedback.appVersion.ifBlank { AppStrings.ui_unknown },
+                    AppStrings.ui_feedback_contact,
+                    contact,
                     Modifier.weight(1f).widthIn(min = 140.dp),
                 )
-                FeedbackDetailMetric(
-                    AppStrings.ui_feedback_created,
-                    feedback.createdAt.ifBlank { AppStrings.ui_unknown },
-                    Modifier.weight(1f).widthIn(min = 140.dp),
-                )
-                FeedbackDetailMetric(
-                    AppStrings.ui_feedback_updated,
-                    feedback.updatedAt.ifBlank { AppStrings.ui_unknown },
-                    Modifier.weight(1f).widthIn(min = 140.dp),
-                )
-                feedback.dueAt?.takeIf(String::isNotBlank)?.let { dueAt ->
-                    FeedbackDetailMetric(
-                        AppStrings.ui_feedback_due,
-                        dueAt,
-                        Modifier.weight(1f).widthIn(min = 140.dp),
-                    )
-                }
-                feedback.contact.takeIf(String::isNotBlank)?.let { contact ->
-                    FeedbackDetailMetric(
-                        AppStrings.ui_feedback_contact,
-                        contact,
-                        Modifier.weight(1f).widthIn(min = 140.dp),
-                    )
-                }
             }
         }
     }
@@ -414,32 +438,29 @@ private fun FeedbackCurrentStatus(
     priority: String,
     modifier: Modifier = Modifier,
 ) {
-    val statusColors = feedbackStatusTagColors(status)
-    Surface(
+    Column(
         modifier = modifier,
-        color = statusColors.container,
-        contentColor = statusColors.content,
-        shape = MaterialTheme.shapes.large,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text(AppStrings.ui_feedback_current_status, style = MaterialTheme.typography.labelLarge)
-            Text(
-                text = feedbackStatusLabel(status),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold,
-            )
-            val priorityColors = feedbackPriorityTagColors(priority)
-            FeedbackTicketTag(
-                label = AppStrings.ui_feedback_priority_arg0.format(
-                    arg0 = feedbackPriorityLabel(priority),
-                ),
-                containerColor = priorityColors.container,
-                contentColor = priorityColors.content,
-            )
-        }
+        Text(
+            AppStrings.ui_feedback_current_status,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = feedbackStatusLabel(status),
+            style = MaterialTheme.typography.headlineSmall,
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.SemiBold,
+        )
+        val priorityColors = feedbackPriorityTagColors(priority)
+        FeedbackTicketTag(
+            label = AppStrings.ui_feedback_priority_arg0.format(
+                arg0 = feedbackPriorityLabel(priority),
+            ),
+            containerColor = priorityColors.container,
+            contentColor = priorityColors.content,
+        )
     }
 }
 
@@ -448,36 +469,31 @@ private fun FeedbackLatestProgress(
     event: FeedbackEvent,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
+    Column(
         modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.tertiaryContainer,
-        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-        shape = MaterialTheme.shapes.large,
+        verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            Text(
-                text = AppStrings.ui_feedback_latest_progress,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                text = feedbackEventLabel(event.eventType),
-                style = MaterialTheme.typography.titleMedium,
-            )
-            feedbackEventStatusTransition(event)?.let { transition ->
-                Text(transition, style = MaterialTheme.typography.labelLarge)
-            }
-            if (event.message.isNotBlank()) {
-                Text(event.message, style = MaterialTheme.typography.bodyLarge)
-            }
-            Text(
-                text = feedbackEventMetadata(event),
-                style = MaterialTheme.typography.bodySmall,
-            )
+        Text(
+            text = AppStrings.ui_feedback_latest_progress,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.tertiary,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+            text = feedbackEventLabel(event.eventType),
+            style = MaterialTheme.typography.titleMedium,
+        )
+        feedbackEventStatusTransition(event)?.let { transition ->
+            Text(transition, style = MaterialTheme.typography.labelLarge)
         }
+        if (event.message.isNotBlank()) {
+            Text(event.message, style = MaterialTheme.typography.bodyLarge)
+        }
+        Text(
+            text = feedbackEventMetadata(event),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -487,33 +503,27 @@ private fun FeedbackDetailMetric(
     value: String,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier.heightIn(min = 76.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = MaterialTheme.shapes.medium,
+    Column(
+        modifier = modifier.heightIn(min = 64.dp).padding(vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = value,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.Medium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
 @Composable
-private fun FeedbackEditCard(
+private fun FeedbackEditSection(
     value: String,
     busy: Boolean,
     onValueChange: (String) -> Unit,
@@ -521,7 +531,7 @@ private fun FeedbackEditCard(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    FeedbackSectionCard(
+    FeedbackSection(
         title = AppStrings.ui_feedback_edit,
         modifier = modifier,
     ) {
@@ -550,14 +560,14 @@ private fun FeedbackEditCard(
 }
 
 @Composable
-private fun FeedbackSupplementCard(
+private fun FeedbackSupplementSection(
     value: String,
     busy: Boolean,
     onValueChange: (String) -> Unit,
     onSubmit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    FeedbackSectionCard(
+    FeedbackSection(
         title = AppStrings.ui_feedback_add_supplement,
         modifier = modifier,
     ) {
@@ -600,7 +610,7 @@ private fun FeedbackTimeline(
     modifier: Modifier = Modifier,
 ) {
     val orderedEvents = remember(events) { events.sortedByDescending(FeedbackEvent::createdAt) }
-    FeedbackSectionCard(
+    FeedbackSection(
         title = AppStrings.ui_feedback_timeline,
         modifier = modifier,
     ) {
@@ -658,78 +668,60 @@ private fun FeedbackTimelineEvent(
             ) {}
         }
 
-        Surface(
+        Column(
             modifier = Modifier.weight(1f).padding(bottom = if (isLast) 0.dp else 10.dp),
-            color = if (isLatest) {
-                MaterialTheme.colorScheme.secondaryContainer
-            } else {
-                MaterialTheme.colorScheme.surfaceContainerHigh
-            },
-            contentColor = if (isLatest) {
-                MaterialTheme.colorScheme.onSecondaryContainer
-            } else {
-                MaterialTheme.colorScheme.onSurface
-            },
-            shape = MaterialTheme.shapes.medium,
+            verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = feedbackEventLabel(event.eventType),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (isLatest) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                            shape = MaterialTheme.shapes.extraLarge,
-                        ) {
-                            Text(
-                                text = AppStrings.ui_feedback_latest_progress,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                            )
-                        }
+                Text(
+                    text = feedbackEventLabel(event.eventType),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (isLatest) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                if (isLatest) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        shape = MaterialTheme.shapes.extraLarge,
+                    ) {
+                        Text(
+                            text = AppStrings.ui_feedback_latest_progress,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                        )
                     }
                 }
-                feedbackEventStatusTransition(event)?.let { transition ->
-                    Text(
-                        text = transition,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-                if (event.message.isNotBlank()) {
-                    Text(
-                        text = event.message,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (isLatest) {
-                            MaterialTheme.colorScheme.onSecondaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
-                }
+            }
+            feedbackEventStatusTransition(event)?.let { transition ->
                 Text(
-                    text = feedbackEventMetadata(event),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (isLatest) {
-                        MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.72f)
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
+                    text = transition,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
                 )
             }
+            if (event.message.isNotBlank()) {
+                Text(
+                    text = event.message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                text = feedbackEventMetadata(event),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -740,9 +732,10 @@ private fun FeedbackAttachments(
     busy: Boolean,
     onUpload: () -> Unit,
     onDownload: (String, String) -> Unit,
+    onDelete: (FeedbackAttachment) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    FeedbackSectionCard(
+    FeedbackSection(
         title = AppStrings.ui_feedback_attachments,
         modifier = modifier,
         trailing = {
@@ -753,91 +746,112 @@ private fun FeedbackAttachments(
             }
         },
     ) {
+        Text(
+            text = AppStrings.ui_feedback_attachment_supported_types_arg0.format(
+                arg0 = supportedFeedbackAttachmentExtensionsLabel(),
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         if (attachments.isEmpty()) {
-            Text(
-                text = AppStrings.ui_feedback_no_attachments,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        attachments.forEach { attachment ->
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                shape = MaterialTheme.shapes.medium,
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(FeedbackAttachmentEmptyStateTestTag)
+                    .padding(vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                Icon(
+                    imageVector = Icons.Filled.AttachFile,
+                    contentDescription = AppStrings.ui_feedback_attachments,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+                Text(
+                    text = AppStrings.ui_feedback_no_attachments,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        attachments.forEachIndexed { index, attachment ->
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
-                        Text(
-                            text = attachment.originalName.ifBlank { AppStrings.ui_feedback_attachments },
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = listOf(
-                                attachment.contentType,
-                                formatFeedbackByteSize(attachment.size),
-                                attachment.createdAt,
-                            ).filter(String::isNotBlank).joinToString(" · "),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    IconButton(
-                        onClick = { onDownload(attachment.uuid, attachment.originalName) },
-                        enabled = !busy,
-                    ) {
-                        Icon(
-                            Icons.Filled.Download,
-                            contentDescription = AppStrings.ui_feedback_download_attachment,
-                        )
-                    }
+                    Text(
+                        text = attachment.originalName.ifBlank { AppStrings.ui_feedback_attachments },
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = listOf(
+                            attachment.contentType,
+                            formatFeedbackByteSize(attachment.size),
+                            formatFeedbackDateTime(attachment.createdAt),
+                        ).filter(String::isNotBlank).joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                IconButton(
+                    onClick = { onDownload(attachment.uuid, attachment.originalName) },
+                    enabled = !busy,
+                ) {
+                    Icon(
+                        Icons.Filled.Download,
+                        contentDescription = AppStrings.ui_feedback_download_attachment,
+                    )
+                }
+                IconButton(
+                    onClick = { onDelete(attachment) },
+                    enabled = !busy,
+                ) {
+                    Icon(
+                        Icons.Filled.Delete,
+                        contentDescription = AppStrings.ui_feedback_delete_attachment,
+                        tint = MaterialTheme.colorScheme.error,
+                    )
                 }
             }
+            if (index < attachments.lastIndex) HorizontalDivider()
         }
     }
 }
 
 @Composable
-private fun FeedbackSectionCard(
+private fun FeedbackSection(
     title: String,
     modifier: Modifier = Modifier,
     trailing: @Composable RowScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Card(
+    Column(
         modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
-        shape = MaterialTheme.shapes.large,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.weight(1f).semantics { heading() },
-                )
-                trailing()
-            }
-            content()
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.weight(1f).semantics { heading() },
+            )
+            trailing()
         }
+        HorizontalDivider()
+        content()
     }
 }
 
@@ -853,7 +867,7 @@ private fun feedbackEventStatusTransition(event: FeedbackEvent): String? =
     }
 
 private fun feedbackEventMetadata(event: FeedbackEvent): String =
-    listOf(event.actorName, event.createdAt)
+    listOf(event.actorName, formatFeedbackDateTime(event.createdAt))
         .filter(String::isNotBlank)
         .joinToString(" · ")
 
@@ -865,3 +879,4 @@ internal fun formatFeedbackByteSize(size: Long): String = when {
 
 internal const val FeedbackTicketDetailPaneTestTag = "feedback-ticket-detail-pane"
 internal const val FeedbackTicketDetailContentTestTag = "feedback-ticket-detail-content"
+internal const val FeedbackAttachmentEmptyStateTestTag = "feedback-attachment-empty-state"
