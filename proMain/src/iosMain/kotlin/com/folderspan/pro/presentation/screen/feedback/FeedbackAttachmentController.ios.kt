@@ -89,15 +89,24 @@ private class IosFeedbackAttachmentController : FeedbackAttachmentController {
             onResult(Result.failure(it))
             return
         }
+        val completion = FeedbackExportCompletion(
+            cleanup = {
+                val fileManager = NSFileManager.defaultManager
+                val removed = fileManager.removeItemAtPath(tempPath, error = null)
+                if (!removed && fileManager.fileExistsAtPath(tempPath)) {
+                    error(strings.AppStrings.ui_feedback_attachment_save_failed)
+                }
+            },
+            onResult = onResult,
+        )
         val picker = UIDocumentPickerViewController(
-            uRL = tempUrl,
-            inMode = UIDocumentPickerMode.UIDocumentPickerModeExportToService,
+            forExportingURLs = listOf(tempUrl),
+            asCopy = true,
         )
         val delegate = FeedbackDocumentPickerDelegate(
             onPicked = { url ->
                 activeDelegate = null
-                NSFileManager.defaultManager.removeItemAtPath(tempPath, error = null)
-                onResult(Result.success(url != null))
+                completion.finish(Result.success(url != null))
             },
         )
         activeDelegate = delegate
@@ -126,8 +135,10 @@ private class FeedbackDocumentPickerDelegate(
 }
 
 private fun readIosFeedbackUpload(url: NSURL): Result<FeedbackUpload?> = runCatching {
-    val accessed = url.startAccessingSecurityScopedResource()
-    try {
+    withFeedbackSecurityScopedResource(
+        startAccess = url::startAccessingSecurityScopedResource,
+        stopAccess = url::stopAccessingSecurityScopedResource,
+    ) {
         val data = NSData.dataWithContentsOfURL(url)
             ?: error(strings.AppStrings.ui_feedback_attachment_type_unsupported)
         if (data.length > MAX_FEEDBACK_ATTACHMENT_BYTES.toULong()) {
@@ -139,8 +150,6 @@ private fun readIosFeedbackUpload(url: NSURL): Result<FeedbackUpload?> = runCatc
         }
         val name = url.lastPathComponent ?: "attachment"
         validateFeedbackUpload(FeedbackUpload(name, feedbackMimeType(name), bytes)).getOrThrow()
-    } finally {
-        if (accessed) url.stopAccessingSecurityScopedResource()
     }
 }
 

@@ -13,7 +13,11 @@ class UserFacingCopyTest {
 
         assertFalse(source.contains("\"pluginId:"), "插件卡片不应展示内部插件编号。")
         assertFalse(source.contains("\"authorId:"), "插件卡片不应展示内部作者编号。")
-        assertEquals(1, quotedLiteralCount(source, "插件市场"), "页面内容不应重复显示和标题相同的文案。")
+        assertEquals(
+            1,
+            sourceReferenceCount(source, "AppStrings.ui_plug_market"),
+            "页面内容不应重复显示和标题相同的文案。",
+        )
     }
 
     @Test
@@ -27,6 +31,6 @@ class UserFacingCopyTest {
     private fun proSource(relativePath: String): String =
         Files.readString(Path.of("kotlin/com/folderspan/pro").resolve(relativePath))
 
-    private fun quotedLiteralCount(source: String, text: String): Int =
-        Regex("\"${Regex.escape(text)}\"").findAll(source).count()
+    private fun sourceReferenceCount(source: String, reference: String): Int =
+        Regex("\\b${Regex.escape(reference)}\\b").findAll(source).count()
 }

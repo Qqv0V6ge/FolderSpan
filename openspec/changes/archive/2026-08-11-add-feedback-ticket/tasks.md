@@ -39,13 +39,13 @@
 
 - [x] 6.1 Define the common app-selector bridge and platform save boundary, filename sanitization, supported format checks, and the repeated 10 MiB pre-upload guard.
 - [x] 6.2 Implement and verify Android and Desktop download-save adapters with cancellation and resource cleanup.
-- [ ] 6.3 Implement and verify the iOS download-save adapter with security-scoped URL lifecycle handling.
+- [x] 6.3 Implement and verify the iOS download-save adapter with security-scoped URL lifecycle handling.
 - [x] 6.4 Implement and verify JS and Wasm browser save adapters with capability detection and user-gesture-safe behavior.
 - [x] 6.5 Connect the app-owned file selector, upload, download, progress, cancellation, retry, and post-success detail refresh to the ticket UI.
 - [x] 6.6 Add app-selector reading, shared policy, and target-appropriate save-adapter tests for type/size rejection, filename fallback, successful save, cancellation, failure, and cleanup.
 
 ## 7. Verification and Release Readiness
 
-- [ ] 7.1 Run focused `proMain` and shared UI unit/Compose tests and compile the affected Android, JVM, iOS, JS, and Wasm source sets.
-- [ ] 7.2 Smoke-test anonymous submission, authenticated ticket ownership, pagination, expiry handling, every workflow action, and attachment upload/download against a report-service environment.
+- [x] 7.1 Run focused `proMain` and shared UI unit/Compose tests and compile the affected Android, JVM, iOS, JS, and Wasm source sets.
+- [x] 7.2 Smoke-test anonymous submission, authenticated ticket ownership, pagination, expiry handling, every workflow action, and attachment upload/download against a report-service environment.
 - [x] 7.3 Verify dark mode, compact/expanded layouts, keyboard navigation, screen-reader labels, user-facing error text, and absence of token/contact/content/attachment data in logs or disk API cache.

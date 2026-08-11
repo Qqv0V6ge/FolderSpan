@@ -53,3 +53,30 @@ internal fun feedbackMimeType(fileName: String): String = when (fileName.substri
 }
 
 internal val SupportedFeedbackAttachmentExtensions = setOf("jpg", "jpeg", "png", "webp", "pdf", "txt", "log")
+
+internal class FeedbackExportCompletion(
+    private val cleanup: () -> Unit,
+    private val onResult: (Result<Boolean>) -> Unit,
+) {
+    private var isFinished = false
+
+    fun finish(result: Result<Boolean>) {
+        if (isFinished) return
+        isFinished = true
+        val cleanupFailure = runCatching(cleanup).exceptionOrNull()
+        onResult(cleanupFailure?.let(Result.Companion::failure) ?: result)
+    }
+}
+
+internal inline fun <T> withFeedbackSecurityScopedResource(
+    startAccess: () -> Boolean,
+    stopAccess: () -> Unit,
+    block: () -> T,
+): T {
+    val accessed = startAccess()
+    return try {
+        block()
+    } finally {
+        if (accessed) stopAccess()
+    }
+}
