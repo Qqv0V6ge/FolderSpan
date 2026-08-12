@@ -113,5 +113,5 @@ private fun AccountNotification.primaryAction(): NotificationAction? =
     actions.firstOrNull { action -> action.style == NotificationActionStyle.Primary }
         ?: actions.firstOrNull()
 
-private fun isHttpUrl(value: String): Boolean =
+internal fun isHttpUrl(value: String): Boolean =
     value.startsWith("https://", ignoreCase = true) || value.startsWith("http://", ignoreCase = true)

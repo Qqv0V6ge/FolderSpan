@@ -27,6 +27,25 @@
 - `NotificationFactoryConfig` 控制是否发送系统通知。
 - 默认 `sendSystemNotification = true`，如需禁用，请在构建通知时传入 `NotificationFactoryConfig(false)`。
 
+## 账号通知正文的行内链接约定
+
+账号通知正文只支持受限的 Markdown 行内链接，不支持完整 Markdown。作者可使用以下两种形式：
+
+- 外部链接：`[帮助文档](https://example.com/help)`，仅 `http` 和 `https` 协议可点击。
+- 应用内路由：`[查看工单](route:feedback_tickets?ticketUuid=ticket%2F7)`。路由键和参数必须存在于仓库根目录的 [`notification-routes.json`](../notification-routes.json) 中。
+
+路由参数是 UTF-8 字符串，参数名和值中的保留字符必须使用百分号编码；`+` 按字面加号处理，不代表空格。空路由键、空参数名、重复参数、片段（`#...`）、错误的百分号编码、未知路由和未声明参数都不会触发导航。它们的标签仍会作为普通文字显示。
+
+该语法不支持标题、强调、列表、代码、表格、图片、原始 HTML、嵌套方括号、其他 URL 协议或任意 CommonMark 扩展。需要显示字面分隔符时，可在标签或目标内使用反斜杠转义 `[`、`]`、`(`、`)` 和 `\\`；不完整或不符合约定的语法按普通文字显示。
+
+完整通知详情中的受支持目标可以点击并支持键盘操作。通知列表、临时横幅和操作系统通知只显示纯文本预览：有效链接替换为可见标签，不显示目标；通知标题在所有表面始终是不可解析的字面文字。结构化动作按钮仍使用既有通知动作模型，与正文链接相互独立。
+
+### 公告扇出边界
+
+当前仓库只拥有账号通知客户端消费端：REST 列表入口为 `/api/v1/messages/user/notifications`，实时入口为 `/api/v1/messages/user/notifications/stream`。仓库内没有 `announcements` 模型、接口或从公告生成用户通知的扇出实现，`server/` 也只是保留的服务端骨架。
+
+真正物化 `user_notifications` 记录的上游服务必须把 `announcements.content` 按文本契约原样复制到 `user_notifications.content`，不得裁剪空白、规范化换行、预渲染 Markdown、解码或重新编码。客户端已验证收到的正文在 DTO 解码和领域映射中保持不变；上游实现及其精确保真测试不在本工作区内，仍是外部阻塞项，因此目前不能声明公告到账号通知的端到端支持。
+
 ## 通知权限与入口
 
 - 权限入口由 `PlatformPermissionProvider.permissions()` 提供，设置页展示并可请求/跳转系统设置。

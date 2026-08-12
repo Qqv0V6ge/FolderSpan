@@ -7,7 +7,7 @@
 - docs / FolderSpan Android、Desktop（含双架构 Linux 与 Windows ARM64 便携包）、iOS 与 Web Release 打包命令、签名准备及产物位置：docs/release-packaging.md
 - docs / FolderSpan develop 预览与正式 Release 工作流、Android 临时签名 Secrets、多平台产物、版本发布及故障排查：docs/ci-cd-pipeline.md
 - docs / 权限需求与新增指引：docs/permissions.md
-- docs / 通知开发说明：docs/notifications.md
+- docs / 通知开发说明、账号通知行内链接编写契约、路由目录及公告扇出边界：docs/notifications.md
 - docs / 网络协议新增/维护需求清单（含 S3 Ktor 实现、iOS/Web 与断点续传）：docs/network-protocol-requirements.md
 - docs / iOS 原生网络依赖（FTP/SFTP/SMB）：docs/ios-native-libs.md
 - docs / HTTP 客户端请求取消说明：docs/http-client-request-cancel.md
@@ -61,6 +61,10 @@
 - openspec/changes/notification-action-buttons / 通知路由声明、参数校验、确定性目录导出与漂移校验规格：openspec/changes/notification-action-buttons/specs/notification-route-registry/spec.md
 - openspec/changes/notification-action-buttons / 通知路由注册表、构建期目录、动作分派、登录回跳与系统通知载荷技术设计：openspec/changes/notification-action-buttons/design.md
 - openspec/changes/notification-action-buttons / 通知路由、目录导出、actions 数据链路、导航、UI、本地化及验证任务清单：openspec/changes/notification-action-buttons/tasks.md
+- openspec/changes/notification-markdown-links / 公告与账号通知正文支持安全 Markdown 行内链接、详情交互及纯文本预览提案：openspec/changes/notification-markdown-links/proposal.md
+- openspec/changes/notification-markdown-links / 通知行内链接解析、外链与注册路由分发、降级、预览及无障碍交互规格：openspec/changes/notification-markdown-links/specs/notification-markdown-links/spec.md
+- openspec/changes/notification-markdown-links / 受限 Markdown 语法、现有动作分发复用、详情与紧凑表面渲染及公告扇出技术设计：openspec/changes/notification-markdown-links/design.md
+- openspec/changes/notification-markdown-links / 通知链接解析、目标分发、Compose 渲染、预览、公告扇出契约及跨端验证任务清单：openspec/changes/notification-markdown-links/tasks.md
 - openspec/changes/replace-knotify-with-kmpnotifier / KNotify 直迁 KMPNotifier、本地通知门面与跨平台后端提案：openspec/changes/replace-knotify-with-kmpnotifier/proposal.md
 - openspec/changes/replace-knotify-with-kmpnotifier / KMPNotifier 移动端集成、Desktop/Web 后端、事件归一化与初始化技术设计：openspec/changes/replace-knotify-with-kmpnotifier/design.md
 - openspec/changes/replace-knotify-with-kmpnotifier / 五平台本地系统通知、可用性、点击动作与桌面降级规格：openspec/changes/replace-knotify-with-kmpnotifier/specs/local-system-notifications/spec.md

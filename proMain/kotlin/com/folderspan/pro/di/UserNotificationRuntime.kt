@@ -1,6 +1,7 @@
 package com.folderspan.pro.di
 
 import com.folderspan.notification.LocalNotifier
+import com.folderspan.notification.notificationPlainTextPreview
 import com.folderspan.pro.core.common.ApiResult
 import com.folderspan.pro.core.datastore.SessionManager
 import com.folderspan.pro.core.network.directHttpClient
@@ -325,7 +326,7 @@ class UserNotificationRuntime(
         LocalNotifier.notify(
             id = accountSystemNotificationId(notification.id),
             title = notification.title.ifBlank { "FolderSpan" },
-            body = notification.content,
+            body = accountSystemNotificationBody(notification.content),
             payloadData = buildMap {
                 put(AccountNotificationPayloadKeys.Source, AccountNotificationPayloadKeys.SourceAccount)
                 put(AccountNotificationPayloadKeys.Id, notification.id)
@@ -368,6 +369,9 @@ private fun defaultSessionService(
 
 private fun accountSystemNotificationId(id: String): Int =
     0x40000000 or (id.hashCode().absoluteValue and 0x3fffffff)
+
+internal fun accountSystemNotificationBody(content: String): String =
+    notificationPlainTextPreview(content)
 
 private fun Collection<String>.normalizedNotificationIds(): List<String> =
     map(String::trim).filter(String::isNotEmpty).distinct()

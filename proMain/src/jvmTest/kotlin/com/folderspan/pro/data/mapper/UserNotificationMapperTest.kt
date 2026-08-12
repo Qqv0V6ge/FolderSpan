@@ -30,10 +30,25 @@ class UserNotificationMapperTest {
 
         requireNotNull(notification)
         assertEquals("notice-1", notification.id)
+        assertEquals(" Content ", notification.content)
         assertEquals("future-event", notification.type)
         assertEquals(UserNotificationStatus.Read, notification.status)
         assertEquals(1_700_000_001_000L, notification.readAtEpochMillis)
         assertEquals(1_700_000_000_000L, notification.createdAtEpochMillis)
+    }
+
+    @Test
+    fun preservesAnnouncementContentVerbatim() {
+        val content = "  Intro \\[literal]\n" +
+            "[Docs](https://example.test/a?x=1%202)\n" +
+            "[Ticket](route:feedback_tickets?ticketUuid=ticket%2F7)  "
+
+        val notification = UserNotificationDto(
+            id = "announcement-copy",
+            content = content,
+        ).toDomainOrNull()
+
+        assertEquals(content, requireNotNull(notification).content)
     }
 
     @Test

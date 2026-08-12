@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.liveRegion
@@ -28,8 +29,10 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.folderspan.notification.accountNotificationBannerPreview
 import com.folderspan.notification.openAccountNotification
 import com.folderspan.pro.di.UserNotificationRuntime
+import com.folderspan.pro.domain.model.AccountNotification
 import com.folderspan.ui.state.main.MainState
 import kotlinx.coroutines.delay
 import strings.AppStrings
@@ -46,16 +49,34 @@ fun AccountNotificationBannerHost(
         delay(6_000L)
         runtime.consumeBanner(notification.id)
     }
+    AccountNotificationBanner(
+        notification = notification,
+        onOpen = {
+            runtime.consumeBanner(notification.id)
+            openAccountNotification(mainState, notification)
+        },
+        onDismiss = { runtime.consumeBanner(notification.id) },
+        modifier = modifier,
+    )
+}
+
+@Composable
+internal fun AccountNotificationBanner(
+    notification: AccountNotification,
+    onOpen: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val previewContent = remember(notification.content) {
+        accountNotificationBannerPreview(notification.content)
+    }
     Card(
         modifier = modifier
             .padding(horizontal = 16.dp, vertical = 12.dp)
             .widthIn(max = 560.dp)
             .fillMaxWidth()
             .semantics { liveRegion = LiveRegionMode.Polite }
-            .clickable {
-                runtime.consumeBanner(notification.id)
-                openAccountNotification(mainState, notification)
-            },
+            .clickable(onClick = onOpen),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.inverseSurface,
             contentColor = MaterialTheme.colorScheme.inverseOnSurface,
@@ -77,13 +98,13 @@ fun AccountNotificationBannerHost(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    notification.content,
+                    previewContent,
                     style = MaterialTheme.typography.bodySmall,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            IconButton(onClick = { runtime.consumeBanner(notification.id) }) {
+            IconButton(onClick = onDismiss) {
                 Icon(Icons.Default.Close, contentDescription = AppStrings.ui_notification_dismiss)
             }
         }

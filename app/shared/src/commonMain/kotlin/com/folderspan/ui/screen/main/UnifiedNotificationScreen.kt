@@ -89,6 +89,7 @@ import com.folderspan.notification.RequestNotificationKind
 import com.folderspan.notification.StartupPermissionReminderCoordinator
 import com.folderspan.notification.handleDeviceConnectRequest
 import com.folderspan.notification.handleDeviceShareRequest
+import com.folderspan.notification.accountNotificationListPreview
 import com.folderspan.notification.isAccountNotificationActionAvailable
 import com.folderspan.notification.performAccountNotificationAction
 import com.folderspan.pro.core.datastore.SessionManager
@@ -103,6 +104,7 @@ import com.folderspan.ui.components.combinedClickableWithContextClick
 import com.folderspan.ui.components.dialog.DeviceRoleSelectionDialog
 import com.folderspan.ui.components.dialog.DeviceShareSavePathDialog
 import com.folderspan.ui.components.model.buildDeviceRoleOptionsUiState
+import com.folderspan.ui.components.notification.NotificationMarkdownContent
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
@@ -836,6 +838,9 @@ private fun TimelineNotificationRow(
         else -> Color.Transparent
     }
     val requestInfo = (item as? TimelineNotification.Local)?.notification?.toRequestInfo()
+    val previewBody = remember(item.body, item is TimelineNotification.Account) {
+        if (item is TimelineNotification.Account) accountNotificationListPreview(item.body) else item.body
+    }
     Column(modifier.fillMaxWidth()) {
         Surface(
             modifier = Modifier
@@ -873,7 +878,7 @@ private fun TimelineNotificationRow(
                             )
                         }
                         Text(
-                            item.body,
+                            previewBody,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 2,
@@ -1046,11 +1051,20 @@ private fun NotificationDetailPane(
                         .verticalScroll(scrollState)
                         .padding(horizontal = 24.dp, vertical = 20.dp),
                 ) {
-                    Text(
-                        text = item.body,
-                        modifier = Modifier.fillMaxWidth(),
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
+                    if (account == null) {
+                        Text(
+                            text = item.body,
+                            modifier = Modifier.fillMaxWidth(),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    } else {
+                        NotificationMarkdownContent(
+                            content = item.body,
+                            onAction = { action -> performAccountNotificationAction(mainState, action) },
+                            modifier = Modifier.fillMaxWidth(),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                    }
                 }
             }
             if (requestInfo != null && onRequestAction != null) {

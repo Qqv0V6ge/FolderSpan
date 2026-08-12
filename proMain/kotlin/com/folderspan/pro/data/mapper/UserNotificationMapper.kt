@@ -32,7 +32,7 @@ internal fun UserNotificationDto.toDomainOrNull(): AccountNotification? {
         id = normalizedId,
         userUuid = userUuid.trim(),
         title = title.trim(),
-        content = content.trim(),
+        content = content,
         locale = locale?.trim()?.takeIf(String::isNotEmpty),
         type = type.trim().ifEmpty { "general" },
         status = if (status.equals(UserNotificationStatus.Read.wireValue, ignoreCase = true)) {

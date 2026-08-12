@@ -4,6 +4,8 @@ import com.folderspan.pro.core.common.ApiResult
 import com.folderspan.pro.core.network.GatewayConfig
 import com.folderspan.pro.core.network.RouteBuilder
 import com.folderspan.pro.core.network.defaultJson
+import com.folderspan.pro.data.mapper.toDomainOrNull
+import com.folderspan.pro.data.remote.dto.UserNotificationDto
 import com.folderspan.pro.data.repository.DefaultUserNotificationRepository
 import com.folderspan.pro.domain.model.UserNotificationQuery
 import com.folderspan.pro.domain.model.UserNotificationStatus
@@ -28,6 +30,7 @@ import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
 import java.net.InetSocketAddress
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.encodeToString
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -234,6 +237,24 @@ class UserNotificationApiServiceTest {
         assertEquals(mapOf("source" to "notification"), withActions?.actions?.single()?.params)
         assertEquals(emptyList(), withoutActions?.actions)
         assertEquals("", malformedAction?.actions?.single()?.kind)
+    }
+
+    @Test
+    fun announcementContentSurvivesApiDecodeAndDomainMappingVerbatim() {
+        val content = "  Intro \\[literal]\n" +
+            "[Docs](https://example.test/a?x=1%202)\n" +
+            "[Ticket](route:feedback_tickets?ticketUuid=ticket%2F7)  "
+        val payload = defaultJson.encodeToString(
+            UserNotificationDto(
+                id = "announcement-copy",
+                content = content,
+            ),
+        )
+
+        val decoded = decodeUserNotificationSseEvent(event = "message", data = payload)
+
+        assertEquals(content, decoded?.content)
+        assertEquals(content, decoded?.toDomainOrNull()?.content)
     }
 
     private fun bodyIdCount(request: HttpRequestData): Int {
