@@ -2351,7 +2351,8 @@
     <string name="ui_notification_loaded_all_read">Mark loaded messages as read</string>
     <string name="ui_notification_account_unavailable">Account notifications are temporarily unavailable</string>
     <string name="ui_notification_retry">Retry</string>
-    <string name="ui_notification_related_content">View related content</string>
+    <string name="ui_notification_destination_unsupported">Not supported in this version</string>
+    <string name="ui_notification_sign_in_prompt">Sign in to continue to the requested destination.</string>
     <string name="ui_notification_select">Select notifications</string>
     <string name="ui_notification_dismiss">Dismiss notification</string>
     <string name="ui_notification_detail_placeholder">Select a notification to see its details</string>

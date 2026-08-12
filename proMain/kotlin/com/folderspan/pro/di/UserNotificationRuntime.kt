@@ -4,6 +4,7 @@ import com.folderspan.notification.LocalNotifier
 import com.folderspan.pro.core.common.ApiResult
 import com.folderspan.pro.core.datastore.SessionManager
 import com.folderspan.pro.core.network.directHttpClient
+import com.folderspan.pro.core.network.defaultJson
 import com.folderspan.pro.core.network.httpClient
 import com.folderspan.pro.data.remote.api.UserApiService
 import com.folderspan.pro.data.remote.api.UserNotificationApiService
@@ -11,6 +12,8 @@ import com.folderspan.pro.data.repository.DefaultUserNotificationRepository
 import com.folderspan.pro.data.repository.DefaultUserRepository
 import com.folderspan.pro.domain.model.AccountNotification
 import com.folderspan.pro.domain.model.AccountNotificationPayloadKeys
+import com.folderspan.pro.domain.model.NotificationActionKind
+import com.folderspan.pro.domain.model.NotificationActionStyle
 import com.folderspan.pro.domain.model.UserNotificationQuery
 import com.folderspan.pro.domain.model.UserNotificationSnapshot
 import com.folderspan.pro.domain.model.UserNotificationStatus
@@ -32,6 +35,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.encodeToString
 import kotlin.math.absoluteValue
 import kotlin.random.Random
 
@@ -325,7 +329,18 @@ class UserNotificationRuntime(
             payloadData = buildMap {
                 put(AccountNotificationPayloadKeys.Source, AccountNotificationPayloadKeys.SourceAccount)
                 put(AccountNotificationPayloadKeys.Id, notification.id)
-                notification.link?.let { put(AccountNotificationPayloadKeys.Link, it) }
+                val primaryAction = notification.actions
+                    .firstOrNull { action -> action.style == NotificationActionStyle.Primary }
+                    ?: notification.actions.firstOrNull()
+                primaryAction?.let { action ->
+                    put(AccountNotificationPayloadKeys.PrimaryActionKind, action.kind.wireValue)
+                    val target = when (action.kind) {
+                        NotificationActionKind.Url -> action.url
+                        NotificationActionKind.Route -> action.route
+                    }
+                    target?.let { value -> put(AccountNotificationPayloadKeys.PrimaryActionTarget, value) }
+                    put(AccountNotificationPayloadKeys.PrimaryActionParams, defaultJson.encodeToString(action.params))
+                }
             },
         )
         refresh(reset = false)

@@ -1,9 +1,12 @@
 package com.folderspan.pro.data.mapper
 
 import com.folderspan.pro.core.common.ApiResult
+import com.folderspan.pro.data.remote.dto.UserNotificationActionDto
 import com.folderspan.pro.data.remote.dto.UserNotificationDto
 import com.folderspan.pro.data.remote.dto.UserNotificationEnvelopeDto
 import com.folderspan.pro.data.remote.dto.UserNotificationListDataDto
+import com.folderspan.pro.domain.model.NotificationActionKind
+import com.folderspan.pro.domain.model.NotificationActionStyle
 import com.folderspan.pro.domain.model.UserNotificationStatus
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -21,7 +24,6 @@ class UserNotificationMapperTest {
             locale = " zh-CN ",
             type = "future-event",
             status = "READ",
-            link = " /support/reports/ticket-1 ",
             readAt = 1_700_000_001L,
             createdAt = 1_700_000_000L,
         ).toDomainOrNull()
@@ -32,7 +34,77 @@ class UserNotificationMapperTest {
         assertEquals(UserNotificationStatus.Read, notification.status)
         assertEquals(1_700_000_001_000L, notification.readAtEpochMillis)
         assertEquals(1_700_000_000_000L, notification.createdAtEpochMillis)
-        assertEquals("/support/reports/ticket-1", notification.link)
+    }
+
+    @Test
+    fun mapsActionsInOrderAndPreservesServerLabelsVerbatim() {
+        val notification = UserNotificationDto(
+            id = "notice-actions",
+            actions = listOf(
+                UserNotificationActionDto(
+                    label = " 查看工单 ",
+                    style = "primary",
+                    kind = "route",
+                    route = "feedback_tickets",
+                    params = mapOf("ticketUuid" to "ticket-1"),
+                ),
+                UserNotificationActionDto(
+                    label = "Documentation",
+                    style = "secondary",
+                    kind = "url",
+                    url = "https://example.test/docs",
+                ),
+            ),
+        ).toDomainOrNull()
+
+        val actions = requireNotNull(notification).actions
+        assertEquals(listOf(" 查看工单 ", "Documentation"), actions.map { action -> action.label })
+        assertEquals(NotificationActionStyle.Primary, actions[0].style)
+        assertEquals(NotificationActionKind.Route, actions[0].kind)
+        assertEquals("feedback_tickets", actions[0].route)
+        assertEquals(mapOf("ticketUuid" to "ticket-1"), actions[0].params)
+        assertEquals(NotificationActionKind.Url, actions[1].kind)
+        assertEquals("https://example.test/docs", actions[1].url)
+    }
+
+    @Test
+    fun absentActionsMapToEmptyAndMalformedEntriesAreDropped() {
+        val absent = requireNotNull(UserNotificationDto(id = "notice-empty").toDomainOrNull())
+        val malformed = requireNotNull(
+            UserNotificationDto(
+                id = "notice-malformed",
+                actions = listOf(
+                    UserNotificationActionDto(
+                        label = "",
+                        style = "primary",
+                        kind = "url",
+                        url = "https://example.test",
+                    ),
+                    UserNotificationActionDto(
+                        label = "Two targets",
+                        style = "secondary",
+                        kind = "route",
+                        url = "https://example.test",
+                        route = "settings",
+                    ),
+                    UserNotificationActionDto(
+                        label = "Unknown style",
+                        style = "loud",
+                        kind = "route",
+                        route = "settings",
+                    ),
+                    UserNotificationActionDto(
+                        label = "Settings",
+                        style = "secondary",
+                        kind = "route",
+                        route = "settings",
+                    ),
+                ),
+            ).toDomainOrNull(),
+        )
+
+        assertEquals(emptyList(), absent.actions)
+        assertEquals(listOf("Settings"), malformed.actions.map { action -> action.label })
     }
 
     @Test

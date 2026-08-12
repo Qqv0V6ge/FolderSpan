@@ -56,5 +56,5 @@ data object ProFeedbackRoute : ProRoute
 data class ProFeedbackTicketsRoute(val initialTicketUuid: String? = null) : ProRoute
 
 @Serializable
-@SerialName("feedback_login")
-data class ProFeedbackLoginRoute(val ticketUuid: String? = null) : ProRoute
+@SerialName("pending_login")
+data class ProPendingLoginRoute(val destination: ProRoute) : ProRoute

@@ -27,9 +27,19 @@ data class UserNotificationDto(
     val locale: String? = null,
     val type: String = "general",
     val status: String = "unread",
-    val link: String? = null,
+    val actions: List<UserNotificationActionDto> = emptyList(),
     @SerialName("read_at") val readAt: Long? = null,
     @SerialName("created_at") val createdAt: Long = 0L,
+)
+
+@Serializable
+data class UserNotificationActionDto(
+    val label: String = "",
+    val style: String = "",
+    val kind: String = "",
+    val url: String? = null,
+    val route: String? = null,
+    val params: Map<String, String> = emptyMap(),
 )
 
 @Serializable

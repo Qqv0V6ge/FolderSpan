@@ -11,6 +11,7 @@ import com.folderspan.pro.domain.repository.AuthRepository
 fun LoginRoute(
     viewModelKey: String? = null,
     repository: AuthRepository,
+    prompt: String? = null,
     onAuthorized: () -> Unit,
     onNavigateBack: () -> Unit,
     onNavigateToRegistration: () -> Unit,
@@ -30,6 +31,7 @@ fun LoginRoute(
 
     LoginPage(
         state = state,
+        prompt = prompt,
         onEvent = viewModel::onEvent,
         onNavigateBack = onNavigateBack,
         onNavigateToRegistration = onNavigateToRegistration,

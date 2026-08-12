@@ -2351,7 +2351,8 @@
     <string name="ui_notification_loaded_all_read">将已加载消息设为已读</string>
     <string name="ui_notification_account_unavailable">暂时无法加载账号通知</string>
     <string name="ui_notification_retry">重试</string>
-    <string name="ui_notification_related_content">查看相关内容</string>
+    <string name="ui_notification_destination_unsupported">当前版本暂不支持</string>
+    <string name="ui_notification_sign_in_prompt">登录后将继续前往所选页面。</string>
     <string name="ui_notification_select">选择通知</string>
     <string name="ui_notification_dismiss">关闭通知</string>
     <string name="ui_notification_detail_placeholder">选择一条通知查看详情</string>

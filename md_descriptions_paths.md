@@ -48,6 +48,12 @@
 - openspec/changes/archive/2026-08-12-improve-feedback-attachment-transfers / 反馈附件选择、分层校验、上传下载进度、安全保存与滚动可见性规格：openspec/changes/archive/2026-08-12-improve-feedback-attachment-transfers/specs/feedback-attachment-transfers/spec.md
 - openspec/changes/archive/2026-08-12-improve-feedback-attachment-transfers / 反馈附件选择器依赖、传输状态机、可重放进度、目的地优先下载与行内 UI 设计：openspec/changes/archive/2026-08-12-improve-feedback-attachment-transfers/design.md
 - openspec/changes/archive/2026-08-12-improve-feedback-attachment-transfers / 反馈附件选择接入、分层校验、传输状态、网络进度、安全保存、UI 与跨平台验证结果及限制任务：openspec/changes/archive/2026-08-12-improve-feedback-attachment-transfers/tasks.md
+- openspec/changes/notification-action-buttons / 通知多操作按钮、类型化应用内路由与可导出路由目录变更概述：openspec/changes/notification-action-buttons/README.md
+- openspec/changes/notification-action-buttons / 通知多操作按钮、类型化应用内路由、登录回跳与可导出路由目录提案：openspec/changes/notification-action-buttons/proposal.md
+- openspec/changes/notification-action-buttons / 通知 actions 展示、外链与应用内导航、不可用降级及登录后续跳转规格：openspec/changes/notification-action-buttons/specs/account-notification-actions/spec.md
+- openspec/changes/notification-action-buttons / 通知路由声明、参数校验、确定性目录导出与漂移校验规格：openspec/changes/notification-action-buttons/specs/notification-route-registry/spec.md
+- openspec/changes/notification-action-buttons / 通知路由注册表、构建期目录、动作分派、登录回跳与系统通知载荷技术设计：openspec/changes/notification-action-buttons/design.md
+- openspec/changes/notification-action-buttons / 通知路由、目录导出、actions 数据链路、导航、UI、本地化及验证任务清单：openspec/changes/notification-action-buttons/tasks.md
 - openspec/changes/replace-knotify-with-kmpnotifier / KNotify 直迁 KMPNotifier、本地通知门面与跨平台后端提案：openspec/changes/replace-knotify-with-kmpnotifier/proposal.md
 - openspec/changes/replace-knotify-with-kmpnotifier / KMPNotifier 移动端集成、Desktop/Web 后端、事件归一化与初始化技术设计：openspec/changes/replace-knotify-with-kmpnotifier/design.md
 - openspec/changes/replace-knotify-with-kmpnotifier / 五平台本地系统通知、可用性、点击动作与桌面降级规格：openspec/changes/replace-knotify-with-kmpnotifier/specs/local-system-notifications/spec.md

@@ -40,7 +40,15 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
 
       - name: Run JVM tests
-        run: ./gradlew :core:jvmTest :app:shared:jvmTest --stacktrace
+        run: ./gradlew :core:jvmTest :app:shared:jvmTest :core:verifyNotificationRoutes --stacktrace
+
+      - name: Upload notification route catalog
+        uses: actions/upload-artifact@v7
+        with:
+          name: notification-routes-preview
+          path: notification-routes.json
+          if-no-files-found: error
+          retention-days: 14
 
   android:
     name: Package Android preview

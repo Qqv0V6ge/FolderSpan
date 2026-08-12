@@ -751,6 +751,34 @@ val validateAppStringCatalogs = tasks.register("validateAppStringCatalogs") {
     }
 }
 
+val notificationRoutesBaseline = rootProject.layout.projectDirectory.file("notification-routes.json")
+val notificationRoutesGenerated = layout.buildDirectory.file("generated/notification-routes/notification-routes.json")
+val notificationRoutesJvmJar = tasks.named<Jar>("jvmJar")
+val notificationRoutesJvmRuntimeClasspath = configurations.named("jvmRuntimeClasspath")
+
+fun JavaExec.configureNotificationRouteExport(vararg files: Provider<RegularFile>) {
+    dependsOn(notificationRoutesJvmJar)
+    classpath(notificationRoutesJvmJar.flatMap(Jar::getArchiveFile), notificationRoutesJvmRuntimeClasspath)
+    mainClass.set("com.folderspan.notification.NotificationRouteCatalogExporterKt")
+    args(files.map { file -> file.get().asFile.absolutePath })
+}
+
+val exportNotificationRoutes = tasks.register<JavaExec>("exportNotificationRoutes") {
+    group = "build"
+    description = "Exports the notification route registry to the committed catalog."
+    configureNotificationRouteExport(provider { notificationRoutesBaseline })
+    outputs.file(notificationRoutesBaseline)
+}
+
+val verifyNotificationRoutes = tasks.register<JavaExec>("verifyNotificationRoutes") {
+    group = "verification"
+    description = "Verifies that notification-routes.json matches the route registry."
+    configureNotificationRouteExport(provider { notificationRoutesBaseline }, notificationRoutesGenerated)
+    mustRunAfter(exportNotificationRoutes)
+    inputs.file(notificationRoutesBaseline)
+    outputs.file(notificationRoutesGenerated)
+}
+
 val auditUserVisibleStrings = tasks.register<Exec>("auditUserVisibleStrings") {
     group = "verification"
     description = "Rejects unclassified hardcoded Simplified Chinese user-visible Kotlin strings."
@@ -777,6 +805,7 @@ tasks.matching { item -> item.name == "libresGenerateStrings" || item.name == "c
     dependsOn(validateAppStringCatalogs)
     if (name == "check") {
         dependsOn(auditUserVisibleStrings)
+        dependsOn(verifyNotificationRoutes)
     }
 }
 

@@ -3,8 +3,12 @@ package com.folderspan.pro.data.mapper
 import com.folderspan.pro.core.common.ApiResult
 import com.folderspan.pro.data.remote.dto.UserNotificationEnvelopeDto
 import com.folderspan.pro.data.remote.dto.UserNotificationListDataDto
+import com.folderspan.pro.data.remote.dto.UserNotificationActionDto
 import com.folderspan.pro.data.remote.dto.UserNotificationDto
 import com.folderspan.pro.domain.model.AccountNotification
+import com.folderspan.pro.domain.model.NotificationAction
+import com.folderspan.pro.domain.model.NotificationActionKind
+import com.folderspan.pro.domain.model.NotificationActionStyle
 import com.folderspan.pro.domain.model.UserNotificationPage
 import com.folderspan.pro.domain.model.UserNotificationStatus
 
@@ -36,10 +40,44 @@ internal fun UserNotificationDto.toDomainOrNull(): AccountNotification? {
         } else {
             UserNotificationStatus.Unread
         },
-        link = link?.trim()?.takeIf(String::isNotEmpty),
+        actions = actions.asSequence()
+            .mapNotNull(UserNotificationActionDto::toDomainOrNull)
+            .take(MAX_NOTIFICATION_ACTIONS)
+            .toList(),
         readAtEpochMillis = readAt?.toEpochMillis(),
         createdAtEpochMillis = createdAt.toEpochMillis(),
     )
 }
 
+private fun UserNotificationActionDto.toDomainOrNull(): NotificationAction? {
+    if (label.isBlank()) return null
+    val mappedStyle = NotificationActionStyle.entries
+        .firstOrNull { item -> item.wireValue.equals(style, ignoreCase = true) }
+        ?: return null
+    val mappedKind = NotificationActionKind.entries
+        .firstOrNull { item -> item.wireValue.equals(kind, ignoreCase = true) }
+        ?: return null
+    val normalizedUrl = url?.trim()?.takeIf(String::isNotEmpty)
+    val normalizedRoute = route?.trim()?.takeIf(String::isNotEmpty)
+    when (mappedKind) {
+        NotificationActionKind.Url -> {
+            if (normalizedUrl == null || normalizedRoute != null || params.isNotEmpty()) return null
+        }
+
+        NotificationActionKind.Route -> {
+            if (normalizedRoute == null || normalizedUrl != null) return null
+        }
+    }
+    return NotificationAction(
+        label = label,
+        style = mappedStyle,
+        kind = mappedKind,
+        url = normalizedUrl,
+        route = normalizedRoute,
+        params = params,
+    )
+}
+
 internal fun Long.toEpochMillis(): Long = if (this in 1 until 10_000_000_000L) this * 1_000L else this
+
+private const val MAX_NOTIFICATION_ACTIONS = 3

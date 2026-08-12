@@ -3,6 +3,7 @@ package com.folderspan.pro.presentation.navigation
 import com.folderspan.pro.core.datastore.AuthSession
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class AppNavigationPolicyTest {
 
@@ -47,16 +48,46 @@ class AppNavigationPolicyTest {
 
         reconcileBackStackWithSession(backStack, session = null)
 
-        assertEquals(listOf<ProRoute>(ProFeedbackRoute, ProFeedbackLoginRoute("ticket-1")), backStack)
+        assertEquals(
+            listOf<ProRoute>(
+                ProFeedbackRoute,
+                ProPendingLoginRoute(ProFeedbackTicketsRoute("ticket-1")),
+            ),
+            backStack,
+        )
     }
 
     @Test
     fun feedbackLoginReturnsToWorkspaceWithRequestedTicketAfterAuthorization() {
-        val backStack = mutableListOf<ProRoute>(ProFeedbackRoute, ProFeedbackLoginRoute("ticket-1"))
+        val backStack = mutableListOf<ProRoute>(
+            ProFeedbackRoute,
+            ProPendingLoginRoute(ProFeedbackTicketsRoute("ticket-1")),
+        )
 
         reconcileBackStackWithSession(backStack, AuthSession(accessToken = "token-value"))
 
         assertEquals(listOf<ProRoute>(ProFeedbackRoute, ProFeedbackTicketsRoute("ticket-1")), backStack)
+    }
+
+    @Test
+    fun pendingLoginReturnsToAnyAuthenticatedDestination() {
+        val backStack = mutableListOf<ProRoute>(ProPendingLoginRoute(ProPersonalSettingsRoute))
+
+        reconcileBackStackWithSession(backStack, AuthSession(accessToken = "token-value"))
+
+        assertEquals(listOf<ProRoute>(ProPersonalSettingsRoute), backStack)
+    }
+
+    @Test
+    fun abandoningPendingLoginDiscardsTheDestination() {
+        val backStack = mutableListOf<ProRoute>(
+            ProFeedbackRoute,
+            ProPendingLoginRoute(ProFeedbackTicketsRoute("ticket-1")),
+        )
+
+        assertTrue(discardPendingSignIn(backStack))
+
+        assertEquals(listOf<ProRoute>(ProFeedbackRoute), backStack)
     }
 
     @Test

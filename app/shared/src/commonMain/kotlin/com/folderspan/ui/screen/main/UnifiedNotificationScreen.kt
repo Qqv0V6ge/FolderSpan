@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,7 +22,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Close
@@ -43,6 +41,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -90,10 +89,13 @@ import com.folderspan.notification.RequestNotificationKind
 import com.folderspan.notification.StartupPermissionReminderCoordinator
 import com.folderspan.notification.handleDeviceConnectRequest
 import com.folderspan.notification.handleDeviceShareRequest
-import com.folderspan.notification.openAccountNotification
+import com.folderspan.notification.isAccountNotificationActionAvailable
+import com.folderspan.notification.performAccountNotificationAction
 import com.folderspan.pro.core.datastore.SessionManager
 import com.folderspan.pro.di.UserNotificationRuntime
 import com.folderspan.pro.domain.model.AccountNotification
+import com.folderspan.pro.domain.model.NotificationAction
+import com.folderspan.pro.domain.model.NotificationActionStyle
 import com.folderspan.pro.domain.model.UnifiedNotificationKey
 import com.folderspan.pro.domain.model.UserNotificationStatus
 import com.folderspan.service.data.SocketDevice
@@ -1058,15 +1060,13 @@ private fun NotificationDetailPane(
                     onAction = onRequestAction,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
                 )
-            } else if (account?.link.isActionableNotificationLink()) {
+            } else if (!account?.actions.isNullOrEmpty()) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp)) {
-                    Button(onClick = { openAccountNotification(mainState, account) }) {
-                        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(AppStrings.ui_notification_related_content)
-                    }
-                }
+                AccountNotificationActionRow(
+                    actions = account.actions,
+                    onAction = { action -> performAccountNotificationAction(mainState, action) },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
+                )
             }
         }
     }
@@ -1180,9 +1180,45 @@ private class AccountNotificationDetailScreen(
     }
 }
 
-private fun String?.isActionableNotificationLink(): Boolean {
-    val value = this?.trim().orEmpty()
-    return value.startsWith("https://", true) ||
-        value.startsWith("http://", true) ||
-        value.startsWith("/support/reports/")
+@Composable
+internal fun AccountNotificationActionRow(
+    actions: List<NotificationAction>,
+    onAction: (NotificationAction) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val visibleActions = actions.take(3)
+    val primaryIndex = visibleActions.indexOfFirst { action -> action.style == NotificationActionStyle.Primary }
+    FlowRow(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        visibleActions.forEachIndexed { index, action ->
+            val available = isAccountNotificationActionAvailable(action)
+            val content: @Composable () -> Unit = {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(action.label)
+                    if (!available) {
+                        Text(
+                            AppStrings.ui_notification_destination_unsupported,
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    }
+                }
+            }
+            if (index == primaryIndex) {
+                Button(
+                    onClick = { onAction(action) },
+                    enabled = available,
+                    content = { content() },
+                )
+            } else {
+                FilledTonalButton(
+                    onClick = { onAction(action) },
+                    enabled = available,
+                    content = { content() },
+                )
+            }
+        }
+    }
 }

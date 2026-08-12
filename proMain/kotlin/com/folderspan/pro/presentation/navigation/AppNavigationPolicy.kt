@@ -10,10 +10,10 @@ fun reconcileBackStackWithSession(
     when {
         backStack.isEmpty() -> backStack.replaceWith(if (session == null) ProLoginRoute else ProUserProfileRoute)
         session == null && currentRoute is ProFeedbackTicketsRoute ->
-            backStack.replaceLastWith(ProFeedbackLoginRoute(currentRoute.initialTicketUuid))
+            backStack.replaceLastWith(ProPendingLoginRoute(currentRoute))
         session == null && currentRoute.isAuthenticatedRoute() -> backStack.replaceWith(ProLoginRoute)
-        session != null && currentRoute is ProFeedbackLoginRoute ->
-            backStack.replaceLastWith(ProFeedbackTicketsRoute(currentRoute.ticketUuid))
+        session != null && currentRoute is ProPendingLoginRoute ->
+            backStack.replaceLastWith(currentRoute.destination)
         session != null && currentRoute == ProLoginRoute -> backStack.replaceWith(ProUserProfileRoute)
         session != null && currentRoute.isUnauthenticatedRoute() -> backStack.replaceWith(ProMarketplaceRoute)
     }
@@ -21,6 +21,12 @@ fun reconcileBackStackWithSession(
 
 fun popBackStack(backStack: MutableList<in ProRoute>): Boolean {
     if (backStack.size <= 1) return false
+    backStack.removeLast()
+    return true
+}
+
+fun discardPendingSignIn(backStack: MutableList<in ProRoute>): Boolean {
+    if (backStack.lastOrNull() !is ProPendingLoginRoute) return false
     backStack.removeLast()
     return true
 }
@@ -54,7 +60,7 @@ private fun ProRoute?.isAuthenticatedRoute(): Boolean =
         ProRegistrationRoute,
         ProRecoveryRoute,
         ProFeedbackRoute,
-        is ProFeedbackLoginRoute,
+        is ProPendingLoginRoute,
         null,
         -> false
     }
@@ -75,7 +81,7 @@ private fun ProRoute?.isUnauthenticatedRoute(): Boolean =
         ProManualDataSyncRoute,
         ProFeedbackRoute,
         is ProFeedbackTicketsRoute,
-        is ProFeedbackLoginRoute,
+        is ProPendingLoginRoute,
         null,
         -> false
     }

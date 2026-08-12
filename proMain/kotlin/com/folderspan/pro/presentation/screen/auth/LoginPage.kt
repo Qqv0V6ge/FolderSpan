@@ -25,6 +25,7 @@ import com.folderspan.pro.presentation.component.*
 fun LoginPage(
     modifier: Modifier = Modifier,
     state: LoginUiState,
+    prompt: String? = null,
     onEvent: (LoginEvent) -> Unit,
     onNavigateBack: () -> Unit = {},
     onNavigateToRegistration: () -> Unit = {},
@@ -56,6 +57,7 @@ fun LoginPage(
         ) { contentModifier ->
             LoginFormSection(
                 modifier = contentModifier,
+                description = prompt ?: AppStrings.ui_text_bb0110439f,
                 email = state.email,
                 password = state.password,
                 passwordVisible = state.passwordVisible,
@@ -80,6 +82,7 @@ fun LoginPage(
 @Composable
 private fun LoginFormSection(
     modifier: Modifier = Modifier,
+    description: String,
     email: String,
     password: String,
     passwordVisible: Boolean,
@@ -99,7 +102,7 @@ private fun LoginFormSection(
     ) {
         FeatureFormHeader(
             title = AppStrings.ui_login_account,
-            description = AppStrings.ui_text_bb0110439f,
+            description = description,
         )
 
         FeatureTextField(

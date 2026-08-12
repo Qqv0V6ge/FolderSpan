@@ -18,6 +18,7 @@ import com.folderspan.pro.presentation.screen.profile.LoginDevicesRoute as Login
 import com.folderspan.pro.presentation.screen.profile.PersonalSettingsRoute as PersonalSettingsScreenRoute
 import com.folderspan.pro.presentation.screen.profile.UserProfileRoute as UserProfileScreenRoute
 import com.folderspan.pro.presentation.screen.sync.ManualDataSyncRoute as ManualDataSyncScreenRoute
+import strings.AppStrings
 
 object ProRoutes {
 
@@ -31,13 +32,7 @@ object ProRoutes {
 private class ProScreen(
     private val initialRoute: ProRoute,
 ) : AppScreenRoute {
-    private val baseRouteKey = "Pro:${initialRoute::class.simpleName ?: initialRoute.toString()}"
-    override val routeKey: String = when (initialRoute) {
-        is ProFeedbackTicketsRoute -> initialRoute.initialTicketUuid
-            ?.let { "$baseRouteKey:${it.hashCode()}" }
-            ?: baseRouteKey
-        else -> baseRouteKey
-    }
+    override val routeKey: String = initialRoute.hostRouteKey()
 
     @Composable
     override fun Content() {
@@ -115,15 +110,17 @@ private fun ProRoutesContent(initialRoute: ProRoute) {
             onNavigateToLogin = { backStack.replaceWith(ProLoginRoute) },
         )
 
-        is ProFeedbackLoginRoute -> {
-            val route = backStack.last() as ProFeedbackLoginRoute
+        is ProPendingLoginRoute -> {
+            val route = backStack.last() as ProPendingLoginRoute
             LoginScreenRoute(
                 viewModelKey = proRouteViewModelKey(serviceScopeKey, route),
                 repository = services.authRepository,
-                onAuthorized = {
-                    replaceLast(ProFeedbackTicketsRoute(route.ticketUuid))
+                prompt = AppStrings.ui_notification_sign_in_prompt,
+                onAuthorized = { replaceLast(route.destination) },
+                onNavigateBack = {
+                    discardPendingSignIn(backStack)
+                    if (backStack.isEmpty()) hostNavigator?.pop()
                 },
-                onNavigateBack = ::pop,
                 onNavigateToRegistration = { push(ProRegistrationRoute) },
                 onNavigateToRecovery = { push(ProRecoveryRoute) },
                 onSessionAuthorized = { token -> services.deviceSettingsSyncService.sync(settings, token) },
@@ -191,7 +188,8 @@ private fun ProRoutesContent(initialRoute: ProRoute) {
             sessionService = services.feedbackSessionService,
             onNavigateBack = ::pop,
             onOpenTickets = {
-                if (session == null) push(ProFeedbackLoginRoute()) else push(ProFeedbackTicketsRoute())
+                val destination = ProFeedbackTicketsRoute()
+                push(if (session == null) ProPendingLoginRoute(destination) else destination)
             },
             onUnauthorized = { SessionManager.clear() },
         )
@@ -203,11 +201,23 @@ private fun ProRoutesContent(initialRoute: ProRoute) {
                 viewModelKey = proRouteViewModelKey(serviceScopeKey, route),
                 sessionService = services.feedbackSessionService,
                 onNavigateBack = ::pop,
-                onSignIn = { replaceLast(ProFeedbackLoginRoute(route.initialTicketUuid)) },
+                onSignIn = { replaceLast(ProPendingLoginRoute(route)) },
                 onUnauthorized = { SessionManager.clear() },
             )
         }
 
         null -> Unit
+    }
+}
+
+private fun ProRoute.hostRouteKey(): String {
+    val baseRouteKey = "Pro:${this::class.simpleName ?: toString()}"
+    return when (this) {
+        is ProFeedbackTicketsRoute -> initialTicketUuid
+            ?.let { "$baseRouteKey:${it.hashCode()}" }
+            ?: baseRouteKey
+
+        is ProPendingLoginRoute -> "$baseRouteKey:${destination.hostRouteKey()}"
+        else -> baseRouteKey
     }
 }

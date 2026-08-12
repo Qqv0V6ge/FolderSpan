@@ -37,7 +37,7 @@ object NotificationDeepLinkHandler : KoinComponent {
             if (data[AccountNotificationPayloadKeys.Source] == AccountNotificationPayloadKeys.SourceAccount) {
                 openAccountNotification(
                     mainState = mainState,
-                    link = data[AccountNotificationPayloadKeys.Link],
+                    action = primaryAccountNotificationActionFromPayload(data),
                 )
                 return@addClickListener
             }

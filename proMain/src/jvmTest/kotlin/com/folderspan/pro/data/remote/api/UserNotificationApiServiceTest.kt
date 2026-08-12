@@ -214,6 +214,28 @@ class UserNotificationApiServiceTest {
         assertEquals("user-1", notification?.userUuid)
     }
 
+    @Test
+    fun streamDecoderSupportsPresentAbsentAndStructurallyMalformedActions() {
+        val withActions = decodeUserNotificationSseEvent(
+            event = "message",
+            data = """{"id":"notice-actions","actions":[{"label":"Open","style":"primary","kind":"route","route":"settings","params":{"source":"notification"}}]}""",
+        )
+        val withoutActions = decodeUserNotificationSseEvent(
+            event = "message",
+            data = """{"id":"notice-empty"}""",
+        )
+        val malformedAction = decodeUserNotificationSseEvent(
+            event = "message",
+            data = """{"id":"notice-malformed","actions":[{"label":"Broken"}]}""",
+        )
+
+        assertEquals(1, withActions?.actions?.size)
+        assertEquals("settings", withActions?.actions?.single()?.route)
+        assertEquals(mapOf("source" to "notification"), withActions?.actions?.single()?.params)
+        assertEquals(emptyList(), withoutActions?.actions)
+        assertEquals("", malformedAction?.actions?.single()?.kind)
+    }
+
     private fun bodyIdCount(request: HttpRequestData): Int {
         val body = (request.body as TextContent).text
         assertContains(body, "\"ids\"")

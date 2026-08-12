@@ -8,10 +8,29 @@ data class AccountNotification(
     val locale: String?,
     val type: String,
     val status: UserNotificationStatus,
-    val link: String?,
+    val actions: List<NotificationAction>,
     val readAtEpochMillis: Long?,
     val createdAtEpochMillis: Long,
 )
+
+data class NotificationAction(
+    val label: String,
+    val style: NotificationActionStyle,
+    val kind: NotificationActionKind,
+    val url: String? = null,
+    val route: String? = null,
+    val params: Map<String, String> = emptyMap(),
+)
+
+enum class NotificationActionStyle(val wireValue: String) {
+    Primary("primary"),
+    Secondary("secondary"),
+}
+
+enum class NotificationActionKind(val wireValue: String) {
+    Url("url"),
+    Route("route"),
+}
 
 enum class UserNotificationStatus(val wireValue: String) {
     Unread("unread"),
@@ -52,5 +71,7 @@ object AccountNotificationPayloadKeys {
     const val Source = "notification_source"
     const val SourceAccount = "account"
     const val Id = "notification_id"
-    const val Link = "notification_link"
+    const val PrimaryActionKind = "notification_action_kind"
+    const val PrimaryActionTarget = "notification_action_target"
+    const val PrimaryActionParams = "notification_action_params"
 }
