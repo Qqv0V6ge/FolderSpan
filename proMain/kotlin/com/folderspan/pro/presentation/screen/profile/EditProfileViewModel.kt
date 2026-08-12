@@ -1,7 +1,5 @@
 package com.folderspan.pro.presentation.screen.profile
 
-import strings.AppStrings
-
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.folderspan.pro.core.common.ApiResult
@@ -12,6 +10,7 @@ import com.folderspan.pro.core.datastore.SessionManager
 import com.folderspan.pro.core.ui.components.AuthStatusTone
 import com.folderspan.pro.data.mapper.displaySuccessMessageOrNull
 import com.folderspan.pro.data.mapper.toUserProfileViewData
+import com.folderspan.pro.domain.model.ProfileAvatarUpload
 import com.folderspan.pro.domain.model.UpdateProfileCommand
 import com.folderspan.pro.domain.repository.UserRepository
 import com.folderspan.pro.domain.usecase.AuthorizedUserRequestExecutor
@@ -21,6 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import strings.AppStrings
 
 class EditProfileViewModel(
     private val repository: UserRepository,
@@ -31,6 +31,7 @@ class EditProfileViewModel(
     private val effects = Channel<ProfileEffect>(capacity = Channel.BUFFERED)
     val effect = effects.receiveAsFlow()
     private var session: AuthSession? = null
+    private var lastAvatarAction: AvatarAction? = null
 
     fun onSessionChanged(session: AuthSession?) {
         this.session = session
@@ -59,7 +60,6 @@ class EditProfileViewModel(
                             it.copy(
                                 profile = parsedProfile,
                                 name = parsedProfile.name,
-                                avatar = parsedProfile.avatar.orEmpty(),
                                 signature = parsedProfile.signature.orEmpty(),
                             )
                         }
@@ -86,17 +86,55 @@ class EditProfileViewModel(
         }
     }
 
-    fun onAvatarChange(value: String) {
-        _state.update { it.copy(avatar = sanitizeUserInput(value), feedback = null) }
-    }
-
     fun onSignatureChange(value: String) {
         _state.update { it.copy(signature = sanitizeUserInput(value), feedback = null) }
     }
 
+    fun onAvatarPictureOutcome(outcome: AvatarPictureOutcome) {
+        if (_state.value.isAvatarSubmitting || _state.value.isSubmitting) return
+        when (outcome) {
+            AvatarPictureOutcome.Cancelled -> Unit
+            is AvatarPictureOutcome.Failed -> {
+                _state.update {
+                    it.copy(
+                        avatarFeedback = SectionFeedback(
+                            tone = AuthStatusTone.Error,
+                            text = outcome.message,
+                        ),
+                        canRetryAvatarAction = false,
+                    )
+                }
+            }
+            is AvatarPictureOutcome.Delivered -> startAvatarAction(
+                AvatarAction.Upload(outcome.picture),
+            )
+        }
+    }
+
+    fun requestAvatarRemoval() {
+        val current = _state.value
+        if (current.isAvatarSubmitting || current.isSubmitting || current.profile?.avatar.isNullOrBlank()) return
+        _state.update { it.copy(isAvatarRemovalConfirmationVisible = true) }
+    }
+
+    fun declineAvatarRemoval() {
+        _state.update { it.copy(isAvatarRemovalConfirmationVisible = false) }
+    }
+
+    fun confirmAvatarRemoval() {
+        _state.update { it.copy(isAvatarRemovalConfirmationVisible = false) }
+        startAvatarAction(AvatarAction.Remove)
+    }
+
+    fun retryAvatarAction() {
+        val action = lastAvatarAction ?: return
+        if (!_state.value.canRetryAvatarAction) return
+        startAvatarAction(action)
+    }
+
     fun submit() {
         val current = _state.value
-        if (current.isSubmitting) return
+        if (current.isSubmitting || current.isAvatarSubmitting) return
         val trimmedName = current.name.trim()
         if (trimmedName.isBlank()) {
             _state.update { it.copy(nameFieldError = AppStrings.ui_please_enter_nickname) }
@@ -115,7 +153,6 @@ class EditProfileViewModel(
                     repository.updateProfile(
                         command = UpdateProfileCommand(
                             name = trimmedName,
-                            avatar = current.avatar.trim().takeIf { it.isNotEmpty() },
                             signature = current.signature.trim().takeIf { it.isNotEmpty() },
                         ),
                         token = token,
@@ -126,14 +163,12 @@ class EditProfileViewModel(
                     val updatedProfile = result.data.toUserProfileViewData()
                         ?: current.profile?.copy(
                             name = trimmedName,
-                            avatar = current.avatar.trim().takeIf { it.isNotEmpty() },
                             signature = current.signature.trim().takeIf { it.isNotEmpty() },
                         )
                     _state.update {
                         it.copy(
                             profile = updatedProfile,
                             name = updatedProfile?.name ?: trimmedName,
-                            avatar = updatedProfile?.avatar ?: current.avatar,
                             signature = updatedProfile?.signature ?: current.signature,
                             feedback = SectionFeedback(
                                 tone = AuthStatusTone.Success,
@@ -160,9 +195,105 @@ class EditProfileViewModel(
         }
     }
 
+    private fun startAvatarAction(action: AvatarAction) {
+        val current = _state.value
+        if (current.isAvatarSubmitting || current.isSubmitting) return
+        lastAvatarAction = action
+        _state.update {
+            it.copy(
+                isAvatarSubmitting = true,
+                isAvatarRemovalConfirmationVisible = false,
+                avatarFeedback = null,
+                canRetryAvatarAction = false,
+            )
+        }
+        viewModelScope.launch {
+            val activeSession = SessionManager.currentSession() ?: session
+            val isRemoval = action is AvatarAction.Remove
+            when (
+                val result = executor.execute(
+                    session = activeSession,
+                    actionLabel = if (isRemoval) {
+                        AppStrings.ui_profile_avatar_remove
+                    } else {
+                        AppStrings.ui_profile_avatar_choose
+                    },
+                    onUnauthorized = ::emitLoggedOut,
+                ) { token ->
+                    when (action) {
+                        AvatarAction.Remove -> repository.removeAvatar(token)
+                        is AvatarAction.Upload -> repository.uploadAvatar(
+                            upload = ProfileAvatarUpload(
+                                bytes = action.picture.bytes,
+                                contentType = action.picture.contentType,
+                            ),
+                            token = token,
+                        )
+                    }
+                }
+            ) {
+                is ApiResult.Success -> {
+                    val updatedProfile = result.data.toUserProfileViewData()
+                    if (updatedProfile == null) {
+                        _state.update {
+                            it.copy(
+                                avatarFeedback = SectionFeedback(
+                                    tone = AuthStatusTone.Error,
+                                    text = if (isRemoval) {
+                                        AppStrings.ui_profile_avatar_remove_failed
+                                    } else {
+                                        AppStrings.ui_profile_avatar_upload_failed
+                                    },
+                                ),
+                                canRetryAvatarAction = true,
+                            )
+                        }
+                    } else {
+                        lastAvatarAction = null
+                        _state.update {
+                            it.copy(
+                                profile = updatedProfile,
+                                avatarFeedback = SectionFeedback(
+                                    tone = AuthStatusTone.Success,
+                                    text = if (isRemoval) {
+                                        AppStrings.ui_profile_avatar_remove_success
+                                    } else {
+                                        AppStrings.ui_profile_avatar_upload_success
+                                    },
+                                ),
+                                canRetryAvatarAction = false,
+                            )
+                        }
+                    }
+                }
+                is ApiResult.Failure -> {
+                    if (result.isUnauthorized()) {
+                        lastAvatarAction = null
+                    } else {
+                        _state.update {
+                            it.copy(
+                                avatarFeedback = SectionFeedback(
+                                    tone = AuthStatusTone.Error,
+                                    text = result.message,
+                                ),
+                                canRetryAvatarAction = true,
+                            )
+                        }
+                    }
+                }
+            }
+            _state.update { it.copy(isAvatarSubmitting = false) }
+        }
+    }
+
     private fun emitLoggedOut() {
         viewModelScope.launch {
             effects.send(ProfileEffect.LoggedOut)
         }
     }
+}
+
+private sealed interface AvatarAction {
+    data class Upload(val picture: DeliveredAvatarPicture) : AvatarAction
+    data object Remove : AvatarAction
 }

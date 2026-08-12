@@ -250,6 +250,13 @@ class UserProfileViewModelRemoveDeviceTest {
         override suspend fun updateProfile(command: UpdateProfileCommand, token: String): JsonResult =
             ApiResult.Success(JsonNull)
 
+        override suspend fun uploadAvatar(
+            upload: com.folderspan.pro.domain.model.ProfileAvatarUpload,
+            token: String,
+        ): JsonResult = ApiResult.Success(JsonNull)
+
+        override suspend fun removeAvatar(token: String): JsonResult = ApiResult.Success(JsonNull)
+
         override suspend fun changePassword(command: ChangePasswordCommand, token: String): JsonResult =
             ApiResult.Success(JsonNull)
 

@@ -366,6 +366,13 @@ private object NoopUserRepository : UserRepository {
         token: String,
     ): JsonResult = ApiResult.Success(JsonNull)
 
+    override suspend fun uploadAvatar(
+        upload: com.folderspan.pro.domain.model.ProfileAvatarUpload,
+        token: String,
+    ): JsonResult = ApiResult.Success(JsonNull)
+
+    override suspend fun removeAvatar(token: String): JsonResult = ApiResult.Success(JsonNull)
+
     override suspend fun changePassword(
         command: com.folderspan.pro.domain.model.ChangePasswordCommand,
         token: String,

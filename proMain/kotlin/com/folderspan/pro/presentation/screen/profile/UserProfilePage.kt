@@ -1,7 +1,5 @@
 package com.folderspan.pro.presentation.screen.profile
 
-import strings.AppStrings
-
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -19,6 +17,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -38,8 +38,11 @@ import com.folderspan.pro.core.ui.components.proSnackbarPrompt
 import com.folderspan.pro.presentation.component.FeatureContentState
 import com.folderspan.pro.presentation.component.FeatureStateContent
 import com.folderspan.pro.presentation.component.FeatureStateVisual
+import com.folderspan.pro.domain.model.MAX_PROFILE_AVATAR_BYTES
+import com.seiko.imageloader.rememberImagePainter
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
+import strings.AppStrings
 import kotlin.time.Instant
 
 private val DeleteTargetConfirmationText: String
@@ -573,6 +576,7 @@ internal fun UserProfileHeroCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     ProfileAvatar(
+                        avatarUrl = profile.avatar,
                         label = profile.initials(),
                         size = if (layoutMode == UserProfileLayoutMode.Expanded) 96.dp else 82.dp
                     )
@@ -615,20 +619,109 @@ internal fun UserProfileHeroCard(
 internal fun ProfileEditorCard(
     modifier: Modifier = Modifier,
     isSubmitting: Boolean,
+    isAvatarSubmitting: Boolean,
+    profile: UserProfileViewData,
     name: String,
-    avatar: String,
     signature: String,
+    avatarFeedback: SectionFeedback?,
+    canRetryAvatarAction: Boolean,
     nameFieldError: String?,
     onNameChange: (String) -> Unit,
-    onAvatarChange: (String) -> Unit,
+    onAvatarPictureOutcome: (AvatarPictureOutcome) -> Unit,
+    onRequestAvatarRemoval: () -> Unit,
+    onRetryAvatarAction: () -> Unit,
     onSignatureChange: (String) -> Unit,
     onSubmit: () -> Unit,
 ) {
     SettingsSectionCard(
         modifier = modifier,
         title = AppStrings.ui_personal_data,
-        subtitle = AppStrings.ui_nickname_avatar_picture_link_personalized_signature_can_updated
+        subtitle = AppStrings.ui_nickname_picture_signature_can_updated
     ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ProfileAvatar(
+                    avatarUrl = profile.avatar,
+                    label = profile.initials(),
+                    size = 72.dp,
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (isAvatarSubmitting) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        Text(
+                            text = AppStrings.ui_profile_avatar_processing,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AvatarPictureAction(
+                            maxOutputBytes = MAX_PROFILE_AVATAR_BYTES,
+                            onOutcome = onAvatarPictureOutcome,
+                            enabled = !isAvatarSubmitting && !isSubmitting,
+                        ) {
+                            Text(
+                                if (profile.avatar.isNullOrBlank()) {
+                                    AppStrings.ui_profile_avatar_choose
+                                } else {
+                                    AppStrings.ui_profile_avatar_replace
+                                },
+                            )
+                        }
+                        if (!profile.avatar.isNullOrBlank()) {
+                            OutlinedButton(
+                                onClick = onRequestAvatarRemoval,
+                                enabled = !isAvatarSubmitting && !isSubmitting,
+                            ) {
+                                Text(AppStrings.ui_profile_avatar_remove)
+                            }
+                        }
+                    }
+                    if (LocalAvatarPicturePicker.current == null) {
+                        Text(
+                            text = AppStrings.ui_profile_avatar_unavailable,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            avatarFeedback?.let { feedback ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = feedback.text,
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (feedback.tone == AuthStatusTone.Error) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        },
+                    )
+                    if (canRetryAvatarAction) {
+                        TextButton(
+                            onClick = onRetryAvatarAction,
+                            enabled = !isAvatarSubmitting && !isSubmitting,
+                        ) { Text(AppStrings.ui_profile_avatar_retry) }
+                    }
+                }
+            }
+        }
+
         SettingsTextField(
             label = AppStrings.ui_nickname,
             value = name,
@@ -636,16 +729,7 @@ internal fun ProfileEditorCard(
             placeholder = AppStrings.ui_enter_new_nickname,
             leadingIcon = Icons.Filled.Edit,
             errorMessage = nameFieldError,
-            enabled = !isSubmitting
-        )
-
-        SettingsTextField(
-            label = AppStrings.ui_avatar_address,
-            value = avatar,
-            onValueChange = onAvatarChange,
-            placeholder = "https://example.com/avatar.png",
-            leadingIcon = Icons.Filled.Image,
-            enabled = !isSubmitting
+            enabled = !isSubmitting && !isAvatarSubmitting
         )
 
         SettingsTextField(
@@ -654,14 +738,14 @@ internal fun ProfileEditorCard(
             onValueChange = onSignatureChange,
             placeholder = AppStrings.ui_write_sentence_that_you_want_show,
             leadingIcon = Icons.Filled.Edit,
-            enabled = !isSubmitting,
+            enabled = !isSubmitting && !isAvatarSubmitting,
             singleLine = false,
             minLines = 3
         )
 
         Button(
             onClick = onSubmit,
-            enabled = !isSubmitting,
+            enabled = !isSubmitting && !isAvatarSubmitting,
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 54.dp),
@@ -1480,6 +1564,7 @@ private fun SettingsPasswordField(
 
 @Composable
 private fun ProfileAvatar(
+    avatarUrl: String?,
     label: String,
     size: Dp,
 ) {
@@ -1503,6 +1588,16 @@ private fun ProfileAvatar(
             fontWeight = FontWeight.ExtraBold,
             color = MaterialTheme.colorScheme.onPrimary
         )
+        if (!avatarUrl.isNullOrBlank()) {
+            Image(
+                painter = rememberImagePainter(avatarUrl),
+                contentDescription = AppStrings.ui_user_avatar,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(size)
+                    .clip(CircleShape),
+            )
+        }
     }
 }
 

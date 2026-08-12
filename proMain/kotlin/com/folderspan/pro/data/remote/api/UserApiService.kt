@@ -3,12 +3,19 @@ package com.folderspan.pro.data.remote.api
 import com.folderspan.pro.core.common.ApiResult
 import com.folderspan.pro.core.common.JsonResult
 import com.folderspan.pro.core.network.GatewayConfig
+import com.folderspan.pro.core.network.ReplayableRequestContent
 import com.folderspan.pro.core.network.cache.ApiCachePolicy
 import com.folderspan.pro.core.network.cache.ApiResponseCacheStore
 import com.folderspan.pro.core.network.cache.FileApiResponseCacheStore
 import com.folderspan.pro.data.remote.dto.*
+import com.folderspan.pro.domain.model.ProfileAvatarUpload
 import io.ktor.client.*
 import io.ktor.client.request.*
+import io.ktor.http.ContentType
+import io.ktor.http.content.OutgoingContent
+import io.ktor.util.generateNonceBlocking
+import io.ktor.utils.io.ByteWriteChannel
+import io.ktor.utils.io.writeFully
 
 /**
  * user-api wrapper for requests defined under http/user-api.
@@ -209,6 +216,19 @@ class UserApiService(
         }
     }
 
+    suspend fun uploadAvatar(upload: ProfileAvatarUpload, token: String): JsonResult = jsonCall {
+        client.put(routes.user("/profile/avatar")) {
+            auth(token)
+            setBody(upload.toReplayableAvatarMultipartContent())
+        }
+    }
+
+    suspend fun removeAvatar(token: String): JsonResult = jsonCall {
+        client.delete(routes.user("/profile/avatar")) {
+            auth(token)
+        }
+    }
+
     suspend fun forgotPassword(
         email: String,
         cachePolicy: ApiCachePolicy? = null,
@@ -269,4 +289,52 @@ class UserApiService(
 
     private fun ApiCachePolicy.withoutFallback(): ApiCachePolicy =
         if (allowFallback) copy(allowFallback = false) else this
+}
+
+private fun ProfileAvatarUpload.toReplayableAvatarMultipartContent(): OutgoingContent.WriteChannelContent {
+    val boundaryNonce = generateNonceBlocking()
+        .filter { character -> character.isLetterOrDigit() }
+        .take(40)
+    require(boundaryNonce.isNotEmpty()) { "Unable to generate multipart boundary" }
+    val boundary = "FolderSpanBoundary$boundaryNonce"
+    val parsedContentType = runCatching { ContentType.parse(contentType) }
+        .getOrDefault(ContentType.Application.OctetStream)
+    val fileName = when (contentType.lowercase()) {
+        "image/png" -> "avatar.png"
+        "image/webp" -> "avatar.webp"
+        else -> "avatar.jpg"
+    }
+    val prefix = buildString {
+        append("--")
+        append(boundary)
+        append("\r\n")
+        append("Content-Disposition: form-data; name=\"file\"; filename=\"")
+        append(fileName)
+        append("\"\r\n")
+        append("Content-Type: ")
+        append(parsedContentType)
+        append("\r\n\r\n")
+    }.encodeToByteArray()
+    val suffix = "\r\n--$boundary--\r\n".encodeToByteArray()
+    val payload = ByteArray(prefix.size + bytes.size + suffix.size)
+    prefix.copyInto(payload)
+    bytes.copyInto(payload, destinationOffset = prefix.size)
+    suffix.copyInto(payload, destinationOffset = prefix.size + bytes.size)
+    return ReplayableAvatarMultipartContent(
+        payload = payload,
+        contentType = ContentType.MultiPart.FormData.withParameter("boundary", boundary),
+    )
+}
+
+private class ReplayableAvatarMultipartContent(
+    private val payload: ByteArray,
+    override val contentType: ContentType,
+) : OutgoingContent.WriteChannelContent(), ReplayableRequestContent {
+    override val contentLength: Long = payload.size.toLong()
+
+    override fun replayableBodyBytes(): ByteArray = payload
+
+    override suspend fun writeTo(channel: ByteWriteChannel) {
+        channel.writeFully(payload)
+    }
 }

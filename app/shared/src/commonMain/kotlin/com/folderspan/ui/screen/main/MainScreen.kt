@@ -12,8 +12,9 @@ import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
-import com.folderspan.ui.components.drawer.AppDrawerContainer
+import com.folderspan.ui.components.avatar.AvatarPicturePickerProvider
 import com.folderspan.ui.components.dialog.FeedbackAttachmentPickerProvider
+import com.folderspan.ui.components.drawer.AppDrawerContainer
 import com.folderspan.ui.components.file.FileSelectorDependencies
 import com.folderspan.ui.components.file.LocalFileSelectorDependencies
 import com.folderspan.ui.components.filter.FeedbackTicketFilterSheetProvider
@@ -71,10 +72,11 @@ fun MainScreen(screenType: WindowSizeClass) {
 
     FeedbackTicketFilterSheetProvider {
         FeedbackAttachmentPickerProvider {
-            CompositionLocalProvider(
-                LocalAppScaffoldBannerUiState provides scaffoldBannerUiState,
-                LocalFileSelectorDependencies provides fileSelectorDependencies,
-            ) {
+            AvatarPicturePickerProvider {
+                CompositionLocalProvider(
+                    LocalAppScaffoldBannerUiState provides scaffoldBannerUiState,
+                    LocalFileSelectorDependencies provides fileSelectorDependencies,
+                ) {
                 BoxWithConstraints {
                     val useModalNavigationDrawer = screenType == WindowSizeClass.Compact ||
                         shouldUseModalNavigationDrawer(
@@ -147,6 +149,7 @@ fun MainScreen(screenType: WindowSizeClass) {
                             homeNavigator()
                         }
                     }
+                }
                 }
             }
         }

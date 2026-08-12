@@ -1,5 +1,6 @@
 package com.folderspan.pro.data.repository
 
+import com.folderspan.pro.core.common.ApiResult
 import com.folderspan.pro.core.common.JsonResult
 import com.folderspan.pro.core.network.cache.ApiCachePolicy
 import com.folderspan.pro.data.remote.api.UserApiService
@@ -7,7 +8,11 @@ import com.folderspan.pro.data.remote.dto.ChangePasswordRequest
 import com.folderspan.pro.data.remote.dto.UpdateProfileRequest
 import com.folderspan.pro.domain.model.ChangePasswordCommand
 import com.folderspan.pro.domain.model.UpdateProfileCommand
+import com.folderspan.pro.domain.model.MAX_PROFILE_AVATAR_BYTES
+import com.folderspan.pro.domain.model.ProfileAvatarUpload
+import com.folderspan.pro.domain.model.SupportedProfileAvatarContentTypes
 import com.folderspan.pro.domain.repository.UserRepository
+import strings.AppStrings
 import kotlin.time.Duration.Companion.days
 
 class DefaultUserRepository(
@@ -38,11 +43,25 @@ class DefaultUserRepository(
         userApiService.updateProfile(
             UpdateProfileRequest(
                 name = command.name,
-                avatar = command.avatar,
                 signature = command.signature,
             ),
             token,
         )
+
+    override suspend fun uploadAvatar(upload: ProfileAvatarUpload, token: String): JsonResult {
+        if (upload.bytes.size.toLong() > MAX_PROFILE_AVATAR_BYTES) {
+            return ApiResult.Failure(AppStrings.ui_profile_avatar_output_too_large)
+        }
+        if (upload.contentType.lowercase() !in SupportedProfileAvatarContentTypes) {
+            return ApiResult.Failure(AppStrings.ui_profile_avatar_format_unsupported)
+        }
+        return userApiService.uploadAvatar(upload, token)
+            .withSafeAvatarFailure(AppStrings.ui_profile_avatar_upload_failed)
+    }
+
+    override suspend fun removeAvatar(token: String): JsonResult =
+        userApiService.removeAvatar(token)
+            .withSafeAvatarFailure(AppStrings.ui_profile_avatar_remove_failed)
 
     override suspend fun changePassword(command: ChangePasswordCommand, token: String): JsonResult =
         userApiService.changePassword(
@@ -55,6 +74,15 @@ class DefaultUserRepository(
 
     override suspend fun refreshToken(refreshToken: String): JsonResult =
         userApiService.refreshToken(refreshToken)
+}
+
+private fun JsonResult.withSafeAvatarFailure(message: String): JsonResult = when (this) {
+    is ApiResult.Success -> this
+    is ApiResult.Failure -> ApiResult.Failure(
+        message = message,
+        statusCode = statusCode,
+        apiCode = apiCode,
+    )
 }
 
 private val UserProfileCachePolicy = ApiCachePolicy(ttl = 30.days)

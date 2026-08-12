@@ -501,13 +501,20 @@ kotlin {
         val nonJvmMain = maybeCreate("nonJvmMain").apply {
             dependsOn(commonMain)
         }
+        val skiaMain = maybeCreate("skiaMain").apply {
+            dependsOn(commonMain)
+        }
 
         androidMain.dependsOn(nonJvmMain)
         androidMain.dependsOn(serverRouteMain)
+        jvmMain.dependsOn(skiaMain)
         jvmMain.dependsOn(serverRouteMain)
+        iosMain.dependsOn(skiaMain)
         iosMain.dependsOn(nonJvmMain)
         iosMain.dependsOn(serverRouteMain)
+        jsMain.dependsOn(skiaMain)
         jsMain.dependsOn(nonJvmMain)
+        wasmJsMain.dependsOn(skiaMain)
         wasmJsMain.dependsOn(nonJvmMain)
 
         commonMain.dependencies {
@@ -641,6 +648,7 @@ kotlin {
             }
         }
         jvmTest.dependencies {
+            implementation(compose.desktop.currentOs)
             implementation(libs.koin.test)
             implementation(libs.kotlinx.coroutines.swing)
             implementation(libs.ktor.client.mock)

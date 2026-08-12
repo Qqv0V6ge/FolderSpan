@@ -2,7 +2,6 @@ package com.folderspan.pro.domain.model
 
 data class UpdateProfileCommand(
     val name: String,
-    val avatar: String? = null,
     val signature: String? = null,
 )
 
