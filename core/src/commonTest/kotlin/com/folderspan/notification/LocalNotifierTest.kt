@@ -1,0 +1,89 @@
+package com.folderspan.notification
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class LocalNotifierTest {
+    @Test
+    fun deviceShareUsesSaveViewRejectActions() {
+        val actions = notificationActionsFor(
+            mapOf(RequestNotificationFactory.META_REQUEST_KIND to RequestNotificationKind.DeviceShare.name)
+        )
+
+        assertEquals(
+            listOf(
+                NotificationActionKeys.ACTION_SAVE,
+                NotificationActionKeys.ACTION_VIEW,
+                NotificationActionKeys.ACTION_REJECT,
+            ),
+            actions.map { action -> action.id },
+        )
+    }
+
+    @Test
+    fun otherRequestsUseApproveRejectActions() {
+        val actions = notificationActionsFor(
+            mapOf(RequestNotificationFactory.META_REQUEST_KIND to RequestNotificationKind.LinkShare.name)
+        )
+
+        assertEquals(
+            listOf(NotificationActionKeys.ACTION_APPROVE, NotificationActionKeys.ACTION_REJECT),
+            actions.map { action -> action.id },
+        )
+    }
+
+    @Test
+    fun permissionReminderUsesOpenDeleteActions() {
+        val actions = notificationActionsFor(
+            mapOf(
+                RequestNotificationFactory.META_NOTIFICATION_KIND to
+                    RequestNotificationFactory.KIND_PERMISSION_REMINDER,
+                RequestNotificationFactory.META_OPEN_TARGET to
+                    RequestNotificationFactory.OPEN_TARGET_PERMISSION_SETTINGS,
+            )
+        )
+
+        assertEquals(
+            listOf(NotificationActionKeys.ACTION_OPEN, NotificationActionKeys.ACTION_DELETE),
+            actions.map { action -> action.id },
+        )
+    }
+
+    @Test
+    fun sanitizingDropsLibraryKeysAndStringifiesValues() {
+        val sanitized = sanitizeLibraryPayload(
+            mapOf(
+                "request_id" to "request-1",
+                "action_id" to "approve",
+                "notification_id" to 42,
+                "attempt" to 3,
+                "optional" to null,
+            )
+        )
+
+        assertEquals(
+            mapOf(
+                "request_id" to "request-1",
+                "attempt" to "3",
+                "optional" to "",
+            ),
+            sanitized,
+        )
+    }
+
+    @Test
+    fun identicalClickImmediatelyAfterActionIsSuppressedOnceWithinWindow() {
+        val normalizer = NotificationEventNormalizer(dedupWindowMillis = 500L)
+        val payload = mapOf("request_id" to "request-1")
+
+        normalizer.recordAction(payload, nowMillis = 1_000L)
+
+        assertTrue(normalizer.shouldSuppressClick(payload, nowMillis = 1_500L))
+        assertFalse(normalizer.shouldSuppressClick(payload, nowMillis = 1_500L))
+        normalizer.recordAction(payload, nowMillis = 2_000L)
+        assertFalse(normalizer.shouldSuppressClick(payload, nowMillis = 2_501L))
+        assertFalse(normalizer.shouldSuppressClick(mapOf("request_id" to "request-2"), nowMillis = 1_100L))
+    }
+}

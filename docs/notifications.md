@@ -3,27 +3,32 @@
 本文说明如何新增/修改通知类型，以及如何控制系统通知分发。
 
 ## 现有入口
+
 - 请求类通知由 `RequestNotificationFactory` 生成，`RequestNotificationDispatcher` 负责写入 `NotificationState` 并触发系统通知。
 - 设备连接/设备分享请求：在 `DeviceState.updateConnectionRequest` / `DeviceState.updateShareRequest` 中创建通知。
 - 链接分享请求：在 `FileShareState.addPendingLinkShareDevice` 中创建通知。
 - 系统通知点击：由 `NotificationDeepLinkHandler` 路由到 `NotificationScreen` 详情页。
 
 ## 新增请求类通知
+
 1. 在 `RequestNotificationKind` 中新增枚举值。
 2. 在 `RequestNotificationFactory` 中新增构建函数（标题、消息、分类、metadata）。
 3. 调用 `RequestNotificationDispatcher.post(...)` 写入通知并发送系统通知。
 4. 在 `NotificationScreen` 中完善 `toRequestInfo()` 解析与动作处理逻辑（如需要动作按钮）。
 
 ## 新增非请求类通知
+
 1. 使用 `RequestNotificationFactory.buildCustomNotification(...)` 构建通知。
 2. 通过 `RequestNotificationDispatcher.post(...)` 写入通知。
 3. 若需要系统通知，保持 `NotificationFactoryConfig.sendSystemNotification = true`。
 
 ## 系统通知分发配置
+
 - `NotificationFactoryConfig` 控制是否发送系统通知。
 - 默认 `sendSystemNotification = true`，如需禁用，请在构建通知时传入 `NotificationFactoryConfig(false)`。
 
 ## 通知权限与入口
+
 - 权限入口由 `PlatformPermissionProvider.permissions()` 提供，设置页展示并可请求/跳转系统设置。
 - 请求权限使用 `PlatformPermissionProvider.request(...)`，状态刷新使用 `PlatformPermissionProvider.status(...)`。
 - Android 13+ 使用 `POST_NOTIFICATIONS`；低版本视为已授权。`openSettings()` 会跳转到通知设置或应用详情页。
@@ -31,16 +36,23 @@
 - Web/JS/Wasm 仅在 `Notification` 可用时展示入口，使用 `Notification.requestPermission()`。
 
 ## 元数据约定
+
 请求类通知默认包含：
+
 - `request_id`：请求唯一标识（request kind + device id）
 - `request_kind`：请求类型
 - `device_id` / `device_name`
 
-## 平台初始化
-- `initializeNotifications()` 在 `App()` 中调用，内部基于平台进行初始化。
-- Android 需在 `MainActivity` 中调用 `LocalNotifier.handleIntent(intent)` 以接收点击事件与动作按钮回调。
+## 系统通知架构
+
+- 公共代码只调用 `LocalNotifier`。该门面保留 `notify`、`remove` 和点击监听接口，并统一把通知点击、动作按钮事件转换为带 `notification_action_id` 的字符串元数据。
+- Android 和 iOS 使用 KMPNotifier 2.0.0 的本地通知实现。Android 在 `Application` 初始化，并由 `MainActivity` 将创建/新 Intent 交给 KMPNotifier；iOS 在 Swift `didFinishLaunchingWithOptions` 初始化，以覆盖冷启动点击。
+- Desktop 使用轻量 AWT 托盘气泡后端，支持点击回到应用、按 id 替换/移除和超时清理；系统托盘不可用时返回失败，由现有调用方执行回退处理。
+- Web JS/Wasm 使用浏览器 `Notification` API。启动时不主动申请权限；浏览器不支持或权限未授予时返回失败。
+- `initializeNotifications()` 在 `App()` 中只负责确保公共事件监听器已注册，各平台依赖与后端均在应用入口、首帧组合前完成初始化。
 
 ## 注意事项
+
 - 请求超时处理位于 `DeviceState` 中，与 Banner 逻辑一致。
 - 链接分享待处理列表清理时请使用 `FileShareState.clearPendingLinkShareDevices()` 以同步清理通知。
-- Android/iOS 支持系统通知点击与允许/拒绝按钮；JVM 统一使用 KNotify（macOS 需 .app 包，否则系统通知不可用）；Web 端仅保证通知点击，动作按钮需要在通知详情页完成。
+- Android/iOS 支持系统通知点击和请求动作按钮；Desktop/Web 的系统通知仅负责提示和点击导航，具体动作在应用内通知详情页完成。

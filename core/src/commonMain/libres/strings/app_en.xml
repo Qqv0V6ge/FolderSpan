@@ -2071,7 +2071,6 @@
     <string name="ui_application_cache_directory">Application cache directory</string>
     <string name="ui_current_browser_does_not_support_saving_files">The current browser does not support saving files</string>
     <string name="ui_current_device_does_not_support_manage_external_storage_authorization">The current device does not support the MANAGE_EXTERNAL_STORAGE authorization entry and is downgraded to ordinary storage permission logic.</string>
-    <string name="ui_knotify_cannot_used_current_process_requires_app_package_macos">KNotify cannot be used by the current process (requires .app package for macOS), and system notifications will be unavailable.</string>
     <string name="ui_open_file">Open file</string>
     <string name="ui_persisting_android_tls_identity_failed">Persisting Android TLS identity failed</string>
     <string name="ui_persistent_desktop_tls_identity_failed">Persistent Desktop TLS identity failed</string>
@@ -2211,7 +2210,6 @@
     <string name="ui_desktop_ui_scaling_system_scaling_arg0_no_need_override">Desktop UI scaling: System scaling is ${arg0}, no need to override JVM scaling</string>
     <string name="ui_desktop_scaling_detection_os_arg0_arg1">Desktop scaling detection: os=${arg0}, ${arg1},</string>
     <string name="ui_desktop_scale_automatic_detection_scale_arg0">Desktop scale automatic detection: scale=${arg0}</string>
-    <string name="ui_system_notification_failed_send_title_arg0">System notification failed to send: title=${arg0}</string>
     <string name="ui_failed_acquire_wake_lock_arg0">Failed to acquire wake lock: ${arg0}</string>
     <string name="ui_failed_read_content_uri_metadata_arg0_arg1">Failed to read content Uri metadata: ${arg0}, ${arg1}</string>
     <string name="ui_failed_read_shared_file_arg0">Failed to read shared file: ${arg0}</string>

@@ -14,6 +14,8 @@ import com.folderspan.data.main.device.DeviceCategory
 import com.folderspan.data.main.device.DeviceConnectType
 import com.folderspan.db.FolderSpanDatabase
 import com.folderspan.di.initKoin
+import com.folderspan.notification.LocalNotifier
+import com.folderspan.notification.initializeDesktopNotificationBackend
 import com.folderspan.service.data.ConnectType
 import com.folderspan.service.data.SocketDevice
 import com.folderspan.service.http.server.startBackgroundShareServices
@@ -29,6 +31,9 @@ import com.folderspan.utils.DesktopFileDropHandler
 import com.folderspan.utils.awaitDatabaseReady
 import com.folderspan.composeapp.generated.resources.Res
 import com.folderspan.composeapp.generated.resources.app_icon
+import com.mmk.kmpnotifier.KMPNotifier
+import com.mmk.kmpnotifier.local.LocalNotifications
+import com.mmk.kmpnotifier.notification.configuration.NotificationPlatformConfiguration
 import io.github.aakira.napier.DebugAntilog
 import io.github.aakira.napier.Napier
 import kotlinx.coroutines.Dispatchers
@@ -46,9 +51,11 @@ import java.awt.event.ComponentEvent
 import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
 import java.beans.PropertyChangeListener
-import java.awt.Window as AwtWindow
+import java.io.File
+import java.nio.file.Files
 import kotlin.math.roundToInt
 import strings.AppStrings
+import java.awt.Window as AwtWindow
 
 fun main() {
     ApplicationDataCleanup.completePendingCleanup().onFailure { error ->
@@ -57,6 +64,13 @@ fun main() {
     Napier.base(DebugAntilog())
     val startupSystemScale = DesktopDpiSupport.readSystemScale()
     DesktopDpiSupport.applyDesktopUiScaleProperty(systemScale = startupSystemScale)
+    val notificationIconPath = resolveNotificationIconPath()
+    KMPNotifier.initialize(
+        NotificationPlatformConfiguration.Desktop(notificationIconPath = notificationIconPath),
+        LocalNotifications,
+    )
+    initializeDesktopNotificationBackend(notificationIconPath)
+    LocalNotifier.initialize(askPermissionOnStart = false)
 
     application {
         initKoin()
@@ -168,6 +182,21 @@ fun main() {
             }
         }
     }
+}
+
+private fun resolveNotificationIconPath(): String? {
+    val resource = object {}.javaClass.getResource("/packaging/icon-512.png") ?: return null
+    if (resource.protocol == "file") {
+        return runCatching { File(resource.toURI()).absolutePath }.getOrNull()
+    }
+    return runCatching {
+        val temporaryIcon = Files.createTempFile("folderspan-notification-", ".png").toFile()
+        temporaryIcon.deleteOnExit()
+        resource.openStream().use { input ->
+            temporaryIcon.outputStream().use { output -> input.copyTo(output) }
+        }
+        temporaryIcon.absolutePath
+    }.getOrNull()
 }
 
 @Composable

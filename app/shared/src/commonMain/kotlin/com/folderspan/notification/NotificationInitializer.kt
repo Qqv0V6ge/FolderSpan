@@ -1,3 +1,5 @@
 package com.folderspan.notification
 
-expect fun initializeNotifications()
+fun initializeNotifications() {
+    LocalNotifier.initialize(askPermissionOnStart = false)
+}

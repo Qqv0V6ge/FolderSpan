@@ -75,7 +75,7 @@ multiplatform-settings = "1.3.0"
 # 工具库
 build-config = "6.0.10"
 qrcoder = "4.5.0"
-knotify = "0.4.3"
+kmpnotifier = "2.0.0"
 
 # 测试
 junit = "4.13.2"
@@ -198,7 +198,8 @@ multiplatform-settings-test = { module = "com.russhwolf:multiplatform-settings-t
 
 # 工具库
 qrcoder = { module = "io.github.g0dkar:qrcode-kotlin", version.ref = "qrcoder" }
-knotify = { module = "io.github.kdroidfilter:knotify", version.ref = "knotify" }
+kmpnotifier-core = { module = "io.github.mirzemehdi:kmpnotifier-core", version.ref = "kmpnotifier" }
+kmpnotifier-local = { module = "io.github.mirzemehdi:kmpnotifier-local", version.ref = "kmpnotifier" }
 
 [plugins]
 # Android 平台

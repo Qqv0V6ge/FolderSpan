@@ -145,6 +145,8 @@ kotlin {
         iosTarget.binaries.framework {
             baseName = "ComposeApp"
             isStatic = true
+            export(libs.kmpnotifier.core)
+            export(libs.kmpnotifier.local)
             freeCompilerArgs += listOf(
                 "-Xbinary=bundleId=com.folderspan",
                 "-Xdisable-phases=DevirtualizationAnalysisPhase",
@@ -187,6 +189,8 @@ kotlin {
         commonMain.dependencies {
             api(projects.core)
             api(projects.proMain)
+            api(libs.kmpnotifier.core)
+            api(libs.kmpnotifier.local)
             implementation(libs.compose.components.resources)
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)

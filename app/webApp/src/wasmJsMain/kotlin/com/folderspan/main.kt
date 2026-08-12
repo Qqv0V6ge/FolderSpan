@@ -4,15 +4,20 @@ package com.folderspan
 
 import androidx.compose.ui.window.ComposeViewport
 import com.folderspan.di.initKoin
+import com.folderspan.notification.LocalNotifier
+import com.folderspan.notification.initializeWebNotificationBackend
 import com.folderspan.service.webrtc.download.WebRtcBrowserDownloadRegistry
 import com.folderspan.service.webrtc.download.WebRtcBrowserDownloadSupport
 import com.folderspan.ui.effects.ExternalFileDropEffect
 import com.folderspan.ui.state.file.FileState
+import com.mmk.kmpnotifier.KMPNotifier
+import com.mmk.kmpnotifier.local.LocalNotifications
+import com.mmk.kmpnotifier.notification.configuration.NotificationPlatformConfiguration
 import io.github.aakira.napier.DebugAntilog
 import io.github.aakira.napier.Napier
 import kotlinx.browser.document
-import kotlin.js.ExperimentalWasmJsInterop
 import org.koin.compose.koinInject
+import kotlin.js.ExperimentalWasmJsInterop
 
 private var loggingInitialized = false
 
@@ -50,6 +55,12 @@ private fun installWebGlDebugRendererInfoGuard() {
 fun main() {
     initLoggingOnce()
     installWebGlDebugRendererInfoGuard()
+    KMPNotifier.initialize(
+        NotificationPlatformConfiguration.Web(askNotificationPermissionOnStart = false),
+        LocalNotifications,
+    )
+    initializeWebNotificationBackend()
+    LocalNotifier.initialize(askPermissionOnStart = false)
     WebRtcBrowserDownloadRegistry.install(WebRtcBrowserDownloadSupport)
     initKoin()
     val body = document.body

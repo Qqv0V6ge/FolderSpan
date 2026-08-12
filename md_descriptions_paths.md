@@ -48,3 +48,7 @@
 - openspec/changes/archive/2026-08-12-improve-feedback-attachment-transfers / 反馈附件选择、分层校验、上传下载进度、安全保存与滚动可见性规格：openspec/changes/archive/2026-08-12-improve-feedback-attachment-transfers/specs/feedback-attachment-transfers/spec.md
 - openspec/changes/archive/2026-08-12-improve-feedback-attachment-transfers / 反馈附件选择器依赖、传输状态机、可重放进度、目的地优先下载与行内 UI 设计：openspec/changes/archive/2026-08-12-improve-feedback-attachment-transfers/design.md
 - openspec/changes/archive/2026-08-12-improve-feedback-attachment-transfers / 反馈附件选择接入、分层校验、传输状态、网络进度、安全保存、UI 与跨平台验证结果及限制任务：openspec/changes/archive/2026-08-12-improve-feedback-attachment-transfers/tasks.md
+- openspec/changes/replace-knotify-with-kmpnotifier / KNotify 直迁 KMPNotifier、本地通知门面与跨平台后端提案：openspec/changes/replace-knotify-with-kmpnotifier/proposal.md
+- openspec/changes/replace-knotify-with-kmpnotifier / KMPNotifier 移动端集成、Desktop/Web 后端、事件归一化与初始化技术设计：openspec/changes/replace-knotify-with-kmpnotifier/design.md
+- openspec/changes/replace-knotify-with-kmpnotifier / 五平台本地系统通知、可用性、点击动作与桌面降级规格：openspec/changes/replace-knotify-with-kmpnotifier/specs/local-system-notifications/spec.md
+- openspec/changes/replace-knotify-with-kmpnotifier / 依赖迁移、门面重写、平台接入、清理及验证任务清单：openspec/changes/replace-knotify-with-kmpnotifier/tasks.md

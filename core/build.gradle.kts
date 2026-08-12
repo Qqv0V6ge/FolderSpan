@@ -555,6 +555,7 @@ kotlin {
             implementation(libs.compose.settings.ui.extended)
             implementation(libs.reorderable)
             implementation(libs.material.kolor)
+            implementation(libs.kmpnotifier.local)
 
             implementation(libs.okio)
 
@@ -629,7 +630,6 @@ kotlin {
             implementation(libs.ktor.client.java)
             implementation(libs.jasypt)
             implementation(libs.napier)
-            implementation(libs.knotify)
             implementation(libs.sqldelight.driver.adapters)
             implementation(libs.sqldelight.driver.sqlite)
             // Select the native classifier explicitly; Windows ARM64 has no upstream JNI artifact.

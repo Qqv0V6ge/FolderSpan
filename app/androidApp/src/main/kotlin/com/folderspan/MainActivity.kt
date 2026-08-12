@@ -35,17 +35,38 @@ import com.folderspan.ui.state.main.MainState
 import com.folderspan.ui.state.settings.SettingsState
 import com.folderspan.utils.PathUtils
 import com.folderspan.utils.SettingsUtils
+import com.mmk.kmpnotifier.KMPNotifier
+import com.mmk.kmpnotifier.extensions.initialize
+import com.mmk.kmpnotifier.extensions.onCreateOrOnNewIntent
+import com.mmk.kmpnotifier.local.LocalNotifications
+import com.mmk.kmpnotifier.notification.configuration.NotificationPlatformConfiguration
 import io.github.aakira.napier.DebugAntilog
 import io.github.aakira.napier.Napier
-import kotlinx.coroutines.*
+import kotlinx.coroutines.DelicateCoroutinesApi
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.launch
 import org.koin.java.KoinJavaComponent.inject
-
+import strings.AppStrings
 
 class AndroidApp : Application() {
     @OptIn(DelicateCoroutinesApi::class)
     override fun onCreate() {
         super.onCreate()
         AndroidContextHolder.initialize(this)
+        KMPNotifier.initialize(
+            this,
+            NotificationPlatformConfiguration.Android(
+                notificationIconResId = applicationInfo.icon,
+                notificationChannelData = NotificationPlatformConfiguration.Android.NotificationChannelData(
+                    id = "request_notifications",
+                    name = AppStrings.android_request_notification_channel,
+                    description = AppStrings.android_request_notification_channel_description,
+                ),
+            ),
+            LocalNotifications,
+        )
+        LocalNotifier.initialize(askPermissionOnStart = false)
         ApplicationDataCleanup.completePendingCleanup()
             .onFailure { error -> Napier.e("清理 FolderSpan 本地数据失败", error) }
         initKoin()
@@ -115,7 +136,7 @@ class MainActivity : ComponentActivity() {
         Napier.base(DebugAntilog())
 
         super.onCreate(savedInstanceState)
-        LocalNotifier.handleIntent(intent)
+        KMPNotifier.onCreateOrOnNewIntent(intent)
         PlatformPermissionProvider.bind(this)
         shareIntentHandler = ShareIntentHandler(this, fileState, fileShareState, mainState)
         prepareInitialScreen(intent)
@@ -141,7 +162,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        LocalNotifier.handleIntent(intent)
+        KMPNotifier.onCreateOrOnNewIntent(intent)
         handleEntryIntent(intent)
     }
 

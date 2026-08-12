@@ -1,5 +1,7 @@
 package com.folderspan.notification
 
-actual fun initializeNotifications() {
-    LocalNotifier.initialize(askPermissionOnStart = false)
+object IosNotificationBootstrap {
+    fun initializeEventBridge() {
+        LocalNotifier.initialize(askPermissionOnStart = false)
+    }
 }
