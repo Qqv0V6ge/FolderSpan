@@ -15,6 +15,7 @@ data class UserProfileViewData(
     val avatar: String?,
     val signature: String?,
     val status: Int?,
+    val profileEditable: Boolean = true,
 )
 
 data class UserDeviceViewData(
@@ -63,9 +64,11 @@ data class UserProfileUiState(
     val devices: List<UserDeviceViewData> = emptyList(),
     val deviceTotal: Int = 0,
     val isRefreshingPage: Boolean = false,
+    val isWithdrawingProfileReview: Boolean = false,
     val hasCheckedProfileCache: Boolean = false,
     val removingDeviceIds: Set<Long> = emptySet(),
     val pageErrorMessage: String? = null,
+    val profileFeedback: SectionFeedback? = null,
     val devicesFeedback: SectionFeedback? = null,
 )
 
@@ -89,6 +92,7 @@ data class EditProfileUiState(
     val feedback: SectionFeedback? = null,
     val avatarFeedback: SectionFeedback? = null,
     val canRetryAvatarAction: Boolean = false,
+    val pendingAvatar: DeliveredAvatarPicture? = null,
     val name: String = "",
     val signature: String = "",
     val nameFieldError: String? = null,

@@ -193,11 +193,14 @@ class UserApiService(
 
     suspend fun updateProfile(
         request: UpdateProfileRequest,
+        avatar: ProfileAvatarUpload? = null,
         token: String,
         cachePolicy: ApiCachePolicy? = null,
     ): JsonResult {
         val url = routes.user("/profile")
-        val body = cacheBody(UpdateProfileRequest.serializer(), request)
+        val multipartContent = avatar?.let { request.toReplayableProfileMultipartContent(it) }
+        val body = multipartContent?.replayableBodyBytes()
+            ?: cacheBody(UpdateProfileRequest.serializer(), request)
         return jsonCall(
             cachePolicy = cachePolicy?.withoutFallback(),
             cacheKey = cachePolicy?.let {
@@ -211,7 +214,11 @@ class UserApiService(
         ) {
             client.put(url) {
                 auth(token)
-                setBody(request)
+                if (multipartContent == null) {
+                    setBody(request)
+                } else {
+                    setBody(multipartContent)
+                }
             }
         }
     }
@@ -225,6 +232,12 @@ class UserApiService(
 
     suspend fun removeAvatar(token: String): JsonResult = jsonCall {
         client.delete(routes.user("/profile/avatar")) {
+            auth(token)
+        }
+    }
+
+    suspend fun withdrawProfileReview(token: String): JsonResult = jsonCall {
+        client.delete(routes.user("/profile/review")) {
             auth(token)
         }
     }
@@ -291,42 +304,81 @@ class UserApiService(
         if (allowFallback) copy(allowFallback = false) else this
 }
 
-private fun ProfileAvatarUpload.toReplayableAvatarMultipartContent(): OutgoingContent.WriteChannelContent {
+private fun ProfileAvatarUpload.toReplayableAvatarMultipartContent(): ReplayableProfileMultipartContent =
+    replayableProfileMultipartContent(avatar = this)
+
+private fun UpdateProfileRequest.toReplayableProfileMultipartContent(
+    avatar: ProfileAvatarUpload,
+): ReplayableProfileMultipartContent = replayableProfileMultipartContent(
+    textFields = listOfNotNull(
+        name?.let { "name" to it },
+        signature?.let { "signature" to it },
+        locale?.let { "locale" to it },
+    ),
+    avatar = avatar,
+)
+
+private fun replayableProfileMultipartContent(
+    textFields: List<Pair<String, String>> = emptyList(),
+    avatar: ProfileAvatarUpload,
+): ReplayableProfileMultipartContent {
     val boundaryNonce = generateNonceBlocking()
         .filter { character -> character.isLetterOrDigit() }
         .take(40)
     require(boundaryNonce.isNotEmpty()) { "Unable to generate multipart boundary" }
     val boundary = "FolderSpanBoundary$boundaryNonce"
-    val parsedContentType = runCatching { ContentType.parse(contentType) }
+    val parsedContentType = runCatching { ContentType.parse(avatar.contentType) }
         .getOrDefault(ContentType.Application.OctetStream)
-    val fileName = when (contentType.lowercase()) {
+    val fileName = when (avatar.contentType.lowercase()) {
         "image/png" -> "avatar.png"
         "image/webp" -> "avatar.webp"
         else -> "avatar.jpg"
     }
-    val prefix = buildString {
-        append("--")
-        append(boundary)
-        append("\r\n")
-        append("Content-Disposition: form-data; name=\"file\"; filename=\"")
-        append(fileName)
-        append("\"\r\n")
-        append("Content-Type: ")
-        append(parsedContentType)
-        append("\r\n\r\n")
-    }.encodeToByteArray()
-    val suffix = "\r\n--$boundary--\r\n".encodeToByteArray()
-    val payload = ByteArray(prefix.size + bytes.size + suffix.size)
-    prefix.copyInto(payload)
-    bytes.copyInto(payload, destinationOffset = prefix.size)
-    suffix.copyInto(payload, destinationOffset = prefix.size + bytes.size)
-    return ReplayableAvatarMultipartContent(
+    val parts = buildList {
+        textFields.forEach { (fieldName, value) ->
+            add(
+                buildString {
+                    append("--")
+                    append(boundary)
+                    append("\r\n")
+                    append("Content-Disposition: form-data; name=\"")
+                    append(fieldName)
+                    append("\"\r\n")
+                    append("Content-Type: text/plain; charset=UTF-8\r\n\r\n")
+                    append(value)
+                    append("\r\n")
+                }.encodeToByteArray(),
+            )
+        }
+        add(
+            buildString {
+                append("--")
+                append(boundary)
+                append("\r\n")
+                append("Content-Disposition: form-data; name=\"file\"; filename=\"")
+                append(fileName)
+                append("\"\r\n")
+                append("Content-Type: ")
+                append(parsedContentType)
+                append("\r\n\r\n")
+            }.encodeToByteArray(),
+        )
+        add(avatar.bytes)
+        add("\r\n--$boundary--\r\n".encodeToByteArray())
+    }
+    val payload = ByteArray(parts.sumOf { it.size })
+    var destinationOffset = 0
+    parts.forEach { part ->
+        part.copyInto(payload, destinationOffset = destinationOffset)
+        destinationOffset += part.size
+    }
+    return ReplayableProfileMultipartContent(
         payload = payload,
         contentType = ContentType.MultiPart.FormData.withParameter("boundary", boundary),
     )
 }
 
-private class ReplayableAvatarMultipartContent(
+private class ReplayableProfileMultipartContent(
     private val payload: ByteArray,
     override val contentType: ContentType,
 ) : OutgoingContent.WriteChannelContent(), ReplayableRequestContent {

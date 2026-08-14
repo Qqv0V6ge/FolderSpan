@@ -65,14 +65,16 @@ fun UserProfilePage(
     onNavigateToChangePassword: () -> Unit = {},
     onNavigateToPersonalSettings: () -> Unit = {},
     onRefreshAll: () -> Unit = {},
+    onWithdrawProfileReview: () -> Unit = {},
     onLogout: () -> Unit = {},
 ) {
     var isLogoutConfirmationVisible by remember { mutableStateOf(false) }
+    var isWithdrawConfirmationVisible by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val snackbarPrompt = proSnackbarPrompt(
         message = state.pageErrorMessage,
         tone = AuthStatusTone.Error,
-    )
+    ) ?: state.profileFeedback.toProSnackbarPrompt()
 
     val requestLogout = { isLogoutConfirmationVisible = true }
     val confirmLogout: () -> Unit = {
@@ -167,7 +169,9 @@ fun UserProfilePage(
                     profile = state.profile,
                     hasCheckedProfileCache = state.hasCheckedProfileCache,
                     isRefreshingPage = state.isRefreshingPage,
+                    isWithdrawingProfileReview = state.isWithdrawingProfileReview,
                     onRefreshAll = onRefreshAll,
+                    onWithdrawProfileReview = { isWithdrawConfirmationVisible = true },
                     onNavigateToLoginDevices = onNavigateToLoginDevices,
                     onNavigateToEditProfile = onNavigateToEditProfile,
                     onNavigateToChangePassword = onNavigateToChangePassword,
@@ -180,6 +184,16 @@ fun UserProfilePage(
                 LogoutConfirmationDialog(
                     onDismiss = { isLogoutConfirmationVisible = false },
                     onConfirm = confirmLogout
+                )
+            }
+
+            if (isWithdrawConfirmationVisible) {
+                WithdrawProfileReviewConfirmationDialog(
+                    onDismiss = { isWithdrawConfirmationVisible = false },
+                    onConfirm = {
+                        isWithdrawConfirmationVisible = false
+                        onWithdrawProfileReview()
+                    },
                 )
             }
         }
@@ -437,7 +451,9 @@ private fun UserProfileContent(
     profile: UserProfileViewData?,
     hasCheckedProfileCache: Boolean,
     isRefreshingPage: Boolean,
+    isWithdrawingProfileReview: Boolean,
     onRefreshAll: () -> Unit,
+    onWithdrawProfileReview: () -> Unit,
     onNavigateToLoginDevices: () -> Unit,
     onNavigateToEditProfile: () -> Unit,
     onNavigateToChangePassword: () -> Unit,
@@ -474,7 +490,9 @@ private fun UserProfileContent(
                     UserProfileHeroCard(
                         profile = currentProfile,
                         layoutMode = layoutMode,
-                        onNavigateToEditProfile = onNavigateToEditProfile
+                        isWithdrawingProfileReview = isWithdrawingProfileReview,
+                        onNavigateToEditProfile = onNavigateToEditProfile,
+                        onWithdrawProfileReview = onWithdrawProfileReview,
                     )
 
                     UserProfileActionCard(
@@ -487,6 +505,33 @@ private fun UserProfileContent(
             }
         }
     }
+}
+
+@Composable
+private fun WithdrawProfileReviewConfirmationDialog(
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(AppStrings.ui_profile_review_withdraw_confirm_title) },
+        text = {
+            Text(
+                text = AppStrings.ui_profile_review_withdraw_confirm_message,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        },
+        confirmButton = {
+            Button(onClick = onConfirm) {
+                Text(AppStrings.ui_profile_review_withdraw_confirm_action)
+            }
+        },
+        dismissButton = {
+            OutlinedButton(onClick = onDismiss) {
+                Text(AppStrings.ui_cancel)
+            }
+        },
+    )
 }
 
 @Composable
@@ -548,7 +593,9 @@ private fun LogoutConfirmationDialog(
 internal fun UserProfileHeroCard(
     profile: UserProfileViewData,
     layoutMode: UserProfileLayoutMode,
+    isWithdrawingProfileReview: Boolean = false,
     onNavigateToEditProfile: (() -> Unit)? = null,
+    onWithdrawProfileReview: (() -> Unit)? = null,
 ) {
     Card(
         shape = MaterialTheme.shapes.extraLarge,
@@ -610,6 +657,47 @@ internal fun UserProfileHeroCard(
                         }
                     }
                 }
+
+                if (!profile.profileEditable) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Schedule,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Text(
+                                text = AppStrings.ui_profile_review_pending_lock,
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            if (onWithdrawProfileReview != null) {
+                                TextButton(
+                                    onClick = onWithdrawProfileReview,
+                                    enabled = !isWithdrawingProfileReview,
+                                ) {
+                                    Text(
+                                        if (isWithdrawingProfileReview) {
+                                            AppStrings.ui_profile_review_withdrawing
+                                        } else {
+                                            AppStrings.ui_profile_review_withdraw
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -638,6 +726,14 @@ internal fun ProfileEditorCard(
         title = AppStrings.ui_personal_data,
         subtitle = AppStrings.ui_nickname_picture_signature_can_updated
     ) {
+        if (!profile.profileEditable) {
+            Text(
+                text = AppStrings.ui_profile_review_pending_lock,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -668,7 +764,7 @@ internal fun ProfileEditorCard(
                         AvatarPictureAction(
                             maxOutputBytes = MAX_PROFILE_AVATAR_BYTES,
                             onOutcome = onAvatarPictureOutcome,
-                            enabled = !isAvatarSubmitting && !isSubmitting,
+                            enabled = profile.profileEditable && !isAvatarSubmitting && !isSubmitting,
                         ) {
                             Text(
                                 if (profile.avatar.isNullOrBlank()) {
@@ -681,7 +777,7 @@ internal fun ProfileEditorCard(
                         if (!profile.avatar.isNullOrBlank()) {
                             OutlinedButton(
                                 onClick = onRequestAvatarRemoval,
-                                enabled = !isAvatarSubmitting && !isSubmitting,
+                                enabled = profile.profileEditable && !isAvatarSubmitting && !isSubmitting,
                             ) {
                                 Text(AppStrings.ui_profile_avatar_remove)
                             }
@@ -715,7 +811,7 @@ internal fun ProfileEditorCard(
                     if (canRetryAvatarAction) {
                         TextButton(
                             onClick = onRetryAvatarAction,
-                            enabled = !isAvatarSubmitting && !isSubmitting,
+                            enabled = profile.profileEditable && !isAvatarSubmitting && !isSubmitting,
                         ) { Text(AppStrings.ui_profile_avatar_retry) }
                     }
                 }
@@ -729,7 +825,7 @@ internal fun ProfileEditorCard(
             placeholder = AppStrings.ui_enter_new_nickname,
             leadingIcon = Icons.Filled.Edit,
             errorMessage = nameFieldError,
-            enabled = !isSubmitting && !isAvatarSubmitting
+            enabled = profile.profileEditable && !isSubmitting && !isAvatarSubmitting
         )
 
         SettingsTextField(
@@ -738,14 +834,14 @@ internal fun ProfileEditorCard(
             onValueChange = onSignatureChange,
             placeholder = AppStrings.ui_write_sentence_that_you_want_show,
             leadingIcon = Icons.Filled.Edit,
-            enabled = !isSubmitting && !isAvatarSubmitting,
+            enabled = profile.profileEditable && !isSubmitting && !isAvatarSubmitting,
             singleLine = false,
             minLines = 3
         )
 
         Button(
             onClick = onSubmit,
-            enabled = !isSubmitting && !isAvatarSubmitting,
+            enabled = profile.profileEditable && !isSubmitting && !isAvatarSubmitting,
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 54.dp),

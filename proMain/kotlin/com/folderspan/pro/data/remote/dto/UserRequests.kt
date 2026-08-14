@@ -24,8 +24,9 @@ data class RefreshTokenRequest(
 
 @Serializable
 data class UpdateProfileRequest(
-    val name: String,
+    val name: String? = null,
     val signature: String? = null,
+    val locale: String? = null,
 )
 
 @Serializable

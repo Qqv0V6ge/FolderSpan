@@ -9,8 +9,10 @@ import com.folderspan.pro.core.common.isUnauthorized
 import com.folderspan.pro.core.common.normalizedAccessTokenOrNull
 import com.folderspan.pro.core.datastore.AuthSession
 import com.folderspan.pro.core.datastore.SessionManager
+import com.folderspan.pro.core.datastore.withUserProfileSnapshot
 import com.folderspan.pro.core.ui.components.AuthStatusTone
 import com.folderspan.pro.data.mapper.displaySuccessMessageOrNull
+import com.folderspan.pro.data.mapper.toProfileUpdateUserViewData
 import com.folderspan.pro.data.mapper.toUserDevicesPayload
 import com.folderspan.pro.data.mapper.toUserProfileViewData
 import com.folderspan.pro.domain.repository.UserRepository
@@ -46,11 +48,17 @@ class UserProfileViewModel(
 
     fun refreshProfile(forceRefresh: Boolean = true) {
         val activeSession = SessionManager.currentSession() ?: session
-        if (_state.value.isRefreshingPage) return
+        if (_state.value.isRefreshingPage || _state.value.isWithdrawingProfileReview) return
         if (!forceRefresh && !shouldLoadProfileForAccessToken(activeSession?.accessToken)) return
 
         viewModelScope.launch {
-            _state.update { it.copy(isRefreshingPage = true, pageErrorMessage = null) }
+            _state.update {
+                it.copy(
+                    isRefreshingPage = true,
+                    pageErrorMessage = null,
+                    profileFeedback = null,
+                )
+            }
             loadCachedProfile(activeSession)
             var profileRefreshSucceeded = false
 
@@ -73,6 +81,7 @@ class UserProfileViewModel(
                         }
                     } else {
                         _state.update { it.copy(profile = parsedProfile) }
+                        syncUserProfileToSession(parsedProfile, activeSession)
                         profileRefreshSucceeded = true
                     }
                 }
@@ -205,6 +214,73 @@ class UserProfileViewModel(
         }
     }
 
+    fun withdrawProfileReview() {
+        val current = _state.value
+        if (
+            current.profile?.profileEditable != false ||
+            current.isRefreshingPage ||
+            current.isWithdrawingProfileReview
+        ) return
+
+        viewModelScope.launch {
+            _state.update {
+                it.copy(
+                    isWithdrawingProfileReview = true,
+                    profileFeedback = null,
+                )
+            }
+            val activeSession = SessionManager.currentSession() ?: session
+            when (
+                val result = executor.execute(
+                    session = activeSession,
+                    actionLabel = AppStrings.ui_profile_review_withdraw,
+                    onUnauthorized = ::emitLoggedOut,
+                ) { token ->
+                    repository.withdrawProfileReview(token)
+                }
+            ) {
+                is ApiResult.Success -> {
+                    val publishedProfile = result.data.toProfileUpdateUserViewData()
+                    if (publishedProfile == null) {
+                        _state.update {
+                            it.copy(
+                                profileFeedback = SectionFeedback(
+                                    tone = AuthStatusTone.Error,
+                                    text = AppStrings.ui_data_cannot_displayed_moment_please_try_again_later,
+                                ),
+                            )
+                        }
+                    } else {
+                        _state.update {
+                            it.copy(
+                                profile = publishedProfile,
+                                profileFeedback = SectionFeedback(
+                                    tone = AuthStatusTone.Success,
+                                    text = AppStrings.ui_profile_review_withdraw_success,
+                                ),
+                            )
+                        }
+                        syncUserProfileToSession(publishedProfile, activeSession)
+                    }
+                }
+
+                is ApiResult.Failure -> {
+                    if (!result.isUnauthorized()) {
+                        _state.update {
+                            it.copy(
+                                profileFeedback = SectionFeedback(
+                                    tone = AuthStatusTone.Error,
+                                    text = result.message,
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+            _state.update { it.copy(isWithdrawingProfileReview = false) }
+        }
+    }
+
     private fun shouldLoadProfileForAccessToken(accessToken: String?): Boolean {
         val normalizedAccessToken = accessToken.normalizedAccessTokenOrNull() ?: return false
         return loadedProfileAccessToken != normalizedAccessToken || _state.value.profile == null
@@ -243,4 +319,28 @@ class UserProfileViewModel(
             effects.send(ProfileEffect.LoggedOut)
         }
     }
+}
+
+internal fun syncUserProfileToSession(
+    profile: UserProfileViewData,
+    requestSession: AuthSession?,
+) {
+    val session = SessionManager.currentSession()
+        ?.takeIf { it.isSameAccountAs(requestSession) }
+        ?: return
+    SessionManager.update(
+        session.withUserProfileSnapshot(
+            name = profile.name,
+            email = profile.email,
+            avatar = profile.avatar,
+        ),
+    )
+}
+
+private fun AuthSession.isSameAccountAs(other: AuthSession?): Boolean {
+    other ?: return false
+    if (userUuid != null && other.userUuid != null) return userUuid == other.userUuid
+    if (userEmail != null && other.userEmail != null) return userEmail.equals(other.userEmail, ignoreCase = true)
+    if (accessToken == other.accessToken) return true
+    return refreshToken != null && refreshToken == other.refreshToken
 }

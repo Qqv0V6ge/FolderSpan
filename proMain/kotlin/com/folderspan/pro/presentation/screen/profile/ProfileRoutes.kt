@@ -48,6 +48,7 @@ fun UserProfileRoute(
         onNavigateToChangePassword = onNavigateToChangePassword,
         onNavigateToPersonalSettings = onNavigateToPersonalSettings,
         onRefreshAll = { viewModel.refreshProfile() },
+        onWithdrawProfileReview = viewModel::withdrawProfileReview,
         onLogout = logout,
     )
 }

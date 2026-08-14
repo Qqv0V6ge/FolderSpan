@@ -355,21 +355,30 @@ fun appDrawerAccountHeader(session: AuthSession?): AppDrawerAccountHeader {
     if (session == null) return AppDrawerAccountHeader(title = AppStrings.app_name)
 
     val loginData = session.loginData
-    val name = loginData.stringValue("name")
+    val profileSnapshot = loginData.objectValue("profile")
+    val name = profileSnapshot.stringValue("name")
+        ?: profileSnapshot.stringValue("nickname")
+        ?: profileSnapshot.stringValue("username")
+        ?: loginData.stringValue("name")
         ?: loginData.stringValue("nickname")
         ?: loginData.stringValue("username")
         ?: loginData.objectValue("user").stringValue("name")
         ?: loginData.objectValue("user").stringValue("nickname")
         ?: loginData.objectValue("user").stringValue("username")
-    val email = session.userEmail
+    val email = profileSnapshot.stringValue("email")
+        ?: session.userEmail
         ?: loginData.stringValue("email")
         ?: loginData.stringValue("userEmail")
         ?: loginData.objectValue("user").stringValue("email")
     val title = name ?: email ?: AppStrings.ui_logged_user
-    val avatarUrl = loginData.stringValue("avatar")
-        ?: loginData.stringValue("avatarUrl")
-        ?: loginData.objectValue("user").stringValue("avatar")
-        ?: loginData.objectValue("user").stringValue("avatarUrl")
+    val avatarUrl = if (profileSnapshot?.containsKey("avatar") == true) {
+        profileSnapshot.stringValue("avatar")
+    } else {
+        loginData.stringValue("avatar")
+            ?: loginData.stringValue("avatarUrl")
+            ?: loginData.objectValue("user").stringValue("avatar")
+            ?: loginData.objectValue("user").stringValue("avatarUrl")
+    }
 
     return AppDrawerAccountHeader(
         title = title,

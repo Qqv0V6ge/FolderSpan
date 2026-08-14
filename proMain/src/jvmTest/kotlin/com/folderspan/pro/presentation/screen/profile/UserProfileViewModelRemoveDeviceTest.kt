@@ -5,6 +5,7 @@ import com.folderspan.pro.core.common.JsonResult
 import com.folderspan.pro.core.datastore.AuthSession
 import com.folderspan.pro.core.datastore.InMemoryAuthSessionStore
 import com.folderspan.pro.core.datastore.SessionManager
+import com.folderspan.pro.core.ui.components.AuthStatusTone
 import com.folderspan.pro.domain.model.ChangePasswordCommand
 import com.folderspan.pro.domain.model.UpdateProfileCommand
 import com.folderspan.pro.domain.repository.UserRepository
@@ -18,6 +19,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Rule
 import org.junit.rules.TestWatcher
 import org.junit.runner.Description
@@ -85,6 +88,104 @@ class UserProfileViewModelRemoveDeviceTest {
 
         assertEquals("Cached", viewModel.state.value.profile?.name)
         assertEquals(0, repository.listDevicesCallCount)
+    }
+
+    @Test
+    fun refreshedProfileUpdatesSharedSessionSnapshotForDrawer() = runTest {
+        SessionManager.initialize(
+            InMemoryAuthSessionStore(
+                AuthSession(
+                    accessToken = "access-token",
+                    userEmail = "old@example.test",
+                    loginData = Json.parseToJsonElement(
+                        """{"user":{"name":"Old","avatar":"https://cdn.test/old.png"}}""",
+                    ) as JsonObject,
+                ),
+            ),
+        )
+        val repository = RecordingUserRepository(
+            profileResult = ApiResult.Success(
+                profileJson(
+                    name = "111",
+                    email = "new@example.test",
+                    avatar = "https://cdn.test/new.png",
+                ),
+            ),
+        )
+        val viewModel = UserProfileViewModel(repository)
+
+        viewModel.refreshProfile()
+        advanceUntilIdle()
+
+        val session = SessionManager.currentSession()
+        val snapshot = session?.loginData?.get("profile") as? JsonObject
+        assertEquals("111", snapshot?.get("name")?.jsonPrimitive?.content)
+        assertEquals("new@example.test", session?.userEmail)
+        assertEquals("https://cdn.test/new.png", snapshot?.get("avatar")?.jsonPrimitive?.content)
+    }
+
+    @Test
+    fun lateProfileResponseDoesNotOverwriteANewAccountSession() = runTest {
+        SessionManager.initialize(
+            InMemoryAuthSessionStore(
+                AuthSession(
+                    accessToken = "account-a-token",
+                    userUuid = "account-a",
+                    userEmail = "a@example.test",
+                ),
+            ),
+        )
+        val repository = RecordingUserRepository(
+            profileResult = ApiResult.Success(profileJson("Account A", "a@example.test")),
+            profileDelayMillis = 1_000,
+        )
+        val viewModel = UserProfileViewModel(repository)
+
+        viewModel.refreshProfile()
+        runCurrent()
+        SessionManager.update(
+            AuthSession(
+                accessToken = "account-b-token",
+                userUuid = "account-b",
+                userEmail = "b@example.test",
+                loginData = Json.parseToJsonElement("""{"profile":{"name":"Account B"}}""") as JsonObject,
+            ),
+        )
+        advanceTimeBy(1_000.milliseconds)
+        advanceUntilIdle()
+
+        val currentSession = SessionManager.currentSession()
+        val snapshot = currentSession?.loginData?.get("profile") as? JsonObject
+        assertEquals("account-b", currentSession?.userUuid)
+        assertEquals("Account B", snapshot?.get("name")?.jsonPrimitive?.content)
+    }
+
+    @Test
+    fun withdrawProfileReviewRestoresPublishedProfileAndEditableState() = runTest {
+        SessionManager.initialize(
+            InMemoryAuthSessionStore(AuthSession(accessToken = "access-token")),
+        )
+        val repository = RecordingUserRepository(
+            profileResult = ApiResult.Success(
+                profileJson("Pending profile", "user@example.test", profileEditable = false),
+            ),
+            withdrawResult = ApiResult.Success(
+                withdrawJson("Published profile", "user@example.test"),
+            ),
+        )
+        val viewModel = UserProfileViewModel(repository)
+        viewModel.refreshProfile()
+        advanceUntilIdle()
+
+        viewModel.withdrawProfileReview()
+        advanceUntilIdle()
+
+        val state = viewModel.state.value
+        assertEquals(1, repository.withdrawProfileReviewCallCount)
+        assertEquals("Published profile", state.profile?.name)
+        assertEquals(true, state.profile?.profileEditable)
+        assertEquals(false, state.isWithdrawingProfileReview)
+        assertEquals(AuthStatusTone.Success, state.profileFeedback?.tone)
     }
 
     @Test
@@ -222,11 +323,13 @@ class UserProfileViewModelRemoveDeviceTest {
         var profileResult: JsonResult = ApiResult.Success(JsonNull),
         var cachedProfileResult: JsonResult? = null,
         var devicesResult: JsonResult = ApiResult.Success(JsonNull),
+        var withdrawResult: JsonResult = ApiResult.Success(JsonNull),
         var profileDelayMillis: Long = 0,
     ) : UserRepository {
         var listDevicesCallCount = 0
         var meCallCount = 0
         var cachedMeCallCount = 0
+        var withdrawProfileReviewCallCount = 0
 
         override suspend fun me(token: String): JsonResult {
             meCallCount += 1
@@ -257,6 +360,11 @@ class UserProfileViewModelRemoveDeviceTest {
 
         override suspend fun removeAvatar(token: String): JsonResult = ApiResult.Success(JsonNull)
 
+        override suspend fun withdrawProfileReview(token: String): JsonResult {
+            withdrawProfileReviewCallCount += 1
+            return withdrawResult
+        }
+
         override suspend fun changePassword(command: ChangePasswordCommand, token: String): JsonResult =
             ApiResult.Success(JsonNull)
 
@@ -264,7 +372,12 @@ class UserProfileViewModelRemoveDeviceTest {
             ApiResult.Failure("refresh is not used in this test")
     }
 
-    private fun profileJson(name: String, email: String): JsonElement =
+    private fun profileJson(
+        name: String,
+        email: String,
+        avatar: String? = null,
+        profileEditable: Boolean = true,
+    ): JsonElement =
         Json.parseToJsonElement(
             """
             {
@@ -272,7 +385,31 @@ class UserProfileViewModelRemoveDeviceTest {
               "data": {
                 "uuid": "user-id",
                 "name": "$name",
-                "email": "$email"
+                "email": "$email",
+                "avatar": ${avatar?.let { "\"$it\"" } ?: "null"},
+                "profileEditable": $profileEditable
+              }
+            }
+            """.trimIndent(),
+        )
+
+    private fun withdrawJson(name: String, email: String): JsonElement =
+        Json.parseToJsonElement(
+            """
+            {
+              "code": 0,
+              "data": {
+                "reviewUuid": "review-id",
+                "status": "withdrawn",
+                "submittedAt": 1,
+                "reviewedAt": 2,
+                "user": {
+                  "uuid": "user-id",
+                  "name": "$name",
+                  "email": "$email",
+                  "avatar": "https://cdn.test/published.png",
+                  "profileEditable": true
+                }
               }
             }
             """.trimIndent(),

@@ -2301,6 +2301,7 @@
     <string name="ui_profile_avatar_format_unsupported">This kind of picture is not supported. Choose another one.</string>
     <string name="ui_profile_avatar_output_too_large">The adjusted picture is still too large. Try zooming in farther.</string>
     <string name="ui_profile_avatar_upload_success">Profile picture submitted for review. It will appear after approval.</string>
+    <string name="ui_profile_avatar_staged">Picture selected. Save to submit it with your other profile changes.</string>
     <string name="ui_profile_avatar_remove_success">Profile picture removed</string>
     <string name="ui_profile_avatar_upload_failed">Could not update the picture</string>
     <string name="ui_profile_avatar_remove_failed">Could not remove the picture</string>
@@ -2309,6 +2310,15 @@
     <string name="ui_profile_avatar_remove_confirm_message">Your account will show the default placeholder instead.</string>
     <string name="ui_nickname_picture_signature_can_updated">Update your picture, nickname, and personal signature</string>
     <string name="ui_update_nickname_picture_signature">Update your picture, nickname, and signature</string>
+    <string name="ui_profile_review_pending_lock">Your profile changes are under review. You can edit them again after the review is complete.</string>
+    <string name="ui_profile_review_submitted">Profile changes submitted for review. Your published profile remains visible until approval.</string>
+    <string name="ui_profile_review_withdraw">Withdraw changes</string>
+    <string name="ui_profile_review_withdraw_confirm_title">Withdraw profile changes?</string>
+    <string name="ui_profile_review_withdraw_confirm_message">Your pending name, signature, and picture changes will be canceled, and the currently published profile will remain visible.</string>
+    <string name="ui_profile_review_withdraw_confirm_action">Withdraw</string>
+    <string name="ui_profile_review_withdrawing">Withdrawing…</string>
+    <string name="ui_profile_review_withdraw_success">Profile changes withdrawn.</string>
+    <string name="ui_profile_no_changes">There are no profile changes to submit.</string>
     <string name="ui_feedback_download_attachment">Download attachment</string>
     <string name="ui_feedback_delete_attachment">Delete attachment</string>
     <string name="ui_feedback_confirm_delete_attachment_title">Delete this attachment?</string>

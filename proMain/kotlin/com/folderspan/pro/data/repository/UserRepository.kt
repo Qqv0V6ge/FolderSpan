@@ -40,21 +40,18 @@ class DefaultUserRepository(
         userApiService.deleteDevice(id, token)
 
     override suspend fun updateProfile(command: UpdateProfileCommand, token: String): JsonResult =
-        userApiService.updateProfile(
-            UpdateProfileRequest(
-                name = command.name,
-                signature = command.signature,
-            ),
-            token,
-        )
+        command.avatar.validationFailureOrNull()
+            ?: userApiService.updateProfile(
+                request = UpdateProfileRequest(
+                    name = command.name,
+                    signature = command.signature,
+                ),
+                avatar = command.avatar,
+                token = token,
+            )
 
     override suspend fun uploadAvatar(upload: ProfileAvatarUpload, token: String): JsonResult {
-        if (upload.bytes.size.toLong() > MAX_PROFILE_AVATAR_BYTES) {
-            return ApiResult.Failure(AppStrings.ui_profile_avatar_output_too_large)
-        }
-        if (upload.contentType.lowercase() !in SupportedProfileAvatarContentTypes) {
-            return ApiResult.Failure(AppStrings.ui_profile_avatar_format_unsupported)
-        }
+        upload.validationFailureOrNull()?.let { return it }
         return userApiService.uploadAvatar(upload, token)
             .withSafeAvatarFailure(AppStrings.ui_profile_avatar_upload_failed)
     }
@@ -62,6 +59,9 @@ class DefaultUserRepository(
     override suspend fun removeAvatar(token: String): JsonResult =
         userApiService.removeAvatar(token)
             .withSafeAvatarFailure(AppStrings.ui_profile_avatar_remove_failed)
+
+    override suspend fun withdrawProfileReview(token: String): JsonResult =
+        userApiService.withdrawProfileReview(token)
 
     override suspend fun changePassword(command: ChangePasswordCommand, token: String): JsonResult =
         userApiService.changePassword(
@@ -74,6 +74,15 @@ class DefaultUserRepository(
 
     override suspend fun refreshToken(refreshToken: String): JsonResult =
         userApiService.refreshToken(refreshToken)
+}
+
+private fun ProfileAvatarUpload?.validationFailureOrNull(): ApiResult.Failure? = when {
+    this == null -> null
+    bytes.size.toLong() > MAX_PROFILE_AVATAR_BYTES ->
+        ApiResult.Failure(AppStrings.ui_profile_avatar_output_too_large)
+    contentType.lowercase() !in SupportedProfileAvatarContentTypes ->
+        ApiResult.Failure(AppStrings.ui_profile_avatar_format_unsupported)
+    else -> null
 }
 
 private fun JsonResult.withSafeAvatarFailure(message: String): JsonResult = when (this) {

@@ -6,6 +6,7 @@ import com.folderspan.pro.core.network.cache.ApiCacheKey
 import com.folderspan.pro.core.network.cache.ApiCachePolicy
 import com.folderspan.pro.core.network.cache.ApiResponseCacheStore
 import com.folderspan.pro.data.remote.api.UserApiService
+import com.folderspan.pro.domain.model.UpdateProfileCommand
 import io.ktor.client.*
 import io.ktor.client.engine.mock.*
 import io.ktor.client.plugins.defaultRequest
@@ -62,6 +63,44 @@ class AuthRepositoryRequestTest {
         val body = com.folderspan.pro.core.network.defaultJson.parseToJsonElement(requestBody).jsonObject
         assertFalse("name" in body)
         assertEquals("user@example.com", body["email"]?.jsonPrimitive?.content)
+    }
+
+    @Test
+    fun profileUpdateJsonOmitsUnchangedOptionalFields() = runTest {
+        var requestBody = ""
+        val client = HttpClient(
+            MockEngine { request ->
+                requestBody = request.body.registrationBodyText()
+                respond(
+                    content = """{"code":0,"data":{"user":{"uuid":"user","name":"Alice","email":"user@example.test","profileEditable":false}}}""",
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+                )
+            },
+        ) {
+            install(ContentNegotiation) {
+                json(com.folderspan.pro.core.network.defaultJson)
+            }
+            defaultRequest {
+                headers.append(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+            }
+        }
+        val repository = DefaultUserRepository(
+            UserApiService(
+                client = client,
+                config = GatewayConfig(baseUrl = "https://example.test"),
+            ),
+        )
+
+        repository.updateProfile(
+            command = UpdateProfileCommand(name = "Alice New"),
+            token = "profile-token",
+        )
+
+        val body = com.folderspan.pro.core.network.defaultJson.parseToJsonElement(requestBody).jsonObject
+        assertEquals("Alice New", body["name"]?.jsonPrimitive?.content)
+        assertFalse("signature" in body)
+        assertFalse("locale" in body)
     }
 }
 

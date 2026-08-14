@@ -52,6 +52,7 @@ class FakeUserRepository(
     override suspend fun updateProfile(command: UpdateProfileCommand, token: String) = unexpected()
     override suspend fun uploadAvatar(upload: ProfileAvatarUpload, token: String) = unexpected()
     override suspend fun removeAvatar(token: String) = unexpected()
+    override suspend fun withdrawProfileReview(token: String) = unexpected()
     override suspend fun changePassword(command: ChangePasswordCommand, token: String) = unexpected()
     override suspend fun refreshToken(refreshToken: String) = refreshHandler(refreshToken)
 

@@ -9,6 +9,8 @@ import com.folderspan.pro.presentation.screen.profile.UserProfileViewData
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 
 fun JsonElement.toUserProfileViewData(): UserProfileViewData? {
     val data = apiDataOrSelf() as? JsonObject ?: return null
@@ -23,7 +25,13 @@ fun JsonElement.toUserProfileViewData(): UserProfileViewData? {
         avatar = data.stringValue("avatar"),
         signature = data.stringValue("signature"),
         status = data.intValue("status"),
+        profileEditable = (data["profileEditable"] as? JsonPrimitive)?.booleanOrNull ?: true,
     )
+}
+
+fun JsonElement.toProfileUpdateUserViewData(): UserProfileViewData? {
+    val data = apiDataOrSelf() as? JsonObject ?: return null
+    return data["user"]?.toUserProfileViewData()
 }
 
 fun JsonElement.toUserDevicesPayload(): UserDevicesPayload? {

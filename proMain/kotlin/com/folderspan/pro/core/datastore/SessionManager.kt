@@ -7,9 +7,13 @@ import kotlin.time.Clock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 
 data class AuthSession(
     val accessToken: String,
@@ -20,6 +24,26 @@ data class AuthSession(
     val loginData: JsonObject? = null,
     val expiresAtEpochSeconds: Long? = null,
 )
+
+fun AuthSession.withUserProfileSnapshot(
+    name: String,
+    email: String,
+    avatar: String?,
+): AuthSession {
+    val profile = buildJsonObject {
+        (loginData?.get(ProfileSnapshotKey) as? JsonObject)?.forEach { (key, value) ->
+            put(key, value)
+        }
+        put("name", name)
+        put("email", email)
+        put("avatar", avatar?.let(::JsonPrimitive) ?: JsonNull)
+    }
+    val updatedLoginData = JsonObject(loginData.orEmpty() + (ProfileSnapshotKey to profile))
+    return copy(
+        userEmail = email,
+        loginData = updatedLoginData,
+    )
+}
 
 object SessionManager {
     private val state = MutableStateFlow<AuthSession?>(null)
@@ -106,3 +130,4 @@ private fun Long.asEpochSeconds(): Long =
 
 private const val AccessTokenRefreshLeewaySeconds = 30L
 private const val EpochMillisecondsThreshold = 10_000_000_000L
+private const val ProfileSnapshotKey = "profile"

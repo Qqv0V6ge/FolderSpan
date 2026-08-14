@@ -13,10 +13,61 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
 import strings.AppStrings
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertIs
 
 @OptIn(ExperimentalTestApi::class)
 class ProfileAvatarControlTest {
+    @Test
+    fun pendingProfileReviewIsShownOnAccountSummary() = runComposeUiTest {
+        setContent {
+            MaterialTheme {
+                UserProfileHeroCard(
+                    profile = profile("https://images.test/avatar.png").copy(profileEditable = false),
+                    layoutMode = UserProfileLayoutMode.Compact,
+                )
+            }
+        }
+
+        onNodeWithText(AppStrings.ui_profile_review_pending_lock).assertIsDisplayed()
+    }
+
+    @Test
+    fun pendingProfileReviewCanBeWithdrawnAfterConfirmation() = runComposeUiTest {
+        var withdrawCount = 0
+        setContent {
+            MaterialTheme {
+                UserProfilePage(
+                    state = UserProfileUiState(
+                        profile = profile("https://images.test/avatar.png").copy(profileEditable = false),
+                        hasCheckedProfileCache = true,
+                    ),
+                    onWithdrawProfileReview = { withdrawCount += 1 },
+                )
+            }
+        }
+
+        onNodeWithText(AppStrings.ui_profile_review_withdraw).performClick()
+        onNodeWithText(AppStrings.ui_profile_review_withdraw_confirm_title).assertIsDisplayed()
+        onNodeWithText(AppStrings.ui_profile_review_withdraw_confirm_action).performClick()
+
+        runOnIdle { assertEquals(1, withdrawCount) }
+    }
+
+    @Test
+    fun editableProfileDoesNotShowPendingReviewStateOnAccountSummary() = runComposeUiTest {
+        setContent {
+            MaterialTheme {
+                UserProfileHeroCard(
+                    profile = profile("https://images.test/avatar.png"),
+                    layoutMode = UserProfileLayoutMode.Compact,
+                )
+            }
+        }
+
+        onAllNodesWithText(AppStrings.ui_profile_review_pending_lock).assertCountEquals(0)
+    }
+
     @Test
     fun editProfilePageDoesNotRepeatTheAccountSummaryCardOrAvatarHeading() = runComposeUiTest {
         setContent {
@@ -100,6 +151,39 @@ class ProfileAvatarControlTest {
         onNodeWithText(AppStrings.ui_profile_avatar_choose).assertIsNotEnabled()
         onNodeWithText(AppStrings.ui_profile_avatar_unavailable).assertIsDisplayed()
         onAllNodesWithText(AppStrings.ui_profile_avatar_remove).assertCountEquals(0)
+    }
+
+    @Test
+    fun pendingProfileReviewExplainsLockAndDisablesMutationActions() = runComposeUiTest {
+        setContent {
+            MaterialTheme {
+                CompositionLocalProvider(
+                    LocalAvatarPicturePicker provides AvatarPicturePicker { _, _ -> },
+                ) {
+                    ProfileEditorCard(
+                        isSubmitting = false,
+                        isAvatarSubmitting = false,
+                        profile = profile("https://images.test/external.png").copy(profileEditable = false),
+                        name = "Alice",
+                        signature = "Hello",
+                        avatarFeedback = null,
+                        canRetryAvatarAction = false,
+                        nameFieldError = null,
+                        onNameChange = {},
+                        onAvatarPictureOutcome = {},
+                        onRequestAvatarRemoval = {},
+                        onRetryAvatarAction = {},
+                        onSignatureChange = {},
+                        onSubmit = {},
+                    )
+                }
+            }
+        }
+
+        onNodeWithText(AppStrings.ui_profile_review_pending_lock).assertIsDisplayed()
+        onNodeWithText(AppStrings.ui_profile_avatar_replace).assertIsNotEnabled()
+        onNodeWithText(AppStrings.ui_profile_avatar_remove).assertIsNotEnabled()
+        onNodeWithText(AppStrings.ui_save_data).assertIsNotEnabled()
     }
 
     private fun profile(avatar: String?) = UserProfileViewData(

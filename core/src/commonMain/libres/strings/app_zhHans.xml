@@ -2301,6 +2301,7 @@
     <string name="ui_profile_avatar_format_unsupported">暂不支持这种图片，请选择其他图片。</string>
     <string name="ui_profile_avatar_output_too_large">调整后的图片仍然过大，请尝试进一步放大。</string>
     <string name="ui_profile_avatar_upload_success">头像已提交审核，审核通过后生效</string>
+    <string name="ui_profile_avatar_staged">头像已选择，保存后将与其他资料一同提交审核。</string>
     <string name="ui_profile_avatar_remove_success">头像已移除</string>
     <string name="ui_profile_avatar_upload_failed">暂时无法更新头像</string>
     <string name="ui_profile_avatar_remove_failed">暂时无法移除头像</string>
@@ -2309,6 +2310,15 @@
     <string name="ui_profile_avatar_remove_confirm_message">移除后将显示默认头像。</string>
     <string name="ui_nickname_picture_signature_can_updated">更新头像、昵称与个性签名</string>
     <string name="ui_update_nickname_picture_signature">更新头像、昵称与个性签名</string>
+    <string name="ui_profile_review_pending_lock">资料变更正在审核中，审核完成后可再次编辑。</string>
+    <string name="ui_profile_review_submitted">资料变更已提交审核，审核通过前将继续显示当前公开资料。</string>
+    <string name="ui_profile_review_withdraw">撤回修改</string>
+    <string name="ui_profile_review_withdraw_confirm_title">确认撤回资料修改？</string>
+    <string name="ui_profile_review_withdraw_confirm_message">待审核的昵称、签名与头像修改将被取消，并恢复显示当前已发布资料。</string>
+    <string name="ui_profile_review_withdraw_confirm_action">确认撤回</string>
+    <string name="ui_profile_review_withdrawing">正在撤回…</string>
+    <string name="ui_profile_review_withdraw_success">资料修改已撤回。</string>
+    <string name="ui_profile_no_changes">没有需要提交的资料变更。</string>
     <string name="ui_feedback_download_attachment">下载附件</string>
     <string name="ui_feedback_delete_attachment">删除附件</string>
     <string name="ui_feedback_confirm_delete_attachment_title">删除这个附件？</string>
