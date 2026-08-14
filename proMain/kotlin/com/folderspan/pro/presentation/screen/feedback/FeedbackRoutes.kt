@@ -172,6 +172,7 @@ private fun FeedbackTicketDetailPaneRoute(
         onDownloadAttachment = onDownloadAttachment,
         onDeleteAttachment = viewModel::deleteAttachment,
         onCancelOperation = viewModel::cancelOperation,
+        onRetryUploadAttachment = viewModel::retryUploadAttachment,
         modifier = modifier,
     )
 }

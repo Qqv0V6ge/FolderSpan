@@ -337,6 +337,45 @@ class FeedbackViewModelTest {
     }
 
     @Test
+    fun failedUploadCanRetryTheSameAttachmentWithoutSelectingItAgain() = runTest {
+        var uploadCalls = 0
+        val uploadedFileNames = mutableListOf<String>()
+        val repository = FakeFeedbackRepository().apply {
+            detailHandler = { uuid, _ -> ApiResult.Success(feedbackCase(uuid)) }
+            uploadHandler = { _, upload, _, _ ->
+                uploadCalls++
+                uploadedFileNames += upload.fileName
+                if (uploadCalls == 1) {
+                    ApiResult.Failure("network down")
+                } else {
+                    ApiResult.Success(
+                        FeedbackAttachment(
+                            uuid = "uploaded",
+                            originalName = upload.fileName,
+                            contentType = upload.contentType,
+                            size = upload.bytes.size.toLong(),
+                            createdAt = "now",
+                        ),
+                    )
+                }
+            }
+        }
+        val viewModel = detailViewModel(repository)
+        viewModel.onSessionChanged(AuthSession("token"))
+
+        viewModel.upload(FeedbackUpload("trace.log", "text/plain", byteArrayOf(1)))
+        advanceUntilIdle()
+        assertEquals(FeedbackAttachmentTransferPhase.Failed, viewModel.state.value.attachmentTransfer?.phase)
+
+        viewModel.retryUploadAttachment()
+        advanceUntilIdle()
+
+        assertEquals(2, uploadCalls)
+        assertEquals(listOf("trace.log", "trace.log"), uploadedFileNames)
+        assertEquals(FeedbackAttachmentTransferPhase.Completed, viewModel.state.value.attachmentTransfer?.phase)
+    }
+
+    @Test
     fun deleteAttachmentPassesIdentifiersAndRefreshesAttachmentList() = runTest {
         val attachment = FeedbackAttachment(
             uuid = "attachment",

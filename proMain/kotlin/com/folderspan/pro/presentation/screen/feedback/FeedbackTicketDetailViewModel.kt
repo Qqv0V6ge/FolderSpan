@@ -38,6 +38,7 @@ class FeedbackTicketDetailViewModel(
     private var loadJob: Job? = null
     private var operationJob: Job? = null
     private var attachmentTransferJob: Job? = null
+    private var retryableUpload: FeedbackUpload? = null
 
     fun onSessionChanged(session: AuthSession?) {
         this.session = session
@@ -131,6 +132,7 @@ class FeedbackTicketDetailViewModel(
 
     fun upload(upload: FeedbackUpload) {
         if (!canStartAttachmentTransfer()) return
+        retryableUpload = upload
         _state.update {
             it.copy(
                 refreshMessage = null,
@@ -156,12 +158,24 @@ class FeedbackTicketDetailViewModel(
             ) {
                 is ApiResult.Success -> {
                     completeTransfer(upload.bytes.size.toLong())
+                    retryableUpload = null
                     _effect.tryEmit(FeedbackDetailEffect.Changed)
                     load(force = true)
                 }
                 is ApiResult.Failure -> failTransfer(result.message)
             }
         }
+    }
+
+    fun retryUploadAttachment() {
+        val transfer = _state.value.attachmentTransfer ?: return
+        if (
+            transfer.kind != FeedbackAttachmentTransferKind.Upload ||
+            transfer.phase != FeedbackAttachmentTransferPhase.Failed
+        ) {
+            return
+        }
+        upload(retryableUpload ?: return)
     }
 
     fun deleteAttachment(attachmentUuid: String) = runOperation(
@@ -173,6 +187,7 @@ class FeedbackTicketDetailViewModel(
 
     fun beginDownloadDestinationSelection(attachmentUuid: String, fallbackFileName: String?) {
         if (!canStartAttachmentTransfer()) return
+        retryableUpload = null
         val safeName = sanitizeFeedbackAttachmentFileName(fallbackFileName) ?: "feedback-attachment.bin"
         _state.update {
             it.copy(
@@ -255,6 +270,9 @@ class FeedbackTicketDetailViewModel(
     fun cancelAttachmentTransfer() {
         attachmentTransferJob?.cancel()
         attachmentTransferJob = null
+        if (_state.value.attachmentTransfer?.kind == FeedbackAttachmentTransferKind.Upload) {
+            retryableUpload = null
+        }
         _state.update { state ->
             val transfer = state.attachmentTransfer
             if (transfer?.isActive == true) {

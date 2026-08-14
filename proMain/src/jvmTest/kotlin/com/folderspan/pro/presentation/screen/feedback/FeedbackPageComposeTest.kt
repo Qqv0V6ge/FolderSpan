@@ -343,6 +343,41 @@ class FeedbackPageComposeTest {
     }
 
     @Test
+    fun failedUploadUsesSnackbarAndExposesRetryIconButton() = runComposeUiTest {
+        var retryCount = 0
+        setContent {
+            MaterialTheme {
+                FeedbackTicketDetailPane(
+                    state = FeedbackTicketDetailUiState(
+                        uuid = "ticket",
+                        ticket = feedbackCase("ticket"),
+                        editContent = "content",
+                        refreshMessage = "network down",
+                        attachmentTransfer = FeedbackAttachmentTransferState(
+                            kind = FeedbackAttachmentTransferKind.Upload,
+                            fileName = "trace.log",
+                            phase = FeedbackAttachmentTransferPhase.Failed,
+                            totalBytes = 1_024,
+                            failureMessage = "network down",
+                        ),
+                    ),
+                    onRefresh = {}, onEditContentChange = {}, onUpdate = {}, onDelete = {},
+                    onSupplementContentChange = {}, onSupplement = {},
+                    onWithdrawalReasonChange = {}, onWithdraw = {}, onUploadAttachment = {},
+                    onDownloadAttachment = { _, _ -> }, onCancelOperation = {},
+                    onRetryUploadAttachment = { retryCount++ },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+
+        onNodeWithTag(FeedbackTicketDetailSnackbarTestTag).assertIsDisplayed()
+        onNodeWithText("network down").assertIsDisplayed()
+        onNodeWithContentDescription(AppStrings.ui_try_again).performScrollTo().performClick()
+        assertEquals(1, retryCount)
+    }
+
+    @Test
     fun downloadProgressIsAssociatedOnlyWithAffectedAttachmentRow() = runComposeUiTest {
         val attachments = listOf(
             FeedbackAttachment("one", "one.log", "text/plain", 10, "now"),

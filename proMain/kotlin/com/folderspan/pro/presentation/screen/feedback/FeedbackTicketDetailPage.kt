@@ -9,6 +9,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -22,6 +23,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.folderspan.pro.core.ui.components.AuthStatusTone
+import com.folderspan.pro.core.ui.components.ProSnackbarEffect
+import com.folderspan.pro.core.ui.components.ProSnackbarHost
+import com.folderspan.pro.core.ui.components.proSnackbarPrompt
 import com.folderspan.pro.domain.model.FeedbackAttachment
 import com.folderspan.pro.domain.model.FeedbackEvent
 import kotlinx.coroutines.launch
@@ -41,12 +46,23 @@ internal fun FeedbackTicketDetailPane(
     onDownloadAttachment: (String, String) -> Unit,
     onDeleteAttachment: (String) -> Unit = {},
     onCancelOperation: () -> Unit,
+    onRetryUploadAttachment: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var confirmDelete by remember { mutableStateOf(false) }
     var confirmWithdraw by remember { mutableStateOf(false) }
     var attachmentPendingDelete by remember { mutableStateOf<FeedbackAttachment?>(null) }
+    val snackbarHostState = remember { SnackbarHostState() }
     val busy = state.operation != null || state.attachmentTransfer?.isActive == true
+    val snackbarTone = if (state.refreshMessage == AppStrings.ui_feedback_attachment_saved) {
+        AuthStatusTone.Success
+    } else {
+        AuthStatusTone.Error
+    }
+    ProSnackbarEffect(
+        hostState = snackbarHostState,
+        prompt = proSnackbarPrompt(state.refreshMessage, tone = snackbarTone),
+    )
 
     Box(
         modifier = modifier.testTag(FeedbackTicketDetailPaneTestTag),
@@ -75,9 +91,16 @@ internal fun FeedbackTicketDetailPane(
                 onDownloadAttachment = onDownloadAttachment,
                 onRequestDeleteAttachment = { attachmentPendingDelete = it },
                 onCancelOperation = onCancelOperation,
+                onRetryUploadAttachment = onRetryUploadAttachment,
                 modifier = Modifier.fillMaxSize(),
             )
         }
+        ProSnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .testTag(FeedbackTicketDetailSnackbarTestTag),
+        )
     }
 
     if (confirmDelete) {
@@ -163,6 +186,7 @@ private fun FeedbackTicketDetailContent(
     onDownloadAttachment: (String, String) -> Unit,
     onRequestDeleteAttachment: (FeedbackAttachment) -> Unit,
     onCancelOperation: () -> Unit,
+    onRetryUploadAttachment: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val ticket = state.ticket ?: return
@@ -182,21 +206,6 @@ private fun FeedbackTicketDetailContent(
             contentPadding = PaddingValues(if (expanded) 28.dp else 16.dp),
             verticalArrangement = Arrangement.spacedBy(if (expanded) 22.dp else 16.dp),
         ) {
-            state.refreshMessage?.let { message ->
-                item(key = "refresh-message") {
-                    Surface(
-                        color = MaterialTheme.colorScheme.errorContainer,
-                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                        shape = MaterialTheme.shapes.medium,
-                    ) {
-                        Text(
-                            text = message,
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.fillMaxWidth().padding(14.dp),
-                        )
-                    }
-                }
-            }
             if (state.operation != null) {
                 item(key = "busy") {
                     Row(
@@ -235,6 +244,7 @@ private fun FeedbackTicketDetailContent(
                                 onDownload = onDownloadAttachment,
                                 onDelete = onRequestDeleteAttachment,
                                 onCancelTransfer = onCancelOperation,
+                                onRetryUpload = onRetryUploadAttachment,
                             )
                         }
                         Column(
@@ -287,6 +297,7 @@ private fun FeedbackTicketDetailContent(
                         onDownload = onDownloadAttachment,
                         onDelete = onRequestDeleteAttachment,
                         onCancelTransfer = onCancelOperation,
+                        onRetryUpload = onRetryUploadAttachment,
                     )
                 }
                 if (ticket.canSupplement) {
@@ -314,9 +325,7 @@ private fun FeedbackTicketDetailContent(
             FeedbackTransferBottomStrip(
                 transfer = transfer,
                 onClick = {
-                    val leadingItems =
-                        (if (state.refreshMessage != null) 1 else 0) +
-                            (if (state.operation != null) 1 else 0)
+                    val leadingItems = if (state.operation != null) 1 else 0
                     val targetIndex = leadingItems + if (expanded) 1 else 3
                     scope.launch { listState.animateScrollToItem(targetIndex) }
                 },
@@ -767,6 +776,7 @@ private fun FeedbackAttachments(
     onDownload: (String, String) -> Unit,
     onDelete: (FeedbackAttachment) -> Unit,
     onCancelTransfer: () -> Unit,
+    onRetryUpload: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     FeedbackSection(
@@ -791,6 +801,7 @@ private fun FeedbackAttachments(
             FeedbackAttachmentTransferProgress(
                 transfer = transfer,
                 onCancel = onCancelTransfer,
+                onRetry = onRetryUpload,
                 modifier = Modifier.testTag(FeedbackUploadTransferProgressTestTag),
             )
         }
@@ -888,6 +899,7 @@ private fun FeedbackAttachments(
 private fun FeedbackAttachmentTransferProgress(
     transfer: FeedbackAttachmentTransferState,
     onCancel: () -> Unit,
+    onRetry: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
 ) {
@@ -925,6 +937,14 @@ private fun FeedbackAttachmentTransferProgress(
             }
             if (transfer.isActive && transfer.phase != FeedbackAttachmentTransferPhase.SelectingDestination) {
                 TextButton(onClick = onCancel) { Text(AppStrings.ui_cancel) }
+            }
+            if (transfer.phase == FeedbackAttachmentTransferPhase.Failed && onRetry != null) {
+                IconButton(onClick = onRetry) {
+                    Icon(
+                        imageVector = Icons.Filled.Refresh,
+                        contentDescription = AppStrings.ui_try_again,
+                    )
+                }
             }
         }
         val total = transfer.totalBytes
@@ -1060,6 +1080,7 @@ internal fun formatFeedbackByteSize(size: Long): String = when {
 
 internal const val FeedbackTicketDetailPaneTestTag = "feedback-ticket-detail-pane"
 internal const val FeedbackTicketDetailContentTestTag = "feedback-ticket-detail-content"
+internal const val FeedbackTicketDetailSnackbarTestTag = "feedback-ticket-detail-snackbar"
 internal const val FeedbackAttachmentEmptyStateTestTag = "feedback-attachment-empty-state"
 internal const val FeedbackUploadTransferProgressTestTag = "feedback-upload-transfer-progress"
 internal const val FeedbackAttachmentRowTestTagPrefix = "feedback-attachment-row-"
