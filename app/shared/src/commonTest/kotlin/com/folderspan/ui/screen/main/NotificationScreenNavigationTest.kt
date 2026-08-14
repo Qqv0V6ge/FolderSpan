@@ -1,6 +1,8 @@
 package com.folderspan.ui.screen.main
 
 import androidx.compose.ui.unit.dp
+import com.folderspan.pro.domain.model.AccountNotification
+import com.folderspan.pro.domain.model.UserNotificationStatus
 import com.folderspan.ui.navigation.AppRoute
 import com.folderspan.ui.navigation.AppRoutePayloadStore
 import com.folderspan.ui.navigation.MutableAppNavigator
@@ -21,6 +23,21 @@ class NotificationScreenNavigationTest {
         assertFalse(NotificationTab.Account.showsLocalNotifications())
         assertTrue(NotificationTab.Account.showsAccountNotifications(loggedIn = true))
         assertFalse(NotificationTab.Account.showsAccountNotifications(loggedIn = false))
+    }
+
+    @Test
+    fun loggedOutNotificationCenterHidesTabsAndOpensDeviceMessages() {
+        assertFalse(shouldShowNotificationTabs(loggedIn = false))
+        assertTrue(shouldShowNotificationTabs(loggedIn = true))
+        assertEquals(
+            NotificationTab.Local,
+            effectiveNotificationTab(NotificationTab.Account, loggedIn = false),
+        )
+        assertEquals(
+            NotificationTab.Account,
+            effectiveNotificationTab(NotificationTab.Account, loggedIn = true),
+        )
+        assertEquals(NotificationTab.Local, NotificationScreen().selectedTab)
     }
 
     @Test
@@ -80,14 +97,26 @@ class NotificationScreenNavigationTest {
     }
 
     @Test
+    fun openAccountNotificationDetailPushesMatchingPayloadScreen() {
+        val notification = sampleAccountNotification()
+        val navigator = MutableAppNavigator(AppRoute.Home)
+
+        openAccountNotificationDetail(navigator, notification)
+
+        val route = assertIs<AppRoute.Payload>(navigator.currentRoute)
+        val screen = assertIs<AccountNotificationDetailScreen>(AppRoutePayloadStore.resolve(route))
+        assertEquals(notification, screen.notification)
+
+        navigator.pop()
+    }
+
+    @Test
     fun accountDetailBackRestoresAccountTab() {
         val notificationScreen = NotificationScreen()
         notificationScreen.readFilter = NotificationReadFilter.Unread
         val navigator = MutableAppNavigator(AppRoute.Home)
         navigator.pushSafe(notificationScreen)
-        navigator.pushSafe(
-            NotificationDetailScreen(Notification(id = 3L, title = "Title", message = "Message")),
-        )
+        navigator.pushSafe(AccountNotificationDetailScreen(sampleAccountNotification()))
 
         navigateBackToNotificationList(
             navigator = navigator,
@@ -104,9 +133,7 @@ class NotificationScreenNavigationTest {
     @Test
     fun accountDetailOpenedDirectlyReturnsToAccountTab() {
         val navigator = MutableAppNavigator(AppRoute.Home)
-        navigator.pushSafe(
-            NotificationDetailScreen(Notification(id = 4L, title = "Title", message = "Message")),
-        )
+        navigator.pushSafe(AccountNotificationDetailScreen(sampleAccountNotification()))
 
         navigateBackToNotificationList(
             navigator = navigator,
@@ -118,4 +145,17 @@ class NotificationScreenNavigationTest {
         assertEquals(NotificationTab.Account, notificationScreen.selectedTab)
         navigator.popToRoot()
     }
+
+    private fun sampleAccountNotification() = AccountNotification(
+        id = "notice-1",
+        userUuid = "user-1",
+        title = "Account title",
+        content = "Account message",
+        locale = null,
+        type = "general",
+        status = UserNotificationStatus.Unread,
+        actions = emptyList(),
+        readAtEpochMillis = null,
+        createdAtEpochMillis = 0L,
+    )
 }

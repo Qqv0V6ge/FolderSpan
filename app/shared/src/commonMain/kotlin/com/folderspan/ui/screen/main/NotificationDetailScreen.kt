@@ -18,6 +18,8 @@ import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.folderspan.data.main.device.DeviceConnectType
@@ -189,114 +191,52 @@ data class NotificationDetailScreen(
                 )
             }
         ) { paddingValues ->
-            Column(
+            NotificationDetailLayout(
+                icon = notification.getIcon(),
+                iconColor = notification.detailIconColor(),
+                category = notification.displayCategory(),
+                timestampText = notification.timestamp.timestampToSyncDate(),
+                title = notification.displayTitle(),
                 modifier = Modifier
                     .padding(paddingValues)
-                    .fillMaxSize()
-            ) {
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(24.dp),
-                    verticalArrangement = Arrangement.spacedBy(24.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        val iconColor = when (notification.type) {
-                            NotificationType.Info -> colorScheme.primary
-                            NotificationType.Warning -> colorScheme.tertiary
-                            NotificationType.Error -> colorScheme.error
-                            NotificationType.Success -> colorScheme.primary
-                            NotificationType.Promotion -> colorScheme.secondary
-                        }
-
-                        Surface(
-                            modifier = Modifier.size(72.dp),
-                            shape = CircleShape,
-                            color = iconColor.copy(alpha = 0.15f)
+                    .fillMaxSize(),
+                footer = {
+                    if (requestInfo != null) {
+                        RequestActionRow(
+                            requestInfo = requestInfo,
+                            onAction = { info, action -> handleRequestAction(info, action) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 24.dp, vertical = 24.dp),
+                        )
+                    } else {
+                        FilledTonalButton(
+                            onClick = {
+                                if (notification.isRead) {
+                                    notificationState.markAsUnread(notification.id)
+                                } else {
+                                    notificationState.markAsRead(notification.id)
+                                }
+                                navigator.pop()
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 24.dp, vertical = 24.dp),
                         ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.fillMaxSize()
-                            ) {
-                                Icon(
-                                    imageVector = notification.getIcon(),
-                                    contentDescription = null,
-                                    tint = iconColor,
-                                    modifier = Modifier.size(40.dp)
-                                )
-                            }
-                        }
-
-                        Column {
-                            if (notification.displayCategory().isNotEmpty()) {
-                                Text(
-                                    text = notification.displayCategory(),
-                                    style = typography.labelLarge,
-                                    color = colorScheme.primary
-                                )
-                            }
-                            Text(
-                                text = notification.timestamp.timestampToSyncDate(),
-                                style = typography.bodyMedium,
-                                color = colorScheme.onSurfaceVariant
+                            Icon(
+                                if (notification.isRead) Icons.Default.Markunread else Icons.Default.Done,
+                                contentDescription = null,
                             )
+                            Spacer(Modifier.width(8.dp))
+                            Text(if (notification.isRead) AppStrings.ui_mark_unread else AppStrings.ui_mark_read)
                         }
                     }
-
-                    Text(
-                        text = notification.displayTitle(),
-                        style = typography.headlineMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    Surface(
-                        color = colorScheme.surfaceContainerHighest,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = buildNotificationMessage(notification, requestInfo, shareSavePath),
-                            style = typography.bodyLarge,
-                            modifier = Modifier.padding(16.dp)
-                        )
-                    }
-                }
-
-                if (requestInfo != null) {
-                    RequestActionRow(
-                        requestInfo = requestInfo,
-                        onAction = { info, action -> handleRequestAction(info, action) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 24.dp, vertical = 24.dp)
-                    )
-                } else {
-                    FilledTonalButton(
-                        onClick = {
-                            if (notification.isRead) {
-                                notificationState.markAsUnread(notification.id)
-                            } else {
-                                notificationState.markAsRead(notification.id)
-                            }
-                            navigator.pop()
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 24.dp, vertical = 24.dp)
-                    ) {
-                        Icon(
-                            if (notification.isRead) Icons.Default.Markunread else Icons.Default.Done,
-                            contentDescription = null
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(if (notification.isRead) AppStrings.ui_mark_unread else AppStrings.ui_mark_read)
-                    }
-                }
+                },
+            ) {
+                Text(
+                    text = buildNotificationMessage(notification, requestInfo, shareSavePath),
+                    style = typography.bodyLarge,
+                )
             }
         }
 
@@ -365,10 +305,97 @@ data class NotificationDetailScreen(
     }
 }
 
+@Composable
+internal fun NotificationDetailLayout(
+    icon: ImageVector,
+    iconColor: Color,
+    category: String,
+    timestampText: String,
+    title: String,
+    modifier: Modifier = Modifier,
+    footer: (@Composable () -> Unit)? = null,
+    message: @Composable () -> Unit,
+) {
+    Column(modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Surface(
+                    modifier = Modifier.size(72.dp),
+                    shape = CircleShape,
+                    color = iconColor.copy(alpha = 0.15f),
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = iconColor,
+                            modifier = Modifier.size(40.dp),
+                        )
+                    }
+                }
+
+                Column {
+                    if (category.isNotEmpty()) {
+                        Text(
+                            text = category,
+                            style = typography.labelLarge,
+                            color = colorScheme.primary,
+                        )
+                    }
+                    Text(
+                        text = timestampText,
+                        style = typography.bodyMedium,
+                        color = colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            Text(
+                text = title,
+                style = typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+            )
+
+            Surface(
+                color = colorScheme.surfaceContainerHighest,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Box(Modifier.padding(16.dp)) {
+                    message()
+                }
+            }
+        }
+
+        footer?.invoke()
+    }
+}
+
+@Composable
+internal fun Notification.detailIconColor(): Color = when (type) {
+    NotificationType.Info, NotificationType.Success -> colorScheme.primary
+    NotificationType.Warning -> colorScheme.tertiary
+    NotificationType.Error -> colorScheme.error
+    NotificationType.Promotion -> colorScheme.secondary
+}
+
 private fun buildNotificationMessage(
     notification: Notification,
     requestInfo: RequestNotificationInfo?,
-    shareSavePath: String?
+    shareSavePath: String?,
 ): String {
     val lines = mutableListOf(notification.displayMessage())
     if (requestInfo?.kind == RequestNotificationKind.DeviceShare) {
