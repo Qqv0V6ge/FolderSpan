@@ -15,6 +15,7 @@ import com.folderspan.pro.domain.model.FeedbackListQuery
 import com.folderspan.pro.domain.model.FeedbackUpload
 import com.folderspan.pro.domain.model.FeedbackTransferProgress
 import com.folderspan.pro.domain.model.MAX_FEEDBACK_ATTACHMENT_BYTES
+import com.sun.net.httpserver.HttpServer
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -30,8 +31,10 @@ import io.ktor.http.content.OutgoingContent
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
-import kotlinx.coroutines.test.runTest
+import java.net.InetSocketAddress
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -199,6 +202,49 @@ class FeedbackApiServiceTest {
             "/api/v1/feedbacks/ticket/attachments/download",
             "download-token",
         )
+    }
+
+    @Test
+    fun uploadWritesCompleteMultipartThroughRealJvmEngine() = runTest {
+        val receivedBody = AtomicReference<ByteArray>()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/api/v1/feedbacks/ticket/attachments") { exchange ->
+                receivedBody.set(exchange.requestBody.readAllBytes())
+                val response = """{"code":0,"data":true}""".encodeToByteArray()
+                exchange.responseHeaders.add(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                exchange.sendResponseHeaders(HttpStatusCode.OK.value, response.size.toLong())
+                exchange.responseBody.use { it.write(response) }
+            }
+            start()
+        }
+        val client = HttpClient {
+            install(ContentNegotiation) { json(defaultJson) }
+        }
+        val fileBytes = ByteArray(70_000) { (it % 127).toByte() }
+
+        try {
+            val result = FeedbackApiService(
+                client = client,
+                config = GatewayConfig(baseUrl = "http://127.0.0.1:${server.address.port}"),
+            ).upload(
+                uuid = "ticket",
+                upload = FeedbackUpload("trace.log", "text/plain", fileBytes),
+                token = "upload-token",
+            )
+
+            assertIs<ApiResult.Success<*>>(result, result.toString())
+            val multipartBody = receivedBody.get()
+            val headerEnd = multipartBody.decodeToString().indexOf("\r\n\r\n")
+            assertTrue(headerEnd >= 0, "Missing multipart file headers")
+            val fileStart = headerEnd + 4
+            assertTrue(
+                multipartBody.copyOfRange(fileStart, fileStart + fileBytes.size).contentEquals(fileBytes),
+                "Multipart file bytes were not sent completely",
+            )
+        } finally {
+            client.close()
+            server.stop(0)
+        }
     }
 
     @Test

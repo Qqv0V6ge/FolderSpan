@@ -209,12 +209,13 @@ private class ReplayableMultipartContent(
         var written = 0
         while (written < fileSize) {
             val count = minOf(64 * 1024, fileSize - written)
-            channel.writeFully(payload, fileOffset + written, count)
+            val startIndex = fileOffset + written
+            channel.writeFully(payload, startIndex, startIndex + count)
             written += count
             onProgress(FeedbackTransferProgress(written.toLong(), fileSize.toLong()))
         }
         val suffixOffset = fileOffset + fileSize
-        channel.writeFully(payload, suffixOffset, payload.size - suffixOffset)
+        channel.writeFully(payload, suffixOffset, payload.size)
         if (fileSize == 0) onProgress(FeedbackTransferProgress(0L, 0L))
     }
 }
