@@ -12,6 +12,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class NotificationScreenNavigationTest {
@@ -61,6 +62,7 @@ class NotificationScreenNavigationTest {
         val route = assertIs<AppRoute.Payload>(navigator.currentRoute)
         val screen = assertIs<NotificationDetailScreen>(AppRoutePayloadStore.resolve(route))
         assertEquals(notification, screen.notification)
+        assertNull(screen.accountNotification)
 
         navigator.pop()
     }
@@ -104,8 +106,9 @@ class NotificationScreenNavigationTest {
         openAccountNotificationDetail(navigator, notification)
 
         val route = assertIs<AppRoute.Payload>(navigator.currentRoute)
-        val screen = assertIs<AccountNotificationDetailScreen>(AppRoutePayloadStore.resolve(route))
-        assertEquals(notification, screen.notification)
+        val screen = assertIs<NotificationDetailScreen>(AppRoutePayloadStore.resolve(route))
+        assertNull(screen.notification)
+        assertEquals(notification, screen.accountNotification)
 
         navigator.pop()
     }
@@ -116,7 +119,7 @@ class NotificationScreenNavigationTest {
         notificationScreen.readFilter = NotificationReadFilter.Unread
         val navigator = MutableAppNavigator(AppRoute.Home)
         navigator.pushSafe(notificationScreen)
-        navigator.pushSafe(AccountNotificationDetailScreen(sampleAccountNotification()))
+        navigator.pushSafe(NotificationDetailScreen(accountNotification = sampleAccountNotification()))
 
         navigateBackToNotificationList(
             navigator = navigator,
@@ -133,7 +136,7 @@ class NotificationScreenNavigationTest {
     @Test
     fun accountDetailOpenedDirectlyReturnsToAccountTab() {
         val navigator = MutableAppNavigator(AppRoute.Home)
-        navigator.pushSafe(AccountNotificationDetailScreen(sampleAccountNotification()))
+        navigator.pushSafe(NotificationDetailScreen(accountNotification = sampleAccountNotification()))
 
         navigateBackToNotificationList(
             navigator = navigator,
