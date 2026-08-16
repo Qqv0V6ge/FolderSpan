@@ -288,6 +288,109 @@ class FeedbackApiServiceTest {
     }
 
     @Test
+    fun downloadResolvesMetadataUrlBeforeReturningFileBytes() = runTest {
+        val gatewayRequests = mutableListOf<HttpRequestData>()
+        val attachmentRequests = mutableListOf<HttpRequestData>()
+        val fileBytes = byteArrayOf(1, 2, 3, 4)
+        val gatewayClient = HttpClient(
+            MockEngine { request ->
+                gatewayRequests += request
+                respond(
+                    content = """{"code":0,"msg":"OK","data":{"uuid":"file","originalName":"截图.png","contentType":"image/png","size":4,"url":"https://objects.example.test/report/file.png?signature=test","expiresAt":"2026-08-15T04:00:00Z"}}""",
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+                )
+            },
+        ) {
+            installCommonConfig(
+                requestSigningConfig = RequestSigningConfig(
+                    secret = "test-secret",
+                    timestampProvider = { "1000" },
+                    nonceProvider = { "nonce" },
+                ),
+                useProxy = false,
+            )
+        }
+        val attachmentClient = HttpClient(
+            MockEngine { request ->
+                attachmentRequests += request
+                respond(
+                    content = fileBytes,
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(
+                        HttpHeaders.ContentType to listOf("image/png"),
+                        HttpHeaders.ContentLength to listOf(fileBytes.size.toString()),
+                    ),
+                )
+            },
+        )
+        val progress = mutableListOf<FeedbackTransferProgress>()
+
+        val result = FeedbackApiService(
+            client = gatewayClient,
+            config = testConfig(),
+            attachmentDownloadClient = attachmentClient,
+        ).download(
+            "ticket",
+            "file",
+            "token",
+        ) { progress += it }
+
+        val download = assertIs<com.folderspan.pro.domain.model.FeedbackDownload>(
+            assertIs<ApiResult.Success<*>>(result).data,
+        )
+        assertEquals("截图.png", download.fileName)
+        assertEquals("image/png", download.contentType)
+        assertTrue(download.bytes.contentEquals(fileBytes))
+        assertRequest(
+            gatewayRequests.single(),
+            HttpMethod.Get,
+            "/api/v1/feedbacks/ticket/attachments/file",
+            "token",
+        )
+        val attachmentRequest = attachmentRequests.single()
+        assertEquals("objects.example.test", attachmentRequest.url.host)
+        assertNull(attachmentRequest.headers[HttpHeaders.Authorization])
+        assertNull(attachmentRequest.headers[HttpHeaders.Host])
+        assertNull(attachmentRequest.headers["X-Signature"])
+        assertNull(attachmentRequest.headers["X-Device-Key"])
+        assertEquals(FeedbackTransferProgress(0, 4), progress.first())
+        assertEquals(FeedbackTransferProgress(4, 4), progress.last())
+    }
+
+    @Test
+    fun downloadRejectsFileWhenMetadataSizeDoesNotMatch() = runTest {
+        val gatewayClient = metadataDownloadClient(size = 4)
+        val attachmentClient = HttpClient(
+            MockEngine { respond(byteArrayOf(1, 2, 3), HttpStatusCode.OK) },
+        )
+
+        val result = FeedbackApiService(
+            client = gatewayClient,
+            config = testConfig(),
+            attachmentDownloadClient = attachmentClient,
+        ).download("ticket", "file", "token")
+
+        assertIs<ApiResult.Failure>(result)
+    }
+
+    @Test
+    fun downloadPreservesObjectStorageHttpStatus() = runTest {
+        val gatewayClient = metadataDownloadClient(size = 4)
+        val attachmentClient = HttpClient(
+            MockEngine { respond("denied", HttpStatusCode.Forbidden) },
+        )
+
+        val result = FeedbackApiService(
+            client = gatewayClient,
+            config = testConfig(),
+            attachmentDownloadClient = attachmentClient,
+        ).download("ticket", "file", "token")
+
+        assertEquals(HttpStatusCode.Forbidden.value, assertIs<ApiResult.Failure>(result).statusCode)
+    }
+
+    @Test
     fun downloadPreservesUnknownTotalAndReportsMonotonicTerminalBytes() = runTest {
         val bytes = ByteArray(70_000) { (it % 127).toByte() }
         val progress = mutableListOf<FeedbackTransferProgress>()
@@ -412,6 +515,16 @@ class FeedbackApiServiceTest {
     }
 
     private fun testConfig() = GatewayConfig(baseUrl = "https://example.test")
+
+    private fun metadataDownloadClient(size: Long): HttpClient = HttpClient(
+        MockEngine {
+            respond(
+                content = """{"code":0,"msg":"OK","data":{"originalName":"file.png","contentType":"image/png","size":$size,"url":"https://objects.example.test/report/file.png"}}""",
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+            )
+        },
+    )
 
     private fun recordingJsonClient(requests: MutableList<HttpRequestData>): HttpClient =
         HttpClient(

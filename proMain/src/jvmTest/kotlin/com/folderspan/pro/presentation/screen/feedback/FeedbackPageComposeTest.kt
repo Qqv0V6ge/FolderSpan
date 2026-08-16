@@ -343,6 +343,40 @@ class FeedbackPageComposeTest {
     }
 
     @Test
+    fun completedUploadProgressIsNotRenderedBesideUploadedAttachment() = runComposeUiTest {
+        val attachment = FeedbackAttachment("uploaded", "trace.log", "text/plain", 10, "now")
+        setContent {
+            MaterialTheme {
+                FeedbackTicketDetailPane(
+                    state = FeedbackTicketDetailUiState(
+                        uuid = "ticket",
+                        ticket = feedbackCase("ticket").copy(attachments = listOf(attachment)),
+                        editContent = "content",
+                        attachmentTransfer = FeedbackAttachmentTransferState(
+                            kind = FeedbackAttachmentTransferKind.Upload,
+                            fileName = attachment.originalName,
+                            phase = FeedbackAttachmentTransferPhase.Completed,
+                            transferredBytes = attachment.size,
+                            totalBytes = attachment.size,
+                            completed = true,
+                        ),
+                    ),
+                    onRefresh = {}, onEditContentChange = {}, onUpdate = {}, onDelete = {},
+                    onSupplementContentChange = {}, onSupplement = {},
+                    onWithdrawalReasonChange = {}, onWithdraw = {}, onUploadAttachment = {},
+                    onDownloadAttachment = { _, _ -> }, onCancelOperation = {},
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+
+        onNodeWithTag(FeedbackUploadTransferProgressTestTag).assertDoesNotExist()
+        onNodeWithTag("$FeedbackAttachmentRowTestTagPrefix${attachment.uuid}")
+            .performScrollTo()
+            .assertIsDisplayed()
+    }
+
+    @Test
     fun failedUploadUsesSnackbarAndExposesRetryIconButton() = runComposeUiTest {
         var retryCount = 0
         setContent {
@@ -413,6 +447,42 @@ class FeedbackPageComposeTest {
             .assertIsDisplayed()
         onNodeWithTag("$FeedbackDownloadTransferProgressTestTagPrefix${attachments[0].uuid}")
             .assertDoesNotExist()
+    }
+
+    @Test
+    fun completedDownloadProgressIsNotRenderedInsideAttachmentRow() = runComposeUiTest {
+        val attachment = FeedbackAttachment("downloaded", "trace.log", "text/plain", 10, "now")
+        setContent {
+            MaterialTheme {
+                FeedbackTicketDetailPane(
+                    state = FeedbackTicketDetailUiState(
+                        uuid = "ticket",
+                        ticket = feedbackCase("ticket").copy(attachments = listOf(attachment)),
+                        editContent = "content",
+                        attachmentTransfer = FeedbackAttachmentTransferState(
+                            kind = FeedbackAttachmentTransferKind.Download,
+                            attachmentUuid = attachment.uuid,
+                            fileName = attachment.originalName,
+                            phase = FeedbackAttachmentTransferPhase.Completed,
+                            transferredBytes = attachment.size,
+                            totalBytes = attachment.size,
+                            completed = true,
+                        ),
+                    ),
+                    onRefresh = {}, onEditContentChange = {}, onUpdate = {}, onDelete = {},
+                    onSupplementContentChange = {}, onSupplement = {},
+                    onWithdrawalReasonChange = {}, onWithdraw = {}, onUploadAttachment = {},
+                    onDownloadAttachment = { _, _ -> }, onCancelOperation = {},
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+
+        onNodeWithTag("$FeedbackDownloadTransferProgressTestTagPrefix${attachment.uuid}")
+            .assertDoesNotExist()
+        onNodeWithTag("$FeedbackAttachmentRowTestTagPrefix${attachment.uuid}")
+            .performScrollTo()
+            .assertIsDisplayed()
     }
 
     @Test
