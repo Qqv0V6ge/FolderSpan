@@ -31,6 +31,7 @@ import com.folderspan.service.mcp.http.McpHttpServiceLifecycle
 import com.folderspan.service.mcp.http.McpHttpServiceInterface
 import com.folderspan.ui.components.crash.CrashBoundary
 import com.folderspan.ui.components.dialog.HttpDeviceConnectionFailureDialog
+import com.folderspan.ui.components.image.ImagePreviewHost
 import com.folderspan.ui.components.notification.AccountNotificationBannerHost
 import com.folderspan.ui.effects.OnAppResumeEffect
 import com.folderspan.ui.effects.McpServerLifecycleEffect
@@ -237,7 +238,8 @@ fun App(
             } else {
                 key(restartToken) {
                     CrashBoundary {
-                        Box(modifier = Modifier.fillMaxSize()) {
+                        ImagePreviewHost {
+                            Box(modifier = Modifier.fillMaxSize()) {
                             when {
                                 showWelcomeAgreement -> {
                                     WelcomeAgreementScreen(
@@ -266,6 +268,7 @@ fun App(
                                 modifier = Modifier.align(Alignment.TopCenter),
                             )
                             overlayContent()
+                            }
                         }
                     }
                 }
