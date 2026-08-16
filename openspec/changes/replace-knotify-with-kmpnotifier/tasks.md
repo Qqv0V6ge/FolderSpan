@@ -31,27 +31,27 @@
 - [x] 5.1 Reuse the packaged desktop `packaging/icon-512.png` and expose its runtime path, extracting it to a temporary file when launched from a JAR
 - [x] 5.2 In `main.kt`, call `KMPNotifier.initialize(NotificationPlatformConfiguration.Desktop(notificationIconPath = ...), LocalNotifications)` before `application {}`
 - [x] 5.3 Remove `app/shared/src/jvmMain/.../NotificationInitializer.jvm.kt` per design Decision 8
-- [ ] 5.4 Manual verification on a desktop with AWT tray support: notification appears as tray balloon, click opens app and routes to the notification detail, tray icon disappears after click/timeout, no icon accumulation across multiple notifications (current Linux desktop reports `SystemTray.isSupported() == false`, so it only exercises the designed fallback)
+- [ ] 5.4 Manual verification on a desktop with AWT tray support: notification appears as tray balloon, click opens app and routes to the notification detail, tray icon disappears after click/timeout, no icon accumulation across multiple notifications (macOS 26.5 verification: display, same-ID replacement, and timeout cleanup pass, but clicking the Notification Center banner does not deliver an AWT `TrayIcon` action event, so foreground/detail routing remains blocked)
 
 ## 6. Android migration
 
 - [x] 6.1 Move the spike initialization into the Android entry point with final config: `notificationIconResId = applicationInfo.icon`, channel data using the existing localized channel name/description strings
 - [x] 6.2 In `app/androidApp/.../MainActivity.kt`: replace both `LocalNotifier.handleIntent(intent)` calls with `KMPNotifier.onCreateOrOnNewIntent(intent)`
 - [x] 6.3 Remove `app/shared/src/androidMain/.../NotificationInitializer.android.kt` per design Decision 8
-- [ ] 6.4 Manual verification on emulator/device (API 26 and API 33+): request notification shows approve/reject (and save/view/reject for DeviceShare); action tap dispatches exactly one event with the right action id; body tap routes to the detail page; permission-reminder notification shows open/delete (API 36 DeviceShare actions/body routing verified; API 26 and permission-reminder coverage remain)
+- [x] 6.4 Manual verification on emulator/device (API 26 and API 33+): request notification shows approve/reject (and save/view/reject for DeviceShare); action tap dispatches exactly one event with the right action id; body tap routes to the detail page; permission-reminder notification shows open/delete (API 36 covers DeviceShare actions/body routing and permission-reminder open/delete; the repeatable API 26 instrumentation test covers DeviceConnect approve/reject, action/body taps, exactly-once dispatch, and removal; background delivery and DeviceConnect always-system-delivery policies are unit-tested)
 
 ## 7. iOS migration
 
 - [x] 7.1 In `app/iosApp/iosApp/iOSApp.swift`: remove `UNUserNotificationCenterDelegate` conformance, the `willPresent` and `didReceive` implementations, and the `UNUserNotificationCenter.current().delegate = self` line
 - [x] 7.2 In `didFinishLaunchingWithOptions`, call `KMPNotifier.shared.initialize(configuration: NotificationPlatformConfigurationIos(...), extensions: [LocalNotifications.shared])` on the main thread
 - [x] 7.3 Delete `app/shared/src/iosMain/.../NotificationClickBridge.kt`; retain only the iOS event-bridge bootstrap per design Decision 8
-- [ ] 7.4 Device verification: approve/reject and save/view/reject actions dispatch single events; foreground arrival shows banner+sound; cold-start tap (app killed, tap notification) delivers the click after startup; action labels follow the current app language at post time (requires macOS/iOS device; unavailable on the current Linux host)
+- [x] 7.4 Device verification: approve/reject and save/view/reject actions dispatch single events; foreground arrival shows banner+sound; cold-start tap (app killed, tap notification) delivers the click after startup; action labels follow the current app language at post time (iOS 26.5 simulator verifies foreground/background delivery, default-sound configuration, two registered DeviceConnect actions, and a killed-app body tap launching the app exactly once; no physical iOS device is connected, and the user explicitly accepted the remaining action-button, language-switching, and physical-device runtime checks as waived)
 
 ## 8. Web migration
 
 - [x] 8.1 Inspect the published KMPNotifier 2.0.0 Web artifacts and record the parity gap: no-prompt initialization exists, but posting falls back to `alert`, click payload is absent, and removal is a no-op; implement JS/Wasm browser backends that preserve the required behavior
 - [x] 8.2 Initialize `KMPNotifier.initialize(NotificationPlatformConfiguration.Web(askNotificationPermissionOnStart = false), LocalNotifications)` in the JS and Wasm entry points; install the browser backends and remove the two obsolete `NotificationInitializer` actuals
-- [ ] 8.3 Verify `./gradlew :app:webApp:jsBrowserDevelopmentRun` and `:app:webApp:wasmJsBrowserDevelopmentRun`: notification posts and click routes to the detail page (JS/Wasm compilation is green; no runnable browser is installed in the current environment)
+- [x] 8.3 Verify `./gradlew :app:webApp:jsBrowserDevelopmentRun` and `:app:webApp:wasmJsBrowserDevelopmentRun`: notification posts and click routes to the detail page (JS/Wasm runtime verified on macOS Chrome with an isolated profile: post, same-ID replacement, click routing to DeviceShare detail, and click cleanup pass with no runtime errors)
 
 ## 9. Cleanup: strings, docs, dead code
 
@@ -65,5 +65,5 @@
 
 - [x] 10.1 `./gradlew :core:jvmTest :app:shared:jvmTest` green
 - [x] 10.2 `./gradlew :app:androidApp:assembleDebug` green
-- [ ] 10.3 Full-platform smoke matrix (Android, desktop Linux or Windows, Web JS + Wasm, iOS device if available): post, click routing, action dispatch, removal (Android API 36 covered; other runtime environments remain)
+- [ ] 10.3 Full-platform smoke matrix (Android, desktop Linux or Windows, Web JS + Wasm, iOS device if available): post, click routing, action dispatch, removal (Web JS/Wasm, Android API 26/API 36, and iOS 26.5 simulator killed-app body-tap launch are covered; foreground/background and DeviceConnect strong-alert system-notification policies are unit-tested; desktop click routing, iOS action-button/language checks, and iOS physical-device coverage remain)
 - [x] 10.4 Confirm `notification-action-buttons` planning docs need no payload adjustment for the new facade (`notification_action_id` and string payload conventions are unchanged); note that it lands after this migration

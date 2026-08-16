@@ -13,6 +13,11 @@ The system SHALL post, update, and remove local system notifications through a s
 - **WHEN** common code requests a system notification with an id, title, body, and payload
 - **THEN** the OS notification is shown on every supported target without platform-specific code at the call site
 
+#### Scenario: Device connection request remains a system alert
+
+- **WHEN** a DeviceConnect request is configured for system delivery while the app is either foreground or background
+- **THEN** the system attempts to post the OS notification even when a foreground in-app banner is also visible
+
 #### Scenario: Update by id reuse
 
 - **WHEN** a notification is posted with an id that is already shown

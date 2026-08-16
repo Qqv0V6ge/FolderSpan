@@ -30,6 +30,19 @@ class UserNotificationRuntimeTest {
     }
 
     @Test
+    fun foregroundChangesAreForwardedToNotificationDeliveryPolicy() {
+        val observedForegroundStates = mutableListOf<Boolean>()
+        val runtime = UserNotificationRuntime(
+            onForegroundChanged = observedForegroundStates::add,
+        )
+
+        runtime.enterForeground()
+        runtime.enterBackground()
+
+        assertEquals(listOf(true, false), observedForegroundStates)
+    }
+
+    @Test
     fun networkDependenciesAreCreatedOnlyWhenTheSessionServiceIsUsed() {
         val client = HttpClient(MockEngine { error("HTTP client is not used in this test") })
         val sessionService = UserNotificationSessionService(
