@@ -125,14 +125,18 @@ private fun findMatchedRootPath(path: String, rootFileInfos: List<PathInfo>): Pa
  *
  * @param deskType 磁盘类型，可以是本地磁盘(Local)、设备磁盘(Device)或网络磁盘(Network)
  * @param openPath 初始打开的路径
- * @param onFilesSelected 文件选择回调函数，返回当前选中的文件列表
- *   - 为空数组时：所有文件类型都可以被选择
+ * @param onFilesSelected 文件选择回调函数，返回当前可用于确认的文件列表
+ *   - 勾选条目后返回勾选结果
+ *   - 未勾选时：仅在选择文件模式下返回空列表；其他模式返回当前浏览目录
+ * @param fileFilterTypesUiState 显示类型约束，隐藏不匹配的条目
+ * @param selectionFilterTypesUiState 选择类型约束，不匹配的条目仍可见但不可勾选
+ *   - 为空时：所有可见条目都可以被选择
  *   - 包含FileFilterType.Folder时：只能选择文件夹
  *   - 包含FileFilterType.File时：只能选择文件
  *   - 包含其他类型时：只能选择对应扩展名的文件类型
  * @param isSingleSelection 是否为单选模式，true表示只能选择一个文件/文件夹
  * @param onPathChanged 当前浏览路径变化回调
- * @param displayConstraints 显示约束；与已有显示分类过滤取交集，并先于选择约束执行
+ * @param displayConstraints 显示约束；与 [fileFilterTypesUiState] 取交集后隐藏拒绝项，并先于选择约束执行
  * @param selectionConstraints 选择约束；仅对通过显示阶段的项目执行，拒绝项目仍保持可见
  *
  * @sample
@@ -306,10 +310,25 @@ fun FileSelector(
             }
     }
 
+    fun emitResolvedSelection(selectedFiles: List<FileSimpleInfo> = checkedFiles.toList()) {
+        currentOnFilesSelected(
+            resolveFileSelectorConfirmSelection(
+                selectedFiles = selectedFiles,
+                currentPath = path,
+                selectionFilterTypes = selectionFilterTypes,
+                selectionConstraints = selectionConstraints,
+            ),
+        )
+    }
+
     LaunchedEffect(path) {
         selectionRejectionMessage = null
         currentOnPathChanged(path)
         loadFilesFromPath()
+    }
+
+    LaunchedEffect(path, selectionFilterTypes, selectionConstraints) {
+        emitResolvedSelection()
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -517,7 +536,7 @@ fun FileSelector(
             if (retainedSelections.size != checkedFiles.size) {
                 checkedFiles.clear()
                 checkedFiles.addAll(retainedSelections)
-                currentOnFilesSelected(retainedSelections)
+                emitResolvedSelection(retainedSelections)
             }
         }
 
@@ -541,7 +560,7 @@ fun FileSelector(
                 checkedFiles.add(entry.file)
             }
             selectionRejectionMessage = null
-            currentOnFilesSelected(checkedFiles.toList())
+            emitResolvedSelection()
         }
 
         fun activateEntry(entry: FileSelectorEntryUiModel) {

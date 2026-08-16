@@ -70,6 +70,54 @@ internal fun FileSelectorSelectionRejection.localizedMessage(): String = when (t
     is FileSelectorSelectionRejection.Constraint -> violation.localizedMessage()
 }
 
+/**
+ * 仅在“选择文件”模式下，确认必须依赖列表中的勾选结果。
+ * 目录选择或未限制类型时，可以把当前浏览目录当作确认结果。
+ */
+internal fun requiresExplicitFileSelectorSelection(
+    selectionFilterTypes: List<FileFilterType>,
+    selectionConstraints: FileSelectorConstraints = FileSelectorConstraints.Unrestricted,
+): Boolean {
+    val allowedKinds = selectionConstraints.allowedKinds
+    val directoryAllowed =
+        allowedKinds.isEmpty() || FileSelectorEntryKind.Directory in allowedKinds
+    if (!directoryAllowed) {
+        return true
+    }
+    if (selectionFilterTypes.isEmpty()) {
+        return false
+    }
+    return FileFilterType.Folder !in selectionFilterTypes
+}
+
+internal fun resolveFileSelectorConfirmSelection(
+    selectedFiles: List<FileSimpleInfo>,
+    currentPath: String,
+    selectionFilterTypes: List<FileFilterType>,
+    selectionConstraints: FileSelectorConstraints = FileSelectorConstraints.Unrestricted,
+): List<FileSimpleInfo> {
+    if (selectedFiles.isNotEmpty()) {
+        return selectedFiles
+    }
+    if (requiresExplicitFileSelectorSelection(selectionFilterTypes, selectionConstraints)) {
+        return emptyList()
+    }
+    if (currentPath.isBlank()) {
+        return emptyList()
+    }
+    return listOf(currentDirectoryAsSelection(currentPath))
+}
+
+internal fun currentDirectoryAsSelection(path: String): FileSimpleInfo {
+    val name = path
+        .split('/', '\\')
+        .map { segment -> segment.trim() }
+        .lastOrNull { segment -> segment.isNotEmpty() }
+        .orEmpty()
+        .ifBlank { path }
+    return FileSimpleInfo.pathFileSimpleInfo(path).withCopy(name = name)
+}
+
 private fun FileSimpleInfo.selectionRejection(
     selectionFilterTypes: List<FileFilterType>,
     configuredFileFilters: List<FileFilter>,

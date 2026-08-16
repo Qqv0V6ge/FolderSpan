@@ -5,6 +5,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -46,6 +48,7 @@ class FeedbackAttachmentPickerDialogTest {
         onNodeWithText(AppStrings.ui_feedback_upload_attachment).assertIsDisplayed()
         onNodeWithTag(FULL_SIZE_FILE_SELECTOR_DIALOG_LAYOUT_TEST_TAG).assertIsDisplayed()
         onNodeWithText(AppStrings.ui_cancel).assertIsDisplayed()
+        onNodeWithText(AppStrings.ui_add).assertIsNotEnabled()
     }
 
     @Test
@@ -89,6 +92,25 @@ class FeedbackAttachmentPickerDialogTest {
     }
 
     @Test
+    fun downloadDestinationHidesFilesAndOnlyShowsDirectories() {
+        val notes = file("/tmp/notes.txt", "notes.txt", 8)
+        val directory = notes.copy(
+            name = "logs",
+            path = "/tmp/logs",
+            isDirectory = true,
+        )
+
+        assertTrue(
+            FeedbackDownloadDestinationConstraints.evaluate(notes) is
+                FileSelectorConstraintResult.Rejected,
+        )
+        assertEquals(
+            FileSelectorConstraintResult.Allowed,
+            FeedbackDownloadDestinationConstraints.evaluate(directory),
+        )
+    }
+
+    @Test
     fun downloadDestinationPickerIsFullSizeAndCancelDoesNotStartTransfer() = runComposeUiTest {
         var selected = false
         setContent {
@@ -111,6 +133,7 @@ class FeedbackAttachmentPickerDialogTest {
         onNodeWithText("choose-download-folder").performClick()
         onNodeWithText(AppStrings.ui_please_select_directory_save).assertIsDisplayed()
         onNodeWithTag(FULL_SIZE_FILE_SELECTOR_DIALOG_LAYOUT_TEST_TAG).assertIsDisplayed()
+        onNodeWithText(AppStrings.ui_confirm).assertIsEnabled()
         assertFalse(selected)
         onNodeWithText(AppStrings.ui_cancel).performClick()
         assertFalse(selected)

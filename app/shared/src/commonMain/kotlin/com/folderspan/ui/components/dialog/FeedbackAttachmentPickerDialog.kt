@@ -55,6 +55,10 @@ internal val FeedbackAttachmentSelectionConstraints = FileSelectorConstraints(
     maxSizeBytes = MAX_FEEDBACK_ATTACHMENT_BYTES,
 )
 
+internal val FeedbackDownloadDestinationConstraints = FileSelectorConstraints(
+    allowedKinds = setOf(FileSelectorEntryKind.Directory),
+)
+
 @Composable
 fun FeedbackAttachmentPickerProvider(
     content: @Composable () -> Unit,
@@ -168,13 +172,8 @@ internal fun FeedbackDownloadDestinationPickerDialog(
                 selectedDirectory?.let(::listOf).orEmpty(),
             ),
             onFilesSelected = { files -> selectedDirectory = files.lastOrNull() },
-            selectionFilterTypesUiState = FileFilterTypeListUiState(
-                listOf(FileFilterType.Folder),
-            ),
             isSingleSelection = true,
-            selectionConstraints = FileSelectorConstraints(
-                allowedKinds = setOf(FileSelectorEntryKind.Directory),
-            ),
+            displayConstraints = FeedbackDownloadDestinationConstraints,
         )
     }
 }
