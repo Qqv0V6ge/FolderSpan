@@ -42,7 +42,7 @@
 - [x] 5.2 Match the existing `RequestActionRow` treatment; support one `primary` action with the rest secondary
 - [x] 5.3 Render unavailable actions as visible disabled buttons with an explanatory label
 - [x] 5.4 Render server-supplied labels verbatim without passing them through `AppStrings`
-- [x] 5.5 Ensure the action row appears in both the split-pane detail view and `AccountNotificationDetailScreen`
+- [x] 5.5 Ensure the action row appears in both the split-pane detail view and `NotificationDetailScreen`
 - [x] 5.6 Delete `isActionableNotificationLink` and any remaining `link` references
 
 ## 6. Strings

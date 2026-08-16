@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -30,30 +31,54 @@ import com.folderspan.service.data.SocketDevice
 import com.folderspan.ui.components.dialog.DeviceRoleSelectionDialog
 import com.folderspan.ui.components.dialog.DeviceShareSavePathDialog
 import com.folderspan.ui.components.model.buildDeviceRoleOptionsUiState
+import com.folderspan.ui.components.notification.NotificationMarkdownContent
+import com.folderspan.ui.navigation.AppScreenRoute
+import com.folderspan.ui.navigation.LocalAppNavigator
+import com.folderspan.ui.navigation.currentOrThrow
 import com.folderspan.ui.notification.RequestNotificationInfo
 import com.folderspan.ui.notification.toRequestInfo
 import com.folderspan.ui.state.device.DeviceRoleState
 import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.ui.state.main.DeviceState
+import com.folderspan.ui.state.main.MainState
 import com.folderspan.ui.state.main.Notification
 import com.folderspan.ui.state.main.NotificationState
 import com.folderspan.ui.state.main.NotificationType
 import com.folderspan.utils.PathUtils
 import com.folderspan.utils.executeAsOneOrNullAwait
-import com.folderspan.ui.navigation.AppScreenRoute
-import com.folderspan.ui.navigation.LocalAppNavigator
-import com.folderspan.ui.navigation.currentOrThrow
+import com.folderspan.pro.di.UserNotificationRuntime
+import com.folderspan.pro.domain.model.AccountNotification
+import com.folderspan.pro.domain.model.UserNotificationStatus
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import kotlin.time.Clock
 
-// 通知详情页面
+// 通知详情页面：设备消息与账号消息共用同一页面。
 data class NotificationDetailScreen(
-    val notification: Notification
+    val notification: Notification? = null,
+    val accountNotification: AccountNotification? = null,
 ) : AppScreenRoute {
-    @OptIn(ExperimentalMaterial3Api::class)
+    init {
+        require((notification == null) != (accountNotification == null)) {
+            "NotificationDetailScreen requires exactly one of notification or accountNotification"
+        }
+    }
+
     @Composable
     override fun Content() {
+        val deviceNotification = notification
+        val account = accountNotification
+        if (account != null) {
+            AccountNotificationDetailContent(account)
+        } else if (deviceNotification != null) {
+            DeviceNotificationDetailContent(deviceNotification)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DeviceNotificationDetailContent(notification: Notification) {
         val navigator = LocalAppNavigator.currentOrThrow
         val notificationState = koinInject<NotificationState>()
         val deviceState = koinInject<DeviceState>()
@@ -302,6 +327,107 @@ data class NotificationDetailScreen(
                 onDismissRequest = {}
             )
         }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AccountNotificationDetailContent(notification: AccountNotification) {
+    val navigator = LocalAppNavigator.currentOrThrow
+    val runtime = koinInject<UserNotificationRuntime>()
+    val mainState = koinInject<MainState>()
+    val scope = rememberCoroutineScope()
+    val palette = accountNotificationPalette(notification.type)
+    LaunchedEffect(notification.id) {
+        if (notification.status == UserNotificationStatus.Unread) runtime.markRead(listOf(notification.id))
+    }
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(AppStrings.ui_notification_details) },
+                navigationIcon = {
+                    IconButton(
+                        onClick = {
+                            navigateBackToNotificationList(
+                                navigator = navigator,
+                                targetTab = NotificationTab.Account,
+                            )
+                        },
+                    ) {
+                        Icon(Icons.AutoMirrored.Default.ArrowBack, contentDescription = null)
+                    }
+                },
+                actions = {
+                    IconButton(onClick = {
+                        scope.launch {
+                            runtime.delete(listOf(notification.id))
+                            navigator.pop()
+                        }
+                    }) {
+                        Icon(Icons.Default.Delete, contentDescription = AppStrings.ui_delete)
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        NotificationDetailLayout(
+            icon = palette.icon,
+            iconColor = palette.contentColor,
+            category = notification.displayCategory(),
+            timestampText = notification.createdAtEpochMillis.timestampToSyncDate(),
+            title = notification.title,
+            modifier = Modifier.padding(padding).fillMaxSize(),
+            footer = {
+                if (notification.actions.isNotEmpty()) {
+                    AccountNotificationActionRow(
+                        actions = notification.actions,
+                        onAction = { action -> performAccountNotificationAction(mainState, action) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 24.dp),
+                    )
+                } else {
+                    FilledTonalButton(
+                        onClick = {
+                            scope.launch {
+                                if (notification.status == UserNotificationStatus.Read) {
+                                    runtime.markUnread(listOf(notification.id))
+                                } else {
+                                    runtime.markRead(listOf(notification.id))
+                                }
+                                navigator.pop()
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 24.dp),
+                    ) {
+                        Icon(
+                            if (notification.status == UserNotificationStatus.Read) {
+                                Icons.Default.Markunread
+                            } else {
+                                Icons.Default.Done
+                            },
+                            contentDescription = null,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            if (notification.status == UserNotificationStatus.Read) {
+                                AppStrings.ui_mark_unread
+                            } else {
+                                AppStrings.ui_mark_read
+                            },
+                        )
+                    }
+                }
+            },
+        ) {
+            NotificationMarkdownContent(
+                content = notification.content,
+                onAction = { action -> performAccountNotificationAction(mainState, action) },
+                modifier = Modifier.fillMaxWidth(),
+                style = typography.bodyLarge,
+            )
+        }
     }
 }
 
@@ -374,8 +500,10 @@ internal fun NotificationDetailLayout(
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Box(Modifier.padding(16.dp)) {
-                    message()
+                SelectionContainer {
+                    Box(Modifier.padding(16.dp)) {
+                        message()
+                    }
                 }
             }
         }

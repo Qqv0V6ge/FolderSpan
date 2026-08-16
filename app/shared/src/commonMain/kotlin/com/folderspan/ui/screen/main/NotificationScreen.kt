@@ -538,7 +538,7 @@ internal fun openAccountNotificationDetail(
     navigator: AppNavigator,
     notification: AccountNotification,
 ) {
-    navigator.pushSafe(AccountNotificationDetailScreen(notification))
+    navigator.pushSafe(NotificationDetailScreen(accountNotification = notification))
 }
 
 internal fun navigateBackToNotificationList(
