@@ -7,7 +7,7 @@
 - docs / FolderSpan Android、Desktop（含双架构 Linux 与 Windows ARM64 便携包）、iOS 与 Web Release 打包命令、签名准备及产物位置：docs/release-packaging.md
 - docs / FolderSpan develop 预览与正式 Release 工作流、Android 临时签名 Secrets、多平台产物、版本发布及故障排查：docs/ci-cd-pipeline.md
 - docs / 权限需求与新增指引：docs/permissions.md
-- docs / 通知开发说明、账号通知行内链接编写契约、路由目录及公告扇出边界：docs/notifications.md
+- docs / 通知开发说明、前后台与设备连接强提醒系统通知分发策略、账号通知行内链接编写契约、路由目录及公告扇出边界：docs/notifications.md
 - docs / 网络协议新增/维护需求清单（含 S3 Ktor 实现、iOS/Web 与断点续传）：docs/network-protocol-requirements.md
 - docs / iOS 原生网络依赖（FTP/SFTP/SMB）：docs/ios-native-libs.md
 - docs / HTTP 客户端请求取消说明：docs/http-client-request-cancel.md
@@ -66,6 +66,6 @@
 - openspec/changes/notification-markdown-links / 受限 Markdown 语法、现有动作分发复用、详情与紧凑表面渲染及公告扇出技术设计：openspec/changes/notification-markdown-links/design.md
 - openspec/changes/notification-markdown-links / 通知链接解析、目标分发、Compose 渲染、预览、公告扇出契约及跨端验证任务清单：openspec/changes/notification-markdown-links/tasks.md
 - openspec/changes/replace-knotify-with-kmpnotifier / KNotify 直迁 KMPNotifier、本地通知门面与跨平台后端提案：openspec/changes/replace-knotify-with-kmpnotifier/proposal.md
-- openspec/changes/replace-knotify-with-kmpnotifier / KMPNotifier 移动端集成、Desktop/Web 后端、事件归一化与初始化技术设计：openspec/changes/replace-knotify-with-kmpnotifier/design.md
-- openspec/changes/replace-knotify-with-kmpnotifier / 五平台本地系统通知、可用性、点击动作与桌面降级规格：openspec/changes/replace-knotify-with-kmpnotifier/specs/local-system-notifications/spec.md
-- openspec/changes/replace-knotify-with-kmpnotifier / 依赖迁移、门面重写、平台接入、清理及验证任务清单：openspec/changes/replace-knotify-with-kmpnotifier/tasks.md
+- openspec/changes/replace-knotify-with-kmpnotifier / KMPNotifier 移动端集成、Desktop/Web 后端、事件归一化、前后台及设备连接强提醒分发策略与初始化技术设计：openspec/changes/replace-knotify-with-kmpnotifier/design.md
+- openspec/changes/replace-knotify-with-kmpnotifier / 五平台本地系统通知、设备连接强提醒、可用性、点击动作与桌面降级规格：openspec/changes/replace-knotify-with-kmpnotifier/specs/local-system-notifications/spec.md
+- openspec/changes/replace-knotify-with-kmpnotifier / 依赖迁移、门面重写、平台接入、设备连接强提醒、Android API 26/36、iOS 冷启动验证与真机检查豁免记录、清理及跨平台验证任务清单：openspec/changes/replace-knotify-with-kmpnotifier/tasks.md

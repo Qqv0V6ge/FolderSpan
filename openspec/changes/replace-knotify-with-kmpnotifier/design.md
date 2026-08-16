@@ -103,6 +103,8 @@ Desktop and Web post without actions per the degradation model.
 
 KMPNotifier checks permissions asynchronously, so a synchronous delivery guarantee is impossible on Android/iOS. The facade returns: Desktop → actual AWT posting success; Web → browser support plus granted permission plus constructor success; Android/iOS → `KMPNotifier.isInitialized`. This keeps `RequestNotificationDispatcher.needsFallbackHandling()` meaningful where delivery can be synchronously rejected and matches the previous mobile behavior.
 
+`RequestNotificationDispatcher` suppresses a requested system notification only when the application lifecycle reports foreground and the notification is configured to render an in-app banner. `DeviceConnect` is a strong-alert exception and always attempts system delivery, even when the foreground banner is visible. Persisting an item in the in-app bell is not immediate user-visible delivery, and a configured banner is not visible while the application is in the background. The existing cross-platform `UserNotificationRuntime` lifecycle callbacks forward foreground changes to the dispatcher; the default before lifecycle attachment is background, which safely favors OS delivery during startup.
+
 ### 8. Initialization topology
 
 ```

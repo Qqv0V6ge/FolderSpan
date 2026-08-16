@@ -25,6 +25,7 @@ import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.main.DeviceState
 import com.folderspan.ui.state.main.HomeState
 import com.folderspan.ui.state.settings.SettingsState
+import com.folderspan.ui.theme.ProvideDesktopSystemTheme
 import com.folderspan.ui.tray.FolderSpanTray
 import com.folderspan.utils.DesktopDpiSupport
 import com.folderspan.utils.DesktopFileDropHandler
@@ -57,6 +58,8 @@ import kotlin.math.roundToInt
 import strings.AppStrings
 import java.awt.Window as AwtWindow
 
+private var desktopNotificationsInitialized = false
+
 fun main() {
     ApplicationDataCleanup.completePendingCleanup().onFailure { error ->
         System.err.println("FolderSpan local data cleanup failed: ${error.message}")
@@ -64,26 +67,12 @@ fun main() {
     Napier.base(DebugAntilog())
     val startupSystemScale = DesktopDpiSupport.readSystemScale()
     DesktopDpiSupport.applyDesktopUiScaleProperty(systemScale = startupSystemScale)
-    val notificationIconPath = resolveNotificationIconPath()
-    KMPNotifier.initialize(
-        NotificationPlatformConfiguration.Desktop(notificationIconPath = notificationIconPath),
-        LocalNotifications,
-    )
-    initializeDesktopNotificationBackend(notificationIconPath)
-    LocalNotifier.initialize(askPermissionOnStart = false)
 
     application {
         initKoin()
 
         val koin = remember { GlobalContext.get() }
-        val fileState = remember(koin) { koin.get<FileState>() }
-        val fileShareState = remember(koin) { koin.get<FileShareState>() }
-        val homeState = remember(koin) { koin.get<HomeState>() }
-        val deviceState = remember(koin) { koin.get<DeviceState>() }
-        val database = remember(koin) { koin.get<FolderSpanDatabase>() }
-        val settingsState = remember(koin) { koin.get<SettingsState>() }
-        val connectScope = rememberCoroutineScope()
-        val resolvedLanguage by settingsState.resolvedAppLanguage.collectAsState()
+        var platformRuntimeReady by remember { mutableStateOf(false) }
         var isWindowVisible by remember { mutableStateOf(true) }
         var appWindow: AwtWindow? by remember { mutableStateOf(null) }
         var trayConnectDevice by remember { mutableStateOf<SocketDevice?>(null) }
@@ -99,89 +88,123 @@ fun main() {
             }
         }
 
-        key(resolvedLanguage) {
-            FolderSpanTray(
-                isTraySupported = isTraySupported,
-                onOpenApp = openApp,
-                onRequestNewDevice = { item -> trayConnectDevice = item },
-                onExit = { exitApplication() },
-            )
-        }
-
         val initialWindowScale = startupSystemScale ?: 1f
         val windowState = rememberWindowState(
             width = 800.dp * initialWindowScale,
             height = 600.dp * initialWindowScale,
         )
 
-        Window(
-            title = AppStrings.app_name,
-            icon = painterResource(Res.drawable.app_icon),
-            state = windowState,
-            visible = isWindowVisible,
-            onCloseRequest = {
-                if (isTraySupported) {
-                    isWindowVisible = false
-                } else {
-                    exitApplication()
-                }
-            },
-        ) {
-            val windowScale = rememberWindowSystemScale(
-                window = window,
-                startupSystemScale = startupSystemScale
-            )
-            SynchronizeDesktopWindowScale(
-                window = window,
-                windowState = windowState,
-                systemScale = windowScale,
-                initialWindowScale = initialWindowScale
-            )
+        ProvideDesktopSystemTheme {
+            Window(
+                title = AppStrings.app_name,
+                icon = painterResource(Res.drawable.app_icon),
+                state = windowState,
+                visible = isWindowVisible,
+                onCloseRequest = {
+                    if (isTraySupported) {
+                        isWindowVisible = false
+                    } else {
+                        exitApplication()
+                    }
+                },
+            ) {
+                val windowScale = rememberWindowSystemScale(
+                    window = window,
+                    startupSystemScale = startupSystemScale
+                )
+                SynchronizeDesktopWindowScale(
+                    window = window,
+                    windowState = windowState,
+                    systemScale = windowScale,
+                    initialWindowScale = initialWindowScale
+                )
 
-            ProvideDesktopDensity(systemScale = windowScale) {
-                LaunchedEffect(window) {
-                    appWindow = window
-                }
+                ProvideDesktopDensity(systemScale = windowScale) {
+                    LaunchedEffect(window) {
+                        appWindow = window
+                    }
 
-                DisposableEffect(fileState, homeState, window) {
-                    val dispose = DesktopFileDropHandler.install(window, fileState, homeState)
-                    onDispose { dispose() }
-                }
-
-                App()
-
-                trayConnectDevice?.let { device ->
-                    DeviceConnectNewDialog(
-                        socketDevice = device,
-                        onConnect = { isAuto ->
-                            connectScope.launch {
-                                database.deviceConnectQueries.upsert(
-                                    id = device.id,
-                                    connectionType = if (isAuto) {
-                                        DeviceConnectType.AUTO_CONNECT
-                                    } else {
-                                        DeviceConnectType.WAITING
-                                    },
-                                    category = DeviceCategory.CLIENT,
-                                    roleId = -1L,
-                                ).awaitDatabaseReady()
-                                deviceState.updateSocketDeviceConnectType(device, ConnectType.Loading)
-                                deviceState.connectInBackground(device)
-                                trayConnectDevice = null
-                            }
+                    App(
+                        onFirstFrameRendered = {
+                            initializeDesktopNotifications()
+                            platformRuntimeReady = true
                         },
-                        onCancel = { trayConnectDevice = null },
                     )
+
+                    if (platformRuntimeReady) {
+                        val fileState = remember(koin) { koin.get<FileState>() }
+                        val homeState = remember(koin) { koin.get<HomeState>() }
+
+                        DisposableEffect(fileState, homeState, window) {
+                            val dispose = DesktopFileDropHandler.install(window, fileState, homeState)
+                            onDispose { dispose() }
+                        }
+                    }
+
+                    val pendingDevice = trayConnectDevice
+                    if (platformRuntimeReady && pendingDevice != null) {
+                        val connectScope = rememberCoroutineScope()
+                        val database = remember(koin) { koin.get<FolderSpanDatabase>() }
+                        val deviceState = remember(koin) { koin.get<DeviceState>() }
+                        DeviceConnectNewDialog(
+                            socketDevice = pendingDevice,
+                            onConnect = { isAuto ->
+                                connectScope.launch {
+                                    database.deviceConnectQueries.upsert(
+                                        id = pendingDevice.id,
+                                        connectionType = if (isAuto) {
+                                            DeviceConnectType.AUTO_CONNECT
+                                        } else {
+                                            DeviceConnectType.WAITING
+                                        },
+                                        category = DeviceCategory.CLIENT,
+                                        roleId = -1L,
+                                    ).awaitDatabaseReady()
+                                    deviceState.updateSocketDeviceConnectType(pendingDevice, ConnectType.Loading)
+                                    deviceState.connectInBackground(pendingDevice)
+                                    trayConnectDevice = null
+                                }
+                            },
+                            onCancel = { trayConnectDevice = null },
+                        )
+                    }
                 }
             }
-        }
 
-        LaunchedEffect(Unit) {
-            launch(Dispatchers.IO) {
-                startBackgroundShareServices(fileShareState)
+            if (platformRuntimeReady) {
+                val settingsState = remember(koin) { koin.get<SettingsState>() }
+                val resolvedLanguage by settingsState.resolvedAppLanguage.collectAsState()
+
+                key(resolvedLanguage) {
+                    FolderSpanTray(
+                        isTraySupported = isTraySupported,
+                        onOpenApp = openApp,
+                        onRequestNewDevice = { item -> trayConnectDevice = item },
+                        onExit = { exitApplication() },
+                    )
+                }
+
+                val fileShareState = remember(koin) { koin.get<FileShareState>() }
+                LaunchedEffect(fileShareState) {
+                    launch(Dispatchers.IO) {
+                        startBackgroundShareServices(fileShareState)
+                    }
+                }
             }
         }
     }
+}
+
+private fun initializeDesktopNotifications() {
+    if (desktopNotificationsInitialized) return
+    desktopNotificationsInitialized = true
+    val notificationIconPath = resolveNotificationIconPath()
+    KMPNotifier.initialize(
+        NotificationPlatformConfiguration.Desktop(notificationIconPath = notificationIconPath),
+        LocalNotifications,
+    )
+    initializeDesktopNotificationBackend(notificationIconPath)
+    LocalNotifier.initialize(askPermissionOnStart = false)
 }
 
 private fun resolveNotificationIconPath(): String? {

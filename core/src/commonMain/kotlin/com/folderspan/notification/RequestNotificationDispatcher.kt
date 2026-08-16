@@ -3,6 +3,7 @@ package com.folderspan.notification
 import androidx.compose.runtime.snapshots.Snapshot
 import com.folderspan.ui.state.main.NotificationState
 import com.folderspan.utils.LogKit
+import kotlinx.coroutines.flow.MutableStateFlow
 
 data class RequestNotificationPostResult(
     val inAppStored: Boolean,
@@ -21,7 +22,16 @@ data class RequestNotificationPostResult(
 }
 
 object RequestNotificationDispatcher {
-    fun post(notificationState: NotificationState, bundle: RequestNotificationBundle): RequestNotificationPostResult {
+    private val applicationForeground = MutableStateFlow(false)
+
+    fun setAppInForeground(isForeground: Boolean) {
+        applicationForeground.value = isForeground
+    }
+
+    fun post(
+        notificationState: NotificationState,
+        bundle: RequestNotificationBundle,
+    ): RequestNotificationPostResult {
         val inAppStoreResult = runCatching {
             Snapshot.withMutableSnapshot {
                 notificationState.upsert(bundle.notification)
@@ -32,9 +42,14 @@ object RequestNotificationDispatcher {
         }
         val inAppStored = inAppStoreResult.isSuccess
         val inAppVisible = inAppStored &&
-            (bundle.notification.shouldShowInBell() || bundle.notification.shouldShowInBanner())
+            applicationForeground.value &&
+            bundle.notification.shouldShowInBanner()
         val systemNotificationRequested = bundle.systemNotification != null
-        val systemNotificationSuppressed = systemNotificationRequested && inAppVisible
+        val alwaysPostSystemNotification =
+            bundle.notification.metadata[RequestNotificationFactory.META_REQUEST_KIND] ==
+                RequestNotificationKind.DeviceConnect.name
+        val systemNotificationSuppressed =
+            systemNotificationRequested && inAppVisible && !alwaysPostSystemNotification
         val systemNotificationPosted = if (systemNotificationSuppressed) {
             LogKit.d("应用内通知已可见，跳过系统通知: requestId=${bundle.requestId}")
             false

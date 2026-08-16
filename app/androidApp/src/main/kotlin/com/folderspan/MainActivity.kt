@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.tooling.preview.Preview
 import com.folderspan.cleanup.ApplicationDataCleanup
 import com.folderspan.data.main.share.Share
@@ -70,7 +71,6 @@ class AndroidApp : Application() {
         ApplicationDataCleanup.completePendingCleanup()
             .onFailure { error -> Napier.e("清理 FolderSpan 本地数据失败", error) }
         initKoin()
-        SettingsUtils.init(createSettings())
         ShizukuManager.initialize(this)
         RootManager.initialize(this)
         if (SettingsUtils.isRootRequestOnStartupEnabled() && !RootManager.hasPermission()) {
@@ -94,6 +94,7 @@ class MainActivity : ComponentActivity() {
     private val settingsState: SettingsState by inject(SettingsState::class.java)
     private val launcherIconManager by lazy { LauncherIconManager(this) }
     private lateinit var shareIntentHandler: ShareIntentHandler
+    private var platformRuntimeInitialized = false
     private val backPressedCallback = object : OnBackPressedCallback(true) {
         override fun handleOnBackPressed() {
             val navigator = mainState.navigator
@@ -138,9 +139,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         KMPNotifier.onCreateOrOnNewIntent(intent)
         PlatformPermissionProvider.bind(this)
-        shareIntentHandler = ShareIntentHandler(this, fileState, fileShareState, mainState)
-        prepareInitialScreen(intent)
-        startBackgroundService()
+        val launchIntent = intent
+        if (launchIntent.hasExternalEntryAction()) {
+            ensureShareIntentHandler()
+            prepareInitialScreen(launchIntent)
+        }
 
         onBackPressedDispatcher.addCallback(this, backPressedCallback)
         enableEdgeToEdge()
@@ -150,19 +153,25 @@ class MainActivity : ComponentActivity() {
             val useDynamicLauncherIcon = dynamicColorEnabled && !customColorEnabled
 
             LaunchedEffect(useDynamicLauncherIcon) {
+                withFrameNanos { }
+                withFrameNanos { }
                 launcherIconManager.setDynamicColorEnabled(useDynamicLauncherIcon)
             }
-            App()
+            App(
+                onFirstFrameRendered = {
+                    reportFullyDrawn()
+                    initializePlatformRuntime(launchIntent)
+                },
+            )
         }
-        setupDragAndDrop()
-
-        handleEntryIntent(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         KMPNotifier.onCreateOrOnNewIntent(intent)
+        ensureShareIntentHandler()
+        prepareInitialScreen(intent)
         handleEntryIntent(intent)
     }
 
@@ -198,6 +207,22 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun initializePlatformRuntime(initialIntent: Intent?) {
+        ensureShareIntentHandler()
+        if (!platformRuntimeInitialized) {
+            platformRuntimeInitialized = true
+            setupDragAndDrop()
+            startBackgroundService()
+        }
+        prepareInitialScreen(initialIntent)
+        handleEntryIntent(initialIntent)
+    }
+
+    private fun ensureShareIntentHandler() {
+        if (::shareIntentHandler.isInitialized) return
+        shareIntentHandler = ShareIntentHandler(this, fileState, fileShareState, mainState)
+    }
+
     private fun prepareInitialScreen(intent: Intent?) {
         if (shareIntentHandler.hasShareData(intent)) {
             shareIntentHandler.prepare(intent)
@@ -227,6 +252,13 @@ class MainActivity : ComponentActivity() {
 
     private fun startBackgroundService() {
         BackgroundService.start(this)
+    }
+
+    private fun Intent?.hasExternalEntryAction(): Boolean = when (this?.action) {
+        Intent.ACTION_SEND,
+        Intent.ACTION_SEND_MULTIPLE,
+        Intent.ACTION_VIEW -> true
+        else -> false
     }
 }
 

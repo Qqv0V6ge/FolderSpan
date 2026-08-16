@@ -25,7 +25,10 @@
 ## 系统通知分发配置
 
 - `NotificationFactoryConfig` 控制是否发送系统通知。
-- 默认 `sendSystemNotification = true`，如需禁用，请在构建通知时传入 `NotificationFactoryConfig(false)`。
+- 默认 `sendSystemNotification = true`，如需禁用，请在构建通知时传入 `NotificationFactoryConfig(sendSystemNotification = false)`。
+- `showInBell` 只表示通知存入应用内铃铛列表，不代表用户已经看到通知；`showInBanner` 仅在应用前台时形成可见的应用内横幅。
+- 对于非设备连接请求，只有应用处于前台且应用内横幅可见时，`RequestNotificationDispatcher` 才抑制对应的系统通知；应用在后台时仍会尝试发送系统通知。
+- 设备连接请求属于强提醒：无论应用处于前台还是后台，都尝试发送系统通知；前台可同时显示应用内横幅。
 
 ## 账号通知正文的行内链接约定
 

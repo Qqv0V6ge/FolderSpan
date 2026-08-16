@@ -91,6 +91,15 @@ class AppNavigationPolicyTest {
     }
 
     @Test
+    fun popBackStack_removesCurrentRouteAndRevealsPreviousRoute() {
+        val backStack = mutableListOf<ProRoute>(ProUserProfileRoute, ProEditProfileRoute)
+
+        assertTrue(popBackStack(backStack))
+
+        assertEquals(listOf<ProRoute>(ProUserProfileRoute), backStack)
+    }
+
+    @Test
     fun publicFeedbackRouteRemainsAvailableWhenSignedOut() {
         val backStack = mutableListOf<ProRoute>(ProFeedbackRoute)
 
