@@ -22,8 +22,9 @@ fun MainViewController() = run {
     ApplicationDataCleanup.completePendingCleanup()
         .onFailure { error -> Napier.e("清理 FolderSpan 本地数据失败", error) }
     initKoin()
-    startBackgroundShareServicesOnce()
-    ComposeUIViewController { App() }
+    ComposeUIViewController {
+        App(onFirstFrameRendered = ::startBackgroundShareServicesOnce)
+    }
 }
 
 private fun initLoggingOnce() {

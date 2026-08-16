@@ -9,13 +9,22 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.google.crypto.tink.Aead
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "secure_settings")
 
-class DataStoreSettings(context: Context, private val aead: Aead) : Settings {
-    private val dataStore = context.dataStore
+class DataStoreSettings internal constructor(
+    private val dataStore: DataStore<Preferences>,
+    private val aead: Aead,
+) : Settings {
+    constructor(context: Context, aead: Aead) : this(context.dataStore, aead)
+
+    private val cacheLock = Any()
+    private val encryptedValues = runBlocking {
+        dataStore.data.first().asMap().mapNotNull { (key, value) ->
+            (value as? String)?.let { encryptedValue -> key.name to encryptedValue }
+        }.toMap().toMutableMap()
+    }
 
     private fun encrypt(plaintext: String): String {
         val encrypted = aead.encrypt(plaintext.toByteArray(), null)
@@ -29,8 +38,11 @@ class DataStoreSettings(context: Context, private val aead: Aead) : Settings {
     }
 
     override fun clear() {
-        runBlocking {
-            dataStore.edit { item ->  item.clear() }
+        synchronized(cacheLock) {
+            runBlocking {
+                dataStore.edit { item -> item.clear() }
+            }
+            encryptedValues.clear()
         }
     }
 
@@ -75,30 +87,16 @@ class DataStoreSettings(context: Context, private val aead: Aead) : Settings {
     }
 
     override fun getString(key: String, defaultValue: String): String {
-        return runBlocking {
-            val prefKey = stringPreferencesKey(key)
-            dataStore.data.map { preferences ->
-                preferences[prefKey]?.let { item ->  decrypt(item) } ?: defaultValue
-            }.first()
-        }
+        return getStringOrNull(key) ?: defaultValue
     }
 
     override fun getStringOrNull(key: String): String? {
-        return runBlocking {
-            val prefKey = stringPreferencesKey(key)
-            dataStore.data.map { preferences ->
-                preferences[prefKey]?.let { item ->  decrypt(item) }
-            }.first()
-        }
+        val encryptedValue = synchronized(cacheLock) { encryptedValues[key] }
+        return encryptedValue?.let(::decrypt)
     }
 
     override fun hasKey(key: String): Boolean {
-        return runBlocking {
-            val prefKey = stringPreferencesKey(key)
-            dataStore.data.map { preferences ->
-                preferences.contains(prefKey)
-            }.first()
-        }
+        return synchronized(cacheLock) { key in encryptedValues }
     }
 
     override fun putBoolean(key: String, value: Boolean) {
@@ -122,34 +120,33 @@ class DataStoreSettings(context: Context, private val aead: Aead) : Settings {
     }
 
     override fun putString(key: String, value: String) {
-        runBlocking {
-            val prefKey = stringPreferencesKey(key)
-            dataStore.edit { preferences ->
-                preferences[prefKey] = encrypt(value)
+        val encryptedValue = encrypt(value)
+        synchronized(cacheLock) {
+            runBlocking {
+                val prefKey = stringPreferencesKey(key)
+                dataStore.edit { preferences ->
+                    preferences[prefKey] = encryptedValue
+                }
             }
+            encryptedValues[key] = encryptedValue
         }
     }
 
     override fun remove(key: String) {
-        runBlocking {
-            val prefKey = stringPreferencesKey(key)
-            dataStore.edit { preferences ->
-                preferences.remove(prefKey)
+        synchronized(cacheLock) {
+            runBlocking {
+                val prefKey = stringPreferencesKey(key)
+                dataStore.edit { preferences ->
+                    preferences.remove(prefKey)
+                }
             }
+            encryptedValues.remove(key)
         }
     }
 
     override val keys: Set<String>
-        get() = runBlocking {
-            dataStore.data.map { preferences ->
-                preferences.asMap().keys.map { item ->  item.name }.toSet()
-            }.first()
-        }
+        get() = synchronized(cacheLock) { encryptedValues.keys.toSet() }
 
     override val size: Int
-        get() = runBlocking {
-            dataStore.data.map { preferences ->
-                preferences.asMap().size
-            }.first()
-        }
+        get() = synchronized(cacheLock) { encryptedValues.size }
 }

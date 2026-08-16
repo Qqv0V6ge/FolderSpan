@@ -53,11 +53,40 @@ import com.folderspan.utils.SettingsUtils
 import com.folderspan.utils.calculateWindowSizeClass
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.*
+import org.koin.compose.getKoin
 import org.koin.compose.koinInject
+import org.koin.core.Koin
 import kotlin.time.Duration.Companion.milliseconds
 
 private const val SYSTEM_SHARE_RESUME_REFRESH_RETRY_INTERVAL_MS = 500L
 private const val SYSTEM_SHARE_RESUME_REFRESH_MAX_ATTEMPTS = 10
+
+private data class AppRuntimeDependencies(
+    val deviceState: DeviceState,
+    val fileState: FileState,
+    val notificationState: NotificationState,
+    val fileShareState: FileShareState,
+    val settings: Settings,
+    val mcpHttpService: McpHttpServiceInterface,
+    val mcpSettingsStore: McpServerSettingsStore,
+    val accountDeviceTrustRuntime: AccountDeviceTrustRuntime,
+    val userNotificationRuntime: UserNotificationRuntime,
+)
+
+private suspend fun loadAppRuntimeDependencies(koin: Koin): AppRuntimeDependencies =
+    withContext(Dispatchers.Default) {
+        AppRuntimeDependencies(
+            deviceState = koin.get(),
+            fileState = koin.get(),
+            notificationState = koin.get(),
+            fileShareState = koin.get(),
+            settings = koin.get(),
+            mcpHttpService = koin.get(),
+            mcpSettingsStore = koin.get(),
+            accountDeviceTrustRuntime = koin.get(),
+            userNotificationRuntime = koin.get(),
+        )
+    }
 
 @Composable
 fun FolderSpanAppTheme(
@@ -161,63 +190,36 @@ internal suspend fun pullProDeviceSettingsIfLoggedIn(
     servicesProvider: () -> AppServices = { AppServices(settings) },
 ) {
     val token = SessionManager.currentToken()?.takeIf { it.isNotBlank() } ?: return
-    val services = servicesProvider()
+    val services = withContext(Dispatchers.Default) { servicesProvider() }
     runCatching {
         services.deviceSettingsSyncService.sync(settings, token)
     }
-    services.close()
+    withContext(NonCancellable + Dispatchers.Default) { services.close() }
 }
 
 @Composable
 fun App(
-    overlayContent: @Composable () -> Unit = {}
+    overlayContent: @Composable () -> Unit = {},
+    onFirstFrameRendered: () -> Unit = {},
 ) {
-    val deviceState = koinInject<DeviceState>()
-    val fileState = koinInject<FileState>()
     val mainState = koinInject<MainState>()
-    val notificationState = koinInject<NotificationState>()
-    val fileShareState = koinInject<FileShareState>()
     val crashState = koinInject<CrashState>()
-    val settings = koinInject<Settings>()
-    val mcpHttpService = koinInject<McpHttpServiceInterface>()
-    val mcpSettingsStore = koinInject<McpServerSettingsStore>()
-    val accountDeviceTrustRuntime = koinInject<AccountDeviceTrustRuntime>()
-    val userNotificationRuntime = koinInject<UserNotificationRuntime>()
-    val scope = rememberCoroutineScope()
-    val loadingDevices by deviceState.loadingDevices.collectAsState()
-    val isFileLoading by fileState.isLoading.collectAsState()
-    val isExternalShareHandling by fileState.isExternalShareHandling.collectAsState()
     val crashInfo by crashState.crashInfo.collectAsState()
     val restartToken by crashState.restartToken.collectAsState()
-    val httpDeviceConnectionFailure by deviceState.httpDeviceConnectionFailure.collectAsState()
-    var ignoreFirstResume by remember { mutableStateOf(true) }
-    var pendingResumeRefreshJob by remember { mutableStateOf<Job?>(null) }
     var showWelcomeAgreement by remember { mutableStateOf(shouldShowWelcomeAgreement()) }
     var showStandaloneOnboarding by remember { mutableStateOf(shouldShowStandaloneOnboarding()) }
-    val mcpServiceLifecycle = remember(mcpHttpService, mcpSettingsStore) {
-        McpHttpServiceLifecycle(mcpHttpService, mcpSettingsStore::read)
+    val runtimeReady = rememberAppRuntimeReady(onFirstFrameRendered)
+    val koin = getKoin()
+    var runtimeDependencies by remember(koin) { mutableStateOf<AppRuntimeDependencies?>(null) }
+
+    LaunchedEffect(runtimeReady, koin) {
+        if (runtimeReady && runtimeDependencies == null) {
+            runtimeDependencies = loadAppRuntimeDependencies(koin)
+        }
     }
 
-    McpServerLifecycleEffect(mcpServiceLifecycle)
-    UserNotificationLifecycleEffect(userNotificationRuntime)
-
-    DisposableEffect(accountDeviceTrustRuntime, scope) {
-        accountDeviceTrustRuntime.start(scope)
-        onDispose(accountDeviceTrustRuntime::cancel)
-    }
-
-    DisposableEffect(userNotificationRuntime, scope) {
-        userNotificationRuntime.start(scope)
-        onDispose(userNotificationRuntime::cancel)
-    }
-
-    LaunchedEffect(Unit) {
-        installProWebRtcOfficialGatewayProvider()
-        initializeProAuthSession(settings)
-        registerProDeviceSettingChangeSync(settings, scope)
-        registerProSnapshotChangeSync(settings, scope)
-        pullProDeviceSettingsIfLoggedIn(settings)
-        installPlatformCrashHandler { item ->  crashState.recordCrash(item) }
+    runtimeDependencies?.let { dependencies ->
+        AppRuntimeEffects(mainState, crashState, dependencies)
     }
 
     FolderSpanAppTheme {
@@ -230,6 +232,7 @@ fun App(
             val windowSizeClass = calculateWindowSizeClass(maxWidth, maxHeight)
             mainState.windowSize = windowSizeClass
             val crashScreenState = crashInfo?.toScreenState()
+
             if (crashScreenState != null) {
                 CrashScreen(
                     state = crashScreenState,
@@ -262,25 +265,87 @@ fun App(
                                     MainScreen(windowSizeClass)
                                 }
                             }
-                            AccountNotificationBannerHost(
-                                runtime = userNotificationRuntime,
-                                mainState = mainState,
-                                modifier = Modifier.align(Alignment.TopCenter),
-                            )
-                            overlayContent()
+                                overlayContent()
                             }
                         }
                     }
                 }
             }
-            httpDeviceConnectionFailure?.let { failure ->
-                HttpDeviceConnectionFailureDialog(
-                    failure = failure,
-                    onDismiss = deviceState::consumeHttpDeviceConnectionFailure,
-                    onTrustNewCertificate = deviceState::trustHttpDeviceConnectionFailureNewCertificateAndConnect,
+
+            runtimeDependencies?.let { dependencies ->
+                AppRuntimeOverlay(
+                    mainState = mainState,
+                    deviceState = dependencies.deviceState,
+                    userNotificationRuntime = dependencies.userNotificationRuntime,
+                    showNotificationBanner = crashScreenState == null,
                 )
             }
         }
+    }
+}
+
+@Composable
+internal fun rememberAppRuntimeReady(
+    onFirstFrameRendered: () -> Unit,
+): Boolean {
+    var runtimeReady by remember { mutableStateOf(false) }
+    val currentOnFirstFrameRendered by rememberUpdatedState(onFirstFrameRendered)
+
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        withFrameNanos { }
+        currentOnFirstFrameRendered()
+        runtimeReady = true
+    }
+
+    return runtimeReady
+}
+
+@Composable
+private fun AppRuntimeEffects(
+    mainState: MainState,
+    crashState: CrashState,
+    dependencies: AppRuntimeDependencies,
+) {
+    val deviceState = dependencies.deviceState
+    val fileState = dependencies.fileState
+    val notificationState = dependencies.notificationState
+    val fileShareState = dependencies.fileShareState
+    val settings = dependencies.settings
+    val mcpHttpService = dependencies.mcpHttpService
+    val mcpSettingsStore = dependencies.mcpSettingsStore
+    val accountDeviceTrustRuntime = dependencies.accountDeviceTrustRuntime
+    val userNotificationRuntime = dependencies.userNotificationRuntime
+    val scope = rememberCoroutineScope()
+    val loadingDevices by deviceState.loadingDevices.collectAsState()
+    val isFileLoading by fileState.isLoading.collectAsState()
+    val isExternalShareHandling by fileState.isExternalShareHandling.collectAsState()
+    var ignoreFirstResume by remember { mutableStateOf(true) }
+    var pendingResumeRefreshJob by remember { mutableStateOf<Job?>(null) }
+    val mcpServiceLifecycle = remember(mcpHttpService, mcpSettingsStore) {
+        McpHttpServiceLifecycle(mcpHttpService, mcpSettingsStore::read)
+    }
+
+    McpServerLifecycleEffect(mcpServiceLifecycle)
+    UserNotificationLifecycleEffect(userNotificationRuntime)
+
+    DisposableEffect(accountDeviceTrustRuntime, scope) {
+        accountDeviceTrustRuntime.start(scope)
+        onDispose(accountDeviceTrustRuntime::cancel)
+    }
+
+    DisposableEffect(userNotificationRuntime, scope) {
+        userNotificationRuntime.start(scope)
+        onDispose(userNotificationRuntime::cancel)
+    }
+
+    LaunchedEffect(Unit) {
+        installProWebRtcOfficialGatewayProvider()
+        initializeProAuthSession(settings)
+        registerProDeviceSettingChangeSync(settings, scope)
+        registerProSnapshotChangeSync(settings, scope)
+        pullProDeviceSettingsIfLoggedIn(settings)
+        installPlatformCrashHandler { item -> crashState.recordCrash(item) }
     }
 
     // 应用从后台/隐藏恢复时触发设备扫描（扫描中则跳过）
@@ -363,7 +428,32 @@ fun App(
             )
         }
     }
+}
 
+@Composable
+private fun BoxScope.AppRuntimeOverlay(
+    mainState: MainState,
+    deviceState: DeviceState,
+    userNotificationRuntime: UserNotificationRuntime,
+    showNotificationBanner: Boolean,
+) {
+    val httpDeviceConnectionFailure by deviceState.httpDeviceConnectionFailure.collectAsState()
+
+    if (showNotificationBanner) {
+        AccountNotificationBannerHost(
+            runtime = userNotificationRuntime,
+            mainState = mainState,
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
+    }
+
+    httpDeviceConnectionFailure?.let { failure ->
+        HttpDeviceConnectionFailureDialog(
+            failure = failure,
+            onDismiss = deviceState::consumeHttpDeviceConnectionFailure,
+            onTrustNewCertificate = deviceState::trustHttpDeviceConnectionFailureNewCertificateAndConnect,
+        )
+    }
 }
 
 expect fun openUrl(url: String?)

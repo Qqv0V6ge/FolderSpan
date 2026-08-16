@@ -4,6 +4,7 @@ import com.folderspan.createSettings
 import com.folderspan.cleanup.ApplicationDataCleanupState
 import com.folderspan.data.file.ShareHistoryStore
 import com.folderspan.data.file.TempShareHistoryStore
+import com.folderspan.notification.RequestNotificationDispatcher
 import com.folderspan.service.DriverFactory
 import com.folderspan.service.createDatabase
 import com.folderspan.service.bookmark.BookmarkSourceAvailability
@@ -110,7 +111,11 @@ val commonScreenModule = module {
     single { FileShareState() }
     single { SettingsState(get()) }
     single { AccountDeviceTrustRuntime(get(), get(), get()) }
-    single { UserNotificationRuntime() }
+    single {
+        UserNotificationRuntime(
+            onForegroundChanged = RequestNotificationDispatcher::setAppInForeground,
+        )
+    }
     single<AccountDeviceTrustRefreshTrigger> { get<AccountDeviceTrustRuntime>() }
     single { ApplicationDataCleanupState() }
     single { DeviceRoleState(get()) }
