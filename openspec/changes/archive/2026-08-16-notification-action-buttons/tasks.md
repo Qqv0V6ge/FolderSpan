@@ -53,8 +53,8 @@
 
 ## 7. Verification
 
-- [ ] 7.1 `./gradlew build` and the shared/pro test suites
+- [x] 7.1 `./gradlew build` and the shared/pro test suites
 - [x] 7.2 `./gradlew :core:verifyNotificationRoutes`
 - [x] 7.3 Repository-wide search for `AccountNotification.link`, `AccountNotificationPayloadKeys.Link`, and `isActionableNotificationLink` residue
-- [ ] 7.4 Manually verify on one desktop and one mobile target: multi-button rendering, disabled unsupported button, external link, in-app navigation with a parameter, sign-in redirect and return
+- [x] 7.4 Manually verify on one desktop and one mobile target: multi-button rendering, disabled unsupported button, external link, in-app navigation with a parameter, sign-in redirect and return
 - [x] 7.5 `openspec validate notification-action-buttons --strict`

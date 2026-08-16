@@ -55,12 +55,12 @@
 - openspec/changes/add-profile-avatar-upload / Android、JVM、iOS、JS 与 WasmJs 图片解码、JPEG/PNG/WebP 编码及内容类型规格：openspec/changes/add-profile-avatar-upload/specs/image-encoding/spec.md
 - openspec/changes/add-profile-avatar-upload / 登录用户头像选择、即时上传、失败重试、确认移除与会话失效规格：openspec/changes/add-profile-avatar-upload/specs/profile-avatar-management/spec.md
 - openspec/changes/add-profile-avatar-upload / 头像编码、选择器、编辑器、传输、个人资料接入、本地化与跨平台验证任务清单：openspec/changes/add-profile-avatar-upload/tasks.md
-- openspec/changes/notification-action-buttons / 通知多操作按钮、类型化应用内路由与可导出路由目录变更概述：openspec/changes/notification-action-buttons/README.md
-- openspec/changes/notification-action-buttons / 通知多操作按钮、类型化应用内路由、登录回跳与可导出路由目录提案：openspec/changes/notification-action-buttons/proposal.md
-- openspec/changes/notification-action-buttons / 通知 actions 展示、外链与应用内导航、不可用降级及登录后续跳转规格：openspec/changes/notification-action-buttons/specs/account-notification-actions/spec.md
-- openspec/changes/notification-action-buttons / 通知路由声明、参数校验、确定性目录导出与漂移校验规格：openspec/changes/notification-action-buttons/specs/notification-route-registry/spec.md
-- openspec/changes/notification-action-buttons / 通知路由注册表、构建期目录、动作分派、登录回跳与系统通知载荷技术设计：openspec/changes/notification-action-buttons/design.md
-- openspec/changes/notification-action-buttons / 通知路由、目录导出、actions 数据链路、导航、UI、本地化及验证任务清单：openspec/changes/notification-action-buttons/tasks.md
+- openspec/changes/archive/2026-08-16-notification-action-buttons / 通知多操作按钮、类型化应用内路由与可导出路由目录变更概述：openspec/changes/archive/2026-08-16-notification-action-buttons/README.md
+- openspec/changes/archive/2026-08-16-notification-action-buttons / 通知多操作按钮、类型化应用内路由、登录回跳与可导出路由目录提案：openspec/changes/archive/2026-08-16-notification-action-buttons/proposal.md
+- openspec/changes/archive/2026-08-16-notification-action-buttons / 通知 actions 展示、外链与应用内导航、不可用降级及登录后续跳转规格：openspec/changes/archive/2026-08-16-notification-action-buttons/specs/account-notification-actions/spec.md
+- openspec/changes/archive/2026-08-16-notification-action-buttons / 通知路由声明、参数校验、确定性目录导出与漂移校验规格：openspec/changes/archive/2026-08-16-notification-action-buttons/specs/notification-route-registry/spec.md
+- openspec/changes/archive/2026-08-16-notification-action-buttons / 通知路由注册表、构建期目录、动作分派、登录回跳与系统通知载荷技术设计：openspec/changes/archive/2026-08-16-notification-action-buttons/design.md
+- openspec/changes/archive/2026-08-16-notification-action-buttons / 通知路由、目录导出、actions 数据链路、导航、UI、本地化及验证任务清单：openspec/changes/archive/2026-08-16-notification-action-buttons/tasks.md
 - openspec/changes/notification-markdown-links / 公告与账号通知正文支持安全 Markdown 行内链接、详情交互及纯文本预览提案：openspec/changes/notification-markdown-links/proposal.md
 - openspec/changes/notification-markdown-links / 通知行内链接解析、外链与注册路由分发、降级、预览及无障碍交互规格：openspec/changes/notification-markdown-links/specs/notification-markdown-links/spec.md
 - openspec/changes/notification-markdown-links / 受限 Markdown 语法、现有动作分发复用、详情与紧凑表面渲染及公告扇出技术设计：openspec/changes/notification-markdown-links/design.md
