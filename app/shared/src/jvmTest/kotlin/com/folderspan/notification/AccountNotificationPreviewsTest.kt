@@ -18,15 +18,4 @@ class AccountNotificationPreviewsTest {
             assertEquals(expected, accountNotificationListPreview(content), content)
         }
     }
-
-    @Test
-    fun bannerPreviewUsesTheSamePlainTextContract() {
-        val content = "Line 1 [Ticket](route:feedback_tickets?ticketUuid=ticket%2D1)\n" +
-            "Line 2 [Docs](https://example.test) [broken"
-
-        assertEquals(
-            "Line 1 Ticket\nLine 2 Docs [broken",
-            accountNotificationBannerPreview(content),
-        )
-    }
 }

@@ -321,12 +321,6 @@ class UserNotificationRuntime(
         return null
     }
 
-    fun consumeBanner(id: String) {
-        mutableState.update { current ->
-            if (current.banner?.id == id) current.copy(banner = null) else current
-        }
-    }
-
     suspend fun stop() {
         cancel()
         lazySessionService.close()
@@ -366,7 +360,7 @@ class UserNotificationRuntime(
 
     private suspend fun handleStreamMessage(notification: AccountNotification) {
         if (!rememberEvent(notification.id)) return
-        mutableState.update { it.copy(banner = notification, errorMessage = null) }
+        mutableState.update { it.copy(errorMessage = null) }
         LocalNotifier.notify(
             id = accountSystemNotificationId(notification.id),
             title = notification.title.ifBlank { "FolderSpan" },

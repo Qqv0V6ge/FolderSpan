@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.Alignment
 import com.folderspan.crash.installPlatformCrashHandler
 import com.folderspan.data.main.device.DeviceType
 import com.folderspan.data.main.share.Share
@@ -32,7 +31,6 @@ import com.folderspan.service.mcp.http.McpHttpServiceInterface
 import com.folderspan.ui.components.crash.CrashBoundary
 import com.folderspan.ui.components.dialog.HttpDeviceConnectionFailureDialog
 import com.folderspan.ui.components.image.ImagePreviewHost
-import com.folderspan.ui.components.notification.AccountNotificationBannerHost
 import com.folderspan.ui.effects.OnAppResumeEffect
 import com.folderspan.ui.effects.McpServerLifecycleEffect
 import com.folderspan.ui.effects.UserNotificationLifecycleEffect
@@ -273,12 +271,7 @@ fun App(
             }
 
             runtimeDependencies?.let { dependencies ->
-                AppRuntimeOverlay(
-                    mainState = mainState,
-                    deviceState = dependencies.deviceState,
-                    userNotificationRuntime = dependencies.userNotificationRuntime,
-                    showNotificationBanner = crashScreenState == null,
-                )
+                AppRuntimeOverlay(deviceState = dependencies.deviceState)
             }
         }
     }
@@ -431,21 +424,8 @@ private fun AppRuntimeEffects(
 }
 
 @Composable
-private fun BoxScope.AppRuntimeOverlay(
-    mainState: MainState,
-    deviceState: DeviceState,
-    userNotificationRuntime: UserNotificationRuntime,
-    showNotificationBanner: Boolean,
-) {
+private fun AppRuntimeOverlay(deviceState: DeviceState) {
     val httpDeviceConnectionFailure by deviceState.httpDeviceConnectionFailure.collectAsState()
-
-    if (showNotificationBanner) {
-        AccountNotificationBannerHost(
-            runtime = userNotificationRuntime,
-            mainState = mainState,
-            modifier = Modifier.align(Alignment.TopCenter),
-        )
-    }
 
     httpDeviceConnectionFailure?.let { failure ->
         HttpDeviceConnectionFailureDialog(

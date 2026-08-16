@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Markunread
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SupportAgent
@@ -38,6 +39,8 @@ import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
@@ -1133,22 +1136,41 @@ internal fun AccountNotification.displayCategory(): String = when (type.lowercas
     else -> AppStrings.ui_notification_tab_account
 }
 
+internal data class AccountNotificationActionLayout(
+    val visible: List<NotificationAction>,
+    val overflow: List<NotificationAction>,
+)
+
+internal fun accountNotificationActionLayout(
+    actions: List<NotificationAction>,
+    visibleLimit: Int = 2,
+): AccountNotificationActionLayout {
+    if (actions.size <= visibleLimit) {
+        return AccountNotificationActionLayout(visible = actions, overflow = emptyList())
+    }
+    return AccountNotificationActionLayout(
+        visible = actions.take(visibleLimit),
+        overflow = actions.drop(visibleLimit),
+    )
+}
+
 @Composable
 internal fun AccountNotificationActionRow(
     actions: List<NotificationAction>,
     onAction: (NotificationAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val visibleActions = actions.take(3)
-    if (visibleActions.isEmpty()) return
-    val primaryIndex = visibleActions.indexOfFirst { action -> action.style == NotificationActionStyle.Primary }
+    val layout = remember(actions) { accountNotificationActionLayout(actions) }
+    if (layout.visible.isEmpty()) return
+    val primaryIndex = layout.visible.indexOfFirst { action -> action.style == NotificationActionStyle.Primary }
         .takeIf { index -> index >= 0 } ?: 0
+    var overflowExpanded by remember { mutableStateOf(false) }
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        visibleActions.forEachIndexed { index, action ->
+        layout.visible.forEachIndexed { index, action ->
             val available = isAccountNotificationActionAvailable(action)
             val content: @Composable RowScope.() -> Unit = {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1181,6 +1203,45 @@ internal fun AccountNotificationActionRow(
                     modifier = Modifier.weight(1f),
                     content = content,
                 )
+            }
+        }
+        if (layout.overflow.isNotEmpty()) {
+            Box {
+                IconButton(onClick = { overflowExpanded = true }) {
+                    Icon(Icons.Default.MoreVert, contentDescription = AppStrings.ui_more_actions)
+                }
+                DropdownMenu(
+                    expanded = overflowExpanded,
+                    onDismissRequest = { overflowExpanded = false },
+                ) {
+                    layout.overflow.forEach { action ->
+                        val available = isAccountNotificationActionAvailable(action)
+                        DropdownMenuItem(
+                            text = {
+                                Column {
+                                    Text(
+                                        text = action.label,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (!available) {
+                                        Text(
+                                            AppStrings.ui_notification_destination_unsupported,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            },
+                            enabled = available,
+                            onClick = {
+                                overflowExpanded = false
+                                onAction(action)
+                            },
+                        )
+                    }
+                }
             }
         }
     }

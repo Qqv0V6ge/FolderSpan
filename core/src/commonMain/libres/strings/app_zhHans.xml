@@ -2387,7 +2387,6 @@
     <string name="ui_notification_destination_unsupported">当前版本暂不支持</string>
     <string name="ui_notification_sign_in_prompt">登录后将继续前往所选页面。</string>
     <string name="ui_notification_select">选择通知</string>
-    <string name="ui_notification_dismiss">关闭通知</string>
     <string name="ui_notification_detail_placeholder">选择一条通知查看详情</string>
     <string name="ui_share_drop_no_importable_content">未检测到可加入分享列表的内容</string>
     <string name="ui_share_drop_content_uri_unavailable">此内容 URI 无法用于链接分享，已跳过</string>

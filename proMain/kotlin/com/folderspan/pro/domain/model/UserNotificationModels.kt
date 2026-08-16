@@ -64,7 +64,6 @@ data class UserNotificationSnapshot(
     val hasMore: Boolean = false,
     val isStreaming: Boolean = false,
     val errorMessage: String? = null,
-    val banner: AccountNotification? = null,
 )
 
 object AccountNotificationPayloadKeys {
