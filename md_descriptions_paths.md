@@ -48,13 +48,13 @@
 - openspec/changes/archive/2026-08-12-improve-feedback-attachment-transfers / 反馈附件选择、分层校验、上传下载进度、安全保存与滚动可见性规格：openspec/changes/archive/2026-08-12-improve-feedback-attachment-transfers/specs/feedback-attachment-transfers/spec.md
 - openspec/changes/archive/2026-08-12-improve-feedback-attachment-transfers / 反馈附件选择器依赖、传输状态机、可重放进度、目的地优先下载与行内 UI 设计：openspec/changes/archive/2026-08-12-improve-feedback-attachment-transfers/design.md
 - openspec/changes/archive/2026-08-12-improve-feedback-attachment-transfers / 反馈附件选择接入、分层校验、传输状态、网络进度、安全保存、UI 与跨平台验证结果及限制任务：openspec/changes/archive/2026-08-12-improve-feedback-attachment-transfers/tasks.md
-- openspec/changes/add-profile-avatar-upload / 个人资料头像选择、裁切编辑与即时上传变更概述：openspec/changes/add-profile-avatar-upload/README.md
-- openspec/changes/add-profile-avatar-upload / 个人资料头像上传提案（跨模块选择合约、图片编辑、跨平台编码与独立上传/移除）：openspec/changes/add-profile-avatar-upload/proposal.md
-- openspec/changes/add-profile-avatar-upload / 头像选择到字节的管线、固定方形裁切、Skia/Android 编码与立即更新技术设计：openspec/changes/add-profile-avatar-upload/design.md
-- openspec/changes/add-profile-avatar-upload / 头像图片选择合约、旋转翻转、缩放平移、方形输出及响应式编辑器规格：openspec/changes/add-profile-avatar-upload/specs/avatar-image-editor/spec.md
-- openspec/changes/add-profile-avatar-upload / Android、JVM、iOS、JS 与 WasmJs 图片解码、JPEG/PNG/WebP 编码及内容类型规格：openspec/changes/add-profile-avatar-upload/specs/image-encoding/spec.md
-- openspec/changes/add-profile-avatar-upload / 登录用户头像选择、即时上传、失败重试、确认移除与会话失效规格：openspec/changes/add-profile-avatar-upload/specs/profile-avatar-management/spec.md
-- openspec/changes/add-profile-avatar-upload / 头像编码、选择器、编辑器、传输、个人资料接入、本地化与跨平台验证任务清单：openspec/changes/add-profile-avatar-upload/tasks.md
+- openspec/changes/archive/2026-08-16-add-profile-avatar-upload / 个人资料头像选择、裁切编辑与即时上传变更概述：openspec/changes/archive/2026-08-16-add-profile-avatar-upload/README.md
+- openspec/changes/archive/2026-08-16-add-profile-avatar-upload / 个人资料头像上传提案（跨模块选择合约、图片编辑、跨平台编码与独立上传/移除）：openspec/changes/archive/2026-08-16-add-profile-avatar-upload/proposal.md
+- openspec/changes/archive/2026-08-16-add-profile-avatar-upload / 头像选择到字节的管线、固定方形裁切、Skia/Android 编码与立即更新技术设计：openspec/changes/archive/2026-08-16-add-profile-avatar-upload/design.md
+- openspec/changes/archive/2026-08-16-add-profile-avatar-upload / 头像图片选择合约、旋转翻转、缩放平移、方形输出及响应式编辑器规格：openspec/changes/archive/2026-08-16-add-profile-avatar-upload/specs/avatar-image-editor/spec.md
+- openspec/changes/archive/2026-08-16-add-profile-avatar-upload / Android、JVM、iOS、JS 与 WasmJs 图片解码、JPEG/PNG/WebP 编码及内容类型规格：openspec/changes/archive/2026-08-16-add-profile-avatar-upload/specs/image-encoding/spec.md
+- openspec/changes/archive/2026-08-16-add-profile-avatar-upload / 登录用户头像选择、即时上传、失败重试、确认移除与会话失效规格：openspec/changes/archive/2026-08-16-add-profile-avatar-upload/specs/profile-avatar-management/spec.md
+- openspec/changes/archive/2026-08-16-add-profile-avatar-upload / 头像编码、选择器、编辑器、传输、个人资料接入、本地化与跨平台验证任务清单：openspec/changes/archive/2026-08-16-add-profile-avatar-upload/tasks.md
 - openspec/changes/archive/2026-08-16-notification-action-buttons / 通知多操作按钮、类型化应用内路由与可导出路由目录变更概述：openspec/changes/archive/2026-08-16-notification-action-buttons/README.md
 - openspec/changes/archive/2026-08-16-notification-action-buttons / 通知多操作按钮、类型化应用内路由、登录回跳与可导出路由目录提案：openspec/changes/archive/2026-08-16-notification-action-buttons/proposal.md
 - openspec/changes/archive/2026-08-16-notification-action-buttons / 通知 actions 展示、外链与应用内导航、不可用降级及登录后续跳转规格：openspec/changes/archive/2026-08-16-notification-action-buttons/specs/account-notification-actions/spec.md
