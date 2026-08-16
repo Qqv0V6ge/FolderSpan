@@ -30,11 +30,11 @@ The system SHALL post, update, and remove local system notifications through a s
 
 ### Requirement: Post result reflects actual availability
 
-The facade's post call SHALL report whether the notification could be delivered in the current environment. When delivery is impossible (unsupported environment, missing OS capability), the call reports failure so the caller can apply fallback handling, and no OS-level artifact (dialog, tray icon) is left behind.
+The facade's post call SHALL report whether the notification could be delivered in the current environment. When delivery is impossible (unsupported environment, missing OS capability), the call reports failure so the caller can apply fallback handling, and no substitute dialog or notification-only tray icon is left behind.
 
 #### Scenario: Delivery unavailable
 
-- **WHEN** a notification is posted in an environment without a working notification mechanism (for example a desktop session without system tray support)
+- **WHEN** a notification is posted in an environment without a working notification mechanism (for example a desktop session without its native notification service)
 - **THEN** the post reports failure and no modal dialog or other substitute UI is shown
 
 #### Scenario: Delivery available
@@ -91,26 +91,31 @@ Desktop JVM and Web notifications SHALL act as attention signals without inline 
 
 ### Requirement: Desktop resource hygiene
 
-Each desktop system notification SHALL release its OS resources automatically: the tray icon (if any) is removed when the notification is clicked, explicitly removed, or a short display timeout elapses, regardless of how the notification is dismissed.
+Each desktop system notification SHALL release its tracked OS handle automatically when it is clicked, dismissed, fails asynchronously, is replaced by the same app id, or is explicitly removed. Explicit removal SHALL dismiss the corresponding native notification when it is still visible.
 
 #### Scenario: Notification ignored
 
 - **WHEN** a desktop notification is shown and the user never interacts with it
-- **THEN** its tray icon disappears automatically within a bounded time and its stored payload is discarded
+- **THEN** the operating system owns its display lifetime, and the app discards its handle and stored payload when a native dismissal/failure callback arrives
 
-### Requirement: Platform availability without packaging constraints
+### Requirement: Platform-native desktop delivery
 
-System notifications SHALL work on Linux aarch64 and on macOS without requiring the app to run from a signed .app bundle, using no platform-native notification libraries.
+Desktop notifications SHALL use the operating system's native notification surface: freedesktop D-Bus on Linux, UserNotifications on macOS, and Toast on Windows. The implementation SHALL NOT create a tray balloon or modal dialog as a notification fallback. Native x64 and ARM64 packages SHALL be supported for each desktop target.
 
 #### Scenario: Linux ARM64 session
 
-- **WHEN** the app runs on a Linux aarch64 desktop with system tray support
+- **WHEN** the app runs on a Linux aarch64 desktop with a freedesktop notification service
 - **THEN** system notifications are posted and clickable the same as on x64
 
 #### Scenario: Unpackaged macOS run
 
 - **WHEN** the app runs on macOS outside a .app bundle (for example from the IDE)
-- **THEN** notification delivery degrades to unavailable-or-tray behavior without crashing and without requiring packaging
+- **THEN** notification delivery reports unavailable without crashing and without creating a tray notification
+
+#### Scenario: Packaged macOS run
+
+- **WHEN** the app runs from its packaged `.app` and notification authorization is granted
+- **THEN** the notification is posted through macOS UserNotifications and is removable through its native handle
 
 ### Requirement: Initialization per platform
 

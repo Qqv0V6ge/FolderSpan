@@ -639,6 +639,7 @@ kotlin {
             implementation(libs.napier)
             implementation(libs.sqldelight.driver.adapters)
             implementation(libs.sqldelight.driver.sqlite)
+            implementation(libs.nucleus.notification.common)
             // Select the native classifier explicitly; Windows ARM64 has no upstream JNI artifact.
             implementation("dev.onvoid.webrtc:webrtc-java:$webrtcJavaVersion") {
                 isTransitive = false

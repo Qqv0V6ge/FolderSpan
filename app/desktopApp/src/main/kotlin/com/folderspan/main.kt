@@ -52,8 +52,6 @@ import java.awt.event.ComponentEvent
 import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
 import java.beans.PropertyChangeListener
-import java.io.File
-import java.nio.file.Files
 import kotlin.math.roundToInt
 import strings.AppStrings
 import java.awt.Window as AwtWindow
@@ -198,28 +196,12 @@ fun main() {
 private fun initializeDesktopNotifications() {
     if (desktopNotificationsInitialized) return
     desktopNotificationsInitialized = true
-    val notificationIconPath = resolveNotificationIconPath()
     KMPNotifier.initialize(
-        NotificationPlatformConfiguration.Desktop(notificationIconPath = notificationIconPath),
+        NotificationPlatformConfiguration.Desktop(notificationIconPath = null),
         LocalNotifications,
     )
-    initializeDesktopNotificationBackend(notificationIconPath)
+    initializeDesktopNotificationBackend()
     LocalNotifier.initialize(askPermissionOnStart = false)
-}
-
-private fun resolveNotificationIconPath(): String? {
-    val resource = object {}.javaClass.getResource("/packaging/icon-512.png") ?: return null
-    if (resource.protocol == "file") {
-        return runCatching { File(resource.toURI()).absolutePath }.getOrNull()
-    }
-    return runCatching {
-        val temporaryIcon = Files.createTempFile("folderspan-notification-", ".png").toFile()
-        temporaryIcon.deleteOnExit()
-        resource.openStream().use { input ->
-            temporaryIcon.outputStream().use { output -> input.copyTo(output) }
-        }
-        temporaryIcon.absolutePath
-    }.getOrNull()
 }
 
 @Composable
