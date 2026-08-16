@@ -26,13 +26,14 @@
 - [x] 4.2 Replace the AWT tray notifier with a Nucleus adapter: native-service availability, synchronous result mapping, OS handle retention/removal, activation/dismiss/failure callbacks, and no tray/dialog fallback
 - [x] 4.3 Preserve click-to-foreground and payload dispatch; replace by app id and release handles after activation, dismissal, failure, or explicit removal
 - [x] 4.4 Add JVM contract tests for unavailable/post-failure behavior, click routing, same-id replacement, explicit removal, and asynchronous cleanup
+- [x] 4.5 Map the shared request actions to Nucleus native buttons; foreground the app and dispatch the selected `notification_action_id` exactly once; cover the action list and callback contract with a JVM test
 
 ## 5. Desktop entry point (app/desktopApp)
 
 - [x] 5.1 Remove the notification-only temporary icon extraction; native system notifications use the packaged application identity/icon
 - [x] 5.2 In `main.kt`, keep KMPNotifier listener initialization, initialize the Nucleus backend before `application {}`, and request macOS alert authorization when running in a packaged `.app`
 - [x] 5.3 Remove `app/shared/src/jvmMain/.../NotificationInitializer.jvm.kt` per design Decision 8
-- [ ] 5.4 Manual native verification: packaged macOS `.app`, installed Windows package, and Linux D-Bus session each display a system notification; body click opens the detail, same-id replacement/removal works, and no notification tray icon is created
+- [ ] 5.4 Manual native verification: packaged macOS `.app`, installed Windows package, and Linux D-Bus session each display a system notification; body click opens the detail, supported native services show request action buttons and dispatch the selected action, same-id replacement/removal works, and no notification tray icon is created
 
 ## 6. Android migration
 
@@ -58,7 +59,7 @@
 
 - [x] 9.1 Remove the KNotify-only macOS gate string and the now-dead KNotify send-failure string from both locale catalogs
 - [x] 9.2 Grep for stragglers in app/build/docs sources: `knotify`, `KNotify`, `NotificationClickBridge`, `LocalNotifier.handleIntent` — no references remain
-- [x] 9.3 Update `docs/notifications.md`: single-facade architecture, per-platform initialization, desktop degradation model (no inline actions; actions in detail page), removal of the KNotify/macOS-bundle note
+- [x] 9.3 Update `docs/notifications.md`: single-facade architecture, per-platform initialization, native Desktop action buttons, Web inline-action degradation, and removal of the KNotify/macOS-bundle note
 - [x] 9.4 Update `docs/ci-cd-pipeline.md`: delete the knotify Linux-aarch64 limitation note
 - [x] 9.5 Sync `md_descriptions_paths.md` for the active notification OpenSpec Markdown files
 
@@ -66,6 +67,6 @@
 
 - [ ] 10.1 `./gradlew :core:jvmTest :app:shared:jvmTest` green (the notification suite and Shared JVM suite pass; the full Core suite currently has 21 unrelated failures in file/path authorization, one LAN timeout, and one WebRTC expectation; a representative file-authorization failure is also reproducible from an isolated `HEAD` worktree)
 - [x] 10.2 `./gradlew :app:androidApp:assembleDebug` green
-- [ ] 10.3 Full-platform smoke matrix (Android, packaged desktop macOS/Windows/Linux, Web JS + Wasm, iOS device if available): post, click routing, action dispatch, removal (Web JS/Wasm, Android API 26/API 36, and iOS 26.5 simulator killed-app body-tap launch are covered; foreground/background and DeviceConnect strong-alert system-notification policies are unit-tested; native desktop display/click/removal, iOS action-button/language checks, and iOS physical-device coverage remain)
+- [ ] 10.3 Full-platform smoke matrix (Android, packaged desktop macOS/Windows/Linux, Web JS + Wasm, iOS device if available): post, click routing, action dispatch, removal (Web JS/Wasm, Android API 26/API 36, and iOS 26.5 simulator killed-app body-tap launch are covered; foreground/background and DeviceConnect strong-alert system-notification policies are unit-tested; native desktop display/body-click/action-button/removal, iOS action-button/language checks, and iOS physical-device coverage remain)
 - [x] 10.5 Build the macOS distributable and confirm its `.app` has bundle id `com.folderspan`, Nucleus notification jars, both macOS native architectures, and the required Java runtime modules
 - [x] 10.4 Confirm `notification-action-buttons` planning docs need no payload adjustment for the new facade (`notification_action_id` and string payload conventions are unchanged); note that it lands after this migration

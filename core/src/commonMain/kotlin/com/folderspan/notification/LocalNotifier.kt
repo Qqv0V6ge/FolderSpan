@@ -29,12 +29,15 @@ object LocalNotifier {
         payloadData: NotificationPayload = emptyMap()
     ): Boolean {
         ensureLibraryListenerRegistered()
+        val actions = notificationActionsFor(payloadData)
         platformBackend?.let { backend ->
             return backend.notify(
                 id = id,
                 title = title,
                 body = body,
                 payloadData = payloadData,
+                actions = actions,
+                onAction = ::dispatchActionClick,
                 onClick = ::dispatchDefaultClick,
             )
         }
@@ -44,7 +47,7 @@ object LocalNotifier {
             this.title = title
             this.body = body
             this.payloadData = payloadData
-            actions = notificationActionsFor(payloadData)
+            this.actions = actions
         }
         return true
     }
@@ -99,6 +102,10 @@ object LocalNotifier {
         dispatchClick(payload + (NotificationActionKeys.ACTION_ID to NotificationActionKeys.ACTION_DEFAULT))
     }
 
+    private fun dispatchActionClick(actionId: String, payload: NotificationPayload) {
+        dispatchClick(payload + (NotificationActionKeys.ACTION_ID to actionId))
+    }
+
     private fun dispatchClick(payload: NotificationPayload) {
         if (clickListeners.isEmpty()) {
             pendingClicks = pendingClicks + listOf(payload)
@@ -116,6 +123,8 @@ internal interface LocalNotificationBackend {
         title: String,
         body: String,
         payloadData: NotificationPayload,
+        actions: List<NotificationAction> = emptyList(),
+        onAction: (String, NotificationPayload) -> Unit = { _, _ -> },
         onClick: (NotificationPayload) -> Unit,
     ): Boolean
 

@@ -54,6 +54,52 @@ class DesktopLocalNotificationBackendTest {
     }
 
     @Test
+    fun nativeNotificationActionBringsAppForwardAndDispatchesActionPayloadOnce() {
+        val gateway = FakeDesktopSystemNotificationGateway()
+        var foregroundRequests = 0
+        val clickedPayloads = mutableListOf<NotificationPayload>()
+        val payload = mapOf(
+            "request_id" to "request-action",
+            RequestNotificationFactory.META_REQUEST_KIND to RequestNotificationKind.DeviceShare.name,
+        )
+        val expectedActions = notificationActionsFor(payload)
+        val backend = DesktopLocalNotificationBackend(gateway) { onClick ->
+            foregroundRequests++
+            onClick()
+        }
+
+        assertTrue(
+            backend.notify(
+                id = 14,
+                title = "Incoming files",
+                body = "Choose an action",
+                payloadData = payload,
+                actions = expectedActions,
+                onClick = {},
+                onAction = { actionId, actionPayload ->
+                    clickedPayloads += actionPayload + (NotificationActionKeys.ACTION_ID to actionId)
+                },
+            )
+        )
+
+        val nativeActions = gateway.posts.single().actions
+        assertEquals(
+            expectedActions.map { action -> action.title },
+            nativeActions.map { action -> action.title },
+        )
+
+        nativeActions.first().onClick()
+        nativeActions.first().onClick()
+        gateway.posts.single().onActivated()
+
+        assertEquals(1, foregroundRequests)
+        assertEquals(
+            listOf(payload + (NotificationActionKeys.ACTION_ID to NotificationActionKeys.ACTION_SAVE)),
+            clickedPayloads,
+        )
+    }
+
+    @Test
     fun reusingIdDismissesPreviousNativeNotification() {
         val gateway = FakeDesktopSystemNotificationGateway()
         val backend = DesktopLocalNotificationBackend(gateway)

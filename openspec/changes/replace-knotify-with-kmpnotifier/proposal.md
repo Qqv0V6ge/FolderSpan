@@ -6,8 +6,7 @@ System notification delivery is five hand-rolled platform implementations (~756 
 
 - Replace `io.github.kdroidfilter:knotify:0.4.3` with `io.github.mirzemehdi:kmpnotifier-local` (local notifications only; the Firebase push module is explicitly not adopted), plus the JVM-only `dev.nucleusframework:nucleus.notification-common:2.4.6` native desktop adapter.
 - **BREAKING** Delete all five `LocalNotifier` actuals (android, ios, jvm, js, wasmJs). `LocalNotifier` becomes a single `commonMain` object: Android/iOS delegate to `KMPNotifier.localNotifier`, while Desktop/Web install small capability-preserving backends. The existing `notify(id, title, body, payloadData): Boolean` / `remove(id)` / `addClickListener` contract and the `notification_action_id` payload convention remain unchanged for callers.
-- Action buttons become per-notification `NotificationAction`s on Android and iOS (replacing hand-rolled `PendingIntent`s on Android and one-time `UNNotificationCategory` registration on iOS — action labels now follow the app language at post time instead of being frozen at init).
-- **BREAKING (desktop UX)**: Desktop system notifications lose inline action buttons and move to the Web model: the notification is an attention signal, actions are completed in the in-app notification detail page. This aligns with the direction already set by the `notification-action-buttons` change (system notification carries at most a primary action).
+- Action buttons become per-notification `NotificationAction`s on Android, iOS, and Desktop (replacing hand-rolled `PendingIntent`s on Android and one-time `UNNotificationCategory` registration on iOS — action labels follow the app language at post time). Desktop maps the same actions into Nucleus native buttons and routes callbacks through the shared `notification_action_id` event contract.
 - Desktop does **not** use KMPNotifier's `TrayNotifier`/`JOptionPaneNotifier`. Nucleus dispatches through macOS UserNotifications, Windows Toast, or freedesktop D-Bus and returns an OS notification handle for replacement/removal. Unsupported or unpackaged environments report failure; there is no tray-balloon or modal-dialog fallback. macOS requires the packaged `.app` identity and requests alert authorization at desktop notification initialization.
 - **BREAKING (iOS integration)**: KMPNotifier owns the `UNUserNotificationCenter` delegate. The Swift `AppDelegate` notification methods and `NotificationClickBridge` are deleted; initialization moves to Swift `didFinishLaunching` so cold-start notification taps are captured (requires exporting `kmpnotifier-core`/`kmpnotifier-local` in the iOS framework).
 - Android `MainActivity` replaces `LocalNotifier.handleIntent(intent)` with `KMPNotifier.onCreateOrOnNewIntent(intent)`.
@@ -20,7 +19,7 @@ System notification delivery is five hand-rolled platform implementations (~756 
 
 ### New Capabilities
 
-- `local-system-notifications`: posting, updating, and removing system notifications across all five targets; delivery of body-tap and action-button events into the shared payload contract; per-platform initialization; desktop degradation model (no inline actions; actions continue in-app).
+- `local-system-notifications`: posting, updating, and removing system notifications across all five targets; delivery of body-tap and action-button events into the shared payload contract; per-platform initialization; native Desktop action buttons with Web-only inline-action degradation.
 
 ### Modified Capabilities
 
@@ -44,7 +43,7 @@ None. No existing spec covers system notification delivery (`device-share-reques
 **New / modified**
 
 - `core/src/commonMain/.../LocalNotifier.kt` — single object, event dedup, listener registry (was `expect`).
-- `core/src/jvmMain/.../notification/` — Nucleus-backed native desktop notifier and OS-handle lifecycle adapter.
+- `core/src/jvmMain/.../notification/` — Nucleus-backed native desktop notifier, action-button callback mapping, and OS-handle lifecycle adapter.
 - `core/src/{jsMain,wasmJsMain}/.../notification/` — browser Notification backends preserving permission gating, click payloads, id replacement, and removal.
 - `app/shared/src/commonMain/.../NotificationInitializer.kt` — common event-listener registration; obsolete platform actuals are deleted.
 - `app/desktopApp` — initializes the native desktop backend before composition; no notification-only tray icon is extracted or passed.

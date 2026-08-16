@@ -1,5 +1,6 @@
 package com.folderspan.notification
 
+import com.mmk.kmpnotifier.notification.NotificationAction
 import kotlin.js.JsName
 import kotlin.js.Promise
 
@@ -26,6 +27,8 @@ private object JsWebLocalNotificationBackend : LocalNotificationBackend {
         title: String,
         body: String,
         payloadData: NotificationPayload,
+        actions: List<NotificationAction>,
+        onAction: (String, NotificationPayload) -> Unit,
         onClick: (NotificationPayload) -> Unit,
     ): Boolean {
         if (!isSupported() || JsNotification.permission != PERMISSION_GRANTED) return false

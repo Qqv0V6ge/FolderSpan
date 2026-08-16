@@ -61,13 +61,13 @@ Body taps and action-button taps SHALL be delivered to registered common-code li
 - **WHEN** a notification interaction occurs before any listener is registered
 - **THEN** the event is buffered and delivered once a listener registers
 
-### Requirement: Action buttons on Android and iOS
+### Requirement: Action buttons on Android, iOS, and Desktop
 
-On Android and iOS, a notification SHALL be able to carry up to three action buttons whose labels follow the app language at the time the notification is posted. Tapping a button delivers the corresponding action id through the unified event stream.
+On Android, iOS, and Desktop, a notification SHALL be able to carry up to three action buttons whose labels follow the app language at the time the notification is posted. Tapping a button delivers the corresponding action id through the unified event stream. Desktop button rendering MAY depend on the native notification service's capabilities.
 
 #### Scenario: Request notification with actions
 
-- **WHEN** a device-request notification carrying a request kind is posted on Android or iOS
+- **WHEN** a device-request notification carrying a request kind is posted on Android, iOS, or Desktop
 - **THEN** the notification shows the action buttons defined for that kind and tapping one dispatches its action id
 
 #### Scenario: Language change between posts
@@ -75,9 +75,9 @@ On Android and iOS, a notification SHALL be able to carry up to three action but
 - **WHEN** the app language changes after the app has started
 - **THEN** notifications posted afterwards show action labels in the new language without an app restart
 
-### Requirement: Desktop and Web degradation model
+### Requirement: Desktop actions and Web degradation model
 
-Desktop JVM and Web notifications SHALL act as attention signals without inline action buttons. On desktop, tapping the notification body SHALL bring the app to the foreground and deliver the click event; on Web, the tap delivers the click event. Action handling for these targets happens in the in-app notification detail page.
+Desktop JVM notifications SHALL expose mapped request actions through native notification buttons when the host notification service supports them. Tapping either the body or an action button SHALL bring the app to the foreground and deliver the corresponding event. Web notifications SHALL remain attention signals without inline action buttons; Web actions are completed in the in-app notification detail page.
 
 #### Scenario: Desktop body tap
 
@@ -87,11 +87,11 @@ Desktop JVM and Web notifications SHALL act as attention signals without inline 
 #### Scenario: Desktop action completion
 
 - **WHEN** a desktop notification represents an actionable request
-- **THEN** the user completes the action from the in-app notification detail page reached via the click or the in-app notification center
+- **THEN** the native notification receives the mapped action buttons, and tapping one foregrounds the app and dispatches that action id exactly once
 
 ### Requirement: Desktop resource hygiene
 
-Each desktop system notification SHALL release its tracked OS handle automatically when it is clicked, dismissed, fails asynchronously, is replaced by the same app id, or is explicitly removed. Explicit removal SHALL dismiss the corresponding native notification when it is still visible.
+Each desktop system notification SHALL release its tracked OS handle automatically when its body or an action button is clicked, it is dismissed, it fails asynchronously, it is replaced by the same app id, or it is explicitly removed. Explicit removal SHALL dismiss the corresponding native notification when it is still visible.
 
 #### Scenario: Notification ignored
 

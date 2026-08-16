@@ -1,5 +1,6 @@
 package com.folderspan.notification
 
+import com.mmk.kmpnotifier.notification.NotificationAction
 import dev.nucleusframework.notification.AuthorizationOption
 import dev.nucleusframework.notification.NotificationCenter
 import dev.nucleusframework.notification.common.NotificationManager
@@ -19,9 +20,15 @@ fun initializeDesktopNotificationBackend() {
 internal data class DesktopSystemNotification(
     val title: String,
     val body: String,
+    val actions: List<DesktopSystemNotificationAction>,
     val onActivated: () -> Unit,
     val onDismissed: () -> Unit,
     val onFailed: () -> Unit,
+)
+
+internal data class DesktopSystemNotificationAction(
+    val title: String,
+    val onClick: () -> Unit,
 )
 
 internal fun interface DesktopSystemNotificationHandle {
@@ -52,6 +59,8 @@ internal class DesktopLocalNotificationBackend(
         title: String,
         body: String,
         payloadData: NotificationPayload,
+        actions: List<NotificationAction>,
+        onAction: (String, NotificationPayload) -> Unit,
         onClick: (NotificationPayload) -> Unit,
     ): Boolean {
         if (!gateway.isAvailable()) return false
@@ -62,6 +71,13 @@ internal class DesktopLocalNotificationBackend(
             DesktopSystemNotification(
                 title = title,
                 body = body,
+                actions = actions.map { action ->
+                    DesktopSystemNotificationAction(title = action.title) {
+                        if (removeIfActive(id, token)) {
+                            dispatchClick { onAction(action.id, payloadData) }
+                        }
+                    }
+                },
                 onActivated = {
                     if (removeIfActive(id, token)) {
                         dispatchClick { onClick(payloadData) }
@@ -122,7 +138,11 @@ private class NucleusDesktopSystemNotificationGateway(
                     onActivated = notification.onActivated,
                     onDismissed = { notification.onDismissed() },
                     onFailed = notification.onFailed,
-                ).send()
+                ) {
+                    notification.actions.forEach { action ->
+                        button(action.title, action.onClick)
+                    }
+                }.send()
             ) {
                 is NotificationResult.Success -> DesktopSystemNotificationHandle {
                     result.handle.dismiss()
