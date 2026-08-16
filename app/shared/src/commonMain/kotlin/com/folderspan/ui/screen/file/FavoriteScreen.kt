@@ -29,7 +29,6 @@ import com.folderspan.ui.components.filter.FilterOptionChip
 import com.folderspan.ui.components.filter.FilterSectionCard
 import com.folderspan.ui.components.filter.FilterSheetFrame
 import com.folderspan.ui.components.grid.GridList
-import com.folderspan.ui.components.grid.GridListErrorState
 import com.folderspan.ui.components.grid.GridListFabPadding
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.state.file.FileFavoriteState
@@ -407,11 +406,7 @@ class FavoriteScreen : AppScreenRoute {
         ) { item ->
             GridList(
                 modifier = Modifier.padding(item),
-                errorState = if (filteredFavorites.isEmpty()) {
-                    GridListErrorState.EmptyData()
-                } else {
-                    null
-                },
+                isEmpty = filteredFavorites.isEmpty(),
                 floatingActionButtonPadding = if (isSelectionMode) 0.dp else GridListFabPadding
             ) {
                 items(

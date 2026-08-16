@@ -23,7 +23,6 @@ import com.folderspan.data.device.DeviceRole
 import com.folderspan.db.DevicePermission
 import com.folderspan.db.FolderSpanDatabase
 import com.folderspan.ui.components.grid.GridList
-import com.folderspan.ui.components.grid.GridListErrorState
 import com.folderspan.ui.components.grid.GridListFabPadding
 import com.folderspan.ui.components.dialog.SearchDialog
 import com.folderspan.ui.components.scaffold.AppScaffold
@@ -104,11 +103,7 @@ class DeviceRoleScreen : AppScreenRoute {
         ) { paddingValues ->
             GridList(
                 modifier = Modifier.padding(paddingValues),
-                errorState = if (filteredRoles.isEmpty()) {
-                    GridListErrorState.EmptyData()
-                } else {
-                    null
-                },
+                isEmpty = filteredRoles.isEmpty(),
                 floatingActionButtonPadding = GridListFabPadding
             ) {
                 itemsIndexed(

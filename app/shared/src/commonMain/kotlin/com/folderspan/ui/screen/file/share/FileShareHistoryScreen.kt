@@ -19,7 +19,6 @@ import com.folderspan.data.file.ShareHistoryStore
 import com.folderspan.ui.components.fileshare.FileShareHistoryDetailDialog
 import com.folderspan.ui.components.fileshare.FileShareHistoryListItem
 import com.folderspan.ui.components.grid.GridList
-import com.folderspan.ui.components.grid.GridListErrorState
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.state.file.FileShareStatus
 import com.folderspan.ui.navigation.AppScreenRoute
@@ -162,11 +161,7 @@ class FileShareHistoryScreen : AppScreenRoute {
 
                 GridList(
                     modifier = Modifier.fillMaxSize(),
-                    errorState = if (histories.isEmpty()) {
-                        GridListErrorState.EmptyData()
-                    } else {
-                        null
-                    }
+                    isEmpty = histories.isEmpty(),
                 ) {
                     items(
                         items = histories,

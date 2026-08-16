@@ -63,7 +63,6 @@ import com.folderspan.ui.components.combinedClickableWithContextClick
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.components.file.FileIcon
 import com.folderspan.ui.components.grid.GridList
-import com.folderspan.ui.components.grid.GridListErrorState
 import com.folderspan.ui.state.file.FileRecentState
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.main.DeviceState
@@ -386,11 +385,7 @@ class RecentScreen : AppScreenRoute {
             val isSelectionMode = selectedIds.isNotEmpty()
             GridList(
                 modifier = Modifier.padding(paddingValues),
-                errorState = if (filteredRecents.isEmpty()) {
-                    GridListErrorState.EmptyData()
-                } else {
-                    null
-                }
+                isEmpty = filteredRecents.isEmpty(),
             ) {
                 if (filteredRecents.isEmpty()) return@GridList
                 items(filteredRecents, key = { item ->  item.id }) { recent ->

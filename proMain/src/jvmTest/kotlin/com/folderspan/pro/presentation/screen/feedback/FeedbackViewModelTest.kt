@@ -13,6 +13,7 @@ import com.folderspan.pro.testing.FakeFeedbackRepository
 import com.folderspan.pro.testing.FakeUserRepository
 import com.folderspan.pro.testing.feedbackCase
 import com.folderspan.pro.testing.feedbackSummary
+import com.folderspan.ui.components.pagestate.PageAppendState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -98,6 +99,37 @@ class FeedbackViewModelTest {
         advanceUntilIdle()
         assertEquals(listOf("one", "two", "three"), viewModel.state.value.items.map { it.uuid })
         assertEquals("offline", viewModel.state.value.refreshMessage)
+    }
+
+    @Test
+    fun listKeepsLoadedItemsAndSurfacesAppendErrorWhenLoadMoreFails() = runTest {
+        val repository = FakeFeedbackRepository()
+        var call = 0
+        repository.listHandler = { _, _ ->
+            call++
+            when (call) {
+                1 -> ApiResult.Success(FeedbackPage(listOf(feedbackSummary("one"), feedbackSummary("two")), 4))
+                else -> ApiResult.Failure("page 2 down")
+            }
+        }
+        val viewModel = FeedbackTicketListViewModel(
+            FeedbackSessionService(repository, FakeUserRepository(), sessionProvider = { null }),
+            onUnauthorized = {},
+        )
+        viewModel.onSessionChanged(AuthSession("token"))
+
+        viewModel.load(refresh = true)
+        advanceUntilIdle()
+        viewModel.load(refresh = false)
+        advanceUntilIdle()
+
+        assertEquals(listOf("one", "two"), viewModel.state.value.items.map { it.uuid })
+        assertEquals("page 2 down", viewModel.state.value.errorMessage)
+        assertEquals(null, viewModel.state.value.refreshMessage)
+        assertEquals(
+            PageAppendState.Error("page 2 down"),
+            viewModel.state.value.toPageAppendState(),
+        )
     }
 
     @Test

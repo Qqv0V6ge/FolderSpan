@@ -16,7 +16,6 @@ import com.folderspan.permission.PermissionStatus
 import com.folderspan.permission.PlatformPermission
 import com.folderspan.permission.PlatformPermissionProvider
 import com.folderspan.ui.components.grid.GridList
-import com.folderspan.ui.components.grid.GridListErrorState
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.effects.OnAppResumeEffect
 import com.folderspan.ui.navigation.AppScreenRoute
@@ -72,11 +71,7 @@ class PermissionSettingsScreen : AppScreenRoute {
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding),
-                errorState = if (permissions.isEmpty()) {
-                    GridListErrorState.EmptyData()
-                } else {
-                    null
-                }
+                isEmpty = permissions.isEmpty(),
             ) {
                 items(permissions, key = { item ->  item.id }) { permission ->
                     val status = statusMap[permission.id] ?: PermissionStatus.NotDetermined

@@ -22,7 +22,6 @@ import com.folderspan.ui.components.bookmark.BookmarkListItem
 import com.folderspan.ui.components.dialog.BookmarkBatchDeleteDialog
 import com.folderspan.ui.components.dialog.BookmarkEditorDialog
 import com.folderspan.ui.components.grid.GridList
-import com.folderspan.ui.components.grid.GridListErrorState
 import com.folderspan.ui.components.grid.GridListFabPadding
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.state.file.*
@@ -211,11 +210,7 @@ class BookmarkManageScreen : AppScreenRoute {
                     .fillMaxSize()
                     .padding(innerPadding),
                 state = lazyGridState,
-                errorState = if (filteredItems.isEmpty()) {
-                    GridListErrorState.EmptyData()
-                } else {
-                    null
-                },
+                isEmpty = filteredItems.isEmpty(),
                 floatingActionButtonPadding = if (isSelectionMode || isSortMode) 0.dp else GridListFabPadding
             ) {
                 items(

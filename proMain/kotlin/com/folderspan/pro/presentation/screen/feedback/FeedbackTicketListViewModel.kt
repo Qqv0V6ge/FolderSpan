@@ -72,7 +72,7 @@ class FeedbackTicketListViewModel(
                 it.copy(
                     isLoading = refresh || it.items.isEmpty(),
                     isLoadingMore = !refresh && it.items.isNotEmpty(),
-                    errorMessage = if (it.items.isEmpty()) null else it.errorMessage,
+                    errorMessage = null,
                     refreshMessage = null,
                 )
             }
@@ -95,11 +95,15 @@ class FeedbackTicketListViewModel(
                         page = nextPage,
                         hasMore = unique.size < result.data.total && result.data.items.isNotEmpty(),
                         errorMessage = null,
+                        refreshMessage = null,
                     )
                 }
                 is ApiResult.Failure -> _state.update { state ->
-                    if (state.items.isEmpty()) state.copy(errorMessage = result.message)
-                    else state.copy(refreshMessage = result.message)
+                    when {
+                        state.items.isEmpty() -> state.copy(errorMessage = result.message)
+                        refresh -> state.copy(refreshMessage = result.message)
+                        else -> state.copy(errorMessage = result.message)
+                    }
                 }
             }
             _state.update { it.copy(isLoading = false, isLoadingMore = false) }

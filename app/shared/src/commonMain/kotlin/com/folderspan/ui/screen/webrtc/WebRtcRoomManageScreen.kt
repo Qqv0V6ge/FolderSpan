@@ -27,7 +27,6 @@ import com.folderspan.ui.components.filter.FilterOptionChip
 import com.folderspan.ui.components.filter.FilterSectionCard
 import com.folderspan.ui.components.filter.FilterSheetFrame
 import com.folderspan.ui.components.grid.GridList
-import com.folderspan.ui.components.grid.GridListErrorState
 import com.folderspan.ui.components.grid.GridListFabPadding
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.navigation.AppScreenRoute
@@ -319,11 +318,7 @@ class WebRtcRoomManageScreen : AppScreenRoute {
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding),
-                errorState = if (filteredRooms.isEmpty()) {
-                    GridListErrorState.EmptyData()
-                } else {
-                    null
-                },
+                isEmpty = filteredRooms.isEmpty(),
                 floatingActionButtonPadding = if (!selectionMode) GridListFabPadding else 0.dp
             ) {
                 items(

@@ -29,6 +29,10 @@ import com.folderspan.pro.core.ui.components.ProSnackbarHost
 import com.folderspan.pro.core.ui.components.proSnackbarPrompt
 import com.folderspan.pro.domain.model.FeedbackAttachment
 import com.folderspan.pro.domain.model.FeedbackEvent
+import com.folderspan.ui.components.pagestate.PageErrorState
+import com.folderspan.ui.components.pagestate.PageErrorType
+import com.folderspan.ui.components.pagestate.PageStateLayout
+import com.folderspan.ui.components.pagestate.resolvePageViewState
 import kotlinx.coroutines.launch
 
 @Composable
@@ -68,17 +72,19 @@ internal fun FeedbackTicketDetailPane(
         modifier = modifier.testTag(FeedbackTicketDetailPaneTestTag),
         contentAlignment = Alignment.TopCenter,
     ) {
-        when {
-            state.isLoading && state.ticket == null -> CircularProgressIndicator(Modifier.padding(48.dp))
-            state.errorMessage != null && state.ticket == null -> Column(
-                modifier = Modifier.widthIn(max = 520.dp).padding(28.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(state.errorMessage, color = MaterialTheme.colorScheme.error)
-                Button(onClick = onRefresh) { Text(AppStrings.ui_try_again) }
-            }
-            state.ticket != null -> FeedbackTicketDetailContent(
+        PageStateLayout(
+            state = resolvePageViewState(
+                isLoading = state.isLoading && state.ticket == null,
+                errorState = state.errorMessage?.takeIf { state.ticket == null }?.let { message ->
+                    PageErrorState(PageErrorType.General, message)
+                },
+                isEmpty = state.ticket == null,
+                emptyMessage = AppStrings.ui_feedback_ticket_detail,
+            ),
+            modifier = Modifier.fillMaxSize(),
+            onRetry = onRefresh,
+        ) {
+            FeedbackTicketDetailContent(
                 state = state,
                 busy = busy,
                 onEditContentChange = onEditContentChange,

@@ -17,7 +17,6 @@ import androidx.compose.ui.unit.dp
 import com.folderspan.data.main.device.DeviceType
 import com.folderspan.ui.components.dialog.SearchDialog
 import com.folderspan.ui.components.grid.GridList
-import com.folderspan.ui.components.grid.GridListErrorState
 import com.folderspan.ui.components.scaffold.AppScaffold
 
 internal val defaultDeviceTypeOptions: List<Pair<DeviceType?, String>> = listOf(
@@ -43,7 +42,8 @@ internal fun DeviceListScaffold(
     onDeviceTypeChange: (DeviceType?) -> Unit,
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier,
-    emptyErrorState: GridListErrorState? = GridListErrorState.EmptyData(),
+    isEmpty: Boolean = false,
+    emptyMessage: String? = null,
     content: LazyGridScope.() -> Unit
 ) {
     if (showSearchDialog) {
@@ -107,7 +107,11 @@ internal fun DeviceListScaffold(
             }
 
             GridList(
-                errorState = emptyErrorState
+                isEmpty = isEmpty,
+                emptyMessage = emptyMessage,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
             ) {
                 content()
             }

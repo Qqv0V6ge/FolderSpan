@@ -352,6 +352,7 @@
     <string name="ui_loading_failed">Loading failed</string>
     <string name="ui_load_more">Load more</string>
     <string name="ui_failed_load_more">Failed to load more.</string>
+    <string name="ui_no_more_data">No more data</string>
     <string name="ui_load_data_editing_page">Load the data editing page</string>
     <string name="ui_dynamic_color_selection">Dynamic color selection</string>
     <string name="ui_contains_subdirectories">Contains subdirectories</string>

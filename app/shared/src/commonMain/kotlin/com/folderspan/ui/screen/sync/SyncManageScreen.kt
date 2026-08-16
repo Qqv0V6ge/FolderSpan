@@ -22,7 +22,6 @@ import com.folderspan.ui.components.filter.FilterOptionChip
 import com.folderspan.ui.components.filter.FilterSectionCard
 import com.folderspan.ui.components.filter.FilterSheetFrame
 import com.folderspan.ui.components.grid.GridList
-import com.folderspan.ui.components.grid.GridListErrorState
 import com.folderspan.ui.components.grid.GridListFabPadding
 import com.folderspan.ui.components.model.StringMapUiState
 import com.folderspan.ui.components.scaffold.AppScaffold
@@ -334,14 +333,11 @@ object SyncManageScreen : AppScreenRoute {
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(paddingValues),
-                errorState = if (displayTasks.isEmpty()) {
-                    if (tasks.isEmpty()) {
-                        GridListErrorState.EmptyData(AppStrings.ui_no_sync_tasks_yet)
-                    } else {
-                        GridListErrorState.EmptyData(AppStrings.ui_no_matching_sync_task)
-                    }
+                isEmpty = displayTasks.isEmpty(),
+                emptyMessage = if (tasks.isEmpty()) {
+                    AppStrings.ui_no_sync_tasks_yet
                 } else {
-                    null
+                    AppStrings.ui_no_matching_sync_task
                 },
                 floatingActionButtonPadding = if (showBatchActions || showAddAction) {
                     GridListFabPadding

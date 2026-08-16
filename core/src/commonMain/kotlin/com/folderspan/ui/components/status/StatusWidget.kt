@@ -2,13 +2,13 @@ package com.folderspan.ui.components.status
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,14 +67,17 @@ fun StatusWidget(
                 )
             }
             if (actionLabel != null && onAction != null) {
-                TextButton(
+                Button(
                     onClick = onAction,
-                    modifier = Modifier.sizeIn(
-                        minHeight = StatusWidgetDefaults.MinimumTouchTarget,
-                    ),
-                    colors = ButtonDefaults.textButtonColors(contentColor = contentColor),
+                    modifier = Modifier
+                        .padding(top = StatusWidgetDefaults.ActionTopSpacing)
+                        .widthIn(min = StatusWidgetDefaults.ActionMinWidth)
+                        .heightIn(min = StatusWidgetDefaults.MinimumTouchTarget),
                 ) {
-                    Text(actionLabel)
+                    Text(
+                        text = actionLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                    )
                 }
             }
         }
@@ -84,6 +87,8 @@ fun StatusWidget(
 object StatusWidgetDefaults {
     val ContentPadding = 24.dp
     val ContentSpacing = 12.dp
+    val ActionTopSpacing = 8.dp
+    val ActionMinWidth = 160.dp
     val VisualSize = 48.dp
     val MinimumTouchTarget = 48.dp
 }

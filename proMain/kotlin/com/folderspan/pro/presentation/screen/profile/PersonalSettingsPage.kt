@@ -10,6 +10,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.folderspan.pro.core.ui.components.*
+import com.folderspan.ui.components.pagestate.PageErrorState
+import com.folderspan.ui.components.pagestate.PageErrorType
+import com.folderspan.ui.components.pagestate.PageStateLayout
+import com.folderspan.ui.components.pagestate.resolvePageViewState
 import kotlinx.coroutines.launch
 
 @Composable
@@ -54,56 +58,54 @@ fun PersonalSettingsPage(
             onNavigateBack = onNavigateBack,
             onLogout = onLogout
         ) { _, maxContentWidth, requestLogout ->
-            Column(
+            PageStateLayout(
+                state = resolvePageViewState(
+                    isLoading = state.isLoading && state.targets.isEmpty(),
+                    errorState = state.pageErrorMessage?.let { PageErrorState(PageErrorType.General) },
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = maxContentWidth),
-                verticalArrangement = Arrangement.spacedBy(22.dp)
+                fillMaxSize = false,
+                loading = {
+                    UserProfileLoadingState(
+                        title = AppStrings.ui_looking_available_settings,
+                        description = AppStrings.ui_settings_that_can_copied_this_device_will_read_first,
+                    )
+                },
+                error = {
+                    UserProfileFallbackState(
+                        title = AppStrings.ui_unable_read_personalized_settings_moment,
+                        description = AppStrings.ui_there_currently_no_settings_display_please_try_again_later,
+                        primaryLabel = AppStrings.ui_try_again,
+                        onPrimary = onRefresh,
+                        secondaryLabel = AppStrings.ui_log_out,
+                        onSecondary = requestLogout,
+                    )
+                },
             ) {
-                when {
-                    state.isLoading && state.targets.isEmpty() -> {
-                        UserProfileLoadingState(
-                            title = AppStrings.ui_looking_available_settings,
-                            description = AppStrings.ui_settings_that_can_copied_this_device_will_read_first,
-                        )
-                    }
-
-                    state.pageErrorMessage != null -> {
-                        UserProfileFallbackState(
-                            title = AppStrings.ui_unable_read_personalized_settings_moment,
-                            description = AppStrings.ui_there_currently_no_settings_display_please_try_again_later,
-                            primaryLabel = AppStrings.ui_try_again,
-                            onPrimary = onRefresh,
-                            secondaryLabel = AppStrings.ui_log_out,
-                            onSecondary = requestLogout
-                        )
-                    }
-
-                    else -> {
-                        PersonalSettingsTargetListCard(
-                            targets = state.targets,
-                            total = state.targetTotal,
-                            activeRequestHeaderDeviceKey = state.activeRequestHeaderDeviceKey,
-                            isActionSubmitting = state.isTargetActionSubmitting,
-                            onUseTargetRequest = onUseTarget,
-                            onCancelUseTargetRequest = onCancelUseTarget,
-                            onCopyTargetRequest = { target ->
-                                scope.launch {
-                                    val result = snackbarHostState.showProSnackbar(
-                                        message = AppStrings.ui_copy_arg0_this_device.format(arg0 = target.name),
-                                        tone = AuthStatusTone.Info,
-                                        actionLabel = AppStrings.ui_confirm,
-                                        withDismissAction = true,
-                                    )
-                                    if (result == SnackbarResult.ActionPerformed) {
-                                        onCloneTarget(target)
-                                    }
-                                }
-                            },
-                            onDeleteTargetRequest = { targetPendingDelete = it }
-                        )
-                    }
-                }
+                PersonalSettingsTargetListCard(
+                    targets = state.targets,
+                    total = state.targetTotal,
+                    activeRequestHeaderDeviceKey = state.activeRequestHeaderDeviceKey,
+                    isActionSubmitting = state.isTargetActionSubmitting,
+                    onUseTargetRequest = onUseTarget,
+                    onCancelUseTargetRequest = onCancelUseTarget,
+                    onCopyTargetRequest = { target ->
+                        scope.launch {
+                            val result = snackbarHostState.showProSnackbar(
+                                message = AppStrings.ui_copy_arg0_this_device.format(arg0 = target.name),
+                                tone = AuthStatusTone.Info,
+                                actionLabel = AppStrings.ui_confirm,
+                                withDismissAction = true,
+                            )
+                            if (result == SnackbarResult.ActionPerformed) {
+                                onCloneTarget(target)
+                            }
+                        }
+                    },
+                    onDeleteTargetRequest = { targetPendingDelete = it },
+                )
             }
         }
 
