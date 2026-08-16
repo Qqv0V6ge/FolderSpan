@@ -21,13 +21,13 @@ fun reconcileBackStackWithSession(
 
 fun popBackStack(backStack: MutableList<in ProRoute>): Boolean {
     if (backStack.size <= 1) return false
-    backStack.removeLast()
+    backStack.removeAt(backStack.lastIndex)
     return true
 }
 
 fun discardPendingSignIn(backStack: MutableList<in ProRoute>): Boolean {
     if (backStack.lastOrNull() !is ProPendingLoginRoute) return false
-    backStack.removeLast()
+    backStack.removeAt(backStack.lastIndex)
     return true
 }
 
