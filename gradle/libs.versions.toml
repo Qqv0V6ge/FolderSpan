@@ -76,6 +76,7 @@ multiplatform-settings = "1.3.0"
 build-config = "6.0.10"
 qrcoder = "4.5.0"
 kmpnotifier = "2.0.0"
+nucleus = "2.4.6"
 
 # 测试
 junit = "4.13.2"
@@ -200,6 +201,7 @@ multiplatform-settings-test = { module = "com.russhwolf:multiplatform-settings-t
 qrcoder = { module = "io.github.g0dkar:qrcode-kotlin", version.ref = "qrcoder" }
 kmpnotifier-core = { module = "io.github.mirzemehdi:kmpnotifier-core", version.ref = "kmpnotifier" }
 kmpnotifier-local = { module = "io.github.mirzemehdi:kmpnotifier-local", version.ref = "kmpnotifier" }
+nucleus-notification-common = { module = "dev.nucleusframework:nucleus.notification-common", version.ref = "nucleus" }
 
 [plugins]
 # Android 平台

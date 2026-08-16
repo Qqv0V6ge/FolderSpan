@@ -1,37 +1,51 @@
 package com.folderspan.notification
 
+import dev.nucleusframework.notification.AuthorizationOption
+import dev.nucleusframework.notification.NotificationCenter
+import dev.nucleusframework.notification.common.NotificationManager
+import dev.nucleusframework.notification.common.NotificationResult
+import dev.nucleusframework.notification.common.notification
 import java.awt.Desktop
-import java.awt.Image
-import java.awt.SystemTray
-import java.awt.TrayIcon
+import java.awt.EventQueue
 import java.awt.Window
-import java.awt.image.BufferedImage
-import java.io.File
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.Executors
-import java.util.concurrent.ScheduledFuture
-import java.util.concurrent.TimeUnit
-import javax.imageio.ImageIO
 
-fun initializeDesktopNotificationBackend(notificationIconPath: String?) {
-    LocalNotifier.installPlatformBackend(
-        DesktopLocalNotificationBackend(notificationIconPath)
-    )
+fun initializeDesktopNotificationBackend() {
+    val gateway = NucleusDesktopSystemNotificationGateway()
+    gateway.initialize()
+    LocalNotifier.installPlatformBackend(DesktopLocalNotificationBackend(gateway))
+}
+
+internal data class DesktopSystemNotification(
+    val title: String,
+    val body: String,
+    val onActivated: () -> Unit,
+    val onDismissed: () -> Unit,
+    val onFailed: () -> Unit,
+)
+
+internal fun interface DesktopSystemNotificationHandle {
+    fun dismiss()
+}
+
+internal interface DesktopSystemNotificationGateway {
+    fun initialize()
+
+    fun isAvailable(): Boolean
+
+    fun post(notification: DesktopSystemNotification): DesktopSystemNotificationHandle?
 }
 
 internal class DesktopLocalNotificationBackend(
-    notificationIconPath: String?,
+    private val gateway: DesktopSystemNotificationGateway,
+    private val dispatchClick: ((() -> Unit) -> Unit) = ::dispatchDesktopNotificationClick,
 ) : LocalNotificationBackend {
     private data class ActiveNotification(
-        val trayIcon: TrayIcon,
-        val cleanupTask: ScheduledFuture<*>,
+        val token: Any,
+        val handle: DesktopSystemNotificationHandle,
     )
 
     private val activeNotifications = ConcurrentHashMap<Int, ActiveNotification>()
-    private val cleanupExecutor = Executors.newSingleThreadScheduledExecutor { task ->
-        Thread(task, "folderspan-notification-cleanup").apply { isDaemon = true }
-    }
-    private val notificationImage = loadNotificationImage(notificationIconPath)
 
     override fun notify(
         id: Int,
@@ -40,55 +54,87 @@ internal class DesktopLocalNotificationBackend(
         payloadData: NotificationPayload,
         onClick: (NotificationPayload) -> Unit,
     ): Boolean {
-        if (!isSupported()) return false
+        if (!gateway.isAvailable()) return false
         remove(id)
-        val tray = runCatching { SystemTray.getSystemTray() }.getOrNull() ?: return false
-        val trayIcon = TrayIcon(notificationImage).apply {
-            isImageAutoSize = true
-            toolTip = title
-        }
-        trayIcon.addActionListener {
-            if (!removeIfActive(id, trayIcon)) return@addActionListener
-            bringAppToFront()
-            onClick(payloadData)
-        }
-        return runCatching {
-            tray.add(trayIcon)
-            val cleanupTask = cleanupExecutor.schedule(
-                { removeIfActive(id, trayIcon) },
-                DISPLAY_TIMEOUT_SECONDS,
-                TimeUnit.SECONDS,
+
+        val token = Any()
+        val handle = gateway.post(
+            DesktopSystemNotification(
+                title = title,
+                body = body,
+                onActivated = {
+                    if (removeIfActive(id, token)) {
+                        dispatchClick { onClick(payloadData) }
+                    }
+                },
+                onDismissed = { removeIfActive(id, token) },
+                onFailed = { removeIfActive(id, token) },
             )
-            activeNotifications[id] = ActiveNotification(trayIcon, cleanupTask)
-            trayIcon.displayMessage(title, body, TrayIcon.MessageType.NONE)
-            true
-        }.getOrElse {
-            removeIfActive(id, trayIcon)
-            runCatching { tray.remove(trayIcon) }
-            false
-        }
-    }
+        ) ?: return false
 
-    override fun remove(id: Int) {
-        val active = activeNotifications.remove(id) ?: return
-        removeFromTray(active)
-    }
-
-    private fun removeIfActive(id: Int, trayIcon: TrayIcon): Boolean {
-        val active = activeNotifications[id] ?: return false
-        if (active.trayIcon !== trayIcon || !activeNotifications.remove(id, active)) return false
-        removeFromTray(active)
+        activeNotifications[id] = ActiveNotification(token, handle)
         return true
     }
 
-    private fun removeFromTray(active: ActiveNotification) {
-        active.cleanupTask.cancel(false)
-        runCatching { SystemTray.getSystemTray().remove(active.trayIcon) }
+    override fun remove(id: Int) {
+        activeNotifications.remove(id)?.handle?.dismiss()
     }
 
-    private fun isSupported(): Boolean = runCatching { SystemTray.isSupported() }.getOrDefault(false)
+    private fun removeIfActive(id: Int, token: Any): Boolean {
+        val active = activeNotifications[id] ?: return false
+        if (active.token !== token) return false
+        return activeNotifications.remove(id, active)
+    }
+}
 
-    private fun bringAppToFront() {
+private class NucleusDesktopSystemNotificationGateway(
+    private val isMacOs: Boolean = System.getProperty("os.name", "").contains("mac", ignoreCase = true),
+) : DesktopSystemNotificationGateway {
+    @Volatile
+    private var macAuthorizationDenied = false
+
+    override fun initialize() {
+        runCatching { NotificationManager.initialize() }
+        if (isMacOs) {
+            runCatching {
+                if (NotificationCenter.isAvailable) {
+                    NotificationCenter.requestAuthorization(setOf(AuthorizationOption.ALERT)) { granted, _ ->
+                        macAuthorizationDenied = !granted
+                    }
+                }
+            }.onFailure {
+                macAuthorizationDenied = true
+            }
+        }
+    }
+
+    override fun isAvailable(): Boolean {
+        if (macAuthorizationDenied) return false
+        return runCatching { NotificationManager.isAvailable() }.getOrDefault(false)
+    }
+
+    override fun post(notification: DesktopSystemNotification): DesktopSystemNotificationHandle? {
+        return runCatching {
+            when (
+                val result = notification(
+                    title = notification.title,
+                    message = notification.body,
+                    onActivated = notification.onActivated,
+                    onDismissed = { notification.onDismissed() },
+                    onFailed = notification.onFailed,
+                ).send()
+            ) {
+                is NotificationResult.Success -> DesktopSystemNotificationHandle {
+                    result.handle.dismiss()
+                }
+                is NotificationResult.Failure -> null
+            }
+        }.getOrNull()
+    }
+}
+
+private fun dispatchDesktopNotificationClick(onClick: () -> Unit) {
+    EventQueue.invokeLater {
         Window.getWindows()
             .filter { window -> window.isDisplayable }
             .forEach { window ->
@@ -101,16 +147,6 @@ internal class DesktopLocalNotificationBackend(
                 Desktop.getDesktop().requestForeground(true)
             }
         }
-    }
-
-    private fun loadNotificationImage(path: String?): Image {
-        return path
-            ?.let(::File)
-            ?.takeIf { file -> file.isFile }
-            ?.let { file -> runCatching { ImageIO.read(file) }.getOrNull() }
-            ?: BufferedImage(FALLBACK_ICON_SIZE, FALLBACK_ICON_SIZE, BufferedImage.TYPE_INT_ARGB)
+        onClick()
     }
 }
-
-private const val DISPLAY_TIMEOUT_SECONDS = 15L
-private const val FALLBACK_ICON_SIZE = 32

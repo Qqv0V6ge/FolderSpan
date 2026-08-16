@@ -4,6 +4,7 @@
 - [x] 1.2 In `core/build.gradle.kts`: remove `implementation(libs.knotify)` from `jvmMain.dependencies`; add `implementation(libs.kmpnotifier.local)` to `commonMain.dependencies`
 - [x] 1.3 In `app/shared/build.gradle.kts`: export `kmpnotifier-core` and `kmpnotifier-local` from the final `ComposeApp` iOS framework (needed for Swift-side initialization)
 - [x] 1.4 Verify the dependency resolves for all targets: `./gradlew :core:compileKotlinJvm` and a metadata/JS/Wasm compile (e.g. `./gradlew :core:compileKotlinJs :core:compileKotlinWasmJs`)
+- [x] 1.5 Add JVM-only `dev.nucleusframework:nucleus.notification-common:2.4.6`; verify its runtime graph and x64/ARM64 native artifacts for Linux, macOS, and Windows
 
 ## 2. Android device confirmation (verifies source-read findings on the 2.0.0 artifact)
 
@@ -19,19 +20,19 @@
 - [x] 3.5 Implement Boolean availability through the installed Desktop/Web backends and KMPNotifier initialization state on Android/iOS, without restoring the deleted `expect/actual` facade
 - [x] 3.6 Delete `core/src/androidMain/.../LocalNotifier.android.kt`, `LocalNotifier.ios.kt`, `LocalNotifier.js.kt`, `LocalNotifier.wasmJs.kt`
 
-## 4. Desktop AWT path (core/jvmMain)
+## 4. Desktop native notification path (core/jvmMain)
 
 - [x] 4.1 Delete `core/src/jvmMain/.../LocalNotifier.jvm.kt` (knotify usage, `.app` gate, payload map)
-- [x] 4.2 Create the custom AWT notifier in `core/src/jvmMain/kotlin/com/folderspan/notification/` (see design Decision 2): `SystemTray.isSupported()` guard returning false; `TrayIcon` + `displayMessage`; action listener → remove icon → `bringAppToFront()` + dispatch click; per-id timer (~15 s) removing icon and payload
-- [x] 4.3 Wire the desktop branch of the facade to this notifier (posting, removal, click dispatch, availability result)
-- [x] 4.4 Verify `./gradlew :core:jvmTest` passes; add/adjust unit tests for the facade's action mapping and dedup logic where JVM-testable
+- [x] 4.2 Replace the AWT tray notifier with a Nucleus adapter: native-service availability, synchronous result mapping, OS handle retention/removal, activation/dismiss/failure callbacks, and no tray/dialog fallback
+- [x] 4.3 Preserve click-to-foreground and payload dispatch; replace by app id and release handles after activation, dismissal, failure, or explicit removal
+- [x] 4.4 Add JVM contract tests for unavailable/post-failure behavior, click routing, same-id replacement, explicit removal, and asynchronous cleanup
 
 ## 5. Desktop entry point (app/desktopApp)
 
-- [x] 5.1 Reuse the packaged desktop `packaging/icon-512.png` and expose its runtime path, extracting it to a temporary file when launched from a JAR
-- [x] 5.2 In `main.kt`, call `KMPNotifier.initialize(NotificationPlatformConfiguration.Desktop(notificationIconPath = ...), LocalNotifications)` before `application {}`
+- [x] 5.1 Remove the notification-only temporary icon extraction; native system notifications use the packaged application identity/icon
+- [x] 5.2 In `main.kt`, keep KMPNotifier listener initialization, initialize the Nucleus backend before `application {}`, and request macOS alert authorization when running in a packaged `.app`
 - [x] 5.3 Remove `app/shared/src/jvmMain/.../NotificationInitializer.jvm.kt` per design Decision 8
-- [ ] 5.4 Manual verification on a desktop with AWT tray support: notification appears as tray balloon, click opens app and routes to the notification detail, tray icon disappears after click/timeout, no icon accumulation across multiple notifications (macOS 26.5 verification: display, same-ID replacement, and timeout cleanup pass, but clicking the Notification Center banner does not deliver an AWT `TrayIcon` action event, so foreground/detail routing remains blocked)
+- [ ] 5.4 Manual native verification: packaged macOS `.app`, installed Windows package, and Linux D-Bus session each display a system notification; body click opens the detail, same-id replacement/removal works, and no notification tray icon is created
 
 ## 6. Android migration
 
@@ -63,7 +64,8 @@
 
 ## 10. Final verification
 
-- [x] 10.1 `./gradlew :core:jvmTest :app:shared:jvmTest` green
+- [ ] 10.1 `./gradlew :core:jvmTest :app:shared:jvmTest` green (the notification suite and Shared JVM suite pass; the full Core suite currently has 21 unrelated failures in file/path authorization, one LAN timeout, and one WebRTC expectation; a representative file-authorization failure is also reproducible from an isolated `HEAD` worktree)
 - [x] 10.2 `./gradlew :app:androidApp:assembleDebug` green
-- [ ] 10.3 Full-platform smoke matrix (Android, desktop Linux or Windows, Web JS + Wasm, iOS device if available): post, click routing, action dispatch, removal (Web JS/Wasm, Android API 26/API 36, and iOS 26.5 simulator killed-app body-tap launch are covered; foreground/background and DeviceConnect strong-alert system-notification policies are unit-tested; desktop click routing, iOS action-button/language checks, and iOS physical-device coverage remain)
+- [ ] 10.3 Full-platform smoke matrix (Android, packaged desktop macOS/Windows/Linux, Web JS + Wasm, iOS device if available): post, click routing, action dispatch, removal (Web JS/Wasm, Android API 26/API 36, and iOS 26.5 simulator killed-app body-tap launch are covered; foreground/background and DeviceConnect strong-alert system-notification policies are unit-tested; native desktop display/click/removal, iOS action-button/language checks, and iOS physical-device coverage remain)
+- [x] 10.5 Build the macOS distributable and confirm its `.app` has bundle id `com.folderspan`, Nucleus notification jars, both macOS native architectures, and the required Java runtime modules
 - [x] 10.4 Confirm `notification-action-buttons` planning docs need no payload adjustment for the new facade (`notification_action_id` and string payload conventions are unchanged); note that it lands after this migration
