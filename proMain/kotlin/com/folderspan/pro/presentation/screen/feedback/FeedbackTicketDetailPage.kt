@@ -779,6 +779,9 @@ private fun FeedbackAttachments(
     onRetryUpload: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val visibleTransfer = transfer?.takeUnless {
+        it.phase == FeedbackAttachmentTransferPhase.Completed
+    }
     FeedbackSection(
         title = AppStrings.ui_feedback_attachments,
         modifier = modifier,
@@ -797,9 +800,9 @@ private fun FeedbackAttachments(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (transfer?.kind == FeedbackAttachmentTransferKind.Upload) {
+        if (visibleTransfer?.kind == FeedbackAttachmentTransferKind.Upload) {
             FeedbackAttachmentTransferProgress(
-                transfer = transfer,
+                transfer = visibleTransfer,
                 onCancel = onCancelTransfer,
                 onRetry = onRetryUpload,
                 modifier = Modifier.testTag(FeedbackUploadTransferProgressTestTag),
@@ -857,11 +860,11 @@ private fun FeedbackAttachments(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     if (
-                        transfer?.kind == FeedbackAttachmentTransferKind.Download &&
-                        transfer.attachmentUuid == attachment.uuid
+                        visibleTransfer?.kind == FeedbackAttachmentTransferKind.Download &&
+                        visibleTransfer.attachmentUuid == attachment.uuid
                     ) {
                         FeedbackAttachmentTransferProgress(
-                            transfer = transfer,
+                            transfer = visibleTransfer,
                             onCancel = onCancelTransfer,
                             compact = true,
                             modifier = Modifier.testTag(

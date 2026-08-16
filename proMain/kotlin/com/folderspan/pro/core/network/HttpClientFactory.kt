@@ -22,6 +22,8 @@ fun httpClient(): HttpClient = configuredHttpClient(useProxy = true)
 
 internal fun directHttpClient(): HttpClient = configuredHttpClient(useProxy = false)
 
+internal fun attachmentDownloadHttpClient(): HttpClient = HttpClient()
+
 private fun configuredHttpClient(useProxy: Boolean): HttpClient = HttpClient {
     installCommonConfig(useProxy = useProxy)
 }

@@ -2,8 +2,14 @@ package com.folderspan.pro.data.remote.api
 
 import com.folderspan.pro.core.common.ApiResult
 import com.folderspan.pro.core.common.JsonResult
+import com.folderspan.pro.core.common.apiCode
+import com.folderspan.pro.core.common.apiDataOrSelf
+import com.folderspan.pro.core.common.apiMessage
 import com.folderspan.pro.core.network.GatewayConfig
 import com.folderspan.pro.core.network.ReplayableRequestContent
+import com.folderspan.pro.core.network.defaultJson
+import com.folderspan.pro.data.mapper.longValue
+import com.folderspan.pro.data.mapper.stringValue
 import com.folderspan.pro.data.remote.dto.FeedbackDeleteRequest
 import com.folderspan.pro.data.remote.dto.FeedbackSubmitRequest
 import com.folderspan.pro.data.remote.dto.FeedbackSupplementRequest
@@ -24,6 +30,7 @@ import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsChannel
+import io.ktor.client.statement.bodyAsText
 import io.ktor.client.statement.HttpResponse
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
@@ -33,10 +40,13 @@ import io.ktor.util.generateNonceBlocking
 import io.ktor.utils.io.readAvailable
 import io.ktor.utils.io.ByteWriteChannel
 import io.ktor.utils.io.writeFully
+import kotlinx.serialization.json.JsonObject
+import strings.AppStrings
 
 class FeedbackApiService(
     client: HttpClient,
     config: GatewayConfig = GatewayConfig(),
+    private val attachmentDownloadClient: HttpClient = client,
 ) : BaseApiService(client, config) {
 
     suspend fun categories(): JsonResult = jsonCall {
@@ -136,20 +146,83 @@ class FeedbackApiService(
             ) { auth(token) }
         },
         transform = { response ->
-            val totalBytes = response.feedbackContentLength()
-            onProgress(FeedbackTransferProgress(0L, totalBytes))
-            FeedbackDownload(
-                fileName = parseFeedbackContentDispositionFileName(
-                    response.headers[HttpHeaders.ContentDisposition],
-                ),
-                contentType = response.headers[HttpHeaders.ContentType],
-                bytes = response.bodyAsChannel().readAllBytesBounded(
-                    limit = MAX_FEEDBACK_ATTACHMENT_BYTES,
-                    totalBytes = totalBytes,
+            val metadata = response.feedbackDownloadMetadataOrNull()
+            if (metadata == null) {
+                response.toFeedbackDownload(onProgress = onProgress)
+            } else {
+                val attachmentResponse = attachmentDownloadClient.get(metadata.url)
+                if (attachmentResponse.status.value !in 200..299) {
+                    throw ApiHttpStatusException(
+                        statusCode = attachmentResponse.status.value,
+                        message = AppStrings.ui_file_download_failed,
+                    )
+                }
+                attachmentResponse.toFeedbackDownload(
+                    metadata = metadata,
                     onProgress = onProgress,
-                ),
-            )
+                )
+            }
         },
+    )
+}
+
+private data class FeedbackDownloadMetadata(
+    val originalName: String?,
+    val contentType: String?,
+    val size: Long?,
+    val url: String,
+)
+
+private suspend fun HttpResponse.feedbackDownloadMetadataOrNull(): FeedbackDownloadMetadata? {
+    if (!isJsonResponse()) return null
+    val payload = defaultJson.parseToJsonElement(bodyAsText())
+    val code = payload.apiCode()
+    if (code != null && code != 0) {
+        throw ApiBusinessException(
+            apiCode = code,
+            message = payload.apiMessage() ?: AppStrings.ui_file_download_failed,
+        )
+    }
+    val data = payload.apiDataOrSelf() as? JsonObject
+        ?: throw IllegalStateException(AppStrings.ui_file_download_failed)
+    val size = data.longValue("size")
+    require(size == null || size in 0L..MAX_FEEDBACK_ATTACHMENT_BYTES) {
+        AppStrings.ui_feedback_attachment_limit
+    }
+    return FeedbackDownloadMetadata(
+        originalName = data.stringValue("originalName"),
+        contentType = data.stringValue("contentType"),
+        size = size,
+        url = data.stringValue("url")
+            ?: throw IllegalStateException(AppStrings.ui_file_download_failed),
+    )
+}
+
+private fun HttpResponse.isJsonResponse(): Boolean =
+    headers[HttpHeaders.ContentType]
+        ?.let { value -> runCatching { ContentType.parse(value) }.getOrNull() }
+        ?.match(ContentType.Application.Json) == true
+
+private suspend fun HttpResponse.toFeedbackDownload(
+    metadata: FeedbackDownloadMetadata? = null,
+    onProgress: FeedbackTransferProgressCallback,
+): FeedbackDownload {
+    val responseSize = feedbackContentLength()
+    val totalBytes = metadata?.size ?: responseSize
+    onProgress(FeedbackTransferProgress(0L, totalBytes))
+    val bytes = bodyAsChannel().readAllBytesBounded(
+        limit = MAX_FEEDBACK_ATTACHMENT_BYTES,
+        totalBytes = totalBytes,
+        onProgress = onProgress,
+    )
+    require(metadata?.size == null || metadata.size == bytes.size.toLong()) {
+        AppStrings.ui_file_download_failed
+    }
+    return FeedbackDownload(
+        fileName = sanitizeFeedbackFileName(metadata?.originalName)
+            ?: parseFeedbackContentDispositionFileName(headers[HttpHeaders.ContentDisposition]),
+        contentType = metadata?.contentType ?: headers[HttpHeaders.ContentType],
+        bytes = bytes,
     )
 }
 

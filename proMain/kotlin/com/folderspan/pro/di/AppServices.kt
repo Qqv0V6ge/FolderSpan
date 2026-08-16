@@ -1,6 +1,7 @@
 package com.folderspan.pro.di
 
 import com.folderspan.pro.core.network.KEY_PRO_API_HEADER_OVERRIDE
+import com.folderspan.pro.core.network.attachmentDownloadHttpClient
 import com.folderspan.pro.core.network.cache.FileApiResponseCacheStore
 import com.folderspan.pro.core.network.decodeProApiHeaderOverride
 import com.folderspan.pro.core.network.httpClient
@@ -31,6 +32,7 @@ import org.koin.core.component.get
 class AppServices(
     val settings: Settings,
     val client: HttpClient = httpClient(),
+    val attachmentDownloadClient: HttpClient = attachmentDownloadHttpClient(),
 ) : KoinComponent {
     private val apiResponseCacheStore = FileApiResponseCacheStore()
     val userApiService: UserApiService = UserApiService(client, cacheStore = apiResponseCacheStore)
@@ -40,7 +42,10 @@ class AppServices(
         cacheStore = apiResponseCacheStore,
         headerOverrideProvider = { settings.proApiHeaderOverride() },
     )
-    val feedbackApiService: FeedbackApiService = FeedbackApiService(client)
+    val feedbackApiService: FeedbackApiService = FeedbackApiService(
+        client = client,
+        attachmentDownloadClient = attachmentDownloadClient,
+    )
     val authRepository: DefaultAuthRepository = DefaultAuthRepository(userApiService)
     val userRepository: UserRepository = DefaultUserRepository(userApiService)
     val pluginRepository: PluginRepository = DefaultPluginRepository(pluginApiService)
@@ -59,6 +64,7 @@ class AppServices(
 
     fun close() {
         client.close()
+        if (attachmentDownloadClient !== client) attachmentDownloadClient.close()
     }
 }
 
