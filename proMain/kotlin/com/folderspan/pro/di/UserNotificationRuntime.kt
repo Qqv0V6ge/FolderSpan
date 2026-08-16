@@ -75,6 +75,7 @@ class UserNotificationRuntime(
     client: HttpClient? = null,
     streamClient: HttpClient? = null,
     sessionService: UserNotificationSessionService? = null,
+    private val onForegroundChanged: (Boolean) -> Unit = {},
 ) {
     private val lazySessionService = LazyUserNotificationSessionService(
         client = client,
@@ -125,10 +126,12 @@ class UserNotificationRuntime(
 
     fun enterForeground() {
         foreground.value = true
+        onForegroundChanged(true)
     }
 
     fun enterBackground() {
         foreground.value = false
+        onForegroundChanged(false)
     }
 
     fun setStatusFilter(status: UserNotificationStatus?) {
