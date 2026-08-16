@@ -138,6 +138,103 @@ class FileSelectorEntryPreparationTest {
     }
 
     @Test
+    fun fileSelectionRequiresExplicitChoiceBeforeConfirm() {
+        assertEquals(
+            emptyList(),
+            resolveFileSelectorConfirmSelection(
+                selectedFiles = emptyList(),
+                currentPath = "/home/webb",
+                selectionFilterTypes = listOf(FileFilterType.File),
+            ),
+        )
+        assertEquals(
+            emptyList(),
+            resolveFileSelectorConfirmSelection(
+                selectedFiles = emptyList(),
+                currentPath = "/home/webb",
+                selectionFilterTypes = listOf(FileFilterType.Image),
+            ),
+        )
+        assertEquals(
+            emptyList(),
+            resolveFileSelectorConfirmSelection(
+                selectedFiles = emptyList(),
+                currentPath = "/home/webb",
+                selectionFilterTypes = emptyList(),
+                selectionConstraints = FileSelectorConstraints(
+                    allowedKinds = setOf(FileSelectorEntryKind.File),
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun directoryAndUnrestrictedModesUseCurrentPathWhenNothingIsChecked() {
+        val currentDirectory = currentDirectoryAsSelection("/home/webb")
+
+        assertEquals(
+            listOf(currentDirectory),
+            resolveFileSelectorConfirmSelection(
+                selectedFiles = emptyList(),
+                currentPath = "/home/webb",
+                selectionFilterTypes = listOf(FileFilterType.Folder),
+            ),
+        )
+        assertEquals(
+            listOf(currentDirectory),
+            resolveFileSelectorConfirmSelection(
+                selectedFiles = emptyList(),
+                currentPath = "/home/webb",
+                selectionFilterTypes = emptyList(),
+                selectionConstraints = FileSelectorConstraints(
+                    allowedKinds = setOf(FileSelectorEntryKind.Directory),
+                ),
+            ),
+        )
+        assertEquals(
+            listOf(currentDirectory),
+            resolveFileSelectorConfirmSelection(
+                selectedFiles = emptyList(),
+                currentPath = "/home/webb",
+                selectionFilterTypes = emptyList(),
+            ),
+        )
+        assertEquals(
+            emptyList(),
+            resolveFileSelectorConfirmSelection(
+                selectedFiles = emptyList(),
+                currentPath = "   ",
+                selectionFilterTypes = listOf(FileFilterType.Folder),
+            ),
+        )
+        assertEquals("webb", currentDirectory.name)
+        assertEquals("/home/webb", currentDirectory.path)
+        assertEquals(true, currentDirectory.isDirectory)
+    }
+
+    @Test
+    fun explicitSelectionWinsOverCurrentDirectory() {
+        val selected = file("notes.txt")
+
+        assertEquals(
+            listOf(selected),
+            resolveFileSelectorConfirmSelection(
+                selectedFiles = listOf(selected),
+                currentPath = "/home/webb",
+                selectionFilterTypes = listOf(FileFilterType.File),
+            ),
+        )
+        assertEquals(
+            listOf(selected),
+            resolveFileSelectorConfirmSelection(
+                selectedFiles = listOf(selected),
+                currentPath = "/home/webb",
+                selectionFilterTypes = listOf(FileFilterType.Folder),
+            ),
+        )
+    }
+
+    @Test
     fun explicitDisplayKindCanHideDirectory() {
         val entries = prepareFileSelectorEntries(
             files = listOf(directory("nested"), file("notes.txt")),
@@ -150,6 +247,41 @@ class FileSelectorEntryPreparationTest {
         )
 
         assertEquals(listOf("notes.txt"), entries.map { entry -> entry.file.name })
+    }
+
+    @Test
+    fun displayDirectoryKindHidesFilesAndLeavesFoldersSelectable() {
+        val entries = prepareFileSelectorEntries(
+            files = listOf(directory("nested"), file("notes.txt")),
+            checkedFiles = emptyList(),
+            selectionFilterTypes = emptyList(),
+            configuredFileFilters = emptyList(),
+            displayConstraints = FileSelectorConstraints(
+                allowedKinds = setOf(FileSelectorEntryKind.Directory),
+            ),
+            selectionConstraints = FileSelectorConstraints.Unrestricted,
+        )
+
+        assertEquals(listOf("nested"), entries.map { entry -> entry.file.name })
+        assertNull(entries.single().selectionRejection)
+    }
+
+    @Test
+    fun oppositeDisplayAndSelectionKindsLeaveVisibleFoldersUnselectable() {
+        val entries = prepareFileSelectorEntries(
+            files = listOf(directory("nested"), file("notes.txt")),
+            checkedFiles = emptyList(),
+            selectionFilterTypes = listOf(FileFilterType.File),
+            configuredFileFilters = emptyList(),
+            displayConstraints = FileSelectorConstraints(
+                allowedKinds = setOf(FileSelectorEntryKind.Directory),
+            ),
+        )
+
+        assertEquals(listOf("nested"), entries.map { entry -> entry.file.name })
+        assertIs<FileSelectorSelectionRejection.CategoryNotAllowed>(
+            entries.single().selectionRejection,
+        )
     }
 
     private fun file(name: String, size: Long = 1) = entry(
