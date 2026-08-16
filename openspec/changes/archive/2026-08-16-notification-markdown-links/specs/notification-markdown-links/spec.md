@@ -1,6 +1,6 @@
 ## Purpose
 
-Define safe, consistent inline Markdown-link behavior for announcement-derived and account-notification content across detail, preview, and navigation surfaces.
+Define safe, consistent Markdown behavior for announcement-derived and account-notification content across detail, preview, image, and navigation surfaces.
 
 ## ADDED Requirements
 
@@ -20,7 +20,7 @@ When an announcement is materialized or copied into a user notification, the sys
 
 ### Requirement: Notification content recognizes inline Markdown links
 
-The system SHALL recognize the restricted inline form `[label](target)` in notification content, SHALL support multiple links in document order, and SHALL leave all non-link text unchanged. Other Markdown constructs are not interpreted by this capability.
+The system SHALL recognize the inline form `[label](target)` in notification content, SHALL support multiple links in document order, and SHALL leave surrounding text unchanged. Link parsing SHALL coexist with the supported block and inline Markdown structures.
 
 #### Scenario: Plain content is unchanged
 
@@ -37,9 +37,28 @@ The system SHALL recognize the restricted inline form `[label](target)` in notif
 - **WHEN** content contains an unclosed or otherwise malformed inline link
 - **THEN** the malformed source text remains visible as literal text and is not interactive
 
+### Requirement: Notification detail renders the supported Markdown subset
+
+Full notification detail content SHALL render headings, emphasis, strikethrough, inline and fenced code, ordered and unordered lists, blockquotes, horizontal rules, and images. Raw HTML, tables, unsupported nesting, and undocumented extensions SHALL NOT be interpreted as executable or interactive content.
+
+#### Scenario: Block and inline formatting is rendered
+
+- **WHEN** notification content contains supported headings, lists, quotes, code, or inline formatting
+- **THEN** the detail view presents the corresponding visual structure while retaining the source text
+
+#### Scenario: HTTP image is presented in detail
+
+- **WHEN** notification detail contains an image with an `http` or `https` destination
+- **THEN** the image is loaded in the detail content and can open the shared image preview using its title or alternative text as the caption
+
+#### Scenario: Unsupported image target stays safe
+
+- **WHEN** an image uses a non-HTTP(S) destination
+- **THEN** the client does not load or open that destination and keeps a readable non-interactive fallback
+
 ### Requirement: Links are interactive only in full detail content
 
-Valid links in a full announcement or account-notification detail view SHALL be visually distinguishable and interactive. Compact list rows, transient banners, and system-notification bodies SHALL show plain-text previews that replace valid link syntax with its label and expose no inline link target. Notification titles SHALL remain plain text on every surface.
+Valid links in a full announcement or account-notification detail view SHALL be visually distinguishable and interactive. Compact list rows, transient banners, and system-notification bodies SHALL show plain-text previews that omit formatting syntax and destinations, replace links with their labels, and replace images with their alternative text. Notification titles SHALL remain plain text on every surface.
 
 #### Scenario: Detail view exposes a link
 
