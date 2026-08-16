@@ -31,20 +31,20 @@ class IosOpenInPlaceRootTest {
                 }
                 assertTrue(NSFileManager.defaultManager.createFileAtPath(path, data, null))
                 IosSecurityScopeStore.register(NSURL.fileURLWithPath(path))
-                val metadata = FileUtils.getFile(path)
+                val metadata = FileUtils.getFile(FileAccessPermission.Allowed, path)
                 assertTrue(metadata.isSuccess, "metadata($path): ${metadata.exceptionOrNull()?.message}")
             }
 
             assertTrue(IosSecurityScopeStore.registeredPaths().containsAll(listOf(firstPath, secondPath)))
 
-            val openRoot = PathUtils.getFileAndFolder("open://")
+            val openRoot = PathUtils.getFileAndFolder(FileAccessPermission.Allowed, "open://")
             assertTrue(openRoot.isSuccess, openRoot.exceptionOrNull()?.message.orEmpty())
 
             val openedPaths = openRoot.getOrThrow().map { it.path }.toSet()
             assertEquals(setOf(firstPath, secondPath), openedPaths.intersect(setOf(firstPath, secondPath)))
         } finally {
-            FileUtils.deleteFile(firstPath)
-            FileUtils.deleteFile(secondPath)
+            FileUtils.deleteFile(FileAccessPermission.Allowed, firstPath)
+            FileUtils.deleteFile(FileAccessPermission.Allowed, secondPath)
         }
     }
 }

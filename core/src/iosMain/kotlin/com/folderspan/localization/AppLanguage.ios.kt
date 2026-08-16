@@ -9,7 +9,7 @@ private const val APP_GROUP_IDENTIFIER = "group.com.folderspan.FolderSpan"
 private const val APP_GROUP_LANGUAGE_KEY = "settings.appearance.language"
 
 actual object DefaultAppLanguagePlatform : AppLanguagePlatform {
-    override fun preferredLanguageTags(): List<String> =
+    actual override fun preferredLanguageTags(): List<String> =
         listOf(NSLocale.currentLocale.localeIdentifier)
 
     override fun currentApplicationMode(): AppLanguageMode? {

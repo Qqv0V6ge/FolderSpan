@@ -31,7 +31,9 @@ interface AppLanguagePlatform {
     fun applyApplicationLanguage(mode: AppLanguageMode, resolvedLanguage: ResolvedAppLanguage) = Unit
 }
 
-expect object DefaultAppLanguagePlatform : AppLanguagePlatform
+expect object DefaultAppLanguagePlatform : AppLanguagePlatform {
+    override fun preferredLanguageTags(): List<String>
+}
 
 fun String.toAppLanguageMode(): AppLanguageMode =
     AppLanguageMode.entries.firstOrNull { mode -> mode.name.equals(this, ignoreCase = true) }
