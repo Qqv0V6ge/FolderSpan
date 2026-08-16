@@ -2,6 +2,7 @@
 
 package com.folderspan.notification
 
+import com.mmk.kmpnotifier.notification.NotificationAction
 import kotlin.js.ExperimentalWasmJsInterop
 import kotlin.js.JsAny
 
@@ -39,6 +40,8 @@ private object WasmWebLocalNotificationBackend : LocalNotificationBackend {
         title: String,
         body: String,
         payloadData: NotificationPayload,
+        actions: List<NotificationAction>,
+        onAction: (String, NotificationPayload) -> Unit,
         onClick: (NotificationPayload) -> Unit,
     ): Boolean {
         if (!isNotificationSupported() || notificationPermission() != PERMISSION_GRANTED) return false
