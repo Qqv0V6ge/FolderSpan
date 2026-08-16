@@ -7,7 +7,7 @@ import androidx.core.app.LocaleManagerCompat
 import com.folderspan.androidContext
 
 actual object DefaultAppLanguagePlatform : AppLanguagePlatform {
-    override fun preferredLanguageTags(): List<String> =
+    actual override fun preferredLanguageTags(): List<String> =
         LocaleManagerCompat.getSystemLocales(androidContext())
             .toLanguageTags()
             .split(',')

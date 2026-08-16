@@ -65,11 +65,11 @@ private fun createDarwinClient(
                         trust != null
                     ) {
                         completionHandler(
-                            NSURLSessionAuthChallengeUseCredential,
+                            NSURLSessionAuthChallengeUseCredential.convert(),
                             fm_credential_for_trust(trust)
                         )
                     } else {
-                        completionHandler(NSURLSessionAuthChallengePerformDefaultHandling, null)
+                        completionHandler(NSURLSessionAuthChallengePerformDefaultHandling.convert(), null)
                     }
                 }
 
@@ -78,7 +78,7 @@ private fun createDarwinClient(
                     handleChallenge { _, _, challenge, completionHandler ->
                         val trust = challenge.protectionSpace.serverTrust
                         if (trust == null) {
-                            completionHandler(NSURLSessionAuthChallengeCancelAuthenticationChallenge, null)
+                            completionHandler(NSURLSessionAuthChallengeCancelAuthenticationChallenge.convert(), null)
                             return@handleChallenge
                         }
                         val certificate = SecTrustGetCertificateAtIndex(trust, 0)
@@ -88,11 +88,11 @@ private fun createDarwinClient(
                             ?: false
                         if (matched) {
                             completionHandler(
-                                NSURLSessionAuthChallengeUseCredential,
+                                NSURLSessionAuthChallengeUseCredential.convert(),
                                 fm_credential_for_trust(trust)
                             )
                         } else {
-                            completionHandler(NSURLSessionAuthChallengeCancelAuthenticationChallenge, null)
+                            completionHandler(NSURLSessionAuthChallengeCancelAuthenticationChallenge.convert(), null)
                         }
                     }
                 }
