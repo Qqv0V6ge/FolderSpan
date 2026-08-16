@@ -21,6 +21,7 @@ import com.folderspan.pro.domain.model.UserNotificationStatus
 import com.folderspan.pro.domain.usecase.UserNotificationSessionService
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -36,15 +37,50 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlin.math.absoluteValue
 import kotlin.random.Random
 
-class UserNotificationRuntime(
-    private val client: HttpClient = httpClient(),
-    private val streamClient: HttpClient = directHttpClient(),
-    private val sessionService: UserNotificationSessionService = defaultSessionService(client, streamClient),
+internal class LazyUserNotificationSessionService(
+    client: HttpClient? = null,
+    streamClient: HttpClient? = null,
+    private val providedSessionService: UserNotificationSessionService? = null,
+    private val clientFactory: () -> HttpClient = ::httpClient,
+    private val streamClientFactory: () -> HttpClient = ::directHttpClient,
+    private val sessionServiceFactory: (HttpClient, HttpClient) -> UserNotificationSessionService =
+        ::defaultSessionService,
 ) {
+    private var resolvedClient: HttpClient? = client
+    private var resolvedStreamClient: HttpClient? = streamClient
+    val hasProvidedSessionService: Boolean
+        get() = providedSessionService != null
+
+    val value: UserNotificationSessionService by lazy {
+        providedSessionService ?: sessionServiceFactory(
+            resolvedClient ?: clientFactory().also { resolvedClient = it },
+            resolvedStreamClient ?: streamClientFactory().also { resolvedStreamClient = it },
+        )
+    }
+
+    fun close() {
+        val client = resolvedClient
+        val streamClient = resolvedStreamClient
+        client?.close()
+        if (streamClient !== client) streamClient?.close()
+    }
+}
+
+class UserNotificationRuntime(
+    client: HttpClient? = null,
+    streamClient: HttpClient? = null,
+    sessionService: UserNotificationSessionService? = null,
+) {
+    private val lazySessionService = LazyUserNotificationSessionService(
+        client = client,
+        streamClient = streamClient,
+        providedSessionService = sessionService,
+    )
     private val mutableState = MutableStateFlow(UserNotificationSnapshot())
     val state: StateFlow<UserNotificationSnapshot> = mutableState.asStateFlow()
 
@@ -105,6 +141,7 @@ class UserNotificationRuntime(
     suspend fun refresh(reset: Boolean = true) {
         if (SessionManager.currentSession() == null) return
         loadMutex.withLock {
+            val sessionService = resolveSessionService()
             mutableState.update { it.copy(isRefreshing = true, errorMessage = null) }
             val status = mutableState.value.statusFilter
             val (pageResult, unreadResult) = coroutineScope {
@@ -150,6 +187,7 @@ class UserNotificationRuntime(
         val snapshot = mutableState.value
         if (!snapshot.hasMore || snapshot.isLoadingMore || snapshot.isRefreshing) return
         loadMutex.withLock {
+            val sessionService = resolveSessionService()
             mutableState.update { it.copy(isLoadingMore = true, errorMessage = null) }
             val nextPage = currentPage + 1
             when (
@@ -195,6 +233,7 @@ class UserNotificationRuntime(
                 }).coerceAtLeast(0),
             )
         }
+        val sessionService = resolveSessionService()
         val result = if (normalized.size == 1) {
             sessionService.markRead(normalized.first())
         } else {
@@ -233,6 +272,7 @@ class UserNotificationRuntime(
                 unreadTotal = current.unreadTotal + newlyUnread,
             )
         }
+        val sessionService = resolveSessionService()
         val failure = executeForEach(normalized, sessionService::markUnread)
         if (failure != null) {
             mutableState.update { it.copy(errorMessage = failure.message) }
@@ -257,6 +297,7 @@ class UserNotificationRuntime(
                 }).coerceAtLeast(0),
             )
         }
+        val sessionService = resolveSessionService()
         val failure = executeForEach(normalized, sessionService::delete)
         if (failure != null) {
             mutableState.update { it.copy(errorMessage = failure.message) }
@@ -285,8 +326,7 @@ class UserNotificationRuntime(
 
     suspend fun stop() {
         cancel()
-        client.close()
-        if (streamClient !== client) streamClient.close()
+        lazySessionService.close()
     }
 
     fun cancel() {
@@ -298,6 +338,7 @@ class UserNotificationRuntime(
     }
 
     private suspend fun streamUntilCancelled() {
+        val sessionService = resolveSessionService()
         var backoffMillis = 1_000L
         try {
             while (foreground.value && SessionManager.currentSession() != null) {
@@ -354,6 +395,13 @@ class UserNotificationRuntime(
         }
         return true
     }
+
+    private suspend fun resolveSessionService(): UserNotificationSessionService =
+        if (lazySessionService.hasProvidedSessionService) {
+            lazySessionService.value
+        } else {
+            withContext(Dispatchers.Default) { lazySessionService.value }
+        }
 }
 
 private fun defaultSessionService(

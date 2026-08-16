@@ -20,12 +20,43 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertSame
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class UserNotificationRuntimeTest {
     @AfterTest
     fun tearDown() {
         SessionManager.clear()
+    }
+
+    @Test
+    fun networkDependenciesAreCreatedOnlyWhenTheSessionServiceIsUsed() {
+        val client = HttpClient(MockEngine { error("HTTP client is not used in this test") })
+        val sessionService = UserNotificationSessionService(
+            RecordingNotificationRepository(),
+            FakeUserRepository(),
+        )
+        var clientCreationCount = 0
+        var streamClientCreationCount = 0
+        val dependencies = LazyUserNotificationSessionService(
+            clientFactory = {
+                clientCreationCount += 1
+                client
+            },
+            streamClientFactory = {
+                streamClientCreationCount += 1
+                client
+            },
+            sessionServiceFactory = { _, _ -> sessionService },
+        )
+
+        assertEquals(0, clientCreationCount)
+        assertEquals(0, streamClientCreationCount)
+        assertSame(sessionService, dependencies.value)
+        assertSame(sessionService, dependencies.value)
+        assertEquals(1, clientCreationCount)
+        assertEquals(1, streamClientCreationCount)
+        client.close()
     }
 
     @Test

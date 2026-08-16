@@ -2,6 +2,11 @@
 
 package com.folderspan
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.window.ComposeViewport
 import com.folderspan.di.initKoin
 import com.folderspan.notification.LocalNotifier
@@ -19,6 +24,7 @@ import kotlinx.browser.document
 import org.koin.compose.koinInject
 
 private var loggingInitialized = false
+private var webRuntimeInitialized = false
 
 private fun initLoggingOnce() {
     if (loggingInitialized) return
@@ -53,6 +59,39 @@ private fun installWebGlDebugRendererInfoGuard() {
 fun main() {
     initLoggingOnce()
     installWebGlDebugRendererInfoGuard()
+    initKoin()
+    val body = document.body
+    if (body != null) {
+        body.innerHTML = ""
+        ComposeViewport(body) {
+            WebApp()
+        }
+        return
+    }
+    ComposeViewport {
+        WebApp()
+    }
+}
+
+@Composable
+private fun WebApp() {
+    var platformRuntimeReady by remember { mutableStateOf(false) }
+    App(
+        overlayContent = {
+            if (platformRuntimeReady) {
+                ExternalFileDropEffect(koinInject<FileState>())
+            }
+        },
+        onFirstFrameRendered = {
+            initializeWebRuntime()
+            platformRuntimeReady = true
+        },
+    )
+}
+
+private fun initializeWebRuntime() {
+    if (webRuntimeInitialized) return
+    webRuntimeInitialized = true
     KMPNotifier.initialize(
         NotificationPlatformConfiguration.Web(askNotificationPermissionOnStart = false),
         LocalNotifications,
@@ -60,24 +99,4 @@ fun main() {
     initializeWebNotificationBackend()
     LocalNotifier.initialize(askPermissionOnStart = false)
     WebRtcBrowserDownloadRegistry.install(WebRtcBrowserDownloadSupport)
-    initKoin()
-    val body = document.body
-    if (body != null) {
-        body.innerHTML = ""
-        ComposeViewport(body) {
-            App(
-                overlayContent = {
-                    ExternalFileDropEffect(koinInject<FileState>())
-                }
-            )
-        }
-        return
-    }
-    ComposeViewport {
-        App(
-            overlayContent = {
-                ExternalFileDropEffect(koinInject<FileState>())
-            }
-        )
-    }
 }
