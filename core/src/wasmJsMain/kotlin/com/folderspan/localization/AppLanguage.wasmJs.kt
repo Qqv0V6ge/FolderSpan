@@ -3,6 +3,6 @@ package com.folderspan.localization
 import kotlinx.browser.window
 
 actual object DefaultAppLanguagePlatform : AppLanguagePlatform {
-    override fun preferredLanguageTags(): List<String> =
+    actual override fun preferredLanguageTags(): List<String> =
         listOf(window.navigator.language)
 }

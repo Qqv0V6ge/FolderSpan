@@ -13,6 +13,7 @@ No `announcements` model, endpoint, or rendering surface currently exists in thi
 **Goals:**
 
 - Parse notification content deterministically and identically on every Compose Multiplatform target.
+- Render a documented Markdown subset, including block structures, inline formatting, safe links, and HTTP(S) images.
 - Give inline links the same safe dispatch semantics as structured notification actions.
 - Keep compact surfaces readable without nesting link click targets inside clickable rows or cards.
 - Preserve existing plain-text content and structured action buttons.
@@ -20,21 +21,21 @@ No `announcements` model, endpoint, or rendering surface currently exists in thi
 
 **Non-Goals:**
 
-- Full Markdown rendering, including headings, emphasis, lists, code, tables, images, and raw HTML.
+- Complete CommonMark compatibility, including tables, nested block structures, raw HTML, and arbitrary extensions.
 - Making notification titles interactive.
-- Loading remote link previews, metadata, images, or other network resources.
+- Loading link previews, HTML, remote metadata, or images from non-HTTP(S) schemes.
 - Registering a platform-wide deep-link handler for the internal `route:` syntax.
 - Adding an announcement API or screen to this client without an actual upstream contract and integration point.
 
 ## Decisions
 
-### 1. Parse a deliberately restricted link grammar into immutable segments
+### 1. Parse a documented Markdown subset into immutable blocks and segments
 
-A common-source-set parser will turn a content string into ordered plain-text and link segments. It recognizes only `[label](target)` and produces both a detail representation and a plain-text preview. Malformed constructs are emitted literally.
+A common-source-set parser turns content into ordered block and inline models. Supported blocks include headings, paragraphs, ordered and unordered lists, fenced code, blockquotes, and horizontal rules. Inline content supports emphasis, strikethrough, code, links, and images. The same model produces both rich detail content and a plain-text preview; malformed or unsupported constructs remain readable.
 
-The parser should use a single-pass state machine rather than a broad regular expression. That keeps worst-case work linear and makes malformed brackets, escapes, and multiple links predictable. Parsed output is cached by the original content string at the Compose boundary.
+The parser uses bounded state-machine passes rather than a broad regular expression. That keeps work linear in the input size and makes malformed delimiters, escapes, and multiple links predictable. Parsed output is cached by the original content string at the Compose boundary.
 
-Alternative considered: add a full Markdown rendering library. Rejected because the requested behavior is only links, the project currently has no such dependency, and a full renderer would silently assign new meaning to existing `*`, `_`, HTML, and image syntax.
+Alternative considered: add a full Markdown rendering library. Rejected because the supported subset is intentionally controlled, the project has no such dependency, and raw HTML or arbitrary extensions would expand the security and compatibility surface.
 
 ### 2. Convert link targets to the existing notification action model
 
@@ -53,11 +54,11 @@ Both availability checks and activation call the existing notification-action di
 
 Alternative considered: allow arbitrary app URLs such as `folderspan://...`. Rejected because it would require a second deep-link routing convention and might accidentally escape to platform URL handling.
 
-### 3. Render rich content only where links have an unambiguous click owner
+### 3. Render rich content only where interactive content has an unambiguous owner
 
-The full notification detail body uses a reusable safe-link text composable. It presents supported segments with link styling and semantics; activating a segment dispatches its converted action. Unsupported targets render their label as ordinary text and have no click or link semantic.
+The full notification detail body uses a reusable Markdown composable. It renders supported blocks and inline formatting, presents supported link segments with link styling and semantics, and dispatches their converted actions. HTTP(S) images load only in detail content and open the shared image-preview overlay. Unsupported link targets remain ordinary text, and unsupported image targets never invoke platform URL handling.
 
-List rows, account-notification banners, and system-notification bodies use the parser's plain-text preview. A valid link contributes only its label. This avoids nested click handling because list rows and banners already use their whole surface to open notification detail or a primary action.
+List rows, account-notification banners, and system-notification bodies use the parser's plain-text preview. Formatting delimiters and destinations are omitted, links contribute their labels, and images contribute their alternative text. This avoids nested click handling because list rows and banners already use their whole surface to open notification detail or a primary action.
 
 If a future announcement detail screen is added, it consumes the same reusable component rather than a separate parser.
 
@@ -65,7 +66,7 @@ If a future announcement detail screen is added, it consumes the same reusable c
 
 DTOs and domain models continue to store the original content string; parsed segments are presentation data and are not serialized or persisted. The announcement fan-out must copy `announcements.content` to `user_notifications.content` byte-for-byte at the text-contract level, without pre-rendering or normalization.
 
-Client transport tests will include announcement-shaped Markdown content and assert exact decoding. Updating the upstream fan-out is a required integration task in the repository that owns it; if that system is unavailable, implementation must report that task as externally blocked rather than claim end-to-end completion.
+Client transport tests include announcement-shaped Markdown content and assert exact decoding. The repository that owns the upstream fan-out verifies exact-copy behavior independently; its completed verification is recorded as external evidence because its source is outside this workspace.
 
 ### 5. Keep unsupported links safe and locally diagnosable
 
@@ -75,18 +76,18 @@ No raw HTML is interpreted, so server-authored content cannot inject executable 
 
 ## Risks / Trade-offs
 
-- **Restricted syntax may surprise authors expecting full CommonMark** → Publish the exact `[label](target)` and `route:` contract alongside the route catalog; keep all other Markdown literal.
+- **The supported subset may surprise authors expecting full CommonMark** → Publish the supported blocks, inline forms, image policy, `[label](target)`, and `route:` contract alongside the route catalog.
 - **Older clients display Markdown delimiters** → Deploy link-capable clients before authors publish linked announcements, or gate publication by minimum client version.
-- **Announcement fan-out lives outside this repository** → Track its exact-copy requirement explicitly and verify both upstream fan-out tests and client transport fixtures before declaring end-to-end completion.
+- **Announcement fan-out lives outside this repository** → Track its exact-copy requirement explicitly and retain verification evidence for both upstream fan-out tests and client transport fixtures before declaring end-to-end completion.
 - **Nested brackets and complex destinations are intentionally unsupported** → Require percent encoding for reserved target characters and keep malformed source visible instead of guessing.
 - **Long content is reparsed during recomposition** → Use a linear parser and cache parsed segments by raw content.
 - **Route syntax could drift from the exported catalog** → Treat route keys and parameters as registry-owned and test examples against the committed route catalog.
 
 ## Migration Plan
 
-1. Add the parser, target conversion, and tests without changing any rendering surface.
+1. Add the Markdown parser, target conversion, preview generation, and tests without changing any rendering surface.
 2. Switch compact and system-notification surfaces to plain-text previews.
-3. Enable interactive links in full account-notification detail and any real announcement detail integration point.
+3. Enable rich Markdown, interactive links, and HTTP(S) image preview in full account-notification detail and any real announcement detail integration point.
 4. Update and verify the upstream announcement fan-out exact-copy behavior.
 5. After supported clients are deployed, allow notification authors to publish inline links and `route:` targets.
 

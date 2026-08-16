@@ -17,6 +17,7 @@ class FileUtilsIosTest {
 
         try {
             val written = FileUtils.writeBytes(
+                permission = FileAccessPermission.Allowed,
                 path = path,
                 fileSize = bytes.size.toLong(),
                 data = bytes,
@@ -25,6 +26,7 @@ class FileUtilsIosTest {
             assertTrue(written.isSuccess, written.exceptionOrNull()?.message.orEmpty())
 
             val result = FileUtils.readFileRangeChunks(
+                permission = FileAccessPermission.Allowed,
                 path = path,
                 start = 0L,
                 end = bytes.size.toLong(),
@@ -35,7 +37,7 @@ class FileUtilsIosTest {
             assertTrue(result.isSuccess, result.exceptionOrNull()?.message.orEmpty())
             assertContentEquals(bytes, result.getOrThrow().second)
         } finally {
-            FileUtils.deleteFile(path)
+            FileUtils.deleteFile(FileAccessPermission.Allowed, path)
         }
     }
 }

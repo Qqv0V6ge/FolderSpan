@@ -817,6 +817,10 @@ tasks.matching { item -> item.name == "libresGenerateStrings" || item.name == "c
     }
 }
 
+tasks.matching { item -> item.name.startsWith("copyTestComposeResourcesFor") }.configureEach {
+    dependsOn("libresGenerateImages")
+}
+
 sqldelight {
     databases {
         create("FolderSpanDatabase") {

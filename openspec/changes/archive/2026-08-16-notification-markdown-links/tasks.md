@@ -1,9 +1,9 @@
-## 1. Restricted inline-link parser
+## 1. Notification Markdown parser
 
-- [x] 1.1 Add a common-source-set immutable segment model for notification plain text and inline links
-- [x] 1.2 Implement a single-pass parser for the restricted `[label](target)` grammar that preserves plain text, line breaks, malformed syntax, and source order
-- [x] 1.3 Add a plain-text preview conversion that replaces each valid Markdown link with its visible label without exposing the destination
-- [x] 1.4 Unit-test plain content, one and multiple links, adjacent links, escaped delimiters, line breaks, empty components, and malformed or unclosed syntax
+- [x] 1.1 Add common-source-set immutable block and inline models for notification Markdown
+- [x] 1.2 Implement bounded parsing for the supported Markdown subset and `[label](target)` grammar while preserving plain text, malformed syntax, and source order
+- [x] 1.3 Add a plain-text preview conversion that removes formatting and destinations while retaining visible labels, image alternative text, and document structure
+- [x] 1.4 Unit-test plain content, formatting, links, images, escaped delimiters, line breaks, empty components, and malformed or unclosed syntax
 - [x] 1.5 Add bounded-content tests or benchmarks demonstrating linear parser behavior for long and adversarial notification content
 
 ## 2. Safe target conversion and dispatch
@@ -33,17 +33,17 @@
 
 ## 5. Announcement-to-user-notification contract
 
-- [ ] 5.1 Locate the repository or service that owns `announcements` fan-out and document the concrete integration point; do not add a disconnected client announcement model
-- [ ] 5.2 Update that fan-out to copy `announcements.content` into `user_notifications.content` without trimming, normalization, Markdown rendering, decoding, or re-encoding
-- [ ] 5.3 Add upstream tests proving Markdown syntax, whitespace, line breaks, escaping, and percent-encoded route parameters survive fan-out exactly
+- [x] 5.1 Locate the repository or service that owns `announcements` fan-out and document the concrete integration point; do not add a disconnected client announcement model
+- [x] 5.2 Update that fan-out to copy `announcements.content` into `user_notifications.content` without trimming, normalization, Markdown rendering, decoding, or re-encoding
+- [x] 5.3 Add upstream tests proving Markdown syntax, whitespace, line breaks, escaping, and percent-encoded route parameters survive fan-out exactly
 - [x] 5.4 Add client DTO/API tests proving announcement-shaped `user_notifications.content` decodes and remains unchanged through domain mapping
-- [x] 5.5 If the upstream owner is outside the available workspace, record 5.2–5.3 as an external blocker and do not claim end-to-end announcement support
+- [x] 5.5 Record that the upstream owner is outside the available workspace and retain user-provided completion evidence for 5.2–5.3 before claiming end-to-end announcement support
 
 ## 6. Documentation and verification
 
-- [x] 6.1 Document the supported authoring contract—`[label](https://...)` and `[label](route:<routeKey>?...)`—alongside the notification route catalog and state that full Markdown, HTML, images, and other schemes are unsupported
+- [x] 6.1 Document the supported Markdown authoring contract, safe links and HTTP(S) images alongside the notification route catalog, and state which Markdown features and URI schemes remain unsupported
 - [x] 6.2 Update `md_descriptions_paths.md` for every Markdown file added or modified by implementation
-- [ ] 6.3 Run parser, target conversion, notification UI, shared, Pro, and relevant upstream fan-out test suites
+- [x] 6.3 Run parser, target conversion, notification UI, shared, Pro, and relevant upstream fan-out test suites
 - [x] 6.4 Run `./gradlew :core:verifyNotificationRoutes` and verify all route examples against the committed catalog
-- [ ] 6.5 Manually verify on one desktop and one mobile target: external link, parameterized in-app route, sign-in redirect/return, unsupported target, action-button coexistence, list preview, and banner preview
+- [x] 6.5 Manually verify on one desktop and one mobile target: external link, parameterized in-app route, sign-in redirect/return, unsupported target, action-button coexistence, list preview, and banner preview
 - [x] 6.6 Run `openspec validate notification-markdown-links --strict`

@@ -7,7 +7,7 @@
 - docs / FolderSpan Android、Desktop（含双架构 Linux 与 Windows ARM64 便携包）、iOS 与 Web Release 打包命令、签名准备及产物位置：docs/release-packaging.md
 - docs / FolderSpan develop 预览与正式 Release 工作流、Android 临时签名 Secrets、多平台产物、版本发布及故障排查：docs/ci-cd-pipeline.md
 - docs / 权限需求与新增指引：docs/permissions.md
-- docs / 通知开发说明、前后台与设备连接强提醒系统通知分发策略、账号通知行内链接编写契约、路由目录及公告扇出边界：docs/notifications.md
+- docs / 通知开发说明、前后台与设备连接强提醒系统通知分发策略、账号通知 Markdown、链接与图片编写契约、路由目录及公告扇出边界：docs/notifications.md
 - docs / 网络协议新增/维护需求清单（含 S3 Ktor 实现、iOS/Web 与断点续传）：docs/network-protocol-requirements.md
 - docs / iOS 原生网络依赖（FTP/SFTP/SMB）：docs/ios-native-libs.md
 - docs / HTTP 客户端请求取消说明：docs/http-client-request-cancel.md
@@ -55,16 +55,17 @@
 - openspec/changes/add-profile-avatar-upload / Android、JVM、iOS、JS 与 WasmJs 图片解码、JPEG/PNG/WebP 编码及内容类型规格：openspec/changes/add-profile-avatar-upload/specs/image-encoding/spec.md
 - openspec/changes/add-profile-avatar-upload / 登录用户头像选择、即时上传、失败重试、确认移除与会话失效规格：openspec/changes/add-profile-avatar-upload/specs/profile-avatar-management/spec.md
 - openspec/changes/add-profile-avatar-upload / 头像编码、选择器、编辑器、传输、个人资料接入、本地化与跨平台验证任务清单：openspec/changes/add-profile-avatar-upload/tasks.md
-- openspec/changes/notification-action-buttons / 通知多操作按钮、类型化应用内路由与可导出路由目录变更概述：openspec/changes/notification-action-buttons/README.md
-- openspec/changes/notification-action-buttons / 通知多操作按钮、类型化应用内路由、登录回跳与可导出路由目录提案：openspec/changes/notification-action-buttons/proposal.md
-- openspec/changes/notification-action-buttons / 通知 actions 展示、外链与应用内导航、不可用降级及登录后续跳转规格：openspec/changes/notification-action-buttons/specs/account-notification-actions/spec.md
-- openspec/changes/notification-action-buttons / 通知路由声明、参数校验、确定性目录导出与漂移校验规格：openspec/changes/notification-action-buttons/specs/notification-route-registry/spec.md
-- openspec/changes/notification-action-buttons / 通知路由注册表、构建期目录、动作分派、登录回跳与系统通知载荷技术设计：openspec/changes/notification-action-buttons/design.md
-- openspec/changes/notification-action-buttons / 通知路由、目录导出、actions 数据链路、导航、UI、本地化及验证任务清单：openspec/changes/notification-action-buttons/tasks.md
-- openspec/changes/notification-markdown-links / 公告与账号通知正文支持安全 Markdown 行内链接、详情交互及纯文本预览提案：openspec/changes/notification-markdown-links/proposal.md
-- openspec/changes/notification-markdown-links / 通知行内链接解析、外链与注册路由分发、降级、预览及无障碍交互规格：openspec/changes/notification-markdown-links/specs/notification-markdown-links/spec.md
-- openspec/changes/notification-markdown-links / 受限 Markdown 语法、现有动作分发复用、详情与紧凑表面渲染及公告扇出技术设计：openspec/changes/notification-markdown-links/design.md
-- openspec/changes/notification-markdown-links / 通知链接解析、目标分发、Compose 渲染、预览、公告扇出契约及跨端验证任务清单：openspec/changes/notification-markdown-links/tasks.md
+- openspec/changes/archive/2026-08-16-notification-action-buttons / 通知多操作按钮、类型化应用内路由与可导出路由目录变更概述：openspec/changes/archive/2026-08-16-notification-action-buttons/README.md
+- openspec/changes/archive/2026-08-16-notification-action-buttons / 通知多操作按钮、类型化应用内路由、登录回跳与可导出路由目录提案：openspec/changes/archive/2026-08-16-notification-action-buttons/proposal.md
+- openspec/changes/archive/2026-08-16-notification-action-buttons / 通知 actions 展示、外链与应用内导航、不可用降级及登录后续跳转规格：openspec/changes/archive/2026-08-16-notification-action-buttons/specs/account-notification-actions/spec.md
+- openspec/changes/archive/2026-08-16-notification-action-buttons / 通知路由声明、参数校验、确定性目录导出与漂移校验规格：openspec/changes/archive/2026-08-16-notification-action-buttons/specs/notification-route-registry/spec.md
+- openspec/changes/archive/2026-08-16-notification-action-buttons / 通知路由注册表、构建期目录、动作分派、登录回跳与系统通知载荷技术设计：openspec/changes/archive/2026-08-16-notification-action-buttons/design.md
+- openspec/changes/archive/2026-08-16-notification-action-buttons / 通知路由、目录导出、actions 数据链路、导航、UI、本地化及验证任务清单：openspec/changes/archive/2026-08-16-notification-action-buttons/tasks.md
+- openspec/specs/notification-markdown-links / 公告与账号通知 Markdown、安全链接、HTTP(S) 图片、纯文本预览、降级及无障碍交互主规格：openspec/specs/notification-markdown-links/spec.md
+- openspec/changes/archive/2026-08-16-notification-markdown-links / 公告与账号通知正文支持 Markdown、安全链接、HTTP(S) 图片、详情交互及纯文本预览提案：openspec/changes/archive/2026-08-16-notification-markdown-links/proposal.md
+- openspec/changes/archive/2026-08-16-notification-markdown-links / 通知 Markdown、外链与注册路由分发、图片预览、降级及无障碍交互规格：openspec/changes/archive/2026-08-16-notification-markdown-links/specs/notification-markdown-links/spec.md
+- openspec/changes/archive/2026-08-16-notification-markdown-links / Markdown 解析、现有动作分发复用、详情与紧凑表面渲染、图片预览及公告扇出技术设计：openspec/changes/archive/2026-08-16-notification-markdown-links/design.md
+- openspec/changes/archive/2026-08-16-notification-markdown-links / 通知 Markdown、目标分发、Compose 渲染、预览、公告扇出契约及跨端验证任务清单：openspec/changes/archive/2026-08-16-notification-markdown-links/tasks.md
 - openspec/changes/replace-knotify-with-kmpnotifier / KNotify 直迁 KMPNotifier、本地通知门面与跨平台后端提案：openspec/changes/replace-knotify-with-kmpnotifier/proposal.md
 - openspec/changes/replace-knotify-with-kmpnotifier / KMPNotifier 移动端集成、Desktop/Web 后端、事件归一化、前后台及设备连接强提醒分发策略与初始化技术设计：openspec/changes/replace-knotify-with-kmpnotifier/design.md
 - openspec/changes/replace-knotify-with-kmpnotifier / 五平台本地系统通知、设备连接强提醒、可用性、点击动作与桌面降级规格：openspec/changes/replace-knotify-with-kmpnotifier/specs/local-system-notifications/spec.md
