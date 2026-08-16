@@ -25,6 +25,7 @@ import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.main.DeviceState
 import com.folderspan.ui.state.main.HomeState
 import com.folderspan.ui.state.settings.SettingsState
+import com.folderspan.ui.theme.ProvideDesktopSystemTheme
 import com.folderspan.ui.tray.FolderSpanTray
 import com.folderspan.utils.DesktopDpiSupport
 import com.folderspan.utils.DesktopFileDropHandler
@@ -93,99 +94,101 @@ fun main() {
             height = 600.dp * initialWindowScale,
         )
 
-        Window(
-            title = AppStrings.app_name,
-            icon = painterResource(Res.drawable.app_icon),
-            state = windowState,
-            visible = isWindowVisible,
-            onCloseRequest = {
-                if (isTraySupported) {
-                    isWindowVisible = false
-                } else {
-                    exitApplication()
-                }
-            },
-        ) {
-            val windowScale = rememberWindowSystemScale(
-                window = window,
-                startupSystemScale = startupSystemScale
-            )
-            SynchronizeDesktopWindowScale(
-                window = window,
-                windowState = windowState,
-                systemScale = windowScale,
-                initialWindowScale = initialWindowScale
-            )
-
-            ProvideDesktopDensity(systemScale = windowScale) {
-                LaunchedEffect(window) {
-                    appWindow = window
-                }
-
-                App(
-                    onFirstFrameRendered = {
-                        initializeDesktopNotifications()
-                        platformRuntimeReady = true
-                    },
+        ProvideDesktopSystemTheme {
+            Window(
+                title = AppStrings.app_name,
+                icon = painterResource(Res.drawable.app_icon),
+                state = windowState,
+                visible = isWindowVisible,
+                onCloseRequest = {
+                    if (isTraySupported) {
+                        isWindowVisible = false
+                    } else {
+                        exitApplication()
+                    }
+                },
+            ) {
+                val windowScale = rememberWindowSystemScale(
+                    window = window,
+                    startupSystemScale = startupSystemScale
+                )
+                SynchronizeDesktopWindowScale(
+                    window = window,
+                    windowState = windowState,
+                    systemScale = windowScale,
+                    initialWindowScale = initialWindowScale
                 )
 
-                if (platformRuntimeReady) {
-                    val fileState = remember(koin) { koin.get<FileState>() }
-                    val homeState = remember(koin) { koin.get<HomeState>() }
+                ProvideDesktopDensity(systemScale = windowScale) {
+                    LaunchedEffect(window) {
+                        appWindow = window
+                    }
 
-                    DisposableEffect(fileState, homeState, window) {
-                        val dispose = DesktopFileDropHandler.install(window, fileState, homeState)
-                        onDispose { dispose() }
+                    App(
+                        onFirstFrameRendered = {
+                            initializeDesktopNotifications()
+                            platformRuntimeReady = true
+                        },
+                    )
+
+                    if (platformRuntimeReady) {
+                        val fileState = remember(koin) { koin.get<FileState>() }
+                        val homeState = remember(koin) { koin.get<HomeState>() }
+
+                        DisposableEffect(fileState, homeState, window) {
+                            val dispose = DesktopFileDropHandler.install(window, fileState, homeState)
+                            onDispose { dispose() }
+                        }
+                    }
+
+                    val pendingDevice = trayConnectDevice
+                    if (platformRuntimeReady && pendingDevice != null) {
+                        val connectScope = rememberCoroutineScope()
+                        val database = remember(koin) { koin.get<FolderSpanDatabase>() }
+                        val deviceState = remember(koin) { koin.get<DeviceState>() }
+                        DeviceConnectNewDialog(
+                            socketDevice = pendingDevice,
+                            onConnect = { isAuto ->
+                                connectScope.launch {
+                                    database.deviceConnectQueries.upsert(
+                                        id = pendingDevice.id,
+                                        connectionType = if (isAuto) {
+                                            DeviceConnectType.AUTO_CONNECT
+                                        } else {
+                                            DeviceConnectType.WAITING
+                                        },
+                                        category = DeviceCategory.CLIENT,
+                                        roleId = -1L,
+                                    ).awaitDatabaseReady()
+                                    deviceState.updateSocketDeviceConnectType(pendingDevice, ConnectType.Loading)
+                                    deviceState.connectInBackground(pendingDevice)
+                                    trayConnectDevice = null
+                                }
+                            },
+                            onCancel = { trayConnectDevice = null },
+                        )
                     }
                 }
+            }
 
-                val pendingDevice = trayConnectDevice
-                if (platformRuntimeReady && pendingDevice != null) {
-                    val connectScope = rememberCoroutineScope()
-                    val database = remember(koin) { koin.get<FolderSpanDatabase>() }
-                    val deviceState = remember(koin) { koin.get<DeviceState>() }
-                    DeviceConnectNewDialog(
-                        socketDevice = pendingDevice,
-                        onConnect = { isAuto ->
-                            connectScope.launch {
-                                database.deviceConnectQueries.upsert(
-                                    id = pendingDevice.id,
-                                    connectionType = if (isAuto) {
-                                        DeviceConnectType.AUTO_CONNECT
-                                    } else {
-                                        DeviceConnectType.WAITING
-                                    },
-                                    category = DeviceCategory.CLIENT,
-                                    roleId = -1L,
-                                ).awaitDatabaseReady()
-                                deviceState.updateSocketDeviceConnectType(pendingDevice, ConnectType.Loading)
-                                deviceState.connectInBackground(pendingDevice)
-                                trayConnectDevice = null
-                            }
-                        },
-                        onCancel = { trayConnectDevice = null },
+            if (platformRuntimeReady) {
+                val settingsState = remember(koin) { koin.get<SettingsState>() }
+                val resolvedLanguage by settingsState.resolvedAppLanguage.collectAsState()
+
+                key(resolvedLanguage) {
+                    FolderSpanTray(
+                        isTraySupported = isTraySupported,
+                        onOpenApp = openApp,
+                        onRequestNewDevice = { item -> trayConnectDevice = item },
+                        onExit = { exitApplication() },
                     )
                 }
-            }
-        }
 
-        if (platformRuntimeReady) {
-            val settingsState = remember(koin) { koin.get<SettingsState>() }
-            val resolvedLanguage by settingsState.resolvedAppLanguage.collectAsState()
-
-            key(resolvedLanguage) {
-                FolderSpanTray(
-                    isTraySupported = isTraySupported,
-                    onOpenApp = openApp,
-                    onRequestNewDevice = { item -> trayConnectDevice = item },
-                    onExit = { exitApplication() },
-                )
-            }
-
-            val fileShareState = remember(koin) { koin.get<FileShareState>() }
-            LaunchedEffect(fileShareState) {
-                launch(Dispatchers.IO) {
-                    startBackgroundShareServices(fileShareState)
+                val fileShareState = remember(koin) { koin.get<FileShareState>() }
+                LaunchedEffect(fileShareState) {
+                    launch(Dispatchers.IO) {
+                        startBackgroundShareServices(fileShareState)
+                    }
                 }
             }
         }
