@@ -108,7 +108,7 @@ class SecuritySettingsScreen : AppScreenRoute {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     SecuritySettingItem(
                         title = AppStrings.ui_encryption_algorithm,
-                        subtitle = AppStrings.ui_current_algorithm_arg0.format(arg0 = (cryptoAlgorithm).toString()),
+                        subtitle = AppStrings.ui_current_algorithm_arg0.format(arg0 = cryptoAlgorithm),
                         contentDescription = AppStrings.ui_editing_algorithm,
                         onClick = { showEditAlgorithmDialog.value = true }
                     )
@@ -117,7 +117,7 @@ class SecuritySettingsScreen : AppScreenRoute {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     SecuritySettingItem(
                         title = AppStrings.ui_key_algorithm,
-                        subtitle = AppStrings.ui_current_algorithm_arg0.format(arg0 = (cryptoKeyAlgorithm).toString()),
+                        subtitle = AppStrings.ui_current_algorithm_arg0.format(arg0 = cryptoKeyAlgorithm),
                         contentDescription = AppStrings.ui_edit_key_algorithm,
                         onClick = { showEditKeyAlgorithmDialog.value = true }
                     )
@@ -126,7 +126,7 @@ class SecuritySettingsScreen : AppScreenRoute {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     SecuritySettingItem(
                         title = AppStrings.ui_summary_algorithm,
-                        subtitle = AppStrings.ui_current_algorithm_arg0.format(arg0 = (cryptoKeyDigestAlgorithm).toString()),
+                        subtitle = AppStrings.ui_current_algorithm_arg0.format(arg0 = cryptoKeyDigestAlgorithm),
                         contentDescription = AppStrings.ui_edit_summary_algorithm,
                         onClick = { showEditKeyDigestAlgorithmDialog.value = true }
                     )

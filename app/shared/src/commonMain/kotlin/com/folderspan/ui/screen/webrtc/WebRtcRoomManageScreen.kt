@@ -183,7 +183,7 @@ class WebRtcRoomManageScreen : AppScreenRoute {
                 deviceState.disconnectWebRtcRoom()
             }
             roomState.deleteRoom(room.id)
-            snackbarHostState.showSnackbar(AppStrings.ui_arg0_deleted.format(arg0 = (room.name).toString()))
+            snackbarHostState.showSnackbar(AppStrings.ui_arg0_deleted.format(arg0 = room.name))
         }
 
         LaunchedEffect(Unit) {

@@ -252,7 +252,7 @@ class FileShareSettingsScreen : AppScreenRoute {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     ListItem(
                         headlineContent = { Text(AppStrings.ui_select_role) },
-                        supportingContent = { Text(AppStrings.ui_current_role_arg0.format(arg0 = (autoAuthorizeRoleName).toString())) },
+                        supportingContent = { Text(AppStrings.ui_current_role_arg0.format(arg0 = autoAuthorizeRoleName)) },
                         trailingContent = {
                             IconButton(
                                 onClick = { showAutoAuthorizeRoleDialog = true },

@@ -528,7 +528,7 @@ private fun buildNotificationMessage(
     val lines = mutableListOf(notification.displayMessage())
     if (requestInfo?.kind == RequestNotificationKind.DeviceShare) {
         val resolvedPath = shareSavePath?.takeIf { item ->  item.isNotBlank() } ?: PathUtils.getHomePath()
-        lines.add(AppStrings.ui_save_use_save_path_arg0.format(arg0 = (resolvedPath).toString()))
+        lines.add(AppStrings.ui_save_use_save_path_arg0.format(arg0 = resolvedPath))
         lines.add(AppStrings.ui_view_only_open_sharing_no_automatic_saving)
     }
     val autoRejectHint = requestInfo?.let { item ->  buildAutoRejectHint(item, notification.timestamp) }

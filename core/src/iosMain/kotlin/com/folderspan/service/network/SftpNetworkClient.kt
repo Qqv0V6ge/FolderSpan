@@ -158,7 +158,7 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
                 }
             }
             libssh2_sftp_close_handle(handle)
-            LogKit.i(AppStrings.ui_sftp_list_arg0_count_arg1.format(arg0 = (target).toString(), arg1 = (entries.size).toString()))
+            LogKit.i(AppStrings.ui_sftp_list_arg0_count_arg1.format(arg0 = target, arg1 = (entries.size).toString()))
             Result.success(entries)
         }
     }
@@ -348,7 +348,7 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
         val sftpExtras = network.extras.sftp
         val authHint = if (sftpExtras.privateKey.isNotBlank()) "key" else "password"
         val knownHostsHint = if (sftpExtras.knownHosts.isNotBlank()) "known_hosts=provided" else "known_hosts=any"
-        LogKit.i(AppStrings.ui_sftp_connection_arg0_arg1_user_arg2_auth_arg3_arg4.format(arg0 = (host).toString(), arg1 = (port).toString(), arg2 = (network.username).toString(), arg3 = (authHint).toString(), arg4 = (knownHostsHint).toString()))
+        LogKit.i(AppStrings.ui_sftp_connection_arg0_arg1_user_arg2_auth_arg3_arg4.format(arg0 = host, arg1 = (port).toString(), arg2 = network.username, arg3 = authHint, arg4 = knownHostsHint))
         try {
             if (libssh2_init(0) != 0) {
                 return@withContext Result.failure(Exception("初始化 SFTP 失败"))

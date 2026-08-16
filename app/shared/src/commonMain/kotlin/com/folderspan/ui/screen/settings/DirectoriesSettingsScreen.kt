@@ -112,7 +112,7 @@ class DirectoriesSettingsScreen : AppScreenRoute {
                             ) {
                                 Icon(
                                     Icons.Outlined.Folder,
-                                    contentDescription = AppStrings.ui_open_arg0.format(arg0 = (item.title).toString())
+                                    contentDescription = AppStrings.ui_open_arg0.format(arg0 = item.title)
                                 )
                             }
                         },

@@ -295,7 +295,7 @@ class FavoriteScreen : AppScreenRoute {
         fun confirmDelete(favorite: FileFavorite) {
             scope.launch {
                 val result = snackbarHostState.showSnackbar(
-                    message = AppStrings.ui_delete_collection_arg0.format(arg0 = (favorite.name).toString()),
+                    message = AppStrings.ui_delete_collection_arg0.format(arg0 = favorite.name),
                     actionLabel = AppStrings.ui_delete,
                     withDismissAction = true
                 )

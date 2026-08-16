@@ -44,7 +44,7 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient, 
         val sftpExtras = network.extras.sftp
         val authHint = if (sftpExtras.privateKey.isNotBlank()) "key" else "password"
         val knownHostsHint = if (sftpExtras.knownHosts.isNotBlank()) "known_hosts=provided" else "known_hosts=any"
-        LogKit.i(AppStrings.ui_sftp_connection_arg0_arg1_user_arg2_auth_arg3_arg4.format(arg0 = (host).toString(), arg1 = (port).toString(), arg2 = (network.username).toString(), arg3 = (authHint).toString(), arg4 = (knownHostsHint).toString()))
+        LogKit.i(AppStrings.ui_sftp_connection_arg0_arg1_user_arg2_auth_arg3_arg4.format(arg0 = host, arg1 = (port).toString(), arg2 = network.username, arg3 = authHint, arg4 = knownHostsHint))
         try {
             client = SshClient.setUpDefaultClient()
             client.start()
@@ -74,7 +74,7 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient, 
 
             session!!.auth().verify(10_000)
             sftp = SftpClientFactory.instance().createSftpClient(session)
-            LogKit.i(AppStrings.ui_sftp_connected_arg0_arg1.format(arg0 = (host).toString(), arg1 = (port).toString()))
+            LogKit.i(AppStrings.ui_sftp_connected_arg0_arg1.format(arg0 = host, arg1 = (port).toString()))
             Result.success(block(sftp!!))
         } catch (e: ExceptionInInitializerError) {
             LogKit.w(AppStrings.ui_sftp_initialization_failed_arg0.format(arg0 = (e.cause?.message ?: e.message).toString()), e)
@@ -125,7 +125,7 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient, 
                         isHidden = entry.filename.startsWith(".")
                     )
                 }
-            LogKit.i(AppStrings.ui_sftp_list_arg0_count_arg1.format(arg0 = (target).toString(), arg1 = (entries.size).toString()))
+            LogKit.i(AppStrings.ui_sftp_list_arg0_count_arg1.format(arg0 = target, arg1 = (entries.size).toString()))
             entries
         }
     }

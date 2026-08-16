@@ -25,7 +25,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient, C
         val controlEncoding = ftpExtras.pathEncoding.toControlEncoding()
         val autoDetectUtf8 = ftpExtras.pathEncoding == FtpPathEncoding.Auto
         LogKit.i(
-            AppStrings.ui_ftp_connection_arg0_arg1_passive_arg2_ftps_arg3_encoding.format(arg0 = (host).toString(), arg1 = (port).toString(), arg2 = (ftpExtras.passiveMode).toString(), arg3 = (ftpExtras.ftpsEnabled).toString(), arg4 = (ftpExtras.pathEncoding).toString())
+            AppStrings.ui_ftp_connection_arg0_arg1_passive_arg2_ftps_arg3_encoding.format(arg0 = host, arg1 = (port).toString(), arg2 = (ftpExtras.passiveMode).toString(), arg3 = (ftpExtras.ftpsEnabled).toString(), arg4 = (ftpExtras.pathEncoding).toString())
         )
         try {
             client.controlEncoding = controlEncoding
@@ -82,7 +82,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient, C
                         isHidden = file.name.startsWith(".")
                     )
                 }
-            LogKit.i(AppStrings.ui_ftp_list_arg0_count_arg1.format(arg0 = (target).toString(), arg1 = (entries.size).toString()))
+            LogKit.i(AppStrings.ui_ftp_list_arg0_count_arg1.format(arg0 = target, arg1 = (entries.size).toString()))
             entries
         }
     }
@@ -224,7 +224,7 @@ internal fun copyFileWithFtpSiteCommands(
 }
 
 private fun throwFtpServerCopyFailure(command: String, replyCode: Int, reply: String): Nothing {
-    val message = AppStrings.ui_ftp_server_rejected_site_arg0_arg1.format(arg0 = (command).toString(), arg1 = (reply.trim()).toString())
+    val message = AppStrings.ui_ftp_server_rejected_site_arg0_arg1.format(arg0 = command, arg1 = reply.trim())
     if (isFtpServerCopyUnsupportedReply(replyCode)) {
         throw NetworkUnsupportedException("无法执行 FTP 服务端复制，$message")
     }

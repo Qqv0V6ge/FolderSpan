@@ -168,9 +168,9 @@ internal fun buildWebRtcTransferProgressText(
         ((transferredBytes + safeChunkSize - 1L) / safeChunkSize)
             .coerceIn(0L, totalBlocks.toLong())
     }
-    return AppStrings.ui_transfer_progress_arg0.format(arg0 = (transferredBytes.formatPercent(totalBytes)).toString()) +
-        AppStrings.ui_arg0_arg1_speed_arg2.format(arg0 = (doneBlocks).toString(), arg1 = (totalBlocks).toString(), arg2 = (rateSample.speedPerSecond.formatSpeed()).toString()) +
-        AppStrings.ui_remaining_arg0.format(arg0 = (rateSample.etaMs.formatDuration()).toString())
+    return AppStrings.ui_transfer_progress_arg0.format(arg0 = transferredBytes.formatPercent(totalBytes)) +
+        AppStrings.ui_arg0_arg1_speed_arg2.format(arg0 = (doneBlocks).toString(), arg1 = (totalBlocks).toString(), arg2 = rateSample.speedPerSecond.formatSpeed()) +
+        AppStrings.ui_remaining_arg0.format(arg0 = rateSample.etaMs.formatDuration())
 }
 
 internal fun webRtcZipTotalFileBytes(files: Iterable<FileSimpleInfo>): Long {

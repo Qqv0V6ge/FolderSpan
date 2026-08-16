@@ -98,7 +98,7 @@ class TempTaskFailureResultStore : TaskFailureResultStore {
                 fileAvailable = true,
             )
         }.getOrElse { error ->
-            LogKit.e(AppStrings.ui_failed_read_task_failure_item_file_taskkey_arg0_path.format(arg0 = (taskKey).toString(), arg1 = (filePath).toString()), error)
+            LogKit.e(AppStrings.ui_failed_read_task_failure_item_file_taskkey_arg0_path.format(arg0 = (taskKey).toString(), arg1 = filePath), error)
             TaskFailureLoadedResult(entries = emptyList(), fileAvailable = false)
         }
     }
@@ -115,7 +115,7 @@ class TempTaskFailureResultStore : TaskFailureResultStore {
         val filePath = buildTaskFailureFilePath(taskKey)
         if (!PathUtils.exists(FileAccessPermission.Allowed, filePath)) return@withOperationLock
         FileUtils.deleteFile(FileAccessPermission.Allowed, filePath).onFailure { error ->
-            LogKit.e(AppStrings.ui_failed_delete_task_failure_item_file_taskkey_arg0_path.format(arg0 = (taskKey).toString(), arg1 = (filePath).toString()), error)
+            LogKit.e(AppStrings.ui_failed_delete_task_failure_item_file_taskkey_arg0_path.format(arg0 = (taskKey).toString(), arg1 = filePath), error)
         }
     }
 
@@ -123,7 +123,7 @@ class TempTaskFailureResultStore : TaskFailureResultStore {
         ensureBaseDirectory()
         val filePath = buildTaskFailureFilePath(taskKey)
         FileUtils.createFile(FileAccessPermission.Allowed, filePath).onFailure { error ->
-            LogKit.e(AppStrings.ui_failed_create_task_failure_item_file_taskkey_arg0_path.format(arg0 = (taskKey).toString(), arg1 = (filePath).toString()), error)
+            LogKit.e(AppStrings.ui_failed_create_task_failure_item_file_taskkey_arg0_path.format(arg0 = (taskKey).toString(), arg1 = filePath), error)
         }
         runCatching {
             FileUtils.appendToFile(
@@ -132,7 +132,7 @@ class TempTaskFailureResultStore : TaskFailureResultStore {
                 encodeProtoLine(record) + "\n"
             )
         }.onFailure { error ->
-            LogKit.e(AppStrings.ui_failed_append_task_failure_item_file_taskkey_arg0_path.format(arg0 = (taskKey).toString(), arg1 = (filePath).toString()), error)
+            LogKit.e(AppStrings.ui_failed_append_task_failure_item_file_taskkey_arg0_path.format(arg0 = (taskKey).toString(), arg1 = filePath), error)
         }
     }
 

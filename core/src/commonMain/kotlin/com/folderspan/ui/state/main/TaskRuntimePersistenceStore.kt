@@ -524,7 +524,7 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
         runCatching {
             PathUtils.deleteDirectory(FileAccessPermission.Allowed, taskDir)
         }.onFailure { error ->
-            LogKit.e(AppStrings.ui_failed_delete_task_runtime_directory_taskkey_arg0_path_arg1.format(arg0 = (taskKey).toString(), arg1 = (taskDir).toString()), error)
+            LogKit.e(AppStrings.ui_failed_delete_task_runtime_directory_taskkey_arg0_path_arg1.format(arg0 = (taskKey).toString(), arg1 = taskDir), error)
         }
     }
 
@@ -539,7 +539,7 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
                 .decodeToString()
             decodeProtoLine<T>(content)
         }.onFailure { error ->
-            LogKit.e(AppStrings.ui_failed_read_arg0_path_arg1_taskkey_arg2.format(arg0 = (label).toString(), arg1 = (path).toString(), arg2 = (taskKey ?: "unknown").toString()), error)
+            LogKit.e(AppStrings.ui_failed_read_arg0_path_arg1_taskkey_arg2.format(arg0 = label, arg1 = path, arg2 = (taskKey ?: "unknown").toString()), error)
         }.getOrNull()
     }
 
@@ -571,7 +571,7 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
             }
             renameSiblingFile(tempPath, path).getOrElse { failure -> throw failure }
         }.onFailure { error ->
-            LogKit.e(AppStrings.ui_replacement_arg0_failed_path_arg1_taskkey_arg2.format(arg0 = (label).toString(), arg1 = (path).toString(), arg2 = (taskKey).toString()), error)
+            LogKit.e(AppStrings.ui_replacement_arg0_failed_path_arg1_taskkey_arg2.format(arg0 = label, arg1 = path, arg2 = (taskKey).toString()), error)
         }
     }
 
@@ -582,7 +582,7 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
     ) {
         if (!PathUtils.exists(FileAccessPermission.Allowed, path)) return
         FileUtils.deleteFile(FileAccessPermission.Allowed, path).onFailure { error ->
-            LogKit.e(AppStrings.ui_deletion_arg0_failed_path_arg1_taskkey_arg2.format(arg0 = (label).toString(), arg1 = (path).toString(), arg2 = (taskKey).toString()), error)
+            LogKit.e(AppStrings.ui_deletion_arg0_failed_path_arg1_taskkey_arg2.format(arg0 = label, arg1 = path, arg2 = (taskKey).toString()), error)
         }
     }
 
@@ -610,7 +610,7 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
         return runCatching {
             FileUtils.readFileLines(FileAccessPermission.Allowed, path)
         }.getOrElse { error ->
-            LogKit.e(AppStrings.ui_failed_read_task_queue_shards_path_arg0_taskkey_arg1.format(arg0 = (path).toString(), arg1 = (taskKey).toString()), error)
+            LogKit.e(AppStrings.ui_failed_read_task_queue_shards_path_arg0_taskkey_arg1.format(arg0 = path, arg1 = (taskKey).toString()), error)
             throw IllegalStateException("读取任务队列分片失败: taskKey=$taskKey, path=$path", error)
         }.also { lines ->
             if (useCache) {

@@ -122,7 +122,7 @@ internal class FileStateCopyCoordinator(
                         )
                         if (copyResult.isFailure) {
                             LogKit.e(
-                                AppStrings.ui_device_copy_failed_task_arg0_deviceid_arg1.format(arg0 = (task.key).toString(), arg1 = (device?.id ?: "").toString()) +
+                                AppStrings.ui_device_copy_failed_task_arg0_deviceid_arg1.format(arg0 = (task.key).toString(), arg1 = device?.id ?: "") +
                                         "src=${srcFileSimpleInfo.path}, dest=${destFileSimpleInfo.path}",
                                 copyResult.exceptionOrNull()
                             )
@@ -640,7 +640,7 @@ internal class FileStateCopyCoordinator(
             val doneBlocks = ((writtenBytes + pipelineConfig.chunkSize - 1L) / pipelineConfig.chunkSize)
                 .coerceIn(0L, totalBlocks.toLong())
             val resultText =
-                AppStrings.ui_transfer_progress_arg0_arg1_arg2_speed_arg3_remaining_arg4.format(arg0 = (writtenBytes.formatPercent(resolvedSize)).toString(), arg1 = (doneBlocks).toString(), arg2 = (totalBlocks).toString(), arg3 = (rateSample.speedPerSecond.formatSpeed()).toString(), arg4 = (rateSample.etaMs.formatDuration()).toString())
+                AppStrings.ui_transfer_progress_arg0_arg1_arg2_speed_arg3_remaining_arg4.format(arg0 = writtenBytes.formatPercent(resolvedSize), arg1 = (doneBlocks).toString(), arg2 = (totalBlocks).toString(), arg3 = rateSample.speedPerSecond.formatSpeed(), arg4 = rateSample.etaMs.formatDuration())
             taskState.putResult(task, destination.path, resultText)
             lastLogMs = now
         }
@@ -852,7 +852,7 @@ internal class FileStateCopyCoordinator(
                         taskState.putResult(
                             task,
                             displayPath,
-                            AppStrings.ui_transfer_progress_arg0_arg1_arg2_speed_arg3_remaining_arg4.format(arg0 = (transferredBytes.formatPercent(totalBytes)).toString(), arg1 = (doneBlocks).toString(), arg2 = (totalBlocks).toString(), arg3 = (rateSample.speedPerSecond.formatSpeed()).toString(), arg4 = (rateSample.etaMs.formatDuration()).toString())
+                            AppStrings.ui_transfer_progress_arg0_arg1_arg2_speed_arg3_remaining_arg4.format(arg0 = transferredBytes.formatPercent(totalBytes), arg1 = (doneBlocks).toString(), arg2 = (totalBlocks).toString(), arg3 = rateSample.speedPerSecond.formatSpeed(), arg4 = rateSample.etaMs.formatDuration())
                         )
                     },
                     requestId = streamRequestId,
@@ -892,7 +892,7 @@ internal class FileStateCopyCoordinator(
             val doneBlocks = completedChunks.toLong().coerceIn(0L, totalBlocks.toLong())
                 .coerceIn(0L, totalBlocks.toLong())
             val resultText =
-                AppStrings.ui_transfer_progress_arg0_arg1_arg2_speed_arg3_remaining_arg4.format(arg0 = (transferredBytes.formatPercent(declaredSize)).toString(), arg1 = (doneBlocks).toString(), arg2 = (totalBlocks).toString(), arg3 = (rateSample.speedPerSecond.formatSpeed()).toString(), arg4 = (rateSample.etaMs.formatDuration()).toString())
+                AppStrings.ui_transfer_progress_arg0_arg1_arg2_speed_arg3_remaining_arg4.format(arg0 = transferredBytes.formatPercent(declaredSize), arg1 = (doneBlocks).toString(), arg2 = (totalBlocks).toString(), arg3 = rateSample.speedPerSecond.formatSpeed(), arg4 = rateSample.etaMs.formatDuration())
             taskState.putResult(task, displayPath, resultText)
             lastLogMs = now
         }
@@ -958,7 +958,7 @@ internal class FileStateCopyCoordinator(
         block: suspend () -> Result<T>,
     ): Result<T> = coroutineScope {
         ensureConnectedDevice(deviceId, label)
-        val disconnectMessage = AppStrings.ui_arg0_has_been_disconnected.format(arg0 = (label).toString())
+        val disconnectMessage = AppStrings.ui_arg0_has_been_disconnected.format(arg0 = label)
         val watcher = launch(Dispatchers.Default) {
             while (isActive && !taskState.isTaskCancelled(task.key)) {
                 val isConnected = deviceState.socketDevices.any { device ->

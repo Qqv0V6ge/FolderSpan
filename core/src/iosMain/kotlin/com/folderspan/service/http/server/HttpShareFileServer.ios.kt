@@ -76,7 +76,7 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
             }
         } catch (e: Throwable) {
             val message = e.toServerStartFailureMessage(port)
-            LogKit.e(AppStrings.ui_failed_start_httpsharefileserver_ios_raw_arg0.format(arg0 = (message).toString()), e)
+            LogKit.e(AppStrings.ui_failed_start_httpsharefileserver_ios_raw_arg0.format(arg0 = message), e)
             runBlocking { stop() }
             if (e.isPortInUseFailure()) {
                 notifyServerPortInUse(ServerStartNotificationService.SimpleSharing, port)
@@ -117,7 +117,7 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
         delivery: LinkShareFileDelivery,
     ): LinkShareHttpResponse {
         val resolvedFile = FileUtils.getFile(FileAccessPermission.Allowed, filePath).getOrNull()
-            ?: return LinkShareHttpResponse.text(404, AppStrings.ui_arg0_does_not_exist.format(arg0 = (filePath).toString()))
+            ?: return LinkShareHttpResponse.text(404, AppStrings.ui_arg0_does_not_exist.format(arg0 = filePath))
         val fileSize = resolvedFile.size
         val range = parseRangeHeader(request.header("Range"), fileSize)
         val presentation = resolveLinkShareFilePresentation(

@@ -68,7 +68,7 @@ internal fun LazyGridScope.NetworkS3Form(
             supportingText = {
                 when {
                     endpointError -> Text(endpointErrorMessage, color = MaterialTheme.colorScheme.error)
-                    endpoint.isNotBlank() -> Text(AppStrings.ui_will_use_arg0.format(arg0 = (resolvedEndpoint).toString()))
+                    endpoint.isNotBlank() -> Text(AppStrings.ui_will_use_arg0.format(arg0 = resolvedEndpoint))
                 }
             },
             modifier = Modifier.fillMaxWidth()

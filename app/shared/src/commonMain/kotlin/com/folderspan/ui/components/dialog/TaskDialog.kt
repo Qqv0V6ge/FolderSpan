@@ -281,9 +281,9 @@ private fun FileOperation(uiState: TaskInfoDialogUiState) {
                 horizontalArrangement = Arrangement.Center,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(AppStrings.ui_speed_arg0.format(arg0 = (task.runtimeMetricSpeedText() ?: "--").toString()))
+                Text(AppStrings.ui_speed_arg0.format(arg0 = task.runtimeMetricSpeedText() ?: "--"))
                 Spacer(Modifier.width(8.dp))
-                Text(AppStrings.ui_estimated_remaining_arg0.format(arg0 = (task.runtimeMetricRemainingText() ?: "--").toString()))
+                Text(AppStrings.ui_estimated_remaining_arg0.format(arg0 = task.runtimeMetricRemainingText() ?: "--"))
                 Spacer(Modifier.width(8.dp))
                 Text(AppStrings.ui_parallel_arg0.format(arg0 = (task.activeParallelCount()).toString()))
             }

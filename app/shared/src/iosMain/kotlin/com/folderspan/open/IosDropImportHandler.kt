@@ -80,7 +80,7 @@ private fun handleIosDroppedSources(urls: List<NSURL>) {
         }
 
         sourceResults.filter { (_, sourceFile) -> sourceFile == null }.forEach { (sourcePath, _) ->
-            LogKit.e(AppStrings.ui_ios_drag_drop_import_failed_unable_read_temporary_file.format(arg0 = (sourcePath).toString()))
+            LogKit.e(AppStrings.ui_ios_drag_drop_import_failed_unable_read_temporary_file.format(arg0 = sourcePath))
             cleanupStagedDropSource(sourcePath)
         }
         val sourceFiles = sourceResults.mapNotNull { (_, sourceFile) -> sourceFile }

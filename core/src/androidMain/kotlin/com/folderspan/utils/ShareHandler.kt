@@ -269,7 +269,7 @@ object ShareHandler : KoinComponent {
 
                         // 切换到主线程显示成功提示
                         activity.runOnUiThread {
-                            Toast.makeText(activity, AppStrings.ui_text_saved_arg0.format(arg0 = (targetFileName).toString()), Toast.LENGTH_SHORT).show()
+                            Toast.makeText(activity, AppStrings.ui_text_saved_arg0.format(arg0 = targetFileName), Toast.LENGTH_SHORT).show()
                         }
 
                         // 刷新文件列表
@@ -993,9 +993,9 @@ object ShareHandler : KoinComponent {
 //                AlertDialog.Builder(activity)
 //                    .setTitle(AppStrings.ui_open_file)
 //                    .setMessage(
-//                        AppStrings.ui_file_arg0_arg1.format(arg0 = (fileInfo.name).toString(), arg1 = (fileInfo.size.formatFileSize()).toString()) +
+//                        AppStrings.ui_file_arg0_arg1.format(arg0 = fileInfo.name, arg1 = fileInfo.size.formatFileSize()) +
 //                            AppStrings.ui_select_open_view_file_directly_select_save_current_directory +
-//                            AppStrings.ui_current_location_arg0.format(arg0 = (currentPath).toString())
+//                            AppStrings.ui_current_location_arg0.format(arg0 = currentPath)
 //                    )
 //                    .setPositiveButton(AppStrings.ui_open) { dialog, _ ->
 //                        val type = fileInfo.mimeType ?: activity.contentResolver.getType(uri)

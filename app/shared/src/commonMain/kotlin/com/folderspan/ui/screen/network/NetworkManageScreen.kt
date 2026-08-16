@@ -338,7 +338,7 @@ class NetworkManageScreen : AppScreenRoute {
                             scope.launch {
                                 val copied = duplicateNetwork(entry.network)
                                 networkState.addNetwork(copied, entry.isPersisted)
-                                snackbarHostState.showSnackbar(AppStrings.ui_arg0_copied.format(arg0 = (copied.name).toString()))
+                                snackbarHostState.showSnackbar(AppStrings.ui_arg0_copied.format(arg0 = copied.name))
                             }
                         },
                         onDelete = { pendingDelete = entry },
@@ -347,7 +347,7 @@ class NetworkManageScreen : AppScreenRoute {
                             if (isConnected) {
                                 scope.launch {
                                     val result = snackbarHostState.showSnackbar(
-                                        message = AppStrings.ui_connected_arg0.format(arg0 = (entry.network.name).toString()),
+                                        message = AppStrings.ui_connected_arg0.format(arg0 = entry.network.name),
                                         actionLabel = AppStrings.ui_close
                                     )
                                     if (result == SnackbarResult.ActionPerformed) {
@@ -364,7 +364,7 @@ class NetworkManageScreen : AppScreenRoute {
                             if (!entry.isPersisted) {
                                 scope.launch {
                                     networkState.updatePersisted(entry, true)
-                                    snackbarHostState.showSnackbar(AppStrings.ui_saved_arg0.format(arg0 = (entry.network.name).toString()))
+                                    snackbarHostState.showSnackbar(AppStrings.ui_saved_arg0.format(arg0 = entry.network.name))
                                 }
                             }
                         }
@@ -396,7 +396,7 @@ class NetworkManageScreen : AppScreenRoute {
                         if (currentDesk is Network && currentDesk == entry.network) {
                             fileState.updateDesk(FileProtocol.Local, Local())
                         }
-                        snackbarHostState.showSnackbar(AppStrings.ui_arg0_deleted.format(arg0 = (entry.network.name).toString()))
+                        snackbarHostState.showSnackbar(AppStrings.ui_arg0_deleted.format(arg0 = entry.network.name))
                     }
                 }
             )
@@ -675,7 +675,7 @@ private fun formatProtocolLabel(network: Network): String {
 }
 
 private fun duplicateNetwork(network: Network): Network {
-    val newName = AppStrings.ui_arg0_copy.format(arg0 = (network.name).toString())
+    val newName = AppStrings.ui_arg0_copy.format(arg0 = network.name)
     val separator = network.pathSeparator.ifBlank {
         if (network.protocol == NetworkProtocol.SMB.name) "\\" else "/"
     }

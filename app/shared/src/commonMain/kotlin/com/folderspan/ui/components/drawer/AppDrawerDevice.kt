@@ -438,7 +438,7 @@ fun DeviceConnectNewDialog(
             Text(text = AppStrings.ui_connect_new_devices)
         },
         text = {
-            Text(text = AppStrings.ui_new_device_arg0_was_found_do_you_want_connect.format(arg0 = (socketDevice.name).toString()))
+            Text(text = AppStrings.ui_new_device_arg0_was_found_do_you_want_connect.format(arg0 = socketDevice.name))
         },
         confirmButton = {
             TextButton(onClick = { onConnect(false) }) {

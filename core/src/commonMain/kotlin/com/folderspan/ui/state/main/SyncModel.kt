@@ -256,9 +256,9 @@ internal fun syncTargetEndpointReadinessError(
         SyncEndpointType.Network -> AppStrings.ui_network_disk
     }
 
-    if (!exists) return AppStrings.ui_target_arg0_does_not_exist.format(arg0 = (label).toString())
-    if (!online) return AppStrings.ui_target_arg0_not_online.format(arg0 = (label).toString())
-    if (!connected) return AppStrings.ui_target_arg0_not_connected.format(arg0 = (label).toString())
+    if (!exists) return AppStrings.ui_target_arg0_does_not_exist.format(arg0 = label)
+    if (!online) return AppStrings.ui_target_arg0_not_online.format(arg0 = label)
+    if (!connected) return AppStrings.ui_target_arg0_not_connected.format(arg0 = label)
     return null
 }
 
@@ -275,7 +275,7 @@ internal fun syncTargetEndpointMissingError(
 
 internal fun syncSkippedMessage(reason: String): String {
     val normalized = reason.trim()
-    return if (normalized.isBlank()) AppStrings.ui_skipped else AppStrings.ui_skipped_arg0.format(arg0 = (normalized).toString())
+    return if (normalized.isBlank()) AppStrings.ui_skipped else AppStrings.ui_skipped_arg0.format(arg0 = normalized)
 }
 
 @Serializable

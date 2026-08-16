@@ -92,7 +92,7 @@ internal fun LazyGridScope.NetworkWebDavForm(
                 if (hostError) {
                     Text(hostErrorMessage, color = MaterialTheme.colorScheme.error)
                 } else {
-                    Text(AppStrings.ui_will_use_arg0.format(arg0 = (resolvedLabel).toString()))
+                    Text(AppStrings.ui_will_use_arg0.format(arg0 = resolvedLabel))
                 }
             },
             modifier = Modifier.fillMaxWidth()

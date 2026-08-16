@@ -37,7 +37,7 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient, C
         val smbExtras = network.extras.smb
         val shareNamePreview = smbExtras.share.ifBlank { "<empty>" }
         val domainPreview = smbExtras.domain.ifBlank { "default" }
-        LogKit.i(AppStrings.ui_smb_connection_arg0_arg1_share_arg2_domain_arg3_user.format(arg0 = (host).toString(), arg1 = (port).toString(), arg2 = (shareNamePreview).toString(), arg3 = (domainPreview).toString(), arg4 = (network.username).toString()))
+        LogKit.i(AppStrings.ui_smb_connection_arg0_arg1_share_arg2_domain_arg3_user.format(arg0 = host, arg1 = (port).toString(), arg2 = shareNamePreview, arg3 = domainPreview, arg4 = network.username))
         try {
             connection = client.connect(host, port)
             val domain = smbExtras.domain.ifBlank { null }
@@ -81,7 +81,7 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient, C
                         isHidden = isHidden
                     )
                 }
-            LogKit.i(AppStrings.ui_smb_list_arg0_count_arg1.format(arg0 = (target).toString(), arg1 = (files.size).toString()))
+            LogKit.i(AppStrings.ui_smb_list_arg0_count_arg1.format(arg0 = target, arg1 = (files.size).toString()))
             files
         }
     }

@@ -57,7 +57,7 @@ private fun handleIosDocumentOpenSources(urls: List<NSURL>) {
                 IosSecurityScopeStore.register(source.url)
                 source.path to FileUtils.getFile(FileAccessPermission.Allowed, source.path)
                     .onFailure { error ->
-                        LogKit.e(AppStrings.ui_ios_failed_open_file_place_arg0_arg1.format(arg0 = (source.path).toString(), arg1 = (error.message).toString()), error)
+                        LogKit.e(AppStrings.ui_ios_failed_open_file_place_arg0_arg1.format(arg0 = source.path, arg1 = (error.message).toString()), error)
                     }
                     .getOrNull()
                     ?.withCopy(

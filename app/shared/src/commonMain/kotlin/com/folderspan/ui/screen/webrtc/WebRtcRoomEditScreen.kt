@@ -454,7 +454,7 @@ internal fun webRtcRoomConnectionTestMessage(result: WebRtcRoomConnectionTestRes
                 }
 
                 reason == "连接失败" -> reason
-                else -> AppStrings.ui_connection_failed_arg0.format(arg0 = (reason).toString())
+                else -> AppStrings.ui_connection_failed_arg0.format(arg0 = reason)
             }
         }
     }

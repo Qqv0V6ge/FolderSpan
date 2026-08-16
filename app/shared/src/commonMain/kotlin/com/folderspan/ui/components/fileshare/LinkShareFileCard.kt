@@ -93,7 +93,7 @@ fun FileShareLinkCardContainer(
             httpShareFileServer.start(port)
         }.onFailure { throwable ->
             val message = throwable.toServerStartFailureMessage(port)
-            LogKit.e(AppStrings.ui_failed_start_simple_sharing_service_arg0.format(arg0 = (message).toString()), throwable)
+            LogKit.e(AppStrings.ui_failed_start_simple_sharing_service_arg0.format(arg0 = message), throwable)
             notifyServerStartFailure(ServerStartNotificationService.SimpleSharing, port, throwable)
             onShowMessage(message)
         }

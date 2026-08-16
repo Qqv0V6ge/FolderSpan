@@ -228,17 +228,17 @@ private fun SyncTaskSummaryCard(task: SyncTask, deviceNameByIdUiState: StringMap
                 style = MaterialTheme.typography.titleMedium,
             )
             Text(
-                text = AppStrings.ui_source_arg0.format(arg0 = (endpointText(task.sourceType.name, task.sourceRef, task.sourcePath, deviceNameByIdUiState.items)).toString()),
+                text = AppStrings.ui_source_arg0.format(arg0 = endpointText(task.sourceType.name, task.sourceRef, task.sourcePath, deviceNameByIdUiState.items)),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                text = AppStrings.ui_target_arg0.format(arg0 = (endpointText(task.targetType.name, task.targetRef, task.targetPath, deviceNameByIdUiState.items)).toString()),
+                text = AppStrings.ui_target_arg0.format(arg0 = endpointText(task.targetType.name, task.targetRef, task.targetPath, deviceNameByIdUiState.items)),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                text = AppStrings.ui_scheduling_arg0.format(arg0 = (scheduleText).toString()),
+                text = AppStrings.ui_scheduling_arg0.format(arg0 = scheduleText),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -253,7 +253,7 @@ private fun SyncRunRecordCard(
     onRetry: () -> Unit,
 ) {
     val runTimeText = remember(record.startedAt, record.endedAt) {
-        AppStrings.ui_start_arg0_end_arg1.format(arg0 = (record.startedAt.timestampToYMDHM()).toString(), arg1 = (record.endedAt.timestampToYMDHM()).toString())
+        AppStrings.ui_start_arg0_end_arg1.format(arg0 = record.startedAt.timestampToYMDHM(), arg1 = record.endedAt.timestampToYMDHM())
     }
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -329,9 +329,9 @@ private fun endpointText(
         "Local" -> AppStrings.ui_local
         "Device" -> {
             val deviceName = deviceNameById[ref].orEmpty()
-            AppStrings.ui_device_arg0.format(arg0 = (deviceName.ifBlank { "?" }).toString())
+            AppStrings.ui_device_arg0.format(arg0 = deviceName.ifBlank { "?" })
         }
-        "Network" -> AppStrings.ui_network_arg0.format(arg0 = (ref.ifBlank { "?" }).toString())
+        "Network" -> AppStrings.ui_network_arg0.format(arg0 = ref.ifBlank { "?" })
         else -> type
     }
     return "$endpoint:$path"

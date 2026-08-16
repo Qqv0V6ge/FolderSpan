@@ -31,7 +31,7 @@ internal fun LazyGridScope.NetworkShareForm(
 ) {
     val nameSupportingText: (@Composable () -> Unit)? =
         if (showNameHint && name.isBlank() && parsedShare != null) {
-            { Text(AppStrings.ui_leave_blank_use_arg0.format(arg0 = (parsedShare.hostLabel).toString())) }
+            { Text(AppStrings.ui_leave_blank_use_arg0.format(arg0 = parsedShare.hostLabel)) }
         } else {
             null
         }
@@ -67,7 +67,7 @@ internal fun LazyGridScope.NetworkShareForm(
                 if (addressError) {
                     Text(addressErrorMessage, color = MaterialTheme.colorScheme.error)
                 } else {
-                    Text(AppStrings.ui_will_use_arg0.format(arg0 = (resolvedBaseUrl).toString()))
+                    Text(AppStrings.ui_will_use_arg0.format(arg0 = resolvedBaseUrl))
                 }
             },
             modifier = Modifier.fillMaxWidth()

@@ -39,7 +39,7 @@ internal fun buildHttpDeviceConnectionFailureDialogOrNull(
     if (error.containsMessage(DEVICE_CERTIFICATE_FINGERPRINT_MISMATCH_MESSAGE)) {
         return DeviceConnectionFailureDialogState(
             title = AppStrings.ui_device_authentication_failed,
-            message = AppStrings.ui_unable_connect_arg0_arg1_device_certificate_fingerprint_has_changed.format(arg0 = (deviceName).toString(), arg1 = (endpoint).toString()) +
+            message = AppStrings.ui_unable_connect_arg0_arg1_device_certificate_fingerprint_has_changed.format(arg0 = deviceName, arg1 = endpoint) +
                 AppStrings.ui_please_confirm_that_this_same_trusted_device_before_trusting,
             confirmText = AppStrings.ui_trust_connect,
             dismissText = AppStrings.ui_cancel,
@@ -51,7 +51,7 @@ internal fun buildHttpDeviceConnectionFailureDialogOrNull(
 
     return DeviceConnectionFailureDialogState(
         title = AppStrings.ui_device_authentication_failed,
-        message = AppStrings.ui_unable_connect_arg0_arg1_arg2.format(arg0 = (deviceName).toString(), arg1 = (endpoint).toString(), arg2 = (SERVER_CERTIFICATE_FINGERPRINT_MISMATCH_MESSAGE).toString()) +
+        message = AppStrings.ui_unable_connect_arg0_arg1_arg2.format(arg0 = deviceName, arg1 = endpoint, arg2 = SERVER_CERTIFICATE_FINGERPRINT_MISMATCH_MESSAGE) +
             AppStrings.ui_please_confirm_that_other_party_s_device_trustworthy_then
     )
 }

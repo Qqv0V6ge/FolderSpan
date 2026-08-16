@@ -17,7 +17,7 @@ class BootCompletedReceiver : BroadcastReceiver() {
         when (intent.action) {
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_MY_PACKAGE_REPLACED -> {
-                LogKit.i(AppStrings.ui_received_auto_start_broadcast_arg0.format(arg0 = (intent.action).toString()))
+                LogKit.i(AppStrings.ui_received_auto_start_broadcast_arg0.format(arg0 = intent.action.toString()))
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
                     intent.action == Intent.ACTION_BOOT_COMPLETED
                 ) {

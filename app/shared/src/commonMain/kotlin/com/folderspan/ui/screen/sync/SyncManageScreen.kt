@@ -363,7 +363,7 @@ object SyncManageScreen : AppScreenRoute {
                         onRun = {
                             syncState.runNow(task.id)
                             scope.launch {
-                                snackbarHostState.showSnackbar(AppStrings.ui_execution_has_started_arg0.format(arg0 = (task.name.ifBlank { AppStrings.ui_unnamed_sync }).toString()))
+                                snackbarHostState.showSnackbar(AppStrings.ui_execution_has_started_arg0.format(arg0 = task.name.ifBlank { AppStrings.ui_unnamed_sync }))
                             }
                         },
                         onToggle = {
@@ -385,14 +385,14 @@ object SyncManageScreen : AppScreenRoute {
                         onDelete = {
                             scope.launch {
                                 val snackbarResult = snackbarHostState.showSnackbar(
-                                    message = AppStrings.ui_confirm_deletion_task_arg0.format(arg0 = (task.name.ifBlank { AppStrings.ui_unnamed_sync }).toString()),
+                                    message = AppStrings.ui_confirm_deletion_task_arg0.format(arg0 = task.name.ifBlank { AppStrings.ui_unnamed_sync }),
                                     actionLabel = AppStrings.ui_delete,
                                     withDismissAction = true,
                                 )
                                 if (snackbarResult == SnackbarResult.ActionPerformed) {
                                     syncState.deleteTask(task.id)
                                     snackbarHostState.showSnackbar(
-                                        AppStrings.ui_deleted_task_arg0.format(arg0 = (task.name.ifBlank { AppStrings.ui_unnamed_sync }).toString())
+                                        AppStrings.ui_deleted_task_arg0.format(arg0 = task.name.ifBlank { AppStrings.ui_unnamed_sync })
                                     )
                                 }
                             }
@@ -1012,9 +1012,9 @@ private fun endpointText(
         "Local" -> AppStrings.ui_local
         "Device" -> {
             val deviceName = deviceNameById[ref].orEmpty()
-            AppStrings.ui_device_arg0.format(arg0 = (deviceName.ifBlank { "?" }).toString())
+            AppStrings.ui_device_arg0.format(arg0 = deviceName.ifBlank { "?" })
         }
-        "Network" -> AppStrings.ui_network_arg0.format(arg0 = (ref.ifBlank { "?" }).toString())
+        "Network" -> AppStrings.ui_network_arg0.format(arg0 = ref.ifBlank { "?" })
         else -> type
     }
     return "$endpoint:$path"

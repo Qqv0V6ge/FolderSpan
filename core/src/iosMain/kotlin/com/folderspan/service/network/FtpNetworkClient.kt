@@ -75,12 +75,12 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
         val mlsdResult = fetchListing(normalized, useMlsd = true)
         val parsed = mlsdResult.getOrNull()?.let { parseListing(it, path) }
         if (!parsed.isNullOrEmpty()) {
-            LogKit.i(AppStrings.ui_ftp_list_arg0_count_arg1.format(arg0 = (normalized).toString(), arg1 = (parsed.size).toString()))
+            LogKit.i(AppStrings.ui_ftp_list_arg0_count_arg1.format(arg0 = normalized, arg1 = (parsed.size).toString()))
             return Result.success(parsed)
         }
         return fetchListing(normalized, useMlsd = false).map { list ->
             val result = parseListing(list, path)
-            LogKit.i(AppStrings.ui_ftp_list_arg0_count_arg1.format(arg0 = (normalized).toString(), arg1 = (result.size).toString()))
+            LogKit.i(AppStrings.ui_ftp_list_arg0_count_arg1.format(arg0 = normalized, arg1 = (result.size).toString()))
             result
         }
     }
@@ -224,7 +224,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
             if (!shouldRetryWithFallback(lastErrorMessage)) {
                 return@forEach
             }
-            LogKit.i(AppStrings.ui_ftp_list_retry_arg0_arg1.format(arg0 = (mode.retryLabel()).toString(), arg1 = (buildUrl(listingPath, urlPathMode = mode)).toString()))
+            LogKit.i(AppStrings.ui_ftp_list_retry_arg0_arg1.format(arg0 = mode.retryLabel(), arg1 = buildUrl(listingPath, urlPathMode = mode)))
             val retried = fetchListingOnce(
                 path = listingPath,
                 useMlsd = useMlsd,
@@ -240,7 +240,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
 
         val cwdPath = listingPath.trim('/')
         if (hasNonAsciiPath && cwdPath.isNotBlank() && shouldRetryWithFallback(lastErrorMessage)) {
-            LogKit.i(AppStrings.ui_ftp_list_retry_cwd_arg0.format(arg0 = (cwdPath).toString()))
+            LogKit.i(AppStrings.ui_ftp_list_retry_cwd_arg0.format(arg0 = cwdPath))
             val cwdRetry = fetchListingViaCwd(
                 path = cwdPath,
                 useMlsd = useMlsd,
@@ -255,7 +255,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
         }
 
         if (!useMlsd && hasNonAsciiPath) {
-            LogKit.w(AppStrings.ui_ftp_list_list_failed_arg0.format(arg0 = (lastErrorMessage).toString()))
+            LogKit.w(AppStrings.ui_ftp_list_list_failed_arg0.format(arg0 = lastErrorMessage))
         }
         return lastResult
     }
@@ -463,24 +463,24 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
         LogKit.i("FTP $label: $url")
         val globalInit = curl_global_init(CURL_GLOBAL_DEFAULT.toLong())
         if (globalInit != CURLE_OK) {
-            LogKit.w(AppStrings.ui_ftp_initialization_failed_arg0.format(arg0 = (label).toString()))
+            LogKit.w(AppStrings.ui_ftp_initialization_failed_arg0.format(arg0 = label))
             return@withContext Result.failure(Exception("初始化 FTP 客户端失败"))
         }
         val curl = curl_easy_init() ?: run {
             curl_global_cleanup()
-            LogKit.w(AppStrings.ui_ftp_initialization_failed_arg0.format(arg0 = (label).toString()))
+            LogKit.w(AppStrings.ui_ftp_initialization_failed_arg0.format(arg0 = label))
             return@withContext Result.failure(Exception("初始化 FTP 客户端失败"))
         }
         try {
             configureCommon(curl, url)
             val result = runCatching { block(curl) }.getOrElse { error ->
-                LogKit.w(AppStrings.ui_ftp_arg0_exception_arg1.format(arg0 = (label).toString(), arg1 = (error.message).toString()), error)
+                LogKit.w(AppStrings.ui_ftp_arg0_exception_arg1.format(arg0 = label, arg1 = (error.message).toString()), error)
                 Result.failure(error)
             }
             if (result.isSuccess) {
-                LogKit.i(AppStrings.ui_ftp_arg0_success_arg1.format(arg0 = (label).toString(), arg1 = (network.host).toString()))
+                LogKit.i(AppStrings.ui_ftp_arg0_success_arg1.format(arg0 = label, arg1 = network.host))
             } else {
-                val message = AppStrings.ui_ftp_arg0_failed_arg1.format(arg0 = (label).toString(), arg1 = (result.exceptionOrNull()?.message).toString())
+                val message = AppStrings.ui_ftp_arg0_failed_arg1.format(arg0 = label, arg1 = (result.exceptionOrNull()?.message).toString())
                 if (warnOnFailure) {
                     LogKit.w(message)
                 }

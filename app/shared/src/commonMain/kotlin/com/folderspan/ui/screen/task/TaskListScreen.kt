@@ -679,7 +679,7 @@ private fun TaskListItem(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = AppStrings.ui_speed_arg0.format(arg0 = (task.runtimeMetricSpeedText() ?: "--").toString()),
+                                text = AppStrings.ui_speed_arg0.format(arg0 = task.runtimeMetricSpeedText() ?: "--"),
                                 style = typography.bodySmall,
                                 color = colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -687,7 +687,7 @@ private fun TaskListItem(
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
-                                text = AppStrings.ui_remaining_arg0.format(arg0 = (task.runtimeMetricRemainingText() ?: "--").toString()),
+                                text = AppStrings.ui_remaining_arg0.format(arg0 = task.runtimeMetricRemainingText() ?: "--"),
                                 style = typography.bodySmall,
                                 color = colorScheme.onSurfaceVariant,
                                 maxLines = 1,

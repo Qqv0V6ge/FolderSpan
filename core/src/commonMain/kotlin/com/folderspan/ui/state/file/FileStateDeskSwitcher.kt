@@ -133,7 +133,7 @@ internal class FileStateDeskSwitcher(
             }
 
             if (themeResult == null) {
-                LogKit.w(AppStrings.ui_there_currently_no_available_topic_channels_remote_device_arg0.format(arg0 = (type.id).toString()))
+                LogKit.w(AppStrings.ui_there_currently_no_available_topic_channels_remote_device_arg0.format(arg0 = type.id))
                 mainState.setRemoteColorScheme(null)
             } else {
                 themeResult.onSuccess { response ->

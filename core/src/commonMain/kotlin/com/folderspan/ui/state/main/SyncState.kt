@@ -309,7 +309,7 @@ class SyncState(
         val now = nowMillis()
         val duplicate = source.copy(
             id = 0,
-            name = AppStrings.ui_arg0_copy_a0f3ebbc.format(arg0 = (source.name).toString()),
+            name = AppStrings.ui_arg0_copy_a0f3ebbc.format(arg0 = source.name),
             lastRunAt = 0,
             nextRunAt = 0,
             lastStatus = SyncRunStatus.Idle,
@@ -1599,7 +1599,11 @@ class SyncState(
             SyncEndpointType.Network -> AppStrings.ui_target_network_disk
         }
         val detail = sanitizeSyncMessage(error?.message).trim()
-        return if (detail.isBlank()) AppStrings.ui_arg0_connection_failed.format(arg0 = (label).toString()) else AppStrings.ui_arg0_connection_failed_arg1.format(arg0 = (label).toString(), arg1 = (detail).toString())
+        return if (detail.isBlank()) {
+            AppStrings.ui_arg0_connection_failed.format(arg0 = label)
+        } else {
+            AppStrings.ui_arg0_connection_failed_arg1.format(arg0 = label, arg1 = detail)
+        }
     }
 
     private fun startScheduler() {

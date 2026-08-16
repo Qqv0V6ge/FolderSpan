@@ -46,7 +46,7 @@ class FileFilterManagerScreen(private val filterId: Long) : AppScreenRoute {
         AppScaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text(AppStrings.ui_arg0_filter_type.format(arg0 = (fileFilter?.name.orEmpty()).toString())) },
+                    title = { Text(AppStrings.ui_arg0_filter_type.format(arg0 = fileFilter?.name.orEmpty())) },
                     navigationIcon = {
                         IconButton({
                             // TODO 这里应该是HomeNavigator文件处理

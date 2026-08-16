@@ -1063,7 +1063,7 @@ private fun FileEditorDocumentScreen(
                                     ?.let { AppStrings.ui_skipping_arg0_overlapping_items.format(arg0 = (it).toString()) }
                                     .orEmpty()
                                 snackbarHostState.showSnackbar(
-                                    AppStrings.ui_arg0_item_arg1_replaced.format(arg0 = (summary.replacedCount).toString(), arg1 = (skipped).toString())
+                                    AppStrings.ui_arg0_item_arg1_replaced.format(arg0 = (summary.replacedCount).toString(), arg1 = skipped)
                                 )
                             }
                             .onFailure { localError = it.message ?: AppStrings.ui_all_replacement_failed }
@@ -1118,7 +1118,7 @@ private fun FileEditorDocumentScreen(
             },
         ) {
             Text(
-                AppStrings.ui_arg0_has_arg1_unsaved_changes_there_no_way_recover.format(arg0 = (file.name).toString(), arg1 = (state.modifications.size).toString()),
+                AppStrings.ui_arg0_has_arg1_unsaved_changes_there_no_way_recover.format(arg0 = file.name, arg1 = (state.modifications.size).toString()),
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
@@ -1387,7 +1387,7 @@ private fun FileEditorTopAppBar(
         state.sourceCanWrite -> AppStrings.ui_read_only_editing_enabled
         else -> AppStrings.ui_read_only
     }
-    val statusText = AppStrings.ui_arg0_text.format(arg0 = (documentStatusText).toString())
+    val statusText = AppStrings.ui_arg0_text.format(arg0 = documentStatusText)
     val statusColor = when {
         state.recoveryReviewOnly -> MaterialTheme.colorScheme.error
         state.canWrite && state.isDirty -> MaterialTheme.colorScheme.tertiary
@@ -1477,7 +1477,7 @@ private fun FileEditorTopAppBar(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                     )
                     DropdownMenuItem(
-                        text = { Text(AppStrings.ui_encoding_arg0.format(arg0 = (state.encoding.displayName()).toString())) },
+                        text = { Text(AppStrings.ui_encoding_arg0.format(arg0 = state.encoding.displayName())) },
                         onClick = {
                             menuExpanded = false
                             presentationState.showEncodingDialog = true
@@ -1489,7 +1489,7 @@ private fun FileEditorTopAppBar(
                             val conversion = state.newlineConversion
                                 ?.let { " → ${it.displayName()}" }
                                 .orEmpty()
-                            Text(AppStrings.ui_line_break_arg0_arg1.format(arg0 = (current).toString(), arg1 = (conversion).toString()))
+                            Text(AppStrings.ui_line_break_arg0_arg1.format(arg0 = current, arg1 = conversion))
                         },
                         onClick = {
                             menuExpanded = false
@@ -1734,7 +1734,7 @@ private fun EditorStatisticsDialog(
                 .joinToString { (char, count) -> "${char.toVisibleStatisticLabel()}: $count" }
             val byteKinds = result.byteDistribution.count { it > 0L }
             EditorDialogSection(
-                title = AppStrings.ui_basic_statistics_arg0.format(arg0 = (statisticsScope.displayName()).toString()),
+                title = AppStrings.ui_basic_statistics_arg0.format(arg0 = statisticsScope.displayName()),
             ) {
                 EditorDialogPropertyRow(AppStrings.ui_number_lines, result.lineCount.toString())
                 EditorDialogPropertyRow(AppStrings.ui_blank_line, result.blankLineCount.toString())
@@ -2625,7 +2625,7 @@ private fun AdvancedSearchPanel(
                     Text(
                         when {
                             query.isNotEmpty() && query.all(Char::isWhitespace) ->
-                                AppStrings.ui_current_search_arg0.format(arg0 = (editorSearchQueryLabel(query)).toString())
+                                AppStrings.ui_current_search_arg0.format(arg0 = editorSearchQueryLabel(query))
 
                             mode == EditorSearchMode.Regex ->
                                 AppStrings.ui_regex_input_preserves_newlines
@@ -2831,12 +2831,12 @@ private fun AdvancedSearchPanel(
                             trailingIcon = {
                                 Icon(
                                     imageVector = Icons.Default.Close,
-                                    contentDescription = AppStrings.ui_delete_search_history_arg0.format(arg0 = (queryLabel).toString()),
+                                    contentDescription = AppStrings.ui_delete_search_history_arg0.format(arg0 = queryLabel),
                                     modifier = Modifier
                                         .size(InputChipDefaults.IconSize)
                                         .clickable(
                                             enabled = !isSearching,
-                                            onClickLabel = AppStrings.ui_delete_search_history_arg0.format(arg0 = (queryLabel).toString()),
+                                            onClickLabel = AppStrings.ui_delete_search_history_arg0.format(arg0 = queryLabel),
                                             role = Role.Button,
                                         ) { onDeleteHistory(entry) },
                                 )
@@ -2904,7 +2904,7 @@ private fun AdvancedSearchPanel(
                         ListItem(
                             headlineContent = {
                                 Text(
-                                    text = AppStrings.ui_offset_arg0_arg1.format(arg0 = (result.startOffset).toString(), arg1 = (editorSearchQueryLabel(result.keyword)).toString()),
+                                    text = AppStrings.ui_offset_arg0_arg1.format(arg0 = (result.startOffset).toString(), arg1 = editorSearchQueryLabel(result.keyword)),
                                     style = MaterialTheme.typography.labelLarge,
                                 )
                             },
@@ -3846,12 +3846,12 @@ private fun EditorModificationKind.displayName(): String = when (this) {
 }
 
 private fun EditorModification.byteRangeLabel(): String =
-    AppStrings.ui_text_276d357682.format(arg0 = (startOffset.toString(16).uppercase()).toString(), arg1 = (endOffsetExclusive.toString(16).uppercase()).toString())
+    AppStrings.ui_text_276d357682.format(arg0 = startOffset.toString(16).uppercase(), arg1 = endOffsetExclusive.toString(16).uppercase())
 
-private fun Long.editorByteCountLabel(): String = AppStrings.ui_arg0_arg1_bytes_8f1bcf9c.format(arg0 = (formatFileSize()).toString(), arg1 = (this).toString())
+private fun Long.editorByteCountLabel(): String = AppStrings.ui_arg0_arg1_bytes_8f1bcf9c.format(arg0 = formatFileSize(), arg1 = (this).toString())
 
 private fun Long.signedByteDeltaLabel(): String =
-    AppStrings.ui_arg0_arg1_bytes_a57d3f82.format(arg0 = (if (this >= 0L) "+" else "").toString(), arg1 = (this).toString())
+    AppStrings.ui_arg0_arg1_bytes_a57d3f82.format(arg0 = if (this >= 0L) "+" else "", arg1 = (this).toString())
 
 private fun EditorBackupMode.displayName(): String = when (this) {
     EditorBackupMode.CompleteFile -> AppStrings.ui_full_file_backup

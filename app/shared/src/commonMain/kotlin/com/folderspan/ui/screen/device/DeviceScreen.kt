@@ -1127,7 +1127,7 @@ internal fun DeviceAccessBlock(
                         if (enabled) {
                             Icon(
                                 imageVector = if (expanded) Icons.Default.ArrowDropUp else Icons.Default.ArrowDropDown,
-                                contentDescription = AppStrings.ui_modify_arg0.format(arg0 = (label).toString()),
+                                contentDescription = AppStrings.ui_modify_arg0.format(arg0 = label),
                                 modifier = Modifier.size(18.dp),
                                 tint = colorScheme.onSurfaceVariant
                             )
@@ -1155,7 +1155,7 @@ internal fun DeviceAccessBlock(
 
             if (category == DeviceCategory.SERVER) {
                 Text(
-                    text = AppStrings.ui_role_arg0.format(arg0 = (device?.roleName?.takeIf { roleName -> roleName.isNotBlank() } ?: AppStrings.ui_not_set).toString()),
+                    text = AppStrings.ui_role_arg0.format(arg0 = device?.roleName?.takeIf { roleName -> roleName.isNotBlank() } ?: AppStrings.ui_not_set),
                     style = typography.bodySmall,
                     color = colorScheme.onSurfaceVariant
                 )
@@ -1167,7 +1167,7 @@ internal fun DeviceAccessBlock(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = AppStrings.ui_last_connection_arg0.format(arg0 = (lastConnectionText).toString()),
+                    text = AppStrings.ui_last_connection_arg0.format(arg0 = lastConnectionText),
                     style = typography.bodySmall,
                     color = colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f)

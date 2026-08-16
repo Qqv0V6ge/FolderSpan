@@ -353,7 +353,7 @@ internal class FileRuntimeTaskExecutor(
                         }
                     },
                     onRetryableFailure = { queuedEntry, entryPath, message ->
-                        LogKit.w(AppStrings.ui_queue_entry_failed_logged_continued_path_arg0_error_arg1.format(arg0 = (entryPath).toString(), arg1 = (message).toString()))
+                        LogKit.w(AppStrings.ui_queue_entry_failed_logged_continued_path_arg0_error_arg1.format(arg0 = entryPath, arg1 = message))
                         stateMutex.withLock {
                             ackQueuedEntry(
                                 currentStage = currentQueue.stage,
@@ -472,7 +472,7 @@ internal class FileRuntimeTaskExecutor(
                         }
                     },
                     onRetryableFailure = { queuedEntry, entryPath, message ->
-                        LogKit.w(AppStrings.ui_queue_entry_failed_logged_continued_path_arg0_error_arg1.format(arg0 = (entryPath).toString(), arg1 = (message).toString()))
+                        LogKit.w(AppStrings.ui_queue_entry_failed_logged_continued_path_arg0_error_arg1.format(arg0 = entryPath, arg1 = message))
                         stateMutex.withLock {
                             ackQueuedEntry(
                                 currentStage = currentQueue.stage,
@@ -590,7 +590,7 @@ internal class FileRuntimeTaskExecutor(
                                         failure = failure,
                                     )
                                 ) {
-                                    LogKit.w(AppStrings.ui_queue_entry_failed_logged_continued_path_arg0_error_arg1.format(arg0 = (entryPath).toString(), arg1 = (message).toString()))
+                                    LogKit.w(AppStrings.ui_queue_entry_failed_logged_continued_path_arg0_error_arg1.format(arg0 = entryPath, arg1 = message))
                                     stateMutex.withLock {
                                         ackQueuedEntry(
                                             currentStage = currentQueue.stage,
@@ -752,7 +752,7 @@ internal class FileRuntimeTaskExecutor(
                                     failure = failure,
                                 )
                             ) {
-                                LogKit.w(AppStrings.ui_queue_entry_failed_logged_continued_path_arg0_error_arg1.format(arg0 = (entryPath).toString(), arg1 = (message).toString()))
+                                LogKit.w(AppStrings.ui_queue_entry_failed_logged_continued_path_arg0_error_arg1.format(arg0 = entryPath, arg1 = message))
                                 stateMutex.withLock {
                                     ackQueuedEntry(
                                         currentStage = currentQueue.stage,
@@ -937,7 +937,7 @@ internal class FileRuntimeTaskExecutor(
                             failure = failure,
                         )
                     ) {
-                        LogKit.w(AppStrings.ui_queue_entry_failed_logged_continued_path_arg0_error_arg1.format(arg0 = (entryPath).toString(), arg1 = (message).toString()))
+                        LogKit.w(AppStrings.ui_queue_entry_failed_logged_continued_path_arg0_error_arg1.format(arg0 = entryPath, arg1 = message))
                         ackQueuedEntry(
                             currentStage = currentStage,
                             currentCategory = currentCategory,
@@ -1250,7 +1250,7 @@ internal class FileRuntimeTaskExecutor(
                 else -> Result.success(emptySet())
             }
             if (result.isFailure) {
-                LogKit.w(AppStrings.ui_archiving_small_files_runtime_queue_failed_unfinished_entries_were.format(arg0 = (result.exceptionOrNull()?.message.orEmpty()).toString()))
+                LogKit.w(AppStrings.ui_archiving_small_files_runtime_queue_failed_unfinished_entries_were.format(arg0 = result.exceptionOrNull()?.message.orEmpty()))
             }
             val completed = result.getOrDefault(emptySet()) +
                 result.exceptionOrNull()?.completedArchiveRelativePaths().orEmpty()

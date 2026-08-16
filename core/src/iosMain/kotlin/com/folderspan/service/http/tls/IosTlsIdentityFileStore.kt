@@ -121,7 +121,7 @@ internal object DeviceTlsIdentityFileStore {
             val closeFailure = if (closeResult == 0) {
                 ""
             } else {
-                AppStrings.ui_close_file_descriptor_also_failed_arg0.format(arg0 = (posixErrorMessage(closeErrorCode)).toString())
+                AppStrings.ui_close_file_descriptor_also_failed_arg0.format(arg0 = posixErrorMessage(closeErrorCode))
             }
             error("同步 iOS TLS 身份临时文件失败: ${posixErrorMessage(syncErrorCode)}$closeFailure")
         }

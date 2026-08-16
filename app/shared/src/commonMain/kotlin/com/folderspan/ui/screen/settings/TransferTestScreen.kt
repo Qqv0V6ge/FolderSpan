@@ -171,7 +171,7 @@ class TransferTestScreen : AppScreenRoute {
                             SingleLineTextField(
                                 value = remoteTargetDirectories[device.id].orEmpty(),
                                 onValueChange = { value -> remoteTargetDirectories[device.id] = value },
-                                label = AppStrings.ui_arg0_target_directory.format(arg0 = (device.name.ifBlank { device.id }).toString()),
+                                label = AppStrings.ui_arg0_target_directory.format(arg0 = device.name.ifBlank { device.id }),
                                 supportingText = AppStrings.ui_used_when_copying_local_files_this_device
                             )
                         }
@@ -440,7 +440,7 @@ private suspend fun copyLocalFilesToDevices(
     for (device in devices) {
         val targetDirectory = requirePathValue(
             remoteTargetDirectories[device.id].orEmpty(),
-            AppStrings.ui_arg0_target_directory.format(arg0 = (device.name.ifBlank { device.id }).toString())
+            AppStrings.ui_arg0_target_directory.format(arg0 = device.name.ifBlank { device.id })
         )
         createDeviceDirectories(
             device = device,

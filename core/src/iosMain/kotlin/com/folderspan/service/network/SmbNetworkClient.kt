@@ -67,7 +67,7 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient {
                 )
             }
             smb2_closedir(ctx, dir)
-            LogKit.i(AppStrings.ui_smb_list_arg0_count_arg1.format(arg0 = (normalized).toString(), arg1 = (entries.size).toString()))
+            LogKit.i(AppStrings.ui_smb_list_arg0_count_arg1.format(arg0 = normalized, arg1 = (entries.size).toString()))
             Result.success(entries)
         }
     }
@@ -221,7 +221,7 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient {
             val smbExtras = network.extras.smb
             val sharePreview = smbExtras.share.ifBlank { "<empty>" }
             val domainPreview = smbExtras.domain.ifBlank { "default" }
-            LogKit.i(AppStrings.ui_smb_connection_arg0_arg1_share_arg2_domain_arg3_user.format(arg0 = (host).toString(), arg1 = (port).toString(), arg2 = (sharePreview).toString(), arg3 = (domainPreview).toString(), arg4 = (network.username).toString()))
+            LogKit.i(AppStrings.ui_smb_connection_arg0_arg1_share_arg2_domain_arg3_user.format(arg0 = host, arg1 = (port).toString(), arg2 = sharePreview, arg3 = domainPreview, arg4 = network.username))
             smb2_set_user(ctx, network.username)
             smb2_set_password(ctx, network.password)
             if (smbExtras.domain.isNotBlank()) {
@@ -232,7 +232,7 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient {
             val rc = smb2_connect_share(ctx, hostPort, share, network.username)
             if (rc != 0) {
                 val error = smbError(ctx)
-                LogKit.w(AppStrings.ui_smb_connection_failed_arg0.format(arg0 = (error).toString()))
+                LogKit.w(AppStrings.ui_smb_connection_failed_arg0.format(arg0 = error))
                 return@withContext Result.failure(Exception(error))
             }
             LogKit.i("SMB 已连接: $hostPort share=$share")

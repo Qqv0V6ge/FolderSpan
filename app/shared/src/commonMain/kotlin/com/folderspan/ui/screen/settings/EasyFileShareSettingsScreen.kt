@@ -118,7 +118,7 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
                     message = restartResult.fold(
                         onSuccess = { AppStrings.ui_service_has_been_restarted_using_new_port },
                         onFailure = { throwable ->
-                            AppStrings.ui_service_restart_failed_arg0.format(arg0 = (throwable.toServerStartFailureMessage(port)).toString())
+                            AppStrings.ui_service_restart_failed_arg0.format(arg0 = throwable.toServerStartFailureMessage(port))
                         }
                     ),
                     duration = if (restartResult.isSuccess) SnackbarDuration.Short else SnackbarDuration.Long

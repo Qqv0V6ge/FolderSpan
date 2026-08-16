@@ -80,7 +80,7 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
             LogKit.i(AppStrings.ui_httpsharefileserver_raw_startup_completed_port_arg0.format(arg0 = (port).toString()))
         } catch (e: Throwable) {
             val message = e.toServerStartFailureMessage(port)
-            LogKit.e(AppStrings.ui_failed_start_httpsharefileserver_raw_arg0.format(arg0 = (message).toString()), e)
+            LogKit.e(AppStrings.ui_failed_start_httpsharefileserver_raw_arg0.format(arg0 = message), e)
             runBlocking { stopAfterStartFailure() }
             fileShareState.updateHttpServerRunning(false)
             if (e.isPortInUseFailure()) {
@@ -113,7 +113,7 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
         delivery: LinkShareFileDelivery,
     ): LinkShareHttpResponse {
         val target = resolveDownloadTarget(filePath)
-            ?: return LinkShareHttpResponse.text(404, AppStrings.ui_arg0_does_not_exist.format(arg0 = (filePath).toString()))
+            ?: return LinkShareHttpResponse.text(404, AppStrings.ui_arg0_does_not_exist.format(arg0 = filePath))
         val presentation = resolveLinkShareFilePresentation(
             fileName = target.fileName,
             requestedDelivery = delivery,
@@ -123,7 +123,7 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
         return respondDownload(
             fileSize = target.fileSize,
             presentation = presentation,
-            notFoundMessage = AppStrings.ui_arg0_does_not_exist.format(arg0 = (filePath).toString()),
+            notFoundMessage = AppStrings.ui_arg0_does_not_exist.format(arg0 = filePath),
             rangeHeader = request.header("Range"),
             inputProvider = target.inputProvider
         )
@@ -153,7 +153,7 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
                     }
                 }
             }.onFailure { error ->
-                LogKit.w(AppStrings.ui_failed_read_content_uri_metadata_arg0_arg1.format(arg0 = (filePath).toString(), arg1 = (error.message).toString()))
+                LogKit.w(AppStrings.ui_failed_read_content_uri_metadata_arg0_arg1.format(arg0 = filePath, arg1 = (error.message).toString()))
             }
             return DownloadTarget(fileName, fileSize, mimeType) { resolver.openInputStream(uri) }
         }

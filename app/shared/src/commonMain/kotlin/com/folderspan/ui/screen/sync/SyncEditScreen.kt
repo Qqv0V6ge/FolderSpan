@@ -125,7 +125,7 @@ class SyncEditScreen(
                 SyncEndpointType.Local -> AppStrings.ui_local
                 SyncEndpointType.Device -> {
                     val name = deviceNameById[ref]
-                    if (name.isNullOrBlank()) AppStrings.ui_device_arg0_22bb5ed2.format(arg0 = (ref).toString()) else AppStrings.ui_arg0_offline.format(arg0 = (name).toString())
+                    if (name.isNullOrBlank()) AppStrings.ui_device_arg0_22bb5ed2.format(arg0 = ref) else AppStrings.ui_arg0_offline.format(arg0 = name)
                 }
 
                 SyncEndpointType.Network -> AppStrings.ui_network_endpoint_saved_currently_unavailable

@@ -78,7 +78,7 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
             LogKit.i(AppStrings.ui_httpsharefileserver_raw_startup_completed_port_arg0.format(arg0 = (port).toString()))
         } catch (e: Throwable) {
             val message = e.toServerStartFailureMessage(port)
-            LogKit.e(AppStrings.ui_failed_start_httpsharefileserver_raw_arg0.format(arg0 = (message).toString()), e)
+            LogKit.e(AppStrings.ui_failed_start_httpsharefileserver_raw_arg0.format(arg0 = message), e)
             runBlocking { stopAfterStartFailure() }
             fileShareState.updateHttpServerRunning(false)
             if (e.isPortInUseFailure()) {
@@ -112,7 +112,7 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
     ): LinkShareHttpResponse {
         val target = File(filePath)
         if (!target.exists()) {
-            return LinkShareHttpResponse.text(404, AppStrings.ui_arg0_does_not_exist.format(arg0 = (filePath).toString()))
+            return LinkShareHttpResponse.text(404, AppStrings.ui_arg0_does_not_exist.format(arg0 = filePath))
         }
         val platformMimeType = runCatching { Files.probeContentType(target.toPath()) }.getOrNull()
         val presentation = resolveLinkShareFilePresentation(
@@ -124,7 +124,7 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
         return respondDownload(
             fileSize = target.length(),
             presentation = presentation,
-            notFoundMessage = AppStrings.ui_arg0_does_not_exist.format(arg0 = (filePath).toString()),
+            notFoundMessage = AppStrings.ui_arg0_does_not_exist.format(arg0 = filePath),
             rangeHeader = request.header("Range"),
             inputProvider = { target.inputStream() }
         )

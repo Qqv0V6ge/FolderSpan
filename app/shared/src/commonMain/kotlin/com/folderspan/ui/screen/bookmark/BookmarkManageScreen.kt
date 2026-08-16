@@ -120,7 +120,7 @@ class BookmarkManageScreen : AppScreenRoute {
                             when {
                                 isSelectionMode -> AppStrings.ui_arg0_items_selected_eeeea2a7.format(arg0 = (selectedIds.size).toString())
                                 isSortMode -> AppStrings.ui_drag_sort
-                                deskType is Device -> AppStrings.ui_arg0_bookmark_management.format(arg0 = ((deskType as Device).name).toString())
+                                deskType is Device -> AppStrings.ui_arg0_bookmark_management.format(arg0 = (deskType as Device).name)
                                 else -> AppStrings.ui_bookmark_management
                             },
                         )

@@ -61,7 +61,7 @@ internal fun LazyGridScope.NetworkSmbForm(
                 if (shareNameError) {
                     Text(shareNameErrorMessage, color = MaterialTheme.colorScheme.error)
                 } else if (shareName.isBlank() && resolvedShareName.isNotBlank()) {
-                    Text(AppStrings.ui_will_use_arg0.format(arg0 = (resolvedShareName).toString()))
+                    Text(AppStrings.ui_will_use_arg0.format(arg0 = resolvedShareName))
                 } else if (shareName.isBlank()) {
                     Text(AppStrings.ui_if_link_address_contains_share_name_it_can_left)
                 }

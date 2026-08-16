@@ -110,7 +110,7 @@ class TempSyncTaskStore(
                 .decodeToString()
             decodeProtoLine<SyncTask>(content)
         }.onFailure { error ->
-            LogKit.e(AppStrings.ui_failed_read_synchronization_task_file_path_arg0.format(arg0 = (path).toString()), error)
+            LogKit.e(AppStrings.ui_failed_read_synchronization_task_file_path_arg0.format(arg0 = path), error)
         }.getOrNull()
     }
 
@@ -137,7 +137,7 @@ class TempSyncTaskStore(
                 .decodeToString()
             decodeProtoLine<SyncTaskStoreMeta>(content)
         }.onFailure { error ->
-            LogKit.e(AppStrings.ui_failed_read_synchronization_task_warehouse_metadata_path_arg0.format(arg0 = (path).toString()), error)
+            LogKit.e(AppStrings.ui_failed_read_synchronization_task_warehouse_metadata_path_arg0.format(arg0 = path), error)
         }.getOrDefault(SyncTaskStoreMeta())
     }
 
@@ -200,14 +200,14 @@ class TempSyncTaskStore(
             }
             renameSiblingFile(tempPath, path).getOrElse { failure -> throw failure }
         }.onFailure { error ->
-            LogKit.e(AppStrings.ui_replacement_arg0_failed_path_arg1.format(arg0 = (label).toString(), arg1 = (path).toString()), error)
+            LogKit.e(AppStrings.ui_replacement_arg0_failed_path_arg1.format(arg0 = label, arg1 = path), error)
         }
     }
 
     private fun deleteFileIfExists(path: String, label: String) {
         if (!PathUtils.exists(FileAccessPermission.Allowed, path)) return
         FileUtils.deleteFile(FileAccessPermission.Allowed, path).onFailure { error ->
-            LogKit.e(AppStrings.ui_failed_delete_arg0_path_arg1.format(arg0 = (label).toString(), arg1 = (path).toString()), error)
+            LogKit.e(AppStrings.ui_failed_delete_arg0_path_arg1.format(arg0 = label, arg1 = path), error)
         }
     }
 

@@ -21,7 +21,7 @@ internal fun buildCreatingFolderMessage(path: String): String {
     return if (normalizedPath.isEmpty()) {
         AppStrings.ui_creating_folder
     } else {
-        AppStrings.ui_creating_folder_arg0.format(arg0 = (normalizedPath).toString())
+        AppStrings.ui_creating_folder_arg0.format(arg0 = normalizedPath)
     }
 }
 
@@ -30,7 +30,7 @@ internal fun buildCreatingEmptyFileMessage(path: String): String {
     return if (normalizedPath.isEmpty()) {
         AppStrings.ui_creating_empty_file
     } else {
-        AppStrings.ui_creating_empty_file_arg0.format(arg0 = (normalizedPath).toString())
+        AppStrings.ui_creating_empty_file_arg0.format(arg0 = normalizedPath)
     }
 }
 

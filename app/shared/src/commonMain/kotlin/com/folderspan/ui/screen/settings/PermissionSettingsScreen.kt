@@ -124,14 +124,14 @@ private fun PermissionListItem(
                 Text(description)
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = AppStrings.ui_status_arg0.format(arg0 = (permissionStatusLabel(status)).toString()),
+                    text = AppStrings.ui_status_arg0.format(arg0 = permissionStatusLabel(status)),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (permission.id == PermissionIds.Root) {
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = AppStrings.ui_request_root_startup_arg0.format(arg0 = (if (rootStartupRequestEnabled) AppStrings.ui_already_turned else AppStrings.ui_closed_f628761b).toString()),
+                        text = AppStrings.ui_request_root_startup_arg0.format(arg0 = if (rootStartupRequestEnabled) AppStrings.ui_already_turned else AppStrings.ui_closed_f628761b),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -199,10 +199,10 @@ private fun permissionActionConfig(
 private fun permissionRequestMessage(permission: PlatformPermission, status: PermissionStatus): String? {
     val title = permission.title.ifBlank { permission.id }
     return when (status) {
-        PermissionStatus.Granted -> AppStrings.ui_authorized_arg0.format(arg0 = (title).toString())
-        PermissionStatus.Denied -> AppStrings.ui_arg0_authorization_denied.format(arg0 = (title).toString())
-        PermissionStatus.Unsupported -> AppStrings.ui_arg0_not_available_current_platform_runtime.format(arg0 = (title).toString())
-        PermissionStatus.NotDetermined -> AppStrings.ui_arg0_still_not_authorized.format(arg0 = (title).toString())
+        PermissionStatus.Granted -> AppStrings.ui_authorized_arg0.format(arg0 = title)
+        PermissionStatus.Denied -> AppStrings.ui_arg0_authorization_denied.format(arg0 = title)
+        PermissionStatus.Unsupported -> AppStrings.ui_arg0_not_available_current_platform_runtime.format(arg0 = title)
+        PermissionStatus.NotDetermined -> AppStrings.ui_arg0_still_not_authorized.format(arg0 = title)
     }
 }
 

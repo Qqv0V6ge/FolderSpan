@@ -222,7 +222,7 @@ class HomeState : KoinComponent {
     private suspend fun startDeviceDropUpload(request: DeviceDropUploadRequest) {
         val device = deviceState.devices.firstOrNull { item -> item.id == request.deviceId }
         if (device == null) {
-            LogKit.w(AppStrings.ui_file_drag_drop_device_does_not_exist_arg0.format(arg0 = (request.deviceId).toString()))
+            LogKit.w(AppStrings.ui_file_drag_drop_device_does_not_exist_arg0.format(arg0 = request.deviceId))
             return
         }
         val separator = device.pathSeparator.ifBlank { PathUtils.getPathSeparator() }

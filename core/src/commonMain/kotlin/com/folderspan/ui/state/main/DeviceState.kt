@@ -323,7 +323,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
             if (notificationResult.needsFallbackHandling()) {
                 connectionRequestsMissingNotification[deviceId] = requestedAt
                 LogKit.w(
-                    AppStrings.ui_connection_request_does_not_establish_visible_notification_remains_waiting.format(arg0 = (deviceId).toString()) +
+                    AppStrings.ui_connection_request_does_not_establish_visible_notification_remains_waiting.format(arg0 = deviceId) +
                         "inAppStored=${notificationResult.inAppStored}, " +
                         "inAppVisible=${notificationResult.inAppVisible}, " +
                         "systemRequested=${notificationResult.systemNotificationRequested}, " +
@@ -345,7 +345,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
                         mainScope.launch {
                             val authToken = issueWebRtcApprovalToken(peer.id)
                             if (authToken.isNullOrBlank()) {
-                                LogKit.w(AppStrings.ui_webrtc_connection_approval_failed_failed_generate_access_token_device.format(arg0 = (peer.id).toString()))
+                                LogKit.w(AppStrings.ui_webrtc_connection_approval_failed_failed_generate_access_token_device.format(arg0 = peer.id))
                                 updateConnectionRequest(
                                     deviceId = peer.id,
                                     connectionType = DeviceConnectType.REJECTED,
@@ -707,7 +707,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
     @OptIn(ExperimentalSerializationApi::class)
     suspend fun pingDevice(ip: String, port: Int, localIpSet: Set<String>? = null): SocketDevice? {
         if (PlatformType == DeviceType.JS) {
-            LogKit.w(AppStrings.ui_browser_webrtc_prohibits_sending_device_ping_target_arg0_arg1.format(arg0 = (ip).toString(), arg1 = (port).toString()))
+            LogKit.w(AppStrings.ui_browser_webrtc_prohibits_sending_device_ping_target_arg0_arg1.format(arg0 = ip, arg1 = (port).toString()))
             return null
         }
 
@@ -1083,7 +1083,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
             } catch (error: Throwable) {
                 if (error !is CancellationException) {
                     LogKit.e(
-                        AppStrings.ui_http_device_connection_failed_id_arg0_host_arg1_arg2.format(arg0 = (connectDevice.id).toString(), arg1 = (connectDevice.host).toString(), arg2 = (connectDevice.httpsPort).toString()) +
+                        AppStrings.ui_http_device_connection_failed_id_arg0_host_arg1_arg2.format(arg0 = connectDevice.id, arg1 = connectDevice.host, arg2 = (connectDevice.httpsPort).toString()) +
                             "message=${error.message}",
                         error
                     )
@@ -1178,7 +1178,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {
-                    LogKit.e(AppStrings.ui_http_device_heartbeat_failed_disconnected_id_arg0_message_arg1.format(arg0 = (deviceId).toString(), arg1 = (error.message).toString()), error)
+                    LogKit.e(AppStrings.ui_http_device_heartbeat_failed_disconnected_id_arg0_message_arg1.format(arg0 = deviceId, arg1 = (error.message).toString()), error)
                     clearHttpDeviceConnection(
                         deviceId = deviceId,
                         fileState = fileState,
@@ -1371,7 +1371,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
                 pendingWebRtcConnectRequests.remove(peer.id)
                 val authToken = issueWebRtcApprovalToken(peer.id)
                 if (authToken.isNullOrBlank()) {
-                    LogKit.w(AppStrings.ui_webrtc_auto_approval_failed_failed_generate_access_token_device.format(arg0 = (peer.id).toString()))
+                    LogKit.w(AppStrings.ui_webrtc_auto_approval_failed_failed_generate_access_token_device.format(arg0 = peer.id))
                     controller.rejectConnectRequest(peer.id, AppStrings.ui_no_available_permissions_configured)
                 } else {
                     controller.approveConnectRequest(peer.id, authToken)
@@ -1669,7 +1669,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
         shareJobs[device.id] = mainScope.launch {
             var httpClient: HttpClient? = null
             try {
-                LogKit.i(AppStrings.ui_initiate_shared_short_polling_deviceid_arg0_host_arg1_arg2.format(arg0 = (device.id).toString(), arg1 = (device.host).toString(), arg2 = (device.port).toString()))
+                LogKit.i(AppStrings.ui_initiate_shared_short_polling_deviceid_arg0_host_arg1_arg2.format(arg0 = device.id, arg1 = device.host, arg2 = (device.port).toString()))
                 val shareConnectNonce = 32.randomString(includeSpecial = false)
                 val selfDevice = getSocketDevice()
                 val requestDevice = selfDevice.withCopy(
@@ -1713,7 +1713,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
                         val error = readHttpResponseException(response)
                         LogKit.w("共享短轮询失败: HTTP ${response.status.value} ${error.message}")
                         if (completedOnce) {
-                            LogKit.i(AppStrings.ui_shared_connection_was_disconnected_abnormally_clean_up_session_deviceid.format(arg0 = (device.id).toString()))
+                            LogKit.i(AppStrings.ui_shared_connection_was_disconnected_abnormally_clean_up_session_deviceid.format(arg0 = device.id))
                             markShareDisconnected(device.id)
                             return@launch
                         }
@@ -1727,7 +1727,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
                     } catch (e: Exception) {
                         LogKit.e(AppStrings.ui_shared_short_poll_parsing_failed_arg0.format(arg0 = (e.message).toString()), e)
                         if (completedOnce) {
-                            LogKit.i(AppStrings.ui_shared_connection_was_disconnected_abnormally_clean_up_session_deviceid.format(arg0 = (device.id).toString()))
+                            LogKit.i(AppStrings.ui_shared_connection_was_disconnected_abnormally_clean_up_session_deviceid.format(arg0 = device.id))
                             markShareDisconnected(device.id)
                             return@launch
                         }
@@ -1737,14 +1737,14 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
 
                     val fileShareStatus = pollResponse.status
                     val responseMessage = pollResponse.message
-                    LogKit.d(AppStrings.ui_shared_short_polling_status_status_arg0_deviceid_arg1.format(arg0 = (fileShareStatus).toString(), arg1 = (device.id).toString()))
+                    LogKit.d(AppStrings.ui_shared_short_polling_status_status_arg0_deviceid_arg1.format(arg0 = (fileShareStatus).toString(), arg1 = device.id))
                     if (completedOnce && fileShareStatus != FileShareStatus.COMPLETED) {
-                        LogKit.i(AppStrings.ui_shared_connection_has_been_disconnected_clean_up_session_deviceid.format(arg0 = (device.id).toString()))
+                        LogKit.i(AppStrings.ui_shared_connection_has_been_disconnected_clean_up_session_deviceid.format(arg0 = device.id))
                         markShareDisconnected(device.id)
                         return@launch
                     }
                     if (fileShareStatus == FileShareStatus.REJECTED) {
-                        LogKit.i(AppStrings.ui_sharing_request_denied_clearing_session_deviceid_arg0.format(arg0 = (device.id).toString()))
+                        LogKit.i(AppStrings.ui_sharing_request_denied_clearing_session_deviceid_arg0.format(arg0 = device.id))
                         markShareRejected(
                             deviceId = device.id,
                             message = responseMessage.ifBlank { AppStrings.ui_other_party_did_not_receive }
@@ -1761,14 +1761,14 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
 
                         FileShareStatus.COMPLETED -> {
                             if (!completedOnce) {
-                                LogKit.i(AppStrings.ui_shared_short_polling_completed_other_party_allowed_connect_deviceid.format(arg0 = (device.id).toString()))
+                                LogKit.i(AppStrings.ui_shared_short_polling_completed_other_party_allowed_connect_deviceid.format(arg0 = device.id))
                                 allowDeviceShareConnection(device, shareConnectNonce)
                                 completedOnce = true
                             }
                         }
 
                         FileShareStatus.WAITING -> {
-                            LogKit.d(AppStrings.ui_shared_short_polling_waiting_confirmation_other_party_deviceid_arg0.format(arg0 = (device.id).toString()))
+                            LogKit.d(AppStrings.ui_shared_short_polling_waiting_confirmation_other_party_deviceid_arg0.format(arg0 = device.id))
                             allowDeviceShareConnection(device, shareConnectNonce)
                             if (!recordedWaiting) {
                                 recordedWaiting = true
@@ -1809,14 +1809,14 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
                 }
             } catch (_: CancellationException) {
                 // 取消分享会话：重置状态
-                LogKit.d(AppStrings.ui_shared_short_polling_session_canceled_deviceid_arg0.format(arg0 = (device.id).toString()))
+                LogKit.d(AppStrings.ui_shared_short_polling_session_canceled_deviceid_arg0.format(arg0 = device.id))
             } catch (e: Exception) {
                 LogKit.e(AppStrings.ui_shared_short_polling_session_exception_arg0.format(arg0 = (e.message).toString()), e)
                 fileShareState.sendFile[device.id] = FileShareStatus.ERROR
             } finally {
                 // 关闭本次会话的 HttpClient
                 runCatching { httpClient?.close() }
-                LogKit.d(AppStrings.ui_shared_short_polling_session_ended_closed_deviceid_arg0.format(arg0 = (device.id).toString()))
+                LogKit.d(AppStrings.ui_shared_short_polling_session_ended_closed_deviceid_arg0.format(arg0 = device.id))
             }
         }
     }

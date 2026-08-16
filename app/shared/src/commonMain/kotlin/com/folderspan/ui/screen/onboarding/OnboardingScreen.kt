@@ -528,7 +528,7 @@ private fun OnboardingPreviewStepInfo(
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Text(
-                text = AppStrings.ui_step_arg0_arg1.format(arg0 = (stepNumber).toString(), arg1 = (action.target).toString()),
+                text = AppStrings.ui_step_arg0_arg1.format(arg0 = (stepNumber).toString(), arg1 = action.target),
                 style = MaterialTheme.typography.titleSmall
             )
             Text(

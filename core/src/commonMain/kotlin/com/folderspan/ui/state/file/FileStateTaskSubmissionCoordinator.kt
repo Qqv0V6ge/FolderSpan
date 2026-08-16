@@ -23,7 +23,7 @@ internal class FileStateTaskSubmissionCoordinator(
     private val updateFileAndFolder: suspend () -> Unit,
 ) {
     fun deleteFile(task: Task, deleteFileSimpleInfo: FileSimpleInfo) {
-        LogKit.i(AppStrings.ui_start_deleting_files_arg0.format(arg0 = (deleteFileSimpleInfo.path).toString()))
+        LogKit.i(AppStrings.ui_start_deleting_files_arg0.format(arg0 = deleteFileSimpleInfo.path))
         taskState.addOrUpdate(task)
         taskState.registerTaskHandler(task) {
             try {
@@ -52,7 +52,7 @@ internal class FileStateTaskSubmissionCoordinator(
         srcFileSimpleInfo: FileSimpleInfo,
         destFileSimpleInfo: FileSimpleInfo,
     ) {
-        LogKit.i(AppStrings.ui_start_copying_files_arg0_arg1.format(arg0 = (srcFileSimpleInfo.path).toString(), arg1 = (destFileSimpleInfo.path).toString()))
+        LogKit.i(AppStrings.ui_start_copying_files_arg0_arg1.format(arg0 = srcFileSimpleInfo.path, arg1 = destFileSimpleInfo.path))
         taskState.addOrUpdate(task)
         taskState.registerTaskHandler(task) {
             try {

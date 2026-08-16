@@ -234,7 +234,7 @@ fun DiskSwitchButton(
                         if (deskType.protocol == ShareProtocol.System) {
                             deskType.name
                         } else {
-                            AppStrings.ui_share_arg0.format(arg0 = (deskType.name).toString())
+                            AppStrings.ui_share_arg0.format(arg0 = deskType.name)
                         }
                     )
                     return@FilterChip

@@ -106,11 +106,11 @@ object DesktopFileDropHandler {
                                 }
 
                                 if (targetPath.isNullOrBlank()) {
-                                    LogKit.d(AppStrings.ui_file_drag_drop_unable_identify_drag_target_arg0.format(arg0 = (target.path).toString()))
+                                    LogKit.d(AppStrings.ui_file_drag_drop_unable_identify_drag_target_arg0.format(arg0 = target.path))
                                     return@launch
                                 }
 
-                                LogKit.i(AppStrings.ui_file_drag_drop_open_path_arg0.format(arg0 = (targetPath).toString()))
+                                LogKit.i(AppStrings.ui_file_drag_drop_open_path_arg0.format(arg0 = targetPath))
                                 fileState.updatePath(targetPath)
                             }
 

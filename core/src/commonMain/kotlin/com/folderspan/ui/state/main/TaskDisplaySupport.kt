@@ -45,9 +45,9 @@ internal fun TaskRuntimeQueueEntry.queueActionText(category: TaskRuntimeQueueCat
     return when (kind) {
         TaskRuntimeEntryKind.DIRECTORY_CREATE -> AppStrings.ui_create_directory
         TaskRuntimeEntryKind.EMPTY_FILE_CREATE -> AppStrings.ui_create_empty_file
-        TaskRuntimeEntryKind.FILE_COPY -> AppStrings.ui_copy_arg0.format(arg0 = (targetType).toString())
-        TaskRuntimeEntryKind.SOURCE_DELETE -> AppStrings.ui_delete_source_arg0.format(arg0 = (targetType).toString())
-        TaskRuntimeEntryKind.TARGET_DELETE -> AppStrings.ui_delete_arg0.format(arg0 = (targetType).toString())
+        TaskRuntimeEntryKind.FILE_COPY -> AppStrings.ui_copy_arg0.format(arg0 = targetType)
+        TaskRuntimeEntryKind.SOURCE_DELETE -> AppStrings.ui_delete_source_arg0.format(arg0 = targetType)
+        TaskRuntimeEntryKind.TARGET_DELETE -> AppStrings.ui_delete_arg0.format(arg0 = targetType)
     }
 }
 
@@ -71,7 +71,7 @@ internal fun Double.formatItemsPerSecond(): String {
     } else {
         rounded.toString()
     }
-    return AppStrings.ui_arg0_items_s.format(arg0 = (text).toString())
+    return AppStrings.ui_arg0_items_s.format(arg0 = text)
 }
 
 internal fun TaskRuntimePhase.toTaskRuntimePhaseValue(): String? {

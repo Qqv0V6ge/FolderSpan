@@ -214,7 +214,7 @@ class BackgroundService : Service() {
         if (!isStopping.compareAndSet(false, true)) {
             return
         }
-        LogKit.i(AppStrings.ui_stop_foreground_service_arg0.format(arg0 = (reason).toString()))
+        LogKit.i(AppStrings.ui_stop_foreground_service_arg0.format(arg0 = reason))
         serviceJob.cancel()
         runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
             .onFailure { e -> LogKit.w(AppStrings.ui_failed_stop_foreground_notification_arg0.format(arg0 = (e.message).toString()), e) }

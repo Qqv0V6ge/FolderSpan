@@ -95,7 +95,7 @@ internal class LinkShareRawHttpServer(
 
     fun start(port: Int) {
         if (acceptJob?.isActive == true || serverFd >= 0) {
-            LogKit.i(AppStrings.ui_ios_linksharerawhttpserver_arg0_already_running_skip_repeated_startup.format(arg0 = (scheme).toString()))
+            LogKit.i(AppStrings.ui_ios_linksharerawhttpserver_arg0_already_running_skip_repeated_startup.format(arg0 = scheme))
             return
         }
         val context = if (usesTlsContext()) {
@@ -113,7 +113,7 @@ internal class LinkShareRawHttpServer(
         serverFd = fd
         acceptJob = scope.launch {
             try {
-                LogKit.i(AppStrings.ui_ios_linksharerawhttpserver_arg0_starts_listening_arg1.format(arg0 = (scheme).toString(), arg1 = (port).toString()))
+                LogKit.i(AppStrings.ui_ios_linksharerawhttpserver_arg0_starts_listening_arg1.format(arg0 = scheme, arg1 = (port).toString()))
                 while (isActive) {
                     val client = withContext(Dispatchers.Default) { acceptClient(fd) }
                     if (client.fd < 0) {
@@ -121,7 +121,7 @@ internal class LinkShareRawHttpServer(
                         break
                     }
                     if (!clientSemaphore.tryAcquire()) {
-                        LogKit.w(AppStrings.ui_ios_linksharerawhttpserver_arg0_number_connections_has_reached_upper_limit.format(arg0 = (scheme).toString()))
+                        LogKit.w(AppStrings.ui_ios_linksharerawhttpserver_arg0_number_connections_has_reached_upper_limit.format(arg0 = scheme))
                         close(client.fd)
                         continue
                     }
@@ -139,7 +139,7 @@ internal class LinkShareRawHttpServer(
                 throw CancellationException("iOS LinkShareRawHttpServer($scheme) 已停止")
             } catch (error: Throwable) {
                 if (isActive) {
-                    LogKit.e(AppStrings.ui_ios_linksharerawhttpserver_arg0_accept_exception_arg1.format(arg0 = (scheme).toString(), arg1 = (error.message).toString()), error)
+                    LogKit.e(AppStrings.ui_ios_linksharerawhttpserver_arg0_accept_exception_arg1.format(arg0 = scheme, arg1 = (error.message).toString()), error)
                 }
             } finally {
                 closeServerSocket(fd, context)
@@ -225,7 +225,7 @@ internal class LinkShareRawHttpServer(
                 return
             }
             if (!error.isExpectedClientDisconnect()) {
-                LogKit.e(AppStrings.ui_ios_linksharerawhttpserver_arg0_arg1_request_processing_exception_arg2.format(arg0 = (scheme).toString(), arg1 = (requestScheme).toString(), arg2 = (error.message).toString()), error)
+                LogKit.e(AppStrings.ui_ios_linksharerawhttpserver_arg0_arg1_request_processing_exception_arg2.format(arg0 = scheme, arg1 = requestScheme, arg2 = (error.message).toString()), error)
                 runCatching { connection?.let { writeResponse(it, LinkShareHttpResponse.bytes(500), keepAlive = false) } }
             }
         } finally {

@@ -36,7 +36,7 @@ actual suspend fun startFileShareService() {
             throw error
         } catch (error: Throwable) {
             val message = error.toServerStartFailureMessage(port)
-            LogKit.e(AppStrings.ui_file_share_raw_tls_service_startup_failed_jvm_arg0.format(arg0 = (message).toString()), error)
+            LogKit.e(AppStrings.ui_file_share_raw_tls_service_startup_failed_jvm_arg0.format(arg0 = message), error)
             if (error.isPortInUseFailure()) {
                 notifyServerPortInUse(ServerStartNotificationService.FileSharing, port)
             } else {

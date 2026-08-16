@@ -46,18 +46,18 @@ internal class LinkShareRawHttpServer(
 
     fun start(port: Int, host: String? = null, tls: Boolean = false) {
         if (acceptJob?.isActive == true || serverSocket != null) {
-            LogKit.i(AppStrings.ui_linksharerawhttpserver_arg0_already_running_skip_repeated_startup.format(arg0 = (scheme).toString()))
+            LogKit.i(AppStrings.ui_linksharerawhttpserver_arg0_already_running_skip_repeated_startup.format(arg0 = scheme))
             return
         }
         val socket = createServerSocket(port, host, tls)
         serverSocket = socket
         acceptJob = scope.launch {
             try {
-                LogKit.i(AppStrings.ui_linksharerawhttpserver_arg0_starts_listening_arg1_arg2.format(arg0 = (scheme).toString(), arg1 = (host ?: "0.0.0.0").toString(), arg2 = (port).toString()))
+                LogKit.i(AppStrings.ui_linksharerawhttpserver_arg0_starts_listening_arg1_arg2.format(arg0 = scheme, arg1 = host ?: "0.0.0.0", arg2 = (port).toString()))
                 while (isActive) {
                     val client = withContext(Dispatchers.IO) { socket.accept() }
                     if (!clientSemaphore.tryAcquire()) {
-                        LogKit.w(AppStrings.ui_linksharerawhttpserver_arg0_number_connections_has_reached_upper_limit_new.format(arg0 = (scheme).toString()))
+                        LogKit.w(AppStrings.ui_linksharerawhttpserver_arg0_number_connections_has_reached_upper_limit_new.format(arg0 = scheme))
                         runCatching { client.close() }
                         continue
                     }
@@ -75,7 +75,7 @@ internal class LinkShareRawHttpServer(
                 throw CancellationException("LinkShareRawHttpServer($scheme) 已停止")
             } catch (error: Throwable) {
                 if (isActive) {
-                    LogKit.e(AppStrings.ui_linksharerawhttpserver_arg0_accept_exception_arg1.format(arg0 = (scheme).toString(), arg1 = (error.message).toString()), error)
+                    LogKit.e(AppStrings.ui_linksharerawhttpserver_arg0_accept_exception_arg1.format(arg0 = scheme, arg1 = (error.message).toString()), error)
                 }
             } finally {
                 runCatching { socket.close() }
@@ -175,7 +175,7 @@ internal class LinkShareRawHttpServer(
                     }
                 } catch (error: Throwable) {
                     if (error.isExpectedLinkShareClientDisconnect()) return@withContext
-                    LogKit.e(AppStrings.ui_linksharerawhttpserver_arg0_request_processing_exception_arg1.format(arg0 = (scheme).toString(), arg1 = (error.message).toString()), error)
+                    LogKit.e(AppStrings.ui_linksharerawhttpserver_arg0_request_processing_exception_arg1.format(arg0 = scheme, arg1 = (error.message).toString()), error)
                     runCatching {
                         writeResponse(
                             client.getOutputStream(),
