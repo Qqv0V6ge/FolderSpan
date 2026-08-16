@@ -21,7 +21,7 @@
 - 组件应以回调暴露交互，不直接修改共享状态实例。
 - 注意重组性能：使用 `remember`/`rememberSaveable` 保存 UI 层状态，并优先选择稳定的数据结构。
 - 需要调试时统一通过 `LogKit` 打印日志。
-- 使用 `GridList` 且带浮动按钮时需传入 `floatingActionButtonPadding = GridListFabPadding`，确保末尾卡片不会被按钮遮挡。
+- 使用 `GridList` 时：空列表用 `isEmpty` / `emptyMessage`，失败用 `errorState`；带浮动按钮时传入 `floatingActionButtonPadding = GridListFabPadding`，确保末尾卡片不会被按钮遮挡。下拉刷新与滚到底加载分别传 `onRefresh` / `onLoadMore`。
 - 如果是长按事件（`onLongClick`），需要使用 `components/ContextClick.kt` 中的 `Modifier.combinedClickableWithContextClick` 扩展函数，以同时支持鼠标右键触发。
 - 过滤相关 UI 统一采用 `FavoriteScreen` 风格：优先复用 `FilterSheetFrame`、`FilterSectionCard`、`FilterOptionChip` 组件，并保持筛选入口与激活态提示一致。
 

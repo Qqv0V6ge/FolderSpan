@@ -15,9 +15,9 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -106,7 +106,7 @@ fun PageAppendFooter(
                         color = MaterialTheme.colorScheme.error,
                     )
                     if (onRetry != null) {
-                        TextButton(onClick = onRetry) {
+                        FilledTonalButton(onClick = onRetry) {
                             Text(AppStrings.ui_try_again)
                         }
                     }

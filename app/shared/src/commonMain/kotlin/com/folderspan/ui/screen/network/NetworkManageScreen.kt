@@ -32,7 +32,6 @@ import com.folderspan.ui.components.filter.FilterOptionChip
 import com.folderspan.ui.components.filter.FilterSectionCard
 import com.folderspan.ui.components.filter.FilterSheetFrame
 import com.folderspan.ui.components.grid.GridList
-import com.folderspan.ui.components.grid.GridListErrorState
 import com.folderspan.ui.components.grid.GridListFabPadding
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.state.file.FileState
@@ -315,11 +314,7 @@ class NetworkManageScreen : AppScreenRoute {
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding),
-                errorState = if (entries.isEmpty()) {
-                    GridListErrorState.EmptyData()
-                } else {
-                    null
-                },
+                isEmpty = entries.isEmpty(),
                 floatingActionButtonPadding = if (showBatchActions || showAddAction) GridListFabPadding else 0.dp
             ) {
                 items(

@@ -24,7 +24,6 @@ import com.folderspan.data.file.toIcon
 import com.folderspan.ui.navigation.pushSafe
 import com.folderspan.ui.components.dialog.TaskInfoDialogContainer
 import com.folderspan.ui.components.grid.GridList
-import com.folderspan.ui.components.grid.GridListErrorState
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.main.Task
@@ -384,11 +383,7 @@ object TaskListScreen : AppScreenRoute {
                         .weight(1f)
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 8.dp),
-                    errorState = if (filteredTasks.isEmpty()) {
-                        GridListErrorState.EmptyData()
-                    } else {
-                        null
-                    }
+                    isEmpty = filteredTasks.isEmpty(),
                 ) {
                     items(filteredTasks, key = { item -> item.key }) { task ->
                         val canContinueTask = taskRecoverySnapshot.canContinueByKey[task.key] == true

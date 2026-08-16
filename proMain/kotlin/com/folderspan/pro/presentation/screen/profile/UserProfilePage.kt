@@ -38,6 +38,11 @@ import com.folderspan.pro.core.ui.components.proSnackbarPrompt
 import com.folderspan.pro.presentation.component.FeatureContentState
 import com.folderspan.pro.presentation.component.FeatureStateContent
 import com.folderspan.pro.presentation.component.FeatureStateVisual
+import com.folderspan.ui.components.pagestate.PageErrorState
+import com.folderspan.ui.components.pagestate.PageErrorType
+import com.folderspan.ui.components.pagestate.PageStateLayout
+import com.folderspan.ui.components.pagestate.PageViewState
+import com.folderspan.ui.components.pagestate.resolvePageViewState
 import com.folderspan.pro.domain.model.MAX_PROFILE_AVATAR_BYTES
 import com.seiko.imageloader.rememberImagePainter
 import kotlinx.datetime.TimeZone
@@ -244,40 +249,44 @@ fun LoginDevicesPage(
                     .widthIn(max = maxContentWidth),
                 verticalArrangement = Arrangement.spacedBy(22.dp)
             ) {
-                when (
-                    resolveLoginDevicesContentMode(
-                        hasDevices = state.devices.isNotEmpty(),
-                        isRefreshingPage = state.isRefreshingPage,
-                        hasPageError = state.pageErrorMessage != null,
-                    )
-                ) {
-                    LoginDevicesContentMode.Loading -> {
+                val devicesMode = resolveLoginDevicesContentMode(
+                    hasDevices = state.devices.isNotEmpty(),
+                    isRefreshingPage = state.isRefreshingPage,
+                    hasPageError = state.pageErrorMessage != null,
+                )
+                PageStateLayout(
+                    state = when (devicesMode) {
+                        LoginDevicesContentMode.Loading -> PageViewState.Loading
+                        LoginDevicesContentMode.Fallback -> PageViewState.Error(
+                            PageErrorState(PageErrorType.General),
+                        )
+                        LoginDevicesContentMode.Content -> PageViewState.Content
+                    },
+                    fillMaxSize = false,
+                    loading = {
                         UserProfileLoadingState(
                             title = AppStrings.ui_reading_login_device,
                             description = AppStrings.ui_synchronizing_account_log_device_please_wait,
                         )
-                    }
-
-                    LoginDevicesContentMode.Fallback -> {
+                    },
+                    error = {
                         UserProfileFallbackState(
                             title = AppStrings.ui_login_device_cannot_read_moment,
                             description = AppStrings.ui_there_currently_no_device_record_available_display_please_try,
                             primaryLabel = AppStrings.ui_reload,
                             onPrimary = onRefresh,
                             secondaryLabel = AppStrings.ui_log_out,
-                            onSecondary = requestLogout
+                            onSecondary = requestLogout,
                         )
-                    }
-
-                    LoginDevicesContentMode.Content -> {
-                        DeviceListCard(
-                            devices = state.devices,
-                            total = state.deviceTotal,
-                            currentDeviceKey = currentDeviceKey,
-                            removingDeviceIds = state.removingDeviceIds,
-                            onRemoveDeviceRequest = { devicePendingRemoval = it }
-                        )
-                    }
+                    },
+                ) {
+                    DeviceListCard(
+                        devices = state.devices,
+                        total = state.deviceTotal,
+                        currentDeviceKey = currentDeviceKey,
+                        removingDeviceIds = state.removingDeviceIds,
+                        onRemoveDeviceRequest = { devicePendingRemoval = it },
+                    )
                 }
             }
         }
@@ -414,34 +423,37 @@ internal fun EditorPageContent(
     onLogout: () -> Unit,
     content: @Composable () -> Unit,
 ) {
-    Column(
+    PageStateLayout(
+        state = resolvePageViewState(
+            isLoading = isLoading && !hasContent,
+            errorState = if (!hasContent && !isLoading) {
+                PageErrorState(PageErrorType.General)
+            } else {
+                null
+            },
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .widthIn(max = maxContentWidth),
-        verticalArrangement = Arrangement.spacedBy(22.dp)
-    ) {
-        when {
-            isLoading && !hasContent -> {
-                UserProfileLoadingState(
-                    title = loadingTitle,
-                    description = loadingSubtitle,
-                )
-            }
-
-            !hasContent -> {
-                UserProfileFallbackState(
-                    title = fallbackTitle,
-                    description = fallbackDescription,
-                    primaryLabel = AppStrings.ui_reload,
-                    onPrimary = onRetry,
-                    secondaryLabel = AppStrings.ui_log_out,
-                    onSecondary = onLogout
-                )
-            }
-
-            else -> content()
-        }
-    }
+        fillMaxSize = false,
+        loading = {
+            UserProfileLoadingState(
+                title = loadingTitle,
+                description = loadingSubtitle,
+            )
+        },
+        error = {
+            UserProfileFallbackState(
+                title = fallbackTitle,
+                description = fallbackDescription,
+                primaryLabel = AppStrings.ui_reload,
+                onPrimary = onRetry,
+                secondaryLabel = AppStrings.ui_log_out,
+                onSecondary = onLogout,
+            )
+        },
+        content = content,
+    )
 }
 
 @Composable
@@ -460,33 +472,45 @@ private fun UserProfileContent(
     onNavigateToPersonalSettings: () -> Unit,
     onLogout: () -> Unit,
 ) {
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(22.dp)
-    ) {
-        when (resolveUserProfileContentMode(profile != null, hasCheckedProfileCache, isRefreshingPage)) {
-            UserProfileContentMode.WaitingForCache -> Unit
-
-            UserProfileContentMode.Requesting -> {
+    val contentMode = resolveUserProfileContentMode(
+        profile != null,
+        hasCheckedProfileCache,
+        isRefreshingPage,
+    )
+    if (contentMode == UserProfileContentMode.WaitingForCache) {
+        Box(modifier)
+    } else {
+        PageStateLayout(
+            state = when (contentMode) {
+                UserProfileContentMode.Requesting -> PageViewState.Loading
+                UserProfileContentMode.Fallback -> PageViewState.Error(PageErrorState(PageErrorType.General))
+                UserProfileContentMode.WaitingForCache,
+                UserProfileContentMode.Content -> PageViewState.Content
+            },
+            modifier = modifier,
+            fillMaxSize = false,
+            loading = {
                 UserProfileLoadingState(
                     title = AppStrings.ui_reading_data,
                     description = AppStrings.ui_loading_your_account_information_please_wait,
                 )
-            }
-
-            UserProfileContentMode.Fallback -> {
+            },
+            error = {
                 UserProfileFallbackState(
                     title = AppStrings.ui_unable_read_data_moment,
                     description = AppStrings.ui_there_currently_no_data_display_please_try_again_later,
                     primaryLabel = AppStrings.ui_reload,
                     onPrimary = onRefreshAll,
                     secondaryLabel = AppStrings.ui_log_out,
-                    onSecondary = onLogout
+                    onSecondary = onLogout,
                 )
-            }
-
-            UserProfileContentMode.Content -> {
-                profile?.let { currentProfile ->
+            },
+        ) {
+            profile?.let { currentProfile ->
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(22.dp),
+                ) {
                     UserProfileHeroCard(
                         profile = currentProfile,
                         layoutMode = layoutMode,
@@ -494,12 +518,11 @@ private fun UserProfileContent(
                         onNavigateToEditProfile = onNavigateToEditProfile,
                         onWithdrawProfileReview = onWithdrawProfileReview,
                     )
-
                     UserProfileActionCard(
                         onNavigateToLoginDevices = onNavigateToLoginDevices,
                         onNavigateToChangePassword = onNavigateToChangePassword,
                         onNavigateToPersonalSettings = onNavigateToPersonalSettings,
-                        onLogout = onLogout
+                        onLogout = onLogout,
                     )
                 }
             }

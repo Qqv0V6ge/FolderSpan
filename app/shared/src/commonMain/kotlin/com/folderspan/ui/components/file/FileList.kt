@@ -35,9 +35,11 @@ import com.folderspan.ui.components.appbar.PathSwitchContainer
 import com.folderspan.ui.components.buttons.FileFilterButtonGroup
 import com.folderspan.ui.components.buttons.SortButton
 import com.folderspan.ui.components.buttons.buildFileFilterButtonGroupUiState
-import com.folderspan.ui.components.grid.GridList
-import com.folderspan.ui.components.grid.GridListErrorState
-import com.folderspan.ui.components.grid.toGridListErrorState
+import com.folderspan.ui.components.pagestate.PageRefreshState
+import com.folderspan.ui.components.pagestate.PageStateLayout
+import com.folderspan.ui.components.pagestate.resolvePageViewState
+import com.folderspan.ui.components.pagestate.toPageEmptyMessage
+import com.folderspan.ui.components.pagestate.toPageErrorState
 import com.folderspan.ui.components.model.FileFilterTypeListUiState
 import com.folderspan.ui.components.model.FileSelectionUiState
 import com.folderspan.ui.state.file.DrawerBookmark
@@ -221,11 +223,14 @@ fun FileSelector(
         mutableStateOf(openPath.ifBlank { pathSeparator })
     }
     // 当前路径下的文件列表
-    var files by remember { mutableStateOf<List<FileSimpleInfo>>(emptyList()) }
+    var files by remember(selectorSessionKey, path) {
+        mutableStateOf<List<FileSimpleInfo>>(emptyList())
+    }
     // 加载状态
-    var isLoading by remember { mutableStateOf(false) }
+    var isLoading by remember(selectorSessionKey, path) { mutableStateOf(true) }
     // 异常信息
-    var exception by remember { mutableStateOf<Throwable?>(null) }
+    var exception by remember(selectorSessionKey, path) { mutableStateOf<Throwable?>(null) }
+    var refreshErrorMessage by remember(selectorSessionKey, path) { mutableStateOf<String?>(null) }
     // 已选中的文件列表
     val checkedFiles = remember(selectorSessionKey) {
         mutableStateListOf<FileSimpleInfo>().apply {
@@ -293,20 +298,25 @@ fun FileSelector(
      * 5. 根据结果更新状态
      */
     suspend fun loadFilesFromPath() {
-        // 重置状态
+        val keepContentOnFailure = files.isNotEmpty()
         exception = null
+        refreshErrorMessage = null
         isLoading = true
 
-        // 异步加载文件
         dataSource.loadFiles(path)
             .onSuccess { fileList ->
                 files = fileList
                 isLoading = false
             }
             .onFailure { error ->
-                exception = error
-                files = emptyList()
                 isLoading = false
+                if (keepContentOnFailure) {
+                    refreshErrorMessage = error.message?.takeIf { item -> item.isNotBlank() }
+                        ?: AppStrings.ui_loading_failed
+                } else {
+                    exception = error
+                    files = emptyList()
+                }
             }
     }
 
@@ -605,28 +615,35 @@ fun FileSelector(
             }
         }
 
-        val entryErrorState = if (selectorEntries.isEmpty()) {
-            GridListErrorState.EmptyData()
-        } else {
-            exception?.toGridListErrorState()
+        val hasEntries = selectorEntries.isNotEmpty()
+        val reloadCurrentPath: () -> Unit = {
+            scope.launch { loadFilesFromPath() }
         }
-        if (isLoading || entryErrorState != null) {
-            GridList(
-                isLoading = isLoading,
-                errorState = entryErrorState,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-            ) {}
-        } else {
+        PageStateLayout(
+            state = resolvePageViewState(
+                isLoading = isLoading && !hasEntries,
+                errorState = exception?.takeIf { !hasEntries }?.toPageErrorState(),
+                isEmpty = !hasEntries,
+                emptyMessage = exception?.toPageEmptyMessage(),
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            refreshState = when {
+                isLoading && hasEntries -> PageRefreshState.Refreshing
+                refreshErrorMessage != null -> PageRefreshState.Error(refreshErrorMessage)
+                else -> PageRefreshState.Idle
+            },
+            onRefresh = reloadCurrentPath,
+            onRetry = reloadCurrentPath,
+            onRetryRefresh = reloadCurrentPath,
+        ) {
             FileSelectorEntryRegion(
                 entries = selectorEntries,
                 path = path,
                 onActivate = ::activateEntry,
                 onToggleSelection = ::toggleSelection,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
+                modifier = Modifier.fillMaxSize(),
             )
         }
     }

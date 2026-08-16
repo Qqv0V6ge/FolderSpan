@@ -24,7 +24,6 @@ import com.folderspan.service.webrtc.models.WebRtcConnectionStatus
 import com.folderspan.service.webrtc.models.WebRtcPeerSessionDisplayStatus
 import com.folderspan.service.webrtc.models.toDisplayLabel
 import com.folderspan.service.webrtc.signaling.SignalingDevice
-import com.folderspan.ui.components.grid.GridListErrorState
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
@@ -90,11 +89,7 @@ class WebRtcRoomDevicesScreen : AppScreenRoute {
             selectedDeviceType = deviceType,
             onDeviceTypeChange = { deviceType = it },
             onBackClick = navigator::pop,
-            emptyErrorState = if (filteredPeerSessionStates.isEmpty()) {
-                GridListErrorState.EmptyData()
-            } else {
-                null
-            }
+            isEmpty = filteredPeerSessionStates.isEmpty(),
         ) {
             items(filteredPeerSessionStates, key = { item -> item.peer.id }) { peerState ->
                 RoomPeerCard(

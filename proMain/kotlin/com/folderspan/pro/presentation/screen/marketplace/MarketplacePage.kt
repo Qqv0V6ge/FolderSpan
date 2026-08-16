@@ -24,6 +24,13 @@ import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import com.folderspan.pro.domain.model.PluginCardUi
+import com.folderspan.ui.components.loading.LoadingBase
+import com.folderspan.ui.components.pagestate.PageAppendFooter
+import com.folderspan.ui.components.pagestate.PageAppendState
+import com.folderspan.ui.components.pagestate.PageErrorState
+import com.folderspan.ui.components.pagestate.PageErrorType
+import com.folderspan.ui.components.pagestate.PageStateLayout
+import com.folderspan.ui.components.pagestate.resolvePageViewState
 import kotlin.math.max
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -752,45 +759,44 @@ private fun MarketplacePagingSection(
                 fontWeight = FontWeight.SemiBold
             )
 
-            when (val refresh = pagingItems.loadState.refresh) {
-                is LoadState.Loading -> MarketplacePagingMessage(
-                    text = AppStrings.ui_loading_plugin,
-                    icon = Icons.Filled.Download,
-                    isLoading = true,
-                )
-                is LoadState.Error -> MarketplacePagingRetry(
-                    message = refresh.error.message ?: AppStrings.ui_plugin_loading_failed,
-                    onRetry = pagingItems::retry
-                )
-                is LoadState.NotLoading -> {
-                    if (cards.isEmpty()) {
-                        MarketplacePagingMessage(
-                            text = AppStrings.ui_there_no_plugins_yet,
-                            icon = Icons.Filled.Info,
+            PageStateLayout(
+                state = resolvePageViewState(
+                    isLoading = pagingItems.loadState.refresh is LoadState.Loading,
+                    errorState = (pagingItems.loadState.refresh as? LoadState.Error)?.let { refresh ->
+                        PageErrorState(
+                            PageErrorType.General,
+                            refresh.error.message ?: AppStrings.ui_plugin_loading_failed,
                         )
-                    } else if (columns <= 1) {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            cards.forEach { card ->
-                                MarketplaceDynamicPluginCard(card = card)
-                            }
+                    },
+                    isEmpty = cards.isEmpty(),
+                    emptyMessage = AppStrings.ui_there_no_plugins_yet,
+                ),
+                fillMaxSize = false,
+                onRetry = pagingItems::retry,
+                loading = { LoadingBase(loadingText = AppStrings.ui_loading_plugin) },
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (columns <= 1) {
+                        cards.forEach { card ->
+                            MarketplaceDynamicPluginCard(card = card)
                         }
                     } else {
                         MarketplaceDynamicCardGrid(cards = cards, columns = columns)
                     }
+                    val append = pagingItems.loadState.append
+                    val appendState = when {
+                        append is LoadState.Loading -> PageAppendState.Loading
+                        append is LoadState.Error -> PageAppendState.Error(
+                            append.error.message ?: AppStrings.ui_failed_load_more,
+                        )
+                        append is LoadState.NotLoading && append.endOfPaginationReached -> PageAppendState.End
+                        else -> PageAppendState.Idle
+                    }
+                    PageAppendFooter(
+                        state = appendState,
+                        onRetry = pagingItems::retry,
+                    )
                 }
-            }
-
-            when (val append = pagingItems.loadState.append) {
-                is LoadState.Loading -> MarketplacePagingMessage(
-                    text = AppStrings.ui_loading_more,
-                    icon = Icons.Filled.Download,
-                    isLoading = true,
-                )
-                is LoadState.Error -> MarketplacePagingRetry(
-                    message = append.error.message ?: AppStrings.ui_failed_load_more,
-                    onRetry = pagingItems::retry
-                )
-                is LoadState.NotLoading -> Unit
             }
         }
     }
@@ -850,89 +856,6 @@ private fun marketplacePublisherText(category: String): String {
         AppStrings.ui_plugin_author
     } else {
         AppStrings.ui_arg0.format(arg0 = publisher)
-    }
-}
-
-@Composable
-private fun MarketplacePagingMessage(
-    text: String,
-    icon: ImageVector,
-    isLoading: Boolean = false,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        MarketplaceStateIcon(
-            icon = icon,
-            contentDescription = null,
-            isLoading = isLoading,
-        )
-        Text(
-            text = text,
-            modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
-@Composable
-private fun MarketplacePagingRetry(
-    message: String,
-    onRetry: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        MarketplaceStateIcon(
-            icon = Icons.Filled.ErrorOutline,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.error,
-        )
-        Text(
-            text = message,
-            modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.error,
-        )
-        TextButton(onClick = onRetry) {
-            Text(AppStrings.ui_try_again)
-        }
-    }
-}
-
-@Composable
-private fun MarketplaceStateIcon(
-    icon: ImageVector,
-    contentDescription: String?,
-    tint: Color = MaterialTheme.colorScheme.primary,
-    isLoading: Boolean = false,
-) {
-    Box(
-        modifier = Modifier.size(30.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (isLoading) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(22.dp),
-                strokeWidth = 2.dp,
-            )
-        } else {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = tint,
-                modifier = Modifier.size(20.dp),
-            )
-        }
     }
 }
 

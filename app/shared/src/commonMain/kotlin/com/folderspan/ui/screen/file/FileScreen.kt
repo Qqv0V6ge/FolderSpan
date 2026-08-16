@@ -26,6 +26,7 @@ import com.folderspan.data.file.FileInfo
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.DiskMenuPermission
 import com.folderspan.data.main.share.Share
+import com.folderspan.exception.EmptyDataException
 import com.folderspan.extensions.fileOperationKey
 import com.folderspan.extensions.getFilterByExtension
 import com.folderspan.ignore.IgnoreFileMenuItem
@@ -370,9 +371,12 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
     }
     val itemContentType = if (isFileGridView) FileListContentType.Grid else FileListContentType.List
 
+    val pageException = exception.takeIf { isCurrentLocationContent }
     GridList(
         isLoading = isLoading && cachedEntries.isEmpty(),
-        errorState = exception.takeIf { isCurrentLocationContent }?.toGridListErrorState(),
+        errorState = pageException?.toGridListErrorState(),
+        isEmpty = pageException is EmptyDataException,
+        emptyMessage = (pageException as? EmptyDataException)?.message,
         modifier = Modifier.fillMaxWidth(),
         state = lazyGridState,
         adaptiveMinCellSize = if (isFileGridView) 108.dp else null,

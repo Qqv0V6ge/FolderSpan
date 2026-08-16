@@ -16,11 +16,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -43,21 +44,22 @@ fun PageStateLayout(
     onRefresh: (() -> Unit)? = null,
     onRetry: (() -> Unit)? = null,
     onRetryRefresh: (() -> Unit)? = null,
+    fillMaxSize: Boolean = true,
     loading: (@Composable () -> Unit)? = null,
     error: (@Composable (PageErrorState) -> Unit)? = null,
     empty: (@Composable (String?) -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val isRefreshing = refreshState is PageRefreshState.Refreshing
+    val layoutModifier = if (fillMaxSize) modifier.fillMaxSize() else modifier
     when (state) {
         PageViewState.Loading -> {
             Box(
-                modifier = modifier
-                    .fillMaxSize()
+                modifier = layoutModifier
                     .testTag(PageStateTestTags.Loading),
                 contentAlignment = Alignment.Center,
             ) {
-                loading?.invoke() ?: LoadingBase(Modifier.fillMaxSize())
+                loading?.invoke() ?: LoadingBase()
             }
         }
 
@@ -65,9 +67,8 @@ fun PageStateLayout(
             RefreshableStatusContainer(
                 isRefreshing = isRefreshing,
                 onRefresh = onRefresh,
-                modifier = modifier
-                    .fillMaxSize()
-                    .testTag(PageStateTestTags.Error),
+                modifier = layoutModifier.testTag(PageStateTestTags.Error),
+                fillMaxSize = fillMaxSize,
             ) {
                 error?.invoke(state.error) ?: PageErrorContent(
                     error = state.error,
@@ -80,9 +81,8 @@ fun PageStateLayout(
             RefreshableStatusContainer(
                 isRefreshing = isRefreshing,
                 onRefresh = onRefresh,
-                modifier = modifier
-                    .fillMaxSize()
-                    .testTag(PageStateTestTags.Empty),
+                modifier = layoutModifier.testTag(PageStateTestTags.Empty),
+                fillMaxSize = fillMaxSize,
             ) {
                 empty?.invoke(state.message) ?: ErrorEmptyData(
                     message = state.message ?: AppStrings.ui_data_not_found,
@@ -94,9 +94,7 @@ fun PageStateLayout(
 
         PageViewState.Content -> {
             Column(
-                modifier = modifier
-                    .fillMaxSize()
-                    .testTag(PageStateTestTags.Content),
+                modifier = layoutModifier.testTag(PageStateTestTags.Content),
             ) {
                 if (refreshState is PageRefreshState.Error) {
                     PageRefreshErrorBanner(
@@ -104,10 +102,21 @@ fun PageStateLayout(
                         onRetry = onRetryRefresh ?: onRefresh,
                     )
                 }
-                Box(Modifier.weight(1f).fillMaxWidth()) {
+                if (fillMaxSize) {
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        RefreshableContentContainer(
+                            isRefreshing = isRefreshing,
+                            onRefresh = onRefresh,
+                            fillMaxSize = true,
+                        ) {
+                            content()
+                        }
+                    }
+                } else {
                     RefreshableContentContainer(
                         isRefreshing = isRefreshing,
                         onRefresh = onRefresh,
+                        fillMaxSize = false,
                     ) {
                         content()
                     }
@@ -186,7 +195,13 @@ fun PageRefreshErrorBanner(
                 style = MaterialTheme.typography.bodyMedium,
             )
             if (onRetry != null) {
-                TextButton(onClick = onRetry) {
+                FilledTonalButton(
+                    onClick = onRetry,
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+                ) {
                     Text(AppStrings.ui_try_again)
                 }
             }
@@ -199,6 +214,7 @@ private fun RefreshableStatusContainer(
     isRefreshing: Boolean,
     onRefresh: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    fillMaxSize: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     if (onRefresh == null && !isRefreshing) {
@@ -210,17 +226,23 @@ private fun RefreshableStatusContainer(
     PullToRefreshBox(
         isRefreshing = isRefreshing,
         onRefresh = onRefresh ?: {},
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier,
     ) {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = maxHeight)
-                    .verticalScroll(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
+        if (fillMaxSize) {
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = maxHeight)
+                        .verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    content()
+                }
+            }
+        } else {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 content()
             }
         }
@@ -231,16 +253,18 @@ private fun RefreshableStatusContainer(
 private fun RefreshableContentContainer(
     isRefreshing: Boolean,
     onRefresh: (() -> Unit)?,
+    fillMaxSize: Boolean,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val containerModifier = if (fillMaxSize) Modifier.fillMaxSize() else Modifier.fillMaxWidth()
     if (onRefresh == null && !isRefreshing) {
-        Box(Modifier.fillMaxSize(), content = content)
+        Box(containerModifier, content = content)
         return
     }
     PullToRefreshBox(
         isRefreshing = isRefreshing,
         onRefresh = onRefresh ?: {},
-        modifier = Modifier.fillMaxSize(),
+        modifier = containerModifier,
         content = content,
     )
 }

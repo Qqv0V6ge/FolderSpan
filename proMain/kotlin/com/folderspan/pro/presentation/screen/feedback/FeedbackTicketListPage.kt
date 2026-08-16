@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -24,6 +25,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.folderspan.pro.domain.model.FeedbackSummary
+import com.folderspan.ui.components.error.ErrorEmptyData
+import com.folderspan.ui.components.pagestate.LoadMoreOnNearEnd
+import com.folderspan.ui.components.pagestate.PageAppendState
+import com.folderspan.ui.components.pagestate.PageErrorState
+import com.folderspan.ui.components.pagestate.PageErrorType
+import com.folderspan.ui.components.pagestate.PageRefreshState
+import com.folderspan.ui.components.pagestate.PageStateLayout
+import com.folderspan.ui.components.pagestate.PageViewState
+import com.folderspan.ui.components.pagestate.pageAppendFooter
+import com.folderspan.ui.components.pagestate.resolvePageViewState
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Instant
@@ -156,78 +167,58 @@ fun FeedbackTicketListPage(
 
             Box(Modifier.fillMaxSize().padding(padding)) {
             val listPane: @Composable (Modifier) -> Unit = { modifier ->
-                Column(modifier) {
-                    when {
-                        state.isLoading && state.items.isEmpty() -> Box(
-                            Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center,
-                        ) { CircularProgressIndicator() }
-
-                        state.errorMessage != null && state.items.isEmpty() -> FeedbackListFallback(
-                            message = state.errorMessage,
-                            onRetry = onRefresh,
-                            modifier = Modifier.fillMaxSize(),
+                val listState = rememberLazyListState()
+                val pageViewState = state.toPageViewState()
+                val appendState = state.toPageAppendState()
+                LoadMoreOnNearEnd(
+                    state = listState,
+                    enabled = pageViewState is PageViewState.Content && appendState is PageAppendState.Idle,
+                    onLoadMore = onLoadMore,
+                )
+                PageStateLayout(
+                    state = pageViewState,
+                    modifier = modifier,
+                    refreshState = state.toPageRefreshState(),
+                    onRefresh = onRefresh,
+                    onRetry = onRefresh,
+                    onRetryRefresh = onRefresh,
+                    empty = {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.padding(24.dp),
+                        ) {
+                            ErrorEmptyData(message = AppStrings.ui_feedback_no_tickets)
+                            FilledTonalButton(onClick = onSubmitFeedback) {
+                                Text(AppStrings.ui_feedback_submit)
+                            }
+                        }
+                    },
+                ) {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        state = listState,
+                        contentPadding = PaddingValues(vertical = 8.dp),
+                    ) {
+                        items(
+                            items = state.items,
+                            key = { it.uuid },
+                            contentType = { "feedback-ticket" },
+                        ) { ticket ->
+                            FeedbackTicketRow(
+                                ticket = ticket,
+                                selected = ticket.uuid == selectedUuid,
+                                onClick = {
+                                    preserveInitialSelection = false
+                                    selectedUuid = ticket.uuid
+                                },
+                            )
+                            HorizontalDivider(modifier = Modifier.padding(start = 16.dp))
+                        }
+                        pageAppendFooter(
+                            state = appendState,
+                            onRetry = onLoadMore,
                         )
-
-                        state.items.isEmpty() -> Box(
-                            Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
-                                modifier = Modifier.padding(24.dp),
-                            ) {
-                                Text(AppStrings.ui_feedback_no_tickets)
-                                FilledTonalButton(onClick = onSubmitFeedback) {
-                                    Text(AppStrings.ui_feedback_submit)
-                                }
-                            }
-                        }
-
-                        else -> LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(vertical = 8.dp),
-                        ) {
-                            state.refreshMessage?.let { message ->
-                                item(key = "refresh-warning") {
-                                    Text(
-                                        message,
-                                        color = MaterialTheme.colorScheme.error,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                                    )
-                                }
-                            }
-                            items(
-                                items = state.items,
-                                key = { it.uuid },
-                                contentType = { "feedback-ticket" },
-                            ) { ticket ->
-                                FeedbackTicketRow(
-                                    ticket = ticket,
-                                    selected = ticket.uuid == selectedUuid,
-                                    onClick = {
-                                        preserveInitialSelection = false
-                                        selectedUuid = ticket.uuid
-                                    },
-                                )
-                                HorizontalDivider(modifier = Modifier.padding(start = 16.dp))
-                            }
-                            if (state.hasMore) {
-                                item(key = "load-more") {
-                                    Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                                        FilledTonalButton(onClick = onLoadMore, enabled = !state.isLoadingMore) {
-                                            if (state.isLoadingMore) {
-                                                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                                                Spacer(Modifier.width(8.dp))
-                                            }
-                                            Text(AppStrings.ui_feedback_load_more)
-                                        }
-                                    }
-                                }
-                            }
-                        }
                     }
                 }
             }
@@ -452,16 +443,27 @@ internal fun feedbackPriorityTagColors(priority: String): FeedbackTicketTagColor
     )
 }
 
-@Composable
-private fun FeedbackListFallback(message: String, onRetry: () -> Unit, modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier.padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text(message, color = MaterialTheme.colorScheme.error)
-        TextButton(onClick = onRetry) { Text(AppStrings.ui_try_again) }
-    }
+internal fun FeedbackTicketListUiState.toPageViewState(): PageViewState = resolvePageViewState(
+    isLoading = isLoading && items.isEmpty(),
+    errorState = errorMessage?.takeIf { items.isEmpty() }?.let { message ->
+        PageErrorState(PageErrorType.General, message)
+    },
+    isEmpty = items.isEmpty(),
+    emptyMessage = AppStrings.ui_feedback_no_tickets,
+)
+
+internal fun FeedbackTicketListUiState.toPageRefreshState(): PageRefreshState = when {
+    isLoading && items.isNotEmpty() -> PageRefreshState.Refreshing
+    refreshMessage != null && items.isNotEmpty() -> PageRefreshState.Error(refreshMessage)
+    else -> PageRefreshState.Idle
+}
+
+internal fun FeedbackTicketListUiState.toPageAppendState(): PageAppendState = when {
+    items.isEmpty() -> PageAppendState.Idle
+    isLoadingMore -> PageAppendState.Loading
+    errorMessage != null -> PageAppendState.Error(errorMessage)
+    !hasMore -> PageAppendState.End
+    else -> PageAppendState.Idle
 }
 
 internal fun safeFeedbackServerLabel(value: String): String = value

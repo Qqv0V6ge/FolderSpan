@@ -352,6 +352,7 @@
     <string name="ui_loading_failed">加载失败</string>
     <string name="ui_load_more">加载更多</string>
     <string name="ui_failed_load_more">加载更多失败。</string>
+    <string name="ui_no_more_data">没有更多了</string>
     <string name="ui_load_data_editing_page">加载资料编辑页</string>
     <string name="ui_dynamic_color_selection">动态取色</string>
     <string name="ui_contains_subdirectories">包含子目录</string>

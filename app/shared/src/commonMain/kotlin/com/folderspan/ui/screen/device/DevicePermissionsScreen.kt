@@ -20,7 +20,6 @@ import androidx.compose.ui.unit.dp
 import com.folderspan.db.DevicePermission
 import com.folderspan.ui.components.dialog.DevicePermissionEditDialog
 import com.folderspan.ui.components.grid.GridList
-import com.folderspan.ui.components.grid.GridListErrorState
 import com.folderspan.ui.components.grid.GridListFabPadding
 import com.folderspan.ui.components.dialog.SearchDialog
 import com.folderspan.ui.components.scaffold.AppScaffold
@@ -93,11 +92,7 @@ class DevicePermissionScreen : AppScreenRoute {
         ) { paddingValues ->
             GridList(
                 modifier = Modifier.padding(paddingValues),
-                errorState = if (filteredPermissions.isEmpty()) {
-                    GridListErrorState.EmptyData()
-                } else {
-                    null
-                },
+                isEmpty = filteredPermissions.isEmpty(),
                 floatingActionButtonPadding = GridListFabPadding
             ) {
                 itemsIndexed(filteredPermissions, key = { _, permission -> permission.id }) { index, permission ->
