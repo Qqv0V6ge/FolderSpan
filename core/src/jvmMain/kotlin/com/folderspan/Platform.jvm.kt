@@ -45,6 +45,8 @@ actual fun createSettings(): Settings {
 
 actual val PlatformType: DeviceType = DeviceType.JVM
 
+actual fun currentOsName(): String = System.getProperty("os.name").orEmpty()
+
 actual fun getSocketDevice(): SocketDevice {
     val settings = createSettings()
     val currentHost = runCatching { InetAddress.getLocalHost().hostAddress }.getOrDefault("127.0.0.1")

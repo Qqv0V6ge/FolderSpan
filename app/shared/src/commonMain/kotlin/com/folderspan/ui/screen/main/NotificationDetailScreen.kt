@@ -48,6 +48,7 @@ import com.folderspan.utils.PathUtils
 import com.folderspan.utils.executeAsOneOrNullAwait
 import com.folderspan.pro.di.UserNotificationRuntime
 import com.folderspan.pro.domain.model.AccountNotification
+import com.folderspan.pro.domain.model.Announcement
 import com.folderspan.pro.domain.model.UserNotificationStatus
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
@@ -57,10 +58,11 @@ import kotlin.time.Clock
 data class NotificationDetailScreen(
     val notification: Notification? = null,
     val accountNotification: AccountNotification? = null,
+    val announcement: Announcement? = null,
 ) : AppScreenRoute {
     init {
-        require((notification == null) != (accountNotification == null)) {
-            "NotificationDetailScreen requires exactly one of notification or accountNotification"
+        require(listOfNotNull(notification, accountNotification, announcement).size == 1) {
+            "NotificationDetailScreen requires exactly one of notification, accountNotification, or announcement"
         }
     }
 
@@ -68,10 +70,11 @@ data class NotificationDetailScreen(
     override fun Content() {
         val deviceNotification = notification
         val account = accountNotification
-        if (account != null) {
-            AccountNotificationDetailContent(account)
-        } else if (deviceNotification != null) {
-            DeviceNotificationDetailContent(deviceNotification)
+        val catalog = announcement
+        when {
+            catalog != null -> AnnouncementDetailContent(catalog)
+            account != null -> AccountNotificationDetailContent(account)
+            deviceNotification != null -> DeviceNotificationDetailContent(deviceNotification)
         }
     }
 }
@@ -423,6 +426,60 @@ private fun AccountNotificationDetailContent(notification: AccountNotification) 
         ) {
             NotificationMarkdownContent(
                 content = notification.content,
+                onAction = { action -> performAccountNotificationAction(mainState, action) },
+                modifier = Modifier.fillMaxWidth(),
+                style = typography.bodyLarge,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AnnouncementDetailContent(announcement: Announcement) {
+    val navigator = LocalAppNavigator.currentOrThrow
+    val mainState = koinInject<MainState>()
+    val palette = announcementNotificationPalette()
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(AppStrings.ui_notification_details) },
+                navigationIcon = {
+                    IconButton(
+                        onClick = {
+                            navigateBackToNotificationList(
+                                navigator = navigator,
+                                targetTab = NotificationTab.Announcement,
+                            )
+                        },
+                    ) {
+                        Icon(Icons.AutoMirrored.Default.ArrowBack, contentDescription = null)
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        NotificationDetailLayout(
+            icon = palette.icon,
+            iconColor = palette.contentColor,
+            category = AppStrings.ui_notification_tab_announcement,
+            timestampText = announcement.publishedAtEpochMillis.timestampToSyncDate(),
+            title = announcement.title,
+            modifier = Modifier.padding(padding).fillMaxSize(),
+            footer = {
+                if (announcement.actions.isNotEmpty()) {
+                    AccountNotificationActionRow(
+                        actions = announcement.actions,
+                        onAction = { action -> performAccountNotificationAction(mainState, action) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 24.dp),
+                    )
+                }
+            },
+        ) {
+            NotificationMarkdownContent(
+                content = announcement.content,
                 onAction = { action -> performAccountNotificationAction(mainState, action) },
                 modifier = Modifier.fillMaxWidth(),
                 style = typography.bodyLarge,

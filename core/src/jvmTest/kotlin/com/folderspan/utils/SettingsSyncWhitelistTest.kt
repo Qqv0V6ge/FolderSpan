@@ -33,6 +33,7 @@ class SettingsSyncWhitelistTest {
         assertFalse(SettingsUtils.KEY_EDITOR_SHOW_LINE_NUMBERS in keys)
         assertFalse(SettingsUtils.KEY_EDITOR_AUTOMATIC_WRAP in keys)
         assertFalse(SettingsUtils.KEY_FILE_SHARE_ACCOUNT_DEVICE_AUTO_CONNECT_ENABLED in keys)
+        assertFalse(SettingsUtils.KEY_ANNOUNCEMENT_READ_CUTOFF in keys)
     }
 
     @Test

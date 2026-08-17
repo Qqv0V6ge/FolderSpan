@@ -19,6 +19,7 @@ import com.folderspan.pro.core.datastore.SettingsAuthSessionStore
 import com.folderspan.pro.core.network.installProWebRtcOfficialGatewayProvider
 import com.folderspan.pro.di.AppServices
 import com.folderspan.pro.di.AccountDeviceTrustRuntime
+import com.folderspan.pro.di.AnnouncementRuntime
 import com.folderspan.pro.di.UserNotificationRuntime
 import com.folderspan.pro.presentation.screen.sync.registerProDeviceSettingChangeSync
 import com.folderspan.pro.presentation.screen.sync.registerProSnapshotChangeSync
@@ -69,6 +70,7 @@ private data class AppRuntimeDependencies(
     val mcpSettingsStore: McpServerSettingsStore,
     val accountDeviceTrustRuntime: AccountDeviceTrustRuntime,
     val userNotificationRuntime: UserNotificationRuntime,
+    val announcementRuntime: AnnouncementRuntime,
 )
 
 private suspend fun loadAppRuntimeDependencies(koin: Koin): AppRuntimeDependencies =
@@ -83,6 +85,7 @@ private suspend fun loadAppRuntimeDependencies(koin: Koin): AppRuntimeDependenci
             mcpSettingsStore = koin.get(),
             accountDeviceTrustRuntime = koin.get(),
             userNotificationRuntime = koin.get(),
+            announcementRuntime = koin.get(),
         )
     }
 
@@ -309,6 +312,7 @@ private fun AppRuntimeEffects(
     val mcpSettingsStore = dependencies.mcpSettingsStore
     val accountDeviceTrustRuntime = dependencies.accountDeviceTrustRuntime
     val userNotificationRuntime = dependencies.userNotificationRuntime
+    val announcementRuntime = dependencies.announcementRuntime
     val scope = rememberCoroutineScope()
     val loadingDevices by deviceState.loadingDevices.collectAsState()
     val isFileLoading by fileState.isLoading.collectAsState()
@@ -332,6 +336,11 @@ private fun AppRuntimeEffects(
         onDispose(userNotificationRuntime::cancel)
     }
 
+    DisposableEffect(announcementRuntime, scope) {
+        announcementRuntime.start(scope)
+        onDispose(announcementRuntime::cancel)
+    }
+
     LaunchedEffect(Unit) {
         installProWebRtcOfficialGatewayProvider()
         initializeProAuthSession(settings)
@@ -345,6 +354,9 @@ private fun AppRuntimeEffects(
     OnAppResumeEffect {
         scope.launch(Dispatchers.Default) {
             accountDeviceTrustRuntime.refreshIfNeeded(force = false)
+        }
+        if (!ignoreFirstResume) {
+            scope.launch { announcementRuntime.refresh(reset = true) }
         }
         val isFirstResume = ignoreFirstResume
         if (ignoreFirstResume) {

@@ -49,7 +49,9 @@
 
 ### 公告扇出边界
 
-当前仓库只拥有账号通知客户端消费端：REST 列表入口为 `/api/v1/messages/user/notifications`，实时入口为 `/api/v1/messages/user/notifications/stream`。仓库内没有 `announcements` 模型、接口或从公告生成用户通知的扇出实现，`server/` 也只是保留的服务端骨架。
+当前仓库同时拥有账号通知客户端与公开公告目录客户端。账号通知 REST 列表入口为 `/api/v1/messages/user/notifications`，实时入口为 `/api/v1/messages/user/notifications/stream`。公开公告目录入口为 `GET /api/v1/messages`（`type=announcement`，按当前客户端平台过滤，不带 `Authorization`；网关只剥离 `/api/v1`，不要再拼接 `/messages`）。仓库内没有从公告生成用户通知的扇出实现，`server/` 也只是保留的服务端骨架。
+
+公开公告目录使用设备本地 `published_at` 水位线表示已读，不调用服务端已读接口，也不计入主页/抽屉铃铛未读。同一主题可以同时出现在账号消息页签和公告页签，客户端不做去重。
 
 具体集成点是账号消息后端负责物化 `user_notifications` 记录的公告扇出流程。该流程把 `announcements.content` 按文本契约原样复制到 `user_notifications.content`，不得裁剪空白、规范化换行、预渲染 Markdown、解码或重新编码。上游精确保真测试以及本客户端 DTO 解码、领域映射和跨端展示均已完成验证；上游源码不属于本工作区。
 

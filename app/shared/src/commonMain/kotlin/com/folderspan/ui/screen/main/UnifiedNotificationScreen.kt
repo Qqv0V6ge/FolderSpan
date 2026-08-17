@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -95,12 +96,17 @@ import com.folderspan.notification.accountNotificationListPreview
 import com.folderspan.notification.isAccountNotificationActionAvailable
 import com.folderspan.notification.performAccountNotificationAction
 import com.folderspan.pro.core.datastore.SessionManager
+import com.folderspan.pro.di.AnnouncementRuntime
 import com.folderspan.pro.di.UserNotificationRuntime
 import com.folderspan.pro.domain.model.AccountNotification
+import com.folderspan.pro.domain.model.Announcement as AnnouncementMessage
+import com.folderspan.pro.domain.model.AnnouncementSnapshot
 import com.folderspan.pro.domain.model.NotificationAction
 import com.folderspan.pro.domain.model.NotificationActionStyle
 import com.folderspan.pro.domain.model.UnifiedNotificationKey
+import com.folderspan.pro.domain.model.UserNotificationSnapshot
 import com.folderspan.pro.domain.model.UserNotificationStatus
+import com.folderspan.pro.domain.model.isRead
 import com.folderspan.service.data.SocketDevice
 import com.folderspan.ui.components.combinedClickableWithContextClick
 import com.folderspan.ui.components.dialog.DeviceRoleSelectionDialog
@@ -126,7 +132,7 @@ import org.koin.compose.koinInject
 import strings.AppStrings
 import kotlin.time.Clock
 
-internal enum class NotificationTab { Local, Account }
+internal enum class NotificationTab { Local, Account, Announcement }
 
 internal enum class NotificationReadFilter { All, Unread, Read }
 
@@ -136,12 +142,36 @@ internal fun NotificationTab.showsLocalNotifications(): Boolean =
 internal fun NotificationTab.showsAccountNotifications(loggedIn: Boolean): Boolean =
     this == NotificationTab.Account && loggedIn
 
-internal fun shouldShowNotificationTabs(loggedIn: Boolean): Boolean = loggedIn
+internal fun NotificationTab.showsAnnouncements(): Boolean =
+    this == NotificationTab.Announcement
+
+internal fun visibleNotificationTabs(loggedIn: Boolean): List<NotificationTab> =
+    if (loggedIn) {
+        listOf(NotificationTab.Local, NotificationTab.Account, NotificationTab.Announcement)
+    } else {
+        listOf(NotificationTab.Local, NotificationTab.Announcement)
+    }
+
+internal fun shouldShowNotificationTabs(loggedIn: Boolean): Boolean =
+    visibleNotificationTabs(loggedIn).size > 1
 
 internal fun effectiveNotificationTab(
     selectedTab: NotificationTab,
     loggedIn: Boolean,
-): NotificationTab = if (shouldShowNotificationTabs(loggedIn)) selectedTab else NotificationTab.Local
+): NotificationTab {
+    val visible = visibleNotificationTabs(loggedIn)
+    return if (selectedTab in visible) selectedTab else NotificationTab.Local
+}
+
+internal fun selectedNotificationTabIndex(
+    selected: NotificationTab,
+    loggedIn: Boolean,
+): Int = visibleNotificationTabs(loggedIn)
+    .indexOf(effectiveNotificationTab(selected, loggedIn))
+    .coerceAtLeast(0)
+
+internal fun notificationBellUnreadCount(localUnread: Int, accountUnread: Int): Int =
+    localUnread + accountUnread
 
 private val NotificationSplitPaneMinWidth = 840.dp
 private val NotificationListPaneMinWidth = 360.dp
@@ -150,7 +180,7 @@ private val NotificationListPaneMaxWidth = 440.dp
 internal fun shouldUseNotificationSplitPane(availableWidth: Dp): Boolean =
     availableWidth >= NotificationSplitPaneMinWidth
 
-private sealed interface TimelineNotification {
+internal sealed interface TimelineNotification {
     val key: UnifiedNotificationKey
     val timestamp: Long
     val title: String
@@ -172,6 +202,17 @@ private sealed interface TimelineNotification {
         override val body = notification.content
         override val isRead = notification.status == UserNotificationStatus.Read
     }
+
+    data class Announcement(
+        val notification: AnnouncementMessage,
+        val cutoffEpochMillis: Long,
+    ) : TimelineNotification {
+        override val key = UnifiedNotificationKey.Announcement(notification.id)
+        override val timestamp = notification.publishedAtEpochMillis
+        override val title = notification.title
+        override val body = notification.content
+        override val isRead = notification.isRead(cutoffEpochMillis)
+    }
 }
 
 class NotificationScreen internal constructor(
@@ -186,6 +227,7 @@ class NotificationScreen internal constructor(
         val navigator = LocalAppNavigator.currentOrThrow
         val notificationState = koinInject<NotificationState>()
         val accountRuntime = koinInject<UserNotificationRuntime>()
+        val announcementRuntime = koinInject<AnnouncementRuntime>()
         val deviceState = koinInject<DeviceState>()
         val fileShareState = koinInject<FileShareState>()
         val database = koinInject<FolderSpanDatabase>()
@@ -193,6 +235,7 @@ class NotificationScreen internal constructor(
         val mainState = koinInject<MainState>()
         val scope = rememberCoroutineScope()
         val accountState by accountRuntime.state.collectAsState()
+        val announcementState by announcementRuntime.state.collectAsState()
         val session by SessionManager.session.collectAsState()
         val loggedIn = session != null
         val effectiveTab = effectiveNotificationTab(selectedTab, loggedIn)
@@ -217,14 +260,23 @@ class NotificationScreen internal constructor(
                 accountRuntime.setStatusFilter(readFilter.toAccountStatus())
             }
         }
+        LaunchedEffect(effectiveTab) {
+            if (effectiveTab == NotificationTab.Announcement) {
+                announcementRuntime.refresh(reset = true)
+            }
+        }
 
         val localNotificationsVisible = effectiveTab.showsLocalNotifications()
         val accountNotificationsVisible = effectiveTab.showsAccountNotifications(loggedIn)
+        val announcementNotificationsVisible = effectiveTab.showsAnnouncements()
         val timelineItems by remember(
             localNotifications,
             accountState.items,
+            announcementState.items,
+            announcementState.cutoffEpochMillis,
             localNotificationsVisible,
             accountNotificationsVisible,
+            announcementNotificationsVisible,
             readFilter,
         ) {
             derivedStateOf {
@@ -235,6 +287,16 @@ class NotificationScreen internal constructor(
                     if (accountNotificationsVisible) {
                         addAll(accountState.items.map(TimelineNotification::Account))
                     }
+                    if (announcementNotificationsVisible) {
+                        addAll(
+                            announcementState.items.map { item ->
+                                TimelineNotification.Announcement(
+                                    notification = item,
+                                    cutoffEpochMillis = announcementState.cutoffEpochMillis,
+                                )
+                            },
+                        )
+                    }
                 }.filter { readFilter.matches(it.isRead) }
                     .sortedByDescending(TimelineNotification::timestamp)
             }
@@ -244,9 +306,13 @@ class NotificationScreen internal constructor(
         val detailItem = timelineItems.firstOrNull { it.key == detailKey }
         val localUnread = localNotifications.count { !it.isRead }
         val accountTabSelected = effectiveTab == NotificationTab.Account
+        val announcementTabSelected = effectiveTab == NotificationTab.Announcement
         val unreadTotal = when (effectiveTab) {
             NotificationTab.Local -> localUnread
             NotificationTab.Account -> if (loggedIn) accountState.unreadTotal else 0
+            NotificationTab.Announcement -> announcementState.items.count { item ->
+                !item.isRead(announcementState.cutoffEpochMillis)
+            }
         }
         val pendingOpenRequestId = notificationState.pendingOpenRequestId
 
@@ -348,6 +414,11 @@ class NotificationScreen internal constructor(
                     if (showDetailPane) detailKey = item.key
                     else openAccountNotificationDetail(navigator, item.notification)
                 }
+
+                is TimelineNotification.Announcement -> {
+                    if (showDetailPane) detailKey = item.key
+                    else openAnnouncementDetail(navigator, item.notification)
+                }
             }
         }
 
@@ -397,6 +468,7 @@ class NotificationScreen internal constructor(
                                         NotificationTab.Account -> if (loggedIn) {
                                             scope.launch { accountRuntime.markAllLoadedRead() }
                                         }
+                                        NotificationTab.Announcement -> announcementRuntime.markAllLoadedRead()
                                     }
                                 }) {
                                     Icon(Icons.Default.DoneAll, AppStrings.ui_notification_loaded_all_read)
@@ -409,6 +481,11 @@ class NotificationScreen internal constructor(
                             }
                             if (loggedIn && accountTabSelected) {
                                 IconButton(onClick = { scope.launch { accountRuntime.refresh(reset = true) } }) {
+                                    Icon(Icons.Default.Refresh, AppStrings.ui_notification_retry)
+                                }
+                            }
+                            if (announcementTabSelected) {
+                                IconButton(onClick = { scope.launch { announcementRuntime.refresh(reset = true) } }) {
                                     Icon(Icons.Default.Refresh, AppStrings.ui_notification_retry)
                                 }
                             }
@@ -472,8 +549,8 @@ class NotificationScreen internal constructor(
             ) {
                 if (shouldShowNotificationTabs(loggedIn)) {
                     NotificationTabs(
-                        selected = selectedTab,
-                        accountTabEnabled = true,
+                        selected = effectiveTab,
+                        visibleTabs = visibleNotificationTabs(loggedIn),
                         onChange = { tab ->
                             selectedTab = tab
                             selectionMode = false
@@ -489,7 +566,15 @@ class NotificationScreen internal constructor(
                 if (accountState.errorMessage != null && accountNotificationsVisible) {
                     AccountNotificationError(
                         message = accountState.errorMessage.orEmpty(),
+                        fallback = AppStrings.ui_notification_account_unavailable,
                         onRetry = { scope.launch { accountRuntime.refresh(reset = true) } },
+                    )
+                }
+                if (announcementState.errorMessage != null && announcementNotificationsVisible) {
+                    AccountNotificationError(
+                        message = announcementState.errorMessage.orEmpty(),
+                        fallback = AppStrings.ui_notification_announcement_unavailable,
+                        onRetry = { scope.launch { announcementRuntime.refresh(reset = true) } },
                     )
                 }
                 NotificationWorkspace(
@@ -499,6 +584,8 @@ class NotificationScreen internal constructor(
                     detailItem = detailItem,
                     accountState = accountState,
                     accountNotificationsVisible = accountNotificationsVisible,
+                    announcementState = announcementState,
+                    announcementNotificationsVisible = announcementNotificationsVisible,
                     mainState = mainState,
                     onSplitPaneChanged = {
                         splitPaneActive = it
@@ -515,7 +602,15 @@ class NotificationScreen internal constructor(
                     },
                     onRequestAction = ::handleRequestAction,
                     onAccountAction = { action -> performAccountNotificationAction(mainState, action) },
-                    onLoadMore = { scope.launch { accountRuntime.loadMore() } },
+                    onLoadMore = {
+                        scope.launch {
+                            when (effectiveTab) {
+                                NotificationTab.Account -> accountRuntime.loadMore()
+                                NotificationTab.Announcement -> announcementRuntime.loadMore()
+                                NotificationTab.Local -> Unit
+                            }
+                        }
+                    },
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -574,42 +669,45 @@ private fun NotificationReadFilter.toAccountStatus(): UserNotificationStatus? = 
     NotificationReadFilter.Read -> UserNotificationStatus.Read
 }
 
-private fun NotificationReadFilter.matches(isRead: Boolean): Boolean = when (this) {
+internal fun NotificationReadFilter.matches(isRead: Boolean): Boolean = when (this) {
     NotificationReadFilter.All -> true
     NotificationReadFilter.Unread -> !isRead
     NotificationReadFilter.Read -> isRead
 }
 
-private fun TimelineNotification.isSelectable(): Boolean = when (this) {
+internal fun TimelineNotification.isSelectable(): Boolean = when (this) {
     is TimelineNotification.Local -> notification.toRequestInfo() == null
     is TimelineNotification.Account -> true
+    is TimelineNotification.Announcement -> false
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NotificationTabs(
     selected: NotificationTab,
-    accountTabEnabled: Boolean,
+    visibleTabs: List<NotificationTab>,
     onChange: (NotificationTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     PrimaryTabRow(
-        selectedTabIndex = selected.ordinal,
+        selectedTabIndex = visibleTabs.indexOf(selected).coerceAtLeast(0),
         modifier = modifier.fillMaxWidth(),
         containerColor = Color.Transparent,
     ) {
-        Tab(
-            selected = selected == NotificationTab.Local,
-            onClick = { onChange(NotificationTab.Local) },
-            text = { Text(AppStrings.ui_notification_tab_local) },
-        )
-        Tab(
-            selected = selected == NotificationTab.Account,
-            onClick = { onChange(NotificationTab.Account) },
-            enabled = accountTabEnabled,
-            text = { Text(AppStrings.ui_notification_tab_account) },
-        )
+        visibleTabs.forEach { tab ->
+            Tab(
+                selected = selected == tab,
+                onClick = { onChange(tab) },
+                text = { Text(tab.label()) },
+            )
+        }
     }
+}
+
+private fun NotificationTab.label(): String = when (this) {
+    NotificationTab.Local -> AppStrings.ui_notification_tab_local
+    NotificationTab.Account -> AppStrings.ui_notification_tab_account
+    NotificationTab.Announcement -> AppStrings.ui_notification_tab_announcement
 }
 
 @Composable
@@ -657,7 +755,7 @@ private fun ReadChip(
 }
 
 @Composable
-private fun AccountNotificationError(message: String, onRetry: () -> Unit) {
+private fun AccountNotificationError(message: String, fallback: String, onRetry: () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.errorContainer,
@@ -668,7 +766,7 @@ private fun AccountNotificationError(message: String, onRetry: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Icon(Icons.Default.ErrorOutline, contentDescription = null)
-            Text(message.ifBlank { AppStrings.ui_notification_account_unavailable }, Modifier.weight(1f))
+            Text(message.ifBlank { fallback }, Modifier.weight(1f))
             TextButton(onClick = onRetry) { Text(AppStrings.ui_notification_retry) }
         }
     }
@@ -680,8 +778,10 @@ private fun NotificationWorkspace(
     selectedKeys: Set<UnifiedNotificationKey>,
     selectionMode: Boolean,
     detailItem: TimelineNotification?,
-    accountState: com.folderspan.pro.domain.model.UserNotificationSnapshot,
+    accountState: UserNotificationSnapshot,
     accountNotificationsVisible: Boolean,
+    announcementState: AnnouncementSnapshot,
+    announcementNotificationsVisible: Boolean,
     mainState: MainState,
     onSplitPaneChanged: (Boolean) -> Unit,
     onClick: (TimelineNotification, Boolean) -> Unit,
@@ -712,6 +812,8 @@ private fun NotificationWorkspace(
                         selectedDetailKey = detailItem?.key,
                         accountState = accountState,
                         accountNotificationsVisible = accountNotificationsVisible,
+                        announcementState = announcementState,
+                        announcementNotificationsVisible = announcementNotificationsVisible,
                         onClick = { onClick(it, true) },
                         onLongClick = onLongClick,
                         onRequestAction = onRequestAction,
@@ -737,6 +839,8 @@ private fun NotificationWorkspace(
                 selectedDetailKey = null,
                 accountState = accountState,
                 accountNotificationsVisible = accountNotificationsVisible,
+                announcementState = announcementState,
+                announcementNotificationsVisible = announcementNotificationsVisible,
                 onClick = { onClick(it, false) },
                 onLongClick = onLongClick,
                 onRequestAction = onRequestAction,
@@ -755,8 +859,10 @@ private fun NotificationTimeline(
     selectedKeys: Set<UnifiedNotificationKey>,
     selectionMode: Boolean,
     selectedDetailKey: UnifiedNotificationKey?,
-    accountState: com.folderspan.pro.domain.model.UserNotificationSnapshot,
+    accountState: UserNotificationSnapshot,
     accountNotificationsVisible: Boolean,
+    announcementState: AnnouncementSnapshot,
+    announcementNotificationsVisible: Boolean,
     onClick: (TimelineNotification) -> Unit,
     onLongClick: (TimelineNotification) -> Unit,
     onRequestAction: (RequestNotificationInfo, RequestAction) -> Unit,
@@ -766,19 +872,28 @@ private fun NotificationTimeline(
     contentPadding: PaddingValues = PaddingValues(12.dp),
 ) {
     val listState = rememberLazyListState()
-    LaunchedEffect(listState, accountNotificationsVisible, accountState.hasMore, items.size) {
-        if (!accountNotificationsVisible) return@LaunchedEffect
+    val pagingVisible = accountNotificationsVisible || announcementNotificationsVisible
+    val hasMore = when {
+        accountNotificationsVisible -> accountState.hasMore
+        announcementNotificationsVisible -> announcementState.hasMore
+        else -> false
+    }
+    LaunchedEffect(listState, pagingVisible, hasMore, items.size) {
+        if (!pagingVisible) return@LaunchedEffect
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
             .distinctUntilChanged()
             .collect { lastVisible ->
-                if (accountState.hasMore && lastVisible >= items.lastIndex - 5) onLoadMore()
+                if (hasMore && lastVisible >= items.lastIndex - 5) onLoadMore()
             }
     }
-    val accountLoading = accountNotificationsVisible &&
-        (accountState.isRefreshing || accountState.isLoadingMore)
+    val catalogLoading = when {
+        accountNotificationsVisible -> accountState.isRefreshing || accountState.isLoadingMore
+        announcementNotificationsVisible -> announcementState.isRefreshing || announcementState.isLoadingMore
+        else -> false
+    }
     if (items.isEmpty()) {
         Box(modifier, contentAlignment = Alignment.Center) {
-            if (accountLoading) {
+            if (catalogLoading) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(28.dp),
                     strokeWidth = 3.dp,
@@ -796,7 +911,11 @@ private fun NotificationTimeline(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        AppStrings.ui_no_notification_yet,
+                        if (announcementNotificationsVisible) {
+                            AppStrings.ui_notification_announcement_empty
+                        } else {
+                            AppStrings.ui_no_notification_yet
+                        },
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.semantics { heading() },
@@ -814,7 +933,13 @@ private fun NotificationTimeline(
         items(
             items = items,
             key = { it.key.toString() },
-            contentType = { if (it is TimelineNotification.Account) "account" else "local" },
+            contentType = {
+                when (it) {
+                    is TimelineNotification.Account -> "account"
+                    is TimelineNotification.Announcement -> "announcement"
+                    is TimelineNotification.Local -> "local"
+                }
+            },
         ) { item ->
             TimelineNotificationRow(
                 item = item,
@@ -828,7 +953,7 @@ private fun NotificationTimeline(
                 modifier = Modifier.animateItem(),
             )
         }
-        if (accountLoading) {
+        if (catalogLoading) {
             item("loading") {
                 Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(Modifier.size(24.dp))
@@ -857,9 +982,14 @@ private fun TimelineNotificationRow(
         else -> Color.Transparent
     }
     val requestInfo = (item as? TimelineNotification.Local)?.notification?.toRequestInfo()
-    val accountActions = (item as? TimelineNotification.Account)?.notification?.actions.orEmpty()
-    val previewBody = remember(item.body, item is TimelineNotification.Account) {
-        if (item is TimelineNotification.Account) accountNotificationListPreview(item.body) else item.body
+    val catalogActions = when (item) {
+        is TimelineNotification.Account -> item.notification.actions
+        is TimelineNotification.Announcement -> item.notification.actions
+        is TimelineNotification.Local -> emptyList()
+    }
+    val usesMarkdownPreview = item is TimelineNotification.Account || item is TimelineNotification.Announcement
+    val previewBody = remember(item.body, usesMarkdownPreview) {
+        if (usesMarkdownPreview) accountNotificationListPreview(item.body) else item.body
     }
     Column(modifier.fillMaxWidth()) {
         Surface(
@@ -919,9 +1049,9 @@ private fun TimelineNotificationRow(
                         onAction = onRequestAction,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                } else if (!selectionMode && accountActions.isNotEmpty()) {
+                } else if (!selectionMode && catalogActions.isNotEmpty()) {
                     AccountNotificationActionRow(
-                        actions = accountActions,
+                        actions = catalogActions,
                         onAction = onAccountAction,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -981,7 +1111,14 @@ private fun notificationIconPalette(item: TimelineNotification): NotificationIco
         contentColor = MaterialTheme.colorScheme.primary,
     )
     is TimelineNotification.Account -> accountNotificationPalette(item.notification.type)
+    is TimelineNotification.Announcement -> announcementNotificationPalette()
 }
+
+@Composable
+internal fun announcementNotificationPalette(): NotificationIconPalette = NotificationIconPalette(
+    Icons.Default.Campaign,
+    MaterialTheme.colorScheme.secondary,
+)
 
 @Composable
 private fun NotificationDetailPane(
@@ -1017,13 +1154,18 @@ private fun NotificationDetailPane(
             return@Surface
         }
         val account = (item as? TimelineNotification.Account)?.notification
+        val announcement = (item as? TimelineNotification.Announcement)?.notification
         val local = (item as? TimelineNotification.Local)?.notification
         val requestInfo = local?.toRequestInfo()
         val palette = notificationIconPalette(item)
+        val markdownBody = account != null || announcement != null
+        val catalogActions = account?.actions.orEmpty().ifEmpty { announcement?.actions.orEmpty() }
         NotificationDetailLayout(
             icon = palette.icon,
             iconColor = palette.contentColor,
-            category = account?.displayCategory() ?: local?.displayCategory().orEmpty(),
+            category = announcement?.let { AppStrings.ui_notification_tab_announcement }
+                ?: account?.displayCategory()
+                ?: local?.displayCategory().orEmpty(),
             timestampText = item.timestamp.timestampToSyncDate(),
             title = item.title,
             modifier = Modifier.fillMaxSize(),
@@ -1034,16 +1176,16 @@ private fun NotificationDetailPane(
                         onAction = onRequestAction,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 24.dp),
                     )
-                } else if (!account?.actions.isNullOrEmpty()) {
+                } else if (catalogActions.isNotEmpty()) {
                     AccountNotificationActionRow(
-                        actions = account.actions,
+                        actions = catalogActions,
                         onAction = { action -> performAccountNotificationAction(mainState, action) },
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 24.dp),
                     )
                 }
             },
         ) {
-            if (account == null) {
+            if (!markdownBody) {
                 Text(
                     text = item.body,
                     modifier = Modifier.fillMaxWidth(),

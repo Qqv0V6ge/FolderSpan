@@ -63,7 +63,10 @@ object HomeScreen : AppScreenRoute {
         val localUnreadCount = remember(notificationRevision) {
             notificationState.notifications.count { item -> !item.isRead && item.shouldShowInBell() }
         }
-        val unreadCount = localUnreadCount + accountNotificationState.unreadTotal
+        val unreadCount = notificationBellUnreadCount(
+            localUnread = localUnreadCount,
+            accountUnread = accountNotificationState.unreadTotal,
+        )
 
         val fileState = koinInject<FileState>()
         val homeState = koinInject<HomeState>()

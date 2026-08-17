@@ -1042,6 +1042,7 @@
     <string name="ui_if_left_blank_email_name_prefix_will_used_default">留空时默认使用邮箱名前缀</string>
     <string name="ui_leave_blank_delete_matching_content">留空表示删除匹配内容</string>
     <string name="ui_login">登录</string>
+    <string name="ui_tap_to_sign_in">点击登录</string>
     <string name="ui_login_ec507ddf">登录中...</string>
     <string name="ui_login_successful">登录成功。</string>
     <string name="ui_login_was_successful_but_complete_login_information_has_not">登录成功，但还没拿到完整登录信息，请稍后重试。</string>
@@ -2377,12 +2378,15 @@
     <string name="ui_feedback_event_withdrawn">反馈已撤回</string>
     <string name="ui_feedback_event_attachment_uploaded">已上传附件</string>
     <string name="ui_notification_center">通知中心</string>
-    <string name="ui_notification_tab_local">设备消息</string>
-    <string name="ui_notification_tab_account">账号消息</string>
+    <string name="ui_notification_tab_local">设备</string>
+    <string name="ui_notification_tab_account">账号</string>
+    <string name="ui_notification_tab_announcement">公告</string>
     <string name="ui_notification_filter_unread">未读</string>
     <string name="ui_notification_filter_read">已读</string>
     <string name="ui_notification_loaded_all_read">将已加载消息设为已读</string>
     <string name="ui_notification_account_unavailable">暂时无法加载账号通知</string>
+    <string name="ui_notification_announcement_unavailable">暂时无法加载公告</string>
+    <string name="ui_notification_announcement_empty">暂无公告</string>
     <string name="ui_notification_retry">重试</string>
     <string name="ui_notification_destination_unsupported">当前版本暂不支持</string>
     <string name="ui_notification_sign_in_prompt">登录后将继续前往所选页面。</string>

@@ -2,6 +2,7 @@ package com.folderspan.ui.screen.main
 
 import androidx.compose.ui.unit.dp
 import com.folderspan.pro.domain.model.AccountNotification
+import com.folderspan.pro.domain.model.Announcement
 import com.folderspan.pro.domain.model.UserNotificationStatus
 import com.folderspan.ui.navigation.AppRoute
 import com.folderspan.ui.navigation.AppRoutePayloadStore
@@ -17,28 +18,78 @@ import kotlin.test.assertTrue
 
 class NotificationScreenNavigationTest {
     @Test
-    fun notificationTabsKeepLocalAndAccountSourcesSeparate() {
+    fun notificationTabsKeepLocalAccountAndAnnouncementSourcesSeparate() {
         assertTrue(NotificationTab.Local.showsLocalNotifications())
         assertFalse(NotificationTab.Local.showsAccountNotifications(loggedIn = true))
+        assertFalse(NotificationTab.Local.showsAnnouncements())
 
         assertFalse(NotificationTab.Account.showsLocalNotifications())
         assertTrue(NotificationTab.Account.showsAccountNotifications(loggedIn = true))
         assertFalse(NotificationTab.Account.showsAccountNotifications(loggedIn = false))
+        assertFalse(NotificationTab.Account.showsAnnouncements())
+
+        assertFalse(NotificationTab.Announcement.showsLocalNotifications())
+        assertFalse(NotificationTab.Announcement.showsAccountNotifications(loggedIn = true))
+        assertTrue(NotificationTab.Announcement.showsAnnouncements())
     }
 
     @Test
-    fun loggedOutNotificationCenterHidesTabsAndOpensDeviceMessages() {
-        assertFalse(shouldShowNotificationTabs(loggedIn = false))
-        assertTrue(shouldShowNotificationTabs(loggedIn = true))
+    fun signedOutNotificationCenterShowsLocalAndAnnouncementTabs() {
+        assertTrue(shouldShowNotificationTabs(loggedIn = false))
+        assertEquals(
+            listOf(NotificationTab.Local, NotificationTab.Announcement),
+            visibleNotificationTabs(loggedIn = false),
+        )
+        assertEquals(0, selectedNotificationTabIndex(NotificationTab.Local, loggedIn = false))
+        assertEquals(1, selectedNotificationTabIndex(NotificationTab.Announcement, loggedIn = false))
         assertEquals(
             NotificationTab.Local,
             effectiveNotificationTab(NotificationTab.Account, loggedIn = false),
         )
         assertEquals(
+            NotificationTab.Announcement,
+            effectiveNotificationTab(NotificationTab.Announcement, loggedIn = false),
+        )
+        assertEquals(NotificationTab.Local, NotificationScreen().selectedTab)
+    }
+
+    @Test
+    fun signedInNotificationCenterShowsThreeTabs() {
+        assertTrue(shouldShowNotificationTabs(loggedIn = true))
+        assertEquals(
+            listOf(NotificationTab.Local, NotificationTab.Account, NotificationTab.Announcement),
+            visibleNotificationTabs(loggedIn = true),
+        )
+        assertEquals(0, selectedNotificationTabIndex(NotificationTab.Local, loggedIn = true))
+        assertEquals(1, selectedNotificationTabIndex(NotificationTab.Account, loggedIn = true))
+        assertEquals(2, selectedNotificationTabIndex(NotificationTab.Announcement, loggedIn = true))
+        assertEquals(
             NotificationTab.Account,
             effectiveNotificationTab(NotificationTab.Account, loggedIn = true),
         )
-        assertEquals(NotificationTab.Local, NotificationScreen().selectedTab)
+    }
+
+    @Test
+    fun announcementFiltersUseLocalReadState() {
+        assertTrue(NotificationReadFilter.All.matches(isRead = false))
+        assertTrue(NotificationReadFilter.All.matches(isRead = true))
+        assertTrue(NotificationReadFilter.Unread.matches(isRead = false))
+        assertFalse(NotificationReadFilter.Unread.matches(isRead = true))
+        assertFalse(NotificationReadFilter.Read.matches(isRead = false))
+        assertTrue(NotificationReadFilter.Read.matches(isRead = true))
+        assertFalse(
+            TimelineNotification.Announcement(
+                notification = sampleAnnouncement(),
+                cutoffEpochMillis = 0L,
+            ).isSelectable(),
+        )
+    }
+
+    @Test
+    fun homeBellIgnoresAnnouncementUnread() {
+        assertEquals(0, notificationBellUnreadCount(localUnread = 0, accountUnread = 0))
+        assertEquals(3, notificationBellUnreadCount(localUnread = 1, accountUnread = 2))
+        assertEquals(2, notificationBellUnreadCount(localUnread = 0, accountUnread = 2))
     }
 
     @Test
@@ -63,6 +114,7 @@ class NotificationScreenNavigationTest {
         val screen = assertIs<NotificationDetailScreen>(AppRoutePayloadStore.resolve(route))
         assertEquals(notification, screen.notification)
         assertNull(screen.accountNotification)
+        assertNull(screen.announcement)
 
         navigator.pop()
     }
@@ -109,6 +161,7 @@ class NotificationScreenNavigationTest {
         val screen = assertIs<NotificationDetailScreen>(AppRoutePayloadStore.resolve(route))
         assertNull(screen.notification)
         assertEquals(notification, screen.accountNotification)
+        assertNull(screen.announcement)
 
         navigator.pop()
     }
@@ -149,6 +202,42 @@ class NotificationScreenNavigationTest {
         navigator.popToRoot()
     }
 
+    @Test
+    fun openAnnouncementDetailPushesMatchingPayloadScreen() {
+        val announcement = sampleAnnouncement()
+        val navigator = MutableAppNavigator(AppRoute.Home)
+
+        openAnnouncementDetail(navigator, announcement)
+
+        val route = assertIs<AppRoute.Payload>(navigator.currentRoute)
+        val screen = assertIs<NotificationDetailScreen>(AppRoutePayloadStore.resolve(route))
+        assertNull(screen.notification)
+        assertNull(screen.accountNotification)
+        assertEquals(announcement, screen.announcement)
+
+        navigator.pop()
+    }
+
+    @Test
+    fun announcementDetailBackRestoresAnnouncementTab() {
+        val notificationScreen = NotificationScreen()
+        notificationScreen.readFilter = NotificationReadFilter.Unread
+        val navigator = MutableAppNavigator(AppRoute.Home)
+        navigator.pushSafe(notificationScreen)
+        navigator.pushSafe(NotificationDetailScreen(announcement = sampleAnnouncement()))
+
+        navigateBackToNotificationList(
+            navigator = navigator,
+            targetTab = NotificationTab.Announcement,
+        )
+
+        assertEquals(NotificationTab.Announcement, notificationScreen.selectedTab)
+        assertEquals(NotificationReadFilter.Unread, notificationScreen.readFilter)
+        val route = assertIs<AppRoute.Payload>(navigator.currentRoute)
+        assertEquals(notificationScreen, AppRoutePayloadStore.resolve(route))
+        navigator.popToRoot()
+    }
+
     private fun sampleAccountNotification() = AccountNotification(
         id = "notice-1",
         userUuid = "user-1",
@@ -160,5 +249,18 @@ class NotificationScreenNavigationTest {
         actions = emptyList(),
         readAtEpochMillis = null,
         createdAtEpochMillis = 0L,
+    )
+
+    private fun sampleAnnouncement() = Announcement(
+        id = 9L,
+        type = "announcement",
+        title = "Announcement title",
+        content = "Announcement body",
+        version = "",
+        platform = "linux",
+        link = "",
+        locale = null,
+        publishedAtEpochMillis = 20L,
+        actions = emptyList(),
     )
 }

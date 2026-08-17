@@ -29,6 +29,8 @@ actual fun createSettings(): Settings {
 
 actual val PlatformType: DeviceType = DeviceType.JS
 
+actual fun currentOsName(): String = ""
+
 actual fun getSocketDevice(): SocketDevice {
     val settings = createSettings()
     val location = window.location

@@ -1042,6 +1042,7 @@
     <string name="ui_if_left_blank_email_name_prefix_will_used_default">If left blank, the email name prefix will be used by default.</string>
     <string name="ui_leave_blank_delete_matching_content">Leave blank to delete matching content</string>
     <string name="ui_login">Login</string>
+    <string name="ui_tap_to_sign_in">Tap to sign in</string>
     <string name="ui_login_ec507ddf">Login...</string>
     <string name="ui_login_successful">Login successful.</string>
     <string name="ui_login_was_successful_but_complete_login_information_has_not">The login was successful, but the complete login information has not been obtained. Please try again later.</string>
@@ -2377,12 +2378,15 @@
     <string name="ui_feedback_event_withdrawn">Feedback withdrawn</string>
     <string name="ui_feedback_event_attachment_uploaded">Attachment uploaded</string>
     <string name="ui_notification_center">Notification center</string>
-    <string name="ui_notification_tab_local">Device messages</string>
-    <string name="ui_notification_tab_account">Account messages</string>
+    <string name="ui_notification_tab_local">Device</string>
+    <string name="ui_notification_tab_account">Account</string>
+    <string name="ui_notification_tab_announcement">Announcements</string>
     <string name="ui_notification_filter_unread">Unread</string>
     <string name="ui_notification_filter_read">Read</string>
     <string name="ui_notification_loaded_all_read">Mark loaded messages as read</string>
     <string name="ui_notification_account_unavailable">Account notifications are temporarily unavailable</string>
+    <string name="ui_notification_announcement_unavailable">Announcements are temporarily unavailable</string>
+    <string name="ui_notification_announcement_empty">No announcements yet</string>
     <string name="ui_notification_retry">Retry</string>
     <string name="ui_notification_destination_unsupported">Not supported in this version</string>
     <string name="ui_notification_sign_in_prompt">Sign in to continue to the requested destination.</string>

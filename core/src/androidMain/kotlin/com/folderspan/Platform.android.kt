@@ -47,6 +47,8 @@ actual fun createSettings(): Settings {
 
 actual val PlatformType: DeviceType = DeviceType.Android
 
+actual fun currentOsName(): String = ""
+
 actual fun getSocketDevice(): SocketDevice {
     val settings = createSettings()
     return SocketDevice(

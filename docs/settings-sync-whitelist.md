@@ -77,6 +77,7 @@
 | `settings.fileShare.accountDeviceAutoConnectEnabled` | “自动连接我的设备”开关；默认关闭，只影响当前设备的局域网发现与同账号临时授权，不能被其它设备的 Pro 设置同步覆盖。 |
 | `settings.bookmark.defaultInitialized` | 初始化状态，不属于用户偏好。 |
 | `settings.notification.startupPermissionReminderHandled` | 本机提醒状态。 |
+| `settings.notification.announcementReadCutoff` | 公告已读水位线，只表示当前设备看到哪个发布时间，不跨设备同步。 |
 | `settings.app.onboarding.completed` | 首次引导状态，本机态。 |
 | `settings.sync.lastTimestamp` | 全局同步游标，不属于用户偏好。 |
 | `settings.sync.entryTimestamps` | 按配置/快照条目维护的本机增量游标表；普通设置项直接使用对应设置 key 记录，不上传到服务器。 |

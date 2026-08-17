@@ -27,6 +27,8 @@ actual fun createSettings(): Settings {
 
 actual val PlatformType: DeviceType = DeviceType.IOS
 
+actual fun currentOsName(): String = ""
+
 actual fun getSocketDevice(): SocketDevice {
     val settings = createSettings()
     val host = selectPreferredAdvertisedIpv4Host(

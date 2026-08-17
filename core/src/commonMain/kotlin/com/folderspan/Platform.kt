@@ -8,4 +8,6 @@ expect fun createSettings(): Settings
 
 expect val PlatformType: DeviceType
 
+expect fun currentOsName(): String
+
 expect fun getSocketDevice() : SocketDevice

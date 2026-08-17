@@ -48,6 +48,10 @@ class UserNotificationApiServiceTest {
         )
 
         assertEquals(
+            "https://example.test/root/custom/messages",
+            routes.message(),
+        )
+        assertEquals(
             "https://example.test/root/custom/messages/user/notifications",
             routes.message("/user/notifications"),
         )

@@ -35,5 +35,6 @@ class RouteBuilder(private val config: GatewayConfig) {
     fun settings(path: String) = build(config.settingsPrefix, path)
     fun feedback(path: String = ""): String =
         if (path.isEmpty()) build(config.feedbackPrefix, "/").removeSuffix("/") else build(config.feedbackPrefix, path)
-    fun message(path: String) = build(config.messagePrefix, path)
+    fun message(path: String = ""): String =
+        if (path.isEmpty()) build(config.messagePrefix, "/").removeSuffix("/") else build(config.messagePrefix, path)
 }

@@ -40,6 +40,7 @@ enum class UserNotificationStatus(val wireValue: String) {
 sealed interface UnifiedNotificationKey {
     data class Local(val id: Long) : UnifiedNotificationKey
     data class Account(val id: String) : UnifiedNotificationKey
+    data class Announcement(val id: Long) : UnifiedNotificationKey
 }
 
 data class UserNotificationQuery(

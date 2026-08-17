@@ -29,6 +29,7 @@ import com.folderspan.extensions.timestampToAdaptiveDateTime
 import com.folderspan.extensions.timestampToLocalDateTime
 import com.folderspan.notification.*
 import com.folderspan.pro.domain.model.AccountNotification
+import com.folderspan.pro.domain.model.Announcement
 import com.folderspan.service.data.SocketDevice
 import com.folderspan.service.http.client.HttpRouteClientManager.Companion.CONNECT_TIMEOUT
 import com.folderspan.ui.components.combinedClickableWithContextClick
@@ -539,6 +540,13 @@ internal fun openAccountNotificationDetail(
     notification: AccountNotification,
 ) {
     navigator.pushSafe(NotificationDetailScreen(accountNotification = notification))
+}
+
+internal fun openAnnouncementDetail(
+    navigator: AppNavigator,
+    announcement: Announcement,
+) {
+    navigator.pushSafe(NotificationDetailScreen(announcement = announcement))
 }
 
 internal fun navigateBackToNotificationList(

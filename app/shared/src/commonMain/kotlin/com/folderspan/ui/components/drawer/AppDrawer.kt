@@ -2,6 +2,14 @@ package com.folderspan.ui.components.drawer
 
 import strings.AppStrings
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -19,6 +27,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -38,6 +47,7 @@ import com.folderspan.ui.components.dialog.TaskInfoDialogContainer
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.screen.main.NotificationScreen
 import com.folderspan.ui.screen.main.ToolboxScreen
+import com.folderspan.ui.screen.main.notificationBellUnreadCount
 import com.folderspan.ui.screen.settings.SettingsScreen
 import com.folderspan.ui.screen.task.TaskListScreen
 import com.folderspan.ui.screen.task.TaskResultScreen
@@ -47,6 +57,7 @@ import com.folderspan.utils.SettingsUtils
 import com.seiko.imageloader.rememberImagePainter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
@@ -90,6 +101,7 @@ fun AppDrawerContainer() {
     val isShowSync by drawerState.isShowSync.collectAsState()
     val session by SessionManager.session.collectAsState()
     val accountHeader = remember(session) { appDrawerAccountHeader(session) }
+    val showSignInPrompt = rememberAppDrawerSignInPrompt(enabled = session == null)
     val bookmarkUiState = rememberAppDrawerBookmarkUiState()
     val deviceUiState = if (isShowDevice) rememberAppDrawerDeviceUiState() else null
     val webRtcUiState = if (isShowWebRtc) rememberAppDrawerWebRtcUiState() else null
@@ -112,7 +124,10 @@ fun AppDrawerContainer() {
     val localUnreadCount = remember(revision) {
         notificationState.notifications.count { item -> !item.isRead && item.shouldShowInBell() }
     }
-    val unreadCount = localUnreadCount + accountNotificationState.unreadTotal
+    val unreadCount = notificationBellUnreadCount(
+        localUnread = localUnreadCount,
+        accountUnread = accountNotificationState.unreadTotal,
+    )
     val clipboardOpenState = rememberClipboardOpenState(fileState, homeState)
     fun navigateToAccount() {
         mainState.pushScreen(appDrawerAccountHeaderClickRoute())
@@ -123,6 +138,7 @@ fun AppDrawerContainer() {
             title = {
                 AppDrawerAccountTitle(
                     header = accountHeader,
+                    showSignInPrompt = showSignInPrompt,
                     onClick = ::navigateToAccount,
                 )
             },
@@ -132,6 +148,12 @@ fun AppDrawerContainer() {
                 }
             },
             actions = {
+                if (session == null) {
+                    AppDrawerSignInAction(
+                        showSignInPrompt = showSignInPrompt,
+                        onClick = ::navigateToAccount,
+                    )
+                }
                 IconButton({
                     mainState.pushScreen(NotificationScreen())
                 }) {
@@ -388,18 +410,53 @@ fun appDrawerAccountHeader(session: AuthSession?): AppDrawerAccountHeader {
     )
 }
 
+internal const val APP_DRAWER_SIGN_IN_PROMPT_INTERVAL_MS = 2_500L
+private const val APP_DRAWER_SIGN_IN_PROMPT_ANIMATION_MS = 300
+
 @Composable
-private fun AppDrawerAccountTitle(
+internal fun rememberAppDrawerSignInPrompt(enabled: Boolean): Boolean {
+    var showPrompt by remember { mutableStateOf(false) }
+    LaunchedEffect(enabled) {
+        if (!enabled) {
+            showPrompt = false
+            return@LaunchedEffect
+        }
+        showPrompt = false
+        while (true) {
+            delay(APP_DRAWER_SIGN_IN_PROMPT_INTERVAL_MS)
+            showPrompt = !showPrompt
+        }
+    }
+    return enabled && showPrompt
+}
+
+@Composable
+internal fun AppDrawerAccountTitle(
     header: AppDrawerAccountHeader,
     onClick: () -> Unit,
+    showSignInPrompt: Boolean = false,
 ) {
     val modifier = Modifier.clickable(onClick = onClick)
     if (header.subtitle == null) {
-        Text(
-            text = header.title,
-            modifier = modifier,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+        AppDrawerSignInPromptSwitcher(
+            showSignInPrompt = showSignInPrompt,
+            modifier = modifier.clipToBounds(),
+            contentAlignment = Alignment.CenterStart,
+            prompt = {
+                Text(
+                    text = AppStrings.ui_tap_to_sign_in,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            idle = {
+                Text(
+                    text = header.title,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
         )
         return
     }
@@ -419,6 +476,66 @@ private fun AppDrawerAccountTitle(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+@Composable
+internal fun AppDrawerSignInAction(
+    showSignInPrompt: Boolean,
+    onClick: () -> Unit,
+) {
+    IconButton(onClick = onClick) {
+        AppDrawerSignInPromptSwitcher(
+            showSignInPrompt = showSignInPrompt,
+            contentAlignment = Alignment.Center,
+            prompt = {
+                Text(
+                    text = AppStrings.ui_login,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            },
+            idle = {
+                Icon(
+                    imageVector = Icons.Default.AccountCircle,
+                    contentDescription = AppStrings.ui_tap_to_sign_in,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            },
+        )
+    }
+}
+
+@Composable
+private fun AppDrawerSignInPromptSwitcher(
+    showSignInPrompt: Boolean,
+    modifier: Modifier = Modifier,
+    contentAlignment: Alignment = Alignment.CenterStart,
+    prompt: @Composable () -> Unit,
+    idle: @Composable () -> Unit,
+) {
+    AnimatedContent(
+        targetState = showSignInPrompt,
+        modifier = modifier,
+        transitionSpec = {
+            val slideTowardTop = targetState
+            val enter = slideInVertically(
+                animationSpec = tween(APP_DRAWER_SIGN_IN_PROMPT_ANIMATION_MS),
+                initialOffsetY = { height -> if (slideTowardTop) height else -height },
+            ) + fadeIn(animationSpec = tween(APP_DRAWER_SIGN_IN_PROMPT_ANIMATION_MS))
+            val exit = slideOutVertically(
+                animationSpec = tween(APP_DRAWER_SIGN_IN_PROMPT_ANIMATION_MS),
+                targetOffsetY = { height -> if (slideTowardTop) -height else height },
+            ) + fadeOut(animationSpec = tween(APP_DRAWER_SIGN_IN_PROMPT_ANIMATION_MS))
+            enter togetherWith exit using SizeTransform(clip = false)
+        },
+        contentAlignment = contentAlignment,
+        label = "AppDrawerSignInPrompt",
+    ) { showPrompt ->
+        if (showPrompt) prompt() else idle()
     }
 }
 
