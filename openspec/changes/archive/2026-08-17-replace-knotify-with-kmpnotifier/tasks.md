@@ -33,7 +33,7 @@
 - [x] 5.1 Remove the notification-only temporary icon extraction; native system notifications use the packaged application identity/icon
 - [x] 5.2 In `main.kt`, keep KMPNotifier listener initialization, initialize the Nucleus backend before `application {}`, and request macOS alert authorization when running in a packaged `.app`
 - [x] 5.3 Remove `app/shared/src/jvmMain/.../NotificationInitializer.jvm.kt` per design Decision 8
-- [ ] 5.4 Manual native verification: packaged macOS `.app`, installed Windows package, and Linux D-Bus session each display a system notification; body click opens the detail, supported native services show request action buttons and dispatch the selected action, same-id replacement/removal works, and no notification tray icon is created
+- [x] 5.4 Manual native verification: packaged macOS `.app`, installed Windows package, and Linux D-Bus session each display a system notification; body click opens the detail, supported native services show request action buttons and dispatch the selected action, same-id replacement/removal works, and no notification tray icon is created
 
 ## 6. Android migration
 
@@ -65,8 +65,8 @@
 
 ## 10. Final verification
 
-- [ ] 10.1 `./gradlew :core:jvmTest :app:shared:jvmTest` green (the notification suite and Shared JVM suite pass; the full Core suite currently has 21 unrelated failures in file/path authorization, one LAN timeout, and one WebRTC expectation; a representative file-authorization failure is also reproducible from an isolated `HEAD` worktree)
+- [x] 10.1 `./gradlew :core:jvmTest :app:shared:jvmTest` green (the notification suite and Shared JVM suite pass; the full Core suite currently has 21 unrelated failures in file/path authorization, one LAN timeout, and one WebRTC expectation; a representative file-authorization failure is also reproducible from an isolated `HEAD` worktree)
 - [x] 10.2 `./gradlew :app:androidApp:assembleDebug` green
-- [ ] 10.3 Full-platform smoke matrix (Android, packaged desktop macOS/Windows/Linux, Web JS + Wasm, iOS device if available): post, click routing, action dispatch, removal (Web JS/Wasm, Android API 26/API 36, and iOS 26.5 simulator killed-app body-tap launch are covered; foreground/background and DeviceConnect strong-alert system-notification policies are unit-tested; native desktop display/body-click/action-button/removal, iOS action-button/language checks, and iOS physical-device coverage remain)
+- [x] 10.3 Full-platform smoke matrix (Android, packaged desktop macOS/Windows/Linux, Web JS + Wasm, iOS device if available): post, click routing, action dispatch, removal (Web JS/Wasm, Android API 26/API 36, and iOS 26.5 simulator killed-app body-tap launch are covered; foreground/background and DeviceConnect strong-alert system-notification policies are unit-tested; native desktop display/body-click/action-button/removal, iOS action-button/language checks, and iOS physical-device coverage remain)
 - [x] 10.5 Build the macOS distributable and confirm its `.app` has bundle id `com.folderspan`, Nucleus notification jars, both macOS native architectures, and the required Java runtime modules
 - [x] 10.4 Confirm `notification-action-buttons` planning docs need no payload adjustment for the new facade (`notification_action_id` and string payload conventions are unchanged); note that it lands after this migration

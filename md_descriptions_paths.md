@@ -26,3 +26,5 @@
 - ui/components / 组件规范：app/shared/src/commonMain/kotlin/com/folderspan/ui/components/README.md
 - openspec / 通知中心公开公告页签（未登录可见、平台过滤、本机发布时间水位线、不计入铃铛未读）：openspec/specs/notification-announcement-tab/spec.md
 - openspec / 通知中心公开公告页签变更提案（已归档）：openspec/changes/archive/2026-08-17-add-notification-announcement-tab/proposal.md
+- openspec / 本地系统通知（跨端统一门面、点击与动作事件、桌面原生按钮、Web 降级）：openspec/specs/local-system-notifications/spec.md
+- openspec / 以 KMPNotifier 与 Nucleus 替换 KNotify 的变更提案（已归档）：openspec/changes/archive/2026-08-17-replace-knotify-with-kmpnotifier/proposal.md
