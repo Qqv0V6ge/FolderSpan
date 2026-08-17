@@ -538,7 +538,10 @@ class LinkShareRouteDispatcher(
                 "CMD" to Pair("bat", readShellFile(request, "files/share-file/shell/script.bat", exchange))
             )
             LogKit.d("HTML 列表响应: count=${files.size}")
-            val breadcrumbs = buildBreadcrumbs(request.path)
+            val breadcrumbs = buildBreadcrumbs(
+                path = request.path,
+                language = resolveBrowserLanguage(request.header("Accept-Language")),
+            )
             val authorization = exchange.getOrNull(LINK_SHARE_AUTHORIZATION_KEY)
             val normalizedUploadTarget = normalizeUploadTargetPath(request.path)
             val allowUpload = authorization?.allowUpload == true && normalizedUploadTarget != "/"
@@ -1433,12 +1436,19 @@ class LinkShareRouteDispatcher(
         }
     }
 
-    private fun buildBreadcrumbs(path: String): List<BreadcrumbItem> {
+    private fun buildBreadcrumbs(
+        path: String,
+        language: ResolvedAppLanguage,
+    ): List<BreadcrumbItem> {
+        val homeLabel = when (language) {
+            ResolvedAppLanguage.English -> "Home"
+            ResolvedAppLanguage.SimplifiedChinese -> "首页"
+        }
         val normalizedPath = path.trim()
-        if (normalizedPath.isEmpty() || normalizedPath == "/") return listOf(BreadcrumbItem("首页"))
+        if (normalizedPath.isEmpty() || normalizedPath == "/") return listOf(BreadcrumbItem(homeLabel))
         val segments = normalizedPath.trimStart('/').trimEnd('/').split('/').filter { item -> item.isNotEmpty() }
-        if (segments.isEmpty()) return listOf(BreadcrumbItem("首页"))
-        val breadcrumbs = mutableListOf(BreadcrumbItem("首页", "/"))
+        if (segments.isEmpty()) return listOf(BreadcrumbItem(homeLabel))
+        val breadcrumbs = mutableListOf(BreadcrumbItem(homeLabel, "/"))
         var cumulative = ""
         segments.forEachIndexed { index, segment ->
             cumulative += "/$segment"

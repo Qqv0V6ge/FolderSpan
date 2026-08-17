@@ -13,6 +13,7 @@ import org.koin.dsl.module
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.Test
+import kotlin.test.assertContains
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -134,6 +135,39 @@ class LinkShareRouteDispatcherJvmTest {
                 assertTrue(
                     browserResponse.header("Content-Disposition").orEmpty().startsWith("attachment;"),
                 )
+            }
+        }
+    }
+
+    @Test
+    fun breadcrumbsUseBrowserLanguageWithoutTranslatingSharedDirectoryName() = runBlocking(Dispatchers.IO) {
+        withTestKoin {
+            withSharedLocalFile("notes.txt", "hello".encodeToByteArray()) { root, state, sessionToken ->
+                val dispatcher = dispatcher(state)
+                val englishResponse = dispatcher.dispatch(
+                    authorizedRequest(
+                        rawUri = "/${root.name}",
+                        sessionToken = sessionToken,
+                        acceptLanguage = "en-US",
+                    )
+                )
+                val chineseResponse = dispatcher.dispatch(
+                    authorizedRequest(
+                        rawUri = "/${root.name}",
+                        sessionToken = sessionToken,
+                        acceptLanguage = "zh-CN",
+                    )
+                )
+
+                assertEquals(200, englishResponse.statusCode, englishResponse.bodyText())
+                assertContains(englishResponse.bodyText(), "Home</a>")
+                assertFalse("首页</a>" in englishResponse.bodyText())
+                assertContains(englishResponse.bodyText(), "${root.name}</span>")
+
+                assertEquals(200, chineseResponse.statusCode, chineseResponse.bodyText())
+                assertContains(chineseResponse.bodyText(), "首页</a>")
+                assertFalse("Home</a>" in chineseResponse.bodyText())
+                assertContains(chineseResponse.bodyText(), "${root.name}</span>")
             }
         }
     }
@@ -684,6 +718,7 @@ class LinkShareRouteDispatcherJvmTest {
         sessionToken: String,
         api: Boolean = false,
         range: String? = null,
+        acceptLanguage: String? = null,
     ): LinkShareHttpRequest {
         val headers = buildList {
             add("User-Agent" to USER_AGENT)
@@ -691,6 +726,7 @@ class LinkShareRouteDispatcherJvmTest {
             add("Cookie" to "FolderSpanLinkShareClient=$CLIENT_ID; FolderSpanLinkShareSession=$sessionToken")
             if (api) add("X-API-Request" to "true")
             if (range != null) add("Range" to range)
+            if (acceptLanguage != null) add("Accept-Language" to acceptLanguage)
         }
         return LinkShareHttpRequest.from(
             method = "GET",
