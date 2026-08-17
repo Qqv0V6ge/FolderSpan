@@ -24,4 +24,5 @@
 - ui/screen/network/form / 网络表单：app/shared/src/commonMain/kotlin/com/folderspan/ui/screen/network/form/README.md
 - ui / UI Agents 概览：app/shared/src/commonMain/kotlin/com/folderspan/ui/AGENTS.md
 - ui/components / 组件规范：app/shared/src/commonMain/kotlin/com/folderspan/ui/components/README.md
-- openspec / 通知中心公开公告页签（未登录可见、平台过滤、本机发布时间水位线、不计入铃铛未读）：openspec/changes/add-notification-announcement-tab/proposal.md
+- openspec / 通知中心公开公告页签（未登录可见、平台过滤、本机发布时间水位线、不计入铃铛未读）：openspec/specs/notification-announcement-tab/spec.md
+- openspec / 通知中心公开公告页签变更提案（已归档）：openspec/changes/archive/2026-08-17-add-notification-announcement-tab/proposal.md
