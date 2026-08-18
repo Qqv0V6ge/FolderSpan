@@ -31,8 +31,9 @@ class AppUpdateNotificationTest : ChineseLocalizationTest() {
         assertEquals(RequestNotificationFactory.APP_UPDATE_REQUEST_ID, first.requestId)
         assertEquals(first.requestId, second.requestId)
         assertEquals(first.notification.id, second.notification.id)
-        assertEquals(first.systemNotification?.id, second.systemNotification?.id)
-        assertTrue(first.notification.displayOptions.sendSystemNotification)
+        assertNull(first.systemNotification)
+        assertNull(second.systemNotification)
+        assertFalse(first.notification.displayOptions.sendSystemNotification)
         assertFalse(first.notification.displayOptions.showInBanner)
         assertTrue(first.notification.displayOptions.showInBell)
     }

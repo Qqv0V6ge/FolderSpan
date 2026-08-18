@@ -7,7 +7,7 @@
 - 请求类通知由 `RequestNotificationFactory` 生成，`RequestNotificationDispatcher` 负责写入 `NotificationState` 并触发系统通知。
 - 设备连接/设备分享请求：在 `DeviceState.updateConnectionRequest` / `DeviceState.updateShareRequest` 中创建通知。
 - 链接分享请求：在 `FileShareState.addPendingLinkShareDevice` 中创建通知。
-- 系统通知点击：由 `NotificationDeepLinkHandler` 路由。设备请求类通知打开 `NotificationScreen` 详情页；应用更新通知（`app_update`）点击本体进入详情，只有「打开下载页面」动作按钮才会打开下载链接。
+- 系统通知点击：由 `NotificationDeepLinkHandler` 路由。设备请求类通知打开 `NotificationScreen` 详情页。应用更新只写入铃铛本地页签，不发送系统通知。
 
 ## 新增请求类通知
 
@@ -61,7 +61,7 @@
 
 Android、iOS 和 Desktop 在进程启动时请求一次，并在同一进程内存活期间每 5 小时再请求一次。不要仅因应用从后台恢复而检查。Web JS/Wasm 不轮询、不展示「检查更新」、不发送应用更新通知；关于页仍可显示当前版本，并提供「历史版本」入口。
 
-当最新发布版本的 `MAJOR.MINOR.PATCH` 新于当前运行版本时，通过 `RequestNotificationDispatcher` 写入一条设备本地通知，并使用稳定 identity `app_update`（`RequestNotificationFactory.APP_UPDATE_REQUEST_ID`）替换同 id 的系统通知，避免堆叠。手动「检查更新」只更新关于页状态，不发通知。铃铛本地页签、通知详情和系统通知都提供「打开下载页面」动作按钮；仅该按钮在 `link` 为 `http`/`https` 时调用 `openUrl`。点击通知本体或铃铛行进入通知详情，不会打开下载链接。空链接或其他协议不展示系统通知动作按钮，动作为 no-op。应用不会因存在更新而强制升级。
+当最新发布版本的 `MAJOR.MINOR.PATCH` 新于当前运行版本时，通过 `RequestNotificationDispatcher` 写入一条设备本地通知，使用稳定 identity `app_update`（`RequestNotificationFactory.APP_UPDATE_REQUEST_ID`）在本地页签 upsert，避免堆叠。该通知的 `NotificationFactoryConfig.sendSystemNotification` 为 `false`，不要发送系统通知。手动「检查更新」只更新关于页状态，不发通知。铃铛本地页签和通知详情提供「打开下载页面」动作按钮；仅该按钮在 `link` 为 `http`/`https` 时调用 `openUrl`。点击铃铛行进入通知详情，不会打开下载链接。空链接或其他协议下该动作为 no-op。应用不会因存在更新而强制升级。
 
 ## 通知权限与入口
 

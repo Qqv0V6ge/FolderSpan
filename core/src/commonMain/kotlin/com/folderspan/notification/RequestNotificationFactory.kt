@@ -452,7 +452,7 @@ object RequestNotificationFactory {
 private val APP_UPDATE_NOTIFICATION_CONFIG = NotificationFactoryConfig(
     showInBell = true,
     showInBanner = false,
-    sendSystemNotification = true,
+    sendSystemNotification = false,
 )
 
 private fun NotificationFactoryConfig.toDisplayOptions(

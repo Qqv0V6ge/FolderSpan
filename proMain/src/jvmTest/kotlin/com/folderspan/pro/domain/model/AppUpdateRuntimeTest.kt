@@ -22,7 +22,6 @@ class AppUpdateRuntimeTest {
         val repository = RecordingAppUpdateRepository()
         val runtime = AppUpdateRuntime(
             repository = repository,
-            notificationState = NotificationState(),
             platformType = { DeviceType.JS },
             currentVersion = { "1.0.0" },
         )

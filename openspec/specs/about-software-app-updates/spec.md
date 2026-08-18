@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Lets users see the running app version in Settings and, on native targets, learn about a newer published build through an in-page check and a single device notification whose action button opens the download link.
+Lets users see the running app version in Settings and, on native targets, learn about a newer published build through an in-page check and a single Local-tab notification. App-update checks SHALL NOT post a system notification.
 
 ## Requirements
 
@@ -76,7 +76,7 @@ On Android, iOS, and Desktop, About software SHALL let the user choose the `rele
 
 ### Requirement: Native clients request latest on process start and every five hours
 
-On Android, iOS, and Desktop, the system SHALL request the public latest application update for the current client platform when the application process starts, and SHALL request it again every five hours while that process remains alive. The system SHALL NOT perform this request solely because the application returned from the background. Web JS and Wasm SHALL NOT perform these requests.
+On Android, iOS, and Desktop, the system SHALL request the public latest application update for the current client platform when the application process starts, and SHALL request it again every five hours while that process remains alive. The system SHALL NOT perform this request solely because the application returned from the background. These automatic requests SHALL NOT post a system notification. Web JS and Wasm SHALL NOT perform these requests.
 
 #### Scenario: Process start checks once
 
@@ -98,20 +98,20 @@ On Android, iOS, and Desktop, the system SHALL request the public latest applica
 - **WHEN** the application runs on Web JS or Wasm
 - **THEN** the system does not request the latest application update automatically
 
-### Requirement: A newer published version produces one device notification
+### Requirement: A newer published version produces one local notification without a system notification
 
-When an automatic check finds a latest published version newer than the running version, the system SHALL upsert a single device-local notification in the notification center Local tab and SHALL post or replace one system notification using a stable identity that does not change across checks for the same or a later update. The system SHALL NOT stack additional app-update notifications from later automatic checks. Automatic checks that find no newer version SHALL NOT post an app-update notification. The application SHALL NOT block use of the app because an update exists.
+When an automatic check finds a latest published version newer than the running version, the system SHALL upsert a single device-local notification in the notification center Local tab using a stable identity that does not change across checks for the same or a later update. The system SHALL NOT post a system notification for that update. The system SHALL NOT stack additional app-update notifications from later automatic checks. Automatic checks that find no newer version SHALL NOT post an app-update notification. Manual checks from About software SHALL NOT post a notification. The application SHALL NOT block use of the app because an update exists.
 
 #### Scenario: First automatic find upserts one local notification
 
 - **WHEN** an automatic check finds a newer published version
 - **THEN** one unread app-update notification appears in the Local tab
+- **AND** no system notification is posted for that update
 
 #### Scenario: Later automatic checks replace the same notification
 
 - **WHEN** a later automatic check in the same process again finds a newer published version
 - **THEN** the Local tab still contains a single app-update notification
-- **AND** the system notification for that update is replaced rather than duplicated
 
 #### Scenario: No newer version stays silent
 
@@ -125,16 +125,16 @@ When an automatic check finds a latest published version newer than the running 
 
 ### Requirement: An action button opens the update link
 
-The Local-tab app-update notification, its detail, and the matching system notification SHALL offer an Open download page action. Activating that action SHALL open the update link outside the app when that link is HTTP or HTTPS. Activating the Local-tab row or the body of the system notification SHALL open the notification detail and SHALL NOT open the update link. When the link is missing or not HTTP or HTTPS, the system notification SHALL omit the action, and activating Open download page SHALL NOT open a URL and SHALL NOT crash.
+The Local-tab app-update notification and its detail SHALL offer an Open download page action. Activating that action SHALL open the update link outside the app when that link is HTTP or HTTPS. Activating the Local-tab row SHALL open the notification detail and SHALL NOT open the update link. When the link is missing or not HTTP or HTTPS, activating Open download page SHALL NOT open a URL and SHALL NOT crash.
 
 #### Scenario: Action button opens HTTPS link
 
-- **WHEN** the user activates the Open download page action on the Local-tab app-update notification, its detail, or the matching system notification whose link uses `https`
+- **WHEN** the user activates the Open download page action on the Local-tab app-update notification or its detail whose link uses `https`
 - **THEN** the system opens that URL outside the app
 
 #### Scenario: Notification body opens detail
 
-- **WHEN** the user activates the Local-tab row or the body of the system notification for the app update
+- **WHEN** the user activates the Local-tab row for the app update
 - **THEN** a notification detail page is opened
 - **AND** the update link is not opened from that activation
 
