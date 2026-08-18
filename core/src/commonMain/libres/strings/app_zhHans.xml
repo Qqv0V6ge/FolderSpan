@@ -244,8 +244,6 @@
     <string name="ui_task_name">任务名称</string>
     <string name="ui_task_management">任务管理</string>
     <string name="ui_task_results">任务结果</string>
-    <string name="ui_settings_that_can_copied_this_device_will_read_first">会先读取可以复制到这台设备的设置。</string>
-    <string name="ui_current_account_information_will_read_first">会先读取当前账号资料。</string>
     <string name="ui_transmitting">传输中</string>
     <string name="ui_transmit_information">传输信息</string>
     <string name="ui_transmission_test">传输测试</string>
@@ -988,16 +986,13 @@
     <string name="ui_loading_more">正在加载更多...</string>
     <string name="ui_loading_data">正在加载资料</string>
     <string name="ui_sending_a1121121">正在发送</string>
-    <string name="ui_synchronizing_account_log_device_please_wait">正在同步账户登录设备，请稍候。</string>
     <string name="ui_synchronizing_data">正在同步资料</string>
     <string name="ui_indexing">正在建立索引</string>
     <string name="ui_opening_file">正在打开文件</string>
     <string name="ui_opening_file_63991bce">正在打开文件…</string>
-    <string name="ui_pulling_files">正在拉取档案</string>
     <string name="ui_updating_available_settings">正在更新可用设置...</string>
     <string name="ui_updating_login_device">正在更新登录设备...</string>
     <string name="ui_looking_available_settings">正在查找可用设置</string>
-    <string name="ui_loading_your_account_information_please_wait">正在读取你的账号资料，请稍候。</string>
     <string name="ui_reading_current_page">正在读取当前页…</string>
     <string name="ui_reading_file_pages">正在读取文件分页</string>
     <string name="ui_reading_local_address_please_wait">正在读取本机地址，请稍候</string>
@@ -1122,7 +1117,6 @@
     <string name="ui_port_number_range_1024_65535">端口号范围: 1024-65535</string>
     <string name="ui_port_has_been_updated_service_currently_running_do_you">端口已更新，当前服务正在运行，是否立即重启服务？</string>
     <string name="ui_port_has_been_updated_do_you_want_close_application">端口已更新，是否立即关闭应用？</string>
-    <string name="ui_data_device_list_will_synchronized_when_you_enter_first">第一次进入时会同步资料和设备列表。</string>
     <string name="ui_third_party_network_disk">第三方网盘</string>
     <string name="ui_wait">等待</string>
     <string name="ui_wait_1">等待(1)</string>

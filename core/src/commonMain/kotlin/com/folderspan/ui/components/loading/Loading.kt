@@ -13,10 +13,12 @@ import com.folderspan.ui.components.status.StatusWidgetDefaults
 @Composable
 fun LoadingBase(
     loadingText: String = AppStrings.ui_loading,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    supportingText: String? = null,
 ) {
     StatusWidget(
         title = loadingText,
+        supportingText = supportingText,
         modifier = modifier.pointerInput(Unit) {},
     ) {
         CircularProgressIndicator(

@@ -54,11 +54,11 @@ fun ChangePasswordPage(
                 isLoading = false,
                 hasContent = true,
                 loadingTitle = "",
-                loadingSubtitle = "",
                 fallbackTitle = "",
                 fallbackDescription = "",
                 onRetry = {},
-                onLogout = requestLogout
+                onLogout = requestLogout,
+                onRefresh = null,
             ) {
                 PasswordEditorCard(
                     isSubmitting = state.isSubmitting,

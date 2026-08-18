@@ -12,7 +12,7 @@ import androidx.compose.ui.unit.dp
 import com.folderspan.pro.core.ui.components.*
 import com.folderspan.ui.components.pagestate.PageErrorState
 import com.folderspan.ui.components.pagestate.PageErrorType
-import com.folderspan.ui.components.pagestate.PageStateLayout
+import com.folderspan.ui.components.pagestate.PageRefreshState
 import com.folderspan.ui.components.pagestate.resolvePageViewState
 import kotlinx.coroutines.launch
 
@@ -58,21 +58,23 @@ fun PersonalSettingsPage(
             onNavigateBack = onNavigateBack,
             onLogout = onLogout
         ) { _, maxContentWidth, requestLogout ->
-            PageStateLayout(
+            ProfilePageStateLayout(
                 state = resolvePageViewState(
                     isLoading = state.isLoading && state.targets.isEmpty(),
-                    errorState = state.pageErrorMessage?.let { PageErrorState(PageErrorType.General) },
+                    errorState = state.pageErrorMessage?.takeIf { state.targets.isEmpty() }?.let { message ->
+                        PageErrorState(PageErrorType.General, message)
+                    },
                 ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = maxContentWidth),
-                fillMaxSize = false,
-                loading = {
-                    UserProfileLoadingState(
-                        title = AppStrings.ui_looking_available_settings,
-                        description = AppStrings.ui_settings_that_can_copied_this_device_will_read_first,
-                    )
+                maxContentWidth = maxContentWidth,
+                refreshState = when {
+                    state.isLoading && state.targets.isNotEmpty() -> PageRefreshState.Refreshing
+                    state.pageErrorMessage != null && state.targets.isNotEmpty() ->
+                        PageRefreshState.Error(state.pageErrorMessage)
+                    else -> PageRefreshState.Idle
                 },
+                onRefresh = onRefresh,
+                onRetry = onRefresh,
+                loadingTitle = AppStrings.ui_looking_available_settings,
                 error = {
                     UserProfileFallbackState(
                         title = AppStrings.ui_unable_read_personalized_settings_moment,

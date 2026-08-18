@@ -244,8 +244,6 @@
     <string name="ui_task_name">Task name</string>
     <string name="ui_task_management">Task management</string>
     <string name="ui_task_results">Task results</string>
-    <string name="ui_settings_that_can_copied_this_device_will_read_first">Settings that can be copied to this device will be read first.</string>
-    <string name="ui_current_account_information_will_read_first">The current account information will be read first.</string>
     <string name="ui_transmitting">Transmitting</string>
     <string name="ui_transmit_information">Transmit information</string>
     <string name="ui_transmission_test">Transmission test</string>
@@ -988,16 +986,13 @@
     <string name="ui_loading_more">Loading more...</string>
     <string name="ui_loading_data">Loading data</string>
     <string name="ui_sending_a1121121">Sending</string>
-    <string name="ui_synchronizing_account_log_device_please_wait">Synchronizing account to log in to device, please wait.</string>
     <string name="ui_synchronizing_data">Synchronizing data</string>
     <string name="ui_indexing">Indexing</string>
     <string name="ui_opening_file">Opening file</string>
     <string name="ui_opening_file_63991bce">Opening file…</string>
-    <string name="ui_pulling_files">Pulling files</string>
     <string name="ui_updating_available_settings">Updating available settings...</string>
     <string name="ui_updating_login_device">Updating login device...</string>
     <string name="ui_looking_available_settings">Looking for available settings</string>
-    <string name="ui_loading_your_account_information_please_wait">Loading your account information, please wait.</string>
     <string name="ui_reading_current_page">Reading current page…</string>
     <string name="ui_reading_file_pages">Reading file pages</string>
     <string name="ui_reading_local_address_please_wait">Reading the local address, please wait.</string>
@@ -1122,7 +1117,6 @@
     <string name="ui_port_number_range_1024_65535">Port number range: 1024-65535</string>
     <string name="ui_port_has_been_updated_service_currently_running_do_you">The port has been updated and the service is currently running. Do you want to restart the service now?</string>
     <string name="ui_port_has_been_updated_do_you_want_close_application">The port has been updated. Do you want to close the application now?</string>
-    <string name="ui_data_device_list_will_synchronized_when_you_enter_first">The data and device list will be synchronized when you enter for the first time.</string>
     <string name="ui_third_party_network_disk">Third-party network disk</string>
     <string name="ui_wait">Wait</string>
     <string name="ui_wait_1">Wait(1)</string>

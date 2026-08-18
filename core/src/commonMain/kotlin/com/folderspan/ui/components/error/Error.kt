@@ -19,12 +19,14 @@ import com.folderspan.ui.components.status.StatusWidgetDefaults
 fun ErrorEmptyData(
     message: String = AppStrings.ui_data_not_found,
     modifier: Modifier = Modifier,
+    supportingText: String? = null,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
 ) {
     ErrorBase(
         text = message,
         modifier = modifier,
+        supportingText = supportingText,
         actionLabel = actionLabel,
         onAction = onAction,
     )
@@ -35,6 +37,7 @@ fun ErrorEmptyData(
 fun ErrorConnection(
     message: String? = null,
     modifier: Modifier = Modifier,
+    supportingText: String? = null,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
 ) {
@@ -42,6 +45,7 @@ fun ErrorConnection(
         text = message ?: AppStrings.ui_connection_failed_please_check_network_connection_device_status,
         imageVector = Icons.Default.CloudOff,
         modifier = modifier,
+        supportingText = supportingText,
         actionLabel = actionLabel,
         onAction = onAction,
     )
@@ -52,6 +56,7 @@ fun ErrorConnection(
 fun ErrorBlock(
     message: String?,
     modifier: Modifier = Modifier,
+    supportingText: String? = null,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
 ) {
@@ -59,6 +64,7 @@ fun ErrorBlock(
         text = message ?: "",
         imageVector = Icons.Default.Block,
         modifier = modifier,
+        supportingText = supportingText,
         actionLabel = actionLabel,
         onAction = onAction,
     )
@@ -69,12 +75,14 @@ fun ErrorBase(
     text: String,
     imageVector: ImageVector = Icons.Outlined.Info,
     modifier: Modifier = Modifier,
+    supportingText: String? = null,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
 ) {
     StatusWidget(
         title = text,
         modifier = modifier,
+        supportingText = supportingText,
         actionLabel = actionLabel,
         onAction = onAction,
     ) {

@@ -62,7 +62,6 @@ fun EditProfilePage(
                 isLoading = state.isLoading,
                 hasContent = state.profile != null,
                 loadingTitle = AppStrings.ui_loading_data,
-                loadingSubtitle = AppStrings.ui_current_account_information_will_read_first,
                 fallbackTitle = AppStrings.ui_unable_read_data_moment,
                 fallbackDescription = AppStrings.ui_currently_unable_enter_data_editing_please_reload_first,
                 onRetry = onRefresh,
