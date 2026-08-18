@@ -20,6 +20,7 @@ import com.folderspan.pro.core.network.installProWebRtcOfficialGatewayProvider
 import com.folderspan.pro.di.AppServices
 import com.folderspan.pro.di.AccountDeviceTrustRuntime
 import com.folderspan.pro.di.AnnouncementRuntime
+import com.folderspan.pro.di.AppUpdateRuntime
 import com.folderspan.pro.di.UserNotificationRuntime
 import com.folderspan.pro.presentation.screen.sync.registerProDeviceSettingChangeSync
 import com.folderspan.pro.presentation.screen.sync.registerProSnapshotChangeSync
@@ -71,6 +72,7 @@ private data class AppRuntimeDependencies(
     val accountDeviceTrustRuntime: AccountDeviceTrustRuntime,
     val userNotificationRuntime: UserNotificationRuntime,
     val announcementRuntime: AnnouncementRuntime,
+    val appUpdateRuntime: AppUpdateRuntime,
 )
 
 private suspend fun loadAppRuntimeDependencies(koin: Koin): AppRuntimeDependencies =
@@ -86,6 +88,7 @@ private suspend fun loadAppRuntimeDependencies(koin: Koin): AppRuntimeDependenci
             accountDeviceTrustRuntime = koin.get(),
             userNotificationRuntime = koin.get(),
             announcementRuntime = koin.get(),
+            appUpdateRuntime = koin.get(),
         )
     }
 
@@ -313,6 +316,7 @@ private fun AppRuntimeEffects(
     val accountDeviceTrustRuntime = dependencies.accountDeviceTrustRuntime
     val userNotificationRuntime = dependencies.userNotificationRuntime
     val announcementRuntime = dependencies.announcementRuntime
+    val appUpdateRuntime = dependencies.appUpdateRuntime
     val scope = rememberCoroutineScope()
     val loadingDevices by deviceState.loadingDevices.collectAsState()
     val isFileLoading by fileState.isLoading.collectAsState()
@@ -339,6 +343,11 @@ private fun AppRuntimeEffects(
     DisposableEffect(announcementRuntime, scope) {
         announcementRuntime.start(scope)
         onDispose(announcementRuntime::cancel)
+    }
+
+    DisposableEffect(appUpdateRuntime, scope) {
+        appUpdateRuntime.start(scope)
+        onDispose(appUpdateRuntime::cancel)
     }
 
     LaunchedEffect(Unit) {

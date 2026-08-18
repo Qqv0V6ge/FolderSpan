@@ -20,6 +20,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -453,6 +454,13 @@ private class LegacyNotificationScreen : AppScreenRoute {
                                     }
                                     navigator.pushSafe(PermissionSettingsScreen())
                                 },
+                                onOpenAppUpdate = {
+                                    if (!notification.isRead) {
+                                        notificationState.markAsRead(notification.id)
+                                    }
+                                    RequestNotificationFactory.appUpdateHttpLink(notification.metadata)
+                                        ?.let { url -> com.folderspan.openUrl(url) }
+                                },
                                 onRequestAction = { info, action ->
                                     handleRequestAction(info, action)
                                 }
@@ -530,7 +538,7 @@ private class LegacyNotificationScreen : AppScreenRoute {
 
 internal fun openNotificationDetail(
     navigator: AppNavigator,
-    notification: Notification
+    notification: Notification,
 ) {
     navigator.pushSafe(NotificationDetailScreen(notification))
 }
@@ -620,6 +628,7 @@ private fun NotificationItem(
     onMarkUnread: () -> Unit,
     onDelete: () -> Unit,
     onOpenPermissionReminder: () -> Unit,
+    onOpenAppUpdate: () -> Unit,
     onRequestAction: (RequestNotificationInfo, RequestAction) -> Unit
 ) {
     val containerColor = when {
@@ -775,6 +784,8 @@ private fun NotificationItem(
             // 操作按钮（非选择模式时显示）
             if (!selectionMode && requestInfo == null) {
                 val isPermissionReminder = RequestNotificationFactory.isPermissionReminderMetadata(notification.metadata)
+                val canOpenAppUpdate = RequestNotificationFactory.isAppUpdateMetadata(notification.metadata) &&
+                    RequestNotificationFactory.appUpdateHttpLink(notification.metadata) != null
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -791,6 +802,21 @@ private fun NotificationItem(
                             )
                             Spacer(Modifier.width(4.dp))
                             Text(AppStrings.ui_go)
+                        }
+                    } else if (canOpenAppUpdate) {
+                        Button(
+                            onClick = onOpenAppUpdate,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("notification-app-update-open-link"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(AppStrings.settings_about_software_open_link)
                         }
                     } else {
                         // 已读/未读按钮
@@ -844,6 +870,22 @@ private fun NotificationItem(
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun AppUpdateActionRow(
+    metadata: Map<String, String>,
+    modifier: Modifier = Modifier,
+    openUrl: (String) -> Unit = { url -> com.folderspan.openUrl(url) },
+) {
+    if (!RequestNotificationFactory.isAppUpdateMetadata(metadata)) return
+    val link = RequestNotificationFactory.appUpdateHttpLink(metadata) ?: return
+    Button(
+        onClick = { openUrl(link) },
+        modifier = modifier.testTag("notification-app-update-open-link"),
+    ) {
+        Text(AppStrings.settings_about_software_open_link)
     }
 }
 

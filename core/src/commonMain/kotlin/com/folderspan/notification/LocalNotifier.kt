@@ -138,6 +138,17 @@ internal fun notificationActionsFor(payloadData: NotificationPayload): List<Noti
             NotificationAction(NotificationActionKeys.ACTION_DELETE, AppStrings.android_action_delete),
         )
     }
+    if (RequestNotificationFactory.isAppUpdateMetadata(payloadData)) {
+        if (RequestNotificationFactory.appUpdateHttpLink(payloadData) == null) {
+            return emptyList()
+        }
+        return listOf(
+            NotificationAction(
+                NotificationActionKeys.ACTION_OPEN,
+                AppStrings.settings_about_software_open_link,
+            ),
+        )
+    }
     val kind = payloadData[RequestNotificationFactory.META_REQUEST_KIND]
         ?.trim()
         ?.let { value -> runCatching { RequestNotificationKind.valueOf(value) }.getOrNull() }

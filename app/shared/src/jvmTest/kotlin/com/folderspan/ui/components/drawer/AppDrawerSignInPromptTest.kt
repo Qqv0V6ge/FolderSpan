@@ -62,34 +62,31 @@ class AppDrawerSignInPromptTest {
     }
 
     @Test
-    fun signInActionSwitchesBetweenIconAndLoginText() = runComposeUiTest {
+    fun loggedOutNavigationIconShowsDeviceIconWhenPromptIsIdle() = runComposeUiTest {
         setContent {
             MaterialTheme {
-                AppDrawerSignInAction(
+                AppDrawerAccountNavigationIcon(
+                    header = appDrawerAccountHeader(null),
                     showSignInPrompt = false,
-                    onClick = {},
                 )
             }
         }
-        onNodeWithContentDescription(AppStrings.ui_tap_to_sign_in).assertIsDisplayed()
+        onNodeWithContentDescription(AppStrings.ui_pc_equipment).assertIsDisplayed()
         onNodeWithText(AppStrings.ui_login).assertDoesNotExist()
     }
 
     @Test
-    fun signInActionShowsLoginTextWhenPromptIsActive() = runComposeUiTest {
-        var clicked = false
+    fun loggedOutNavigationIconShowsLoginTextWhenPromptIsActive() = runComposeUiTest {
         setContent {
             MaterialTheme {
-                AppDrawerSignInAction(
+                AppDrawerAccountNavigationIcon(
+                    header = appDrawerAccountHeader(null),
                     showSignInPrompt = true,
-                    onClick = { clicked = true },
                 )
             }
         }
         onNodeWithText(AppStrings.ui_login).assertIsDisplayed()
-        onNodeWithContentDescription(AppStrings.ui_tap_to_sign_in).assertDoesNotExist()
-        onNodeWithText(AppStrings.ui_login).performClick()
-        assertTrue(clicked)
+        onNodeWithContentDescription(AppStrings.ui_pc_equipment).assertDoesNotExist()
     }
 
     @Test

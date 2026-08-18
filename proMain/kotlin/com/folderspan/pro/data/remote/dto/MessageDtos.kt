@@ -29,4 +29,5 @@ data class MessageItemDto(
     val link: String = "",
     @SerialName("published_at") val publishedAt: Long = 0L,
     val locale: String? = null,
+    val channel: String? = null,
 )

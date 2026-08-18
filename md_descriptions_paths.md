@@ -7,7 +7,7 @@
 - docs / FolderSpan Android、Desktop（含双架构 Linux 与 Windows ARM64 便携包）、iOS 与 Web Release 打包命令、签名准备及产物位置：docs/release-packaging.md
 - docs / FolderSpan develop 预览与正式 Release 工作流、Android 临时签名 Secrets、多平台产物、版本发布及故障排查：docs/ci-cd-pipeline.md
 - docs / 权限需求与新增指引：docs/permissions.md
-- docs / 通知开发说明、跨平台系统通知与 Desktop 原生动作按钮、前后台与设备连接强提醒分发策略、账号通知 Markdown、链接与图片编写契约、路由目录、公开公告目录客户端及公告扇出边界：docs/notifications.md
+- docs / 通知开发说明、跨平台系统通知与 Desktop 原生动作按钮、前后台与设备连接强提醒分发策略、账号通知 Markdown、链接与图片编写契约、路由目录、公开公告目录客户端及公告扇出边界、公开最新应用更新客户端（含 release/beta 渠道、打开关于页与切换渠道不请求、历史版本列表）与稳定 app_update 通知及其打开下载页面动作按钮：docs/notifications.md
 - docs / 网络协议新增/维护需求清单（含 S3 Ktor 实现、iOS/Web 与断点续传）：docs/network-protocol-requirements.md
 - docs / iOS 原生网络依赖（FTP/SFTP/SMB）：docs/ios-native-libs.md
 - docs / HTTP 客户端请求取消说明：docs/http-client-request-cancel.md
@@ -28,3 +28,5 @@
 - openspec / 通知中心公开公告页签变更提案（已归档）：openspec/changes/archive/2026-08-17-add-notification-announcement-tab/proposal.md
 - openspec / 本地系统通知（跨端统一门面、点击与动作事件、桌面原生按钮、Web 降级）：openspec/specs/local-system-notifications/spec.md
 - openspec / 以 KMPNotifier 与 Nucleus 替换 KNotify 的变更提案（已归档）：openspec/changes/archive/2026-08-17-replace-knotify-with-kmpnotifier/proposal.md
+- openspec / 设置关于软件与原生端应用更新检查（关于页、手动/自动检查、渠道、历史版本、稳定 app_update 通知）：openspec/specs/about-software-app-updates/spec.md
+- openspec / 设置关于软件与原生端应用更新检查变更提案（已归档）：openspec/changes/archive/2026-08-18-add-about-software-update-check/proposal.md

@@ -2,6 +2,7 @@ package com.folderspan.notification
 
 import com.folderspan.data.main.device.DeviceConnectType
 import com.folderspan.db.FolderSpanDatabase
+import com.folderspan.openUrl
 import com.folderspan.ui.screen.main.NotificationScreen
 import com.folderspan.ui.screen.settings.PermissionSettingsScreen
 import com.folderspan.ui.state.file.FileShareState
@@ -41,10 +42,18 @@ object NotificationDeepLinkHandler : KoinComponent {
                 )
                 return@addClickListener
             }
-            val requestId = data[RequestNotificationFactory.META_REQUEST_ID]?.trim().orEmpty()
-            if (requestId.isEmpty()) return@addClickListener
             val actionId = data[NotificationActionKeys.ACTION_ID]?.trim()
                 ?: NotificationActionKeys.ACTION_DEFAULT
+            if (RequestNotificationFactory.consumeAppUpdateNotificationAction(data, actionId, ::openUrl)) {
+                val requestId = data[RequestNotificationFactory.META_REQUEST_ID]
+                    ?.trim()
+                    .orEmpty()
+                    .ifEmpty { RequestNotificationFactory.APP_UPDATE_REQUEST_ID }
+                notificationState.markAsRead(RequestNotificationFactory.notificationIdFor(requestId))
+                return@addClickListener
+            }
+            val requestId = data[RequestNotificationFactory.META_REQUEST_ID]?.trim().orEmpty()
+            if (requestId.isEmpty()) return@addClickListener
 
             when (actionId) {
                 NotificationActionKeys.ACTION_SAVE -> {

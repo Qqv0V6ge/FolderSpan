@@ -67,6 +67,8 @@ object SettingsUtils {
     const val KEY_BOOKMARK_DEFAULT_INITIALIZED = "settings.bookmark.defaultInitialized"
     const val KEY_STARTUP_PERMISSION_REMINDER_HANDLED = "settings.notification.startupPermissionReminderHandled"
     const val KEY_ANNOUNCEMENT_READ_CUTOFF = "settings.notification.announcementReadCutoff"
+    const val KEY_APP_UPDATE_CHANNEL = "settings.app.updateChannel"
+    const val DEFAULT_APP_UPDATE_CHANNEL = "release"
     const val KEY_WELCOME_AGREEMENT_ACCEPTED = "settings.app.welcomeAgreement.accepted"
     const val KEY_ONBOARDING_COMPLETED = "settings.app.onboarding.completed"
     const val KEY_SETTINGS_SYNC_LAST_TIMESTAMP = "settings.sync.lastTimestamp"
@@ -245,6 +247,13 @@ object SettingsUtils {
 
     fun persistAnnouncementReadCutoff(value: Long) {
         settings.putLong(KEY_ANNOUNCEMENT_READ_CUTOFF, value)
+    }
+
+    fun appUpdateChannel(): String =
+        settings.getString(KEY_APP_UPDATE_CHANNEL, DEFAULT_APP_UPDATE_CHANNEL)
+
+    fun setAppUpdateChannel(token: String) {
+        settings.putString(KEY_APP_UPDATE_CHANNEL, token)
     }
 
     /**

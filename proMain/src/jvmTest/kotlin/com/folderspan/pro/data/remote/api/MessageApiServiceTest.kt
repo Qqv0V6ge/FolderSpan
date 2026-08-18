@@ -4,11 +4,14 @@ import com.folderspan.pro.core.common.ApiResult
 import com.folderspan.pro.core.network.GatewayConfig
 import com.folderspan.pro.core.network.defaultJson
 import com.folderspan.pro.data.mapper.toAnnouncementPageResult
+import com.folderspan.pro.data.mapper.toAppUpdatePageResult
+import com.folderspan.pro.data.mapper.toAppUpdateOrNull
 import com.folderspan.pro.data.mapper.toDomainOrNull
 import com.folderspan.pro.data.remote.dto.MessageEnvelopeDto
 import com.folderspan.pro.data.remote.dto.MessageItemDto
 import com.folderspan.pro.data.remote.dto.MessageListDataDto
 import com.folderspan.pro.data.repository.DefaultAnnouncementRepository
+import com.folderspan.pro.data.repository.DefaultAppUpdateRepository
 import com.folderspan.pro.domain.model.ANNOUNCEMENT_LIST_TYPE
 import com.folderspan.pro.domain.model.AnnouncementQuery
 import com.folderspan.pro.domain.model.NotificationActionKind
@@ -147,6 +150,202 @@ class MessageApiServiceTest {
     }
 
     @Test
+    fun latestAppUpdateUsesUpdatesPathWithoutAuthorization() = runTest {
+        val requests = mutableListOf<HttpRequestData>()
+        val service = MessageApiService(recordingLatestClient(requests), testConfig())
+
+        val result = service.latestAppUpdate("linux")
+
+        assertIs<ApiResult.Success<*>>(result, result.toString())
+        val request = requests.single()
+        assertEquals(HttpMethod.Get, request.method)
+        assertEquals("/api/v1/updates/latest", request.url.encodedPath)
+        assertEquals("linux", request.url.parameters["platform"])
+        assertEquals("release", request.url.parameters["channel"])
+        assertNull(request.headers[HttpHeaders.Authorization])
+    }
+
+    @Test
+    fun latestAppUpdateSendsRequestedChannel() = runTest {
+        val requests = mutableListOf<HttpRequestData>()
+        val service = MessageApiService(recordingLatestClient(requests), testConfig())
+
+        val result = service.latestAppUpdate("windows", "beta")
+
+        assertIs<ApiResult.Success<*>>(result, result.toString())
+        assertEquals("beta", requests.single().url.parameters["channel"])
+    }
+
+    @Test
+    fun latestAppUpdateNormalizesUnknownChannelToRelease() = runTest {
+        val requests = mutableListOf<HttpRequestData>()
+        val service = MessageApiService(recordingLatestClient(requests), testConfig())
+
+        service.latestAppUpdate("linux", "nightly")
+
+        assertEquals("release", requests.single().url.parameters["channel"])
+    }
+
+    @Test
+    fun latestAppUpdateTreatsNotFoundAndNullDataAsEmpty() = runTest {
+        val notFound = jsonClient {
+            respond(
+                content = "not found",
+                status = HttpStatusCode.NotFound,
+                headers = headersOf(HttpHeaders.ContentType, ContentType.Text.Plain.toString()),
+            )
+        }
+        val notFoundResult = MessageApiService(notFound, testConfig()).latestAppUpdate("android")
+        val notFoundEnvelope = assertIs<ApiResult.Success<*>>(notFoundResult).data as MessageEnvelopeDto<*>
+        assertNull(notFoundEnvelope.data)
+
+        val nullData = jsonClient {
+            respond(
+                content = """{"code":0,"data":null,"msg":"OK"}""",
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+            )
+        }
+        val nullResult = MessageApiService(nullData, testConfig()).latestAppUpdate("ios")
+        val nullEnvelope = assertIs<ApiResult.Success<*>>(nullResult).data as MessageEnvelopeDto<*>
+        assertNull(nullEnvelope.data)
+        val mapped = DefaultAppUpdateRepository(
+            MessageApiService(nullData, testConfig()),
+        ).latest("ios", "release")
+        assertNull(assertIs<ApiResult.Success<*>>(mapped).data)
+    }
+
+    @Test
+    fun listAppUpdatesUsesUpdatesCollectionPathWithoutAuthorization() = runTest {
+        val requests = mutableListOf<HttpRequestData>()
+        val service = MessageApiService(recordingClient(requests), testConfig())
+
+        val result = service.listAppUpdates("linux", "beta", page = 2, pageSize = 250)
+
+        assertIs<ApiResult.Success<*>>(result, result.toString())
+        val request = requests.single()
+        assertEquals(HttpMethod.Get, request.method)
+        assertEquals("/api/v1/updates", request.url.encodedPath)
+        assertEquals("linux", request.url.parameters["platform"])
+        assertEquals("beta", request.url.parameters["channel"])
+        assertEquals("2", request.url.parameters["page"])
+        assertEquals("100", request.url.parameters["pageSize"])
+        assertNull(request.headers[HttpHeaders.Authorization])
+    }
+
+    @Test
+    fun listAppUpdatesTreatsNotFoundAsEmptyPage() = runTest {
+        val client = jsonClient {
+            respond(
+                content = "not found",
+                status = HttpStatusCode.NotFound,
+                headers = headersOf(HttpHeaders.ContentType, ContentType.Text.Plain.toString()),
+            )
+        }
+
+        val result = MessageApiService(client, testConfig()).listAppUpdates("android", page = 3, pageSize = 25)
+        val envelope = assertIs<ApiResult.Success<*>>(result).data as MessageEnvelopeDto<*>
+        val data = envelope.data as MessageListDataDto
+        assertEquals(emptyList(), data.list)
+        assertEquals(3, data.page)
+        assertEquals(25, data.pageSize)
+
+        val page = DefaultAppUpdateRepository(
+            MessageApiService(client, testConfig()),
+        ).list("android", "release", page = 3, pageSize = 25)
+        val emptyPage = assertIs<ApiResult.Success<*>>(page).data as com.folderspan.pro.domain.model.AppUpdatePage
+        assertEquals(emptyList(), emptyPage.items)
+        assertEquals(3, emptyPage.page)
+    }
+
+    @Test
+    fun listAppUpdatesPropagatesOtherFailures() = runTest {
+        val client = jsonClient {
+            respond(
+                content = "boom",
+                status = HttpStatusCode.InternalServerError,
+                headers = headersOf(HttpHeaders.ContentType, ContentType.Text.Plain.toString()),
+            )
+        }
+
+        val result = MessageApiService(client, testConfig()).listAppUpdates("windows")
+        assertIs<ApiResult.Failure>(result)
+    }
+
+    @Test
+    fun listAppUpdatesNormalizesUnknownChannelToRelease() = runTest {
+        val requests = mutableListOf<HttpRequestData>()
+        MessageApiService(recordingClient(requests), testConfig()).listAppUpdates("linux", "nightly")
+        assertEquals("release", requests.single().url.parameters["channel"])
+    }
+
+    @Test
+    fun pageMappingSkipsInvalidAppUpdates() {
+        val success = MessageEnvelopeDto(
+            data = MessageListDataDto(
+                list = listOf(
+                    MessageItemDto(id = 7, version = "1.0.0", publishedAt = 10),
+                    MessageItemDto(id = 0, version = ""),
+                ),
+                total = 2,
+                page = 1,
+                pageSize = 20,
+            ),
+        ).toAppUpdatePageResult()
+
+        val page = assertIs<ApiResult.Success<*>>(success).data as com.folderspan.pro.domain.model.AppUpdatePage
+        assertEquals(listOf(7L), page.items.map { it.id })
+        assertEquals(2, page.total)
+    }
+
+    @Test
+    fun latestAppUpdatePropagatesOtherFailures() = runTest {
+        val client = jsonClient {
+            respond(
+                content = "boom",
+                status = HttpStatusCode.InternalServerError,
+                headers = headersOf(HttpHeaders.ContentType, ContentType.Text.Plain.toString()),
+            )
+        }
+
+        val result = MessageApiService(client, testConfig()).latestAppUpdate("windows")
+        assertIs<ApiResult.Failure>(result)
+    }
+
+    @Test
+    fun mapsLatestItemPreservingContentAndTimestamps() {
+        val seconds = MessageItemDto(
+            id = 4,
+            title = " Update ",
+            content = "  keep  ",
+            version = "1.2.0",
+            publishedAt = 1_700_000_000L,
+            link = "https://example.test/app",
+            channel = "beta",
+        ).toAppUpdateOrNull()
+        val milliseconds = MessageItemDto(
+            id = 5,
+            content = "notes",
+            version = "1.2.1",
+            publishedAt = 1_700_000_000_123L,
+            link = "",
+        ).toAppUpdateOrNull()
+
+        requireNotNull(seconds)
+        assertEquals("Update", seconds.title)
+        assertEquals("  keep  ", seconds.content)
+        assertEquals("1.2.0", seconds.version)
+        assertEquals("beta", seconds.channel)
+        assertEquals(1_700_000_000_000L, seconds.publishedAtEpochMillis)
+        assertEquals("https://example.test/app", seconds.link)
+
+        requireNotNull(milliseconds)
+        assertEquals(1_700_000_000_123L, milliseconds.publishedAtEpochMillis)
+        assertEquals("release", milliseconds.channel)
+        assertNull(MessageItemDto(id = 0, version = "").toAppUpdateOrNull())
+    }
+
+    @Test
     fun pageMappingSkipsInvalidItems() {
         val success = MessageEnvelopeDto(
             data = MessageListDataDto(
@@ -163,6 +362,15 @@ class MessageApiServiceTest {
         val page = assertIs<ApiResult.Success<*>>(success).data as com.folderspan.pro.domain.model.AnnouncementPage
         assertEquals(listOf(7L), page.items.map { it.id })
         assertEquals(2, page.total)
+    }
+
+    private fun recordingLatestClient(requests: MutableList<HttpRequestData>): HttpClient = jsonClient { request ->
+        requests += request
+        respond(
+            content = """{"code":0,"data":{"id":1,"type":"default","title":"Update","content":"notes","version":"1.1.0","platform":"linux","link":"https://example.test","published_at":1700000000000}}""",
+            status = HttpStatusCode.OK,
+            headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+        )
     }
 
     private fun recordingClient(requests: MutableList<HttpRequestData>): HttpClient = jsonClient { request ->

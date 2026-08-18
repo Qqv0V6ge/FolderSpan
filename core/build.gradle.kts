@@ -9,6 +9,24 @@ plugins {
     alias(libs.plugins.libres)
     alias(libs.plugins.sqldelight)
     alias(libs.plugins.kotlinx.serialization)
+    alias(libs.plugins.build.config)
+}
+
+val appReleaseVersion = providers.gradleProperty("releaseVersion")
+    .map { item -> item.removePrefix("v") }
+    .orElse("1.0.0")
+
+require(Regex("""^\d+\.\d+\.\d+$""").matches(appReleaseVersion.get())) {
+    "releaseVersion must use MAJOR.MINOR.PATCH format, but was '${appReleaseVersion.get()}'."
+}
+
+buildConfig {
+    packageName("com.folderspan")
+    className("AppBuildConfig")
+    useKotlinOutput {
+        internalVisibility = false
+    }
+    buildConfigField("APP_VERSION", appReleaseVersion)
 }
 
 val kotlinVersion = libs.versions.kotlin.get()

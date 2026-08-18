@@ -96,6 +96,14 @@ class SettingsScreen : AppScreenRoute {
         )
         settingsItems.add(
             SettingItem(
+                id = "about-software",
+                title = AppStrings.settings_about_software_title,
+                subtitle = AppStrings.settings_about_software_subtitle,
+                onClick = { navigator.push(AboutSoftwareScreen()) }
+            )
+        )
+        settingsItems.add(
+            SettingItem(
                 id = "developer",
                 title = AppStrings.ui_developer_settings,
                 subtitle = AppStrings.ui_enter_debugging_testing_tools,

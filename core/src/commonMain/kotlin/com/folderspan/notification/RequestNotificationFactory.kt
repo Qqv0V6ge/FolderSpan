@@ -7,6 +7,7 @@ import com.folderspan.permission.PlatformPermission
 import com.folderspan.ui.state.main.Notification
 import com.folderspan.ui.state.main.NotificationDisplayOptions
 import com.folderspan.ui.state.main.NotificationType
+import com.folderspan.utils.httpOrHttpsUrlOrNull
 import kotlin.math.absoluteValue
 import kotlin.time.Clock
 
@@ -52,7 +53,11 @@ object RequestNotificationFactory {
     const val META_MISSING_PERMISSION_IDS = "missing_permission_ids"
 
     const val KIND_PERMISSION_REMINDER = "permission_reminder"
+    const val KIND_APP_UPDATE = "app_update"
+    const val APP_UPDATE_REQUEST_ID = "app_update"
     const val OPEN_TARGET_PERMISSION_SETTINGS = "permission_settings"
+    const val META_APP_UPDATE_LINK = "app_update_link"
+    const val META_APP_UPDATE_VERSION = "app_update_version"
 
     fun requestId(kind: RequestNotificationKind, deviceId: String): String {
         return "${kind.name}:$deviceId"
@@ -78,6 +83,67 @@ object RequestNotificationFactory {
     fun isPermissionReminderMetadata(metadata: Map<String, String>): Boolean {
         return metadata[META_NOTIFICATION_KIND] == KIND_PERMISSION_REMINDER &&
             metadata[META_OPEN_TARGET] == OPEN_TARGET_PERMISSION_SETTINGS
+    }
+
+    fun isAppUpdateMetadata(metadata: Map<String, String>): Boolean {
+        return metadata[META_NOTIFICATION_KIND] == KIND_APP_UPDATE
+    }
+
+    fun appUpdateHttpLink(metadata: Map<String, String>): String? {
+        return httpOrHttpsUrlOrNull(metadata[META_APP_UPDATE_LINK].orEmpty())
+    }
+
+    fun consumeAppUpdateNotificationAction(
+        metadata: Map<String, String>,
+        actionId: String?,
+        openUrl: (String) -> Unit,
+    ): Boolean {
+        if (!isAppUpdateMetadata(metadata)) return false
+        val normalizedAction = actionId?.trim().orEmpty()
+            .ifEmpty { NotificationActionKeys.ACTION_DEFAULT }
+        if (normalizedAction != NotificationActionKeys.ACTION_OPEN) return false
+        appUpdateHttpLink(metadata)?.let(openUrl)
+        return true
+    }
+
+    fun buildAppUpdateNotification(
+        version: String,
+        link: String,
+        title: String = "",
+        message: String = "",
+        timestamp: Long = Clock.System.now().toEpochMilliseconds(),
+        config: NotificationFactoryConfig = APP_UPDATE_NOTIFICATION_CONFIG,
+    ): RequestNotificationBundle {
+        val localizedTitle = if (title.isBlank()) {
+            LocalizedMessage(LocalizedMessageKeys.NOTIFICATION_APP_UPDATE_TITLE)
+        } else {
+            LocalizedMessage.fromLegacy(title)
+        }
+        val localizedMessage = if (message.isBlank()) {
+            LocalizedMessage(
+                LocalizedMessageKeys.NOTIFICATION_APP_UPDATE_BODY,
+                args = mapOf("version" to version),
+            )
+        } else {
+            LocalizedMessage.fromLegacy(message)
+        }
+        return buildCustomNotificationBundle(
+            kind = KIND_APP_UPDATE,
+            title = localizedTitle?.render().orEmpty().ifBlank { title },
+            message = localizedMessage?.render().orEmpty().ifBlank { message },
+            type = NotificationType.Info,
+            category = LocalizedMessage(LocalizedMessageKeys.CATEGORY_UPDATE).render(),
+            metadata = mapOf(
+                META_APP_UPDATE_LINK to link,
+                META_APP_UPDATE_VERSION to version,
+            ),
+            timestamp = timestamp,
+            requestId = APP_UPDATE_REQUEST_ID,
+            config = config,
+            localizedTitle = localizedTitle,
+            localizedMessage = localizedMessage,
+            localizedCategory = LocalizedMessage(LocalizedMessageKeys.CATEGORY_UPDATE),
+        )
     }
 
     fun buildDeviceConnectNotification(
@@ -382,6 +448,12 @@ object RequestNotificationFactory {
         return if (hash == Int.MIN_VALUE) 0 else hash.absoluteValue
     }
 }
+
+private val APP_UPDATE_NOTIFICATION_CONFIG = NotificationFactoryConfig(
+    showInBell = true,
+    showInBanner = false,
+    sendSystemNotification = true,
+)
 
 private fun NotificationFactoryConfig.toDisplayOptions(
 ): NotificationDisplayOptions {

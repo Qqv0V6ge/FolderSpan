@@ -56,7 +56,10 @@ import com.folderspan.ui.state.settings.SettingsState
 import com.folderspan.utils.SettingsUtils
 import com.folderspan.pro.di.AccountDeviceTrustRuntime
 import com.folderspan.pro.di.AnnouncementRuntime
+import com.folderspan.pro.di.AppUpdateRuntime
 import com.folderspan.pro.di.UserNotificationRuntime
+import com.folderspan.pro.domain.model.AppUpdateChannel
+import com.russhwolf.settings.Settings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -118,6 +121,14 @@ val commonScreenModule = module {
         )
     }
     single { AnnouncementRuntime() }
+    single {
+        get<Settings>()
+        AppUpdateRuntime(
+            notificationState = get(),
+            readChannel = { AppUpdateChannel.fromToken(SettingsUtils.appUpdateChannel()) },
+            writeChannel = { channel -> SettingsUtils.setAppUpdateChannel(channel.token) },
+        )
+    }
     single<AccountDeviceTrustRefreshTrigger> { get<AccountDeviceTrustRuntime>() }
     single { ApplicationDataCleanupState() }
     single { DeviceRoleState(get()) }

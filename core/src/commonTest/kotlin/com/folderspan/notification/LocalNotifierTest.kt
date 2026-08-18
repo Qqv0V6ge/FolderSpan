@@ -35,6 +35,21 @@ class LocalNotifierTest {
     }
 
     @Test
+    fun appUpdateUsesOpenDownloadAction() {
+        val actions = notificationActionsFor(
+            RequestNotificationFactory.buildAppUpdateNotification(
+                version = "1.4.0",
+                link = "https://example.test/download",
+            ).notification.metadata,
+        )
+
+        assertEquals(
+            listOf(NotificationActionKeys.ACTION_OPEN),
+            actions.map { action -> action.id },
+        )
+    }
+
+    @Test
     fun permissionReminderUsesOpenDeleteActions() {
         val actions = notificationActionsFor(
             mapOf(

@@ -7,7 +7,7 @@
 - 请求类通知由 `RequestNotificationFactory` 生成，`RequestNotificationDispatcher` 负责写入 `NotificationState` 并触发系统通知。
 - 设备连接/设备分享请求：在 `DeviceState.updateConnectionRequest` / `DeviceState.updateShareRequest` 中创建通知。
 - 链接分享请求：在 `FileShareState.addPendingLinkShareDevice` 中创建通知。
-- 系统通知点击：由 `NotificationDeepLinkHandler` 路由到 `NotificationScreen` 详情页。
+- 系统通知点击：由 `NotificationDeepLinkHandler` 路由。设备请求类通知打开 `NotificationScreen` 详情页；应用更新通知（`app_update`）点击本体进入详情，只有「打开下载页面」动作按钮才会打开下载链接。
 
 ## 新增请求类通知
 
@@ -54,6 +54,14 @@
 公开公告目录使用设备本地 `published_at` 水位线表示已读，不调用服务端已读接口，也不计入主页/抽屉铃铛未读。同一主题可以同时出现在账号消息页签和公告页签，客户端不做去重。
 
 具体集成点是账号消息后端负责物化 `user_notifications` 记录的公告扇出流程。该流程把 `announcements.content` 按文本契约原样复制到 `user_notifications.content`，不得裁剪空白、规范化换行、预渲染 Markdown、解码或重新编码。上游精确保真测试以及本客户端 DTO 解码、领域映射和跨端展示均已完成验证；上游源码不属于本工作区。
+
+### 应用更新检查
+
+公开最新应用更新入口为 `GET /api/v1/updates/latest?platform=…&channel=…`（按当前客户端平台过滤；`channel` 为 `release` 或 `beta`，缺省与未识别值按 `release`；不带 `Authorization`；网关只剥离 `/api/v1`，不要走 `messagePrefix` 拼成 `/api/v1/messages/updates/latest`）。打开关于页不会请求 latest。关于页可切换渠道并保存在当前设备，切换时不立刻请求；下次手动检查或定时检查使用新渠道。自动检查与手动检查都使用当前所选渠道。历史版本列表走独立的 `GET /api/v1/updates?platform=…&channel=…&page=…&pageSize=…`，只在打开历史版本页时请求，不在进程启动时拉取。该客户端与公告目录相互独立：公告列表不用于判断是否有应用更新，最新更新响应和更新列表也不填入公告页签。
+
+Android、iOS 和 Desktop 在进程启动时请求一次，并在同一进程内存活期间每 5 小时再请求一次。不要仅因应用从后台恢复而检查。Web JS/Wasm 不轮询、不展示「检查更新」、不发送应用更新通知；关于页仍可显示当前版本，并提供「历史版本」入口。
+
+当最新发布版本的 `MAJOR.MINOR.PATCH` 新于当前运行版本时，通过 `RequestNotificationDispatcher` 写入一条设备本地通知，并使用稳定 identity `app_update`（`RequestNotificationFactory.APP_UPDATE_REQUEST_ID`）替换同 id 的系统通知，避免堆叠。手动「检查更新」只更新关于页状态，不发通知。铃铛本地页签、通知详情和系统通知都提供「打开下载页面」动作按钮；仅该按钮在 `link` 为 `http`/`https` 时调用 `openUrl`。点击通知本体或铃铛行进入通知详情，不会打开下载链接。空链接或其他协议不展示系统通知动作按钮，动作为 no-op。应用不会因存在更新而强制升级。
 
 ## 通知权限与入口
 

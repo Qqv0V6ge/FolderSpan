@@ -7,6 +7,9 @@ import com.folderspan.pro.data.remote.dto.MessageItemDto
 import com.folderspan.pro.data.remote.dto.MessageListDataDto
 import com.folderspan.pro.domain.model.Announcement
 import com.folderspan.pro.domain.model.AnnouncementPage
+import com.folderspan.pro.domain.model.AppUpdate
+import com.folderspan.pro.domain.model.AppUpdateChannel
+import com.folderspan.pro.domain.model.AppUpdatePage
 import com.folderspan.pro.domain.model.NotificationAction
 import com.folderspan.pro.domain.model.NotificationActionKind
 import com.folderspan.pro.domain.model.NotificationActionStyle
@@ -39,6 +42,43 @@ internal fun MessageItemDto.toDomainOrNull(): Announcement? {
         locale = locale?.trim()?.takeIf(String::isNotEmpty),
         publishedAtEpochMillis = publishedAt.toEpochMillis(),
         actions = link.toAnnouncementLinkActions(),
+    )
+}
+
+internal fun MessageEnvelopeDto<MessageListDataDto>.toAppUpdatePageResult(): ApiResult<AppUpdatePage> {
+    if (code != 0) {
+        return ApiResult.Failure(msg.orEmpty().ifBlank { "Unable to load version history" }, apiCode = code)
+    }
+    val payload = data ?: MessageListDataDto()
+    return ApiResult.Success(
+        AppUpdatePage(
+            items = payload.list.mapNotNull(MessageItemDto::toAppUpdateOrNull),
+            total = payload.total.coerceAtLeast(0),
+            page = payload.page.coerceAtLeast(1),
+            pageSize = payload.pageSize.coerceIn(1, 100),
+        ),
+    )
+}
+
+internal fun MessageEnvelopeDto<MessageItemDto>.toAppUpdateResult(): ApiResult<AppUpdate?> {
+    if (code != 0) {
+        return ApiResult.Failure(msg.orEmpty().ifBlank { "Unable to check for updates" }, apiCode = code)
+    }
+    return ApiResult.Success(data?.toAppUpdateOrNull())
+}
+
+internal fun MessageItemDto.toAppUpdateOrNull(): AppUpdate? {
+    val normalizedVersion = version.trim()
+    if (id <= 0L && normalizedVersion.isEmpty()) return null
+    return AppUpdate(
+        id = id,
+        title = title.trim(),
+        content = content,
+        version = normalizedVersion,
+        platform = platform,
+        link = link,
+        publishedAtEpochMillis = publishedAt.toEpochMillis(),
+        channel = AppUpdateChannel.fromToken(channel).token,
     )
 }
 

@@ -1055,6 +1055,11 @@ private fun TimelineNotificationRow(
                         onAction = onAccountAction,
                         modifier = Modifier.fillMaxWidth(),
                     )
+                } else if (!selectionMode && item is TimelineNotification.Local) {
+                    AppUpdateActionRow(
+                        metadata = item.notification.metadata,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
         }
@@ -1180,6 +1185,11 @@ private fun NotificationDetailPane(
                     AccountNotificationActionRow(
                         actions = catalogActions,
                         onAction = { action -> performAccountNotificationAction(mainState, action) },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 24.dp),
+                    )
+                } else if (local != null) {
+                    AppUpdateActionRow(
+                        metadata = local.metadata,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 24.dp),
                     )
                 }

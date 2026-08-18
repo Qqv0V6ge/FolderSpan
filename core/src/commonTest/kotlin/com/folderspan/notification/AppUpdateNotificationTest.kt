@@ -38,16 +38,24 @@ class AppUpdateNotificationTest : ChineseLocalizationTest() {
     }
 
     @Test
-    fun httpsLinkOpensAndInvalidLinkIsANoOp() {
+    fun openActionOpensHttpsLinkAndDefaultTapDoesNot() {
         val opened = mutableListOf<String>()
         val https = RequestNotificationFactory.buildAppUpdateNotification(
             version = "1.2.0",
             link = "https://example.test/app",
         )
+        assertFalse(
+            RequestNotificationFactory.consumeAppUpdateNotificationAction(
+                metadata = https.notification.metadata,
+                actionId = NotificationActionKeys.ACTION_DEFAULT,
+            ) { url -> opened += url },
+        )
+        assertEquals(emptyList(), opened)
         assertTrue(
-            RequestNotificationFactory.activateAppUpdateNotification(https.notification.metadata) { url ->
-                opened += url
-            },
+            RequestNotificationFactory.consumeAppUpdateNotificationAction(
+                metadata = https.notification.metadata,
+                actionId = NotificationActionKeys.ACTION_OPEN,
+            ) { url -> opened += url },
         )
         assertEquals(listOf("https://example.test/app"), opened)
 
@@ -57,12 +65,30 @@ class AppUpdateNotificationTest : ChineseLocalizationTest() {
             link = "javascript:alert(1)",
         )
         assertTrue(
-            RequestNotificationFactory.activateAppUpdateNotification(invalid.notification.metadata) { url ->
-                opened += url
-            },
+            RequestNotificationFactory.consumeAppUpdateNotificationAction(
+                metadata = invalid.notification.metadata,
+                actionId = NotificationActionKeys.ACTION_OPEN,
+            ) { url -> opened += url },
         )
         assertEquals(emptyList(), opened)
         assertNull(RequestNotificationFactory.appUpdateHttpLink(invalid.notification.metadata))
+    }
+
+    @Test
+    fun httpsUpdateUsesOpenDownloadSystemAction() {
+        val https = RequestNotificationFactory.buildAppUpdateNotification(
+            version = "1.2.0",
+            link = "https://example.test/app",
+        )
+        val actions = notificationActionsFor(https.notification.metadata)
+        assertEquals(listOf(NotificationActionKeys.ACTION_OPEN), actions.map { action -> action.id })
+        assertEquals(listOf("打开下载页面"), actions.map { action -> action.title })
+
+        val invalid = RequestNotificationFactory.buildAppUpdateNotification(
+            version = "1.2.0",
+            link = "",
+        )
+        assertEquals(emptyList(), notificationActionsFor(invalid.notification.metadata))
     }
 
     @Test

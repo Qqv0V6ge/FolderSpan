@@ -3,6 +3,7 @@ package com.folderspan.utils
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -45,5 +46,10 @@ class AppVersionTest {
         assertNull(parseSemanticAppVersion("1.2.3+build"))
         assertFalse(isNewerAppVersion("v1.2.4", "1.2.3"))
         assertFalse(isNewerAppVersion("1.2.4-beta", "1.2.3"))
+    }
+
+    @Test
+    fun currentAppVersionIsAComparableTriple() {
+        assertNotNull(parseSemanticAppVersion(currentAppVersion()))
     }
 }

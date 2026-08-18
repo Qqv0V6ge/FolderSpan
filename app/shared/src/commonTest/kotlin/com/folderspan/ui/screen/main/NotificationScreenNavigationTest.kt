@@ -1,6 +1,7 @@
 package com.folderspan.ui.screen.main
 
 import androidx.compose.ui.unit.dp
+import com.folderspan.notification.RequestNotificationFactory
 import com.folderspan.pro.domain.model.AccountNotification
 import com.folderspan.pro.domain.model.Announcement
 import com.folderspan.pro.domain.model.UserNotificationStatus
@@ -199,6 +200,38 @@ class NotificationScreenNavigationTest {
         val route = assertIs<AppRoute.Payload>(navigator.currentRoute)
         val notificationScreen = assertIs<NotificationScreen>(AppRoutePayloadStore.resolve(route))
         assertEquals(NotificationTab.Account, notificationScreen.selectedTab)
+        navigator.popToRoot()
+    }
+
+    @Test
+    fun openAppUpdateNotificationOpensDetailWithoutOpeningLink() {
+        val navigator = MutableAppNavigator(AppRoute.Home)
+        val notification = RequestNotificationFactory.buildAppUpdateNotification(
+            version = "1.4.0",
+            link = "https://example.test/download",
+        ).notification
+
+        openNotificationDetail(navigator, notification)
+
+        val route = assertIs<AppRoute.Payload>(navigator.currentRoute)
+        val screen = assertIs<NotificationDetailScreen>(AppRoutePayloadStore.resolve(route))
+        assertEquals(notification, screen.notification)
+        navigator.popToRoot()
+    }
+
+    @Test
+    fun openAppUpdateNotificationWithInvalidLinkStillOpensDetail() {
+        val navigator = MutableAppNavigator(AppRoute.Home)
+        val notification = RequestNotificationFactory.buildAppUpdateNotification(
+            version = "1.4.0",
+            link = "",
+        ).notification
+
+        openNotificationDetail(navigator, notification)
+
+        val route = assertIs<AppRoute.Payload>(navigator.currentRoute)
+        val screen = assertIs<NotificationDetailScreen>(AppRoutePayloadStore.resolve(route))
+        assertEquals(notification, screen.notification)
         navigator.popToRoot()
     }
 

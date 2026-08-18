@@ -54,10 +54,13 @@ object LocalizedMessageKeys {
         "notification.device_share_view.failure_body"
     const val NOTIFICATION_DEVICE_SHARE_VIEW_FAILURE_BODY_WITH_DETAIL =
         "notification.device_share_view.failure_body_with_detail"
+    const val NOTIFICATION_APP_UPDATE_TITLE = "notification.app_update.title"
+    const val NOTIFICATION_APP_UPDATE_BODY = "notification.app_update.body"
     const val CATEGORY_DEVICE = "category.device"
     const val CATEGORY_SHARE = "category.share"
     const val CATEGORY_PERMISSION = "category.permission"
     const val CATEGORY_SERVICE = "category.service"
+    const val CATEGORY_UPDATE = "category.update"
 }
 
 object LocalizedMessageValues {
@@ -202,10 +205,19 @@ data class LocalizedMessage(
                     reason = args["reason"].orEmpty(),
                 )
 
+            LocalizedMessageKeys.NOTIFICATION_APP_UPDATE_TITLE ->
+                AppStrings.notification_app_update_title
+
+            LocalizedMessageKeys.NOTIFICATION_APP_UPDATE_BODY ->
+                AppStrings.notification_app_update_body.format(
+                    version = args["version"].orEmpty(),
+                )
+
             LocalizedMessageKeys.CATEGORY_DEVICE -> AppStrings.notification_category_device
             LocalizedMessageKeys.CATEGORY_SHARE -> AppStrings.notification_category_share
             LocalizedMessageKeys.CATEGORY_PERMISSION -> AppStrings.notification_category_permission
             LocalizedMessageKeys.CATEGORY_SERVICE -> AppStrings.notification_category_service
+            LocalizedMessageKeys.CATEGORY_UPDATE -> AppStrings.notification_category_update
             else -> null
         }
         return rendered ?: fallbackDetail.orEmpty()
@@ -295,10 +307,14 @@ data class LocalizedMessage(
                 "设备分享连接失败" ->
                     LocalizedMessage(LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_VIEW_FAILURE_TITLE)
 
+                "发现新版本" ->
+                    LocalizedMessage(LocalizedMessageKeys.NOTIFICATION_APP_UPDATE_TITLE)
+
                 "设备" -> LocalizedMessage(LocalizedMessageKeys.CATEGORY_DEVICE)
                 "分享" -> LocalizedMessage(LocalizedMessageKeys.CATEGORY_SHARE)
                 "权限" -> LocalizedMessage(LocalizedMessageKeys.CATEGORY_PERMISSION)
                 "服务" -> LocalizedMessage(LocalizedMessageKeys.CATEGORY_SERVICE)
+                "更新" -> LocalizedMessage(LocalizedMessageKeys.CATEGORY_UPDATE)
                 else -> recognizedLegacyPattern(legacy)
                     ?: LocalizedMessage(key = "", fallbackDetail = text)
             }

@@ -237,6 +237,16 @@ private fun DeviceNotificationDetailContent(notification: Notification) {
                                 .fillMaxWidth()
                                 .padding(horizontal = 24.dp, vertical = 24.dp),
                         )
+                    } else if (
+                        RequestNotificationFactory.isAppUpdateMetadata(notification.metadata) &&
+                        RequestNotificationFactory.appUpdateHttpLink(notification.metadata) != null
+                    ) {
+                        AppUpdateActionRow(
+                            metadata = notification.metadata,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 24.dp, vertical = 24.dp),
+                        )
                     } else {
                         FilledTonalButton(
                             onClick = {

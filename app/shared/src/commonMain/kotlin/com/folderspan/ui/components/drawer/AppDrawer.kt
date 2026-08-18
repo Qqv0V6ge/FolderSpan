@@ -144,16 +144,13 @@ fun AppDrawerContainer() {
             },
             navigationIcon = {
                 IconButton(onClick = ::navigateToAccount) {
-                    AppDrawerAccountNavigationIcon(accountHeader)
+                    AppDrawerAccountNavigationIcon(
+                        header = accountHeader,
+                        showSignInPrompt = showSignInPrompt,
+                    )
                 }
             },
             actions = {
-                if (session == null) {
-                    AppDrawerSignInAction(
-                        showSignInPrompt = showSignInPrompt,
-                        onClick = ::navigateToAccount,
-                    )
-                }
                 IconButton({
                     mainState.pushScreen(NotificationScreen())
                 }) {
@@ -480,36 +477,6 @@ internal fun AppDrawerAccountTitle(
 }
 
 @Composable
-internal fun AppDrawerSignInAction(
-    showSignInPrompt: Boolean,
-    onClick: () -> Unit,
-) {
-    IconButton(onClick = onClick) {
-        AppDrawerSignInPromptSwitcher(
-            showSignInPrompt = showSignInPrompt,
-            contentAlignment = Alignment.Center,
-            prompt = {
-                Text(
-                    text = AppStrings.ui_login,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            },
-            idle = {
-                Icon(
-                    imageVector = Icons.Default.AccountCircle,
-                    contentDescription = AppStrings.ui_tap_to_sign_in,
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-            },
-        )
-    }
-}
-
-@Composable
 private fun AppDrawerSignInPromptSwitcher(
     showSignInPrompt: Boolean,
     modifier: Modifier = Modifier,
@@ -540,10 +507,29 @@ private fun AppDrawerSignInPromptSwitcher(
 }
 
 @Composable
-private fun AppDrawerAccountNavigationIcon(header: AppDrawerAccountHeader) {
+internal fun AppDrawerAccountNavigationIcon(
+    header: AppDrawerAccountHeader,
+    showSignInPrompt: Boolean = false,
+) {
     val label = header.avatarLabel
     if (label == null) {
-        PlatformType.DeviceIcon()
+        AppDrawerSignInPromptSwitcher(
+            showSignInPrompt = showSignInPrompt,
+            contentAlignment = Alignment.Center,
+            prompt = {
+                Text(
+                    text = AppStrings.ui_login,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            },
+            idle = {
+                PlatformType.DeviceIcon()
+            },
+        )
         return
     }
 
