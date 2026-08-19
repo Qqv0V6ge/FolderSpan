@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import com.folderspan.data.file.FileFilterType
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.file.GetFileFilterType
+import com.folderspan.data.file.displayName
 import com.folderspan.db.FileFilter
 
 @Immutable
@@ -81,7 +82,7 @@ fun buildFileFilterButtonGroupUiState(
             } else {
                 FileFilterChipUiState(
                     type = filterFileType.type,
-                    name = filterFileType.name,
+                    name = filterFileType.displayName(),
                     count = count,
                     selected = filterFileType.type in selectedTypes,
                 )

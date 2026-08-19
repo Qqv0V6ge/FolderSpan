@@ -15,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import com.folderspan.data.file.displayName
 import com.folderspan.db.FileFilter
 import com.folderspan.ui.components.grid.GridList
 import com.folderspan.ui.components.grid.GridListFabPadding
@@ -46,7 +47,7 @@ class FileFilterManagerScreen(private val filterId: Long) : AppScreenRoute {
         AppScaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text(AppStrings.ui_arg0_filter_type.format(arg0 = fileFilter?.name.orEmpty())) },
+                    title = { Text(AppStrings.ui_arg0_filter_type.format(arg0 = fileFilter?.displayName().orEmpty())) },
                     navigationIcon = {
                         IconButton({
                             // TODO 这里应该是HomeNavigator文件处理

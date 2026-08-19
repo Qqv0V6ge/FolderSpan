@@ -1,6 +1,7 @@
 package com.folderspan.utils
 
 import com.folderspan.data.file.FileSimpleInfo
+import com.folderspan.data.file.displayName
 import com.folderspan.db.FileFilter
 import strings.AppStrings
 
@@ -32,7 +33,9 @@ object VerificationUtils {
     }
 
     fun filterType(text: String, filterFileTypes: List<FileFilter>): Pair<Boolean, String> {
-        val filter = filterFileTypes.filter { item ->  item.name == text }
+        val filter = filterFileTypes.filter { item ->
+            item.displayName() == text || item.name == text
+        }
         return if (filter.isNotEmpty()) {
             Pair(true, AppStrings.ui_name_arg0_already_exists_try_another.format(arg0 = text))
         } else {

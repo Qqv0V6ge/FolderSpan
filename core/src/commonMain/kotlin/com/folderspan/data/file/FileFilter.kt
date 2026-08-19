@@ -1,5 +1,7 @@
 package com.folderspan.data.file
 
+import strings.AppStrings
+
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Article
 import androidx.compose.material.icons.automirrored.filled.Note
@@ -7,6 +9,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import com.folderspan.db.FileFilter
 
 enum class FileFilterType(type: String) {
     Folder("Folder"),
@@ -38,6 +41,40 @@ enum class FileFilterType(type: String) {
     Misc("Misc"),
     Custom("Custom")
 }
+
+fun FileFilterType.displayName(): String = when (this) {
+    FileFilterType.Folder -> AppStrings.ui_folder
+    FileFilterType.File -> AppStrings.ui_file
+    FileFilterType.Hidden -> AppStrings.ui_file_filter_hidden
+    FileFilterType.Text -> AppStrings.ui_file_filter_text
+    FileFilterType.Audio -> AppStrings.ui_file_filter_audio
+    FileFilterType.Video -> AppStrings.ui_file_filter_video
+    FileFilterType.Image -> AppStrings.ui_file_filter_image
+    FileFilterType.ImageRaw -> AppStrings.ui_file_filter_image_raw
+    FileFilterType.ImageVector -> AppStrings.ui_file_filter_image_vector
+    FileFilterType.Image3D -> AppStrings.ui_file_filter_image_3d
+    FileFilterType.PageLayout -> AppStrings.ui_file_filter_page_layout
+    FileFilterType.Database -> AppStrings.ui_file_filter_database
+    FileFilterType.Executable -> AppStrings.ui_file_filter_executable
+    FileFilterType.Game -> AppStrings.ui_file_filter_game
+    FileFilterType.CAD -> AppStrings.ui_file_filter_cad
+    FileFilterType.GIS -> AppStrings.ui_file_filter_gis
+    FileFilterType.Web -> AppStrings.ui_file_filter_web
+    FileFilterType.Plugin -> AppStrings.ui_file_filter_plugin
+    FileFilterType.Font -> AppStrings.ui_file_filter_font
+    FileFilterType.System -> AppStrings.ui_file_filter_system
+    FileFilterType.Settings -> AppStrings.ui_file_filter_settings
+    FileFilterType.Encoded -> AppStrings.ui_file_filter_encoded
+    FileFilterType.Compressed -> AppStrings.ui_file_filter_compressed
+    FileFilterType.Disk -> AppStrings.ui_file_filter_disk
+    FileFilterType.Developer -> AppStrings.ui_file_filter_developer
+    FileFilterType.Backup -> AppStrings.ui_file_filter_backup
+    FileFilterType.Misc -> AppStrings.ui_file_filter_misc
+    FileFilterType.Custom -> AppStrings.ui_file_filter_custom
+}
+
+fun FileFilter.displayName(): String =
+    if (type == FileFilterType.Custom) name else type.displayName()
 
 @Composable
 fun GetFileFilterType(type: FileFilterType, modifier: Modifier = Modifier) {

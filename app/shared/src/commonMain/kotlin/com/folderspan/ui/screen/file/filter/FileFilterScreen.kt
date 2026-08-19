@@ -17,6 +17,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.folderspan.data.file.GetFileFilterType
+import com.folderspan.data.file.displayName
 import com.folderspan.extensions.getExtensions
 import com.folderspan.ui.components.grid.GridList
 import com.folderspan.ui.components.grid.GridListFabPadding
@@ -73,7 +74,7 @@ class FileFilterScreen : AppScreenRoute {
                 ) { fileFilter ->
                     val extensions = filterFileTypes.getExtensions(fileFilter.type)
                     ListItem(
-                        headlineContent = { Text(fileFilter.name) },
+                        headlineContent = { Text(fileFilter.displayName()) },
                         supportingContent = if (extensions.isNotEmpty()) {
                             {
                                 Text(
@@ -96,7 +97,7 @@ class FileFilterScreen : AppScreenRoute {
                                     .clickable {
                                         scope.launch(Dispatchers.Default) {
                                             when (snackbarHostState.showSnackbar(
-                                                message = fileFilter.name,
+                                                message = fileFilter.displayName(),
                                                 actionLabel = AppStrings.ui_delete,
                                                 withDismissAction = true,
                                                 duration = SnackbarDuration.Short
