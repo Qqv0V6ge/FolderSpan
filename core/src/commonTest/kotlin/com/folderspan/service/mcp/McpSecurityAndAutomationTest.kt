@@ -53,15 +53,15 @@ class McpSecurityAndAutomationTest {
     }
 
     @Test
-    fun securityPolicyRejectsDnsRebindingAndUnlistedOriginsBeforeAuthentication() {
+    fun securityPolicyRejectsDnsRebindingAndNonLoopbackOriginsBeforeAuthentication() {
         val policy = McpHttpSecurityPolicy(
             allowedHostProvider = McpAllowedHostProvider { setOf("192.168.1.20", "fe80::1") },
-            allowedOriginsProvider = { listOf("https://automation.example:8443") },
         )
 
         assertTrue(policy.allows("192.168.1.20:52137", null))
         assertTrue(policy.allows("[fe80::1]:52137", "http://localhost:3000"))
-        assertTrue(policy.allows("192.168.1.20", "HTTPS://AUTOMATION.EXAMPLE:8443/"))
+        assertTrue(policy.allows("192.168.1.20", "http://127.0.0.1"))
+        assertFalse(policy.allows("192.168.1.20", "https://automation.example:8443"))
         assertFalse(policy.allows("attacker.example", null))
         assertFalse(policy.allows("192.168.1.20", "https://unlisted.example"))
         assertFalse(policy.allows("192.168.1.20", "http://localhost/path"))

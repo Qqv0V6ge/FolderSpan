@@ -1,7 +1,6 @@
 package com.folderspan.service.mcp.http
 
-import com.folderspan.service.mcp.normalizeMcpOrigins
-import com.folderspan.service.mcp.isValidMcpOrigin
+import com.folderspan.service.mcp.isValidMcpPort
 
 fun interface McpAllowedHostProvider {
     fun get(): Set<String>
@@ -9,7 +8,6 @@ fun interface McpAllowedHostProvider {
 
 class McpHttpSecurityPolicy(
     private val allowedHostProvider: McpAllowedHostProvider,
-    private val allowedOriginsProvider: () -> List<String>,
 ) {
     fun allows(hostHeader: String?, originHeader: String?): Boolean {
         val host = normalizeHostHeader(hostHeader) ?: return false
@@ -18,8 +16,7 @@ class McpHttpSecurityPolicy(
         val origin = originHeader?.trim()?.trimEnd('/')?.takeIf(String::isNotEmpty) ?: return true
         if (!isValidMcpOrigin(origin)) return false
         val originHost = originHost(origin) ?: return false
-        if (isLoopbackHost(originHost)) return true
-        return normalizeMcpOrigins(allowedOriginsProvider()).any { allowed -> allowed.equals(origin, ignoreCase = true) }
+        return isLoopbackHost(originHost)
     }
 }
 
@@ -36,6 +33,41 @@ internal fun normalizeHostHeader(value: String?): String? {
 
 internal fun isLoopbackHost(host: String): Boolean =
     host == "localhost" || host == "127.0.0.1" || host == "::1" || host.startsWith("127.")
+
+internal fun isValidMcpOrigin(value: String): Boolean {
+    val origin = value.trim().trimEnd('/')
+    val schemeEnd = origin.indexOf("://")
+    if (schemeEnd <= 0) return false
+    val scheme = origin.substring(0, schemeEnd).lowercase()
+    if (scheme != "http" && scheme != "https") return false
+    val authority = origin.substring(schemeEnd + 3)
+    if (authority.isBlank() || authority.any(Char::isWhitespace)) return false
+    if (authority.any { item -> item == '/' || item == '?' || item == '#' || item == '@' }) return false
+    val hostText: String
+    val portText = when {
+        authority.startsWith('[') -> {
+            val bracket = authority.indexOf(']')
+            if (bracket <= 1) return false
+            hostText = authority.substring(1, bracket)
+            val suffix = authority.substring(bracket + 1)
+            when {
+                suffix.isEmpty() -> null
+                suffix.startsWith(':') -> suffix.drop(1)
+                else -> return false
+            }
+        }
+        authority.count { item -> item == ':' } > 1 -> return false
+        ':' in authority -> {
+            hostText = authority.substringBeforeLast(':')
+            authority.substringAfterLast(':')
+        }
+        else -> {
+            hostText = authority
+            null
+        }
+    }
+    return hostText.isNotBlank() && (portText == null || portText.toIntOrNull()?.let(::isValidMcpPort) == true)
+}
 
 private fun originHost(origin: String): String? {
     val schemeEnd = origin.indexOf("://")

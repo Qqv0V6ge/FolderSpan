@@ -114,7 +114,6 @@ class McpHttpServiceJvmTest {
             transport = RawMcpStreamableHttpTransport(registry, "test"),
             securityPolicy = McpHttpSecurityPolicy(
                 allowedHostProvider = McpAllowedHostProvider { hosts },
-                allowedOriginsProvider = { emptyList() },
             ),
         )
     }

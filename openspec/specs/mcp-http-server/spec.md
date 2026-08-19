@@ -57,7 +57,7 @@ Every MCP request SHALL require `Authorization: Bearer <token>`. Tokens SHALL us
 - **AND** only the lookup identifier, secret hash, metadata, and scopes are persisted
 
 ### Requirement: MCP LAN and Origin protection
-The MCP listener SHALL advertise loopback and non-loopback interface URLs, SHALL prefer HTTPS URLs in the UI, and SHALL visibly warn that plaintext HTTP exposes Bearer Tokens and file parameters to LAN observers. Requests with an `Origin` header SHALL be accepted only when the Origin is loopback or is explicitly allowed in MCP settings. Host and Origin validation SHALL prevent DNS-rebinding access to an unadvertised host.
+The MCP listener SHALL advertise loopback and non-loopback interface URLs, SHALL prefer HTTPS URLs in the UI, and SHALL visibly warn that plaintext HTTP exposes Bearer Tokens and file parameters to LAN observers. Requests without an `Origin` header SHALL be accepted after Host validation. Requests with an `Origin` header SHALL be accepted only when the Origin is loopback. The management screen SHALL NOT expose a configurable Origin allowlist. Host and Origin validation SHALL prevent DNS-rebinding access to an unadvertised host.
 
 #### Scenario: LAN addresses are displayed
 - **WHEN** the service is running with one or more active non-loopback interfaces
@@ -65,11 +65,11 @@ The MCP listener SHALL advertise loopback and non-loopback interface URLs, SHALL
 - **AND** HTTPS URLs are displayed before plaintext HTTP URLs
 
 #### Scenario: Browser Origin is rejected
-- **WHEN** a request includes an Origin that is neither loopback nor in the configured allowlist
+- **WHEN** a request includes an Origin that is not loopback
 - **THEN** the server rejects the request before Token or tool processing
 
 ### Requirement: MCP management entry and lifecycle
-`ToolboxScreen` SHALL contain an MCP entry that opens a Material 3 management screen. The screen SHALL expose enabled/running/error status, public port, advertised addresses, start/stop/restart actions, allowed Origins, and Token create/edit/disable/delete operations. Port or listener-affecting changes SHALL require a controlled restart and SHALL preserve unrelated file-share services.
+`ToolboxScreen` SHALL contain an MCP entry that opens a Material 3 management screen. The screen SHALL expose enabled/running/error status, a switch that starts or stops the service, public port, advertised addresses, and Token create/edit/disable/delete operations. Port or listener-affecting changes SHALL restart the service when the user applies them, and SHALL preserve unrelated file-share services.
 
 #### Scenario: Enable MCP service
 - **WHEN** the user enables MCP on a supported native platform

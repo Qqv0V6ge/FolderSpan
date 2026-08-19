@@ -177,7 +177,7 @@ val commonScreenModule = module {
                 .toSet()
         }
     }
-    single { McpHttpSecurityPolicy(get(), allowedOriginsProvider = { get<McpServerSettingsStore>().read().allowedOrigins }) }
+    single { McpHttpSecurityPolicy(get()) }
     single { McpHttpRequestHandler(get(), get(), get()) }
     single<McpHttpServiceInterface> { McpHttpService(get()) }
 }

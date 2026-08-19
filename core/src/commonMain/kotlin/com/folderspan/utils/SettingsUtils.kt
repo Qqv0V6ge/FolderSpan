@@ -296,8 +296,6 @@ object McpSettings {
 
     fun getPort(defaultPort: Int): Int = settings.getInt(SettingsUtils.KEY_MCP_PORT, defaultPort)
 
-    fun getAllowedOriginsJson(): String = settings.getString(SettingsUtils.KEY_MCP_ALLOWED_ORIGINS, "[]")
-
     fun putEnabled(enabled: Boolean) {
         settings.putBoolean(SettingsUtils.KEY_MCP_ENABLED, enabled)
     }
@@ -306,8 +304,8 @@ object McpSettings {
         settings.putInt(SettingsUtils.KEY_MCP_PORT, port)
     }
 
-    fun putAllowedOriginsJson(value: String) {
-        settings.putString(SettingsUtils.KEY_MCP_ALLOWED_ORIGINS, value)
+    fun clearAllowedOrigins() {
+        settings.remove(SettingsUtils.KEY_MCP_ALLOWED_ORIGINS)
     }
 }
 

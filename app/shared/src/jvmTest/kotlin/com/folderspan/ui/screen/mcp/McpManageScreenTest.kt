@@ -75,15 +75,20 @@ class McpManageScreenTest {
     }
 
     @Test
-    fun endpointPickerShowsEachAddressOnceAndPrefersHttps() {
+    fun endpointPickerShowsEachAddressOnceAndCanSwitchHttpHttps() {
         val http = endpoint(scheme = "http", host = "192.168.1.25")
         val https = endpoint(scheme = "https", host = "192.168.1.25")
         val other = endpoint(scheme = "https", host = "10.0.0.8")
-        val endpoints = preferredMcpEndpoints(listOf(http, other, https))
+        val endpoints = listOf(http, other, https)
 
-        assertEquals(listOf(other, https), endpoints)
+        assertEquals(listOf(other, https), preferredMcpEndpoints(endpoints))
         assertEquals(listOf(other), filterMcpEndpoints(endpoints, "10.0.0.8"))
-        assertEquals(listOf(other, https), filterMcpEndpoints(endpoints, "HTTPS"))
+        assertEquals(listOf(https), filterMcpEndpoints(endpoints, "192.168"))
+        assertEquals(emptyList(), filterMcpEndpoints(endpoints, "https"))
+        assertEquals(emptyList(), filterMcpEndpoints(endpoints, "8042"))
+        assertEquals("http", resolveMcpEndpoint(endpoints, https.selectionKey(), "http")?.scheme)
+        assertEquals("https", resolveMcpEndpoint(endpoints, https.selectionKey(), "https")?.scheme)
+        assertEquals(setOf("http", "https"), mcpSchemesForAddress(endpoints, https.selectionKey()))
         assertEquals(listOf(http), preferredMcpEndpoints(listOf(http)))
     }
 
@@ -97,19 +102,16 @@ class McpManageScreenTest {
 
         val service = onNodeWithTag("mcp-test-service").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         val endpoints = onNodeWithTag("mcp-test-endpoints").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        val origins = onNodeWithTag("mcp-test-origins").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         val tokens = onNodeWithTag("mcp-test-tokens").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
 
         assertEquals(service.left, endpoints.left)
-        assertEquals(service.left, origins.left)
         assertEquals(service.left, tokens.left)
         assertTrue(endpoints.top > service.top)
-        assertTrue(origins.top > endpoints.top)
-        assertTrue(tokens.top > origins.top)
+        assertTrue(tokens.top > endpoints.top)
     }
 
     @Test
-    fun wideLayoutKeepsServiceEndpointsAndOriginsLeftAndTokensRight() = runComposeUiTest {
+    fun wideLayoutKeepsServiceAndEndpointsLeftAndTokensRight() = runComposeUiTest {
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 TestMcpLayout(width = 900)
@@ -118,13 +120,10 @@ class McpManageScreenTest {
 
         val service = onNodeWithTag("mcp-test-service").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         val endpoints = onNodeWithTag("mcp-test-endpoints").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        val origins = onNodeWithTag("mcp-test-origins").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         val tokens = onNodeWithTag("mcp-test-tokens").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
 
         assertEquals(service.left, endpoints.left)
-        assertEquals(service.left, origins.left)
         assertTrue(endpoints.top > service.top)
-        assertTrue(origins.top > endpoints.top)
         assertEquals(service.top, tokens.top)
         assertTrue(tokens.left > service.left)
     }
@@ -235,7 +234,6 @@ private fun TestMcpLayout(width: Int) {
         primaryColumn = {
             TestSectionCard("mcp-test-service")
             TestSectionCard("mcp-test-endpoints")
-            TestSectionCard("mcp-test-origins")
         },
         secondaryColumn = {
             TestSectionCard("mcp-test-tokens")

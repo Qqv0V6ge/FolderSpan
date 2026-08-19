@@ -4,7 +4,7 @@ FolderSpan 内置 MCP（Model Context Protocol）服务，让同一局域网中�
 
 ## 启用与访问
 
-1. 在 MCP 管理页设置监听端口（默认 `52137`）和允许的 Origin。
+1. 在 MCP 管理页设置监听端口（默认 `52137`）。
 2. 创建 Token 并选择最小必要 Scope。完整 Token 仅在创建或轮换后显示一次。
 3. 启用服务，复制管理页展示的局域网 URL。
 
@@ -111,12 +111,12 @@ Share 写入能力由远端握手协商；旧版本远端默认只读。上传�
 
 ## 安全与排错
 
-- 只允许管理页列出的 Origin；无 Origin 的原生客户端仍需通过 Host 校验。
+- 带 `Origin` 的请求只接受本机来源（`localhost` / `127.0.0.1` / `::1`）；无 Origin 的原生客户端仍需通过 Host 校验。
 - Host 必须是 loopback 或当前设备可广告地址，防止 DNS rebinding。
 - 请求体上限为 1 MiB；超限返回 `413`。并发请求、SSE 和会话容量超限返回 `429`。
 - 直接写入按 UTF-8 编码或 Base64 解码后的字节数限制为 512 KiB；编码错误、超限数据和负数元数据条件返回 `invalid_argument`，并且会在解析目标端点前被拒绝。
 - 缺失、错误或已禁用 Token 返回 `401`，并携带 `WWW-Authenticate: Bearer`。
 - MCP 业务错误使用稳定错误码，如 `invalid_argument`、`not_found`、`not_connected`、`permission_denied`、`unsupported`、`conflict`、`io_error`、`cancelled`，错误文本不会返回凭据。
 - 受保护路径错误只返回稳定敏感类别，不回显被拒绝的真实路径；敏感标记不会替代或扩大 Token Scope、设备角色与端点授权。
-- 端口被占用时管理页显示可恢复错误；修改端口或 Origin 后保存并重启即可。
+- 端口被占用时管理页显示可恢复错误；修改端口后点击「应用更改」会重启服务。
 - JS/Wasm 构建会明确显示 MCP 服务不受支持，不会开启监听端口。

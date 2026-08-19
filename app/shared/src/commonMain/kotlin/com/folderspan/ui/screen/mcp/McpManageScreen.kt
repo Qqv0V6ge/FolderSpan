@@ -31,20 +31,21 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.QrCode2
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SettingsEthernet
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -52,7 +53,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MultiChoiceSegmentedButtonRow
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -79,6 +79,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -93,9 +94,7 @@ import com.folderspan.permission.PermissionStatus
 import com.folderspan.permission.PlatformPermissionProvider
 import com.folderspan.service.mcp.McpServerSettings
 import com.folderspan.service.mcp.McpServerSettingsStore
-import com.folderspan.service.mcp.isValidMcpOrigin
 import com.folderspan.service.mcp.isValidMcpPort
-import com.folderspan.service.mcp.normalizeMcpOrigins
 import com.folderspan.service.mcp.auth.McpOneTimeTokenSecret
 import com.folderspan.service.mcp.auth.McpTokenRecord
 import com.folderspan.service.mcp.auth.McpTokenRepository
@@ -129,9 +128,6 @@ internal object McpManageScreen : AppScreenRoute {
 
         var savedSettings by remember { mutableStateOf(settingsStore.read()) }
         var portText by remember(savedSettings.port) { mutableStateOf(savedSettings.port.toString()) }
-        var originsText by remember(savedSettings.allowedOrigins) {
-            mutableStateOf(savedSettings.allowedOrigins.joinToString("\n"))
-        }
         var status by remember { mutableStateOf(service.status()) }
         var tokens by remember { mutableStateOf<List<McpTokenRecord>>(emptyList()) }
         var busy by remember { mutableStateOf(false) }
@@ -258,11 +254,18 @@ internal object McpManageScreen : AppScreenRoute {
                         settings = savedSettings,
                         status = status,
                         portText = portText,
-                        originsText = originsText,
                         busy = busy,
                         onPortChange = { portText = it.filter(Char::isDigit).take(5) },
                         onEnabledChange = ::requestServiceEnabled,
-                        onRestart = ::requestServiceRestart,
+                        onSavePort = { port ->
+                            val next = settingsStore.write(savedSettings.copy(port = port))
+                            savedSettings = next
+                            portText = next.port.toString()
+                            showMessage(AppStrings.ui_mcp_saved)
+                            if (next.enabled) {
+                                requestServiceRestart()
+                            }
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("mcp_service_card"),
@@ -284,36 +287,6 @@ internal object McpManageScreen : AppScreenRoute {
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("mcp_endpoint_card"),
-                    )
-
-                    val port = portText.toIntOrNull()
-                    val origins = parseMcpOriginDraft(originsText)
-                    val portValid = port != null && isValidMcpPort(port)
-                    val originsValid = origins.all(::isValidMcpOrigin)
-                    val changed = port != savedSettings.port ||
-                        normalizeMcpOrigins(origins) != savedSettings.allowedOrigins
-                    McpOriginCard(
-                        originsText = originsText,
-                        originsValid = originsValid,
-                        canSave = portValid && originsValid && changed && !busy,
-                        onOriginsChange = { originsText = it },
-                        onSave = {
-                            val next = McpServerSettings(
-                                enabled = savedSettings.enabled,
-                                port = requireNotNull(port),
-                                allowedOrigins = origins,
-                            ).let(settingsStore::write)
-                            savedSettings = next
-                            portText = next.port.toString()
-                            originsText = next.allowedOrigins.joinToString("\n")
-                            showMessage(AppStrings.ui_mcp_saved)
-                            if (next.enabled) {
-                                requestServiceRestart()
-                            }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("mcp_origin_card"),
                     )
                 },
                 secondaryColumn = {
@@ -544,18 +517,35 @@ internal fun preferredMcpEndpoints(endpoints: List<McpAdvertisedEndpoint>): List
         }
         .sortedWith(compareBy(McpAdvertisedEndpoint::host, McpAdvertisedEndpoint::port))
 
+internal fun mcpSchemesForAddress(
+    endpoints: List<McpAdvertisedEndpoint>,
+    addressKey: String?,
+): Set<String> = endpoints
+    .filter { endpoint -> endpoint.selectionKey() == addressKey }
+    .map { endpoint -> endpoint.scheme.lowercase() }
+    .toSet()
+
+internal fun resolveMcpEndpoint(
+    endpoints: List<McpAdvertisedEndpoint>,
+    addressKey: String?,
+    scheme: String,
+): McpAdvertisedEndpoint? {
+    val matches = endpoints.filter { endpoint -> endpoint.selectionKey() == addressKey }
+        .ifEmpty { preferredMcpEndpoints(endpoints) }
+    return matches.firstOrNull { endpoint -> endpoint.scheme.equals(scheme, ignoreCase = true) }
+        ?: matches.firstOrNull { endpoint -> endpoint.scheme.equals("https", ignoreCase = true) }
+        ?: matches.firstOrNull()
+}
+
 internal fun filterMcpEndpoints(
     endpoints: List<McpAdvertisedEndpoint>,
     query: String,
 ): List<McpAdvertisedEndpoint> {
+    val uniqueAddresses = preferredMcpEndpoints(endpoints)
     val normalizedQuery = query.trim()
-    if (normalizedQuery.isEmpty()) return endpoints
-    return endpoints.filter { endpoint ->
-        endpoint.host.contains(normalizedQuery, ignoreCase = true) ||
-            endpoint.scheme.contains(normalizedQuery, ignoreCase = true) ||
-            endpoint.port.toString().contains(normalizedQuery) ||
-            endpoint.statefulUrl.contains(normalizedQuery, ignoreCase = true) ||
-            endpoint.statelessUrl.contains(normalizedQuery, ignoreCase = true)
+    if (normalizedQuery.isEmpty()) return uniqueAddresses
+    return uniqueAddresses.filter { endpoint ->
+        endpoint.host.contains(normalizedQuery, ignoreCase = true)
     }
 }
 
@@ -611,12 +601,6 @@ internal fun McpManageResponsiveLayout(
     }
 }
 
-internal fun parseMcpOriginDraft(value: String): List<String> = value
-    .lineSequence()
-    .map(String::trim)
-    .filter(String::isNotEmpty)
-    .toList()
-
 @Composable
 private fun McpSectionCard(
     title: String,
@@ -658,56 +642,49 @@ private fun McpServiceCard(
     settings: McpServerSettings,
     status: McpHttpServiceStatus,
     portText: String,
-    originsText: String,
     busy: Boolean,
     onPortChange: (String) -> Unit,
     onEnabledChange: (Boolean) -> Unit,
-    onRestart: () -> Unit,
+    onSavePort: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val port = portText.toIntOrNull()
     val portValid = port != null && isValidMcpPort(port)
-    val pendingListenerChanges = port != settings.port ||
-        normalizeMcpOrigins(parseMcpOriginDraft(originsText)) != settings.allowedOrigins
+    val pendingPortChange = port != settings.port
     McpSectionCard(
         title = AppStrings.ui_mcp_service_status,
         modifier = modifier,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .semantics { liveRegion = LiveRegionMode.Polite },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(McpDimensions.smallGap),
-        ) {
-            Icon(
-                imageVector = if (status.running) Icons.Default.CheckCircle else Icons.Default.Error,
-                contentDescription = null,
-                tint = if (status.running) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Column(modifier = Modifier.weight(1f)) {
+        action = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(McpDimensions.smallGap),
+            ) {
                 Text(
-                    text = if (status.running) AppStrings.ui_mcp_running else AppStrings.ui_mcp_stopped,
+                    text = if (settings.enabled) AppStrings.ui_mcp_running else AppStrings.ui_mcp_stopped,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     style = MaterialTheme.typography.titleMedium,
                 )
-                Text(
-                    text = if (status.supported) AppStrings.ui_mcp_supported else AppStrings.ui_mcp_unsupported,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Switch(
+                    checked = settings.enabled,
+                    onCheckedChange = onEnabledChange,
+                    enabled = status.supported && !busy && !pendingPortChange,
+                    modifier = Modifier
+                        .sizeIn(
+                            minWidth = McpDimensions.touchTarget,
+                            minHeight = McpDimensions.touchTarget,
+                        )
+                        .semantics { contentDescription = AppStrings.ui_mcp_enable },
                 )
             }
-            Switch(
-                checked = settings.enabled,
-                onCheckedChange = onEnabledChange,
-                enabled = status.supported && !busy && !pendingListenerChanges,
-                modifier = Modifier.sizeIn(minWidth = McpDimensions.touchTarget, minHeight = McpDimensions.touchTarget),
+        },
+    ) {
+        if (!status.supported) {
+            Text(
+                text = AppStrings.ui_mcp_unsupported,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Text(
-            text = AppStrings.ui_mcp_management_description,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         OutlinedTextField(
             value = portText,
             onValueChange = onPortChange,
@@ -730,17 +707,18 @@ private fun McpServiceCard(
                 style = MaterialTheme.typography.bodySmall,
             )
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(McpDimensions.smallGap, Alignment.End),
-        ) {
-            OutlinedButton(
-                onClick = onRestart,
-                enabled = status.supported && settings.enabled && portValid && !busy && !pendingListenerChanges,
-                modifier = Modifier.sizeIn(minHeight = McpDimensions.touchTarget),
+        if (status.supported && pendingPortChange) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
             ) {
-                Icon(Icons.Default.Refresh, contentDescription = null)
-                Text(AppStrings.ui_restart)
+                Button(
+                    onClick = { onSavePort(requireNotNull(port)) },
+                    enabled = portValid && !busy,
+                    modifier = Modifier.sizeIn(minHeight = McpDimensions.touchTarget),
+                ) {
+                    Text(AppStrings.ui_mcp_save_restart)
+                }
             }
         }
     }
@@ -753,24 +731,37 @@ private fun McpEndpointCard(
     onCopy: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val endpoints = remember(status.endpoints) {
+    val addresses = remember(status.endpoints) {
         preferredMcpEndpoints(status.endpoints)
     }
-    var selectedEndpointKey by remember { mutableStateOf<String?>(null) }
+    var selectedAddressKey by remember { mutableStateOf<String?>(null) }
+    var selectedScheme by remember { mutableStateOf("https") }
     var showEndpointPicker by remember { mutableStateOf(false) }
-    val selectedEndpoint = endpoints.firstOrNull { endpoint ->
-        endpoint.selectionKey() == selectedEndpointKey
-    } ?: endpoints.firstOrNull()
+    val selectedEndpoint = resolveMcpEndpoint(
+        endpoints = status.endpoints,
+        addressKey = selectedAddressKey ?: addresses.firstOrNull()?.selectionKey(),
+        scheme = selectedScheme,
+    )
+    val availableSchemes = mcpSchemesForAddress(
+        endpoints = status.endpoints,
+        addressKey = selectedEndpoint?.selectionKey(),
+    )
 
     McpSectionCard(
         title = AppStrings.ui_mcp_endpoints,
         modifier = modifier,
-        action = if (endpoints.size > 1) {
+        action = if (addresses.isNotEmpty()) {
             {
-                TextButton(
+                Button(
                     onClick = { showEndpointPicker = true },
                     modifier = Modifier.sizeIn(minHeight = McpDimensions.touchTarget),
                 ) {
+                    Icon(
+                        imageVector = Icons.Default.SwapHoriz,
+                        contentDescription = null,
+                        modifier = Modifier.size(ButtonDefaults.IconSize),
+                    )
+                    Spacer(modifier = Modifier.size(ButtonDefaults.IconSpacing))
                     Text(AppStrings.ui_mcp_choose_address)
                 }
             }
@@ -785,60 +776,11 @@ private fun McpEndpointCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
-            if (endpoints.size > 1) {
-                Text(
-                    text = AppStrings.ui_mcp_available_addresses_arg0.format(arg0 = endpoints.size.toString()),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Surface(
-                color = if (selectedEndpoint.scheme == "https") {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainerHighest
-                },
-                contentColor = if (selectedEndpoint.scheme == "https") {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                },
-                shape = MaterialTheme.shapes.medium,
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(McpDimensions.gap),
-                    verticalArrangement = Arrangement.spacedBy(McpDimensions.smallGap),
-                ) {
-                    Text(
-                        text = if (selectedEndpoint.scheme == "https") {
-                            AppStrings.ui_mcp_encrypted_connection
-                        } else {
-                            AppStrings.ui_mcp_standard_connection
-                        },
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                    SelectionContainer {
-                        Text(
-                            text = selectedEndpoint.host,
-                            style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Monospace),
-                        )
-                    }
-                }
-            }
-            Text(
-                text = AppStrings.ui_mcp_endpoint_help,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            McpSchemeToggle(
+                selectedScheme = selectedEndpoint.scheme,
+                availableSchemes = availableSchemes,
+                onSchemeChange = { selectedScheme = it },
             )
-            if (selectedEndpoint.scheme == "http") {
-                Text(
-                    text = AppStrings.ui_mcp_http_warning,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
             McpCopyRow(
                 label = AppStrings.ui_mcp_stateful_endpoint,
                 value = selectedEndpoint.statefulUrl,
@@ -871,10 +813,10 @@ private fun McpEndpointCard(
 
     if (showEndpointPicker) {
         McpEndpointPickerDialog(
-            endpoints = endpoints,
+            endpoints = addresses,
             selectedEndpointKey = selectedEndpoint?.selectionKey(),
             onSelect = { endpoint ->
-                selectedEndpointKey = endpoint.selectionKey()
+                selectedAddressKey = endpoint.selectionKey()
                 showEndpointPicker = false
             },
             onDismiss = { showEndpointPicker = false },
@@ -907,7 +849,7 @@ private fun McpCopyRow(
                 Text(
                     text = value,
                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                    maxLines = 3,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -928,6 +870,31 @@ private fun McpCopyRow(
             modifier = Modifier.sizeIn(minWidth = McpDimensions.touchTarget, minHeight = McpDimensions.touchTarget),
         ) {
             Icon(Icons.Default.ContentCopy, contentDescription = copyDescription)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun McpSchemeToggle(
+    selectedScheme: String,
+    availableSchemes: Set<String>,
+    onSchemeChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val schemes = listOf("http", "https")
+    SingleChoiceSegmentedButtonRow(modifier = modifier.fillMaxWidth()) {
+        schemes.forEachIndexed { index, scheme ->
+            SegmentedButton(
+                selected = selectedScheme.equals(scheme, ignoreCase = true),
+                onClick = { onSchemeChange(scheme) },
+                enabled = scheme in availableSchemes,
+                shape = SegmentedButtonDefaults.itemShape(
+                    index = index,
+                    count = schemes.size,
+                ),
+                label = { Text(scheme.uppercase()) },
+            )
         }
     }
 }
@@ -982,15 +949,6 @@ private fun McpEndpointPickerDialog(
                                         text = endpoint.host,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                supportingContent = {
-                                    Text(
-                                        text = if (endpoint.scheme == "https") {
-                                            AppStrings.ui_mcp_encrypted_connection
-                                        } else {
-                                            AppStrings.ui_mcp_standard_connection
-                                        },
                                     )
                                 },
                                 leadingContent = {
@@ -1061,11 +1019,6 @@ private fun McpQrCodeDialog(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(McpDimensions.gap),
             ) {
-                Text(
-                    text = AppStrings.ui_mcp_qr_description,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
                 Box(
                     modifier = Modifier.size(McpDimensions.qrCodeSize),
                     contentAlignment = Alignment.Center,
@@ -1110,52 +1063,6 @@ private fun McpQrCodeDialog(
             }
         },
     )
-}
-
-@Composable
-private fun McpOriginCard(
-    originsText: String,
-    originsValid: Boolean,
-    canSave: Boolean,
-    onOriginsChange: (String) -> Unit,
-    onSave: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    McpSectionCard(
-        title = AppStrings.ui_mcp_origins,
-        modifier = modifier,
-    ) {
-        Text(
-            text = AppStrings.ui_mcp_origins_description,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        OutlinedTextField(
-            value = originsText,
-            onValueChange = onOriginsChange,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 128.dp),
-            label = { Text(AppStrings.ui_mcp_origins) },
-            placeholder = { Text(AppStrings.ui_mcp_origins_hint) },
-            minLines = 4,
-            isError = !originsValid,
-            supportingText = {
-                Text(
-                    if (originsValid) AppStrings.ui_mcp_restart_required else AppStrings.ui_mcp_invalid_origin
-                )
-            },
-        )
-        Button(
-            onClick = onSave,
-            enabled = canSave,
-            modifier = Modifier
-                .align(Alignment.End)
-                .sizeIn(minHeight = McpDimensions.touchTarget),
-        ) {
-            Text(AppStrings.ui_mcp_save_restart)
-        }
-    }
 }
 
 @Composable
@@ -1242,39 +1149,24 @@ private fun McpPermissionSummary(
         contentColor = contentColor,
         shape = MaterialTheme.shapes.medium,
     ) {
-        Column(
-            modifier = Modifier.padding(McpDimensions.gap),
+        FlowRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(McpDimensions.gap),
+            horizontalArrangement = Arrangement.spacedBy(McpDimensions.smallGap),
             verticalArrangement = Arrangement.spacedBy(McpDimensions.smallGap),
         ) {
-            Text(
-                text = if (enabled) level.title() else AppStrings.ui_mcp_token_disabled,
-                style = MaterialTheme.typography.titleSmall,
-            )
-            Text(
-                text = if (enabled) level.description() else AppStrings.ui_mcp_disabled_effect,
-                style = MaterialTheme.typography.bodySmall,
-            )
-            Text(
-                text = AppStrings.ui_mcp_permission_range,
-                style = MaterialTheme.typography.labelMedium,
-            )
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(McpDimensions.smallGap),
-                verticalArrangement = Arrangement.spacedBy(McpDimensions.smallGap),
-            ) {
-                mcpPermissionGroups(scopes).forEach { group ->
-                    Surface(
-                        color = MaterialTheme.colorScheme.surface,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                        shape = MaterialTheme.shapes.extraLarge,
-                    ) {
-                        Text(
-                            text = group.label(),
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                    }
+            mcpPermissionGroups(scopes).forEach { group ->
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    shape = MaterialTheme.shapes.extraLarge,
+                ) {
+                    Text(
+                        text = group.label(),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
                 }
             }
         }
@@ -1296,7 +1188,7 @@ private fun McpTokenCard(
         title = AppStrings.ui_mcp_tokens,
         modifier = modifier,
         action = {
-            IconButton(
+            FilledIconButton(
                 onClick = onCreate,
                 enabled = !busy,
                 modifier = Modifier.sizeIn(minWidth = McpDimensions.touchTarget, minHeight = McpDimensions.touchTarget),
@@ -1305,11 +1197,6 @@ private fun McpTokenCard(
             }
         },
     ) {
-        Text(
-            text = AppStrings.ui_mcp_tokens_description,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         if (tokens.isEmpty()) {
             Text(
                 text = AppStrings.ui_mcp_no_tokens,
@@ -1344,11 +1231,6 @@ internal fun McpTokenItemCard(
 ) {
     var expanded by remember(token.lookupId) { mutableStateOf(false) }
     val permissionLevel = mcpPermissionLevel(token.scopes)
-    val statusLabel = if (token.enabled) {
-        AppStrings.ui_mcp_token_enabled
-    } else {
-        AppStrings.ui_mcp_token_disabled
-    }
     val containerColor = if (token.enabled) {
         MaterialTheme.colorScheme.surface
     } else {
@@ -1372,13 +1254,11 @@ internal fun McpTokenItemCard(
             },
             supportingContent = {
                 Text(
-                    text = "${AppStrings.ui_mcp_lookup_id}: ${token.lookupId}",
-                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                )
-            },
-            overlineContent = {
-                Text(
-                    text = "$statusLabel · ${permissionLevel.title()}",
+                    text = if (token.enabled) {
+                        permissionLevel.title()
+                    } else {
+                        "${AppStrings.ui_mcp_token_disabled} · ${permissionLevel.title()}"
+                    },
                 )
             },
             trailingContent = {
@@ -1416,10 +1296,19 @@ internal fun McpTokenItemCard(
                     modifier = Modifier.padding(McpDimensions.cardPadding),
                     verticalArrangement = Arrangement.spacedBy(McpDimensions.gap),
                 ) {
-                    McpPermissionSummary(
-                        scopes = token.scopes,
-                        enabled = token.enabled,
-                    )
+                    if (permissionLevel == McpPermissionLevel.Custom) {
+                        McpPermissionSummary(
+                            scopes = token.scopes,
+                            enabled = token.enabled,
+                        )
+                    }
+                    SelectionContainer {
+                        Text(
+                            text = "${AppStrings.ui_mcp_lookup_id}  ${token.lookupId}",
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     HorizontalDivider()
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
@@ -1495,11 +1384,6 @@ private fun McpTokenEditorDialog(
                             modifier = Modifier.semantics { heading() },
                             style = MaterialTheme.typography.headlineSmall,
                         )
-                        Text(
-                            text = AppStrings.ui_mcp_token_editor_description,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
 
                     HorizontalDivider()
@@ -1527,7 +1411,6 @@ private fun McpTokenEditorDialog(
                         item(key = "permission-presets") {
                             McpTokenEditorSection(
                                 title = AppStrings.ui_mcp_quick_permissions,
-                                supportingText = AppStrings.ui_mcp_quick_permissions_description,
                             ) {
                                 SingleChoiceSegmentedButtonRow(
                                     modifier = Modifier.fillMaxWidth(),
@@ -1560,7 +1443,6 @@ private fun McpTokenEditorDialog(
                         item(key = "permission-groups") {
                             McpTokenEditorSection(
                                 title = AppStrings.ui_mcp_scopes,
-                                supportingText = AppStrings.ui_mcp_scopes_description,
                             ) {
                                 McpPermissionEditorGrid(
                                     groups = allPermissionGroups,
@@ -1607,24 +1489,16 @@ private fun McpTokenEditorDialog(
 @Composable
 private fun McpTokenEditorSection(
     title: String,
-    supportingText: String,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
         verticalArrangement = Arrangement.spacedBy(McpDimensions.gap),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(McpDimensions.sectionLabelGap)) {
-            Text(
-                text = title,
-                modifier = Modifier.semantics { heading() },
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Text(
-                text = supportingText,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        Text(
+            text = title,
+            modifier = Modifier.semantics { heading() },
+            style = MaterialTheme.typography.titleMedium,
+        )
         content()
     }
 }
@@ -1641,13 +1515,6 @@ private fun McpTokenPermissionOverview(scopes: Set<McpTokenScope>) {
         ListItem(
             headlineContent = { Text(permissionLevel.title()) },
             supportingContent = { Text(permissionLevel.description()) },
-            overlineContent = {
-                Text(
-                    AppStrings.ui_mcp_selected_permissions_arg0.format(
-                        arg0 = scopes.size.toString(),
-                    )
-                )
-            },
             leadingContent = {
                 Icon(
                     imageVector = Icons.Default.CheckCircle,
@@ -1658,7 +1525,6 @@ private fun McpTokenPermissionOverview(scopes: Set<McpTokenScope>) {
                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
                 headlineColor = MaterialTheme.colorScheme.onSecondaryContainer,
                 supportingColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                overlineColor = MaterialTheme.colorScheme.onSecondaryContainer,
                 leadingIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
             ),
         )
@@ -1797,7 +1663,6 @@ internal fun McpOneTimeSecretDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(McpDimensions.gap),
             ) {
-                Text(AppStrings.ui_mcp_secret_description)
                 McpCopyableCodeCard(
                     label = AppStrings.ui_mcp_complete_token,
                     value = secret,
@@ -1895,7 +1760,6 @@ private object McpDimensions {
     val cardPadding = 16.dp
     val gap = 12.dp
     val smallGap = 8.dp
-    val sectionLabelGap = 4.dp
     val touchTarget = 48.dp
     val endpointPickerHeight = 360.dp
     val qrCodeSize = 240.dp

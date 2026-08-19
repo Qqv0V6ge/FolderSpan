@@ -78,10 +78,9 @@ class McpHttpRequestHandlerTest {
     private val handler = McpHttpRequestHandler(
         tokenRepository = repository,
         transport = RawMcpStreamableHttpTransport(registry, "test"),
-        securityPolicy = McpHttpSecurityPolicy(
-            allowedHostProvider = McpAllowedHostProvider { setOf("192.168.1.20") },
-            allowedOriginsProvider = { listOf("https://automation.example") },
-        ),
+            securityPolicy = McpHttpSecurityPolicy(
+                allowedHostProvider = McpAllowedHostProvider { setOf("192.168.1.20") },
+            ),
     )
 
     @AfterTest
