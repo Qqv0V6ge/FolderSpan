@@ -181,7 +181,7 @@
     <string name="network_region_label">区域</string>
     <string name="network_force_path_style_label">强制路径样式</string>
     <string name="network_token_label">令牌</string>
-    <string name="webrtc_label">WebRTC</string>
+    <string name="webrtc_label">跨网设备</string>
     <string name="webrtc_room_id_label">Room ID</string>
     <string name="webrtc_stun_url_label">STUN URL</string>
     <string name="webrtc_turn_url_label">TURN URL</string>
@@ -853,10 +853,10 @@
     <string name="ui_nickname_optional">昵称（选填）</string>
     <string name="ui_show_invisible_characters">显示不可见字符</string>
     <string name="ui_display_format">显示与格式</string>
-    <string name="ui_show_webrtc_page_sidebar">显示侧边栏中的 WebRTC 页面</string>
+    <string name="ui_show_webrtc_page_sidebar">显示侧边栏中的跨网设备</string>
     <string name="ui_show_sync_page_sidebar">显示侧边栏中的同步页面</string>
     <string name="ui_show_web_pages_sidebar">显示侧边栏中的网络页面</string>
-    <string name="ui_show_device_page_sidebar">显示侧边栏中的设备页面</string>
+    <string name="ui_show_device_page_sidebar">显示侧边栏中的局域网设备</string>
     <string name="ui_display_complete_device_menu_click_copy">显示完整 Device Menu，并点击“复制”</string>
     <string name="ui_display_full_network_menu_click_copy">显示完整网络菜单，并点击“复制”</string>
     <string name="ui_show_password">显示密码</string>
@@ -1211,7 +1211,7 @@
     <string name="ui_device_source_delete_path">设备源/删除路径</string>
     <string name="ui_device_source_path">设备源路径</string>
     <string name="ui_device_target_directory">设备目标目录</string>
-    <string name="ui_device_management">设备管理</string>
+    <string name="ui_device_management">局域网设备</string>
     <string name="ui_device_type">设备类型</string>
     <string name="ui_device_role">设备角色</string>
     <string name="ui_device_authentication_failed">设备身份验证失败</string>

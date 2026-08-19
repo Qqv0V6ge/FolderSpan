@@ -58,14 +58,9 @@ internal class ToolboxScreen : AppScreenRoute {
         val navigator = LocalAppNavigator.currentOrThrow
         val tools = listOf(
             ToolboxEntry(
-                title = AppStrings.ui_synchronization_management,
-                icon = Icons.Default.Sync,
-                onClick = { navigator.push(SyncManageScreen) },
-            ),
-            ToolboxEntry(
-                title = AppStrings.ui_network_management,
-                icon = Icons.Default.Language,
-                onClick = { navigator.push(NetworkManageScreen()) },
+                title = AppStrings.ui_device_management,
+                icon = Icons.Default.Devices,
+                onClick = { navigator.push(DeviceScreen()) },
             ),
             ToolboxEntry(
                 title = AppStrings.webrtc_label,
@@ -73,14 +68,19 @@ internal class ToolboxScreen : AppScreenRoute {
                 onClick = { navigator.push(WebRtcRoomManageScreen()) },
             ),
             ToolboxEntry(
-                title = AppStrings.ui_device_management,
-                icon = Icons.Default.Devices,
-                onClick = { navigator.push(DeviceScreen()) },
-            ),
-            ToolboxEntry(
-                title = AppStrings.ui_share,
+                title = AppStrings.ui_share_management,
                 icon = Icons.Default.Share,
                 onClick = { navigator.push(FileShareManageScreen()) },
+            ),
+            ToolboxEntry(
+                title = AppStrings.ui_network_management,
+                icon = Icons.Default.Language,
+                onClick = { navigator.push(NetworkManageScreen()) },
+            ),
+            ToolboxEntry(
+                title = AppStrings.ui_synchronization_management,
+                icon = Icons.Default.Sync,
+                onClick = { navigator.push(SyncManageScreen) },
             ),
             ToolboxEntry(
                 title = AppStrings.ui_filter_type,

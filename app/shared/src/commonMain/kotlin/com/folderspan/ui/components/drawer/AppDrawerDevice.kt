@@ -218,7 +218,7 @@ internal fun LazyListScope.appDrawerDevice(uiState: AppDrawerDeviceUiState) {
             key = "drawer_device_http_label",
             contentType = "drawer_device_section_label",
         ) {
-            DeviceTransportSectionLabel("HTTP")
+            DeviceTransportSectionLabel(AppStrings.ui_device_management)
         }
         items(
             items = uiState.httpDevices,
@@ -239,7 +239,7 @@ internal fun LazyListScope.appDrawerDevice(uiState: AppDrawerDeviceUiState) {
             key = "drawer_device_webrtc_label",
             contentType = "drawer_device_section_label",
         ) {
-            DeviceTransportSectionLabel("WebRTC")
+            DeviceTransportSectionLabel(AppStrings.webrtc_label)
         }
         items(
             items = uiState.webRtcDevices,

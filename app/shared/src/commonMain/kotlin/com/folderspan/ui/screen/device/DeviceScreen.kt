@@ -526,7 +526,7 @@ class DeviceScreen : AppScreenRoute {
             topBar = {
                 TopAppBar(
                     title = {
-                        Text(if (selectionMode) AppStrings.ui_arg0_items_selected.format(arg0 = (selectedDeviceIds.size).toString()) else AppStrings.ui_equipment)
+                        Text(if (selectionMode) AppStrings.ui_arg0_items_selected.format(arg0 = (selectedDeviceIds.size).toString()) else AppStrings.ui_device_management)
                     },
                     navigationIcon = {
                         IconButton(

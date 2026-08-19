@@ -181,7 +181,7 @@
     <string name="network_region_label">Region</string>
     <string name="network_force_path_style_label">Force path style</string>
     <string name="network_token_label">Token</string>
-    <string name="webrtc_label">WebRTC</string>
+    <string name="webrtc_label">Cross-network devices</string>
     <string name="webrtc_room_id_label">Room ID</string>
     <string name="webrtc_stun_url_label">STUN URL</string>
     <string name="webrtc_turn_url_label">TURN URL</string>
@@ -853,10 +853,10 @@
     <string name="ui_nickname_optional">Nickname (optional)</string>
     <string name="ui_show_invisible_characters">Show invisible characters</string>
     <string name="ui_display_format">Display and format</string>
-    <string name="ui_show_webrtc_page_sidebar">Show WebRTC page in sidebar</string>
+    <string name="ui_show_webrtc_page_sidebar">Show cross-network devices in the sidebar</string>
     <string name="ui_show_sync_page_sidebar">Show sync page in sidebar</string>
     <string name="ui_show_web_pages_sidebar">Show web pages in sidebar</string>
-    <string name="ui_show_device_page_sidebar">Show device page in sidebar</string>
+    <string name="ui_show_device_page_sidebar">Show LAN devices in the sidebar</string>
     <string name="ui_display_complete_device_menu_click_copy">Display the complete Device Menu and click "Copy"</string>
     <string name="ui_display_full_network_menu_click_copy">Display the full network menu and click "Copy"</string>
     <string name="ui_show_password">Show password</string>
@@ -1211,7 +1211,7 @@
     <string name="ui_device_source_delete_path">Device source/delete path</string>
     <string name="ui_device_source_path">Device source path</string>
     <string name="ui_device_target_directory">Device target directory</string>
-    <string name="ui_device_management">Device management</string>
+    <string name="ui_device_management">LAN devices</string>
     <string name="ui_device_type">Device type</string>
     <string name="ui_device_role">Device role</string>
     <string name="ui_device_authentication_failed">Device authentication failed</string>

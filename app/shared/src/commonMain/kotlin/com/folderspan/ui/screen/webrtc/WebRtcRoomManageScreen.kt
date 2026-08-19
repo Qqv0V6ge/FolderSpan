@@ -210,7 +210,7 @@ class WebRtcRoomManageScreen : AppScreenRoute {
                             if (selectionMode) {
                                 AppStrings.ui_arg0_items_selected.format(arg0 = (selectedRoomIds.size).toString())
                             } else {
-                                AppStrings.ui_webrtc_room
+                                AppStrings.webrtc_label
                             }
                         )
                     },

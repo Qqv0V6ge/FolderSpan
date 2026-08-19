@@ -35,7 +35,7 @@ class ToolboxScreenTest {
         assertIs<FileFilterScreen>(AppRoutePayloadStore.resolve(filterRoute))
 
         navigator.pop()
-        onNodeWithText(AppStrings.ui_share).performScrollTo().performClick()
+        onNodeWithText(AppStrings.ui_share_management).performScrollTo().performClick()
         val shareRoute = assertIs<AppRoute.Payload>(navigator.currentRoute)
         assertIs<FileShareManageScreen>(AppRoutePayloadStore.resolve(shareRoute))
         navigator.pop()
