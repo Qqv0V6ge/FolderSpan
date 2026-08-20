@@ -63,7 +63,7 @@ internal class ToolboxScreen : AppScreenRoute {
                 onClick = { navigator.push(DeviceScreen()) },
             ),
             ToolboxEntry(
-                title = AppStrings.webrtc_label,
+                title = AppStrings.ui_cross_network_management,
                 icon = Icons.Default.Link,
                 onClick = { navigator.push(WebRtcRoomManageScreen()) },
             ),

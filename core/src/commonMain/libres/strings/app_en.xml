@@ -182,6 +182,7 @@
     <string name="network_force_path_style_label">Force path style</string>
     <string name="network_token_label">Token</string>
     <string name="webrtc_label">Cross-network devices</string>
+    <string name="ui_cross_network_management">Cross-network management</string>
     <string name="webrtc_room_id_label">Room ID</string>
     <string name="webrtc_stun_url_label">STUN URL</string>
     <string name="webrtc_turn_url_label">TURN URL</string>
@@ -1213,7 +1214,8 @@
     <string name="ui_device_source_delete_path">Device source/delete path</string>
     <string name="ui_device_source_path">Device source path</string>
     <string name="ui_device_target_directory">Device target directory</string>
-    <string name="ui_device_management">LAN devices</string>
+    <string name="ui_lan_devices">LAN devices</string>
+    <string name="ui_device_management">Device management</string>
     <string name="ui_device_type">Device type</string>
     <string name="ui_device_role">Device role</string>
     <string name="ui_device_authentication_failed">Device authentication failed</string>

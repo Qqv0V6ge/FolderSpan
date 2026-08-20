@@ -218,7 +218,7 @@ internal fun LazyListScope.appDrawerDevice(uiState: AppDrawerDeviceUiState) {
             key = "drawer_device_http_label",
             contentType = "drawer_device_section_label",
         ) {
-            DeviceTransportSectionLabel(AppStrings.ui_device_management)
+            DeviceTransportSectionLabel(AppStrings.ui_lan_devices)
         }
         items(
             items = uiState.httpDevices,

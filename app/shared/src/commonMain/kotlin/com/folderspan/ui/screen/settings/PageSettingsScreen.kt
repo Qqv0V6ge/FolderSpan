@@ -72,7 +72,7 @@ class PageSettingsScreen : AppScreenRoute {
 
                 item {
                     PageVisibilitySwitchItem(
-                        title = AppStrings.ui_device_management,
+                        title = AppStrings.ui_lan_devices,
                         subtitle = AppStrings.ui_show_device_page_sidebar,
                         checked = isShowDevice,
                         onCheckedChange = drawerState::updateShowDevice

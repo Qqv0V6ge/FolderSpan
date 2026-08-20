@@ -182,6 +182,7 @@
     <string name="network_force_path_style_label">强制路径样式</string>
     <string name="network_token_label">令牌</string>
     <string name="webrtc_label">跨网设备</string>
+    <string name="ui_cross_network_management">跨网管理</string>
     <string name="webrtc_room_id_label">Room ID</string>
     <string name="webrtc_stun_url_label">STUN URL</string>
     <string name="webrtc_turn_url_label">TURN URL</string>
@@ -1213,7 +1214,8 @@
     <string name="ui_device_source_delete_path">设备源/删除路径</string>
     <string name="ui_device_source_path">设备源路径</string>
     <string name="ui_device_target_directory">设备目标目录</string>
-    <string name="ui_device_management">局域网设备</string>
+    <string name="ui_lan_devices">局域网设备</string>
+    <string name="ui_device_management">设备管理</string>
     <string name="ui_device_type">设备类型</string>
     <string name="ui_device_role">设备角色</string>
     <string name="ui_device_authentication_failed">设备身份验证失败</string>
