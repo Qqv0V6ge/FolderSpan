@@ -149,7 +149,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
     private val accountAutoConnectMutex = Mutex()
     private val accountAutoConnectInFlight = mutableSetOf<String>()
     private val accountAutoConnectRetryAfter = mutableMapOf<String, Long>()
-    private val client = createDiscoveryNoProxyHttpClient {
+    private val discoveryClientConfig: HttpClientConfig<*>.() -> Unit = {
         expectSuccess = false
         install(HttpTimeout) {
             requestTimeoutMillis = 1000
@@ -157,6 +157,8 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
             socketTimeoutMillis = 1000
         }
     }
+    private val discoveryPingPool = DiscoveryCapturingClientPool(config = discoveryClientConfig)
+    private val client = createDiscoveryNoProxyHttpClient(LeafCertificateCapture(), discoveryClientConfig)
     private val httpWebRtcDiscoveryClient = HttpWebRtcDiscoveryClient(client)
     private val webRtcController = MultiPeerWebRtcController(
         scope = mainScope,
@@ -734,8 +736,8 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
         }
         val discoveryChallenge = if (accountFeatureEnabled) newAccountDeviceNonce() else ""
         val encryptedTransport = usePlainHttpDeviceTransport()
-        val response = try {
-            client.post {
+        val pingHttp = discoveryPingPool.withClient { pingClient, capture ->
+            val response = pingClient.post {
                 url {
                     host = ip
                     path("/ping")
@@ -744,6 +746,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
                 }
 
                 contentType(ContentType.Application.ProtoBuf)
+                header(HttpHeaders.Connection, "close")
                 header(DISCOVERY_PING_HEADER, "true")
                 if (discoveryChallenge.isNotBlank()) {
                     header(ACCOUNT_DEVICE_CHALLENGE_HEADER, discoveryChallenge)
@@ -754,16 +757,22 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
                     encryptedTransport
                 )
             }
-        } catch (e: Exception) {
-            throw e
+            CapturedDiscoveryPing(
+                body = response.folderSpanBodyBytes(),
+                handshakeFingerprint = capture.take(),
+                headers = response.headers.names().associateWith { name -> response.headers[name] },
+            )
         }
 
-        val responseBody = response.folderSpanBodyBytes()
+        val responseBody = pingHttp.body
         val socketDevice = responseBody.takeIf { item -> item.isNotEmpty() }?.let { item ->
             ProtoBuf.decodeFromByteArray(SocketDeviceSerializer(), item)
-        }?.takeIf { item -> item.id != requestDevice.id }
+        }?.takeIf { item -> item.id != requestDevice.id } ?: return null
 
-        socketDevice?.let { device ->
+        val handshakeTlsPin = requireHandshakeTlsPin(pingHttp.handshakeFingerprint) ?: return null
+        socketDevice.tlsFingerprintSha256 = handshakeTlsPin
+
+        socketDevice.let { device ->
             device.host = ip
             device.httpsPort = device.httpsPortOrFallback()
             presenceMonitor.markSeen(device.id)
@@ -793,7 +802,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
 
             val nowEpochMillis = Clock.System.now().toEpochMilliseconds()
             val snapshot = accountDeviceTrustRegistry.state.value
-            val proof = accountDeviceProofFromHeaders { name -> response.headers[name] }
+            val proof = accountDeviceProofFromHeaders { name -> pingHttp.headers[name] }
             val proofVerification = if (discoveryChallenge.isBlank()) {
                 AccountDeviceProofVerification.Missing
             } else {

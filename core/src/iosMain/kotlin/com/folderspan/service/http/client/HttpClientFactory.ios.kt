@@ -38,8 +38,11 @@ actual fun createPinnedNoProxyHttpClient(
     return createDarwinClient(TlsMode.Pinned(expectedFingerprintSha256), config)
 }
 
-actual fun createDiscoveryNoProxyHttpClient(config: HttpClientConfig<*>.() -> Unit): HttpClient {
-    return createDarwinClient(TlsMode.TrustAll, config)
+internal actual fun createDiscoveryNoProxyHttpClient(
+    leafCertificateCapture: LeafCertificateCapture,
+    config: HttpClientConfig<*>.() -> Unit,
+): HttpClient {
+    return createDarwinClient(TlsMode.CaptureHandshake(leafCertificateCapture), config)
 }
 
 @OptIn(ExperimentalForeignApi::class)
@@ -52,24 +55,31 @@ private fun createDarwinClient(
             configureSession {
                 // 禁用系统代理，避免请求被系统代理改写或劫持
                 connectionProxyDictionary = emptyMap<Any?, Any?>()
-                HTTPMaximumConnectionsPerHost = 64
+                HTTPMaximumConnectionsPerHost = if (tlsMode is TlsMode.CaptureHandshake) 1 else 64
                 requestCachePolicy = NSURLRequestReloadIgnoringLocalCacheData
                 timeoutIntervalForRequest = 30.0
                 timeoutIntervalForResource = 300.0
             }
             when (tlsMode) {
                 TlsMode.System -> Unit
-                TlsMode.TrustAll -> handleChallenge { _, _, challenge, completionHandler ->
-                    val trust = challenge.protectionSpace.serverTrust
-                    if (challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust &&
-                        trust != null
-                    ) {
-                        completionHandler(
-                            NSURLSessionAuthChallengeUseCredential.convert(),
-                            fm_credential_for_trust(trust)
-                        )
-                    } else {
-                        completionHandler(NSURLSessionAuthChallengePerformDefaultHandling.convert(), null)
+                is TlsMode.CaptureHandshake -> {
+                    val capture = tlsMode.capture
+                    handleChallenge { _, _, challenge, completionHandler ->
+                        val trust = challenge.protectionSpace.serverTrust
+                        if (challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust &&
+                            trust != null
+                        ) {
+                            val certificate = SecTrustGetCertificateAtIndex(trust, 0)
+                            certificate
+                                ?.let { item -> certificateFingerprintSha256(item) }
+                                ?.let { fingerprint -> capture.accept(fingerprint) }
+                            completionHandler(
+                                NSURLSessionAuthChallengeUseCredential.convert(),
+                                fm_credential_for_trust(trust)
+                            )
+                        } else {
+                            completionHandler(NSURLSessionAuthChallengePerformDefaultHandling.convert(), null)
+                        }
                     }
                 }
 
@@ -104,7 +114,7 @@ private fun createDarwinClient(
 
 private sealed interface TlsMode {
     data object System : TlsMode
-    data object TrustAll : TlsMode
+    data class CaptureHandshake(val capture: LeafCertificateCapture) : TlsMode
     data class Pinned(val expectedFingerprintSha256: String) : TlsMode
 }
 

@@ -16,4 +16,7 @@ expect fun createPinnedNoProxyHttpClient(
     config: HttpClientConfig<*>.() -> Unit
 ): HttpClient
 
-expect fun createDiscoveryNoProxyHttpClient(config: HttpClientConfig<*>.() -> Unit): HttpClient
+internal expect fun createDiscoveryNoProxyHttpClient(
+    leafCertificateCapture: LeafCertificateCapture,
+    config: HttpClientConfig<*>.() -> Unit,
+): HttpClient

@@ -14,6 +14,10 @@ actual fun createPinnedNoProxyHttpClient(
     return HttpClient { config() }
 }
 
-actual fun createDiscoveryNoProxyHttpClient(config: HttpClientConfig<*>.() -> Unit): HttpClient {
+@Suppress("UNUSED_PARAMETER")
+internal actual fun createDiscoveryNoProxyHttpClient(
+    leafCertificateCapture: LeafCertificateCapture,
+    config: HttpClientConfig<*>.() -> Unit,
+): HttpClient {
     return HttpClient { config() }
 }
