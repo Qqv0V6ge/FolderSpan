@@ -55,6 +55,9 @@ class ShareNetworkRouteClient(
 ) : KoinComponent {
     internal val requestRegistry = HttpClientRequestRegistry()
     private val taskState: TaskState by inject()
+    private val sessionMutex = Mutex()
+    private val authHttpClient = httpClient.config { followRedirects = false }
+    private var sessionToken: String? = null
 
     private suspend fun <T> withBlockingFileIo(block: () -> T): T = withContext(Dispatchers.Default) {
         block()
@@ -87,8 +90,9 @@ class ShareNetworkRouteClient(
     ): Result<List<FileSimpleInfo>> {
         return requestRegistry.trackResult(requestId, batchId) {
             try {
+                val sessionToken = ensureSessionToken()
                 val response = httpClient.get {
-                    applyRequestDefaults(path)
+                    applyRequestDefaults(path, sessionToken)
                     accept(ContentType.Application.Json)
                 }
                 if (!response.status.isSuccess()) {
@@ -653,9 +657,10 @@ class ShareNetworkRouteClient(
     ): Result<Boolean> {
         return requestRegistry.trackResult(requestId, batchId) {
             try {
+                val sessionToken = ensureSessionToken()
                 httpClient.prepareRequest {
                     method = HttpMethod.Get
-                    applyRequestDefaults(path)
+                    applyRequestDefaults(path, sessionToken)
                 }.execute { response ->
                     if (!response.status.isSuccess()) {
                         val error = readHttpResponseException(response)
@@ -698,20 +703,49 @@ class ShareNetworkRouteClient(
     }
 
     /**
-     * 设置链接分享请求的通用参数（路径、UA、密码等）。
-     *
-     * @param path 目标路径。
-     * @return Unit
+     * 设置链接分享请求的通用参数（路径、UA、会话）。口令只通过 POST /auth 的 body 提交。
      */
-    private fun HttpRequestBuilder.applyRequestDefaults(path: String) {
+    private fun HttpRequestBuilder.applyRequestDefaults(path: String, sessionToken: String?) {
         val normalizedPath = normalizePath(path)
         url.takeFrom(baseUrl)
         url.encodedPath = normalizedPath
         header("X-API-Request", "true")
         header(HttpHeaders.UserAgent, userAgent)
-        if (password.isNotBlank()) {
-            parameter("pwd", password)
+        if (!sessionToken.isNullOrBlank()) {
+            header(LINK_SHARE_SESSION_HEADER, sessionToken)
         }
+    }
+
+    private suspend fun ensureSessionToken(): String? {
+        if (password.isBlank()) return null
+        sessionToken?.let { token -> return token }
+        return sessionMutex.withLock {
+            sessionToken?.let { token -> return@withLock token }
+            val token = authenticateWithPassword()
+            sessionToken = token
+            token
+        }
+    }
+
+    private suspend fun authenticateWithPassword(): String {
+        val response = authHttpClient.post {
+            url.takeFrom(baseUrl)
+            url.encodedPath = LINK_SHARE_AUTH_PATH
+            header("X-API-Request", "true")
+            header(HttpHeaders.UserAgent, userAgent)
+            contentType(ContentType.Application.FormUrlEncoded)
+            setBody(
+                parametersOf(
+                    "pwd" to listOf(password),
+                    "redirect" to listOf("/"),
+                ).formUrlEncode()
+            )
+        }
+        val token = parseLinkShareSessionToken(response.headers.getAll(HttpHeaders.SetCookie).orEmpty())
+        if (token != null && (response.status.value == 302 || response.status.isSuccess())) {
+            return token
+        }
+        throw readHttpResponseException(response)
     }
 
     /**
@@ -789,5 +823,28 @@ class ShareNetworkRouteClient(
         if (normalizedRelative.isEmpty()) return normalizedBase
         val joiner = if (normalizedBase.endsWith(separator)) "" else separator
         return normalizedBase + joiner + normalizedRelative
+    }
+}
+
+private const val LINK_SHARE_AUTH_PATH = "/auth"
+private const val LINK_SHARE_SESSION_HEADER = "X-FolderSpan-Link-Session"
+private const val LINK_SHARE_SESSION_COOKIE = "FolderSpanLinkShareSession"
+
+internal fun parseLinkShareSessionToken(setCookieValues: List<String>): String? {
+    setCookieValues.forEach { header ->
+        header.split(';').firstOrNull()?.let { pair ->
+            val name = pair.substringBefore('=').trim()
+            val value = pair.substringAfter('=', missingDelimiterValue = "").trim()
+            if (name == LINK_SHARE_SESSION_COOKIE && isSafeLinkShareSessionToken(value)) {
+                return value
+            }
+        }
+    }
+    return null
+}
+
+private fun isSafeLinkShareSessionToken(value: String): Boolean {
+    return value.length in 16..128 && value.all { item ->
+        item in 'a'..'z' || item in 'A'..'Z' || item in '0'..'9' || item == '-' || item == '_'
     }
 }

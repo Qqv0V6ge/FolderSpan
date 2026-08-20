@@ -285,6 +285,107 @@ class LinkShareRouteDispatcherJvmTest {
     }
 
     @Test
+    fun passwordAuthIgnoresQueryPasswordAndRequiresPostBody() = runBlocking(Dispatchers.IO) {
+        withTestKoin {
+            withSharedDirectory { root, state ->
+                state.files.add(root)
+                state.updateLinkShareDefaults(allowHidden = false, files = listOf(root))
+                state.updateConnectPassword(LINK_PASSWORD)
+                val dispatcher = dispatcher(state)
+
+                val queryOnly = dispatcher.dispatch(
+                    passwordAuthRequest(password = "wrong", rawUri = "/auth?pwd=$LINK_PASSWORD")
+                )
+                assertEquals(401, queryOnly.statusCode, queryOnly.bodyText())
+                assertTrue(queryOnly.bodyText().contains("请输入正确密码"))
+                assertTrue(state.authorizedLinkShareDevices.isEmpty())
+
+                val unauthenticatedGet = dispatcher.dispatch(
+                    LinkShareHttpRequest.from(
+                        method = "GET",
+                        rawUri = "/?pwd=$LINK_PASSWORD",
+                        headers = linkShareHeadersOf(
+                            "User-Agent" to USER_AGENT,
+                            "Cookie" to "FolderSpanLinkShareClient=$CLIENT_ID",
+                        ),
+                        remoteHost = CLIENT_IP,
+                    )
+                )
+                assertEquals(401, unauthenticatedGet.statusCode, unauthenticatedGet.bodyText())
+                assertTrue(unauthenticatedGet.bodyText().contains("请输入正确密码"))
+            }
+        }
+    }
+
+    @Test
+    fun passwordAuthLocksOutAfterRepeatedFailures() = runBlocking(Dispatchers.IO) {
+        withTestKoin {
+            withSharedDirectory { root, state ->
+                state.files.add(root)
+                state.updateLinkShareDefaults(allowHidden = false, files = listOf(root))
+                state.updateConnectPassword(LINK_PASSWORD)
+                val limiter = LinkSharePasswordAttemptLimiter(
+                    maxFailures = 3,
+                    lockoutDurationMillis = 60_000L,
+                    nowMillis = { 1_000_000L },
+                )
+                val dispatcher = dispatcher(state, passwordAttemptLimiter = limiter)
+
+                repeat(2) { attempt ->
+                    val failed = dispatcher.dispatch(passwordAuthRequest("wrong-$attempt"))
+                    assertEquals(401, failed.statusCode, failed.bodyText())
+                }
+                val locked = dispatcher.dispatch(passwordAuthRequest("wrong-final"))
+                assertEquals(429, locked.statusCode, locked.bodyText())
+                assertEquals("60", locked.header("Retry-After"))
+                assertTrue(locked.bodyText().contains("尝试次数过多"))
+
+                val correctAfterLock = dispatcher.dispatch(passwordAuthRequest(LINK_PASSWORD))
+                assertEquals(429, correctAfterLock.statusCode, correctAfterLock.bodyText())
+                assertTrue(state.authorizedLinkShareDevices.isEmpty())
+            }
+        }
+    }
+
+    @Test
+    fun staticResourcesRejectPathTraversalWithoutAuthentication() = runBlocking(Dispatchers.IO) {
+        withTestKoin {
+            val dispatcher = dispatcher(FileShareState())
+            val traversalUris = listOf(
+                "/static/../shell/script.sh",
+                "/static/../../../../../../../etc/passwd",
+                "/static/..%2f..%2f..%2f..%2f..%2f..%2f..%2f..%2f..%2f..%2f..%2fetc/passwd",
+                "/static/%2e%2e/%2e%2e/%2e%2e/%2e%2e/%2e%2e/%2e%2e/%2e%2e/%2e%2e/%2e%2e/%2e%2e/%2e%2e/etc/passwd",
+            )
+            traversalUris.forEach { rawUri ->
+                val response = dispatcher.dispatch(
+                    LinkShareHttpRequest.from(
+                        method = "GET",
+                        rawUri = rawUri,
+                        headers = linkShareHeadersOf("User-Agent" to USER_AGENT),
+                        remoteHost = CLIENT_IP,
+                    )
+                )
+                assertEquals(404, response.statusCode, "$rawUri -> ${response.bodyText()}")
+                assertFalse(response.bodyText().startsWith("root:"), rawUri)
+                assertFalse(response.bodyText().contains("#!/"), rawUri)
+            }
+
+            val css = dispatcher.dispatch(
+                LinkShareHttpRequest.from(
+                    method = "GET",
+                    rawUri = "/static/styles/shared-styles.css",
+                    headers = linkShareHeadersOf("User-Agent" to USER_AGENT),
+                    remoteHost = CLIENT_IP,
+                )
+            )
+            assertEquals(200, css.statusCode, css.bodyText())
+            assertEquals("text/css", css.header("Content-Type"))
+            assertTrue(css.bodyText().isNotBlank())
+        }
+    }
+
+    @Test
     fun uploadCheckRequiresDeviceUploadPermissionAndAllowsOverride() = runBlocking(Dispatchers.IO) {
         withTestKoin {
             withSharedDirectory { root, state ->
@@ -655,7 +756,11 @@ class LinkShareRouteDispatcherJvmTest {
         }
     }
 
-    private fun dispatcher(state: FileShareState): LinkShareRouteDispatcher {
+    private fun dispatcher(
+        state: FileShareState,
+        passwordAttemptLimiter: LinkSharePasswordAttemptLimiter = LinkSharePasswordAttemptLimiter(),
+        passwordVerifier: LinkSharePasswordVerifier = LinkSharePasswordVerifier(iterations = 1),
+    ): LinkShareRouteDispatcher {
         return LinkShareRouteDispatcher(
             fileShareState = state,
             platformFileResponder = object : LinkSharePlatformFileResponder {
@@ -693,6 +798,8 @@ class LinkShareRouteDispatcherJvmTest {
                     )
                 }
             },
+            passwordAttemptLimiter = passwordAttemptLimiter,
+            passwordVerifier = passwordVerifier,
         )
     }
 
@@ -776,17 +883,19 @@ class LinkShareRouteDispatcherJvmTest {
     private fun passwordAuthRequest(
         password: String,
         clientId: String = CLIENT_ID,
+        rawUri: String = "/auth",
+        remoteHost: String = CLIENT_IP,
     ): LinkShareHttpRequest {
         val body = "pwd=$password&redirect=%2F".encodeToByteArray()
         return LinkShareHttpRequest.from(
             method = "POST",
-            rawUri = "/auth",
+            rawUri = rawUri,
             headers = linkShareHeadersOf(
                 "User-Agent" to USER_AGENT,
                 "Cookie" to "FolderSpanLinkShareClient=$clientId",
                 "Content-Length" to body.size.toString(),
             ),
-            remoteHost = CLIENT_IP,
+            remoteHost = remoteHost,
             body = LinkShareHttpRequestBody.Bytes(body),
         )
     }

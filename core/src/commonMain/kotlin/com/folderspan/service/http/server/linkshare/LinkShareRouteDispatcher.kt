@@ -84,6 +84,8 @@ private suspend fun listLocalSharedFiles(path: String): Result<List<FileSimpleIn
 class LinkShareRouteDispatcher(
     private val fileShareState: FileShareState,
     private val platformFileResponder: LinkSharePlatformFileResponder,
+    private val passwordAttemptLimiter: LinkSharePasswordAttemptLimiter = LinkSharePasswordAttemptLimiter(),
+    private val passwordVerifier: LinkSharePasswordVerifier = LinkSharePasswordVerifier(),
 ) : KoinComponent {
     private val mainState: MainState by inject()
     private val themeCssMutex = Mutex()
@@ -274,10 +276,30 @@ class LinkShareRouteDispatcher(
         val form = parseLinkShareQueryParameters(request.readBodyText())
         val redirectTo = sanitizeLinkShareRedirect(form["redirect"]?.firstOrNull())
         val password = form["pwd"]?.firstOrNull().orEmpty()
-        if (fileShareState.connectPassword.value.isEmpty() || password != fileShareState.connectPassword.value) {
+        val expectedPassword = fileShareState.connectPassword.value
+        val clientKey = request.remoteHost.orEmpty()
+        if (expectedPassword.isNotEmpty()) {
+            passwordAttemptLimiter.lockoutOrNull(clientKey)?.let { lockout ->
+                LogKit.w("链接分享密码尝试已锁定")
+                return respondPasswordThrottled(request, redirectTo, lockout)
+            }
+        }
+        val passwordMatches = expectedPassword.isNotEmpty() &&
+            passwordVerifier.matches(expectedPassword, password)
+        if (!passwordMatches) {
+            val lockout = if (expectedPassword.isNotEmpty()) {
+                passwordAttemptLimiter.registerFailure(clientKey)
+            } else {
+                null
+            }
+            if (lockout != null) {
+                LogKit.w("链接分享密码尝试已锁定")
+                return respondPasswordThrottled(request, redirectTo, lockout)
+            }
             LogKit.w("链接分享密码错误")
             return respondPasswordPage("请输入正确密码！", redirectTo)
         }
+        passwordAttemptLimiter.registerSuccess(clientKey)
 
         val defaults = fileShareState.resolveLinkShareDefaults()
         val session = fileShareState.issueLinkShareSession(
@@ -487,8 +509,8 @@ class LinkShareRouteDispatcher(
     }
 
     private suspend fun handleStatic(exchange: LinkShareHttpExchange): LinkShareHttpResponse {
-        val staticPath = exchange.request.path.removePrefix("/static/").trim('/')
-        if (staticPath.isBlank()) return LinkShareHttpResponse.bytes(statusCode = 404)
+        val staticPath = resolveLinkShareStaticRelativePath(exchange.request.path)
+            ?: return LinkShareHttpResponse.bytes(statusCode = 404)
         if (staticPath == "theme-config.css") {
             return try {
                 LinkShareHttpResponse.text(
@@ -1553,6 +1575,29 @@ class LinkShareRouteDispatcher(
         }
     }
 
+    private suspend fun respondPasswordThrottled(
+        request: LinkShareHttpRequest,
+        redirectPath: String,
+        lockout: LinkSharePasswordLockout,
+    ): LinkShareHttpResponse {
+        val retryAfter = LinkShareHttpHeader("Retry-After", lockout.retryAfterSeconds.toString())
+        return if (request.isApiRequest()) {
+            LinkShareHttpResponse.text(
+                statusCode = 429,
+                text = "尝试次数过多，请稍后再试",
+                headers = listOf(LinkShareHttpHeader("Cache-Control", "no-store"), retryAfter),
+            )
+        } else {
+            val pageAssets = getPageAssets()
+            htmlResponse(
+                statusCode = 429,
+                headers = listOf(LinkShareHttpHeader("Cache-Control", "no-store"), retryAfter),
+            ) {
+                HtmlTemplates.passwordPage("尝试次数过多，请稍后再试", redirectPath, assets = pageAssets)(this)
+            }
+        }
+    }
+
     private fun htmlResponse(
         statusCode: Int = 200,
         headers: List<LinkShareHttpHeader> = emptyList(),
@@ -1577,8 +1622,10 @@ class LinkShareRouteDispatcher(
     }
 
     private suspend fun loadStaticResource(staticPath: String): StaticResource? {
+        val resourcePath = normalizeLinkShareBundledResourcePath("files/share-file/static/$staticPath")
+            ?: return null
         val bytes = readLinkShareResourceBytes(
-            resourcePath = "files/share-file/static/$staticPath",
+            resourcePath = resourcePath,
             logName = "静态资源",
             displayPath = staticPath
         ) ?: return null
@@ -1591,10 +1638,11 @@ class LinkShareRouteDispatcher(
     }
 
     private suspend fun loadShellTemplate(path: String): String? {
+        val resourcePath = normalizeLinkShareBundledResourcePath(path) ?: return null
         return readLinkShareResourceBytes(
-            resourcePath = path,
+            resourcePath = resourcePath,
             logName = "Shell 模板",
-            displayPath = path
+            displayPath = resourcePath
         )?.decodeToString()
     }
 
@@ -1603,11 +1651,12 @@ class LinkShareRouteDispatcher(
         logName: String,
         displayPath: String,
     ): ByteArray? {
-        val bundledError = runCatching { Res.readBytes(resourcePath) }
+        val safeResourcePath = normalizeLinkShareBundledResourcePath(resourcePath) ?: return null
+        val bundledError = runCatching { Res.readBytes(safeResourcePath) }
             .onSuccess { bytes -> return bytes }
             .exceptionOrNull()
 
-        val developmentBytes = readDevelopmentResourceBytes(resourcePath)
+        val developmentBytes = readDevelopmentResourceBytes(safeResourcePath)
         if (developmentBytes != null) {
             val reason = bundledError?.message?.takeIf { message -> message.isNotBlank() }
             LogKit.i(
@@ -1626,17 +1675,26 @@ class LinkShareRouteDispatcher(
     }
 
     private fun readDevelopmentResourceBytes(resourcePath: String): ByteArray? {
-        val normalizedPath = resourcePath.trimStart('/').replace('\\', '/')
-        if (!normalizedPath.startsWith("files/share-file/")) return null
-
+        val bundledRelative = normalizeLinkShareBundledResourcePath(resourcePath) ?: return null
         var root: String? = PathUtils.getAppPath().trimEnd('/', '\\')
         repeat(DEVELOPMENT_RESOURCE_ROOT_SEARCH_DEPTH) {
             val currentRoot = root?.takeIf { item -> item.isNotBlank() } ?: return null
-            val candidate = "$currentRoot/core/src/commonMain/composeResources/$normalizedPath"
-            val bytes = runCatching {
-                FileUtils.readFile(FileAccessPermission.Allowed, candidate).getOrNull()
-            }.getOrNull()
-            if (bytes != null) return bytes
+            val resourcesRoot = "$currentRoot/core/src/commonMain/composeResources"
+            if (PathUtils.exists(FileAccessPermission.Allowed, resourcesRoot)) {
+                val candidate = "$resourcesRoot/$bundledRelative"
+                if (!PathUtils.isPathWithinRoot(
+                        FileAccessPermission.Allowed,
+                        resourcesRoot,
+                        candidate,
+                    )
+                ) {
+                    return null
+                }
+                val bytes = runCatching {
+                    FileUtils.readFile(FileAccessPermission.Allowed, candidate).getOrNull()
+                }.getOrNull()
+                if (bytes != null) return bytes
+            }
             root = currentRoot.parentPath()
         }
         return null
