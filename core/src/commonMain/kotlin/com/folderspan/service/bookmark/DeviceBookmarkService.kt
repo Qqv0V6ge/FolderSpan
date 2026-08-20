@@ -3,6 +3,7 @@ package com.folderspan.service.bookmark
 import com.folderspan.exception.AuthorityException
 import com.folderspan.service.data.CreateBookmarkRequest
 import com.folderspan.service.data.DeleteBookmarkRequest
+import com.folderspan.service.data.ReorderBookmarksRequest
 import com.folderspan.service.data.UpdateBookmarkRequest
 import com.folderspan.ui.state.device.DeviceCertificateState
 import com.folderspan.ui.state.file.DrawerBookmark
@@ -59,6 +60,24 @@ class DeviceBookmarkService(
     suspend fun deleteBookmark(authToken: String, request: DeleteBookmarkRequest): Result<Boolean> {
         return executeMutation(authToken, "write", "没有权限删除书签") {
             BookmarkManager.deleteBookmark(request.id)
+        }
+    }
+
+    suspend fun reorderBookmarks(authToken: String, request: ReorderBookmarksRequest): Result<Boolean> {
+        return executeMutation(authToken, "write", "没有权限调整书签顺序") {
+            val currentBookmarks = BookmarkManager.getBookmarks()
+            val currentById = currentBookmarks.associateBy { bookmark -> bookmark.id }
+            val orderedIds = request.orderedIds
+            if (
+                orderedIds.size != currentBookmarks.size ||
+                orderedIds.distinct().size != orderedIds.size ||
+                orderedIds.toSet() != currentById.keys
+            ) {
+                return@executeMutation Result.failure(
+                    IllegalArgumentException("orderedIds must contain every bookmark id exactly once"),
+                )
+            }
+            BookmarkManager.updateSort(orderedIds.map { id -> currentById.getValue(id) })
         }
     }
 

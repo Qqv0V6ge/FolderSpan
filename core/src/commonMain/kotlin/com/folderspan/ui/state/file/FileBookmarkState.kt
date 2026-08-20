@@ -9,27 +9,24 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.folderspan.data.main.DiskBase
+import com.folderspan.data.main.device.Device
 import com.folderspan.db.FileBookmark
 import com.folderspan.service.bookmark.BookmarkScope
-import com.folderspan.service.bookmark.DeviceBookmarkImporter
 import com.folderspan.service.bookmark.ScopedBookmarkInput
 import com.folderspan.service.bookmark.ScopedBookmarkRepository
 import com.folderspan.service.bookmark.toBookmarkScope
-import com.folderspan.data.main.device.Device
 import com.folderspan.utils.SyncSnapshotChangeNotifier
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.protobuf.ProtoNumber
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
 
 class FileBookmarkState(
     private val repository: ScopedBookmarkRepository,
-    private val deviceBookmarkImporter: DeviceBookmarkImporter,
-) : KoinComponent {
-    private val fileState by inject<FileState>()
+    private val currentDesk: () -> DiskBase,
+) {
 
     val bookmarks = mutableStateListOf<DrawerBookmark>()
     var activeScope by mutableStateOf(BookmarkScope.Local)
@@ -38,11 +35,18 @@ class FileBookmarkState(
         private set
 
     suspend fun load() {
-        val desk = fileState.deskType.value
-        if (desk is Device) {
-            deviceBookmarkImporter.importIfNeeded(desk.id) { desk.bookmarks.get() }
-        }
+        val desk = currentDesk()
         val scope = desk.toBookmarkScope()
+        if (desk is Device) {
+            desk.bookmarks.get()
+                .onSuccess { remoteBookmarks ->
+                    replaceBookmarks(scope, true, remoteBookmarks)
+                }
+                .onFailure {
+                    replaceBookmarks(scope, false, emptyList())
+                }
+            return
+        }
         val nextBookmarks = mutableListOf<DrawerBookmark>()
         var offset = 0L
         var available = true
@@ -73,9 +77,18 @@ class FileBookmarkState(
     }
 
     suspend fun add(name: String, type: DrawerBookmarkType, path: String, icon: String? = null): Result<Boolean> {
+        val desk = currentDesk()
+        if (desk is Device) {
+            return desk.bookmarks.create(
+                name = name,
+                path = path,
+                iconType = type,
+                iconPath = icon.orEmpty(),
+            )
+        }
         return runCatching {
             repository.create(
-                scope = fileState.deskType.value.toBookmarkScope(),
+                scope = desk.toBookmarkScope(),
                 input = ScopedBookmarkInput(name, type, path, icon),
             )
             SyncSnapshotChangeNotifier.onBookmarksChanged()
@@ -90,9 +103,19 @@ class FileBookmarkState(
         path: String,
         icon: String? = null
     ): Result<Boolean> {
+        val desk = currentDesk()
+        if (desk is Device) {
+            return desk.bookmarks.update(
+                id = id,
+                name = name,
+                path = path,
+                iconType = type,
+                iconPath = icon.orEmpty(),
+            )
+        }
         return runCatching {
             val updated = repository.update(
-                scope = fileState.deskType.value.toBookmarkScope(),
+                scope = desk.toBookmarkScope(),
                 id = id,
                 input = ScopedBookmarkInput(name, type, path, icon),
             ) ?: return@runCatching false
@@ -102,17 +125,25 @@ class FileBookmarkState(
     }
 
     suspend fun delete(id: Long): Result<Boolean> {
+        val desk = currentDesk()
+        if (desk is Device) {
+            return desk.bookmarks.delete(id)
+        }
         return runCatching {
-            val deleted = repository.delete(fileState.deskType.value.toBookmarkScope(), id)
+            val deleted = repository.delete(desk.toBookmarkScope(), id)
             if (deleted) SyncSnapshotChangeNotifier.onBookmarksChanged()
             deleted
         }
     }
 
     suspend fun updateSort(bookmarks: List<DrawerBookmark>): Result<Boolean> {
+        val desk = currentDesk()
+        if (desk is Device) {
+            return desk.bookmarks.reorder(bookmarks.map { bookmark -> bookmark.id })
+        }
         return runCatching {
             val reordered = repository.reorder(
-                scope = fileState.deskType.value.toBookmarkScope(),
+                scope = desk.toBookmarkScope(),
                 orderedIds = bookmarks.map { bookmark -> bookmark.id },
             )
             if (reordered) SyncSnapshotChangeNotifier.onBookmarksChanged()

@@ -199,4 +199,36 @@ class BookmarkRouteClient(
         }
     }
 
+    override suspend fun reorderBookmarks(orderedIds: List<Long>): Result<Boolean> {
+        return manager.requestRegistry.trackResult(requestId = null, batchId = null) {
+            try {
+                LogKit.i("请求调整书签顺序: count=${orderedIds.size}")
+                val response = httpClient.post("/api/bookmarks/reorder") {
+                    setFolderSpanRequestBody(
+                        ProtoBufCodec.encode(ReorderBookmarksRequest(orderedIds)),
+                        manager.encryptedHttpTransport,
+                    )
+                }
+
+                if (!response.status.isSuccess()) {
+                    val error = readHttpResponseException(response)
+                    LogKit.w("调整书签顺序失败: HTTP ${response.status.value} ${error.message}")
+                    throw error
+                }
+
+                val result = ProtoBufCodec.decode<SerializableResult>(
+                    response.folderSpanBodyBytes(),
+                ).toResult<Boolean>()
+                if (result.isSuccess) {
+                    Result.success(result.getOrThrow())
+                } else {
+                    Result.failure(result.exceptionOrNull()!!)
+                }
+            } catch (e: Exception) {
+                LogKit.e("调整书签顺序异常: ${e.message}", e)
+                Result.failure(e)
+            }
+        }
+    }
+
 }

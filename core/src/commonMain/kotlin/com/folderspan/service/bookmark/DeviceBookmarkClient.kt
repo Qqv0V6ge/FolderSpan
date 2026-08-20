@@ -22,4 +22,6 @@ interface DeviceBookmarkClient {
     ): Result<Boolean>
 
     suspend fun deleteBookmark(id: Long): Result<Boolean>
+
+    suspend fun reorderBookmarks(orderedIds: List<Long>): Result<Boolean>
 }

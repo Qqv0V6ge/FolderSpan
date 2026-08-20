@@ -13,6 +13,7 @@ import com.folderspan.db.*
 import com.folderspan.exception.AuthorityException
 import com.folderspan.service.data.CreateBookmarkRequest
 import com.folderspan.service.data.DeleteBookmarkRequest
+import com.folderspan.service.data.ReorderBookmarksRequest
 import com.folderspan.service.data.UpdateBookmarkRequest
 import com.folderspan.ui.state.device.DeviceCertificateState
 import com.folderspan.ui.state.device.DeviceTokenFingerprint
@@ -99,6 +100,68 @@ class DeviceBookmarkServiceTest {
             assertTrue(result.isFailure)
             assertIs<AuthorityException>(result.exceptionOrNull())
             assertTrue(service.getBookmarks(adminToken).getOrThrow().any { it.id == created.id })
+        }
+    }
+
+    @Test
+    fun bookmarkReorderPersistsTheCompleteRequestedOrder() = runBlocking {
+        val database = createInMemoryDatabase()
+        withTestKoin(database) {
+            val certificateState = DeviceCertificateState(database)
+            val service = DeviceBookmarkService(certificateState)
+            val token = "bookmark-admin"
+            certificateState.setTokenPermission(token, 1L)
+            service.createBookmark(
+                token,
+                CreateBookmarkRequest("第一项", "/tmp/first", DrawerBookmarkType.Custom, ""),
+            ).getOrThrow()
+            service.createBookmark(
+                token,
+                CreateBookmarkRequest("第二项", "/tmp/second", DrawerBookmarkType.Custom, ""),
+            ).getOrThrow()
+            val initial = service.getBookmarks(token).getOrThrow()
+
+            val result = service.reorderBookmarks(
+                token,
+                ReorderBookmarksRequest(initial.reversed().map { bookmark -> bookmark.id }),
+            )
+
+            assertTrue(result.getOrThrow())
+            assertEquals(
+                initial.reversed().map { bookmark -> bookmark.id },
+                service.getBookmarks(token).getOrThrow().map { bookmark -> bookmark.id },
+            )
+        }
+    }
+
+    @Test
+    fun bookmarkReorderRejectsAnIncompleteIdSet() = runBlocking {
+        val database = createInMemoryDatabase()
+        withTestKoin(database) {
+            val certificateState = DeviceCertificateState(database)
+            val service = DeviceBookmarkService(certificateState)
+            val token = "bookmark-admin"
+            certificateState.setTokenPermission(token, 1L)
+            service.createBookmark(
+                token,
+                CreateBookmarkRequest("第一项", "/tmp/first", DrawerBookmarkType.Custom, ""),
+            ).getOrThrow()
+            service.createBookmark(
+                token,
+                CreateBookmarkRequest("第二项", "/tmp/second", DrawerBookmarkType.Custom, ""),
+            ).getOrThrow()
+            val initial = service.getBookmarks(token).getOrThrow()
+
+            val result = service.reorderBookmarks(
+                token,
+                ReorderBookmarksRequest(listOf(initial.first().id)),
+            )
+
+            assertTrue(result.isFailure)
+            assertEquals(
+                initial.map { bookmark -> bookmark.id },
+                service.getBookmarks(token).getOrThrow().map { bookmark -> bookmark.id },
+            )
         }
     }
 

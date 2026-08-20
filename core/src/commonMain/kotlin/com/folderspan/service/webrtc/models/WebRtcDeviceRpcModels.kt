@@ -34,6 +34,7 @@ enum class WebRtcDeviceRpcMethod {
     CopyPath,
     ControlCopy,
     GetTheme,
+    ReorderBookmarks,
 }
 
 @OptIn(ExperimentalSerializationApi::class)

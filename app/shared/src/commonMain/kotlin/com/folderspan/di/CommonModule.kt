@@ -8,7 +8,6 @@ import com.folderspan.notification.RequestNotificationDispatcher
 import com.folderspan.service.DriverFactory
 import com.folderspan.service.createDatabase
 import com.folderspan.service.bookmark.BookmarkSourceAvailability
-import com.folderspan.service.bookmark.DeviceBookmarkImporter
 import com.folderspan.service.bookmark.ScopedBookmarkRepository
 import com.folderspan.service.account.AccountDeviceAutomation
 import com.folderspan.service.account.AccountDeviceNonceReplayCache
@@ -109,8 +108,12 @@ val commonScreenModule = module {
         }
     }
     single { ScopedBookmarkRepository(get(), get()) }
-    single { DeviceBookmarkImporter(get(), get()) }
-    single { FileBookmarkState(get(), get()) }
+    single {
+        FileBookmarkState(
+            repository = get(),
+            currentDesk = { get<FileState>().deskType.value },
+        )
+    }
     single { FileFavoriteState() }
     single { FileRecentState() }
     single { FileShareState() }
