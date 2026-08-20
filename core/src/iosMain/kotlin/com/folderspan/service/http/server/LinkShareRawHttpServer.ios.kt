@@ -64,6 +64,7 @@ import platform.posix.bind
 import platform.posix.close
 import platform.posix.errno
 import platform.posix.getnameinfo
+import platform.posix.inet_addr
 import platform.posix.listen
 import platform.posix.memset
 import platform.posix.read
@@ -93,7 +94,7 @@ internal class LinkShareRawHttpServer(
     private val activeClientFds = mutableSetOf<Int>()
     private val activeClientFdsMutex = Mutex()
 
-    fun start(port: Int) {
+    fun start(port: Int, bindLoopback: Boolean = false) {
         if (acceptJob?.isActive == true || serverFd >= 0) {
             LogKit.i(AppStrings.ui_ios_linksharerawhttpserver_arg0_already_running_skip_repeated_startup.format(arg0 = scheme))
             return
@@ -104,7 +105,7 @@ internal class LinkShareRawHttpServer(
             null
         }
         val fd = try {
-            createListeningSocket(port)
+            createListeningSocket(port, bindLoopback)
         } catch (error: Throwable) {
             context?.close()
             throw error
@@ -410,7 +411,7 @@ internal class LinkShareRawHttpServer(
         }
     }
 
-    private fun createListeningSocket(port: Int): Int = memScoped {
+    private fun createListeningSocket(port: Int, bindLoopback: Boolean): Int = memScoped {
         val fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)
         if (fd < 0) throw posixException("创建监听 socket 失败")
         try {
@@ -421,7 +422,7 @@ internal class LinkShareRawHttpServer(
             memset(address.ptr, 0, sizeOf<sockaddr_in>().convert())
             address.sin_family = AF_INET.convert()
             address.sin_port = port.toNetworkOrderPort()
-            address.sin_addr.s_addr = 0u
+            address.sin_addr.s_addr = if (bindLoopback) inet_addr("127.0.0.1") else 0u
             if (bind(fd, address.ptr.reinterpret(), sizeOf<sockaddr_in>().convert()) != 0) {
                 throw posixException("绑定端口 $port 失败")
             }

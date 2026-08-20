@@ -19,6 +19,7 @@ object SettingsUtils {
     const val KEY_MCP_ENABLED = "settings.mcp.enabled"
     const val KEY_MCP_PORT = "settings.mcp.port"
     const val KEY_MCP_ALLOWED_ORIGINS = "settings.mcp.allowedOrigins"
+    const val KEY_MCP_LAN_ACCESS = "settings.mcp.lanAccess"
     const val KEY_EASY_FILE_SHARE_PORT = "settings.easyFileShare.port"
     const val KEY_EASY_FILE_SHARE_AUTO_START = "settings.easyFileShare.autoStart"
     const val KEY_EASY_FILE_SHARE_AUTO_START_ON_OPEN = "settings.easyFileShare.autoStartOnOpen"
@@ -296,12 +297,18 @@ object McpSettings {
 
     fun getPort(defaultPort: Int): Int = settings.getInt(SettingsUtils.KEY_MCP_PORT, defaultPort)
 
+    fun isLanAccessEnabled(): Boolean = settings.getBoolean(SettingsUtils.KEY_MCP_LAN_ACCESS, false)
+
     fun putEnabled(enabled: Boolean) {
         settings.putBoolean(SettingsUtils.KEY_MCP_ENABLED, enabled)
     }
 
     fun putPort(port: Int) {
         settings.putInt(SettingsUtils.KEY_MCP_PORT, port)
+    }
+
+    fun putLanAccessEnabled(enabled: Boolean) {
+        settings.putBoolean(SettingsUtils.KEY_MCP_LAN_ACCESS, enabled)
     }
 
     fun clearAllowedOrigins() {

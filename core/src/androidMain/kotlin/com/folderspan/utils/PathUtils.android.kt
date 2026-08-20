@@ -73,6 +73,24 @@ actual object PathUtils {
         return true
     }
 
+    actual fun resolveCanonicalPath(
+        permission: FileAccessPermission,
+        path: String,
+        allowNonExistentLeaf: Boolean,
+    ): String? {
+        if (!hasFileAccess(permission)) return null
+        return runCatching {
+            val file = File(path)
+            if (!file.exists()) {
+                if (!allowNonExistentLeaf) return@runCatching null
+                val parent = file.parentFile ?: return@runCatching null
+                if (!parent.exists()) return@runCatching null
+                return@runCatching File(parent.canonicalFile, file.name).path
+            }
+            file.canonicalPath
+        }.getOrNull()
+    }
+
     actual fun getAppPath(): String = androidContext().filesDir.absolutePath
 
     actual fun getHomePath(): String = Environment.getExternalStorageDirectory().absolutePath

@@ -140,6 +140,30 @@ actual object PathUtils {
         return true
     }
 
+    actual fun resolveCanonicalPath(
+        permission: FileAccessPermission,
+        path: String,
+        allowNonExistentLeaf: Boolean,
+    ): String? {
+        if (!hasFileAccess(permission)) return null
+        val trimmed = path.trim()
+        if (trimmed.isEmpty() || trimmed == OPEN_IN_PLACE_ROOT) return null
+        return IosSecurityScopeStore.withSecurityScopeIfNeeded(trimmed) {
+            val nsPath = trimmed as NSString
+            if (!fileManager.fileExistsAtPath(trimmed)) {
+                if (!allowNonExistentLeaf) return@withSecurityScopeIfNeeded null
+                val parent = nsPath.stringByDeletingLastPathComponent
+                if (parent.isEmpty() || !fileManager.fileExistsAtPath(parent)) {
+                    return@withSecurityScopeIfNeeded null
+                }
+                val realParent = (parent as NSString).stringByResolvingSymlinksInPath
+                (realParent as NSString).stringByAppendingPathComponent(nsPath.lastPathComponent)
+            } else {
+                nsPath.stringByResolvingSymlinksInPath
+            }
+        }
+    }
+
     actual fun getAppPath(): String = NSHomeDirectory()
 
     actual fun getHomePath(): String = NSHomeDirectory()

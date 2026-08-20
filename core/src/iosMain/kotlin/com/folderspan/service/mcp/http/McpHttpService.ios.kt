@@ -11,27 +11,35 @@ actual class McpHttpService actual constructor(
 ) : McpHttpServiceInterface {
     private var server: LinkShareRawHttpServer? = null
     private var currentStatus = McpHttpServiceStatus(supported = true, running = false)
+    private var startedLanAccess: Boolean? = null
 
     actual override suspend fun start(settings: McpServerSettings): McpHttpServiceStatus {
         if (!settings.enabled) return stop()
-        if (currentStatus.running && currentStatus.port == settings.port) return currentStatus
+        if (currentStatus.running &&
+            currentStatus.port == settings.port &&
+            startedLanAccess == settings.lanAccess
+        ) {
+            return currentStatus
+        }
         if (currentStatus.running) stop()
         currentStatus = try {
             server = LinkShareRawHttpServer(
                 "auto",
                 McpHttpRequestHandler.MAX_REQUEST_BODY_BYTES.toLong(),
                 handler::handle,
-            ).also { item -> item.start(settings.port) }
+            ).also { item -> item.start(settings.port, bindLoopback = !settings.lanAccess) }
+            startedLanAccess = settings.lanAccess
             McpHttpServiceStatus(
                 supported = true,
                 running = true,
                 port = settings.port,
-                endpoints = advertisedIosEndpoints(settings.port),
+                endpoints = advertisedIosEndpoints(settings.port, settings.lanAccess),
                 tlsFingerprintSha256 = currentDeviceTlsFingerprint(),
             )
         } catch (error: Throwable) {
             runCatching { server?.stop() }
             server = null
+            startedLanAccess = null
             McpHttpServiceStatus(
                 supported = true,
                 running = false,
@@ -47,6 +55,7 @@ actual class McpHttpService actual constructor(
         runCatching { server?.stop() }
         server = null
         handler.clearSessions()
+        startedLanAccess = null
         currentStatus = McpHttpServiceStatus(supported = true, running = false)
         return currentStatus
     }
@@ -59,9 +68,12 @@ actual class McpHttpService actual constructor(
     actual override fun status(): McpHttpServiceStatus = currentStatus
 }
 
-private fun advertisedIosEndpoints(port: Int): List<McpAdvertisedEndpoint> =
+private fun advertisedIosEndpoints(port: Int, lanAccess: Boolean): List<McpAdvertisedEndpoint> =
     buildMcpAdvertisedEndpoints(
-        listOf("localhost") + getAllIPAddresses(SocketClientIPEnum.ALL).filterNot { address -> ':' in address },
+        mcpAdvertisedHosts(
+            lanAccess,
+            getAllIPAddresses(SocketClientIPEnum.ALL).filterNot { address -> ':' in address },
+        ),
         port,
     )
 

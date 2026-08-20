@@ -510,7 +510,7 @@
     <string name="ui_toolbox">工具箱</string>
     <string name="ui_mcp">MCP</string>
     <string name="ui_mcp_management">MCP</string>
-    <string name="ui_mcp_management_description">让受信任的 MCP 客户端在同一网络中访问和管理文件。</string>
+    <string name="ui_mcp_management_description">让受信任的 MCP 客户端访问和管理本机文件。默认仅本机可连，需要时再允许局域网。</string>
     <string name="ui_mcp_service_status">MCP 服务</string>
     <string name="ui_mcp_supported">可在这台设备上使用</string>
     <string name="ui_mcp_unsupported">网页版不能接收连接，请改用 Android、桌面版或 iOS。</string>
@@ -519,6 +519,8 @@
     <string name="ui_mcp_enable">开启 MCP 服务</string>
     <string name="ui_mcp_port">连接端口</string>
     <string name="ui_mcp_port_error">请输入 1 到 65535 之间的端口</string>
+    <string name="ui_mcp_lan_access">允许局域网连接</string>
+    <string name="ui_mcp_lan_access_description">默认仅本机可连。开启后，同一网络中的其他设备也能使用下面的地址。请只在可信网络打开。</string>
     <string name="ui_mcp_save_restart">应用更改</string>
     <string name="ui_mcp_endpoints">连接地址</string>
     <string name="ui_mcp_stateful_endpoint">推荐地址</string>
@@ -1714,7 +1716,7 @@
     <string name="permission_notifications_title">通知权限</string>
     <string name="permission_local_network_title">局域网访问</string>
     <string name="permission_local_network_description">Android 17 及更高版本需要此权限，才能发现设备并接受局域网内受 Token 保护的 MCP 连接</string>
-    <string name="ui_mcp_local_network_permission_denied">启动 MCP 服务前必须授予局域网权限。</string>
+    <string name="ui_mcp_local_network_permission_denied">允许局域网连接前必须授予局域网权限。</string>
     <string name="permission_notifications_description">用于显示设备连接、分享与后台状态提示</string>
     <string name="permission_battery_title">电池优化设置</string>
     <string name="permission_battery_description">可在系统设置中关闭电池优化，以提升后台任务稳定性（可选）</string>

@@ -1,17 +1,20 @@
-# MCP 局域网 HTTP 服务
+# MCP HTTP 服务
 
-FolderSpan 内置 MCP（Model Context Protocol）服务，让同一局域网中的自动化客户端在 Token 授权范围内操作书签、收藏、最近记录、文件任务、设备、网络盘、同步任务和文件。入口位于“工具箱 → MCP”。
+FolderSpan 内置 MCP（Model Context Protocol）服务，让受信任的自动化客户端在 Token 授权范围内操作书签、收藏、最近记录、文件任务、设备、网络盘、同步任务和文件。入口位于“工具箱 → MCP”。默认只监听本机；需要时再打开「允许局域网连接」。
 
 ## 启用与访问
 
 1. 在 MCP 管理页设置监听端口（默认 `52137`）。
 2. 创建 Token 并选择最小必要 Scope。完整 Token 仅在创建或轮换后显示一次。
-3. 启用服务，复制管理页展示的局域网 URL。
+3. 启用服务，复制管理页展示的本机 URL（`127.0.0.1` / `localhost`）。
+4. 只有需要同一网络中的其他设备连接时，才打开「允许局域网连接」。
 
 服务只实现 MCP Streamable HTTP，不提供 stdio 或 WebSocket 传输。一个公共端口同时接受：
 
-- 有状态端点：`https://<LAN-IP>:52137/mcp` 或 `http://<LAN-IP>:52137/mcp`
-- 无状态端点：`https://<LAN-IP>:52137/mcp/stateless` 或 `http://<LAN-IP>:52137/mcp/stateless`
+- 有状态端点：`https://127.0.0.1:52137/mcp` 或 `http://127.0.0.1:52137/mcp`
+- 无状态端点：`https://127.0.0.1:52137/mcp/stateless` 或 `http://127.0.0.1:52137/mcp/stateless`
+
+打开局域网后，管理页还会列出网卡 IP 对应的 URL。
 
 所有请求必须带有：
 
@@ -27,7 +30,7 @@ curl --insecure \
   -H 'Authorization: Bearer fmcp_xxx_xxx' \
   -H 'Content-Type: application/json' \
   --data '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"example","version":"1"}}}' \
-  https://192.168.1.10:52137/mcp
+  https://127.0.0.1:52137/mcp
 ```
 
 有状态客户端应保存响应中的 `Mcp-Session-Id`，后续 POST、GET/SSE 和 DELETE 请求均携带该请求头，并在初始化成功后发送 `notifications/initialized`。会话空闲 30 分钟过期，每个 Token 最多同时拥有 32 个会话。无状态端点仅接受 POST，不创建会话。
@@ -38,7 +41,7 @@ HTTPS 使用 FolderSpan 设备自签名证书。首次连接前应从 MCP 管理
 
 HTTP 会以明文传输 Token、路径和文件内容，仅适合可信且隔离的局域网。公共 Wi-Fi、访客网络或存在不可信设备的网段应使用 HTTPS。停用或轮换 Token 会立即阻止后续请求。
 
-Android 17（API 37）及以上首次启用时会请求“本地网络”权限；iOS 首次访问局域网时会显示系统本地网络权限提示。拒绝权限后需到系统设置重新授权。
+Android 17（API 37）及以上在打开「允许局域网连接」时会请求“本地网络”权限；iOS 首次访问局域网时会显示系统本地网络权限提示。仅本机监听不需要该权限。拒绝权限后需到系统设置重新授权。
 
 ## Token Scope
 
@@ -105,18 +108,18 @@ Android 17（API 37）及以上首次启用时会请求“本地网络”权限�
 
 `folderspan_directory_create` 创建 locator 指定的单层目录，父目录必须已经存在；目标已经是目录时幂等成功，目标是普通文件时返回 `conflict`。复制、移动和删除仍属于异步文件任务，可通过任务工具查看和控制；超过 512 KiB 的内容继续使用复制或传输路径。
 
-通过 Token Scope、端点能力及设备路径权限校验的普通 Local/Device 路径可以正常列举、读取和变更。列表项包含 `sensitivity`（`none`、`sensitive`、`critical`）与稳定的 `sensitivityCategory`；FolderSpan 数据库、TLS 身份、运行态、恢复缓存和 MCP 内部暂存区等受保护项可在已授权父目录列表中被标注，但不提供任何文件操作能力，直接访问会在文件系统探测前返回 `permission_denied`。完整分类见[敏感与重要文件、目录清单](sensitive-files-and-directories.md)。
+通过 Token Scope、端点能力及设备路径权限校验的普通 Local/Device 路径可以正常列举、读取和变更。本地网关会解析真实路径后再做敏感分类，并拒绝 `/proc`、`/sys`、`/dev`。列表项包含 `sensitivity`（`none`、`sensitive`、`critical`）与稳定的 `sensitivityCategory`；FolderSpan 数据库、TLS 身份、运行态、恢复缓存和 MCP 内部暂存区等受保护项可在已授权父目录列表中被标注，但不提供任何文件操作能力，直接访问或经符号链接 / `/proc` 别名访问会返回 `permission_denied`。完整分类见[敏感与重要文件、目录清单](sensitive-files-and-directories.md)。
 
 Share 写入能力由远端握手协商；旧版本远端默认只读。上传权限不会隐含重命名或删除权限，服务端会按当前会话授权根、隐藏文件规则和最新 capability 逐操作校验。
 
 ## 安全与排错
 
-- 带 `Origin` 的请求只接受本机来源（`localhost` / `127.0.0.1` / `::1`）；无 Origin 的原生客户端仍需通过 Host 校验。
-- Host 必须是 loopback 或当前设备可广告地址，防止 DNS rebinding。
+- 带 `Origin` 的请求只接受本机来源（`localhost` / `127.0.0.1` / `127.0.0.0/8` / `::1`）；`127.evil.com` 这类主机名不会被当成 loopback。无 Origin 的原生客户端仍需通过 Host 校验。
+- Host 必须是 loopback，或在已打开局域网时为当前广告地址，防止 DNS rebinding。
 - 请求体上限为 1 MiB；超限返回 `413`。并发请求、SSE 和会话容量超限返回 `429`。
 - 直接写入按 UTF-8 编码或 Base64 解码后的字节数限制为 512 KiB；编码错误、超限数据和负数元数据条件返回 `invalid_argument`，并且会在解析目标端点前被拒绝。
 - 缺失、错误或已禁用 Token 返回 `401`，并携带 `WWW-Authenticate: Bearer`。
 - MCP 业务错误使用稳定错误码，如 `invalid_argument`、`not_found`、`not_connected`、`permission_denied`、`unsupported`、`conflict`、`io_error`、`cancelled`，错误文本不会返回凭据。
-- 受保护路径错误只返回稳定敏感类别，不回显被拒绝的真实路径；敏感标记不会替代或扩大 Token Scope、设备角色与端点授权。
-- 端口被占用时管理页显示可恢复错误；修改端口后点击「应用更改」会重启服务。
+- 受保护路径错误只返回稳定敏感类别，不回显被拒绝的真实路径；敏感标记不会替代或扩大 Token Scope、设备角色与端点授权。本地文件会先规范化再解析真实路径，然后再次分类。
+- 端口被占用时管理页显示可恢复错误；修改端口或局域网开关后会重启服务。
 - JS/Wasm 构建会明确显示 MCP 服务不受支持，不会开启监听端口。

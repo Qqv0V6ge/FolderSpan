@@ -31,8 +31,15 @@ internal fun normalizeHostHeader(value: String?): String? {
     return host.trimEnd('.').substringBefore('%').takeIf(String::isNotEmpty)
 }
 
-internal fun isLoopbackHost(host: String): Boolean =
-    host == "localhost" || host == "127.0.0.1" || host == "::1" || host.startsWith("127.")
+internal fun isLoopbackHost(host: String): Boolean {
+    val normalized = normalizeHostHeader(host) ?: return false
+    if (normalized == "localhost" || normalized == "::1") return true
+    val ipv4 = normalized.removePrefix("::ffff:")
+    val octets = ipv4.split('.')
+    if (octets.size != 4) return false
+    val parsed = octets.map { part -> part.toIntOrNull() ?: return false }
+    return parsed.all { octet -> octet in 0..255 } && parsed[0] == 127
+}
 
 internal fun isValidMcpOrigin(value: String): Boolean {
     val origin = value.trim().trimEnd('/')

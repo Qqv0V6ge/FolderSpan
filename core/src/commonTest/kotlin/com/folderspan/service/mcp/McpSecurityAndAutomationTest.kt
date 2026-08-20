@@ -17,6 +17,8 @@ import com.folderspan.service.mcp.http.McpHttpSecurityPolicy
 import com.folderspan.service.mcp.http.McpHttpSessionStore
 import com.folderspan.service.mcp.tools.McpJsonSchemaValidator
 import com.folderspan.service.mcp.http.buildMcpAdvertisedEndpoints
+import com.folderspan.service.mcp.http.isLoopbackHost
+import com.folderspan.service.mcp.http.mcpAdvertisedHosts
 import com.folderspan.service.data.ConnectType
 import com.folderspan.service.data.DeviceTransportType
 import com.folderspan.service.data.SocketDevice
@@ -50,6 +52,8 @@ class McpSecurityAndAutomationTest {
         assertEquals(listOf("https", "http", "https", "http"), endpoints.map { it.scheme })
         assertEquals(2, endpoints.count { it.host == "192.168.1.20" })
         assertEquals("https://[fe80::1]:52137/mcp", endpoints[2].statefulUrl)
+        assertEquals(listOf("127.0.0.1", "localhost"), mcpAdvertisedHosts(lanAccess = false))
+        assertTrue(mcpAdvertisedHosts(lanAccess = true, lanAddresses = listOf("192.168.1.20")).contains("192.168.1.20"))
     }
 
     @Test
@@ -61,6 +65,10 @@ class McpSecurityAndAutomationTest {
         assertTrue(policy.allows("192.168.1.20:52137", null))
         assertTrue(policy.allows("[fe80::1]:52137", "http://localhost:3000"))
         assertTrue(policy.allows("192.168.1.20", "http://127.0.0.1"))
+        assertTrue(policy.allows("127.0.0.2", "http://127.0.0.2"))
+        assertFalse(policy.allows("192.168.1.20", "http://127.evil.com"))
+        assertFalse(isLoopbackHost("127.evil.com"))
+        assertTrue(isLoopbackHost("127.0.0.2"))
         assertFalse(policy.allows("192.168.1.20", "https://automation.example:8443"))
         assertFalse(policy.allows("attacker.example", null))
         assertFalse(policy.allows("192.168.1.20", "https://unlisted.example"))

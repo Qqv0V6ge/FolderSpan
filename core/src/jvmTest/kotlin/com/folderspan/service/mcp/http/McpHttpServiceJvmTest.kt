@@ -15,10 +15,13 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.net.ConnectException
 import java.net.HttpURLConnection
 import java.net.InetAddress
+import java.net.NoRouteToHostException
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.SocketTimeoutException
 import java.net.URL
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
@@ -47,7 +50,32 @@ class McpHttpServiceJvmTest {
     }
 
     @Test
-    fun httpAndHttpsAreReachableThroughNonLoopbackLanAddress() = runTest {
+    fun defaultBindIsLoopbackOnly() = runTest {
+        val lanHost = getAllIPAddresses(SocketClientIPEnum.ALL)
+            .firstOrNull { address ->
+                ':' !in address && address != "0.0.0.0" && !address.startsWith("127.")
+            }
+            ?: return@runTest
+        val token = repository.create("loopback test", setOf(McpTokenScope.FilesRead)).token
+        val current = McpHttpService(createHandler(setOf(lanHost, "localhost", "127.0.0.1"))).also { service = it }
+        val port = freePort()
+
+        val status = current.start(McpServerSettings(enabled = true, port = port))
+        assertTrue(status.running, status.errorMessage)
+        assertTrue(status.endpoints.any { endpoint -> endpoint.host == "127.0.0.1" })
+        assertFalse(status.endpoints.any { endpoint -> endpoint.host == lanHost })
+
+        val body = """{"jsonrpc":"2.0","id":1,"method":"ping"}"""
+        assertTrue(postJson("http://127.0.0.1:$port/mcp/stateless", token, body).contains("\"result\""))
+        val lanError = runCatching { postJson("http://$lanHost:$port/mcp/stateless", token, body) }.exceptionOrNull()
+        assertTrue(
+            lanError is ConnectException || lanError is NoRouteToHostException || lanError is SocketTimeoutException,
+            lanError?.toString(),
+        )
+    }
+
+    @Test
+    fun httpAndHttpsAreReachableThroughNonLoopbackLanAddressWhenEnabled() = runTest {
         val lanHost = getAllIPAddresses(SocketClientIPEnum.ALL)
             .firstOrNull { address ->
                 ':' !in address && address != "0.0.0.0" && !address.startsWith("127.")
@@ -57,7 +85,7 @@ class McpHttpServiceJvmTest {
         val current = McpHttpService(createHandler(setOf(lanHost, "localhost", "127.0.0.1"))).also { service = it }
         val port = freePort()
 
-        val status = current.start(McpServerSettings(enabled = true, port = port))
+        val status = current.start(McpServerSettings(enabled = true, port = port, lanAccess = true))
         assertTrue(status.running, status.errorMessage)
         assertTrue(status.endpoints.any { endpoint -> endpoint.host == lanHost && endpoint.scheme == "https" })
         assertTrue(status.endpoints.any { endpoint -> endpoint.host == lanHost && endpoint.scheme == "http" })
@@ -73,7 +101,7 @@ class McpHttpServiceJvmTest {
     @Test
     fun occupiedPortReturnsRecoverableStatusAndRestartIsIdempotent() = runTest {
         val current = McpHttpService(createHandler(setOf("localhost", "127.0.0.1"))).also { service = it }
-        ServerSocket(0, 1, InetAddress.getByName("0.0.0.0")).use { occupied ->
+        ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { occupied ->
             val failed = current.start(McpServerSettings(enabled = true, port = occupied.localPort))
             assertFalse(failed.running)
             assertEquals("port_in_use", failed.errorCode)

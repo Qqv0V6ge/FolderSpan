@@ -5,6 +5,7 @@ import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PathUtilsJvmTest {
@@ -147,6 +148,29 @@ class PathUtilsJvmTest {
             Files.deleteIfExists(destination)
             root.toFile().deleteRecursively()
             Files.deleteIfExists(outside)
+        }
+    }
+
+    @Test
+    fun resolveCanonicalPathFollowsSymlinkAndMissingLeaf() {
+        val root = Files.createTempDirectory("path-utils-canonical")
+        val target = Files.writeString(root.resolve("notes.txt"), "ok")
+        val link = root.resolve("notes-link.txt")
+        val missing = root.resolve("new.bin")
+        try {
+            runCatching { Files.createSymbolicLink(link, target) }.getOrNull() ?: return
+            assertEquals(
+                target.toRealPath().toString(),
+                PathUtils.resolveCanonicalPath(FileAccessPermission.Allowed, link.toString()),
+            )
+            assertEquals(
+                root.toRealPath().resolve("new.bin").toString(),
+                PathUtils.resolveCanonicalPath(FileAccessPermission.Allowed, missing.toString(), allowNonExistentLeaf = true),
+            )
+            assertNull(PathUtils.resolveCanonicalPath(FileAccessPermission.Allowed, missing.toString()))
+        } finally {
+            Files.deleteIfExists(link)
+            root.toFile().deleteRecursively()
         }
     }
 }

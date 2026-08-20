@@ -510,7 +510,7 @@
     <string name="ui_toolbox">Toolbox</string>
     <string name="ui_mcp">MCP</string>
     <string name="ui_mcp_management">MCP</string>
-    <string name="ui_mcp_management_description">Let trusted MCP clients access and manage files on the same network.</string>
+    <string name="ui_mcp_management_description">Let trusted MCP clients access and manage files on this device. Connections are local-only until you allow the LAN.</string>
     <string name="ui_mcp_service_status">MCP service</string>
     <string name="ui_mcp_supported">Available on this device</string>
     <string name="ui_mcp_unsupported">The web app cannot accept connections. Use Android, Desktop, or iOS instead.</string>
@@ -519,6 +519,8 @@
     <string name="ui_mcp_enable">Turn on MCP service</string>
     <string name="ui_mcp_port">Connection port</string>
     <string name="ui_mcp_port_error">Enter a port from 1 to 65535</string>
+    <string name="ui_mcp_lan_access">Allow LAN connections</string>
+    <string name="ui_mcp_lan_access_description">Only this device can connect by default. Turn this on so other devices on the same network can use the addresses below. Use only on a trusted network.</string>
     <string name="ui_mcp_save_restart">Apply changes</string>
     <string name="ui_mcp_endpoints">Connection addresses</string>
     <string name="ui_mcp_stateful_endpoint">Recommended address</string>
@@ -1714,7 +1716,7 @@
     <string name="permission_notifications_title">Notification permission</string>
     <string name="permission_local_network_title">Local network access</string>
     <string name="permission_local_network_description">Required on Android 17 and later to discover devices and accept token-protected MCP connections on your LAN</string>
-    <string name="ui_mcp_local_network_permission_denied">Local network permission is required before the MCP service can start.</string>
+    <string name="ui_mcp_local_network_permission_denied">Local network permission is required before LAN connections can be allowed.</string>
     <string name="permission_notifications_description">Show device connection, sharing, and background status notifications</string>
     <string name="permission_battery_title">Battery optimization settings</string>
     <string name="permission_battery_description">Optionally disable battery optimization for more reliable background tasks</string>

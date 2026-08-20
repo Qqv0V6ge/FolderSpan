@@ -4,6 +4,7 @@ import kotlinx.coroutines.*
 import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.io.SequenceInputStream
+import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketException
@@ -12,46 +13,56 @@ import java.util.*
 
 internal class HttpPortSchemeSwitchingProxy {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var serverSocket: ServerSocket? = null
-    private var acceptJob: Job? = null
+    private val serverSockets = mutableListOf<ServerSocket>()
+    private val acceptJobs = mutableListOf<Job>()
     private val activeSockets = mutableSetOf<Socket>()
 
-    fun start(publicHttpPort: Int, internalHttpPort: Int, internalTlsPort: Int) {
-        if (acceptJob?.isActive == true || serverSocket != null) return
-        val socket = ServerSocket(publicHttpPort)
-        serverSocket = socket
-        acceptJob = scope.launch {
-            try {
-                while (isActive) {
-                    val client = withContext(Dispatchers.IO) { socket.accept() }
-                    launch {
-                        try {
-                            handleClient(client, internalHttpPort, internalTlsPort)
-                        } catch (error: CancellationException) {
-                            throw error
-                        } catch (_: Exception) {
-                            runCatching { client.close() }
+    fun start(publicHttpPort: Int, internalHttpPort: Int, internalTlsPort: Int, bindLan: Boolean = false) {
+        if (acceptJobs.any { job -> job.isActive } || serverSockets.isNotEmpty()) return
+        val sockets = createBindSockets(publicHttpPort, bindLan)
+        if (sockets.isEmpty()) {
+            error("unable to bind MCP proxy")
+        }
+        serverSockets += sockets
+        sockets.forEach { socket ->
+            acceptJobs += scope.launch {
+                try {
+                    while (isActive) {
+                        val client = withContext(Dispatchers.IO) { socket.accept() }
+                        launch {
+                            try {
+                                handleClient(client, internalHttpPort, internalTlsPort)
+                            } catch (error: CancellationException) {
+                                throw error
+                            } catch (_: Exception) {
+                                runCatching { client.close() }
+                            }
                         }
                     }
+                } catch (_: CancellationException) {
+                    throw CancellationException("HTTP port scheme switching proxy stopped")
+                } catch (_: Throwable) {
+                    if (isActive) throw CancellationException("HTTP port scheme switching proxy failed")
+                } finally {
+                    runCatching { socket.close() }
+                    synchronized(serverSockets) {
+                        serverSockets.remove(socket)
+                    }
                 }
-            } catch (_: CancellationException) {
-                throw CancellationException("HTTP port scheme switching proxy stopped")
-            } catch (_: Throwable) {
-                if (isActive) throw CancellationException("HTTP port scheme switching proxy failed")
-            } finally {
-                runCatching { socket.close() }
-                if (serverSocket === socket) serverSocket = null
             }
         }
     }
 
     suspend fun stop() {
-        val socket = serverSocket
-        serverSocket = null
-        runCatching { socket?.close() }
+        val sockets = synchronized(serverSockets) {
+            val copy = serverSockets.toList()
+            serverSockets.clear()
+            copy
+        }
+        sockets.forEach { socket -> runCatching { socket.close() } }
         closeActiveSockets()
-        acceptJob?.cancelAndJoin()
-        acceptJob = null
+        acceptJobs.toList().forEach { job -> job.cancelAndJoin() }
+        acceptJobs.clear()
         closeActiveSockets()
     }
 
@@ -150,9 +161,17 @@ internal class HttpPortSchemeSwitchingProxy {
         sockets.forEach { socket -> runCatching { socket.close() } }
     }
 
+    private fun createBindSockets(port: Int, bindLan: Boolean): List<ServerSocket> {
+        if (bindLan) return listOf(ServerSocket(port))
+        val ipv4 = ServerSocket(port, BACKLOG, InetAddress.getByName("127.0.0.1"))
+        val ipv6 = runCatching { ServerSocket(port, BACKLOG, InetAddress.getByName("::1")) }.getOrNull()
+        return listOfNotNull(ipv4, ipv6)
+    }
+
     companion object {
         private const val INITIAL_BYTES = 8
         private const val SOCKET_TIMEOUT_MS = 3000
+        private const val BACKLOG = 50
         private val HTTP_METHOD_PREFIXES = listOf("GET ", "POST ", "HEAD ", "PUT ", "DELETE ", "OPTIONS ", "PATCH ")
     }
 }

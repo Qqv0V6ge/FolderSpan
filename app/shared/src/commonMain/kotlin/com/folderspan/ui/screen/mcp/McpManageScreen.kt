@@ -167,6 +167,32 @@ internal object McpManageScreen : AppScreenRoute {
             }
         }
 
+        fun requestLocalNetworkPermissionIfNeeded(
+            requiresLan: Boolean,
+            onGranted: () -> Unit,
+        ) {
+            if (!requiresLan) {
+                onGranted()
+                return
+            }
+            val permission = PlatformPermissionProvider.permissions()
+                .firstOrNull { item -> item.id == PermissionIds.LocalNetwork }
+            if (permission == null) {
+                onGranted()
+                return
+            }
+            scope.launch {
+                if (PlatformPermissionProvider.status(permission) == PermissionStatus.Granted) {
+                    onGranted()
+                } else {
+                    PlatformPermissionProvider.request(permission) { result ->
+                        if (result == PermissionStatus.Granted) onGranted()
+                        else showMessage(AppStrings.ui_mcp_local_network_permission_denied)
+                    }
+                }
+            }
+        }
+
         fun applyServiceEnabled(enabled: Boolean) {
             val next = settingsStore.write(savedSettings.copy(enabled = enabled))
             savedSettings = next
@@ -180,44 +206,33 @@ internal object McpManageScreen : AppScreenRoute {
                 applyServiceEnabled(false)
                 return
             }
-            val permission = PlatformPermissionProvider.permissions()
-                .firstOrNull { item -> item.id == PermissionIds.LocalNetwork }
-            if (permission == null) {
+            requestLocalNetworkPermissionIfNeeded(savedSettings.lanAccess) {
                 applyServiceEnabled(true)
-                return
-            }
-            scope.launch {
-                if (PlatformPermissionProvider.status(permission) == PermissionStatus.Granted) {
-                    applyServiceEnabled(true)
-                } else {
-                    PlatformPermissionProvider.request(permission) { result ->
-                        if (result == PermissionStatus.Granted) {
-                            applyServiceEnabled(true)
-                        } else {
-                            showMessage(AppStrings.ui_mcp_local_network_permission_denied)
-                        }
-                    }
-                }
             }
         }
 
-        fun requestServiceRestart() {
-            val restart = { runServiceAction { service.restart(savedSettings) } }
-            val permission = PlatformPermissionProvider.permissions()
-                .firstOrNull { item -> item.id == PermissionIds.LocalNetwork }
-            if (permission == null) {
-                restart()
+        fun requestServiceRestart(settings: McpServerSettings = savedSettings) {
+            requestLocalNetworkPermissionIfNeeded(settings.lanAccess) {
+                runServiceAction { service.restart(settings) }
+            }
+        }
+
+        fun applyLanAccess(enabled: Boolean) {
+            val next = settingsStore.write(savedSettings.copy(lanAccess = enabled))
+            savedSettings = next
+            showMessage(AppStrings.ui_mcp_saved)
+            if (next.enabled) {
+                requestServiceRestart(next)
+            }
+        }
+
+        fun requestLanAccess(enabled: Boolean) {
+            if (!enabled) {
+                applyLanAccess(false)
                 return
             }
-            scope.launch {
-                if (PlatformPermissionProvider.status(permission) == PermissionStatus.Granted) {
-                    restart()
-                } else {
-                    PlatformPermissionProvider.request(permission) { result ->
-                        if (result == PermissionStatus.Granted) restart()
-                        else showMessage(AppStrings.ui_mcp_local_network_permission_denied)
-                    }
-                }
+            requestLocalNetworkPermissionIfNeeded(true) {
+                applyLanAccess(true)
             }
         }
 
@@ -257,13 +272,14 @@ internal object McpManageScreen : AppScreenRoute {
                         busy = busy,
                         onPortChange = { portText = it.filter(Char::isDigit).take(5) },
                         onEnabledChange = ::requestServiceEnabled,
+                        onLanAccessChange = ::requestLanAccess,
                         onSavePort = { port ->
                             val next = settingsStore.write(savedSettings.copy(port = port))
                             savedSettings = next
                             portText = next.port.toString()
                             showMessage(AppStrings.ui_mcp_saved)
                             if (next.enabled) {
-                                requestServiceRestart()
+                                requestServiceRestart(next)
                             }
                         },
                         modifier = Modifier
@@ -645,6 +661,7 @@ private fun McpServiceCard(
     busy: Boolean,
     onPortChange: (String) -> Unit,
     onEnabledChange: (Boolean) -> Unit,
+    onLanAccessChange: (Boolean) -> Unit,
     onSavePort: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -699,6 +716,35 @@ private fun McpServiceCard(
                 null
             },
         )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(McpDimensions.smallGap),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = AppStrings.ui_mcp_lan_access,
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                Text(
+                    text = AppStrings.ui_mcp_lan_access_description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = settings.lanAccess,
+                onCheckedChange = onLanAccessChange,
+                enabled = status.supported && !busy,
+                modifier = Modifier
+                    .sizeIn(
+                        minWidth = McpDimensions.touchTarget,
+                        minHeight = McpDimensions.touchTarget,
+                    )
+                    .semantics { contentDescription = AppStrings.ui_mcp_lan_access }
+                    .testTag("mcp_lan_access"),
+            )
+        }
         status.errorMessage?.takeIf(String::isNotBlank)?.let { error ->
             Text(
                 text = error,

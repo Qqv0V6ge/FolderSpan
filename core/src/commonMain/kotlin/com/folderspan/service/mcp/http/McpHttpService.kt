@@ -23,6 +23,12 @@ data class McpHttpServiceStatus(
     val errorMessage: String? = null,
 )
 
+fun mcpAdvertisedHosts(lanAccess: Boolean, lanAddresses: Iterable<String> = emptyList()): List<String> {
+    val loopback = listOf("127.0.0.1", "localhost")
+    if (!lanAccess) return loopback
+    return loopback + lanAddresses
+}
+
 fun buildMcpAdvertisedEndpoints(hosts: Iterable<String>, port: Int): List<McpAdvertisedEndpoint> =
     hosts.map { item -> item.removePrefix("[").removeSuffix("]") }
         .filter(String::isNotBlank)

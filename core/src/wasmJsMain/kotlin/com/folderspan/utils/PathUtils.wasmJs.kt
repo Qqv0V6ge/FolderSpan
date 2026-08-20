@@ -33,6 +33,19 @@ actual object PathUtils {
         return WebInMemoryFileStore.exists(parent)
     }
 
+    actual fun resolveCanonicalPath(
+        permission: FileAccessPermission,
+        path: String,
+        allowNonExistentLeaf: Boolean,
+    ): String? {
+        if (!hasFileAccess(permission)) return null
+        val normalized = normalizePathForSecurityBoundary(path, "/") ?: return null
+        if (WebInMemoryFileStore.exists(normalized)) return normalized
+        if (!allowNonExistentLeaf || normalized == "/") return null
+        val parent = normalized.substringBeforeLast('/', missingDelimiterValue = "/").ifEmpty { "/" }
+        return normalized.takeIf { WebInMemoryFileStore.exists(parent) }
+    }
+
     actual fun getAppPath(): String = "/"
 
     actual fun getHomePath(): String = "/"

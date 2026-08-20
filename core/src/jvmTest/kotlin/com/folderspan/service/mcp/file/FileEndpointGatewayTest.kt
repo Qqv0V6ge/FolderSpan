@@ -201,6 +201,49 @@ class FileEndpointGatewayTest {
     }
 
     @Test
+    fun localGatewayRejectsProcAliasAndIntermediateSymlinkToApplicationData() = runBlocking(Dispatchers.IO) {
+        val gateway = LocalFileEndpointGateway()
+        val protectedFile = resolveDesktopApplicationDataDirectory().resolve("folderspan.db")
+        val procRoot = java.nio.file.Path.of("/proc/self/root")
+        if (Files.exists(procRoot)) {
+            val viaProc = procRoot.resolve(protectedFile.toAbsolutePath().toString().removePrefix("/")).toString()
+            val procResult = gateway.readRange(viaProc, 0, 64)
+            val procError = assertIs<FileEndpointException>(procResult.exceptionOrNull())
+            assertEquals(FileEndpointErrorCode.PermissionDenied, procError.code)
+            assertFalse(procError.message.orEmpty().contains(protectedFile.toString()))
+        }
+
+        val directory = Files.createTempDirectory("mcp-sensitive-link-")
+        val link = directory.resolve("app-data")
+        try {
+            runCatching { Files.createSymbolicLink(link, resolveDesktopApplicationDataDirectory()) }.getOrNull() ?: return@runBlocking
+            val viaLink = link.resolve("folderspan.db").toString()
+            val linkResult = gateway.readRange(viaLink, 0, 64)
+            val linkError = assertIs<FileEndpointException>(linkResult.exceptionOrNull())
+            assertEquals(FileEndpointErrorCode.PermissionDenied, linkError.code)
+            assertFalse(linkError.message.orEmpty().contains("folderspan.db"))
+        } finally {
+            Files.deleteIfExists(link)
+            directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun localGatewayReadsOrdinaryFileThroughSymlinkAfterCanonicalization() = runBlocking(Dispatchers.IO) {
+        val directory = Files.createTempDirectory("mcp-ordinary-link-")
+        try {
+            val target = Files.writeString(directory.resolve("notes.txt"), "hello")
+            val link = directory.resolve("notes-link.txt")
+            runCatching { Files.createSymbolicLink(link, target) }.getOrNull() ?: return@runBlocking
+            val gateway = LocalFileEndpointGateway()
+            val range = gateway.readRange(link.toString(), 0, 16).getOrThrow()
+            assertEquals("hello", range.bytes.decodeToString())
+        } finally {
+            directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
     fun localGatewayRejectsProtectedApplicationDataBeforeFileSystemAccess() = runBlocking(Dispatchers.IO) {
         val gateway = LocalFileEndpointGateway()
         val protectedPath = resolveDesktopApplicationDataDirectory().resolve("secret.db").toString()

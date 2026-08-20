@@ -111,6 +111,23 @@ actual object PathUtils {
         target.toRealPath().startsWith(realRoot)
     }.getOrDefault(false)
 
+    actual fun resolveCanonicalPath(
+        permission: FileAccessPermission,
+        path: String,
+        allowNonExistentLeaf: Boolean,
+    ): String? = runCatching {
+        if (!hasFileAccess(permission)) return@runCatching null
+        val target = Paths.get(path).toAbsolutePath().normalize()
+        val exists = Files.exists(target, LinkOption.NOFOLLOW_LINKS) || Files.exists(target)
+        if (!exists) {
+            if (!allowNonExistentLeaf) return@runCatching null
+            val parent = target.parent ?: return@runCatching null
+            if (!Files.exists(parent)) return@runCatching null
+            return@runCatching parent.toRealPath().resolve(target.fileName).toString()
+        }
+        target.toRealPath().toString()
+    }.getOrNull()
+
     // 获取用户目录
     actual fun getAppPath(): String = System.getProperty("user.dir")
 

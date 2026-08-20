@@ -71,6 +71,15 @@ internal fun isPathInsideRootLexically(rootPath: String, targetPath: String, sep
     return target == root || target.startsWith(if (root.endsWith('/')) root else "$root/")
 }
 
+internal fun isRestrictedAliasFilesystemPath(path: String, separator: String): Boolean {
+    val normalized = normalizePathForSecurityBoundary(path, separator) ?: return true
+    return RESTRICTED_UNIX_FILESYSTEM_ROOTS.any { root ->
+        normalized == root || normalized.startsWith("$root/")
+    }
+}
+
+private val RESTRICTED_UNIX_FILESYSTEM_ROOTS = listOf("/proc", "/sys", "/dev")
+
 /**
  * 路径工具类，用于处理路径和目录操作的多平台实现。
  */
@@ -104,6 +113,17 @@ expect object PathUtils {
         targetPath: String,
         allowNonExistentLeaf: Boolean = false,
     ): Boolean
+
+    /**
+     * 解析本地路径用于敏感访问检查：跟随已存在的符号链接，返回规范路径。
+     * allowNonExistentLeaf 时解析已存在的父目录并拼上最后一级名称。
+     * 无法解析或权限不足时返回 null。
+     */
+    fun resolveCanonicalPath(
+        permission: FileAccessPermission,
+        path: String,
+        allowNonExistentLeaf: Boolean = false,
+    ): String?
 
     /**
      * 获取应用程序当前工作目录。

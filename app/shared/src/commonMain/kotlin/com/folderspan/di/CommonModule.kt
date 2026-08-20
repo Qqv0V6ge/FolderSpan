@@ -44,6 +44,7 @@ import com.folderspan.service.mcp.http.McpHttpRequestHandler
 import com.folderspan.service.mcp.http.McpHttpSecurityPolicy
 import com.folderspan.service.mcp.http.McpHttpService
 import com.folderspan.service.mcp.http.McpHttpServiceInterface
+import com.folderspan.service.mcp.http.mcpAdvertisedHosts
 import com.folderspan.service.mcp.protocol.RawMcpStreamableHttpTransport
 import com.folderspan.service.mcp.tools.McpToolRegistry
 import com.folderspan.ui.state.device.DeviceCertificateState
@@ -172,9 +173,11 @@ val commonScreenModule = module {
     single { RawMcpStreamableHttpTransport(get(), serverVersion = "1.0") }
     single<McpAllowedHostProvider> {
         McpAllowedHostProvider {
-            (getAllIPAddresses(SocketClientIPEnum.ALL) + listOf("localhost", "127.0.0.1", "::1"))
-                .map { item -> item.removePrefix("[").removeSuffix("]") }
-                .toSet()
+            val lanAccess = get<McpServerSettingsStore>().read().lanAccess
+            mcpAdvertisedHosts(
+                lanAccess = lanAccess,
+                lanAddresses = if (lanAccess) getAllIPAddresses(SocketClientIPEnum.ALL) else emptyList(),
+            ).map { item -> item.removePrefix("[").removeSuffix("]") }.toSet()
         }
     }
     single { McpHttpSecurityPolicy(get()) }

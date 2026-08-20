@@ -19,10 +19,16 @@ actual class McpHttpService actual constructor(
     private var httpServer: LinkShareRawHttpServer? = null
     private var httpsServer: LinkShareRawHttpServer? = null
     private var currentStatus = McpHttpServiceStatus(supported = true, running = false)
+    private var startedLanAccess: Boolean? = null
 
     actual override suspend fun start(settings: McpServerSettings): McpHttpServiceStatus = withContext(Dispatchers.IO) {
         if (!settings.enabled) return@withContext stop()
-        if (currentStatus.running && currentStatus.port == settings.port) return@withContext currentStatus
+        if (currentStatus.running &&
+            currentStatus.port == settings.port &&
+            startedLanAccess == settings.lanAccess
+        ) {
+            return@withContext currentStatus
+        }
         if (currentStatus.running) stop()
         try {
             val httpPort = allocateLoopbackPort(settings.port)
@@ -41,10 +47,12 @@ actual class McpHttpService actual constructor(
             ).also { server ->
                 server.start(httpsPort, "127.0.0.1", tls = true)
             }
-            proxy.start(settings.port, httpPort, httpsPort)
-            currentStatus = runningStatus(settings.port)
+            proxy.start(settings.port, httpPort, httpsPort, bindLan = settings.lanAccess)
+            startedLanAccess = settings.lanAccess
+            currentStatus = runningStatus(settings)
         } catch (error: Throwable) {
             stopTransports()
+            startedLanAccess = null
             currentStatus = McpHttpServiceStatus(
                 supported = true,
                 running = false,
@@ -76,13 +84,14 @@ actual class McpHttpService actual constructor(
         runCatching { httpServer?.stop() }
         httpsServer = null
         httpServer = null
+        startedLanAccess = null
     }
 
-    private fun runningStatus(port: Int): McpHttpServiceStatus = McpHttpServiceStatus(
+    private fun runningStatus(settings: McpServerSettings): McpHttpServiceStatus = McpHttpServiceStatus(
         supported = true,
         running = true,
-        port = port,
-        endpoints = advertisedEndpoints(port),
+        port = settings.port,
+        endpoints = advertisedEndpoints(settings.port, settings.lanAccess),
         tlsFingerprintSha256 = currentDeviceTlsFingerprint(),
     )
 }
@@ -95,13 +104,22 @@ private fun allocateLoopbackPort(vararg excluded: Int): Int {
     error("unable to allocate internal MCP port")
 }
 
-private fun advertisedEndpoints(port: Int): List<McpAdvertisedEndpoint> =
-    buildMcpAdvertisedEndpoints(listOf("localhost") + getAllIPAddresses(SocketClientIPEnum.ALL), port)
+private fun advertisedEndpoints(port: Int, lanAccess: Boolean): List<McpAdvertisedEndpoint> =
+    buildMcpAdvertisedEndpoints(
+        mcpAdvertisedHosts(lanAccess, getAllIPAddresses(SocketClientIPEnum.ALL)),
+        port,
+    )
 
 private fun Throwable.isAddressInUse(): Boolean {
     var error: Throwable? = this
     while (error != null) {
-        if (error.message?.contains("Address already in use", ignoreCase = true) == true) return true
+        if (error is java.net.BindException) return true
+        val message = error.message.orEmpty()
+        if (message.contains("Address already in use", ignoreCase = true) ||
+            message.contains("EADDRINUSE", ignoreCase = true)
+        ) {
+            return true
+        }
         error = error.cause
     }
     return false
