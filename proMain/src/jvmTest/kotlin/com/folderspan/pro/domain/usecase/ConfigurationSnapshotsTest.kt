@@ -8,6 +8,7 @@ import com.folderspan.pro.core.common.ApiResult
 import com.folderspan.pro.domain.model.*
 import com.folderspan.pro.domain.repository.SettingRepository
 import com.folderspan.ui.state.main.*
+import com.folderspan.utils.DataEncryptionKey
 import com.folderspan.utils.SettingsUtils
 import com.russhwolf.settings.MapSettings
 import kotlinx.coroutines.test.runTest
@@ -15,6 +16,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlin.io.encoding.Base64
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -24,6 +26,11 @@ class ConfigurationSnapshotsTest {
     private val json = Json {
         ignoreUnknownKeys = true
         explicitNulls = false
+    }
+
+    @AfterTest
+    fun tearDown() {
+        DataEncryptionKey.init(MapSettings())
     }
 
     @Test

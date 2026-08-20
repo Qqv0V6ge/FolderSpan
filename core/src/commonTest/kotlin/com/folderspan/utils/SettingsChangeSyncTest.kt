@@ -24,7 +24,7 @@ class SettingsChangeSyncTest {
 
         state.setFileSharePort(13000)
         state.setDynamicColorEnabled(false, sync = false)
-        state.setCryptoKey("secret")
+        state.setRemoteOpenDownloadDirectory("/tmp")
 
         assertEquals(listOf(SettingsUtils.KEY_FILE_SHARE_PORT), changedKeys)
     }

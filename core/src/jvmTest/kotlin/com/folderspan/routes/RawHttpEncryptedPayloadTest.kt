@@ -7,8 +7,6 @@ import com.folderspan.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_VERSION
 import com.folderspan.service.operation.HttpTransferStatusHeaders
 import com.folderspan.service.webrtc.signaling.HTTP_WEBRTC_CLIENT_TOKEN_HEADER
 import com.folderspan.service.webrtc.signaling.HTTP_WEBRTC_HOST_SECRET_HEADER
-import com.folderspan.test.createInMemorySettings
-import com.folderspan.utils.SettingsUtils
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -18,7 +16,6 @@ import kotlin.test.assertFalse
 class RawHttpEncryptedPayloadTest {
     @Test
     fun encryptedPayloadMarkerIsRejectedForDeviceApi() {
-        SettingsUtils.init(createInMemorySettings(SettingsUtils.KEY_CRYPTO_KEY to "test-http-key"))
         val request = RawHttpRequest(
             method = "POST",
             path = "/api/devices/heartbeat",

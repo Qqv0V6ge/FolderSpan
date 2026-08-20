@@ -21,12 +21,10 @@ class SettingsSyncWhitelistTest {
     fun syncableSettingsExcludeSensitiveAndLocalOnlyKeys() {
         val keys = SettingsUtils.syncableSettings.map { it.key }.toSet()
 
+        assertFalse(SettingsUtils.KEY_DEVICE_TLS_PKCS12_PASSWORD in keys)
         assertFalse(SettingsUtils.KEY_DEVICE_ID in keys)
         assertFalse(SettingsUtils.KEY_CRYPTO_KEY in keys)
-        assertFalse(SettingsUtils.KEY_CRYPTO_ALGORITHM in keys)
-        assertFalse(SettingsUtils.KEY_CRYPTO_KEY_ALGORITHM in keys)
-        assertFalse(SettingsUtils.KEY_CRYPTO_KEY_DIGEST_ALGORITHM in keys)
-        assertFalse(SettingsUtils.KEY_CRYPTO_IV_SIZE in keys)
+        assertFalse(SettingsUtils.KEY_DATA_ENCRYPTION_KEY_SYNC in keys)
         assertFalse(SettingsUtils.KEY_LAST_CRASH in keys)
         assertFalse(SettingsUtils.KEY_ONBOARDING_COMPLETED in keys)
         assertFalse(SettingsUtils.KEY_REMOTE_OPEN_DOWNLOAD_DIR in keys)
@@ -61,7 +59,8 @@ class SettingsSyncWhitelistTest {
                 it.startsWith("settings.") ||
                 it == SettingsUtils.KEY_BOOKMARKS_SYNC_SNAPSHOT ||
                 it == SettingsUtils.KEY_EDITOR_SEARCH_HISTORY_SYNC_SNAPSHOT ||
-                it == SettingsUtils.KEY_FAVORITES_SYNC_SNAPSHOT
+                it == SettingsUtils.KEY_FAVORITES_SYNC_SNAPSHOT ||
+                it == SettingsUtils.KEY_DATA_ENCRYPTION_KEY_SYNC
         }
 
         assertEquals(emptyList(), unexpected.sorted())

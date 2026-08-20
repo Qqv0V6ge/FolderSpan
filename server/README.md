@@ -10,17 +10,19 @@
 如需使用 WSS，准备 TLS 证书。以下示例生成本地自签名证书（PKCS12）：
 
 ```bash
+# 自行选择口令，不要使用仓库示例或常见默认值；生成的 p12 不要提交。
+KEYSTORE_PASSWORD="$(openssl rand -base64 24)"
 keytool -genkeypair \
   -alias folderspan \
   -keyalg RSA -keysize 2048 -validity 3650 \
   -storetype PKCS12 \
   -keystore server/keystore.p12 \
-  -storepass changeit -keypass changeit \
+  -storepass "$KEYSTORE_PASSWORD" -keypass "$KEYSTORE_PASSWORD" \
   -dname "CN=localhost, OU=FolderSpan, O=FolderSpan, L=Local, S=Local, C=US" \
   -noprompt
 ```
 
-> `server/keystore.p12` 已加入 `.gitignore`，不会提交到仓库。
+> `server/keystore.p12` 已加入 `.gitignore`，且不得再纳入版本库。口令只放本机配置或环境变量，不要写进已跟踪的 `config.json`。
 
 ### 2) 配置 `server/config.json`
 服务启动时从 `server/config.json` 读取配置（运行目录在 `server/` 时也可使用 `config.json`）。  
@@ -33,8 +35,8 @@ keytool -genkeypair \
   "tls": {
     "enabled": true,
     "keystorePath": "keystore.p12",
-    "keystorePassword": "changeit",
-    "privateKeyPassword": "changeit"
+    "keystorePassword": "<local-only>",
+    "privateKeyPassword": "<local-only>"
   },
   "limits": {
     "roomMaxMembers": 16,

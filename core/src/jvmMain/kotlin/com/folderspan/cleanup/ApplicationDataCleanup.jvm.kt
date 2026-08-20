@@ -1,6 +1,7 @@
 package com.folderspan.cleanup
 
 import com.folderspan.permission.DesktopLoginStartupManager
+import com.folderspan.settings.DESKTOP_SECURE_SETTINGS_DIRECTORY
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.nio.file.Files
@@ -96,6 +97,9 @@ internal class DesktopApplicationDataCleaner {
         cleanupTargets(environment, categories).forEach(::deleteRecursively)
         if (ApplicationDataCleanupCategory.PreferencesAndAccount in categories) {
             clearFolderSpanPreferences(environment.preferences)
+            deleteRecursively(
+                environment.applicationDataDirectory.resolve(DESKTOP_SECURE_SETTINGS_DIRECTORY),
+            )
         }
         if (ApplicationDataCleanupCategory.LoginStartup in categories) {
             runCatching(environment.removeLoginStartup)

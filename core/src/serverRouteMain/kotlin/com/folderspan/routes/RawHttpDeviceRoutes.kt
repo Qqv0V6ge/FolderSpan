@@ -31,7 +31,6 @@ import com.folderspan.ui.state.device.DeviceTokenFingerprint
 import com.folderspan.ui.theme.getDefaultColorScheme
 import com.folderspan.ui.theme.toSerializable
 import com.folderspan.utils.*
-import com.folderspan.utils.serializer.SocketDeviceSerializer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -46,7 +45,7 @@ internal suspend fun RawHttpApiDispatcher.handlePing(request: RawHttpRequest): R
     if (request.header(DISCOVERY_PING_HEADER) != "true") {
         return protobufFailure(403, AuthorityException("无效的发现请求"))
     }
-    val device = ProtoBuf.decodeFromByteArray(SocketDeviceSerializer(), request.body)
+    val device = ProtoBuf.decodeFromByteArray(SocketDevice.serializer(), request.body)
     val selfDevice = getSocketDevice()
     if (device.id != selfDevice.id) {
         val discoveredDevice = device.withCopy(
@@ -63,7 +62,7 @@ internal suspend fun RawHttpApiDispatcher.handlePing(request: RawHttpRequest): R
         deviceState.markHttpDeviceSeen(discoveredDevice.id)
         insertUnknownDeviceIfNeeded(discoveredDevice, ConnectType.New)
     }
-    val responseBody = ProtoBuf.encodeToByteArray(SocketDeviceSerializer(), selfDevice)
+    val responseBody = ProtoBuf.encodeToByteArray(SocketDevice.serializer(), selfDevice)
     val challenge = request.header(ACCOUNT_DEVICE_CHALLENGE_HEADER).orEmpty()
     val proof = challenge.takeIf(String::isNotBlank)?.let {
         createAccountDeviceProof(

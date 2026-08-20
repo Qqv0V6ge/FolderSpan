@@ -8,7 +8,6 @@ import com.folderspan.service.http.server.SocketClientIPEnum
 import com.folderspan.service.http.server.getAllIPAddresses
 import com.folderspan.service.http.server.getLocalIpv4Set
 import com.folderspan.service.http.server.selectAdvertisedHttpHost
-import com.folderspan.utils.serializer.SocketDeviceSerializer
 import io.ktor.client.*
 import io.ktor.client.plugins.*
 import io.ktor.client.request.*
@@ -70,7 +69,7 @@ internal suspend fun SocketDevice.probeAlive(client: HttpClient): Boolean {
             header(DISCOVERY_PING_HEADER, "true")
             applyFileShareAccessKey()
             setFolderSpanRequestBody(
-                ProtoBuf.encodeToByteArray(SocketDeviceSerializer(), requestDevice),
+                ProtoBuf.encodeToByteArray(SocketDevice.serializer(), requestDevice),
                 encryptedTransport
             )
         }
@@ -78,7 +77,7 @@ internal suspend fun SocketDevice.probeAlive(client: HttpClient): Boolean {
         if (!response.status.isSuccess()) return false
         val bytes = response.folderSpanBodyBytes()
         if (bytes.isEmpty()) return false
-        runCatching { ProtoBuf.decodeFromByteArray(SocketDeviceSerializer(), bytes) }.isSuccess
+        runCatching { ProtoBuf.decodeFromByteArray(SocketDevice.serializer(), bytes) }.isSuccess
     } catch (error: Throwable) {
         if (error is CancellationException) throw error
         false

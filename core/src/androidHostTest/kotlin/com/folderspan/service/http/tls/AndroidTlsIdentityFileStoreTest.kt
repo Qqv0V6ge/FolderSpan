@@ -1,5 +1,7 @@
 package com.folderspan.service.http.tls
 
+import com.folderspan.test.createInMemorySettings
+import com.folderspan.utils.SettingsUtils
 import java.nio.file.Files
 import kotlin.io.path.ExperimentalPathApi
 import kotlin.io.path.deleteRecursively
@@ -7,6 +9,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalPathApi::class)
@@ -57,14 +60,18 @@ class AndroidTlsIdentityFileStoreTest {
         val directory = Files.createTempDirectory("folderspan-android-tls-restart-test")
         try {
             val firstStore = createStore(directory.toFile())
-            val firstIdentity = DeviceTlsIdentity.loadOrCreateUncached(firstStore)
+            val settings = createInMemorySettings()
+            val firstIdentity = DeviceTlsIdentity.loadOrCreateUncached(firstStore, settings)
 
             val secondStore = createStore(directory.toFile())
-            val secondIdentity = DeviceTlsIdentity.loadOrCreateUncached(secondStore)
+            val secondIdentity = DeviceTlsIdentity.loadOrCreateUncached(secondStore, settings)
 
             assertTrue(firstIdentity.fingerprintSha256.matches(Regex("[0-9A-F]{64}")))
             assertEquals(firstIdentity.fingerprintSha256, secondIdentity.fingerprintSha256)
             assertEquals(1, directory.toFile().listFiles().orEmpty().size)
+            val storedPassword = settings.getStringOrNull(SettingsUtils.KEY_DEVICE_TLS_PKCS12_PASSWORD)
+            assertNotNull(storedPassword)
+            assertTrue(storedPassword.isNotEmpty())
         } finally {
             directory.deleteRecursively()
         }

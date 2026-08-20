@@ -8,121 +8,14 @@
 
 | OWASP API / WSTG | 状态 | 最高严重级 | 摘要 |
 |---|---|---|---|
-| 密码学 | 存在漏洞 | 高 | 硬编码 AES 密钥；CBC 无 MAC |
+| 密码学 | 已修复 | — | 去掉硬编码 AES 密钥；本地凭据改 AES-GCM；包装密钥随 Pro 配置目标同步 |
 | API4 资源消耗 | 存在漏洞 | 中 | 设备 connect 最长等待 600s |
 | API8 安全配置错误 | 已修复 | — | MCP 默认绑 loopback；设备 API CORS 已收紧 |
 | A01 访问控制 / 路径穿越 | 已修复 | — | MCP 本地文件按真实路径再分类，并拒绝 `/proc` `/sys` `/dev` |
+| 移动网络安全 / 备份 | 已修复 | — | 生产不信任用户 CA；`allowBackup=false`；桌面敏感设置进 AES-GCM 金库，iOS 进 Keychain |
+| 密钥材料入库 | 已修复 | — | `server/keystore.p12` 已移出索引；设备 PKCS12 口令每安装随机 |
 | MCP Origin | 设计选择 | 低 | 无 Origin 在 Host 校验后放行（原生 MCP 客户端）；`127.evil.com` 前缀已修 |
 | API1 BOLA / SQLi / 命令注入 | 未确认 | — | 路径规范化较严；SQLDelight 参数化 |
-
----
-
-## 漏洞 1：硬编码 AES 密钥，发现载荷与网盘口令可离线解密
-
-**ID**：CRYPTO-001  
-**严重级**：高  
-**OWASP**：A02 Cryptographic Failures  
-**位置**：
-- `core/src/commonMain/kotlin/com/folderspan/utils/SettingsUtils.kt:471,487-488`
-- `core/src/jvmMain/kotlin/com/folderspan/utils/SymmetricCrypto.kt:22-43`
-- `core/src/commonMain/kotlin/com/folderspan/utils/serializer/SocketDeviceSerializer.kt:45-64`
-- `core/src/commonMain/kotlin/com/folderspan/ui/state/main/NetworkState.kt:227-245`
-
-默认密钥写死为 `J83YldwkAf924SMxRbqhqBq3jaqwsO9x`。注释写 AES-256，实际是 SHA-256 后截成 16 字节（AES-128），CBC 无 MAC。JVM IV 用 `kotlin.random.Random`，不是 `SecureRandom`。同一套算法加密：
-
-1. `/ping` 的 `SocketDevice` protobuf  
-2. SQLite 里的网盘口令 / extras  
-3. WebRTC 房间口令  
-
-密钥随 APK/桌面二进制发布，加密只是混淆。
-
-### 利用代码（离线解密网盘口令 / ping 载荷）
-
-```python
-#!/usr/bin/env python3
-"""授权本地复现：用仓库默认密钥解开 SymmetricCrypto 密文。"""
-import hashlib, base64
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-from cryptography.hazmat.primitives.padding import PKCS7
-
-DEFAULT_KEY = "J83YldwkAf924SMxRbqhqBq3jaqwsO9x"
-
-def key_bytes(key=DEFAULT_KEY) -> bytes:
-    return hashlib.sha256(key.encode("utf-8")).digest()[:16]
-
-def decrypt(blob: bytes, key=DEFAULT_KEY) -> bytes:
-    iv, ct = blob[:16], blob[16:]
-    cipher = Cipher(algorithms.AES(key_bytes(key)), modes.CBC(iv))
-    decryptor = cipher.decryptor()
-    padded = decryptor.update(ct) + decryptor.finalize()
-    unpad = PKCS7(128).unpadder()
-    return unpad.update(padded) + unpad.finalize()
-
-def decrypt_b64(s: str) -> bytes:
-    return decrypt(base64.b64decode(s))
-
-if __name__ == "__main__":
-    import sys
-    raw = sys.argv[1]
-    data = base64.b64decode(raw) if not raw.startswith("\\x") else bytes.fromhex(raw)
-    print(decrypt(data))
-```
-
-```sql
--- 桌面库路径因平台而异；Android 备份/root 后：
-SELECT password, extras FROM NetworkDrive;
-```
-
-把 `password` 列交给上面的脚本即可得到 SMB/WebDAV/S3 明文口令。
-
-**修复**：删除 `DEFAULT_KEY`；每安装生成随机密钥并放入平台密钥库；网盘口令用 SQLCipher 或 Keystore wrap；改 AES-GCM；IV 用 `SecureRandom`。
-
----
-
-## 漏洞 8：Android 信任用户 CA、允许明文，且允许备份
-
-**ID**：MOBILE-001  
-**严重级**：中  
-**MASTG**  
-**位置**：
-- `app/androidApp/src/main/res/xml/network_security_config.xml:1-8`
-- `app/androidApp/src/main/AndroidManifest.xml:39` `allowBackup=true`
-
-全局 `cleartextTrafficPermitted=true`，并信任 `user` CA。`createNoProxyHttpClient` 走系统信任（WebDAV/S3/Pro），用户 CA 可 MITM。备份可导出未做 SQLCipher 的 `folderspan.db`，再用漏洞 1 解密口令。
-
-```xml
-<!-- 当前 -->
-<base-config cleartextTrafficPermitted="true">
-  <trust-anchors>
-    <certificates src="system" />
-    <certificates src="user" />
-  </trust-anchors>
-</base-config>
-```
-
-**修复**：生产去掉 user CA；默认禁明文（或仅 debug）；`allowBackup=false` 或排除 db/token。
-
----
-
-## 漏洞 9：桌面 Preferences 明文存会话；Jasypt 口令写死
-
-**ID**：STORE-001  
-**严重级**：中  
-**位置**：`core/src/jvmMain/kotlin/com/folderspan/Platform.jvm.kt:31-43`
-
-```kotlin
-encryptor.setPasswordCharArray("your password".toCharArray())
-return PreferencesSettings(preferences)
-```
-
-Jasypt 只用于生成 `deviceId`。`PreferencesSettings` 把 Pro `auth.accessToken` / `auth.refreshToken`、Access Key 等明文写入 Java Preferences（Linux 多为 `~/.java/.userPrefs`）。iOS 侧同类问题是 NSUserDefaults 而非 Keychain。
-
-```bash
-# Linux 桌面
-find ~/.java/.userPrefs -type f | xargs grep -l 'auth.accessToken\|fileShare.accessKey'
-```
-
-**修复**：桌面改凭据保管库/Keyring；iOS 改 Keychain；Android 已有 Tink 路径应保持。
 
 ---
 
@@ -140,48 +33,6 @@ internal const val PRO_API_SIGNING_SECRET = "desktop-secret"
 任何人都能按 `RequestSigner.sign()` 伪造 `X-Signature`。用户接口仍可能要 Bearer，但“仅官方包”类校验无效。
 
 **修复**：不要在客户端放共享 HMAC；用用户 token / 每构建密钥 / 直接依赖 TLS+登录态。
-
----
-
-## 漏洞 11：Git 跟踪 `server/keystore.p12`，口令 `changeit`
-
-**ID**：SECRET-001  
-**严重级**：中  
-**位置**：`server/keystore.p12`（已被 git 跟踪）、`server/config.json:4-8`
-
-```json
-"tls": {
-  "enabled": false,
-  "keystorePath": "keystore.p12",
-  "keystorePassword": "changeit",
-  "privateKeyPassword": "changeit"
-}
-```
-
-当前默认 TLS 关闭，但仓库里是可导入私钥。`.gitignore` 写了 `*.p12`，对已跟踪文件无效。
-
-```bash
-git show HEAD:server/keystore.p12 > /tmp/ks.p12
-keytool -list -v -keystore /tmp/ks.p12 -storepass changeit
-```
-
-**修复**：`git rm --cached server/keystore.p12`，轮换证书，口令改密钥管理，不要提交私钥。
-
----
-
-## 漏洞 12：设备 TLS 身份 PKCS12 口令硬编码
-
-**ID**：TLS-002  
-**严重级**：中  
-**位置**：`DeviceTlsIdentity.android.kt:23` / `DeviceTlsIdentity.jvm.kt:23`
-
-```kotlin
-private const val PASSWORD = "folderspan-device-tls"
-```
-
-外层文件密钥可由 `deviceId + 路径` 派生。拿到身份文件 + deviceId（桌面 Preferences 明文）即可解开设备 TLS 私钥，伪造相同指纹，绕过已保存的 TOFU。
-
-**修复**：PKCS12 口令每设备随机并进密钥库；KDF 加高熵盐，不要只用 deviceId。
 
 ---
 
@@ -208,6 +59,12 @@ private const val PASSWORD = "folderspan-device-tls"
 | WebRTC CORS | 仅回显私网/loopback Origin |
 | 设备 API CORS | 与信令相同：只回显私网/loopback Origin；PNA 仅在预检要求且 Origin 已放行时返回；公网 Origin 403 且无 ACAO。Access Key 仍为可选 |
 | Access Key 比较 | 启用后走恒定时间 |
+| Android 网络安全 | 生产只信任系统 CA；用户 CA 仅 `debug-overrides`。局域网 HTTP 仍允许（分享/MCP/WebDAV） |
+| Android 备份 | `allowBackup=false`，并排除 file/database/sharedpref/external |
+| 本地凭据加密 | 无硬编码 `DEFAULT_KEY`；网盘口令、extras、WebRTC 口令为 AES-256-GCM；DEK 在本机金库，并随 Pro 配置目标以 `app.secrets.dataEncryptionKey` 同步。`/ping` 为普通 protobuf，走设备 HTTPS |
+| 桌面/iOS 会话存储 | 桌面敏感键进应用数据目录下 AES-GCM 金库（`secure-settings/`）；iOS 进 Keychain；Android 仍走 Tink DataStore |
+| `server/keystore.p12` | 已从 git 索引移除；`config.json` 不再含默认口令。历史提交里的证书仍应视为已泄露 |
+| 设备 PKCS12 口令 | 每安装随机并写入上述安全存储。外层文件加密另有高熵 `storage.salt` |
 
 **残留硬化点（低）**：`LinkShareHttpHeaderPolicies.isSameOrigin` 只比 host+port，不比 scheme，HTTP 页面可对同端口 HTTPS 带凭证发 CORS（需混合内容/用户接受证书）。分享 CSP 对 `mitm.html` 放了 `unsafe-inline`。`style-src 'unsafe-inline'` 全局存在。
 
@@ -215,8 +72,6 @@ private const val PASSWORD = "folderspan-device-tls"
 
 ## 优先修复顺序
 
-1. 删除硬编码 `DEFAULT_KEY`，发现/存储改独立密钥与 AEAD。
-2. Android 网络安全配置与备份；桌面/iOS 会话进密钥库。
-3. 轮换并移出 `server/keystore.p12`；设备 PKCS12 口令随机化。
+1. Pro API 请求签名不要使用客户端共享 HMAC。
 
-链接分享口令限速、`/static/` 路径穿越、设备发现握手钉扎、设备 API CORS、MCP loopback 绑定与本地文件真实路径校验已修复。需要的话可按上述顺序继续提修复 PR。
+硬编码 AES 密钥（CRYPTO-001）、Android 网络安全/备份、桌面/iOS 会话进密钥库、移出 `server/keystore.p12`、设备 PKCS12 口令随机化已修复。链接分享口令限速、`/static/` 路径穿越、设备发现握手钉扎、设备 API CORS、MCP loopback 绑定与本地文件真实路径校验此前已修复。

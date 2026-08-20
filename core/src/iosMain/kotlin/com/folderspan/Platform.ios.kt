@@ -6,24 +6,31 @@ import com.folderspan.service.data.SocketDevice
 import com.folderspan.service.http.getNetworkInterfacesInfo
 import com.folderspan.service.http.server.selectPreferredAdvertisedIpv4Host
 import com.folderspan.service.http.tls.currentDeviceTlsFingerprint
+import com.folderspan.settings.IosKeychainStore
+import com.folderspan.settings.SensitiveSettings
 import com.folderspan.utils.PathUtils
 import com.folderspan.utils.SettingsUtils
+import com.folderspan.utils.secureRandomBytes
 import com.russhwolf.settings.NSUserDefaultsSettings
 import com.russhwolf.settings.Settings
-import platform.Foundation.NSUUID
 import platform.UIKit.UIDevice
 
-actual fun createSettings(): Settings {
-    val settings = NSUserDefaultsSettings.Factory().create("FolderSpan")
+private val iosSettings: Settings by lazy {
+    val settings = SensitiveSettings(
+        plaintext = NSUserDefaultsSettings.Factory().create("FolderSpan"),
+        vault = IosKeychainStore,
+    )
     if (!settings.hasKey(SettingsUtils.KEY_DEVICE_NAME)) {
         val name = UIDevice.currentDevice.name
         settings.putString(SettingsUtils.KEY_DEVICE_NAME, name.ifEmpty { "iOS" })
     }
     if (!settings.hasKey(SettingsUtils.KEY_DEVICE_ID)) {
-        settings.putString(SettingsUtils.KEY_DEVICE_ID, NSUUID().UUIDString)
+        settings.putString(SettingsUtils.KEY_DEVICE_ID, generateIosDeviceId())
     }
-    return settings
+    settings
 }
+
+actual fun createSettings(): Settings = iosSettings
 
 actual val PlatformType: DeviceType = DeviceType.IOS
 
@@ -46,4 +53,11 @@ actual fun getSocketDevice(): SocketDevice {
         type = PlatformType,
         connectType = ConnectType.UnConnect
     )
+}
+
+private fun generateIosDeviceId(): String {
+    return secureRandomBytes(16).joinToString("") { byte ->
+        val value = byte.toInt() and 0xFF
+        value.toString(16).padStart(2, '0')
+    }
 }

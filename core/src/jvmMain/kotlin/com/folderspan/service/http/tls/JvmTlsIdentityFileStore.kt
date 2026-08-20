@@ -26,10 +26,8 @@ internal object DeviceTlsIdentityFileStore {
 
     private fun defaultStore(): JvmTlsIdentityFileStore {
         val directory = File(resolveAppDataDirectory(), "tls-identity")
-        return JvmTlsIdentityFileStore(
-            directory = directory,
-            keyMaterial = buildStorageKeyMaterial(directory)
-        )
+        val deviceId = createSettings().getString(SettingsUtils.KEY_DEVICE_ID, "")
+        return openJvmTlsIdentityFileStore(directory, deviceId)
     }
 
     private fun resolveAppDataDirectory(): File {
@@ -42,13 +40,71 @@ internal object DeviceTlsIdentityFileStore {
         }
     }
 
-    private fun buildStorageKeyMaterial(directory: File): String {
-        val deviceId = createSettings().getString(SettingsUtils.KEY_DEVICE_ID, "")
-        return listOf(
-            STORAGE_SALT,
-            deviceId,
-            directory.absolutePath
-        ).joinToString("|")
+}
+
+internal fun openJvmTlsIdentityFileStore(
+    directory: File,
+    deviceId: String,
+    random: TlsIdentityStorageRandom = SecureTlsIdentityStorageRandom(),
+    replaceIdentityFile: ((source: File, destination: File) -> Unit)? = null,
+): JvmTlsIdentityFileStore {
+    if (!directory.isDirectory && !directory.mkdirs() && !directory.isDirectory) {
+        throw IOException("无法创建 Desktop TLS 身份存储目录")
+    }
+    val saltFile = File(directory, TlsIdentityStorageKeyMaterial.ENTROPY_SALT_FILE)
+    val saltHex = if (saltFile.isFile) {
+        saltFile.readBytes().toHex()
+    } else {
+        val salt = ByteArray(32).also { SecureRandom().nextBytes(it) }
+        writeOwnerOnlyFile(saltFile, salt)
+        salt.toHex()
+    }
+    return createJvmTlsIdentityFileStore(
+        directory = directory,
+        deviceId = deviceId,
+        entropySaltHex = saltHex,
+        random = random,
+        replaceIdentityFile = replaceIdentityFile,
+    )
+}
+
+private fun createJvmTlsIdentityFileStore(
+    directory: File,
+    deviceId: String,
+    entropySaltHex: String,
+    random: TlsIdentityStorageRandom,
+    replaceIdentityFile: ((source: File, destination: File) -> Unit)?,
+): JvmTlsIdentityFileStore {
+    val keyMaterial = TlsIdentityStorageKeyMaterial.build(
+        deviceId = deviceId,
+        directoryPath = directory.absolutePath,
+        entropySaltHex = entropySaltHex,
+    )
+    return if (replaceIdentityFile == null) {
+        JvmTlsIdentityFileStore(directory = directory, keyMaterial = keyMaterial, random = random)
+    } else {
+        JvmTlsIdentityFileStore(
+            directory = directory,
+            keyMaterial = keyMaterial,
+            random = random,
+            replaceIdentityFile = replaceIdentityFile,
+        )
+    }
+}
+
+private fun writeOwnerOnlyFile(file: File, bytes: ByteArray) {
+    file.outputStream().use { output ->
+        output.write(bytes)
+        output.fd.sync()
+    }
+    runCatching {
+        Files.setPosixFilePermissions(
+            file.toPath(),
+            setOf(
+                java.nio.file.attribute.PosixFilePermission.OWNER_READ,
+                java.nio.file.attribute.PosixFilePermission.OWNER_WRITE,
+            ),
+        )
     }
 }
 
@@ -163,6 +219,5 @@ private fun ByteArray.toHex(): String {
     return joinToString("") { byte -> "%02X".format(byte) }
 }
 
-private const val STORAGE_SALT = "FolderSpan.DeviceTlsIdentity.FileStore.v1"
 private const val FILE_NAME_PLAINTEXT = "FolderSpan.DeviceTlsIdentity.ActiveIdentityFile.v1"
 private const val TEMPORARY_FILE_SUFFIX = ".tmp"

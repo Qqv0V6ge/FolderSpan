@@ -11,7 +11,7 @@ import com.folderspan.service.http.client.HttpRouteClientManager.Companion.PORT
 import com.folderspan.service.http.client.HttpShareRouteClientManager
 import com.folderspan.service.http.tls.normalizeTlsFingerprintSha256
 import com.folderspan.service.path.DevicePathClient
-import com.folderspan.utils.serializer.SocketDeviceSerializer
+import com.folderspan.service.http.tls.normalizeTlsFingerprintSha256
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
@@ -35,7 +35,7 @@ enum class DeviceTransportType(type: String) {
 }
 
 @OptIn(ExperimentalSerializationApi::class)
-@Serializable(with = SocketDeviceSerializer::class)
+@Serializable
 data class SocketDevice(
     @ProtoNumber(1) val id: String,
     @ProtoNumber(2) var name: String,

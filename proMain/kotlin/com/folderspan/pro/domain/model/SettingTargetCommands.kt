@@ -3,6 +3,7 @@ package com.folderspan.pro.domain.model
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.editor.EditorSearchHistoryEntry
 import com.folderspan.ui.state.file.DrawerBookmarkType
+import com.folderspan.utils.SettingsUtils
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 
@@ -40,6 +41,7 @@ object ProConfigurationSnapshotKeys {
     const val NETWORKS = "app.networks.snapshot"
     const val WEB_RTC_ROOMS = "app.webRtcRooms.snapshot"
     const val SYNC_TASKS = "app.syncTasks.snapshot"
+    const val DATA_ENCRYPTION_KEY = SettingsUtils.KEY_DATA_ENCRYPTION_KEY_SYNC
 }
 
 @Serializable

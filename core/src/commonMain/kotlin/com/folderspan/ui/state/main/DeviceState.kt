@@ -70,7 +70,6 @@ import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.theme.getDefaultColorScheme
 import com.folderspan.ui.theme.toSerializable
 import com.folderspan.utils.*
-import com.folderspan.utils.serializer.SocketDeviceSerializer
 import io.ktor.client.*
 import io.ktor.client.plugins.*
 import io.ktor.client.request.*
@@ -753,7 +752,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
                 }
                 applyFileShareAccessKey()
                 setFolderSpanRequestBody(
-                    ProtoBuf.encodeToByteArray(SocketDeviceSerializer(), requestDevice),
+                    ProtoBuf.encodeToByteArray(SocketDevice.serializer(), requestDevice),
                     encryptedTransport
                 )
             }
@@ -766,7 +765,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
 
         val responseBody = pingHttp.body
         val socketDevice = responseBody.takeIf { item -> item.isNotEmpty() }?.let { item ->
-            ProtoBuf.decodeFromByteArray(SocketDeviceSerializer(), item)
+            ProtoBuf.decodeFromByteArray(SocketDevice.serializer(), item)
         }?.takeIf { item -> item.id != requestDevice.id } ?: return null
 
         val handshakeTlsPin = requireHandshakeTlsPin(pingHttp.handshakeFingerprint) ?: return null

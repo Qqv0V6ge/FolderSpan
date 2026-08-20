@@ -20,8 +20,9 @@
 | 收藏 | 数据快照 | `app.favorites.snapshot` | 文件收藏列表 | 不同步 Share 协议收藏。 |
 | 设备 | 数据快照 | `app.devices.snapshot` | 已保存设备、连接配置、接收分享路径 | 不包含本机 `settings.deviceId`。 |
 | 角色 | 数据快照 | `app.roles.snapshot` | 设备访问角色、权限、角色-权限关联 | 远端快照为空时不覆盖本机角色配置。 |
-| 网络盘 | 数据快照 | `app.networks.snapshot` | 网络存储配置 | 密码和扩展配置以本地已加密值同步。 |
+| 网络盘 | 数据快照 | `app.networks.snapshot` | 网络存储配置 | 密码和扩展配置以本地 AES-GCM 密文同步；上传前会同时写入同一 target 的包装密钥。 |
 | 同步任务 | 数据快照 | `app.syncTasks.snapshot` | 自动同步任务配置 | 运行时间、下次执行时间、最近状态和消息会重置为初始状态。 |
+| （随配置目标） | 数据快照 | `app.secrets.dataEncryptionKey` | 当前配置目标的凭据包装密钥 | 不出现在手动同步勾选列表，也不是普通 `settings.*` 项。使用另一台设备的配置时随该 target 拉取并写入本机金库，以便解开网盘/WebRTC 密文。 |
 
 ## 允许同步的普通设置
 
@@ -71,7 +72,7 @@
 | Key/范围 | 原因 |
 |---|---|
 | `settings.deviceId` | 设备唯一标识，本机态。 |
-| `settings.crypto.*` | 加密密钥和算法配置，包含敏感材料或安全关键参数。 |
+| `settings.crypto.*` | 本机金库中的凭据包装密钥副本；不以普通设置项同步。跨设备共用配置时走 `app.secrets.dataEncryptionKey`。 |
 | `settings.app.lastCrash`、`settings.app.lastSessionForeground` | 运行状态和诊断信息，不属于用户偏好。 |
 | `settings.file.remoteOpenDownloadDir` | 本机绝对路径，跨设备不可移植。 |
 | `settings.fileShare.accountDeviceAutoConnectEnabled` | “自动连接我的设备”开关；默认关闭，只影响当前设备的局域网发现与同账号临时授权，不能被其它设备的 Pro 设置同步覆盖。 |

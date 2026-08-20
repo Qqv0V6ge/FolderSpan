@@ -652,7 +652,6 @@ kotlin {
             implementation(libs.ktor.client.content.negotiation)
             implementation(libs.ktor.client.cio)
             implementation(libs.ktor.client.java)
-            implementation(libs.jasypt)
             implementation(libs.napier)
             implementation(libs.sqldelight.driver.adapters)
             implementation(libs.sqldelight.driver.sqlite)

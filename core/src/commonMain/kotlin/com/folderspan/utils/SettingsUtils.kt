@@ -47,11 +47,9 @@ object SettingsUtils {
     const val KEY_APPEARANCE_DYNAMIC_COLOR = "settings.appearance.dynamicColor"
     const val KEY_APPEARANCE_CUSTOM_COLOR_ENABLED = "settings.appearance.customColor.enabled"
     const val KEY_APPEARANCE_CUSTOM_PRIMARY = "settings.appearance.customColor.seed"
+    const val KEY_DEVICE_TLS_PKCS12_PASSWORD = "settings.tls.device.pkcs12.password"
     const val KEY_CRYPTO_KEY = "settings.crypto.key"
-    const val KEY_CRYPTO_ALGORITHM = "settings.crypto.algorithm"
-    const val KEY_CRYPTO_KEY_ALGORITHM = "settings.crypto.keyAlgorithm"
-    const val KEY_CRYPTO_KEY_DIGEST_ALGORITHM = "settings.crypto.keyDigestAlgorithm"
-    const val KEY_CRYPTO_IV_SIZE = "settings.crypto.ivSize"
+    const val KEY_DATA_ENCRYPTION_KEY_SYNC = "app.secrets.dataEncryptionKey"
     const val KEY_LAST_CRASH = "settings.app.lastCrash"
     const val KEY_LAST_SESSION_FOREGROUND = "settings.app.lastSessionForeground"
     const val KEY_NETWORK_FILTER_PROTOCOL = "settings.network.filter.protocol"
@@ -468,58 +466,10 @@ object EasyFileShareSettings {
 }
 
 /**
- * 加密设置
+ * 本地凭据加密使用配置目标级 DEK，见 [DataEncryptionKey]。
  */
 object CryptoSettings {
-
-    private lateinit var settings: Settings
-
-    // 默认值，使用AES-256
-    private const val DEFAULT_KEY = "J83YldwkAf924SMxRbqhqBq3jaqwsO9x" // 32位密钥 (AES-256)
-    private const val DEFAULT_ALGORITHM = "AES/CBC/PKCS5Padding"
-    private const val DEFAULT_KEY_ALGORITHM = "AES"
-    private const val DEFAULT_KEY_DIGEST_ALGORITHM = "SHA-256"
-    private const val DEFAULT_IV_SIZE = 16
-
-    /**
-     * 初始化设置
-     */
     fun init(settings: Settings) {
-        this.settings = settings
-    }
-
-    /**
-     * 获取加密密钥
-     */
-    fun getKey(): String {
-        return settings.getString(SettingsUtils.KEY_CRYPTO_KEY, DEFAULT_KEY)
-    }
-
-    /**
-     * 获取加密算法
-     */
-    fun getAlgorithm(): String {
-        return settings.getString(SettingsUtils.KEY_CRYPTO_ALGORITHM, DEFAULT_ALGORITHM)
-    }
-
-    /**
-     * 获取密钥算法
-     */
-    fun getKeyAlgorithm(): String {
-        return settings.getString(SettingsUtils.KEY_CRYPTO_KEY_ALGORITHM, DEFAULT_KEY_ALGORITHM)
-    }
-
-    /**
-     * 获取密钥摘要算法
-     */
-    fun getKeyDigestAlgorithm(): String {
-        return settings.getString(SettingsUtils.KEY_CRYPTO_KEY_DIGEST_ALGORITHM, DEFAULT_KEY_DIGEST_ALGORITHM)
-    }
-
-    /**
-     * 获取初始化向量大小
-     */
-    fun getIvSize(): Int {
-        return settings.getInt(SettingsUtils.KEY_CRYPTO_IV_SIZE, DEFAULT_IV_SIZE)
+        DataEncryptionKey.init(settings)
     }
 }

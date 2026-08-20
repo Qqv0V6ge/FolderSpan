@@ -10,6 +10,7 @@ import com.folderspan.service.http.FileShareAccessKeyConfig
 import com.folderspan.service.http.readFileShareAccessKeyConfig
 import com.folderspan.service.http.writeFileShareAccessKeyConfig
 import com.folderspan.ui.state.file.DrawerBookmarkType
+import com.folderspan.utils.DataEncryptionKey
 import com.folderspan.utils.SettingsUtils
 import com.russhwolf.settings.MapSettings
 import com.russhwolf.settings.Settings
@@ -17,9 +18,15 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.*
+import kotlin.io.encoding.Base64
 import kotlin.test.*
 
 class DeviceSettingsSyncServiceTest {
+    @AfterTest
+    fun tearDown() {
+        DataEncryptionKey.init(MapSettings())
+    }
+
     @Test
     fun uploadSettingSavesOnlyChangedSyncableSettingForCurrentDeviceTarget() = runTest {
         val settings = MapSettings()
@@ -301,6 +308,60 @@ class DeviceSettingsSyncServiceTest {
             ),
             settings.writeOrder,
         )
+    }
+
+    @Test
+    fun pullAppliesRemoteDataEncryptionKeyBeforeOtherEntries() = runTest {
+        val settings = MapSettings()
+        DataEncryptionKey.init(settings)
+        val remoteDek = Base64.encode(ByteArray(32) { 9 })
+        val repository = RecordingSettingRepository(
+            remoteEntries = listOf(
+                DeviceSettingEntry(
+                    key = SettingsUtils.KEY_FILE_SHARE_PORT,
+                    value = JsonPrimitive(17000),
+                    updatedAt = 40L,
+                ),
+                DeviceSettingEntry(
+                    key = ProConfigurationSnapshotKeys.DATA_ENCRYPTION_KEY,
+                    value = JsonPrimitive(remoteDek),
+                    updatedAt = 30L,
+                ),
+            ),
+        )
+        val service = DeviceSettingsSyncService(
+            repository = repository,
+            deviceIdentityProvider = { DeviceIdentity(type = "JVM", key = "device-1", name = "Workstation") },
+            configurationSnapshots = listOf(DataEncryptionKeySnapshotProvider()),
+        )
+
+        service.pullAllRemoteSettingsForTarget(
+            settings = settings,
+            targetId = "source-device",
+            token = "token-value",
+        )
+
+        assertEquals(remoteDek, DataEncryptionKey.encodedForSync())
+        assertEquals(17000, settings.getInt(SettingsUtils.KEY_FILE_SHARE_PORT, 0))
+    }
+
+    @Test
+    fun syncUploadsLocalDataEncryptionKeyAfterPull() = runTest {
+        val settings = MapSettings()
+        DataEncryptionKey.init(settings)
+        val localDek = Base64.encode(ByteArray(32) { 21 })
+        settings.putString(SettingsUtils.KEY_CRYPTO_KEY, localDek)
+        val repository = RecordingSettingRepository()
+        val service = DeviceSettingsSyncService(
+            repository = repository,
+            deviceIdentityProvider = { DeviceIdentity(type = "JVM", key = "device-1", name = "Workstation") },
+        )
+
+        service.sync(settings, "token-value")
+
+        assertEquals(listOf("list", "save"), repository.calls)
+        assertEquals(ProConfigurationSnapshotKeys.DATA_ENCRYPTION_KEY, repository.savedEntry?.key)
+        assertEquals(JsonPrimitive(localDek), repository.savedEntry?.value)
     }
 
     @Test

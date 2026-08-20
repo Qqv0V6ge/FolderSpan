@@ -30,10 +30,14 @@
 | `folderspan.db-wal`、`folderspan.db-shm`、`folderspan.db-journal` | SQLite 事务与恢复旁路文件，可能包含主数据库的历史页或未提交敏感数据。 | 与主数据库同级保护；复制数据库时使用一致性快照，不单独公开旁路文件。 |
 | `tls-identity/` | 设备 HTTPS/TLS 身份材料。Android、Desktop 和 iOS 实现均使用该目录。 | 禁止导出或远程浏览；删除会导致设备身份变化或连接信任失效。 |
 | `tls-identity/*.fmi` | TLS 身份的加密载荷；文件名由加密名称转十六进制生成。 | 即使载荷已加密也按私钥材料保护，不得公开、替换或回滚。 |
+| `tls-identity/storage.salt` | 外层文件加密用的高熵盐，与 deviceId 一起派生存储密钥。 | 与身份文件同级保护；丢失会导致身份无法解密并重新生成。 |
 | `tls-identity/.*.tmp` | TLS 身份原子写入期间产生的临时文件，可能包含完整加密载荷。 | 与正式 `.fmi` 文件同级保护；仅由身份存储实现清理。 |
+| Desktop `secure-settings/` | AES-GCM 金库：主密钥 `master.key` 与密文 `values.v1`，保存会话 Token、Access Key、设备 TLS PKCS12 口令、凭据包装密钥（DEK）等。 | 与数据库同级；清理账号设置时删除该目录。 |
+| Desktop Java Preferences | 非敏感设置（主题、端口、开关）。敏感键只写入 `secure-settings/`。 | 远端接口不得枚举或修改。 |
+| iOS Keychain（`com.folderspan.secure-settings`） | 会话 Token、Access Key、设备 ID、凭据包装密钥等敏感设置。 | 仅应用访问；账号清理时删除该服务下的 Generic Password。 |
 | Android `secure_settings` DataStore | 经 Tink AEAD 加密的设置，包括设备标识、连接与服务配置等。 | 仅允许应用私有访问；不得复制到公共存储或日志。 |
 | Android Tink 密钥集 SharedPreferences / Android Keystore 项 | 用于解密 `secure_settings` 的密钥材料。 | 最高敏感；禁止导出、同步或由通用文件工具管理。 |
-| Desktop Preferences、iOS `NSUserDefaults`、Web `localStorage` 中的 FolderSpan 设置 | 可能包含设备 ID、共享访问配置、服务端口、同步选项及其他连接设置。不同平台的持久化机制并不等价于加密。 | 按账号与连接凭据处理；远端接口不得枚举或修改。 |
+| Web `localStorage` 中的 FolderSpan 设置 | 浏览器端设置，可能包含设备 ID 与连接配置。 | 按用户敏感数据保护；远端接口不得枚举或修改。 |
 
 ## 重要应用数据
 
@@ -65,8 +69,8 @@
 实际根路径由平台沙箱和系统 API 决定，不能通过字符串拼接假定所有设备一致：
 
 - Android：`folderspan.db` 位于应用私有数据库目录；`tls-identity/` 位于 `filesDir`；上述运行态和编辑器目录主要位于应用私有 files/cache 目录。
-- Desktop：应用数据根目录为 macOS `~/Library/Application Support/FolderSpan`、Windows `%APPDATA%/FolderSpan`、Linux `~/.local/share/FolderSpan`；数据库和 `tls-identity/` 位于该应用数据根目录。运行态、编辑器及日志目录可能位于工作目录或系统临时目录。
-- iOS：`folderspan.db` 位于应用沙箱；TLS 身份位于 `Library/Application Support/FolderSpan/tls-identity`；设置位于 FolderSpan 的 `NSUserDefaults` 域。
+- Desktop：应用数据根目录为 macOS `~/Library/Application Support/FolderSpan`、Windows `%APPDATA%/FolderSpan`、Linux `~/.local/share/FolderSpan`；数据库、`tls-identity/` 与 `secure-settings/` 位于该应用数据根目录。运行态、编辑器及日志目录可能位于工作目录或系统临时目录。
+- iOS：`folderspan.db` 位于应用沙箱；TLS 身份位于 `Library/Application Support/FolderSpan/tls-identity`；非敏感设置位于 FolderSpan 的 `NSUserDefaults` 域，敏感设置位于 Keychain 服务 `com.folderspan.secure-settings`。
 - Web：设置位于浏览器 `localStorage`；文件和运行态数据可能位于内存文件系统、OPFS 或 `/tmp` 风格的虚拟路径。浏览器存储仍属于用户敏感数据。
 
 ## 新增数据时的维护要求

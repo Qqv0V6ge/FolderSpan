@@ -9,11 +9,15 @@ import com.folderspan.ui.state.main.NetworkState
 import com.folderspan.ui.state.main.SyncState
 import com.folderspan.ui.state.main.SyncTaskStore
 import com.folderspan.ui.state.main.WebRtcRoomState
+import com.folderspan.utils.DataEncryptionKey
 import com.folderspan.utils.executeAsListAwait
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.encodeToJsonElement
 import org.koin.core.component.KoinComponent
@@ -36,6 +40,7 @@ class DefaultConfigurationSnapshots(
             NetworkDrivesConfigurationSnapshotProvider(database, json),
             WebRtcRoomsConfigurationSnapshotProvider(database, json),
             SyncTasksConfigurationSnapshotProvider(syncTaskStore, json),
+            DataEncryptionKeySnapshotProvider(),
         )
     }
 }
@@ -354,6 +359,21 @@ class SyncTasksConfigurationSnapshotProvider(
             }
         }
         optionalKoin<SyncState>()?.reloadTasksFromStore()
+    }
+}
+
+class DataEncryptionKeySnapshotProvider : ConfigurationSnapshotProvider {
+    override val key: String = ProConfigurationSnapshotKeys.DATA_ENCRYPTION_KEY
+
+    override suspend fun read(): JsonElement {
+        val encoded = DataEncryptionKey.encodedForSync() ?: return JsonNull
+        return JsonPrimitive(encoded)
+    }
+
+    override suspend fun apply(value: JsonElement) {
+        val encoded = (value as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+        if (encoded.isEmpty()) return
+        DataEncryptionKey.replaceFromRemote(encoded)
     }
 }
 

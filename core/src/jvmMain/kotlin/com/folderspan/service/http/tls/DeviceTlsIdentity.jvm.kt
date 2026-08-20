@@ -2,7 +2,9 @@ package com.folderspan.service.http.tls
 
 import strings.AppStrings
 
+import com.folderspan.createSettings
 import com.folderspan.utils.LogKit
+import com.russhwolf.settings.Settings
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter
 import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder
 import org.bouncycastle.jce.provider.BouncyCastleProvider
@@ -20,7 +22,6 @@ import javax.security.auth.x500.X500Principal
 actual object DeviceTlsIdentity {
     private const val STORE_TYPE = "PKCS12"
     private const val ALIAS = "folderspan-device"
-    private const val PASSWORD = "folderspan-device-tls"
 
     @Volatile
     private var cached: CachedIdentity? = null
@@ -39,7 +40,8 @@ actual object DeviceTlsIdentity {
     }.getOrNull()
 
     actual fun signSha256WithRsa(payload: ByteArray): String? = runCatching {
-        val privateKey = loadOrCreateCached().keyStore.getKey(ALIAS, PASSWORD.toCharArray()) as PrivateKey
+        val identity = loadOrCreateCached()
+        val privateKey = identity.keyStore.getKey(ALIAS, identity.password) as PrivateKey
         val signature = Signature.getInstance("SHA256withRSA").apply {
             initSign(privateKey)
             update(payload)
@@ -70,7 +72,7 @@ actual object DeviceTlsIdentity {
     internal fun createServerSslContext(): SSLContext {
         val identity = loadOrCreateCached()
         val keyManagerFactory = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm())
-        keyManagerFactory.init(identity.keyStore, PASSWORD.toCharArray())
+        keyManagerFactory.init(identity.keyStore, identity.password)
         return SSLContext.getInstance("TLS").apply {
             init(keyManagerFactory.keyManagers, null, SecureRandom())
         }
@@ -86,20 +88,26 @@ actual object DeviceTlsIdentity {
     private fun loadOrCreateKeyStore(): CachedIdentity {
         return loadOrCreateKeyStore(
             readIdentityPayload = DeviceTlsIdentityFileStore::readIdentityPayload,
-            writeIdentityPayload = DeviceTlsIdentityFileStore::writeIdentityPayload
+            writeIdentityPayload = DeviceTlsIdentityFileStore::writeIdentityPayload,
+            settings = createSettings(),
         )
     }
 
-    internal fun loadOrCreateUncached(fileStore: JvmTlsIdentityFileStore): DeviceTlsIdentityInfo {
+    internal fun loadOrCreateUncached(
+        fileStore: JvmTlsIdentityFileStore,
+        settings: Settings,
+    ): DeviceTlsIdentityInfo {
         return loadOrCreateKeyStore(
             readIdentityPayload = fileStore::readIdentityPayload,
-            writeIdentityPayload = fileStore::writeIdentityPayload
+            writeIdentityPayload = fileStore::writeIdentityPayload,
+            settings = settings,
         ).info
     }
 
     private fun loadOrCreateKeyStore(
         readIdentityPayload: () -> ByteArray?,
-        writeIdentityPayload: (ByteArray) -> Unit
+        writeIdentityPayload: (ByteArray) -> Unit,
+        settings: Settings,
     ): CachedIdentity {
         val stored = try {
             readIdentityPayload()
@@ -109,21 +117,25 @@ actual object DeviceTlsIdentity {
         }
         if (stored != null) {
             try {
-                return decodeKeyStore(stored)
+                return decodeStoredIdentity(stored, settings)
             } catch (error: Exception) {
                 LogKit.e(AppStrings.ui_failed_resolve_desktop_tls_identity_will_regenerated, error)
             }
         }
 
-        return generateAndPersistKeyStore(writeIdentityPayload)
+        return generateAndPersistKeyStore(writeIdentityPayload, settings)
     }
 
-    private fun generateAndPersistKeyStore(writeIdentityPayload: (ByteArray) -> Unit): CachedIdentity {
-        val keyStore = generateKeyStore()
+    private fun generateAndPersistKeyStore(
+        writeIdentityPayload: (ByteArray) -> Unit,
+        settings: Settings,
+    ): CachedIdentity {
+        val password = resolvePkcs12Password(settings)
+        val keyStore = generateKeyStore(password)
         val cert = keyStore.getCertificate(ALIAS) as X509Certificate
-        val identity = CachedIdentity(keyStore, DeviceTlsIdentityInfo(cert.encoded.sha256Hex()))
+        val identity = CachedIdentity(keyStore, DeviceTlsIdentityInfo(cert.encoded.sha256Hex()), password)
         val encoded = try {
-            encodeKeyStore(keyStore)
+            encodeKeyStore(keyStore, password)
         } catch (error: Exception) {
             LogKit.e(AppStrings.ui_encoding_desktop_tls_identity_failed, error)
             throw IllegalStateException("无法编码 Desktop TLS 身份", error)
@@ -137,20 +149,29 @@ actual object DeviceTlsIdentity {
         return identity
     }
 
-    private fun decodeKeyStore(bytes: ByteArray): CachedIdentity {
-        val keyStore = KeyStore.getInstance(STORE_TYPE, keyStoreProvider)
-        keyStore.load(ByteArrayInputStream(bytes), PASSWORD.toCharArray())
-        val cert = keyStore.getCertificate(ALIAS) as X509Certificate
-        return CachedIdentity(keyStore, DeviceTlsIdentityInfo(cert.encoded.sha256Hex()))
+    private fun decodeStoredIdentity(
+        bytes: ByteArray,
+        settings: Settings,
+    ): CachedIdentity {
+        val storedPassword = DeviceTlsPkcs12Password.read(settings)
+            ?: error("缺少设备 TLS PKCS12 口令")
+        return decodeKeyStore(bytes, storedPassword.toCharArray())
     }
 
-    private fun encodeKeyStore(keyStore: KeyStore): ByteArray {
+    private fun decodeKeyStore(bytes: ByteArray, password: CharArray): CachedIdentity {
+        val keyStore = KeyStore.getInstance(STORE_TYPE, keyStoreProvider)
+        keyStore.load(ByteArrayInputStream(bytes), password)
+        val cert = keyStore.getCertificate(ALIAS) as X509Certificate
+        return CachedIdentity(keyStore, DeviceTlsIdentityInfo(cert.encoded.sha256Hex()), password)
+    }
+
+    private fun encodeKeyStore(keyStore: KeyStore, password: CharArray): ByteArray {
         val out = ByteArrayOutputStream()
-        keyStore.store(out, PASSWORD.toCharArray())
+        keyStore.store(out, password)
         return out.toByteArray()
     }
 
-    private fun generateKeyStore(): KeyStore {
+    private fun generateKeyStore(password: CharArray): KeyStore {
         val keyPair = KeyPairGenerator.getInstance("RSA").apply {
             initialize(2048, SecureRandom())
         }.generateKeyPair()
@@ -173,9 +194,23 @@ actual object DeviceTlsIdentity {
             )
 
         return KeyStore.getInstance(STORE_TYPE, keyStoreProvider).apply {
-            load(null, PASSWORD.toCharArray())
-            setKeyEntry(ALIAS, keyPair.private, PASSWORD.toCharArray(), arrayOf(certificate))
+            load(null, password)
+            setKeyEntry(ALIAS, keyPair.private, password, arrayOf(certificate))
         }
+    }
+
+    private fun resolvePkcs12Password(settings: Settings): CharArray {
+        val existing = DeviceTlsPkcs12Password.read(settings)
+        if (existing != null) return existing.toCharArray()
+        val generated = generatePkcs12Password()
+        DeviceTlsPkcs12Password.write(settings, generated)
+        return generated.toCharArray()
+    }
+
+    private fun generatePkcs12Password(): String {
+        val bytes = ByteArray(32)
+        SecureRandom().nextBytes(bytes)
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
     }
 
     private fun ByteArray.sha256Hex(): String {
@@ -185,13 +220,7 @@ actual object DeviceTlsIdentity {
 
     private data class CachedIdentity(
         val keyStore: KeyStore,
-        val info: DeviceTlsIdentityInfo
+        val info: DeviceTlsIdentityInfo,
+        val password: CharArray,
     )
-}
-
-internal data class DeviceTlsServerKeyStoreConfig(
-    val keyStore: KeyStore,
-    val keyAlias: String,
-    private val password: String,
-) {
 }

@@ -1,18 +1,22 @@
 package com.folderspan
 
+import com.folderspan.cleanup.resolveDesktopApplicationDataDirectory
 import com.folderspan.data.main.device.DeviceType
 import com.folderspan.service.data.ConnectType
 import com.folderspan.service.data.SocketDevice
 import com.folderspan.service.http.getNetworkInterfacesInfo
 import com.folderspan.service.http.server.selectPreferredAdvertisedIpv4Host
 import com.folderspan.service.http.tls.currentDeviceTlsFingerprint
+import com.folderspan.settings.DESKTOP_SECURE_SETTINGS_DIRECTORY
+import com.folderspan.settings.FileAesGcmSecretVault
+import com.folderspan.settings.SensitiveSettings
 import com.folderspan.utils.PathUtils
 import com.folderspan.utils.SettingsUtils
 import com.russhwolf.settings.PreferencesSettings
 import com.russhwolf.settings.Settings
-import org.jasypt.encryption.pbe.StandardPBEStringEncryptor
 import java.net.InetAddress
-import java.util.*
+import java.security.SecureRandom
+import java.util.Locale
 import java.util.prefs.Preferences
 
 internal val isMacOs: Boolean = run {
@@ -27,21 +31,25 @@ internal val isMacAppBundle: Boolean = run {
     listOf(javaHome, classPath, userDir).any { item ->  item.contains(marker) }
 }
 
-
-actual fun createSettings(): Settings {
-    val encryptor = StandardPBEStringEncryptor()
-    encryptor.setPasswordCharArray("your password".toCharArray())
+private val desktopSettings: Settings by lazy {
     val preferences = Preferences.userRoot()
-
-    if (preferences.get(SettingsUtils.KEY_DEVICE_NAME, "").isEmpty()) {
-        preferences.put(SettingsUtils.KEY_DEVICE_NAME, "${System.getProperty("user.name")}-${System.getProperty("os.name")}")
+    val vault = FileAesGcmSecretVault(
+        resolveDesktopApplicationDataDirectory().resolve(DESKTOP_SECURE_SETTINGS_DIRECTORY),
+    )
+    val settings = SensitiveSettings(PreferencesSettings(preferences), vault)
+    if (!settings.hasKey(SettingsUtils.KEY_DEVICE_NAME)) {
+        settings.putString(
+            SettingsUtils.KEY_DEVICE_NAME,
+            "${System.getProperty("user.name")}-${System.getProperty("os.name")}",
+        )
     }
-    if (preferences.get(SettingsUtils.KEY_DEVICE_ID, "").isEmpty()) {
-        val deviceId = encryptor.encrypt(UUID.randomUUID().toString().replace("-", "O"))
-        preferences.put(SettingsUtils.KEY_DEVICE_ID, deviceId.replace("+", "Y").replace("/", "L"))
+    if (!settings.hasKey(SettingsUtils.KEY_DEVICE_ID)) {
+        settings.putString(SettingsUtils.KEY_DEVICE_ID, generateDesktopDeviceId())
     }
-    return PreferencesSettings(preferences)
+    settings
 }
+
+actual fun createSettings(): Settings = desktopSettings
 
 actual val PlatformType: DeviceType = DeviceType.JVM
 
@@ -66,4 +74,10 @@ actual fun getSocketDevice(): SocketDevice {
         type = PlatformType,
         connectType = ConnectType.UnConnect
     )
+}
+
+private fun generateDesktopDeviceId(): String {
+    val bytes = ByteArray(16)
+    SecureRandom().nextBytes(bytes)
+    return bytes.joinToString("") { byte -> "%02x".format(byte) }
 }

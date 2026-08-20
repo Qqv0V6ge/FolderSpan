@@ -4,7 +4,6 @@ import com.folderspan.data.main.device.DeviceType
 import com.folderspan.service.data.SocketDevice
 import com.folderspan.test.createInMemorySettings
 import com.folderspan.utils.SettingsUtils
-import com.folderspan.utils.serializer.SocketDeviceSerializer
 import io.ktor.client.*
 import io.ktor.client.engine.mock.*
 import io.ktor.client.request.*
@@ -22,7 +21,7 @@ class SocketDevicePresenceTest {
     @Test
     fun probeAliveUsesProvidedClientWhenPinnedTlsIsNotRequired() {
         runBlocking {
-            SettingsUtils.init(createInMemorySettings(SettingsUtils.KEY_CRYPTO_KEY to "test-presence-key"))
+            SettingsUtils.init(createInMemorySettings())
             var captured = null as HttpRequestData?
             val remoteDevice = SocketDevice(
                 id = "presence-remote",
@@ -36,7 +35,7 @@ class SocketDevicePresenceTest {
             val engine = MockEngine { request ->
                 captured = request
                 respond(
-                    content = ByteReadChannel(ProtoBuf.encodeToByteArray(SocketDeviceSerializer(), remoteDevice)),
+                    content = ByteReadChannel(ProtoBuf.encodeToByteArray(SocketDevice.serializer(), remoteDevice)),
                     status = HttpStatusCode.OK,
                     headers = Headers.build {
                         append(HttpHeaders.ContentType, "application/protobuf")

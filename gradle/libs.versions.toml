@@ -50,7 +50,6 @@ koin-compose = "4.2.2"
 sqldelight = "2.3.2"
 
 # 加密 / 安全
-jasypt = "1.9.3"
 tink = "1.23.0"
 bcprov = "1.85"
 
@@ -171,7 +170,6 @@ sqldelight-driver-js = { module = "app.cash.sqldelight:web-worker-driver", versi
 sqldelight-driver-adapters = { module = "app.cash.sqldelight:primitive-adapters", version.ref = "sqldelight" }
 
 # 加密 / 安全
-jasypt = { module = "org.jasypt:jasypt", version.ref = "jasypt" }
 tink-android = { module = "com.google.crypto.tink:tink-android", version.ref = "tink" }
 bouncycastle-bcprov = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bcprov" }
 bouncycastle-bcpkix = { module = "org.bouncycastle:bcpkix-jdk18on", version.ref = "bcprov" }

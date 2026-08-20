@@ -8,6 +8,7 @@ import com.folderspan.pro.core.network.DeviceIdentity
 import com.folderspan.pro.core.network.runtimeDeviceIdentity
 import com.folderspan.pro.domain.model.*
 import com.folderspan.pro.domain.repository.SettingRepository
+import com.folderspan.utils.DataEncryptionKey
 import com.folderspan.utils.SettingsUtils
 import com.folderspan.utils.SettingsUtils.SettingValueType
 import com.russhwolf.settings.Settings
@@ -36,6 +37,7 @@ class DeviceSettingsSyncService(
         if (pendingResult.failed.isNotEmpty()) return
         if (pendingResult.hasUploadedChanges) return
         pullMissingRemoteSettings(settings, token, timestampOverride = pullTimestamp)
+        uploadDataEncryptionKey(settings, token)
     }
 
     suspend fun manualSync(
@@ -161,6 +163,15 @@ class DeviceSettingsSyncService(
         markPendingOnFailure: Boolean = true,
     ): JsonResult {
         val targetId = currentTargetId() ?: return ApiResult.Failure(AppStrings.ui_device_missing_available_sync_target)
+        if (snapshotKey == SyncSnapshotKey.Networks || snapshotKey == SyncSnapshotKey.WebRtc) {
+            when (val dekResult = uploadDataEncryptionKey(settings, token)) {
+                is ApiResult.Failure -> {
+                    if (markPendingOnFailure) addPendingSnapshotKey(settings, snapshotKey)
+                    return dekResult
+                }
+                else -> Unit
+            }
+        }
         val entry = snapshotEntry(snapshotKey) ?: return ApiResult.Failure(AppStrings.ui_this_sync_category_currently_unavailable)
         return when (val result = repository.saveDeviceSetting(targetId = targetId, entry = entry, token = token)) {
             is ApiResult.Success -> {
@@ -280,8 +291,13 @@ class DeviceSettingsSyncService(
         ignoreStoredTimestamps: Boolean = false,
     ) {
         val entryTimestamps = settings.readEntryTimestamps()
-        val filteredEntries = entries.filter { entry ->
-            categories == null || entry.syncCategoryOrNull() in categories
+        val dekKey = ProConfigurationSnapshotKeys.DATA_ENCRYPTION_KEY
+        val filteredEntries = buildList {
+            entries.filter { entry -> entry.key == dekKey }.forEach(::add)
+            entries.filter { entry ->
+                entry.key != dekKey &&
+                    (categories == null || entry.syncCategoryOrNull() in categories)
+            }.forEach(::add)
         }
         val appliedTimestamps = mutableMapOf<String, Long>()
         var settingsApplied = false
@@ -347,10 +363,34 @@ class DeviceSettingsSyncService(
             else -> {
                 val provider = configurationSnapshots.firstOrNull { item -> item.key == snapshotKey.remoteKey }
                     ?: return null
-                provider.read()
+                val payload = provider.read()
+                if (payload is JsonNull) return null
+                payload
             }
         }
         return DeviceSettingEntry(key = snapshotKey.remoteKey, value = value)
+    }
+
+    private suspend fun uploadDataEncryptionKey(settings: Settings, token: String): JsonResult {
+        val targetId = currentTargetId() ?: return ApiResult.Failure(AppStrings.ui_device_missing_available_sync_target)
+        val encoded = DataEncryptionKey.encodedForSync() ?: return ApiResult.Success(JsonNull)
+        return when (
+            val result = repository.saveDeviceSetting(
+                targetId = targetId,
+                entry = DeviceSettingEntry(
+                    key = ProConfigurationSnapshotKeys.DATA_ENCRYPTION_KEY,
+                    value = JsonPrimitive(encoded),
+                ),
+                token = token,
+            )
+        ) {
+            is ApiResult.Success -> {
+                updateLocalSyncTimestamp(settings, result.data, ProConfigurationSnapshotKeys.DATA_ENCRYPTION_KEY)
+                result
+            }
+
+            is ApiResult.Failure -> result
+        }
     }
 
     private fun updateLocalSyncTimestamp(settings: Settings, response: JsonElement, remoteKey: String) {
@@ -520,7 +560,8 @@ private fun String.isConfigurationSnapshotKey(): Boolean =
         this == ProConfigurationSnapshotKeys.ROLES ||
         this == ProConfigurationSnapshotKeys.NETWORKS ||
         this == ProConfigurationSnapshotKeys.WEB_RTC_ROOMS ||
-        this == ProConfigurationSnapshotKeys.SYNC_TASKS
+        this == ProConfigurationSnapshotKeys.SYNC_TASKS ||
+        this == ProConfigurationSnapshotKeys.DATA_ENCRYPTION_KEY
 
 private fun DeviceSettingEntry.syncCategoryOrNull(): ManualSyncCategory? =
     SyncSnapshotKey.fromRemoteKey(key)?.category

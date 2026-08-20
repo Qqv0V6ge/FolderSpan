@@ -938,6 +938,7 @@
     <string name="ui_this_week">This week</string>
     <string name="ui_local">Local</string>
     <string name="ui_local_data_encryption">Local data encryption</string>
+    <string name="ui_local_credential_encryption_description">Network drive passwords and WebRTC credentials are stored locally with AES-GCM. The wrapping key lives in this device's secure storage and follows the current Pro configuration target so devices that share that configuration can decrypt it. Device discovery and file transfer use HTTPS and do not use this key.</string>
     <string name="ui_local_file_management">Local file management</string>
     <string name="ui_local_source_file_path">Local source file path</string>
     <string name="ui_local_source_path">Local source path</string>
@@ -1422,7 +1423,7 @@
     <string name="ui_configuration_exception">Configuration exception</string>
     <string name="ui_configure_quick_sharing_service_settings">Configure quick sharing service settings</string>
     <string name="ui_configure_file_sharing_service_settings">Configure file sharing service settings</string>
-    <string name="ui_configure_local_sensitive_data_encryption_parameters">Configure local sensitive data encryption parameters</string>
+    <string name="ui_configure_local_sensitive_data_encryption_parameters">See how local credentials are encrypted and shared with a configuration target</string>
     <string name="ui_redo">Redo</string>
     <string name="ui_restart">Restart</string>
     <string name="ui_restart_application">Restart application</string>

@@ -98,6 +98,8 @@ class ApplicationDataCleanupJvmTest {
             val working = Files.createDirectories(root.resolve("working"))
             val cache = Files.createDirectories(root.resolve("cache"))
             Files.writeString(appData.resolve("folderspan.db"), "database")
+            Files.createDirectories(appData.resolve("secure-settings"))
+            Files.writeString(appData.resolve("secure-settings/values.v1"), "vault")
             Files.createDirectories(working.resolve("share-history"))
             Files.writeString(working.resolve("share-history/item.json"), "history")
             Files.createDirectories(cache.resolve("editor-content"))
@@ -124,6 +126,7 @@ class ApplicationDataCleanupJvmTest {
             assertTrue(cleaner.completePendingCleanup(environment).getOrThrow())
 
             assertTrue(Files.exists(appData.resolve("folderspan.db")))
+            assertFalse(Files.exists(appData.resolve("secure-settings")))
             assertFalse(Files.exists(working.resolve("share-history")))
             assertTrue(Files.exists(cache.resolve("editor-content/page.bin")))
             assertNull(preferences.get("settings.deviceId", null))

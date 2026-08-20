@@ -10,11 +10,6 @@ import com.folderspan.utils.SettingsUtils.KEY_APPEARANCE_CUSTOM_COLOR_ENABLED
 import com.folderspan.utils.SettingsUtils.KEY_APPEARANCE_CUSTOM_PRIMARY
 import com.folderspan.utils.SettingsUtils.KEY_APPEARANCE_DYNAMIC_COLOR
 import com.folderspan.utils.SettingsUtils.KEY_APPEARANCE_THEME_MODE
-import com.folderspan.utils.SettingsUtils.KEY_CRYPTO_ALGORITHM
-import com.folderspan.utils.SettingsUtils.KEY_CRYPTO_IV_SIZE
-import com.folderspan.utils.SettingsUtils.KEY_CRYPTO_KEY
-import com.folderspan.utils.SettingsUtils.KEY_CRYPTO_KEY_ALGORITHM
-import com.folderspan.utils.SettingsUtils.KEY_CRYPTO_KEY_DIGEST_ALGORITHM
 import com.folderspan.utils.SettingsUtils.KEY_DEVICE_ID
 import com.folderspan.utils.SettingsUtils.KEY_DEVICE_NAME
 import com.folderspan.utils.SettingsUtils.KEY_EASY_FILE_SHARE_ALLOW_DEVICE_SHARE
@@ -180,23 +175,6 @@ class SettingsState(
     private val _customSeedColor = MutableStateFlow(initialSeedColor)
     val customSeedColor = _customSeedColor.asStateFlow()
 
-    // 加密设置状态
-    private val _cryptoKey = MutableStateFlow(settings.getString(KEY_CRYPTO_KEY, "J83YldwkAf924SMxRbqhqBq3jaqwsO9x"))
-    val cryptoKey = _cryptoKey.asStateFlow()
-
-    private val _cryptoAlgorithm = MutableStateFlow(settings.getString(KEY_CRYPTO_ALGORITHM, "AES/CBC/PKCS5Padding"))
-    val cryptoAlgorithm = _cryptoAlgorithm.asStateFlow()
-
-    private val _cryptoKeyAlgorithm = MutableStateFlow(settings.getString(KEY_CRYPTO_KEY_ALGORITHM, "AES"))
-    val cryptoKeyAlgorithm = _cryptoKeyAlgorithm.asStateFlow()
-
-    private val _cryptoKeyDigestAlgorithm =
-        MutableStateFlow(settings.getString(KEY_CRYPTO_KEY_DIGEST_ALGORITHM, "SHA-256"))
-    val cryptoKeyDigestAlgorithm = _cryptoKeyDigestAlgorithm.asStateFlow()
-
-    private val _cryptoIvSize = MutableStateFlow(settings.getInt(KEY_CRYPTO_IV_SIZE, 16))
-    val cryptoIvSize = _cryptoIvSize.asStateFlow()
-
     // 保存设备名称
     fun setDeviceName(value: String) {
         settings.putString(KEY_DEVICE_NAME, value)
@@ -240,11 +218,6 @@ class SettingsState(
         _dynamicColorEnabled.value = settings.getBoolean(KEY_APPEARANCE_DYNAMIC_COLOR, true)
         _customColorEnabled.value = settings.getBoolean(KEY_APPEARANCE_CUSTOM_COLOR_ENABLED, false)
         _customSeedColor.value = settings.getStringOrNull(KEY_APPEARANCE_CUSTOM_PRIMARY) ?: "#6750A4"
-        _cryptoKey.value = settings.getString(KEY_CRYPTO_KEY, "J83YldwkAf924SMxRbqhqBq3jaqwsO9x")
-        _cryptoAlgorithm.value = settings.getString(KEY_CRYPTO_ALGORITHM, "AES/CBC/PKCS5Padding")
-        _cryptoKeyAlgorithm.value = settings.getString(KEY_CRYPTO_KEY_ALGORITHM, "AES")
-        _cryptoKeyDigestAlgorithm.value = settings.getString(KEY_CRYPTO_KEY_DIGEST_ALGORITHM, "SHA-256")
-        _cryptoIvSize.value = settings.getInt(KEY_CRYPTO_IV_SIZE, 16)
     }
 
     // 保存文件共享开关
@@ -463,37 +436,6 @@ class SettingsState(
         settings.putString(KEY_APPEARANCE_CUSTOM_PRIMARY, value)
         _customSeedColor.value = value
         notifySettingChanged(KEY_APPEARANCE_CUSTOM_PRIMARY)
-    }
-
-    // 加密设置方法
-    // 保存加密密钥
-    fun setCryptoKey(key: String) {
-        settings.putString(KEY_CRYPTO_KEY, key)
-        _cryptoKey.value = key
-    }
-
-    // 保存加密算法
-    fun setCryptoAlgorithm(algorithm: String) {
-        settings.putString(KEY_CRYPTO_ALGORITHM, algorithm)
-        _cryptoAlgorithm.value = algorithm
-    }
-
-    // 保存密钥算法
-    fun setCryptoKeyAlgorithm(keyAlgorithm: String) {
-        settings.putString(KEY_CRYPTO_KEY_ALGORITHM, keyAlgorithm)
-        _cryptoKeyAlgorithm.value = keyAlgorithm
-    }
-
-    // 保存摘要算法
-    fun setCryptoKeyDigestAlgorithm(keyDigestAlgorithm: String) {
-        settings.putString(KEY_CRYPTO_KEY_DIGEST_ALGORITHM, keyDigestAlgorithm)
-        _cryptoKeyDigestAlgorithm.value = keyDigestAlgorithm
-    }
-
-    // 保存 IV 大小
-    fun setCryptoIvSize(ivSize: Int) {
-        settings.putInt(KEY_CRYPTO_IV_SIZE, ivSize)
-        _cryptoIvSize.value = ivSize
     }
 
     // 解析分享路径配置

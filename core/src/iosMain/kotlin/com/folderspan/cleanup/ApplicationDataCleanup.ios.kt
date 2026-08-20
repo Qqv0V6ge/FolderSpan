@@ -1,5 +1,6 @@
 package com.folderspan.cleanup
 
+import com.folderspan.settings.IosKeychainStore
 import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.PathUtils
 import com.russhwolf.settings.NSUserDefaultsSettings
@@ -84,6 +85,7 @@ actual object ApplicationDataCleanup {
         }
         if (ApplicationDataCleanupCategory.PreferencesAndAccount in categories) {
             NSUserDefaultsSettings.Factory().create("FolderSpan").clear()
+            IosKeychainStore.clear()
             NSUserDefaults(suiteName = APP_GROUP_IDENTIFIER)
                 .removeObjectForKey(APP_GROUP_LANGUAGE_KEY)
         }

@@ -4,8 +4,8 @@
   "tls": {
     "enabled": false,
     "keystorePath": "keystore.p12",
-    "keystorePassword": "changeit",
-    "privateKeyPassword": "changeit"
+    "keystorePassword": "",
+    "privateKeyPassword": ""
   },
   "limits": {
     "roomMaxMembers": 16,
