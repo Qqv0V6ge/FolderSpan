@@ -29,7 +29,9 @@ import com.folderspan.ui.components.pagestate.PageAppendFooter
 import com.folderspan.ui.components.pagestate.PageAppendState
 import com.folderspan.ui.components.pagestate.PageErrorState
 import com.folderspan.ui.components.pagestate.PageErrorType
+import com.folderspan.ui.components.pagestate.PageRefreshState
 import com.folderspan.ui.components.pagestate.PageStateLayout
+import com.folderspan.ui.components.pagestate.PageViewState
 import com.folderspan.ui.components.pagestate.resolvePageViewState
 import kotlin.math.max
 
@@ -760,19 +762,18 @@ private fun MarketplacePagingSection(
             )
 
             PageStateLayout(
-                state = resolvePageViewState(
-                    isLoading = pagingItems.loadState.refresh is LoadState.Loading,
-                    errorState = (pagingItems.loadState.refresh as? LoadState.Error)?.let { refresh ->
-                        PageErrorState(
-                            PageErrorType.General,
-                            refresh.error.message ?: AppStrings.ui_plugin_loading_failed,
-                        )
-                    },
-                    isEmpty = cards.isEmpty(),
-                    emptyMessage = AppStrings.ui_there_no_plugins_yet,
+                state = marketplaceSectionPageViewState(
+                    refresh = pagingItems.loadState.refresh,
+                    itemCount = cards.size,
                 ),
                 fillMaxSize = false,
+                refreshState = marketplaceSectionRefreshState(
+                    refresh = pagingItems.loadState.refresh,
+                    itemCount = cards.size,
+                ),
+                onRefresh = pagingItems::refresh,
                 onRetry = pagingItems::retry,
+                onRetryRefresh = pagingItems::retry,
                 loading = { LoadingBase(loadingText = AppStrings.ui_loading_plugin) },
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -949,4 +950,30 @@ private fun MarketplaceTextMeta(text: String) {
         style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
+}
+
+internal fun marketplaceSectionPageViewState(
+    refresh: LoadState,
+    itemCount: Int,
+): PageViewState = resolvePageViewState(
+    isLoading = refresh is LoadState.Loading && itemCount == 0,
+    errorState = (refresh as? LoadState.Error)?.takeIf { itemCount == 0 }?.let { failed ->
+        PageErrorState(
+            PageErrorType.General,
+            failed.error.message ?: AppStrings.ui_plugin_loading_failed,
+        )
+    },
+    isEmpty = itemCount == 0,
+    emptyMessage = AppStrings.ui_there_no_plugins_yet,
+)
+
+internal fun marketplaceSectionRefreshState(
+    refresh: LoadState,
+    itemCount: Int,
+): PageRefreshState = when {
+    refresh is LoadState.Loading && itemCount > 0 -> PageRefreshState.Refreshing
+    refresh is LoadState.Error && itemCount > 0 -> PageRefreshState.Error(
+        refresh.error.message ?: AppStrings.ui_plugin_loading_failed,
+    )
+    else -> PageRefreshState.Idle
 }

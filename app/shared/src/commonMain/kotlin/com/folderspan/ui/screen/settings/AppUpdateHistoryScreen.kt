@@ -23,8 +23,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -34,7 +32,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
@@ -45,14 +42,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -64,18 +58,27 @@ import com.folderspan.openUrl
 import com.folderspan.pro.di.AppUpdateRuntime
 import com.folderspan.pro.domain.model.AppUpdate
 import com.folderspan.pro.domain.model.AppUpdateHistorySnapshot
+import com.folderspan.ui.components.error.ErrorConnection
+import com.folderspan.ui.components.error.ErrorEmptyData
+import com.folderspan.ui.components.pagestate.LoadMoreOnNearEnd
+import com.folderspan.ui.components.pagestate.PageAppendState
+import com.folderspan.ui.components.pagestate.PageErrorState
+import com.folderspan.ui.components.pagestate.PageErrorType
+import com.folderspan.ui.components.pagestate.PageRefreshState
+import com.folderspan.ui.components.pagestate.PageStateLayout
+import com.folderspan.ui.components.pagestate.PageViewState
+import com.folderspan.ui.components.pagestate.pageAppendFooter
+import com.folderspan.ui.components.pagestate.resolvePageViewState
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
 import com.folderspan.utils.currentAppVersion
 import com.folderspan.utils.httpOrHttpsUrlOrNull
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import strings.AppStrings
 
-private val HistorySpacingSm = 8.dp
 private val HistorySpacingMd = 16.dp
 private val HistorySpacingLg = 24.dp
 private val HistoryTouchTarget = 48.dp
@@ -83,6 +86,30 @@ private val HistoryListPaneMinWidth = 280.dp
 private val HistoryListPaneMaxWidth = 420.dp
 
 internal fun shouldUseAppUpdateHistorySplitPane(maxWidth: Dp): Boolean = maxWidth >= 600.dp
+
+internal fun AppUpdateHistorySnapshot.toPageViewState(): PageViewState =
+    resolvePageViewState(
+        isLoading = isRefreshing && items.isEmpty() && errorMessage == null,
+        errorState = errorMessage?.takeIf { items.isEmpty() && it.isNotBlank() }?.let { message ->
+            PageErrorState(PageErrorType.Connection, message)
+        },
+        isEmpty = items.isEmpty(),
+        emptyMessage = AppStrings.settings_about_software_history_empty,
+    )
+
+internal fun AppUpdateHistorySnapshot.toPageRefreshState(): PageRefreshState = when {
+    isRefreshing && items.isNotEmpty() -> PageRefreshState.Refreshing
+    !errorMessage.isNullOrBlank() && items.isNotEmpty() && !isLoadingMore -> {
+        PageRefreshState.Error(errorMessage)
+    }
+    else -> PageRefreshState.Idle
+}
+
+internal fun AppUpdateHistorySnapshot.toPageAppendState(): PageAppendState = when {
+    items.isEmpty() -> PageAppendState.Idle
+    isLoadingMore -> PageAppendState.Loading
+    else -> PageAppendState.Idle
+}
 
 class AppUpdateHistoryScreen : AppScreenRoute {
     @OptIn(ExperimentalMaterial3Api::class)
@@ -208,113 +235,74 @@ private fun AppUpdateHistoryListPane(
     onLoadMore: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier.fillMaxSize()) {
-        if (!snapshot.errorMessage.isNullOrBlank()) {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = HistorySpacingMd, vertical = HistorySpacingSm),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                ),
-                shape = MaterialTheme.shapes.medium,
+    val listState = rememberLazyListState()
+    val appendState = snapshot.toPageAppendState()
+    LoadMoreOnNearEnd(
+        state = listState,
+        enabled = snapshot.hasMore && appendState is PageAppendState.Idle,
+        onLoadMore = onLoadMore,
+        prefetchDistance = 3,
+    )
+    PageStateLayout(
+        state = snapshot.toPageViewState(),
+        modifier = modifier.fillMaxSize(),
+        refreshState = snapshot.toPageRefreshState(),
+        onRefresh = onRetry,
+        onRetryRefresh = onRetry,
+        loading = {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
             ) {
-                Column(
+                CircularProgressIndicator(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(HistorySpacingMd),
-                    verticalArrangement = Arrangement.spacedBy(HistorySpacingSm),
-                ) {
-                    Text(
-                        text = snapshot.errorMessage.orEmpty(),
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier
-                            .testTag("about-software-history-error")
-                            .semantics { liveRegion = LiveRegionMode.Assertive },
-                    )
-                    TextButton(
-                        onClick = onRetry,
-                        modifier = Modifier.heightIn(min = HistoryTouchTarget),
-                    ) {
-                        Text(AppStrings.ui_reload)
-                    }
-                }
+                        .size(28.dp)
+                        .testTag("about-software-history-loading"),
+                    strokeWidth = 3.dp,
+                )
             }
-        }
-        when {
-            snapshot.isRefreshing && snapshot.items.isEmpty() -> {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(
-                        modifier = Modifier
-                            .size(28.dp)
-                            .testTag("about-software-history-loading"),
-                        strokeWidth = 3.dp,
-                    )
-                }
+        },
+        error = { error ->
+            ErrorConnection(
+                message = error.message ?: AppStrings.settings_about_software_history_failed,
+                modifier = Modifier.testTag("about-software-history-error"),
+                actionLabel = AppStrings.ui_reload,
+                onAction = onRetry,
+            )
+        },
+        empty = { message ->
+            ErrorEmptyData(
+                message = message ?: AppStrings.settings_about_software_history_empty,
+                modifier = Modifier.testTag("about-software-history-empty"),
+            )
+        },
+    ) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("about-software-history-list"),
+            contentPadding = PaddingValues(bottom = HistorySpacingMd),
+        ) {
+            items(
+                items = snapshot.items,
+                key = { item -> "${item.id}-${item.version}-${item.publishedAtEpochMillis}" },
+            ) { update ->
+                val isSelected = selected?.id == update.id &&
+                    selected.version == update.version &&
+                    selected.publishedAtEpochMillis == update.publishedAtEpochMillis
+                AppUpdateHistoryRow(
+                    update = update,
+                    currentVersion = currentVersion,
+                    selected = isSelected,
+                    onClick = { onSelect(update) },
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
-
-            snapshot.items.isEmpty() && snapshot.errorMessage.isNullOrBlank() -> {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = AppStrings.settings_about_software_history_empty,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .padding(horizontal = HistorySpacingLg)
-                            .testTag("about-software-history-empty")
-                            .semantics { liveRegion = LiveRegionMode.Polite },
-                    )
-                }
-            }
-
-            else -> {
-                val listState = rememberLazyListState()
-                LaunchedEffect(listState, snapshot.hasMore, snapshot.items.size) {
-                    snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
-                        .distinctUntilChanged()
-                        .collect { lastVisible ->
-                            if (snapshot.hasMore && lastVisible >= snapshot.items.lastIndex - 3) {
-                                onLoadMore()
-                            }
-                        }
-                }
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .testTag("about-software-history-list"),
-                    contentPadding = PaddingValues(bottom = HistorySpacingMd),
-                ) {
-                    items(
-                        items = snapshot.items,
-                        key = { item -> "${item.id}-${item.version}-${item.publishedAtEpochMillis}" },
-                    ) { update ->
-                        val isSelected = selected?.id == update.id &&
-                            selected.version == update.version &&
-                            selected.publishedAtEpochMillis == update.publishedAtEpochMillis
-                        AppUpdateHistoryRow(
-                            update = update,
-                            currentVersion = currentVersion,
-                            selected = isSelected,
-                            onClick = { onSelect(update) },
-                        )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    }
-                    if (snapshot.isLoadingMore) {
-                        item("loading-more") {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(HistorySpacingMd),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                            }
-                        }
-                    }
-                }
-            }
+            pageAppendFooter(
+                state = appendState,
+                onRetry = onLoadMore,
+            )
         }
     }
 }

@@ -14,8 +14,12 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
 import com.folderspan.pro.domain.model.AppUpdate
 import com.folderspan.pro.domain.model.AppUpdateHistorySnapshot
+import com.folderspan.ui.components.pagestate.PageErrorType
+import com.folderspan.ui.components.pagestate.PageRefreshState
+import com.folderspan.ui.components.pagestate.PageViewState
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 
 @OptIn(ExperimentalTestApi::class)
 class AppUpdateHistoryScreenTest {
@@ -96,6 +100,40 @@ class AppUpdateHistoryScreenTest {
         onNodeWithTag("about-software-history-error").assertIsDisplayed()
         onNodeWithText("Reload").assertIsDisplayed().performClick()
         assertEquals(1, retries.size)
+        onNodeWithTag("about-software-history-empty").assertDoesNotExist()
+        onNodeWithTag("about-software-history-list").assertDoesNotExist()
+    }
+
+    @Test
+    fun firstOpenHistoryFailureIsListErrorNotRefreshBanner() {
+        val snapshot = AppUpdateHistorySnapshot(
+            errorMessage = "Unable to load version history. Try again later.",
+        )
+        val error = assertIs<PageViewState.Error>(snapshot.toPageViewState())
+        assertEquals(PageErrorType.Connection, error.error.type)
+        assertEquals("Unable to load version history. Try again later.", error.error.message)
+        assertEquals(PageRefreshState.Idle, snapshot.toPageRefreshState())
+    }
+
+    @Test
+    fun historyRefreshFailureKeepsItemsAndUsesBanner() {
+        val snapshot = AppUpdateHistorySnapshot(
+            items = listOf(
+                AppUpdate(
+                    id = 1L,
+                    title = "FolderSpan 1.4",
+                    content = "",
+                    version = "1.4.0",
+                    platform = "linux",
+                    link = "",
+                    publishedAtEpochMillis = 1L,
+                ),
+            ),
+            errorMessage = "Unable to load version history. Try again later.",
+        )
+        assertEquals(PageViewState.Content, snapshot.toPageViewState())
+        val refresh = assertIs<PageRefreshState.Error>(snapshot.toPageRefreshState())
+        assertEquals("Unable to load version history. Try again later.", refresh.message)
     }
 
     @Test

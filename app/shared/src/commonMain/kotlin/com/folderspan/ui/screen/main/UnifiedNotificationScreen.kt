@@ -39,7 +39,6 @@ import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -66,14 +65,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -111,8 +108,18 @@ import com.folderspan.service.data.SocketDevice
 import com.folderspan.ui.components.combinedClickableWithContextClick
 import com.folderspan.ui.components.dialog.DeviceRoleSelectionDialog
 import com.folderspan.ui.components.dialog.DeviceShareSavePathDialog
+import com.folderspan.ui.components.error.ErrorConnection
 import com.folderspan.ui.components.model.buildDeviceRoleOptionsUiState
 import com.folderspan.ui.components.notification.NotificationMarkdownContent
+import com.folderspan.ui.components.pagestate.LoadMoreOnNearEnd
+import com.folderspan.ui.components.pagestate.PageAppendState
+import com.folderspan.ui.components.pagestate.PageErrorState
+import com.folderspan.ui.components.pagestate.PageErrorType
+import com.folderspan.ui.components.pagestate.PageRefreshState
+import com.folderspan.ui.components.pagestate.PageStateLayout
+import com.folderspan.ui.components.pagestate.PageViewState
+import com.folderspan.ui.components.pagestate.pageAppendFooter
+import com.folderspan.ui.components.pagestate.resolvePageViewState
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
@@ -126,7 +133,6 @@ import com.folderspan.ui.state.main.DeviceState
 import com.folderspan.ui.state.main.MainState
 import com.folderspan.ui.state.main.Notification
 import com.folderspan.ui.state.main.NotificationState
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import strings.AppStrings
@@ -179,6 +185,82 @@ private val NotificationListPaneMaxWidth = 440.dp
 
 internal fun shouldUseNotificationSplitPane(availableWidth: Dp): Boolean =
     availableWidth >= NotificationSplitPaneMinWidth
+
+internal data class NotificationPageLoadUi(
+    val isRefreshing: Boolean = false,
+    val isLoadingMore: Boolean = false,
+    val hasMore: Boolean = false,
+    val errorMessage: String? = null,
+    val sourceItemCount: Int = 0,
+    val emptyMessage: String,
+    val unavailableFallback: String,
+)
+
+internal fun notificationPageLoadUi(
+    accountVisible: Boolean,
+    announcementVisible: Boolean,
+    accountState: UserNotificationSnapshot,
+    announcementState: AnnouncementSnapshot,
+    visibleItemCount: Int,
+): NotificationPageLoadUi = when {
+    accountVisible -> NotificationPageLoadUi(
+        isRefreshing = accountState.isRefreshing,
+        isLoadingMore = accountState.isLoadingMore,
+        hasMore = accountState.hasMore,
+        errorMessage = accountState.errorMessage,
+        sourceItemCount = accountState.items.size,
+        emptyMessage = AppStrings.ui_no_notification_yet,
+        unavailableFallback = AppStrings.ui_notification_account_unavailable,
+    )
+
+    announcementVisible -> NotificationPageLoadUi(
+        isRefreshing = announcementState.isRefreshing,
+        isLoadingMore = announcementState.isLoadingMore,
+        hasMore = announcementState.hasMore,
+        errorMessage = announcementState.errorMessage,
+        sourceItemCount = announcementState.items.size,
+        emptyMessage = AppStrings.ui_notification_announcement_empty,
+        unavailableFallback = AppStrings.ui_notification_announcement_unavailable,
+    )
+
+    else -> NotificationPageLoadUi(
+        sourceItemCount = visibleItemCount,
+        emptyMessage = AppStrings.ui_no_notification_yet,
+        unavailableFallback = AppStrings.ui_no_notification_yet,
+    )
+}
+
+internal fun NotificationPageLoadUi.resolvedErrorMessage(): String? {
+    val raw = errorMessage ?: return null
+    return raw.ifBlank { unavailableFallback }
+}
+
+internal fun NotificationPageLoadUi.toPageViewState(visibleItemCount: Int): PageViewState =
+    resolvePageViewState(
+        isLoading = (isRefreshing || isLoadingMore) && sourceItemCount == 0 && errorMessage == null,
+        errorState = resolvedErrorMessage()?.takeIf { sourceItemCount == 0 }?.let { message ->
+            PageErrorState(PageErrorType.Connection, message)
+        },
+        isEmpty = visibleItemCount == 0,
+        emptyMessage = emptyMessage,
+    )
+
+internal fun NotificationPageLoadUi.toPageRefreshState(visibleItemCount: Int): PageRefreshState {
+    val refreshError = resolvedErrorMessage()
+    return when {
+        isRefreshing && visibleItemCount > 0 -> PageRefreshState.Refreshing
+        refreshError != null && sourceItemCount > 0 && !isLoadingMore -> {
+            PageRefreshState.Error(refreshError)
+        }
+        else -> PageRefreshState.Idle
+    }
+}
+
+internal fun NotificationPageLoadUi.toPageAppendState(visibleItemCount: Int): PageAppendState = when {
+    visibleItemCount == 0 -> PageAppendState.Idle
+    isLoadingMore -> PageAppendState.Loading
+    else -> PageAppendState.Idle
+}
 
 internal sealed interface TimelineNotification {
     val key: UnifiedNotificationKey
@@ -563,20 +645,6 @@ class NotificationScreen internal constructor(
                     read = readFilter,
                     onReadChange = { readFilter = it },
                 )
-                if (accountState.errorMessage != null && accountNotificationsVisible) {
-                    AccountNotificationError(
-                        message = accountState.errorMessage.orEmpty(),
-                        fallback = AppStrings.ui_notification_account_unavailable,
-                        onRetry = { scope.launch { accountRuntime.refresh(reset = true) } },
-                    )
-                }
-                if (announcementState.errorMessage != null && announcementNotificationsVisible) {
-                    AccountNotificationError(
-                        message = announcementState.errorMessage.orEmpty(),
-                        fallback = AppStrings.ui_notification_announcement_unavailable,
-                        onRetry = { scope.launch { announcementRuntime.refresh(reset = true) } },
-                    )
-                }
                 NotificationWorkspace(
                     items = timelineItems,
                     selectedKeys = selectedKeys,
@@ -610,6 +678,17 @@ class NotificationScreen internal constructor(
                                 NotificationTab.Local -> Unit
                             }
                         }
+                    },
+                    onRefresh = when {
+                        accountNotificationsVisible -> {
+                            { scope.launch { accountRuntime.refresh(reset = true) } }
+                        }
+
+                        announcementNotificationsVisible -> {
+                            { scope.launch { announcementRuntime.refresh(reset = true) } }
+                        }
+
+                        else -> null
                     },
                     modifier = Modifier.weight(1f),
                 )
@@ -755,24 +834,6 @@ private fun ReadChip(
 }
 
 @Composable
-private fun AccountNotificationError(message: String, fallback: String, onRetry: () -> Unit) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.errorContainer,
-    ) {
-        Row(
-            Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(Icons.Default.ErrorOutline, contentDescription = null)
-            Text(message.ifBlank { fallback }, Modifier.weight(1f))
-            TextButton(onClick = onRetry) { Text(AppStrings.ui_notification_retry) }
-        }
-    }
-}
-
-@Composable
 private fun NotificationWorkspace(
     items: List<TimelineNotification>,
     selectedKeys: Set<UnifiedNotificationKey>,
@@ -789,8 +850,16 @@ private fun NotificationWorkspace(
     onRequestAction: (RequestNotificationInfo, RequestAction) -> Unit,
     onAccountAction: (NotificationAction) -> Unit,
     onLoadMore: () -> Unit,
+    onRefresh: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
+    val loadUi = notificationPageLoadUi(
+        accountVisible = accountNotificationsVisible,
+        announcementVisible = announcementNotificationsVisible,
+        accountState = accountState,
+        announcementState = announcementState,
+        visibleItemCount = items.size,
+    )
     BoxWithConstraints(modifier) {
         val showDetailPane = shouldUseNotificationSplitPane(maxWidth)
         LaunchedEffect(showDetailPane) { onSplitPaneChanged(showDetailPane) }
@@ -810,15 +879,13 @@ private fun NotificationWorkspace(
                         selectedKeys = selectedKeys,
                         selectionMode = selectionMode,
                         selectedDetailKey = detailItem?.key,
-                        accountState = accountState,
-                        accountNotificationsVisible = accountNotificationsVisible,
-                        announcementState = announcementState,
-                        announcementNotificationsVisible = announcementNotificationsVisible,
+                        loadUi = loadUi,
                         onClick = { onClick(it, true) },
                         onLongClick = onLongClick,
                         onRequestAction = onRequestAction,
                         onAccountAction = onAccountAction,
                         onLoadMore = onLoadMore,
+                        onRefresh = onRefresh,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(0.dp),
                     )
@@ -837,15 +904,13 @@ private fun NotificationWorkspace(
                 selectedKeys = selectedKeys,
                 selectionMode = selectionMode,
                 selectedDetailKey = null,
-                accountState = accountState,
-                accountNotificationsVisible = accountNotificationsVisible,
-                announcementState = announcementState,
-                announcementNotificationsVisible = announcementNotificationsVisible,
+                loadUi = loadUi,
                 onClick = { onClick(it, false) },
                 onLongClick = onLongClick,
                 onRequestAction = onRequestAction,
                 onAccountAction = onAccountAction,
                 onLoadMore = onLoadMore,
+                onRefresh = onRefresh,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = 16.dp),
             )
@@ -859,106 +924,69 @@ private fun NotificationTimeline(
     selectedKeys: Set<UnifiedNotificationKey>,
     selectionMode: Boolean,
     selectedDetailKey: UnifiedNotificationKey?,
-    accountState: UserNotificationSnapshot,
-    accountNotificationsVisible: Boolean,
-    announcementState: AnnouncementSnapshot,
-    announcementNotificationsVisible: Boolean,
+    loadUi: NotificationPageLoadUi,
     onClick: (TimelineNotification) -> Unit,
     onLongClick: (TimelineNotification) -> Unit,
     onRequestAction: (RequestNotificationInfo, RequestAction) -> Unit,
     onAccountAction: (NotificationAction) -> Unit,
     onLoadMore: () -> Unit,
+    onRefresh: (() -> Unit)?,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(12.dp),
 ) {
     val listState = rememberLazyListState()
-    val pagingVisible = accountNotificationsVisible || announcementNotificationsVisible
-    val hasMore = when {
-        accountNotificationsVisible -> accountState.hasMore
-        announcementNotificationsVisible -> announcementState.hasMore
-        else -> false
-    }
-    LaunchedEffect(listState, pagingVisible, hasMore, items.size) {
-        if (!pagingVisible) return@LaunchedEffect
-        snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
-            .distinctUntilChanged()
-            .collect { lastVisible ->
-                if (hasMore && lastVisible >= items.lastIndex - 5) onLoadMore()
-            }
-    }
-    val catalogLoading = when {
-        accountNotificationsVisible -> accountState.isRefreshing || accountState.isLoadingMore
-        announcementNotificationsVisible -> announcementState.isRefreshing || announcementState.isLoadingMore
-        else -> false
-    }
-    if (items.isEmpty()) {
-        Box(modifier, contentAlignment = Alignment.Center) {
-            if (catalogLoading) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(28.dp),
-                    strokeWidth = 3.dp,
-                )
-            } else {
-                Column(
-                    modifier = Modifier.padding(horizontal = 32.dp, vertical = 28.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Icon(
-                        Icons.Default.Notifications,
-                        contentDescription = null,
-                        modifier = Modifier.size(36.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        if (announcementNotificationsVisible) {
-                            AppStrings.ui_notification_announcement_empty
-                        } else {
-                            AppStrings.ui_no_notification_yet
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.semantics { heading() },
-                    )
-                }
-            }
-        }
-        return
-    }
-    LazyColumn(
+    val appendState = loadUi.toPageAppendState(items.size)
+    LoadMoreOnNearEnd(
         state = listState,
+        enabled = loadUi.hasMore && appendState is PageAppendState.Idle,
+        onLoadMore = onLoadMore,
+    )
+    PageStateLayout(
+        state = loadUi.toPageViewState(items.size),
         modifier = modifier,
-        contentPadding = contentPadding,
-    ) {
-        items(
-            items = items,
-            key = { it.key.toString() },
-            contentType = {
-                when (it) {
-                    is TimelineNotification.Account -> "account"
-                    is TimelineNotification.Announcement -> "announcement"
-                    is TimelineNotification.Local -> "local"
-                }
-            },
-        ) { item ->
-            TimelineNotificationRow(
-                item = item,
-                selected = item.key in selectedKeys,
-                detailSelected = item.key == selectedDetailKey,
-                selectionMode = selectionMode,
-                onClick = { onClick(item) },
-                onLongClick = { onLongClick(item) },
-                onRequestAction = onRequestAction,
-                onAccountAction = onAccountAction,
-                modifier = Modifier.animateItem(),
+        refreshState = loadUi.toPageRefreshState(items.size),
+        onRefresh = onRefresh,
+        onRetryRefresh = onRefresh,
+        error = { error ->
+            ErrorConnection(
+                message = error.message ?: loadUi.unavailableFallback,
+                actionLabel = onRefresh?.let { AppStrings.ui_try_again },
+                onAction = onRefresh,
             )
-        }
-        if (catalogLoading) {
-            item("loading") {
-                Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(Modifier.size(24.dp))
-                }
+        },
+    ) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = contentPadding,
+        ) {
+            items(
+                items = items,
+                key = { it.key.toString() },
+                contentType = {
+                    when (it) {
+                        is TimelineNotification.Account -> "account"
+                        is TimelineNotification.Announcement -> "announcement"
+                        is TimelineNotification.Local -> "local"
+                    }
+                },
+            ) { item ->
+                TimelineNotificationRow(
+                    item = item,
+                    selected = item.key in selectedKeys,
+                    detailSelected = item.key == selectedDetailKey,
+                    selectionMode = selectionMode,
+                    onClick = { onClick(item) },
+                    onLongClick = { onLongClick(item) },
+                    onRequestAction = onRequestAction,
+                    onAccountAction = onAccountAction,
+                    modifier = Modifier.animateItem(),
+                )
             }
+            pageAppendFooter(
+                state = appendState,
+                onRetry = onLoadMore,
+            )
         }
     }
 }
