@@ -26,6 +26,7 @@ import com.folderspan.utils.VerificationUtils
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
@@ -90,15 +91,25 @@ class FileFilterManagerScreen(private val filterId: Long) : AppScreenRoute {
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(25.dp))
                                     .clickable {
-                                        scope.launch {
-                                            fileFilterState.updateFileFilter(
-                                                extensions
-                                                    .toMutableList().apply {
-                                                        removeAt(index)
-                                                    },
-                                                currentFilter.id
-                                            )
-                                            fileFilter = fileFilterState.getFileFilter(filterId)
+                                        scope.launch(Dispatchers.Default) {
+                                            when (snackbarHostState.showSnackbar(
+                                                message = type,
+                                                actionLabel = AppStrings.ui_delete,
+                                                withDismissAction = true,
+                                                duration = SnackbarDuration.Short
+                                            )) {
+                                                SnackbarResult.Dismissed -> {}
+                                                SnackbarResult.ActionPerformed -> {
+                                                    fileFilterState.updateFileFilter(
+                                                        extensions
+                                                            .toMutableList().apply {
+                                                                removeAt(index)
+                                                            },
+                                                        currentFilter.id
+                                                    )
+                                                    fileFilter = fileFilterState.getFileFilter(filterId)
+                                                }
+                                            }
                                         }
                                     })
                         },
