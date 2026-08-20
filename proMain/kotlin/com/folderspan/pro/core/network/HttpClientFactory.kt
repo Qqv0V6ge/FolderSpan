@@ -58,7 +58,6 @@ internal fun <T : HttpClientEngineConfig> HttpClientConfig<T>.installCommonConfi
     install(SSE)
     install(RequestSigningPlugin) {
         appKey = requestSigningConfig.appKey
-        secret = requestSigningConfig.secret
         timestampProvider = requestSigningConfig.timestampProvider
         nonceProvider = requestSigningConfig.nonceProvider
     }

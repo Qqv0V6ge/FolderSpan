@@ -3,7 +3,7 @@
 本文件用于汇总仓库中的专项 Markdown 文件及其路径（根目录仅登记专项规范，已排除根目录其他通用文档和 `server/`；`openspec/` 登记主规范、活跃变更与已归档变更）；描述按“目录名 + 文档内容”生成。
 
 - 根目录 / FolderSpan Compose Multiplatform 页面设计规范（Material 3、Widget 分层、五档宽度/三档高度、大屏 pane 空间利用、双屏折叠适配、无障碍与跨平台测试）：PAGE_DESIGN_GUIDELINES.md
-- 根目录 / 全仓安全审计（MCP、链接分享、设备 API、路径边界与密钥；硬编码 AES、Android 网络安全/备份、桌面 AES-GCM 金库与 iOS Keychain、keystore.p12 移出索引、设备 PKCS12 口令随机化已修复）：SECURITY_AUDIT_REPORT.md
+- 根目录 / 全仓安全审计（MCP、链接分享、设备 API、路径边界与密钥；硬编码 AES、Pro API HMAC 改用 Bearer token、Android 网络安全/备份、桌面 AES-GCM 金库与 iOS Keychain、keystore.p12 移出索引、设备 PKCS12 口令随机化已修复）：SECURITY_AUDIT_REPORT.md
 
 - docs / FolderSpan Android、Desktop（含双架构 Linux 与 Windows ARM64 便携包）、iOS 与 Web Release 打包命令、签名准备及产物位置：docs/release-packaging.md
 - docs / FolderSpan develop 预览与正式 Release 工作流、Android 临时签名 Secrets、多平台产物、版本发布及故障排查：docs/ci-cd-pipeline.md

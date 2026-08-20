@@ -44,12 +44,53 @@ class ProNetworkHeadersTest {
         assertEquals("zh-Hans-CN,en-US", headers[HttpHeaders.AcceptLanguage])
         assertEquals("127.0.0.1:8888", headers[HttpHeaders.Host])
         assertEquals("desktop-app", headers["X-App-Key"])
-        assertEquals("1000", headers["X-Timestamp"])
-        assertEquals("nonce", headers["X-Nonce"])
+        assertNull(headers["X-Timestamp"])
+        assertNull(headers["X-Nonce"])
+        assertNull(headers["X-Signature"])
         assertEquals("JVM", headers["X-Device-Type"])
         assertEquals("device-id", headers["X-Device-Key"])
         assertEquals("Workstation", headers["X-Device-Name"])
-        assertFalse(headers["X-Signature"].isNullOrBlank())
+    }
+
+    @Test
+    fun requestSignatureUsesBearerTokenAsHmacSecret() = runTest {
+        var headers = Headers.Empty
+        val engine = MockEngine { request ->
+            headers = request.headers
+            respondOk()
+        }
+        val client = HttpClient(engine) {
+            installCommonConfig(
+                requestSigningConfig = RequestSigningConfig(
+                    timestampProvider = { "1000" },
+                    nonceProvider = { "nonce" },
+                ),
+                deviceIdentity = DeviceIdentity(
+                    type = "JVM",
+                    key = "device-id",
+                    name = "Workstation",
+                ),
+            )
+        }
+
+        client.get("https://example.test/api/v1/user/ping") {
+            header(HttpHeaders.Authorization, "Bearer access-token")
+        }
+
+        assertEquals("1000", headers["X-Timestamp"])
+        assertEquals("nonce", headers["X-Nonce"])
+        assertEquals(
+            RequestSigner.sign(
+                method = "GET",
+                path = "/api/v1/user/ping",
+                query = emptyList(),
+                body = ByteArray(0),
+                timestamp = "1000",
+                nonce = "nonce",
+                secret = "access-token",
+            ).signature,
+            headers["X-Signature"],
+        )
     }
 
     @Test
@@ -125,11 +166,24 @@ class ProNetworkHeadersTest {
         assertEquals("device-id", userHeaders["X-Device-Key"])
         assertEquals("Workstation", userHeaders["X-Device-Name"])
         assertEquals("desktop-app", userHeaders["X-App-Key"])
+        assertNull(userHeaders["X-Signature"])
         assertEquals("override-host:8888", settingHeaders[HttpHeaders.Host])
         assertEquals("Android", settingHeaders["X-Device-Type"])
         assertEquals("other-device-key", settingHeaders["X-Device-Key"])
         assertEquals("Other Phone", settingHeaders["X-Device-Name"])
         assertEquals("settings-app", settingHeaders["X-App-Key"])
+        assertEquals(
+            RequestSigner.sign(
+                method = "GET",
+                path = "/api/v1/settings/ping",
+                query = emptyList(),
+                body = ByteArray(0),
+                timestamp = "1000",
+                nonce = "nonce",
+                secret = "access-token",
+            ).signature,
+            settingHeaders["X-Signature"],
+        )
     }
 
     @Test
@@ -302,7 +356,7 @@ class ProNetworkHeadersTest {
             body = ByteArray(0),
             timestamp = "1764144000",
             nonce = "nonce-001",
-            secret = PRO_API_SIGNING_SECRET,
+            secret = "access-token",
         ).signature
 
         assertEquals("Bearer access-token", headers[HttpHeaders.Authorization])

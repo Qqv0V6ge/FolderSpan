@@ -146,7 +146,6 @@ class FeedbackApiServiceTest {
         ) {
             installCommonConfig(
                 requestSigningConfig = RequestSigningConfig(
-                    secret = "test-secret",
                     timestampProvider = { "1000" },
                     nonceProvider = { "nonce" },
                 ),
@@ -183,7 +182,7 @@ class FeedbackApiServiceTest {
                 body = uploadBytes,
                 timestamp = "1000",
                 nonce = "nonce",
-                secret = "test-secret",
+                secret = "upload-token",
             ).signature,
             uploadRequest.headers["X-Signature"],
         )
@@ -304,7 +303,6 @@ class FeedbackApiServiceTest {
         ) {
             installCommonConfig(
                 requestSigningConfig = RequestSigningConfig(
-                    secret = "test-secret",
                     timestampProvider = { "1000" },
                     nonceProvider = { "nonce" },
                 ),

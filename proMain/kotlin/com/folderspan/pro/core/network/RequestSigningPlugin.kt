@@ -1,8 +1,10 @@
 package com.folderspan.pro.core.network
 
+import com.folderspan.pro.core.common.normalizeAccessToken
 import io.ktor.client.plugins.api.SendingRequest
 import io.ktor.client.plugins.api.createClientPlugin
 import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.http.HttpHeaders
 import io.ktor.http.Parameters
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.content.isEmpty
@@ -11,7 +13,6 @@ import io.ktor.utils.io.InternalAPI
 import kotlin.time.Clock
 
 internal const val PRO_API_APP_KEY = "desktop-app"
-internal const val PRO_API_SIGNING_SECRET = "desktop-secret"
 internal const val PRO_API_APP_KEY_HEADER = "X-App-Key"
 internal const val PRO_API_TIMESTAMP_HEADER = "X-Timestamp"
 internal const val PRO_API_NONCE_HEADER = "X-Nonce"
@@ -19,17 +20,18 @@ internal const val PRO_API_SIGNATURE_HEADER = "X-Signature"
 
 internal class RequestSigningPluginConfig {
     var appKey: String = PRO_API_APP_KEY
-    var secret: String = PRO_API_SIGNING_SECRET
     var timestampProvider: () -> String = { Clock.System.now().epochSeconds.toString() }
     var nonceProvider: () -> String = { generateNonceBlocking() }
 }
 
 internal data class RequestSigningConfig(
     val appKey: String = PRO_API_APP_KEY,
-    val secret: String = PRO_API_SIGNING_SECRET,
     val timestampProvider: () -> String = { Clock.System.now().epochSeconds.toString() },
     val nonceProvider: () -> String = { generateNonceBlocking() },
 )
+
+internal fun requestSigningSecretFromAuthorization(authorizationHeader: String?): String? =
+    normalizeAccessToken(authorizationHeader)
 
 internal interface ReplayableRequestContent {
     fun replayableBodyBytes(): ByteArray
@@ -40,17 +42,20 @@ internal val RequestSigningPlugin = createClientPlugin(
     ::RequestSigningPluginConfig,
 ) {
     val appKey = pluginConfig.appKey
-    val secret = pluginConfig.secret
     val timestampProvider = pluginConfig.timestampProvider
     val nonceProvider = pluginConfig.nonceProvider
 
     on(SendingRequest) { request, content ->
-        val timestamp = timestampProvider()
-        val nonce = nonceProvider()
-        val url = request.url.build()
         val requestAppKey = request.headers[PRO_API_APP_KEY_HEADER]
             ?.takeIf { it.isNotBlank() }
             ?: appKey
+        request.setSignatureHeader(PRO_API_APP_KEY_HEADER, requestAppKey)
+
+        val secret = requestSigningSecretFromAuthorization(request.headers[HttpHeaders.Authorization])
+            ?: return@on
+        val timestamp = timestampProvider()
+        val nonce = nonceProvider()
+        val url = request.url.build()
         val signed = RequestSigner.sign(
             method = request.method.value,
             path = url.encodedPath.ifEmpty { "/" },
@@ -61,7 +66,6 @@ internal val RequestSigningPlugin = createClientPlugin(
             secret = secret,
         )
 
-        request.setSignatureHeader(PRO_API_APP_KEY_HEADER, requestAppKey)
         request.setSignatureHeader(PRO_API_TIMESTAMP_HEADER, timestamp)
         request.setSignatureHeader(PRO_API_NONCE_HEADER, nonce)
         request.setSignatureHeader(PRO_API_SIGNATURE_HEADER, signed.signature)

@@ -49,7 +49,7 @@ internal fun officialWebRtcWebSocketHeaders(
         body = ByteArray(0),
         timestamp = timestamp,
         nonce = nonce,
-        secret = requestSigningConfig.secret,
+        secret = normalizedToken,
     )
 
     return Result.success(

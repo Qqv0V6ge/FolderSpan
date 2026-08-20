@@ -9,6 +9,7 @@
 | OWASP API / WSTG | 状态 | 最高严重级 | 摘要 |
 |---|---|---|---|
 | 密码学 | 已修复 | — | 去掉硬编码 AES 密钥；本地凭据改 AES-GCM；包装密钥随 Pro 配置目标同步 |
+| Pro API 请求签名 | 已修复 | — | HMAC 改用 Bearer token；无 token 不签名；已删除 `desktop-secret` |
 | API4 资源消耗 | 存在漏洞 | 中 | 设备 connect 最长等待 600s |
 | API8 安全配置错误 | 已修复 | — | MCP 默认绑 loopback；设备 API CORS 已收紧 |
 | A01 访问控制 / 路径穿越 | 已修复 | — | MCP 本地文件按真实路径再分类，并拒绝 `/proc` `/sys` `/dev` |
@@ -16,23 +17,6 @@
 | 密钥材料入库 | 已修复 | — | `server/keystore.p12` 已移出索引；设备 PKCS12 口令每安装随机 |
 | MCP Origin | 设计选择 | 低 | 无 Origin 在 Host 校验后放行（原生 MCP 客户端）；`127.evil.com` 前缀已修 |
 | API1 BOLA / SQLi / 命令注入 | 未确认 | — | 路径规范化较严；SQLDelight 参数化 |
-
----
-
-## 漏洞 10：Pro API 请求签名密钥硬编码
-
-**ID**：PRO-001  
-**严重级**：中（若服务端把 HMAC 当“官方客户端”门禁则为高）  
-**位置**：`proMain/kotlin/com/folderspan/pro/core/network/RequestSigningPlugin.kt:13-14`
-
-```kotlin
-internal const val PRO_API_APP_KEY = "desktop-app"
-internal const val PRO_API_SIGNING_SECRET = "desktop-secret"
-```
-
-任何人都能按 `RequestSigner.sign()` 伪造 `X-Signature`。用户接口仍可能要 Bearer，但“仅官方包”类校验无效。
-
-**修复**：不要在客户端放共享 HMAC；用用户 token / 每构建密钥 / 直接依赖 TLS+登录态。
 
 ---
 
@@ -61,6 +45,7 @@ internal const val PRO_API_SIGNING_SECRET = "desktop-secret"
 | Access Key 比较 | 启用后走恒定时间 |
 | Android 网络安全 | 生产只信任系统 CA；用户 CA 仅 `debug-overrides`。局域网 HTTP 仍允许（分享/MCP/WebDAV） |
 | Android 备份 | `allowBackup=false`，并排除 file/database/sharedpref/external |
+| Pro API 请求签名 | 有 Bearer 时用 access token 做 HMAC-SHA256；无 token 不带 `X-Signature`。`X-App-Key` 仅为平台标签。服务端须用同一张 token 验签 |
 | 本地凭据加密 | 无硬编码 `DEFAULT_KEY`；网盘口令、extras、WebRTC 口令为 AES-256-GCM；DEK 在本机金库，并随 Pro 配置目标以 `app.secrets.dataEncryptionKey` 同步。`/ping` 为普通 protobuf，走设备 HTTPS |
 | 桌面/iOS 会话存储 | 桌面敏感键进应用数据目录下 AES-GCM 金库（`secure-settings/`）；iOS 进 Keychain；Android 仍走 Tink DataStore |
 | `server/keystore.p12` | 已从 git 索引移除；`config.json` 不再含默认口令。历史提交里的证书仍应视为已泄露 |
@@ -72,6 +57,6 @@ internal const val PRO_API_SIGNING_SECRET = "desktop-secret"
 
 ## 优先修复顺序
 
-1. Pro API 请求签名不要使用客户端共享 HMAC。
+当前审计条目中，仅剩设备 connect 最长等待 600s（API4，中）。
 
-硬编码 AES 密钥（CRYPTO-001）、Android 网络安全/备份、桌面/iOS 会话进密钥库、移出 `server/keystore.p12`、设备 PKCS12 口令随机化已修复。链接分享口令限速、`/static/` 路径穿越、设备发现握手钉扎、设备 API CORS、MCP loopback 绑定与本地文件真实路径校验此前已修复。
+硬编码 AES 密钥（CRYPTO-001）、Pro API 共享 HMAC、Android 网络安全/备份、桌面/iOS 会话进密钥库、移出 `server/keystore.p12`、设备 PKCS12 口令随机化已修复。链接分享口令限速、`/static/` 路径穿越、设备发现握手钉扎、设备 API CORS、MCP loopback 绑定与本地文件真实路径校验此前已修复。
