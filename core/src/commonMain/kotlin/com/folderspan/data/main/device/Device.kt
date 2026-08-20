@@ -286,6 +286,15 @@ data class Device(
                 return Result.failure(e)
             }
         }
+
+        suspend fun reorder(orderedIds: List<Long>): Result<Boolean> {
+            return try {
+                getBookmarkClient().reorderBookmarks(orderedIds)
+            } catch (e: Exception) {
+                LogKit.e("设备调整书签顺序失败: ${e.message}", e)
+                Result.failure(e)
+            }
+        }
     }
 
     inner class FileOperations {

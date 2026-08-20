@@ -506,6 +506,12 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
                     encodeBooleanDeviceRpcResponse(envelope, service.deleteBookmark(envelope.authToken, request))
                 }
 
+                WebRtcDeviceRpcMethod.ReorderBookmarks -> {
+                    val service = bookmarkService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用书签 RPC")
+                    val request = ProtoBuf.decodeFromByteArray<ReorderBookmarksRequest>(envelope.payload)
+                    encodeBooleanDeviceRpcResponse(envelope, service.reorderBookmarks(envelope.authToken, request))
+                }
+
                 WebRtcDeviceRpcMethod.RenameFiles -> {
                     val service = fileService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用文件 RPC")
                     val request = ProtoBuf.decodeFromByteArray<RenameRequest>(envelope.payload)

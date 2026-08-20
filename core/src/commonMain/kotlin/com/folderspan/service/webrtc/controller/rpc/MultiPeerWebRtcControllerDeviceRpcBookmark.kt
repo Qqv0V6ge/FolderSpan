@@ -4,6 +4,7 @@ import com.folderspan.service.bookmark.DeviceBookmarkService
 import com.folderspan.service.data.CreateBookmarkRequest
 import com.folderspan.service.data.DeleteBookmarkRequest
 import com.folderspan.service.data.DeviceThemeResponse
+import com.folderspan.service.data.ReorderBookmarksRequest
 import com.folderspan.service.data.UpdateBookmarkRequest
 import com.folderspan.service.file.DeviceFileCopyService
 import com.folderspan.service.file.DeviceFileService
@@ -69,6 +70,14 @@ abstract class MultiPeerWebRtcControllerDeviceRpcBookmark(
         return requestBooleanDeviceRpc(
             remoteId = remoteId,
             method = WebRtcDeviceRpcMethod.DeleteBookmark,
+            requestPayload = ProtoBuf.encodeToByteArray(request),
+        )
+    }
+
+    suspend fun reorderPeerBookmarks(remoteId: String, request: ReorderBookmarksRequest): Result<Boolean> {
+        return requestBooleanDeviceRpc(
+            remoteId = remoteId,
+            method = WebRtcDeviceRpcMethod.ReorderBookmarks,
             requestPayload = ProtoBuf.encodeToByteArray(request),
         )
     }

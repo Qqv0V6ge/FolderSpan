@@ -84,6 +84,11 @@ internal suspend fun RawHttpApiDispatcher.handleBookmark(request: RawHttpRequest
             bookmarkMutation(result)
         }
 
+        "/api/bookmarks/reorder" -> {
+            val result = bookmarkService.reorderBookmarks(token, request.decodeProtobuf<ReorderBookmarksRequest>())
+            bookmarkMutation(result)
+        }
+
         else -> protobufFailure(404, EmptyDataException())
     }
 }

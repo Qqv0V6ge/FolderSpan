@@ -159,10 +159,10 @@ class BookmarkManageScreen : AppScreenRoute {
                                         .onSuccess {
                                             bookmarkState.load()
                                         }
-                                        .onFailure { error ->
+                                        .onFailure {
                                             withContext(Dispatchers.Main) {
                                                 snackbarHostState.showSnackbar(
-                                                    message = error.message ?: AppStrings.ui_failed_save_sort
+                                                    message = AppStrings.ui_failed_save_sort,
                                                 )
                                             }
                                         }

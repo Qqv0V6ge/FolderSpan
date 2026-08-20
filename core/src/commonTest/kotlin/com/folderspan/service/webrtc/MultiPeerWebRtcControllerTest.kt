@@ -140,6 +140,21 @@ class MultiPeerWebRtcControllerTest {
     }
 
     @Test
+    fun reorderBookmarksDeviceRpcEnvelopeRoundTrips() {
+        SettingsUtils.init(createInMemorySettings())
+        val envelope = WebRtcDeviceRpcEnvelope(
+            requestId = "bookmark-reorder-1",
+            method = WebRtcDeviceRpcMethod.ReorderBookmarks,
+            payload = byteArrayOf(4, 5, 6),
+        )
+
+        val decoded = decodeWebRtcDeviceRpcEnvelope(encodeWebRtcDeviceRpcEnvelope(envelope))
+
+        assertEquals(WebRtcDeviceRpcMethod.ReorderBookmarks, decoded.method)
+        assertContentEquals(envelope.payload, decoded.payload)
+    }
+
+    @Test
     fun fileStreamPayloadReadyEnvelopeRoundTrips() {
         SettingsUtils.init(createInMemorySettings())
         val envelope = WebRtcFileStreamControlEnvelope(

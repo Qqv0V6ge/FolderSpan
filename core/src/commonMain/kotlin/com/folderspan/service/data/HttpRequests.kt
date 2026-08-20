@@ -306,6 +306,12 @@ data class DeleteBookmarkRequest(
 
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
+data class ReorderBookmarksRequest(
+    @ProtoNumber(1) val orderedIds: List<Long>
+)
+
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
 data class ReadFileLinesRequest(
     @ProtoNumber(1) val path: String
 )

@@ -5,6 +5,7 @@ import com.folderspan.ui.state.file.DrawerBookmark
 import com.folderspan.ui.state.file.DrawerBookmarkType
 import com.folderspan.service.data.CreateBookmarkRequest
 import com.folderspan.service.data.DeleteBookmarkRequest
+import com.folderspan.service.data.ReorderBookmarksRequest
 import com.folderspan.service.data.UpdateBookmarkRequest
 import com.folderspan.service.webrtc.controller.MultiPeerWebRtcController
 
@@ -43,5 +44,9 @@ class WebRtcDeviceBookmarkClient(
 
     override suspend fun deleteBookmark(id: Long): Result<Boolean> {
         return controller.deletePeerBookmark(remoteId, DeleteBookmarkRequest(id))
+    }
+
+    override suspend fun reorderBookmarks(orderedIds: List<Long>): Result<Boolean> {
+        return controller.reorderPeerBookmarks(remoteId, ReorderBookmarksRequest(orderedIds))
     }
 }
