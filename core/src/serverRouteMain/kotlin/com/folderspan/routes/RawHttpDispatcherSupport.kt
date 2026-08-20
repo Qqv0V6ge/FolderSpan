@@ -155,28 +155,56 @@ internal fun rawBytes(
     )
 }
 
-internal fun commonHeaders(): Map<String, String> {
-    return mapOf(
-        "Server" to "FolderSpan-RawTLS",
-        "Access-Control-Allow-Origin" to "*",
-        "Access-Control-Allow-Headers" to DEVICE_API_CORS_ALLOWED_HEADERS.joinToString(", "),
-        "Access-Control-Allow-Methods" to "GET, POST, OPTIONS",
-        "Access-Control-Expose-Headers" to DEVICE_API_CORS_EXPOSED_HEADERS.joinToString(", "),
-        "Access-Control-Allow-Private-Network" to "true",
-        "Access-Control-Max-Age" to "86400",
+internal fun commonHeaders(): Map<String, String> = deviceApiCorsHeaders()
+
+internal fun deviceApiCorsHeaders(request: RawHttpRequest? = null): Map<String, String> {
+    return privateNetworkCorsHeaders(
+        request = request,
+        allowedHeaders = DEVICE_API_CORS_ALLOWED_HEADERS,
+        exposedHeaders = DEVICE_API_CORS_EXPOSED_HEADERS,
+        maxAgeSeconds = "86400",
     )
 }
 
 internal fun webRtcSignalingHeaders(request: RawHttpRequest? = null): Map<String, String> {
+    return privateNetworkCorsHeaders(
+        request = request,
+        allowedHeaders = WEBRTC_SIGNALING_CORS_ALLOWED_HEADERS,
+        maxAgeSeconds = "600",
+    )
+}
+
+internal fun RawHttpResponse.withDeviceApiCors(request: RawHttpRequest): RawHttpResponse {
+    val kept = headers.filterKeys { key ->
+        !key.startsWith("Access-Control-", ignoreCase = true) &&
+            !key.equals("Vary", ignoreCase = true)
+    }
+    return copy(headers = kept + deviceApiCorsHeaders(request))
+}
+
+internal fun isRejectedPrivateWebCorsOrigin(request: RawHttpRequest): Boolean {
+    val origin = request.header("origin")?.trim()?.takeIf { item -> item.isNotEmpty() } ?: return false
+    return !isAllowedPrivateWebCorsOrigin(origin)
+}
+
+private fun privateNetworkCorsHeaders(
+    request: RawHttpRequest?,
+    allowedHeaders: List<String>,
+    exposedHeaders: List<String> = emptyList(),
+    maxAgeSeconds: String,
+): Map<String, String> {
     val allowedOrigin = request
         ?.header("origin")
         ?.trim()
-        ?.takeIf { origin -> isAllowedWebRtcSignalingCorsOrigin(origin) }
+        ?.takeIf { origin -> isAllowedPrivateWebCorsOrigin(origin) }
     return buildMap {
         put("Server", "FolderSpan-RawTLS")
-        put("Access-Control-Allow-Headers", WEBRTC_SIGNALING_CORS_ALLOWED_HEADERS.joinToString(", "))
+        put("Access-Control-Allow-Headers", allowedHeaders.joinToString(", "))
         put("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        put("Access-Control-Max-Age", "600")
+        put("Access-Control-Max-Age", maxAgeSeconds)
+        if (exposedHeaders.isNotEmpty()) {
+            put("Access-Control-Expose-Headers", exposedHeaders.joinToString(", "))
+        }
         if (allowedOrigin != null) {
             put("Access-Control-Allow-Origin", allowedOrigin)
             if (request.header("access-control-request-private-network").equals("true", ignoreCase = true)) {
@@ -189,12 +217,7 @@ internal fun webRtcSignalingHeaders(request: RawHttpRequest? = null): Map<String
     }
 }
 
-internal fun isRejectedWebRtcSignalingCorsOrigin(request: RawHttpRequest): Boolean {
-    val origin = request.header("origin")?.trim()?.takeIf { item -> item.isNotEmpty() } ?: return false
-    return !isAllowedWebRtcSignalingCorsOrigin(origin)
-}
-
-private fun isAllowedWebRtcSignalingCorsOrigin(origin: String): Boolean {
+private fun isAllowedPrivateWebCorsOrigin(origin: String): Boolean {
     val parsed = RawHttpCorsOrigin.parse(origin) ?: return false
     return parsed.scheme in setOf("http", "https") && parsed.host.isPrivateWebOriginHost()
 }

@@ -35,12 +35,12 @@ class RawHttpEncryptedPayloadTest {
     }
 
     @Test
-    fun commonHeadersAllowBrowserDeviceApiCors() {
-        val headers = commonHeaders()
+    fun deviceApiCorsHeadersOmitWildcardUntilPrivateOrigin() {
+        val headers = deviceApiCorsHeaders()
 
-        assertEquals("*", headers["Access-Control-Allow-Origin"])
+        assertEquals(null, headers["Access-Control-Allow-Origin"])
+        assertEquals(null, headers["Access-Control-Allow-Private-Network"])
         assertEquals("GET, POST, OPTIONS", headers["Access-Control-Allow-Methods"])
-        assertEquals("true", headers["Access-Control-Allow-Private-Network"])
         assertEquals("86400", headers["Access-Control-Max-Age"])
 
         val allowedHeaders = headers.getValue("Access-Control-Allow-Headers").splitHeaderList()

@@ -55,16 +55,24 @@ class RawHttpApiDispatcher(
     }
 
     suspend fun dispatch(request: RawHttpRequest): RawHttpResponse {
+        val signaling = request.path.startsWith("/api/webrtc/signaling/")
         if (request.method.equals("OPTIONS", ignoreCase = true)) {
-            val headers = if (request.path.startsWith("/api/webrtc/signaling/")) {
-                if (isRejectedWebRtcSignalingCorsOrigin(request)) {
-                    return RawHttpResponse.bytes(403, headers = webRtcSignalingHeaders())
-                }
-                webRtcSignalingHeaders(request)
-            } else {
-                commonHeaders()
+            if (isRejectedPrivateWebCorsOrigin(request)) {
+                return RawHttpResponse.bytes(
+                    403,
+                    headers = if (signaling) webRtcSignalingHeaders() else deviceApiCorsHeaders(),
+                )
             }
-            return RawHttpResponse.bytes(204, headers)
+            return RawHttpResponse.bytes(
+                204,
+                headers = if (signaling) webRtcSignalingHeaders(request) else deviceApiCorsHeaders(request),
+            )
+        }
+        if (isRejectedPrivateWebCorsOrigin(request)) {
+            return RawHttpResponse.bytes(
+                403,
+                headers = if (signaling) webRtcSignalingHeaders() else deviceApiCorsHeaders(),
+            )
         }
         val accessKeyConfig = settings.readFileShareAccessKeyConfig()
         if (accessKeyConfig.enabled &&
@@ -74,24 +82,21 @@ class RawHttpApiDispatcher(
                     actual = request.header(FILE_SHARE_ACCESS_KEY_HEADER),
                 ))
         ) {
-            val headers = if (request.path.startsWith("/api/webrtc/signaling/")) {
-                webRtcSignalingHeaders(request)
-            } else {
-                commonHeaders()
-            }
-            return RawHttpResponse.bytes(403, headers = headers)
+            return RawHttpResponse.bytes(
+                403,
+                headers = if (signaling) webRtcSignalingHeaders(request) else deviceApiCorsHeaders(request),
+            )
         }
-        if (request.path.startsWith("/api/webrtc/signaling/")) {
-            if (isRejectedWebRtcSignalingCorsOrigin(request)) {
-                return RawHttpResponse.bytes(403, headers = webRtcSignalingHeaders())
-            }
+        if (signaling) {
             return handleWebRtcSignaling(request)
         }
         if (!request.method.equals("POST", ignoreCase = true)) {
             return protobufFailure(405, IllegalArgumentException("Method Not Allowed"))
+                .withDeviceApiCors(request)
         }
         if (request.isEncryptedHttpPayload()) {
             return protobufFailure(400, ParameterErrorException("设备 API 不再支持 HTTP 加密载荷"))
+                .withDeviceApiCors(request)
         }
         return try {
             val response = when {
@@ -103,12 +108,12 @@ class RawHttpApiDispatcher(
                 request.path.startsWith("/api/share/") -> handleShare(request)
                 else -> protobufFailure(404, EmptyDataException())
             }
-            response
+            response.withDeviceApiCors(request)
         } catch (error: CancellationException) {
             throw error
         } catch (error: Throwable) {
             LogKit.e("Raw HTTP API 处理异常: ${error.message}", error)
-            protobufFailure(500, error)
+            protobufFailure(500, error).withDeviceApiCors(request)
         }
     }
 }
