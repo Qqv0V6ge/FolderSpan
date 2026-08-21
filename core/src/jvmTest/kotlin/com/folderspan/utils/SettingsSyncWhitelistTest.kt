@@ -68,9 +68,9 @@ class SettingsSyncWhitelistTest {
 
     private fun readDocumentedUploadKeys(): Set<String> {
         val path = listOf(
-            Path.of("docs/settings-sync-whitelist.md"),
-            Path.of("../docs/settings-sync-whitelist.md"),
-        ).firstOrNull { it.exists() } ?: error("找不到 docs/settings-sync-whitelist.md")
+            Path.of("docs/product/settings-sync-whitelist.md"),
+            Path.of("../docs/product/settings-sync-whitelist.md"),
+        ).firstOrNull { it.exists() } ?: error("找不到 docs/product/settings-sync-whitelist.md")
 
         return path.readLines()
             .asSequence()

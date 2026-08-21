@@ -7,7 +7,7 @@
 .github/workflows/build-release.yml
 ```
 
-各平台的本地 Release 打包命令参见 `docs/release-packaging.md`。
+各平台的本地 Release 打包命令参见[《各平台 Release 打包指南》](release-packaging.md)。
 
 ## 流水线概览
 

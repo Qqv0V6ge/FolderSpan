@@ -214,7 +214,7 @@ compose.desktop.mac.notarization.teamID
 
 ## iOS
 
-iOS 依赖 CocoaPods、WebRTC-SDK 和项目所需的原生网络 XCFramework。准备方式参见 `docs/ios-native-libs.md`。
+iOS 依赖 CocoaPods、WebRTC-SDK 和项目所需的原生网络 XCFramework。准备方式参见[《iOS 原生网络依赖》](../networking/ios-native-libs.md)。
 
 ### 准备
 

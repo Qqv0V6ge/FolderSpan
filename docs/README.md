@@ -1,0 +1,45 @@
+# FolderSpan 文档中心
+
+本目录集中存放跨模块的开发、产品与运维文档。文档按职责分类，模块内部的说明仍放在对应源码目录中。
+
+## 目录分类
+
+| 目录 | 内容 |
+| --- | --- |
+| [`delivery/`](delivery/) | CI/CD、签名、打包与发布流程 |
+| [`networking/`](networking/) | 网络协议、设备连接、HTTP、MCP 与平台原生网络依赖 |
+| [`product/`](product/) | 通知、权限、设置同步与任务状态等产品行为约定 |
+| [`security/`](security/) | 敏感数据、路径保护与安全维护清单 |
+
+## 文档索引
+
+### 构建与发布
+
+- [CI/CD 自动打包与发布](delivery/ci-cd-pipeline.md)
+- [各平台 Release 打包指南](delivery/release-packaging.md)
+
+### 网络与连接
+
+- [同账号设备局域网自动连接](networking/account-device-lan-auto-connect.md)
+- [HTTP 客户端请求取消](networking/http-client-request-cancel.md)
+- [iOS 原生网络依赖](networking/ios-native-libs.md)
+- [MCP HTTP 服务](networking/mcp-http-server.md)
+- [网络协议新增与维护需求](networking/network-protocol-requirements.md)
+
+### 产品行为
+
+- [通知开发说明](product/notifications.md)
+- [权限需求与新增指引](product/permissions.md)
+- [设置与数据同步白名单](product/settings-sync-whitelist.md)
+- [任务传输提示文本](product/transfer-task-status-texts.md)
+
+### 安全
+
+- [2026-08-21 全仓安全审计报告](security/2026-08-21-security-audit-report.md)
+- [敏感与重要文件、目录清单](security/sensitive-files-and-directories.md)
+
+## 维护约定
+
+- 新文档应放入最贴近其职责的分类目录；仅在现有分类无法容纳一组文档时新增目录。
+- 新增、移动或删除文档时，同步更新本索引和仓库根目录的 `md_descriptions_paths.md`。
+- 文档之间优先使用相对链接；移动文档后同步更新源码、测试和活跃文档中的路径引用。

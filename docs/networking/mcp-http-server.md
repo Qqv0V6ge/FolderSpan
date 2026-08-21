@@ -108,7 +108,7 @@ Android 17（API 37）及以上在打开「允许局域网连接」时会请求�
 
 `folderspan_directory_create` 创建 locator 指定的单层目录，父目录必须已经存在；目标已经是目录时幂等成功，目标是普通文件时返回 `conflict`。复制、移动和删除仍属于异步文件任务，可通过任务工具查看和控制；超过 512 KiB 的内容继续使用复制或传输路径。
 
-通过 Token Scope、端点能力及设备路径权限校验的普通 Local/Device 路径可以正常列举、读取和变更。本地网关会解析真实路径后再做敏感分类，并拒绝 `/proc`、`/sys`、`/dev`。列表项包含 `sensitivity`（`none`、`sensitive`、`critical`）与稳定的 `sensitivityCategory`；FolderSpan 数据库、TLS 身份、运行态、恢复缓存和 MCP 内部暂存区等受保护项可在已授权父目录列表中被标注，但不提供任何文件操作能力，直接访问或经符号链接 / `/proc` 别名访问会返回 `permission_denied`。完整分类见[敏感与重要文件、目录清单](sensitive-files-and-directories.md)。
+通过 Token Scope、端点能力及设备路径权限校验的普通 Local/Device 路径可以正常列举、读取和变更。本地网关会解析真实路径后再做敏感分类，并拒绝 `/proc`、`/sys`、`/dev`。列表项包含 `sensitivity`（`none`、`sensitive`、`critical`）与稳定的 `sensitivityCategory`；FolderSpan 数据库、TLS 身份、运行态、恢复缓存和 MCP 内部暂存区等受保护项可在已授权父目录列表中被标注，但不提供任何文件操作能力，直接访问或经符号链接 / `/proc` 别名访问会返回 `permission_denied`。完整分类见[敏感与重要文件、目录清单](../security/sensitive-files-and-directories.md)。
 
 Share 写入能力由远端握手协商；旧版本远端默认只读。上传权限不会隐含重命名或删除权限，服务端会按当前会话授权根、隐藏文件规则和最新 capability 逐操作校验。
 

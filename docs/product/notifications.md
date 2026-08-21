@@ -37,7 +37,7 @@
 链接可使用以下两种形式：
 
 - 外部链接：`[帮助文档](https://example.com/help)`，仅 `http` 和 `https` 协议可点击。
-- 应用内路由：`[查看工单](route:feedback_tickets?ticketUuid=ticket%2F7)`。路由键和参数必须存在于仓库根目录的 [`notification-routes.json`](../notification-routes.json) 中。
+- 应用内路由：`[查看工单](route:feedback_tickets?ticketUuid=ticket%2F7)`。路由键和参数必须存在于仓库根目录的 [`notification-routes.json`](../../notification-routes.json) 中。
 
 路由参数是 UTF-8 字符串，参数名和值中的保留字符必须使用百分号编码；`+` 按字面加号处理，不代表空格。空路由键、空参数名、重复参数、片段（`#...`）、错误的百分号编码、未知路由和未声明参数都不会触发导航。它们的标签仍会作为普通文字显示。
 
