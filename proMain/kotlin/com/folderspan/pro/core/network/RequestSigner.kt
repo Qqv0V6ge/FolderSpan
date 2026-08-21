@@ -1,7 +1,5 @@
 package com.folderspan.pro.core.network
 
-import io.ktor.http.encodeURLParameter
-
 internal object RequestSigner {
     private const val BlockSize = 64
 
@@ -53,7 +51,7 @@ internal object RequestSigner {
         query
             .sortedWith(compareBy<Pair<String, String>> { it.first }.thenBy { it.second })
             .joinToString("&") { (key, value) ->
-                "${key.encodeURLParameter()}=${value.encodeURLParameter()}"
+                "${key.queryEscape()}=${value.queryEscape()}"
             }
 
     fun sha256Hex(bytes: ByteArray): String = sha256(bytes).toHexLowercase()
@@ -171,7 +169,35 @@ internal object RequestSigner {
         return result.toString()
     }
 
+    private fun String.queryEscape(): String {
+        val bytes = encodeToByteArray()
+        val result = StringBuilder(bytes.size)
+        for (byte in bytes) {
+            val value = byte.toInt() and 0xff
+            when {
+                value.isQueryUnreserved() -> result.append(value.toChar())
+                value == ' '.code -> result.append('+')
+                else -> {
+                    result.append('%')
+                    result.append(UppercaseHexDigits[value ushr 4])
+                    result.append(UppercaseHexDigits[value and 0x0f])
+                }
+            }
+        }
+        return result.toString()
+    }
+
+    private fun Int.isQueryUnreserved(): Boolean =
+        this in 'a'.code..'z'.code ||
+            this in 'A'.code..'Z'.code ||
+            this in '0'.code..'9'.code ||
+            this == '-'.code ||
+            this == '_'.code ||
+            this == '.'.code ||
+            this == '~'.code
+
     private val HexDigits = "0123456789abcdef".toCharArray()
+    private val UppercaseHexDigits = "0123456789ABCDEF".toCharArray()
 
     private val Sha256InitialHash = intArrayOf(
         0x6a09e667,

@@ -1,6 +1,5 @@
 package com.folderspan.pro.core.network
 
-import com.folderspan.pro.core.common.normalizeAccessToken
 import io.ktor.client.plugins.api.SendingRequest
 import io.ktor.client.plugins.api.createClientPlugin
 import io.ktor.client.request.HttpRequestBuilder
@@ -30,8 +29,14 @@ internal data class RequestSigningConfig(
     val nonceProvider: () -> String = { generateNonceBlocking() },
 )
 
-internal fun requestSigningSecretFromAuthorization(authorizationHeader: String?): String? =
-    normalizeAccessToken(authorizationHeader)
+internal fun requestSigningBearerToken(authorizationHeader: String?): String? {
+    val raw = authorizationHeader?.trim().orEmpty()
+    val schemeEnd = raw.indexOfFirst(Char::isWhitespace)
+    if (schemeEnd <= 0 || !raw.substring(0, schemeEnd).equals("Bearer", ignoreCase = true)) {
+        return null
+    }
+    return raw.substring(schemeEnd).trim().takeIf(String::isNotEmpty)
+}
 
 internal interface ReplayableRequestContent {
     fun replayableBodyBytes(): ByteArray
@@ -51,7 +56,7 @@ internal val RequestSigningPlugin = createClientPlugin(
             ?: appKey
         request.setSignatureHeader(PRO_API_APP_KEY_HEADER, requestAppKey)
 
-        val secret = requestSigningSecretFromAuthorization(request.headers[HttpHeaders.Authorization])
+        val secret = requestSigningBearerToken(request.headers[HttpHeaders.Authorization])
             ?: return@on
         val timestamp = timestampProvider()
         val nonce = nonceProvider()

@@ -53,6 +53,60 @@ class ProNetworkHeadersTest {
     }
 
     @Test
+    fun requestSignerMatchesUserApiHmacAndGoQueryEscapeRules() {
+        val signed = RequestSigner.sign(
+            method = "post",
+            path = "/api/v1/test",
+            query = listOf(
+                "z" to "hello world",
+                "a" to "中文",
+                "empty" to "",
+                "a" to "*!()'",
+                "a" to "a+b",
+            ),
+            body = """{"message":"你好"}""".encodeToByteArray(),
+            timestamp = "1700000000",
+            nonce = "0123456789abcdef0123456789abcdef",
+            secret = "access-token",
+        )
+
+        assertEquals(
+            "a=%2A%21%28%29%27&a=a%2Bb&a=%E4%B8%AD%E6%96%87&empty=&z=hello+world",
+            signed.canonicalQuery,
+        )
+        assertEquals(
+            "c9e2af2cd43caf5443003f9a156dfef55714f86fe7720635e2fdb6879aecb3ec",
+            signed.bodySha256Hex,
+        )
+        assertEquals(
+            listOf(
+                "POST",
+                "/api/v1/test",
+                "a=%2A%21%28%29%27&a=a%2Bb&a=%E4%B8%AD%E6%96%87&empty=&z=hello+world",
+                "c9e2af2cd43caf5443003f9a156dfef55714f86fe7720635e2fdb6879aecb3ec",
+                "1700000000",
+                "0123456789abcdef0123456789abcdef",
+            ).joinToString("\n"),
+            signed.signingText,
+        )
+        assertEquals(
+            "3af9213dd8d7a6a6d086e323200b5e1e41509e7b291a63c4f1381ddaab89de0e",
+            signed.signature,
+        )
+    }
+
+    @Test
+    fun requestSigningBearerTokenAcceptsOnlyBearerAuthorization() {
+        assertEquals(
+            "access-token",
+            requestSigningBearerToken("bEaReR \t access-token "),
+        )
+        assertNull(requestSigningBearerToken("Basic credentials"))
+        assertNull(requestSigningBearerToken("Bearer"))
+        assertNull(requestSigningBearerToken(null))
+    }
+
+    @Test
     fun requestSignatureUsesBearerTokenAsHmacSecret() = runTest {
         var headers = Headers.Empty
         val engine = MockEngine { request ->
@@ -166,6 +220,8 @@ class ProNetworkHeadersTest {
         assertEquals("device-id", userHeaders["X-Device-Key"])
         assertEquals("Workstation", userHeaders["X-Device-Name"])
         assertEquals("desktop-app", userHeaders["X-App-Key"])
+        assertNull(userHeaders["X-Timestamp"])
+        assertNull(userHeaders["X-Nonce"])
         assertNull(userHeaders["X-Signature"])
         assertEquals("override-host:8888", settingHeaders[HttpHeaders.Host])
         assertEquals("Android", settingHeaders["X-Device-Type"])
