@@ -4,6 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 class IosTlsIdentityFileStoreTest {
@@ -84,6 +85,29 @@ class IosTlsIdentityFileStoreTest {
         )
 
         assertContentEquals(payload, store.readIdentityPayload())
+    }
+
+    @Test
+    fun openStoreWritesEntropySaltAndDoesNotReuseHardcodedKeyMaterial() {
+        val files = FakeIosTlsIdentityFileOperations()
+        val store = openIosTlsIdentityFileStore(
+            directory = TEST_DIRECTORY,
+            deviceId = "ios-device",
+            random = IosDeterministicStorageRandom(),
+            fileOperations = files,
+        )
+        val payload = "ios-tls-identity-with-salt".encodeToByteArray()
+        store.writeIdentityPayload(payload)
+
+        val saltPath = "$TEST_DIRECTORY/${TlsIdentityStorageKeyMaterial.ENTROPY_SALT_FILE}"
+        assertTrue(files.fileExists(saltPath))
+        assertTrue(files.readFile(saltPath).isNotEmpty())
+        assertContentEquals(payload, store.readIdentityPayload())
+        assertTrue(files.paths().contains(saltPath))
+        assertNotEquals(
+            TlsIdentityStorageKeyMaterial.build("ios-device", TEST_DIRECTORY, "AA".repeat(32)),
+            TlsIdentityStorageKeyMaterial.build("ios-device", TEST_DIRECTORY, "BB".repeat(32)),
+        )
     }
 
     private fun createStore(fileOperations: FakeIosTlsIdentityFileOperations): IosTlsIdentityFileStore {

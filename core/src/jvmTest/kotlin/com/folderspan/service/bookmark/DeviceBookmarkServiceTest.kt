@@ -195,6 +195,34 @@ class DeviceBookmarkServiceTest {
             assertTrue(certificateState.isTokenValid(token))
         }
     }
+
+    @Test
+    fun omittingFingerprintDoesNotClearAnExistingBinding() {
+        val database = createInMemoryDatabase()
+        val certificateState = DeviceCertificateState(database)
+        val token = "keep-fingerprint"
+        val fingerprint = DeviceTokenFingerprint(
+            deviceId = "device-a",
+            clientIp = "10.0.0.8",
+            userAgent = "ktor-test",
+        )
+        certificateState.setDeviceTokenAndPermission(
+            deviceId = "device-a",
+            token = token,
+            roleId = 1L,
+            fingerprint = fingerprint,
+        )
+
+        certificateState.setDeviceTokenAndPermission(
+            deviceId = "device-a",
+            token = token,
+            roleId = 1L,
+        )
+
+        assertTrue(certificateState.hasTokenFingerprint(token))
+        assertTrue(certificateState.isTokenValid(token, fingerprint))
+        assertTrue(certificateState.isTokenValid(token))
+    }
 }
 
 private suspend fun withTestKoin(

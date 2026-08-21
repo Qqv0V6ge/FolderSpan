@@ -38,19 +38,8 @@ internal object DeviceTlsIdentityFileStore {
 
     private fun defaultStore(): IosTlsIdentityFileStore {
         val directory = PathUtils.getAppPath().trimEnd('/') + "/Library/Application Support/FolderSpan/tls-identity"
-        return IosTlsIdentityFileStore(
-            directory = directory,
-            keyMaterial = buildStorageKeyMaterial(directory)
-        )
-    }
-
-    private fun buildStorageKeyMaterial(directory: String): String {
         val deviceId = createSettings().getString(SettingsUtils.KEY_DEVICE_ID, "")
-        return listOf(
-            STORAGE_SALT,
-            deviceId,
-            directory
-        ).joinToString("|")
+        return openIosTlsIdentityFileStore(directory, deviceId)
     }
 
     internal fun ensureDirectory(path: String) {
@@ -140,6 +129,37 @@ internal object DeviceTlsIdentityFileStore {
     private fun posixErrorMessage(errorCode: Int): String {
         return strerror(errorCode)?.toKString() ?: "errno=$errorCode"
     }
+}
+
+internal fun openIosTlsIdentityFileStore(
+    directory: String,
+    deviceId: String,
+    random: TlsIdentityStorageRandom = SecureTlsIdentityStorageRandom(),
+    fileOperations: IosTlsIdentityFileOperations = SystemIosTlsIdentityFileOperations,
+): IosTlsIdentityFileStore {
+    fileOperations.ensureDirectory(directory)
+    val saltPath = directory.trimEnd('/') + "/" + TlsIdentityStorageKeyMaterial.ENTROPY_SALT_FILE
+    val saltHex = if (fileOperations.fileExists(saltPath)) {
+        val salt = fileOperations.readFile(saltPath)
+        require(salt.isNotEmpty()) { "TLS identity storage salt must not be empty" }
+        salt.toHex()
+    } else {
+        val salt = random.nextBytes(32)
+        require(salt.isNotEmpty()) { "TLS identity storage salt must not be empty" }
+        fileOperations.writeNewFile(saltPath, salt)
+        fileOperations.syncFile(saltPath)
+        salt.toHex()
+    }
+    return IosTlsIdentityFileStore(
+        directory = directory,
+        keyMaterial = TlsIdentityStorageKeyMaterial.build(
+            deviceId = deviceId,
+            directoryPath = directory,
+            entropySaltHex = saltHex,
+        ),
+        random = random,
+        fileOperations = fileOperations,
+    )
 }
 
 internal interface IosTlsIdentityFileOperations {
@@ -381,6 +401,5 @@ private fun ByteArray.toHex(): String {
     }
 }
 
-private const val STORAGE_SALT = "FolderSpan.DeviceTlsIdentity.FileStore.v1"
 private const val FILE_NAME_CONTEXT = "FolderSpan.DeviceTlsIdentity.ActiveIdentityFile.v2"
 private const val TEMPORARY_FILE_RANDOM_BYTES = 16

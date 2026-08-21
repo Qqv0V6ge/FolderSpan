@@ -17,6 +17,7 @@
 - docs/product / Local/Device/Share/Network/WebRTC 任务传输与状态提示文本说明（含目录创建路径、扫描速度/并发与传输剩余时间）：docs/product/transfer-task-status-texts.md
 - docs/product / 设置与数据同步白名单（含远端较新值覆盖策略、文件共享访问密钥、手动同步分类、数据快照 key、配置目标凭据包装密钥 `app.secrets.dataEncryptionKey`、单项上传、失败补推，以及“自动连接我的设备”、公告已读水位线等本机设置排除项）：docs/product/settings-sync-whitelist.md
 - docs/security / FolderSpan 2026-08-21 全仓安全审计报告（cybersecurity-skills 方法论、中文漏洞清单、可折叠修复方案与防御性验证代码，FS-01 至 FS-05 已标记修复，FS-06 重新分诊为误报；含任意 MIME 授权 content URI 展示策略及 TLS 身份 v2-only 认证格式）：docs/security/2026-08-21-security-audit-report.md
+- docs/security / FolderSpan 2026-08-21 全仓安全审计第二轮报告（FS-07 至 FS-10 已修复：FileProvider root-path、链路分享 content URI 旁路、WebRTC token 指纹缺失、iOS TLS 硬编码盐；含可折叠修复方案与防御性验证代码）：docs/security/2026-08-21-security-audit-round-2.md
 - docs/security / FolderSpan 敏感路径注册表与分级标记（含数据库、TLS 身份与 storage.salt、桌面 secure-settings 金库与凭据包装密钥、iOS Keychain、平台设置、运行态、MCP 暂存数据、编辑器恢复缓存及对外访问保护要求）：docs/security/sensitive-files-and-directories.md
 - data/main / DiskMenuPermission：core/src/commonMain/kotlin/com/folderspan/data/main/DiskMenuPermission.md
 - ui/components/drawer / 抽屉展开/收起：app/shared/src/commonMain/kotlin/com/folderspan/ui/components/drawer/README.md

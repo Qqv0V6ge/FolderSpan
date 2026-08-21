@@ -1448,6 +1448,11 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
             deviceId = deviceId,
             token = token,
             roleId = roleId,
+            fingerprint = DeviceTokenFingerprint(
+                deviceId = deviceId,
+                clientIp = null,
+                userAgent = null,
+            ),
         )
         return token
     }

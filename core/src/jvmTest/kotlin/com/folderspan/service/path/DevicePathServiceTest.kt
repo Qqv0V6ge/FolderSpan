@@ -14,6 +14,7 @@ import com.folderspan.exception.AuthorityException
 import com.folderspan.service.data.CreateDirectoryRequest
 import com.folderspan.service.data.ListRequest
 import com.folderspan.ui.state.device.DeviceCertificateState
+import com.folderspan.ui.state.device.DeviceTokenFingerprint
 import com.folderspan.ui.state.file.DrawerBookmarkType
 import com.folderspan.utils.DatabaseReady
 import com.folderspan.utils.FileAccessPermission
@@ -44,11 +45,33 @@ class DevicePathServiceTest {
             deviceId = "peer-a",
             token = token,
             roleId = 1L,
+            fingerprint = DeviceTokenFingerprint(
+                deviceId = "peer-a",
+                clientIp = null,
+                userAgent = null,
+            ),
         )
 
         assertTrue(service.isAuthorizedWebRtcPeerToken(token, "peer-a"))
         assertFalse(service.isAuthorizedWebRtcPeerToken(token, "peer-b"))
         assertFalse(service.isAuthorizedWebRtcPeerToken(token, ""))
+        assertFalse(service.isAuthorizedWebRtcPeerToken("missing-token", "peer-a"))
+    }
+
+    @Test
+    fun webRtcPeerTokenWithoutFingerprintIsRejected() {
+        val database = createInMemoryDatabase()
+        val certificateState = DeviceCertificateState(database)
+        val service = DevicePathService(certificateState) { "local-device" }
+        val token = "token-without-fingerprint"
+        certificateState.setDeviceTokenAndPermission(
+            deviceId = "peer-a",
+            token = token,
+            roleId = 1L,
+        )
+
+        assertFalse(service.isAuthorizedWebRtcPeerToken(token, "peer-a"))
+        assertTrue(certificateState.isTokenValid(token))
     }
 
     @Test

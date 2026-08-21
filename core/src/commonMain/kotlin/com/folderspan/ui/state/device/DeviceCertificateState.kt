@@ -75,7 +75,8 @@ class DeviceCertificateState(private val database: FolderSpanDatabase) {
             if (previousToken != null && previousToken != token) {
                 nextState = removeTokenFromState(nextState, previousToken)
             }
-            if (nextState.tokenDeviceIds.containsKey(token)) {
+            val existingDeviceForToken = nextState.tokenDeviceIds[token]
+            if (existingDeviceForToken != null && existingDeviceForToken != deviceId) {
                 nextState = removeTokenFromState(nextState, token)
             }
 
@@ -133,6 +134,10 @@ class DeviceCertificateState(private val database: FolderSpanDatabase) {
      */
     fun getDeviceIdByToken(token: String): String? {
         return authState.value.tokenDeviceIds[token]
+    }
+
+    fun hasTokenFingerprint(token: String): Boolean {
+        return authState.value.tokenFingerprints.containsKey(token)
     }
 
     /**
@@ -376,7 +381,7 @@ class DeviceCertificateState(private val database: FolderSpanDatabase) {
         fingerprint: DeviceTokenFingerprint?
     ): Map<String, DeviceTokenFingerprint> {
         if (fingerprint == null) {
-            return currentFingerprints - token
+            return currentFingerprints
         }
         return currentFingerprints + (token to fingerprint.copy(deviceId = deviceId))
     }

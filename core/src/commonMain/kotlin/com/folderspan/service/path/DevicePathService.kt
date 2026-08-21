@@ -32,6 +32,7 @@ class DevicePathService internal constructor(
     internal fun isAuthorizedWebRtcPeerToken(authToken: String, remoteDeviceId: String): Boolean {
         return remoteDeviceId.isNotBlank() &&
             deviceCertificateState.getDeviceIdByToken(authToken) == remoteDeviceId &&
+            deviceCertificateState.hasTokenFingerprint(authToken) &&
             deviceCertificateState.isTokenValid(authToken)
     }
 

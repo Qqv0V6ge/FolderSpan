@@ -36,6 +36,7 @@
 ### 安全
 
 - [2026-08-21 全仓安全审计报告](security/2026-08-21-security-audit-report.md)
+- [2026-08-21 全仓安全审计报告（第二轮）](security/2026-08-21-security-audit-round-2.md)
 - [敏感与重要文件、目录清单](security/sensitive-files-and-directories.md)
 
 ## 维护约定

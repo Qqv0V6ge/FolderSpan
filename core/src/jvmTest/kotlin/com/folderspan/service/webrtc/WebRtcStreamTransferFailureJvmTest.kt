@@ -18,6 +18,7 @@ import com.folderspan.service.webrtc.models.WebRtcDataChannel
 import com.folderspan.service.webrtc.models.WebRtcDataChannelState
 import com.folderspan.service.webrtc.signaling.SignalingDevice
 import com.folderspan.ui.state.device.DeviceCertificateState
+import com.folderspan.ui.state.device.DeviceTokenFingerprint
 import com.folderspan.ui.state.file.DrawerBookmarkType
 import com.folderspan.utils.DatabaseReady
 import com.folderspan.utils.FileAccessPermission
@@ -47,7 +48,12 @@ class WebRtcStreamTransferFailureJvmTest {
         try {
             val remoteId = "loopback-peer"
             val token = "loopback-token"
-            certificateState.setDeviceTokenAndPermission(remoteId, token, 1L)
+            certificateState.setDeviceTokenAndPermission(
+                remoteId,
+                token,
+                1L,
+                DeviceTokenFingerprint(deviceId = remoteId, clientIp = null, userAgent = null),
+            )
             controller.setPeerAccessToken(remoteId, token)
 
             val directory = Files.createTempDirectory("webrtc-loopback")

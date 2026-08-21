@@ -4,6 +4,8 @@ import com.folderspan.cleanup.resolveDesktopApplicationDataDirectory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class SensitiveFileAccessPolicyTest {
@@ -142,4 +144,53 @@ class SensitiveFileAccessPolicyTest {
         assertEquals("application_private_data", applicationData.category)
         assertEquals(FileSensitivity.None, home.sensitivity)
     }
+
+    @Test
+    fun fileProviderExceptionRejectsDatabaseAndTlsIdentityButAllowsOrdinaryFiles() {
+        val separator = PathUtils.getPathSeparator()
+        val appPath = PathUtils.getAppPath().trimEnd('/', '\\')
+        val databasePath = appPath + separator + "folderspan.db"
+        val tlsIdentityPath = appPath + separator + "tls-identity" + separator + "identity.fmi"
+        val ordinary = java.nio.file.Files.createTempFile("file-provider-ordinary", ".txt").toString()
+
+        assertNotNull(SensitiveFileAccessPolicy.deniedExceptionForFileProvider(databasePath))
+        assertNotNull(SensitiveFileAccessPolicy.deniedExceptionForFileProvider(tlsIdentityPath))
+        assertNull(SensitiveFileAccessPolicy.deniedExceptionForFileProvider(ordinary))
+    }
+
+    @Test
+    fun fileProviderExceptionAllowsApplicationCacheCategory() {
+        val cacheClassification = SensitivePathClassification(
+            sensitivity = FileSensitivity.Sensitive,
+            category = "application_cache",
+        )
+        val databaseClassification = SensitivePathClassification(
+            sensitivity = FileSensitivity.Critical,
+            category = "database",
+        )
+
+        assertTrue(cacheClassification.isProtected)
+        assertNull(SensitiveFileAccessPolicy.deniedExceptionForFileProvider(cacheClassification))
+        assertNotNull(SensitiveFileAccessPolicy.deniedExceptionForFileProvider(databaseClassification))
+    }
+
+    @Test
+    fun androidFileProviderPathsDoNotExposeRootOrFilesDir() {
+        val source = locateRepoFile("app/androidApp/src/main/res/xml/provider_paths.xml").readText()
+
+        assertFalse(source.contains("<root-path"), source)
+        assertFalse(source.contains("<files-path"), source)
+        assertTrue(source.contains("<cache-path"), source)
+        assertTrue(source.contains("<external-path"), source)
+    }
+}
+
+private fun locateRepoFile(relativePath: String): java.io.File {
+    var directory = java.io.File(System.getProperty("user.dir")).absoluteFile
+    repeat(8) {
+        val candidate = java.io.File(directory, relativePath)
+        if (candidate.isFile) return candidate
+        directory = directory.parentFile ?: return@repeat
+    }
+    error("missing $relativePath from ${System.getProperty("user.dir")}")
 }

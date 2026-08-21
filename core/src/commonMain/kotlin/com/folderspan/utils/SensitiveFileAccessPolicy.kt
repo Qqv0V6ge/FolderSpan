@@ -63,6 +63,28 @@ object SensitiveFileAccessPolicy {
         return AuthorityException(protectedPathMessage(classification))
     }
 
+    /**
+     * FileProvider 打开/分享用的更窄拒绝规则。
+     * Android 把整个 cacheDir 标为 Sensitive，但远程打开会把副本放在 cache 根下；
+     * 因此允许 `application_cache`，仍拒绝数据库、TLS 身份、编辑器缓存等具体敏感目录。
+     */
+    fun deniedExceptionForFileProvider(path: String): AuthorityException? {
+        return deniedExceptionForFileProvider(classify(path))
+    }
+
+    internal fun deniedExceptionForFileProvider(
+        classification: SensitivePathClassification,
+    ): AuthorityException? {
+        if (!classification.isProtected) return null
+        if (
+            classification.sensitivity == FileSensitivity.Sensitive &&
+            classification.category == "application_cache"
+        ) {
+            return null
+        }
+        return AuthorityException(protectedPathMessage(classification))
+    }
+
     fun protectedPathMessage(classification: SensitivePathClassification): String {
         val category = classification.category.ifBlank { INVALID_PATH_CATEGORY }
         return "Sensitive application data is protected ($category)"

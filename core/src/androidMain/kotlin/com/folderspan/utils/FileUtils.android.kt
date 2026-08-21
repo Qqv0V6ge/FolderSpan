@@ -93,6 +93,7 @@ actual object FileUtils {
         if (PathUtils.isSymbolicLink(permission, file)) {
             throw AuthorityException("不允许打开符号链接")
         }
+        SensitiveFileAccessPolicy.deniedExceptionForFileProvider(file)?.let { error -> throw error }
         val target = File(file)
         val mimeType = MimeTypeMap.getSingleton()
             .getMimeTypeFromExtension(target.extension.lowercase(Locale.ROOT))

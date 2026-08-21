@@ -437,15 +437,6 @@ class LinkShareRouteDispatcher(
         ).getOrNull()
 
         if (fileSimpleInfoResult == null) {
-            if (shareDisk is Local && path.startsWith("content://")) {
-                LogKit.i("下载文件(内容Uri): $path")
-                return platformFileResponder.downloadLocalFile(
-                    filePath = path,
-                    file = null,
-                    request = request,
-                    delivery = request.resolveFileDelivery(),
-                )
-            }
             if (request.isApiRequest()) {
                 LogKit.w("API 请求文件不存在: $path")
                 return LinkShareHttpResponse.text(404, "文件不存在")
@@ -453,6 +444,7 @@ class LinkShareRouteDispatcher(
             LogKit.w("HTML 请求文件不存在，重定向到根目录: $path")
             return LinkShareHttpResponse.redirect("/")
         }
+        val resolvedPath = fileSimpleInfoResult.path
 
         if (!authorizedFiles.allowHidden && containsHiddenSharedPath(
                 root = parentFileSimpleInfo,
@@ -470,14 +462,14 @@ class LinkShareRouteDispatcher(
                 root = parentFileSimpleInfo,
                 disk = shareDisk,
                 file = fileSimpleInfoResult,
-                path = path,
+                path = resolvedPath,
                 request = request,
                 delivery = request.resolveFileDelivery(),
             )
         }
 
         val search = request.query("search")
-        val fileSimpleInfos = getSharedFileList(parentFileSimpleInfo, shareDisk, path)
+        val fileSimpleInfos = getSharedFileList(parentFileSimpleInfo, shareDisk, resolvedPath)
             .getOrDefault(listOf())
             .filter { file ->
                 val searchMatch = file.name.contains(search.orEmpty())
@@ -863,7 +855,7 @@ class LinkShareRouteDispatcher(
             return reject(400, "上传目标不是目录")
         }
 
-        return ShareUploadTarget(parentFileSimpleInfo, shareDisk, path, relativeSegments)
+        return ShareUploadTarget(parentFileSimpleInfo, shareDisk, targetInfo.path, relativeSegments)
     }
 
     private fun ensureShareUploadApiRequest(request: LinkShareHttpRequest): LinkShareHttpResponse? {
@@ -1247,6 +1239,9 @@ class LinkShareRouteDispatcher(
         if (disk is Share && disk.protocol == ShareProtocol.Remote) {
             return findSharedChildInfo(root, disk, relativeSegments)
         }
+        if (isContentUriShareRoot(root, disk)) {
+            return findSharedChildInfo(root, disk, relativeSegments)
+        }
         return getSharedFileByPath(root, disk, path)
     }
 
@@ -1267,13 +1262,30 @@ class LinkShareRouteDispatcher(
         return result.map { item -> item.withSharedProtocol(root) }
     }
 
-    private suspend fun findSharedChildInfo(root: FileSimpleInfo, share: Share, relativeSegments: List<String>): Result<FileSimpleInfo> {
-        val parentSegments = relativeSegments.dropLast(1)
-        val parentPath = buildSharedPath(root.path, parentSegments, share.pathSeparator)
+    private suspend fun findSharedChildInfo(root: FileSimpleInfo, disk: DiskBase, relativeSegments: List<String>): Result<FileSimpleInfo> {
         val childName = relativeSegments.lastOrNull() ?: return Result.failure(Exception("路径不存在"))
-        return getSharedFileList(root, share, parentPath).mapCatching { children ->
+        val parentPath = resolveSharedWalkPath(root, disk, relativeSegments.dropLast(1))
+            ?: return Result.failure(Exception("路径不存在"))
+        return getSharedFileList(root, disk, parentPath).mapCatching { children ->
             children.firstOrNull { item -> item.name == childName } ?: throw Exception("路径不存在")
         }
+    }
+
+    private suspend fun resolveSharedWalkPath(
+        root: FileSimpleInfo,
+        disk: DiskBase,
+        relativeSegments: List<String>,
+    ): String? {
+        if (relativeSegments.isEmpty()) return root.path
+        var currentPath = root.path
+        relativeSegments.forEach { segment ->
+            val child = getSharedFileList(root, disk, currentPath)
+                .getOrNull()
+                ?.firstOrNull { item -> item.name == segment }
+                ?: return null
+            currentPath = child.path
+        }
+        return currentPath
     }
 
     private suspend fun getSharedFileList(root: FileSimpleInfo, disk: DiskBase, path: String): Result<List<FileSimpleInfo>> {
@@ -1301,12 +1313,13 @@ class LinkShareRouteDispatcher(
         allowNonExistentLeaf: Boolean = false,
     ): Boolean {
         if (!relativeSegments.isSafeSharedRelativeSegments()) return false
+        if (isContentUriShareRoot(root, disk)) {
+            return isRegisteredContentUriPath(root, disk, relativeSegments, allowNonExistentLeaf)
+        }
         val targetPath = buildSharedPath(root.path, relativeSegments, disk.pathSeparator)
         if (disk is Local) {
-            if (root.path.startsWith("content://")) return true
             return PathUtils.isPathWithinRoot(FileAccessPermission.Allowed, root.path, targetPath, allowNonExistentLeaf)
         }
-        if (disk is Share && disk.protocol == ShareProtocol.System) return true
         if (relativeSegments.isEmpty()) return true
 
         var currentPath = root.path
@@ -1319,11 +1332,29 @@ class LinkShareRouteDispatcher(
             }
             if (!child.isSymbolicLinkKnown || child.isSymbolicLink) return false
             if (index < relativeSegments.lastIndex && !child.isDirectory) return false
-            currentPath = buildSharedPath(
-                root.path,
-                relativeSegments.subList(0, index + 1),
-                disk.pathSeparator,
-            )
+            currentPath = child.path
+        }
+        return true
+    }
+
+    private suspend fun isRegisteredContentUriPath(
+        root: FileSimpleInfo,
+        disk: DiskBase,
+        relativeSegments: List<String>,
+        allowNonExistentLeaf: Boolean,
+    ): Boolean {
+        if (relativeSegments.isEmpty()) return root.path.startsWith("content://") || root.path == "content://"
+        var currentPath = root.path
+        relativeSegments.forEachIndexed { index, segment ->
+            val child = getSharedFileList(root, disk, currentPath)
+                .getOrNull()
+                ?.firstOrNull { item -> item.name == segment }
+            if (child == null) {
+                return allowNonExistentLeaf && index == relativeSegments.lastIndex
+            }
+            if (!child.path.startsWith("content://")) return false
+            if (index < relativeSegments.lastIndex && !child.isDirectory) return false
+            currentPath = child.path
         }
         return true
     }
@@ -1348,6 +1379,18 @@ class LinkShareRouteDispatcher(
         val rootPath = "/${root.name}"
         return this == rootPath || this.startsWith("$rootPath/")
     }
+
+    private fun isContentUriShareRoot(root: FileSimpleInfo, disk: DiskBase): Boolean {
+        return root.path.startsWith("content://") ||
+            (disk is Share && disk.protocol == ShareProtocol.System)
+    }
+
+    internal suspend fun isSharedPathSafeForTest(
+        root: FileSimpleInfo,
+        disk: DiskBase,
+        relativeSegments: List<String>,
+        allowNonExistentLeaf: Boolean = false,
+    ): Boolean = isSharedPathSafe(root, disk, relativeSegments, allowNonExistentLeaf)
 
     private fun buildSharedPath(rootPath: String, relativeSegments: List<String>, separator: String): String {
         require(relativeSegments.isSafeSharedRelativeSegments()) { "Unsafe shared path segments" }

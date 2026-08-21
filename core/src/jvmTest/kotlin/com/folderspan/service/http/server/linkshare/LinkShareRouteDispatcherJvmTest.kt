@@ -1,6 +1,7 @@
 package com.folderspan.service.http.server.linkshare
 
 import com.folderspan.data.file.FileSimpleInfo
+import com.folderspan.data.main.Local
 import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.ui.state.file.ShareTokenFingerprint
 import com.folderspan.ui.state.main.NotificationState
@@ -595,6 +596,44 @@ class LinkShareRouteDispatcherJvmTest {
                     outside.toFile().deleteRecursively()
                 }
             }
+        }
+    }
+
+    @Test
+    fun contentUriShareRootRejectsUnregisteredRelativeSegmentsAndFailedLookupDownload() = runBlocking(Dispatchers.IO) {
+        withTestKoin {
+            val root = FileSimpleInfo(
+                name = "shared-doc",
+                isDirectory = false,
+                isHidden = false,
+                path = "content://com.example.docs/document/42",
+                mineType = "application/pdf",
+                size = 1L,
+                createdDate = 0L,
+                updatedDate = 0L,
+            )
+            val state = FileShareState()
+            val session = state.issueLinkShareSession(
+                clientId = CLIENT_ID,
+                fingerprint = ShareTokenFingerprint(clientIp = CLIENT_IP, userAgent = USER_AGENT),
+                allowHidden = false,
+                files = listOf(root),
+            )
+            val dispatcher = dispatcher(state)
+
+            assertTrue(dispatcher.isSharedPathSafeForTest(root, Local(), emptyList()))
+            assertFalse(dispatcher.isSharedPathSafeForTest(root, Local(), listOf("other")))
+
+            val extraSegmentResponse = dispatcher.dispatch(
+                authorizedRequest("/${root.name}/other", session.token, api = true)
+            )
+            assertEquals(403, extraSegmentResponse.statusCode, extraSegmentResponse.bodyText())
+
+            val exactResponse = dispatcher.dispatch(
+                authorizedRequest("/${root.name}", session.token, api = true)
+            )
+            assertEquals(404, exactResponse.statusCode, exactResponse.bodyText())
+            assertFalse(exactResponse.bodyText().contains("content://"))
         }
     }
 

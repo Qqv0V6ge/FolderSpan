@@ -18,6 +18,7 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -211,6 +212,29 @@ class JvmTlsIdentityFileStoreTest {
         }
     }
 
+    @Test
+    fun tlsIdentityKeyMaterialDiffersAcrossRandomSalts() {
+        val deviceId = "public-device-id"
+        val directory = "/Library/Application Support/FolderSpan/tls-identity"
+        val first = TlsIdentityStorageKeyMaterial.build(deviceId, directory, entropySaltHex = "AA".repeat(32))
+        val second = TlsIdentityStorageKeyMaterial.build(deviceId, directory, entropySaltHex = "BB".repeat(32))
+        assertNotEquals(first, second)
+        assertTrue(first.contains(TlsIdentityStorageKeyMaterial.CONSTANT_SALT))
+        assertTrue(first.contains(deviceId))
+    }
+
+    @Test
+    fun iosTlsIdentityStoreUsesEntropySaltInsteadOfHardcodedStorageSalt() {
+        val text = locateRepoFile(
+            "core/src/iosMain/kotlin/com/folderspan/service/http/tls/IosTlsIdentityFileStore.kt"
+        ).readText()
+
+        assertFalse(text.contains("const val STORAGE_SALT"))
+        assertTrue(text.contains("openIosTlsIdentityFileStore"))
+        assertTrue(text.contains("TlsIdentityStorageKeyMaterial.build"))
+        assertTrue(text.contains("ENTROPY_SALT_FILE") || text.contains("storage.salt"))
+    }
+
     private fun createStore(
         directory: File,
         replaceIdentityFile: ((source: File, destination: File) -> Unit)? = null
@@ -283,4 +307,14 @@ private class JvmDeterministicStorageRandom(
             byteValue.toByte()
         }
     }
+}
+
+private fun locateRepoFile(relativePath: String): File {
+    var directory = File(System.getProperty("user.dir")).absoluteFile
+    repeat(8) {
+        val candidate = File(directory, relativePath)
+        if (candidate.isFile) return candidate
+        directory = directory.parentFile ?: return@repeat
+    }
+    error("missing $relativePath from ${System.getProperty("user.dir")}")
 }
