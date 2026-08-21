@@ -178,8 +178,9 @@ internal fun AboutSoftwareContent(
                 .widthIn(max = AboutSoftwareContentMaxWidth)
                 .verticalScroll(rememberScrollState())
                 .padding(
-                    horizontal = aboutSoftwareHorizontalPadding(maxWidth),
-                    vertical = aboutSoftwareVerticalPadding(maxHeight),
+                    start = aboutSoftwareHorizontalPadding(maxWidth),
+                    end = aboutSoftwareHorizontalPadding(maxWidth),
+                    bottom = aboutSoftwareVerticalPadding(maxHeight),
                 ),
             verticalArrangement = Arrangement.spacedBy(AboutSoftwareSpacingMd),
         ) {

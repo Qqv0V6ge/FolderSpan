@@ -629,7 +629,8 @@ class NotificationScreen internal constructor(
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.surface),
             ) {
-                if (shouldShowNotificationTabs(loggedIn)) {
+                val showNotificationTabs = shouldShowNotificationTabs(loggedIn)
+                if (showNotificationTabs) {
                     NotificationTabs(
                         selected = effectiveTab,
                         visibleTabs = visibleNotificationTabs(loggedIn),
@@ -644,6 +645,7 @@ class NotificationScreen internal constructor(
                 NotificationStatusFilters(
                     read = readFilter,
                     onReadChange = { readFilter = it },
+                    includeTopPadding = showNotificationTabs,
                 )
                 NotificationWorkspace(
                     items = timelineItems,
@@ -793,11 +795,17 @@ private fun NotificationTab.label(): String = when (this) {
 private fun NotificationStatusFilters(
     read: NotificationReadFilter,
     onReadChange: (NotificationReadFilter) -> Unit,
+    includeTopPadding: Boolean,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxWidth()) {
         FlowRow(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+            modifier = Modifier.fillMaxWidth().padding(
+                start = 16.dp,
+                top = if (includeTopPadding) 6.dp else 0.dp,
+                end = 16.dp,
+                bottom = 6.dp,
+            ),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {

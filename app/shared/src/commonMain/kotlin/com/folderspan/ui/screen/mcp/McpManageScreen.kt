@@ -1802,7 +1802,7 @@ private fun McpTokenPreset.title(): String = when (this) {
 }
 
 private object McpDimensions {
-    val contentPadding = PaddingValues(16.dp)
+    val contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp)
     val cardPadding = 16.dp
     val gap = 12.dp
     val smallGap = 8.dp

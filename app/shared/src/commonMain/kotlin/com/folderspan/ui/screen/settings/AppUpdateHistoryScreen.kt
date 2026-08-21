@@ -367,7 +367,11 @@ private fun AppUpdateHistoryDetailPane(
 ) {
     if (update == null) {
         Box(
-            modifier = modifier.padding(HistorySpacingLg),
+            modifier = modifier.padding(
+                start = HistorySpacingLg,
+                end = HistorySpacingLg,
+                bottom = HistorySpacingLg,
+            ),
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -383,7 +387,11 @@ private fun AppUpdateHistoryDetailPane(
     Column(
         modifier = modifier
             .verticalScroll(rememberScrollState())
-            .padding(HistorySpacingLg),
+            .padding(
+                start = HistorySpacingLg,
+                end = HistorySpacingLg,
+                bottom = HistorySpacingLg,
+            ),
         verticalArrangement = Arrangement.spacedBy(HistorySpacingMd),
     ) {
         Text(

@@ -164,7 +164,11 @@ fun UserProfilePage(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = horizontalPadding, vertical = verticalPadding),
+                    .padding(
+                        start = horizontalPadding,
+                        end = horizontalPadding,
+                        bottom = verticalPadding,
+                    ),
                 contentAlignment = Alignment.TopCenter,
             ) {
                 UserProfileContent(
@@ -388,7 +392,11 @@ internal fun AccountEditorScaffold(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = horizontalPadding, vertical = verticalPadding),
+                    .padding(
+                        start = horizontalPadding,
+                        end = horizontalPadding,
+                        bottom = verticalPadding,
+                    ),
                 contentAlignment = Alignment.TopCenter,
             ) {
                 content(layoutMode, maxContentWidth, requestLogout)

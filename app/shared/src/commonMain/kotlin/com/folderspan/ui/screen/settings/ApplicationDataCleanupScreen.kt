@@ -142,7 +142,7 @@ class ApplicationDataCleanupScreen : AppScreenRoute {
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(padding)
-                        .padding(16.dp),
+                        .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
                 )
             }
         }
@@ -211,7 +211,7 @@ internal fun ApplicationDataCleanupOptions(
                 text = AppStrings.developer_cleanup_application_data_screen_description,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
             )
         }
         item(span = { GridItemSpan(maxLineSpan) }) {

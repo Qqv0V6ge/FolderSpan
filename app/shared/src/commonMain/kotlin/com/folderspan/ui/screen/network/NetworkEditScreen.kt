@@ -431,7 +431,7 @@ class NetworkEditScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
                 verticalSpacing = 16.dp,
                 horizontalSpacing = 16.dp,
                 floatingActionButtonPadding = GridListFabPadding

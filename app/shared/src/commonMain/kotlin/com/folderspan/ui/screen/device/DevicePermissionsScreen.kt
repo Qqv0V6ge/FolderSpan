@@ -98,6 +98,7 @@ class DevicePermissionScreen : AppScreenRoute {
                 itemsIndexed(filteredPermissions, key = { _, permission -> permission.id }) { index, permission ->
                     PermissionItem(
                         permission = permission,
+                        includeTopPadding = index != 0,
                         onToggleStatus = { updatedPermission ->
                             scope.launch {
                                 state.update(updatedPermission, index)
@@ -181,6 +182,7 @@ class DevicePermissionScreen : AppScreenRoute {
     @Composable
     fun PermissionItem(
         permission: DevicePermission,
+        includeTopPadding: Boolean = true,
         onToggleStatus: (DevicePermission) -> Unit,
         onEdit: () -> Unit,
         onDelete: () -> Unit
@@ -188,7 +190,12 @@ class DevicePermissionScreen : AppScreenRoute {
         Card(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(
+                    start = 16.dp,
+                    top = if (includeTopPadding) 8.dp else 0.dp,
+                    end = 16.dp,
+                    bottom = 8.dp,
+                ),
             shape = RoundedCornerShape(8.dp),
         ) {
             Column(modifier = Modifier) {

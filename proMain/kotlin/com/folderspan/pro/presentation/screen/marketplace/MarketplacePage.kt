@@ -116,7 +116,11 @@ fun MarketplacePage(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = horizontalPadding, vertical = verticalPadding),
+                    .padding(
+                        start = horizontalPadding,
+                        end = horizontalPadding,
+                        bottom = verticalPadding,
+                    ),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 MarketplaceContent(

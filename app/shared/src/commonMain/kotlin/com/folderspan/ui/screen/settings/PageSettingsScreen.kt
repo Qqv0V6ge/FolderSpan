@@ -65,7 +65,7 @@ class PageSettingsScreen : AppScreenRoute {
                     Text(
                         text = AppStrings.ui_sidebar,
                         style = MaterialTheme.typography.titleSmall,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
                         color = MaterialTheme.colorScheme.primary
                     )
                 }

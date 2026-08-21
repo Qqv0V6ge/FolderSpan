@@ -198,7 +198,7 @@ fun FeedbackTicketListPage(
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         state = listState,
-                        contentPadding = PaddingValues(vertical = 8.dp),
+                        contentPadding = PaddingValues(bottom = 8.dp),
                     ) {
                         items(
                             items = state.items,

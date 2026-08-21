@@ -259,8 +259,9 @@ internal fun PageDesignReferencePage(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(
-                        horizontal = layout.horizontalPadding,
-                        vertical = layout.verticalPadding,
+                        start = layout.horizontalPadding,
+                        end = layout.horizontalPadding,
+                        bottom = layout.verticalPadding,
                     ),
             )
         }

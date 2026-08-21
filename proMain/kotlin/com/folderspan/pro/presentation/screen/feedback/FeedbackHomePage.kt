@@ -62,7 +62,7 @@ fun FeedbackHomePage(
                     .fillMaxWidth()
                     .widthIn(max = 760.dp)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = horizontalPadding, vertical = 20.dp)
+                    .padding(start = horizontalPadding, end = horizontalPadding, bottom = 20.dp)
                     .imePadding(),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {

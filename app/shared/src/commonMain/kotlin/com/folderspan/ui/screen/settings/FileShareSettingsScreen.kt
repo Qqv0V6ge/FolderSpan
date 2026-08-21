@@ -117,7 +117,7 @@ class FileShareSettingsScreen : AppScreenRoute {
                         },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 4.dp)
+                            .padding(bottom = 4.dp)
                     )
                 }
 

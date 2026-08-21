@@ -78,8 +78,9 @@ internal fun FeatureFormScaffold(
                     content(
                         Modifier
                             .padding(
-                                horizontal = pageHorizontalPadding,
-                                vertical = pageVerticalPadding,
+                                start = pageHorizontalPadding,
+                                end = pageHorizontalPadding,
+                                bottom = pageVerticalPadding,
                             )
                             .fillMaxWidth(),
                     )

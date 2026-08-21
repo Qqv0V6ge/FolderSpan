@@ -114,7 +114,7 @@ class SyncRunDetailScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(paddingValues)
-                    .padding(vertical = 8.dp),
+                    .padding(bottom = 8.dp),
                 verticalSpacing = 10.dp,
                 horizontalSpacing = 10.dp,
                 floatingActionButtonPadding = if (showClearRecordsAction) GridListFabPadding else 0.dp,

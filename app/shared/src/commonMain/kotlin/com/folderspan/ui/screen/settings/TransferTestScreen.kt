@@ -87,7 +87,7 @@ class TransferTestScreen : AppScreenRoute {
                     .padding(padding)
             ) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    SectionTitle(AppStrings.ui_equipment)
+                    SectionTitle(AppStrings.ui_equipment, includeTopPadding = false)
                 }
                 if (devices.isEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
@@ -286,12 +286,20 @@ private enum class TransferTestAction(
 }
 
 @Composable
-private fun SectionTitle(text: String) {
+private fun SectionTitle(
+    text: String,
+    includeTopPadding: Boolean = true,
+) {
     Text(
         text = text,
         style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+        modifier = Modifier.padding(
+            start = 16.dp,
+            top = if (includeTopPadding) 12.dp else 0.dp,
+            end = 16.dp,
+            bottom = 12.dp,
+        )
     )
 }
 

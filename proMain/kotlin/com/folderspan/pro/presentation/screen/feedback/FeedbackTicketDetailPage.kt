@@ -198,6 +198,7 @@ private fun FeedbackTicketDetailContent(
     val ticket = state.ticket ?: return
     BoxWithConstraints(modifier, contentAlignment = Alignment.TopCenter) {
         val expanded = maxWidth >= 1_000.dp
+        val contentSpacing = if (expanded) 28.dp else 16.dp
         val listState = rememberLazyListState()
         val scope = rememberCoroutineScope()
         val primaryTransferKey = if (expanded) "workspace" else "attachments"
@@ -209,7 +210,11 @@ private fun FeedbackTicketDetailContent(
         LazyColumn(
             modifier = Modifier.fillMaxSize().testTag(FeedbackTicketDetailContentTestTag),
             state = listState,
-            contentPadding = PaddingValues(if (expanded) 28.dp else 16.dp),
+            contentPadding = PaddingValues(
+                start = contentSpacing,
+                end = contentSpacing,
+                bottom = contentSpacing,
+            ),
             verticalArrangement = Arrangement.spacedBy(if (expanded) 22.dp else 16.dp),
         ) {
             if (state.operation != null) {

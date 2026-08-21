@@ -86,7 +86,7 @@ fun ManualDataSyncPage(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(top = 12.dp, bottom = 96.dp),
+                .padding(bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             categories.forEach { item ->
