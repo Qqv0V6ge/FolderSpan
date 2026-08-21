@@ -24,16 +24,16 @@
 
 ---
 
-## 漏洞总览
+## 审计发现总览
 
-| ID | 严重度 | 类别 | 标题 |
-| --- | --- | --- | --- |
-| FS-01 | 高 | authentication_bypass / data_tampering | 未认证 `/ping` 可改写已保存设备地址 |
-| FS-02 | 高 | cryptographic_weakness | SFTP 无 known_hosts 时接受任意主机密钥 |
-| FS-03 | 高 | authentication_bypass | WebRTC 信令 discover/join 无设备鉴权 |
-| FS-04 | 中 | cors_misconfiguration | 设备 API CORS 回显任意私网 Origin（含 169.254）并允许 PNA |
-| FS-05 | 中 | cryptographic_weakness | Desktop TLS 身份文件使用 AES-CBC 且无完整性保护 |
-| FS-06 | 中 | intent_injection | Android 导出 `ACTION_VIEW` 接收任意 `file`/`content` + `*/*` |
+| ID | 严重度 | 类别 | 标题 | 状态 |
+| --- | --- | --- | --- | --- |
+| FS-01 | 高 | authentication_bypass / data_tampering | 未认证 `/ping` 可改写已保存设备地址 | ✅ 已修复 |
+| FS-02 | 高 | cryptographic_weakness | SFTP 无 known_hosts 时接受任意主机密钥 | ✅ 已修复 |
+| FS-03 | 高 | authentication_bypass | WebRTC 信令 discover/join 无设备鉴权 | ✅ 已修复 |
+| FS-04 | 中 | cors_misconfiguration | 设备 API CORS 回显任意私网 Origin（含 169.254）并允许 PNA | ✅ 已修复 |
+| FS-05 | 中 | cryptographic_weakness | Desktop TLS 身份文件使用 AES-CBC 且无完整性保护 | ✅ 已修复 |
+| FS-06 | 不适用 | not_actionable | Android `ACTION_VIEW` 任意 MIME 展示入口（重新分诊为误报） | ⛔ 误报 |
 
 ---
 
@@ -41,8 +41,16 @@
 
 * 严重度：高
 * 类别：authentication_bypass / data_tampering
+* 修复状态：✅ 已修复（2026-08-21）
 * 位置：`core/src/serverRouteMain/kotlin/com/folderspan/routes/RawHttpDeviceRoutes.kt`（`handlePing` 约 43–85 行，`insertUnknownDeviceIfNeeded` 约 372–416 行）
 * 置信度：0.90
+
+### 修复落地
+
+- 未认证发现 ping 调用持久化逻辑时固定使用 `allowExistingUpdates=false`，已有设备的 host、端口、类型和名称均不会被改写。
+- 未知设备仍可首次写入，受信任的其他调用路径继续使用默认的更新能力，不影响正常设备刷新。
+- 拒绝空设备 ID 和超过 256 字符的设备 ID。
+- `RawHttpDiscoveryPersistenceTest` 覆盖“未认证 ping 不改已有端点”“仍可插入未知设备”“受信任路径可更新已有端点”。
 
 ### 描述
 
@@ -66,7 +74,7 @@
 局域网邻机（或本机其他进程）向文件分享端口 `POST /ping`，带发现头和伪造/盗用的 `SocketDevice.id`。无需口令、无需 access key（access key 默认关闭）。
 
 <details>
-<summary>修复方案</summary>
+<summary>原修复方案（已落地）</summary>
 
 1. **发现 ping 不得改写已有设备的 `host`/`port`。** 仅允许插入未知设备，或只更新「最后可见时间」。
 2. 已存在记录的地址变更必须走已认证通道（Bearer 或账号设备证明），或要求用户确认。
@@ -134,10 +142,18 @@ fun unauthenticatedPingMustNotRewriteExistingDeviceEndpoint() = runBlocking {
 
 * 严重度：高
 * 类别：cryptographic_weakness / mitm
+* 修复状态：✅ 已修复（2026-08-21）
 * 位置：
   - `core/src/jvmMain/kotlin/com/folderspan/service/network/SftpNetworkClient.kt`（约 51–61 行）
   - `core/src/androidMain/kotlin/com/folderspan/service/network/SftpNetworkClient.kt`（同样逻辑）
 * 置信度：0.95
+
+### 修复落地
+
+- JVM 与 Android 在 `known_hosts` 为空时使用 `RejectAllServerKeyVerifier`，解析失败时直接报配置错误。
+- 有配置时必须同时匹配目标 host/port 和服务器公钥；没有匹配条目时拒绝连接，不再接受任意密钥。
+- iOS 在缺少 `known_hosts` 时同样拒绝建立 SFTP 连接。
+- `SftpServerKeyVerifierTest` 覆盖缺失配置、无效配置、主机不匹配、密钥不匹配和合法匹配。
 
 ### 描述
 
@@ -158,7 +174,7 @@ Apache MINA SSHD 客户端在以下两种情况都会设置 `AcceptAllServerKeyV
 用户通过不可信网络（公共 Wi-Fi、被劫持的网关、恶意 DNS）连接自己的 SFTP 服务器，且未提供有效 known_hosts。攻击者展示任意主机密钥即可完成 SSH 握手。
 
 <details>
-<summary>修复方案</summary>
+<summary>原修复方案（已落地）</summary>
 
 1. **默认拒绝未知主机密钥**，不要 `AcceptAll`。
 2. 首次连接采用 TOFU：弹出指纹确认，确认后写入 known_hosts。
@@ -204,11 +220,20 @@ fun sftpClientMustNotFallBackToAcceptAllWhenKnownHostsMissingOrEmpty() {
 
 * 严重度：高
 * 类别：authentication_bypass
+* 修复状态：✅ 已修复（2026-08-21）
 * 位置：
   - `core/src/serverRouteMain/kotlin/com/folderspan/routes/RawHttpWebRtcRoutes.kt`（discover 38–41 行，join 43–80 行，poll 112–118 行）
   - `core/src/commonMain/kotlin/com/folderspan/service/webrtc/signaling/HttpWebRtcSignalingHub.kt`
   - `core/src/serverRouteMain/kotlin/com/folderspan/routes/RawHttpApiDispatcher.kt`（信令路径在 Bearer 之前旁路）
 * 置信度：0.88
+
+### 修复落地
+
+- WebRTC `discover` 与 Browser `join` 现在要求已启用且有效的文件分享访问密钥，并使用恒定时间比较。
+- `poll` 只接受请求头中的 client token，显式拒绝 query string token 和缺失 token。
+- `connect-approved` 仅允许 Host 角色发送，Browser 不能伪造连接批准。
+- 文件 RPC 和双向文件流在执行前验证 token 所属设备 ID 与当前 WebRTC 对端一致，防止令牌跨对端复用。
+- `RawHttpWebRtcRoutesTest`、`HttpWebRtcSignalingHubTest`、`DevicePathServiceTest` 与 `WebRtcStreamTransferFailureJvmTest` 覆盖鉴权、角色、令牌绑定和失败路径。
 
 ### 描述
 
@@ -235,7 +260,7 @@ fun sftpClientMustNotFallBackToAcceptAllWhenKnownHostsMissingOrEmpty() {
 本机或局域网中的恶意页面（路由器管理页、NAS、被 XSS 的内网页）向 FolderSpan 文件分享端口发起 WebRTC join。用户若习惯性点同意，或开启了自动授权，攻击者即获得与已授权设备同等的文件访问能力。
 
 <details>
-<summary>修复方案</summary>
+<summary>原修复方案（已落地）</summary>
 
 1. Browser join 增加短时邀请码 / 一次性票据（由 Host UI 显示，或由 access key 覆盖），不要对局域网匿名开放。
 2. `discover` 同样要求邀请码或仅对本机 loopback 开放。
@@ -301,8 +326,16 @@ fun webrtcPollRejectsClientTokenInQueryString() = runBlocking {
 
 * 严重度：中
 * 类别：cors_misconfiguration
+* 修复状态：✅ 已修复（2026-08-21）
 * 位置：`core/src/serverRouteMain/kotlin/com/folderspan/routes/RawHttpDispatcherSupport.kt`（`isAllowedPrivateWebCorsOrigin` / `isPrivateIpv4` 约 220–254 行）
 * 置信度：0.86
+
+### 修复落地
+
+- CORS 仅允许 loopback Origin 或与当前请求 Host 相同的 Origin，不再信任任意 RFC1918、链路本地或 ULA 地址。
+- 不再返回 `Access-Control-Allow-Private-Network`，即使预检请求要求 PNA 也不会授权。
+- 无 Origin 的原生客户端请求保持可用；合法的 localhost 与同 Host 浏览器场景继续返回精确 Origin。
+- `RawHttpDeviceApiCorsTest` 与 `RawHttpWebRtcRoutesTest` 覆盖任意私网、链路本地、公网、同 Host、localhost 和 PNA 预检。
 
 ### 描述
 
@@ -328,7 +361,7 @@ fun webrtcPollRejectsClientTokenInQueryString() = runBlocking {
 用户在浏览器打开 `http://192.168.1.1/`（或某台 NAS 的被 XSS 页面），页面对 `http://<folderspan-lan-ip>:12040/api/webrtc/signaling/join` 做 CORS POST。
 
 <details>
-<summary>修复方案</summary>
+<summary>原修复方案（已落地）</summary>
 
 1. CORS 白名单改为 **loopback + 用户明确配置的 Origin**，不要信任整个 RFC1918/169.254。
 2. 不要仅凭 Origin 主机落在私网就回显。
@@ -390,10 +423,20 @@ private fun preflight(origin: String) = runBlocking {
 
 * 严重度：中
 * 类别：cryptographic_weakness
+* 修复状态：✅ 已修复（2026-08-21）
 * 位置：
   - `core/src/jvmMain/kotlin/com/folderspan/service/http/tls/JvmTlsIdentityFileStore.kt`（`AesCbcTlsIdentitySegmentCipher` 约 180–197 行）
   - `core/src/commonMain/kotlin/com/folderspan/service/http/tls/SegmentedTlsIdentityContainer.kt`（解码无 MAC，约 57–85 行）
 * 置信度：0.84
+
+### 修复落地
+
+- Desktop/JVM 与 Android 身份段改用 AES-GCM，并以容器魔数、版本、段数和段索引作为 AAD。
+- iOS 使用 AES-CBC + HMAC-SHA256 的 encrypt-then-MAC 结构，认证标签以恒定时间比较。
+- 容器只接受当前 v2 认证格式；项目仍处于开发阶段，因此不读取、不迁移旧 CBC v1 身份文件。旧开发身份需要重新生成。
+- 身份文件名使用 v2 上下文的 SHA-256 哈希，不再为文件名保留旧 CBC cipher。
+- 认证失败、版本不支持或文件损坏都会终止加载，不会静默覆盖原文件。
+- `JvmTlsIdentityFileStoreTest` 覆盖密文位翻转、旧 CBC 拒绝、损坏文件不静默重建、原子替换和正常重载。
 
 ### 描述
 
@@ -417,7 +460,7 @@ CBC 无完整性意味着本地攻击者（能写 `tls-identity` 目录）可以
 攻击者已能写用户数据目录（恶意桌面应用、错误的目录权限、备份还原投毒），但还没有直接导出私钥。通过改密文使应用加载攻击者准备的身份。
 
 <details>
-<summary>修复方案</summary>
+<summary>原修复方案（已落地）</summary>
 
 1. 将段加密替换为 **AES-GCM**（或 AES-CBC + HMAC-SHA256 encrypt-then-MAC）。
 2. AAD 绑定魔数、版本、段类型，防止段重排/替换。
@@ -460,94 +503,63 @@ fun tlsIdentityContainerRejectsBitFlipWithoutAuthenticatedEncryption() {
 
 ---
 
-## FS-06：Android 导出 `ACTION_VIEW` 接收任意 `file`/`content` + `*/*`
+## FS-06（误报）：Android `ACTION_VIEW` 任意 MIME 展示入口
 
-* 严重度：中
-* 类别：intent_injection
+* 重新分诊结论：`not_actionable`
+* 严重度：不适用
+* 类别：预期产品行为，不构成 `intent_injection`
+* 状态：⛔ 已撤销漏洞结论（2026-08-21）
 * 位置：
-  - `app/androidApp/src/main/AndroidManifest.xml`（MainActivity `exported=true`，VIEW filter 约 78–86 行）
-  - `app/shared/src/androidMain/kotlin/com/folderspan/share/ShareIntentHandler.android.kt`（`handleView` 157–162 行）
-  - `core/src/androidMain/kotlin/com/folderspan/utils/ShareHandler.kt`（`handleOpenFileLocked` 956 行起）
-* 置信度：0.82
+  - `app/androidApp/src/main/AndroidManifest.xml`（MainActivity 的 VIEW filter）
+  - `app/shared/src/androidMain/kotlin/com/folderspan/share/ShareIntentHandler.android.kt`（`handleView`）
+  - `core/src/androidMain/kotlin/com/folderspan/utils/ShareHandler.kt`（`getFileInfoFromUri`、`handleOpenFileLocked`）
+  - `core/src/androidMain/kotlin/com/folderspan/utils/PathUtilsHelpers.android.kt`（`localListDirectory`）
+* 置信度：0.96
 
-### 描述
+### 重新分诊结论
 
-`MainActivity` 导出，并注册：
+原报告从“外部应用可传入 URI”推导出“FolderSpan 会加载、解析或打开外部文件”，但当前可执行代码中不存在这个危险 sink。该入口的产品目的就是接收系统“打开方式”传来的文件，并把名称、大小和 MIME 等元数据展示给用户；接受任意 MIME 与这一目的相符。
 
-- `SEND` / `SEND_MULTIPLE` + `*/*`（作为分享目标，合理）
-- `VIEW` + `BROWSABLE` + `file`/`content` + **`mimeType="*/*"`**
+因此，`ACTION_VIEW` + `*/*` 本身不是漏洞。此前按具体 MIME 建立的白名单会阻止未知格式、Office、压缩包、安装包等文件进入展示列表，属于与产品目标冲突的兼容性限制，现已撤销。
 
-任意应用可发 `ACTION_VIEW` 把 URI 交给 FolderSpan。`handleView` 不校验调用方、不限制 scheme，直接 `ShareHandler.handleOpenFile`：用 `contentResolver` 读 URI，并以 `FileProtocol.Share`、路径 = `uri.toString()` 打开。
+### 静态调用链
 
-应用持有 `MANAGE_EXTERNAL_STORAGE` 等宽权限。恶意应用可通过 `file://` 或可被本应用读取的 `content://` 诱导 FolderSpan 打开其本不应经由「打开方式」暴露的文件（含用户文档、可被 `file://` 指向的外部存储路径）。`SensitiveFileAccessPolicy` 主要拦 MCP/设备通用文件接口，这条分享入口走 `Share` 协议，不经过同一套敏感路径拒绝。
+1. `ShareIntentHandler.handleView` 取得外部 `content://` URI，并调用 `ShareHandler.handleOpenFile`。
+2. `getFileInfoFromUri` 只调用 `ContentResolver.getType` 和 `query`，读取 `DISPLAY_NAME`、`SIZE` 与 MIME 元数据。
+3. `handleOpenFileLocked` 只构造 `FileSimpleInfo`、写入 `SharedUriFileRegistry` 并切换到分享文件列表。
+4. `localListDirectory` 从注册表返回 `FileSimpleInfo` 供 UI 展示，不打开或解析文件内容。
+5. 旧版 `openUri`、`openInputStream`、复制和打开文件逻辑均处于注释中，不属于可执行路径。
 
-`allowBackup=false`、ShizukuProvider 的 `INTERACT_ACROSS_USERS_FULL` 属于 Shizuku 常规模式，不单独开洞。
+仓库其他位置存在由用户操作触发的复制、传输或编辑能力，但未发现它们由此 `ACTION_VIEW` 入口自动调用。若未来增加自动预览、内容解析或安装行为，应针对新增的真实读取/执行 sink 重新做安全评估。
 
-### 影响
+### 保留的输入有效性约束
 
-- 恶意 App 可在用户无明确选择文件的情况下，让 FolderSpan 加载攻击者指定 URI。
-- 若后续预览/编辑逻辑跟随符号链接或把 `file://` 当本地路径打开，可能读到应用私有目录之外、或把不可信内容送进内部查看器。
-
-### 利用场景
-
-已安装的第三方 App 调用：
-
-```android
-startActivity(Intent(Intent.ACTION_VIEW).apply {
-    setDataAndType(Uri.parse("file:///storage/emulated/0/Download/secret.pdf"), "*/*")
-    setClassName("com.folderspan", "com.folderspan.MainActivity")
-})
-```
-
-无需用户经过系统分享选择器（VIEW 不是 SEND）。
-
-<details>
-<summary>修复方案</summary>
-
-1. **收窄 VIEW intent-filter**，不要 `*/*`。按实际支持的类型声明（如 `image/*`、`text/plain`、`application/pdf`），或拆成不导出的查看 Activity。
-2. 去掉 `file` scheme（Android 7+ 本就限制 `file://` 跨应用），只保留 `content`。
-3. `handleView` 校验 `callingPackage` / URI 授权：`contentResolver.getType`、`takePersistableUriPermission` 仅处理调用方授予的 URI。
-4. 对 `file://` 与应用私有目录、`SensitiveFileAccessPolicy` 保护路径直接拒绝。
-5. 打开前显示来源应用与文件路径确认（SEND 可以保留无确认以保持分享体验，VIEW 应当确认）。
-
-```xml
-<intent-filter>
-    <action android:name="android.intent.action.VIEW"/>
-    <category android:name="android.intent.category.DEFAULT"/>
-    <data android:scheme="content"/>
-    <data android:mimeType="image/*"/>
-    <data android:mimeType="text/*"/>
-    <data android:mimeType="application/pdf"/>
-</intent-filter>
-```
-
-</details>
+- Manifest 使用 `content://` + `*/*`，允许展示任意文件类型。
+- 运行时要求 `FLAG_GRANT_READ_URI_PERMISSION`，无读取授权的 URI 不进入元数据查询。
+- 不接收 `file://`，避免把普通路径字符串误当成可查询的 ContentProvider URI。
+- 不根据 MIME 读取、执行或安装文件。
 
 <details>
 <summary>验证代码</summary>
 
 ```kotlin
 @Test
-fun viewIntentFilterDoesNotClaimAllMimeTypesOrFileScheme() {
+fun exportedViewIntentAcceptsAnyGrantedContentUriWithoutLoadingIt() {
     val manifest = File("app/androidApp/src/main/AndroidManifest.xml").readText()
     val viewBlock = Regex(
         """<action android:name="android.intent.action.VIEW"[\s\S]*?</intent-filter>"""
     ).find(manifest)?.value.orEmpty()
 
-    assertFalse("file scheme must not be exported for VIEW", "android:scheme=\"file\"" in viewBlock)
-    assertFalse("VIEW must not claim */*", "android:mimeType=\"*/*\"" in viewBlock)
-}
+    assertTrue("android:scheme=\"content\"" in viewBlock)
+    assertTrue("android:mimeType=\"*/*\"" in viewBlock)
+    assertFalse("android:scheme=\"file\"" in viewBlock)
 
-@Test
-fun handleViewRejectsFileSchemeAndProtectedPaths() {
-    val intent = Intent(Intent.ACTION_VIEW).setData(Uri.parse("file:///data/data/com.folderspan/files/folderspan.db"))
-    val handled = ShareIntentHandler(activity, fileState, fileShareState, mainState).handle(intent)
-    assertFalse(fileState.path.value.contains("folderspan.db"))
-    assertTrue(!handled || fileState.desk.value.protocol != FileProtocol.Share)
+    val shareHandler = File("core/src/androidMain/kotlin/com/folderspan/utils/ShareHandler.kt").readText()
+    val activeMetadataPath = shareHandler.substringBefore("// 以下是注释掉的旧实现代码")
+    assertTrue("contentResolver.query(uri" in activeMetadataPath)
+    assertFalse("contentResolver.openInputStream(uri)" in activeMetadataPath)
 }
 ```
-
-Manifest 静态断言可放在 JVM 测试；行为断言放在 `androidTest`。不要构造跨应用攻击 APK。
 
 </details>
 
@@ -568,10 +580,16 @@ Manifest 静态断言可放在 JVM 测试；行为断言放在 `androidTest`。�
 
 ---
 
-## 修复优先级建议
+## 修复状态汇总
 
-1. **立即**：FS-01（ping 不得改地址）、FS-02（SFTP 禁止 AcceptAll）。
-2. **尽快**：FS-03（WebRTC 邀请码）+ FS-04（CORS 白名单），二者叠加才能在浏览器里打到信令。
-3. **随后**：FS-05（TLS 身份改 AEAD）、FS-06（收窄 VIEW filter）。
+1. FS-01 至 FS-05 已完成代码修复，并有对应的防御性回归测试。
+2. FS-06 经完整 source-to-sink 复核后判定为误报，不需要漏洞修复；任意 MIME 文件展示属于预期产品行为。
+3. TLS 身份存储只接受当前 v2 认证格式，不兼容开发阶段的旧 CBC v1 数据。
 
-修复后请用各漏洞折叠区内的防御性测试做回归，并保持 `md_descriptions_paths.md` 与本报告同步。
+### 本次验证记录
+
+- 聚焦 `:core:jvmTest` 安全回归套件通过，覆盖 FS-01 至 FS-05 的修复边界和 FS-06 的展示行为。
+- `:app:androidApp:assembleDebug` 通过，Android Manifest、VIEW 入口和 Android AES-GCM 身份存储均完成编译验证。
+- 当前主机为 Linux，iOS CommonCrypto/cinterop 实现无法在本机编译；iOS AES-CBC + HMAC-SHA256 实现仅完成静态核对，需在 macOS CI/Xcode 环境补充验证。
+
+后续若修改这些安全边界，应继续运行对应回归测试，并保持 `md_descriptions_paths.md` 与本报告同步。

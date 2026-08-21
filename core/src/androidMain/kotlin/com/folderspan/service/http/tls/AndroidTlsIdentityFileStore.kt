@@ -1,5 +1,7 @@
 package com.folderspan.service.http.tls
 
+import strings.AppStrings
+
 import com.folderspan.androidContext
 import com.folderspan.createSettings
 import com.folderspan.utils.SettingsUtils
@@ -12,7 +14,7 @@ import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.security.SecureRandom
 import javax.crypto.Cipher
-import javax.crypto.spec.IvParameterSpec
+import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 internal object DeviceTlsIdentityFileStore {
@@ -37,7 +39,7 @@ internal fun openAndroidTlsIdentityFileStore(
     random: TlsIdentityStorageRandom = SecureTlsIdentityStorageRandom(),
 ): AndroidTlsIdentityFileStore {
     if (!directory.isDirectory && !directory.mkdirs() && !directory.isDirectory) {
-        throw IOException("无法创建 Android TLS 身份存储目录")
+        throw IOException(AppStrings.ui_tls_identity_store_directory_creation_failed)
     }
     val saltFile = File(directory, TlsIdentityStorageKeyMaterial.ENTROPY_SALT_FILE)
     val saltHex = if (saltFile.isFile) {
@@ -83,13 +85,13 @@ internal class AndroidTlsIdentityFileStore(
     keyMaterial: String,
     private val random: TlsIdentityStorageRandom = SecureTlsIdentityStorageRandom()
 ) {
-    private val cipher = AesCbcTlsIdentitySegmentCipher(keyMaterial.encodeToByteArray())
+    private val cipher = AesGcmTlsIdentitySegmentCipher(keyMaterial.encodeToByteArray())
 
     fun readIdentityPayload(): ByteArray? {
         val file = identityFile()
         if (!file.isFile) return null
         return SegmentedTlsIdentityContainer.decodeIdentityPayloadOrNull(file.readBytes(), cipher)
-            ?: throw IOException("Android TLS 身份文件无效或已损坏")
+            ?: throw IOException(AppStrings.ui_tls_identity_file_invalid)
     }
 
     fun writeIdentityPayload(payload: ByteArray) {
@@ -113,26 +115,25 @@ internal class AndroidTlsIdentityFileStore(
     }
 
     internal fun identityFileName(): String {
-        val encryptedName = cipher.encrypt(FILE_NAME_PLAINTEXT.encodeToByteArray(), ByteArray(cipher.ivSize))
-        return encryptedName.toHex() + ".fmi"
+        return FILE_NAME_CONTEXT.encodeToByteArray().sha256().toHex() + ".fmi"
     }
 
     private fun identityFile(): File = File(directory, identityFileName())
 
     private fun ensureDirectoryExists() {
         if (!directory.isDirectory && !directory.mkdirs()) {
-            throw IOException("无法创建 Android TLS 身份存储目录")
+            throw IOException(AppStrings.ui_tls_identity_store_directory_creation_failed)
         }
         if (!directory.isDirectory) {
-            throw IOException("Android TLS 身份存储路径不是目录")
+            throw IOException(AppStrings.ui_tls_identity_store_path_not_directory)
         }
     }
 
     private fun verifyEncodedPayload(file: File, expectedPayload: ByteArray) {
         val actualPayload = SegmentedTlsIdentityContainer.decodeIdentityPayloadOrNull(file.readBytes(), cipher)
-            ?: throw IOException("写入后的 Android TLS 身份文件校验失败")
+            ?: throw IOException(AppStrings.ui_tls_identity_file_post_write_verification_failed)
         if (!MessageDigest.isEqual(expectedPayload, actualPayload)) {
-            throw IOException("写入后的 Android TLS 身份内容不一致")
+            throw IOException(AppStrings.ui_tls_identity_post_write_content_mismatch)
         }
     }
 
@@ -154,23 +155,28 @@ internal class AndroidTlsIdentityFileStore(
     }
 }
 
-private class AesCbcTlsIdentitySegmentCipher(keyMaterial: ByteArray) : TlsIdentitySegmentCipher {
-    override val ivSize: Int = 16
+private class AesGcmTlsIdentitySegmentCipher(keyMaterial: ByteArray) : TlsIdentitySegmentCipher {
+    override val ivSize: Int = 12
     private val key = SecretKeySpec(keyMaterial.sha256(), "AES")
 
-    override fun encrypt(plain: ByteArray, iv: ByteArray): ByteArray {
-        return crypt(Cipher.ENCRYPT_MODE, plain, iv)
+    override fun encrypt(plain: ByteArray, iv: ByteArray, associatedData: ByteArray): ByteArray {
+        return crypt(Cipher.ENCRYPT_MODE, plain, iv, associatedData)
     }
 
-    override fun decrypt(encrypted: ByteArray, iv: ByteArray): ByteArray {
-        return crypt(Cipher.DECRYPT_MODE, encrypted, iv)
+    override fun decrypt(encrypted: ByteArray, iv: ByteArray, associatedData: ByteArray): ByteArray {
+        return crypt(Cipher.DECRYPT_MODE, encrypted, iv, associatedData)
     }
 
-    private fun crypt(mode: Int, data: ByteArray, iv: ByteArray): ByteArray {
-        require(iv.size == ivSize) { "Invalid TLS identity segment IV size" }
-        val cipher = Cipher.getInstance("AES/CBC/PKCS5Padding")
-        cipher.init(mode, key, IvParameterSpec(iv))
+    private fun crypt(mode: Int, data: ByteArray, iv: ByteArray, associatedData: ByteArray): ByteArray {
+        require(iv.size == ivSize) { AppStrings.ui_tls_identity_segment_nonce_size_invalid }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(mode, key, GCMParameterSpec(GCM_TAG_BITS, iv))
+        cipher.updateAAD(associatedData)
         return cipher.doFinal(data)
+    }
+
+    private companion object {
+        const val GCM_TAG_BITS = 128
     }
 }
 
@@ -196,5 +202,5 @@ private fun ByteArray.toHex(): String {
     return joinToString("") { byte -> "%02X".format(byte) }
 }
 
-private const val FILE_NAME_PLAINTEXT = "FolderSpan.DeviceTlsIdentity.ActiveIdentityFile.v1"
+private const val FILE_NAME_CONTEXT = "FolderSpan.DeviceTlsIdentity.ActiveIdentityFile.v2"
 private const val TEMPORARY_FILE_SUFFIX = ".tmp"

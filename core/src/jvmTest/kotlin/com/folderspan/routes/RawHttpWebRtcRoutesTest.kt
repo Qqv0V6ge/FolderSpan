@@ -1,7 +1,13 @@
 package com.folderspan.routes
 
+import com.folderspan.createSettings
+import com.folderspan.service.http.FILE_SHARE_ACCESS_KEY_HEADER
+import com.folderspan.service.http.FileShareAccessKeyConfig
+import com.folderspan.service.http.readFileShareAccessKeyConfig
+import com.folderspan.service.http.writeFileShareAccessKeyConfig
 import com.folderspan.service.http.server.raw.RawTlsHttpServer
 import com.folderspan.service.webrtc.signaling.*
+import com.russhwolf.settings.MapSettings
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -19,7 +25,7 @@ class RawHttpWebRtcRoutesTest {
 
     @Test
     fun httpWebRtcSignalingJoinAndPollExposeBrowserToHostOnRawApi() = runBlocking {
-        val dispatcher = RawHttpApiDispatcher()
+        val dispatcher = protectedDispatcher()
         val app = SignalingDevice(id = "raw-app", name = "Desktop")
         val browser = SignalingDevice(id = "raw-browser", name = "Browser")
 
@@ -36,7 +42,7 @@ class RawHttpWebRtcRoutesTest {
 
     @Test
     fun httpWebRtcSignalingRejectsBrowserToBrowserMessagesOnRawApi() = runBlocking {
-        val dispatcher = RawHttpApiDispatcher()
+        val dispatcher = protectedDispatcher()
         val app = SignalingDevice(id = "raw-app-2")
         val browserA = SignalingDevice(id = "raw-browser-a")
         val browserB = SignalingDevice(id = "raw-browser-b")
@@ -65,7 +71,7 @@ class RawHttpWebRtcRoutesTest {
 
     @Test
     fun httpWebRtcSignalingRequiresClientTokenOnRawApi() = runBlocking {
-        val dispatcher = RawHttpApiDispatcher()
+        val dispatcher = protectedDispatcher()
         val app = SignalingDevice(id = "raw-app-secure")
         val browser = SignalingDevice(id = "raw-browser-secure")
         val hostJoin = decodeJoin(dispatcher.dispatch(httpWebRtcJoinRequest(HttpWebRtcSignalingRole.Host, app)))
@@ -82,15 +88,55 @@ class RawHttpWebRtcRoutesTest {
         val pollWithToken = dispatcher.dispatch(httpWebRtcPollRequest(app.id, hostJoin.clientToken, cursor = 0))
 
         assertTrue(hostJoin.clientToken.isNotBlank())
-        assertEquals(emptyList(), decodePoll(pollWithoutToken).messages)
+        assertEquals(401, pollWithoutToken.statusCode)
         assertEquals(409, sendWithoutToken.statusCode, bodyText(sendWithoutToken))
         assertEquals("UNAUTHORIZED", json.decodeFromString(HttpWebRtcSignalResponse.serializer(), bodyText(sendWithoutToken)).code)
         assertEquals(listOf("raw-browser-secure"), decodePoll(pollWithToken).messages.mapNotNull { it.from?.id })
     }
 
     @Test
+    fun httpWebRtcDiscoverAndBrowserJoinRequireConfiguredAccessKey() = runBlocking {
+        val dispatcher = RawHttpApiDispatcher(MapSettings())
+        val discover = dispatcher.dispatch(
+            RawHttpRequest(method = "GET", path = "/api/webrtc/signaling/discover")
+        )
+        val browserJoin = dispatcher.dispatch(
+            httpWebRtcJoinRequest(
+                HttpWebRtcSignalingRole.Browser,
+                SignalingDevice(id = "unauthenticated-browser"),
+            )
+        )
+
+        assertEquals(401, discover.statusCode)
+        assertEquals(403, browserJoin.statusCode)
+        assertEquals("BROWSER_JOIN_FORBIDDEN", decodeJoin(browserJoin).code)
+    }
+
+    @Test
+    fun httpWebRtcPollRejectsClientTokenInQueryString() = runBlocking {
+        val response = protectedDispatcher().dispatch(
+            RawHttpRequest(
+                method = "GET",
+                path = "/api/webrtc/signaling/poll",
+                queryParameters = mapOf(
+                    "clientId" to "raw-client",
+                    "clientToken" to "query-secret",
+                ),
+                headers = mapOf(FILE_SHARE_ACCESS_KEY_HEADER.lowercase() to ACCESS_KEY),
+                remoteHost = CLIENT_IP,
+            )
+        )
+
+        assertEquals(401, response.statusCode)
+        assertEquals(
+            "UNAUTHORIZED",
+            json.decodeFromString(HttpWebRtcSignalResponse.serializer(), bodyText(response)).code,
+        )
+    }
+
+    @Test
     fun httpWebRtcLeaveRequiresClientTokenOnRawApi() = runBlocking {
-        val dispatcher = RawHttpApiDispatcher()
+        val dispatcher = protectedDispatcher()
         val app = SignalingDevice(id = "raw-app-leave-secure")
         val hostJoin = decodeJoin(dispatcher.dispatch(httpWebRtcJoinRequest(HttpWebRtcSignalingRole.Host, app)))
 
@@ -105,7 +151,7 @@ class RawHttpWebRtcRoutesTest {
 
     @Test
     fun httpWebRtcHostJoinWithoutSecretIsRejectedOnRawApi() = runBlocking {
-        val dispatcher = RawHttpApiDispatcher()
+        val dispatcher = protectedDispatcher()
         val app = SignalingDevice(id = "raw-host-forbidden", name = "Fake Host")
 
         val response = dispatcher.dispatch(httpWebRtcJoinRequest(HttpWebRtcSignalingRole.Host, app, includeHostSecret = false))
@@ -117,7 +163,7 @@ class RawHttpWebRtcRoutesTest {
 
     @Test
     fun httpWebRtcBrowserJoinCannotReuseExistingPeerIdOnRawApi() = runBlocking {
-        val dispatcher = RawHttpApiDispatcher()
+        val dispatcher = protectedDispatcher()
         val app = SignalingDevice(id = "raw-app-collision", name = "Desktop")
         val browser = SignalingDevice(id = "raw-browser-collision")
         val hostJoin = decodeJoin(dispatcher.dispatch(httpWebRtcJoinRequest(HttpWebRtcSignalingRole.Host, app)))
@@ -136,7 +182,7 @@ class RawHttpWebRtcRoutesTest {
 
     @Test
     fun httpWebRtcDiscoverReturnsHostWithoutJoiningBrowserOnRawApi() = runBlocking {
-        val dispatcher = RawHttpApiDispatcher()
+        val dispatcher = protectedDispatcher()
         val app = SignalingDevice(
             id = "raw-app-discover",
             name = "Desktop",
@@ -161,7 +207,7 @@ class RawHttpWebRtcRoutesTest {
 
     @Test
     fun httpWebRtcSignalingAllowsPlainHttpForBrowserCompatibilityOnRawApi() = runBlocking {
-        val dispatcher = RawHttpApiDispatcher()
+        val dispatcher = protectedDispatcher()
         val app = SignalingDevice(id = "raw-app-plain-http")
 
         val response = dispatcher.dispatch(
@@ -175,7 +221,7 @@ class RawHttpWebRtcRoutesTest {
 
     @Test
     fun httpWebRtcSignalingUsesRestrictedCorsHeadersOnRawApi() = runBlocking {
-        val dispatcher = RawHttpApiDispatcher()
+        val dispatcher = protectedDispatcher()
 
         val response = dispatcher.dispatch(httpWebRtcDiscoverRequest())
 
@@ -186,45 +232,73 @@ class RawHttpWebRtcRoutesTest {
 
     @Test
     fun httpWebRtcPreflightAllowsLocalhostOriginWithoutWildcardOnRawApi() = runBlocking {
-        val dispatcher = RawHttpApiDispatcher()
+        val dispatcher = protectedDispatcher()
         val origin = "http://localhost:8080"
 
         val response = dispatcher.dispatch(httpWebRtcPreflightRequest(origin, privateNetwork = true))
 
         assertEquals(204, response.statusCode)
         assertEquals(origin, response.headers["Access-Control-Allow-Origin"])
-        assertEquals("true", response.headers["Access-Control-Allow-Private-Network"])
+        assertEquals(null, response.headers["Access-Control-Allow-Private-Network"])
         assertTrue(response.headers.getValue("Vary").contains("Origin"))
         assertTrue(response.headers.getValue("Access-Control-Allow-Headers").contains("Content-Type"))
         assertTrue(response.headers.getValue("Access-Control-Allow-Headers").contains(HTTP_WEBRTC_CLIENT_TOKEN_HEADER))
     }
 
     @Test
-    fun httpWebRtcPreflightAllowsPrivateHttpsOriginOnRawApi() = runBlocking {
-        val dispatcher = RawHttpApiDispatcher()
+    fun httpWebRtcPreflightRejectsDifferentPrivateHostOnRawApi() = runBlocking {
+        val dispatcher = protectedDispatcher()
         val origin = "https://10.0.0.122:8080"
 
-        val response = dispatcher.dispatch(httpWebRtcPreflightRequest(origin, privateNetwork = true))
+        val response = dispatcher.dispatch(
+            httpWebRtcPreflightRequest(
+                origin = origin,
+                privateNetwork = true,
+                host = "10.0.0.50:12040",
+            )
+        )
 
-        assertEquals(204, response.statusCode)
-        assertEquals(origin, response.headers["Access-Control-Allow-Origin"])
-        assertEquals("true", response.headers["Access-Control-Allow-Private-Network"])
+        assertEquals(403, response.statusCode)
+        assertEquals(null, response.headers["Access-Control-Allow-Origin"])
+        assertEquals(null, response.headers["Access-Control-Allow-Private-Network"])
     }
 
     @Test
-    fun httpWebRtcSignalingEchoesPrivateHttpsOriginOnRawApi() = runBlocking {
-        val dispatcher = RawHttpApiDispatcher()
+    fun httpWebRtcSignalingRejectsDifferentPrivateHostOnRawApi() = runBlocking {
+        val dispatcher = protectedDispatcher()
         val origin = "https://192.168.1.20:8080"
 
-        val response = dispatcher.dispatch(httpWebRtcDiscoverRequest(origin = origin))
+        val response = dispatcher.dispatch(
+            httpWebRtcDiscoverRequest(
+                origin = origin,
+                host = "192.168.1.10:12040",
+            )
+        )
+
+        assertEquals(403, response.statusCode)
+        assertEquals(null, response.headers["Access-Control-Allow-Origin"])
+    }
+
+    @Test
+    fun httpWebRtcSignalingAllowsSameHostPrivateOriginOnRawApi() = runBlocking {
+        val dispatcher = protectedDispatcher()
+        val origin = "https://192.168.1.20:8080"
+
+        val response = dispatcher.dispatch(
+            httpWebRtcDiscoverRequest(
+                origin = origin,
+                host = "192.168.1.20:12040",
+            )
+        )
 
         assertEquals(200, response.statusCode)
         assertEquals(origin, response.headers["Access-Control-Allow-Origin"])
+        assertEquals(null, response.headers["Access-Control-Allow-Private-Network"])
     }
 
     @Test
     fun httpWebRtcPreflightRejectsPublicOriginOnRawApi() = runBlocking {
-        val dispatcher = RawHttpApiDispatcher()
+        val dispatcher = protectedDispatcher()
 
         val response = dispatcher.dispatch(httpWebRtcPreflightRequest("http://example.com"))
 
@@ -235,7 +309,7 @@ class RawHttpWebRtcRoutesTest {
 
     @Test
     fun httpWebRtcSignalingEchoesAllowedOriginOnRawApi() = runBlocking {
-        val dispatcher = RawHttpApiDispatcher()
+        val dispatcher = protectedDispatcher()
         val origin = "http://127.0.0.1:8080"
 
         val response = dispatcher.dispatch(httpWebRtcDiscoverRequest(origin = origin))
@@ -246,7 +320,7 @@ class RawHttpWebRtcRoutesTest {
 
     @Test
     fun httpWebRtcUnknownEndpointReturnsNotFoundOnRawApi() = runBlocking {
-        val dispatcher = RawHttpApiDispatcher()
+        val dispatcher = protectedDispatcher()
         val origin = "https://localhost:8080"
 
         val response = dispatcher.dispatch(httpWebRtcUnknownEndpointRequest(origin))
@@ -257,8 +331,8 @@ class RawHttpWebRtcRoutesTest {
 
     @Test
     fun httpWebRtcSignalingHubStateIsScopedToDispatcher() = runBlocking {
-        val firstDispatcher = RawHttpApiDispatcher()
-        val secondDispatcher = RawHttpApiDispatcher()
+        val firstDispatcher = protectedDispatcher()
+        val secondDispatcher = protectedDispatcher()
         val app = SignalingDevice(id = "raw-app-dispatcher-scope", name = "Desktop")
 
         firstDispatcher.dispatch(httpWebRtcJoinRequest(HttpWebRtcSignalingRole.Host, app))
@@ -269,6 +343,11 @@ class RawHttpWebRtcRoutesTest {
 
     @Test
     fun rawTlsHttpServerRegistersBrowserWebRtcHostThroughPublicHttpPort() = runBlocking {
+        val settings = createSettings()
+        val previousAccessKey = settings.readFileShareAccessKeyConfig()
+        settings.writeFileShareAccessKeyConfig(
+            FileShareAccessKeyConfig(enabled = true, value = ACCESS_KEY)
+        )
         val port = allocateLocalPort()
         val server = RawTlsHttpServer()
         val hostClient = HttpWebRtcSignalingClient(
@@ -295,12 +374,13 @@ class RawHttpWebRtcRoutesTest {
         } finally {
             hostClient.close()
             server.stop()
+            settings.writeFileShareAccessKeyConfig(previousAccessKey)
         }
     }
 
     @Test
     fun httpWebRtcBrowserJoinLimitIsEnforcedOnRawApi() = runBlocking {
-        val dispatcher = RawHttpApiDispatcher()
+        val dispatcher = protectedDispatcher()
         val app = SignalingDevice(id = "raw-app-join-limit")
         val hostJoin = decodeJoin(dispatcher.dispatch(httpWebRtcJoinRequest(HttpWebRtcSignalingRole.Host, app)))
         val browserJoins = mutableListOf<HttpWebRtcJoinResponse>()
@@ -342,6 +422,7 @@ class RawHttpWebRtcRoutesTest {
         val headers = buildMap {
             put("user-agent", USER_AGENT)
             put("content-type", "application/json")
+            put(FILE_SHARE_ACCESS_KEY_HEADER.lowercase(), ACCESS_KEY)
             if (role == HttpWebRtcSignalingRole.Host && includeHostSecret) {
                 put(HTTP_WEBRTC_HOST_SECRET_HEADER, HttpWebRtcHostAuth.secret)
             }
@@ -370,6 +451,7 @@ class RawHttpWebRtcRoutesTest {
             headers = mapOf(
                 "user-agent" to USER_AGENT,
                 "content-type" to "application/json",
+                FILE_SHARE_ACCESS_KEY_HEADER.lowercase() to ACCESS_KEY,
             ),
             body = body,
             remoteHost = CLIENT_IP,
@@ -387,6 +469,7 @@ class RawHttpWebRtcRoutesTest {
             headers = mapOf(
                 "user-agent" to USER_AGENT,
                 "content-type" to "application/json",
+                FILE_SHARE_ACCESS_KEY_HEADER.lowercase() to ACCESS_KEY,
             ),
             body = body,
             remoteHost = CLIENT_IP,
@@ -398,7 +481,11 @@ class RawHttpWebRtcRoutesTest {
             method = "GET",
             path = "/api/webrtc/signaling/poll",
             queryParameters = mapOf("clientId" to clientId, "cursor" to cursor.toString()),
-            headers = mapOf("user-agent" to USER_AGENT, HTTP_WEBRTC_CLIENT_TOKEN_HEADER to clientToken),
+            headers = mapOf(
+                "user-agent" to USER_AGENT,
+                HTTP_WEBRTC_CLIENT_TOKEN_HEADER to clientToken,
+                FILE_SHARE_ACCESS_KEY_HEADER.lowercase() to ACCESS_KEY,
+            ),
             remoteHost = CLIENT_IP,
         )
     }
@@ -407,6 +494,7 @@ class RawHttpWebRtcRoutesTest {
         origin: String,
         path: String = "/api/webrtc/signaling/join",
         privateNetwork: Boolean = false,
+        host: String? = null,
     ): RawHttpRequest {
         return RawHttpRequest(
             method = "OPTIONS",
@@ -414,7 +502,11 @@ class RawHttpWebRtcRoutesTest {
             headers = buildMap {
                 put("origin", origin)
                 put("access-control-request-method", "POST")
-                put("access-control-request-headers", "content-type, $HTTP_WEBRTC_CLIENT_TOKEN_HEADER")
+                put(
+                    "access-control-request-headers",
+                    "content-type, $HTTP_WEBRTC_CLIENT_TOKEN_HEADER, $FILE_SHARE_ACCESS_KEY_HEADER",
+                )
+                host?.let { value -> put("host", value) }
                 if (privateNetwork) {
                     put("access-control-request-private-network", "true")
                 }
@@ -423,14 +515,18 @@ class RawHttpWebRtcRoutesTest {
         )
     }
 
-    private fun httpWebRtcDiscoverRequest(origin: String? = null): RawHttpRequest {
+    private fun httpWebRtcDiscoverRequest(origin: String? = null, host: String? = null): RawHttpRequest {
         return RawHttpRequest(
             method = "GET",
             path = "/api/webrtc/signaling/discover",
             headers = buildMap {
                 put("user-agent", USER_AGENT)
+                put(FILE_SHARE_ACCESS_KEY_HEADER.lowercase(), ACCESS_KEY)
                 if (origin != null) {
                     put("origin", origin)
+                }
+                if (host != null) {
+                    put("host", host)
                 }
             },
             remoteHost = CLIENT_IP,
@@ -443,6 +539,7 @@ class RawHttpWebRtcRoutesTest {
             path = "/api/webrtc/signaling/unknown",
             headers = buildMap {
                 put("user-agent", USER_AGENT)
+                put(FILE_SHARE_ACCESS_KEY_HEADER.lowercase(), ACCESS_KEY)
                 if (origin != null) {
                     put("origin", origin)
                 }
@@ -474,7 +571,17 @@ class RawHttpWebRtcRoutesTest {
         return ServerSocket(0).use { socket -> socket.localPort }
     }
 
+    private fun protectedDispatcher(): RawHttpApiDispatcher {
+        val settings = MapSettings().apply {
+            writeFileShareAccessKeyConfig(
+                FileShareAccessKeyConfig(enabled = true, value = ACCESS_KEY)
+            )
+        }
+        return RawHttpApiDispatcher(settings)
+    }
+
     private companion object {
+        private const val ACCESS_KEY = "raw-http-webrtc-test-key"
         private const val CLIENT_IP = "127.0.0.2"
         private const val USER_AGENT = "RawHttpWebRtcRoutesTest"
     }

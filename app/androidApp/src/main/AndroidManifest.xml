@@ -75,12 +75,10 @@
 				<data android:mimeType="text/plain"/>
 			</intent-filter>
 
-			<!-- 打开/查看所有文件类型 -->
+			<!-- 接收由调用方显式授予读取权限的任意类型 content URI -->
 			<intent-filter>
 				<action android:name="android.intent.action.VIEW"/>
 				<category android:name="android.intent.category.DEFAULT"/>
-				<category android:name="android.intent.category.BROWSABLE"/>
-				<data android:scheme="file"/>
 				<data android:scheme="content"/>
 				<data android:mimeType="*/*"/>
 			</intent-filter>

@@ -64,7 +64,7 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
         val envelope = runCatching {
             decodeWebRtcCopyProgressEnvelope(payload.copyOfRange(1, payload.size))
         }.getOrElse { error ->
-            LogKit.w("复制进度帧解码失败: ${error.message}")
+            LogKit.w("${AppStrings.ui_webrtc_copy_progress_frame_decode_failed}: ${error.message}")
             return
         }
         val channel = pendingCopyProgressMutex.withLock {
@@ -83,7 +83,10 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
         val envelope = runCatching {
             decodeWebRtcFileStreamControlEnvelope(payload.copyOfRange(1, payload.size))
         }.getOrElse { error ->
-            LogKit.w("文件流控制帧解码失败: remote=${session.remoteId} msg=${error.message}")
+            LogKit.w(
+                "${AppStrings.ui_webrtc_file_stream_control_frame_decode_failed}: " +
+                    "remote=${session.remoteId} msg=${error.message}"
+            )
             return
         }
         if (
@@ -94,7 +97,8 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
             envelope.type.isTransferControlResult()
         ) {
             LogKit.i(
-                "文件流控制帧接收: remote=${session.remoteId} transferId=${envelope.transferId} " +
+                "${AppStrings.ui_webrtc_file_stream_control_frame_received}: " +
+                    "remote=${session.remoteId} transferId=${envelope.transferId} " +
                     "type=${envelope.type} success=${envelope.success} error=${envelope.errorMessage}"
             )
         }
@@ -138,6 +142,18 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
         session: PeerSession,
         envelope: WebRtcFileStreamControlEnvelope,
     ) {
+        if (pathService?.isAuthorizedWebRtcPeerToken(envelope.authToken, session.remoteId) != true) {
+            sendFileStreamControlEnvelope(
+                session,
+                WebRtcFileStreamControlEnvelope(
+                    type = WebRtcFileStreamControlType.PrepareReceiveResult,
+                    transferId = envelope.transferId,
+                    success = false,
+                    errorMessage = AppStrings.ui_webrtc_auth_token_peer_mismatch,
+                )
+            )
+            return
+        }
         val service = fileService ?: run {
             sendFileStreamControlEnvelope(
                 session,
@@ -145,7 +161,7 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
                     type = WebRtcFileStreamControlType.PrepareReceiveResult,
                     transferId = envelope.transferId,
                     success = false,
-                    errorMessage = "当前设备未启用文件 RPC"
+                    errorMessage = AppStrings.ui_webrtc_file_rpc_disabled
                 )
             )
             return
@@ -162,7 +178,7 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
                     type = WebRtcFileStreamControlType.PrepareReceiveResult,
                     transferId = envelope.transferId,
                     success = false,
-                    errorMessage = validation.exceptionOrNull()?.message ?: "准备接收失败"
+                    errorMessage = validation.exceptionOrNull()?.message ?: AppStrings.webrtc_prepare_receive_failed
                 )
             )
             return
@@ -182,7 +198,8 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
             session.pendingIncomingFileTargets[envelope.transferId] = target
         }
         LogKit.i(
-            "准备接收文件成功: remote=${session.remoteId} transferId=${envelope.transferId} " +
+            "${AppStrings.ui_webrtc_receive_preparation_succeeded}: " +
+                "remote=${session.remoteId} transferId=${envelope.transferId} " +
                 "path=${envelope.path} size=${envelope.fileSize}"
         )
         sendFileStreamControlEnvelope(
@@ -199,6 +216,18 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
         session: PeerSession,
         envelope: WebRtcFileStreamControlEnvelope,
     ) {
+        if (pathService?.isAuthorizedWebRtcPeerToken(envelope.authToken, session.remoteId) != true) {
+            sendFileStreamControlEnvelope(
+                session,
+                WebRtcFileStreamControlEnvelope(
+                    type = WebRtcFileStreamControlType.RequestSendResult,
+                    transferId = envelope.transferId,
+                    success = false,
+                    errorMessage = AppStrings.ui_webrtc_auth_token_peer_mismatch,
+                )
+            )
+            return
+        }
         val service = fileService ?: run {
             sendFileStreamControlEnvelope(
                 session,
@@ -206,7 +235,7 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
                     type = WebRtcFileStreamControlType.RequestSendResult,
                     transferId = envelope.transferId,
                     success = false,
-                    errorMessage = "当前设备未启用文件 RPC"
+                    errorMessage = AppStrings.ui_webrtc_file_rpc_disabled
                 )
             )
             return
@@ -219,7 +248,7 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
                     type = WebRtcFileStreamControlType.RequestSendResult,
                     transferId = envelope.transferId,
                     success = false,
-                    errorMessage = error.message ?: "准备发送失败"
+                    errorMessage = error.message ?: AppStrings.ui_webrtc_send_prepare_failed
                 )
             )
             return
@@ -262,7 +291,8 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
                 }
                 if (result.isFailure) {
                     LogKit.w(
-                        "按需发送远端文件失败: remote=${session.remoteId} path=${envelope.path} " +
+                        "${AppStrings.ui_webrtc_remote_file_on_demand_send_failed}: " +
+                            "remote=${session.remoteId} path=${envelope.path} " +
                             "transferId=${envelope.transferId} msg=${result.exceptionOrNull()?.message}"
                     )
                 }
@@ -325,7 +355,9 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
                 Result.success(true)
             }
 
-            else -> Result.failure(IllegalArgumentException("不支持的文件流控制类型"))
+            else -> Result.failure(
+                IllegalArgumentException(AppStrings.ui_webrtc_file_stream_control_type_unsupported)
+            )
         }
     }
 
@@ -352,7 +384,8 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
             return
         }
         LogKit.w(
-            "文件缺块等待重传: remote=${session.remoteId} transferId=${state.rawTransferId} " +
+            "${AppStrings.ui_webrtc_file_missing_blocks_waiting_retransmission}: " +
+                "remote=${session.remoteId} transferId=${state.rawTransferId} " +
                 "received=${completion.receivedBytes}/${completion.totalBytes} missing=${completion.missingRanges.size}"
         )
         sendFileStreamControlEnvelope(
@@ -361,7 +394,7 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
                 type = WebRtcFileStreamControlType.TransferResult,
                 transferId = state.rawTransferId,
                 success = false,
-                errorMessage = "缺少数据块",
+                errorMessage = AppStrings.ui_webrtc_data_block_missing,
                 missingRanges = completion.missingRanges,
             )
         )
@@ -404,7 +437,10 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
                 payload.copyOfRange(1, payload.size)
             )
         }.getOrElse { error ->
-            LogKit.w("RPC 帧解码失败: remote=${session.remoteId} msg=${error.message}")
+            LogKit.w(
+                "${AppStrings.ui_webrtc_rpc_frame_decode_failed}: " +
+                    "remote=${session.remoteId} msg=${error.message}"
+            )
             return
         }
 
@@ -416,17 +452,22 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
             return
         }
 
+        if (pathService?.isAuthorizedWebRtcPeerToken(envelope.authToken, session.remoteId) != true) {
+            sendDeviceRpcError(session, envelope, AppStrings.ui_webrtc_auth_token_peer_mismatch)
+            return
+        }
+
         val response = try {
             when (envelope.method) {
                 WebRtcDeviceRpcMethod.RootPaths -> {
-                    val service = pathService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用路径 RPC")
+                    val service = pathService
                     val result = service.rootPaths(envelope.authToken)
                     if (result.isFailure) {
                         WebRtcDeviceRpcEnvelope(
                             requestId = envelope.requestId,
                             method = envelope.method,
                             isResponse = true,
-                            errorMessage = result.exceptionOrNull()?.message ?: "获取根路径失败"
+                            errorMessage = result.exceptionOrNull()?.message ?: AppStrings.ui_webrtc_root_paths_fetch_failed
                         )
                     } else {
                         WebRtcDeviceRpcEnvelope(
@@ -439,7 +480,7 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
                 }
 
                 WebRtcDeviceRpcMethod.List -> {
-                    val service = pathService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用路径 RPC")
+                    val service = pathService
                     val request = ProtoBuf.decodeFromByteArray<ListRequest>(envelope.payload)
                     val result = service.list(envelope.authToken, request).toSerializableResult()
                     WebRtcDeviceRpcEnvelope(
@@ -451,32 +492,36 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
                 }
 
                 WebRtcDeviceRpcMethod.Exists -> {
-                    val service = pathService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用路径 RPC")
+                    val service = pathService
                     val request = ProtoBuf.decodeFromByteArray<PathExistsRequest>(envelope.payload)
                     encodeBooleanDeviceRpcResponse(envelope, service.exists(envelope.authToken, request))
                 }
 
                 WebRtcDeviceRpcMethod.CreateDirectory -> {
-                    val service = pathService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用路径 RPC")
+                    val service = pathService
                     val request = ProtoBuf.decodeFromByteArray<CreateDirectoryRequest>(envelope.payload)
                     encodeBooleanDeviceRpcResponse(envelope, service.createDirectory(envelope.authToken, request))
                 }
 
                 WebRtcDeviceRpcMethod.DeleteDirectory -> {
-                    val service = pathService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用路径 RPC")
+                    val service = pathService
                     val request = ProtoBuf.decodeFromByteArray<DeleteDirectoryRequest>(envelope.payload)
                     encodeBooleanDeviceRpcResponse(envelope, service.deleteDirectory(envelope.authToken, request))
                 }
 
                 WebRtcDeviceRpcMethod.GetBookmarks -> {
-                    val service = bookmarkService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用书签 RPC")
+                    val service = bookmarkService ?: return sendDeviceRpcError(
+                        session,
+                        envelope,
+                        AppStrings.ui_webrtc_bookmark_rpc_disabled,
+                    )
                     val result = service.getBookmarks(envelope.authToken)
                     if (result.isFailure) {
                         WebRtcDeviceRpcEnvelope(
                             requestId = envelope.requestId,
                             method = envelope.method,
                             isResponse = true,
-                            errorMessage = result.exceptionOrNull()?.message ?: "获取书签失败"
+                            errorMessage = result.exceptionOrNull()?.message ?: AppStrings.ui_webrtc_bookmarks_fetch_failed
                         )
                     } else {
                         WebRtcDeviceRpcEnvelope(
@@ -489,61 +534,61 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
                 }
 
                 WebRtcDeviceRpcMethod.CreateBookmark -> {
-                    val service = bookmarkService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用书签 RPC")
+                    val service = bookmarkService ?: return sendDeviceRpcError(session, envelope, AppStrings.ui_webrtc_bookmark_rpc_disabled)
                     val request = ProtoBuf.decodeFromByteArray<CreateBookmarkRequest>(envelope.payload)
                     encodeBooleanDeviceRpcResponse(envelope, service.createBookmark(envelope.authToken, request))
                 }
 
                 WebRtcDeviceRpcMethod.UpdateBookmark -> {
-                    val service = bookmarkService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用书签 RPC")
+                    val service = bookmarkService ?: return sendDeviceRpcError(session, envelope, AppStrings.ui_webrtc_bookmark_rpc_disabled)
                     val request = ProtoBuf.decodeFromByteArray<UpdateBookmarkRequest>(envelope.payload)
                     encodeBooleanDeviceRpcResponse(envelope, service.updateBookmark(envelope.authToken, request))
                 }
 
                 WebRtcDeviceRpcMethod.DeleteBookmark -> {
-                    val service = bookmarkService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用书签 RPC")
+                    val service = bookmarkService ?: return sendDeviceRpcError(session, envelope, AppStrings.ui_webrtc_bookmark_rpc_disabled)
                     val request = ProtoBuf.decodeFromByteArray<DeleteBookmarkRequest>(envelope.payload)
                     encodeBooleanDeviceRpcResponse(envelope, service.deleteBookmark(envelope.authToken, request))
                 }
 
                 WebRtcDeviceRpcMethod.ReorderBookmarks -> {
-                    val service = bookmarkService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用书签 RPC")
+                    val service = bookmarkService ?: return sendDeviceRpcError(session, envelope, AppStrings.ui_webrtc_bookmark_rpc_disabled)
                     val request = ProtoBuf.decodeFromByteArray<ReorderBookmarksRequest>(envelope.payload)
                     encodeBooleanDeviceRpcResponse(envelope, service.reorderBookmarks(envelope.authToken, request))
                 }
 
                 WebRtcDeviceRpcMethod.RenameFiles -> {
-                    val service = fileService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用文件 RPC")
+                    val service = fileService ?: return sendDeviceRpcError(session, envelope, AppStrings.ui_webrtc_file_rpc_disabled)
                     val request = ProtoBuf.decodeFromByteArray<RenameRequest>(envelope.payload)
                     encodeBatchBooleanDeviceRpcResponse(envelope, service.renames(envelope.authToken, request))
                 }
 
                 WebRtcDeviceRpcMethod.CreateFolders -> {
-                    val service = fileService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用文件 RPC")
+                    val service = fileService ?: return sendDeviceRpcError(session, envelope, AppStrings.ui_webrtc_file_rpc_disabled)
                     val request = ProtoBuf.decodeFromByteArray<CreateFolderRequest>(envelope.payload)
                     encodeBatchBooleanDeviceRpcResponse(envelope, service.createFolders(envelope.authToken, request))
                 }
 
                 WebRtcDeviceRpcMethod.CreateFiles -> {
-                    val service = fileService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用文件 RPC")
+                    val service = fileService ?: return sendDeviceRpcError(session, envelope, AppStrings.ui_webrtc_file_rpc_disabled)
                     val request = ProtoBuf.decodeFromByteArray<CreateFileRequest>(envelope.payload)
                     encodeBatchBooleanDeviceRpcResponse(envelope, service.createFiles(envelope.authToken, request))
                 }
 
                 WebRtcDeviceRpcMethod.DeleteFiles -> {
-                    val service = fileService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用文件 RPC")
+                    val service = fileService ?: return sendDeviceRpcError(session, envelope, AppStrings.ui_webrtc_file_rpc_disabled)
                     val request = ProtoBuf.decodeFromByteArray<DeleteRequest>(envelope.payload)
                     encodeBatchBooleanDeviceRpcResponse(envelope, service.deletes(envelope.authToken, request))
                 }
 
                 WebRtcDeviceRpcMethod.WriteBytes -> {
-                    val service = fileService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用文件 RPC")
+                    val service = fileService ?: return sendDeviceRpcError(session, envelope, AppStrings.ui_webrtc_file_rpc_disabled)
                     val request = ProtoBuf.decodeFromByteArray<WriteBytesRequest>(envelope.payload)
                     encodeBooleanDeviceRpcResponse(envelope, service.writeBytes(envelope.authToken, request))
                 }
 
                 WebRtcDeviceRpcMethod.ReadBytes -> {
-                    val service = fileService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用文件 RPC")
+                    val service = fileService ?: return sendDeviceRpcError(session, envelope, AppStrings.ui_webrtc_file_rpc_disabled)
                     val request = ProtoBuf.decodeFromByteArray<ReadBytesRequest>(envelope.payload)
                     val result = service.readBytes(envelope.authToken, request)
                     if (result.isFailure) {
@@ -551,7 +596,7 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
                             requestId = envelope.requestId,
                             method = envelope.method,
                             isResponse = true,
-                            errorMessage = result.exceptionOrNull()?.message ?: "读取文件失败"
+                            errorMessage = result.exceptionOrNull()?.message ?: AppStrings.file_read_failed
                         )
                     } else {
                         WebRtcDeviceRpcEnvelope(
@@ -564,31 +609,31 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
                 }
 
                 WebRtcDeviceRpcMethod.GetFileByPath -> {
-                    val service = fileService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用文件 RPC")
+                    val service = fileService ?: return sendDeviceRpcError(session, envelope, AppStrings.ui_webrtc_file_rpc_disabled)
                     val request = ProtoBuf.decodeFromByteArray<GetFileByPathRequest>(envelope.payload)
                     encodeFileSimpleInfoDeviceRpcResponse(envelope, service.getFileByPath(envelope.authToken, request))
                 }
 
                 WebRtcDeviceRpcMethod.GetFileByPathAndName -> {
-                    val service = fileService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用文件 RPC")
+                    val service = fileService ?: return sendDeviceRpcError(session, envelope, AppStrings.ui_webrtc_file_rpc_disabled)
                     val request = ProtoBuf.decodeFromByteArray<GetFileByPathAndNameRequest>(envelope.payload)
                     encodeFileSimpleInfoDeviceRpcResponse(envelope, service.getFileByPathAndName(envelope.authToken, request))
                 }
 
                 WebRtcDeviceRpcMethod.GetFileInfoByPath -> {
-                    val service = fileService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用文件 RPC")
+                    val service = fileService ?: return sendDeviceRpcError(session, envelope, AppStrings.ui_webrtc_file_rpc_disabled)
                     val request = ProtoBuf.decodeFromByteArray<GetFileByPathRequest>(envelope.payload)
                     encodeFileInfoDeviceRpcResponse(envelope, service.getFileInfoByPath(envelope.authToken, request))
                 }
 
                 WebRtcDeviceRpcMethod.GetFileInfoByPathAndName -> {
-                    val service = fileService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用文件 RPC")
+                    val service = fileService ?: return sendDeviceRpcError(session, envelope, AppStrings.ui_webrtc_file_rpc_disabled)
                     val request = ProtoBuf.decodeFromByteArray<GetFileByPathAndNameRequest>(envelope.payload)
                     encodeFileInfoDeviceRpcResponse(envelope, service.getFileInfoByPathAndName(envelope.authToken, request))
                 }
 
                 WebRtcDeviceRpcMethod.ReadFileLines -> {
-                    val service = fileService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用文件 RPC")
+                    val service = fileService ?: return sendDeviceRpcError(session, envelope, AppStrings.ui_webrtc_file_rpc_disabled)
                     val request = ProtoBuf.decodeFromByteArray<ReadFileLinesRequest>(envelope.payload)
                     val result = service.readFileLines(envelope.authToken, request)
                     if (result.isFailure) {
@@ -596,7 +641,7 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
                             requestId = envelope.requestId,
                             method = envelope.method,
                             isResponse = true,
-                            errorMessage = result.exceptionOrNull()?.message ?: "读取文件行失败"
+                            errorMessage = result.exceptionOrNull()?.message ?: AppStrings.ui_webrtc_file_lines_read_failed
                         )
                     } else {
                         WebRtcDeviceRpcEnvelope(
@@ -609,7 +654,7 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
                 }
 
                 WebRtcDeviceRpcMethod.AppendToFile -> {
-                    val service = fileService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用文件 RPC")
+                    val service = fileService ?: return sendDeviceRpcError(session, envelope, AppStrings.ui_webrtc_file_rpc_disabled)
                     val request = ProtoBuf.decodeFromByteArray<AppendToFileRequest>(envelope.payload)
                     encodeBooleanDeviceRpcResponse(envelope, service.appendToFile(envelope.authToken, request))
                 }
@@ -633,13 +678,13 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
                 }
 
                 WebRtcDeviceRpcMethod.ControlCopy -> {
-                    val service = fileCopyService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用复制 RPC")
+                    val service = fileCopyService ?: return sendDeviceRpcError(session, envelope, AppStrings.ui_webrtc_copy_rpc_disabled)
                     val request = ProtoBuf.decodeFromByteArray<CopyPathControlRequest>(envelope.payload)
                     encodeBooleanDeviceRpcResponse(envelope, service.controlCopy(envelope.authToken, request))
                 }
 
                 WebRtcDeviceRpcMethod.GetTheme -> {
-                    val provider = themeProvider ?: return sendDeviceRpcError(session, envelope, "当前设备未启用主题 RPC")
+                    val provider = themeProvider ?: return sendDeviceRpcError(session, envelope, AppStrings.ui_webrtc_theme_rpc_disabled)
                     val request = ProtoBuf.decodeFromByteArray<DeviceThemeRequest>(envelope.payload)
                     WebRtcDeviceRpcEnvelope(
                         requestId = envelope.requestId,
@@ -654,7 +699,7 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
                 requestId = envelope.requestId,
                 method = envelope.method,
                 isResponse = true,
-                errorMessage = error.message ?: "设备 RPC 处理失败"
+                errorMessage = error.message ?: AppStrings.ui_webrtc_device_rpc_processing_failed
             )
         }
 
@@ -682,7 +727,7 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
                 requestId = requestEnvelope.requestId,
                 method = requestEnvelope.method,
                 isResponse = true,
-                errorMessage = result.exceptionOrNull()?.message ?: "文件操作失败"
+                errorMessage = result.exceptionOrNull()?.message ?: AppStrings.ui_webrtc_file_operation_failed
             )
         } else {
             WebRtcDeviceRpcEnvelope(
@@ -705,7 +750,7 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
                 requestId = requestEnvelope.requestId,
                 method = requestEnvelope.method,
                 isResponse = true,
-                errorMessage = result.exceptionOrNull()?.message ?: "获取文件信息失败"
+                errorMessage = result.exceptionOrNull()?.message ?: AppStrings.ui_webrtc_file_info_fetch_failed
             )
         } else {
             WebRtcDeviceRpcEnvelope(
@@ -726,7 +771,7 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
                 requestId = requestEnvelope.requestId,
                 method = requestEnvelope.method,
                 isResponse = true,
-                errorMessage = result.exceptionOrNull()?.message ?: "获取文件详情失败"
+                errorMessage = result.exceptionOrNull()?.message ?: AppStrings.ui_webrtc_file_details_fetch_failed
             )
         } else {
             WebRtcDeviceRpcEnvelope(
@@ -742,13 +787,17 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
         val channel = session.primaryChannel() ?: return
         val frame = buildDeviceRpcFrame(envelope).getOrElse { error ->
             LogKit.w(
-                "丢弃超限设备 RPC 响应: remote=${session.remoteId} requestId=${envelope.requestId} " +
+                "${AppStrings.ui_webrtc_oversized_device_rpc_response_dropped}: " +
+                    "remote=${session.remoteId} requestId=${envelope.requestId} " +
                     "method=${envelope.method} error=${error.message}"
             )
             return
         }
         if (!sendFrameWithBackpressure(channel, frame)) {
-            LogKit.w("发送设备 RPC 响应失败: remote=${session.remoteId} requestId=${envelope.requestId}")
+            LogKit.w(
+                "${AppStrings.ui_webrtc_device_rpc_response_send_failed}: " +
+                    "remote=${session.remoteId} requestId=${envelope.requestId}"
+            )
         }
     }
 
@@ -756,7 +805,10 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
         val channel = session.primaryChannel() ?: return
         val frame = wrapFrame(frameCopyProgress, encodeWebRtcCopyProgressEnvelope(envelope))
         if (!sendFrameWithBackpressure(channel, frame)) {
-            LogKit.w("发送复制进度失败: remote=${session.remoteId} requestId=${envelope.requestId}")
+            LogKit.w(
+                "${AppStrings.ui_webrtc_copy_progress_send_failed}: " +
+                    "remote=${session.remoteId} requestId=${envelope.requestId}"
+            )
         }
     }
 
@@ -767,7 +819,8 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
         val channel = session.primaryChannel()
         if (channel == null) {
             LogKit.w(
-                "发送文件流控制消息失败: remote=${session.remoteId} transferId=${envelope.transferId} " +
+                "${AppStrings.ui_webrtc_file_stream_control_message_send_failed}: " +
+                    "remote=${session.remoteId} transferId=${envelope.transferId} " +
                     "type=${envelope.type} reason=no-primary-channel"
             )
             return false
@@ -775,7 +828,8 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
         val frame = wrapFrame(frameFileStreamControl, encodeWebRtcFileStreamControlEnvelope(envelope))
         if (!sendFrameWithBackpressure(channel, frame)) {
             LogKit.w(
-                "发送文件流控制消息失败: remote=${session.remoteId} transferId=${envelope.transferId} type=${envelope.type}"
+                "${AppStrings.ui_webrtc_file_stream_control_message_send_failed}: " +
+                    "remote=${session.remoteId} transferId=${envelope.transferId} type=${envelope.type}"
             )
             return false
         } else if (
@@ -784,7 +838,8 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
             envelope.type == WebRtcFileStreamControlType.PayloadComplete
         ) {
             LogKit.i(
-                "发送文件流控制消息成功: remote=${session.remoteId} transferId=${envelope.transferId} " +
+                "${AppStrings.ui_webrtc_file_stream_control_message_send_succeeded}: " +
+                    "remote=${session.remoteId} transferId=${envelope.transferId} " +
                     "type=${envelope.type} success=${envelope.success} error=${envelope.errorMessage}"
             )
         }
@@ -815,7 +870,10 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
             )
         }.getOrNull() ?: return
         if (isFileStreamTransferCancelled(meta.id)) {
-            LogKit.i("忽略已取消传输的元信息: remote=${session.remoteId} transferId=${meta.id}")
+            LogKit.i(
+                "${AppStrings.ui_webrtc_cancelled_transfer_metadata_ignored}: " +
+                    "remote=${session.remoteId} transferId=${meta.id}"
+            )
             return
         }
 
@@ -865,7 +923,8 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
             state.receivedBytes to state.tracker.snapshot()
         }
         LogKit.i(
-            "接收文件元信息: remote=${session.remoteId} transferId=${meta.id} striped=${state.striped} " +
+            "${AppStrings.ui_webrtc_file_metadata_received}: " +
+                "remote=${session.remoteId} transferId=${meta.id} striped=${state.striped} " +
                 "target=${state.incomingFileTarget?.finalPath ?: "<memory>"} pending=$receivedBytes/${meta.size}"
         )
         val prepareResult = state.incomingFileTarget?.prepare()
@@ -1219,7 +1278,8 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
         }
         target?.localResult?.complete(finalResult)
         LogKit.i(
-            "接收文件收尾: remote=${session.remoteId} transferId=${state.rawTransferId} " +
+            "${AppStrings.ui_webrtc_file_finalization_received}: " +
+                "remote=${session.remoteId} transferId=${state.rawTransferId} " +
                 "success=${finalResult.isSuccess && finalResult.getOrDefault(false)} " +
                 "target=${target?.finalPath ?: "<memory>"} " +
                 "control=${session.controlChannel?.state}:${session.controlChannel?.bufferedAmount ?: 0L} " +
@@ -1299,7 +1359,7 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
                         session = session,
                         state = state,
                         success = false,
-                        errorMessage = "数据通道已关闭",
+                        errorMessage = AppStrings.webrtc_data_channel_closed,
                         closeStreams = false,
                     )
                 }
@@ -1336,7 +1396,7 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
                 session = session,
                 state = state,
                 success = false,
-                errorMessage = "数据通道已关闭",
+                errorMessage = AppStrings.webrtc_data_channel_closed,
                 closeStreams = true,
             )
         }

@@ -109,17 +109,13 @@ actual object DeviceTlsIdentity {
         writeIdentityPayload: (ByteArray) -> Unit,
         settings: Settings,
     ): CachedIdentity {
-        val stored = try {
-            readIdentityPayload()
-        } catch (error: Exception) {
-            LogKit.e(AppStrings.ui_failed_read_desktop_tls_identity_will_regenerated, error)
-            null
-        }
+        val stored = readIdentityPayload()
         if (stored != null) {
             try {
                 return decodeStoredIdentity(stored, settings)
             } catch (error: Exception) {
-                LogKit.e(AppStrings.ui_failed_resolve_desktop_tls_identity_will_regenerated, error)
+                LogKit.e(AppStrings.ui_persisted_tls_identity_parse_failed_reset_rejected, error)
+                throw IllegalStateException(AppStrings.ui_persisted_tls_identity_invalid, error)
             }
         }
 
@@ -138,13 +134,13 @@ actual object DeviceTlsIdentity {
             encodeKeyStore(keyStore, password)
         } catch (error: Exception) {
             LogKit.e(AppStrings.ui_encoding_desktop_tls_identity_failed, error)
-            throw IllegalStateException("无法编码 Desktop TLS 身份", error)
+            throw IllegalStateException(AppStrings.ui_tls_identity_encoding_failed, error)
         }
         try {
             writeIdentityPayload(encoded)
         } catch (error: Exception) {
             LogKit.e(AppStrings.ui_persistent_desktop_tls_identity_failed, error)
-            throw IllegalStateException("无法持久化 Desktop TLS 身份", error)
+            throw IllegalStateException(AppStrings.ui_tls_identity_persistence_failed, error)
         }
         return identity
     }
@@ -154,7 +150,7 @@ actual object DeviceTlsIdentity {
         settings: Settings,
     ): CachedIdentity {
         val storedPassword = DeviceTlsPkcs12Password.read(settings)
-            ?: error("缺少设备 TLS PKCS12 口令")
+            ?: error(AppStrings.ui_device_tls_pkcs12_password_missing)
         return decodeKeyStore(bytes, storedPassword.toCharArray())
     }
 

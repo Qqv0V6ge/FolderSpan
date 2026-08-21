@@ -1,0 +1,56 @@
+package com.folderspan.security
+
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlin.test.Test
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class AndroidViewIntentSecurityTest {
+    @Test
+    fun exportedViewIntentAcceptsAnyGrantedContentUriWithoutLoadingIt() {
+        val manifest = Files.readString(
+            projectRoot().resolve("app/androidApp/src/main/AndroidManifest.xml")
+        )
+        val viewFilter = Regex("""<intent-filter>[\s\S]*?</intent-filter>""")
+            .findAll(manifest)
+            .map { match -> match.value }
+            .firstOrNull { filter -> "android.intent.action.VIEW" in filter }
+            .orEmpty()
+
+        assertTrue(viewFilter.isNotEmpty(), "ACTION_VIEW intent filter must remain explicit")
+        assertTrue("android:scheme=\"content\"" in viewFilter)
+        assertTrue("android:mimeType=\"*/*\"" in viewFilter)
+        assertFalse("android:scheme=\"file\"" in viewFilter)
+        assertFalse("android.intent.category.BROWSABLE" in viewFilter)
+
+        val handler = Files.readString(
+            projectRoot().resolve(
+                "app/shared/src/androidMain/kotlin/com/folderspan/share/ShareIntentHandler.android.kt"
+            )
+        )
+        val viewGuard = Regex(
+            """private fun hasGrantedContentViewUri\(intent: Intent\): Boolean \{[\s\S]*?\n    \}"""
+        ).find(handler)?.value.orEmpty()
+        assertTrue(viewGuard.isNotEmpty(), "ACTION_VIEW runtime guard must remain explicit")
+        assertTrue("uri.scheme != ContentResolver.SCHEME_CONTENT" in viewGuard)
+        assertTrue("Intent.FLAG_GRANT_READ_URI_PERMISSION" in viewGuard)
+        assertFalse("isSupportedViewMimeType" in handler)
+
+        val shareHandler = Files.readString(
+            projectRoot().resolve("core/src/androidMain/kotlin/com/folderspan/utils/ShareHandler.kt")
+        )
+        val activeMetadataPath = shareHandler.substringBefore("// 以下是注释掉的旧实现代码")
+        assertTrue("contentResolver.query(uri" in activeMetadataPath)
+        assertFalse("contentResolver.openInputStream(uri)" in activeMetadataPath)
+    }
+
+    private fun projectRoot(): Path {
+        var current: Path? = Path.of("").toAbsolutePath()
+        while (current != null) {
+            if (Files.exists(current.resolve("settings.gradle.kts"))) return current
+            current = current.parent
+        }
+        error("Could not locate project root")
+    }
+}

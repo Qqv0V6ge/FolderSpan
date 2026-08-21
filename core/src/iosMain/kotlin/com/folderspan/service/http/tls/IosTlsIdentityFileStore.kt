@@ -56,7 +56,7 @@ internal object DeviceTlsIdentityFileStore {
     internal fun ensureDirectory(path: String) {
         if (fileManager.fileExistsAtPath(path)) {
             if (!fileSystem.metadata(path.toPath()).isDirectory) {
-                error("iOS TLS 身份存储路径不是目录: $path")
+                error("${AppStrings.ui_tls_identity_store_path_not_directory}: $path")
             }
             return
         }
@@ -69,11 +69,11 @@ internal object DeviceTlsIdentityFileStore {
                 error = error.ptr
             )
             if (!created) {
-                error("创建 TLS 身份目录失败: ${error.value?.localizedDescription}")
+                error("${AppStrings.ui_tls_identity_directory_creation_failed}: ${error.value?.localizedDescription}")
             }
         }
         if (fileSystem.metadataOrNull(path.toPath())?.isDirectory != true) {
-            error("创建 iOS TLS 身份存储目录后校验失败: $path")
+            error("${AppStrings.ui_tls_identity_directory_post_creation_verification_failed}: $path")
         }
     }
 
@@ -111,7 +111,7 @@ internal object DeviceTlsIdentityFileStore {
         val descriptor = open(path, O_RDONLY)
         if (descriptor < 0) {
             val errorCode = errno
-            error("打开 iOS TLS 身份临时文件以同步失败: ${posixErrorMessage(errorCode)}")
+            error("${AppStrings.ui_tls_identity_temp_file_open_for_sync_failed}: ${posixErrorMessage(errorCode)}")
         }
         val syncResult = fsync(descriptor)
         val syncErrorCode = if (syncResult == 0) 0 else errno
@@ -123,10 +123,13 @@ internal object DeviceTlsIdentityFileStore {
             } else {
                 AppStrings.ui_close_file_descriptor_also_failed_arg0.format(arg0 = posixErrorMessage(closeErrorCode))
             }
-            error("同步 iOS TLS 身份临时文件失败: ${posixErrorMessage(syncErrorCode)}$closeFailure")
+            error("${AppStrings.ui_tls_identity_temp_file_sync_failed}: ${posixErrorMessage(syncErrorCode)}$closeFailure")
         }
         if (closeResult != 0) {
-            error("关闭 iOS TLS 身份临时文件描述符失败: ${posixErrorMessage(closeErrorCode)}")
+            error(
+                "${AppStrings.ui_tls_identity_temp_file_descriptor_close_failed}: " +
+                    posixErrorMessage(closeErrorCode)
+            )
         }
     }
 
@@ -179,15 +182,15 @@ internal class IosTlsIdentityFileStore(
     private val random: TlsIdentityStorageRandom = SecureTlsIdentityStorageRandom(),
     private val fileOperations: IosTlsIdentityFileOperations = SystemIosTlsIdentityFileOperations,
 ) {
-    private val cipher = AesCbcTlsIdentitySegmentCipher(keyMaterial.encodeToByteArray())
+    private val cipher = AesCbcHmacTlsIdentitySegmentCipher(keyMaterial.encodeToByteArray())
 
     fun readIdentityPayload(): ByteArray? {
         val path = identityFilePath()
         if (!fileOperations.fileExists(path)) return null
         return SegmentedTlsIdentityContainer.decodeIdentityPayloadOrNull(
             fileOperations.readFile(path),
-            cipher
-        ) ?: throw IllegalStateException("iOS TLS 身份文件无效或已损坏")
+            cipher,
+        ) ?: throw IllegalStateException(AppStrings.ui_tls_identity_file_invalid)
     }
 
     fun writeIdentityPayload(payload: ByteArray) {
@@ -206,8 +209,7 @@ internal class IosTlsIdentityFileStore(
     }
 
     internal fun identityFileName(): String {
-        val encryptedName = cipher.encrypt(FILE_NAME_PLAINTEXT.encodeToByteArray(), ByteArray(cipher.ivSize))
-        return encryptedName.toHex() + ".fmi"
+        return FILE_NAME_CONTEXT.encodeToByteArray().sha256().toHex() + ".fmi"
     }
 
     private fun identityFilePath(): String {
@@ -223,9 +225,9 @@ internal class IosTlsIdentityFileStore(
         val actualPayload = SegmentedTlsIdentityContainer.decodeIdentityPayloadOrNull(
             fileOperations.readFile(path),
             cipher,
-        ) ?: throw IllegalStateException("写入后的 iOS TLS 身份文件校验失败")
+        ) ?: throw IllegalStateException(AppStrings.ui_tls_identity_file_post_write_verification_failed)
         if (!expectedPayload.contentEquals(actualPayload)) {
-            throw IllegalStateException("写入后的 iOS TLS 身份内容不一致")
+            throw IllegalStateException(AppStrings.ui_tls_identity_post_write_content_mismatch)
         }
     }
 
@@ -234,7 +236,7 @@ internal class IosTlsIdentityFileStore(
             fileOperations.deleteFileIfExists(path)
         } catch (cleanupError: Throwable) {
             throw IllegalStateException(
-                "iOS TLS 身份写入失败，且无法清理临时文件: ${cleanupError.message}",
+                "${AppStrings.ui_tls_identity_temp_file_cleanup_after_write_failure_failed}: ${cleanupError.message}",
                 writeError,
             )
         }
@@ -242,25 +244,36 @@ internal class IosTlsIdentityFileStore(
     }
 }
 
-private class AesCbcTlsIdentitySegmentCipher(keyMaterial: ByteArray) : TlsIdentitySegmentCipher {
+private class AesCbcHmacTlsIdentitySegmentCipher(keyMaterial: ByteArray) : TlsIdentitySegmentCipher {
     override val ivSize: Int = 16
-    private val key = keyMaterial.sha256()
+    private val encryptionKey = (byteArrayOf(0x01) + keyMaterial).sha256()
+    private val authenticationKey = (byteArrayOf(0x02) + keyMaterial).sha256()
 
-    override fun encrypt(plain: ByteArray, iv: ByteArray): ByteArray {
-        return crypt(plain, iv, kCCEncrypt)
+    override fun encrypt(plain: ByteArray, iv: ByteArray, associatedData: ByteArray): ByteArray {
+        val encrypted = crypt(plain, iv, kCCEncrypt)
+        return encrypted + hmacSha256(associatedData + iv + encrypted)
     }
 
-    override fun decrypt(encrypted: ByteArray, iv: ByteArray): ByteArray {
-        return crypt(encrypted, iv, kCCDecrypt)
+    override fun decrypt(encrypted: ByteArray, iv: ByteArray, associatedData: ByteArray): ByteArray {
+        require(encrypted.size > HMAC_BYTES) {
+            AppStrings.ui_tls_identity_segment_authentication_tag_missing
+        }
+        val ciphertext = encrypted.copyOfRange(0, encrypted.size - HMAC_BYTES)
+        val actualTag = encrypted.copyOfRange(encrypted.size - HMAC_BYTES, encrypted.size)
+        val expectedTag = hmacSha256(associatedData + iv + ciphertext)
+        require(expectedTag.constantTimeEquals(actualTag)) {
+            AppStrings.ui_tls_identity_segment_authentication_failed
+        }
+        return crypt(ciphertext, iv, kCCDecrypt)
     }
 
     private fun crypt(data: ByteArray, iv: ByteArray, operation: CCOperation): ByteArray = memScoped {
-        require(iv.size == ivSize) { "Invalid TLS identity segment IV size" }
+        require(iv.size == ivSize) { AppStrings.ui_tls_identity_segment_iv_size_invalid }
         val output = ByteArray(data.size + kCCBlockSizeAES128.toInt())
         val outputLength = alloc<size_tVar>()
         val input = if (data.isEmpty()) ByteArray(1) else data
         val status = input.usePinned { dataPinned ->
-            key.usePinned { keyPinned ->
+            encryptionKey.usePinned { keyPinned ->
                 iv.usePinned { ivPinned ->
                     output.usePinned { outPinned ->
                         CCCrypt(
@@ -268,13 +281,13 @@ private class AesCbcTlsIdentitySegmentCipher(keyMaterial: ByteArray) : TlsIdenti
                             kCCAlgorithmAES,
                             kCCOptionPKCS7Padding,
                             keyPinned.addressOf(0),
-                            key.size.convert(),
+                            encryptionKey.size.convert(),
                             ivPinned.addressOf(0),
                             dataPinned.addressOf(0),
                             data.size.convert(),
                             outPinned.addressOf(0),
                             output.size.convert(),
-                            outputLength.ptr
+                            outputLength.ptr,
                         )
                     }
                 }
@@ -284,6 +297,40 @@ private class AesCbcTlsIdentitySegmentCipher(keyMaterial: ByteArray) : TlsIdenti
             throw IllegalStateException("TLS identity segment crypto failed: $status")
         }
         output.copyOf(outputLength.value.toInt())
+    }
+
+    private fun hmacSha256(data: ByteArray): ByteArray {
+        val output = ByteArray(HMAC_BYTES)
+        authenticationKey.usePinned { keyPinned ->
+            data.usePinned { dataPinned ->
+                output.usePinned { outputPinned ->
+                    CCHmac(
+                        kCCHmacAlgSHA256,
+                        keyPinned.addressOf(0),
+                        authenticationKey.size.convert(),
+                        dataPinned.addressOf(0),
+                        data.size.convert(),
+                        outputPinned.addressOf(0),
+                    )
+                }
+            }
+        }
+        return output
+    }
+
+    private fun ByteArray.constantTimeEquals(other: ByteArray): Boolean {
+        var difference = size xor other.size
+        val maxSize = maxOf(size, other.size)
+        repeat(maxSize) { index ->
+            val left = getOrNull(index)?.toInt() ?: 0
+            val right = other.getOrNull(index)?.toInt() ?: 0
+            difference = difference or (left xor right)
+        }
+        return difference == 0
+    }
+
+    private companion object {
+        const val HMAC_BYTES = 32
     }
 }
 
@@ -335,5 +382,5 @@ private fun ByteArray.toHex(): String {
 }
 
 private const val STORAGE_SALT = "FolderSpan.DeviceTlsIdentity.FileStore.v1"
-private const val FILE_NAME_PLAINTEXT = "FolderSpan.DeviceTlsIdentity.ActiveIdentityFile.v1"
+private const val FILE_NAME_CONTEXT = "FolderSpan.DeviceTlsIdentity.ActiveIdentityFile.v2"
 private const val TEMPORARY_FILE_RANDOM_BYTES = 16

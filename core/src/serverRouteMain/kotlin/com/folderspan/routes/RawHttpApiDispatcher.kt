@@ -1,5 +1,7 @@
 package com.folderspan.routes
 
+import strings.AppStrings
+
 import com.folderspan.createSettings
 import com.folderspan.db.FolderSpanDatabase
 import com.folderspan.exception.EmptyDataException
@@ -95,7 +97,10 @@ class RawHttpApiDispatcher(
                 .withDeviceApiCors(request)
         }
         if (request.isEncryptedHttpPayload()) {
-            return protobufFailure(400, ParameterErrorException("设备 API 不再支持 HTTP 加密载荷"))
+            return protobufFailure(
+                400,
+                ParameterErrorException(AppStrings.ui_device_api_http_encrypted_payload_unsupported),
+            )
                 .withDeviceApiCors(request)
         }
         return try {
@@ -112,8 +117,18 @@ class RawHttpApiDispatcher(
         } catch (error: CancellationException) {
             throw error
         } catch (error: Throwable) {
-            LogKit.e("Raw HTTP API 处理异常: ${error.message}", error)
+            LogKit.e("${AppStrings.ui_raw_http_api_handler_failed}: ${error.message}", error)
             protobufFailure(500, error).withDeviceApiCors(request)
         }
     }
+}
+
+internal fun RawHttpApiDispatcher.hasRequiredFileShareAccessKey(request: RawHttpRequest): Boolean {
+    val config = settings.readFileShareAccessKeyConfig()
+    return config.enabled &&
+        config.hasValidValue() &&
+        constantTimeFileShareAccessKeyEquals(
+            expected = config.value,
+            actual = request.header(FILE_SHARE_ACCESS_KEY_HEADER),
+        )
 }

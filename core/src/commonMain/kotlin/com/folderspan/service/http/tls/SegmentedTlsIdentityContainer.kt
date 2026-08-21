@@ -2,8 +2,8 @@ package com.folderspan.service.http.tls
 
 internal interface TlsIdentitySegmentCipher {
     val ivSize: Int
-    fun encrypt(plain: ByteArray, iv: ByteArray): ByteArray
-    fun decrypt(encrypted: ByteArray, iv: ByteArray): ByteArray
+    fun encrypt(plain: ByteArray, iv: ByteArray, associatedData: ByteArray): ByteArray
+    fun decrypt(encrypted: ByteArray, iv: ByteArray, associatedData: ByteArray): ByteArray
 }
 
 internal interface TlsIdentityStorageRandom {
@@ -13,7 +13,7 @@ internal interface TlsIdentityStorageRandom {
 
 internal object SegmentedTlsIdentityContainer {
     private val magic = byteArrayOf(0x46, 0x53, 0x54, 0x4C, 0x53, 0x49, 0x44, 0x31)
-    private const val VERSION = 1
+    private const val VERSION = 2
     private const val SEGMENT_COUNT = 3
     private const val IDENTITY_SEGMENT = 0x49.toByte()
     private const val FILLER_SEGMENT = 0x52.toByte()
@@ -37,7 +37,7 @@ internal object SegmentedTlsIdentityContainer {
                 byteArrayOf(FILLER_SEGMENT) + random.nextBytes(fillerSize)
             }
             val iv = random.nextBytes(cipher.ivSize)
-            val encrypted = cipher.encrypt(plain, iv)
+            val encrypted = cipher.encrypt(plain, iv, segmentAssociatedData(index))
             SegmentEnvelope(iv = iv, encrypted = encrypted)
         }
 
@@ -56,7 +56,7 @@ internal object SegmentedTlsIdentityContainer {
 
     fun decodeIdentityPayloadOrNull(
         data: ByteArray,
-        cipher: TlsIdentitySegmentCipher
+        cipher: TlsIdentitySegmentCipher,
     ): ByteArray? {
         return runCatching {
             val reader = ByteArrayReader(data)
@@ -65,13 +65,13 @@ internal object SegmentedTlsIdentityContainer {
             if (reader.readByteAsInt() != SEGMENT_COUNT) return null
 
             val identities = mutableListOf<ByteArray>()
-            repeat(SEGMENT_COUNT) {
+            repeat(SEGMENT_COUNT) { index ->
                 val ivSize = reader.readUnsignedShort()
                 val encryptedSize = reader.readInt()
                 if (ivSize <= 0 || encryptedSize <= 0) return null
                 val iv = reader.readBytes(ivSize)
                 val encrypted = reader.readBytes(encryptedSize)
-                val plain = cipher.decrypt(encrypted, iv)
+                val plain = cipher.decrypt(encrypted, iv, segmentAssociatedData(index))
                 if (plain.isEmpty()) return null
                 when (plain.first()) {
                     IDENTITY_SEGMENT -> identities += plain.copyOfRange(1, plain.size)
@@ -82,6 +82,10 @@ internal object SegmentedTlsIdentityContainer {
             if (!reader.isAtEnd()) return null
             identities.singleOrNull()?.takeIf { it.isNotEmpty() }
         }.getOrNull()
+    }
+
+    private fun segmentAssociatedData(index: Int): ByteArray {
+        return magic + byteArrayOf(VERSION.toByte(), SEGMENT_COUNT.toByte(), index.toByte())
     }
 
     private data class SegmentEnvelope(

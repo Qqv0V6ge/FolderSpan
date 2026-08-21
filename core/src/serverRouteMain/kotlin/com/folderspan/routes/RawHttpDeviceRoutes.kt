@@ -2,6 +2,8 @@
 
 package com.folderspan.routes
 
+import strings.AppStrings
+
 import com.folderspan.service.account.ACCOUNT_DEVICE_CHALLENGE_HEADER
 import com.folderspan.service.account.ACCOUNT_DEVICE_CONNECT_PURPOSE
 import com.folderspan.service.account.ACCOUNT_DEVICE_DISCOVERY_PURPOSE
@@ -17,6 +19,7 @@ import com.folderspan.service.account.verifyAccountDeviceProof
 
 import com.folderspan.data.main.device.DeviceCategory
 import com.folderspan.data.main.device.DeviceConnectType.*
+import com.folderspan.db.FolderSpanDatabase
 import com.folderspan.exception.AuthorityException
 import com.folderspan.exception.EmptyDataException
 import com.folderspan.extensions.randomString
@@ -43,9 +46,12 @@ import kotlin.time.Duration.Companion.milliseconds
 internal suspend fun RawHttpApiDispatcher.handlePing(request: RawHttpRequest): RawHttpResponse {
     requireProtobuf(request)?.let { return it }
     if (request.header(DISCOVERY_PING_HEADER) != "true") {
-        return protobufFailure(403, AuthorityException("无效的发现请求"))
+        return protobufFailure(403, AuthorityException(AppStrings.ui_discovery_request_invalid))
     }
     val device = ProtoBuf.decodeFromByteArray(SocketDevice.serializer(), request.body)
+    if (device.id.isBlank() || device.id.length > MAX_DISCOVERY_DEVICE_ID_LENGTH) {
+        return protobufFailure(400, IllegalArgumentException(AppStrings.ui_invalid_discovery_device_id))
+    }
     val selfDevice = getSocketDevice()
     if (device.id != selfDevice.id) {
         val discoveredDevice = device.withCopy(
@@ -56,11 +62,15 @@ internal suspend fun RawHttpApiDispatcher.handlePing(request: RawHttpRequest): R
             httpsPort = device.httpsPortOrFallback()
         )
         LogKit.d(
-            "收到设备 HTTPS Ping: id=${device.id}, name=${device.name}, " +
+            "${AppStrings.ui_device_https_ping_received}: id=${device.id}, name=${device.name}, " +
                 "host=${discoveredDevice.host}:${discoveredDevice.httpsPort}"
         )
         deviceState.markHttpDeviceSeen(discoveredDevice.id)
-        insertUnknownDeviceIfNeeded(discoveredDevice, ConnectType.New)
+        insertUnknownDeviceIfNeeded(
+            device = discoveredDevice,
+            connectType = ConnectType.New,
+            allowExistingUpdates = false,
+        )
     }
     val responseBody = ProtoBuf.encodeToByteArray(SocketDevice.serializer(), selfDevice)
     val challenge = request.header(ACCOUNT_DEVICE_CHALLENGE_HEADER).orEmpty()
@@ -101,7 +111,7 @@ internal suspend fun RawHttpApiDispatcher.handleDevice(request: RawHttpRequest):
             request.decodeProtobuf<DeviceHeartbeatRequest>()
             val token = request.authToken()
             val deviceId = token?.let { item -> deviceCertificateState.getDeviceIdByToken(item) }
-                ?: return protobufFailure(401, AuthorityException("无效的认证令牌"))
+                ?: return protobufFailure(401, AuthorityException(AppStrings.ui_auth_token_invalid))
             deviceState.markRemoteDeviceConnected(deviceId)
             protobuf(DeviceHeartbeatResponse(serverTimeMillis = Clock.System.now().toEpochMilliseconds()))
         }
@@ -120,7 +130,10 @@ internal suspend fun RawHttpApiDispatcher.handleDeviceConnect(request: RawHttpRe
         false
     )
     val autoAuthorizeRoleId = settings.getLong(SettingsUtils.KEY_FILE_SHARE_AUTO_AUTHORIZE_ROLE_ID, 2L)
-    LogKit.i("收到 HTTPS 设备连接请求: id=${device.id}, name=${device.name}, host=${device.host}:${device.httpsPort}")
+    LogKit.i(
+        "${AppStrings.ui_https_device_connection_request_received}: " +
+            "id=${device.id}, name=${device.name}, host=${device.host}:${device.httpsPort}"
+    )
 
     val queriedDevice = database.deviceConnectQueries
         .queryByIdAndCategory(device.id, DeviceCategory.SERVER)
@@ -139,13 +152,13 @@ internal suspend fun RawHttpApiDispatcher.handleDeviceConnect(request: RawHttpRe
     val nowEpochMillis = Clock.System.now().toEpochMilliseconds()
     val accountProof = body.accountDeviceProof
     if (body.authorizationMode == DeviceConnectAuthorizationMode.UNSPECIFIED) {
-        LogKit.w("拒绝设备连接：请求缺少授权模式")
+        LogKit.w(AppStrings.ui_device_connection_rejected_authorization_mode_missing)
         return protobuf(DeviceConnectResponse(REJECTED, "", DeviceConnectAuthorizationMode.STANDARD))
     }
     val accountAuthorizationRequested =
         body.authorizationMode == DeviceConnectAuthorizationMode.ACCOUNT_DEVICE
     if (accountAuthorizationRequested != (accountProof != null)) {
-        LogKit.w("拒绝设备连接：授权模式与账号设备证明不一致")
+        LogKit.w(AppStrings.ui_device_connection_rejected_authorization_mode_mismatch)
         return protobuf(DeviceConnectResponse(REJECTED, "", DeviceConnectAuthorizationMode.STANDARD))
     }
     val proofVerification = if (!accountAuthorizationRequested || !accountFeatureEnabled) {
@@ -185,7 +198,10 @@ internal suspend fun RawHttpApiDispatcher.handleDeviceConnect(request: RawHttpRe
     }
 
     if (accountAuthorizationRequested && accountDecision != AccountDeviceLanDecision.AutoConnect) {
-        LogKit.w("拒绝账号设备连接：身份证明校验未通过，类别=${proofVerification.name}")
+        LogKit.w(
+            "${AppStrings.ui_account_device_connection_rejected_identity_proof_failed}, " +
+                "category=${proofVerification.name}"
+        )
         return protobuf(DeviceConnectResponse(REJECTED, "", DeviceConnectAuthorizationMode.STANDARD))
     }
 
@@ -197,7 +213,7 @@ internal suspend fun RawHttpApiDispatcher.handleDeviceConnect(request: RawHttpRe
             resolveAccountDevicePreferredRoleId(queriedDevice?.roleId)
         )
         if (roleId == null) {
-            LogKit.w("拒绝账号设备连接：没有可用的最小权限角色")
+            LogKit.w(AppStrings.ui_account_device_connection_rejected_no_minimum_role)
             return protobuf(DeviceConnectResponse(REJECTED, "", DeviceConnectAuthorizationMode.STANDARD))
         }
         insertUnknownDeviceIfNeeded(device, ConnectType.UnConnect)
@@ -265,15 +281,17 @@ internal suspend fun RawHttpApiDispatcher.approveAutoConnectedDevice(
 ): DeviceConnectResponse {
     val tlsFingerprint = device.normalizedTlsFingerprint()
     if (tlsFingerprint.isBlank()) {
-        LogKit.w("自动连接设备缺少 TLS 指纹，转人工确认: id=${device.id}")
+        LogKit.w("${AppStrings.ui_device_auto_connection_tls_fingerprint_missing_manual_review}: id=${device.id}")
         return waitForDeviceApproval(device, token, roleId, fingerprint)
     }
     if (!TrustedDeviceCertificateStore.has(device.id)) {
-        LogKit.w("自动连接设备缺少已保存 TLS 指纹，转人工确认: id=${device.id}")
+        LogKit.w(
+            "${AppStrings.ui_device_auto_connection_saved_tls_fingerprint_missing_manual_review}: id=${device.id}"
+        )
         return waitForDeviceApproval(device, token, roleId, fingerprint)
     }
     if (!TrustedDeviceCertificateStore.verify(device.id, tlsFingerprint)) {
-        LogKit.w("自动连接设备 TLS 指纹不匹配，拒绝连接: id=${device.id}")
+        LogKit.w("${AppStrings.ui_device_auto_connection_tls_fingerprint_mismatch}: id=${device.id}")
         return DeviceConnectResponse(REJECTED, "", DeviceConnectAuthorizationMode.STANDARD)
     }
 
@@ -372,18 +390,29 @@ internal suspend fun RawHttpApiDispatcher.waitForFirstDeviceApproval(
 internal suspend fun RawHttpApiDispatcher.insertUnknownDeviceIfNeeded(
     device: SocketDevice,
     connectType: ConnectType,
+    allowExistingUpdates: Boolean = true,
 ) {
     withContext(Dispatchers.Main) {
         val index = deviceState.socketDevices.indexOfFirst { item -> item.id == device.id }
         if (index == -1) {
             deviceState.socketDevices.add(device.withCopy(connectType = connectType))
-        } else {
+        } else if (allowExistingUpdates) {
             val existing = deviceState.socketDevices[index]
             if (!existing.hasActiveConnection()) {
                 deviceState.socketDevices[index] = device.withCopy(connectType = existing.connectType)
             }
         }
     }
+    if (persistDiscoveredDevice(database, device, allowExistingUpdates)) {
+        SyncSnapshotChangeNotifier.onDeviceConfigurationChanged()
+    }
+}
+
+internal suspend fun persistDiscoveredDevice(
+    database: FolderSpanDatabase,
+    device: SocketDevice,
+    allowExistingUpdates: Boolean,
+): Boolean {
     val deviceData = database.deviceQueries.queryById(device.id).executeAsOneOrNullAwait()
     if (deviceData == null) {
         database.deviceQueries.insert(
@@ -393,26 +422,30 @@ internal suspend fun RawHttpApiDispatcher.insertUnknownDeviceIfNeeded(
             port = device.httpsPort.toLong(),
             type = device.type
         ).awaitDatabaseReady()
-    } else {
-        if (
-            deviceData.host != device.host ||
-            deviceData.port != device.httpsPort.toLong() ||
-            deviceData.type != device.type
-        ) {
-            database.deviceQueries.updateEndpointById(
-                host = device.host,
-                port = device.httpsPort.toLong(),
-                type = device.type,
-                id = device.id,
-            ).awaitDatabaseReady()
-            SyncSnapshotChangeNotifier.onDeviceConfigurationChanged()
-        }
-        if (deviceData.name != device.name && deviceData.hasRemarks == false) {
-            database.deviceQueries.updateNameAndTypeById(device.name, device.type, device.id)
-                .awaitDatabaseReady()
-            SyncSnapshotChangeNotifier.onDeviceConfigurationChanged()
-        }
+        return false
     }
+    if (!allowExistingUpdates) return false
+
+    var configurationChanged = false
+    if (
+        deviceData.host != device.host ||
+        deviceData.port != device.httpsPort.toLong() ||
+        deviceData.type != device.type
+    ) {
+        database.deviceQueries.updateEndpointById(
+            host = device.host,
+            port = device.httpsPort.toLong(),
+            type = device.type,
+            id = device.id,
+        ).awaitDatabaseReady()
+        configurationChanged = true
+    }
+    if (deviceData.name != device.name && deviceData.hasRemarks == false) {
+        database.deviceQueries.updateNameAndTypeById(device.name, device.type, device.id)
+            .awaitDatabaseReady()
+        configurationChanged = true
+    }
+    return configurationChanged
 }
 
 internal suspend fun RawHttpApiDispatcher.resolveAutoAuthorizeRoleId(preferredRoleId: Long): Long? {
@@ -424,3 +457,5 @@ internal suspend fun RawHttpApiDispatcher.resolveAutoAuthorizeRoleId(preferredRo
     }
     return database.deviceRoleQueries.selectAll().executeAsListAwait().firstOrNull()?.id
 }
+
+private const val MAX_DISCOVERY_DEVICE_ID_LENGTH = 256

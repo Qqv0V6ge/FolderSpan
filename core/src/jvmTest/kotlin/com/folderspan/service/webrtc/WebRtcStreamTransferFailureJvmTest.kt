@@ -11,6 +11,7 @@ import com.folderspan.data.main.device.DeviceConnectType
 import com.folderspan.data.main.device.DeviceType
 import com.folderspan.db.*
 import com.folderspan.service.file.DeviceFileService
+import com.folderspan.service.path.DevicePathService
 import com.folderspan.service.webrtc.controller.rpc.MultiPeerWebRtcControllerDeviceRpc
 import com.folderspan.service.webrtc.models.WebRtcConnectionStatus
 import com.folderspan.service.webrtc.models.WebRtcDataChannel
@@ -40,12 +41,13 @@ class WebRtcStreamTransferFailureJvmTest {
         val database = createInMemoryDatabase()
         val certificateState = DeviceCertificateState(database)
         val fileService = DeviceFileService(certificateState) { "loopback-local" }
+        val pathService = DevicePathService(certificateState) { "loopback-local" }
         val scope = CoroutineScope(SupervisorJob())
-        val controller = TestWebRtcController(scope, fileService)
+        val controller = TestWebRtcController(scope, fileService, pathService)
         try {
             val remoteId = "loopback-peer"
             val token = "loopback-token"
-            certificateState.setTokenPermission(token, 1L)
+            certificateState.setDeviceTokenAndPermission(remoteId, token, 1L)
             controller.setPeerAccessToken(remoteId, token)
 
             val directory = Files.createTempDirectory("webrtc-loopback")
@@ -82,9 +84,11 @@ class WebRtcStreamTransferFailureJvmTest {
 private class TestWebRtcController(
     scope: CoroutineScope,
     fileService: DeviceFileService,
+    pathService: DevicePathService,
 ) : MultiPeerWebRtcControllerDeviceRpc(
     scope = scope,
     fileService = fileService,
+    pathService = pathService,
 ) {
     fun setPeerAccessToken(remoteId: String, token: String) {
         peerDeviceAuthTokens[remoteId] = token

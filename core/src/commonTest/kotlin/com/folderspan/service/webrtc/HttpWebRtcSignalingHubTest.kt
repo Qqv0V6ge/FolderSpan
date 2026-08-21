@@ -71,6 +71,29 @@ class HttpWebRtcSignalingHubTest {
     }
 
     @Test
+    fun `browser cannot send connect approved signal`() {
+        val hub = HttpWebRtcSignalingHub()
+        val app = SignalingDevice(id = "app")
+        val browser = SignalingDevice(id = "browser")
+        hub.registerHost(app)
+        val browserJoin = hub.join(HttpWebRtcSignalingRole.Browser, browser)
+
+        val response = hub.send(
+            clientId = browser.id,
+            clientToken = browserJoin.clientToken,
+            message = SignalingMessage(
+                type = "connect-approved",
+                from = browser,
+                to = app,
+                authToken = "forged-device-token",
+            ),
+        )
+
+        assertFalse(response.accepted)
+        assertEquals("PEER_NOT_ALLOWED", response.code)
+    }
+
+    @Test
     fun `oversized device and message fields are rejected`() {
         val hub = HttpWebRtcSignalingHub()
         val app = SignalingDevice(id = "app")

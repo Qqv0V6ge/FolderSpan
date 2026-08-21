@@ -74,7 +74,7 @@ actual object DeviceTlsIdentity {
     internal fun createServerContext(): ServerContext {
         val identity = loadOrCreateCached()
         val ctx = fm_create_server_ctx(identity.certPem, identity.privateKeyPem)
-            ?: error("无法创建 iOS TLS 服务上下文")
+            ?: error(AppStrings.ui_tls_server_context_creation_failed)
         return ServerContext(ctx)
     }
 
@@ -86,26 +86,21 @@ actual object DeviceTlsIdentity {
     }
 
     private fun loadOrCreateIdentity(): CachedIdentity {
-        val stored = try {
-            DeviceTlsIdentityFileStore.readIdentityPayload()
-        } catch (error: Exception) {
-            LogKit.w(AppStrings.ui_failed_read_persisted_ios_tls_identity_will_regenerated, error)
-            return generateAndPersistIdentity()
-        }
+        val stored = DeviceTlsIdentityFileStore.readIdentityPayload()
         if (stored == null) return generateAndPersistIdentity()
         return try {
             decodePemPayload(stored)
         } catch (error: Exception) {
-            LogKit.w(AppStrings.ui_failed_resolve_persistent_ios_tls_identity_will_regenerated, error)
-            generateAndPersistIdentity()
+            LogKit.e(AppStrings.ui_persisted_tls_identity_parse_failed_reset_rejected, error)
+            throw IllegalStateException(AppStrings.ui_persisted_tls_identity_invalid, error)
         }
     }
 
     private fun generateAndPersistIdentity(): CachedIdentity {
         fm_openssl_init()
-        val key = fm_generate_rsa_key() ?: error("无法生成 iOS TLS 私钥")
+        val key = fm_generate_rsa_key() ?: error(AppStrings.ui_tls_private_key_generation_failed)
         try {
-            val cert = fm_generate_self_signed_cert(key) ?: error("无法生成 iOS TLS 证书")
+            val cert = fm_generate_self_signed_cert(key) ?: error(AppStrings.ui_tls_certificate_generation_failed)
             try {
                 val generatedCertPem = fm_x509_to_pem(cert)?.let { pointer ->
                     try {
@@ -113,14 +108,14 @@ actual object DeviceTlsIdentity {
                     } finally {
                         free(pointer)
                     }
-                } ?: error("无法编码 iOS TLS 证书")
+                } ?: error(AppStrings.ui_tls_certificate_encoding_failed)
                 val generatedPrivateKeyPem = fm_private_key_to_pem(key)?.let { pointer ->
                     try {
                         pointer.toKString()
                     } finally {
                         free(pointer)
                     }
-                } ?: error("无法编码 iOS TLS 私钥")
+                } ?: error(AppStrings.ui_tls_private_key_encoding_failed)
                 val fingerprint = certificateFingerprint(generatedCertPem)
                 val identity = CachedIdentity(
                     generatedCertPem,
@@ -131,13 +126,13 @@ actual object DeviceTlsIdentity {
                     encodePemPayload(generatedCertPem, generatedPrivateKeyPem)
                 } catch (error: Exception) {
                     LogKit.e(AppStrings.ui_encoding_newly_generated_ios_tls_identity_fails, error)
-                    throw IllegalStateException("无法编码新生成的 iOS TLS 身份", error)
+                    throw IllegalStateException(AppStrings.ui_tls_identity_encoding_failed, error)
                 }
                 try {
                     DeviceTlsIdentityFileStore.writeIdentityPayload(encodedIdentity)
                 } catch (error: Exception) {
                     LogKit.e(AppStrings.ui_failed_persist_newly_generated_ios_tls_identity, error)
-                    throw IllegalStateException("持久化新生成的 iOS TLS 身份失败", error)
+                    throw IllegalStateException(AppStrings.ui_tls_identity_persistence_failed, error)
                 }
                 return identity
             } finally {
@@ -172,13 +167,13 @@ actual object DeviceTlsIdentity {
 
     private fun certificateFingerprint(certPem: String): String {
         val cert = fm_read_x509_pem(certPem)
-            ?: error("无法读取 iOS TLS 证书")
+            ?: error(AppStrings.ui_tls_certificate_read_failed)
         try {
             return memScoped {
                 val digest = allocArray<UByteVar>(SHA256_DIGEST_BYTES)
                 val digestLength = alloc<UIntVar>()
                 val ok = fm_x509_sha256_fingerprint(cert, digest, digestLength.ptr) == 1
-                if (!ok) error("无法计算 iOS TLS 证书指纹")
+                if (!ok) error(AppStrings.ui_tls_certificate_fingerprint_failed)
                 val length = digestLength.value.toInt()
                 (0 until length).joinToString("") { index ->
                     val value = digest[index].toInt() and 0xFF

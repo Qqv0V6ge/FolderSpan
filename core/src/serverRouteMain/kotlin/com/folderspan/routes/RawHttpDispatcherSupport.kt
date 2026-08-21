@@ -1,5 +1,7 @@
 package com.folderspan.routes
 
+import strings.AppStrings
+
 import com.folderspan.exception.AuthorityException
 import com.folderspan.exception.ParameterErrorException
 import com.folderspan.service.data.DISCOVERY_PING_HEADER
@@ -26,13 +28,13 @@ import com.folderspan.utils.ProtoBufCodec
 internal fun RawHttpApiDispatcher.requireAuth(request: RawHttpRequest): RawHttpResponse? {
     val token = request.authToken()
     if (token.isNullOrEmpty()) {
-        return protobufFailure(401, AuthorityException("缺少认证令牌"))
+        return protobufFailure(401, AuthorityException(AppStrings.ui_auth_token_missing))
     }
     val deviceId = deviceCertificateState.getDeviceIdByToken(token)
-        ?: return protobufFailure(401, AuthorityException("无效的认证令牌"))
+        ?: return protobufFailure(401, AuthorityException(AppStrings.ui_auth_token_invalid))
     val fingerprint = request.buildDeviceFingerprint(deviceId)
     if (!deviceCertificateState.isTokenValid(token, fingerprint)) {
-        return protobufFailure(401, AuthorityException("无效的认证令牌"))
+        return protobufFailure(401, AuthorityException(AppStrings.ui_auth_token_invalid))
     }
     return null
 }
@@ -184,7 +186,7 @@ internal fun RawHttpResponse.withDeviceApiCors(request: RawHttpRequest): RawHttp
 
 internal fun isRejectedPrivateWebCorsOrigin(request: RawHttpRequest): Boolean {
     val origin = request.header("origin")?.trim()?.takeIf { item -> item.isNotEmpty() } ?: return false
-    return !isAllowedPrivateWebCorsOrigin(origin)
+    return !isAllowedPrivateWebCorsOrigin(origin, request.header("host"))
 }
 
 private fun privateNetworkCorsHeaders(
@@ -196,7 +198,7 @@ private fun privateNetworkCorsHeaders(
     val allowedOrigin = request
         ?.header("origin")
         ?.trim()
-        ?.takeIf { origin -> isAllowedPrivateWebCorsOrigin(origin) }
+        ?.takeIf { origin -> isAllowedPrivateWebCorsOrigin(origin, request.header("host")) }
     return buildMap {
         put("Server", "FolderSpan-RawTLS")
         put("Access-Control-Allow-Headers", allowedHeaders.joinToString(", "))
@@ -207,27 +209,22 @@ private fun privateNetworkCorsHeaders(
         }
         if (allowedOrigin != null) {
             put("Access-Control-Allow-Origin", allowedOrigin)
-            if (request.header("access-control-request-private-network").equals("true", ignoreCase = true)) {
-                put("Access-Control-Allow-Private-Network", "true")
-                put("Vary", "Origin, Access-Control-Request-Private-Network")
-            } else {
-                put("Vary", "Origin")
-            }
+            put("Vary", "Origin")
         }
     }
 }
 
-private fun isAllowedPrivateWebCorsOrigin(origin: String): Boolean {
+private fun isAllowedPrivateWebCorsOrigin(origin: String, requestHost: String?): Boolean {
     val parsed = RawHttpCorsOrigin.parse(origin) ?: return false
-    return parsed.scheme in setOf("http", "https") && parsed.host.isPrivateWebOriginHost()
-}
-
-private fun String.isPrivateWebOriginHost(): Boolean {
-    val normalized = trim().removeSurrounding("[", "]").lowercase()
-    return normalized.isLoopbackWebOriginHost() ||
-        normalized.isPrivateIpv4() ||
-        normalized.isUniqueLocalIpv6() ||
-        normalized.isLinkLocalIpv6()
+    val normalizedHost = parsed.host.trim().removeSurrounding("[", "]").lowercase()
+    if (parsed.scheme !in setOf("http", "https")) return false
+    if (normalizedHost.isLoopbackWebOriginHost()) return true
+    val normalizedRequestHost = requestHost
+        ?.let { host -> RawHttpCorsOrigin.parse("http://$host")?.host }
+        ?.trim()
+        ?.removeSurrounding("[", "]")
+        ?.lowercase()
+    return normalizedRequestHost != null && normalizedHost == normalizedRequestHost
 }
 
 private fun String.isLoopbackWebOriginHost(): Boolean {
@@ -242,17 +239,6 @@ private fun String.isIpv4Loopback(): Boolean {
     return numbers.first() == 127
 }
 
-private fun String.isPrivateIpv4(): Boolean {
-    val numbers = toIpv4Numbers() ?: return false
-    val first = numbers[0]
-    val second = numbers[1]
-    return first == 10 ||
-        (first == 172 && second in 16..31) ||
-        (first == 192 && second == 168) ||
-        (first == 169 && second == 254) ||
-        first == 127
-}
-
 private fun String.toIpv4Numbers(): List<Int>? {
     val parts = split(".")
     if (parts.size != 4) return null
@@ -261,16 +247,6 @@ private fun String.toIpv4Numbers(): List<Int>? {
         part.toIntOrNull() ?: return null
     }
     return numbers.takeIf { values -> values.all { value -> value in 0..255 } }
-}
-
-private fun String.isUniqueLocalIpv6(): Boolean {
-    val firstGroup = substringBefore(":").toIntOrNull(16) ?: return false
-    return firstGroup and 0xfe00 == 0xfc00
-}
-
-private fun String.isLinkLocalIpv6(): Boolean {
-    val firstGroup = substringBefore(":").toIntOrNull(16) ?: return false
-    return firstGroup and 0xffc0 == 0xfe80
 }
 
 private data class RawHttpCorsOrigin(

@@ -111,7 +111,7 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
                 0uL,
                 0L,
                 LIBSSH2_SFTP_OPENDIR
-            ) ?: return@withSftp Result.failure(Exception("打开目录失败"))
+            ) ?: return@withSftp Result.failure(Exception(AppStrings.ui_sftp_open_directory_failed))
             val entries = mutableListOf<NetworkFileEntry>()
             memScoped {
                 val attrs = alloc<LIBSSH2_SFTP_ATTRIBUTES>()
@@ -179,7 +179,9 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
                     LIBSSH2_FXF_READ.toULong(),
                     0L,
                     LIBSSH2_SFTP_OPENFILE
-                ) ?: return@withSecurityScopeIfNeeded Result.failure(Exception("打开远程文件失败"))
+                ) ?: return@withSecurityScopeIfNeeded Result.failure(
+                    Exception(AppStrings.ui_sftp_open_remote_file_failed)
+                )
                 val fd = open(localPath, O_WRONLY or O_CREAT or O_TRUNC, 420)
                 if (fd < 0) {
                     libssh2_sftp_close_handle(handle)
@@ -196,7 +198,9 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
                         )
                         if (readCount == 0L) break
                         if (readCount < 0L) {
-                            return@withSecurityScopeIfNeeded Result.failure(Exception("SFTP 下载失败"))
+                            return@withSecurityScopeIfNeeded Result.failure(
+                                Exception(AppStrings.ui_sftp_download_failed)
+                            )
                         }
                         var offset = 0
                         while (offset < readCount.toInt()) {
@@ -238,7 +242,9 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
                     (LIBSSH2_FXF_WRITE or LIBSSH2_FXF_CREAT or LIBSSH2_FXF_TRUNC).toULong(),
                     0L,
                     LIBSSH2_SFTP_OPENFILE
-                ) ?: return@withSecurityScopeIfNeeded Result.failure(Exception("打开远程文件失败"))
+                ) ?: return@withSecurityScopeIfNeeded Result.failure(
+                    Exception(AppStrings.ui_sftp_open_remote_file_failed)
+                )
                 val fd = open(localPath, O_RDONLY)
                 if (fd < 0) {
                     libssh2_sftp_close_handle(handle)
@@ -261,7 +267,9 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
                                 (readCount.toInt() - offset).toULong()
                             )
                             if (written < 0L) {
-                                return@withSecurityScopeIfNeeded Result.failure(Exception("SFTP 上传失败"))
+                                return@withSecurityScopeIfNeeded Result.failure(
+                                    Exception(AppStrings.ui_sftp_upload_failed)
+                                )
                             }
                             offset += written.toInt()
                             doneBytes += written
@@ -289,7 +297,7 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
                 target.encodeToByteArray().size.toUInt(),
                 LIBSSH2_SFTP_RENAME_OVERWRITE.toLong()
             )
-            if (rc == 0) Result.success(true) else Result.failure(Exception("SFTP 重命名失败"))
+            if (rc == 0) Result.success(true) else Result.failure(Exception(AppStrings.ui_sftp_rename_failed))
         }
     }
 
@@ -301,7 +309,7 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
             } else {
                 libssh2_sftp_unlink_ex(sftp, normalized, normalized.encodeToByteArray().size.toUInt())
             }
-            if (rc == 0) Result.success(true) else Result.failure(Exception("SFTP 删除失败"))
+            if (rc == 0) Result.success(true) else Result.failure(Exception(AppStrings.ui_sftp_delete_failed))
         }
     }
 
@@ -314,7 +322,11 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
                 normalized.encodeToByteArray().size.toUInt(),
                 0L
             )
-            if (rc == 0) Result.success(true) else Result.failure(Exception("SFTP 创建目录失败"))
+            if (rc == 0) {
+                Result.success(true)
+            } else {
+                Result.failure(Exception(AppStrings.ui_sftp_directory_creation_failed))
+            }
         }
     }
 
@@ -328,7 +340,7 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
                 (LIBSSH2_FXF_CREAT or LIBSSH2_FXF_WRITE or LIBSSH2_FXF_TRUNC).toULong(),
                 0L,
                 LIBSSH2_SFTP_OPENFILE
-            ) ?: return@withSftp Result.failure(Exception("SFTP 创建文件失败"))
+            ) ?: return@withSftp Result.failure(Exception(AppStrings.ui_sftp_file_creation_failed))
             libssh2_sftp_close_handle(handle)
             Result.success(true)
         }
@@ -347,31 +359,40 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
         val port = resolved.port ?: 22
         val sftpExtras = network.extras.sftp
         val authHint = if (sftpExtras.privateKey.isNotBlank()) "key" else "password"
-        val knownHostsHint = if (sftpExtras.knownHosts.isNotBlank()) "known_hosts=provided" else "known_hosts=any"
+        val knownHostsHint = if (sftpExtras.knownHosts.isNotBlank()) "known_hosts=provided" else "known_hosts=missing"
         LogKit.i(AppStrings.ui_sftp_connection_arg0_arg1_user_arg2_auth_arg3_arg4.format(arg0 = host, arg1 = (port).toString(), arg2 = network.username, arg3 = authHint, arg4 = knownHostsHint))
+        if (sftpExtras.knownHosts.isBlank()) {
+            return@withContext Result.failure(
+                IllegalStateException(AppStrings.ui_sftp_known_hosts_missing_connection_rejected)
+            )
+        }
         try {
             if (libssh2_init(0) != 0) {
-                return@withContext Result.failure(Exception("初始化 SFTP 失败"))
+                return@withContext Result.failure(Exception(AppStrings.ui_sftp_initialization_failed))
             }
             socketFd = connectSocket(host, port)
             if (socketFd < 0) {
-                return@withContext Result.failure(Exception("连接 SFTP 服务器失败"))
+                return@withContext Result.failure(Exception(AppStrings.ui_sftp_server_connection_failed))
             }
             session = libssh2_session_init_ex(null, null, null, null)
-                ?: return@withContext Result.failure(Exception("初始化 SFTP 会话失败"))
+                ?: return@withContext Result.failure(Exception(AppStrings.ui_sftp_session_initialization_failed))
             detectLibssh2Stub(session)?.let { message ->
                 LogKit.w(message)
                 return@withContext Result.failure(IllegalStateException(message))
             }
             libssh2_session_set_blocking(session, 1)
             if (libssh2_session_handshake(session, socketFd) != 0) {
-                return@withContext Result.failure(Exception(sessionError(session, "SFTP 握手失败")))
+                return@withContext Result.failure(
+                    Exception(sessionError(session, AppStrings.ui_sftp_handshake_failed))
+                )
             }
             if (sftpExtras.knownHosts.isNotBlank()) {
                 knownHostsPath = writeTempFile("known_hosts", sftpExtras.knownHosts)
                 knownHosts = libssh2_knownhost_init(session)
                 if (knownHosts == null) {
-                    return@withContext Result.failure(Exception("初始化 known_hosts 失败"))
+                    return@withContext Result.failure(
+                        Exception(AppStrings.ui_sftp_known_hosts_initialization_failed)
+                    )
                 }
                 val readRc = libssh2_knownhost_readfile(
                     knownHosts,
@@ -379,13 +400,13 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
                     LIBSSH2_KNOWNHOST_FILE_OPENSSH
                 )
                 if (readRc < 0) {
-                    return@withContext Result.failure(Exception("读取 known_hosts 失败"))
+                    return@withContext Result.failure(Exception(AppStrings.ui_sftp_known_hosts_read_failed))
                 }
                 memScoped {
                     val keyLen = alloc<size_tVar>()
                     val keyType = alloc<IntVar>()
                     val hostKey = libssh2_session_hostkey(session, keyLen.ptr, keyType.ptr)
-                        ?: return@withContext Result.failure(Exception("获取主机密钥失败"))
+                        ?: return@withContext Result.failure(Exception(AppStrings.ui_sftp_host_key_fetch_failed))
                     val hostCstr = host.cstr
                     val check = libssh2_knownhost_checkp(
                         knownHosts,
@@ -397,7 +418,9 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
                         null
                     )
                     if (check != LIBSSH2_KNOWNHOST_CHECK_MATCH) {
-                        return@withContext Result.failure(Exception("known_hosts 校验失败"))
+                        return@withContext Result.failure(
+                            Exception(AppStrings.ui_sftp_known_hosts_verification_failed)
+                        )
                     }
                 }
             }
@@ -422,11 +445,15 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
                 )
             }
             if (authResult != 0) {
-                return@withContext Result.failure(Exception(sessionError(session, "SFTP 认证失败")))
+                return@withContext Result.failure(
+                    Exception(sessionError(session, AppStrings.ui_sftp_authentication_failed))
+                )
             }
             sftp = libssh2_sftp_init(session)
-                ?: return@withContext Result.failure(Exception(sessionError(session, "SFTP 初始化失败")))
-            LogKit.i("SFTP 已连接: $host:$port")
+                ?: return@withContext Result.failure(
+                    Exception(sessionError(session, AppStrings.ui_sftp_initialization_failed))
+                )
+            LogKit.i(AppStrings.ui_sftp_connected_arg0_arg1.format(arg0 = host, arg1 = port))
             block(sftp)
         } catch (e: Exception) {
             LogKit.w(AppStrings.ui_sftp_operation_failed_arg0.format(arg0 = (e.message).toString()), e)

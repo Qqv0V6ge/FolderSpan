@@ -35,6 +35,23 @@ import kotlin.time.Duration.Companion.milliseconds
 
 class DevicePathServiceTest {
     @Test
+    fun webRtcPeerTokenIsBoundToTheApprovedDevice() {
+        val database = createInMemoryDatabase()
+        val certificateState = DeviceCertificateState(database)
+        val service = DevicePathService(certificateState) { "local-device" }
+        val token = "token-bound-to-peer-a"
+        certificateState.setDeviceTokenAndPermission(
+            deviceId = "peer-a",
+            token = token,
+            roleId = 1L,
+        )
+
+        assertTrue(service.isAuthorizedWebRtcPeerToken(token, "peer-a"))
+        assertFalse(service.isAuthorizedWebRtcPeerToken(token, "peer-b"))
+        assertFalse(service.isAuthorizedWebRtcPeerToken(token, ""))
+    }
+
+    @Test
     fun defaultDevicePathAdapterAllowsDirectoryListingForAdminToken() = runBlocking {
         val database = createInMemoryDatabase()
         val certificateState = DeviceCertificateState(database)

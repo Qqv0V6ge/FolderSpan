@@ -2,6 +2,7 @@ package com.folderspan.share
 
 import android.app.Activity
 import android.content.ClipData
+import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -32,7 +33,7 @@ class ShareIntentHandler(
         return intent != null && when (intent.action) {
             Intent.ACTION_SEND -> hasSendData(intent)
             Intent.ACTION_SEND_MULTIPLE -> hasSendMultipleData(intent)
-            Intent.ACTION_VIEW -> intent.data != null
+            Intent.ACTION_VIEW -> hasGrantedContentViewUri(intent)
             else -> false
         }
     }
@@ -152,13 +153,20 @@ class ShareIntentHandler(
     }
 
     /**
-     * 响应 ACTION_VIEW：直接打开外部传入的文件 URI。
+     * 响应 ACTION_VIEW：展示外部传入文件的元数据。
      */
     private fun handleView(intent: Intent, onComplete: () -> Unit): Boolean {
+        if (!hasGrantedContentViewUri(intent)) return false
         val uri = intent.data ?: return false
         openHomeScreen()
         ShareHandler.handleOpenFile(activity, fileState, uri, onComplete)
         return true
+    }
+
+    private fun hasGrantedContentViewUri(intent: Intent): Boolean {
+        val uri = intent.data ?: return false
+        if (uri.scheme != ContentResolver.SCHEME_CONTENT) return false
+        return intent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0
     }
 
     private fun handleSharedFiles(uris: List<Uri>, onComplete: () -> Unit) {

@@ -69,11 +69,11 @@ class SegmentedTlsIdentityContainerTest {
 private object XorTestSegmentCipher : TlsIdentitySegmentCipher {
     override val ivSize: Int = 4
 
-    override fun encrypt(plain: ByteArray, iv: ByteArray): ByteArray {
+    override fun encrypt(plain: ByteArray, iv: ByteArray, associatedData: ByteArray): ByteArray {
         return xor(plain, iv)
     }
 
-    override fun decrypt(encrypted: ByteArray, iv: ByteArray): ByteArray {
+    override fun decrypt(encrypted: ByteArray, iv: ByteArray, associatedData: ByteArray): ByteArray {
         return xor(encrypted, iv)
     }
 

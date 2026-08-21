@@ -1,5 +1,7 @@
 package com.folderspan.service.webrtc.signaling
 
+import strings.AppStrings
+
 import com.folderspan.extensions.randomString
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -205,6 +207,13 @@ class HttpWebRtcSignalingHub {
                 accepted = false,
                 code = "INVALID_MESSAGE",
                 message = "Signaling message fields are too long"
+            )
+        }
+        if (message.type == "connect-approved" && from.role != HttpWebRtcSignalingRole.Host) {
+            return HttpWebRtcSignalResponse(
+                accepted = false,
+                code = "PEER_NOT_ALLOWED",
+                message = AppStrings.ui_webrtc_only_host_can_approve_browser_connection,
             )
         }
         if (!allowSend(normalizedClientId)) {

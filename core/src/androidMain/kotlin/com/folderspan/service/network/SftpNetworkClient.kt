@@ -15,7 +15,7 @@ import okio.Path.Companion.toPath
 import okio.buffer
 import org.apache.sshd.client.SshClient
 import org.apache.sshd.client.config.hosts.KnownHostEntry
-import org.apache.sshd.client.keyverifier.AcceptAllServerKeyVerifier
+import org.apache.sshd.client.keyverifier.RejectAllServerKeyVerifier
 import org.apache.sshd.client.keyverifier.ServerKeyVerifier
 import org.apache.sshd.client.session.ClientSession
 import org.apache.sshd.common.NamedResource
@@ -43,22 +43,16 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient, 
         val port = resolved.port ?: 22
         val sftpExtras = network.extras.sftp
         val authHint = if (sftpExtras.privateKey.isNotBlank()) "key" else "password"
-        val knownHostsHint = if (sftpExtras.knownHosts.isNotBlank()) "known_hosts=provided" else "known_hosts=any"
+        val knownHostsHint = if (sftpExtras.knownHosts.isNotBlank()) "known_hosts=provided" else "known_hosts=missing"
         LogKit.i(AppStrings.ui_sftp_connection_arg0_arg1_user_arg2_auth_arg3_arg4.format(arg0 = host, arg1 = (port).toString(), arg2 = network.username, arg3 = authHint, arg4 = knownHostsHint))
         try {
             client = SshClient.setUpDefaultClient()
             client.start()
-            if (sftpExtras.knownHosts.isNotBlank()) {
-                val entries = loadKnownHostEntries(sftpExtras.knownHosts)
-                if (entries.isNotEmpty()) {
-                    client.serverKeyVerifier = buildKnownHostsVerifier(entries, host, port)
-                } else {
-                    LogKit.w(AppStrings.ui_sftp_known_hosts_resolution_failed_falling_back_accepting_all)
-                    client.serverKeyVerifier = AcceptAllServerKeyVerifier.INSTANCE
-                }
-            } else {
-                client.serverKeyVerifier = AcceptAllServerKeyVerifier.INSTANCE
-            }
+            client.serverKeyVerifier = resolveSftpServerKeyVerifier(
+                knownHosts = sftpExtras.knownHosts,
+                host = host,
+                port = port,
+            )
             session = client.connect(network.username, host, port)
                 .verify(10_000)
                 .session
@@ -230,33 +224,6 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient, 
         return normalized + name
     }
 
-    private fun loadKnownHostEntries(knownHosts: String): List<KnownHostEntry> {
-        val content = knownHosts.trim()
-        if (content.isBlank()) return emptyList()
-        return runCatching {
-            ByteArrayInputStream(content.toByteArray())
-                .use { KnownHostEntry.readKnownHostEntries(it, true) }
-        }.getOrDefault(emptyList())
-    }
-
-    private fun buildKnownHostsVerifier(
-        entries: List<KnownHostEntry>,
-        host: String,
-        port: Int
-    ): ServerKeyVerifier {
-        return ServerKeyVerifier { session, _, key ->
-            val matching = entries.filter { entry -> entry.isHostMatch(host, port) }
-            if (matching.isEmpty()) {
-                return@ServerKeyVerifier true
-            }
-            matching.any { entry ->
-                val keyEntry = entry.keyEntry ?: return@any false
-                val resolved = runCatching { keyEntry.resolvePublicKey(session, null) }.getOrNull()
-                resolved != null && KeyUtils.compareKeys(resolved, key)
-            }
-        }
-    }
-
     private fun loadPrivateKeyPairs(
         privateKey: String,
         session: ClientSession?
@@ -276,20 +243,54 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient, 
     }
 }
 
+internal fun resolveSftpServerKeyVerifier(
+    knownHosts: String,
+    host: String,
+    port: Int,
+): ServerKeyVerifier {
+    if (knownHosts.isBlank()) return RejectAllServerKeyVerifier.INSTANCE
+    val entries = loadSftpKnownHostEntries(knownHosts)
+    require(entries.isNotEmpty()) { AppStrings.ui_sftp_known_hosts_unparseable_connection_rejected }
+    return buildSftpKnownHostsVerifier(entries, host, port)
+}
+
+private fun loadSftpKnownHostEntries(knownHosts: String): List<KnownHostEntry> {
+    return runCatching {
+        ByteArrayInputStream(knownHosts.trim().toByteArray())
+            .use { KnownHostEntry.readKnownHostEntries(it, true) }
+    }.getOrDefault(emptyList())
+}
+
+private fun buildSftpKnownHostsVerifier(
+    entries: List<KnownHostEntry>,
+    host: String,
+    port: Int,
+): ServerKeyVerifier {
+    return ServerKeyVerifier { session, _, key ->
+        entries
+            .filter { entry -> entry.isHostMatch(host, port) }
+            .any { entry ->
+                val keyEntry = entry.keyEntry ?: return@any false
+                val resolved = runCatching { keyEntry.resolvePublicKey(session, null) }.getOrNull()
+                resolved != null && KeyUtils.compareKeys(resolved, key)
+            }
+    }
+}
+
 internal fun copyFileWithSftpExtension(
     extension: CopyFileExtension?,
     sourcePath: String,
     targetPath: String,
 ) {
     if (extension == null || !extension.isSupported) {
-        throw NetworkUnsupportedException("SFTP 服务器不支持 copy-file 扩展，无法执行服务端复制")
+        throw NetworkUnsupportedException(AppStrings.ui_sftp_server_side_copy_unsupported)
     }
     try {
         extension.copyFile(sourcePath, targetPath, true)
     } catch (error: SftpException) {
         if (error.status == SftpConstants.SSH_FX_OP_UNSUPPORTED) {
             throw NetworkUnsupportedException(
-                "SFTP 服务器拒绝 copy-file 扩展: ${error.message}"
+                "${AppStrings.ui_sftp_server_rejected_copy_file_extension}: ${error.message}"
             )
         }
         throw error

@@ -2,9 +2,15 @@ package com.folderspan.service.http.tls
 
 import com.folderspan.utils.SettingsUtils
 import com.russhwolf.settings.MapSettings
+import java.io.ByteArrayOutputStream
+import java.io.DataOutputStream
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
+import java.security.MessageDigest
+import javax.crypto.Cipher
+import javax.crypto.spec.IvParameterSpec
+import javax.crypto.spec.SecretKeySpec
 import kotlin.io.path.ExperimentalPathApi
 import kotlin.io.path.deleteRecursively
 import kotlin.test.Test
@@ -52,6 +58,67 @@ class JvmTlsIdentityFileStoreTest {
             assertFailsWith<IOException> {
                 store.readIdentityPayload()
             }
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun rejectsAuthenticatedIdentityAfterCiphertextBitFlip() {
+        val directory = Files.createTempDirectory("fm-tls-store-tamper-test")
+        try {
+            val store = createStore(directory.toFile())
+            store.writeIdentityPayload("authenticated-payload".encodeToByteArray())
+            val identityFile = directory.resolve(store.identityFileName()).toFile()
+            val tampered = identityFile.readBytes().also { bytes ->
+                bytes[bytes.lastIndex] = (bytes.last().toInt() xor 0x01).toByte()
+            }
+            identityFile.writeBytes(tampered)
+
+            assertFailsWith<IOException> {
+                store.readIdentityPayload()
+            }
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun rejectsLegacyCbcIdentityWithoutMigration() {
+        val directory = Files.createTempDirectory("fm-tls-legacy-reject-test")
+        try {
+            val store = createStore(directory.toFile())
+            val payload = "legacy-persisted-identity".encodeToByteArray()
+            val identityFile = directory.resolve(store.identityFileName()).toFile()
+            val legacyBytes = encodeLegacyIdentityContainer(payload, TEST_KEY_MATERIAL)
+            identityFile.writeBytes(legacyBytes)
+
+            assertFailsWith<IOException> {
+                store.readIdentityPayload()
+            }
+            assertContentEquals(legacyBytes, identityFile.readBytes())
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun corruptPersistedIdentityIsNotSilentlyRegenerated() {
+        val directory = Files.createTempDirectory("fm-tls-no-regeneration-test")
+        try {
+            val store = createStore(directory.toFile())
+            store.writeIdentityPayload("persisted-identity".encodeToByteArray())
+            val identityFile = directory.resolve(store.identityFileName()).toFile()
+            val tampered = identityFile.readBytes().also { bytes ->
+                bytes[bytes.lastIndex] = (bytes.last().toInt() xor 0x01).toByte()
+            }
+            identityFile.writeBytes(tampered)
+            val bytesBeforeLoad = identityFile.readBytes()
+
+            assertFailsWith<IOException> {
+                DeviceTlsIdentity.loadOrCreateUncached(store, MapSettings())
+            }
+            assertContentEquals(bytesBeforeLoad, identityFile.readBytes())
         } finally {
             directory.deleteRecursively()
         }
@@ -152,17 +219,51 @@ class JvmTlsIdentityFileStoreTest {
         return if (replaceIdentityFile == null) {
             JvmTlsIdentityFileStore(
                 directory = directory,
-                keyMaterial = "test-device-key-material",
+                keyMaterial = TEST_KEY_MATERIAL,
                 random = random
             )
         } else {
             JvmTlsIdentityFileStore(
                 directory = directory,
-                keyMaterial = "test-device-key-material",
+                keyMaterial = TEST_KEY_MATERIAL,
                 random = random,
                 replaceIdentityFile = replaceIdentityFile
             )
         }
+    }
+
+    private companion object {
+        const val TEST_KEY_MATERIAL = "test-device-key-material"
+    }
+}
+
+private fun encodeLegacyIdentityContainer(payload: ByteArray, keyMaterial: String): ByteArray {
+    val key = SecretKeySpec(
+        MessageDigest.getInstance("SHA-256").digest(keyMaterial.encodeToByteArray()),
+        "AES",
+    )
+    val segments = listOf(
+        byteArrayOf(0x49) + payload,
+        byteArrayOf(0x52, 0x01, 0x02),
+        byteArrayOf(0x52, 0x03, 0x04),
+    )
+    return ByteArrayOutputStream().use { buffer ->
+        DataOutputStream(buffer).use { output ->
+            output.write(byteArrayOf(0x46, 0x53, 0x54, 0x4C, 0x53, 0x49, 0x44, 0x31))
+            output.writeByte(1)
+            output.writeByte(segments.size)
+            segments.forEachIndexed { index, plain ->
+                val iv = ByteArray(16) { offset -> (index * 16 + offset + 1).toByte() }
+                val cipher = Cipher.getInstance("AES/CBC/PKCS5Padding")
+                cipher.init(Cipher.ENCRYPT_MODE, key, IvParameterSpec(iv))
+                val encrypted = cipher.doFinal(plain)
+                output.writeShort(iv.size)
+                output.writeInt(encrypted.size)
+                output.write(iv)
+                output.write(encrypted)
+            }
+        }
+        buffer.toByteArray()
     }
 }
 

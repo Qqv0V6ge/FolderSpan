@@ -959,10 +959,10 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
     private suspend fun connectBrowserWebRtcDevice(connectDevice: SocketDevice) {
         val baseUrl = connectDevice.browserWebRtcBaseUrl()
         if (baseUrl.isBlank()) {
-            throw IllegalStateException("浏览器 WebRTC 连接地址不完整")
+            throw IllegalStateException(AppStrings.ui_browser_webrtc_connection_address_incomplete)
         }
         if (!canEnableBrowserWebRtc(baseUrl)) {
-            throw IllegalStateException("浏览器 WebRTC 页面必须是安全上下文，设备信令地址必须使用 HTTP")
+            throw IllegalStateException(AppStrings.ui_browser_webrtc_secure_page_requires_http_signaling)
         }
         if (
             browserWebRtcConnectionStatus.value == WebRtcConnectionStatus.Idle ||
@@ -1045,10 +1045,10 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
     private fun connectWebRtcDevice(connectDevice: SocketDevice) {
         val controller = resolveWebRtcControllerForPeer(connectDevice.id)
         if (controller.connectionStatus.value != WebRtcConnectionStatus.Connected) {
-            throw IllegalStateException("请先加入 WebRTC 房间")
+            throw IllegalStateException(AppStrings.ui_join_webrtc_room_first)
         }
         if (controller.peerSessionStates.value.none { item -> item.peer.id == connectDevice.id }) {
-            throw IllegalStateException("设备已不在当前房间中")
+            throw IllegalStateException(AppStrings.ui_device_no_longer_in_current_room)
         }
         controller.requestPeerConnection(connectDevice.id)
     }
@@ -1444,7 +1444,11 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
         webRtcIssuedTokens.put(deviceId, token)?.let { previous ->
             deviceCertificateState.removeToken(previous)
         }
-        deviceCertificateState.setTokenPermission(token, roleId)
+        deviceCertificateState.setDeviceTokenAndPermission(
+            deviceId = deviceId,
+            token = token,
+            roleId = roleId,
+        )
         return token
     }
 
@@ -1719,7 +1723,10 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
 
                     if (!response.status.isSuccess()) {
                         val error = readHttpResponseException(response)
-                        LogKit.w("共享短轮询失败: HTTP ${response.status.value} ${error.message}")
+                        LogKit.w(
+                            "${AppStrings.ui_share_short_poll_failed}: " +
+                                "HTTP ${response.status.value} ${error.message}"
+                        )
                         if (completedOnce) {
                             LogKit.i(AppStrings.ui_shared_connection_was_disconnected_abnormally_clean_up_session_deviceid.format(arg0 = device.id))
                             markShareDisconnected(device.id)

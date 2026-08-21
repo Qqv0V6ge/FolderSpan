@@ -29,6 +29,12 @@ class DevicePathService internal constructor(
     private val listLimiter: DirectoryListLimiter,
     private val localDeviceIdProvider: () -> String,
 ) {
+    internal fun isAuthorizedWebRtcPeerToken(authToken: String, remoteDeviceId: String): Boolean {
+        return remoteDeviceId.isNotBlank() &&
+            deviceCertificateState.getDeviceIdByToken(authToken) == remoteDeviceId &&
+            deviceCertificateState.isTokenValid(authToken)
+    }
+
     constructor(
         deviceCertificateState: DeviceCertificateState,
         localDeviceIdProvider: () -> String = {
@@ -50,7 +56,7 @@ class DevicePathService internal constructor(
     suspend fun list(authToken: String, request: ListRequest): Result<DevicePathEntries> {
         val authResult = ensureAuthorized(authToken)
         if (authResult.isFailure) {
-            return Result.failure(authResult.exceptionOrNull() ?: AuthorityException("无效的认证令牌"))
+            return Result.failure(authResult.exceptionOrNull() ?: AuthorityException(AppStrings.ui_auth_token_invalid))
         }
         SensitiveFileAccessPolicy.deniedException(request.path)?.let { error ->
             return Result.failure(error)
@@ -65,14 +71,14 @@ class DevicePathService internal constructor(
             return Result.failure(AuthorityException(AppStrings.error_path_access_denied))
         }
         if (request.path.isEmpty()) {
-            return Result.failure(IllegalArgumentException("路径不能为空"))
+            return Result.failure(IllegalArgumentException(AppStrings.ui_path_empty))
         }
 
         val fileAndFolder = listLimiter.withPermit {
             listDirectory(request.path)
         }
         if (fileAndFolder.isFailure) {
-            val error = fileAndFolder.exceptionOrNull() ?: Exception("获取路径失败")
+            val error = fileAndFolder.exceptionOrNull() ?: Exception(AppStrings.ui_path_lookup_failed)
             if (error is EmptyDataException) {
                 return Result.success(emptyMap())
             }
@@ -98,7 +104,7 @@ class DevicePathService internal constructor(
     suspend fun rootPaths(authToken: String): Result<List<PathInfo>> {
         val authResult = ensureAuthorized(authToken)
         if (authResult.isFailure) {
-            return Result.failure(authResult.exceptionOrNull() ?: AuthorityException("无效的认证令牌"))
+            return Result.failure(authResult.exceptionOrNull() ?: AuthorityException(AppStrings.ui_auth_token_invalid))
         }
         val rootPaths = withContext(Dispatchers.Default) {
             PathUtils.getRootPaths(FileAccessPermission.Allowed)
@@ -120,7 +126,7 @@ class DevicePathService internal constructor(
             authToken = authToken,
             path = request.path,
             permission = "read",
-            emptyPathMessage = "路径不能为空",
+            emptyPathMessage = AppStrings.ui_path_empty,
         ) {
             PathUtils.exists(FileAccessPermission.Allowed, request.path)
         }
@@ -131,7 +137,7 @@ class DevicePathService internal constructor(
             authToken = authToken,
             path = request.path,
             permission = "write",
-            emptyPathMessage = "路径不能为空",
+            emptyPathMessage = AppStrings.ui_path_empty,
         ) {
             PathUtils.createDirectoryIfNotExists(FileAccessPermission.Allowed, request.path)
             true
@@ -143,7 +149,7 @@ class DevicePathService internal constructor(
             authToken = authToken,
             path = request.path,
             permission = "remove",
-            emptyPathMessage = "路径不能为空",
+            emptyPathMessage = AppStrings.ui_path_empty,
         ) {
             PathUtils.deleteDirectory(FileAccessPermission.Allowed, request.path)
             true
@@ -159,7 +165,7 @@ class DevicePathService internal constructor(
     ): Result<Boolean> {
         val authResult = ensureAuthorized(authToken)
         if (authResult.isFailure) {
-            return Result.failure(authResult.exceptionOrNull() ?: AuthorityException("无效的认证令牌"))
+            return Result.failure(authResult.exceptionOrNull() ?: AuthorityException(AppStrings.ui_auth_token_invalid))
         }
         SensitiveFileAccessPolicy.deniedException(path)?.let { error ->
             return Result.failure(error)
@@ -179,16 +185,20 @@ class DevicePathService internal constructor(
         return withContext(Dispatchers.Default) {
             runCatching(block)
         }.onFailure { error ->
-            LogKit.e("设备路径操作失败: path=$path, permission=$permission, msg=${error.message}", error)
+            LogKit.e(
+                "${AppStrings.ui_device_path_operation_failed}: " +
+                    "path=$path, permission=$permission, msg=${error.message}",
+                error,
+            )
         }
     }
 
     private fun ensureAuthorized(authToken: String): Result<Unit> {
         if (authToken.isBlank()) {
-            return Result.failure(AuthorityException("无效的认证令牌"))
+            return Result.failure(AuthorityException(AppStrings.ui_auth_token_invalid))
         }
         if (!deviceCertificateState.isTokenValid(authToken)) {
-            return Result.failure(AuthorityException("无效的认证令牌"))
+            return Result.failure(AuthorityException(AppStrings.ui_auth_token_invalid))
         }
         return Result.success(Unit)
     }
