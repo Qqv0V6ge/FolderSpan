@@ -44,12 +44,6 @@ class SettingsScreen : AppScreenRoute {
                 onClick = { navigator.push(PageSettingsScreen()) }
             ),
             SettingItem(
-                id = "security",
-                title = AppStrings.ui_safe,
-                subtitle = AppStrings.ui_configure_local_sensitive_data_encryption_parameters,
-                onClick = { navigator.push(SecuritySettingsScreen()) }
-            ),
-            SettingItem(
                 id = "data-sync",
                 title = AppStrings.ui_data_synchronization,
                 subtitle = AppStrings.ui_manually_select_bookmarks_devices_roles_settings_other_data_sync,

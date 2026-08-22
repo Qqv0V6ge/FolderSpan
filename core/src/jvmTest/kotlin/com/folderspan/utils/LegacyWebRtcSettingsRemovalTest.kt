@@ -104,12 +104,17 @@ class LegacyWebRtcSettingsRemovalTest {
     }
 
     @Test
-    fun securitySettingsScreenDoesNotContainWebRtcSettings() {
-        val source = readProjectFile(
+    fun obsoleteSecuritySettingsScreenIsRemoved() {
+        val settingsScreen = readProjectFile(
+            "app/shared/src/commonMain/kotlin/com/folderspan/ui/screen/settings/SettingsScreen.kt"
+        )
+        val securitySettingsScreen = projectRoot().resolve(
             "app/shared/src/commonMain/kotlin/com/folderspan/ui/screen/settings/SecuritySettingsScreen.kt"
         )
 
-        assertFalse(source.contains("webrtc", ignoreCase = true), "SecuritySettingsScreen.kt should not contain WebRTC settings")
+        assertFalse(settingsScreen.contains("SecuritySettingsScreen"))
+        assertFalse(settingsScreen.contains("id = \"security\""))
+        assertFalse(Files.exists(securitySettingsScreen))
     }
 
     private fun readProjectFile(relativePath: String): String {

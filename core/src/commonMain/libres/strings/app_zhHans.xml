@@ -936,8 +936,6 @@
     <string name="ui_no_default_sharing_path_selected_automatic_startup_will_fail">未选择默认分享路径（自动启动将失效）</string>
     <string name="ui_this_week">本周</string>
     <string name="ui_local">本地</string>
-    <string name="ui_local_data_encryption">本地数据加密</string>
-    <string name="ui_local_credential_encryption_description">网盘口令和 WebRTC 凭据使用 AES-GCM 保存在本机。包装密钥存放在本机安全存储中，并随当前 Pro 配置目标一起同步，以便共用该配置的设备能够解密。设备发现与文件传输走 HTTPS，不使用这把密钥。</string>
     <string name="ui_local_file_management">本地文件管理</string>
     <string name="ui_local_source_file_path">本地源文件路径</string>
     <string name="ui_local_source_path">本地源路径</string>
@@ -1422,7 +1420,6 @@
     <string name="ui_configuration_exception">配置异常</string>
     <string name="ui_configure_quick_sharing_service_settings">配置快捷分享服务设置</string>
     <string name="ui_configure_file_sharing_service_settings">配置文件共享服务设置</string>
-    <string name="ui_configure_local_sensitive_data_encryption_parameters">查看本地敏感数据如何加密，以及如何随共用配置同步</string>
     <string name="ui_redo">重做</string>
     <string name="ui_restart">重启</string>
     <string name="ui_restart_application">重启应用</string>
