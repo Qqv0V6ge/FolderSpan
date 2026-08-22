@@ -3,7 +3,7 @@ package com.folderspan.ui.screen.mcp
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -15,6 +15,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
@@ -30,9 +31,21 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalTestApi::class)
 class McpManageScreenTest {
     @Test
-    fun responsiveLayoutUsesOneColumnOnNarrowWindowsAndTwoOnWideWindows() {
+    fun responsiveLayoutUsesOnlySingleOrTwoPaneModes() {
         assertEquals(1, mcpManageColumnCount(480.dp))
+        assertEquals(1, mcpManageColumnCount(839.dp))
+        assertEquals(2, mcpManageColumnCount(840.dp))
         assertEquals(2, mcpManageColumnCount(900.dp))
+        assertEquals(2, mcpManageColumnCount(2000.dp))
+    }
+
+    @Test
+    fun tokenGridColumnCountFollowsAvailableTokenPaneWidth() {
+        assertEquals(1, mcpTokenGridColumnCount(320.dp))
+        assertEquals(1, mcpTokenGridColumnCount(651.dp))
+        assertEquals(2, mcpTokenGridColumnCount(652.dp))
+        assertEquals(3, mcpTokenGridColumnCount(984.dp))
+        assertEquals(4, mcpTokenGridColumnCount(1600.dp))
     }
 
     @Test
@@ -129,6 +142,25 @@ class McpManageScreenTest {
     }
 
     @Test
+    fun extraWideLayoutKeepsFixedLeftPaneAndGivesRemainingWidthToTokens() = runComposeUiTest {
+        setContent {
+            MaterialTheme(colorScheme = lightColorScheme()) {
+                TestMcpLayout(width = 1600)
+            }
+        }
+
+        val service = onNodeWithTag("mcp-test-service").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val endpoints = onNodeWithTag("mcp-test-endpoints").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val tokens = onNodeWithTag("mcp-test-tokens").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+
+        assertEquals(service.left, endpoints.left)
+        assertTrue(endpoints.top > service.top)
+        assertEquals(service.top, tokens.top)
+        assertTrue(tokens.left > service.left)
+        assertTrue(tokens.width > service.width)
+    }
+
+    @Test
     fun responsiveLayoutUsesSuppliedDynamicLikeColorScheme() = runComposeUiTest {
         setContent {
             MaterialTheme(
@@ -185,6 +217,7 @@ class McpManageScreenTest {
         onNodeWithTag("mcp_token_details_toggle_token-1").performClick()
         onNodeWithTag("mcp_token_details_token-1").assertIsDisplayed()
         onAllNodesWithTag("mcp_token_details_token-2").assertCountEquals(0)
+        onAllNodesWithText("token-1").assertCountEquals(0)
 
         onNodeWithTag("mcp_token_details_toggle_token-1").performClick()
         waitForIdle()
@@ -230,12 +263,14 @@ private fun endpoint(scheme: String, host: String): McpAdvertisedEndpoint = McpA
 @Composable
 private fun TestMcpLayout(width: Int) {
     McpManageResponsiveLayout(
-        modifier = Modifier.size(width.dp, 560.dp),
-        primaryColumn = {
+        modifier = Modifier.requiredSize(width.dp, 560.dp),
+        serviceSection = {
             TestSectionCard("mcp-test-service")
+        },
+        endpointSection = {
             TestSectionCard("mcp-test-endpoints")
         },
-        secondaryColumn = {
+        tokenSection = {
             TestSectionCard("mcp-test-tokens")
         },
     )

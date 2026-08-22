@@ -558,7 +558,6 @@
     <string name="ui_mcp_token_disabled">Token disabled</string>
     <string name="ui_mcp_expand_token_details">Expand token details</string>
     <string name="ui_mcp_collapse_token_details">Collapse token details</string>
-    <string name="ui_mcp_lookup_id">Token ID</string>
     <string name="ui_mcp_scopes">Allowed actions</string>
     <string name="ui_mcp_scopes_description">When selected, a client using this token may perform that action in the corresponding area.</string>
     <string name="ui_mcp_read_only">View only</string>

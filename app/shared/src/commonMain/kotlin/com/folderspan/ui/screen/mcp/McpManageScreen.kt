@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -43,6 +44,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -52,6 +54,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MultiChoiceSegmentedButtonRow
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
@@ -262,7 +265,7 @@ internal object McpManageScreen : AppScreenRoute {
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(paddingValues),
-                primaryColumn = {
+                serviceSection = {
                     McpServiceSection(
                         settings = savedSettings,
                         status = status,
@@ -284,7 +287,8 @@ internal object McpManageScreen : AppScreenRoute {
                             .fillMaxWidth()
                             .testTag("mcp_service_card"),
                     )
-
+                },
+                endpointSection = {
                     McpEndpointSection(
                         status = status,
                         onShowQrCode = { qrCodeUrl = it },
@@ -303,7 +307,7 @@ internal object McpManageScreen : AppScreenRoute {
                             .testTag("mcp_endpoint_card"),
                     )
                 },
-                secondaryColumn = {
+                tokenSection = {
                     McpTokenSection(
                         tokens = tokens,
                         busy = busy,
@@ -563,7 +567,16 @@ internal fun filterMcpEndpoints(
     }
 }
 
-internal fun mcpManageColumnCount(width: Dp): Int = if (width >= 760.dp) 2 else 1
+internal fun mcpManageColumnCount(width: Dp): Int =
+    if (width >= McpDimensions.twoColumnBreakpoint) 2 else 1
+
+internal fun mcpTokenGridColumnCount(width: Dp): Int {
+    val columnWidth = McpDimensions.tokenItemMinWidth + McpDimensions.gap
+    val availableWidth = width + McpDimensions.gap
+    return (availableWidth.value / columnWidth.value)
+        .toInt()
+        .coerceIn(1, McpDimensions.maxTokenColumns)
+}
 
 internal fun mcpPermissionEditorColumnCount(width: Dp): Int =
     if (width >= McpDimensions.permissionGridBreakpoint) 2 else 1
@@ -571,8 +584,9 @@ internal fun mcpPermissionEditorColumnCount(width: Dp): Int =
 @Composable
 internal fun McpManageResponsiveLayout(
     modifier: Modifier = Modifier,
-    primaryColumn: @Composable ColumnScope.() -> Unit,
-    secondaryColumn: @Composable ColumnScope.() -> Unit,
+    serviceSection: @Composable ColumnScope.() -> Unit,
+    endpointSection: @Composable ColumnScope.() -> Unit,
+    tokenSection: @Composable ColumnScope.() -> Unit,
 ) {
     BoxWithConstraints(modifier = modifier) {
         val columnCount = mcpManageColumnCount(maxWidth)
@@ -583,7 +597,6 @@ internal fun McpManageResponsiveLayout(
         }
         LazyColumn(
             modifier = Modifier
-                .widthIn(max = McpDimensions.contentMaxWidth)
                 .fillMaxSize()
                 .align(Alignment.TopCenter)
                 .testTag("mcp_manage_layout"),
@@ -596,8 +609,9 @@ internal fun McpManageResponsiveLayout(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(McpDimensions.sectionGap),
                     ) {
-                        primaryColumn()
-                        secondaryColumn()
+                        serviceSection()
+                        endpointSection()
+                        tokenSection()
                     }
                 } else {
                     Row(
@@ -606,14 +620,15 @@ internal fun McpManageResponsiveLayout(
                         verticalAlignment = Alignment.Top,
                     ) {
                         Column(
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.width(McpDimensions.leftPaneWidth),
                             verticalArrangement = Arrangement.spacedBy(McpDimensions.sectionGap),
-                            content = primaryColumn,
-                        )
+                        ) {
+                            serviceSection()
+                            endpointSection()
+                        }
                         Column(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(McpDimensions.sectionGap),
-                            content = secondaryColumn,
+                            content = tokenSection,
                         )
                     }
                 }
@@ -1217,6 +1232,7 @@ private fun McpPermissionSummary(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun McpTokenSection(
     tokens: List<McpTokenRecord>,
@@ -1248,20 +1264,31 @@ private fun McpTokenSection(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        tokens.forEachIndexed { index, token ->
-            if (index > 0) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        if (tokens.isNotEmpty()) {
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val columnCount = mcpTokenGridColumnCount(maxWidth)
+                val totalGapWidth = McpDimensions.gap * (columnCount - 1)
+                val itemWidth = (maxWidth - totalGapWidth) / columnCount
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    maxItemsInEachRow = columnCount,
+                    horizontalArrangement = Arrangement.spacedBy(McpDimensions.gap),
+                    verticalArrangement = Arrangement.spacedBy(McpDimensions.gap),
+                ) {
+                    tokens.forEach { token ->
+                        McpTokenItem(
+                            token = token,
+                            onEdit = { onEdit(token) },
+                            onEnabledChange = { enabled -> onEnabledChange(token, enabled) },
+                            onRotate = { onRotate(token) },
+                            onDelete = { onDelete(token) },
+                            modifier = Modifier
+                                .width(itemWidth)
+                                .testTag("mcp_token_item_${token.lookupId}"),
+                        )
+                    }
+                }
             }
-            McpTokenItem(
-                token = token,
-                onEdit = { onEdit(token) },
-                onEnabledChange = { enabled -> onEnabledChange(token, enabled) },
-                onRotate = { onRotate(token) },
-                onDelete = { onDelete(token) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("mcp_token_item_${token.lookupId}"),
-            )
         }
     }
 }
@@ -1278,95 +1305,111 @@ internal fun McpTokenItem(
 ) {
     var expanded by remember(token.lookupId) { mutableStateOf(false) }
     val permissionLevel = mcpPermissionLevel(token.scopes)
-    Column(modifier = modifier) {
-        ListItem(
-            headlineContent = {
-                Text(
-                    text = token.name,
-                    style = MaterialTheme.typography.titleMedium,
-                )
-            },
-            supportingContent = {
-                Text(
-                    text = if (token.enabled) {
-                        permissionLevel.title()
-                    } else {
-                        "${AppStrings.ui_mcp_token_disabled} · ${permissionLevel.title()}"
-                    },
-                )
-            },
-            trailingContent = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Switch(
-                        checked = token.enabled,
-                        onCheckedChange = onEnabledChange,
+    val containerColor = if (token.enabled) {
+        MaterialTheme.colorScheme.surfaceContainerLow
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHighest
+    }
+    OutlinedCard(
+        modifier = modifier,
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.outlinedCardColors(containerColor = containerColor),
+    ) {
+        Column {
+            ListItem(
+                headlineContent = {
+                    Text(
+                        text = token.name,
+                        style = MaterialTheme.typography.titleMedium,
                     )
-                    IconButton(
-                        onClick = { expanded = !expanded },
-                        modifier = Modifier.testTag("mcp_token_details_toggle_${token.lookupId}"),
-                    ) {
-                        Icon(
-                            imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                            contentDescription = if (expanded) {
-                                AppStrings.ui_mcp_collapse_token_details
-                            } else {
-                                AppStrings.ui_mcp_expand_token_details
-                            },
-                        )
-                    }
-                }
-            },
-            colors = ListItemDefaults.colors(
-                containerColor = MaterialTheme.colorScheme.surface,
-                headlineColor = if (token.enabled) {
-                    MaterialTheme.colorScheme.onSurface
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
                 },
-                supportingColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            ),
-        )
+                supportingContent = {
+                    Text(
+                        text = if (token.enabled) {
+                            permissionLevel.title()
+                        } else {
+                            "${AppStrings.ui_mcp_token_disabled} · ${permissionLevel.title()}"
+                        },
+                    )
+                },
+                trailingContent = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Switch(
+                            checked = token.enabled,
+                            onCheckedChange = onEnabledChange,
+                            modifier = Modifier.sizeIn(
+                                minWidth = McpDimensions.touchTarget,
+                                minHeight = McpDimensions.touchTarget,
+                            ),
+                        )
+                        IconButton(
+                            onClick = { expanded = !expanded },
+                            modifier = Modifier
+                                .sizeIn(
+                                    minWidth = McpDimensions.touchTarget,
+                                    minHeight = McpDimensions.touchTarget,
+                                )
+                                .testTag("mcp_token_details_toggle_${token.lookupId}"),
+                        ) {
+                            Icon(
+                                imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                contentDescription = if (expanded) {
+                                    AppStrings.ui_mcp_collapse_token_details
+                                } else {
+                                    AppStrings.ui_mcp_expand_token_details
+                                },
+                            )
+                        }
+                    }
+                },
+                colors = ListItemDefaults.colors(
+                    containerColor = containerColor,
+                    headlineColor = if (token.enabled) {
+                        MaterialTheme.colorScheme.onSurface
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    supportingColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                ),
+            )
 
-        AnimatedVisibility(
-            visible = expanded,
-        ) {
-            Column(
-                modifier = Modifier.testTag("mcp_token_details_${token.lookupId}"),
-            ) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            AnimatedVisibility(visible = expanded) {
                 Column(
-                    modifier = Modifier.padding(McpDimensions.sectionContentPadding),
-                    verticalArrangement = Arrangement.spacedBy(McpDimensions.gap),
+                    modifier = Modifier.testTag("mcp_token_details_${token.lookupId}"),
                 ) {
-                    if (permissionLevel == McpPermissionLevel.Custom) {
-                        McpPermissionSummary(
-                            scopes = token.scopes,
-                            enabled = token.enabled,
-                        )
-                    }
-                    SelectionContainer {
-                        Text(
-                            text = "${AppStrings.ui_mcp_lookup_id}  ${token.lookupId}",
-                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(
-                            McpDimensions.smallGap,
-                            Alignment.End,
-                        ),
+                    Column(
+                        modifier = Modifier.padding(McpDimensions.sectionContentPadding),
+                        verticalArrangement = Arrangement.spacedBy(McpDimensions.gap),
                     ) {
-                        TextButton(onClick = onEdit) {
-                            Text(AppStrings.ui_edit)
+                        if (permissionLevel == McpPermissionLevel.Custom) {
+                            McpPermissionSummary(
+                                scopes = token.scopes,
+                                enabled = token.enabled,
+                            )
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         }
-                        TextButton(onClick = onRotate) {
-                            Text(AppStrings.ui_mcp_rotate_token)
-                        }
-                        TextButton(onClick = onDelete) {
-                            Text(AppStrings.ui_delete)
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(
+                                McpDimensions.smallGap,
+                                Alignment.End,
+                            ),
+                        ) {
+                            TextButton(onClick = onEdit) {
+                                Text(AppStrings.ui_edit)
+                            }
+                            TextButton(onClick = onRotate) {
+                                Text(AppStrings.ui_mcp_rotate_token)
+                            }
+                            TextButton(
+                                onClick = onDelete,
+                                colors = ButtonDefaults.textButtonColors(
+                                    contentColor = MaterialTheme.colorScheme.error,
+                                ),
+                            ) {
+                                Text(AppStrings.ui_delete)
+                            }
                         }
                     }
                 }
@@ -1787,8 +1830,11 @@ private fun McpTokenPreset.title(): String = when (this) {
 private object McpDimensions {
     val compactContentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp)
     val expandedContentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 24.dp)
-    val contentMaxWidth = 1040.dp
     val mediumWindowWidth = 600.dp
+    val twoColumnBreakpoint = 840.dp
+    val leftPaneWidth = 440.dp
+    val tokenItemMinWidth = 320.dp
+    const val maxTokenColumns = 4
     val sectionGap = 32.dp
     val sectionHeaderPadding = 8.dp
     val sectionContentPadding = 16.dp

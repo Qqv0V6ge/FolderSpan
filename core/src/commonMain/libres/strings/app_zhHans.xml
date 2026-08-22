@@ -558,7 +558,6 @@
     <string name="ui_mcp_token_disabled">令牌已禁用</string>
     <string name="ui_mcp_expand_token_details">展开令牌详情</string>
     <string name="ui_mcp_collapse_token_details">收起令牌详情</string>
-    <string name="ui_mcp_lookup_id">令牌 ID</string>
     <string name="ui_mcp_scopes">允许的操作</string>
     <string name="ui_mcp_scopes_description">勾选后，使用此令牌的客户端可以在对应范围内执行该操作。</string>
     <string name="ui_mcp_read_only">仅查看</string>
