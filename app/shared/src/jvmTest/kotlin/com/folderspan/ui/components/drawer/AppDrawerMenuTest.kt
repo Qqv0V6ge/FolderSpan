@@ -20,6 +20,7 @@ class AppDrawerMenuTest {
             MaterialTheme {
                 MoreOptionsDropdown(
                     onOpenFromClipboard = {},
+                    onPasteClipboardFiles = {},
                     onOpenFeedback = { navigator.push(ProRoutes.feedbackScreen()) },
                     onOpenSettings = {},
                     onExit = {},
@@ -30,6 +31,7 @@ class AppDrawerMenuTest {
         onNodeWithContentDescription(AppStrings.ui_more_options).performClick()
 
         onNodeWithText(AppStrings.ui_feedback_and_suggestions).assertIsDisplayed()
+        onNodeWithText(AppStrings.ui_paste_clipboard_files).assertIsDisplayed()
         onNodeWithText(AppStrings.ui_filter_type).assertDoesNotExist()
         onNodeWithText(AppStrings.ui_equipment).assertDoesNotExist()
         onNodeWithText(AppStrings.ui_share).assertDoesNotExist()

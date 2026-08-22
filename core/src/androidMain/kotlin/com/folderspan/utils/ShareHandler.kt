@@ -5,6 +5,7 @@ import strings.AppStrings
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.ContentResolver
+import android.content.Context
 import android.net.Uri
 import android.os.Environment
 import android.provider.DocumentsContract
@@ -20,7 +21,16 @@ import com.folderspan.data.main.share.SYSTEM_SHARE_DESK_ID
 import com.folderspan.data.main.share.Share
 import com.folderspan.data.main.share.buildSystemShareDesk
 import com.folderspan.ui.state.file.FileState
+import com.folderspan.ui.state.file.ExternalFileResourceLease
+import com.folderspan.ui.state.file.ExternalFileResourceLeaseRegistry
+import com.folderspan.ui.state.file.ExternalFileSkip
+import com.folderspan.ui.state.file.ExternalFileSkipReason
+import com.folderspan.ui.state.file.PreparedExternalFileBatch
 import com.folderspan.ui.state.file.ShareListDropRegistry
+import com.folderspan.ui.state.file.buildPreparedExternalFileBatch
+import com.folderspan.ui.state.file.clipboardImageFileName
+import com.folderspan.ui.state.file.externalFileStagingRootPath
+import com.folderspan.ui.state.file.newExternalFileLeaseId
 import com.folderspan.ui.state.file.normalizeShareListDropFiles
 import com.folderspan.ui.state.main.DeviceState
 import kotlinx.coroutines.CoroutineScope
@@ -174,18 +184,26 @@ object ShareHandler : KoinComponent {
     private fun getFileInfoFromUri(contentResolver: ContentResolver, uri: Uri): FileInfo? {
         return try {
             val mimeType = contentResolver.getType(uri)
-            contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-                if (!cursor.moveToFirst()) return null
+            val fallbackImageName = mimeType
+                ?.takeIf { item -> item.startsWith("image/", ignoreCase = true) }
+                ?.let { item -> clipboardImageFileName(System.currentTimeMillis(), mimeType = item) }
+            val queried = contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                if (!cursor.moveToFirst()) return@use null
                 val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
                 val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
                 val name = if (nameIndex != -1) cursor.getString(nameIndex) else null
-                if (name.isNullOrBlank()) return null
                 val size = if (sizeIndex != -1) cursor.getLong(sizeIndex) else 0L
-                FileInfo(name, size, mimeType)
+                val resolvedName = name?.takeIf { item -> item.isNotBlank() } ?: fallbackImageName
+                resolvedName?.let { item -> FileInfo(item, size, mimeType) }
             }
+            queried ?: fallbackImageName?.let { name -> FileInfo(name, 0L, mimeType) }
         } catch (e: Exception) {
             e.printStackTrace()
-            null
+            val mimeType = runCatching { contentResolver.getType(uri) }.getOrNull()
+            mimeType
+                ?.takeIf { item -> item.startsWith("image/", ignoreCase = true) }
+                ?.let { item -> clipboardImageFileName(System.currentTimeMillis(), mimeType = item) }
+                ?.let { name -> FileInfo(name, 0L, mimeType) }
         }
     }
 
@@ -530,22 +548,166 @@ object ShareHandler : KoinComponent {
         SharedUriFileRegistry.remove(paths)
     }
 
-    private fun collectDroppedEntries(activity: Activity, uri: Uri): List<DroppedFileEntry> {
-        val resolver = activity.contentResolver
+    /**
+     * 将剪贴板 URI 解析并流式暂存为本地文件批次。
+     * 与拖拽入口共用 URI/文档树枚举，暂存后不再依赖剪贴板授权的生命周期。
+     */
+    fun prepareClipboardFiles(context: Context, uris: List<Uri>): PreparedExternalFileBatch {
+        val uniqueUris = uris.distinctBy { item -> item.toString() }
+        if (uniqueUris.isEmpty()) return PreparedExternalFileBatch()
+
+        val leaseId = newExternalFileLeaseId()
+        val rootPath = externalFileStagingRootPath(leaseId)
+        val rootDirectory = File(rootPath)
+        if (!rootDirectory.mkdirs() && !rootDirectory.isDirectory) {
+            return PreparedExternalFileBatch(
+                skipped = uniqueUris.map {
+                    ExternalFileSkip(ExternalFileSkipReason.Unreadable)
+                },
+                representedItemCount = uniqueUris.size,
+            )
+        }
+
+        val skipped = mutableListOf<ExternalFileSkip>()
+        val usedTopLevelNames = mutableSetOf<String>()
+        uniqueUris.forEach { uri ->
+            val entries = runCatching { collectDroppedEntries(context, uri) }
+                .getOrDefault(emptyList())
+            if (entries.isEmpty()) {
+                skipped += ExternalFileSkip(ExternalFileSkipReason.Unsupported)
+                return@forEach
+            }
+
+            val originalTopName = entries.firstNotNullOfOrNull { entry ->
+                sanitizeClipboardRelativePath(entry.relativeName)
+                    ?.substringBefore('/')
+                    ?.takeIf { item -> item.isNotBlank() }
+            } ?: "clipboard-file"
+            val stagedTopName = reserveClipboardTopLevelName(originalTopName, usedTopLevelNames)
+            var uriProducedEntry = false
+            entries.forEach { entry ->
+                val normalizedRelative = sanitizeClipboardRelativePath(entry.relativeName)
+                if (normalizedRelative == null) {
+                    skipped += ExternalFileSkip(ExternalFileSkipReason.InvalidName)
+                    return@forEach
+                }
+                val adjustedRelative = normalizedRelative
+                    .split('/')
+                    .toMutableList()
+                    .also { segments -> segments[0] = stagedTopName }
+                    .joinToString("/")
+                val destination = File(rootDirectory, adjustedRelative)
+                val staged = if (entry.isDirectory) {
+                    destination.mkdirs() || destination.isDirectory
+                } else {
+                    stageClipboardEntry(context, entry.sourcePath, destination)
+                }
+                if (staged) {
+                    uriProducedEntry = true
+                } else {
+                    skipped += ExternalFileSkip(
+                        reason = if (entry.isDirectory) {
+                            ExternalFileSkipReason.Unsupported
+                        } else {
+                            ExternalFileSkipReason.Unreadable
+                        },
+                        displayName = normalizedRelative.substringAfterLast('/'),
+                    )
+                }
+            }
+            if (!uriProducedEntry) {
+                skipped += ExternalFileSkip(
+                    reason = ExternalFileSkipReason.Unreadable,
+                    displayName = originalTopName,
+                )
+            }
+        }
+
+        val preparedFiles = rootDirectory.listFiles().orEmpty().mapNotNull { file ->
+            FileUtils.getFile(FileAccessPermission.Allowed, file.absolutePath)
+                .getOrNull()
+                ?.withCopy(protocol = FileProtocol.Local, protocolId = "")
+        }
+        if (preparedFiles.isEmpty()) {
+            runCatching { PathUtils.deleteDirectory(FileAccessPermission.Allowed, rootPath) }
+            return PreparedExternalFileBatch(
+                skipped = skipped.ifEmpty {
+                    uniqueUris.map { ExternalFileSkip(ExternalFileSkipReason.Unreadable) }
+                },
+                representedItemCount = uniqueUris.size,
+            )
+        }
+
+        val lease = ExternalFileResourceLease(id = leaseId, rootPath = rootPath)
+        ExternalFileResourceLeaseRegistry.register(lease)
+        return buildPreparedExternalFileBatch(
+            files = preparedFiles,
+            skipped = skipped,
+            lease = lease,
+            representedItemCount = uniqueUris.size,
+        )
+    }
+
+    private fun stageClipboardEntry(context: Context, sourcePath: String, destination: File): Boolean {
+        val parent = destination.parentFile ?: return false
+        if (!parent.mkdirs() && !parent.isDirectory) return false
+        return runCatching {
+            val sourceStream = if (sourcePath.startsWith("content://", ignoreCase = true)) {
+                context.contentResolver.openInputStream(Uri.parse(sourcePath))
+            } else {
+                File(sourcePath).takeIf { file -> file.isFile }?.inputStream()
+            } ?: return@runCatching false
+            sourceStream.use { input ->
+                destination.outputStream().buffered().use { output -> input.copyTo(output) }
+            }
+            true
+        }.getOrElse {
+            runCatching { destination.delete() }
+            false
+        }
+    }
+
+    private fun sanitizeClipboardRelativePath(rawPath: String): String? {
+        val segments = rawPath
+            .replace('\\', '/')
+            .split('/')
+            .map { item -> item.trim() }
+            .filter { item -> item.isNotBlank() }
+        if (segments.any { item -> item == "." || item == ".." || '\u0000' in item }) return null
+        val sanitizedSegments = segments
+            .map { item -> item.replace('/', '-').replace('\\', '-') }
+        return sanitizedSegments.joinToString("/").takeIf { item -> item.isNotBlank() }
+    }
+
+    private fun reserveClipboardTopLevelName(name: String, usedNames: MutableSet<String>): String {
+        if (usedNames.add(name)) return name
+        val dotIndex = name.lastIndexOf('.').takeIf { index -> index > 0 } ?: name.length
+        val base = name.substring(0, dotIndex)
+        val extension = name.substring(dotIndex)
+        var index = 2
+        while (true) {
+            val candidate = "$base($index)$extension"
+            if (usedNames.add(candidate)) return candidate
+            index++
+        }
+    }
+
+    private fun collectDroppedEntries(context: Context, uri: Uri): List<DroppedFileEntry> {
+        val resolver = context.contentResolver
 
         if (DocumentsContract.isTreeUri(uri)) {
             val treeEntries = collectTreeUriEntries(resolver, uri)
             if (treeEntries.isNotEmpty()) return treeEntries
         }
 
-        if (DocumentsContract.isDocumentUri(activity, uri)) {
-            val documentEntries = collectDocumentUriEntries(activity, resolver, uri)
+        if (DocumentsContract.isDocumentUri(context, uri)) {
+            val documentEntries = collectDocumentUriEntries(context, resolver, uri)
             if (documentEntries.isNotEmpty()) return documentEntries
         }
 
         val info = getFileInfoFromUri(resolver, uri) ?: return emptyList()
         val isDirectory = info.mimeType == DocumentsContract.Document.MIME_TYPE_DIR
-        val resolvedLocalPath = resolveExternalStorageDocumentPath(activity, uri)
+        val resolvedLocalPath = resolveExternalStorageDocumentPath(context, uri)
 
         if (isDirectory && resolvedLocalPath != null) {
             val localEntries = collectLocalDirectoryEntries(
@@ -559,6 +721,7 @@ object ShareHandler : KoinComponent {
         } else {
             uri.toString()
         }
+        if (isDirectory) return emptyList()
         return listOf(
             DroppedFileEntry(
                 sourcePath = fallbackSourcePath,
@@ -682,11 +845,11 @@ object ShareHandler : KoinComponent {
     }
 
     private fun collectDocumentUriEntries(
-        activity: Activity,
+        context: Context,
         resolver: ContentResolver,
         documentUri: Uri
     ): List<DroppedFileEntry> {
-        if (!DocumentsContract.isDocumentUri(activity, documentUri)) return emptyList()
+        if (!DocumentsContract.isDocumentUri(context, documentUri)) return emptyList()
 
         val authority = documentUri.authority ?: return emptyList()
         val info = queryDocumentInfo(resolver, documentUri) ?: return emptyList()
@@ -753,13 +916,15 @@ object ShareHandler : KoinComponent {
             if (!visitedDocumentIds.add(documentId)) continue
             val childrenUri = runCatching { buildChildrenUri(documentId) }.getOrNull() ?: continue
 
-            runCatching {
-                resolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+            val listedDirectory = runCatching {
+                val cursor = resolver.query(childrenUri, projection, null, null, null)
+                    ?: return@runCatching false
+                cursor.use {
                     val idIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
                     val nameIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
                     val sizeIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
                     val mimeTypeIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
-                    if (idIndex == -1 || mimeTypeIndex == -1) return@use
+                    if (idIndex == -1 || mimeTypeIndex == -1) return@runCatching false
 
                     while (cursor.moveToNext()) {
                         val childId = cursor.getString(idIndex) ?: continue
@@ -797,6 +962,16 @@ object ShareHandler : KoinComponent {
                         )
                     }
                 }
+                true
+            }.getOrDefault(false)
+            if (listedDirectory) {
+                output += DroppedFileEntry(
+                    sourcePath = buildDocumentUri(documentId).toString(),
+                    relativeName = relativePath,
+                    size = 0,
+                    mimeType = DocumentsContract.Document.MIME_TYPE_DIR,
+                    isDirectory = true,
+                )
             }
         }
         return output
@@ -847,10 +1022,10 @@ object ShareHandler : KoinComponent {
         }.getOrNull()
     }
 
-    private fun resolveExternalStorageDocumentPath(activity: Activity, uri: Uri): String? {
+    private fun resolveExternalStorageDocumentPath(context: Context, uri: Uri): String? {
         if (uri.scheme != ContentResolver.SCHEME_CONTENT) return null
         if (uri.authority != "com.android.externalstorage.documents") return null
-        if (!DocumentsContract.isDocumentUri(activity, uri)) return null
+        if (!DocumentsContract.isDocumentUri(context, uri)) return null
 
         val documentId = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull() ?: return null
         if (documentId.startsWith("raw:")) {

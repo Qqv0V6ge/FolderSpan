@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.snapshots.SnapshotApplyConflictException
 import com.folderspan.data.StatusEnum
+import com.folderspan.ui.state.file.ExternalFileResourceLeaseRegistry
 import com.folderspan.utils.LogKit
 import kotlinx.coroutines.CancellationException
 import kotlin.time.Clock
@@ -174,7 +175,7 @@ class TaskState(
     }
 
     fun delete(key: Long): Boolean {
-        return withMutableTaskSnapshot {
+        val removed = withMutableTaskSnapshot {
             val removed = tasks.removeAll { item ->  item.key == key }
             clearSignals(key)
             if (removed) {
@@ -187,10 +188,12 @@ class TaskState(
             }
             removed
         }
+        if (removed) ExternalFileResourceLeaseRegistry.releaseTask(key)
+        return removed
     }
 
     fun delete(task: Task): Boolean {
-        return withMutableTaskSnapshot {
+        val removed = withMutableTaskSnapshot {
             val removed = tasks.removeAll { item ->  item.key == task.key }
             if (removed) {
                 clearSignals(task.key)
@@ -203,6 +206,8 @@ class TaskState(
             }
             removed
         }
+        if (removed) ExternalFileResourceLeaseRegistry.releaseTask(task.key)
+        return removed
     }
 
     fun updateStatus(task: Task, status: StatusEnum): Boolean {
@@ -800,9 +805,11 @@ class TaskState(
     private fun restorePersistedTasks() {
         val restored = runtimeStore.loadTaskSnapshots()
             .map(::normalizeRestoredTask)
-        if (restored.isEmpty()) return
-        tasks.addAll(restored)
-        notifyChanged()
+        if (restored.isNotEmpty()) {
+            tasks.addAll(restored)
+            notifyChanged()
+        }
+        ExternalFileResourceLeaseRegistry.restoreTaskBindings(restored)
     }
 
     private fun normalizeRestoredTask(task: Task): Task {

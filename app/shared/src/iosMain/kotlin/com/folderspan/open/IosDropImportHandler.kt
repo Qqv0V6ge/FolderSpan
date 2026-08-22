@@ -114,6 +114,10 @@ fun releaseIosDropImportResources() {
     ShareListDropResourceRegistry.releaseAll()
 }
 
+fun releaseIosPreparedExternalSource(path: String) {
+    cleanupStagedDropSource(path)
+}
+
 private suspend fun resolveDropImportTarget(fileState: FileState): DropImportTarget {
     val fallbackLocalPath = PathUtils.getHomePath().ifBlank { PathUtils.getAppPath() }
 
@@ -261,7 +265,12 @@ private fun cleanupStagedDropSource(path: String) {
     }
 
     runCatching {
-        FileUtils.deleteFile(FileAccessPermission.Allowed, normalizedPath).getOrThrow()
+        val source = FileUtils.getFile(FileAccessPermission.Allowed, normalizedPath).getOrNull()
+        if (source?.isDirectory == true) {
+            PathUtils.deleteDirectory(FileAccessPermission.Allowed, normalizedPath)
+        } else {
+            FileUtils.deleteFile(FileAccessPermission.Allowed, normalizedPath).getOrThrow()
+        }
     }.onFailure { error ->
         LogKit.w(AppStrings.ui_ios_drag_import_cleanup_failed_arg0.format(arg0 = (error.message).toString()), error)
     }

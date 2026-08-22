@@ -5,6 +5,19 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class ClipboardParserTest {
+    @Test
+    fun openClipboardParsingStillTreatsPlainPathsAndFileUrlsAsNavigationCandidates() {
+        val result = parseClipboardContent(
+            ClipboardContent(
+                texts = listOf("/tmp/from-text.txt\nfile:///tmp/from-url.txt"),
+                filePaths = emptyList(),
+            )
+        )
+
+        assertEquals(listOf("/tmp/from-text.txt", "/tmp/from-url.txt"), result.paths)
+        assertTrue(result.urls.isEmpty())
+    }
+
 
     @Test
     fun parseClipboardContent_detectsUrls() {

@@ -20,6 +20,10 @@
 - docs/security / FolderSpan 2026-08-21 全仓安全审计第二轮报告（FS-07 至 FS-10 已修复：FileProvider root-path、链路分享 content URI 旁路、WebRTC token 指纹缺失、iOS TLS 硬编码盐；含可折叠修复方案与防御性验证代码）：docs/security/2026-08-21-security-audit-round-2.md
 - docs/security / FolderSpan 2026-08-21 全仓安全审计第三轮报告（FS-11 至 FS-16 已修复：Pro 安装级缓存 DEK、AUTO_CONNECT 身份证明、CORS Origin 与 Host 同主机同端口、Android SEND grant、MCP 扫描 CIDR/端口约束、局域网 MCP 仅 HTTPS；含可折叠修复方案与防御性验证代码）：docs/security/2026-08-21-security-audit-round-3.md
 - docs/security / FolderSpan 敏感路径注册表与分级标记（含数据库、TLS 身份与 storage.salt、桌面 secure-settings 金库与凭据包装密钥、iOS Keychain、平台设置、运行态、MCP 暂存数据、编辑器恢复缓存及对外访问保护要求）：docs/security/sensitive-files-and-directories.md
+- openspec/changes/add-paste-files-from-clipboard / 剪贴板文件与图片内容粘贴变更提案（动机、能力范围、现有拖拽复用边界与影响）：openspec/changes/add-paste-files-from-clipboard/proposal.md
+- openspec/changes/add-paste-files-from-clipboard / 剪贴板文件与图片内容粘贴技术设计（公共导入协调、四平台图片/文件载荷准备、任务资源租约、焦点保护与迁移策略）：openspec/changes/add-paste-files-from-clipboard/design.md
+- openspec/changes/add-paste-files-from-clipboard / 剪贴板文件与图片内容粘贴实施任务清单（公共模型、图片转换、资源租约、平台适配、交互入口与验证矩阵）：openspec/changes/add-paste-files-from-clipboard/tasks.md
+- openspec/changes/add-paste-files-from-clipboard/specs/paste-clipboard-files / 跨平台剪贴板真实文件与图片内容粘贴行为规格（入口、图片转换、目标快照、多文件/目录、冲突任务、资源释放与失败反馈）：openspec/changes/add-paste-files-from-clipboard/specs/paste-clipboard-files/spec.md
 - data/main / DiskMenuPermission：core/src/commonMain/kotlin/com/folderspan/data/main/DiskMenuPermission.md
 - ui/components/drawer / 抽屉展开/收起：app/shared/src/commonMain/kotlin/com/folderspan/ui/components/drawer/README.md
 - service/http / AGENTS 指南（HTTP 客户端与 Raw HTTP 路由规范）：core/src/commonMain/kotlin/com/folderspan/service/http/AGENTS.md

@@ -57,9 +57,12 @@ internal class FileStateEntryReader(
         }
     }
 
-    suspend fun getFileAndFolder(path: String): Result<List<FileSimpleInfo>> {
+    suspend fun getFileAndFolder(path: String): Result<List<FileSimpleInfo>> =
+        getFileAndFolder(currentDesk(), path)
+
+    suspend fun getFileAndFolder(desk: DiskBase, path: String): Result<List<FileSimpleInfo>> {
         return withContext(Dispatchers.Default) {
-            when (val desk = currentDesk()) {
+            when (desk) {
                 is Local -> path.getFileAndFolder(FileAccessPermission.Allowed)
                 is Device -> desk.paths.getList(path, batchId = buildListRequestBatchId(desk))
                 is Share -> {
@@ -165,9 +168,11 @@ internal class FileStateEntryReader(
         }.flowOn(Dispatchers.Default)
     }
 
-    suspend fun getFile(path: String): Result<FileSimpleInfo> {
+    suspend fun getFile(path: String): Result<FileSimpleInfo> = getFile(currentDesk(), path)
+
+    suspend fun getFile(desk: DiskBase, path: String): Result<FileSimpleInfo> {
         return withContext(Dispatchers.Default) {
-            when (val desk = currentDesk()) {
+            when (desk) {
                 is Local -> FileUtils.getFile(FileAccessPermission.Allowed, path)
                 is Device -> desk.files.get(path)
                 is Share -> if (desk.protocol == ShareProtocol.System) {

@@ -172,6 +172,7 @@ class FileState : KoinComponent {
             webRtcBrowserZipDownloader = webRtcBrowserZipDownloader,
             pasteOperationPlanner = pasteOperationPlanner,
             getFileAndFolder = { path -> getFileAndFolder(path) },
+            getFileAndFolderForDesk = { desk, path -> entryReader.getFileAndFolder(desk, path) },
             getFile = { path -> getFile(path) },
             executeCopyTask = { task, src, dest -> executeCopyTask(task, src, dest) },
             executeMoveTask = { task, src, dest -> executeMoveTask(task, src, dest) },
@@ -181,6 +182,16 @@ class FileState : KoinComponent {
             resolveDevice = { preferredDesk, deviceId -> resolveDevice(preferredDesk, deviceId) },
             resolveNetworkAccess = { preferredDesk, protocolId -> resolveNetworkAccess(preferredDesk, protocolId) },
         )
+    }
+    private val externalFileImportCoordinator by lazy {
+        ExternalFileImportCoordinator { target, files, operationState, lease ->
+            pasteTaskExecutor.pasteExternalFiles(
+                target = target,
+                srcFiles = files,
+                fileOperationState = operationState,
+                lease = lease,
+            )
+        }
     }
     private val taskSubmissionCoordinator by lazy {
         FileStateTaskSubmissionCoordinator(
@@ -608,6 +619,54 @@ class FileState : KoinComponent {
         srcFiles = srcFiles,
         fileOperationState = fileOperationState,
     )
+
+    suspend fun captureExternalFileImportTarget(): ExternalFileImportTargetCapture {
+        val desk = _deskType.value
+        if (desk.menuPermission?.paste != true) {
+            return ExternalFileImportTargetCapture(failure = ExternalFileImportFailure.PermissionDenied)
+        }
+        val capturedPath = _path.value.ifBlank { _rootPath.value.path }
+        if (capturedPath.isBlank()) {
+            return ExternalFileImportTargetCapture(failure = ExternalFileImportFailure.TargetUnavailable)
+        }
+        val destination = getFile(capturedPath).getOrNull()
+        if (destination == null || !destination.isDirectory) {
+            return ExternalFileImportTargetCapture(failure = ExternalFileImportFailure.TargetUnavailable)
+        }
+        return ExternalFileImportTargetCapture(
+            target = ExternalFileImportTarget(
+                desk = desk,
+                destination = destination,
+                capturedPath = destination.path,
+            )
+        )
+    }
+
+    suspend fun pasteExternalFiles(
+        target: ExternalFileImportTarget,
+        batch: PreparedExternalFileBatch,
+        fileOperationState: FileOperationState,
+    ): ExternalFileImportResult {
+        val currentDestination = entryReader.getFile(target.desk, target.capturedPath).getOrNull()
+        if (
+            target.desk.menuPermission?.paste != true ||
+            currentDestination == null ||
+            !currentDestination.isDirectory ||
+            currentDestination.protocol != target.destination.protocol ||
+            currentDestination.protocolId != target.destination.protocolId
+        ) {
+            batch.lease?.let { lease -> ExternalFileResourceLeaseRegistry.releaseProducer(lease.id) }
+            return ExternalFileImportResult(
+                skipped = batch.skipped,
+                failure = ExternalFileImportFailure.TargetUnavailable,
+            )
+        }
+        return externalFileImportCoordinator.import(
+            target = target.copy(destination = currentDestination),
+            batch = batch,
+            fileOperationState = fileOperationState,
+        )
+    }
 
     // 执行移动粘贴并处理冲突
     suspend fun pasteMoveFile(

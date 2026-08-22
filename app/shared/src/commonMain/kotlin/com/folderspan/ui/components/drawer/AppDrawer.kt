@@ -34,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.folderspan.PlatformType
+import com.folderspan.clipboard.rememberClipboardFilePasteController
 import com.folderspan.crash.exitApp
 import com.folderspan.extensions.DeviceIcon
 import com.folderspan.pro.core.datastore.AuthSession
@@ -52,6 +53,7 @@ import com.folderspan.ui.screen.settings.SettingsScreen
 import com.folderspan.ui.screen.task.TaskListScreen
 import com.folderspan.ui.screen.task.TaskResultScreen
 import com.folderspan.ui.state.file.FileState
+import com.folderspan.ui.state.file.FileOperationState
 import com.folderspan.ui.state.main.*
 import com.folderspan.utils.SettingsUtils
 import com.seiko.imageloader.rememberImagePainter
@@ -74,6 +76,7 @@ fun AppDrawerContainer() {
     val drawerState = koinInject<MainDrawerState>()
     val deviceState = koinInject<DeviceState>()
     val fileState = koinInject<FileState>()
+    val fileOperationState = koinInject<FileOperationState>()
     val homeState = koinInject<HomeState>()
     val notificationState = koinInject<NotificationState>()
     val isDeviceAdd by deviceState.isDeviceAdd.collectAsState()
@@ -129,6 +132,7 @@ fun AppDrawerContainer() {
         accountUnread = accountNotificationState.unreadTotal,
     )
     val clipboardOpenState = rememberClipboardOpenState(fileState, homeState)
+    val clipboardFilePasteController = rememberClipboardFilePasteController(fileState, fileOperationState)
     fun navigateToAccount() {
         mainState.pushScreen(appDrawerAccountHeaderClickRoute())
     }
@@ -165,6 +169,7 @@ fun AppDrawerContainer() {
 
                 MoreOptionsDropdown(
                     onOpenFromClipboard = clipboardOpenState::openFromClipboard,
+                    onPasteClipboardFiles = clipboardFilePasteController::pasteFromClipboard,
                     onOpenFeedback = { mainState.pushScreen(ProRoutes.feedbackScreen()) },
                     onOpenSettings = { mainState.pushScreen(SettingsScreen()) },
                     onExit = ::exitApp,
@@ -575,6 +580,7 @@ private fun JsonObject?.objectValue(name: String): JsonObject? =
 @Composable
 internal fun MoreOptionsDropdown(
     onOpenFromClipboard: () -> Unit,
+    onPasteClipboardFiles: () -> Unit,
     onOpenFeedback: () -> Unit,
     onOpenSettings: () -> Unit,
     onExit: () -> Unit,
@@ -595,6 +601,14 @@ internal fun MoreOptionsDropdown(
                 text = { Text(AppStrings.ui_open_clipboard) },
                 onClick = {
                     onOpenFromClipboard()
+                    showDropdownMenu = false
+                }
+            )
+            DropdownMenuItem(
+                leadingIcon = { Icon(Icons.Default.FileCopy, null) },
+                text = { Text(AppStrings.ui_paste_clipboard_files) },
+                onClick = {
+                    onPasteClipboardFiles()
                     showDropdownMenu = false
                 }
             )

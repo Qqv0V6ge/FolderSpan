@@ -7,12 +7,13 @@ import strings.AppStrings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberCoroutineScope
+import com.folderspan.browser.BrowserExternalItem
+import com.folderspan.browser.stageBrowserExternalItems
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.file.ShareListDropRegistry
 import com.folderspan.ui.state.file.ShareListDropResourceRegistry
 import com.folderspan.ui.state.file.normalizeShareListDropFiles
 import com.folderspan.utils.LogKit
-import com.folderspan.utils.WebExternalFileSource
 import com.folderspan.utils.WebInMemoryFileStore
 import kotlinx.browser.document
 import kotlinx.coroutines.CoroutineStart
@@ -21,17 +22,8 @@ import kotlinx.coroutines.launch
 import org.w3c.dom.DataTransfer
 import org.w3c.dom.DragEvent
 import org.w3c.dom.events.Event
-import kotlin.io.encoding.Base64
 import kotlin.js.Promise
 import kotlin.time.Clock
-
-private external interface DroppedWebItem : JsAny {
-    val relativePath: String?
-    val isDirectory: Boolean?
-    val size: Double?
-    val lastModified: Double?
-    val source: JsAny?
-}
 
 @Composable
 fun ExternalFileDropEffect(fileState: FileState) {
@@ -85,16 +77,16 @@ private fun hasFilePayload(dataTransfer: DataTransfer): Boolean {
     return dataTransfer.files.length > 0
 }
 
-private suspend fun extractDroppedItems(dataTransfer: DataTransfer): List<DroppedWebItem> {
+private suspend fun extractDroppedItems(dataTransfer: DataTransfer): List<BrowserExternalItem> {
     val rawItems = runCatching {
         extractDroppedItemsPromise(dataTransfer).await()
     }.onFailure { error ->
         LogKit.e(AppStrings.ui_web_drag_drop_parsing_failed, error)
     }.getOrNull() ?: return emptyList()
-    return rawItems.unsafeCast<Array<DroppedWebItem>>().toList()
+    return rawItems.unsafeCast<Array<BrowserExternalItem>>().toList()
 }
 
-private suspend fun applyDroppedItems(fileState: FileState, droppedItems: List<DroppedWebItem>) {
+private suspend fun applyDroppedItems(fileState: FileState, droppedItems: List<BrowserExternalItem>) {
     if (droppedItems.isEmpty()) {
         LogKit.w(AppStrings.ui_share_drop_no_importable_content)
         return
@@ -106,31 +98,11 @@ private suspend fun applyDroppedItems(fileState: FileState, droppedItems: List<D
         WebInMemoryFileStore.overwriteDirectory("/", dropRootName)
     }
 
-    val directories = droppedItems
-        .asSequence()
-        .filter { item -> item.isDirectory == true }
-        .mapNotNull { item -> normalizeRelativePath(item.relativePath) }
-        .toSet()
-        .sortedWith(
-            compareBy<String> { path -> path.count { char -> char == '/' } }
-                .thenBy { path -> path }
-        )
-    directories.forEach { relativePath ->
-        WebInMemoryFileStore.overwriteDirectory(basePath, relativePath)
-    }
-
-    droppedItems.forEach { item ->
-        if (item.isDirectory == true) return@forEach
-        val relativePath = normalizeRelativePath(item.relativePath) ?: return@forEach
-        val size = item.size?.toLong()?.coerceAtLeast(0L) ?: 0L
-        val lastModified = item.lastModified?.toLong()?.takeIf { value -> value > 0L }
-        val source = item.source?.let { source -> BrowserFileSource(source) }
-        WebInMemoryFileStore.putFile(basePath, relativePath, size, lastModified, source)
-    }
+    val staged = stageBrowserExternalItems(basePath, droppedItems)
 
     if (deliverToShareList) {
         val topLevelFiles = normalizeShareListDropFiles(
-            WebInMemoryFileStore.list(basePath).getOrDefault(emptyList())
+            staged.files
         )
         if (topLevelFiles.isEmpty()) {
             WebInMemoryFileStore.delete(basePath)
@@ -147,61 +119,6 @@ private suspend fun applyDroppedItems(fileState: FileState, droppedItems: List<D
     } else {
         fileState.updateFileAndFolder()
     }
-}
-
-private fun normalizeRelativePath(raw: String?): String? {
-    val value = raw?.trim()?.replace('\\', '/') ?: return null
-    if (value.isBlank()) return null
-    var normalized = value.trimStart('/').replace(Regex("/{2,}"), "/")
-    while (normalized.length > 1 && normalized.endsWith("/")) {
-        normalized = normalized.dropLast(1)
-    }
-    return normalized.takeIf { item -> item.isNotBlank() }
-}
-
-private class BrowserFileSource(
-    private val source: JsAny,
-) : WebExternalFileSource {
-    override suspend fun readRange(start: Long, endExclusive: Long): Result<ByteArray> {
-        if (start !in 0L..endExclusive) return Result.failure(Exception("无效的范围"))
-        val base64 = runCatching {
-            readBrowserFileRangeBase64(source, start.toDouble(), endExclusive.toDouble()).await()
-        }.getOrElse { error ->
-            return Result.failure(error)
-        }
-        return runCatching { Base64.decode(base64) }
-    }
-}
-
-private fun readBrowserFileRangeBase64(source: JsAny, start: Double, endExclusive: Double): Promise<String> {
-    val reader = js(
-        """
-        (function (source, start, endExclusive) {
-          function bytesToBase64(bytes) {
-            if (!bytes || bytes.length === 0) return "";
-            var binary = "";
-            var chunkSize = 0x8000;
-            for (var i = 0; i < bytes.length; i += chunkSize) {
-              var chunk = bytes.subarray(i, i + chunkSize);
-              binary += String.fromCharCode.apply(null, chunk);
-            }
-            return btoa(binary);
-          }
-
-          var safeStart = Math.max(0, Math.floor(Number(start) || 0));
-          var safeEnd = Math.max(safeStart, Math.floor(Number(endExclusive) || safeStart));
-          if (!source || !source.slice || !source.arrayBuffer) {
-            return Promise.reject(new Error(AppStrings.ui_file_object_not_readable));
-          }
-          return source.slice(safeStart, safeEnd)
-            .arrayBuffer()
-            .then(function (buffer) {
-              return bytesToBase64(new Uint8Array(buffer));
-            });
-        })
-        """
-    )
-    return reader(source, start, endExclusive).unsafeCast<Promise<String>>()
 }
 
 private fun extractDroppedItemsPromise(dataTransfer: DataTransfer): Promise<JsAny?> {

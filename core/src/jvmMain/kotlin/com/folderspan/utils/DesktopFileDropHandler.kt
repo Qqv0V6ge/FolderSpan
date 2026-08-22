@@ -77,15 +77,13 @@ object DesktopFileDropHandler {
                     val files = dtde.transferable.getTransferData(DataFlavor.javaFileListFlavor) as? List<*>
                         ?: return@runCatching false
                     val droppedFiles = files.filterIsInstance<File>()
-                    val target = droppedFiles.firstOrNull() ?: return@runCatching false
+                    val preparedBatch = prepareDesktopExternalFiles(droppedFiles)
+                    val preparedFiles = preparedBatch.files
+                    val target = preparedFiles.firstOrNull() ?: return@runCatching false
 
                     if (ShareListDropRegistry.hasReceiver()) {
                         val shareFiles = normalizeShareListDropFiles(
-                            droppedFiles.mapNotNull { file ->
-                                FileUtils.getFile(FileAccessPermission.Allowed, file.absolutePath)
-                                    .getOrNull()
-                                    ?.withCopy(protocol = FileProtocol.Local, protocolId = "")
-                            }
+                            preparedFiles
                         )
                         if (shareFiles.isEmpty()) {
                             LogKit.w(AppStrings.ui_share_drop_no_importable_content)
@@ -100,13 +98,13 @@ object DesktopFileDropHandler {
                         when (val desk = fileState.deskType.value) {
                             is Local -> {
                                 val targetPath = if (target.isDirectory) {
-                                    target.absolutePath
+                                    target.path
                                 } else {
-                                    target.parentFile?.absolutePath
+                                    File(target.path).parentFile?.absolutePath
                                 }
 
                                 if (targetPath.isNullOrBlank()) {
-                                    LogKit.d(AppStrings.ui_file_drag_drop_unable_identify_drag_target_arg0.format(arg0 = target.path))
+                                    LogKit.d(AppStrings.ui_file_drag_drop_unable_identify_drag_target_arg0.format(arg0 = target.name))
                                     return@launch
                                 }
 
@@ -115,7 +113,7 @@ object DesktopFileDropHandler {
                             }
 
                             is Device -> {
-                                val sourcePaths = droppedFiles.map { item -> item.absolutePath }
+                                val sourcePaths = preparedFiles.map { item -> item.path }
                                 homeState.requestDeviceDropUpload(desk.id, fileState.path.value, sourcePaths)
                             }
 
@@ -124,7 +122,7 @@ object DesktopFileDropHandler {
                                 if (permission?.paste == true) {
                                     val targetPath = fileState.path.value
                                         .ifBlank { fileState.rootPath.value.path }
-                                    val sourcePaths = droppedFiles.map { item -> item.absolutePath }
+                                    val sourcePaths = preparedFiles.map { item -> item.path }
                                     val dropTarget = resolveDropTarget(desk)
                                     if (dropTarget == null) {
                                         LogKit.d(AppStrings.ui_file_drag_drop_unable_identify_drag_target_arg0_4a4ddb37.format(arg0 = (desk::class.simpleName).toString()))

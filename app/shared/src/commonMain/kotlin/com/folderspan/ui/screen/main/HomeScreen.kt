@@ -18,6 +18,10 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.folderspan.clipboard.ClipboardFilePasteFeedbackBus
+import com.folderspan.clipboard.PlatformClipboardFilePasteEffect
+import com.folderspan.clipboard.clipboardFilePasteFeedbackMessage
+import com.folderspan.clipboard.rememberClipboardFilePasteController
 import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
@@ -72,13 +76,42 @@ object HomeScreen : AppScreenRoute {
         val homeState = koinInject<HomeState>()
         val path by fileState.path.collectAsState()
         val isCreateFolder by homeState.isCreateFolder.collectAsState()
+        val isRenameFile by homeState.isRenameFile.collectAsState()
+        val isViewFile by homeState.isViewFile.collectAsState()
+        val isRemoteOpenConfirmDialog by homeState.isRemoteOpenConfirmDialog.collectAsState()
+        val isDeviceDropUploadDialog by homeState.isDeviceDropUploadDialog.collectAsState()
         val deskType by fileState.deskType.collectAsState()
         val canWriteCurrentDesk = deskType.menuPermission?.write == true
 
+        val fileFilterState = koinInject<FileFilterState>()
+        val isSearchActive by fileFilterState.isSearchText.collectAsState()
         val fileOperationState = koinInject<FileOperationState>()
         val isWarningOperationDialog by fileOperationState.isWarningOperationDialog.collectAsState()
+        val clipboardFilePasteController = rememberClipboardFilePasteController(fileState, fileOperationState)
 
         val snackbarHostState = remember { SnackbarHostState() }
+        val isEditableOrModalContext = editPath ||
+            isCreateFolder ||
+            isSearchActive ||
+            isRenameFile ||
+            isViewFile ||
+            isRemoteOpenConfirmDialog ||
+            isDeviceDropUploadDialog ||
+            isWarningOperationDialog
+        val clipboardPasteEnabled = !isEditableOrModalContext
+        PlatformClipboardFilePasteEffect(
+            enabled = clipboardPasteEnabled,
+            onPasteRequest = clipboardFilePasteController::pasteFiles,
+        )
+        LaunchedEffect(snackbarHostState) {
+            ClipboardFilePasteFeedbackBus.events.collect { result ->
+                snackbarHostState.showSnackbar(
+                    message = clipboardFilePasteFeedbackMessage(result),
+                    withDismissAction = true,
+                    duration = SnackbarDuration.Short,
+                )
+            }
+        }
         AppScaffold(
             topBar = {
                 HomeTopBar(
@@ -633,6 +666,23 @@ object HomeScreen : AppScreenRoute {
         )
     }
 }
+
+internal fun shouldHandleClipboardFilePasteShortcut(
+    isFileBrowserActive: Boolean,
+    isEditableContext: Boolean,
+    isVKey: Boolean,
+    isCtrlPressed: Boolean,
+    isMetaPressed: Boolean,
+    isAltPressed: Boolean,
+    isShiftPressed: Boolean,
+    isKeyDown: Boolean,
+): Boolean = isFileBrowserActive &&
+    !isEditableContext &&
+    isVKey &&
+    (isCtrlPressed || isMetaPressed) &&
+    !isAltPressed &&
+    !isShiftPressed &&
+    isKeyDown
 
 internal data class HomeBottomBarPreviewState(
     val selectedFiles: List<FileSimpleInfo>,

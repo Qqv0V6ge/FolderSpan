@@ -66,6 +66,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
             extensions: [LocalNotifications.shared]
         )
         IosNotificationBootstrap.shared.initializeEventBridge()
+        IosClipboardFilePasteBridge.shared.start()
         AppNativeLocalization.installQuickActions(on: application)
         return true
     }

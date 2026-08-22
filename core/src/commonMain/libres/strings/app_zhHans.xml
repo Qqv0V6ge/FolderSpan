@@ -2554,4 +2554,12 @@
     <string name="ui_join_webrtc_room_first">请先加入 WebRTC 房间</string>
     <string name="ui_device_no_longer_in_current_room">设备已不在当前房间中</string>
     <string name="ui_share_short_poll_failed">共享短轮询失败</string>
+    <string name="ui_paste_clipboard_files">粘贴剪贴板文件</string>
+    <string name="ui_clipboard_file_paste_permission_denied">当前位置不允许粘贴文件</string>
+    <string name="ui_clipboard_file_paste_target_unavailable">原目标目录已不可用</string>
+    <string name="ui_clipboard_file_paste_no_files">剪贴板中没有文件</string>
+    <string name="ui_clipboard_file_paste_all_skipped">没有可导入的受支持剪贴板文件</string>
+    <string name="ui_clipboard_file_paste_read_failed">读取剪贴板文件失败</string>
+    <string name="ui_clipboard_file_paste_queued_arg0">已将 ${arg0} 个剪贴板文件加入任务</string>
+    <string name="ui_clipboard_file_paste_partial_arg0_arg1">已加入 ${arg0} 个剪贴板文件，跳过 ${arg1} 个</string>
 </resources>
