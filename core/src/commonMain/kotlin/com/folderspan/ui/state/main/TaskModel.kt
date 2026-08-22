@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import com.folderspan.data.StatusEnum
@@ -208,28 +209,29 @@ data class Task(
     }
 
     @Composable
-    fun ToStatusIcon() {
+    fun ToStatusIcon(tint: Color? = null) {
         when (status) {
             StatusEnum.SUCCESS -> Icon(
                 Icons.Default.CheckCircle,
                 null,
-                tint = MaterialTheme.colorScheme.primary
+                tint = tint ?: MaterialTheme.colorScheme.primary
             )
 
             StatusEnum.FAILURE -> Icon(
                 Icons.Outlined.ErrorOutline,
                 null,
-                tint = MaterialTheme.colorScheme.error
+                tint = tint ?: MaterialTheme.colorScheme.error
             )
 
             StatusEnum.PAUSE -> Icon(
                 Icons.Default.PauseCircle,
                 null,
-                tint = MaterialTheme.colorScheme.secondary
+                tint = tint ?: MaterialTheme.colorScheme.secondary
             )
 
             StatusEnum.LOADING -> CircularProgressIndicator(
                 modifier = Modifier.size(24.dp),
+                color = tint ?: MaterialTheme.colorScheme.primary,
                 strokeWidth = 3.dp
             )
         }

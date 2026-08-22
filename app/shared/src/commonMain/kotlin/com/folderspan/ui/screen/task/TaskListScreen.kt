@@ -2,6 +2,7 @@ package com.folderspan.ui.screen.task
 
 import strings.AppStrings
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.items
@@ -459,14 +460,27 @@ private fun TaskListItem(
         selected -> colorScheme.primaryContainer
         else -> colorScheme.surface
     }
+    val contentColor = when {
+        selected -> colorScheme.onPrimaryContainer
+        else -> colorScheme.onSurface
+    }
+    val supportingContentColor = when {
+        selected -> colorScheme.onPrimaryContainer
+        else -> colorScheme.onSurfaceVariant
+    }
 
     Card(
         modifier = modifier
             .fillMaxWidth(),
         colors = CardDefaults.cardColors(
-            containerColor = containerColor
+            containerColor = containerColor,
+            contentColor = contentColor,
         ),
-        border = CardDefaults.outlinedCardBorder(enabled = true),
+        border = if (selected) {
+            BorderStroke(2.dp, colorScheme.onPrimaryContainer)
+        } else {
+            CardDefaults.outlinedCardBorder(enabled = true)
+        },
         elevation = CardDefaults.cardElevation(
             defaultElevation = 0.dp
         )
@@ -491,7 +505,11 @@ private fun TaskListItem(
                         Checkbox(
                             checked = selected,
                             onCheckedChange = { onClick(task) },
-                            modifier = Modifier.padding(end = 8.dp)
+                            modifier = Modifier.padding(end = 8.dp),
+                            colors = CheckboxDefaults.colors(
+                                checkedColor = colorScheme.onPrimaryContainer,
+                                checkmarkColor = colorScheme.primaryContainer,
+                            ),
                         )
                     } else {
                         Surface(
@@ -528,20 +546,24 @@ private fun TaskListItem(
                         task.ToTitle(style = typography.titleMedium)
                         Spacer(Modifier.height(4.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            task.protocol.toIcon()
+                            task.protocol.toIcon(
+                                tint = if (selected) colorScheme.onPrimaryContainer else colorScheme.primary
+                            )
                             Spacer(Modifier.width(4.dp))
                             Text(
                                 text = task.values["path"] ?: "",
                                 style = typography.bodySmall,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                color = colorScheme.onSurfaceVariant
+                                color = supportingContentColor
                             )
                         }
                     }
 
                     // 右侧：状态图标
-                    task.ToStatusIcon()
+                    task.ToStatusIcon(
+                        tint = colorScheme.onPrimaryContainer.takeIf { selected }
+                    )
                 }
 
                 // 操作按钮行（非选择模式时显示）
@@ -652,8 +674,13 @@ private fun TaskListItem(
                                 .clip(RoundedCornerShape(4.dp))
                                 .height(8.dp),
                             color = when (task.status) {
-                                StatusEnum.PAUSE -> colorScheme.secondary
-                                else -> colorScheme.primary
+                                StatusEnum.PAUSE -> if (selected) contentColor else colorScheme.secondary
+                                else -> if (selected) contentColor else colorScheme.primary
+                            },
+                            trackColor = if (selected) {
+                                colorScheme.onPrimaryContainer.copy(alpha = 0.24f)
+                            } else {
+                                colorScheme.surfaceVariant
                             },
                         )
                         Spacer(Modifier.height(6.dp))
@@ -664,12 +691,12 @@ private fun TaskListItem(
                             Text(
                                 text = "$currentIndex / $total",
                                 style = typography.bodySmall,
-                                color = colorScheme.onSurfaceVariant
+                                color = supportingContentColor
                             )
                             Text(
                                 text = "${(progress * 100).toInt()}%",
                                 style = typography.bodySmall,
-                                color = colorScheme.primary,
+                                color = contentColor,
                                 fontWeight = FontWeight.Medium
                             )
                         }
@@ -681,7 +708,7 @@ private fun TaskListItem(
                             Text(
                                 text = AppStrings.ui_speed_arg0.format(arg0 = task.runtimeMetricSpeedText() ?: "--"),
                                 style = typography.bodySmall,
-                                color = colorScheme.onSurfaceVariant,
+                                color = supportingContentColor,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
@@ -689,7 +716,7 @@ private fun TaskListItem(
                             Text(
                                 text = AppStrings.ui_remaining_arg0.format(arg0 = task.runtimeMetricRemainingText() ?: "--"),
                                 style = typography.bodySmall,
-                                color = colorScheme.onSurfaceVariant,
+                                color = supportingContentColor,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
@@ -697,7 +724,7 @@ private fun TaskListItem(
                             Text(
                                 text = AppStrings.ui_parallel_arg0.format(arg0 = (task.activeParallelCount()).toString()),
                                 style = typography.bodySmall,
-                                color = colorScheme.onSurfaceVariant,
+                                color = supportingContentColor,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -741,7 +768,7 @@ private fun TaskListItem(
                             task.resultMessage(entry.key, entry.value)
                         } ?: AppStrings.ui_complete,
                         style = typography.bodySmall,
-                        color = colorScheme.primary
+                        color = if (selected) contentColor else colorScheme.primary
                     )
                 }
             }

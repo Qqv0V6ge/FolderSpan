@@ -11,6 +11,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.Serializable
 
@@ -24,7 +25,7 @@ enum class FileProtocol(type: String) {
 
 
 @Composable
-fun FileProtocol.toIcon() {
+fun FileProtocol.toIcon(tint: Color = MaterialTheme.colorScheme.primary) {
     when (this) {
         FileProtocol.Local -> {}
         FileProtocol.Device -> {
@@ -32,7 +33,7 @@ fun FileProtocol.toIcon() {
                 Icons.Default.Devices,
                 null,
                 Modifier.size(12.dp),
-                tint = MaterialTheme.colorScheme.primary
+                tint = tint
             )
             Spacer(Modifier.width(4.dp))
         }
@@ -42,13 +43,13 @@ fun FileProtocol.toIcon() {
                 Icons.Default.Share,
                 null,
                 Modifier.size(12.dp),
-                tint = MaterialTheme.colorScheme.primary
+                tint = tint
             )
             Spacer(Modifier.width(4.dp))
         }
 
         FileProtocol.Network -> {
-            Icon(Icons.Default.Public, null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.primary)
+            Icon(Icons.Default.Public, null, Modifier.size(12.dp), tint = tint)
             Spacer(Modifier.width(4.dp))
         }
     }
