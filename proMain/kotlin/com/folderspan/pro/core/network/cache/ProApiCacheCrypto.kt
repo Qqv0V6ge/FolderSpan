@@ -1,5 +1,6 @@
 package com.folderspan.pro.core.network.cache
 
+import com.folderspan.createSettings
 import com.folderspan.utils.secureRandomBytes
 import korlibs.crypto.AES
 import kotlin.io.encoding.Base64
@@ -86,18 +87,26 @@ internal data class ProApiCacheKeyMaterial(
 internal object EmbeddedProApiCacheKeyProvider : ProApiCacheKeyProvider {
     override fun keyMaterial(): ProApiCacheKeyMaterial {
         return ProApiCacheKeyMaterial(
-            encryptionKey = EMBEDDED_SECRET_KEY.copyOf(),
+            encryptionKey = installationDek(),
         )
     }
 
-    // 固定内置 key，不参与用户可配置加密设置，也不持久化到本地存储。
-    private val EMBEDDED_SECRET_KEY = byteArrayOf(
-        0x51, 0x0d, 0x77, 0x2a, 0x14, 0x63, 0x7e, 0x39,
-        0x5b, 0x21, 0x6c, 0x45, 0x33, 0x68, 0x12, 0x7a,
-        0x1f, 0x54, 0x6e, 0x29, 0x47, 0x70, 0x3c, 0x18,
-        0x65, 0x2f, 0x5d, 0x73, 0x0b, 0x41, 0x6a, 0x24,
-    )
+    private fun installationDek(): ByteArray {
+        val settings = createSettings()
+        val existing = settings.getString(PRO_HTTP_CACHE_DEK_KEY, "")
+        if (existing.isNotBlank()) {
+            val decoded = runCatching { Base64.decode(existing) }.getOrNull()
+            if (decoded != null && decoded.size == ProApiCacheKeyMaterial.KEY_SIZE_BYTES) {
+                return decoded
+            }
+        }
+        val bytes = secureRandomBytes(ProApiCacheKeyMaterial.KEY_SIZE_BYTES)
+        settings.putString(PRO_HTTP_CACHE_DEK_KEY, Base64.encode(bytes))
+        return bytes
+    }
 }
+
+internal const val PRO_HTTP_CACHE_DEK_KEY = "pro.httpCache.dek"
 
 internal object ProApiCacheAesGcm {
     fun encrypt(

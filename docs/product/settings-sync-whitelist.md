@@ -47,8 +47,8 @@
 | `settings.easyFileShare.deviceHideFile` | 是 | boolean | `false` | 快捷分享 | 分享到设备时默认隐藏文件。 |
 | `settings.easyFileShare.allowDeviceShare` | 是 | boolean | `true` | 快捷分享 | 允许其他设备分享给我。 |
 | `settings.easyFileShare.allowUpload` | 是 | boolean | `false` | 快捷分享 | 链接分享页面允许上传。 |
-| `settings.easyFileShare.autoUpdateLinkShareFiles` | 是 | boolean | `true` | 快捷分享 | 当前分享列表变化后自动更新已授权链接设备文件。 |
-| `settings.easyFileShare.autoUpdateDeviceShareFiles` | 是 | boolean | `true` | 快捷分享 | 当前分享列表变化后自动更新已分享设备文件。 |
+| `settings.easyFileShare.autoUpdateLinkShareFiles` | 是 | boolean | `false` | 快捷分享 | 当前分享列表变化后自动更新已授权链接设备文件。 |
+| `settings.easyFileShare.autoUpdateDeviceShareFiles` | 是 | boolean | `false` | 快捷分享 | 当前分享列表变化后自动更新已分享设备文件。 |
 | `settings.file.remoteOpenConfirm` | 是 | boolean | `true` | 安全/远程打开 | 远程打开文件前确认。 |
 | `settings.root.requestOnStartup` | 是 | boolean | `false` | 权限 | 启动时请求 Root 权限。 |
 | `settings.file.filter.showHidden` | 是 | boolean | `false` | 文件 | 显示隐藏文件。 |

@@ -173,25 +173,16 @@ object ShareHandler : KoinComponent {
      */
     private fun getFileInfoFromUri(contentResolver: ContentResolver, uri: Uri): FileInfo? {
         return try {
-            var name = "unknown"
-            var size = 0L
             val mimeType = contentResolver.getType(uri)
-
             contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
-
-                    if (nameIndex != -1) {
-                        name = cursor.getString(nameIndex)
-                    }
-                    if (sizeIndex != -1) {
-                        size = cursor.getLong(sizeIndex)
-                    }
-                }
+                if (!cursor.moveToFirst()) return null
+                val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+                val name = if (nameIndex != -1) cursor.getString(nameIndex) else null
+                if (name.isNullOrBlank()) return null
+                val size = if (sizeIndex != -1) cursor.getLong(sizeIndex) else 0L
+                FileInfo(name, size, mimeType)
             }
-
-            FileInfo(name, size, mimeType)
         } catch (e: Exception) {
             e.printStackTrace()
             null
@@ -857,7 +848,6 @@ object ShareHandler : KoinComponent {
     }
 
     private fun resolveExternalStorageDocumentPath(activity: Activity, uri: Uri): String? {
-        if (uri.scheme == "file") return uri.path
         if (uri.scheme != ContentResolver.SCHEME_CONTENT) return null
         if (uri.authority != "com.android.externalstorage.documents") return null
         if (!DocumentsContract.isDocumentUri(activity, uri)) return null

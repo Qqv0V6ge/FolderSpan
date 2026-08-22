@@ -27,6 +27,7 @@ actual class McpHttpService actual constructor(
                 "auto",
                 McpHttpRequestHandler.MAX_REQUEST_BODY_BYTES.toLong(),
                 handler::handle,
+                allowPlainHttpOnLan = false,
             ).also { item -> item.start(settings.port, bindLoopback = !settings.lanAccess) }
             startedLanAccess = settings.lanAccess
             McpHttpServiceStatus(

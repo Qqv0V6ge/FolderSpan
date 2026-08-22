@@ -4,7 +4,9 @@ import android.app.Activity
 import android.content.ClipData
 import android.content.ContentResolver
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Binder
 import android.os.Build
 import android.view.DragAndDropPermissions
 import android.view.DragEvent
@@ -48,7 +50,7 @@ class ShareIntentHandler(
         return intent != null && when (intent.action) {
             Intent.ACTION_SEND ->
                 intent.type?.startsWith("text/") != true &&
-                    intent.getParcelableUriExtra(Intent.EXTRA_STREAM) != null
+                    grantedShareUri(intent, intent.getParcelableUriExtra(Intent.EXTRA_STREAM)) != null
             Intent.ACTION_SEND_MULTIPLE -> hasSendMultipleData(intent)
             else -> false
         }
@@ -97,7 +99,7 @@ class ShareIntentHandler(
             }
 
             DragEvent.ACTION_DROP -> {
-                val uris = extractUris(event.clipData)
+                val uris = extractGrantedContentUris(event.clipData)
                 if (uris.isEmpty()) {
                     false
                 } else {
@@ -138,7 +140,7 @@ class ShareIntentHandler(
             ShareHandler.handleSharedText(activity, fileState, sharedText, onComplete)
             return true
         }
-        val uri = intent.getParcelableUriExtra(Intent.EXTRA_STREAM) ?: return false
+        val uri = grantedShareUri(intent, intent.getParcelableUriExtra(Intent.EXTRA_STREAM)) ?: return false
         handleSharedFiles(listOf(uri), onComplete)
         return true
     }
@@ -147,7 +149,8 @@ class ShareIntentHandler(
      * 响应 ACTION_SEND_MULTIPLE：批量导入分享的文件列表。
      */
     private fun handleSendMultiple(intent: Intent, onComplete: () -> Unit): Boolean {
-        val uris = intent.getParcelableUriListExtra(Intent.EXTRA_STREAM) ?: return false
+        val uris = grantedShareUris(intent, intent.getParcelableUriListExtra(Intent.EXTRA_STREAM))
+        if (uris.isEmpty()) return false
         handleSharedFiles(uris, onComplete)
         return true
     }
@@ -164,9 +167,25 @@ class ShareIntentHandler(
     }
 
     private fun hasGrantedContentViewUri(intent: Intent): Boolean {
-        val uri = intent.data ?: return false
-        if (uri.scheme != ContentResolver.SCHEME_CONTENT) return false
-        return intent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0
+        return grantedShareUri(intent, intent.data) != null
+    }
+
+    private fun grantedShareUri(intent: Intent, uri: Uri?): Uri? {
+        if (uri == null) return null
+        if (uri.scheme != ContentResolver.SCHEME_CONTENT) return null
+        if (intent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0) return uri
+        val granted = activity.checkUriPermission(
+            uri,
+            Binder.getCallingPid(),
+            Binder.getCallingUid(),
+            Intent.FLAG_GRANT_READ_URI_PERMISSION,
+        ) == PackageManager.PERMISSION_GRANTED
+        return uri.takeIf { granted }
+    }
+
+    private fun grantedShareUris(intent: Intent, uris: List<Uri>?): List<Uri> {
+        if (uris.isNullOrEmpty()) return emptyList()
+        return uris.mapNotNull { uri -> grantedShareUri(intent, uri) }
     }
 
     private fun handleSharedFiles(uris: List<Uri>, onComplete: () -> Unit) {
@@ -190,26 +209,25 @@ class ShareIntentHandler(
         return if (intent.type?.startsWith("text/") == true) {
             intent.getStringExtra(Intent.EXTRA_TEXT)?.isNotBlank() == true
         } else {
-            intent.getParcelableUriExtra(Intent.EXTRA_STREAM) != null
+            grantedShareUri(intent, intent.getParcelableUriExtra(Intent.EXTRA_STREAM)) != null
         }
     }
 
     private fun hasSendMultipleData(intent: Intent): Boolean {
-        return intent.getParcelableUriListExtra(Intent.EXTRA_STREAM)?.isNotEmpty() == true
+        return grantedShareUris(intent, intent.getParcelableUriListExtra(Intent.EXTRA_STREAM)).isNotEmpty()
     }
 
     private fun requestDropPermissions(event: DragEvent): DragAndDropPermissions? {
         return runCatching { activity.requestDragAndDropPermissions(event) }.getOrNull()
     }
 
-    private fun extractUris(clipData: ClipData?): List<Uri> {
+    private fun extractGrantedContentUris(clipData: ClipData?): List<Uri> {
         if (clipData == null) return emptyList()
         val uris = mutableListOf<Uri>()
         for (index in 0 until clipData.itemCount) {
-            val item = clipData.getItemAt(index)
-            item.uri?.let { uris += it }
-            if (item.uri == null) {
-                item.intent?.data?.let { uris += it }
+            val uri = clipData.getItemAt(index).uri ?: continue
+            if (uri.scheme == ContentResolver.SCHEME_CONTENT) {
+                uris += uri
             }
         }
         return uris.distinctBy { item -> item.toString() }

@@ -1,6 +1,7 @@
 package com.folderspan.service.data
 
 import com.folderspan.service.account.AccountDeviceProof
+import com.folderspan.service.http.tls.DeviceIdentityProof
 
 import com.folderspan.data.main.device.DeviceConnectType
 import com.folderspan.ui.state.file.DrawerBookmarkType
@@ -182,6 +183,7 @@ data class DeviceConnectRequest(
     @ProtoNumber(2) val shareNonce: String = "",
     @ProtoNumber(3) val authorizationMode: DeviceConnectAuthorizationMode,
     @ProtoNumber(4) val accountDeviceProof: AccountDeviceProof? = null,
+    @ProtoNumber(5) val identityProof: DeviceIdentityProof? = null,
 )
 
 @OptIn(ExperimentalSerializationApi::class)

@@ -175,6 +175,20 @@ class SensitiveFileAccessPolicyTest {
     }
 
     @Test
+    fun fileProviderExceptionRejectsProHttpCacheEvenWhenNestedUnderApplicationData() {
+        val cachePath = resolveDesktopApplicationDataDirectory()
+            .resolve("pro_http_cache")
+            .resolve("entry.bin")
+            .toString()
+        val classification = SensitiveFileAccessPolicy.classify(cachePath)
+
+        assertEquals(FileSensitivity.Sensitive, classification.sensitivity)
+        assertEquals("pro_http_cache", classification.category)
+        assertNotNull(SensitiveFileAccessPolicy.deniedExceptionForFileProvider(classification))
+        assertNotNull(SensitiveFileAccessPolicy.deniedExceptionForFileProvider(cachePath))
+    }
+
+    @Test
     fun androidFileProviderPathsDoNotExposeRootOrFilesDir() {
         val source = locateRepoFile("app/androidApp/src/main/res/xml/provider_paths.xml").readText()
 

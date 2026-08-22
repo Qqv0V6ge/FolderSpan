@@ -29,7 +29,10 @@ import com.folderspan.service.http.client.HttpRouteClientManager.Companion.CONNE
 import com.folderspan.service.http.client.httpsPortOrFallback
 import com.folderspan.service.http.client.normalizedTlsFingerprint
 import com.folderspan.service.http.server.resolveDiscoveredHttpDeviceHost
+import com.folderspan.service.http.tls.DeviceIdentityProof
+import com.folderspan.service.http.tls.DeviceIdentityProofVerification
 import com.folderspan.service.http.tls.TrustedDeviceCertificateStore
+import com.folderspan.service.http.tls.verifyDeviceIdentityProof
 import com.folderspan.ui.state.device.DeviceTokenFingerprint
 import com.folderspan.ui.theme.getDefaultColorScheme
 import com.folderspan.ui.theme.toSerializable
@@ -72,7 +75,8 @@ internal suspend fun RawHttpApiDispatcher.handlePing(request: RawHttpRequest): R
             allowExistingUpdates = false,
         )
     }
-    val responseBody = ProtoBuf.encodeToByteArray(SocketDevice.serializer(), selfDevice)
+    val publicSelfDevice = selfDevice.withCopy(tlsFingerprintSha256 = "")
+    val responseBody = ProtoBuf.encodeToByteArray(SocketDevice.serializer(), publicSelfDevice)
     val challenge = request.header(ACCOUNT_DEVICE_CHALLENGE_HEADER).orEmpty()
     val proof = challenge.takeIf(String::isNotBlank)?.let {
         createAccountDeviceProof(
@@ -129,7 +133,6 @@ internal suspend fun RawHttpApiDispatcher.handleDeviceConnect(request: RawHttpRe
         SettingsUtils.KEY_FILE_SHARE_AUTO_AUTHORIZE_DEVICE_CONNECT,
         false
     )
-    val autoAuthorizeRoleId = settings.getLong(SettingsUtils.KEY_FILE_SHARE_AUTO_AUTHORIZE_ROLE_ID, 2L)
     LogKit.i(
         "${AppStrings.ui_https_device_connection_request_received}: " +
             "id=${device.id}, name=${device.name}, host=${device.host}:${device.httpsPort}"
@@ -166,7 +169,7 @@ internal suspend fun RawHttpApiDispatcher.handleDeviceConnect(request: RawHttpRe
     } else {
         val verifiedAccountProof = accountProof
             ?: return protobuf(DeviceConnectResponse(REJECTED, "", DeviceConnectAuthorizationMode.STANDARD))
-        val unsignedBody = body.copy(accountDeviceProof = null)
+        val unsignedBody = body.copy(accountDeviceProof = null, identityProof = null)
         verifyAccountDeviceProof(
             proof = verifiedAccountProof,
             snapshot = trustSnapshot,
@@ -183,6 +186,8 @@ internal suspend fun RawHttpApiDispatcher.handleDeviceConnect(request: RawHttpRe
             replayCache = accountDeviceNonceReplayCache,
         )
     }
+    val unsignedConnectBody = body.copy(accountDeviceProof = null, identityProof = null)
+    val identityPayloadSha256 = ProtoBufCodec.encode(unsignedConnectBody).accountDeviceSha256()
     val accountDecision = if (accountAuthorizationRequested) {
         resolveAccountDeviceLanDecision(
             featureEnabled = accountFeatureEnabled,
@@ -217,7 +222,7 @@ internal suspend fun RawHttpApiDispatcher.handleDeviceConnect(request: RawHttpRe
             return protobuf(DeviceConnectResponse(REJECTED, "", DeviceConnectAuthorizationMode.STANDARD))
         }
         insertUnknownDeviceIfNeeded(device, ConnectType.UnConnect)
-        issueDeviceToken(device, token, roleId, requestFingerprint)
+        issueDeviceToken(device, token, roleId, requestFingerprint, body.identityProof)
         deviceState.markAccountDeviceAutoAuthorized(device.id)
         if (queriedDevice != null) {
             database.deviceConnectQueries.updateLastConnectionByCategoryAndId(
@@ -241,10 +246,18 @@ internal suspend fun RawHttpApiDispatcher.handleDeviceConnect(request: RawHttpRe
                 device = device,
                 token = token,
                 roleId = queriedDevice.roleId,
-                fingerprint = requestFingerprint
+                fingerprint = requestFingerprint,
+                identityProof = body.identityProof,
+                payloadSha256 = identityPayloadSha256,
             )
 
-            APPROVED, REJECTED -> waitForDeviceApproval(device, token, queriedDevice.roleId, requestFingerprint)
+            APPROVED, REJECTED -> waitForDeviceApproval(
+                device = device,
+                token = token,
+                roleId = queriedDevice.roleId,
+                fingerprint = requestFingerprint,
+                identityProof = body.identityProof,
+            )
             else -> DeviceConnectResponse(REJECTED, "", DeviceConnectAuthorizationMode.STANDARD)
         }
         database.deviceConnectQueries.updateLastConnectionByCategoryAndId(
@@ -255,22 +268,13 @@ internal suspend fun RawHttpApiDispatcher.handleDeviceConnect(request: RawHttpRe
     }
 
     if (autoAuthorizeDeviceConnect) {
-        val resolvedRoleId = resolveAutoAuthorizeRoleId(autoAuthorizeRoleId)
-        if (resolvedRoleId != null) {
-            insertUnknownDeviceIfNeeded(device, ConnectType.UnConnect)
-            database.deviceConnectQueries.upsert(
-                id = device.id,
-                connectionType = AUTO_CONNECT,
-                category = DeviceCategory.SERVER,
-                roleId = resolvedRoleId
-            ).awaitDatabaseReady()
-            issueDeviceToken(device, token, resolvedRoleId, requestFingerprint)
-            return protobuf(DeviceConnectResponse(APPROVED, token, DeviceConnectAuthorizationMode.STANDARD))
-        }
+        LogKit.w(
+            "${AppStrings.ui_device_auto_connection_saved_tls_fingerprint_missing_manual_review}: id=${device.id}"
+        )
     }
 
     insertUnknownDeviceIfNeeded(device, ConnectType.New)
-    return protobuf(waitForFirstDeviceApproval(device, token, requestFingerprint))
+    return protobuf(waitForFirstDeviceApproval(device, token, requestFingerprint, body.identityProof))
 }
 
 internal suspend fun RawHttpApiDispatcher.approveAutoConnectedDevice(
@@ -278,25 +282,47 @@ internal suspend fun RawHttpApiDispatcher.approveAutoConnectedDevice(
     token: String,
     roleId: Long,
     fingerprint: DeviceTokenFingerprint,
+    identityProof: DeviceIdentityProof?,
+    payloadSha256: String,
 ): DeviceConnectResponse {
-    val tlsFingerprint = device.normalizedTlsFingerprint()
-    if (tlsFingerprint.isBlank()) {
-        LogKit.w("${AppStrings.ui_device_auto_connection_tls_fingerprint_missing_manual_review}: id=${device.id}")
-        return waitForDeviceApproval(device, token, roleId, fingerprint)
-    }
-    if (!TrustedDeviceCertificateStore.has(device.id)) {
+    val trustedFingerprint = TrustedDeviceCertificateStore.expectedFingerprint(device.id)
+    val trustedPublicKeyPem = TrustedDeviceCertificateStore.expectedPublicKeyPem(device.id)
+    if (trustedFingerprint.isBlank() || trustedPublicKeyPem.isBlank()) {
         LogKit.w(
             "${AppStrings.ui_device_auto_connection_saved_tls_fingerprint_missing_manual_review}: id=${device.id}"
         )
-        return waitForDeviceApproval(device, token, roleId, fingerprint)
+        return waitForDeviceApproval(device, token, roleId, fingerprint, identityProof)
     }
-    if (!TrustedDeviceCertificateStore.verify(device.id, tlsFingerprint)) {
-        LogKit.w("${AppStrings.ui_device_auto_connection_tls_fingerprint_mismatch}: id=${device.id}")
-        return DeviceConnectResponse(REJECTED, "", DeviceConnectAuthorizationMode.STANDARD)
-    }
+    val verification = verifyDeviceIdentityProof(
+        proof = identityProof,
+        expectedDeviceId = device.id,
+        targetDeviceId = getSocketDevice().id,
+        targetPath = "/api/devices/connect",
+        payloadSha256 = payloadSha256,
+        nowEpochMillis = Clock.System.now().toEpochMilliseconds(),
+        replayCache = accountDeviceNonceReplayCache,
+        trustedFingerprint = trustedFingerprint,
+        trustedPublicKeyPem = trustedPublicKeyPem,
+    )
+    return when (verification) {
+        DeviceIdentityProofVerification.Valid -> {
+            issueDeviceToken(device, token, roleId, fingerprint, identityProof)
+            DeviceConnectResponse(APPROVED, token, DeviceConnectAuthorizationMode.STANDARD)
+        }
 
-    issueDeviceToken(device, token, roleId, fingerprint)
-    return DeviceConnectResponse(APPROVED, token, DeviceConnectAuthorizationMode.STANDARD)
+        DeviceIdentityProofVerification.Missing,
+        DeviceIdentityProofVerification.NotTrusted -> {
+            LogKit.w(
+                "${AppStrings.ui_device_auto_connection_tls_fingerprint_missing_manual_review}: id=${device.id}"
+            )
+            waitForDeviceApproval(device, token, roleId, fingerprint, identityProof)
+        }
+
+        else -> {
+            LogKit.w("${AppStrings.ui_device_auto_connection_tls_fingerprint_mismatch}: id=${device.id}")
+            DeviceConnectResponse(REJECTED, "", DeviceConnectAuthorizationMode.STANDARD)
+        }
+    }
 }
 
 internal suspend fun RawHttpApiDispatcher.issueDeviceToken(
@@ -304,15 +330,24 @@ internal suspend fun RawHttpApiDispatcher.issueDeviceToken(
     token: String,
     roleId: Long,
     fingerprint: DeviceTokenFingerprint,
+    identityProof: DeviceIdentityProof? = null,
 ) {
     deviceState.registerRemoteDeviceConnection(device.id, token, roleId, fingerprint)
-    trustDeviceTlsFingerprint(device)
+    trustDeviceTlsFingerprint(device, identityProof)
 }
 
-internal fun trustDeviceTlsFingerprint(device: SocketDevice) {
-    val tlsFingerprint = device.normalizedTlsFingerprint()
-    if (tlsFingerprint.isBlank()) return
-    TrustedDeviceCertificateStore.save(device.id, tlsFingerprint)
+internal fun trustDeviceTlsFingerprint(
+    device: SocketDevice,
+    identityProof: DeviceIdentityProof? = null,
+) {
+    val tlsFingerprint = identityProof?.fingerprintSha256
+        ?.takeIf(String::isNotBlank)
+        ?: device.normalizedTlsFingerprint()
+    val publicKeyPem = identityProof?.publicKeyPem?.trim().orEmpty().ifBlank {
+        TrustedDeviceCertificateStore.expectedPublicKeyPem(device.id)
+    }
+    if (tlsFingerprint.isBlank() || publicKeyPem.isBlank()) return
+    TrustedDeviceCertificateStore.save(device.id, tlsFingerprint, publicKeyPem)
 }
 
 internal suspend fun RawHttpApiDispatcher.waitForDeviceApproval(
@@ -320,6 +355,7 @@ internal suspend fun RawHttpApiDispatcher.waitForDeviceApproval(
     token: String,
     roleId: Long,
     fingerprint: DeviceTokenFingerprint,
+    identityProof: DeviceIdentityProof? = null,
 ): DeviceConnectResponse {
     deviceState.updateConnectionRequest(
         deviceId = device.id,
@@ -339,7 +375,7 @@ internal suspend fun RawHttpApiDispatcher.waitForDeviceApproval(
             }
             when (deviceState.connectionRequest[device.id]!!.first) {
                 AUTO_CONNECT, APPROVED -> {
-                    issueDeviceToken(device, token, roleId, fingerprint)
+                    issueDeviceToken(device, token, roleId, fingerprint, identityProof)
                     DeviceConnectResponse(APPROVED, token, DeviceConnectAuthorizationMode.STANDARD)
                 }
 
@@ -356,6 +392,7 @@ internal suspend fun RawHttpApiDispatcher.waitForFirstDeviceApproval(
     device: SocketDevice,
     token: String,
     fingerprint: DeviceTokenFingerprint,
+    identityProof: DeviceIdentityProof? = null,
 ): DeviceConnectResponse {
     deviceState.updateConnectionRequest(
         deviceId = device.id,
@@ -378,7 +415,7 @@ internal suspend fun RawHttpApiDispatcher.waitForFirstDeviceApproval(
 
                 else -> throw Exception("Connection rejected")
             }
-            issueDeviceToken(device, token, roleId, fingerprint)
+            issueDeviceToken(device, token, roleId, fingerprint, identityProof)
             DeviceConnectResponse(APPROVED, token, DeviceConnectAuthorizationMode.STANDARD)
         }
     }.getOrElse {

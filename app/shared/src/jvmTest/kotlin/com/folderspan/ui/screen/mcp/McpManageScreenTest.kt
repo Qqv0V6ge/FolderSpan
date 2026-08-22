@@ -160,7 +160,7 @@ class McpManageScreenTest {
         setContent {
             MaterialTheme(colorScheme = lightColorScheme()) {
                 Column {
-                    McpTokenItemCard(
+                    McpTokenItem(
                         token = token,
                         onEdit = {},
                         onEnabledChange = {},
@@ -168,7 +168,7 @@ class McpManageScreenTest {
                         onDelete = {},
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    McpTokenItemCard(
+                    McpTokenItem(
                         token = token.copy(lookupId = "token-2", name = "Another token"),
                         onEdit = {},
                         onEnabledChange = {},

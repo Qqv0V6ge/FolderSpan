@@ -125,6 +125,7 @@ internal class DesktopApplicationDataCleaner {
                 APPLICATION_CACHE_DIRECTORY_NAMES.forEach { name ->
                     add(environment.cacheDirectory.resolve(name))
                 }
+                add(environment.applicationDataDirectory.resolve("pro_http_cache"))
             }
         }.map { path -> path.toAbsolutePath().normalize() }.distinct()
 }

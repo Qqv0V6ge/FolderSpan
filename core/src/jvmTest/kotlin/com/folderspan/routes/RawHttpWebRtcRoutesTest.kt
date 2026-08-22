@@ -231,11 +231,27 @@ class RawHttpWebRtcRoutesTest {
     }
 
     @Test
-    fun httpWebRtcPreflightAllowsLocalhostOriginWithoutWildcardOnRawApi() = runBlocking {
+    fun httpWebRtcPreflightRejectsUnrelatedLoopbackOriginOnRawApi() = runBlocking {
         val dispatcher = protectedDispatcher()
         val origin = "http://localhost:8080"
 
-        val response = dispatcher.dispatch(httpWebRtcPreflightRequest(origin, privateNetwork = true))
+        val response = dispatcher.dispatch(
+            httpWebRtcPreflightRequest(origin, privateNetwork = true, host = "192.168.1.20:12040")
+        )
+
+        assertEquals(403, response.statusCode)
+        assertEquals(null, response.headers["Access-Control-Allow-Origin"])
+        assertEquals(null, response.headers["Access-Control-Allow-Private-Network"])
+    }
+
+    @Test
+    fun httpWebRtcPreflightAllowsSameHostAndPortOriginOnRawApi() = runBlocking {
+        val dispatcher = protectedDispatcher()
+        val origin = "https://192.168.1.20:12040"
+
+        val response = dispatcher.dispatch(
+            httpWebRtcPreflightRequest(origin, privateNetwork = true, host = "192.168.1.20:12040")
+        )
 
         assertEquals(204, response.statusCode)
         assertEquals(origin, response.headers["Access-Control-Allow-Origin"])
@@ -280,9 +296,26 @@ class RawHttpWebRtcRoutesTest {
     }
 
     @Test
-    fun httpWebRtcSignalingAllowsSameHostPrivateOriginOnRawApi() = runBlocking {
+    fun httpWebRtcSignalingRejectsSameHostDifferentPortOriginOnRawApi() = runBlocking {
         val dispatcher = protectedDispatcher()
         val origin = "https://192.168.1.20:8080"
+
+        val response = dispatcher.dispatch(
+            httpWebRtcDiscoverRequest(
+                origin = origin,
+                host = "192.168.1.20:12040",
+            )
+        )
+
+        assertEquals(403, response.statusCode)
+        assertEquals(null, response.headers["Access-Control-Allow-Origin"])
+        assertEquals(null, response.headers["Access-Control-Allow-Private-Network"])
+    }
+
+    @Test
+    fun httpWebRtcSignalingAllowsSameHostAndPortOriginOnRawApi() = runBlocking {
+        val dispatcher = protectedDispatcher()
+        val origin = "https://192.168.1.20:12040"
 
         val response = dispatcher.dispatch(
             httpWebRtcDiscoverRequest(
@@ -308,22 +341,22 @@ class RawHttpWebRtcRoutesTest {
     }
 
     @Test
-    fun httpWebRtcSignalingEchoesAllowedOriginOnRawApi() = runBlocking {
+    fun httpWebRtcSignalingRejectsUnrelatedLoopbackOriginOnRawApi() = runBlocking {
         val dispatcher = protectedDispatcher()
         val origin = "http://127.0.0.1:8080"
 
-        val response = dispatcher.dispatch(httpWebRtcDiscoverRequest(origin = origin))
+        val response = dispatcher.dispatch(httpWebRtcDiscoverRequest(origin = origin, host = "127.0.0.1:12040"))
 
-        assertEquals(200, response.statusCode)
-        assertEquals(origin, response.headers["Access-Control-Allow-Origin"])
+        assertEquals(403, response.statusCode)
+        assertEquals(null, response.headers["Access-Control-Allow-Origin"])
     }
 
     @Test
     fun httpWebRtcUnknownEndpointReturnsNotFoundOnRawApi() = runBlocking {
         val dispatcher = protectedDispatcher()
-        val origin = "https://localhost:8080"
+        val origin = "https://localhost:12040"
 
-        val response = dispatcher.dispatch(httpWebRtcUnknownEndpointRequest(origin))
+        val response = dispatcher.dispatch(httpWebRtcUnknownEndpointRequest(origin, host = "localhost:12040"))
 
         assertEquals(404, response.statusCode, bodyText(response))
         assertEquals(origin, response.headers["Access-Control-Allow-Origin"])
@@ -533,7 +566,7 @@ class RawHttpWebRtcRoutesTest {
         )
     }
 
-    private fun httpWebRtcUnknownEndpointRequest(origin: String? = null): RawHttpRequest {
+    private fun httpWebRtcUnknownEndpointRequest(origin: String? = null, host: String? = null): RawHttpRequest {
         return RawHttpRequest(
             method = "GET",
             path = "/api/webrtc/signaling/unknown",
@@ -542,6 +575,9 @@ class RawHttpWebRtcRoutesTest {
                 put(FILE_SHARE_ACCESS_KEY_HEADER.lowercase(), ACCESS_KEY)
                 if (origin != null) {
                     put("origin", origin)
+                }
+                if (host != null) {
+                    put("host", host)
                 }
             },
             remoteHost = CLIENT_IP,

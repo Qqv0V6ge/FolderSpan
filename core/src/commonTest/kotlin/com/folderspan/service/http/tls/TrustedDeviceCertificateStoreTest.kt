@@ -39,5 +39,25 @@ class TrustedDeviceCertificateStoreTest {
 
         assertFalse(TrustedDeviceCertificateStore.has(deviceId))
         assertFalse(TrustedDeviceCertificateStore.verify(deviceId, fingerprint))
+        assertEquals("", TrustedDeviceCertificateStore.expectedPublicKeyPem(deviceId))
+    }
+
+    @Test
+    fun savePersistsPublicKeyAndRemoveClearsIt() {
+        SettingsUtils.init(createInMemorySettings())
+        val deviceId = "device-pk"
+        val fingerprint = "AA:BB:CC"
+        val publicKeyPem = "-----BEGIN PUBLIC KEY-----\ntest\n-----END PUBLIC KEY-----"
+
+        TrustedDeviceCertificateStore.save(deviceId, fingerprint, publicKeyPem)
+
+        assertTrue(TrustedDeviceCertificateStore.has(deviceId))
+        assertTrue(TrustedDeviceCertificateStore.verify(deviceId, fingerprint))
+        assertEquals(publicKeyPem, TrustedDeviceCertificateStore.expectedPublicKeyPem(deviceId))
+
+        TrustedDeviceCertificateStore.remove(deviceId)
+
+        assertFalse(TrustedDeviceCertificateStore.has(deviceId))
+        assertEquals("", TrustedDeviceCertificateStore.expectedPublicKeyPem(deviceId))
     }
 }

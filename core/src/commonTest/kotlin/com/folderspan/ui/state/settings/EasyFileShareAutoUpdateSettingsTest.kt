@@ -9,11 +9,11 @@ import kotlin.test.assertTrue
 
 class EasyFileShareAutoUpdateSettingsTest {
     @Test
-    fun autoUpdateSettingsDefaultToEnabled() {
+    fun autoUpdateSettingsDefaultToDisabled() {
         val state = SettingsState(createInMemorySettings())
 
-        assertTrue(state.easyFileShareAutoUpdateLinkShareFiles.value)
-        assertTrue(state.easyFileShareAutoUpdateDeviceShareFiles.value)
+        assertFalse(state.easyFileShareAutoUpdateLinkShareFiles.value)
+        assertFalse(state.easyFileShareAutoUpdateDeviceShareFiles.value)
     }
 
     @Test
@@ -26,8 +26,8 @@ class EasyFileShareAutoUpdateSettingsTest {
 
         assertFalse(state.easyFileShareAutoUpdateLinkShareFiles.value)
         assertFalse(state.easyFileShareAutoUpdateDeviceShareFiles.value)
-        assertFalse(settings.getBoolean(KEY_EASY_FILE_SHARE_AUTO_UPDATE_LINK_SHARE_FILES, true))
-        assertFalse(settings.getBoolean(KEY_EASY_FILE_SHARE_AUTO_UPDATE_DEVICE_SHARE_FILES, true))
+        assertFalse(settings.getBoolean(KEY_EASY_FILE_SHARE_AUTO_UPDATE_LINK_SHARE_FILES, false))
+        assertFalse(settings.getBoolean(KEY_EASY_FILE_SHARE_AUTO_UPDATE_DEVICE_SHARE_FILES, false))
     }
 
     @Test

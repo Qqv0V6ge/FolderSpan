@@ -183,31 +183,15 @@ object FileShareScreen : AppScreenRoute {
 
         LaunchedEffect(fileShareState.incomingFiles) {
             val incomingFiles = fileShareState.incomingFiles
-            val hasExistingFiles = fileShareState.files.isNotEmpty()
             val hasNewFiles = incomingFiles.isNotEmpty()
             if (!hasNewFiles) {
                 return@LaunchedEffect
             }
-            if (hasExistingFiles && hasNewFiles) {
-                val existingSet = fileShareState.files.toSet()
-                val incomingSet = incomingFiles.toSet()
-                if (existingSet != incomingSet) {
-                    pendingIncomingFiles = incomingFiles
-                    showFileMergeDialog = true
-                } else {
-                    fileShareState.files.apply {
-                        clear()
-                        addAll(incomingFiles)
-                    }
-                    fileShareState.checkedFiles.clear()
-                    synchronizeCurrentShareFiles()
-                }
-            } else {
-                fileShareState.files.apply {
-                    clear()
-                    addAll(incomingFiles)
-                }
-                fileShareState.checkedFiles.clear()
+            val existingSet = fileShareState.files.toSet()
+            val incomingSet = incomingFiles.toSet()
+            if (existingSet != incomingSet) {
+                pendingIncomingFiles = incomingFiles
+                showFileMergeDialog = true
             }
             fileShareState.clearIncomingFiles()
         }

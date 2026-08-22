@@ -1,25 +1,58 @@
 package com.folderspan.pro.core.network.cache
 
-import com.folderspan.test.createInMemorySettings
 import kotlinx.coroutines.test.runTest
+import java.io.File
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
 
 class ProApiCacheAesGcmTest {
     @Test
-    fun embeddedKeyProviderDoesNotPersistKeyToSettings() {
-        val settings = createInMemorySettings()
-        val provider = EmbeddedProApiCacheKeyProvider
+    fun proHttpCacheMustNotUseCompileTimeGlobalKey() {
+        val source = listOf(
+            File("proMain/kotlin/com/folderspan/pro/core/network/cache/ProApiCacheCrypto.kt"),
+            File("../proMain/kotlin/com/folderspan/pro/core/network/cache/ProApiCacheCrypto.kt"),
+            File("kotlin/com/folderspan/pro/core/network/cache/ProApiCacheCrypto.kt"),
+        ).firstOrNull { file -> file.exists() }
+            ?: error("找不到 ProApiCacheCrypto.kt")
+        val text = source.readText()
+        assertFalse("EMBEDDED_SECRET_KEY" in text)
+        assertFalse(Regex("""byteArrayOf\s*\(\s*0x51\s*,\s*0x0d""").containsMatchIn(text))
+    }
 
-        val first = provider.keyMaterial()
-        val second = provider.keyMaterial()
+    @Test
+    fun jvmProHttpCacheRootIsApplicationDataNotSystemTmp() {
+        val cache = File(FileApiResponseCacheStore.defaultRootDirectory()).canonicalFile
+        val tmp = File(System.getProperty("java.io.tmpdir")).canonicalFile
+        assertFalse(cache == tmp || cache.path.startsWith(tmp.path + File.separator))
+        assertEquals("pro_http_cache", cache.name)
+    }
 
-        assertContentEquals(first.encryptionKey, second.encryptionKey)
-        assertEquals(0, settings.size)
+    @Test
+    fun twoInstallationsProduceNonInterchangeableCacheCiphertext() = runTest {
+        val first = ProApiCacheCrypto(object : ProApiCacheKeyProvider {
+            override fun keyMaterial() = ProApiCacheKeyMaterial(ByteArray(32) { 1 })
+        })
+        val second = ProApiCacheCrypto(object : ProApiCacheKeyProvider {
+            override fun keyMaterial() = ProApiCacheKeyMaterial(ByteArray(32) { 2 })
+        })
+        val key = ApiCacheKey.from(method = "GET", url = "https://example.test/me", userScope = "token")
+        val encrypted = first.encrypt(
+            plainText = """{"email":"user@example.test"}""".encodeToByteArray(),
+            namespace = "user",
+            key = key,
+        )
+
+        assertNull(second.decrypt(encrypted, namespace = "user", key = key))
+        assertContentEquals(
+            """{"email":"user@example.test"}""".encodeToByteArray(),
+            first.decrypt(encrypted, namespace = "user", key = key),
+        )
     }
 
     @Test

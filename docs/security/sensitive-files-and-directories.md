@@ -20,7 +20,7 @@
 | `sensitive` | 用户正文副本、运行态、历史、日志或恢复缓存。 | 父目录列表可返回名称和稳定类别，直接元数据、内容和变更操作拒绝。 |
 | `critical` | 数据库、凭据、身份密钥或整个应用私有数据根。 | 与 `sensitive` 相同地拒绝，并按最高敏感级别处理。 |
 
-当前稳定类别包括 `application_private_data`、`application_cache`、`database`、`tls_identity`、`sync_tasks`、`share_history`、`task_runtime`、`task_failure_results`、`sync_staging`、`device_logs`、`editor_backups`、`editor_recovery`、`editor_content_cache`、`editor_line_index` 和 `mcp_staging`。新增或改名时必须同步修改注册表、本文档和覆盖测试。
+当前稳定类别包括 `application_private_data`、`application_cache`、`database`、`tls_identity`、`sync_tasks`、`share_history`、`task_runtime`、`task_failure_results`、`sync_staging`、`device_logs`、`editor_backups`、`editor_recovery`、`editor_content_cache`、`editor_line_index`、`mcp_staging` 和 `pro_http_cache`。新增或改名时必须同步修改注册表、本文档和覆盖测试。
 
 ## 最高敏感级别
 
@@ -61,6 +61,7 @@
 | `editor-content/` | 编辑器分页或内容缓存，可能包含完整正文。 |
 | `file-editor-line-index/` | 大文件行索引及与源文件结构相关的缓存。 |
 | `mcp-file-staging/` | MCP Network 读取或分块写入使用的内部暂存文件，可能包含完整远端文件。 |
+| `pro_http_cache/` | Pro 用户资料与设备列表 HTTP 响应的 AES-GCM 缓存。Desktop 位于应用数据目录，Android / iOS 位于应用沙箱缓存目录。密钥为每安装实例 DEK，不得通过 FileProvider 或通用文件接口导出。 |
 
 缓存清理可以由应用的专用生命周期逻辑以可信内部上下文执行，但 Device/MCP 通用文件接口不得读取或修改这些目录。
 
@@ -69,7 +70,7 @@
 实际根路径由平台沙箱和系统 API 决定，不能通过字符串拼接假定所有设备一致：
 
 - Android：`folderspan.db` 位于应用私有数据库目录；`tls-identity/` 位于 `filesDir`；上述运行态和编辑器目录主要位于应用私有 files/cache 目录。
-- Desktop：应用数据根目录为 macOS `~/Library/Application Support/FolderSpan`、Windows `%APPDATA%/FolderSpan`、Linux `~/.local/share/FolderSpan`；数据库、`tls-identity/` 与 `secure-settings/` 位于该应用数据根目录。运行态、编辑器及日志目录可能位于工作目录或系统临时目录。
+- Desktop：应用数据根目录为 macOS `~/Library/Application Support/FolderSpan`、Windows `%APPDATA%/FolderSpan`、Linux `~/.local/share/FolderSpan`；数据库、`tls-identity/`、`secure-settings/` 与 JVM Pro HTTP 缓存 `pro_http_cache/`（目录 `0700`、文件 `0600`）位于该应用数据根目录。运行态、编辑器及日志目录可能位于工作目录或系统临时目录。
 - iOS：`folderspan.db` 位于应用沙箱；TLS 身份位于 `Library/Application Support/FolderSpan/tls-identity`；非敏感设置位于 FolderSpan 的 `NSUserDefaults` 域，敏感设置位于 Keychain 服务 `com.folderspan.secure-settings`。
 - Web：设置位于浏览器 `localStorage`；文件和运行态数据可能位于内存文件系统、OPFS 或 `/tmp` 风格的虚拟路径。浏览器存储仍属于用户敏感数据。
 

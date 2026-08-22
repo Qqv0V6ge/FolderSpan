@@ -16,6 +16,7 @@ import com.folderspan.service.data.SocketDevice
 import com.folderspan.service.http.plugins.CloseOnUnauthorized
 import com.folderspan.service.http.tls.DEVICE_CERTIFICATE_FINGERPRINT_MISMATCH_MESSAGE
 import com.folderspan.service.http.tls.TrustedDeviceCertificateStore
+import com.folderspan.service.http.tls.createDeviceIdentityProof
 import com.folderspan.ui.state.main.DeviceState
 import com.folderspan.utils.ProtoBufCodec
 import com.folderspan.utils.SettingsUtils
@@ -220,6 +221,14 @@ class HttpRouteClientManager : KoinComponent {
             device = selfDevice,
             authorizationMode = authorizationMode,
         )
+        val unsignedPayloadSha256 = ProtoBufCodec.encode(unsignedRequest).accountDeviceSha256()
+        val identityProof = createDeviceIdentityProof(
+            targetDeviceId = connectDevice.id,
+            targetPath = "/api/devices/connect",
+            payloadSha256 = unsignedPayloadSha256,
+            nowEpochSeconds = nowEpochMillis / 1_000L,
+            deviceId = selfDevice.id,
+        )
         val accountProof = if (accountDeviceAuthorization) {
             check(featureEnabled) { "账号设备自动连接已关闭" }
             check(trustSnapshot.isFresh(nowEpochMillis)) { "账号设备可信列表已过期" }
@@ -233,14 +242,19 @@ class HttpRouteClientManager : KoinComponent {
                     targetPath = "/api/devices/connect",
                     nonce = nonce,
                     issuedAtEpochSeconds = nowEpochMillis / 1_000L,
-                    payloadSha256 = ProtoBufCodec.encode(unsignedRequest).accountDeviceSha256(),
+                    payloadSha256 = unsignedPayloadSha256,
                 )
             )) { "无法生成账号设备连接证明" }
         } else {
             null
         }
         val result = try {
-            tempDeviceClient.connectDevice(unsignedRequest.copy(accountDeviceProof = accountProof))
+            tempDeviceClient.connectDevice(
+                unsignedRequest.copy(
+                    accountDeviceProof = accountProof,
+                    identityProof = identityProof,
+                )
+            )
         } finally {
             tempClient.close()
         }

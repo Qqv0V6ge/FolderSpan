@@ -2,6 +2,9 @@ package com.folderspan.service.data
 
 import com.folderspan.data.main.device.DeviceConnectType
 import com.folderspan.data.main.device.DeviceType
+import com.folderspan.service.http.tls.DEVICE_CONNECT_IDENTITY_PURPOSE
+import com.folderspan.service.http.tls.DEVICE_IDENTITY_PROOF_VERSION
+import com.folderspan.service.http.tls.DeviceIdentityProof
 import com.folderspan.test.createInMemorySettings
 import com.folderspan.utils.ProtoBufCodec
 import com.folderspan.utils.SettingsUtils
@@ -20,6 +23,16 @@ class DeviceConnectProtocolTest {
                 type = DeviceType.JVM,
             ),
             authorizationMode = DeviceConnectAuthorizationMode.STANDARD,
+            identityProof = DeviceIdentityProof(
+                version = DEVICE_IDENTITY_PROOF_VERSION,
+                purpose = DEVICE_CONNECT_IDENTITY_PURPOSE,
+                deviceId = "device",
+                fingerprintSha256 = "AABBCC",
+                publicKeyPem = "-----BEGIN PUBLIC KEY-----\ntest\n-----END PUBLIC KEY-----",
+                issuedAtEpochSeconds = 1_700_000_000L,
+                nonce = "nonce-1",
+                signature = "signature",
+            ),
         )
         val response = DeviceConnectResponse(
             connectType = DeviceConnectType.APPROVED,
@@ -32,6 +45,8 @@ class DeviceConnectProtocolTest {
 
         assertEquals(DeviceConnectAuthorizationMode.STANDARD, decodedRequest.authorizationMode)
         assertEquals("device", decodedRequest.device.id)
+        assertEquals("AABBCC", decodedRequest.identityProof?.fingerprintSha256)
+        assertEquals(DEVICE_CONNECT_IDENTITY_PURPOSE, decodedRequest.identityProof?.purpose)
         assertEquals(DeviceConnectType.APPROVED, decodedResponse.connectType)
         assertEquals("token", decodedResponse.token)
         assertEquals(DeviceConnectAuthorizationMode.STANDARD, decodedResponse.authorizationMode)

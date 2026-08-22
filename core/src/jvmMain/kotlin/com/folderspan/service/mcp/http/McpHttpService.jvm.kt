@@ -47,7 +47,13 @@ actual class McpHttpService actual constructor(
             ).also { server ->
                 server.start(httpsPort, "127.0.0.1", tls = true)
             }
-            proxy.start(settings.port, httpPort, httpsPort, bindLan = settings.lanAccess)
+            proxy.start(
+                settings.port,
+                httpPort,
+                httpsPort,
+                bindLan = settings.lanAccess,
+                allowPlainHttpOnLan = false,
+            )
             startedLanAccess = settings.lanAccess
             currentStatus = runningStatus(settings)
         } catch (error: Throwable) {

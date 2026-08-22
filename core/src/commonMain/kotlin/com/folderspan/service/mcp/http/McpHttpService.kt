@@ -35,7 +35,8 @@ fun buildMcpAdvertisedEndpoints(hosts: Iterable<String>, port: Int): List<McpAdv
         .distinct()
         .flatMap { host ->
             val authorityHost = if (':' in host) "[$host]" else host
-            listOf("https", "http").map { scheme ->
+            val schemes = if (isLoopbackHost(host)) listOf("https", "http") else listOf("https")
+            schemes.map { scheme ->
                 McpAdvertisedEndpoint(
                     scheme = scheme,
                     host = host,

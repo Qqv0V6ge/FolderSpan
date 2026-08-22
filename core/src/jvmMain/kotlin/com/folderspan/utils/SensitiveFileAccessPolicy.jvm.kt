@@ -2,13 +2,21 @@ package com.folderspan.utils
 
 import com.folderspan.cleanup.resolveDesktopApplicationDataDirectory
 
-internal actual fun platformSensitivePathRules(): List<SensitivePathRule> = listOf(
-    SensitivePathRule(
-        path = resolveDesktopApplicationDataDirectory().toString(),
-        sensitivity = FileSensitivity.Critical,
-        category = "application_private_data",
+internal actual fun platformSensitivePathRules(): List<SensitivePathRule> {
+    val applicationDataDirectory = resolveDesktopApplicationDataDirectory()
+    return listOf(
+        SensitivePathRule(
+            path = applicationDataDirectory.toString(),
+            sensitivity = FileSensitivity.Critical,
+            category = "application_private_data",
+        ),
+        SensitivePathRule(
+            path = applicationDataDirectory.resolve("pro_http_cache").toString(),
+            sensitivity = FileSensitivity.Sensitive,
+            category = "pro_http_cache",
+        ),
     )
-)
+}
 
 internal actual val securityBoundaryCaseInsensitive: Boolean by lazy {
     val osName = System.getProperty("os.name").orEmpty().lowercase()

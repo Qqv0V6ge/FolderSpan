@@ -85,6 +85,7 @@ internal class LinkShareRawHttpServer(
     private val scheme: String,
     private val maxRequestBodyBytes: Long = DEFAULT_MAX_REQUEST_BODY_BYTES,
     private val handler: suspend (LinkShareHttpRequest) -> LinkShareHttpResponse,
+    private val allowPlainHttpOnLan: Boolean = true,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val clientSemaphore = Semaphore(MAX_CONCURRENT_CLIENTS)
@@ -186,6 +187,14 @@ internal class LinkShareRawHttpServer(
     private suspend fun handleClient(ctx: CPointer<SSL_CTX>?, clientFd: Int, remoteHost: String?) {
         val requestScheme = resolveConnectionScheme(clientFd)
         if (requestScheme == null) {
+            close(clientFd)
+            return
+        }
+        if (
+            !allowPlainHttpOnLan &&
+            requestScheme.equals("http", ignoreCase = true) &&
+            !isLoopbackRemoteHost(remoteHost)
+        ) {
             close(clientFd)
             return
         }
@@ -314,6 +323,17 @@ internal class LinkShareRawHttpServer(
     private fun isHttpRequest(bytes: ByteArray): Boolean {
         val prefix = bytes.decodeToString().uppercase()
         return HTTP_METHOD_PREFIXES.any { method -> method.startsWith(prefix) || prefix.startsWith(method) }
+    }
+
+    private fun isLoopbackRemoteHost(remoteHost: String?): Boolean {
+        val host = remoteHost?.trim()?.removeSurrounding("[", "]")?.substringBefore('%')?.lowercase()
+            ?: return false
+        if (host == "localhost" || host == "::1" || host == "0:0:0:0:0:0:0:1") return true
+        val ipv4 = host.removePrefix("::ffff:")
+        val octets = ipv4.split('.')
+        if (octets.size != 4) return false
+        val parsed = octets.map { part -> part.toIntOrNull() ?: return false }
+        return parsed.all { octet -> octet in 0..255 } && parsed[0] == 127
     }
 
     private suspend fun writeResponse(connection: LinkShareConnection, response: LinkShareHttpResponse, keepAlive: Boolean) {

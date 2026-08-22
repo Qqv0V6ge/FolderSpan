@@ -4,6 +4,7 @@ import strings.AppStrings
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
@@ -41,11 +43,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -53,7 +52,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MultiChoiceSegmentedButtonRow
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
@@ -265,7 +263,7 @@ internal object McpManageScreen : AppScreenRoute {
                     .fillMaxSize()
                     .padding(paddingValues),
                 primaryColumn = {
-                    McpServiceCard(
+                    McpServiceSection(
                         settings = savedSettings,
                         status = status,
                         portText = portText,
@@ -287,7 +285,7 @@ internal object McpManageScreen : AppScreenRoute {
                             .testTag("mcp_service_card"),
                     )
 
-                    McpEndpointCard(
+                    McpEndpointSection(
                         status = status,
                         onShowQrCode = { qrCodeUrl = it },
                         onCopy = { value ->
@@ -306,7 +304,7 @@ internal object McpManageScreen : AppScreenRoute {
                     )
                 },
                 secondaryColumn = {
-                    McpTokenCard(
+                    McpTokenSection(
                         tokens = tokens,
                         busy = busy,
                         onCreate = {
@@ -578,18 +576,25 @@ internal fun McpManageResponsiveLayout(
 ) {
     BoxWithConstraints(modifier = modifier) {
         val columnCount = mcpManageColumnCount(maxWidth)
+        val contentPadding = if (maxWidth >= McpDimensions.mediumWindowWidth) {
+            McpDimensions.expandedContentPadding
+        } else {
+            McpDimensions.compactContentPadding
+        }
         LazyColumn(
             modifier = Modifier
+                .widthIn(max = McpDimensions.contentMaxWidth)
                 .fillMaxSize()
+                .align(Alignment.TopCenter)
                 .testTag("mcp_manage_layout"),
-            contentPadding = McpDimensions.contentPadding,
-            verticalArrangement = Arrangement.spacedBy(McpDimensions.gap),
+            contentPadding = contentPadding,
+            verticalArrangement = Arrangement.spacedBy(McpDimensions.sectionGap),
         ) {
             item(key = "mcp-sections", contentType = "section-columns") {
                 if (columnCount == 1) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(McpDimensions.gap),
+                        verticalArrangement = Arrangement.spacedBy(McpDimensions.sectionGap),
                     ) {
                         primaryColumn()
                         secondaryColumn()
@@ -597,17 +602,17 @@ internal fun McpManageResponsiveLayout(
                 } else {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(McpDimensions.gap),
+                        horizontalArrangement = Arrangement.spacedBy(McpDimensions.sectionGap),
                         verticalAlignment = Alignment.Top,
                     ) {
                         Column(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(McpDimensions.gap),
+                            verticalArrangement = Arrangement.spacedBy(McpDimensions.sectionGap),
                             content = primaryColumn,
                         )
                         Column(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(McpDimensions.gap),
+                            verticalArrangement = Arrangement.spacedBy(McpDimensions.sectionGap),
                             content = secondaryColumn,
                         )
                     }
@@ -618,43 +623,43 @@ internal fun McpManageResponsiveLayout(
 }
 
 @Composable
-private fun McpSectionCard(
+private fun McpSection(
     title: String,
     modifier: Modifier = Modifier,
     action: @Composable (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Card(
-        modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-    ) {
+    Column(modifier = modifier) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = McpDimensions.sectionHeaderPadding),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(McpDimensions.smallGap),
+        ) {
+            Text(
+                text = title,
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { heading() },
+                style = MaterialTheme.typography.titleLarge,
+            )
+            action?.invoke()
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(McpDimensions.cardPadding),
+                .padding(top = McpDimensions.sectionContentPadding),
             verticalArrangement = Arrangement.spacedBy(McpDimensions.gap),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(McpDimensions.smallGap),
-            ) {
-                Text(
-                    text = title,
-                    modifier = Modifier
-                        .weight(1f)
-                        .semantics { heading() },
-                    style = MaterialTheme.typography.titleLarge,
-                )
-                action?.invoke()
-            }
             content()
         }
     }
 }
 
 @Composable
-private fun McpServiceCard(
+private fun McpServiceSection(
     settings: McpServerSettings,
     status: McpHttpServiceStatus,
     portText: String,
@@ -668,7 +673,7 @@ private fun McpServiceCard(
     val port = portText.toIntOrNull()
     val portValid = port != null && isValidMcpPort(port)
     val pendingPortChange = port != settings.port
-    McpSectionCard(
+    McpSection(
         title = AppStrings.ui_mcp_service_status,
         modifier = modifier,
         action = {
@@ -716,6 +721,7 @@ private fun McpServiceCard(
                 null
             },
         )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -771,7 +777,7 @@ private fun McpServiceCard(
 }
 
 @Composable
-private fun McpEndpointCard(
+private fun McpEndpointSection(
     status: McpHttpServiceStatus,
     onShowQrCode: (String) -> Unit,
     onCopy: (String) -> Unit,
@@ -793,12 +799,12 @@ private fun McpEndpointCard(
         addressKey = selectedEndpoint?.selectionKey(),
     )
 
-    McpSectionCard(
+    McpSection(
         title = AppStrings.ui_mcp_endpoints,
         modifier = modifier,
         action = if (addresses.isNotEmpty()) {
             {
-                Button(
+                TextButton(
                     onClick = { showEndpointPicker = true },
                     modifier = Modifier.sizeIn(minHeight = McpDimensions.touchTarget),
                 ) {
@@ -835,6 +841,7 @@ private fun McpEndpointCard(
                 onShowQrCode = onShowQrCode,
                 onCopy = onCopy,
             )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             McpCopyRow(
                 label = AppStrings.ui_mcp_stateless_endpoint,
                 value = selectedEndpoint.statelessUrl,
@@ -847,7 +854,7 @@ private fun McpEndpointCard(
         status.tlsFingerprintSha256
             .takeIf { fingerprint -> selectedEndpoint?.scheme == "https" && fingerprint.isNotBlank() }
             ?.let { fingerprint ->
-                HorizontalDivider()
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 McpCopyRow(
                     label = AppStrings.ui_mcp_tls_fingerprint,
                     value = fingerprint,
@@ -1189,38 +1196,29 @@ private fun McpPermissionSummary(
         level == McpPermissionLevel.Administrator -> MaterialTheme.colorScheme.onErrorContainer
         else -> MaterialTheme.colorScheme.onPrimaryContainer
     }
-    Surface(
+    FlowRow(
         modifier = modifier.fillMaxWidth(),
-        color = containerColor,
-        contentColor = contentColor,
-        shape = MaterialTheme.shapes.medium,
+        horizontalArrangement = Arrangement.spacedBy(McpDimensions.smallGap),
+        verticalArrangement = Arrangement.spacedBy(McpDimensions.smallGap),
     ) {
-        FlowRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(McpDimensions.gap),
-            horizontalArrangement = Arrangement.spacedBy(McpDimensions.smallGap),
-            verticalArrangement = Arrangement.spacedBy(McpDimensions.smallGap),
-        ) {
-            mcpPermissionGroups(scopes).forEach { group ->
-                Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    shape = MaterialTheme.shapes.extraLarge,
-                ) {
-                    Text(
-                        text = group.label(),
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                }
+        mcpPermissionGroups(scopes).forEach { group ->
+            Surface(
+                color = containerColor,
+                contentColor = contentColor,
+                shape = MaterialTheme.shapes.extraLarge,
+            ) {
+                Text(
+                    text = group.label(),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                )
             }
         }
     }
 }
 
 @Composable
-private fun McpTokenCard(
+private fun McpTokenSection(
     tokens: List<McpTokenRecord>,
     busy: Boolean,
     onCreate: () -> Unit,
@@ -1230,11 +1228,11 @@ private fun McpTokenCard(
     onDelete: (McpTokenRecord) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    McpSectionCard(
+    McpSection(
         title = AppStrings.ui_mcp_tokens,
         modifier = modifier,
         action = {
-            FilledIconButton(
+            IconButton(
                 onClick = onCreate,
                 enabled = !busy,
                 modifier = Modifier.sizeIn(minWidth = McpDimensions.touchTarget, minHeight = McpDimensions.touchTarget),
@@ -1250,8 +1248,11 @@ private fun McpTokenCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        tokens.forEach { token ->
-            McpTokenItemCard(
+        tokens.forEachIndexed { index, token ->
+            if (index > 0) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
+            McpTokenItem(
                 token = token,
                 onEdit = { onEdit(token) },
                 onEnabledChange = { enabled -> onEnabledChange(token, enabled) },
@@ -1267,7 +1268,7 @@ private fun McpTokenCard(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun McpTokenItemCard(
+internal fun McpTokenItem(
     token: McpTokenRecord,
     onEdit: () -> Unit,
     onEnabledChange: (Boolean) -> Unit,
@@ -1277,20 +1278,7 @@ internal fun McpTokenItemCard(
 ) {
     var expanded by remember(token.lookupId) { mutableStateOf(false) }
     val permissionLevel = mcpPermissionLevel(token.scopes)
-    val containerColor = if (token.enabled) {
-        MaterialTheme.colorScheme.surface
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerLow
-    }
-    val headerColor = if (token.enabled) {
-        MaterialTheme.colorScheme.surfaceContainerLow
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerHighest
-    }
-    OutlinedCard(
-        modifier = modifier,
-        colors = CardDefaults.outlinedCardColors(containerColor = containerColor),
-    ) {
+    Column(modifier = modifier) {
         ListItem(
             headlineContent = {
                 Text(
@@ -1328,7 +1316,15 @@ internal fun McpTokenItemCard(
                     }
                 }
             },
-            colors = ListItemDefaults.colors(containerColor = headerColor),
+            colors = ListItemDefaults.colors(
+                containerColor = MaterialTheme.colorScheme.surface,
+                headlineColor = if (token.enabled) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                supportingColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            ),
         )
 
         AnimatedVisibility(
@@ -1337,9 +1333,9 @@ internal fun McpTokenItemCard(
             Column(
                 modifier = Modifier.testTag("mcp_token_details_${token.lookupId}"),
             ) {
-                HorizontalDivider()
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Column(
-                    modifier = Modifier.padding(McpDimensions.cardPadding),
+                    modifier = Modifier.padding(McpDimensions.sectionContentPadding),
                     verticalArrangement = Arrangement.spacedBy(McpDimensions.gap),
                 ) {
                     if (permissionLevel == McpPermissionLevel.Custom) {
@@ -1355,7 +1351,7 @@ internal fun McpTokenItemCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    HorizontalDivider()
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(
@@ -1552,29 +1548,23 @@ private fun McpTokenEditorSection(
 @Composable
 private fun McpTokenPermissionOverview(scopes: Set<McpTokenScope>) {
     val permissionLevel = mcpPermissionLevel(scopes)
-    Card(
+    ListItem(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
+        headlineContent = { Text(permissionLevel.title()) },
+        supportingContent = { Text(permissionLevel.description()) },
+        leadingContent = {
+            Icon(
+                imageVector = Icons.Default.CheckCircle,
+                contentDescription = null,
+            )
+        },
+        colors = ListItemDefaults.colors(
             containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            headlineColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            supportingColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            leadingIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
         ),
-    ) {
-        ListItem(
-            headlineContent = { Text(permissionLevel.title()) },
-            supportingContent = { Text(permissionLevel.description()) },
-            leadingContent = {
-                Icon(
-                    imageVector = Icons.Default.CheckCircle,
-                    contentDescription = null,
-                )
-            },
-            colors = ListItemDefaults.colors(
-                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                headlineColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                supportingColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                leadingIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
-            ),
-        )
-    }
+    )
 }
 
 @Composable
@@ -1593,7 +1583,7 @@ private fun McpPermissionEditorGrid(
                     verticalAlignment = Alignment.Top,
                 ) {
                     groupRow.forEach { group ->
-                        McpPermissionGroupCard(
+                        McpPermissionGroupSection(
                             group = group,
                             selectedScopes = scopes,
                             onScopesChange = onScopesChange,
@@ -1610,52 +1600,49 @@ private fun McpPermissionEditorGrid(
 }
 
 @Composable
-private fun McpPermissionGroupCard(
+private fun McpPermissionGroupSection(
     group: McpPermissionGroup,
     selectedScopes: Set<McpTokenScope>,
     onScopesChange: (Set<McpTokenScope>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    OutlinedCard(
+    Column(
         modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(McpDimensions.gap),
     ) {
-        Column(
-            modifier = Modifier.padding(McpDimensions.cardPadding),
-            verticalArrangement = Arrangement.spacedBy(McpDimensions.gap),
+        Text(
+            text = group.area.title(),
+            modifier = Modifier.semantics { heading() },
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        MultiChoiceSegmentedButtonRow(
+            modifier = Modifier.fillMaxWidth(),
         ) {
-            Text(
-                text = group.area.title(),
-                modifier = Modifier.semantics { heading() },
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            MultiChoiceSegmentedButtonRow(
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                group.scopes.forEachIndexed { index, item ->
-                    val selected = item in selectedScopes
-                    SegmentedButton(
-                        checked = selected,
-                        onCheckedChange = { checked ->
-                            onScopesChange(
-                                if (checked) selectedScopes + item else selectedScopes - item
-                            )
-                        },
-                        shape = SegmentedButtonDefaults.itemShape(
-                            index = index,
-                            count = group.scopes.size,
-                        ),
-                        label = {
-                            Text(
-                                text = item.actionTitle(),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                    )
-                }
+            group.scopes.forEachIndexed { index, item ->
+                val selected = item in selectedScopes
+                SegmentedButton(
+                    checked = selected,
+                    onCheckedChange = { checked ->
+                        onScopesChange(
+                            if (checked) selectedScopes + item else selectedScopes - item
+                        )
+                    },
+                    shape = SegmentedButtonDefaults.itemShape(
+                        index = index,
+                        count = group.scopes.size,
+                    ),
+                    label = {
+                        Text(
+                            text = item.actionTitle(),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                )
             }
         }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
@@ -1709,7 +1696,7 @@ internal fun McpOneTimeSecretDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(McpDimensions.gap),
             ) {
-                McpCopyableCodeCard(
+                McpCopyableCodeRow(
                     label = AppStrings.ui_mcp_complete_token,
                     value = secret,
                     onClick = { onCopy(secret) },
@@ -1717,7 +1704,8 @@ internal fun McpOneTimeSecretDialog(
                         .fillMaxWidth()
                         .testTag("mcp_secret_token_copy_region"),
                 )
-                McpCopyableCodeCard(
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                McpCopyableCodeRow(
                     label = AppStrings.ui_mcp_request_headers,
                     value = requestHeaders,
                     onClick = { onCopy(requestHeaders) },
@@ -1755,43 +1743,38 @@ internal fun McpOneTimeSecretDialog(
 }
 
 @Composable
-private fun McpCopyableCodeCard(
+private fun McpCopyableCodeRow(
     label: String,
     value: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    OutlinedCard(
-        onClick = onClick,
-        modifier = modifier,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(McpDimensions.gap),
-            horizontalArrangement = Arrangement.spacedBy(McpDimensions.gap),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(McpDimensions.smallGap),
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelMedium,
-                )
-                Text(
-                    text = value,
-                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                )
-            }
+    ListItem(
+        modifier = modifier.clickable(
+            role = Role.Button,
+            onClick = onClick,
+        ),
+        headlineContent = {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+            )
+        },
+        supportingContent = {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+            )
+        },
+        trailingContent = {
             Icon(
                 imageVector = Icons.Default.ContentCopy,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-        }
-    }
+        },
+        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
+    )
 }
 
 @Composable
@@ -1802,8 +1785,13 @@ private fun McpTokenPreset.title(): String = when (this) {
 }
 
 private object McpDimensions {
-    val contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp)
-    val cardPadding = 16.dp
+    val compactContentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp)
+    val expandedContentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 24.dp)
+    val contentMaxWidth = 1040.dp
+    val mediumWindowWidth = 600.dp
+    val sectionGap = 32.dp
+    val sectionHeaderPadding = 8.dp
+    val sectionContentPadding = 16.dp
     val gap = 12.dp
     val smallGap = 8.dp
     val touchTarget = 48.dp

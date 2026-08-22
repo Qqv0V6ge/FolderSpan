@@ -120,8 +120,8 @@ object SettingsUtils {
         SyncableSetting(KEY_EASY_FILE_SHARE_DEVICE_HIDE_FILE, SettingValueType.Boolean, "false"),
         SyncableSetting(KEY_EASY_FILE_SHARE_ALLOW_DEVICE_SHARE, SettingValueType.Boolean, "true"),
         SyncableSetting(KEY_EASY_FILE_SHARE_ALLOW_UPLOAD, SettingValueType.Boolean, "false"),
-        SyncableSetting(KEY_EASY_FILE_SHARE_AUTO_UPDATE_LINK_SHARE_FILES, SettingValueType.Boolean, "true"),
-        SyncableSetting(KEY_EASY_FILE_SHARE_AUTO_UPDATE_DEVICE_SHARE_FILES, SettingValueType.Boolean, "true"),
+        SyncableSetting(KEY_EASY_FILE_SHARE_AUTO_UPDATE_LINK_SHARE_FILES, SettingValueType.Boolean, "false"),
+        SyncableSetting(KEY_EASY_FILE_SHARE_AUTO_UPDATE_DEVICE_SHARE_FILES, SettingValueType.Boolean, "false"),
         SyncableSetting(KEY_REMOTE_OPEN_CONFIRM, SettingValueType.Boolean, "true"),
         SyncableSetting(KEY_ROOT_REQUEST_ON_STARTUP, SettingValueType.Boolean, "false"),
         SyncableSetting(KEY_FILE_FILTER_SHOW_HIDDEN, SettingValueType.Boolean, "false"),
@@ -454,14 +454,14 @@ object EasyFileShareSettings {
      * 获取是否自动更新已授权链接分享设备的文件列表
      */
     fun getAutoUpdateLinkShareFiles(): Boolean {
-        return settings.getBoolean(SettingsUtils.KEY_EASY_FILE_SHARE_AUTO_UPDATE_LINK_SHARE_FILES, true)
+        return settings.getBoolean(SettingsUtils.KEY_EASY_FILE_SHARE_AUTO_UPDATE_LINK_SHARE_FILES, false)
     }
 
     /**
      * 获取是否自动更新已分享设备的文件列表
      */
     fun getAutoUpdateDeviceShareFiles(): Boolean {
-        return settings.getBoolean(SettingsUtils.KEY_EASY_FILE_SHARE_AUTO_UPDATE_DEVICE_SHARE_FILES, true)
+        return settings.getBoolean(SettingsUtils.KEY_EASY_FILE_SHARE_AUTO_UPDATE_DEVICE_SHARE_FILES, false)
     }
 }
 

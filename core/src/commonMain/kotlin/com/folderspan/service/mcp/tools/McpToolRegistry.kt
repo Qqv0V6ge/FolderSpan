@@ -2,7 +2,6 @@ package com.folderspan.service.mcp.tools
 
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.service.data.DeviceTransportType
-import com.folderspan.service.http.client.HttpRouteClientManager
 import com.folderspan.service.mcp.auth.McpTokenScope
 import com.folderspan.service.mcp.automation.McpAutomationException
 import com.folderspan.service.mcp.automation.McpAutomationFacade
@@ -167,7 +166,7 @@ class McpToolRegistry(
             jsonObject("deleted", facade.task.delete(args.requiredLong("id")))
         },
         tool("folderspan_device_scan", "Start an asynchronous HTTP device scan.", McpTokenScope.DevicesScan, scanSchema()) { args ->
-            json(facade.device.startScan(args.string("subnet"), args.int("port") ?: HttpRouteClientManager.PORT))
+            json(facade.device.startScan(args.string("subnet")))
         },
         tool("folderspan_device_scan_status", "Get device scan progress and results.", McpTokenScope.DevicesScan, stringIdSchema(), readOnly = true) { args ->
             json(facade.device.scanStatus(args.requiredString("id")))
@@ -407,7 +406,7 @@ private fun idsSchema(): JsonObject = objectSchema(
 )
 
 private fun scanSchema(): JsonObject = objectSchema(
-    mapOf("subnet" to stringSchema(minLength = 3, maxLength = 32), "port" to integerSchema(minimum = 1, maximum = 65535)),
+    mapOf("subnet" to stringSchema(minLength = 3, maxLength = 32)),
 )
 
 private fun locatorObjectSchema(): JsonObject = objectSchema(

@@ -145,11 +145,11 @@ class SettingsState(
     val easyFileShareAllowUpload = _easyFileShareAllowUpload.asStateFlow()
 
     private val _easyFileShareAutoUpdateLinkShareFiles =
-        MutableStateFlow(settings.getBoolean(KEY_EASY_FILE_SHARE_AUTO_UPDATE_LINK_SHARE_FILES, true))
+        MutableStateFlow(settings.getBoolean(KEY_EASY_FILE_SHARE_AUTO_UPDATE_LINK_SHARE_FILES, false))
     val easyFileShareAutoUpdateLinkShareFiles = _easyFileShareAutoUpdateLinkShareFiles.asStateFlow()
 
     private val _easyFileShareAutoUpdateDeviceShareFiles =
-        MutableStateFlow(settings.getBoolean(KEY_EASY_FILE_SHARE_AUTO_UPDATE_DEVICE_SHARE_FILES, true))
+        MutableStateFlow(settings.getBoolean(KEY_EASY_FILE_SHARE_AUTO_UPDATE_DEVICE_SHARE_FILES, false))
     val easyFileShareAutoUpdateDeviceShareFiles = _easyFileShareAutoUpdateDeviceShareFiles.asStateFlow()
 
     // 外观设置状态
@@ -210,9 +210,9 @@ class SettingsState(
         _easyFileShareAllowDeviceShare.value = settings.getBoolean(KEY_EASY_FILE_SHARE_ALLOW_DEVICE_SHARE, true)
         _easyFileShareAllowUpload.value = settings.getBoolean(KEY_EASY_FILE_SHARE_ALLOW_UPLOAD, false)
         _easyFileShareAutoUpdateLinkShareFiles.value =
-            settings.getBoolean(KEY_EASY_FILE_SHARE_AUTO_UPDATE_LINK_SHARE_FILES, true)
+            settings.getBoolean(KEY_EASY_FILE_SHARE_AUTO_UPDATE_LINK_SHARE_FILES, false)
         _easyFileShareAutoUpdateDeviceShareFiles.value =
-            settings.getBoolean(KEY_EASY_FILE_SHARE_AUTO_UPDATE_DEVICE_SHARE_FILES, true)
+            settings.getBoolean(KEY_EASY_FILE_SHARE_AUTO_UPDATE_DEVICE_SHARE_FILES, false)
         _themeMode.value = settings.getString(KEY_APPEARANCE_THEME_MODE, ThemeMode.System.name).toThemeMode()
         appLanguageController.reloadFromSettings()
         _dynamicColorEnabled.value = settings.getBoolean(KEY_APPEARANCE_DYNAMIC_COLOR, true)

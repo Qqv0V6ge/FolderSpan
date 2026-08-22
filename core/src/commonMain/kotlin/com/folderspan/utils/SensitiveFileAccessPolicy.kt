@@ -82,6 +82,9 @@ object SensitiveFileAccessPolicy {
         ) {
             return null
         }
+        if (classification.category == "pro_http_cache") {
+            return AuthorityException(protectedPathMessage(classification))
+        }
         return AuthorityException(protectedPathMessage(classification))
     }
 
@@ -163,6 +166,7 @@ object SensitiveFileAccessPolicy {
             "editor-content" to "editor_content_cache",
             "file-editor-line-index" to "editor_line_index",
             "mcp-file-staging" to "mcp_staging",
+            "pro_http_cache" to "pro_http_cache",
         )
         runtimeDirectories.forEach { (name, category) ->
             addDirectory(appPath, name, FileSensitivity.Sensitive, category)

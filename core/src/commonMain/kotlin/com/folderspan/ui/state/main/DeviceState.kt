@@ -1410,12 +1410,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
         if (queriedDevice?.connectionType == DeviceConnectType.PERMANENTLY_BANNED) {
             return WebRtcConnectDecision.Reject
         }
-        return when {
-            queriedDevice?.connectionType == DeviceConnectType.AUTO_CONNECT -> WebRtcConnectDecision.Approve
-            SettingsUtils.getBoolean(SettingsUtils.KEY_FILE_SHARE_AUTO_AUTHORIZE_DEVICE_CONNECT, false) ->
-                WebRtcConnectDecision.Approve
-            else -> WebRtcConnectDecision.Waiting
-        }
+        return WebRtcConnectDecision.Waiting
     }
 
     private suspend fun issueWebRtcApprovalToken(

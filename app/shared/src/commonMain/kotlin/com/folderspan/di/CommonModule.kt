@@ -25,7 +25,7 @@ import com.folderspan.service.mcp.automation.FolderSpanActiveIpv4SubnetProvider
 import com.folderspan.service.mcp.automation.McpAutomationFacade
 import com.folderspan.service.mcp.automation.McpCatalogFacade
 import com.folderspan.service.mcp.automation.McpDeviceFacade
-import com.folderspan.service.mcp.automation.McpDeviceProbe
+import com.folderspan.service.mcp.automation.TlsHandshakeMcpDeviceProbe
 import com.folderspan.service.mcp.automation.McpFileFacade
 import com.folderspan.service.mcp.automation.McpFileSharing
 import com.folderspan.service.mcp.automation.McpFileSharingFacade
@@ -157,7 +157,7 @@ val commonScreenModule = module {
         DeviceScanOperationStore(
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
             subnetProvider = FolderSpanActiveIpv4SubnetProvider,
-            probe = McpDeviceProbe { address, port -> get<DeviceState>().pingDevice(address, port) != null },
+            probe = TlsHandshakeMcpDeviceProbe,
         )
     }
     single<HttpShareFileServerInterface> { HttpShareFileServer.getInstance(get()) }

@@ -21,6 +21,7 @@ import java.net.InetAddress
 import java.net.NoRouteToHostException
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.URL
 import java.security.SecureRandom
@@ -88,10 +89,18 @@ class McpHttpServiceJvmTest {
         val status = current.start(McpServerSettings(enabled = true, port = port, lanAccess = true))
         assertTrue(status.running, status.errorMessage)
         assertTrue(status.endpoints.any { endpoint -> endpoint.host == lanHost && endpoint.scheme == "https" })
-        assertTrue(status.endpoints.any { endpoint -> endpoint.host == lanHost && endpoint.scheme == "http" })
+        assertTrue(status.endpoints.none { endpoint -> endpoint.host == lanHost && endpoint.scheme == "http" })
 
         val body = """{"jsonrpc":"2.0","id":1,"method":"ping"}"""
-        assertTrue(postJson("http://$lanHost:$port/mcp/stateless", token, body).contains("\"result\""))
+        val lanHttpError = runCatching { postJson("http://$lanHost:$port/mcp/stateless", token, body) }.exceptionOrNull()
+        assertTrue(
+            lanHttpError is ConnectException ||
+                lanHttpError is NoRouteToHostException ||
+                lanHttpError is SocketTimeoutException ||
+                lanHttpError is SocketException ||
+                lanHttpError is AssertionError,
+            lanHttpError?.toString(),
+        )
         assertTrue(postJson("https://$lanHost:$port/mcp/stateless", token, body).contains("\"result\""))
 
         val stopped = current.stop()

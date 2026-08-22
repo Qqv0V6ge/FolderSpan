@@ -69,7 +69,10 @@ class RawHttpAccessKeyTest {
             RawHttpRequest(
                 method = "OPTIONS",
                 path = "/api/webrtc/signaling/discover",
-                headers = mapOf("origin" to "http://localhost:8080"),
+                headers = mapOf(
+                    "origin" to "https://127.0.0.1:12040",
+                    "host" to "127.0.0.1:12040",
+                ),
             )
         )
 

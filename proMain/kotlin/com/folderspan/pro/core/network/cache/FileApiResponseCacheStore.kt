@@ -65,6 +65,7 @@ class FileApiResponseCacheStore(
         val directory = namespaceDirectory(policy.namespace)
         PathUtils.createDirectoryIfNotExists(com.folderspan.utils.FileAccessPermission.Allowed, directory)
         val path = cacheFilePath(policy.namespace, key)
+        restrictProHttpCachePermissions(directory, path)
         val plainText = defaultJson.encodeToString(CacheEntry.serializer(), entry).encodeToByteArray()
         val encrypted = crypto.encrypt(
             plainText = plainText,
@@ -80,6 +81,7 @@ class FileApiResponseCacheStore(
         )
         val bytes = defaultJson.encodeToString(EncryptedCacheFile.serializer(), cacheFile).encodeToByteArray()
         FileUtils.writeBytes(com.folderspan.utils.FileAccessPermission.Allowed, path, bytes.size.toLong(), bytes, 0)
+        restrictProHttpCachePermissions(directory, path)
     }
 
     override suspend fun remove(key: ApiCacheKey, namespace: String) {
@@ -125,9 +127,6 @@ class FileApiResponseCacheStore(
     )
 
     companion object {
-        fun defaultRootDirectory(): String {
-            val separator = PathUtils.getPathSeparator().ifBlank { "/" }
-            return PathUtils.getCachePath().trimEnd('/', '\\') + separator + "pro_http_cache"
-        }
+        fun defaultRootDirectory(): String = resolveProHttpCacheRootDirectory()
     }
 }

@@ -49,9 +49,9 @@ class McpSecurityAndAutomationTest {
             52137,
         )
 
-        assertEquals(listOf("https", "http", "https", "http"), endpoints.map { it.scheme })
-        assertEquals(2, endpoints.count { it.host == "192.168.1.20" })
-        assertEquals("https://[fe80::1]:52137/mcp", endpoints[2].statefulUrl)
+        assertEquals(listOf("https", "https"), endpoints.map { it.scheme })
+        assertEquals(1, endpoints.count { it.host == "192.168.1.20" })
+        assertEquals("https://[fe80::1]:52137/mcp", endpoints[1].statefulUrl)
         assertEquals(listOf("127.0.0.1", "localhost"), mcpAdvertisedHosts(lanAccess = false))
         assertTrue(mcpAdvertisedHosts(lanAccess = true, lanAddresses = listOf("192.168.1.20")).contains("192.168.1.20"))
     }
@@ -131,7 +131,8 @@ class McpSecurityAndAutomationTest {
         assertEquals(listOf("10.0.0.2"), completed.discoveredAddresses)
         assertEquals(setOf("10.0.0.2", "192.168.8.2"), probed.toSet())
         assertFailsWith<IllegalArgumentException> { store.start("10.0.0.0/19", 12040) }
-        assertEquals(4093, store.start("10.0.0.0/20", 12040).totalHosts)
+        assertFailsWith<IllegalArgumentException> { store.start("10.0.0.0/20", 12040) }
+        assertEquals(1, store.start("10.0.0.0/30", 12040).totalHosts)
     }
 
     @Test

@@ -82,7 +82,11 @@ class DeviceScanOperationStore(
             require(interfaces.isNotEmpty()) { "no active IPv4 subnet is available" }
             interfaces.map { item -> parseIpv4Cidr("${item.address}/${item.prefixLength}", enforceLimit = false) }
         } else {
-            listOf(parseIpv4Cidr(subnet, enforceLimit = true))
+            val requested = parseIpv4Cidr(subnet, enforceLimit = true)
+            require(interfaces.any { item -> requested.isCoveredBy(item) }) {
+                "subnet must be within an active local IPv4 prefix"
+            }
+            listOf(requested)
         }
         val addresses = cidrs
             .flatMap { cidr -> cidr.hosts() }
@@ -185,6 +189,13 @@ internal data class ParsedIpv4Cidr(
     val prefixLength: Int,
 ) {
     val addressCount: Long = 1L shl (32 - prefixLength)
+
+    fun isCoveredBy(local: Ipv4InterfaceSubnet): Boolean {
+        val localCidr = parseIpv4Cidr("${local.address}/${local.prefixLength}", enforceLimit = false)
+        if (prefixLength < localCidr.prefixLength) return false
+        val localMask = if (localCidr.prefixLength == 0) 0u else UInt.MAX_VALUE shl (32 - localCidr.prefixLength)
+        return (network and localMask) == localCidr.network
+    }
 
     fun hosts(): List<String> {
         if (prefixLength == 32) return listOf(network.toIpv4())

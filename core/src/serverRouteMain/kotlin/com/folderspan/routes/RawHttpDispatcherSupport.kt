@@ -216,42 +216,16 @@ private fun privateNetworkCorsHeaders(
 
 private fun isAllowedPrivateWebCorsOrigin(origin: String, requestHost: String?): Boolean {
     val parsed = RawHttpCorsOrigin.parse(origin) ?: return false
-    val normalizedHost = parsed.host.trim().removeSurrounding("[", "]").lowercase()
     if (parsed.scheme !in setOf("http", "https")) return false
-    if (normalizedHost.isLoopbackWebOriginHost()) return true
-    val normalizedRequestHost = requestHost
-        ?.let { host -> RawHttpCorsOrigin.parse("http://$host")?.host }
-        ?.trim()
-        ?.removeSurrounding("[", "]")
-        ?.lowercase()
-    return normalizedRequestHost != null && normalizedHost == normalizedRequestHost
-}
-
-private fun String.isLoopbackWebOriginHost(): Boolean {
-    return this == "localhost" ||
-        this == "::1" ||
-        this == "0:0:0:0:0:0:0:1" ||
-        isIpv4Loopback()
-}
-
-private fun String.isIpv4Loopback(): Boolean {
-    val numbers = toIpv4Numbers() ?: return false
-    return numbers.first() == 127
-}
-
-private fun String.toIpv4Numbers(): List<Int>? {
-    val parts = split(".")
-    if (parts.size != 4) return null
-    val numbers = parts.map { part ->
-        if (part.isBlank() || part.length > 3 || part.any { char -> !char.isDigit() }) return null
-        part.toIntOrNull() ?: return null
-    }
-    return numbers.takeIf { values -> values.all { value -> value in 0..255 } }
+    val requestAuthority = parseRequestHost(requestHost) ?: return false
+    return parsed.host.equals(requestAuthority.host, ignoreCase = true) &&
+        parsed.port == requestAuthority.port
 }
 
 private data class RawHttpCorsOrigin(
     val scheme: String,
     val host: String,
+    val port: Int,
 ) {
     companion object {
         fun parse(origin: String): RawHttpCorsOrigin? {
@@ -264,24 +238,60 @@ private data class RawHttpCorsOrigin(
                 .substringBefore('/')
                 .substringBefore('?')
                 .substringBefore('#')
-            if (authority.isBlank()) return null
-
-            val host = if (authority.startsWith("[")) {
-                val close = authority.indexOf(']')
-                if (close <= 1) return null
-                authority.substring(1, close)
-            } else {
-                val separator = authority.lastIndexOf(':')
-                if (separator >= 0 && authority.indexOf(':') == separator) {
-                    authority.substring(0, separator)
-                } else {
-                    authority
-                }
-            }
-            if (host.isBlank()) return null
-            return RawHttpCorsOrigin(scheme = scheme, host = host)
+            val parsedAuthority = parseHostAuthority(authority) ?: return null
+            val port = parsedAuthority.port ?: defaultOriginPort(scheme) ?: return null
+            return RawHttpCorsOrigin(scheme = scheme, host = parsedAuthority.host, port = port)
         }
     }
+}
+
+private data class RawHttpHostAuthority(
+    val host: String,
+    val port: Int?,
+)
+
+private fun parseRequestHost(requestHost: String?): RawHttpHostAuthority? {
+    val parsed = parseHostAuthority(requestHost?.trim().orEmpty()) ?: return null
+    val port = parsed.port ?: return null
+    return RawHttpHostAuthority(host = parsed.host, port = port)
+}
+
+private fun parseHostAuthority(authority: String): RawHttpHostAuthority? {
+    if (authority.isBlank()) return null
+    val host: String
+    val port: Int?
+    if (authority.startsWith("[")) {
+        val close = authority.indexOf(']')
+        if (close <= 1) return null
+        host = authority.substring(1, close)
+        val remainder = authority.substring(close + 1)
+        port = if (remainder.isEmpty()) {
+            null
+        } else if (remainder.startsWith(":")) {
+            remainder.substring(1).toIntOrNull() ?: return null
+        } else {
+            return null
+        }
+    } else {
+        val separator = authority.lastIndexOf(':')
+        if (separator >= 0 && authority.indexOf(':') == separator) {
+            host = authority.substring(0, separator)
+            port = authority.substring(separator + 1).toIntOrNull() ?: return null
+        } else {
+            host = authority
+            port = null
+        }
+    }
+    val normalizedHost = host.trim().removeSurrounding("[", "]").lowercase()
+    if (normalizedHost.isBlank()) return null
+    if (port != null && port !in 1..65535) return null
+    return RawHttpHostAuthority(host = normalizedHost, port = port)
+}
+
+private fun defaultOriginPort(scheme: String): Int? = when (scheme) {
+    "http" -> 80
+    "https" -> 443
+    else -> null
 }
 
 private val DEVICE_API_CORS_ALLOWED_HEADERS = listOf(

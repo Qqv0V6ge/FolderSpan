@@ -17,7 +17,13 @@ internal class HttpPortSchemeSwitchingProxy {
     private val acceptJobs = mutableListOf<Job>()
     private val activeSockets = mutableSetOf<Socket>()
 
-    fun start(publicHttpPort: Int, internalHttpPort: Int, internalTlsPort: Int, bindLan: Boolean = false) {
+    fun start(
+        publicHttpPort: Int,
+        internalHttpPort: Int,
+        internalTlsPort: Int,
+        bindLan: Boolean = false,
+        allowPlainHttpOnLan: Boolean = true,
+    ) {
         if (acceptJobs.any { job -> job.isActive } || serverSockets.isNotEmpty()) return
         val sockets = createBindSockets(publicHttpPort, bindLan)
         if (sockets.isEmpty()) {
@@ -31,7 +37,13 @@ internal class HttpPortSchemeSwitchingProxy {
                         val client = withContext(Dispatchers.IO) { socket.accept() }
                         launch {
                             try {
-                                handleClient(client, internalHttpPort, internalTlsPort)
+                                handleClient(
+                                    client,
+                                    internalHttpPort,
+                                    internalTlsPort,
+                                    bindLan = bindLan,
+                                    allowPlainHttpOnLan = allowPlainHttpOnLan,
+                                )
                             } catch (error: CancellationException) {
                                 throw error
                             } catch (_: Exception) {
@@ -66,7 +78,13 @@ internal class HttpPortSchemeSwitchingProxy {
         closeActiveSockets()
     }
 
-    private suspend fun handleClient(client: Socket, internalHttpPort: Int, internalTlsPort: Int) {
+    private suspend fun handleClient(
+        client: Socket,
+        internalHttpPort: Int,
+        internalTlsPort: Int,
+        bindLan: Boolean,
+        allowPlainHttpOnLan: Boolean,
+    ) {
         trackSocket(client)
         try {
             withContext(Dispatchers.IO) {
@@ -77,6 +95,14 @@ internal class HttpPortSchemeSwitchingProxy {
                     if (firstBytes.isEmpty()) return@use
                     val combinedInput = SequenceInputStream(ByteArrayInputStream(firstBytes), input)
                     val httpRequest = isHttpRequest(firstBytes)
+                    if (
+                        bindLan &&
+                        !allowPlainHttpOnLan &&
+                        httpRequest &&
+                        !clientSocket.inetAddress.isLoopbackAddress
+                    ) {
+                        return@use
+                    }
                     val upstreamPort = if (httpRequest) internalHttpPort else internalTlsPort
                     proxyTcp(clientSocket, combinedInput, upstreamPort)
                 }
