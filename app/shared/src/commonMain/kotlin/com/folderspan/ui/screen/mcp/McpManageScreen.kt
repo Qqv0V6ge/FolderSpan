@@ -437,6 +437,14 @@ internal enum class McpTokenPreset {
     Administrator,
 }
 
+internal fun withImpliedMcpScopes(scopes: Set<McpTokenScope>): Set<McpTokenScope> {
+    return if (McpTokenScope.FavoritesWrite in scopes) {
+        scopes + McpTokenScope.FilesRead
+    } else {
+        scopes
+    }
+}
+
 internal fun mcpPresetScopes(preset: McpTokenPreset): Set<McpTokenScope> {
     val readOnly = setOf(
         McpTokenScope.BookmarksRead,
@@ -1559,7 +1567,7 @@ private fun McpTokenEditorDialog(
                             Text(AppStrings.ui_cancel)
                         }
                         Button(
-                            onClick = { onConfirm(name.trim(), scopes) },
+                            onClick = { onConfirm(name.trim(), withImpliedMcpScopes(scopes)) },
                             enabled = name.isNotBlank() && scopes.isNotEmpty(),
                         ) {
                             Text(AppStrings.ui_save)
@@ -1667,9 +1675,8 @@ private fun McpPermissionGroupSection(
                 SegmentedButton(
                     checked = selected,
                     onCheckedChange = { checked ->
-                        onScopesChange(
-                            if (checked) selectedScopes + item else selectedScopes - item
-                        )
+                        val next = if (checked) selectedScopes + item else selectedScopes - item
+                        onScopesChange(withImpliedMcpScopes(next))
                     },
                     shape = SegmentedButtonDefaults.itemShape(
                         index = index,

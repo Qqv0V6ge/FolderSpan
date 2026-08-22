@@ -39,9 +39,19 @@ import kotlinx.serialization.json.encodeToJsonElement
 
 data class McpRegisteredTool(
     val definition: McpToolDefinition,
-    val scope: McpTokenScope,
+    val requiredScopes: Set<McpTokenScope>,
     val handler: suspend (JsonObject) -> JsonElement,
-)
+) {
+    constructor(
+        definition: McpToolDefinition,
+        scope: McpTokenScope,
+        handler: suspend (JsonObject) -> JsonElement,
+    ) : this(definition, setOf(scope), handler)
+
+    init {
+        require(requiredScopes.isNotEmpty()) { "MCP tool must declare at least one scope" }
+    }
+}
 
 class McpToolRegistry(
     private val facade: McpAutomationFacade? = null,
@@ -60,7 +70,7 @@ class McpToolRegistry(
     }
 
     fun list(scopes: Set<McpTokenScope>): List<McpToolDefinition> = tools.values
-        .filter { tool -> tool.scope in scopes }
+        .filter { tool -> scopes.containsAll(tool.requiredScopes) }
         .map { tool -> tool.definition }
 
     suspend fun call(
@@ -69,7 +79,9 @@ class McpToolRegistry(
         scopes: Set<McpTokenScope>,
     ): McpCallToolResult {
         val tool = tools[name] ?: return errorResult("not_found", "tool was not found")
-        if (tool.scope !in scopes) return errorResult("permission_denied", "token does not allow this tool")
+        if (!scopes.containsAll(tool.requiredScopes)) {
+            return errorResult("permission_denied", "token does not allow this tool")
+        }
         return try {
             McpJsonSchemaValidator.validate(arguments, tool.definition.inputSchema)
             val result = tool.handler(arguments)
@@ -129,10 +141,23 @@ class McpToolRegistry(
         tool("folderspan_favorites_list", "List favorites.", McpTokenScope.FavoritesRead, pageSchema(), readOnly = true) { args ->
             json(facade.catalog.listFavorites(args.string("cursor"), args.int("limit")))
         },
-        tool("folderspan_favorites_add", "Add a favorite by file locator.", McpTokenScope.FavoritesWrite, locatorSchema()) { args ->
+        tool(
+            "folderspan_favorites_add",
+            "Add a favorite by file locator.",
+            McpTokenScope.FavoritesWrite,
+            locatorSchema(),
+            extraScopes = setOf(McpTokenScope.FilesRead),
+        ) { args ->
             json(facade.catalog.addFavorite(args.locator()))
         },
-        tool("folderspan_favorites_remove", "Remove a favorite by file locator.", McpTokenScope.FavoritesWrite, locatorSchema(), destructive = true) { args ->
+        tool(
+            "folderspan_favorites_remove",
+            "Remove a favorite by file locator.",
+            McpTokenScope.FavoritesWrite,
+            locatorSchema(),
+            destructive = true,
+            extraScopes = setOf(McpTokenScope.FilesRead),
+        ) { args ->
             jsonObject("removed", facade.catalog.removeFavorite(args.locator()))
         },
         tool("folderspan_favorites_pin", "Pin or unpin a favorite.", McpTokenScope.FavoritesWrite, idBooleanSchema("pinned")) { args ->
@@ -278,6 +303,7 @@ class McpToolRegistry(
         schema: JsonObject,
         readOnly: Boolean = false,
         destructive: Boolean = false,
+        extraScopes: Set<McpTokenScope> = emptySet(),
         handler: suspend (JsonObject) -> JsonElement,
     ): McpRegisteredTool = McpRegisteredTool(
         definition = McpToolDefinition(
@@ -290,7 +316,7 @@ class McpToolRegistry(
                 openWorldHint = false,
             ),
         ),
-        scope = scope,
+        requiredScopes = setOf(scope) + extraScopes,
         handler = handler,
     )
 }

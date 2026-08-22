@@ -58,6 +58,17 @@ object SensitiveFileAccessPolicy {
         if (classify(path).isProtected) FileAccessPermission.Denied else FileAccessPermission.Allowed
 
     fun deniedException(path: String): AuthorityException? {
+        lexicalDeniedException(path)?.let { error -> return error }
+        val canonical = PathUtils.resolveCanonicalPath(
+            FileAccessPermission.Allowed,
+            path,
+            allowNonExistentLeaf = true,
+        ) ?: return null
+        if (canonical == path) return null
+        return lexicalDeniedException(canonical)
+    }
+
+    private fun lexicalDeniedException(path: String): AuthorityException? {
         val classification = classify(path)
         if (!classification.isProtected) return null
         return AuthorityException(protectedPathMessage(classification))

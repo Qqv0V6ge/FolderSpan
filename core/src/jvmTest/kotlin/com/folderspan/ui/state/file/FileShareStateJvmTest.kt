@@ -40,10 +40,26 @@ class FileShareStateJvmTest {
                 notification.metadata[RequestNotificationFactory.META_REQUEST_KIND]
             )
 
+            val fingerprint = ShareTokenFingerprint(clientIp = "127.0.0.1", userAgent = "FolderSpan Test")
+            val session = state.issueLinkShareSession(
+                clientId = device.id,
+                fingerprint = fingerprint,
+                allowHidden = false,
+                allowUpload = false,
+                files = listOf(file()),
+            )
             assertTrue(state.approveLinkShareUploadDevice(device.id))
 
             val access = assertNotNull(state.getAuthorizedLinkShareDevice(device.id))
             assertTrue(access.allowUpload)
+            val resolved = assertNotNull(
+                state.resolveLinkShareSession(
+                    token = session.token,
+                    clientId = device.id,
+                    fingerprint = fingerprint,
+                )
+            )
+            assertTrue(resolved.access.allowUpload)
             assertTrue(state.pendingLinkShareUploadDevices.none { item -> item.id == device.id })
             assertTrue(state.rejectedLinkShareUploadDevices.none { item -> item.id == device.id })
         }
@@ -62,10 +78,26 @@ class FileShareStateJvmTest {
             )
 
             assertEquals(LinkShareUploadPermissionRequestResult.Accepted, state.requestLinkShareUploadPermission(device))
+            val fingerprint = ShareTokenFingerprint(clientIp = "127.0.0.1", userAgent = "FolderSpan Test")
+            val session = state.issueLinkShareSession(
+                clientId = device.id,
+                fingerprint = fingerprint,
+                allowHidden = false,
+                allowUpload = false,
+                files = listOf(file()),
+            )
             assertTrue(state.rejectLinkShareUploadDevice(device.id))
 
             val access = assertNotNull(state.getAuthorizedLinkShareDevice(device.id))
             assertFalse(access.allowUpload)
+            val resolved = assertNotNull(
+                state.resolveLinkShareSession(
+                    token = session.token,
+                    clientId = device.id,
+                    fingerprint = fingerprint,
+                )
+            )
+            assertFalse(resolved.access.allowUpload)
             assertTrue(state.pendingLinkShareUploadDevices.none { item -> item.id == device.id })
             assertTrue(state.rejectedLinkShareUploadDevices.any { item -> item.id == device.id })
 

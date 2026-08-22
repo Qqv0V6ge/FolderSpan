@@ -40,6 +40,7 @@ private fun stripWindowsVerbatimPathPrefix(value: String): String {
 
 private const val VERBATIM_PREFIX_LENGTH = 4
 private const val VERBATIM_UNC_PREFIX_LENGTH = 8
+private const val DARWIN_PRIVATE_VAR_PREFIX_LENGTH = "/private/var/".length
 
 internal fun normalizePathForSecurityBoundary(path: String, separator: String): String? {
     if (path.isBlank()) return null
@@ -62,7 +63,21 @@ internal fun normalizePathForSecurityBoundary(path: String, separator: String): 
         }
     }
     val root = if (drivePrefix.isEmpty()) "/" else "$drivePrefix/"
-    return if (components.isEmpty()) root else root + components.joinToString("/")
+    val normalized = if (components.isEmpty()) root else root + components.joinToString("/")
+    return if (windowsStyle) normalized else foldDarwinPrivateVarAlias(normalized)
+}
+
+/**
+ * Darwin 上 `/var` 是 `/private/var` 的符号链接。词法安全边界把两者折成 `/var`，
+ * 避免规则根登记 `/var/...` 时请求 `/private/var/...`（或 realpath 之后）被当成普通路径。
+ */
+internal fun foldDarwinPrivateVarAlias(path: String): String {
+    val lower = path.lowercase()
+    return when {
+        lower == "/private/var" -> "/var"
+        lower.startsWith("/private/var/") -> "/var/" + path.substring(DARWIN_PRIVATE_VAR_PREFIX_LENGTH)
+        else -> path
+    }
 }
 
 internal fun isPathInsideRootLexically(rootPath: String, targetPath: String, separator: String): Boolean {

@@ -134,6 +134,79 @@ class SensitiveFileAccessPolicyTest {
     }
 
     @Test
+    fun classifyFoldsDarwinPrivateVarAlias() {
+        val libraryRoot = "/var/mobile/Containers/Data/Application/AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE/Library"
+        val privateLibraryRoot = "/private$libraryRoot"
+        val varRule = listOf(
+            SensitivePathRule(
+                path = libraryRoot,
+                sensitivity = FileSensitivity.Critical,
+                category = "application_private_data",
+            ),
+        )
+        val privateRule = listOf(
+            SensitivePathRule(
+                path = privateLibraryRoot,
+                sensitivity = FileSensitivity.Critical,
+                category = "application_private_data",
+            ),
+        )
+
+        val exact = SensitiveFileAccessPolicy.classify(
+            path = "$libraryRoot/folderspan.db",
+            separator = "/",
+            rules = varRule,
+            caseInsensitive = true,
+        )
+        val aliased = SensitiveFileAccessPolicy.classify(
+            path = "$privateLibraryRoot/folderspan.db",
+            separator = "/",
+            rules = varRule,
+            caseInsensitive = true,
+        )
+        val reverse = SensitiveFileAccessPolicy.classify(
+            path = "$libraryRoot/folderspan.db",
+            separator = "/",
+            rules = privateRule,
+            caseInsensitive = true,
+        )
+        val unrelated = SensitiveFileAccessPolicy.classify(
+            path = "/private/varish/mobile/Library/folderspan.db",
+            separator = "/",
+            rules = varRule,
+            caseInsensitive = true,
+        )
+
+        assertEquals(FileSensitivity.Critical, exact.sensitivity)
+        assertEquals("application_private_data", exact.category)
+        assertEquals(FileSensitivity.Critical, aliased.sensitivity)
+        assertEquals("application_private_data", aliased.category)
+        assertEquals(FileSensitivity.Critical, reverse.sensitivity)
+        assertEquals(FileSensitivity.None, unrelated.sensitivity)
+    }
+
+    @Test
+    fun deniedExceptionRechecksCanonicalPathAfterLexicalMiss() {
+        val cacheRoot = java.io.File(PathUtils.getCachePath(), "file-editor-backups")
+        val protectedFile = cacheRoot.resolve("secret.txt")
+        val aliasDir = java.nio.file.Files.createTempDirectory("sensitive-canonical-alias").toFile()
+        val alias = aliasDir.resolve("alias.txt").toPath()
+        try {
+            cacheRoot.mkdirs()
+            protectedFile.writeText("secret")
+            java.nio.file.Files.createSymbolicLink(alias, protectedFile.toPath())
+
+            assertEquals(FileSensitivity.None, SensitiveFileAccessPolicy.classify(alias.toString()).sensitivity)
+            assertNotNull(SensitiveFileAccessPolicy.deniedException(alias.toString()))
+            assertNotNull(SensitiveFileAccessPolicy.deniedException(protectedFile.path))
+        } finally {
+            java.nio.file.Files.deleteIfExists(alias)
+            aliasDir.deleteRecursively()
+            protectedFile.delete()
+        }
+    }
+
+    @Test
     fun desktopApplicationDataIsProtectedButHomeRootIsNotBlanketBlocked() {
         val applicationData = SensitiveFileAccessPolicy.classify(
             resolveDesktopApplicationDataDirectory().resolve("folderspan.db").toString()

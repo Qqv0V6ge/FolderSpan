@@ -2,6 +2,8 @@ package com.folderspan.service.http.server.linkshare
 
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.Local
+import com.folderspan.data.main.device.Device
+import com.folderspan.data.main.device.DeviceType
 import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.ui.state.file.ShareTokenFingerprint
 import com.folderspan.ui.state.main.NotificationState
@@ -187,6 +189,57 @@ class LinkShareRouteDispatcherJvmTest {
                 )
                 assertEquals(302, unauthorized.statusCode, unauthorized.bodyText())
                 assertEquals("/", unauthorized.header("Location"))
+            }
+        }
+    }
+
+    @Test
+    fun authorizedClientCookieDoesNotReissueSessionForChangedFingerprint() = runBlocking(Dispatchers.IO) {
+        withTestKoin {
+            withSharedLocalFile("notes.txt", "shared-secret".encodeToByteArray()) { root, state, originalToken ->
+                state.authorizeLinkShareDevice(
+                    device = Device(CLIENT_ID, "Browser", "/", mutableMapOf(), DeviceType.JS, ""),
+                    allowHidden = false,
+                    files = listOf(root),
+                    revokeExistingSessions = false,
+                )
+                val attacker = dispatcher(state).dispatch(
+                    LinkShareHttpRequest.from(
+                        method = "GET",
+                        rawUri = "/${root.name}/notes.txt",
+                        headers = linkShareHeadersOf(
+                            "User-Agent" to ATTACKER_USER_AGENT,
+                            "Cookie" to "FolderSpanLinkShareClient=$CLIENT_ID",
+                            "X-API-Request" to "true",
+                        ),
+                        remoteHost = ATTACKER_IP,
+                    )
+                )
+                val setCookies = attacker.headerValues("Set-Cookie")
+
+                assertEquals(403, attacker.statusCode, attacker.bodyText())
+                assertEquals("未授权访问", attacker.bodyText())
+                assertFalse(attacker.bodyText().contains("shared-secret"))
+                assertFalse(
+                    setCookies.any { cookie -> cookie.startsWith("FolderSpanLinkShareSession=") },
+                    setCookies.joinToString(),
+                )
+                assertEquals(setOf(originalToken), state.linkShareSessions.keys.toSet())
+
+                val unknownClient = dispatcher(state).dispatch(
+                    LinkShareHttpRequest.from(
+                        method = "GET",
+                        rawUri = "/${root.name}/notes.txt",
+                        headers = linkShareHeadersOf(
+                            "User-Agent" to ATTACKER_USER_AGENT,
+                            "Cookie" to "FolderSpanLinkShareClient=$UNKNOWN_CLIENT_ID",
+                            "X-API-Request" to "true",
+                        ),
+                        remoteHost = ATTACKER_IP,
+                    )
+                )
+                assertEquals(403, unknownClient.statusCode, unknownClient.bodyText())
+                assertFalse(unknownClient.bodyText().contains("shared-secret"))
             }
         }
     }
@@ -1035,8 +1088,11 @@ class LinkShareRouteDispatcherJvmTest {
 }
 
 private const val CLIENT_ID = "clienthidden0000"
+private const val UNKNOWN_CLIENT_ID = "attackerclient000"
 private const val CLIENT_IP = "127.0.0.1"
+private const val ATTACKER_IP = "10.0.0.99"
 private const val USER_AGENT = "Mozilla/5.0"
+private const val ATTACKER_USER_AGENT = "Mozilla/5.0 (attacker)"
 private const val LINK_PASSWORD = "secret"
 private const val HIDDEN_FILE_NAME = ".secret.txt"
 private const val UPLOAD_FILE_NAME = "chunked.bin"

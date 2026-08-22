@@ -285,7 +285,7 @@ class FileShareState : KoinComponent {
         val currentAccess = entry.value
         if (currentAccess.allowUpload == allowUpload) return false
         authorizedLinkShareDevices[entry.key] = currentAccess.copy(allowUpload = allowUpload)
-        removeLinkShareSessionsForClient(deviceId)
+        updateLinkShareSessionsUpload(deviceId, allowUpload)
         return true
     }
 
@@ -374,6 +374,16 @@ class FileShareState : KoinComponent {
 
     fun removeLinkShareSessionsForClient(clientId: String) {
         linkShareSessions.entries.removeAll { item -> item.value.clientId == clientId }
+    }
+
+    private fun updateLinkShareSessionsUpload(clientId: String, allowUpload: Boolean) {
+        linkShareSessions.entries
+            .filter { item -> item.value.clientId == clientId }
+            .forEach { item ->
+                linkShareSessions[item.key] = item.value.copy(
+                    access = item.value.access.copy(allowUpload = allowUpload),
+                )
+            }
     }
 
     fun clearLinkShareRuntimeAuthorizations() {

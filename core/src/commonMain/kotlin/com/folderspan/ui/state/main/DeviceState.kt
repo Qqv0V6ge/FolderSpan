@@ -750,7 +750,6 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
                 if (discoveryChallenge.isNotBlank()) {
                     header(ACCOUNT_DEVICE_CHALLENGE_HEADER, discoveryChallenge)
                 }
-                applyFileShareAccessKey()
                 setFolderSpanRequestBody(
                     ProtoBuf.encodeToByteArray(SocketDevice.serializer(), requestDevice),
                     encryptedTransport

@@ -212,23 +212,6 @@ class LinkShareRouteDispatcher(
             return null
         }
 
-        val approvedFiles = fileShareState.getAuthorizedLinkShareDevice(device.id)
-        if (approvedFiles != null) {
-            val approvedSession = fileShareState.issueLinkShareSession(
-                clientId = device.id,
-                fingerprint = fingerprint,
-                allowHidden = approvedFiles.allowHidden,
-                allowUpload = approvedFiles.allowUpload,
-                files = approvedFiles.files
-            )
-            exchange.put(LINK_SHARE_PENDING_SESSION_COOKIE_KEY, linkShareSessionCookie(request, approvedSession.token))
-            exchange.put(LINK_SHARE_AUTHORIZATION_KEY, approvedSession.authorization())
-            exchange.put(LINK_SHARE_SESSION_TOKEN_KEY, approvedSession.token)
-            fileShareState.removePendingLinkShareDevice(device.id)
-            LogKit.i("链接分享已批准并签发会话: clientId=${device.id}")
-            return null
-        }
-
         if (fileShareState.autoApprove.value) {
             val defaults = fileShareState.resolveLinkShareDefaults()
             val autoSession = fileShareState.issueLinkShareSession(
