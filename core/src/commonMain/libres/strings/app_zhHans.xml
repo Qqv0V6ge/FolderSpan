@@ -2434,6 +2434,9 @@
     <string name="ui_notification_sign_in_prompt">登录后将继续前往所选页面。</string>
     <string name="ui_notification_select">选择通知</string>
     <string name="ui_notification_detail_placeholder">选择一条通知查看详情</string>
+    <string name="ui_notification_delete_selected_arg0">确定要删除选中的 ${arg0} 条通知吗？</string>
+    <string name="ui_notification_mark_selected_read_arg0">将选中的 ${arg0} 条通知标记为已读？</string>
+    <string name="ui_notification_mark_selected_unread_arg0">将选中的 ${arg0} 条通知标记为未读？</string>
     <string name="ui_share_drop_no_importable_content">未检测到可加入分享列表的内容</string>
     <string name="ui_share_drop_content_uri_unavailable">此内容 URI 无法用于链接分享，已跳过</string>
     <string name="ui_file_selector_kind_not_allowed_arg0_arg1">无法选择此${arg0}。允许的类型：${arg1}</string>

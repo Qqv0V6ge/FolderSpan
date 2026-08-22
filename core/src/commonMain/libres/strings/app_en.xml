@@ -2434,6 +2434,9 @@
     <string name="ui_notification_sign_in_prompt">Sign in to continue to the requested destination.</string>
     <string name="ui_notification_select">Select notifications</string>
     <string name="ui_notification_detail_placeholder">Select a notification to see its details</string>
+    <string name="ui_notification_delete_selected_arg0">Delete ${arg0} selected notifications?</string>
+    <string name="ui_notification_mark_selected_read_arg0">Mark ${arg0} selected notifications as read?</string>
+    <string name="ui_notification_mark_selected_unread_arg0">Mark ${arg0} selected notifications as unread?</string>
     <string name="ui_share_drop_no_importable_content">No content that can be added to the share list was detected</string>
     <string name="ui_share_drop_content_uri_unavailable">This content URI cannot be used for link sharing and was skipped</string>
     <string name="ui_file_selector_kind_not_allowed_arg0_arg1">Cannot select this ${arg0}. Allowed kinds: ${arg1}</string>

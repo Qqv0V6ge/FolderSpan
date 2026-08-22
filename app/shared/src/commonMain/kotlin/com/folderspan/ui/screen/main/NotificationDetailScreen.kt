@@ -89,6 +89,7 @@ private fun DeviceNotificationDetailContent(notification: Notification) {
         val database = koinInject<FolderSpanDatabase>()
         val roleState = koinInject<DeviceRoleState>()
         val scope = rememberCoroutineScope()
+        val snackbarHostState = remember { SnackbarHostState() }
         var pendingRoleRequest by remember { mutableStateOf<PendingRoleRequest?>(null) }
         var pendingShareAutoApprove by remember { mutableStateOf<PendingShareAutoApprove?>(null) }
         val requestInfo = notification.toRequestInfo()
@@ -209,15 +210,25 @@ private fun DeviceNotificationDetailContent(notification: Notification) {
                     actions = {
                         if (requestInfo == null) {
                             IconButton(onClick = {
-                                notificationState.delete(notification.id)
-                                navigator.pop()
+                                scope.launch {
+                                    val result = snackbarHostState.showSnackbar(
+                                        message = AppStrings.ui_notification_delete_selected_arg0.format(arg0 = "1"),
+                                        actionLabel = AppStrings.ui_delete,
+                                        withDismissAction = true,
+                                    )
+                                    if (result == SnackbarResult.ActionPerformed) {
+                                        notificationState.delete(notification.id)
+                                        navigator.pop()
+                                    }
+                                }
                             }) {
                                 Icon(Icons.Default.Delete, contentDescription = AppStrings.ui_delete)
                             }
                         }
                     }
                 )
-            }
+            },
+            snackbarHost = { SnackbarHost(snackbarHostState) },
         ) { paddingValues ->
             NotificationDetailLayout(
                 icon = notification.getIcon(),
@@ -250,12 +261,30 @@ private fun DeviceNotificationDetailContent(notification: Notification) {
                     } else {
                         FilledTonalButton(
                             onClick = {
-                                if (notification.isRead) {
-                                    notificationState.markAsUnread(notification.id)
-                                } else {
-                                    notificationState.markAsRead(notification.id)
+                                val markRead = !notification.isRead
+                                scope.launch {
+                                    val result = snackbarHostState.showSnackbar(
+                                        message = if (markRead) {
+                                            AppStrings.ui_notification_mark_selected_read_arg0.format(arg0 = "1")
+                                        } else {
+                                            AppStrings.ui_notification_mark_selected_unread_arg0.format(arg0 = "1")
+                                        },
+                                        actionLabel = if (markRead) {
+                                            AppStrings.ui_mark_read
+                                        } else {
+                                            AppStrings.ui_mark_unread
+                                        },
+                                        withDismissAction = true,
+                                    )
+                                    if (result == SnackbarResult.ActionPerformed) {
+                                        if (markRead) {
+                                            notificationState.markAsRead(notification.id)
+                                        } else {
+                                            notificationState.markAsUnread(notification.id)
+                                        }
+                                        navigator.pop()
+                                    }
                                 }
-                                navigator.pop()
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -349,6 +378,7 @@ private fun AccountNotificationDetailContent(notification: AccountNotification) 
     val runtime = koinInject<UserNotificationRuntime>()
     val mainState = koinInject<MainState>()
     val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
     val palette = accountNotificationPalette(notification.type)
     LaunchedEffect(notification.id) {
         if (notification.status == UserNotificationStatus.Unread) runtime.markRead(listOf(notification.id))
@@ -372,8 +402,15 @@ private fun AccountNotificationDetailContent(notification: AccountNotification) 
                 actions = {
                     IconButton(onClick = {
                         scope.launch {
-                            runtime.delete(listOf(notification.id))
-                            navigator.pop()
+                            val result = snackbarHostState.showSnackbar(
+                                message = AppStrings.ui_notification_delete_selected_arg0.format(arg0 = "1"),
+                                actionLabel = AppStrings.ui_delete,
+                                withDismissAction = true,
+                            )
+                            if (result == SnackbarResult.ActionPerformed) {
+                                runtime.delete(listOf(notification.id))
+                                navigator.pop()
+                            }
                         }
                     }) {
                         Icon(Icons.Default.Delete, contentDescription = AppStrings.ui_delete)
@@ -381,6 +418,7 @@ private fun AccountNotificationDetailContent(notification: AccountNotification) 
                 },
             )
         },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
         NotificationDetailLayout(
             icon = palette.icon,
@@ -401,13 +439,29 @@ private fun AccountNotificationDetailContent(notification: AccountNotification) 
                 } else {
                     FilledTonalButton(
                         onClick = {
+                            val markRead = notification.status != UserNotificationStatus.Read
                             scope.launch {
-                                if (notification.status == UserNotificationStatus.Read) {
-                                    runtime.markUnread(listOf(notification.id))
-                                } else {
-                                    runtime.markRead(listOf(notification.id))
+                                val result = snackbarHostState.showSnackbar(
+                                    message = if (markRead) {
+                                        AppStrings.ui_notification_mark_selected_read_arg0.format(arg0 = "1")
+                                    } else {
+                                        AppStrings.ui_notification_mark_selected_unread_arg0.format(arg0 = "1")
+                                    },
+                                    actionLabel = if (markRead) {
+                                        AppStrings.ui_mark_read
+                                    } else {
+                                        AppStrings.ui_mark_unread
+                                    },
+                                    withDismissAction = true,
+                                )
+                                if (result == SnackbarResult.ActionPerformed) {
+                                    if (markRead) {
+                                        runtime.markRead(listOf(notification.id))
+                                    } else {
+                                        runtime.markUnread(listOf(notification.id))
+                                    }
+                                    navigator.pop()
                                 }
-                                navigator.pop()
                             }
                         },
                         modifier = Modifier
@@ -515,7 +569,7 @@ internal fun NotificationDetailLayout(
                 .weight(1f)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
+                .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
             Row(

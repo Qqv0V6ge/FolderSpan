@@ -39,6 +39,8 @@ import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -50,6 +52,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -316,6 +321,7 @@ class NotificationScreen internal constructor(
         val roleState = koinInject<DeviceRoleState>()
         val mainState = koinInject<MainState>()
         val scope = rememberCoroutineScope()
+        val snackbarHostState = remember { SnackbarHostState() }
         val accountState by accountRuntime.state.collectAsState()
         val announcementState by announcementRuntime.state.collectAsState()
         val session by SessionManager.session.collectAsState()
@@ -545,12 +551,22 @@ class NotificationScreen internal constructor(
                         } else {
                             if (unreadTotal > 0) {
                                 IconButton(onClick = {
-                                    when (effectiveTab) {
-                                        NotificationTab.Local -> notificationState.markAllAsRead()
-                                        NotificationTab.Account -> if (loggedIn) {
-                                            scope.launch { accountRuntime.markAllLoadedRead() }
+                                    scope.launch {
+                                        val result = snackbarHostState.showSnackbar(
+                                            message = AppStrings.ui_notification_loaded_all_read,
+                                            actionLabel = AppStrings.ui_mark_read,
+                                            withDismissAction = true,
+                                        )
+                                        if (result == SnackbarResult.ActionPerformed) {
+                                            when (effectiveTab) {
+                                                NotificationTab.Local -> notificationState.markAllAsRead()
+                                                NotificationTab.Account -> if (loggedIn) {
+                                                    accountRuntime.markAllLoadedRead()
+                                                }
+                                                NotificationTab.Announcement ->
+                                                    announcementRuntime.markAllLoadedRead()
+                                            }
                                         }
-                                        NotificationTab.Announcement -> announcementRuntime.markAllLoadedRead()
                                     }
                                 }) {
                                     Icon(Icons.Default.DoneAll, AppStrings.ui_notification_loaded_all_read)
@@ -580,48 +596,81 @@ class NotificationScreen internal constructor(
                     NotificationSelectionBar(
                         selectedItems = selectedItems,
                         onMarkRead = {
-                            val localIds = selectedItems.filterIsInstance<TimelineNotification.Local>()
-                                .filter { !it.isRead }
-                                .map { it.notification.id }
-                                .toSet()
-                            val accountIds = selectedItems.filterIsInstance<TimelineNotification.Account>()
-                                .filter { !it.isRead }
-                                .map { it.notification.id }
-                            notificationState.markMultipleAsRead(localIds)
-                            scope.launch { accountRuntime.markRead(accountIds) }
-                            selectedKeys = emptySet()
-                            selectionMode = false
-                        },
-                        onMarkUnread = {
-                            val localIds = selectedItems.filterIsInstance<TimelineNotification.Local>()
-                                .filter(TimelineNotification::isRead)
-                                .map { it.notification.id }
-                                .toSet()
-                            val accountIds = selectedItems.filterIsInstance<TimelineNotification.Account>()
-                                .filter(TimelineNotification::isRead)
-                                .map { it.notification.id }
-                            notificationState.markMultipleAsUnread(localIds)
-                            scope.launch { accountRuntime.markUnread(accountIds) }
-                            selectedKeys = emptySet()
-                            selectionMode = false
-                        },
-                        onDelete = {
-                            val local = selectedItems.filterIsInstance<TimelineNotification.Local>()
-                            val accountIds = selectedItems.filterIsInstance<TimelineNotification.Account>()
-                                .map { it.notification.id }
-                            local.forEach { item ->
-                                if (RequestNotificationFactory.isPermissionReminderMetadata(item.notification.metadata)) {
-                                    StartupPermissionReminderCoordinator.markReminderHandled()
+                            val itemsToMarkRead = selectedItems.filter { !it.isRead }
+                            scope.launch {
+                                val result = snackbarHostState.showSnackbar(
+                                    message = AppStrings.ui_notification_mark_selected_read_arg0.format(
+                                        arg0 = itemsToMarkRead.size.toString(),
+                                    ),
+                                    actionLabel = AppStrings.ui_mark_read,
+                                    withDismissAction = true,
+                                )
+                                if (result == SnackbarResult.ActionPerformed) {
+                                    val localIds = itemsToMarkRead.filterIsInstance<TimelineNotification.Local>()
+                                        .map { it.notification.id }
+                                        .toSet()
+                                    val accountIds = itemsToMarkRead.filterIsInstance<TimelineNotification.Account>()
+                                        .map { it.notification.id }
+                                    notificationState.markMultipleAsRead(localIds)
+                                    accountRuntime.markRead(accountIds)
+                                    selectedKeys = emptySet()
+                                    selectionMode = false
                                 }
                             }
-                            notificationState.deleteMultiple(local.map { it.notification.id }.toSet())
-                            scope.launch { accountRuntime.delete(accountIds) }
-                            selectedKeys = emptySet()
-                            selectionMode = false
+                        },
+                        onMarkUnread = {
+                            val itemsToMarkUnread = selectedItems.filter(TimelineNotification::isRead)
+                            scope.launch {
+                                val result = snackbarHostState.showSnackbar(
+                                    message = AppStrings.ui_notification_mark_selected_unread_arg0.format(
+                                        arg0 = itemsToMarkUnread.size.toString(),
+                                    ),
+                                    actionLabel = AppStrings.ui_mark_unread,
+                                    withDismissAction = true,
+                                )
+                                if (result == SnackbarResult.ActionPerformed) {
+                                    val localIds = itemsToMarkUnread.filterIsInstance<TimelineNotification.Local>()
+                                        .map { it.notification.id }
+                                        .toSet()
+                                    val accountIds = itemsToMarkUnread.filterIsInstance<TimelineNotification.Account>()
+                                        .map { it.notification.id }
+                                    notificationState.markMultipleAsUnread(localIds)
+                                    accountRuntime.markUnread(accountIds)
+                                    selectedKeys = emptySet()
+                                    selectionMode = false
+                                }
+                            }
+                        },
+                        onDelete = {
+                            val itemsToDelete = selectedItems.toList()
+                            scope.launch {
+                                val result = snackbarHostState.showSnackbar(
+                                    message = AppStrings.ui_notification_delete_selected_arg0.format(
+                                        arg0 = itemsToDelete.size.toString(),
+                                    ),
+                                    actionLabel = AppStrings.ui_delete,
+                                    withDismissAction = true,
+                                )
+                                if (result == SnackbarResult.ActionPerformed) {
+                                    val local = itemsToDelete.filterIsInstance<TimelineNotification.Local>()
+                                    val accountIds = itemsToDelete.filterIsInstance<TimelineNotification.Account>()
+                                        .map { it.notification.id }
+                                    local.forEach { item ->
+                                        if (RequestNotificationFactory.isPermissionReminderMetadata(item.notification.metadata)) {
+                                            StartupPermissionReminderCoordinator.markReminderHandled()
+                                        }
+                                    }
+                                    notificationState.deleteMultiple(local.map { it.notification.id }.toSet())
+                                    accountRuntime.delete(accountIds)
+                                    selectedKeys = emptySet()
+                                    selectionMode = false
+                                }
+                            }
                         },
                     )
                 }
             },
+            snackbarHost = { SnackbarHost(snackbarHostState) },
         ) { padding ->
             Column(
                 Modifier
@@ -1011,12 +1060,12 @@ private fun TimelineNotificationRow(
     onAccountAction: (NotificationAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val container = when {
-        selected -> MaterialTheme.colorScheme.primaryContainer
-        detailSelected -> MaterialTheme.colorScheme.secondaryContainer
-        !item.isRead -> MaterialTheme.colorScheme.surfaceContainer
-        else -> Color.Transparent
-    }
+    val colors = notificationRowColors(
+        colorScheme = MaterialTheme.colorScheme,
+        selected = selected,
+        detailSelected = detailSelected,
+        isRead = item.isRead,
+    )
     val requestInfo = (item as? TimelineNotification.Local)?.notification?.toRequestInfo()
     val catalogActions = when (item) {
         is TimelineNotification.Account -> item.notification.actions
@@ -1036,8 +1085,8 @@ private fun TimelineNotificationRow(
                     role = Role.Button
                 }
                 .combinedClickableWithContextClick(onClick = onClick, onLongClick = onLongClick),
-            color = container,
-            contentColor = MaterialTheme.colorScheme.onSurface,
+            color = colors.container,
+            contentColor = colors.content,
         ) {
             Column(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
@@ -1045,14 +1094,26 @@ private fun TimelineNotificationRow(
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
                     if (selectionMode && item.isSelectable()) {
-                        Checkbox(checked = selected, onCheckedChange = { onClick() })
+                        Checkbox(
+                            checked = selected,
+                            onCheckedChange = { onClick() },
+                            colors = CheckboxDefaults.colors(
+                                checkedColor = colors.content,
+                                checkmarkColor = colors.container,
+                                uncheckedColor = colors.content,
+                            ),
+                        )
                     } else {
-                        NotificationSourceIcon(item, size = 40.dp)
+                        NotificationSourceIcon(
+                            item = item,
+                            size = 40.dp,
+                            tint = colors.accent.takeIf { selected || detailSelected },
+                        )
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (!item.isRead) {
-                                Box(Modifier.size(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
+                                Box(Modifier.size(8.dp).clip(CircleShape).background(colors.accent))
                             }
                             Text(
                                 item.title,
@@ -1066,14 +1127,14 @@ private fun TimelineNotificationRow(
                         Text(
                             previewBody,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = colors.supportingContent,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             item.timestamp.timestampToAdaptiveDateTime(),
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = colors.supportingContent,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -1103,6 +1164,45 @@ private fun TimelineNotificationRow(
     }
 }
 
+internal data class NotificationRowColors(
+    val container: Color,
+    val content: Color,
+    val supportingContent: Color,
+    val accent: Color,
+)
+
+internal fun notificationRowColors(
+    colorScheme: ColorScheme,
+    selected: Boolean,
+    detailSelected: Boolean,
+    isRead: Boolean,
+): NotificationRowColors = when {
+    selected -> NotificationRowColors(
+        container = colorScheme.primaryContainer,
+        content = colorScheme.onPrimaryContainer,
+        supportingContent = colorScheme.onPrimaryContainer,
+        accent = colorScheme.onPrimaryContainer,
+    )
+    detailSelected -> NotificationRowColors(
+        container = colorScheme.secondaryContainer,
+        content = colorScheme.onSecondaryContainer,
+        supportingContent = colorScheme.onSecondaryContainer,
+        accent = colorScheme.onSecondaryContainer,
+    )
+    !isRead -> NotificationRowColors(
+        container = colorScheme.surfaceContainer,
+        content = colorScheme.onSurface,
+        supportingContent = colorScheme.onSurfaceVariant,
+        accent = colorScheme.primary,
+    )
+    else -> NotificationRowColors(
+        container = Color.Transparent,
+        content = colorScheme.onSurface,
+        supportingContent = colorScheme.onSurfaceVariant,
+        accent = colorScheme.primary,
+    )
+}
+
 internal data class NotificationIconPalette(
     val icon: ImageVector,
     val contentColor: Color,
@@ -1113,6 +1213,7 @@ private fun NotificationSourceIcon(
     item: TimelineNotification,
     modifier: Modifier = Modifier,
     size: Dp = 44.dp,
+    tint: Color? = null,
 ) {
     val palette = notificationIconPalette(item)
     Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
@@ -1120,7 +1221,7 @@ private fun NotificationSourceIcon(
             palette.icon,
             contentDescription = null,
             modifier = Modifier.size(size * 0.55f),
-            tint = palette.contentColor,
+            tint = tint ?: palette.contentColor,
         )
     }
 }
