@@ -45,7 +45,9 @@ class RawTlsHttpServer {
             schemeSwitchingProxy.start(
                 publicHttpPort = port,
                 internalHttpPort = internalHttpPort,
-                internalTlsPort = internalTlsPort
+                internalTlsPort = internalTlsPort,
+                bindLan = true,
+                allowPlainHttpOnLan = true,
             )
             startPlainHttpServer(internalHttpPort)
             startTlsHttpServer(internalTlsPort)
