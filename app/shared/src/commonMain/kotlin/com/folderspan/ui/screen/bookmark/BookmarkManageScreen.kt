@@ -58,6 +58,7 @@ class BookmarkManageScreen : AppScreenRoute {
         var selectedType by rememberSaveable { mutableStateOf<DrawerBookmarkType?>(null) }
         var showFilters by rememberSaveable { mutableStateOf(false) }
         var showBatchDeleteDialog by remember { mutableStateOf(false) }
+        var isSelectionMode by remember { mutableStateOf(false) }
         val selectedIds = remember { mutableStateListOf<Long>() }
 
         fun toggleSelection(id: Long) {
@@ -65,6 +66,7 @@ class BookmarkManageScreen : AppScreenRoute {
                 selectedIds.remove(id)
             } else {
                 selectedIds.add(id)
+                isSelectionMode = true
             }
         }
 
@@ -96,8 +98,14 @@ class BookmarkManageScreen : AppScreenRoute {
             }
         }
 
-        val isSelectionMode = selectedIds.isNotEmpty()
-
+        val visibleBookmarkIds by remember {
+            derivedStateOf { filteredItems.map { item -> item.id } }
+        }
+        val hasAllVisibleSelected by remember {
+            derivedStateOf {
+                visibleBookmarkIds.isNotEmpty() && visibleBookmarkIds.all { id -> id in selectedIds }
+            }
+        }
         val typeOptions = remember { listOf<DrawerBookmarkType?>(null) + DrawerBookmarkType.entries }
 
         var isSortMode by remember { mutableStateOf(false) }
@@ -128,7 +136,10 @@ class BookmarkManageScreen : AppScreenRoute {
                     navigationIcon = {
                         IconButton(onClick = {
                             when {
-                                isSelectionMode -> selectedIds.clear()
+                                isSelectionMode -> {
+                                    selectedIds.clear()
+                                    isSelectionMode = false
+                                }
                                 isSortMode -> {
                                     // 取消排序，重新加载数据
                                     scope.launch(Dispatchers.Default) {
@@ -151,9 +162,56 @@ class BookmarkManageScreen : AppScreenRoute {
                         }
                     },
                     actions = {
-                        if (isSortMode) {
+                        if (isSelectionMode) {
+                            if (visibleBookmarkIds.isNotEmpty()) {
+                                IconButton(
+                                    onClick = {
+                                        if (hasAllVisibleSelected) {
+                                            selectedIds.removeAll(visibleBookmarkIds.toSet())
+                                        } else {
+                                            visibleBookmarkIds.forEach { id ->
+                                                if (id !in selectedIds) selectedIds.add(id)
+                                            }
+                                        }
+                                    },
+                                ) {
+                                    Icon(
+                                        Icons.Default.DoneAll,
+                                        contentDescription = if (hasAllVisibleSelected) {
+                                            AppStrings.ui_deselect_all
+                                        } else {
+                                            AppStrings.ui_select_all
+                                        },
+                                    )
+                                }
+                            }
+                        } else if (!isSortMode) {
                             IconButton({
-                                // 保存排序
+                                isSortMode = true
+                            }) {
+                                Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = AppStrings.ui_sort)
+                            }
+                            IconButton(onClick = {
+                                searchDraft = searchText
+                                showFilters = true
+                            }) {
+                                Icon(Icons.Default.Search, contentDescription = AppStrings.ui_filter_bookmarks)
+                            }
+                            IconButton(
+                                onClick = { isSelectionMode = true },
+                                enabled = filteredItems.isNotEmpty(),
+                            ) {
+                                Icon(Icons.Default.Checklist, contentDescription = AppStrings.ui_batch_operation)
+                            }
+                        }
+                    }
+                )
+            },
+            floatingActionButton = {
+                when {
+                    isSortMode -> {
+                        ExtendedFloatingActionButton(
+                            onClick = {
                                 scope.launch(Dispatchers.Default) {
                                     bookmarkState.updateSort(bookmarkItems.toList())
                                         .onSuccess {
@@ -168,39 +226,39 @@ class BookmarkManageScreen : AppScreenRoute {
                                         }
                                 }
                                 isSortMode = false
-                            }) {
-                                Icon(Icons.Default.Check, contentDescription = AppStrings.ui_complete_sorting)
-                            }
-                        }
-                        if (!isSortMode) {
-                            IconButton({
-                                isSortMode = true
-                            }) {
-                                Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = AppStrings.ui_sort)
-                            }
-                        }
-                        if (isSelectionMode) {
-                            IconButton(onClick = { showBatchDeleteDialog = true }) {
-                                Icon(Icons.Default.Delete, contentDescription = AppStrings.ui_delete_bookmarks_batches)
-                            }
-                        } else if (!isSortMode) {
-                            IconButton(onClick = {
-                                searchDraft = searchText
-                                showFilters = true
-                            }) {
-                                Icon(Icons.Default.Search, contentDescription = AppStrings.ui_filter_bookmarks)
-                            }
-                        }
+                            },
+                            icon = {
+                                Icon(
+                                    Icons.Default.Check,
+                                    contentDescription = AppStrings.ui_complete_sorting,
+                                )
+                            },
+                            text = { Text(AppStrings.ui_complete_sorting) },
+                        )
                     }
-                )
-            },
-            floatingActionButton = {
-                if (!isSelectionMode && !isSortMode) {
-                    ExtendedFloatingActionButton(
-                        onClick = { showAddDialog = true },
-                        icon = { Icon(Icons.Default.Add, contentDescription = AppStrings.ui_add_bookmark) },
-                        text = { Text(AppStrings.ui_new_2cd9e6ce) }
-                    )
+
+                    isSelectionMode && selectedIds.isNotEmpty() -> {
+                        ExtendedFloatingActionButton(
+                            onClick = { showBatchDeleteDialog = true },
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError,
+                            icon = {
+                                Icon(
+                                    Icons.Default.Delete,
+                                    contentDescription = AppStrings.ui_delete_bookmarks_batches,
+                                )
+                            },
+                            text = { Text(AppStrings.ui_delete) },
+                        )
+                    }
+
+                    !isSelectionMode && !isSortMode -> {
+                        ExtendedFloatingActionButton(
+                            onClick = { showAddDialog = true },
+                            icon = { Icon(Icons.Default.Add, contentDescription = AppStrings.ui_add_bookmark) },
+                            text = { Text(AppStrings.ui_new_2cd9e6ce) },
+                        )
+                    }
                 }
             },
             snackbarHost = { SnackbarHost(snackbarHostState) }
@@ -211,7 +269,11 @@ class BookmarkManageScreen : AppScreenRoute {
                     .padding(innerPadding),
                 state = lazyGridState,
                 isEmpty = filteredItems.isEmpty(),
-                floatingActionButtonPadding = if (isSelectionMode || isSortMode) 0.dp else GridListFabPadding
+                floatingActionButtonPadding = if (!isSelectionMode || selectedIds.isNotEmpty()) {
+                    GridListFabPadding
+                } else {
+                    0.dp
+                },
             ) {
                 items(
                     items = if (isSortMode) bookmarkItems else filteredItems,
@@ -247,6 +309,9 @@ class BookmarkManageScreen : AppScreenRoute {
                                             contentDescription = AppStrings.ui_reorder,
                                         )
                                     }
+                                    return@BookmarkListItem
+                                }
+                                if (isSelectionMode) {
                                     return@BookmarkListItem
                                 }
                                 Row(
@@ -426,8 +491,9 @@ class BookmarkManageScreen : AppScreenRoute {
                         }
                         bookmarkState.load()
                         if (failure == null) {
-                            selectedIds.clear()
                             withContext(Dispatchers.Main) {
+                                selectedIds.clear()
+                                isSelectionMode = false
                                 snackbarHostState.showSnackbar(AppStrings.ui_arg0_bookmarks_deleted.format(arg0 = (idsToDelete.size).toString()))
                             }
                         } else {
