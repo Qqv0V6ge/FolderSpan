@@ -522,7 +522,6 @@ internal fun hasAnyFileCardMenuPermission(
     if (
         basePermission.delete ||
         basePermission.rename ||
-        basePermission.setting ||
         basePermission.favorite ||
         basePermission.info ||
         (basePermission.share && hasNavigator)
@@ -573,7 +572,7 @@ internal fun resolveFileCardMenuPermission(
                 !isFileChecked,
         delete = basePermission.delete,
         rename = basePermission.rename,
-        setting = basePermission.setting,
+        setting = false,
         favorite = basePermission.favorite,
         share = basePermission.share && hasNavigator,
         info = basePermission.info,
@@ -593,7 +592,6 @@ fun FileMenu(
     onDelete: () -> Unit = {},
     onRead: () -> Unit = {},
     onRename: () -> Unit = {},
-    onSetting: () -> Unit = {},
     onFavorite: () -> Unit = {},
     onShare: () -> Unit = {},
     onInfo: () -> Unit = {},
@@ -628,7 +626,6 @@ fun FileMenu(
                 onDelete = onDelete,
                 onRead = onRead,
                 onRename = onRename,
-                onSetting = onSetting,
                 onFavorite = onFavorite,
                 onShare = onShare,
                 onInfo = onInfo
@@ -663,13 +660,12 @@ internal fun FileMenuItems(
     onDelete: () -> Unit = {},
     onRead: () -> Unit = {},
     onRename: () -> Unit = {},
-    onSetting: () -> Unit = {},
     onFavorite: () -> Unit = {},
     onShare: () -> Unit = {},
     onInfo: () -> Unit = {},
 ) {
     val hasFileOperations = permission.copy || permission.move || permission.delete
-    val hasConfigOperations = permission.read || permission.rename || permission.setting
+    val hasConfigOperations = permission.read || permission.rename
     val hasShareOperations = permission.favorite || permission.share
     val hasItemsBeforeConfig = permission.paste || hasFileOperations
     val hasItemsBeforeShare = hasItemsBeforeConfig || hasConfigOperations
@@ -756,18 +752,6 @@ internal fun FileMenuItems(
             },
             leadingIcon = {
                 Icon(Icons.Outlined.DriveFileRenameOutline, null)
-            })
-    }
-
-    if (permission.setting) {
-        DropdownMenuItem(
-            text = { Text(AppStrings.settings_title) },
-            onClick = {
-                onMenuDismiss()
-                onSetting()
-            },
-            leadingIcon = {
-                Icon(Icons.Outlined.Settings, null)
             })
     }
 

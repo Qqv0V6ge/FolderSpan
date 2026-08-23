@@ -328,7 +328,6 @@ object HomeScreen : AppScreenRoute {
         val basePermission = deskType.menuPermission ?: DiskMenuPermission()
         val canWriteCurrentDesk = basePermission.write
         val canPasteIntoCurrent = basePermission.paste
-        val hasMenuPermission = basePermission.hasAnyPermission()
 
         val fileFilterState = koinInject<FileFilterState>()
         val fileFavoriteState = koinInject<FileFavoriteState>()
@@ -377,6 +376,7 @@ object HomeScreen : AppScreenRoute {
             share = basePermission.share,
             info = basePermission.info,
         )
+        val hasMenuPermission = menuPermission.hasAnyPermission()
         val isAllFavorite = selectedFiles.isNotEmpty() &&
             selectedFiles.all { item -> currentFavorites.contains(item.path) }
         if (showSelectedFilesSheet) {
@@ -533,9 +533,6 @@ object HomeScreen : AppScreenRoute {
                             }
                         }
 
-                    },
-                    onSetting = {
-                        println("需要设置的文件 ${selectedFiles.toList()}")
                     },
                     onFavorite = {
                         val selectedFilesSnapshot = selectedFiles.toList()

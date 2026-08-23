@@ -136,7 +136,6 @@ private fun RemoteFilesPreviewFolderCard(
                     onMove = {},
                     onDelete = {},
                     onRename = {},
-                    onSetting = {},
                     onFavorite = {},
                     onShare = {},
                     onInfo = {}
@@ -162,7 +161,6 @@ private fun RemoteFilesPreviewInlineDeviceMenu(modifier: Modifier = Modifier) {
                 onMove = {},
                 onDelete = {},
                 onRename = {},
-                onSetting = {},
                 onFavorite = {},
                 onShare = {},
                 onInfo = {}

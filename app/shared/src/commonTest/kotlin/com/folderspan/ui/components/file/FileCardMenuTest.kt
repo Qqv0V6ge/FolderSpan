@@ -20,6 +20,35 @@ class FileCardMenuTest {
     }
 
     @Test
+    fun settingPermissionDoesNotExposeFileCardMenu() {
+        val basePermission = DiskMenuPermission(setting = true)
+        val item = file(path = "/document.txt")
+
+        val resolvedPermission = resolveFileCardMenuPermission(
+            basePermission = basePermission,
+            file = item,
+            selectedFiles = emptyList(),
+            isPasteCopyFile = false,
+            isPasteMoveFile = false,
+            hasNavigator = true,
+        )
+
+        assertFalse(resolvedPermission.setting)
+        assertFalse(resolvedPermission.hasAnyPermission())
+        assertFalse(
+            hasAnyFileCardMenuPermission(
+                basePermission = basePermission,
+                file = item,
+                isFileChecked = false,
+                currentSelectionDisallowsPaste = false,
+                isPasteCopyFile = false,
+                isPasteMoveFile = false,
+                hasNavigator = true,
+            )
+        )
+    }
+
+    @Test
     fun fileCardMenuPermissionOmitsPasteWhenCurrentSelectionContainsFolder() {
         val permission = resolveFileCardMenuPermission(
             basePermission = allMenuPermissions,

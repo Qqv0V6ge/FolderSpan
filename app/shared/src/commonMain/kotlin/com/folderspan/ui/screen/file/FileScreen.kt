@@ -521,9 +521,6 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
                             homeState.updateFileInfo(item)
                             homeState.updateRenameFile(true)
                         },
-                        onSetting = {
-                            println("需要设置的文件 ${homeState.checkedFileSimpleInfo.toList()}")
-                        },
                         onFavorite = {
                             scope.launch { fileFavoriteState.toggleFavorite(item) }
                         },
