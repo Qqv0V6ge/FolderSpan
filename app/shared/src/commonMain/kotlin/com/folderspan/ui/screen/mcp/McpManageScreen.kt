@@ -438,11 +438,11 @@ internal enum class McpTokenPreset {
 }
 
 internal fun withImpliedMcpScopes(scopes: Set<McpTokenScope>): Set<McpTokenScope> {
-    return if (McpTokenScope.FavoritesWrite in scopes) {
-        scopes + McpTokenScope.FilesRead
-    } else {
-        scopes
+    val implied = scopes.toMutableSet()
+    if (McpTokenScope.FavoritesWrite in implied || McpTokenScope.FilesShare in implied) {
+        implied += McpTokenScope.FilesRead
     }
+    return implied
 }
 
 internal fun mcpPresetScopes(preset: McpTokenPreset): Set<McpTokenScope> {

@@ -10,6 +10,8 @@ import com.folderspan.service.mcp.file.FileGatewayTransferCoordinator
 import com.folderspan.service.mcp.file.LocalFileEndpointGateway
 import com.folderspan.ui.state.main.TaskState
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -91,6 +93,41 @@ class McpFileWriteToolTest {
         } finally {
             directory.deleteRecursively()
         }
+    }
+
+    @Test
+    fun shareToolsRequireFilesReadInAdditionToFilesShare() = runTest {
+        val registry = McpToolRegistry()
+        val shareOnly = setOf(McpTokenScope.FilesShare)
+        val listed = registry.list(shareOnly).map { definition -> definition.name }
+        val args = buildJsonObject {
+            put(
+                "locators",
+                buildJsonArray {
+                    add(
+                        buildJsonObject {
+                            put("protocol", FileProtocol.Local.name)
+                            put("path", "/tmp/share.txt")
+                        },
+                    )
+                },
+            )
+        }
+
+        assertFalse("folderspan_files_share_link" in listed)
+        assertFalse("folderspan_files_share_device" in listed)
+
+        val deniedLink = registry.call("folderspan_files_share_link", args, shareOnly)
+        val deniedDevice = registry.call(
+            "folderspan_files_share_device",
+            buildJsonObject {
+                put("locators", args.getValue("locators"))
+                put("deviceId", "device-1")
+            },
+            shareOnly,
+        )
+        assertToolError(deniedLink, "permission_denied")
+        assertToolError(deniedDevice, "permission_denied")
     }
 
     @Test

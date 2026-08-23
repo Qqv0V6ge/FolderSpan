@@ -1,5 +1,8 @@
 package com.folderspan.service.http.server.linkshare
 
+import com.folderspan.service.http.server.isAdvertisedOrLoopbackHost
+import com.folderspan.service.mcp.http.normalizeHostHeader
+
 object LinkShareHttpHeaderPolicies {
     private const val DEFAULT_CORS_ALLOW_HEADERS =
         "Authorization, Content-Type, Content-Range, Range, X-API-Request, X-Requested-With"
@@ -7,10 +10,13 @@ object LinkShareHttpHeaderPolicies {
     private const val DEFAULT_CORS_EXPOSE_HEADERS =
         "Content-Range, Content-Length, Content-Disposition, ETag, Accept-Ranges"
 
-    fun corsPreflightResponse(request: LinkShareHttpRequest): LinkShareHttpResponse? {
+    fun corsPreflightResponse(
+        request: LinkShareHttpRequest,
+        advertisedHosts: Set<String>,
+    ): LinkShareHttpResponse? {
         if (!request.method.equals("OPTIONS", ignoreCase = true)) return null
         val origin = request.header("Origin") ?: return null
-        if (!isSameOrigin(origin, request.host, request.port)) {
+        if (!isSameOrigin(origin, request.host, request.port, request.scheme, advertisedHosts)) {
             return LinkShareHttpResponse.bytes(statusCode = 403)
         }
         return LinkShareHttpResponse.bytes(
@@ -19,9 +25,14 @@ object LinkShareHttpHeaderPolicies {
         )
     }
 
-    fun corsHeaders(request: LinkShareHttpRequest): List<LinkShareHttpHeader> {
+    fun corsHeaders(
+        request: LinkShareHttpRequest,
+        advertisedHosts: Set<String>,
+    ): List<LinkShareHttpHeader> {
         val origin = request.header("Origin") ?: return emptyList()
-        if (!isSameOrigin(origin, request.host, request.port)) return emptyList()
+        if (!isSameOrigin(origin, request.host, request.port, request.scheme, advertisedHosts)) {
+            return emptyList()
+        }
         return corsHeaders(request, origin)
     }
 
@@ -100,9 +111,20 @@ object LinkShareHttpHeaderPolicies {
         }
     }
 
-    fun isSameOrigin(origin: String, requestHost: String, requestPort: Int): Boolean {
+    fun isSameOrigin(
+        origin: String,
+        requestHost: String,
+        requestPort: Int,
+        requestScheme: String,
+        advertisedHosts: Set<String>,
+    ): Boolean {
         val parsed = ParsedOrigin.parse(origin) ?: return false
-        return parsed.host.equals(requestHost, ignoreCase = true) && parsed.port == requestPort
+        if (!parsed.scheme.equals(requestScheme.trim(), ignoreCase = true)) return false
+        val originHost = normalizeHostHeader(parsed.host) ?: return false
+        val normalizedRequestHost = normalizeHostHeader(requestHost) ?: return false
+        if (!isAdvertisedOrLoopbackHost(originHost, advertisedHosts)) return false
+        if (!isAdvertisedOrLoopbackHost(normalizedRequestHost, advertisedHosts)) return false
+        return originHost.equals(normalizedRequestHost, ignoreCase = true) && parsed.port == requestPort
     }
 
     private fun corsHeaders(request: LinkShareHttpRequest, origin: String): List<LinkShareHttpHeader> {

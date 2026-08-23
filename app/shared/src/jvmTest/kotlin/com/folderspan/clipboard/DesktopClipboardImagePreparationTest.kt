@@ -9,6 +9,8 @@ import java.awt.event.InputEvent
 import java.awt.event.KeyEvent
 import java.awt.image.BufferedImage
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermission
 import javax.imageio.ImageIO
 import javax.swing.JPanel
 import javax.swing.JTextField
@@ -44,6 +46,7 @@ class DesktopClipboardImagePreparationTest {
         assertEquals(2, decoded.width)
         assertEquals(3, decoded.height)
         assertTrue(source.size > 0L)
+        assertOwnerOnlyStagingPermissions(File(lease.rootPath.orEmpty()), File(source.path))
 
         ExternalFileResourceLeaseRegistry.releaseProducer(lease.id)
         leaseId = null
@@ -125,4 +128,24 @@ class DesktopClipboardImagePreparationTest {
         KeyEvent.VK_V,
         'V',
     )
+
+    private fun assertOwnerOnlyStagingPermissions(directory: File, file: File) {
+        val fileStore = runCatching { Files.getFileStore(directory.toPath()) }.getOrNull() ?: return
+        if (!fileStore.supportsFileAttributeView("posix")) return
+        assertEquals(
+            setOf(
+                PosixFilePermission.OWNER_READ,
+                PosixFilePermission.OWNER_WRITE,
+                PosixFilePermission.OWNER_EXECUTE,
+            ),
+            Files.getPosixFilePermissions(directory.toPath()),
+        )
+        assertEquals(
+            setOf(
+                PosixFilePermission.OWNER_READ,
+                PosixFilePermission.OWNER_WRITE,
+            ),
+            Files.getPosixFilePermissions(file.toPath()),
+        )
+    }
 }

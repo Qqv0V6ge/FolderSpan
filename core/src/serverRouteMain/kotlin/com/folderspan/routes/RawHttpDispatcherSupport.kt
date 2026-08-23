@@ -15,6 +15,8 @@ import com.folderspan.service.http.client.HttpRouteClientManager.Companion.MAX_C
 import com.folderspan.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
 import com.folderspan.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_HEADER
 import com.folderspan.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_VERSION
+import com.folderspan.service.http.server.isAdvertisedOrLoopbackHost
+import com.folderspan.service.mcp.http.normalizeHostHeader
 import com.folderspan.service.operation.HttpTransferRuntimeTuning
 import com.folderspan.service.operation.HttpTransferStatusHeaders
 import com.folderspan.service.operation.HttpTransferStatusProvider
@@ -157,10 +159,22 @@ internal fun rawBytes(
     )
 }
 
-internal fun commonHeaders(): Map<String, String> = deviceApiCorsHeaders()
-
-internal fun deviceApiCorsHeaders(request: RawHttpRequest? = null): Map<String, String> {
+internal fun commonHeaders(): Map<String, String> {
     return privateNetworkCorsHeaders(
+        advertisedHosts = emptySet(),
+        request = null,
+        allowedHeaders = DEVICE_API_CORS_ALLOWED_HEADERS,
+        exposedHeaders = DEVICE_API_CORS_EXPOSED_HEADERS,
+        maxAgeSeconds = "86400",
+    )
+}
+
+internal fun deviceApiCorsHeaders(
+    dispatcher: RawHttpApiDispatcher,
+    request: RawHttpRequest? = null,
+): Map<String, String> {
+    return privateNetworkCorsHeaders(
+        advertisedHosts = dispatcher.advertisedHostProvider.get(),
         request = request,
         allowedHeaders = DEVICE_API_CORS_ALLOWED_HEADERS,
         exposedHeaders = DEVICE_API_CORS_EXPOSED_HEADERS,
@@ -168,28 +182,50 @@ internal fun deviceApiCorsHeaders(request: RawHttpRequest? = null): Map<String, 
     )
 }
 
-internal fun webRtcSignalingHeaders(request: RawHttpRequest? = null): Map<String, String> {
+internal fun webRtcSignalingHeaders(
+    dispatcher: RawHttpApiDispatcher,
+    request: RawHttpRequest? = null,
+): Map<String, String> {
     return privateNetworkCorsHeaders(
+        advertisedHosts = dispatcher.advertisedHostProvider.get(),
         request = request,
         allowedHeaders = WEBRTC_SIGNALING_CORS_ALLOWED_HEADERS,
         maxAgeSeconds = "600",
     )
 }
 
-internal fun RawHttpResponse.withDeviceApiCors(request: RawHttpRequest): RawHttpResponse {
+internal fun RawHttpResponse.withDeviceApiCors(
+    dispatcher: RawHttpApiDispatcher,
+    request: RawHttpRequest,
+): RawHttpResponse {
     val kept = headers.filterKeys { key ->
         !key.startsWith("Access-Control-", ignoreCase = true) &&
             !key.equals("Vary", ignoreCase = true)
     }
-    return copy(headers = kept + deviceApiCorsHeaders(request))
+    return copy(headers = kept + deviceApiCorsHeaders(dispatcher, request))
 }
 
-internal fun isRejectedPrivateWebCorsOrigin(request: RawHttpRequest): Boolean {
+internal fun RawHttpApiDispatcher.isRejectedPrivateWebRequest(request: RawHttpRequest): Boolean {
+    return isRejectedPrivateWebHost(request) || isRejectedPrivateWebCorsOrigin(request)
+}
+
+internal fun RawHttpApiDispatcher.isRejectedPrivateWebHost(request: RawHttpRequest): Boolean {
+    val hostHeader = request.header("host")?.trim()?.takeIf { item -> item.isNotEmpty() } ?: return false
+    val host = normalizeHostHeader(hostHeader) ?: return true
+    return !isAdvertisedOrLoopbackHost(host, advertisedHostProvider.get())
+}
+
+internal fun RawHttpApiDispatcher.isRejectedPrivateWebCorsOrigin(request: RawHttpRequest): Boolean {
     val origin = request.header("origin")?.trim()?.takeIf { item -> item.isNotEmpty() } ?: return false
-    return !isAllowedPrivateWebCorsOrigin(origin, request.header("host"))
+    return !isAllowedPrivateWebCorsOrigin(
+        origin = origin,
+        requestHost = request.header("host"),
+        advertisedHosts = advertisedHostProvider.get(),
+    )
 }
 
 private fun privateNetworkCorsHeaders(
+    advertisedHosts: Set<String>,
     request: RawHttpRequest?,
     allowedHeaders: List<String>,
     exposedHeaders: List<String> = emptyList(),
@@ -198,7 +234,13 @@ private fun privateNetworkCorsHeaders(
     val allowedOrigin = request
         ?.header("origin")
         ?.trim()
-        ?.takeIf { origin -> isAllowedPrivateWebCorsOrigin(origin, request.header("host")) }
+        ?.takeIf { origin ->
+            isAllowedPrivateWebCorsOrigin(
+                origin = origin,
+                requestHost = request.header("host"),
+                advertisedHosts = advertisedHosts,
+            )
+        }
     return buildMap {
         put("Server", "FolderSpan-RawTLS")
         put("Access-Control-Allow-Headers", allowedHeaders.joinToString(", "))
@@ -214,12 +256,19 @@ private fun privateNetworkCorsHeaders(
     }
 }
 
-private fun isAllowedPrivateWebCorsOrigin(origin: String, requestHost: String?): Boolean {
+private fun isAllowedPrivateWebCorsOrigin(
+    origin: String,
+    requestHost: String?,
+    advertisedHosts: Set<String>,
+): Boolean {
     val parsed = RawHttpCorsOrigin.parse(origin) ?: return false
     if (parsed.scheme !in setOf("http", "https")) return false
+    val originHost = normalizeHostHeader(parsed.host) ?: return false
+    if (!isAdvertisedOrLoopbackHost(originHost, advertisedHosts)) return false
     val requestAuthority = parseRequestHost(requestHost) ?: return false
-    return parsed.host.equals(requestAuthority.host, ignoreCase = true) &&
-        parsed.port == requestAuthority.port
+    return originHost.equals(requestAuthority.host, ignoreCase = true) &&
+        parsed.port == requestAuthority.port &&
+        isAdvertisedOrLoopbackHost(requestAuthority.host, advertisedHosts)
 }
 
 private data class RawHttpCorsOrigin(

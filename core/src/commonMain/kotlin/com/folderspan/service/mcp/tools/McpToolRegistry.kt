@@ -275,7 +275,13 @@ class McpToolRegistry(
         tool("folderspan_files_delete", "Start an asynchronous delete task.", McpTokenScope.FilesWrite, locatorsSchema(), destructive = true) { args ->
             jsonObject("taskId", fileFacade.delete(args.locators("sources")))
         },
-        tool("folderspan_files_share_link", "Create a time-limited LAN link share.", McpTokenScope.FilesShare, shareLinkSchema()) { args ->
+        tool(
+            "folderspan_files_share_link",
+            "Create a time-limited LAN link share.",
+            McpTokenScope.FilesShare,
+            shareLinkSchema(),
+            extraScopes = setOf(McpTokenScope.FilesRead),
+        ) { args ->
             json(
                 fileFacade.shareLink(
                     args.locators("locators"),
@@ -284,7 +290,13 @@ class McpToolRegistry(
                 ),
             )
         },
-        tool("folderspan_files_share_device", "Start the existing share flow to an online connected device.", McpTokenScope.FilesShare, shareDeviceSchema()) { args ->
+        tool(
+            "folderspan_files_share_device",
+            "Start the existing share flow to an online connected device.",
+            McpTokenScope.FilesShare,
+            shareDeviceSchema(),
+            extraScopes = setOf(McpTokenScope.FilesRead),
+        ) { args ->
             json(
                 fileFacade.shareDevice(
                     args.locators("locators"),

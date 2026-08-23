@@ -34,6 +34,7 @@ internal class WebDavNetworkClient(
     }
     private val client: HttpClient = overrideClient ?: createNoProxyHttpClient {
         expectSuccess = false
+        followRedirects = false
         if (extras.authType != WebDavAuthType.Token && !hasCustomAuthorization) {
             install(Auth) {
                 when (extras.authType) {

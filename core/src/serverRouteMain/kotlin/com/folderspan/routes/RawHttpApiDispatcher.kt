@@ -15,6 +15,8 @@ import com.folderspan.service.http.FILE_SHARE_ACCESS_KEY_HEADER
 import com.folderspan.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_LENGTH
 import com.folderspan.service.http.constantTimeFileShareAccessKeyEquals
 import com.folderspan.service.http.readFileShareAccessKeyConfig
+import com.folderspan.service.http.server.AdvertisedHostProvider
+import com.folderspan.service.http.server.DefaultAdvertisedHostProvider
 import com.folderspan.service.path.DevicePathService
 import com.folderspan.service.webrtc.signaling.HttpWebRtcSignalingHub
 import com.folderspan.ui.state.device.DeviceCertificateState
@@ -30,6 +32,7 @@ import org.koin.core.component.inject
 
 class RawHttpApiDispatcher(
     internal val settings: Settings = createSettings(),
+    internal val advertisedHostProvider: AdvertisedHostProvider = DefaultAdvertisedHostProvider,
 ) : KoinComponent {
     internal val database by inject<FolderSpanDatabase>()
     internal val deviceState by inject<DeviceState>()
@@ -59,21 +62,21 @@ class RawHttpApiDispatcher(
     suspend fun dispatch(request: RawHttpRequest): RawHttpResponse {
         val signaling = request.path.startsWith("/api/webrtc/signaling/")
         if (request.method.equals("OPTIONS", ignoreCase = true)) {
-            if (isRejectedPrivateWebCorsOrigin(request)) {
+            if (isRejectedPrivateWebRequest(request)) {
                 return RawHttpResponse.bytes(
                     403,
-                    headers = if (signaling) webRtcSignalingHeaders() else deviceApiCorsHeaders(),
+                    headers = if (signaling) webRtcSignalingHeaders(this) else deviceApiCorsHeaders(this),
                 )
             }
             return RawHttpResponse.bytes(
                 204,
-                headers = if (signaling) webRtcSignalingHeaders(request) else deviceApiCorsHeaders(request),
+                headers = if (signaling) webRtcSignalingHeaders(this, request) else deviceApiCorsHeaders(this, request),
             )
         }
-        if (isRejectedPrivateWebCorsOrigin(request)) {
+        if (isRejectedPrivateWebRequest(request)) {
             return RawHttpResponse.bytes(
                 403,
-                headers = if (signaling) webRtcSignalingHeaders() else deviceApiCorsHeaders(),
+                headers = if (signaling) webRtcSignalingHeaders(this) else deviceApiCorsHeaders(this),
             )
         }
         val accessKeyConfig = settings.readFileShareAccessKeyConfig()
@@ -86,7 +89,7 @@ class RawHttpApiDispatcher(
         ) {
             return RawHttpResponse.bytes(
                 403,
-                headers = if (signaling) webRtcSignalingHeaders(request) else deviceApiCorsHeaders(request),
+                headers = if (signaling) webRtcSignalingHeaders(this, request) else deviceApiCorsHeaders(this, request),
             )
         }
         if (signaling) {
@@ -94,14 +97,14 @@ class RawHttpApiDispatcher(
         }
         if (!request.method.equals("POST", ignoreCase = true)) {
             return protobufFailure(405, IllegalArgumentException("Method Not Allowed"))
-                .withDeviceApiCors(request)
+                .withDeviceApiCors(this, request)
         }
         if (request.isEncryptedHttpPayload()) {
             return protobufFailure(
                 400,
                 ParameterErrorException(AppStrings.ui_device_api_http_encrypted_payload_unsupported),
             )
-                .withDeviceApiCors(request)
+                .withDeviceApiCors(this, request)
         }
         return try {
             val response = when {
@@ -113,12 +116,12 @@ class RawHttpApiDispatcher(
                 request.path.startsWith("/api/share/") -> handleShare(request)
                 else -> protobufFailure(404, EmptyDataException())
             }
-            response.withDeviceApiCors(request)
+            response.withDeviceApiCors(this, request)
         } catch (error: CancellationException) {
             throw error
         } catch (error: Throwable) {
             LogKit.e("${AppStrings.ui_raw_http_api_handler_failed}: ${error.message}", error)
-            protobufFailure(500, error).withDeviceApiCors(request)
+            protobufFailure(500, error).withDeviceApiCors(this, request)
         }
     }
 }

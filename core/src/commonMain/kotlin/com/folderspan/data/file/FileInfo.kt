@@ -9,6 +9,7 @@ import com.folderspan.service.operation.*
 import com.folderspan.ui.state.main.*
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.PathUtils
+import com.folderspan.utils.SensitiveFileAccessPolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -162,6 +163,11 @@ data class FileSimpleInfo(
                 )
             )
         }
+        if (protocol == FileProtocol.Local) {
+            SensitiveFileAccessPolicy.deniedException(path)?.let { error ->
+                return Result.failure(error)
+            }
+        }
         if (!shouldContinue()) {
             return Result.failure(CancellationException(AppStrings.message_task_cancelled))
         }
@@ -219,6 +225,11 @@ data class FileSimpleInfo(
                     AppStrings.file_symbolic_link_copy_not_supported.format(path = path)
                 )
             )
+        }
+        if (protocol == FileProtocol.Local) {
+            SensitiveFileAccessPolicy.deniedException(path)?.let { error ->
+                return Result.failure(error)
+            }
         }
         val cancellation = CancellationException(AppStrings.message_task_cancelled)
 
@@ -505,6 +516,11 @@ data class FileSimpleInfo(
                     AppStrings.file_symbolic_link_copy_not_supported.format(path = path)
                 )
             )
+        }
+        if (protocol == FileProtocol.Local) {
+            SensitiveFileAccessPolicy.deniedException(path)?.let { error ->
+                return Result.failure(error)
+            }
         }
         val cancellation = CancellationException(AppStrings.message_task_cancelled)
 

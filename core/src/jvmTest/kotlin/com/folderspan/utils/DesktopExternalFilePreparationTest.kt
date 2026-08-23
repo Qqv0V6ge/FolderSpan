@@ -1,5 +1,6 @@
 package com.folderspan.utils
 
+import com.folderspan.cleanup.resolveDesktopApplicationDataDirectory
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.ui.state.file.ExternalFileSkipReason
 import java.nio.file.Files
@@ -32,6 +33,24 @@ class DesktopExternalFilePreparationTest {
             )
         } finally {
             root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun clipboardPreparationRejectsApplicationPrivateDataWithoutReadingIt() {
+        val privateFile = resolveDesktopApplicationDataDirectory()
+            .resolve("clipboard-import-probe.bin")
+            .toFile()
+        privateFile.parentFile?.mkdirs()
+        privateFile.writeText("should-not-be-imported")
+        try {
+            val batch = prepareDesktopExternalFiles(listOf(privateFile))
+
+            assertTrue(batch.files.isEmpty())
+            assertEquals(listOf(ExternalFileSkipReason.Unsupported), batch.skipped.map { item -> item.reason })
+            assertEquals(privateFile.name, batch.skipped.single().displayName)
+        } finally {
+            privateFile.delete()
         }
     }
 }

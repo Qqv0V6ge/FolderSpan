@@ -55,7 +55,10 @@ internal suspend fun SocketDevice.probeAlive(client: HttpClient): Boolean {
                     socketTimeoutMillis = 1000
                 }
             }
-        } ?: client
+        }
+        ?: client.takeIf { requestProtocol != URLProtocol.HTTPS }
+
+    if (probeClient == null) return false
 
     return try {
         val response = probeClient.post {
@@ -67,7 +70,6 @@ internal suspend fun SocketDevice.probeAlive(client: HttpClient): Boolean {
             }
             contentType(ContentType.Application.ProtoBuf)
             header(DISCOVERY_PING_HEADER, "true")
-            applyFileShareAccessKey()
             setFolderSpanRequestBody(
                 ProtoBuf.encodeToByteArray(SocketDevice.serializer(), requestDevice),
                 encryptedTransport

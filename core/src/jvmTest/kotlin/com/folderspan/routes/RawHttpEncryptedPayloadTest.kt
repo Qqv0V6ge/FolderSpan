@@ -33,7 +33,7 @@ class RawHttpEncryptedPayloadTest {
 
     @Test
     fun deviceApiCorsHeadersOmitWildcardUntilPrivateOrigin() {
-        val headers = deviceApiCorsHeaders()
+        val headers = deviceApiCorsHeaders(RawHttpApiDispatcher())
 
         assertEquals(null, headers["Access-Control-Allow-Origin"])
         assertEquals(null, headers["Access-Control-Allow-Private-Network"])

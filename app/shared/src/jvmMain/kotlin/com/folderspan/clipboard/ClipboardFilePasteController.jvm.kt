@@ -26,6 +26,8 @@ import java.awt.datatransfer.DataFlavor
 import java.awt.event.KeyEvent
 import java.awt.image.BufferedImage
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermission
 import javax.imageio.ImageIO
 import javax.swing.text.JTextComponent
 import kotlinx.coroutines.Dispatchers
@@ -67,7 +69,10 @@ internal fun prepareDesktopClipboardImage(
     val fileName = clipboardImageFileName(epochMillis) ?: return PreparedExternalFileBatch()
     val outputFile = File(rootDirectory, fileName)
     val written = runCatching {
-        (rootDirectory.mkdirs() || rootDirectory.isDirectory) && ImageIO.write(bufferedImage, "png", outputFile)
+        (rootDirectory.mkdirs() || rootDirectory.isDirectory) &&
+            restrictOwnerOnlyDirectory(rootDirectory) &&
+            ImageIO.write(bufferedImage, "png", outputFile) &&
+            restrictOwnerOnlyFile(outputFile)
     }.getOrDefault(false)
     if (!written) {
         rootDirectory.deleteRecursively()
@@ -93,6 +98,34 @@ internal fun prepareDesktopClipboardImage(
         lease = lease,
         representedItemCount = 1,
     )
+}
+
+private fun restrictOwnerOnlyDirectory(directory: File): Boolean {
+    restrictOwnerOnlyPath(directory, directory = true)
+    return directory.isDirectory
+}
+
+private fun restrictOwnerOnlyFile(file: File): Boolean {
+    restrictOwnerOnlyPath(file, directory = false)
+    return file.isFile
+}
+
+private fun restrictOwnerOnlyPath(file: File, directory: Boolean) {
+    runCatching {
+        val permissions = if (directory) {
+            setOf(
+                PosixFilePermission.OWNER_READ,
+                PosixFilePermission.OWNER_WRITE,
+                PosixFilePermission.OWNER_EXECUTE,
+            )
+        } else {
+            setOf(
+                PosixFilePermission.OWNER_READ,
+                PosixFilePermission.OWNER_WRITE,
+            )
+        }
+        Files.setPosixFilePermissions(file.toPath(), permissions)
+    }
 }
 
 private fun Image.toBufferedImage(): BufferedImage? {

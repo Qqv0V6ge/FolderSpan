@@ -84,6 +84,18 @@ class McpManageScreenTest {
     }
 
     @Test
+    fun selectingFilesShareImpliesFilesRead() {
+        assertEquals(
+            setOf(McpTokenScope.FilesShare, McpTokenScope.FilesRead),
+            withImpliedMcpScopes(setOf(McpTokenScope.FilesShare)),
+        )
+        assertEquals(
+            setOf(McpTokenScope.FilesShare, McpTokenScope.FilesRead, McpTokenScope.FavoritesWrite),
+            withImpliedMcpScopes(setOf(McpTokenScope.FilesShare, McpTokenScope.FavoritesWrite)),
+        )
+    }
+
+    @Test
     fun permissionSummaryRecognizesLevelsAndGroupsScopesByUserFacingArea() {
         val readOnly = mcpPresetScopes(McpTokenPreset.ReadOnly)
         val operator = mcpPresetScopes(McpTokenPreset.Operator)

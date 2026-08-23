@@ -81,32 +81,41 @@ class LinkShareHttpRuntimeTest {
     }
 
     @Test
-    fun corsAllowsOnlySameOriginRequests() {
+    fun corsAllowsOnlyAdvertisedSameOriginRequests() {
+        val advertisedHosts = setOf("192.168.1.20", "127.0.0.1")
         val sameOrigin = LinkShareHttpRequest.from(
             method = "OPTIONS",
             rawUri = "/api/share/upload",
             headers = linkShareHeadersOf(
-                "Origin" to "https://Example.local:1204",
+                "Origin" to "https://192.168.1.20:1204",
                 "Access-Control-Request-Headers" to "X-API-Request, Content-Type",
             ),
             scheme = "https",
-            host = "example.local",
+            host = "192.168.1.20",
             port = 1204,
         )
         val differentOrigin = sameOrigin.copy(
             headers = normalizeRequestHeaders(
-                linkShareHeadersOf("Origin" to "https://elsewhere.local:1204"),
+                linkShareHeadersOf("Origin" to "https://10.0.0.8:1204"),
+            ),
+        )
+        val rebindingHost = sameOrigin.copy(
+            host = "share.example",
+            headers = normalizeRequestHeaders(
+                linkShareHeadersOf("Origin" to "https://share.example:1204"),
             ),
         )
 
-        val preflight = LinkShareHttpHeaderPolicies.corsPreflightResponse(sameOrigin)
-        val rejected = LinkShareHttpHeaderPolicies.corsPreflightResponse(differentOrigin)
+        val preflight = LinkShareHttpHeaderPolicies.corsPreflightResponse(sameOrigin, advertisedHosts)
+        val rejected = LinkShareHttpHeaderPolicies.corsPreflightResponse(differentOrigin, advertisedHosts)
+        val rebinding = LinkShareHttpHeaderPolicies.corsPreflightResponse(rebindingHost, advertisedHosts)
 
         assertEquals(200, preflight?.statusCode)
-        assertEquals("https://Example.local:1204", preflight?.header("Access-Control-Allow-Origin"))
+        assertEquals("https://192.168.1.20:1204", preflight?.header("Access-Control-Allow-Origin"))
         assertEquals("X-API-Request, Content-Type", preflight?.header("Access-Control-Allow-Headers"))
         assertEquals("true", preflight?.header("Access-Control-Allow-Credentials"))
         assertEquals(403, rejected?.statusCode)
+        assertEquals(403, rebinding?.statusCode)
     }
 
     @Test

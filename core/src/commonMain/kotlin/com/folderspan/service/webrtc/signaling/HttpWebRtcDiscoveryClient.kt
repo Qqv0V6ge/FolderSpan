@@ -1,6 +1,5 @@
 package com.folderspan.service.webrtc.signaling
 
-import com.folderspan.service.http.client.applyFileShareAccessKey
 import com.folderspan.service.http.client.createNoProxyHttpClient
 import io.ktor.client.*
 import io.ktor.client.request.*
@@ -17,7 +16,6 @@ class HttpWebRtcDiscoveryClient(
         return try {
             val response = client.get("${baseUrl.trimEnd('/')}/api/webrtc/signaling/discover") {
                 accept(ContentType.Application.Json)
-                applyFileShareAccessKey()
                 headers.append(HttpHeaders.UserAgent, "FolderSpan-WebRTC")
             }
             if (!response.status.isSuccess()) {

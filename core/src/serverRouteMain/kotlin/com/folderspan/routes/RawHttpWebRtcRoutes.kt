@@ -186,7 +186,7 @@ private suspend fun RawHttpApiDispatcher.handleWebRtcSignalingLeave(request: Raw
     )
 }
 
-private inline fun <reified T> rawJsonResponse(
+private inline fun <reified T> RawHttpApiDispatcher.rawJsonResponse(
     value: T,
     request: RawHttpRequest? = null,
     statusCode: Int = 200,
@@ -194,7 +194,7 @@ private inline fun <reified T> rawJsonResponse(
     return rawBytes(
         rawHttpWebRtcJson.encodeToString(value).encodeToByteArray(),
         contentType = "application/json; charset=UTF-8",
-        headers = webRtcSignalingHeaders(request)
+        headers = webRtcSignalingHeaders(this, request)
     ).copy(statusCode = statusCode, reasonPhrase = reasonPhrase(statusCode))
 }
 

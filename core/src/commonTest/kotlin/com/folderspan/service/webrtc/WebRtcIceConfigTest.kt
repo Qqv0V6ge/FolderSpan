@@ -6,18 +6,11 @@ import kotlin.test.assertEquals
 
 class WebRtcIceConfigTest {
     @Test
-    fun `buildWebRtcIceServers uses ip defaults`() {
+    fun `buildWebRtcIceServers uses stun only by default`() {
         val servers = buildWebRtcIceServers()
 
         assertEquals(
-            listOf(
-                WebRtcIceServerConfig(urls = listOf(DEFAULT_WEBRTC_STUN_URL)),
-                WebRtcIceServerConfig(
-                    urls = listOf(DEFAULT_WEBRTC_TURN_URL),
-                    username = DEFAULT_WEBRTC_TURN_USERNAME,
-                    password = DEFAULT_WEBRTC_TURN_PASSWORD
-                )
-            ),
+            listOf(WebRtcIceServerConfig(urls = listOf(DEFAULT_WEBRTC_STUN_URL))),
             servers
         )
     }
@@ -72,7 +65,7 @@ class WebRtcIceConfigTest {
     }
 
     @Test
-    fun `buildWebRtcIceServers fills default turn credentials when blank`() {
+    fun `buildWebRtcIceServers keeps blank turn credentials blank`() {
         val servers = buildWebRtcIceServers(
             stunUrl = " ",
             turnUrl = "turn:119.91.209.238:3478",
@@ -84,8 +77,8 @@ class WebRtcIceConfigTest {
             listOf(
                 WebRtcIceServerConfig(
                     urls = listOf("turn:119.91.209.238:3478"),
-                    username = DEFAULT_WEBRTC_TURN_USERNAME,
-                    password = DEFAULT_WEBRTC_TURN_PASSWORD
+                    username = "",
+                    password = ""
                 )
             ),
             servers

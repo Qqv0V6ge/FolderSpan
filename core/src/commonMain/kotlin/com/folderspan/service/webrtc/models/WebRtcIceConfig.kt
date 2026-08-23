@@ -5,7 +5,6 @@ private const val DEFAULT_WEBRTC_ICE_HOST = "119.91.209.238"
 const val DEFAULT_WEBRTC_STUN_URL = "stun:$DEFAULT_WEBRTC_ICE_HOST:3478"
 const val DEFAULT_WEBRTC_TURN_URL = "turn:$DEFAULT_WEBRTC_ICE_HOST:3478"
 const val DEFAULT_WEBRTC_TURN_USERNAME = "folderspan"
-const val DEFAULT_WEBRTC_TURN_PASSWORD = "folderspan123"
 
 data class WebRtcIceServerConfig(
     val urls: List<String>,
@@ -20,15 +19,14 @@ internal data class WebRtcIceServerAttempt(
 
 fun buildWebRtcIceServers(
     stunUrl: String = DEFAULT_WEBRTC_STUN_URL,
-    turnUrl: String = DEFAULT_WEBRTC_TURN_URL,
-    turnUsername: String = DEFAULT_WEBRTC_TURN_USERNAME,
-    turnPassword: String = DEFAULT_WEBRTC_TURN_PASSWORD
+    turnUrl: String = "",
+    turnUsername: String = "",
+    turnPassword: String = "",
 ): List<WebRtcIceServerConfig> {
     val normalizedStunUrl = stunUrl.trim()
     val normalizedTurnUrl = turnUrl.trim()
     val normalizedTurnUsername = turnUsername.trim()
-        .ifBlank { DEFAULT_WEBRTC_TURN_USERNAME }
-    val normalizedTurnPassword = turnPassword.ifBlank { DEFAULT_WEBRTC_TURN_PASSWORD }
+    val normalizedTurnPassword = turnPassword
     return buildList {
         if (normalizedStunUrl.isNotEmpty()) {
             add(WebRtcIceServerConfig(urls = listOf(normalizedStunUrl)))

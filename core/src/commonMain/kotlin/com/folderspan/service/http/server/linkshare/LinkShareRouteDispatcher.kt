@@ -18,9 +18,12 @@ import com.folderspan.extensions.randomString
 import com.folderspan.extensions.withSharedProtocol
 import com.folderspan.service.file.DeviceFileClient
 import com.folderspan.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
+import com.folderspan.service.http.server.AdvertisedHostProvider
+import com.folderspan.service.http.server.DefaultAdvertisedHostProvider
 import com.folderspan.service.http.server.LinkSharePageConfig
 import com.folderspan.service.http.server.buildLinkShareBaseUrl
 import com.folderspan.service.http.server.buildLinkShareHttpsConsentKey
+import com.folderspan.service.http.server.resolvePublicHttpHost
 import com.folderspan.service.http.server.templates.HtmlTemplates
 import com.folderspan.service.http.server.templates.PageAssets
 import com.folderspan.service.http.server.templates.ThemeConfigScriptBuilder
@@ -86,6 +89,7 @@ class LinkShareRouteDispatcher(
     private val platformFileResponder: LinkSharePlatformFileResponder,
     private val passwordAttemptLimiter: LinkSharePasswordAttemptLimiter = LinkSharePasswordAttemptLimiter(),
     private val passwordVerifier: LinkSharePasswordVerifier = LinkSharePasswordVerifier(),
+    private val advertisedHostProvider: AdvertisedHostProvider = DefaultAdvertisedHostProvider,
 ) : KoinComponent {
     private val mainState: MainState by inject()
     private val themeCssMutex = Mutex()
@@ -113,7 +117,10 @@ class LinkShareRouteDispatcher(
     }
 
     suspend fun dispatch(request: LinkShareHttpRequest): LinkShareHttpResponse {
-        val corsPreflight = LinkShareHttpHeaderPolicies.corsPreflightResponse(request)
+        val corsPreflight = LinkShareHttpHeaderPolicies.corsPreflightResponse(
+            request,
+            advertisedHostProvider.get(),
+        )
         if (corsPreflight != null) {
             return corsPreflight.withCommonHeaders(request)
         }
@@ -846,7 +853,16 @@ class LinkShareRouteDispatcher(
             return LinkShareHttpResponse.text(403, "上传请求缺少 API 标识")
         }
         val origin = request.header("Origin")
-        if (!origin.isNullOrBlank() && !LinkShareHttpHeaderPolicies.isSameOrigin(origin, request.host, request.port)) {
+        if (
+            !origin.isNullOrBlank() &&
+            !LinkShareHttpHeaderPolicies.isSameOrigin(
+                origin,
+                request.host,
+                request.port,
+                request.scheme,
+                advertisedHostProvider.get(),
+            )
+        ) {
             return LinkShareHttpResponse.text(403, "上传请求来源无效")
         }
         return null
@@ -1422,7 +1438,8 @@ class LinkShareRouteDispatcher(
         path: String,
         exchange: LinkShareHttpExchange,
     ): String {
-        val fullUrl = "${request.scheme}://${request.host}:${request.port}"
+        val publicHost = resolvePublicHttpHost(request.host, advertisedHostProvider.get())
+        val fullUrl = "${request.scheme}://$publicHost:${request.port}"
         val paths = request.rawUri.parsePath()
         val template = loadShellTemplate(path) ?: ""
         val localizedTemplate = if (
@@ -1512,15 +1529,18 @@ class LinkShareRouteDispatcher(
     private fun LinkShareHttpRequest.buildLinkSharePageConfig(): LinkSharePageConfig {
         val httpPort = configuredHttpPort ?: port
         val httpsPort = configuredHttpsPort
+        val publicHost = resolvePublicHttpHost(host, advertisedHostProvider.get())
         val fingerprint = if (httpsPort != null) currentDeviceTlsFingerprint() else ""
         val consentKey = if (httpsPort != null) {
-            buildLinkShareHttpsConsentKey(host, httpPort, fingerprint)
+            buildLinkShareHttpsConsentKey(publicHost, httpPort, fingerprint)
         } else {
             ""
         }
         return LinkSharePageConfig(
-            httpBaseUrl = buildLinkShareBaseUrl("http", host, httpPort),
-            httpsBaseUrl = httpsPort?.takeIf { consentKey.isNotBlank() }?.let { port -> buildLinkShareBaseUrl("https", host, port) },
+            httpBaseUrl = buildLinkShareBaseUrl("http", publicHost, httpPort),
+            httpsBaseUrl = httpsPort?.takeIf { consentKey.isNotBlank() }?.let { port ->
+                buildLinkShareBaseUrl("https", publicHost, port)
+            },
             tlsFingerprintSha256 = fingerprint,
             httpsConsentKey = consentKey
         )
@@ -1843,7 +1863,7 @@ class LinkShareRouteDispatcher(
             }
         }
         LinkShareHttpHeaderPolicies.securityHeaders(request.path).forEach(::addIfAbsent)
-        LinkShareHttpHeaderPolicies.corsHeaders(request).forEach(::addIfAbsent)
+        LinkShareHttpHeaderPolicies.corsHeaders(request, advertisedHostProvider.get()).forEach(::addIfAbsent)
         return copy(headers = existing)
     }
 

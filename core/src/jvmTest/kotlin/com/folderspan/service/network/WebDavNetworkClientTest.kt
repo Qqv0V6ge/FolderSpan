@@ -108,6 +108,43 @@ class WebDavNetworkClientTest {
         assertEquals("Value", request.headers["X-Custom"])
     }
 
+    @Test
+    fun customAuthHeadersStayOnTheOriginalHostWhenRedirectsAreDisabled() = runBlocking {
+        val requests = mutableListOf<HttpRequestData>()
+        val engine = MockEngine { request ->
+            requests += request
+            respond(
+                content = ByteReadChannel.Empty,
+                status = HttpStatusCode.Found,
+                headers = headersOf(HttpHeaders.Location, "https://other.example/webdav/file.txt"),
+            )
+        }
+        val client = WebDavNetworkClient(
+            buildNetwork(
+                WebDavDriveExtras(
+                    authType = WebDavAuthType.Token,
+                    token = "redirect-token",
+                    tokenHeaderName = "X-Auth-Token",
+                    tokenPrefix = "",
+                    headers = mapOf("X-Custom-Auth" to "session-token"),
+                )
+            ),
+            HttpClient(engine) {
+                followRedirects = false
+                expectSuccess = false
+            },
+        )
+
+        val result = client.list("/")
+
+        assertTrue(result.isFailure)
+        assertEquals(1, requests.size)
+        val request = requests.single()
+        assertEquals("example.com", request.url.host)
+        assertEquals("redirect-token", request.headers["X-Auth-Token"])
+        assertEquals("session-token", request.headers["X-Custom-Auth"])
+    }
+
     private fun buildNetwork(webdav: WebDavDriveExtras): Network {
         return Network(
             name = "WebDav",

@@ -176,6 +176,28 @@ class LinkShareRouteDispatcherJvmTest {
     }
 
     @Test
+    fun pageConfigUsesAdvertisedHostInsteadOfUntrustedRequestHost() = runBlocking(Dispatchers.IO) {
+        withTestKoin {
+            withSharedLocalFile("notes.txt", "hello".encodeToByteArray()) { root, state, sessionToken ->
+                val response = dispatcher(
+                    state = state,
+                    advertisedHosts = setOf("192.168.1.20", "127.0.0.1"),
+                ).dispatch(
+                    authorizedRequest(
+                        rawUri = "/${root.name}",
+                        sessionToken = sessionToken,
+                    ).copy(host = "share.example", port = 1204)
+                )
+
+                val html = response.bodyText()
+                assertEquals(200, response.statusCode, html)
+                assertContains(html, "data-link-share-http-base-url=\"http://192.168.1.20:1204\"")
+                assertFalse("share.example" in html)
+            }
+        }
+    }
+
+    @Test
     fun previewParameterCannotBypassMissingAuthorization() = runBlocking(Dispatchers.IO) {
         withTestKoin {
             withSharedLocalFile("public.txt", "public".encodeToByteArray()) { root, state, _ ->
@@ -852,6 +874,7 @@ class LinkShareRouteDispatcherJvmTest {
         state: FileShareState,
         passwordAttemptLimiter: LinkSharePasswordAttemptLimiter = LinkSharePasswordAttemptLimiter(),
         passwordVerifier: LinkSharePasswordVerifier = LinkSharePasswordVerifier(iterations = 1),
+        advertisedHosts: Set<String> = setOf("127.0.0.1", "localhost"),
     ): LinkShareRouteDispatcher {
         return LinkShareRouteDispatcher(
             fileShareState = state,
@@ -892,6 +915,7 @@ class LinkShareRouteDispatcherJvmTest {
             },
             passwordAttemptLimiter = passwordAttemptLimiter,
             passwordVerifier = passwordVerifier,
+            advertisedHostProvider = { advertisedHosts },
         )
     }
 

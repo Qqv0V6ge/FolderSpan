@@ -5,14 +5,19 @@ import com.folderspan.service.http.FILE_SHARE_ACCESS_KEY_HEADER
 import com.folderspan.service.http.FileShareAccessKeyConfig
 import com.folderspan.service.http.readFileShareAccessKeyConfig
 import com.folderspan.service.http.writeFileShareAccessKeyConfig
+import com.folderspan.service.http.client.createNoProxyHttpClient
 import com.folderspan.service.http.server.raw.RawTlsHttpServer
 import com.folderspan.service.webrtc.signaling.*
 import com.russhwolf.settings.MapSettings
+import io.ktor.client.request.header
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import io.ktor.client.request.get
 import kotlinx.serialization.json.Json
 import java.net.ServerSocket
 import kotlin.test.Test
@@ -246,7 +251,7 @@ class RawHttpWebRtcRoutesTest {
 
     @Test
     fun httpWebRtcPreflightAllowsSameHostAndPortOriginOnRawApi() = runBlocking {
-        val dispatcher = protectedDispatcher()
+        val dispatcher = protectedDispatcher(advertisedHosts = setOf("192.168.1.20"))
         val origin = "https://192.168.1.20:12040"
 
         val response = dispatcher.dispatch(
@@ -259,6 +264,20 @@ class RawHttpWebRtcRoutesTest {
         assertTrue(response.headers.getValue("Vary").contains("Origin"))
         assertTrue(response.headers.getValue("Access-Control-Allow-Headers").contains("Content-Type"))
         assertTrue(response.headers.getValue("Access-Control-Allow-Headers").contains(HTTP_WEBRTC_CLIENT_TOKEN_HEADER))
+    }
+
+    @Test
+    fun httpWebRtcPreflightRejectsUnaadvertisedHostnameEvenWhenPortMatchesOnRawApi() = runBlocking {
+        val dispatcher = protectedDispatcher(advertisedHosts = setOf("192.168.1.20"))
+        val origin = "http://share.example:12040"
+
+        val response = dispatcher.dispatch(
+            httpWebRtcPreflightRequest(origin, privateNetwork = true, host = "share.example:12040")
+        )
+
+        assertEquals(403, response.statusCode)
+        assertEquals(null, response.headers["Access-Control-Allow-Origin"])
+        assertEquals(null, response.headers["Access-Control-Allow-Private-Network"])
     }
 
     @Test
@@ -314,7 +333,7 @@ class RawHttpWebRtcRoutesTest {
 
     @Test
     fun httpWebRtcSignalingAllowsSameHostAndPortOriginOnRawApi() = runBlocking {
-        val dispatcher = protectedDispatcher()
+        val dispatcher = protectedDispatcher(advertisedHosts = setOf("192.168.1.20"))
         val origin = "https://192.168.1.20:12040"
 
         val response = dispatcher.dispatch(
@@ -401,9 +420,22 @@ class RawHttpWebRtcRoutesTest {
             }
             failure.cancelAndJoin()
 
-            val discover = HttpWebRtcDiscoveryClient().discoverHost("http://127.0.0.1:$port").getOrThrow()
+            val unauthorized = HttpWebRtcDiscoveryClient().discoverHost("http://127.0.0.1:$port")
+            assertTrue(unauthorized.isFailure)
 
-            assertEquals(com.folderspan.getSocketDevice().id, discover?.id)
+            val authorizedClient = createNoProxyHttpClient { expectSuccess = false }
+            try {
+                val response = authorizedClient.get("http://127.0.0.1:$port/api/webrtc/signaling/discover") {
+                    header("Accept", "application/json")
+                    header("User-Agent", "FolderSpan-WebRTC")
+                    header(FILE_SHARE_ACCESS_KEY_HEADER, ACCESS_KEY)
+                }
+                assertEquals(HttpStatusCode.OK, response.status)
+                val decoded = json.decodeFromString(HttpWebRtcDiscoverResponse.serializer(), response.bodyAsText())
+                assertEquals(com.folderspan.getSocketDevice().id, decoded.host?.id)
+            } finally {
+                authorizedClient.close()
+            }
         } finally {
             hostClient.close()
             server.stop()
@@ -607,13 +639,18 @@ class RawHttpWebRtcRoutesTest {
         return ServerSocket(0).use { socket -> socket.localPort }
     }
 
-    private fun protectedDispatcher(): RawHttpApiDispatcher {
+    private fun protectedDispatcher(
+        advertisedHosts: Set<String> = setOf("127.0.0.1", "localhost", "::1"),
+    ): RawHttpApiDispatcher {
         val settings = MapSettings().apply {
             writeFileShareAccessKeyConfig(
                 FileShareAccessKeyConfig(enabled = true, value = ACCESS_KEY)
             )
         }
-        return RawHttpApiDispatcher(settings)
+        return RawHttpApiDispatcher(
+            settings = settings,
+            advertisedHostProvider = { advertisedHosts },
+        )
     }
 
     private companion object {

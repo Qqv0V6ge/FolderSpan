@@ -13,13 +13,13 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.protobuf.ProtoBuf
 import kotlin.test.Test
-import kotlin.test.assertNotNull
-import kotlin.test.assertTrue
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
 
 class SocketDevicePresenceTest {
     @OptIn(ExperimentalSerializationApi::class)
     @Test
-    fun probeAliveUsesProvidedClientWhenPinnedTlsIsNotRequired() {
+    fun probeAliveSkipsUnpinnedHttpsWithoutSendingAccessKey() {
         runBlocking {
             SettingsUtils.init(createInMemorySettings())
             var captured = null as HttpRequestData?
@@ -46,8 +46,8 @@ class SocketDevicePresenceTest {
 
             client.use { client ->
                 val alive = remoteDevice.probeAlive(client)
-                assertNotNull(captured, "probeAlive should use the provided HttpClient")
-                assertTrue(alive)
+                assertNull(captured, "probeAlive must not send HTTPS heartbeats without a pinned fingerprint")
+                assertFalse(alive)
             }
         }
     }

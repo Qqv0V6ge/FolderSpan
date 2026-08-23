@@ -11,7 +11,18 @@ fun prepareDesktopExternalFiles(files: List<File>): PreparedExternalFileBatch {
     val prepared = mutableListOf<com.folderspan.data.file.FileSimpleInfo>()
     val skipped = mutableListOf<ExternalFileSkip>()
     files.forEach { file ->
-        val source = FileUtils.getFile(FileAccessPermission.Allowed, file.absolutePath)
+        val absolutePath = file.absolutePath
+        if (
+            SensitiveFileAccessPolicy.deniedException(absolutePath) != null ||
+            PathUtils.isSymbolicLink(FileAccessPermission.Allowed, absolutePath)
+        ) {
+            skipped += ExternalFileSkip(
+                reason = ExternalFileSkipReason.Unsupported,
+                displayName = file.name,
+            )
+            return@forEach
+        }
+        val source = FileUtils.getFile(FileAccessPermission.Allowed, absolutePath)
             .getOrNull()
             ?.withCopy(protocol = FileProtocol.Local, protocolId = "")
         if (source == null) {
