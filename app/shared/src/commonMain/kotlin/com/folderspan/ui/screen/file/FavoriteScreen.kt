@@ -364,25 +364,7 @@ class FavoriteScreen : AppScreenRoute {
                         }
                     },
                     actions = {
-                        if (isSelectionMode) {
-                            Row(
-                                modifier = Modifier.padding(end = 8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                FloatingActionButton(onClick = { performBatchPin() }) {
-                                    Icon(
-                                        Icons.Default.PushPin,
-                                        contentDescription = AppStrings.ui_batch_pinned_top,
-                                    )
-                                }
-                                FloatingActionButton(onClick = { performBatchDelete() }) {
-                                    Icon(
-                                        Icons.Default.Delete,
-                                        contentDescription = AppStrings.ui_batch_delete,
-                                    )
-                                }
-                            }
-                        } else {
+                        if (!isSelectionMode) {
                             if (hasActiveFilter) {
                                 FilledTonalIconButton(onClick = {
                                     searchDraft = searchText
@@ -419,7 +401,26 @@ class FavoriteScreen : AppScreenRoute {
             },
             snackbarHost = { SnackbarHost(snackbarHostState) },
             floatingActionButton = {
-                if (!isSelectionMode) {
+                if (isSelectionMode) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FloatingActionButton(onClick = { performBatchPin() }) {
+                            Icon(
+                                Icons.Default.PushPin,
+                                contentDescription = AppStrings.ui_batch_pinned_top,
+                            )
+                        }
+                        FloatingActionButton(
+                            onClick = { performBatchDelete() },
+                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        ) {
+                            Icon(
+                                Icons.Default.Delete,
+                                contentDescription = AppStrings.ui_batch_delete,
+                            )
+                        }
+                    }
+                } else {
                     ExtendedFloatingActionButton(
                         onClick = { showAddDialog = true },
                         icon = { Icon(Icons.Default.Add, contentDescription = null) },
@@ -431,7 +432,7 @@ class FavoriteScreen : AppScreenRoute {
             GridList(
                 modifier = Modifier.padding(item),
                 isEmpty = filteredFavorites.isEmpty(),
-                floatingActionButtonPadding = if (isSelectionMode) 0.dp else GridListFabPadding
+                floatingActionButtonPadding = GridListFabPadding
             ) {
                 items(
                     items = filteredFavorites,
