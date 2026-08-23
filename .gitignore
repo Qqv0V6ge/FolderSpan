@@ -28,4 +28,3 @@ node_modules/
 app/iosApp/DerivedData/
 app/iosApp/Pods/
 server/keystore.p12
-proMain
