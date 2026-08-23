@@ -198,6 +198,99 @@ class LinkShareRouteDispatcherJvmTest {
     }
 
     @Test
+    fun downloadScriptsEscapeUserAgentAndPathMetacharacters() = runBlocking(Dispatchers.IO) {
+        withTestKoin {
+            val request = LinkShareHttpRequest.from(
+                method = "GET",
+                rawUri = "/share/project%22%24%60",
+                headers = linkShareHeadersOf("User-Agent" to "Mozilla/5.0\"\$`"),
+                remoteHost = CLIENT_IP,
+            )
+            val script = dispatcher(FileShareState()).readShellFileForTest(
+                request = request,
+                templatePath = "files/share-file/shell/script.sh",
+                sessionToken = "tokenhidden000000",
+            )
+
+            val assignment = script.lineSequence().first { line -> line.startsWith("USER_AGENT=") }
+            assertTrue(assignment.startsWith("USER_AGENT=\""))
+            assertEquals(1, assignment.lines().size)
+            assertFalse(assignment.contains("\"\$`"))
+            assertContains(assignment, "Mozilla/5.0\\\"\\\$\\`")
+
+            val rootPath = script.lineSequence().first { line -> line.startsWith("root_path=") }
+            assertEquals("root_path=\"/share/project%22%24%60\"", rootPath)
+            assertFalse(script.contains("root_path=\"/share/project\"\$`\""))
+
+            val targetDir = script.lineSequence().first { line -> line.startsWith("TARGET_DIR=") }
+            assertEquals(1, targetDir.lines().size)
+            assertTrue(targetDir.startsWith("TARGET_DIR=\"./"))
+            assertFalse(targetDir.contains("\"\$`"))
+        }
+    }
+
+    @Test
+    fun downloadScriptsRejectControlCharactersInSubstitutedValues() = runBlocking(Dispatchers.IO) {
+        withTestKoin {
+            val request = LinkShareHttpRequest.from(
+                method = "GET",
+                rawUri = "/share/dir",
+                headers = linkShareHeadersOf("User-Agent" to "ok\nInjected"),
+                remoteHost = CLIENT_IP,
+            )
+            val script = dispatcher(FileShareState()).readShellFileForTest(
+                request = request,
+                templatePath = "files/share-file/shell/script.ps1",
+                sessionToken = "tokenhidden000000",
+            )
+
+            assertFalse(script.contains("\nInjected"))
+            val userAgentLine = script.lineSequence().first { line -> line.contains("USER_AGENT") }
+            assertTrue(userAgentLine.contains("USER_AGENT"))
+            assertFalse('\n' in userAgentLine)
+            assertContains(userAgentLine, "ok_Injected")
+        }
+    }
+
+    @Test
+    fun cmdDownloadScriptTargetDirContainsOnlySafeCharacters() = runBlocking(Dispatchers.IO) {
+        withTestKoin {
+            val request = LinkShareHttpRequest.from(
+                method = "GET",
+                rawUri = "/share/dir-name",
+                headers = linkShareHeadersOf("User-Agent" to "FolderSpan"),
+                remoteHost = CLIENT_IP,
+            )
+            val script = dispatcher(FileShareState()).readShellFileForTest(
+                request = request,
+                templatePath = "files/share-file/shell/script.bat",
+                sessionToken = "tokenhidden000000",
+            )
+
+            val targetDir = script.lineSequence().first { line ->
+                line.contains("TARGET_DIR", ignoreCase = true)
+            }
+            val value = targetDir.substringAfter('=').trim().trim('"')
+            assertTrue(value.all { char ->
+                char.isLetterOrDigit() || char == '.' || char == '_' || char == '-' || char == '\\'
+            })
+        }
+    }
+
+    @Test
+    fun directoryHtmlUsesNoStoreCacheControl() = runBlocking(Dispatchers.IO) {
+        withTestKoin {
+            withSharedLocalFile("notes.txt", "hello".encodeToByteArray()) { root, state, sessionToken ->
+                val response = dispatcher(state).dispatch(
+                    authorizedRequest(rawUri = "/${root.name}", sessionToken = sessionToken)
+                )
+                assertEquals(200, response.statusCode, response.bodyText())
+                assertEquals("no-store", response.header("Cache-Control"))
+            }
+        }
+    }
+
+    @Test
     fun previewParameterCannotBypassMissingAuthorization() = runBlocking(Dispatchers.IO) {
         withTestKoin {
             withSharedLocalFile("public.txt", "public".encodeToByteArray()) { root, state, _ ->

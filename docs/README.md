@@ -40,6 +40,7 @@
 - [2026-08-21 全仓安全审计报告（第三轮）](security/2026-08-21-security-audit-round-3.md)
 - [2026-08-22 全仓安全审计报告（第四轮）](security/2026-08-22-security-audit-round-4.md)
 - [2026-08-23 全仓安全审计报告（第五轮）](security/2026-08-23-security-audit-round-5.md)（FS-21～FS-27 已修复）
+- [2026-08-23 全仓安全审计报告（第六轮）](security/2026-08-23-security-audit-round-6.md)（FS-28 已修复）
 - [敏感与重要文件、目录清单](security/sensitive-files-and-directories.md)
 
 ## 维护约定

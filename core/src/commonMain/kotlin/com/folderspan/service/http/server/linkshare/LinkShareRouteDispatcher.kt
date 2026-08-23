@@ -550,7 +550,9 @@ class LinkShareRouteDispatcher(
             val normalizedUploadTarget = normalizeUploadTargetPath(request.path)
             val allowUpload = authorization?.allowUpload == true && normalizedUploadTarget != "/"
             val canRequestUpload = authorization?.allowUpload == false && normalizedUploadTarget != "/"
-            htmlResponse {
+            htmlResponse(
+                headers = listOf(LinkShareHttpHeader("Cache-Control", "no-store")),
+            ) {
                 HtmlTemplates.indexPage(
                     search = search,
                     files = files,
@@ -1440,7 +1442,6 @@ class LinkShareRouteDispatcher(
     ): String {
         val publicHost = resolvePublicHttpHost(request.host, advertisedHostProvider.get())
         val fullUrl = "${request.scheme}://$publicHost:${request.port}"
-        val paths = request.rawUri.parsePath()
         val template = loadShellTemplate(path) ?: ""
         val localizedTemplate = if (
             resolveBrowserLanguage(request.header("Accept-Language")) == ResolvedAppLanguage.English
@@ -1449,16 +1450,53 @@ class LinkShareRouteDispatcher(
         } else {
             template
         }
+        val kind = linkShareDownloadScriptKind(path)
+        val pathSegments = request.path.trim('/').split('/').filter { segment -> segment.isNotEmpty() }
+        val rawTargetDir = pathSegments.lastOrNull().orEmpty()
         return localizedTemplate
-            .replace("#API_SERVER#", fullUrl)
-            .replace("#USER_AGENT#", request.header("User-Agent").orEmpty())
-            .replace("#LINK_SHARE_SESSION_HEADER#", LINK_SHARE_SESSION_HEADER)
+            .replace("#API_SERVER#", escapeLinkShareDownloadScriptValue(fullUrl, kind))
+            .replace(
+                "#USER_AGENT#",
+                escapeLinkShareDownloadScriptValue(request.header("User-Agent").orEmpty(), kind),
+            )
+            .replace(
+                "#LINK_SHARE_SESSION_HEADER#",
+                escapeLinkShareDownloadScriptValue(LINK_SHARE_SESSION_HEADER, kind),
+            )
             .replace(
                 "#LINK_SHARE_SESSION_TOKEN#",
-                exchange.getOrNull(LINK_SHARE_SESSION_TOKEN_KEY) ?: request.cookies[LINK_SHARE_SESSION_COOKIE].orEmpty()
+                escapeLinkShareDownloadScriptValue(
+                    exchange.getOrNull(LINK_SHARE_SESSION_TOKEN_KEY)
+                        ?: request.cookies[LINK_SHARE_SESSION_COOKIE].orEmpty(),
+                    kind,
+                ),
             )
-            .replace("#ROOT_PATH#", if (request.path == "/") "" else request.path)
-            .replace("#TARGET_DIR#", if (paths.isEmpty()) "" else decodeLinkShareUrlComponent(paths.last(), plusAsSpace = true))
+            .replace(
+                "#ROOT_PATH#",
+                escapeLinkShareDownloadScriptValue(
+                    encodeLinkShareScriptRootPath(
+                        if (request.path == "/") "" else request.path,
+                        kind,
+                    ),
+                    kind,
+                ),
+            )
+            .replace(
+                "#TARGET_DIR#",
+                escapeLinkShareDownloadScriptValue(sanitizeLinkShareScriptFileName(rawTargetDir), kind),
+            )
+    }
+
+    internal suspend fun readShellFileForTest(
+        request: LinkShareHttpRequest,
+        templatePath: String,
+        sessionToken: String? = null,
+    ): String {
+        val exchange = LinkShareHttpExchange(request)
+        if (sessionToken != null) {
+            exchange.put(LINK_SHARE_SESSION_TOKEN_KEY, sessionToken)
+        }
+        return readShellFile(request, templatePath, exchange)
     }
 
     private fun translateShellTemplateToEnglish(template: String): String {
@@ -1884,7 +1922,7 @@ private fun LinkShareHttpResponse.withExchangeCookies(exchange: LinkShareHttpExc
     return copy(headers = headers + cookies.map { cookie -> LinkShareHttpHeader("Set-Cookie", cookie.toHeaderValue()) })
 }
 
-private fun String.urlPath(): String {
+internal fun String.urlPath(): String {
     if (isEmpty()) return this
     return split('/').joinToString("/") { segment ->
         if (segment.isEmpty()) "" else encodeUrlPathPart(segment)
