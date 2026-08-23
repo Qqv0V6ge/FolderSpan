@@ -4,6 +4,7 @@ import strings.AppStrings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
@@ -364,11 +365,22 @@ class FavoriteScreen : AppScreenRoute {
                     },
                     actions = {
                         if (isSelectionMode) {
-                            IconButton(onClick = { performBatchPin() }, enabled = selectedIds.isNotEmpty()) {
-                                Icon(Icons.Default.PushPin, contentDescription = AppStrings.ui_batch_pinned_top)
-                            }
-                            IconButton(onClick = { performBatchDelete() }, enabled = selectedIds.isNotEmpty()) {
-                                Icon(Icons.Default.Delete, contentDescription = AppStrings.ui_batch_delete)
+                            Row(
+                                modifier = Modifier.padding(end = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                FloatingActionButton(onClick = { performBatchPin() }) {
+                                    Icon(
+                                        Icons.Default.PushPin,
+                                        contentDescription = AppStrings.ui_batch_pinned_top,
+                                    )
+                                }
+                                FloatingActionButton(onClick = { performBatchDelete() }) {
+                                    Icon(
+                                        Icons.Default.Delete,
+                                        contentDescription = AppStrings.ui_batch_delete,
+                                    )
+                                }
                             }
                         } else {
                             if (hasActiveFilter) {
@@ -388,6 +400,18 @@ class FavoriteScreen : AppScreenRoute {
                                 }) {
                                     Icon(Icons.Default.Search, contentDescription = AppStrings.ui_search_filter_collections)
                                 }
+                            }
+                            IconButton(
+                                onClick = {
+                                    selectedIds.clear()
+                                    isSelectionMode = true
+                                },
+                                enabled = filteredFavorites.isNotEmpty(),
+                            ) {
+                                Icon(
+                                    Icons.Default.Checklist,
+                                    contentDescription = AppStrings.ui_batch_operation,
+                                )
                             }
                         }
                     }

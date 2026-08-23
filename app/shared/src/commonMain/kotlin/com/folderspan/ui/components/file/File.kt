@@ -471,7 +471,11 @@ fun FileFavoriteCard(
                 }
             }
         },
-        trailingContent = { FileFavoriteCardMenu(favorite = favorite, onFixed = onFixed, onRemove = onRemove) },
+        trailingContent = if (isSelectionMode) {
+            null
+        } else {
+            { FileFavoriteCardMenu(favorite = favorite, onFixed = onFixed, onRemove = onRemove) }
+        },
         modifier = Modifier.clickable(onClick = onClick)
     )
 }
@@ -817,7 +821,7 @@ fun FileFavoriteCardMenu(
     Box(Modifier.wrapContentSize(Alignment.TopStart)) {
         Icon(
             Icons.Filled.MoreVert,
-            null,
+            AppStrings.ui_more,
             modifier = Modifier
                 .clip(RoundedCornerShape(25.dp))
                 .clickable { expanded = true }
