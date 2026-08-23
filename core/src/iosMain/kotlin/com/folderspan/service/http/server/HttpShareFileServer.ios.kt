@@ -66,7 +66,10 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
 
                 LogKit.i(AppStrings.ui_start_httpsharefileserver_ios_raw_http_https_port_arg0.format(arg0 = (port).toString()))
                 configureLinkSharePorts(port, httpsPort)
-                val http = LinkShareRawHttpServer("auto") { request -> dispatchLinkShareRequest(request) }
+                val http = LinkShareRawHttpServer(
+                    scheme = "auto",
+                    handler = { request -> dispatchLinkShareRequest(request) },
+                )
                 http.start(port)
                 httpServer = http
                 fileShareState.updateHttpServerRunning(true)

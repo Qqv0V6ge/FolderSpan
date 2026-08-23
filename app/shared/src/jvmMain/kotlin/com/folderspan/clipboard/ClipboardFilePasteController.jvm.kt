@@ -23,6 +23,7 @@ import java.awt.KeyboardFocusManager
 import java.awt.TextComponent
 import java.awt.Toolkit
 import java.awt.datatransfer.DataFlavor
+import java.awt.datatransfer.Transferable
 import java.awt.event.KeyEvent
 import java.awt.image.BufferedImage
 import java.io.File
@@ -39,20 +40,27 @@ actual suspend fun readClipboardFileBatch(): PreparedExternalFileBatch = withCon
         ?: return@withContext PreparedExternalFileBatch()
     val transferable = runCatching { clipboard.getContents(null) }.getOrNull()
         ?: return@withContext PreparedExternalFileBatch()
-    if (transferable.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
+    prepareDesktopClipboardTransferable(transferable)
+}
+
+internal fun prepareDesktopClipboardTransferable(transferable: Transferable): PreparedExternalFileBatch {
+    if (runCatching { transferable.isDataFlavorSupported(DataFlavor.javaFileListFlavor) }.getOrDefault(false)) {
         val files = runCatching {
             (transferable.getTransferData(DataFlavor.javaFileListFlavor) as? List<*>)
                 .orEmpty()
                 .filterIsInstance<File>()
         }.getOrDefault(emptyList())
-        if (files.isNotEmpty()) return@withContext prepareDesktopExternalFiles(files)
+        if (files.isNotEmpty()) return prepareDesktopExternalFiles(files)
     }
-    if (!transferable.isDataFlavorSupported(DataFlavor.imageFlavor)) {
-        return@withContext PreparedExternalFileBatch()
+    if (!runCatching { transferable.isDataFlavorSupported(DataFlavor.imageFlavor) }.getOrDefault(false)) {
+        return PreparedExternalFileBatch()
     }
     val image = runCatching { transferable.getTransferData(DataFlavor.imageFlavor) as? Image }.getOrNull()
-        ?: return@withContext PreparedExternalFileBatch()
-    prepareDesktopClipboardImage(image)
+        ?: return PreparedExternalFileBatch(
+            skipped = listOf(ExternalFileSkip(ExternalFileSkipReason.Unreadable)),
+            representedItemCount = 1,
+        )
+    return prepareDesktopClipboardImage(image)
 }
 
 internal fun prepareDesktopClipboardImage(

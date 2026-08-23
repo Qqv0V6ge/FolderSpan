@@ -18,7 +18,9 @@ import kotlinx.serialization.json.put
 import java.net.ConnectException
 import java.net.HttpURLConnection
 import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.NoRouteToHostException
+import java.net.Proxy
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketException
@@ -31,6 +33,7 @@ import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLContext
 import javax.net.ssl.TrustManager
 import javax.net.ssl.X509TrustManager
+import kotlin.concurrent.thread
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -52,10 +55,7 @@ class McpHttpServiceJvmTest {
 
     @Test
     fun defaultBindIsLoopbackOnly() = runTest {
-        val lanHost = getAllIPAddresses(SocketClientIPEnum.ALL)
-            .firstOrNull { address ->
-                ':' !in address && address != "0.0.0.0" && !address.startsWith("127.")
-            }
+        val lanHost = getAllIPAddresses(SocketClientIPEnum.IPV4_UP).firstOrNull()
             ?: return@runTest
         val token = repository.create("loopback test", setOf(McpTokenScope.FilesRead)).token
         val current = McpHttpService(createHandler(setOf(lanHost, "localhost", "127.0.0.1"))).also { service = it }
@@ -77,11 +77,7 @@ class McpHttpServiceJvmTest {
 
     @Test
     fun httpAndHttpsAreReachableThroughNonLoopbackLanAddressWhenEnabled() = runTest {
-        val lanHost = getAllIPAddresses(SocketClientIPEnum.ALL)
-            .firstOrNull { address ->
-                ':' !in address && address != "0.0.0.0" && !address.startsWith("127.")
-            }
-            ?: return@runTest
+        val lanHost = firstSelfReachableLanHost() ?: return@runTest
         val token = repository.create("LAN test", setOf(McpTokenScope.FilesRead)).token
         val current = McpHttpService(createHandler(setOf(lanHost, "localhost", "127.0.0.1"))).also { service = it }
         val port = freePort()
@@ -92,6 +88,9 @@ class McpHttpServiceJvmTest {
         assertTrue(status.endpoints.none { endpoint -> endpoint.host == lanHost && endpoint.scheme == "http" })
 
         val body = """{"jsonrpc":"2.0","id":1,"method":"ping"}"""
+        val lanHttps = runCatching { postJson("https://$lanHost:$port/mcp/stateless", token, body) }
+        assertTrue(lanHttps.isSuccess, "$lanHost: ${lanHttps.exceptionOrNull()}")
+        assertTrue(lanHttps.getOrThrow().contains("\"result\""))
         val lanHttpError = runCatching { postJson("http://$lanHost:$port/mcp/stateless", token, body) }.exceptionOrNull()
         assertTrue(
             lanHttpError is ConnectException ||
@@ -101,7 +100,6 @@ class McpHttpServiceJvmTest {
                 lanHttpError is AssertionError,
             lanHttpError?.toString(),
         )
-        assertTrue(postJson("https://$lanHost:$port/mcp/stateless", token, body).contains("\"result\""))
 
         val stopped = current.stop()
         assertFalse(stopped.running)
@@ -154,6 +152,27 @@ class McpHttpServiceJvmTest {
             ),
         )
     }
+
+    private fun firstSelfReachableLanHost(): String? =
+        getAllIPAddresses(SocketClientIPEnum.IPV4_UP).firstOrNull { address ->
+            runCatching {
+                ServerSocket(0, 1, InetAddress.getByName("0.0.0.0")).use { listener ->
+                    val acceptor = thread(isDaemon = true, name = "mcp-lan-self-probe") {
+                        runCatching {
+                            listener.accept().use { accepted ->
+                                accepted.getOutputStream().write(1)
+                            }
+                        }
+                    }
+                    Socket().use { client ->
+                        client.soTimeout = 250
+                        client.connect(InetSocketAddress(address, listener.localPort), 250)
+                        check(client.getInputStream().read() == 1)
+                    }
+                    acceptor.join(250)
+                }
+            }.isSuccess
+        }
 }
 
 private suspend fun rawHeaderRequest(host: String, port: Int, contentLength: Int): String = withContext(Dispatchers.IO) {
@@ -171,7 +190,7 @@ private fun freePort(): Int =
     ServerSocket(0, 1, InetAddress.getByName("0.0.0.0")).use { socket -> socket.localPort }
 
 private suspend fun postJson(url: String, token: String, body: String): String = withContext(Dispatchers.IO) {
-    val connection = URL(url).openConnection() as HttpURLConnection
+    val connection = URL(url).openConnection(Proxy.NO_PROXY) as HttpURLConnection
     if (connection is HttpsURLConnection) {
         connection.sslSocketFactory = trustAllSslContext.socketFactory
         connection.hostnameVerifier = HostnameVerifier { _, _ -> true }

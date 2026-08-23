@@ -115,7 +115,7 @@ class FileEndpointGatewayTest {
 
     @Test
     fun localGatewaySupportsMetadataRangesAndMutationsForOrdinaryPaths() = runBlocking(Dispatchers.IO) {
-        val directory = Files.createTempDirectory("mcp-local-gateway-").toFile()
+        val directory = Files.createTempDirectory("mcp-local-gateway-").toRealPath().toFile()
         try {
             val gateway = LocalFileEndpointGateway()
             val source = File(directory, "hello.txt").apply { writeText("hello world") }

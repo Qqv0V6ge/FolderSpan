@@ -132,7 +132,7 @@ class McpFileWriteToolTest {
 
     @Test
     fun toolsWriteThroughTheRealLocalFacadeAndGateway() = runTest {
-        val directory = Files.createTempDirectory("mcp-write-tool-local-").toFile()
+        val directory = Files.createTempDirectory("mcp-write-tool-local-").toRealPath().toFile()
         try {
             val gateway = LocalFileEndpointGateway()
             val resolver = FileEndpointResolver(mapOf(FileProtocol.Local to { gateway }))
@@ -159,7 +159,7 @@ class McpFileWriteToolTest {
                 scopes,
             )
 
-            assertFalse(overwritten.isError)
+            assertFalse(overwritten.isError, overwritten.toString())
             assertEquals(5L, overwritten.structuredContent?.get("bytesWritten")?.jsonPrimitive?.content?.toLong())
             assertFalse(appended.isError)
             assertEquals(6L, appended.structuredContent?.get("entry")?.jsonObject?.get("size")?.jsonPrimitive?.content?.toLong())

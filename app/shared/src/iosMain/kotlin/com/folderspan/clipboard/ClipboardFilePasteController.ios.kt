@@ -19,6 +19,7 @@ import kotlinx.cinterop.ObjCObjectVar
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
+import kotlinx.cinterop.value
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import platform.Foundation.NSError
@@ -36,7 +37,7 @@ actual suspend fun readClipboardFileBatch(): PreparedExternalFileBatch {
     }
 }
 
-private fun prepareIosClipboardFileBatch(
+internal fun prepareIosClipboardFileBatch(
     providerResponse: IosClipboardFileProviderResponse?,
     fallbackUrls: List<NSURL>,
 ): PreparedExternalFileBatch {
@@ -116,7 +117,7 @@ private fun prepareIosClipboardFileBatch(
     }
     val lease = ExternalFileResourceLease(leaseId, rootPath)
     ExternalFileResourceLeaseRegistry.register(lease)
-    buildPreparedExternalFileBatch(
+    return buildPreparedExternalFileBatch(
         files = prepared,
         skipped = skipped,
         lease = lease,

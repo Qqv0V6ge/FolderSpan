@@ -13,6 +13,7 @@ import com.folderspan.db.*
 import com.folderspan.exception.AuthorityException
 import com.folderspan.service.data.CreateDirectoryRequest
 import com.folderspan.service.data.ListRequest
+import com.folderspan.testing.grantTestAdministratorAccess
 import com.folderspan.ui.state.device.DeviceCertificateState
 import com.folderspan.ui.state.device.DeviceTokenFingerprint
 import com.folderspan.ui.state.file.DrawerBookmarkType
@@ -416,7 +417,7 @@ private fun createInMemoryDatabase(): FolderSpanDatabase {
             sortAdapter = fileFilterSortAdapter,
             ignoreFilesAdapter = listOfStringsAdapter,
         )
-    )
+    ).also { database -> database.grantTestAdministratorAccess() }
 }
 
 private val deviceTypeAdapter = object : ColumnAdapter<DeviceType, String> {

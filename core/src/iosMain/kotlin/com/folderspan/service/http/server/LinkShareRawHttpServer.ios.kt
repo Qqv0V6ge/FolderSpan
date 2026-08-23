@@ -64,7 +64,6 @@ import platform.posix.bind
 import platform.posix.close
 import platform.posix.errno
 import platform.posix.getnameinfo
-import platform.posix.inet_addr
 import platform.posix.listen
 import platform.posix.memset
 import platform.posix.read
@@ -442,7 +441,7 @@ internal class LinkShareRawHttpServer(
             memset(address.ptr, 0, sizeOf<sockaddr_in>().convert())
             address.sin_family = AF_INET.convert()
             address.sin_port = port.toNetworkOrderPort()
-            address.sin_addr.s_addr = if (bindLoopback) inet_addr("127.0.0.1") else 0u
+            address.sin_addr.s_addr = if (bindLoopback) IPV4_LOOPBACK_NETWORK_ORDER else 0u
             if (bind(fd, address.ptr.reinterpret(), sizeOf<sockaddr_in>().convert()) != 0) {
                 throw posixException("绑定端口 $port 失败")
             }
@@ -709,3 +708,5 @@ private fun Int.toNetworkOrderPort(): UShort {
     val networkOrder = ((value and 0xFF) shl 8) or ((value ushr 8) and 0xFF)
     return networkOrder.toUShort()
 }
+
+private const val IPV4_LOOPBACK_NETWORK_ORDER = 0x0100007Fu

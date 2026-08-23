@@ -5,6 +5,9 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import com.folderspan.ui.state.file.ExternalFileResourceLeaseRegistry
 import java.awt.Color
 import java.awt.KeyboardFocusManager
+import java.awt.datatransfer.DataFlavor
+import java.awt.datatransfer.StringSelection
+import java.awt.datatransfer.Transferable
 import java.awt.event.InputEvent
 import java.awt.event.KeyEvent
 import java.awt.image.BufferedImage
@@ -51,6 +54,41 @@ class DesktopClipboardImagePreparationTest {
         ExternalFileResourceLeaseRegistry.releaseProducer(lease.id)
         leaseId = null
         assertTrue(!File(source.path).exists())
+    }
+
+    @Test
+    fun desktopClipboardPrefersARealFileOverItsImageRepresentation() {
+        val root = Files.createTempDirectory("folderspan-desktop-clipboard")
+        try {
+            val file = root.resolve("photo.png").toFile().apply { writeText("real-file") }
+            val image = BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB)
+            val batch = prepareDesktopClipboardTransferable(
+                transferableOf(
+                    DataFlavor.javaFileListFlavor to listOf(file, file),
+                    DataFlavor.imageFlavor to image,
+                )
+            )
+
+            assertEquals(listOf("photo.png"), batch.files.map { item -> item.name })
+            assertEquals(2, batch.representedItemCount)
+            assertEquals(1, batch.skipped.size)
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun desktopClipboardIgnoresTextAndReportsInvalidImage() {
+        val textOnly = prepareDesktopClipboardTransferable(StringSelection("/tmp/not-a-file"))
+        assertTrue(textOnly.files.isEmpty())
+        assertTrue(textOnly.skipped.isEmpty())
+
+        val invalid = prepareDesktopClipboardTransferable(
+            transferableOf(DataFlavor.imageFlavor to "not-an-image")
+        )
+        assertTrue(invalid.files.isEmpty())
+        assertEquals(1, invalid.representedItemCount)
+        assertEquals(1, invalid.skipped.size)
     }
 
     @Test
@@ -128,6 +166,17 @@ class DesktopClipboardImagePreparationTest {
         KeyEvent.VK_V,
         'V',
     )
+
+    private fun transferableOf(vararg values: Pair<DataFlavor, Any>): Transferable = object : Transferable {
+        private val content = values.toMap()
+
+        override fun getTransferDataFlavors(): Array<DataFlavor> = content.keys.toTypedArray()
+
+        override fun isDataFlavorSupported(flavor: DataFlavor): Boolean = flavor in content
+
+        override fun getTransferData(flavor: DataFlavor): Any =
+            content[flavor] ?: throw java.awt.datatransfer.UnsupportedFlavorException(flavor)
+    }
 
     private fun assertOwnerOnlyStagingPermissions(directory: File, file: File) {
         val fileStore = runCatching { Files.getFileStore(directory.toPath()) }.getOrNull() ?: return

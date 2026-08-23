@@ -453,7 +453,7 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
                 ?: return@withContext Result.failure(
                     Exception(sessionError(session, AppStrings.ui_sftp_initialization_failed))
                 )
-            LogKit.i(AppStrings.ui_sftp_connected_arg0_arg1.format(arg0 = host, arg1 = port))
+            LogKit.i(AppStrings.ui_sftp_connected_arg0_arg1.format(arg0 = host, arg1 = port.toString()))
             block(sftp)
         } catch (e: Exception) {
             LogKit.w(AppStrings.ui_sftp_operation_failed_arg0.format(arg0 = (e.message).toString()), e)

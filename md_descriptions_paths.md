@@ -23,10 +23,11 @@
 - docs/security / FolderSpan 2026-08-23 全仓安全审计第五轮报告（FS-21～FS-27 已修复：设备 API/链路分享 CORS 广告地址白名单、WebRTC 默认 TURN 口令、MCP FilesShare 缺 FilesRead、心跳/WebRTC 发现仍带 access key、桌面剪贴板未接敏感路径、图片暂存世界可读、WebDAV 自定义鉴权头跟随跨主机重定向；含可折叠修复方案与防御性验证代码）：docs/security/2026-08-23-security-audit-round-5.md
 - docs/security / FolderSpan 2026-08-23 全仓安全审计第六轮报告（FS-28 已修复：链路分享批量下载脚本按语言转义 User-Agent 与目录路径，目录 HTML 使用 no-store；含可折叠修复方案与防御性验证代码）：docs/security/2026-08-23-security-audit-round-6.md
 - docs/security / FolderSpan 敏感路径注册表与分级标记（含数据库、TLS 身份与 storage.salt、桌面 secure-settings 金库与凭据包装密钥、iOS Keychain、平台设置、运行态、MCP 暂存数据、编辑器恢复缓存及对外访问保护要求）：docs/security/sensitive-files-and-directories.md
-- openspec/changes/add-paste-files-from-clipboard / 剪贴板文件与图片内容粘贴变更提案（动机、能力范围、现有拖拽复用边界与影响）：openspec/changes/add-paste-files-from-clipboard/proposal.md
-- openspec/changes/add-paste-files-from-clipboard / 剪贴板文件与图片内容粘贴技术设计（公共导入协调、四平台图片/文件载荷准备、任务资源租约、焦点保护与迁移策略）：openspec/changes/add-paste-files-from-clipboard/design.md
-- openspec/changes/add-paste-files-from-clipboard / 剪贴板文件与图片内容粘贴实施任务清单（公共模型、图片转换、资源租约、平台适配、交互入口与验证矩阵）：openspec/changes/add-paste-files-from-clipboard/tasks.md
-- openspec/changes/add-paste-files-from-clipboard/specs/paste-clipboard-files / 跨平台剪贴板真实文件与图片内容粘贴行为规格（入口、图片转换、目标快照、多文件/目录、冲突任务、资源释放与失败反馈）：openspec/changes/add-paste-files-from-clipboard/specs/paste-clipboard-files/spec.md
+- openspec/changes/archive/2026-08-23-add-paste-files-from-clipboard / 剪贴板文件与图片内容粘贴变更提案（动机、能力范围、现有拖拽复用边界与影响）：openspec/changes/archive/2026-08-23-add-paste-files-from-clipboard/proposal.md
+- openspec/changes/archive/2026-08-23-add-paste-files-from-clipboard / 剪贴板文件与图片内容粘贴技术设计（公共导入协调、四平台图片/文件载荷准备、任务资源租约、焦点保护与迁移策略）：openspec/changes/archive/2026-08-23-add-paste-files-from-clipboard/design.md
+- openspec/changes/archive/2026-08-23-add-paste-files-from-clipboard / 剪贴板文件与图片内容粘贴实施任务清单（公共模型、图片转换、资源租约、平台适配、交互入口与验证矩阵）：openspec/changes/archive/2026-08-23-add-paste-files-from-clipboard/tasks.md
+- openspec/changes/archive/2026-08-23-add-paste-files-from-clipboard/specs/paste-clipboard-files / 跨平台剪贴板真实文件与图片内容粘贴行为规格（入口、图片转换、目标快照、多文件/目录、冲突任务、资源释放与失败反馈）：openspec/changes/archive/2026-08-23-add-paste-files-from-clipboard/specs/paste-clipboard-files/spec.md
+- openspec/specs/paste-clipboard-files / 跨平台剪贴板真实文件与图片内容粘贴主规格（入口、图片转换、目标快照、多文件/目录、冲突任务、资源释放与失败反馈）：openspec/specs/paste-clipboard-files/spec.md
 - data/main / DiskMenuPermission：core/src/commonMain/kotlin/com/folderspan/data/main/DiskMenuPermission.md
 - ui/components/drawer / 抽屉展开/收起：app/shared/src/commonMain/kotlin/com/folderspan/ui/components/drawer/README.md
 - service/http / AGENTS 指南（HTTP 客户端与 Raw HTTP 路由规范）：core/src/commonMain/kotlin/com/folderspan/service/http/AGENTS.md
