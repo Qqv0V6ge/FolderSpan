@@ -558,20 +558,36 @@ object ShareHandler : KoinComponent {
      * 与拖拽入口共用 URI/文档树枚举，暂存后不再依赖剪贴板授权的生命周期。
      */
     fun prepareClipboardFiles(context: Context, uris: List<Uri>): PreparedExternalFileBatch {
-        val sources = uris
-            .distinctBy { item -> item.toString() }
-            .map { uri ->
-                AndroidClipboardSource(
-                    identity = uri.toString(),
-                    entries = runCatching { collectDroppedEntries(context, uri) }
-                        .getOrDefault(emptyList()),
-                )
+        val uniqueUris = uris.distinctBy { item -> item.toString() }
+        val skipped = mutableListOf<ExternalFileSkip>()
+        val sources = uniqueUris.mapNotNull { uri ->
+            if (!isClipboardSourceAllowed(context, uri)) {
+                skipped += ExternalFileSkip(ExternalFileSkipReason.Unreadable)
+                return@mapNotNull null
             }
-        return prepareAndroidClipboardSources(
+            AndroidClipboardSource(
+                identity = uri.toString(),
+                entries = runCatching { collectDroppedEntries(context, uri) }
+                    .getOrDefault(emptyList()),
+            )
+        }
+        if (sources.isEmpty()) {
+            return PreparedExternalFileBatch(
+                skipped = skipped.ifEmpty {
+                    uniqueUris.map { ExternalFileSkip(ExternalFileSkipReason.Unreadable) }
+                },
+                representedItemCount = uniqueUris.size,
+            )
+        }
+        val staged = prepareAndroidClipboardSources(
             sources = sources,
             stageFile = { sourcePath, destination ->
                 stageClipboardEntry(context, sourcePath, destination)
             },
+        )
+        return staged.copy(
+            skipped = skipped + staged.skipped,
+            representedItemCount = uniqueUris.size,
         )
     }
 
@@ -682,8 +698,12 @@ object ShareHandler : KoinComponent {
         if (!parent.mkdirs() && !parent.isDirectory) return false
         return runCatching {
             val sourceStream = if (sourcePath.startsWith("content://", ignoreCase = true)) {
-                context.contentResolver.openInputStream(Uri.parse(sourcePath))
+                val uri = Uri.parse(sourcePath)
+                if (!hasClipboardUriGrant(context, uri)) return@runCatching false
+                context.contentResolver.openInputStream(uri)
             } else {
+                if (SensitiveFileAccessPolicy.deniedException(sourcePath) != null) return@runCatching false
+                if (PathUtils.isSymbolicLink(FileAccessPermission.Allowed, sourcePath)) return@runCatching false
                 File(sourcePath).takeIf { file -> file.isFile }?.inputStream()
             } ?: return@runCatching false
             sourceStream.use { input ->
@@ -694,6 +714,28 @@ object ShareHandler : KoinComponent {
             runCatching { destination.delete() }
             false
         }
+    }
+
+    private fun isClipboardSourceAllowed(context: Context, uri: Uri): Boolean {
+        return when (uri.scheme?.lowercase()) {
+            ContentResolver.SCHEME_CONTENT -> hasClipboardUriGrant(context, uri)
+            ContentResolver.SCHEME_FILE, null -> {
+                val path = uri.path ?: return false
+                SensitiveFileAccessPolicy.deniedException(path) == null &&
+                    !PathUtils.isSymbolicLink(FileAccessPermission.Allowed, path)
+            }
+            else -> false
+        }
+    }
+
+    private fun hasClipboardUriGrant(context: Context, uri: Uri): Boolean {
+        if (uri.scheme != ContentResolver.SCHEME_CONTENT) return false
+        return context.checkUriPermission(
+            uri,
+            android.os.Process.myPid(),
+            android.os.Process.myUid(),
+            android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
     }
 
     private fun sanitizeClipboardRelativePath(rawPath: String): String? {

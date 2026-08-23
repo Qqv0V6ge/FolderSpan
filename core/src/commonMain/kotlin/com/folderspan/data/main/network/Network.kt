@@ -1,6 +1,7 @@
 package com.folderspan.data.main.network
 
 import com.folderspan.utils.FileAccessPermission
+import com.folderspan.utils.SensitiveFileAccessPolicy
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.file.PathInfo
@@ -315,6 +316,15 @@ open class Network(
 
                 FileProtocol.Local if destFileSimpleInfo.protocol == FileProtocol.Network -> {
                     updateTaskDetails(task, srcFileSimpleInfo.path, destFileSimpleInfo.path)
+                    rejectUnsafeLocalUploadSource(srcFileSimpleInfo)?.let { error ->
+                        markCopyFailure(
+                            srcFileSimpleInfo,
+                            destFileSimpleInfo,
+                            error.message.orEmpty(),
+                            error.message.orEmpty(),
+                        )
+                        return Result.failure(error)
+                    }
                     if (!srcFileSimpleInfo.isDirectory) {
                         ensureRunning()
                         val totalBytes = srcFileSimpleInfo.size.coerceAtLeast(0L)
@@ -493,6 +503,11 @@ open class Network(
                             val relative = entry.path.removePrefix(srcRoot)
                             if (relative.isBlank()) return
                             val remotePath = buildRemotePath(entry)
+                            rejectUnsafeLocalUploadSource(entry)?.let { error ->
+                                recordFailure(remotePath, error.message.orEmpty(), true)
+                                updateEntryProgress(false, remotePath)
+                                return
+                            }
                             taskState.putCreatingFolderProgress(task, remotePath)
                             val result = client.createFolder(remotePath)
                             val success = result.isSuccess && result.getOrDefault(false)
@@ -522,6 +537,11 @@ open class Network(
                             val relative = entry.path.removePrefix(srcRoot)
                             if (relative.isBlank()) return
                             val remotePath = buildRemotePath(entry)
+                            rejectUnsafeLocalUploadSource(entry)?.let { error ->
+                                recordFailure(remotePath, error.message.orEmpty(), false)
+                                updateEntryProgress(false, remotePath)
+                                return
+                            }
                             updateTaskPath(task, remotePath)
                             val totalBytes = entry.size.coerceAtLeast(0L)
                             val totalBlocks = calculateTotalBlocks(totalBytes)
@@ -1002,12 +1022,31 @@ open class Network(
         if (menuPermission.write.not()) {
             return Result.failure(NetworkUnsupportedException(AppStrings.network_protocol_write_not_supported))
         }
+        rejectUnsafeLocalUploadSource(
+            FileSimpleInfo.nullFileSimpleInfo().withCopy(
+                path = localPath,
+                protocol = FileProtocol.Local,
+                isDirectory = false,
+            ),
+        )?.let { error ->
+            return Result.failure(error)
+        }
         return client.upload(
             localPath = localPath,
             remotePath = remotePath,
             size = size,
             onProgress = onProgress,
         )
+    }
+
+    private fun rejectUnsafeLocalUploadSource(entry: FileSimpleInfo): Throwable? {
+        SensitiveFileAccessPolicy.deniedException(entry.path)?.let { error -> return error }
+        if (entry.isSymbolicLink || PathUtils.isSymbolicLink(FileAccessPermission.Allowed, entry.path)) {
+            return IllegalStateException(
+                AppStrings.file_symbolic_link_copy_not_supported.format(path = entry.path)
+            )
+        }
+        return null
     }
 
     override suspend fun delete(path: String, isDirectory: Boolean): Result<Boolean> {

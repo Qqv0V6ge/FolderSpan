@@ -2,7 +2,9 @@ package com.folderspan.service.mcp.tools
 
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.service.mcp.auth.McpTokenScope
+import com.folderspan.service.mcp.automation.McpAutomationException
 import com.folderspan.service.mcp.automation.McpFileFacade
+import com.folderspan.service.mcp.automation.resolveMcpLinkShareAllowUpload
 import com.folderspan.service.mcp.file.FileContentReader
 import com.folderspan.service.mcp.file.FileEndpointResolver
 import com.folderspan.service.mcp.file.FileGatewayTaskSubmitter
@@ -20,6 +22,7 @@ import java.io.File
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -128,6 +131,45 @@ class McpFileWriteToolTest {
         )
         assertToolError(deniedLink, "permission_denied")
         assertToolError(deniedDevice, "permission_denied")
+    }
+
+    @Test
+    fun shareLinkAllowUploadRequiresFilesWrite() = runTest {
+        val registry = McpToolRegistry()
+        val shareAndRead = setOf(McpTokenScope.FilesShare, McpTokenScope.FilesRead)
+        val args = buildJsonObject {
+            put(
+                "locators",
+                buildJsonArray {
+                    add(
+                        buildJsonObject {
+                            put("protocol", FileProtocol.Local.name)
+                            put("path", "/tmp/share.txt")
+                        },
+                    )
+                },
+            )
+            put("allowUpload", true)
+        }
+
+        assertTrue("folderspan_files_share_link" in registry.list(shareAndRead).map { it.name })
+        val denied = registry.call("folderspan_files_share_link", args, shareAndRead)
+        assertToolError(denied, "permission_denied")
+        assertEquals(
+            "writable link share requires files.write",
+            denied.structuredContent?.get("message")?.jsonPrimitive?.content,
+        )
+    }
+
+    @Test
+    fun shareLinkAllowUploadIsRejectedWhenHostUploadSwitchIsOff() {
+        assertFalse(resolveMcpLinkShareAllowUpload(requestedAllowUpload = false, hostAllowUpload = false))
+        assertFalse(resolveMcpLinkShareAllowUpload(requestedAllowUpload = false, hostAllowUpload = true))
+        val denied = assertFailsWith<McpAutomationException> {
+            resolveMcpLinkShareAllowUpload(requestedAllowUpload = true, hostAllowUpload = false)
+        }
+        assertEquals("permission_denied", denied.code)
+        assertTrue(resolveMcpLinkShareAllowUpload(requestedAllowUpload = true, hostAllowUpload = true))
     }
 
     @Test

@@ -98,6 +98,20 @@ class McpAutomationException(
     cause: Throwable? = null,
 ) : Exception(message, cause)
 
+internal fun resolveMcpLinkShareAllowUpload(
+    requestedAllowUpload: Boolean,
+    hostAllowUpload: Boolean,
+): Boolean {
+    if (!requestedAllowUpload) return false
+    if (!hostAllowUpload) {
+        throw McpAutomationException(
+            "permission_denied",
+            "writable link share requires host upload to be enabled",
+        )
+    }
+    return true
+}
+
 internal fun Throwable.toMcpAutomationException(): McpAutomationException = when (this) {
     is McpAutomationException -> this
     is FileEndpointException -> McpAutomationException(code.wireValue, message.orEmpty(), this)
@@ -649,10 +663,11 @@ class McpFileSharingFacade(
         if (filtered.size != files.size) {
             throw McpAutomationException("permission_denied", "one or more endpoints do not allow link sharing")
         }
+        val effectiveAllowUpload = resolveMcpLinkShareAllowUpload(allowUpload, shareState.allowUpload.value)
         val port = SettingsUtils.easyFileShare.getPort()
         if (!shareServer.isRunning()) shareServer.start(port)
         if (!shareServer.isRunning()) throw McpAutomationException("not_connected", "link sharing service failed to start")
-        val ticket = shareState.issueLinkShareTicket(allowHidden, allowUpload, filtered, nowMillis())
+        val ticket = shareState.issueLinkShareTicket(allowHidden, effectiveAllowUpload, filtered, nowMillis())
         val urls = addressProvider.addresses(port)
             .flatMap { host -> listOf("https://$host:$port/?ticket=${ticket.token}", "http://$host:$port/?ticket=${ticket.token}") }
             .distinct()
@@ -661,7 +676,7 @@ class McpFileSharingFacade(
             urls = urls,
             expiresAt = ticket.expiresAtMillis,
             allowHidden = allowHidden,
-            allowUpload = allowUpload,
+            allowUpload = effectiveAllowUpload,
             fileCount = filtered.size,
             tlsFingerprintSha256 = currentDeviceTlsFingerprint(),
         )

@@ -54,7 +54,7 @@ Android 17（API 37）及以上在打开「允许局域网连接」时会请求�
 | `devices.read` / `devices.scan` / `devices.connect` | 查看在线 HTTP/WebRTC 设备、扫描 HTTP 设备、发起连接 |
 | `networks.read` / `networks.connect` | 查看网络源并在根目录探测成功后连接 |
 | `sync.read` / `sync.run` | 查看同步任务并手动执行空闲任务 |
-| `files.read` / `files.write` / `files.share` | 列表、元数据、范围读取、直接写入、创建目录、重命名、复制、移动、删除和分享 |
+| `files.read` / `files.write` / `files.share` | 列表、元数据、范围读取、直接写入、创建目录、重命名、复制、移动、删除和分享。可写链路分享（`folderspan_files_share_link` 的 `allowUpload=true`）属于 mutation，除 `files.share` + `files.read` 外还需要 `files.write`，并且宿主必须已打开网页上传 |
 
 管理页提供只读、操作员和管理员预设，也可以逐项选择 Scope。`tools/list` 只返回 Token 可见的工具，`tools/call` 会再次校验 Scope。
 
@@ -107,6 +107,8 @@ Android 17（API 37）及以上在打开「允许局域网连接」时会请求�
 `expectedSize` 和 `expectedUpdatedAt` 均为可选的非负乐观并发条件。只要提供其中任意一项，目标就必须已存在且所有已提供字段都与写入前的元数据一致；否则返回 `conflict`，不会写入。该检查不是文件系统事务，适合在 `folderspan_file_info` 或读取后避免无意覆盖近期变更。
 
 `folderspan_directory_create` 创建 locator 指定的单层目录，父目录必须已经存在；目标已经是目录时幂等成功，目标是普通文件时返回 `conflict`。复制、移动和删除仍属于异步文件任务，可通过任务工具查看和控制；超过 512 KiB 的内容继续使用复制或传输路径。
+
+`folderspan_files_share_link` 创建限时局域网链路分享。默认只读。`allowUpload=true` 会给兑换 ticket 的访客写入权，因此属于 mutation：Token 必须同时具备 `files.write`，且宿主分享页已经打开上传开关；否则 `tools/call` 返回 `permission_denied`，不会签发可写 ticket。`tools/list` 在仅有 `files.share` + `files.read` 时仍可看到该工具，以便签发只读分享。
 
 通过 Token Scope、端点能力及设备路径权限校验的普通 Local/Device 路径可以正常列举、读取和变更。本地网关会解析真实路径后再做敏感分类，并拒绝 `/proc`、`/sys`、`/dev`。列表项包含 `sensitivity`（`none`、`sensitive`、`critical`）与稳定的 `sensitivityCategory`；FolderSpan 数据库、TLS 身份、运行态、恢复缓存和 MCP 内部暂存区等受保护项可在已授权父目录列表中被标注，但不提供任何文件操作能力，直接访问或经符号链接 / `/proc` 别名访问会返回 `permission_denied`。完整分类见[敏感与重要文件、目录清单](../security/sensitive-files-and-directories.md)。
 

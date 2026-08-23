@@ -1,9 +1,11 @@
 package com.folderspan.data.main.network
 
+import com.folderspan.cleanup.resolveDesktopApplicationDataDirectory
 import com.folderspan.test.ChineseLocalizationTest
 import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
+import com.folderspan.exception.AuthorityException
 import com.folderspan.exception.NetworkUnsupportedException
 import com.folderspan.service.network.NetworkClient
 import com.folderspan.service.network.NetworkFileEntry
@@ -13,6 +15,7 @@ import com.folderspan.ui.state.main.TaskType
 import com.folderspan.ui.state.main.TestTaskRuntimePersistenceStore
 import kotlinx.coroutines.runBlocking
 import java.io.File
+import java.nio.file.Files
 import kotlin.io.path.createTempDirectory
 import kotlin.test.*
 
@@ -236,6 +239,89 @@ class NetworkCopyToTest : ChineseLocalizationTest() {
     }
 
     @Test
+    fun localToNetworkCopyRejectsProtectedApplicationData() = runBlocking {
+        val protectedPath = resolveDesktopApplicationDataDirectory().resolve("folderspan.db").toString()
+        val localTaskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
+        val fakeClient = FakeNetworkClient()
+        val network = buildTestNetwork(fakeClient, localTaskState)
+        val task = Task(
+            taskType = TaskType.Copy,
+            status = StatusEnum.LOADING,
+            protocol = FileProtocol.Local,
+        )
+        localTaskState.addOrUpdate(task)
+        val src = FileSimpleInfo.nullFileSimpleInfo().withCopy(
+            name = "folderspan.db",
+            isDirectory = false,
+            path = protectedPath,
+            protocol = FileProtocol.Local,
+            size = 1L,
+        )
+        val dest = FileSimpleInfo.nullFileSimpleInfo().withCopy(
+            name = "folderspan.db",
+            isDirectory = false,
+            path = "/upload/db",
+            protocol = FileProtocol.Network,
+            protocolId = network.protocolId,
+            size = 0L,
+        )
+
+        val result = network.copyTo(task, src, dest)
+
+        assertTrue(result.isFailure)
+        assertIs<AuthorityException>(result.exceptionOrNull())
+        assertTrue(result.exceptionOrNull()?.message.orEmpty().contains("application_private_data"))
+        assertFalse(result.exceptionOrNull()?.message.orEmpty().contains(protectedPath))
+        assertEquals(0, fakeClient.uploadCalls)
+        assertTrue(fakeClient.uploadedLocalPaths.isEmpty())
+    }
+
+    @Test
+    fun localToNetworkCopyRejectsLeafSymbolicLinkWithoutFollowingIt() = runBlocking {
+        val directory = Files.createTempDirectory("network-copy-link")
+        val secret = directory.resolve("secret.txt")
+        val link = directory.resolve("alias")
+        Files.writeString(secret, "secret")
+        val created = runCatching { Files.createSymbolicLink(link, secret) }.getOrNull()
+            ?: return@runBlocking
+        try {
+            val localTaskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
+            val fakeClient = FakeNetworkClient()
+            val network = buildTestNetwork(fakeClient, localTaskState)
+            val task = Task(
+                taskType = TaskType.Copy,
+                status = StatusEnum.LOADING,
+                protocol = FileProtocol.Local,
+            )
+            localTaskState.addOrUpdate(task)
+            val src = FileSimpleInfo.nullFileSimpleInfo().withCopy(
+                name = "alias",
+                isDirectory = false,
+                path = created.toString(),
+                protocol = FileProtocol.Local,
+                size = 6L,
+            )
+            val dest = FileSimpleInfo.nullFileSimpleInfo().withCopy(
+                name = "alias",
+                isDirectory = false,
+                path = "/upload/alias",
+                protocol = FileProtocol.Network,
+                protocolId = network.protocolId,
+                size = 0L,
+            )
+
+            val result = network.copyTo(task, src, dest)
+
+            assertTrue(result.isFailure)
+            assertEquals(0, fakeClient.uploadCalls)
+            assertTrue(fakeClient.uploadedLocalPaths.isEmpty())
+        } finally {
+            Files.deleteIfExists(link)
+            directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
     fun networkDirectoryDownloadReturnsFailureAndSummaryWhenChildTransferFails() = runBlocking {
         val targetRoot = createTempDirectory(prefix = "network-copy-download-").toFile()
         val localTaskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
@@ -323,6 +409,7 @@ class NetworkCopyToTest : ChineseLocalizationTest() {
         private val uploadProgressSteps: List<Long> = emptyList(),
     ) : NetworkClient {
         val recordedPaths = mutableListOf<String>()
+        val uploadedLocalPaths = mutableListOf<String>()
         val copyRequests = mutableListOf<Pair<String, String>>()
         var downloadCalls = 0
             private set
@@ -352,6 +439,7 @@ class NetworkCopyToTest : ChineseLocalizationTest() {
             onProgress: (Long, Long) -> Unit
         ): Result<Boolean> {
             uploadCalls++
+            uploadedLocalPaths += localPath
             recordedPaths += remotePath
             uploadProgressSteps.forEach { doneBytes ->
                 onProgress(doneBytes, size)

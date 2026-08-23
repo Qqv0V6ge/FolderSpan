@@ -6,7 +6,6 @@ import android.content.ContentResolver
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Binder
 import android.os.Build
 import android.view.DragAndDropPermissions
 import android.view.DragEvent
@@ -99,29 +98,28 @@ class ShareIntentHandler(
             }
 
             DragEvent.ACTION_DROP -> {
+                val permission = requestDropPermissions(event) ?: return false
                 val uris = extractGrantedContentUris(event.clipData)
                 if (uris.isEmpty()) {
+                    runCatching { permission.release() }
                     false
-                } else {
-                    val permission = requestDropPermissions(event)
-                    if (ShareListDropRegistry.hasReceiver()) {
-                        ShareHandler.handleDroppedFilesForShare(activity, fileState, uris) { result ->
-                            when {
-                                result.deliveredToShareList -> {
-                                    ShareListDropResourceRegistry.register(result.referencedPaths) {
-                                        ShareHandler.releaseDroppedRegistry(result.registryPaths)
-                                        permission?.let { item -> runCatching { item.release() } }
-                                    }
+                } else if (ShareListDropRegistry.hasReceiver()) {
+                    ShareHandler.handleDroppedFilesForShare(activity, fileState, uris) { result ->
+                        when {
+                            result.deliveredToShareList -> {
+                                ShareListDropResourceRegistry.register(result.referencedPaths) {
+                                    ShareHandler.releaseDroppedRegistry(result.registryPaths)
+                                    runCatching { permission.release() }
                                 }
-                                permission == null -> Unit
-                                result.retainPermission -> heldDropPermissions += permission
-                                else -> runCatching { permission.release() }
                             }
+                            result.retainPermission -> heldDropPermissions += permission
+                            else -> runCatching { permission.release() }
                         }
-                    } else {
-                        permission?.let { item -> heldDropPermissions += item }
-                        ShareHandler.handleDroppedFiles(activity, fileState, uris)
                     }
+                    true
+                } else {
+                    heldDropPermissions += permission
+                    ShareHandler.handleDroppedFiles(activity, fileState, uris)
                     true
                 }
             }
@@ -173,14 +171,16 @@ class ShareIntentHandler(
     private fun grantedShareUri(intent: Intent, uri: Uri?): Uri? {
         if (uri == null) return null
         if (uri.scheme != ContentResolver.SCHEME_CONTENT) return null
-        if (intent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0) return uri
-        val granted = activity.checkUriPermission(
+        return uri.takeIf { hasSystemUriGrant(uri) }
+    }
+
+    private fun hasSystemUriGrant(uri: Uri): Boolean {
+        return activity.checkUriPermission(
             uri,
-            Binder.getCallingPid(),
-            Binder.getCallingUid(),
+            android.os.Process.myPid(),
+            android.os.Process.myUid(),
             Intent.FLAG_GRANT_READ_URI_PERMISSION,
         ) == PackageManager.PERMISSION_GRANTED
-        return uri.takeIf { granted }
     }
 
     private fun grantedShareUris(intent: Intent, uris: List<Uri>?): List<Uri> {

@@ -84,6 +84,13 @@ class McpToolRegistry(
         }
         return try {
             McpJsonSchemaValidator.validate(arguments, tool.definition.inputSchema)
+            if (
+                name == "folderspan_files_share_link" &&
+                arguments.boolean("allowUpload") == true &&
+                McpTokenScope.FilesWrite !in scopes
+            ) {
+                return errorResult("permission_denied", "writable link share requires files.write")
+            }
             val result = tool.handler(arguments)
             val structured = result as? JsonObject ?: buildJsonObject { put("value", result) }
             McpCallToolResult(
