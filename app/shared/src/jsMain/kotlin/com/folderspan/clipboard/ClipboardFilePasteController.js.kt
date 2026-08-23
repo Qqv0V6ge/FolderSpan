@@ -43,11 +43,11 @@ actual fun PlatformClipboardFilePasteEffect(
             if (isEditablePasteTarget(rawEvent) || !hasBrowserClipboardFiles(dataTransfer)) {
                 return@listener
             }
-            val rawItems = extractClipboardEventFiles(dataTransfer)
+            val items = browserClipboardEventItems(dataTransfer)
             event.preventDefault()
             event.stopPropagation()
             onPasteRequest {
-                prepareBrowserClipboardBatch(rawItems.unsafeCast<Array<BrowserExternalItem>>().toList())
+                prepareBrowserClipboardBatch(items)
             }
         }
         document.addEventListener("paste", listener, true)
@@ -55,7 +55,7 @@ actual fun PlatformClipboardFilePasteEffect(
     }
 }
 
-private fun prepareBrowserClipboardBatch(items: List<BrowserExternalItem>): PreparedExternalFileBatch {
+internal fun prepareBrowserClipboardBatch(items: List<BrowserExternalItem>): PreparedExternalFileBatch {
     if (items.isEmpty()) return PreparedExternalFileBatch()
     val leaseId = newExternalFileLeaseId()
     val rootName = ".folderspan-clipboard-$leaseId"
@@ -80,6 +80,9 @@ private fun prepareBrowserClipboardBatch(items: List<BrowserExternalItem>): Prep
         representedItemCount = items.size,
     )
 }
+
+internal fun browserClipboardEventItems(dataTransfer: DataTransfer): List<BrowserExternalItem> =
+    extractClipboardEventFiles(dataTransfer).unsafeCast<Array<BrowserExternalItem>>().toList()
 
 private fun readNavigatorClipboardFiles(): Promise<JsAny?> {
     val reader = js(

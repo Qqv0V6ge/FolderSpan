@@ -39,7 +39,7 @@ class LocalFileEndpointGateway : FileEndpointGateway {
 
     override suspend fun info(path: String): Result<FileEndpointEntry> = withContext(Dispatchers.Default) {
         runCatching {
-            val resolved = requireOrdinaryPath(path)
+            val resolved = requireOrdinaryPath(path, allowNonExistentLeaf = true)
             val entry = FileUtils.getFile(FileAccessPermission.Allowed, resolved).getOrThrow()
             rejectUnsafeLocalEntry(entry)
             entry.withCopy(protocol = FileProtocol.Local, protocolId = "")

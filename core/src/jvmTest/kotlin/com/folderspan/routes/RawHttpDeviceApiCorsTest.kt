@@ -28,9 +28,11 @@ class RawHttpDeviceApiCorsTest {
     }
 
     @Test
-    fun preflightAllowsSameHostBrowserWithoutPrivateNetworkGrant() = runBlocking {
-        val origin = "http://192.168.1.20:8080"
-        val response = RawHttpApiDispatcher().dispatch(
+    fun preflightAllowsSameHostAndPortBrowserWithoutPrivateNetworkGrant() = runBlocking {
+        val origin = "http://192.168.1.20:12040"
+        val response = RawHttpApiDispatcher(
+            advertisedHostProvider = { setOf("192.168.1.20") },
+        ).dispatch(
             deviceApiPreflightRequest(
                 origin = origin,
                 privateNetwork = true,
@@ -45,9 +47,13 @@ class RawHttpDeviceApiCorsTest {
 
     @Test
     fun preflightAllowsLocalhostWithoutWildcard() = runBlocking {
-        val origin = "http://localhost:8080"
+        val origin = "http://localhost:12040"
         val response = RawHttpApiDispatcher().dispatch(
-            deviceApiPreflightRequest(origin = origin, privateNetwork = true),
+            deviceApiPreflightRequest(
+                origin = origin,
+                privateNetwork = true,
+                host = "localhost:12040",
+            ),
         )
 
         assertEquals(204, response.statusCode)

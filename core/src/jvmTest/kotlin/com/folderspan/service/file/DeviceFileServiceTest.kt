@@ -15,6 +15,7 @@ import com.folderspan.exception.AuthorityException
 import com.folderspan.service.data.*
 import com.folderspan.service.http.client.HttpRouteClientManager
 import com.folderspan.service.operation.OperationParallelismConfig
+import com.folderspan.testing.grantTestAdministratorAccess
 import com.folderspan.ui.state.device.DeviceCertificateState
 import com.folderspan.ui.state.file.DrawerBookmarkType
 import com.folderspan.utils.DatabaseReady
@@ -634,7 +635,7 @@ private fun createInMemoryDatabase(): FolderSpanDatabase {
             sortAdapter = fileFilterSortAdapter,
             ignoreFilesAdapter = listOfStringsAdapter,
         )
-    )
+    ).also { database -> database.grantTestAdministratorAccess() }
 }
 
 private val deviceTypeAdapter = object : ColumnAdapter<DeviceType, String> {

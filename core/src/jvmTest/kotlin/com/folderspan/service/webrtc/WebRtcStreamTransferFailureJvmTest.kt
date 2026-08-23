@@ -17,6 +17,7 @@ import com.folderspan.service.webrtc.models.WebRtcConnectionStatus
 import com.folderspan.service.webrtc.models.WebRtcDataChannel
 import com.folderspan.service.webrtc.models.WebRtcDataChannelState
 import com.folderspan.service.webrtc.signaling.SignalingDevice
+import com.folderspan.testing.grantTestAdministratorAccess
 import com.folderspan.ui.state.device.DeviceCertificateState
 import com.folderspan.ui.state.device.DeviceTokenFingerprint
 import com.folderspan.ui.state.file.DrawerBookmarkType
@@ -179,7 +180,7 @@ private fun createInMemoryDatabase(): FolderSpanDatabase {
             sortAdapter = fileFilterSortAdapter,
             ignoreFilesAdapter = listOfStringsAdapter,
         ),
-    )
+    ).also { database -> database.grantTestAdministratorAccess() }
 }
 
 private val deviceTypeAdapter = object : ColumnAdapter<DeviceType, String> {

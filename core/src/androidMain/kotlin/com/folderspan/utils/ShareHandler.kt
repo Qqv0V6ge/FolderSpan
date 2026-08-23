@@ -107,12 +107,17 @@ object ShareHandler : KoinComponent {
     private val shareMutex = Mutex()
     private val deviceState: DeviceState by inject()
 
-    private data class DroppedFileEntry(
+    internal data class AndroidExternalFileEntry(
         val sourcePath: String,
         val relativeName: String,
-        val size: Long,
-        val mimeType: String?,
+        val size: Long = 0L,
+        val mimeType: String? = null,
         val isDirectory: Boolean = false
+    )
+
+    internal data class AndroidClipboardSource(
+        val identity: String,
+        val entries: List<AndroidExternalFileEntry>,
     )
 
     data class DroppedFilesResult(
@@ -553,29 +558,53 @@ object ShareHandler : KoinComponent {
      * 与拖拽入口共用 URI/文档树枚举，暂存后不再依赖剪贴板授权的生命周期。
      */
     fun prepareClipboardFiles(context: Context, uris: List<Uri>): PreparedExternalFileBatch {
-        val uniqueUris = uris.distinctBy { item -> item.toString() }
-        if (uniqueUris.isEmpty()) return PreparedExternalFileBatch()
+        val sources = uris
+            .distinctBy { item -> item.toString() }
+            .map { uri ->
+                AndroidClipboardSource(
+                    identity = uri.toString(),
+                    entries = runCatching { collectDroppedEntries(context, uri) }
+                        .getOrDefault(emptyList()),
+                )
+            }
+        return prepareAndroidClipboardSources(
+            sources = sources,
+            stageFile = { sourcePath, destination ->
+                stageClipboardEntry(context, sourcePath, destination)
+            },
+        )
+    }
+
+    internal fun prepareAndroidClipboardSources(
+        sources: List<AndroidClipboardSource>,
+        stageFile: (sourcePath: String, destination: File) -> Boolean,
+        stagingRootPath: (leaseId: String) -> String = ::externalFileStagingRootPath,
+        registerLease: (ExternalFileResourceLease) -> Unit = { lease ->
+            ExternalFileResourceLeaseRegistry.register(lease)
+        },
+    ): PreparedExternalFileBatch {
+        val uniqueSources = sources.distinctBy { source -> source.identity }
+        if (uniqueSources.isEmpty()) return PreparedExternalFileBatch()
 
         val leaseId = newExternalFileLeaseId()
-        val rootPath = externalFileStagingRootPath(leaseId)
+        val rootPath = stagingRootPath(leaseId)
         val rootDirectory = File(rootPath)
         if (!rootDirectory.mkdirs() && !rootDirectory.isDirectory) {
             return PreparedExternalFileBatch(
-                skipped = uniqueUris.map {
+                skipped = uniqueSources.map {
                     ExternalFileSkip(ExternalFileSkipReason.Unreadable)
                 },
-                representedItemCount = uniqueUris.size,
+                representedItemCount = uniqueSources.size,
             )
         }
 
         val skipped = mutableListOf<ExternalFileSkip>()
         val usedTopLevelNames = mutableSetOf<String>()
-        uniqueUris.forEach { uri ->
-            val entries = runCatching { collectDroppedEntries(context, uri) }
-                .getOrDefault(emptyList())
+        uniqueSources.forEach sourceLoop@ { source ->
+            val entries = source.entries
             if (entries.isEmpty()) {
                 skipped += ExternalFileSkip(ExternalFileSkipReason.Unsupported)
-                return@forEach
+                return@sourceLoop
             }
 
             val originalTopName = entries.firstNotNullOfOrNull { entry ->
@@ -585,11 +614,11 @@ object ShareHandler : KoinComponent {
             } ?: "clipboard-file"
             val stagedTopName = reserveClipboardTopLevelName(originalTopName, usedTopLevelNames)
             var uriProducedEntry = false
-            entries.forEach { entry ->
+            entries.forEach entryLoop@ { entry ->
                 val normalizedRelative = sanitizeClipboardRelativePath(entry.relativeName)
                 if (normalizedRelative == null) {
                     skipped += ExternalFileSkip(ExternalFileSkipReason.InvalidName)
-                    return@forEach
+                    return@entryLoop
                 }
                 val adjustedRelative = normalizedRelative
                     .split('/')
@@ -600,7 +629,7 @@ object ShareHandler : KoinComponent {
                 val staged = if (entry.isDirectory) {
                     destination.mkdirs() || destination.isDirectory
                 } else {
-                    stageClipboardEntry(context, entry.sourcePath, destination)
+                    stageFile(entry.sourcePath, destination)
                 }
                 if (staged) {
                     uriProducedEntry = true
@@ -632,19 +661,19 @@ object ShareHandler : KoinComponent {
             runCatching { PathUtils.deleteDirectory(FileAccessPermission.Allowed, rootPath) }
             return PreparedExternalFileBatch(
                 skipped = skipped.ifEmpty {
-                    uniqueUris.map { ExternalFileSkip(ExternalFileSkipReason.Unreadable) }
+                    uniqueSources.map { ExternalFileSkip(ExternalFileSkipReason.Unreadable) }
                 },
-                representedItemCount = uniqueUris.size,
+                representedItemCount = uniqueSources.size,
             )
         }
 
         val lease = ExternalFileResourceLease(id = leaseId, rootPath = rootPath)
-        ExternalFileResourceLeaseRegistry.register(lease)
+        registerLease(lease)
         return buildPreparedExternalFileBatch(
             files = preparedFiles,
             skipped = skipped,
             lease = lease,
-            representedItemCount = uniqueUris.size,
+            representedItemCount = uniqueSources.size,
         )
     }
 
@@ -692,7 +721,7 @@ object ShareHandler : KoinComponent {
         }
     }
 
-    private fun collectDroppedEntries(context: Context, uri: Uri): List<DroppedFileEntry> {
+    private fun collectDroppedEntries(context: Context, uri: Uri): List<AndroidExternalFileEntry> {
         val resolver = context.contentResolver
 
         if (DocumentsContract.isTreeUri(uri)) {
@@ -723,7 +752,7 @@ object ShareHandler : KoinComponent {
         }
         if (isDirectory) return emptyList()
         return listOf(
-            DroppedFileEntry(
+            AndroidExternalFileEntry(
                 sourcePath = fallbackSourcePath,
                 relativeName = info.name,
                 size = info.size.coerceAtLeast(0L),
@@ -733,7 +762,7 @@ object ShareHandler : KoinComponent {
         )
     }
 
-    private fun collectTreeUriEntries(resolver: ContentResolver, treeUri: Uri): List<DroppedFileEntry> {
+    private fun collectTreeUriEntries(resolver: ContentResolver, treeUri: Uri): List<AndroidExternalFileEntry> {
         val treeDocumentId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull()
             ?: return emptyList()
         val authority = treeUri.authority ?: return emptyList()
@@ -743,7 +772,7 @@ object ShareHandler : KoinComponent {
 
         if (rootInfo != null && !rootInfo.isDirectory) {
             return listOf(
-                DroppedFileEntry(
+                AndroidExternalFileEntry(
                     sourcePath = rootDocumentUri.toString(),
                     relativeName = rootName,
                     size = rootInfo.size,
@@ -765,7 +794,7 @@ object ShareHandler : KoinComponent {
 
     private fun buildDroppedRegistryEntries(
         bundlePath: String,
-        droppedEntries: List<DroppedFileEntry>,
+        droppedEntries: List<AndroidExternalFileEntry>,
         now: Long
     ): Map<Uri, List<FileSimpleInfo>> {
         val directoryChildren = linkedMapOf<String, MutableList<FileSimpleInfo>>()
@@ -848,7 +877,7 @@ object ShareHandler : KoinComponent {
         context: Context,
         resolver: ContentResolver,
         documentUri: Uri
-    ): List<DroppedFileEntry> {
+    ): List<AndroidExternalFileEntry> {
         if (!DocumentsContract.isDocumentUri(context, documentUri)) return emptyList()
 
         val authority = documentUri.authority ?: return emptyList()
@@ -856,7 +885,7 @@ object ShareHandler : KoinComponent {
         val rootName = info.name.takeIf { item -> item.isNotBlank() } ?: "dropped"
         if (!info.isDirectory) {
             return listOf(
-                DroppedFileEntry(
+                AndroidExternalFileEntry(
                     sourcePath = documentUri.toString(),
                     relativeName = rootName,
                     size = info.size,
@@ -883,8 +912,8 @@ object ShareHandler : KoinComponent {
         rootDocumentId: String,
         rootRelativePath: String,
         useTreeContext: Boolean
-    ): List<DroppedFileEntry> {
-        val output = mutableListOf<DroppedFileEntry>()
+    ): List<AndroidExternalFileEntry> {
+        val output = mutableListOf<AndroidExternalFileEntry>()
         val projection = arrayOf(
             DocumentsContract.Document.COLUMN_DOCUMENT_ID,
             DocumentsContract.Document.COLUMN_DISPLAY_NAME,
@@ -953,7 +982,7 @@ object ShareHandler : KoinComponent {
                         } else {
                             0L
                         }
-                        output += DroppedFileEntry(
+                        output += AndroidExternalFileEntry(
                             sourcePath = buildDocumentUri(childId).toString(),
                             relativeName = childRelative,
                             size = childSize,
@@ -965,7 +994,7 @@ object ShareHandler : KoinComponent {
                 true
             }.getOrDefault(false)
             if (listedDirectory) {
-                output += DroppedFileEntry(
+                output += AndroidExternalFileEntry(
                     sourcePath = buildDocumentUri(documentId).toString(),
                     relativeName = relativePath,
                     size = 0,
@@ -1053,11 +1082,11 @@ object ShareHandler : KoinComponent {
     private fun collectLocalDirectoryEntries(
         rootAbsolutePath: String,
         rootRelativeName: String
-    ): List<DroppedFileEntry> {
+    ): List<AndroidExternalFileEntry> {
         val root = File(rootAbsolutePath)
         if (!root.exists() || !root.isDirectory || PathUtils.isSymbolicLink(FileAccessPermission.Allowed, root.absolutePath)) return emptyList()
 
-        val entries = mutableListOf<DroppedFileEntry>()
+        val entries = mutableListOf<AndroidExternalFileEntry>()
         val pendingDirectories = ArrayDeque<Pair<File, String>>()
         val visitedDirectories = mutableSetOf<String>()
         pendingDirectories.add(root to rootRelativeName)
@@ -1069,7 +1098,7 @@ object ShareHandler : KoinComponent {
             val children = directory.listFiles() ?: continue
 
             if (children.isEmpty()) {
-                entries += DroppedFileEntry(
+                entries += AndroidExternalFileEntry(
                     sourcePath = directory.absolutePath,
                     relativeName = relativePath,
                     size = 0,
@@ -1085,7 +1114,7 @@ object ShareHandler : KoinComponent {
                 if (child.isDirectory) {
                     pendingDirectories.add(child to childRelativePath)
                 } else {
-                    entries += DroppedFileEntry(
+                    entries += AndroidExternalFileEntry(
                         sourcePath = child.absolutePath,
                         relativeName = childRelativePath,
                         size = child.length().coerceAtLeast(0L),
@@ -1097,7 +1126,7 @@ object ShareHandler : KoinComponent {
         }
 
         if (entries.isEmpty()) {
-            entries += DroppedFileEntry(
+            entries += AndroidExternalFileEntry(
                 sourcePath = root.absolutePath,
                 relativeName = rootRelativeName,
                 size = 0,

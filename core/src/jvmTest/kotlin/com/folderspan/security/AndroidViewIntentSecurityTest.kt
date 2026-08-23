@@ -33,8 +33,13 @@ class AndroidViewIntentSecurityTest {
             """private fun hasGrantedContentViewUri\(intent: Intent\): Boolean \{[\s\S]*?\n    \}"""
         ).find(handler)?.value.orEmpty()
         assertTrue(viewGuard.isNotEmpty(), "ACTION_VIEW runtime guard must remain explicit")
-        assertTrue("uri.scheme != ContentResolver.SCHEME_CONTENT" in viewGuard)
-        assertTrue("Intent.FLAG_GRANT_READ_URI_PERMISSION" in viewGuard)
+        assertTrue("grantedShareUri(intent, intent.data)" in viewGuard)
+        val grantedUriGuard = Regex(
+            """private fun grantedShareUri\(intent: Intent, uri: Uri\?\): Uri\? \{[\s\S]*?\n    \}"""
+        ).find(handler)?.value.orEmpty()
+        assertTrue(grantedUriGuard.isNotEmpty(), "content URI permission guard must remain explicit")
+        assertTrue("uri.scheme != ContentResolver.SCHEME_CONTENT" in grantedUriGuard)
+        assertTrue("Intent.FLAG_GRANT_READ_URI_PERMISSION" in grantedUriGuard)
         assertFalse("isSupportedViewMimeType" in handler)
 
         val shareHandler = Files.readString(

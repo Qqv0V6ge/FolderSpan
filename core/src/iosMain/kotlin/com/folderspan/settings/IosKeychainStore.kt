@@ -1,3 +1,5 @@
+@file:Suppress("CAST_NEVER_SUCCEEDS")
+
 package com.folderspan.settings
 
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -14,6 +16,7 @@ import platform.Foundation.NSArray
 import platform.Foundation.NSData
 import platform.Foundation.NSDictionary
 import platform.Foundation.NSMutableDictionary
+import platform.Foundation.NSCopyingProtocol
 import platform.Foundation.create
 import platform.Security.SecItemAdd
 import platform.Security.SecItemCopyMatching
@@ -40,8 +43,8 @@ private const val KEYCHAIN_SERVICE = "com.folderspan.secure-settings"
 internal object IosKeychainStore : StringSecretVault {
     override fun get(key: String): String? {
         val query = baseQuery(key).apply {
-            setObject(kCFBooleanTrue, forKey = kSecReturnData)
-            setObject(kSecMatchLimitOne, forKey = kSecMatchLimit)
+            setObject(kCFBooleanTrue, forKey = kSecReturnData as NSCopyingProtocol)
+            setObject(kSecMatchLimitOne, forKey = kSecMatchLimit as NSCopyingProtocol)
         }
         return memScoped {
             val result = alloc<CFTypeRefVar>()
@@ -57,8 +60,11 @@ internal object IosKeychainStore : StringSecretVault {
         val payload = value.encodeToByteArray().toNSData()
         SecItemDelete(baseQuery(key).toCfDictionary())
         val attributes = baseQuery(key).apply {
-            setObject(payload, forKey = kSecValueData)
-            setObject(kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly, forKey = kSecAttrAccessible)
+            setObject(payload, forKey = kSecValueData as NSCopyingProtocol)
+            setObject(
+                kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+                forKey = kSecAttrAccessible as NSCopyingProtocol,
+            )
         }
         val status = SecItemAdd(attributes.toCfDictionary(), null)
         require(status == errSecSuccess) { "Keychain write failed: $status" }
@@ -75,10 +81,10 @@ internal object IosKeychainStore : StringSecretVault {
 
     override fun keys(): Set<String> {
         val query = NSMutableDictionary().apply {
-            setObject(kSecClassGenericPassword, forKey = kSecClass)
-            setObject(KEYCHAIN_SERVICE, forKey = kSecAttrService)
-            setObject(kCFBooleanTrue, forKey = kSecReturnAttributes)
-            setObject(kSecMatchLimitAll, forKey = kSecMatchLimit)
+            setObject(kSecClassGenericPassword, forKey = kSecClass as NSCopyingProtocol)
+            setObject(KEYCHAIN_SERVICE, forKey = kSecAttrService as NSCopyingProtocol)
+            setObject(kCFBooleanTrue, forKey = kSecReturnAttributes as NSCopyingProtocol)
+            setObject(kSecMatchLimitAll, forKey = kSecMatchLimit as NSCopyingProtocol)
         }
         return memScoped {
             val result = alloc<CFTypeRefVar>()
@@ -99,8 +105,8 @@ internal object IosKeychainStore : StringSecretVault {
 
     override fun clear() {
         val query = NSMutableDictionary().apply {
-            setObject(kSecClassGenericPassword, forKey = kSecClass)
-            setObject(KEYCHAIN_SERVICE, forKey = kSecAttrService)
+            setObject(kSecClassGenericPassword, forKey = kSecClass as NSCopyingProtocol)
+            setObject(KEYCHAIN_SERVICE, forKey = kSecAttrService as NSCopyingProtocol)
         }
         val status = SecItemDelete(query.toCfDictionary())
         require(status == errSecSuccess || status == errSecItemNotFound) {
@@ -110,9 +116,9 @@ internal object IosKeychainStore : StringSecretVault {
 
     private fun baseQuery(account: String): NSMutableDictionary {
         return NSMutableDictionary().apply {
-            setObject(kSecClassGenericPassword, forKey = kSecClass)
-            setObject(KEYCHAIN_SERVICE, forKey = kSecAttrService)
-            setObject(account, forKey = kSecAttrAccount)
+            setObject(kSecClassGenericPassword, forKey = kSecClass as NSCopyingProtocol)
+            setObject(KEYCHAIN_SERVICE, forKey = kSecAttrService as NSCopyingProtocol)
+            setObject(account, forKey = kSecAttrAccount as NSCopyingProtocol)
         }
     }
 }
