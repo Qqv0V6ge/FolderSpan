@@ -232,55 +232,57 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
         size: Long,
         onProgress: (Long, Long) -> Unit
     ): Result<Boolean> {
-        return withSftp { sftp ->
-            IosSecurityScopeStore.withSecurityScopeIfNeeded(localPath) {
-                val normalized = normalizePath(remotePath)
-                val handle = libssh2_sftp_open_ex(
-                    sftp,
-                    normalized,
-                    normalized.encodeToByteArray().size.toUInt(),
-                    (LIBSSH2_FXF_WRITE or LIBSSH2_FXF_CREAT or LIBSSH2_FXF_TRUNC).toULong(),
-                    0L,
-                    LIBSSH2_SFTP_OPENFILE
-                ) ?: return@withSecurityScopeIfNeeded Result.failure(
-                    Exception(AppStrings.ui_sftp_open_remote_file_failed)
-                )
-                val fd = open(localPath, O_RDONLY)
-                if (fd < 0) {
-                    libssh2_sftp_close_handle(handle)
-                    return@withSecurityScopeIfNeeded Result.failure(posixError(AppStrings.ui_unable_read_local_file))
-                }
-                val buffer = ByteArray(8192)
-                var doneBytes = 0L
-                try {
-                    while (true) {
-                        val readCount = read(fd, buffer.refTo(0), buffer.size.toULong())
-                        if (readCount == 0L) break
-                        if (readCount < 0L) {
-                            return@withSecurityScopeIfNeeded Result.failure(posixError(AppStrings.ui_failed_read_local_file))
-                        }
-                        var offset = 0
-                        while (offset < readCount.toInt()) {
-                            val written = libssh2_sftp_write(
-                                handle,
-                                buffer.refTo(offset),
-                                (readCount.toInt() - offset).toULong()
-                            )
-                            if (written < 0L) {
-                                return@withSecurityScopeIfNeeded Result.failure(
-                                    Exception(AppStrings.ui_sftp_upload_failed)
-                                )
+        return IosSecurityScopeStore.withSuspendSecurityScopeIfNeeded(localPath) {
+            val fd = open(localPath, O_RDONLY or O_NOFOLLOW)
+            if (fd < 0) {
+                return@withSuspendSecurityScopeIfNeeded Result.failure(posixError(AppStrings.ui_unable_read_local_file))
+            }
+            try {
+                withSftp { sftp ->
+                    val normalized = normalizePath(remotePath)
+                    val handle = libssh2_sftp_open_ex(
+                        sftp,
+                        normalized,
+                        normalized.encodeToByteArray().size.toUInt(),
+                        (LIBSSH2_FXF_WRITE or LIBSSH2_FXF_CREAT or LIBSSH2_FXF_TRUNC).toULong(),
+                        0L,
+                        LIBSSH2_SFTP_OPENFILE
+                    ) ?: return@withSftp Result.failure(
+                        Exception(AppStrings.ui_sftp_open_remote_file_failed)
+                    )
+                    val buffer = ByteArray(8192)
+                    var doneBytes = 0L
+                    try {
+                        while (true) {
+                            val readCount = read(fd, buffer.refTo(0), buffer.size.toULong())
+                            if (readCount == 0L) break
+                            if (readCount < 0L) {
+                                return@withSftp Result.failure(posixError(AppStrings.ui_failed_read_local_file))
                             }
-                            offset += written.toInt()
-                            doneBytes += written
-                            onProgress(doneBytes, size)
+                            var offset = 0
+                            while (offset < readCount.toInt()) {
+                                val written = libssh2_sftp_write(
+                                    handle,
+                                    buffer.refTo(offset),
+                                    (readCount.toInt() - offset).toULong()
+                                )
+                                if (written < 0L) {
+                                    return@withSftp Result.failure(
+                                        Exception(AppStrings.ui_sftp_upload_failed)
+                                    )
+                                }
+                                offset += written.toInt()
+                                doneBytes += written
+                                onProgress(doneBytes, size)
+                            }
                         }
+                    } finally {
+                        libssh2_sftp_close_handle(handle)
                     }
-                } finally {
-                    close(fd)
-                    libssh2_sftp_close_handle(handle)
+                    Result.success(true)
                 }
-                Result.success(true)
+            } finally {
+                close(fd)
             }
         }
     }

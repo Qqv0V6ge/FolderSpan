@@ -123,9 +123,16 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
         size: Long,
         onProgress: (Long, Long) -> Unit
     ): Result<Boolean> {
-        return IosSecurityScopeStore.withSecurityScopeIfNeeded(localPath) {
-            val file =
-                fopen(localPath, "rb") ?: return@withSecurityScopeIfNeeded Result.failure(Exception("无法读取本地文件"))
+        return IosSecurityScopeStore.withSuspendSecurityScopeIfNeeded(localPath) {
+            val fd = open(localPath, O_RDONLY or O_NOFOLLOW)
+            if (fd < 0) {
+                return@withSuspendSecurityScopeIfNeeded Result.failure(Exception("无法读取本地文件"))
+            }
+            val file = fdopen(fd, "rb")
+            if (file == null) {
+                close(fd)
+                return@withSuspendSecurityScopeIfNeeded Result.failure(Exception("无法读取本地文件"))
+            }
             try {
                 withCurl(AppStrings.ui_upload, buildUrl(remotePath)) { curl ->
                     curl_easy_setopt(curl, CURLOPT_UPLOAD, 1L)

@@ -1,7 +1,6 @@
 package com.folderspan.routes
 
 import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 
 data class RawHttpRequest(
     val method: String,
@@ -27,6 +26,7 @@ data class RawHttpRequest(
 internal enum class RawHttpRouteClass {
     Control,
     Data,
+    Pairing,
 }
 
 interface RawHttpRequestBodyReader {
@@ -39,7 +39,11 @@ interface RawHttpRequestBodyReader {
 internal fun RawHttpRequest.routeClass(): RawHttpRouteClass = classifyRawHttpRoute(path)
 
 internal fun classifyRawHttpRoute(path: String): RawHttpRouteClass {
-    return if (path in DATA_ROUTES) RawHttpRouteClass.Data else RawHttpRouteClass.Control
+    return when {
+        path in DATA_ROUTES -> RawHttpRouteClass.Data
+        path in PAIRING_ROUTES -> RawHttpRouteClass.Pairing
+        else -> RawHttpRouteClass.Control
+    }
 }
 
 internal fun shouldUseLargeRawHttpRequestBodyLimit(path: String): Boolean {
@@ -71,16 +75,15 @@ internal class RawHttpRouteCapacity(
     maxControlRequests: Int,
     maxDataRequests: Int,
     maxIdleDataKeepAliveConnections: Int,
+    maxPairingRequests: Int = DEFAULT_MAX_PAIRING_REQUESTS,
 ) {
     private val controlSemaphore = Semaphore(maxControlRequests.coerceAtLeast(1))
     private val dataSemaphore = Semaphore(maxDataRequests.coerceAtLeast(1))
+    private val pairingSemaphore = Semaphore(maxPairingRequests.coerceAtLeast(1))
     private val maxIdleDataKeepAliveConnections = maxIdleDataKeepAliveConnections.coerceAtLeast(0)
     private val idleDataKeepAliveSemaphore = Semaphore(this.maxIdleDataKeepAliveConnections.coerceAtLeast(1))
 
     suspend fun <T> withAdmittedRequestOrNull(routeClass: RawHttpRouteClass, block: suspend () -> T): T? {
-        if (routeClass == RawHttpRouteClass.Control) {
-            return controlSemaphore.withPermit { block() }
-        }
         val permit = tryAcquireRequestPermit(routeClass) ?: return null
         return try {
             block()
@@ -93,6 +96,7 @@ internal class RawHttpRouteCapacity(
         val semaphore = when (routeClass) {
             RawHttpRouteClass.Control -> controlSemaphore
             RawHttpRouteClass.Data -> dataSemaphore
+            RawHttpRouteClass.Pairing -> pairingSemaphore
         }
         return if (semaphore.tryAcquire()) RawHttpCapacityPermit(semaphore) else null
     }
@@ -138,6 +142,12 @@ internal class RawHttpCapacityPermit(
         }
     }
 }
+
+internal const val DEFAULT_MAX_PAIRING_REQUESTS = 4
+
+private val PAIRING_ROUTES = setOf(
+    "/api/devices/connect",
+)
 
 private val DATA_ROUTES = setOf(
     "/api/paths/list",

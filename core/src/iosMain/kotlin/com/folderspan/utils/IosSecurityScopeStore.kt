@@ -87,6 +87,21 @@ object IosSecurityScopeStore {
         }
     }
 
+    suspend inline fun <T> withSuspendSecurityScopeIfNeeded(
+        path: String,
+        crossinline block: suspend () -> T,
+    ): T {
+        val url = resolve(path) ?: return block()
+        val accessed = url.startAccessingSecurityScopedResource()
+        return try {
+            block()
+        } finally {
+            if (accessed) {
+                url.stopAccessingSecurityScopedResource()
+            }
+        }
+    }
+
     /**
      * Coordinates reads for URLs received from document providers before touching their contents.
      * iCloud Drive and third-party providers may expose a zero-byte placeholder until a coordinated

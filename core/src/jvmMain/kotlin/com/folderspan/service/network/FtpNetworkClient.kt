@@ -18,7 +18,7 @@ import java.io.*
 internal class FtpNetworkClient(private val network: Network) : NetworkClient, ChunkReadableNetworkClient {
     private suspend fun <T> withClient(block: suspend (FTPClient) -> T): Result<T> = withContext(Dispatchers.IO) {
         val ftpExtras = network.extras.ftp
-        val client: FTPClient = if (ftpExtras.ftpsEnabled) FTPSClient() else FTPClient()
+        val client: FTPClient = createFtpTransportClient(ftpExtras.ftpsEnabled)
         val resolved = NetworkHostUtils.resolveHostPort(network.host, 21)
         val host = resolved.host
         val port = resolved.port ?: 21
@@ -131,15 +131,17 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient, C
         size: Long,
         onProgress: (Long, Long) -> Unit
     ): Result<Boolean> {
-        return withClient { client ->
-            FileSystem.SYSTEM.source(localPath.toPath()).buffer().use { source ->
-                val progressInput = ProgressInputStream(source.inputStream(), size, onProgress)
-                val success = client.storeFile(normalizePath(remotePath), progressInput)
-                if (!success) {
-                    throw IllegalStateException("FTP 上传失败: ${client.replyString}")
+        return openLocalSourceNoFollow(localPath).use { channel ->
+            withClient { client ->
+                java.nio.channels.Channels.newInputStream(channel).use { input ->
+                    val progressInput = ProgressInputStream(input, size, onProgress)
+                    val success = client.storeFile(normalizePath(remotePath), progressInput)
+                    if (!success) {
+                        throw IllegalStateException("FTP 上传失败: ${client.replyString}")
+                    }
                 }
+                true
             }
-            true
         }
     }
 
@@ -192,6 +194,15 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient, C
         val separator = network.pathSeparator
         val normalized = if (base.endsWith(separator)) base else base + separator
         return normalized + file.name
+    }
+
+}
+
+internal fun createFtpTransportClient(ftpsEnabled: Boolean): FTPClient {
+    return if (ftpsEnabled) {
+        FTPSClient().apply { setEndpointCheckingEnabled(true) }
+    } else {
+        FTPClient()
     }
 }
 

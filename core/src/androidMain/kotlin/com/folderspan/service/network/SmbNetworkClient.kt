@@ -143,23 +143,29 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient, C
         size: Long,
         onProgress: (Long, Long) -> Unit
     ): Result<Boolean> {
-        return withShare { share ->
-            val file = share.openFile(
-                normalizePath(remotePath),
-                EnumSet.of(AccessMask.GENERIC_WRITE),
-                EnumSet.of(FileAttributes.FILE_ATTRIBUTE_NORMAL),
-                SMB2ShareAccess.ALL,
-                SMB2CreateDisposition.FILE_OVERWRITE_IF,
-                EnumSet.noneOf(SMB2CreateOptions::class.java)
-            )
-            file.use { opened ->
-                FileSystem.SYSTEM.source(localPath.toPath()).buffer().use { source ->
-                    opened.outputStream.use { output ->
-                        copyStreamWithProgress(source.inputStream(), output, size, onProgress)
+        return try {
+            openLocalSourceNoFollow(localPath).use { channel ->
+                withShare { share ->
+                    val file = share.openFile(
+                        normalizePath(remotePath),
+                        EnumSet.of(AccessMask.GENERIC_WRITE),
+                        EnumSet.of(FileAttributes.FILE_ATTRIBUTE_NORMAL),
+                        SMB2ShareAccess.ALL,
+                        SMB2CreateDisposition.FILE_OVERWRITE_IF,
+                        EnumSet.noneOf(SMB2CreateOptions::class.java)
+                    )
+                    file.use { opened ->
+                        java.nio.channels.Channels.newInputStream(channel).use { input ->
+                            opened.outputStream.use { output ->
+                                copyStreamWithProgress(input, output, size, onProgress)
+                            }
+                        }
                     }
+                    true
                 }
             }
-            true
+        } catch (error: Exception) {
+            Result.failure(error)
         }
     }
 

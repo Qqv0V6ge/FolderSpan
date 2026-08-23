@@ -9,6 +9,7 @@ import com.folderspan.service.http.server.linkshare.LinkShareHttpResponse
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponseBody
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponseBodyWriter
 import com.folderspan.service.http.tls.DeviceTlsIdentity
+import com.folderspan.service.http.tls.restrictToModernTls
 import com.folderspan.utils.LogKit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -131,7 +132,7 @@ internal class LinkShareRawHttpServer(
             } else {
                 DeviceTlsIdentity.createServerSslContext().serverSocketFactory.createServerSocket(port, BACKLOG, bindAddress)
             } as SSLServerSocket
-            socket.enabledProtocols = socket.enabledProtocols.filter { item -> item.startsWith("TLS") }.toTypedArray()
+            socket.restrictToModernTls()
             socket
         } else {
             val factory = ServerSocketFactory.getDefault()

@@ -127,47 +127,49 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient {
         size: Long,
         onProgress: (Long, Long) -> Unit
     ): Result<Boolean> {
-        return withShare { ctx ->
-            IosSecurityScopeStore.withSecurityScopeIfNeeded(localPath) {
-                val normalized = normalizePath(remotePath)
-                val fh = smb2_open(ctx, normalized, O_WRONLY or O_CREAT or O_TRUNC)
-                    ?: return@withSecurityScopeIfNeeded Result.failure(Exception(smbError(ctx)))
-                val fd = open(localPath, O_RDONLY)
-                if (fd < 0) {
-                    smb2_close(ctx, fh)
-                    return@withSecurityScopeIfNeeded Result.failure(Exception("无法读取本地文件"))
-                }
-                val buffer = ByteArray(8192)
-                val uBuffer = buffer.asUByteArray()
-                var doneBytes = 0L
-                try {
-                    while (true) {
-                        val readCount = read(fd, buffer.refTo(0), buffer.size.toULong())
-                        if (readCount == 0L) break
-                        if (readCount < 0L) {
-                            return@withSecurityScopeIfNeeded Result.failure(Exception("读取本地文件失败"))
-                        }
-                        var offset = 0
-                        while (offset < readCount.toInt()) {
-                            val written = smb2_write(
-                                ctx,
-                                fh,
-                                uBuffer.refTo(offset),
-                                (readCount.toInt() - offset).toUInt()
-                            )
-                            if (written < 0) {
-                                return@withSecurityScopeIfNeeded Result.failure(Exception(smbError(ctx)))
+        return IosSecurityScopeStore.withSuspendSecurityScopeIfNeeded(localPath) {
+            val fd = open(localPath, O_RDONLY or O_NOFOLLOW)
+            if (fd < 0) {
+                return@withSuspendSecurityScopeIfNeeded Result.failure(Exception("无法读取本地文件"))
+            }
+            try {
+                withShare { ctx ->
+                    val normalized = normalizePath(remotePath)
+                    val fh = smb2_open(ctx, normalized, O_WRONLY or O_CREAT or O_TRUNC)
+                        ?: return@withShare Result.failure(Exception(smbError(ctx)))
+                    val buffer = ByteArray(8192)
+                    val uBuffer = buffer.asUByteArray()
+                    var doneBytes = 0L
+                    try {
+                        while (true) {
+                            val readCount = read(fd, buffer.refTo(0), buffer.size.toULong())
+                            if (readCount == 0L) break
+                            if (readCount < 0L) {
+                                return@withShare Result.failure(Exception("读取本地文件失败"))
                             }
-                            offset += written
-                            doneBytes += written.toLong()
-                            onProgress(doneBytes, size)
+                            var offset = 0
+                            while (offset < readCount.toInt()) {
+                                val written = smb2_write(
+                                    ctx,
+                                    fh,
+                                    uBuffer.refTo(offset),
+                                    (readCount.toInt() - offset).toUInt()
+                                )
+                                if (written < 0) {
+                                    return@withShare Result.failure(Exception(smbError(ctx)))
+                                }
+                                offset += written
+                                doneBytes += written.toLong()
+                                onProgress(doneBytes, size)
+                            }
                         }
+                    } finally {
+                        smb2_close(ctx, fh)
                     }
-                } finally {
-                    close(fd)
-                    smb2_close(ctx, fh)
+                    Result.success(true)
                 }
-                Result.success(true)
+            } finally {
+                close(fd)
             }
         }
     }

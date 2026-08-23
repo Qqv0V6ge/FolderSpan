@@ -268,20 +268,21 @@ class LinkShareRouteDispatcher(
         val password = form["pwd"]?.firstOrNull().orEmpty()
         val expectedPassword = fileShareState.connectPassword.value
         val clientKey = request.remoteHost.orEmpty()
-        if (expectedPassword.isNotEmpty()) {
-            passwordAttemptLimiter.lockoutOrNull(clientKey)?.let { lockout ->
-                LogKit.w("链接分享密码尝试已锁定")
-                return respondPasswordThrottled(request, redirectTo, lockout)
-            }
+        if (expectedPassword.isEmpty()) {
+            LogKit.w("链接分享密码错误")
+            return respondPasswordPage("请输入正确密码！", redirectTo)
         }
-        val passwordMatches = expectedPassword.isNotEmpty() &&
+        passwordAttemptLimiter.tryAcquireAttempt(clientKey)?.let { lockout ->
+            LogKit.w("链接分享密码尝试已锁定")
+            return respondPasswordThrottled(request, redirectTo, lockout)
+        }
+        val passwordMatches = passwordAttemptLimiter.withAttemptSlot(clientKey) {
             passwordVerifier.matches(expectedPassword, password)
-        if (!passwordMatches) {
-            val lockout = if (expectedPassword.isNotEmpty()) {
-                passwordAttemptLimiter.registerFailure(clientKey)
-            } else {
-                null
-            }
+        }
+        if (passwordMatches) {
+            passwordAttemptLimiter.registerSuccess(clientKey)
+        } else {
+            val lockout = passwordAttemptLimiter.lockoutOrNull(clientKey)
             if (lockout != null) {
                 LogKit.w("链接分享密码尝试已锁定")
                 return respondPasswordThrottled(request, redirectTo, lockout)
@@ -289,7 +290,6 @@ class LinkShareRouteDispatcher(
             LogKit.w("链接分享密码错误")
             return respondPasswordPage("请输入正确密码！", redirectTo)
         }
-        passwordAttemptLimiter.registerSuccess(clientKey)
 
         val defaults = fileShareState.resolveLinkShareDefaults()
         val session = fileShareState.issueLinkShareSession(

@@ -11,20 +11,23 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
+import okio.Buffer
 import okio.BufferedSource
-import okio.FileSystem
-import okio.Path.Companion.toPath
-import okio.buffer
 import okio.use
 import platform.Foundation.*
+import platform.posix.ELOOP
+import platform.posix.O_APPEND
 import platform.posix.O_CREAT
+import platform.posix.O_NOFOLLOW
 import platform.posix.O_RDONLY
 import platform.posix.O_RDWR
+import platform.posix.O_WRONLY
 import platform.posix.S_IRGRP
 import platform.posix.S_IROTH
 import platform.posix.S_IRUSR
 import platform.posix.S_IWUSR
 import platform.posix.close
+import platform.posix.fstat
 import platform.posix.ftruncate
 import platform.posix.lstat
 import platform.posix.open
@@ -33,10 +36,10 @@ import platform.posix.pwrite
 import platform.posix.strerror
 import platform.posix.stat
 import platform.posix.timespec
+import platform.posix.write
 
 actual object FileUtils {
     private val fileManager = NSFileManager.defaultManager
-    private val fileSystem = FileSystem.SYSTEM
     private const val MAX_IN_MEMORY_READ_BYTES = 64L * 1024 * 1024
 
     actual fun getFile(permission: FileAccessPermission, path: String): Result<FileSimpleInfo> {
@@ -198,8 +201,12 @@ actual object FileUtils {
                     )
                 }
                 runCatching {
-                    fileSystem.source(coordinatedPath.toOkioPath()).buffer().use { source ->
-                        source.readByteArray()
+                    val fd = openFileDescriptor(coordinatedPath, O_RDONLY)
+                    try {
+                        val openedSize = existingFileSize(fd)
+                        if (openedSize <= 0L) ByteArray(0) else readBytesAt(fd, 0L, openedSize.toInt())
+                    } finally {
+                        close(fd)
                     }
                 }.fold(
                     onSuccess = { Result.success(it) },
@@ -356,22 +363,13 @@ actual object FileUtils {
                     return@withSecurityScopeIfNeeded symbolicLinkAccessFailure()
                 }
                 runCatching {
-                    if (!fileManager.fileExistsAtPath(normalizedPath)) {
-                        fileSystem.sink(normalizedPath.toOkioPath()).buffer().use { }
-                    }
-                    if (fileSize == 0L) {
-                        val fd = openFileDescriptor(normalizedPath, O_RDWR or O_CREAT)
-                        try {
-                            truncateFile(fd, 0L)
-                        } finally {
-                            close(fd)
-                        }
-                        return@runCatching Result.success(true)
-                    }
                     val fd = openFileDescriptor(normalizedPath, O_RDWR or O_CREAT)
                     try {
-                        val currentSize = existingFileSize(normalizedPath) ?: 0L
-                        if (currentSize != fileSize) {
+                        if (fileSize == 0L) {
+                            truncateFile(fd, 0L)
+                            return@runCatching Result.success(true)
+                        }
+                        if (existingFileSize(fd) > fileSize) {
                             truncateFile(fd, fileSize)
                         }
                         writeBytesAt(fd, data, offset)
@@ -399,16 +397,13 @@ actual object FileUtils {
                 return@withSecurityScopeIfNeeded symbolicLinkAccessFailure()
             }
             runCatching {
-                if (!fileManager.fileExistsAtPath(normalizedPath)) {
-                    fileSystem.sink(normalizedPath.toOkioPath()).buffer().use { }
-                }
-                if (fileSize == 0L) {
-                    return@withSecurityScopeIfNeeded Result.success(true)
-                }
                 val fd = openFileDescriptor(normalizedPath, O_RDWR or O_CREAT)
                 try {
-                    val currentSize = existingFileSize(normalizedPath) ?: 0L
-                    if (currentSize != fileSize) {
+                    if (fileSize == 0L) {
+                        truncateFile(fd, 0L)
+                        return@runCatching Result.success(true)
+                    }
+                    if (existingFileSize(fd) != fileSize) {
                         truncateFile(fd, fileSize)
                     }
                     ranges.collect { (offset, data) ->
@@ -448,16 +443,13 @@ actual object FileUtils {
                 if (startOffset < 0L || expectedBytes < 0L || startOffset + expectedBytes > fileSize) {
                     throw IllegalArgumentException("写入范围无效")
                 }
-                if (!fileManager.fileExistsAtPath(normalizedPath)) {
-                    fileSystem.sink(normalizedPath.toOkioPath()).buffer().use { }
-                }
-                if (fileSize == 0L) {
-                    return@withSecurityScopeIfNeeded Result.success(true)
-                }
                 val fd = openFileDescriptor(normalizedPath, O_RDWR or O_CREAT)
                 try {
-                    val currentSize = existingFileSize(normalizedPath) ?: 0L
-                    if (currentSize != fileSize) {
+                    if (fileSize == 0L) {
+                        truncateFile(fd, 0L)
+                        return@runCatching Result.success(true)
+                    }
+                    if (existingFileSize(fd) != fileSize) {
                         truncateFile(fd, fileSize)
                     }
                     val buffer = ByteArray(bufferSize.coerceAtLeast(1))
@@ -491,11 +483,9 @@ actual object FileUtils {
             if (PathUtils.isSymbolicLink(permission, normalizedPath)) {
                 return@withSecurityScopeIfNeeded symbolicLinkAccessFailure()
             }
-            if (fileManager.fileExistsAtPath(normalizedPath)) {
-                return@withSecurityScopeIfNeeded Result.success(true)
-            }
             runCatching {
-                fileSystem.sink(normalizedPath.toOkioPath()).buffer().use { }
+                val fd = openFileDescriptor(normalizedPath, O_RDWR or O_CREAT)
+                close(fd)
                 Result.success(true)
             }.getOrElse { error ->
                 Result.failure(mapFileError(error))
@@ -512,8 +502,16 @@ actual object FileUtils {
                 throw Exception("File not found")
             }
             runCatching {
-                fileSystem.source(normalizedPath.toOkioPath()).buffer().use { source ->
-                    source.readAllLines()
+                val fd = openFileDescriptor(normalizedPath, O_RDONLY)
+                try {
+                    val size = existingFileSize(fd)
+                    if (size <= 0L) emptyList() else {
+                        val source = Buffer()
+                        source.write(readBytesAt(fd, 0L, size.toInt()))
+                        source.readAllLines()
+                    }
+                } finally {
+                    close(fd)
                 }
             }.getOrElse { error ->
                 throw mapFileError(error)
@@ -530,8 +528,20 @@ actual object FileUtils {
                 throw Exception("File not found")
             }
             runCatching {
-                fileSystem.appendingSink(normalizedPath.toOkioPath()).buffer().use { sink ->
-                    sink.writeUtf8(content)
+                val fd = openFileDescriptor(normalizedPath, O_WRONLY or O_APPEND or O_CREAT)
+                try {
+                    val bytes = content.encodeToByteArray()
+                    bytes.usePinned { pinned ->
+                        var offset = 0
+                        while (offset < bytes.size) {
+                            val written = write(fd, pinned.addressOf(offset), (bytes.size - offset).toULong())
+                            if (written < 0) throw posixFileException("Write failed")
+                            if (written == 0L) throw Exception("Write failed: wrote 0 bytes")
+                            offset += written.toInt()
+                        }
+                    }
+                } finally {
+                    close(fd)
                 }
             }.getOrElse { error ->
                 throw mapFileError(error)
@@ -549,10 +559,8 @@ actual object FileUtils {
         return lines
     }
 
-    private fun String.toOkioPath() = toPath()
-
     private fun openFileDescriptor(path: String, flags: Int): Int {
-        val fd = open(path, flags, FILE_MODE)
+        val fd = open(path, flags or O_NOFOLLOW, FILE_MODE)
         if (fd < 0) throw posixFileException("Open failed")
         return fd
     }
@@ -606,7 +614,9 @@ actual object FileUtils {
     }
 
     private fun posixFileException(message: String): Exception {
-        val detail = strerror(platform.posix.errno)?.toKString() ?: "unknown"
+        val error = platform.posix.errno
+        if (error == ELOOP) return symbolicLinkAccessException()
+        val detail = strerror(error)?.toKString() ?: "unknown"
         return Exception("$message: $detail")
     }
 
@@ -614,6 +624,14 @@ actual object FileUtils {
         return memScoped {
             val statBuf = alloc<stat>()
             if (lstat(path, statBuf.ptr) != 0) null else statBuf.st_size
+        }
+    }
+
+    private fun existingFileSize(fd: Int): Long {
+        return memScoped {
+            val statBuf = alloc<stat>()
+            if (fstat(fd, statBuf.ptr) != 0) throw posixFileException("Stat failed")
+            statBuf.st_size
         }
     }
 
@@ -627,8 +645,15 @@ actual object FileUtils {
         Result.failure(symbolicLinkAccessException())
 
     private fun mapFileError(throwable: Throwable): Throwable {
+        if (throwable is AuthorityException) return throwable
         val message = throwable.message.orEmpty()
+        val lower = message.lowercase()
         return when {
+            "符号链接" in message ||
+                "symbolic link" in lower ||
+                "symlink" in lower ||
+                "too many levels" in lower -> symbolicLinkAccessException()
+
             message.contains("permission denied", ignoreCase = true) ||
                 message.contains("operation not permitted", ignoreCase = true) -> AuthorityException("Permission denied")
 

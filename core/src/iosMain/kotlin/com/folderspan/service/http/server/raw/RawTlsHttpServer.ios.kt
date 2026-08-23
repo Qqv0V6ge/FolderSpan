@@ -30,6 +30,7 @@ class RawTlsHttpServer {
         maxControlRequests = MAX_CONCURRENT_CONTROL_REQUESTS,
         maxDataRequests = MAX_CONCURRENT_DATA_REQUESTS,
         maxIdleDataKeepAliveConnections = MAX_IDLE_DATA_KEEP_ALIVE_CONNECTIONS,
+        maxPairingRequests = MAX_CONCURRENT_PAIRING_REQUESTS,
     )
     private var serverFd: Int = INVALID_FD
     private var acceptJob: Job? = null
@@ -137,7 +138,7 @@ class RawTlsHttpServer {
                 } ?: false
                 if (!admitted) {
                     keepAlive = false
-                    writeResponse(activeConnection, RawHttpResponse.bytes(503, body = byteArrayOf()), keepAlive = false)
+                    writeResponse(activeConnection, rejectedCapacityResponse(routeClass), keepAlive = false)
                 }
                 if (!keepAlive) break
             }
@@ -532,6 +533,7 @@ class RawTlsHttpServer {
         private const val MAX_CONCURRENT_CLIENTS = 96
         private const val MAX_CONCURRENT_CONTROL_REQUESTS = 32
         private const val MAX_CONCURRENT_DATA_REQUESTS = 64
+        private const val MAX_CONCURRENT_PAIRING_REQUESTS = 4
         private const val MAX_IDLE_DATA_KEEP_ALIVE_CONNECTIONS = 64
         private const val MAX_HEADER_LINE_BYTES = 16 * 1024
         private const val MAX_HEADER_COUNT = 96

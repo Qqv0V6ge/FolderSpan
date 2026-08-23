@@ -161,13 +161,15 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient, 
         size: Long,
         onProgress: (Long, Long) -> Unit
     ): Result<Boolean> {
-        return withClient { client ->
-            client.write(normalizePath(remotePath)).use { output ->
-                FileSystem.SYSTEM.source(localPath.toPath()).buffer().use { source ->
-                    copyStreamWithProgress(source.inputStream(), output, size, onProgress)
+        return openLocalSourceNoFollow(localPath).use { channel ->
+            withClient { client ->
+                client.write(normalizePath(remotePath)).use { output ->
+                    java.nio.channels.Channels.newInputStream(channel).use { input ->
+                        copyStreamWithProgress(input, output, size, onProgress)
+                    }
                 }
+                true
             }
-            true
         }
     }
 

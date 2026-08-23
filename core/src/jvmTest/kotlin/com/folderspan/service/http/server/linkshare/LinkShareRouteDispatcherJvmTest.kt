@@ -8,6 +8,8 @@ import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.ui.state.file.ShareTokenFingerprint
 import com.folderspan.ui.state.main.NotificationState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.koin.core.context.startKoin
@@ -511,6 +513,35 @@ class LinkShareRouteDispatcherJvmTest {
 
                 val correctAfterLock = dispatcher.dispatch(passwordAuthRequest(LINK_PASSWORD))
                 assertEquals(429, correctAfterLock.statusCode, correctAfterLock.bodyText())
+                assertTrue(state.authorizedLinkShareDevices.isEmpty())
+            }
+        }
+    }
+
+    @Test
+    fun concurrentWrongPasswordsCannotExceedFailureBudget() = runBlocking(Dispatchers.IO) {
+        withTestKoin {
+            withSharedDirectory { root, state ->
+                state.files.add(root)
+                state.updateLinkShareDefaults(allowHidden = false, files = listOf(root))
+                state.updateConnectPassword(LINK_PASSWORD)
+                val limiter = LinkSharePasswordAttemptLimiter(
+                    maxFailures = 3,
+                    lockoutDurationMillis = 60_000L,
+                    nowMillis = { 1_000_000L },
+                )
+                val dispatcher = dispatcher(state, passwordAttemptLimiter = limiter)
+                val responses = List(20) {
+                    async(Dispatchers.Default) {
+                        dispatcher.dispatch(passwordAuthRequest(password = "wrong", remoteHost = "10.0.0.8"))
+                    }
+                }.awaitAll()
+                val unauthorized = responses.count { item -> item.statusCode == 401 }
+                val throttled = responses.count { item -> item.statusCode == 429 }
+                assertTrue(unauthorized <= 3, "unauthorized=$unauthorized throttled=$throttled")
+                assertTrue(throttled >= 17, "unauthorized=$unauthorized throttled=$throttled")
+                val after = dispatcher.dispatch(passwordAuthRequest(password = "wrong", remoteHost = "10.0.0.8"))
+                assertEquals(429, after.statusCode)
                 assertTrue(state.authorizedLinkShareDevices.isEmpty())
             }
         }

@@ -404,5 +404,11 @@ internal fun reasonPhrase(statusCode: Int): String = when (statusCode) {
     415 -> "Unsupported Media Type"
     429 -> "Too Many Requests"
     500 -> "Internal Server Error"
+    503 -> "Service Unavailable"
     else -> "Status"
+}
+
+internal fun rejectedCapacityResponse(routeClass: RawHttpRouteClass): RawHttpResponse {
+    val statusCode = if (routeClass == RawHttpRouteClass.Pairing) 429 else 503
+    return RawHttpResponse.bytes(statusCode, body = byteArrayOf())
 }

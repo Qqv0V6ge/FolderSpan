@@ -39,6 +39,8 @@ import com.folderspan.ui.theme.toSerializable
 import com.folderspan.utils.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -52,9 +54,7 @@ internal suspend fun RawHttpApiDispatcher.handlePing(request: RawHttpRequest): R
         return protobufFailure(403, AuthorityException(AppStrings.ui_discovery_request_invalid))
     }
     val device = ProtoBuf.decodeFromByteArray(SocketDevice.serializer(), request.body)
-    if (device.id.isBlank() || device.id.length > MAX_DISCOVERY_DEVICE_ID_LENGTH) {
-        return protobufFailure(400, IllegalArgumentException(AppStrings.ui_invalid_discovery_device_id))
-    }
+    ensureDiscoveryAccepted(request, device)?.let { return it }
     val selfDevice = getSocketDevice()
     if (device.id != selfDevice.id) {
         val discoveredDevice = device.withCopy(
@@ -128,6 +128,7 @@ internal suspend fun RawHttpApiDispatcher.handleDevice(request: RawHttpRequest):
 internal suspend fun RawHttpApiDispatcher.handleDeviceConnect(request: RawHttpRequest): RawHttpResponse {
     val body = request.decodeProtobuf<DeviceConnectRequest>()
     val device = body.device
+    ensureDiscoveryAccepted(request, device)?.let { return it }
     val requestFingerprint = request.buildDeviceFingerprint(device.id)
     val autoAuthorizeDeviceConnect = settings.getBoolean(
         SettingsUtils.KEY_FILE_SHARE_AUTO_AUTHORIZE_DEVICE_CONNECT,
@@ -450,8 +451,11 @@ internal suspend fun persistDiscoveredDevice(
     device: SocketDevice,
     allowExistingUpdates: Boolean,
 ): Boolean {
+    if (discoveryDeviceFieldError(device) != null) return false
     val deviceData = database.deviceQueries.queryById(device.id).executeAsOneOrNullAwait()
     if (deviceData == null) {
+        val storedCount = database.deviceQueries.queryAll().executeAsListAwait().size
+        if (storedCount >= MAX_DISCOVERED_DEVICES) return false
         database.deviceQueries.insert(
             id = device.id,
             name = device.name,
@@ -495,4 +499,69 @@ internal suspend fun RawHttpApiDispatcher.resolveAutoAuthorizeRoleId(preferredRo
     return database.deviceRoleQueries.selectAll().executeAsListAwait().firstOrNull()?.id
 }
 
-private const val MAX_DISCOVERY_DEVICE_ID_LENGTH = 256
+internal suspend fun RawHttpApiDispatcher.ensureDiscoveryAccepted(
+    request: RawHttpRequest,
+    device: SocketDevice,
+): RawHttpResponse? {
+    discoveryDeviceFieldError(device)?.let { message ->
+        return protobufFailure(400, IllegalArgumentException(message))
+    }
+    val existing = database.deviceQueries.queryById(device.id).executeAsOneOrNullAwait()
+    if (existing != null) return null
+    val storedCount = database.deviceQueries.queryAll().executeAsListAwait().size
+    if (storedCount >= MAX_DISCOVERED_DEVICES) {
+        return protobufFailure(429, IllegalStateException(AppStrings.ui_discovery_request_invalid))
+    }
+    val pendingUnknown = deviceState.socketDevices.count { item -> item.connectType == ConnectType.New }
+    if (pendingUnknown >= MAX_PENDING_UNKNOWN_DEVICES) {
+        return protobufFailure(429, IllegalStateException(AppStrings.ui_discovery_request_invalid))
+    }
+    if (!DiscoveryPendingQuota.tryReserve(request.remoteHost.orEmpty(), device.id)) {
+        return protobufFailure(429, IllegalStateException(AppStrings.ui_discovery_request_invalid))
+    }
+    return null
+}
+
+internal fun discoveryDeviceFieldError(device: SocketDevice): String? {
+    if (device.id.isBlank() || device.id.length > MAX_DISCOVERY_DEVICE_ID_LENGTH) {
+        return AppStrings.ui_invalid_discovery_device_id
+    }
+    if (device.name.length > MAX_DISCOVERY_DEVICE_NAME_LENGTH) {
+        return AppStrings.ui_invalid_discovery_device_id
+    }
+    if (device.host.length > MAX_DISCOVERY_DEVICE_HOST_LENGTH) {
+        return AppStrings.ui_invalid_discovery_device_id
+    }
+    if (device.pathSeparator.length > MAX_DISCOVERY_PATH_SEPARATOR_LENGTH) {
+        return AppStrings.ui_invalid_discovery_device_id
+    }
+    return null
+}
+
+internal object DiscoveryPendingQuota {
+    private val mutex = Mutex()
+    private val pendingIdsBySource = mutableMapOf<String, MutableSet<String>>()
+
+    suspend fun tryReserve(source: String, deviceId: String): Boolean = mutex.withLock {
+        val key = source.ifBlank { "unknown" }
+        if (pendingIdsBySource.values.any { ids -> deviceId in ids }) return@withLock true
+        val total = pendingIdsBySource.values.sumOf { ids -> ids.size }
+        if (total >= MAX_PENDING_UNKNOWN_DEVICES) return@withLock false
+        val current = pendingIdsBySource.getOrPut(key) { mutableSetOf() }
+        if (current.size >= MAX_PENDING_UNKNOWN_DEVICES_PER_SOURCE) return@withLock false
+        current += deviceId
+        true
+    }
+
+    suspend fun clearForTests() = mutex.withLock {
+        pendingIdsBySource.clear()
+    }
+}
+
+internal const val MAX_DISCOVERY_DEVICE_ID_LENGTH = 256
+internal const val MAX_DISCOVERY_DEVICE_NAME_LENGTH = 256
+internal const val MAX_DISCOVERY_DEVICE_HOST_LENGTH = 253
+internal const val MAX_DISCOVERY_PATH_SEPARATOR_LENGTH = 8
+internal const val MAX_DISCOVERED_DEVICES = 256
+internal const val MAX_PENDING_UNKNOWN_DEVICES = 64
+internal const val MAX_PENDING_UNKNOWN_DEVICES_PER_SOURCE = 8

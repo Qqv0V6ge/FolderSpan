@@ -1,5 +1,7 @@
 package com.folderspan.utils
 
+import com.folderspan.exception.AuthorityException
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import okio.FileSystem
 import okio.Path.Companion.toPath
@@ -155,6 +157,45 @@ class FileUtilsJvmTest {
                 "文件过大，无法一次性读入内存：${target.length()} bytes，请改用分块读取",
                 result.exceptionOrNull()?.message
             )
+        }
+    }
+
+    @Test
+    fun readFileChunksRejectsSymbolicLinkWithoutFollowingIt() = runBlocking {
+        withTempDir("fileutils-jvm-symlink-read-") { tempDir ->
+            val secret = File(tempDir, "secret.bin")
+            secret.writeBytes(byteArrayOf(9, 9, 9, 9))
+            val link = File(tempDir, "alias.bin")
+            Files.createSymbolicLink(link.toPath(), secret.toPath())
+
+            val results = FileUtils.readFileChunks(FileAccessPermission.Allowed, link.absolutePath, 1024L).toList()
+            assertEquals(1, results.size)
+            assertTrue(results.single().isFailure)
+            val error = results.single().exceptionOrNull()
+            assertTrue(error is AuthorityException || error?.message.orEmpty().contains("符号链接"))
+            assertContentEquals(byteArrayOf(9, 9, 9, 9), secret.readBytes())
+        }
+    }
+
+    @Test
+    fun writeBytesRejectsSymbolicLinkWithoutFollowingIt() = runBlocking {
+        withTempDir("fileutils-jvm-symlink-write-") { tempDir ->
+            val secret = File(tempDir, "secret.bin")
+            secret.writeBytes(byteArrayOf(1, 2, 3, 4))
+            val link = File(tempDir, "alias.bin")
+            Files.createSymbolicLink(link.toPath(), secret.toPath())
+
+            val result = FileUtils.writeBytes(
+                FileAccessPermission.Allowed,
+                link.absolutePath,
+                4L,
+                byteArrayOf(9, 9, 9, 9),
+                0L,
+            )
+            assertTrue(result.isFailure)
+            val error = result.exceptionOrNull()
+            assertTrue(error is AuthorityException || error?.message.orEmpty().contains("符号链接"))
+            assertContentEquals(byteArrayOf(1, 2, 3, 4), secret.readBytes())
         }
     }
 

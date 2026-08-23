@@ -10,14 +10,14 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import okio.BufferedSource
-import okio.FileSystem
-import okio.Path.Companion.toPath
 import okio.buffer
+import okio.source
 import java.awt.Desktop
 import java.io.File
-import java.io.RandomAccessFile
 import java.nio.ByteBuffer
+import java.nio.channels.Channels
 import java.nio.channels.FileChannel
+import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Paths
@@ -97,8 +97,11 @@ actual object FileUtils {
 
     actual fun openFile(permission: FileAccessPermission, file: String) {
         requireFileAccess(permission)
-        File(file).requireNotSymbolicLink()
-        Desktop.getDesktop().open(File(file))
+        val target = File(file)
+        if (target.isSymbolicLinkNoFollow()) {
+            throw AuthorityException("不允许读写符号链接: $file")
+        }
+        Desktop.getDesktop().open(target)
     }
 
     actual fun deleteFile(permission: FileAccessPermission, path: String): Result<Boolean> {
@@ -177,16 +180,13 @@ actual object FileUtils {
     actual fun readFile(permission: FileAccessPermission, path: String): Result<ByteArray> {
         if (!hasFileAccess(permission)) return deniedFileAccessResult()
         return try {
-            val file = File(path)
-            file.requireNotSymbolicLink()
-            if (!file.exists()) {
-                Result.failure(Exception("文件不存在"))
-            } else if (!file.canRead()) {
-                Result.failure(AuthorityException("没有权限读取该文件"))
-            } else if (file.length() > MAX_IN_MEMORY_READ_BYTES) {
-                Result.failure(Exception("文件过大，无法一次性读入内存：${file.length()} bytes，请改用分块读取"))
-            } else {
-                Result.success(fileSystem.source(path.toOkioPath()).buffer().use { source -> source.readByteArray() })
+            NoFollowFileChannels.openRead(path).use { channel ->
+                val fileLength = channel.size()
+                if (fileLength > MAX_IN_MEMORY_READ_BYTES) {
+                    Result.failure(Exception("文件过大，无法一次性读入内存：${fileLength} bytes，请改用分块读取"))
+                } else {
+                    Result.success(channel.asBufferedSource().use { source -> source.readByteArray() })
+                }
             }
         } catch (_: SecurityException) {
             Result.failure(AuthorityException("没有权限"))
@@ -204,24 +204,13 @@ actual object FileUtils {
         run {
             if (!hasFileAccess(permission)) return@run deniedFileAccessResult()
             try {
-                val file = File(path)
-                file.requireNotSymbolicLink()
-                if (!file.exists()) {
-                    return@run Result.failure(Exception("文件不存在"))
+                NoFollowFileChannels.openRead(path).use { channel ->
+                    val fileLength = channel.size()
+                    if (start < 0 || end > fileLength || start > end) {
+                        return@run Result.failure(Exception("无效的范围"))
+                    }
+                    Result.success(channel.readRangeBytes(start, end))
                 }
-                if (!file.canRead()) {
-                    return@run Result.failure(AuthorityException("没有权限读取该文件"))
-                }
-
-                val fileLength = file.length()
-                if (start < 0 || end > fileLength || start > end) {
-                    return@run Result.failure(Exception("无效的范围"))
-                }
-
-                Result.success(
-                    // 范围读取必须是定点随机访问；共享传输会并发请求不同 offset。
-                    file.readRangeBytesDirect(start, end)
-                )
             } catch (_: SecurityException) {
                 Result.failure(AuthorityException("没有权限"))
             } catch (e: Exception) {
@@ -238,32 +227,13 @@ actual object FileUtils {
             emit(deniedFileAccessResult())
             return@flow
         }
-        val file = File(path)
-        if (file.isSymbolicLinkNoFollow()) {
-            emit(Result.failure(AuthorityException("不允许读取符号链接")))
-            return@flow
-        }
-        if (!file.exists()) {
-            emit(Result.failure(Exception("文件不存在")))
-            return@flow
-        }
-        if (!file.canRead()) {
-            emit(Result.failure(AuthorityException("没有权限读取该文件")))
-            return@flow
-        }
         if (chunkSize <= 0 || chunkSize > Int.MAX_VALUE) {
             emit(Result.failure(Exception("无效的块大小")))
             return@flow
         }
 
-        if (file.length() == 0L) {
-            emit(Result.success(0L to byteArrayOf()))
-            return@flow
-        }
-
-        val bufferSize = chunkSize.toInt()
-        val source = try {
-            fileSystem.source(path.toOkioPath()).buffer()
+        val channel = try {
+            NoFollowFileChannels.openRead(path)
         } catch (_: SecurityException) {
             emit(Result.failure(AuthorityException("没有权限")))
             return@flow
@@ -272,20 +242,27 @@ actual object FileUtils {
             return@flow
         }
 
-        source.use { bufferedSource ->
-            var currentIndex = 0L
-            while (true) {
-                val chunk = try {
-                    bufferedSource.readChunkOrNull(bufferSize)
-                } catch (_: SecurityException) {
-                    emit(Result.failure(AuthorityException("没有权限")))
-                    return@flow
-                } catch (e: Exception) {
-                    emit(Result.failure(Exception(e.message)))
-                    return@flow
-                } ?: break
-                emit(Result.success(currentIndex to chunk))
-                currentIndex++
+        channel.use { opened ->
+            if (opened.size() == 0L) {
+                emit(Result.success(0L to byteArrayOf()))
+                return@flow
+            }
+            val bufferSize = chunkSize.toInt()
+            opened.asBufferedSource().use { bufferedSource ->
+                var currentIndex = 0L
+                while (true) {
+                    val chunk = try {
+                        bufferedSource.readChunkOrNull(bufferSize)
+                    } catch (_: SecurityException) {
+                        emit(Result.failure(AuthorityException("没有权限")))
+                        return@flow
+                    } catch (e: Exception) {
+                        emit(Result.failure(Exception(e.message)))
+                        return@flow
+                    } ?: break
+                    emit(Result.success(currentIndex to chunk))
+                    currentIndex++
+                }
             }
         }
     }.flowOn(Dispatchers.IO)
@@ -301,32 +278,30 @@ actual object FileUtils {
             emit(deniedFileAccessResult())
             return@flow
         }
-        val file = File(path)
-        if (file.isSymbolicLinkNoFollow()) {
-            emit(Result.failure(AuthorityException("不允许读取符号链接")))
-            return@flow
-        }
-        if (!file.exists()) {
-            emit(Result.failure(Exception("文件不存在")))
-            return@flow
-        }
-        if (!file.canRead()) {
-            emit(Result.failure(AuthorityException("没有权限读取该文件")))
-            return@flow
-        }
-        if (chunkSize <= 0 || chunkSize > Int.MAX_VALUE || start < 0L || end < start || end > file.length()) {
+        if (chunkSize <= 0 || chunkSize > Int.MAX_VALUE || start < 0L || end < start) {
             emit(Result.failure(Exception("无效的范围")))
             return@flow
         }
-        if (start == end) return@flow
-
-        RandomAccessFile(file, "r").use { input ->
-            val channel = input.channel
+        val channel = try {
+            NoFollowFileChannels.openRead(path)
+        } catch (_: SecurityException) {
+            emit(Result.failure(AuthorityException("没有权限")))
+            return@flow
+        } catch (e: Exception) {
+            emit(Result.failure(Exception(e.message)))
+            return@flow
+        }
+        channel.use { opened ->
+            if (end > opened.size()) {
+                emit(Result.failure(Exception("无效的范围")))
+                return@flow
+            }
+            if (start == end) return@flow
             var offset = start
             while (offset < end) {
                 val expectedSize = minOf(chunkSize, end - offset).toInt()
                 val data = ByteArray(expectedSize)
-                val bytes = channel.readFully(offset, data, expectedSize)
+                val bytes = opened.readFully(offset, data, expectedSize)
                 if (bytes.size != expectedSize) {
                     emit(Result.failure(Exception("读取范围长度不匹配")))
                     return@flow
@@ -346,26 +321,15 @@ actual object FileUtils {
     ): Result<Boolean> = withContext(Dispatchers.IO) {
         if (!hasFileAccess(permission)) return@withContext deniedFileAccessResult()
         try {
-            val file = File(path)
-            file.requireNotSymbolicLink()
-
-            if (!file.exists()) {
-                fileSystem.sink(path.toOkioPath()).buffer().use { }
-            }
-
-            if (fileSize == 0L) {
-                RandomAccessFile(file, "rw").use { output ->
-                    output.setLength(0L)
+            NoFollowFileChannels.openReadWrite(path, create = true).use { channel ->
+                if (fileSize == 0L) {
+                    channel.truncate(0L)
+                    return@use Result.success(true)
                 }
-                Result.success(true)
-            } else {
-                RandomAccessFile(file, "rw").use { output ->
-                    if (output.length() > fileSize) {
-                        output.setLength(fileSize)
-                    }
-                    output.channel.writeFully(data, offset)
+                if (channel.size() > fileSize) {
+                    channel.truncate(fileSize)
                 }
-
+                channel.writeFully(data, offset)
                 Result.success(true)
             }
         } catch (_: SecurityException) {
@@ -384,27 +348,17 @@ actual object FileUtils {
     ): Result<Boolean> = withContext(Dispatchers.IO) {
         if (!hasFileAccess(permission)) return@withContext deniedFileAccessResult()
         try {
-            val file = File(path)
-            file.requireNotSymbolicLink()
-            file.parentFile?.let { parent ->
+            File(path).parentFile?.let { parent ->
                 if (!parent.exists() && !parent.mkdirs()) {
                     return@withContext Result.failure(Exception("无法创建父目录"))
                 }
             }
-            if (!file.exists()) {
-                fileSystem.sink(path.toOkioPath()).buffer().use { }
-            }
-            if (fileSize == 0L) {
-                RandomAccessFile(file, "rw").use { output ->
-                    output.setLength(0L)
+            NoFollowFileChannels.openReadWrite(path, create = true).use { channel ->
+                if (fileSize == 0L) {
+                    channel.truncate(0L)
+                    return@use Result.success(true)
                 }
-                return@withContext Result.success(true)
-            }
-            RandomAccessFile(file, "rw").use { output ->
-                if (output.length() != fileSize) {
-                    output.setLength(fileSize)
-                }
-                val channel = output.channel
+                channel.ensureSize(fileSize)
                 ranges.collect { (offset, data) ->
                     if (offset < 0L || offset + data.size > fileSize) {
                         throw IllegalArgumentException("写入范围无效")
@@ -412,8 +366,8 @@ actual object FileUtils {
                     channel.writeFully(data, offset)
                     onRangeWritten(offset, data.size)
                 }
+                Result.success(true)
             }
-            Result.success(true)
         } catch (_: SecurityException) {
             Result.failure(AuthorityException("没有权限写入文件"))
         } catch (e: Exception) {
@@ -436,27 +390,17 @@ actual object FileUtils {
             if (startOffset < 0L || expectedBytes < 0L || startOffset + expectedBytes > fileSize) {
                 return@withContext Result.failure(IllegalArgumentException("写入范围无效"))
             }
-            val file = File(path)
-            file.requireNotSymbolicLink()
-            file.parentFile?.let { parent ->
+            File(path).parentFile?.let { parent ->
                 if (!parent.exists() && !parent.mkdirs()) {
                     return@withContext Result.failure(Exception("无法创建父目录"))
                 }
             }
-            if (!file.exists()) {
-                fileSystem.sink(path.toOkioPath()).buffer().use { }
-            }
-            if (fileSize == 0L) {
-                RandomAccessFile(file, "rw").use { output ->
-                    output.setLength(0L)
+            NoFollowFileChannels.openReadWrite(path, create = true).use { channel ->
+                if (fileSize == 0L) {
+                    channel.truncate(0L)
+                    return@use Result.success(true)
                 }
-                return@withContext Result.success(true)
-            }
-            RandomAccessFile(file, "rw").use { output ->
-                if (output.length() != fileSize) {
-                    output.setLength(fileSize)
-                }
-                val channel = output.channel
+                channel.ensureSize(fileSize)
                 val buffer = ByteArray(bufferSize.coerceAtLeast(1))
                 var remaining = expectedBytes
                 var offset = startOffset
@@ -471,8 +415,8 @@ actual object FileUtils {
                     offset += read
                     remaining -= read
                 }
+                Result.success(true)
             }
-            Result.success(true)
         } catch (_: SecurityException) {
             Result.failure(AuthorityException("没有权限写入文件"))
         } catch (e: Exception) {
@@ -483,14 +427,8 @@ actual object FileUtils {
     actual fun createFile(permission: FileAccessPermission, path: String): Result<Boolean> {
         if (!hasFileAccess(permission)) return deniedFileAccessResult()
         return try {
-            val file = File(path)
-            file.requireNotSymbolicLink()
-
-            if (!file.exists()) {
-                fileSystem.sink(path.toOkioPath()).buffer().use { }
-            }
-
-            Result.success(file.exists())
+            NoFollowFileChannels.openReadWrite(path, create = true).use { }
+            Result.success(true)
         } catch (e: Exception) {
             Result.failure(Exception(e.message))
         }
@@ -498,17 +436,21 @@ actual object FileUtils {
 
     actual fun readFileLines(permission: FileAccessPermission, path: String): List<String> {
         requireFileAccess(permission)
-        File(path).requireNotSymbolicLink()
-        return fileSystem.source(path.toOkioPath()).buffer().use { source ->
-            source.readAllLines()
+        return NoFollowFileChannels.openRead(path).use { channel ->
+            channel.asBufferedSource().use { source -> source.readAllLines() }
         }
     }
 
     actual fun appendToFile(permission: FileAccessPermission, path: String, content: String) {
         requireFileAccess(permission)
-        File(path).requireNotSymbolicLink()
-        fileSystem.appendingSink(path.toOkioPath()).buffer().use { sink ->
-            sink.writeUtf8(content)
+        NoFollowFileChannels.openAppend(path).use { channel ->
+            val bytes = content.toByteArray(StandardCharsets.UTF_8)
+            val buffer = ByteBuffer.wrap(bytes)
+            while (buffer.hasRemaining()) {
+                val written = channel.write(buffer)
+                if (written < 0) throw IllegalStateException("写入文件失败")
+                if (written == 0) Thread.yield()
+            }
         }
         return
     }
@@ -529,18 +471,18 @@ actual object FileUtils {
         }
     }
 
-    private fun File.readRangeBytesDirect(start: Long, end: Long): ByteArray {
+    private fun FileChannel.asBufferedSource(): BufferedSource =
+        Channels.newInputStream(this).source().buffer()
+
+    private fun FileChannel.readRangeBytes(start: Long, end: Long): ByteArray {
         val rangeSize = (end - start).coerceAtLeast(0L)
         if (rangeSize == 0L) return byteArrayOf()
         if (rangeSize > Int.MAX_VALUE) {
             throw IllegalArgumentException("读取范围过大")
         }
-
         val expectedSize = rangeSize.toInt()
         val data = ByteArray(expectedSize)
-        RandomAccessFile(this, "r").use { input ->
-            return input.channel.readFully(start, data, expectedSize)
-        }
+        return readFully(start, data, expectedSize)
     }
 
     private fun FileChannel.readFully(start: Long, data: ByteArray, expectedSize: Int): ByteArray {
@@ -557,6 +499,17 @@ actual object FileUtils {
         }
         val totalRead = buffer.position()
         return if (totalRead == expectedSize) data else data.copyOf(totalRead)
+    }
+
+    private fun FileChannel.ensureSize(fileSize: Long) {
+        val current = size()
+        when {
+            current > fileSize -> truncate(fileSize)
+            current < fileSize -> {
+                position(fileSize - 1L)
+                write(ByteBuffer.wrap(byteArrayOf(0)))
+            }
+        }
     }
 
     private fun FileChannel.writeFully(data: ByteArray, offset: Long) {
@@ -598,15 +551,5 @@ actual object FileUtils {
         }
     }
 
-    private fun String.toOkioPath() = toPath()
-
     private fun File.isSymbolicLinkNoFollow(): Boolean = Files.isSymbolicLink(toPath())
-
-    private fun File.requireNotSymbolicLink() {
-        if (isSymbolicLinkNoFollow()) {
-            throw AuthorityException("不允许读写符号链接: $absolutePath")
-        }
-    }
-
-    private val fileSystem = FileSystem.SYSTEM
 }

@@ -15,19 +15,15 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import okio.BufferedSource
-import okio.FileSystem
-import okio.Path.Companion.toPath
 import okio.buffer
 import okio.source
 import java.io.File
-import java.io.RandomAccessFile
 import java.nio.ByteBuffer
+import java.nio.channels.Channels
 import java.nio.channels.FileChannel
+import java.nio.charset.StandardCharsets
 
-private val fileSystem = FileSystem.SYSTEM
 internal const val MAX_IN_MEMORY_READ_BYTES = 4L * 1024 * 1024
-
-private fun String.toOkioPath() = toPath()
 
 private fun ensureInMemoryReadAllowed(size: Long): Result<Unit> {
     if (size <= MAX_IN_MEMORY_READ_BYTES) return Result.success(Unit)
@@ -127,14 +123,9 @@ fun localRename(path: String, oldName: String, newName: String): Result<Boolean>
 }
 
 fun localReadFile(path: String): Result<ByteArray> = try {
-    val file = File(path)
-    when {
-        !file.exists() -> Result.failure(Exception("文件不存在"))
-        !file.canRead() -> Result.failure(AuthorityException("没有权限读取该文件"))
-        else -> {
-            ensureInMemoryReadAllowed(file.length()).getOrElse { error -> return Result.failure(error) }
-            Result.success(fileSystem.source(path.toOkioPath()).buffer().use { source -> source.readByteArray() })
-        }
+    NoFollowFileChannels.openRead(path).use { channel ->
+        ensureInMemoryReadAllowed(channel.size()).getOrElse { error -> return Result.failure(error) }
+        Result.success(channel.asBufferedSource().use { source -> source.readByteArray() })
     }
 } catch (_: SecurityException) {
     Result.failure(AuthorityException("没有权限"))
@@ -220,20 +211,12 @@ fun BufferedSource.readChunksOrEmpty(chunkSize: Int): Sequence<Pair<Long, ByteAr
 
 fun localReadFileRange(path: String, start: Long, end: Long): Result<ByteArray> {
     return try {
-        val file = File(path)
-        when {
-            !file.exists() -> Result.failure(Exception("文件不存在"))
-            !file.canRead() -> Result.failure(AuthorityException("没有权限读取该文件"))
-            else -> {
-                val fileLength = file.length()
-                if (start < 0 || end > fileLength || start > end) {
-                    Result.failure(Exception("无效的范围"))
-                } else {
-                    Result.success(
-                        // 共享传输会并发读取不同 offset，必须走定点随机访问。
-                        file.readRangeBytesDirect(start, end)
-                    )
-                }
+        NoFollowFileChannels.openRead(path).use { channel ->
+            val fileLength = channel.size()
+            if (start < 0 || end > fileLength || start > end) {
+                Result.failure(Exception("无效的范围"))
+            } else {
+                Result.success(channel.readRangeBytes(start, end))
             }
         }
     } catch (_: SecurityException) {
@@ -270,19 +253,30 @@ fun readFileChunksWithFallback(
         return@flow
     }
 
-    val file = File(path)
-    if (!file.exists()) {
-        emit(Result.failure(Exception("文件不存在")))
-        return@flow
-    }
-    if (file.canRead()) {
-        if (file.length() == 0L) {
-            emit(Result.success(0L to byteArrayOf()))
+    val opened = try {
+        NoFollowFileChannels.openRead(path)
+    } catch (error: Exception) {
+        if (isSymlinkOpenDenial(error)) {
+            emit(Result.failure(error))
             return@flow
         }
-        fileSystem.source(path.toOkioPath()).buffer().use { source ->
-            source.readChunksOrEmpty(chunkSize.toInt()).forEach { chunk ->
-                emit(Result.success(chunk))
+        if (error is SecurityException || error is AuthorityException) {
+            null
+        } else {
+            emit(Result.failure(Exception(error.message)))
+            return@flow
+        }
+    }
+    if (opened != null) {
+        opened.use { channel ->
+            if (channel.size() == 0L) {
+                emit(Result.success(0L to byteArrayOf()))
+                return@flow
+            }
+            channel.asBufferedSource().use { source ->
+                source.readChunksOrEmpty(chunkSize.toInt()).forEach { chunk ->
+                    emit(Result.success(chunk))
+                }
             }
         }
         return@flow
@@ -356,14 +350,23 @@ fun readFileRangeChunksWithFallback(
         return@flow
     }
 
-    val file = File(path)
-    if (!file.exists()) {
-        emit(Result.failure(Exception("文件不存在")))
-        return@flow
+    val opened = try {
+        NoFollowFileChannels.openRead(path)
+    } catch (error: Exception) {
+        if (isSymlinkOpenDenial(error)) {
+            emit(Result.failure(error))
+            return@flow
+        }
+        if (error is SecurityException || error is AuthorityException) {
+            null
+        } else {
+            emit(Result.failure(Exception(error.message)))
+            return@flow
+        }
     }
-    if (file.canRead()) {
-        RandomAccessFile(file, "r").use { input ->
-            emitChunks(input.channel, file.length())
+    if (opened != null) {
+        opened.use { channel ->
+            emitChunks(channel, channel.size())
         }
         return@flow
     }
@@ -394,28 +397,22 @@ fun localWriteBytes(
     offset: Long
 ): Result<Boolean> {
     return try {
-        val file = File(path)
-        file.parentFile?.let { parent ->
+        File(path).parentFile?.let { parent ->
             if (!parent.exists() && !parent.mkdirs()) {
                 return Result.failure(Exception("无法创建父目录"))
             }
         }
-        if (!file.exists()) {
-            fileSystem.sink(path.toOkioPath()).buffer().use { }
-        }
-        if (fileSize == 0L) {
-            RandomAccessFile(file, "rw").use { output ->
-                output.setLength(0L)
+        NoFollowFileChannels.openReadWrite(path, create = true).use { channel ->
+            if (fileSize == 0L) {
+                channel.truncate(0L)
+                return@use Result.success(true)
             }
-            return Result.success(true)
-        }
-        RandomAccessFile(file, "rw").use { output ->
-            if (output.length() > fileSize) {
-                output.setLength(fileSize)
+            if (channel.size() > fileSize) {
+                channel.truncate(fileSize)
             }
-            output.channel.writeFully(data, offset)
+            channel.writeFully(data, offset)
+            Result.success(true)
         }
-        Result.success(true)
     } catch (_: SecurityException) {
         Result.failure(AuthorityException("没有权限写入文件"))
     } catch (e: Exception) {
@@ -430,26 +427,17 @@ suspend fun localWriteByteRanges(
     onRangeWritten: suspend (offset: Long, bytesWritten: Int) -> Unit
 ): Result<Boolean> = withContext(Dispatchers.IO) {
     try {
-        val file = File(path)
-        file.parentFile?.let { parent ->
+        File(path).parentFile?.let { parent ->
             if (!parent.exists() && !parent.mkdirs()) {
                 return@withContext Result.failure(Exception("无法创建父目录"))
             }
         }
-        if (!file.exists()) {
-            fileSystem.sink(path.toOkioPath()).buffer().use { }
-        }
-        if (fileSize == 0L) {
-            RandomAccessFile(file, "rw").use { output ->
-                output.setLength(0L)
+        NoFollowFileChannels.openReadWrite(path, create = true).use { channel ->
+            if (fileSize == 0L) {
+                channel.truncate(0L)
+                return@use Result.success(true)
             }
-            return@withContext Result.success(true)
-        }
-        RandomAccessFile(file, "rw").use { output ->
-            if (output.length() != fileSize) {
-                output.setLength(fileSize)
-            }
-            val channel = output.channel
+            channel.ensureSize(fileSize)
             ranges.collect { (offset, data) ->
                 if (offset < 0L || offset + data.size > fileSize) {
                     throw IllegalArgumentException("写入范围无效")
@@ -457,8 +445,8 @@ suspend fun localWriteByteRanges(
                 channel.writeFully(data, offset)
                 onRangeWritten(offset, data.size)
             }
+            Result.success(true)
         }
-        Result.success(true)
     } catch (_: SecurityException) {
         Result.failure(AuthorityException("没有权限写入文件"))
     } catch (e: Exception) {
@@ -507,8 +495,8 @@ suspend fun remoteWriteByteRanges(
         descriptor.use { item ->
             ParcelFileDescriptor.AutoCloseOutputStream(item).use { stream ->
                 val channel = stream.channel
-                if (fileSize > 0L && channel.size() != fileSize) {
-                    channel.truncate(fileSize)
+                if (fileSize > 0L) {
+                    channel.ensureSize(fileSize)
                 }
                 ranges.collect { (offset, data) ->
                     if (offset < 0L || offset + data.size > fileSize) {
@@ -538,26 +526,17 @@ suspend fun localWriteByteStream(
         if (startOffset < 0L || expectedBytes < 0L || startOffset + expectedBytes > fileSize) {
             return@withContext Result.failure(IllegalArgumentException("写入范围无效"))
         }
-        val file = File(path)
-        file.parentFile?.let { parent ->
+        File(path).parentFile?.let { parent ->
             if (!parent.exists() && !parent.mkdirs()) {
                 return@withContext Result.failure(Exception("无法创建父目录"))
             }
         }
-        if (!file.exists()) {
-            fileSystem.sink(path.toOkioPath()).buffer().use { }
-        }
-        if (fileSize == 0L) {
-            RandomAccessFile(file, "rw").use { output ->
-                output.setLength(0L)
+        NoFollowFileChannels.openReadWrite(path, create = true).use { channel ->
+            if (fileSize == 0L) {
+                channel.truncate(0L)
+                return@use Result.success(true)
             }
-            return@withContext Result.success(true)
-        }
-        RandomAccessFile(file, "rw").use { output ->
-            if (output.length() != fileSize) {
-                output.setLength(fileSize)
-            }
-            val channel = output.channel
+            channel.ensureSize(fileSize)
             val buffer = ByteArray(bufferSize.coerceAtLeast(1))
             var remaining = expectedBytes
             var offset = startOffset
@@ -572,8 +551,8 @@ suspend fun localWriteByteStream(
                 offset += read
                 remaining -= read
             }
+            Result.success(true)
         }
-        Result.success(true)
     } catch (_: SecurityException) {
         Result.failure(AuthorityException("没有权限写入文件"))
     } catch (e: Exception) {
@@ -606,8 +585,8 @@ suspend fun remoteWriteByteStream(
         descriptor.use { item ->
             ParcelFileDescriptor.AutoCloseOutputStream(item).use { stream ->
                 val channel = stream.channel
-                if (fileSize > 0L && channel.size() != fileSize) {
-                    channel.truncate(fileSize)
+                if (fileSize > 0L) {
+                    channel.ensureSize(fileSize)
                 }
                 val buffer = ByteArray(bufferSize.coerceAtLeast(1))
                 var remaining = expectedBytes
@@ -632,29 +611,32 @@ suspend fun remoteWriteByteStream(
 }
 
 fun localCreateFile(path: String): Result<Boolean> = try {
-    val file = File(path)
-    if (!file.exists()) {
-        file.parentFile?.let { parent ->
-            if (!parent.exists()) {
-                parent.mkdirs()
-            }
+    File(path).parentFile?.let { parent ->
+        if (!parent.exists()) {
+            parent.mkdirs()
         }
-        fileSystem.sink(path.toOkioPath()).buffer().use { }
     }
-    Result.success(file.exists())
+    NoFollowFileChannels.openReadWrite(path, create = true).use { }
+    Result.success(true)
 } catch (e: Exception) {
     Result.failure(Exception(e.message))
 }
 
 fun localReadFileLines(path: String): List<String> {
-    return fileSystem.source(path.toOkioPath()).buffer().use { source ->
-        source.readAllLines()
+    return NoFollowFileChannels.openRead(path).use { channel ->
+        channel.asBufferedSource().use { source -> source.readAllLines() }
     }
 }
 
 fun localAppendToFile(path: String, content: String) {
-    fileSystem.appendingSink(path.toOkioPath()).buffer().use { sink ->
-        sink.writeUtf8(content)
+    NoFollowFileChannels.openAppend(path).use { channel ->
+        val bytes = content.toByteArray(StandardCharsets.UTF_8)
+        val buffer = ByteBuffer.wrap(bytes)
+        while (buffer.hasRemaining()) {
+            val written = channel.write(buffer)
+            if (written < 0) throw IllegalStateException("写入文件失败")
+            if (written == 0) Thread.yield()
+        }
     }
 }
 
@@ -686,19 +668,8 @@ fun remoteReadFileRange(
     }
 }
 
-private fun File.readRangeBytesDirect(start: Long, end: Long): ByteArray {
-    val rangeSize = (end - start).coerceAtLeast(0L)
-    if (rangeSize == 0L) return byteArrayOf()
-    if (rangeSize > Int.MAX_VALUE) {
-        throw IllegalArgumentException("读取范围过大")
-    }
-
-    val expectedSize = rangeSize.toInt()
-    val data = ByteArray(expectedSize)
-    RandomAccessFile(this, "r").use { input ->
-        return input.channel.readFully(start, data, expectedSize)
-    }
-}
+private fun FileChannel.asBufferedSource(): BufferedSource =
+    Channels.newInputStream(this).source().buffer()
 
 private fun FileChannel.readRangeBytes(start: Long, end: Long): ByteArray {
     val rangeSize = (end - start).coerceAtLeast(0L)
@@ -726,6 +697,17 @@ private fun FileChannel.readFully(start: Long, data: ByteArray, expectedSize: In
     }
     val totalRead = buffer.position()
     return if (totalRead == expectedSize) data else data.copyOf(totalRead)
+}
+
+private fun FileChannel.ensureSize(fileSize: Long) {
+    val current = size()
+    when {
+        current > fileSize -> truncate(fileSize)
+        current < fileSize -> {
+            position(fileSize - 1L)
+            write(ByteBuffer.wrap(byteArrayOf(0)))
+        }
+    }
 }
 
 private fun FileChannel.writeFully(data: ByteArray, offset: Long) {
@@ -768,13 +750,20 @@ fun <T> withPrivilegedFallback(
 
 fun Throwable?.isPermissionError(): Boolean {
     return when (this) {
-        is AuthorityException -> true
+        is AuthorityException -> !isSymlinkOpenDenial(this)
         is SecurityException -> true
         else -> {
             val message = this?.message ?: return false
+            if (isSymlinkOpenDenial(this)) return false
             message.contains("没有权限") ||
                     message.contains("permission", ignoreCase = true) ||
                     message.contains("Permission", ignoreCase = true)
         }
     }
+}
+
+internal fun isSymlinkOpenDenial(error: Throwable): Boolean {
+    val message = error.message.orEmpty()
+    val lower = message.lowercase()
+    return "符号链接" in message || "symlink" in lower || "symbolic link" in lower
 }

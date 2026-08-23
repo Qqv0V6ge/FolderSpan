@@ -7,6 +7,7 @@ import com.folderspan.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_HEADER
 import com.folderspan.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_VERSION
 import com.folderspan.service.http.server.HttpPortSchemeSwitchingProxy
 import com.folderspan.service.http.tls.DeviceTlsIdentity
+import com.folderspan.service.http.tls.restrictToModernTls
 import com.folderspan.service.operation.HttpTransferRuntimeTuning
 import com.folderspan.utils.LogKit
 import kotlinx.coroutines.*
@@ -27,6 +28,7 @@ class RawTlsHttpServer {
         maxControlRequests = MAX_CONCURRENT_CONTROL_REQUESTS,
         maxDataRequests = MAX_CONCURRENT_DATA_REQUESTS,
         maxIdleDataKeepAliveConnections = MAX_IDLE_DATA_KEEP_ALIVE_CONNECTIONS,
+        maxPairingRequests = MAX_CONCURRENT_PAIRING_REQUESTS,
     )
     private val schemeSwitchingProxy = HttpPortSchemeSwitchingProxy()
     private var plainServerSocket: ServerSocket? = null
@@ -95,7 +97,7 @@ class RawTlsHttpServer {
         val socket = DeviceTlsIdentity.createServerSslContext()
             .serverSocketFactory
             .createServerSocket(port, BACKLOG, InetAddress.getByName("127.0.0.1")) as SSLServerSocket
-        socket.enabledProtocols = socket.enabledProtocols.filter { item -> item.startsWith("TLS") }.toTypedArray()
+        socket.restrictToModernTls()
         tlsServerSocket = socket
         tlsAcceptJob = scope.launch {
             try {
@@ -182,7 +184,7 @@ class RawTlsHttpServer {
                     } ?: false
                     if (!admitted) {
                         keepAlive = false
-                        writeResponse(output, RawHttpResponse.bytes(503, body = byteArrayOf()), keepAlive = false)
+                        writeResponse(output, rejectedCapacityResponse(routeClass), keepAlive = false)
                     }
                     if (!keepAlive) break
                 }
@@ -447,6 +449,7 @@ class RawTlsHttpServer {
         private const val MAX_CONCURRENT_CLIENTS = 96
         private const val MAX_CONCURRENT_CONTROL_REQUESTS = 32
         private const val MAX_CONCURRENT_DATA_REQUESTS = 64
+        private const val MAX_CONCURRENT_PAIRING_REQUESTS = 4
         private const val MAX_IDLE_DATA_KEEP_ALIVE_CONNECTIONS = 64
         private const val MAX_HEADER_LINE_BYTES = 16 * 1024
         private const val MAX_HEADER_COUNT = 96

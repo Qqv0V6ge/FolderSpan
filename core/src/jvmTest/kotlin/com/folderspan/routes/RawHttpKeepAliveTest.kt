@@ -60,10 +60,9 @@ class RawHttpKeepAliveTest {
     }
 
     @Test
-    fun controlRouteClassificationCoversHeartbeatConnectThemeAndCopyControl() {
+    fun controlRouteClassificationCoversHeartbeatThemeAndCopyControl() {
         val controlPaths = listOf(
             "/api/devices/heartbeat",
-            "/api/devices/connect",
             "/api/devices/theme",
             "/api/files/copy-control",
         )
@@ -78,6 +77,35 @@ class RawHttpKeepAliveTest {
             assertEquals(RawHttpRouteClass.Control, request.routeClass(), "path=$path")
             assertTrue(request.shouldKeepAliveConnection(), "path=$path")
         }
+    }
+
+    @Test
+    fun pairingRouteClassificationCoversDeviceConnect() {
+        val request = RawHttpRequest(
+            method = "POST",
+            path = "/api/devices/connect",
+            protocolVersion = "HTTP/1.1",
+        )
+        assertEquals(RawHttpRouteClass.Pairing, request.routeClass())
+        assertTrue(request.shouldKeepAliveConnection())
+    }
+
+    @Test
+    fun pairingCapacityDoesNotStarveControlAdmission() {
+        val capacity = RawHttpRouteCapacity(
+            maxControlRequests = 1,
+            maxDataRequests = 1,
+            maxIdleDataKeepAliveConnections = 1,
+            maxPairingRequests = 2,
+        )
+        val first = capacity.tryAcquireForTests(RawHttpRouteClass.Pairing)
+        val second = capacity.tryAcquireForTests(RawHttpRouteClass.Pairing)
+        assertTrue(first != null)
+        assertTrue(second != null)
+        assertFalse(capacity.canAcquireForTests(RawHttpRouteClass.Pairing))
+        assertTrue(capacity.canAcquireForTests(RawHttpRouteClass.Control))
+        first.release()
+        second.release()
     }
 
     @Test
