@@ -6,6 +6,7 @@ import com.folderspan.pro.core.datastore.SessionManager
 import com.folderspan.pro.di.AppServices
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
+import com.folderspan.ui.watermark.LocalPageIdentityWriter
 import com.folderspan.pro.presentation.screen.auth.LoginRoute as LoginScreenRoute
 import com.folderspan.pro.presentation.screen.auth.RecoveryRoute as RecoveryScreenRoute
 import com.folderspan.pro.presentation.screen.auth.RegistrationRoute as RegistrationScreenRoute
@@ -46,8 +47,14 @@ private fun ProRoutesContent(initialRoute: ProRoute) {
     val services = remember(settings) { AppServices(settings) }
     val serviceScopeKey = remember(services) { services.hashCode().toString() }
     val hostNavigator = LocalAppNavigator.current
+    val writePageIdentity = LocalPageIdentityWriter.current
     val session by SessionManager.session.collectAsState()
     val backStack = remember(initialRoute) { mutableStateListOf(initialRoute) }
+    val currentProRoute = backStack.lastOrNull()
+
+    LaunchedEffect(currentProRoute) {
+        writePageIdentity((currentProRoute ?: initialRoute).hostRouteKey())
+    }
 
     DisposableEffect(services) {
         onDispose {
@@ -210,7 +217,7 @@ private fun ProRoutesContent(initialRoute: ProRoute) {
     }
 }
 
-private fun ProRoute.hostRouteKey(): String {
+internal fun ProRoute.hostRouteKey(): String {
     val baseRouteKey = "Pro:${this::class.simpleName ?: toString()}"
     return when (this) {
         is ProFeedbackTicketsRoute -> initialTicketUuid

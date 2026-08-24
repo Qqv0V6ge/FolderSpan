@@ -151,6 +151,19 @@ class AppNavigatorTest {
     }
 
     @Test
+    fun pageIdentityStartsAsHomeAndIgnoresBlankValues() {
+        val mainState = MainState()
+
+        assertEquals(AppRoute.Home.routeKey, mainState.pageIdentity.value)
+
+        mainState.updatePageIdentity("SettingsScreen")
+        assertEquals("SettingsScreen", mainState.pageIdentity.value)
+
+        mainState.updatePageIdentity("   ")
+        assertEquals(AppRoute.Home.routeKey, mainState.pageIdentity.value)
+    }
+
+    @Test
     fun mainStateCollapsesDrawerOnCompactPush() {
         val mainState = MainState().apply {
             windowSize = WindowSizeClass.Compact

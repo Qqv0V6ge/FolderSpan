@@ -123,4 +123,14 @@ class AppNavigationPolicyTest {
 
         assertEquals(false, first == second)
     }
+
+    @Test
+    fun nestedProPageIdentityUsesCurrentHostRouteKey() {
+        assertEquals("Pro:ProUserProfileRoute", ProUserProfileRoute.hostRouteKey())
+        assertEquals("Pro:ProEditProfileRoute", ProEditProfileRoute.hostRouteKey())
+        assertEquals(
+            "Pro:ProPendingLoginRoute:Pro:ProEditProfileRoute",
+            ProPendingLoginRoute(ProEditProfileRoute).hostRouteKey(),
+        )
+    }
 }

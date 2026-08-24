@@ -28,6 +28,11 @@
 - docs/security / FolderSpan 2026-08-24 全仓安全审计第十轮报告（复核 CSRF、XSS、开放重定向、归档穿越、导出组件、MCP、SMB 与 StreamSaver 等安全面，无新增置信度达标漏洞；含残留纵深防御建议与防御性验证代码）：docs/security/2026-08-24-security-audit-round-10.md
 - docs/security / FolderSpan 2026-08-24 全仓安全审计第十一轮报告（FS-45～FS-46 已修复：链路分享非上传请求体限制与分块读取、待审/授权设备及通知和请求日志数量上限、缺失客户端 Cookie 时稳定派生身份；含可折叠修复方案与防御性验证代码）：docs/security/2026-08-24-security-audit-round-11.md
 - docs/security / FolderSpan 敏感路径注册表与分级标记（含数据库、TLS 身份与 storage.salt、桌面 secure-settings 金库与凭据包装密钥、iOS Keychain、平台设置、运行态、MCP 暂存数据、编辑器恢复缓存及对外访问保护要求）：docs/security/sensitive-files-and-directories.md
+- openspec/changes/archive/2026-08-25-add-page-identity-watermark / 页面身份像素水印变更提案（稳定路由身份、根层不可见渲染、截图变换容错与独立识别工具）：openspec/changes/archive/2026-08-25-add-page-identity-watermark/proposal.md
+- openspec/changes/archive/2026-08-25-add-page-identity-watermark / 页面身份像素水印技术设计（路由身份传播、版本化 CRC 载荷、重复瓦片、分阶段恢复与 Python 向量化优化）：openspec/changes/archive/2026-08-25-add-page-identity-watermark/design.md
+- openspec/changes/archive/2026-08-25-add-page-identity-watermark / 页面身份像素水印实施任务清单（路由基础、载荷渲染、共享解码、独立工具、自动化覆盖与验证）：openspec/changes/archive/2026-08-25-add-page-identity-watermark/tasks.md
+- openspec/changes/archive/2026-08-25-add-page-identity-watermark/specs/page-identity-watermark / 页面身份像素水印行为规格（稳定身份、无障碍与输入透明、载荷完整性、截图容错、CLI 契约与双解码器一致性）：openspec/changes/archive/2026-08-25-add-page-identity-watermark/specs/page-identity-watermark/spec.md
+- openspec/specs/page-identity-watermark / 页面身份像素水印正式行为规格（稳定身份、无障碍与输入透明、载荷完整性、截图容错、CLI 契约与双解码器一致性）：openspec/specs/page-identity-watermark/spec.md
 - openspec/changes/archive/2026-08-24-add-file-card-image-thumbnails / FileCard 跨协议、跨平台低内存图片缩略图变更提案（列表与网格展示、资源边界、可见项加载及兼容影响）：openspec/changes/archive/2026-08-24-add-file-card-image-thumbnails/proposal.md
 - openspec/changes/archive/2026-08-24-add-file-card-image-thumbnails / FileCard 图片缩略图技术设计（100% 圆形裁剪、协议源解析、平台采样解码、并发取消、LRU 缓存与回退策略）：openspec/changes/archive/2026-08-24-add-file-card-image-thumbnails/design.md
 - openspec/changes/archive/2026-08-24-add-file-card-image-thumbnails / FileCard 图片缩略图实施任务清单（核心策略、四协议、五类目标平台、Compose 接入与验证）：openspec/changes/archive/2026-08-24-add-file-card-image-thumbnails/tasks.md

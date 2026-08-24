@@ -3,6 +3,7 @@ package com.folderspan.ui.navigator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
@@ -22,6 +23,7 @@ import com.folderspan.ui.screen.main.ToolboxScreen
 import com.folderspan.ui.state.main.MainState
 import com.folderspan.utils.SettingsUtils
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertSame
@@ -162,5 +164,25 @@ class HomeNavigatorTest {
 
         assertNull(mainState.navigator)
         assertNull(AppRoutePayloadStore.resolve(route))
+    }
+
+    @Test
+    fun pageIdentityFollowsCurrentRouteIncludingPayloadScreens() = runComposeUiTest {
+        val navigator = BackStackAppNavigator(mutableStateListOf(AppRoute.Home))
+        val mainState = MainState()
+
+        setContent {
+            HomeNavigatorPageIdentityEffect(mainState, navigator)
+        }
+        waitForIdle()
+        assertEquals(AppRoute.Home.routeKey, mainState.pageIdentity.value)
+
+        navigator.push(ToolboxScreen())
+        waitForIdle()
+        assertEquals("ToolboxScreen", mainState.pageIdentity.value)
+
+        navigator.pop()
+        waitForIdle()
+        assertEquals(AppRoute.Home.routeKey, mainState.pageIdentity.value)
     }
 }

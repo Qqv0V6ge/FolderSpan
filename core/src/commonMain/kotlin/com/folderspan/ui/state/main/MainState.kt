@@ -92,6 +92,16 @@ class MainState {
     val currentRoute: AppRoute?
         get() = navigator?.currentRoute
 
+    private val _pageIdentity: MutableStateFlow<String> = MutableStateFlow(AppRoute.Home.routeKey)
+    val pageIdentity: StateFlow<String> = _pageIdentity
+
+    fun updatePageIdentity(identity: String) {
+        val normalized = identity.ifBlank { AppRoute.Home.routeKey }
+        if (_pageIdentity.value != normalized) {
+            _pageIdentity.value = normalized
+        }
+    }
+
     private var pendingRoute: AppRoute? = null
 
     fun updateNavigator(navigator: AppNavigator) {
