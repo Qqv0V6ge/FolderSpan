@@ -185,6 +185,85 @@ class FileShareStateJvmTest {
         assertTrue(state.shareToDevices.getValue("device-b").second.isEmpty())
     }
 
+    @Test
+    fun pendingLinkShareDevicesCapAtMaxAndDedupeById() = runBlocking {
+        withTestKoin {
+            val state = FileShareState()
+            repeat(MAX_PENDING_LINK_SHARE_DEVICES + 16) { index ->
+                state.addPendingLinkShareDevice(device(id = "client-$index"))
+            }
+            assertTrue(state.pendingLinkShareDevices.size <= MAX_PENDING_LINK_SHARE_DEVICES)
+        }
+    }
+
+    @Test
+    fun pendingLinkShareDevicesDedupeSameClientId() = runBlocking {
+        withTestKoin {
+            val state = FileShareState()
+            val device = device(id = "same-id")
+            repeat(8) { state.addPendingLinkShareDevice(device.copy()) }
+            assertEquals(1, state.pendingLinkShareDevices.count { item -> item.id == "same-id" })
+        }
+    }
+
+    @Test
+    fun pendingLinkShareDevicesCapPerSource() = runBlocking {
+        withTestKoin {
+            val state = FileShareState()
+            repeat(MAX_PENDING_LINK_SHARE_DEVICES_PER_SOURCE + 4) { index ->
+                state.addPendingLinkShareDevice(
+                    device = device(id = "src-$index"),
+                    sourceHost = "192.168.1.20",
+                )
+            }
+            assertEquals(MAX_PENDING_LINK_SHARE_DEVICES_PER_SOURCE, state.pendingLinkShareDevices.size)
+        }
+    }
+
+    @Test
+    fun authorizeLinkShareDeviceTrimsToMaxDistinctIds() = runBlocking {
+        withTestKoin {
+            val state = FileShareState()
+            repeat(MAX_AUTHORIZED_LINK_SHARE_DEVICES + 8) { index ->
+                state.authorizeLinkShareDevice(
+                    device = device(id = "auto-$index"),
+                    allowHidden = false,
+                    files = emptyList(),
+                    revokeExistingSessions = false,
+                )
+            }
+            assertTrue(state.authorizedLinkShareDevices.size <= MAX_AUTHORIZED_LINK_SHARE_DEVICES)
+        }
+    }
+
+    @Test
+    fun linkShareNotificationUpsertDoesNotGrowWithoutBound() = runBlocking {
+        withTestKoin { notificationState ->
+            val state = FileShareState()
+            repeat(MAX_LINK_SHARE_NOTIFICATIONS + 16) { index ->
+                state.addPendingLinkShareDevice(device(id = "notify-$index"))
+            }
+            val linkShareCount = notificationState.notifications.count { item ->
+                item.metadata[RequestNotificationFactory.META_REQUEST_KIND] ==
+                    RequestNotificationKind.LinkShare.name
+            }
+            assertTrue(linkShareCount <= MAX_LINK_SHARE_NOTIFICATIONS)
+            assertTrue(state.pendingLinkShareDevices.size <= MAX_PENDING_LINK_SHARE_DEVICES)
+        }
+    }
+
+    @Test
+    fun deviceRequestLogIsIndexedByIdAndCapped() = runBlocking {
+        withTestKoin {
+            val state = FileShareState()
+            repeat(MAX_LINK_SHARE_DEVICE_REQUEST_LOGS + 8) { index ->
+                state.deviceRequestLogFor(device(id = "log-$index"))
+            }
+            assertTrue(state.deviceRequestLog.size <= MAX_LINK_SHARE_DEVICE_REQUEST_LOGS)
+            assertTrue(state.deviceRequestLog.keys.all { item -> item.startsWith("log-") })
+        }
+    }
+
     private suspend fun withTestKoin(block: suspend (NotificationState) -> Unit) {
         stopKoin()
         val notificationState = NotificationState()
@@ -202,8 +281,8 @@ class FileShareStateJvmTest {
         }
     }
 
-    private fun device(): Device {
-        return Device("client-state-test", "Browser", "/", mutableMapOf(), DeviceType.JS, "")
+    private fun device(id: String = "client-state-test"): Device {
+        return Device(id, "Browser", "/", mutableMapOf(), DeviceType.JS, "")
     }
 
     private fun file(name: String = "shared.txt"): FileSimpleInfo {

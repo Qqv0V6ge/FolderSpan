@@ -209,6 +209,51 @@ class HttpShareFileServerEngineJvmTest {
         }
     }
 
+    @Test
+    fun parseRequestRejectsContentLengthAboveBufferedLimitOnNonUploadPath() {
+        val port = allocateLocalPort()
+        val server = healthServer("http")
+        try {
+            server.start(port, host = "127.0.0.1")
+            val overLimit = (8L * 1024L * 1024L) + 1L
+            val status = sendRawHttp(
+                port,
+                "POST / HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: $overLimit\r\nConnection: close\r\n\r\n",
+            )
+            assertEquals(413, status)
+        } finally {
+            runBlocking { server.stop() }
+        }
+    }
+
+    @Test
+    fun getWithContentLengthIsRejectedWithoutBuffering() {
+        val port = allocateLocalPort()
+        val server = healthServer("http")
+        try {
+            server.start(port, host = "127.0.0.1")
+            val status = sendRawHttp(
+                port,
+                "GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 1048576\r\nConnection: close\r\n\r\n",
+            )
+            assertEquals(413, status)
+        } finally {
+            runBlocking { server.stop() }
+        }
+    }
+
+    private fun sendRawHttp(port: Int, request: String): Int {
+        Socket("127.0.0.1", port).use { client ->
+            client.soTimeout = 2_000
+            client.getOutputStream().write(request.encodeToByteArray())
+            client.getOutputStream().flush()
+            val statusLine = client.getInputStream().bufferedReader().readLine().orEmpty()
+            val code = statusLine.split(" ").getOrNull(1)?.toIntOrNull()
+            checkNotNull(code) { "无效的 HTTP 状态行: $statusLine" }
+            return code
+        }
+    }
+
     private fun healthServer(scheme: String): LinkShareRawHttpServer {
         return LinkShareRawHttpServer(scheme) { request ->
             if (request.path == "/health") {

@@ -83,7 +83,7 @@ fun ApplicationScope.FolderSpanTray(
     val scope = rememberCoroutineScope()
 
     fun clearDeviceAccessLog(device: Device) {
-        val log = fileShareState.deviceRequestLog.remove(device) ?: return
+        val log = fileShareState.deviceRequestLog.remove(device.id) ?: return
         scope.launch(Dispatchers.Default) {
             log.clear()
         }

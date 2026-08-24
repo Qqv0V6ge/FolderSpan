@@ -102,7 +102,7 @@ object FileShareScreen : AppScreenRoute {
         var showFileMergeDialog by remember { mutableStateOf(false) }
 
         fun clearDeviceAccessLog(device: Device) {
-            val log = fileShareState.deviceRequestLog.remove(device) ?: return
+            val log = fileShareState.deviceRequestLog.remove(device.id) ?: return
             scope.launch(Dispatchers.Default) {
                 log.clear()
             }
@@ -1037,7 +1037,9 @@ object FileShareScreen : AppScreenRoute {
             }
 
             if (showDeviceLogDialog && selectedDeviceForLog != null) {
-                val deviceLog = fileShareState.deviceRequestLog[selectedDeviceForLog]
+                val deviceLog = selectedDeviceForLog?.let { device ->
+                    fileShareState.deviceRequestLog[device.id]
+                }
                 val paths by produceState(emptyList(), selectedDeviceForLog) {
                     value = deviceLog?.getAllPaths() ?: emptyList()
                 }

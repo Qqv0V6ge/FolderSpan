@@ -47,9 +47,17 @@ class DeviceRequestLogUtils(private val device: Device) {
      */
     suspend fun clear() = withContext(Dispatchers.Default) {
         mutex.withLock {
-            memoryLogs.clear()
-            FileUtils.deleteFile(FileAccessPermission.Allowed, logFilePath)
+            deleteLogFileLocked()
         }
+    }
+
+    fun deleteLogFile() {
+        deleteLogFileLocked()
+    }
+
+    private fun deleteLogFileLocked() {
+        memoryLogs.clear()
+        FileUtils.deleteFile(FileAccessPermission.Allowed, logFilePath)
     }
 
     /**

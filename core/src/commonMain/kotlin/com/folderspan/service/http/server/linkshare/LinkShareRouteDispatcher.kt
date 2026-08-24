@@ -14,7 +14,6 @@ import com.folderspan.data.main.network.NetworkAccess
 import com.folderspan.data.main.share.Share
 import com.folderspan.data.main.share.ShareProtocol
 import com.folderspan.extensions.parsePath
-import com.folderspan.extensions.randomString
 import com.folderspan.extensions.withSharedProtocol
 import com.folderspan.service.file.DeviceFileClient
 import com.folderspan.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
@@ -41,7 +40,6 @@ import com.folderspan.ui.state.file.LinkShareUploadPermissionRequestResult
 import com.folderspan.ui.state.file.ShareTokenFingerprint
 import com.folderspan.ui.state.main.MainState
 import com.folderspan.ui.theme.getDefaultColorScheme
-import com.folderspan.utils.DeviceRequestLogUtils
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.NaturalOrderComparator
@@ -268,8 +266,8 @@ class LinkShareRouteDispatcher(
             }
         }
 
-        if (!fileShareState.pendingLinkShareDevices.contains(device)) {
-            fileShareState.addPendingLinkShareDevice(device)
+        if (fileShareState.pendingLinkShareDevices.none { item -> item.id == device.id }) {
+            fileShareState.addPendingLinkShareDevice(device, sourceHost = request.remoteHost)
             LogKit.d("加入待授权列表: $device")
         }
         return null
@@ -333,7 +331,7 @@ class LinkShareRouteDispatcher(
         val clientRequest = exchange.getOrNull(LINK_SHARE_DEVICE_KEY) ?: request.getClientDeviceInfo()
             ?: return LinkShareHttpResponse.bytes(statusCode = 403)
         LogKit.i("链接分享请求 GET / 来自设备: id=${clientRequest.id}, name=${clientRequest.name}, type=${clientRequest.type}")
-        fileShareState.deviceRequestLog.getOrPut(clientRequest) { DeviceRequestLogUtils(clientRequest) }.addPath("/")
+        fileShareState.deviceRequestLogFor(clientRequest).addPath("/")
 
         val sharedFileInfo = exchange.getOrNull(LINK_SHARE_AUTHORIZATION_KEY)
         val files = sharedFileInfo?.files?.let { fileShareState.filterShareableFiles(it) } ?: listOf()
@@ -392,8 +390,7 @@ class LinkShareRouteDispatcher(
             ?: return LinkShareHttpResponse.bytes(statusCode = 403)
         val urlPath = request.path
         LogKit.i("链接分享请求 GET $urlPath 来自设备: id=${clientRequest.id}, name=${clientRequest.name}, type=${clientRequest.type}")
-        fileShareState.deviceRequestLog.getOrPut(clientRequest) { DeviceRequestLogUtils(clientRequest) }
-            .addPath(urlPath)
+        fileShareState.deviceRequestLogFor(clientRequest).addPath(urlPath)
 
         val authorizedFiles = exchange.getOrNull(LINK_SHARE_AUTHORIZATION_KEY)
         if (authorizedFiles == null) {
@@ -1627,7 +1624,7 @@ class LinkShareRouteDispatcher(
 
     private fun LinkShareHttpRequest.resolveLinkShareClientId(): String {
         val existing = cookies[LINK_SHARE_CLIENT_COOKIE]?.takeIf { item -> item.isSafeLinkShareToken() }
-        return existing ?: 32.randomString(includeSpecial = false)
+        return existing ?: deriveStableLinkShareClientId(remoteHost, header("User-Agent"))
     }
 
     private fun LinkShareHttpRequest.resolveLinkShareSession(
@@ -1715,11 +1712,6 @@ class LinkShareRouteDispatcher(
         return value
     }
 
-    private fun String.isSafeLinkShareToken(): Boolean {
-        return length in 16..128 && all { item ->
-            item in 'a'..'z' || item in 'A'..'Z' || item in '0'..'9' || item == '-' || item == '_'
-        }
-    }
 
     private suspend fun loadStaticResource(staticPath: String): StaticResource? {
         val resourcePath = normalizeLinkShareBundledResourcePath("files/share-file/static/$staticPath")

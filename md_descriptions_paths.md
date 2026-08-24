@@ -25,6 +25,8 @@
 - docs/security / FolderSpan 2026-08-23 全仓安全审计第七轮报告（FS-29～FS-31 已修复：MCP files.share 可签发可写链路分享、网盘 Local→Network 复制绕过敏感路径/跟随符号链接、Android SEND/拖放/剪贴板 URI grant 残留；含可折叠修复方案与防御性验证代码）：docs/security/2026-08-23-security-audit-round-7.md
 - docs/security / FolderSpan 2026-08-23 全仓安全审计第八轮报告（FS-32～FS-37 已修复：链路分享口令锁定竞态、本地打开跟随符号链接、FTPS 主机名校验、TLS 1.0/1.1、connect 饿死控制面、发现设备无界写入；含可折叠修复方案与防御性验证代码）：docs/security/2026-08-23-security-audit-round-8.md
 - docs/security / FolderSpan 2026-08-23 全仓安全审计第九轮报告（FS-38～FS-44 已修复：链路分享非广告 Host 分发前 403、Web 敏感设置 AES-GCM 金库、金库刮除历史明文、Desktop db/tls-identity 0700/0600、iOS 数据库与身份排除备份、网盘目录下载拒绝路径穿越且不跟随叶子 symlink、桌面缓存迁出全局 tmpdir；含可折叠修复方案与防御性验证代码）：docs/security/2026-08-23-security-audit-round-9.md
+- docs/security / FolderSpan 2026-08-24 全仓安全审计第十轮报告（复核 CSRF、XSS、开放重定向、归档穿越、导出组件、MCP、SMB 与 StreamSaver 等安全面，无新增置信度达标漏洞；含残留纵深防御建议与防御性验证代码）：docs/security/2026-08-24-security-audit-round-10.md
+- docs/security / FolderSpan 2026-08-24 全仓安全审计第十一轮报告（FS-45～FS-46 已修复：链路分享非上传请求体限制与分块读取、待审/授权设备及通知和请求日志数量上限、缺失客户端 Cookie 时稳定派生身份；含可折叠修复方案与防御性验证代码）：docs/security/2026-08-24-security-audit-round-11.md
 - docs/security / FolderSpan 敏感路径注册表与分级标记（含数据库、TLS 身份与 storage.salt、桌面 secure-settings 金库与凭据包装密钥、iOS Keychain、平台设置、运行态、MCP 暂存数据、编辑器恢复缓存及对外访问保护要求）：docs/security/sensitive-files-and-directories.md
 - openspec/changes/archive/2026-08-23-add-paste-files-from-clipboard / 剪贴板文件与图片内容粘贴变更提案（动机、能力范围、现有拖拽复用边界与影响）：openspec/changes/archive/2026-08-23-add-paste-files-from-clipboard/proposal.md
 - openspec/changes/archive/2026-08-23-add-paste-files-from-clipboard / 剪贴板文件与图片内容粘贴技术设计（公共导入协调、四平台图片/文件载荷准备、任务资源租约、焦点保护与迁移策略）：openspec/changes/archive/2026-08-23-add-paste-files-from-clipboard/design.md
