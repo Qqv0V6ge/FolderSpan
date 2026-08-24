@@ -47,6 +47,7 @@ import com.folderspan.utils.PathUtils
 import com.folderspan.utils.parseBrowser
 import com.folderspan.utils.parseOperatingSystem
 import com.folderspan.shared.generated.resources.Res
+import strings.AppStrings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -275,6 +276,19 @@ class LinkShareRouteDispatcher(
 
     private suspend fun handlePasswordAuth(exchange: LinkShareHttpExchange): LinkShareHttpResponse {
         val request = exchange.request
+        val origin = request.header("Origin")
+        if (
+            origin.isNullOrBlank() ||
+            !LinkShareHttpHeaderPolicies.isSameOrigin(
+                origin,
+                request.host,
+                request.port,
+                request.scheme,
+                advertisedHostProvider.get(),
+            )
+        ) {
+            return LinkShareHttpResponse.text(403, AppStrings.error_auth_request_origin_invalid)
+        }
         val clientRequest = exchange.getOrNull(LINK_SHARE_DEVICE_KEY)
             ?: return LinkShareHttpResponse.text(403, "设备信息无效")
         val form = parseLinkShareQueryParameters(request.readBodyText())

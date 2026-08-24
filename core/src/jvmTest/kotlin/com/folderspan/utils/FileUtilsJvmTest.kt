@@ -72,7 +72,7 @@ class FileUtilsJvmTest {
             val target = File(tempDir, "zero.bin")
             target.writeBytes(byteArrayOf(7, 7))
 
-            val result = FileUtils.writeBytes(FileAccessPermission.Allowed, target.absolutePath, 0L, byteArrayOf(1, 2, 3), 0L)
+            val result = FileUtils.writeBytes(FileAccessPermission.Allowed, target.absolutePath, 0L, byteArrayOf(), 0L)
 
             assertTrue(result.isSuccess, result.exceptionOrNull()?.stackTraceToString().orEmpty())
             assertContentEquals(byteArrayOf(), target.readBytes())

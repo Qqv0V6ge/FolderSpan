@@ -14,6 +14,7 @@ import com.hierynomus.mssmb2.SMB2CreateOptions
 import com.hierynomus.mssmb2.SMB2ShareAccess
 import com.hierynomus.mssmb2.SMBApiException
 import com.hierynomus.smbj.SMBClient
+import com.hierynomus.smbj.SmbConfig
 import com.hierynomus.smbj.auth.AuthenticationContext
 import com.hierynomus.smbj.connection.Connection
 import com.hierynomus.smbj.session.Session
@@ -24,7 +25,7 @@ import java.util.*
 
 internal class SmbNetworkClient(private val network: Network) : NetworkClient, ChunkReadableNetworkClient {
     private suspend fun <T> withShare(block: suspend (DiskShare) -> T): Result<T> = withContext(Dispatchers.IO) {
-        val client = SMBClient()
+        val client = SMBClient(SmbConfig.builder().withSigningRequired(true).build())
         var connection: Connection? = null
         var session: Session? = null
         var share: DiskShare? = null

@@ -3,6 +3,7 @@ package com.folderspan.utils
 import com.folderspan.data.file.FileInfo
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.exception.AuthorityException
+import strings.AppStrings
 import com.folderspan.extensions.toFileSimpleInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -320,6 +321,9 @@ actual object FileUtils {
         offset: Long,
     ): Result<Boolean> = withContext(Dispatchers.IO) {
         if (!hasFileAccess(permission)) return@withContext deniedFileAccessResult()
+        if (!isWriteRangeWithinFile(fileSize, offset, data.size.toLong())) {
+            return@withContext Result.failure(IllegalArgumentException(AppStrings.error_write_range_invalid))
+        }
         try {
             NoFollowFileChannels.openReadWrite(path, create = true).use { channel ->
                 if (fileSize == 0L) {
@@ -360,8 +364,8 @@ actual object FileUtils {
                 }
                 channel.ensureSize(fileSize)
                 ranges.collect { (offset, data) ->
-                    if (offset < 0L || offset + data.size > fileSize) {
-                        throw IllegalArgumentException("写入范围无效")
+                    if (!isWriteRangeWithinFile(fileSize, offset, data.size.toLong())) {
+                        throw IllegalArgumentException(AppStrings.error_write_range_invalid)
                     }
                     channel.writeFully(data, offset)
                     onRangeWritten(offset, data.size)
@@ -387,8 +391,8 @@ actual object FileUtils {
     ): Result<Boolean> = withContext(Dispatchers.IO) {
         if (!hasFileAccess(permission)) return@withContext deniedFileAccessResult()
         try {
-            if (startOffset < 0L || expectedBytes < 0L || startOffset + expectedBytes > fileSize) {
-                return@withContext Result.failure(IllegalArgumentException("写入范围无效"))
+            if (!isWriteRangeWithinFile(fileSize, startOffset, expectedBytes)) {
+                return@withContext Result.failure(IllegalArgumentException(AppStrings.error_write_range_invalid))
             }
             File(path).parentFile?.let { parent ->
                 if (!parent.exists() && !parent.mkdirs()) {

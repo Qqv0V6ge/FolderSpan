@@ -9,6 +9,8 @@ import com.folderspan.service.data.RenameInfo
 import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.PathUtils
+import com.folderspan.utils.isWriteRangeWithinFile
+import strings.AppStrings
 
 class DeviceFileEndpointGateway(
     private val device: Device,
@@ -64,8 +66,14 @@ class DeviceFileEndpointGateway(
         device.files.delete(listOf(normalized)).getOrThrow().single().getOrThrow()
     }
 
-    override suspend fun writeRange(path: String, fileSize: Long, offset: Long, bytes: ByteArray): Result<Boolean> =
-        device.files.writeBytes(normalizeEndpointPath(path, pathSeparator), fileSize, bytes, offset)
+    override suspend fun writeRange(path: String, fileSize: Long, offset: Long, bytes: ByteArray): Result<Boolean> {
+        if (!isWriteRangeWithinFile(fileSize, offset, bytes.size.toLong())) {
+            return Result.failure(
+                FileEndpointException(FileEndpointErrorCode.InvalidArgument, AppStrings.error_write_range_invalid),
+            )
+        }
+        return device.files.writeBytes(normalizeEndpointPath(path, pathSeparator), fileSize, bytes, offset)
+    }
 }
 
 class ShareFileEndpointGateway(
@@ -133,6 +141,11 @@ class ShareFileEndpointGateway(
         if (!permissions.write) return Result.failure(
             FileEndpointException(FileEndpointErrorCode.Unsupported, "share upload capability is disabled")
         )
+        if (!isWriteRangeWithinFile(fileSize, offset, bytes.size.toLong())) {
+            return Result.failure(
+                FileEndpointException(FileEndpointErrorCode.InvalidArgument, AppStrings.error_write_range_invalid),
+            )
+        }
         return share.clientManager.writeBytes(
             fileSize = fileSize,
             blockIndex = 0L,
@@ -211,11 +224,12 @@ class NetworkFileEndpointGateway(
     }
 
     override suspend fun writeRange(path: String, fileSize: Long, offset: Long, bytes: ByteArray): Result<Boolean> = runCatching {
-        if (fileSize < 0L || offset < 0L || offset + bytes.size > fileSize) {
-            throw FileEndpointException(FileEndpointErrorCode.InvalidArgument, "write range is invalid")
+        if (!isWriteRangeWithinFile(fileSize, offset, bytes.size.toLong())) {
+            throw FileEndpointException(FileEndpointErrorCode.InvalidArgument, AppStrings.error_write_range_invalid)
         }
         val normalized = normalizeEndpointPath(path, pathSeparator)
         val stage = stagingPath(endpoint.sourceId, normalized)
+        val completesFile = bytes.size.toLong() == fileSize - offset
         try {
             ensureStagingParent(stage)
             val stageExists = FileUtils.getFile(FileAccessPermission.Allowed, stage).isSuccess
@@ -226,12 +240,12 @@ class NetworkFileEndpointGateway(
                 network.downloadFileToLocal(current.toFileSimpleInfo(), stage).getOrThrow()
             }
             FileUtils.writeBytes(FileAccessPermission.Allowed, stage, fileSize, bytes, offset).getOrThrow()
-            if (offset + bytes.size == fileSize) {
+            if (completesFile) {
                 network.uploadFileFromLocal(stage, normalized, fileSize).getOrThrow()
             }
             true
         } finally {
-            if (offset + bytes.size == fileSize) FileUtils.deleteFile(FileAccessPermission.Allowed, stage)
+            if (completesFile) FileUtils.deleteFile(FileAccessPermission.Allowed, stage)
         }
     }
 

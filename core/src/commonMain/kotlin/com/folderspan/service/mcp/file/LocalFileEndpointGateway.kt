@@ -9,7 +9,9 @@ import com.folderspan.utils.FileUtils
 import com.folderspan.utils.PathUtils
 import com.folderspan.utils.SensitiveFileAccessPolicy
 import com.folderspan.utils.isRestrictedAliasFilesystemPath
+import com.folderspan.utils.isWriteRangeWithinFile
 import kotlinx.coroutines.Dispatchers
+import strings.AppStrings
 import kotlinx.coroutines.withContext
 
 class LocalFileEndpointGateway : FileEndpointGateway {
@@ -112,8 +114,8 @@ class LocalFileEndpointGateway : FileEndpointGateway {
     override suspend fun writeRange(path: String, fileSize: Long, offset: Long, bytes: ByteArray): Result<Boolean> =
         withContext(Dispatchers.Default) {
             runCatching {
-                if (fileSize < 0L || offset < 0L || offset + bytes.size > fileSize) {
-                    throw FileEndpointException(FileEndpointErrorCode.InvalidArgument, "write range is invalid")
+                if (!isWriteRangeWithinFile(fileSize, offset, bytes.size.toLong())) {
+                    throw FileEndpointException(FileEndpointErrorCode.InvalidArgument, AppStrings.error_write_range_invalid)
                 }
                 val resolved = requireOrdinaryPath(path, allowNonExistentLeaf = true)
                 rejectUnsafeLocalParent(resolved)
@@ -123,8 +125,14 @@ class LocalFileEndpointGateway : FileEndpointGateway {
 
     override suspend fun abortWrite(path: String): Result<Boolean> = withContext(Dispatchers.Default) {
         runCatching {
+            val normalized = normalizeEndpointPath(path, pathSeparator)
+            denySensitiveOrRestricted(normalized)
+            if (PathUtils.isSymbolicLink(FileAccessPermission.Allowed, normalized)) {
+                throw FileEndpointException(FileEndpointErrorCode.PermissionDenied, AppStrings.error_symbolic_links_not_accessible)
+            }
             val resolved = requireOrdinaryPath(path)
             val entry = FileUtils.getFile(FileAccessPermission.Allowed, resolved).getOrThrow()
+            rejectUnsafeLocalEntry(entry)
             FileUtils.deleteFile(FileAccessPermission.Allowed, entry.path).getOrThrow()
         }
     }
@@ -144,7 +152,7 @@ class LocalFileEndpointGateway : FileEndpointGateway {
 
     private fun rejectUnsafeLocalEntry(entry: com.folderspan.data.file.FileSimpleInfo) {
         if (!entry.isSymbolicLinkKnown || entry.isSymbolicLink || PathUtils.isSymbolicLink(FileAccessPermission.Allowed, entry.path)) {
-            throw FileEndpointException(FileEndpointErrorCode.PermissionDenied, "symbolic links are not accessible")
+            throw FileEndpointException(FileEndpointErrorCode.PermissionDenied, AppStrings.error_symbolic_links_not_accessible)
         }
     }
 

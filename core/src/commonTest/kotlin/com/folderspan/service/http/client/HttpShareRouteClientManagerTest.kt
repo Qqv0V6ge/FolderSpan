@@ -114,6 +114,7 @@ class HttpShareRouteClientManagerTest {
                 blockLength = 1L,
                 path = "/root/file.txt",
                 byteArray = byteArrayOf(1),
+                startOffset = 0L,
             ),
         ).forEach { result ->
             assertIs<ShareCapabilityUnsupportedException>(result.exceptionOrNull())

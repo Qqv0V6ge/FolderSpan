@@ -242,7 +242,7 @@ class HttpShareRouteClientManager : KoinComponent {
         blockLength: Long,
         path: String,
         byteArray: ByteArray,
-        startOffset: Long = -1L,
+        startOffset: Long,
     ): Result<Boolean> = try {
         requireCapability("上传") { upload }
         require(byteArray.size.toLong() == blockLength) { "写入数据大小与声明块长度不匹配" }

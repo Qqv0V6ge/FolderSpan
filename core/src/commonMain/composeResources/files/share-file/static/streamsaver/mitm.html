@@ -149,7 +149,7 @@ function onMessage (event) {
 if (window.opener) {
   // The opener can't listen to onload event, so we need to help em out!
   // (telling them that we are ready to accept postMessage's)
-  window.opener.postMessage('StreamSaver::loadedPopup', '*')
+  window.opener.postMessage('StreamSaver::loadedPopup', location.origin)
 }
 
 if (navigator.serviceWorker) {

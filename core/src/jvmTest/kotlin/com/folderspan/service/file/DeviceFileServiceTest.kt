@@ -20,6 +20,7 @@ import com.folderspan.ui.state.device.DeviceCertificateState
 import com.folderspan.ui.state.file.DrawerBookmarkType
 import com.folderspan.utils.DatabaseReady
 import com.folderspan.utils.SettingsUtils
+import strings.AppStrings
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import java.io.RandomAccessFile
@@ -194,6 +195,7 @@ class DeviceFileServiceTest {
                 path = target,
                 byteArray = data,
                 actualFileSizeText = data.size.toString(),
+                blockStartOffset = 0L,
             )
         )
         assertTrue(writeResult.getOrThrow())
@@ -336,7 +338,7 @@ class DeviceFileServiceTest {
         )
         assertTrue(largerRange.isSuccess)
 
-        val legacyOffset = deviceDirectService.prepareWriteBytes(
+        val missingOffset = deviceDirectService.prepareWriteBytes(
             token,
             WriteBytesRequest(
                 fileSize = largerThanGeneric,
@@ -347,7 +349,8 @@ class DeviceFileServiceTest {
                 actualFileSizeText = largerThanGeneric.toString(),
             ).toStreamRequest()
         )
-        assertEquals(HttpRouteClientManager.MAX_LENGTH.toLong(), legacyOffset.getOrThrow().blockOffset)
+        assertTrue(missingOffset.isFailure)
+        assertEquals(AppStrings.error_write_block_offset_invalid, missingOffset.exceptionOrNull()?.message)
         Unit
     }
 
@@ -569,6 +572,142 @@ class DeviceFileServiceTest {
         assertIs<AuthorityException>(create.exceptionOrNull())
         assertTrue(lookup.exceptionOrNull()?.message.orEmpty().contains("application_private_data"))
         assertFalse(lookup.exceptionOrNull()?.message.orEmpty().contains(protectedPath))
+    }
+
+    @Test
+    fun prepareWriteBytesRejectsOverflowingAndPastEndRanges() = runBlocking {
+        val database = createInMemoryDatabase()
+        val certificateState = DeviceCertificateState(database)
+        val service = DeviceFileService(certificateState)
+        val token = "file-admin"
+        certificateState.setTokenPermission(token, 1L)
+        val directory = Files.createTempDirectory("device-file-write-bounds")
+        val target = directory.resolve("data.bin").absolutePathString()
+
+        val overflowing = service.prepareWriteBytes(
+            token,
+            WriteBytesRequest(
+                fileSize = 1024L,
+                blockIndex = 0L,
+                blockLength = 8L,
+                path = target,
+                byteArray = ByteArray(8),
+                actualFileSizeText = "1024",
+                blockStartOffset = Long.MAX_VALUE - 4L,
+            ).toStreamRequest(),
+        )
+        val pastEnd = service.prepareWriteBytes(
+            token,
+            WriteBytesRequest(
+                fileSize = 1024L,
+                blockIndex = 0L,
+                blockLength = 16L,
+                path = target,
+                byteArray = ByteArray(16),
+                actualFileSizeText = "1024",
+                blockStartOffset = 1020L,
+            ).toStreamRequest(),
+        )
+
+        assertTrue(overflowing.isFailure)
+        assertTrue(pastEnd.isFailure)
+        assertEquals(AppStrings.error_write_block_range_exceeds_file, overflowing.exceptionOrNull()?.message)
+        assertEquals(AppStrings.error_write_block_range_exceeds_file, pastEnd.exceptionOrNull()?.message)
+    }
+
+    @Test
+    fun controlCopyRejectsNonOwnerTokenAndBlankRequestId() = runBlocking {
+        val database = createInMemoryDatabase()
+        val certificateState = DeviceCertificateState(database)
+        val service = DeviceFileCopyService(certificateState)
+        val ownerToken = "file-copy-owner"
+        val otherToken = "file-copy-other"
+        certificateState.setTokenPermission(ownerToken, 1L)
+        certificateState.setTokenPermission(otherToken, 1L)
+        val requestId = "copy-ownership-test"
+
+        assertTrue(RemoteCopyControlRegistry.register(requestId, ownerToken))
+        try {
+            val blankId = service.controlCopy(
+                ownerToken,
+                CopyPathControlRequest("", CopyPathControlAction.Cancel),
+            )
+            val stolen = service.controlCopy(
+                otherToken,
+                CopyPathControlRequest(requestId, CopyPathControlAction.Cancel),
+            )
+            val owned = service.controlCopy(
+                ownerToken,
+                CopyPathControlRequest(requestId, CopyPathControlAction.Cancel),
+            )
+
+            assertTrue(blankId.isFailure)
+            assertEquals(AppStrings.error_request_id_required, blankId.exceptionOrNull()?.message)
+            assertFalse(stolen.getOrThrow())
+            assertTrue(owned.getOrThrow())
+        } finally {
+            RemoteCopyControlRegistry.remove(requestId)
+        }
+    }
+
+    @Test
+    fun copyPathRejectsOccupiedRequestId() = runBlocking {
+        val database = createInMemoryDatabase()
+        val certificateState = DeviceCertificateState(database)
+        val service = DeviceFileCopyService(certificateState)
+        val token = "file-admin"
+        certificateState.setTokenPermission(token, 1L)
+        val directory = Files.createTempDirectory("device-file-copy-occupied")
+        val source = directory.resolve("src.txt")
+        val dest = directory.resolve("dest.txt")
+        Files.writeString(source, "copy-me")
+        val requestId = "copy-occupied-test"
+
+        assertTrue(RemoteCopyControlRegistry.register(requestId, token))
+        try {
+            val result = service.copyPath(
+                authToken = token,
+                request = CopyPathRequest(
+                    srcPath = source.absolutePathString(),
+                    destPath = dest.absolutePathString(),
+                    requestId = requestId,
+                ),
+                onProgress = {},
+            )
+
+            assertTrue(result.isFailure)
+            assertEquals(AppStrings.error_copy_request_id_invalid_or_occupied, result.exceptionOrNull()?.message)
+            assertTrue(Files.notExists(dest))
+        } finally {
+            RemoteCopyControlRegistry.remove(requestId)
+        }
+    }
+
+    @Test
+    fun copyPathRejectsBlankRequestId() = runBlocking {
+        val database = createInMemoryDatabase()
+        val certificateState = DeviceCertificateState(database)
+        val service = DeviceFileCopyService(certificateState)
+        val token = "file-admin"
+        certificateState.setTokenPermission(token, 1L)
+        val directory = Files.createTempDirectory("device-file-copy-blank-id")
+        val source = directory.resolve("src.txt")
+        val dest = directory.resolve("dest.txt")
+        Files.writeString(source, "copy-me")
+
+        val result = service.copyPath(
+            authToken = token,
+            request = CopyPathRequest(
+                srcPath = source.absolutePathString(),
+                destPath = dest.absolutePathString(),
+                requestId = "   ",
+            ),
+            onProgress = {},
+        )
+
+        assertTrue(result.isFailure)
+        assertEquals(AppStrings.error_request_id_required, result.exceptionOrNull()?.message)
+        assertTrue(Files.notExists(dest))
     }
 }
 

@@ -6,6 +6,7 @@ import com.folderspan.service.data.CopyPathControlAction
 import com.folderspan.service.data.CopyPathProgress
 import com.folderspan.service.data.CopyPathRequest
 import com.folderspan.service.data.CopyPathControlRequest
+import com.folderspan.service.data.resolveRequiredCopyRequestId
 import com.folderspan.service.data.AppendToFileRequest
 import com.folderspan.service.data.CreateFileRequest
 import com.folderspan.service.data.CreateFolderRequest
@@ -137,7 +138,7 @@ class WebRtcDeviceFileClient(
     ): Result<Boolean> {
         return controller.copyPeerPath(
             remoteId = remoteId,
-            request = CopyPathRequest(srcPath = srcPath, destPath = destPath, requestId = requestId.orEmpty()),
+            request = CopyPathRequest(srcPath = srcPath, destPath = destPath, requestId = resolveRequiredCopyRequestId(requestId)),
             onProgress = onProgress,
         )
     }

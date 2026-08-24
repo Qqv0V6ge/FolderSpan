@@ -61,7 +61,12 @@ class DeviceFileCopyService(
             onProgress(progress)
         }
 
-        RemoteCopyControlRegistry.register(request.requestId)
+        if (request.requestId.isBlank()) {
+            return Result.failure(IllegalArgumentException(AppStrings.error_request_id_required))
+        }
+        if (!RemoteCopyControlRegistry.register(request.requestId, authToken)) {
+            return Result.failure(IllegalArgumentException(AppStrings.error_copy_request_id_invalid_or_occupied))
+        }
 
         val copyResult = try {
             sourceInfo.getOrThrow().copyTo(
@@ -131,12 +136,24 @@ class DeviceFileCopyService(
         val authResult = ensureAuthorized(authToken)
         if (authResult.isFailure) return Result.failure(authResult.exceptionOrNull()!!)
         if (request.requestId.isBlank()) {
-            return Result.failure(IllegalArgumentException("请求标识不能为空"))
+            return Result.failure(IllegalArgumentException(AppStrings.error_request_id_required))
         }
         val updated = when (request.action) {
-            CopyPathControlAction.Pause -> RemoteCopyControlRegistry.update(request.requestId, RemoteCopyStatus.Paused)
-            CopyPathControlAction.Resume -> RemoteCopyControlRegistry.update(request.requestId, RemoteCopyStatus.Running)
-            CopyPathControlAction.Cancel -> RemoteCopyControlRegistry.update(request.requestId, RemoteCopyStatus.Cancelled)
+            CopyPathControlAction.Pause -> RemoteCopyControlRegistry.update(
+                request.requestId,
+                RemoteCopyStatus.Paused,
+                authToken,
+            )
+            CopyPathControlAction.Resume -> RemoteCopyControlRegistry.update(
+                request.requestId,
+                RemoteCopyStatus.Running,
+                authToken,
+            )
+            CopyPathControlAction.Cancel -> RemoteCopyControlRegistry.update(
+                request.requestId,
+                RemoteCopyStatus.Cancelled,
+                authToken,
+            )
         }
         return Result.success(updated)
     }
@@ -159,7 +176,7 @@ class DeviceFileCopyService(
                 if (!entry.isSymbolicLinkKnown || entry.isSymbolicLink ||
                     PathUtils.isSymbolicLink(FileAccessPermission.Allowed, entry.path)
                 ) {
-                    throw AuthorityException("symbolic links are not accessible")
+                    throw AuthorityException(AppStrings.error_symbolic_links_not_accessible)
                 }
                 SensitiveFileAccessPolicy.deniedException(entry.path)?.let { throw it }
                 val destinationPath = entry.path.replaceFirst(source.path, destinationRoot)

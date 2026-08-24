@@ -269,7 +269,7 @@ class FileRouteClient(
                         append(HttpHeaders.Accept, ContentType.Application.OctetStream.toString())
                     }
                     setFolderSpanRequestBody(
-                        ProtoBufCodec.encode(CopyPathRequest(srcPath, destPath, requestId.orEmpty())),
+                        ProtoBufCodec.encode(CopyPathRequest(srcPath, destPath, resolveRequiredCopyRequestId(requestId))),
                         manager.encryptedHttpTransport
                     )
                 }
@@ -414,7 +414,7 @@ class FileRouteClient(
         blockLength: Long,
         path: String,
         byteArray: ByteArray,
-        startOffset: Long = -1L,
+        startOffset: Long,
         requestId: String? = null,
         batchId: String? = null,
     ): Result<Boolean> {

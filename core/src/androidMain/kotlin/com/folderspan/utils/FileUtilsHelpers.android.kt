@@ -4,6 +4,7 @@ import android.os.ParcelFileDescriptor
 import com.folderspan.data.file.FileInfo
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.exception.AuthorityException
+import strings.AppStrings
 import com.folderspan.extensions.toFileSimpleInfo
 import com.folderspan.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_LENGTH
 import com.folderspan.privileged.PrivilegedFileAccess
@@ -396,6 +397,9 @@ fun localWriteBytes(
     data: ByteArray,
     offset: Long
 ): Result<Boolean> {
+    if (!isWriteRangeWithinFile(fileSize, offset, data.size.toLong())) {
+        return Result.failure(IllegalArgumentException(AppStrings.error_write_range_invalid))
+    }
     return try {
         File(path).parentFile?.let { parent ->
             if (!parent.exists() && !parent.mkdirs()) {
@@ -439,8 +443,8 @@ suspend fun localWriteByteRanges(
             }
             channel.ensureSize(fileSize)
             ranges.collect { (offset, data) ->
-                if (offset < 0L || offset + data.size > fileSize) {
-                    throw IllegalArgumentException("写入范围无效")
+                if (!isWriteRangeWithinFile(fileSize, offset, data.size.toLong())) {
+                    throw IllegalArgumentException(AppStrings.error_write_range_invalid)
                 }
                 channel.writeFully(data, offset)
                 onRangeWritten(offset, data.size)
@@ -461,6 +465,9 @@ fun remoteWriteBytes(
     data: ByteArray,
     offset: Long
 ): Result<Boolean> {
+    if (!isWriteRangeWithinFile(fileSize, offset, data.size.toLong())) {
+        return Result.failure(IllegalArgumentException(AppStrings.error_write_range_invalid))
+    }
     val mode = ParcelFileDescriptor.MODE_READ_WRITE or ParcelFileDescriptor.MODE_CREATE
     return client.openFile(path, mode).mapCatching { descriptor ->
         descriptor.use { item ->
@@ -499,8 +506,8 @@ suspend fun remoteWriteByteRanges(
                     channel.ensureSize(fileSize)
                 }
                 ranges.collect { (offset, data) ->
-                    if (offset < 0L || offset + data.size > fileSize) {
-                        throw IllegalArgumentException("写入范围无效")
+                    if (!isWriteRangeWithinFile(fileSize, offset, data.size.toLong())) {
+                        throw IllegalArgumentException(AppStrings.error_write_range_invalid)
                     }
                     channel.writeFully(data, offset)
                     onRangeWritten(offset, data.size)
@@ -523,8 +530,8 @@ suspend fun localWriteByteStream(
     onBytesWritten: suspend (offset: Long, bytesWritten: Int) -> Unit
 ): Result<Boolean> = withContext(Dispatchers.IO) {
     try {
-        if (startOffset < 0L || expectedBytes < 0L || startOffset + expectedBytes > fileSize) {
-            return@withContext Result.failure(IllegalArgumentException("写入范围无效"))
+        if (!isWriteRangeWithinFile(fileSize, startOffset, expectedBytes)) {
+            return@withContext Result.failure(IllegalArgumentException(AppStrings.error_write_range_invalid))
         }
         File(path).parentFile?.let { parent ->
             if (!parent.exists() && !parent.mkdirs()) {
@@ -578,8 +585,8 @@ suspend fun remoteWriteByteStream(
         )
     }
     try {
-        if (startOffset < 0L || expectedBytes < 0L || startOffset + expectedBytes > fileSize) {
-            return@withContext Result.failure(IllegalArgumentException("写入范围无效"))
+        if (!isWriteRangeWithinFile(fileSize, startOffset, expectedBytes)) {
+            return@withContext Result.failure(IllegalArgumentException(AppStrings.error_write_range_invalid))
         }
         val descriptor = openResult.getOrThrow()
         descriptor.use { item ->

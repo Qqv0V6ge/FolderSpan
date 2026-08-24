@@ -246,7 +246,7 @@ object WebInMemoryFileStore {
         if (fileSize < 0 || offset < 0 || fileSize > Int.MAX_VALUE.toLong() || offset > Int.MAX_VALUE.toLong()) {
             return Result.failure(Exception("无效的范围"))
         }
-        if (offset + data.size > fileSize) {
+        if (!isWriteRangeWithinFile(fileSize, offset, data.size.toLong())) {
             return Result.failure(Exception("无效的范围"))
         }
         val normalized = normalizePath(path)
@@ -308,7 +308,7 @@ object WebInMemoryFileStore {
         if (dataSize < 0) {
             return Result.failure(Exception("无效的范围"))
         }
-        if (offset + dataSize > fileSize) {
+        if (!isWriteRangeWithinFile(fileSize, offset, dataSize.toLong())) {
             return Result.failure(Exception("无效的范围"))
         }
         val normalized = normalizePath(path)

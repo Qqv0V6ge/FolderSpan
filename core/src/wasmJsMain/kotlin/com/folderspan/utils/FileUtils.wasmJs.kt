@@ -2,6 +2,7 @@ package com.folderspan.utils
 
 import com.folderspan.data.file.FileInfo
 import com.folderspan.data.file.FileSimpleInfo
+import strings.AppStrings
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 
@@ -266,8 +267,8 @@ actual object FileUtils {
         onBytesWritten: suspend (offset: Long, bytesWritten: Int) -> Unit,
     ): Result<Boolean> {
         if (!hasFileAccess(permission)) return deniedFileAccessResult()
-        if (startOffset < 0L || expectedBytes < 0L || startOffset + expectedBytes > fileSize) {
-            return Result.failure(IllegalArgumentException("写入范围无效"))
+        if (!isWriteRangeWithinFile(fileSize, startOffset, expectedBytes)) {
+            return Result.failure(IllegalArgumentException(AppStrings.error_write_range_invalid))
         }
         return writeBufferedByteStream(
             startOffset = startOffset,

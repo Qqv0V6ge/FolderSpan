@@ -1,5 +1,7 @@
 package com.folderspan.utils
 
+import strings.AppStrings
+
 internal suspend fun writeBufferedByteStream(
     startOffset: Long,
     expectedBytes: Long,
@@ -9,7 +11,7 @@ internal suspend fun writeBufferedByteStream(
     onBytesWritten: suspend (offset: Long, bytesWritten: Int) -> Unit,
 ): Result<Boolean> {
     return runCatching {
-        require(startOffset >= 0L && expectedBytes >= 0L) { "写入范围无效" }
+        require(startOffset >= 0L && expectedBytes >= 0L) { AppStrings.error_write_range_invalid }
         if (expectedBytes == 0L) return@runCatching true
 
         val safeBufferSize = bufferSize.coerceAtLeast(1)

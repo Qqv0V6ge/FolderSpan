@@ -170,6 +170,13 @@
     <string name="operation_ignore_network_read_not_supported">当前网络磁盘不支持读取 ignore 文件</string>
     <string name="error_parameter_invalid">参数错误</string>
     <string name="error_path_access_denied">没有权限访问该路径</string>
+    <string name="error_copy_request_id_invalid_or_occupied">复制请求标识无效或已被占用</string>
+    <string name="error_request_id_required">请求标识不能为空</string>
+    <string name="error_auth_request_origin_invalid">认证请求来源无效</string>
+    <string name="error_write_range_invalid">写入范围无效</string>
+    <string name="error_write_block_range_exceeds_file">块范围超过文件大小</string>
+    <string name="error_write_block_offset_invalid">块偏移无效</string>
+    <string name="error_symbolic_links_not_accessible">符号链接不可访问</string>
     <string name="device_direct_copy_not_supported">当前设备不支持设备内直接复制</string>
     <string name="network_protocol_not_supported">当前平台不支持该网络协议</string>
     <string name="ui_reorder">调整顺序</string>

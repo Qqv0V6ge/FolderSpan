@@ -1,5 +1,6 @@
 package com.folderspan.shizuku
 
+import android.content.Context
 import android.os.*
 import android.system.Os
 import android.system.OsConstants
@@ -72,6 +73,15 @@ class ShizukuFileService : Binder(), IInterface {
 
     override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
         val out = reply ?: return super.onTransact(code, data, reply, flags)
+        if (!isCallerAuthorized()) {
+            if (code == ShizukuTransactions.TRANSACTION_DESTROY) {
+                out.writeNoException()
+                out.writeInt(0)
+                return true
+            }
+            out.writeException(SecurityException("unauthorized caller"))
+            return true
+        }
         return when (code) {
             ShizukuTransactions.TRANSACTION_LIST_CHILDREN -> {
                 data.enforceInterface(ShizukuTransactions.DESCRIPTOR)
@@ -234,6 +244,24 @@ class ShizukuFileService : Binder(), IInterface {
             is Exception -> this
             else -> RuntimeException(message ?: "Unknown error", this)
         }
+    }
+
+    private fun isCallerAuthorized(): Boolean {
+        val callingUid = getCallingUid()
+        val context = resolveApplicationContext() ?: return false
+        val packages = context.packageManager.getPackagesForUid(callingUid) ?: return false
+        return packages.contains(context.packageName) || packages.contains(APP_PACKAGE_NAME)
+    }
+
+    private fun resolveApplicationContext(): Context? {
+        return runCatching {
+            val activityThread = Class.forName("android.app.ActivityThread")
+            activityThread.getMethod("currentApplication").invoke(null) as? Context
+        }.getOrNull()
+    }
+
+    private companion object {
+        const val APP_PACKAGE_NAME = "com.folderspan"
     }
 
     private fun listChildren(path: String): List<FileSimpleInfo> {

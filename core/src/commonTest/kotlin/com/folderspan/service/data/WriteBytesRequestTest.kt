@@ -1,5 +1,6 @@
 package com.folderspan.service.data
 
+import strings.AppStrings
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -50,14 +51,14 @@ class WriteBytesRequestTest {
             blockStartOffset = 512L,
         )
 
-        val resolved = request.resolveBlockStartOffset(defaultBlockSize = 1024L)
+        val resolved = request.resolveBlockStartOffset()
 
         assertTrue(resolved.isSuccess)
         assertEquals(512L, resolved.getOrThrow())
     }
 
     @Test
-    fun resolveBlockStartOffsetFallsBackToBlockIndex() {
+    fun resolveBlockStartOffsetRejectsMissingOffset() {
         val request = WriteBytesRequest(
             fileSize = 1024L,
             blockIndex = 2L,
@@ -66,10 +67,10 @@ class WriteBytesRequestTest {
             byteArray = byteArrayOf(1, 2, 3),
         )
 
-        val resolved = request.resolveBlockStartOffset(defaultBlockSize = 128L)
+        val resolved = request.resolveBlockStartOffset()
 
-        assertTrue(resolved.isSuccess)
-        assertEquals(256L, resolved.getOrThrow())
+        assertTrue(resolved.isFailure)
+        assertEquals(AppStrings.error_write_block_offset_invalid, resolved.exceptionOrNull()?.message)
     }
 
     @Test
@@ -98,7 +99,7 @@ class WriteBytesRequestTest {
             blockStartOffset = 512L,
         )
 
-        val resolved = request.resolveBlockStartOffset(defaultBlockSize = 1024L)
+        val resolved = request.resolveBlockStartOffset()
 
         assertTrue(resolved.isSuccess)
         assertEquals(512L, resolved.getOrThrow())

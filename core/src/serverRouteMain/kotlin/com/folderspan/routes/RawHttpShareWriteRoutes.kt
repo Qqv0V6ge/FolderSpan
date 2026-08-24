@@ -177,8 +177,7 @@ internal suspend fun writeSharedUploadBlock(
     bodyReader: RawHttpRequestBodyReader? = null,
 ): Result<Boolean> = runCatching {
     val fileSize = metadata.resolveFileSize().getOrThrow()
-    val blockOffset = metadata.resolveBlockStartOffset(HttpRouteClientManager.DEVICE_DIRECT_STREAM_RANGE_BYTES.toLong())
-        .getOrThrow()
+    val blockOffset = metadata.resolveBlockStartOffset().getOrThrow()
     val blockLength = metadata.blockLength
     val maxBlockLength = HttpRouteClientManager.DEVICE_DIRECT_STREAM_RANGE_BYTES.toLong()
     require(blockLength >= 0L && blockLength <= maxBlockLength && blockOffset >= 0L && blockOffset + blockLength <= fileSize) {

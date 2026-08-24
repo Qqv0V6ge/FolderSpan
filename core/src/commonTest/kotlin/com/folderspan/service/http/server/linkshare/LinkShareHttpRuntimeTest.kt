@@ -112,7 +112,10 @@ class LinkShareHttpRuntimeTest {
 
         assertEquals(200, preflight?.statusCode)
         assertEquals("https://192.168.1.20:1204", preflight?.header("Access-Control-Allow-Origin"))
-        assertEquals("X-API-Request, Content-Type", preflight?.header("Access-Control-Allow-Headers"))
+        assertEquals(
+            "Authorization, Content-Type, Content-Range, Range, X-API-Request, X-Requested-With",
+            preflight?.header("Access-Control-Allow-Headers"),
+        )
         assertEquals("true", preflight?.header("Access-Control-Allow-Credentials"))
         assertEquals(403, rejected?.statusCode)
         assertEquals(403, rebinding?.statusCode)
@@ -129,6 +132,8 @@ class LinkShareHttpRuntimeTest {
         val mitmCsp = mitm.first { it.name == "Content-Security-Policy" }.value
         assertFalse(normalCsp.contains("script-src 'self' 'unsafe-inline'"))
         assertContains(mitmCsp, "script-src 'self' 'unsafe-inline'")
+        assertContains(normalCsp, "frame-ancestors 'none'")
+        assertContains(mitmCsp, "frame-ancestors 'self'")
     }
 
     @Test
@@ -143,7 +148,7 @@ class LinkShareHttpRuntimeTest {
 
         assertEquals("text/javascript", sw.first { it.name == "Content-Type" }.value)
         assertEquals("no-store", sw.first { it.name == "Cache-Control" }.value)
-        assertEquals("/", sw.first { it.name == "Service-Worker-Allowed" }.value)
+        assertEquals("/static/streamsaver/", sw.first { it.name == "Service-Worker-Allowed" }.value)
         assertEquals("10", sw.first { it.name == "Content-Length" }.value)
         assertEquals("text/html", mitm.first { it.name == "Content-Type" }.value)
         assertEquals("no-store", mitm.first { it.name == "Cache-Control" }.value)

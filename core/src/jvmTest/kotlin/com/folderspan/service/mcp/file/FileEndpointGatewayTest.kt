@@ -8,6 +8,7 @@ import com.folderspan.data.main.network.NetworkProtocol
 import com.folderspan.exception.AuthorityException
 import com.folderspan.service.mcp.automation.toMcpAutomationException
 import com.folderspan.utils.FileSensitivity
+import strings.AppStrings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
@@ -240,6 +241,48 @@ class FileEndpointGatewayTest {
             assertEquals("hello", range.bytes.decodeToString())
         } finally {
             directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun abortWriteRejectsSymlinkWithoutDeletingTarget() = runBlocking(Dispatchers.IO) {
+        val directory = Files.createTempDirectory("mcp-abort-link-")
+        try {
+            val target = Files.writeString(directory.resolve("notes.txt"), "keep-me")
+            val link = directory.resolve("notes-link.txt")
+            runCatching { Files.createSymbolicLink(link, target) }.getOrNull() ?: return@runBlocking
+            val gateway = LocalFileEndpointGateway()
+
+            val aborted = gateway.abortWrite(link.toString())
+            val error = assertIs<FileEndpointException>(aborted.exceptionOrNull())
+
+            assertEquals(FileEndpointErrorCode.PermissionDenied, error.code)
+            assertEquals(AppStrings.error_symbolic_links_not_accessible, error.message)
+            assertEquals("keep-me", Files.readString(target))
+            assertTrue(Files.exists(link))
+        } finally {
+            directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun writeRangeRejectsOverflowingOffset() = runBlocking(Dispatchers.IO) {
+        val directory = Files.createTempDirectory("mcp-write-overflow-").toFile()
+        try {
+            val gateway = LocalFileEndpointGateway()
+            val target = File(directory, "data.bin")
+            val overflow = gateway.writeRange(
+                path = target.absolutePath,
+                fileSize = 8L,
+                offset = Long.MAX_VALUE - 4L,
+                bytes = "xx".encodeToByteArray(),
+            )
+            val error = assertIs<FileEndpointException>(overflow.exceptionOrNull())
+            assertEquals(FileEndpointErrorCode.InvalidArgument, error.code)
+            assertEquals(AppStrings.error_write_range_invalid, error.message)
+            assertFalse(target.exists())
+        } finally {
+            directory.deleteRecursively()
         }
     }
 

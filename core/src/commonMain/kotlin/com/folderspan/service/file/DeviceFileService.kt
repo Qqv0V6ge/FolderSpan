@@ -16,6 +16,7 @@ import com.folderspan.utils.LogKit
 import com.folderspan.utils.PathUtils
 import com.folderspan.utils.SettingsUtils
 import com.folderspan.utils.SensitiveFileAccessPolicy
+import com.folderspan.utils.isWriteRangeWithinFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -238,13 +239,11 @@ class DeviceFileService(
         if (request.blockLength > maxBlockSize) {
             return Result.failure(IllegalArgumentException("单次写入数据过大"))
         }
-        // 旧客户端没有 blockStartOffset，只能按历史 8MB blockIndex 解释偏移。
-        val blockOffset = request.resolveBlockStartOffset(MAX_LENGTH.toLong()).getOrElse {
+        val blockOffset = request.resolveBlockStartOffset().getOrElse {
             return Result.failure(it)
         }
-        val blockEnd = blockOffset + request.blockLength
-        if (blockEnd > resolvedFileSize) {
-            return Result.failure(IllegalArgumentException("块范围超过文件大小"))
+        if (!isWriteRangeWithinFile(resolvedFileSize, blockOffset, request.blockLength)) {
+            return Result.failure(IllegalArgumentException(AppStrings.error_write_block_range_exceeds_file))
         }
         return Result.success(
             PreparedWriteBytesRequest(

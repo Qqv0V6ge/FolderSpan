@@ -177,7 +177,7 @@
         response.headers['Content-Length'] = opts.size
       }
 
-      const args = [ response, '*', [ channel.port2 ] ]
+      const args = [ response, location.origin, [ channel.port2 ] ]
 
       if (supportsTransferable) {
         const transformer = downloadStrategy === 'iframe' ? undefined : {

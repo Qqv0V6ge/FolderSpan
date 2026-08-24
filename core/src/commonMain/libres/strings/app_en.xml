@@ -170,6 +170,13 @@
     <string name="operation_ignore_network_read_not_supported">The current network drive cannot read ignore files</string>
     <string name="error_parameter_invalid">Invalid parameter</string>
     <string name="error_path_access_denied">You do not have permission to access this path</string>
+    <string name="error_copy_request_id_invalid_or_occupied">Copy request identifier is invalid or already in use</string>
+    <string name="error_request_id_required">Request identifier cannot be empty</string>
+    <string name="error_auth_request_origin_invalid">Authentication request origin is invalid</string>
+    <string name="error_write_range_invalid">Write range is invalid</string>
+    <string name="error_write_block_range_exceeds_file">Block range exceeds file size</string>
+    <string name="error_write_block_offset_invalid">Block offset is invalid</string>
+    <string name="error_symbolic_links_not_accessible">Symbolic links are not accessible</string>
     <string name="device_direct_copy_not_supported">This device does not support direct on-device copying</string>
     <string name="network_protocol_not_supported">This platform does not support the network protocol</string>
     <string name="ui_reorder">Reorder</string>

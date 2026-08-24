@@ -7,6 +7,7 @@ import com.folderspan.data.main.device.DeviceType
 import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.ui.state.file.ShareTokenFingerprint
 import com.folderspan.ui.state.main.NotificationState
+import strings.AppStrings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -466,6 +467,39 @@ class LinkShareRouteDispatcherJvmTest {
                 assertEquals(302, response.statusCode, response.bodyText())
                 assertEquals("/", response.header("Location"))
                 assertTrue(state.pendingLinkShareDevices.isEmpty())
+                assertTrue(state.authorizedLinkShareDevices.keys.any { device -> device.id == CLIENT_ID })
+            }
+        }
+    }
+
+    @Test
+    fun passwordAuthRejectsCrossOriginAndMissingOrigin() = runBlocking(Dispatchers.IO) {
+        withTestKoin {
+            withSharedDirectory { root, state ->
+                state.files.add(root)
+                state.updateLinkShareDefaults(allowHidden = false, files = listOf(root))
+                state.updateConnectPassword(LINK_PASSWORD)
+                val dispatcher = dispatcher(state)
+
+                val crossOrigin = dispatcher.dispatch(
+                    passwordAuthRequest(LINK_PASSWORD, origin = "https://evil.example")
+                )
+                assertEquals(403, crossOrigin.statusCode, crossOrigin.bodyText())
+                assertEquals(AppStrings.error_auth_request_origin_invalid, crossOrigin.bodyText())
+                assertTrue(state.authorizedLinkShareDevices.isEmpty())
+
+                val missingOrigin = dispatcher.dispatch(
+                    passwordAuthRequest(LINK_PASSWORD, origin = null)
+                )
+                assertEquals(403, missingOrigin.statusCode, missingOrigin.bodyText())
+                assertEquals(AppStrings.error_auth_request_origin_invalid, missingOrigin.bodyText())
+                assertTrue(state.authorizedLinkShareDevices.isEmpty())
+
+                val sameOrigin = dispatcher.dispatch(
+                    passwordAuthRequest(LINK_PASSWORD, origin = "http://127.0.0.1")
+                )
+                assertEquals(302, sameOrigin.statusCode, sameOrigin.bodyText())
+                assertEquals("/", sameOrigin.header("Location"))
                 assertTrue(state.authorizedLinkShareDevices.keys.any { device -> device.id == CLIENT_ID })
             }
         }
@@ -1141,17 +1175,26 @@ class LinkShareRouteDispatcherJvmTest {
         clientId: String = CLIENT_ID,
         rawUri: String = "/auth",
         remoteHost: String = CLIENT_IP,
+        origin: String? = "http://127.0.0.1",
+        host: String = "127.0.0.1",
+        port: Int = 80,
+        scheme: String = "http",
     ): LinkShareHttpRequest {
         val body = "pwd=$password&redirect=%2F".encodeToByteArray()
+        val headers = buildList {
+            add("User-Agent" to USER_AGENT)
+            add("Cookie" to "FolderSpanLinkShareClient=$clientId")
+            add("Content-Length" to body.size.toString())
+            if (origin != null) add("Origin" to origin)
+        }
         return LinkShareHttpRequest.from(
             method = "POST",
             rawUri = rawUri,
-            headers = linkShareHeadersOf(
-                "User-Agent" to USER_AGENT,
-                "Cookie" to "FolderSpanLinkShareClient=$clientId",
-                "Content-Length" to body.size.toString(),
-            ),
+            headers = linkShareHeadersOf(*headers.toTypedArray()),
             remoteHost = remoteHost,
+            scheme = scheme,
+            host = host,
+            port = port,
             body = LinkShareHttpRequestBody.Bytes(body),
         )
     }

@@ -21,7 +21,7 @@ object LinkShareHttpHeaderPolicies {
         }
         return LinkShareHttpResponse.bytes(
             statusCode = 200,
-            headers = corsHeaders(request, origin),
+            headers = corsHeaders(origin),
         )
     }
 
@@ -33,7 +33,7 @@ object LinkShareHttpHeaderPolicies {
         if (!isSameOrigin(origin, request.host, request.port, request.scheme, advertisedHosts)) {
             return emptyList()
         }
-        return corsHeaders(request, origin)
+        return corsHeaders(origin)
     }
 
     fun securityHeaders(path: String): List<LinkShareHttpHeader> {
@@ -41,7 +41,10 @@ object LinkShareHttpHeaderPolicies {
         return listOf(
             LinkShareHttpHeader(
                 "Content-Security-Policy",
-                buildCsp(allowInlineScript = isStreamSaverMitm),
+                buildCsp(
+                    allowInlineScript = isStreamSaverMitm,
+                    frameAncestors = if (isStreamSaverMitm) "'self'" else "'none'",
+                ),
             ),
             LinkShareHttpHeader("X-Content-Type-Options", "nosniff"),
             LinkShareHttpHeader("X-Frame-Options", if (isStreamSaverMitm) "SAMEORIGIN" else "DENY"),
@@ -58,7 +61,7 @@ object LinkShareHttpHeaderPolicies {
             "streamsaver/sw.js" -> LinkShareStaticContentMetadata(
                 contentType = contentTypeForPath(staticPath),
                 cacheControl = "no-store",
-                extraHeaders = listOf(LinkShareHttpHeader("Service-Worker-Allowed", "/")),
+                extraHeaders = listOf(LinkShareHttpHeader("Service-Worker-Allowed", "/static/streamsaver/")),
             )
 
             "streamsaver/mitm.html" -> LinkShareStaticContentMetadata(
@@ -127,22 +130,19 @@ object LinkShareHttpHeaderPolicies {
         return originHost.equals(normalizedRequestHost, ignoreCase = true) && parsed.port == requestPort
     }
 
-    private fun corsHeaders(request: LinkShareHttpRequest, origin: String): List<LinkShareHttpHeader> {
-        val requestHeaders = request.header("Access-Control-Request-Headers")
-            ?.takeIf { item -> item.isNotBlank() }
-            ?: DEFAULT_CORS_ALLOW_HEADERS
+    private fun corsHeaders(origin: String): List<LinkShareHttpHeader> {
         return listOf(
             LinkShareHttpHeader("Access-Control-Allow-Origin", origin),
             LinkShareHttpHeader("Vary", "Origin"),
             LinkShareHttpHeader("Access-Control-Allow-Methods", DEFAULT_CORS_ALLOW_METHODS),
-            LinkShareHttpHeader("Access-Control-Allow-Headers", requestHeaders),
+            LinkShareHttpHeader("Access-Control-Allow-Headers", DEFAULT_CORS_ALLOW_HEADERS),
             LinkShareHttpHeader("Access-Control-Expose-Headers", DEFAULT_CORS_EXPOSE_HEADERS),
             LinkShareHttpHeader("Access-Control-Allow-Credentials", "true"),
             LinkShareHttpHeader("Access-Control-Max-Age", "86400"),
         )
     }
 
-    private fun buildCsp(allowInlineScript: Boolean): String {
+    private fun buildCsp(allowInlineScript: Boolean, frameAncestors: String): String {
         val scriptSrc = buildString {
             append("script-src 'self'")
             if (allowInlineScript) {
@@ -153,7 +153,7 @@ object LinkShareHttpHeaderPolicies {
             "default-src 'self'",
             "base-uri 'self'",
             "object-src 'none'",
-            "frame-ancestors 'self'",
+            "frame-ancestors $frameAncestors",
             "form-action 'self'",
             "img-src 'self' data:",
             "font-src 'self'",

@@ -3,6 +3,7 @@ package com.folderspan.service.mcp.file
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlin.io.encoding.Base64
+import strings.AppStrings
 
 @Serializable
 enum class FileWriteMode {
@@ -215,7 +216,7 @@ class FileContentWriter(
             throw FileEndpointException(FileEndpointErrorCode.PermissionDenied, "file is not writable")
         }
         if (!entry.isSymbolicLinkKnown || entry.isSymbolicLink) {
-            throw FileEndpointException(FileEndpointErrorCode.PermissionDenied, "symbolic links are not accessible")
+            throw FileEndpointException(FileEndpointErrorCode.PermissionDenied, AppStrings.error_symbolic_links_not_accessible)
         }
     }
 

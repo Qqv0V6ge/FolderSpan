@@ -6,6 +6,7 @@ import com.folderspan.service.http.tls.DeviceIdentityProof
 import com.folderspan.data.main.device.DeviceConnectType
 import com.folderspan.ui.state.file.DrawerBookmarkType
 import com.folderspan.ui.state.file.FileShareStatus
+import strings.AppStrings
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.protobuf.ProtoNumber
@@ -71,19 +72,11 @@ data class WriteBytesRequest(
         }
     }
 
-    fun resolveBlockStartOffset(defaultBlockSize: Long): Result<Long> {
-        if (blockStartOffset >= 0L) {
-            return Result.success(blockStartOffset)
+    fun resolveBlockStartOffset(): Result<Long> {
+        if (blockStartOffset < 0L) {
+            return Result.failure(IllegalArgumentException(AppStrings.error_write_block_offset_invalid))
         }
-        if (blockIndex < 0L || defaultBlockSize <= 0L) {
-            return Result.failure(IllegalArgumentException("块偏移无效"))
-        }
-        val offset = blockIndex * defaultBlockSize
-        return if (blockIndex != 0L && offset / blockIndex != defaultBlockSize) {
-            Result.failure(IllegalArgumentException("块偏移溢出"))
-        } else {
-            Result.success(offset)
-        }
+        return Result.success(blockStartOffset)
     }
 }
 
@@ -109,19 +102,11 @@ data class WriteBytesStreamRequest(
         }
     }
 
-    fun resolveBlockStartOffset(defaultBlockSize: Long): Result<Long> {
-        if (blockStartOffset >= 0L) {
-            return Result.success(blockStartOffset)
+    fun resolveBlockStartOffset(): Result<Long> {
+        if (blockStartOffset < 0L) {
+            return Result.failure(IllegalArgumentException(AppStrings.error_write_block_offset_invalid))
         }
-        if (blockIndex < 0L || defaultBlockSize <= 0L) {
-            return Result.failure(IllegalArgumentException("块偏移无效"))
-        }
-        val offset = blockIndex * defaultBlockSize
-        return if (blockIndex != 0L && offset / blockIndex != defaultBlockSize) {
-            Result.failure(IllegalArgumentException("块偏移溢出"))
-        } else {
-            Result.success(offset)
-        }
+        return Result.success(blockStartOffset)
     }
 }
 
@@ -255,6 +240,12 @@ data class CopyPathRequest(
     @ProtoNumber(2) val destPath: String,
     @ProtoNumber(3) val requestId: String = "",
 )
+
+fun resolveRequiredCopyRequestId(requestId: String?): String {
+    val trimmed = requestId?.trim().orEmpty()
+    if (trimmed.isNotEmpty()) return trimmed
+    return "copy:${kotlin.random.Random.nextLong().toULong().toString(16)}"
+}
 
 @Serializable
 enum class CopyPathControlAction {

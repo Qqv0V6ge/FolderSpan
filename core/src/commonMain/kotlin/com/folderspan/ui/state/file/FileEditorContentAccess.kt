@@ -378,7 +378,7 @@ private class LambdaFileEditorContentSource(
             return Result.failure(FileEditorUnsupportedOperationException("等长范围写入"))
         }
         if (startOffset < 0L || startOffset + data.size.toLong() > size) {
-            return Result.failure(IllegalArgumentException("写入范围无效"))
+            return Result.failure(IllegalArgumentException(AppStrings.error_write_range_invalid))
         }
         val validation = validateSnapshot(expectedSnapshot)
         if (validation.isFailure) {

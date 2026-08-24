@@ -5,6 +5,7 @@ package com.folderspan.utils
 import com.folderspan.data.file.FileInfo
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.exception.AuthorityException
+import strings.AppStrings
 import kotlinx.cinterop.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -362,6 +363,9 @@ actual object FileUtils {
                 if (PathUtils.isSymbolicLink(permission, normalizedPath)) {
                     return@withSecurityScopeIfNeeded symbolicLinkAccessFailure()
                 }
+                if (!isWriteRangeWithinFile(fileSize, offset, data.size.toLong())) {
+                    return@withSecurityScopeIfNeeded Result.failure(IllegalArgumentException(AppStrings.error_write_range_invalid))
+                }
                 runCatching {
                     val fd = openFileDescriptor(normalizedPath, O_RDWR or O_CREAT)
                     try {
@@ -407,8 +411,8 @@ actual object FileUtils {
                         truncateFile(fd, fileSize)
                     }
                     ranges.collect { (offset, data) ->
-                        if (offset < 0L || offset + data.size > fileSize) {
-                            throw IllegalArgumentException("写入范围无效")
+                        if (!isWriteRangeWithinFile(fileSize, offset, data.size.toLong())) {
+                            throw IllegalArgumentException(AppStrings.error_write_range_invalid)
                         }
                         writeBytesAt(fd, data, offset)
                         onRangeWritten(offset, data.size)
@@ -440,8 +444,8 @@ actual object FileUtils {
                 return@withSecurityScopeIfNeeded symbolicLinkAccessFailure()
             }
             runCatching {
-                if (startOffset < 0L || expectedBytes < 0L || startOffset + expectedBytes > fileSize) {
-                    throw IllegalArgumentException("写入范围无效")
+                if (!isWriteRangeWithinFile(fileSize, startOffset, expectedBytes)) {
+                    throw IllegalArgumentException(AppStrings.error_write_range_invalid)
                 }
                 val fd = openFileDescriptor(normalizedPath, O_RDWR or O_CREAT)
                 try {
