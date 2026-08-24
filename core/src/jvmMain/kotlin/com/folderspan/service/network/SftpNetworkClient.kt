@@ -10,9 +10,6 @@ import com.folderspan.utils.LogKit
 import com.folderspan.utils.NetworkHostUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okio.FileSystem
-import okio.Path.Companion.toPath
-import okio.buffer
 import org.apache.sshd.client.SshClient
 import org.apache.sshd.client.config.hosts.KnownHostEntry
 import org.apache.sshd.client.keyverifier.RejectAllServerKeyVerifier
@@ -105,7 +102,7 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient, 
         return withClient { client ->
             val target = normalizePath(path)
             val entries = client.readDir(target)
-                .filterNot { entry -> entry.filename == "." || entry.filename == ".." }
+                .filterNot { entry -> isUnsafeNetworkPathSegment(entry.filename) }
                 .map { entry ->
                     val attrs = entry.attributes
                     val modified = parseFileTime(attrs.modifyTime)
@@ -131,9 +128,11 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient, 
         onProgress: (Long, Long) -> Unit
     ): Result<Boolean> {
         return withClient { client ->
-            client.read(normalizePath(remotePath)).use { input ->
-                FileSystem.SYSTEM.sink(localPath.toPath()).buffer().use { sink ->
-                    copyStreamWithProgress(input, sink.outputStream(), size, onProgress)
+            openLocalSinkNoFollow(localPath).use { channel ->
+                client.read(normalizePath(remotePath)).use { input ->
+                    java.nio.channels.Channels.newOutputStream(channel).use { output ->
+                        copyStreamWithProgress(input, output, size, onProgress)
+                    }
                 }
             }
             true
@@ -222,6 +221,7 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient, 
     }
 
     private fun joinPath(base: String, name: String): String {
+        require(!isUnsafeNetworkPathSegment(name)) { "远程路径段无效" }
         val normalized = if (base.endsWith("/")) base else "$base/"
         return normalized + name
     }

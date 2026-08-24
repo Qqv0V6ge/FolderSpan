@@ -15,6 +15,7 @@ import io.ktor.utils.io.ByteReadChannel
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -145,6 +146,30 @@ class WebDavNetworkClientTest {
         assertEquals("session-token", request.headers["X-Custom-Auth"])
     }
 
+    @Test
+    fun listSkipsUnsafeAndUnrelatedHrefEntries() = runBlocking {
+        val engine = MockEngine {
+            respond(
+                content = ByteReadChannel(UNSAFE_PROPFIND_RESPONSE),
+                status = HttpStatusCode.MultiStatus,
+                headers = headersOf(HttpHeaders.ContentType, "application/xml"),
+            )
+        }
+        val client = WebDavNetworkClient(
+            buildNetwork(WebDavDriveExtras()),
+            HttpClient(engine),
+        )
+
+        val entries = client.list("/").getOrThrow()
+
+        assertEquals(1, entries.size)
+        assertEquals("file.txt", entries.single().name)
+        assertEquals("/file.txt", entries.single().path)
+        assertFalse(entries.any { entry -> entry.path.contains("..") })
+        assertFalse(entries.any { entry -> entry.path.contains("secret") })
+        assertFalse(entries.any { entry -> entry.path.contains("other") })
+    }
+
     private fun buildNetwork(webdav: WebDavDriveExtras): Network {
         return Network(
             name = "WebDav",
@@ -175,6 +200,47 @@ class WebDavNetworkClientTest {
       <d:prop>
         <d:displayname>file.txt</d:displayname>
         <d:getcontentlength>12</d:getcontentlength>
+      </d:prop>
+    </d:propstat>
+  </d:response>
+</d:multistatus>
+"""
+
+        private const val UNSAFE_PROPFIND_RESPONSE = """
+<?xml version=\"1.0\" encoding=\"utf-8\"?>
+<d:multistatus xmlns:d=\"DAV:\">
+  <d:response>
+    <d:href>/webdav/</d:href>
+    <d:propstat>
+      <d:prop>
+        <d:resourcetype><d:collection/></d:resourcetype>
+      </d:prop>
+    </d:propstat>
+  </d:response>
+  <d:response>
+    <d:href>/webdav/file.txt</d:href>
+    <d:propstat>
+      <d:prop>
+        <d:displayname>file.txt</d:displayname>
+        <d:getcontentlength>12</d:getcontentlength>
+      </d:prop>
+    </d:propstat>
+  </d:response>
+  <d:response>
+    <d:href>/webdav/../secret.txt</d:href>
+    <d:propstat>
+      <d:prop>
+        <d:displayname>secret.txt</d:displayname>
+        <d:getcontentlength>4</d:getcontentlength>
+      </d:prop>
+    </d:propstat>
+  </d:response>
+  <d:response>
+    <d:href>/other/escaped.txt</d:href>
+    <d:propstat>
+      <d:prop>
+        <d:displayname>escaped.txt</d:displayname>
+        <d:getcontentlength>4</d:getcontentlength>
       </d:prop>
     </d:propstat>
   </d:response>

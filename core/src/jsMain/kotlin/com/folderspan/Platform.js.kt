@@ -3,6 +3,8 @@ package com.folderspan
 import com.folderspan.data.main.device.DeviceType
 import com.folderspan.service.data.ConnectType
 import com.folderspan.service.data.SocketDevice
+import com.folderspan.settings.AesGcmSettingsSecretVault
+import com.folderspan.settings.SensitiveSettings
 import com.folderspan.utils.PathUtils
 import com.folderspan.utils.SettingsUtils.KEY_DEVICE_ID
 import com.folderspan.utils.SettingsUtils.KEY_DEVICE_NAME
@@ -13,7 +15,8 @@ import kotlinx.browser.window
 import kotlin.random.Random
 
 actual fun createSettings(): Settings {
-    val settings = StorageSettings()
+    val plaintext = StorageSettings()
+    val settings = SensitiveSettings(plaintext, AesGcmSettingsSecretVault(plaintext))
     val userAgent = window.navigator.userAgent
     if (!settings.hasKey(KEY_DEVICE_NAME) || settings.getString(KEY_DEVICE_NAME, "").isBlank()) {
         settings.putString(KEY_DEVICE_NAME, buildUserAgentDisplayName(userAgent))

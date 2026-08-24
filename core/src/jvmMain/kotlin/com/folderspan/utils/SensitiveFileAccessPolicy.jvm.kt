@@ -4,11 +4,17 @@ import com.folderspan.cleanup.resolveDesktopApplicationDataDirectory
 
 internal actual fun platformSensitivePathRules(): List<SensitivePathRule> {
     val applicationDataDirectory = resolveDesktopApplicationDataDirectory()
+    val cacheDirectory = applicationDataDirectory.resolve("cache")
     return listOf(
         SensitivePathRule(
             path = applicationDataDirectory.toString(),
             sensitivity = FileSensitivity.Critical,
             category = "application_private_data",
+        ),
+        SensitivePathRule(
+            path = cacheDirectory.toString(),
+            sensitivity = FileSensitivity.Sensitive,
+            category = "application_cache",
         ),
         SensitivePathRule(
             path = applicationDataDirectory.resolve("pro_http_cache").toString(),

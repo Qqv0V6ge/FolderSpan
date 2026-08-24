@@ -92,8 +92,15 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
         onProgress: (Long, Long) -> Unit
     ): Result<Boolean> {
         return IosSecurityScopeStore.withSecurityScopeIfNeeded(localPath) {
-            val file =
-                fopen(localPath, "wb") ?: return@withSecurityScopeIfNeeded Result.failure(Exception("无法写入本地文件"))
+            val fd = open(localPath, O_WRONLY or O_CREAT or O_TRUNC or O_NOFOLLOW, 420)
+            if (fd < 0) {
+                return@withSecurityScopeIfNeeded Result.failure(Exception("无法写入本地文件"))
+            }
+            val file = fdopen(fd, "wb")
+            if (file == null) {
+                close(fd)
+                return@withSecurityScopeIfNeeded Result.failure(Exception("无法写入本地文件"))
+            }
             try {
                 withCurl(AppStrings.ui_download, buildUrl(remotePath)) { curl ->
                     val context = CurlTransferContext(file, size, onProgress)
@@ -667,6 +674,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
     }
 
     private fun joinPath(base: String, name: String): String {
+        require(!isUnsafeNetworkPathSegment(name)) { "远程路径段无效" }
         val separator = network.pathSeparator
         val normalized = if (base.endsWith(separator)) base else base + separator
         return normalized + name
@@ -724,7 +732,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
                 if (kind in setOf('d', '-', 'l', 'b', 'c', 's', 'p')) {
                     val rawName = unixParts[8].trim()
                     val name = rawName.substringBefore(" -> ").trim()
-                    if (name.isNotEmpty() && name != "." && name != "..") {
+                    if (name.isNotEmpty() && !isUnsafeNetworkPathSegment(name)) {
                         val isDir = kind == 'd'
                         val size = if (isDir) -1L else (unixParts.getOrNull(4)?.toLongOrNull() ?: 0L)
                         val modified = parseUnixListTime(

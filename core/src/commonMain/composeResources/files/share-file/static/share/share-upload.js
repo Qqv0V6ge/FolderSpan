@@ -51,6 +51,8 @@ function initUploadQueue() {
   let uploadPreviouslyFocusedElement = null;
   const focusableSelectors = 'a[href], button:not([disabled]), textarea, input, select, [tabindex]:not([tabindex="-1"])';
 
+  const config = readLinkSharePageConfig();
+
   const isFinalStatus = (task) => ["done", "skipped", "error", "canceled"].includes(task.status);
   const isProcessedStatus = (task) => ["done", "skipped"].includes(task.status);
   const isCanceledError = (error) => error && error.name === "FolderSpanUploadCanceled";
@@ -309,7 +311,7 @@ function initUploadQueue() {
   };
 
   const buildApiUrl = (endpoint, task, overwrite) => {
-    const url = new URL(endpoint, window.location.origin);
+    const url = new URL(endpoint, config.httpBaseUrl);
     const params = url.searchParams;
     params.set("target", window.location.pathname || "/");
     params.set("relativePath", task.relativePath);

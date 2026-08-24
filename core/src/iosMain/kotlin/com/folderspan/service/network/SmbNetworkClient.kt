@@ -50,7 +50,7 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient {
             while (true) {
                 val entry = smb2_readdir(ctx, dir) ?: break
                 val name = entry.pointed.name?.toKString().orEmpty()
-                if (name == "." || name == "..") continue
+                if (isUnsafeNetworkPathSegment(name)) continue
                 val stat = entry.pointed.st
                 val isDir = stat.smb2_type.toInt() == SMB2_TYPE_DIRECTORY
                 val mtime = stat.smb2_mtime.toLong() * 1000
@@ -82,7 +82,7 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient {
             IosSecurityScopeStore.withSecurityScopeIfNeeded(localPath) {
                 val normalized = normalizePath(remotePath)
                 val fh = smb2_open(ctx, normalized, O_RDONLY) ?: return@withSecurityScopeIfNeeded Result.failure(Exception(smbError(ctx)))
-                val fd = open(localPath, O_WRONLY or O_CREAT or O_TRUNC, 420)
+                val fd = open(localPath, O_WRONLY or O_CREAT or O_TRUNC or O_NOFOLLOW, 420)
                 if (fd < 0) {
                     smb2_close(ctx, fh)
                     return@withSecurityScopeIfNeeded Result.failure(Exception("无法创建本地文件"))
@@ -257,6 +257,7 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient {
     }
 
     private fun joinPath(base: String, name: String): String {
+        require(!isUnsafeNetworkPathSegment(name)) { "远程路径段无效" }
         val separator = network.pathSeparator
         val normalized = if (base.endsWith(separator)) base else base + separator
         return normalized + name

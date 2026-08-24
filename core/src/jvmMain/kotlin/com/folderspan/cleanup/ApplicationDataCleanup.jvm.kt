@@ -147,7 +147,7 @@ private fun defaultDesktopCleanupEnvironment(): DesktopCleanupEnvironment {
         homeDirectory = homeDirectory,
         applicationDataDirectory = resolveDesktopApplicationDataDirectory(homeDirectory),
         workingDirectory = Paths.get(System.getProperty("user.dir")).toAbsolutePath().normalize(),
-        cacheDirectory = Paths.get(System.getProperty("java.io.tmpdir")).toAbsolutePath().normalize(),
+        cacheDirectory = resolveDesktopApplicationDataDirectory().resolve("cache"),
         preferences = Preferences.userRoot(),
         removeLoginStartup = {
             check(DesktopLoginStartupManager.disable()) {

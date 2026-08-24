@@ -103,7 +103,7 @@ function initBatchDownloadModal() {
     if (!requestUploadBtn || requestUploadBtn.disabled) return;
     requestUploadBtn.disabled = true;
     try {
-      const response = await fetch("/api/share/upload-permission/request", {
+      const response = await fetch(new URL("/api/share/upload-permission/request", config.httpBaseUrl).toString(), {
         method: "POST",
         headers: { "X-API-Request": "true" }
       });
@@ -122,7 +122,7 @@ function initBatchDownloadModal() {
   };
 
   const buildUploadPermissionCheckUrl = () => {
-    const url = new URL("/api/share/upload-check", window.location.origin);
+    const url = new URL("/api/share/upload-check", config.httpBaseUrl);
     url.searchParams.set("target", window.location.pathname || "/");
     url.searchParams.set("relativePath", ".folderspan-upload-permission-check");
     url.searchParams.set("type", "file");
@@ -585,7 +585,7 @@ function initBatchDownloadModal() {
 function readLinkSharePageConfig() {
   const dataset = document.body ? document.body.dataset : {};
   return {
-    httpBaseUrl: dataset.linkShareHttpBaseUrl || location.origin,
+    httpBaseUrl: dataset.linkShareHttpBaseUrl || "",
     httpsBaseUrl: dataset.linkShareHttpsBaseUrl || "",
     httpsAvailable: dataset.linkShareHttpsAvailable === "true",
     tlsFingerprint: dataset.linkShareTlsFingerprint || "",

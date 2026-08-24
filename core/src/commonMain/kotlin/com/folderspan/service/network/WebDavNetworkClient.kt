@@ -459,6 +459,7 @@ internal class WebDavNetworkClient(
             val relativeEncoded = stripBasePath(hrefPath)
             val decodedPath = decodePath(relativeEncoded)
             val normalizedPath = normalizeRemotePath(decodedPath)
+            if (containsUnsafeNetworkPathSegment(normalizedPath)) continue
             val comparable = normalizeComparablePath(normalizedPath)
             if (comparable == requestedComparable) continue
 
@@ -505,7 +506,7 @@ internal class WebDavNetworkClient(
         return if (normalizedBase.isNotEmpty() && normalizedPath.startsWith(normalizedBase)) {
             normalizedPath.removePrefix(normalizedBase).ifBlank { "/" }
         } else {
-            normalizedPath
+            "/"
         }
     }
 

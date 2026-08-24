@@ -788,11 +788,11 @@ class IndexTemplate : BaseTemplate() {
             src = "/static/share/share-zip-download.js"
         }
         script {
-            src = "/static/share/share-index.js?v=browser-preview-actions-2"
+            src = "/static/share/share-index.js?v=http-base-url-2"
         }
         if (allowUpload) {
             script {
-                src = "/static/share/share-upload.js"
+                src = "/static/share/share-upload.js?v=http-base-url-2"
             }
         }
     }

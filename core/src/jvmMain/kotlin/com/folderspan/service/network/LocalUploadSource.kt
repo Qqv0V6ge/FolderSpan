@@ -7,8 +7,19 @@ import java.nio.file.LinkOption
 import java.nio.file.Paths
 
 internal fun openLocalSourceNoFollow(path: String): FileChannel {
+    return openLocalNoFollow(path, NoFollowFileChannels::openRead)
+}
+
+internal fun openLocalSinkNoFollow(path: String): FileChannel {
+    return openLocalNoFollow(path) { target -> NoFollowFileChannels.openWriteTruncate(target, create = true) }
+}
+
+private fun openLocalNoFollow(
+    path: String,
+    open: (String) -> FileChannel,
+): FileChannel {
     SensitiveFileAccessPolicy.deniedException(path)?.let { error -> throw error }
-    val channel = NoFollowFileChannels.openRead(path)
+    val channel = open(path)
     try {
         val realPath = Paths.get(path).toRealPath(LinkOption.NOFOLLOW_LINKS).toString()
         SensitiveFileAccessPolicy.deniedException(realPath)?.let { error -> throw error }

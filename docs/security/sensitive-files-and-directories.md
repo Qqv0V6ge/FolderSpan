@@ -37,7 +37,7 @@
 | iOS Keychain（`com.folderspan.secure-settings`） | 会话 Token、Access Key、设备 ID、凭据包装密钥等敏感设置。 | 仅应用访问；账号清理时删除该服务下的 Generic Password。 |
 | Android `secure_settings` DataStore | 经 Tink AEAD 加密的设置，包括设备标识、连接与服务配置等。 | 仅允许应用私有访问；不得复制到公共存储或日志。 |
 | Android Tink 密钥集 SharedPreferences / Android Keystore 项 | 用于解密 `secure_settings` 的密钥材料。 | 最高敏感；禁止导出、同步或由通用文件工具管理。 |
-| Web `localStorage` 中的 FolderSpan 设置 | 浏览器端设置，可能包含设备 ID 与连接配置。 | 按用户敏感数据保护；远端接口不得枚举或修改。 |
+| Web `localStorage` 中的 FolderSpan 设置 | 非敏感 UI 设置明文存放。会话 Token、Access Key、DEK 与设备 ID 写入 `settings.web.secretVault.*` AES-GCM 密文；包装密钥仍在同源 `localStorage`，因此退出登录必须删除这些键。 | 按用户敏感数据保护；远端接口不得枚举或修改。 |
 
 ## 重要应用数据
 
@@ -70,9 +70,9 @@
 实际根路径由平台沙箱和系统 API 决定，不能通过字符串拼接假定所有设备一致：
 
 - Android：`folderspan.db` 位于应用私有数据库目录；`tls-identity/` 位于 `filesDir`；上述运行态和编辑器目录主要位于应用私有 files/cache 目录。
-- Desktop：应用数据根目录为 macOS `~/Library/Application Support/FolderSpan`、Windows `%APPDATA%/FolderSpan`、Linux `~/.local/share/FolderSpan`；数据库、`tls-identity/`、`secure-settings/` 与 JVM Pro HTTP 缓存 `pro_http_cache/`（目录 `0700`、文件 `0600`）位于该应用数据根目录。运行态、编辑器及日志目录可能位于工作目录或系统临时目录。
-- iOS：`folderspan.db` 位于应用沙箱；TLS 身份位于 `Library/Application Support/FolderSpan/tls-identity`；非敏感设置位于 FolderSpan 的 `NSUserDefaults` 域，敏感设置位于 Keychain 服务 `com.folderspan.secure-settings`。
-- Web：设置位于浏览器 `localStorage`；文件和运行态数据可能位于内存文件系统、OPFS 或 `/tmp` 风格的虚拟路径。浏览器存储仍属于用户敏感数据。
+- Desktop：应用数据根目录为 macOS `~/Library/Application Support/FolderSpan`、Windows `%APPDATA%/FolderSpan`、Linux `~/.local/share/FolderSpan`；数据库、`tls-identity/`、`secure-settings/`、JVM Pro HTTP 缓存 `pro_http_cache/` 与运行态缓存 `cache/`（目录 `0700`、文件 `0600`）位于该应用数据根目录。编辑器备份/恢复、任务运行态、失败明细、设备日志、同步暂存与 MCP 暂存都在 `cache/` 下，不再使用全局 `java.io.tmpdir`。
+- iOS：`folderspan.db` 位于应用沙箱；TLS 身份位于 `Library/Application Support/FolderSpan/tls-identity`。数据库文件与 TLS 身份目录均设置 `NSURLIsExcludedFromBackupKey` 与 `NSFileProtectionCompleteUntilFirstUserAuthentication`。非敏感设置位于 FolderSpan 的 `NSUserDefaults` 域，敏感设置位于 Keychain 服务 `com.folderspan.secure-settings`。
+- Web：设置位于浏览器 `localStorage`。敏感键不写明文，而是经 AES-GCM 写入 `settings.web.secretVault.values`；包装密钥在 `settings.web.secretVault.master`。文件和运行态数据可能位于内存文件系统、OPFS 或 `/tmp` 风格的虚拟路径。浏览器存储仍属于用户敏感数据。
 
 ## 新增数据时的维护要求
 

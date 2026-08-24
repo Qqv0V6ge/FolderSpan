@@ -12,6 +12,7 @@ internal object SensitiveSettingKeys {
         SettingsUtils.KEY_DEVICE_ID,
         SettingsUtils.KEY_FILE_SHARE_ACCESS_KEY,
         SettingsUtils.KEY_CRYPTO_KEY,
+        SettingsUtils.KEY_DATA_ENCRYPTION_KEY_SYNC,
         SettingsUtils.KEY_DEVICE_TLS_PKCS12_PASSWORD,
     )
 }

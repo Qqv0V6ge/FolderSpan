@@ -59,6 +59,7 @@ internal class FileAesGcmSecretVault(
         restrictOwnerOnly(directory, directory = true)
         val keyFile = masterKeyPath()
         if (Files.isRegularFile(keyFile)) {
+            restrictOwnerOnly(keyFile, directory = false)
             val bytes = Files.readAllBytes(keyFile)
             require(bytes.size == MASTER_KEY_BYTES) { "Desktop secure-settings master key is invalid" }
             return SecretKeySpec(bytes, "AES")

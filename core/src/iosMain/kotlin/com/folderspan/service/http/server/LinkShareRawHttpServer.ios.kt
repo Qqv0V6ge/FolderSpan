@@ -561,10 +561,10 @@ internal class LinkShareRawHttpServer(
         val hostHeader = firstHeader("Host").orEmpty()
         val separator = hostHeader.lastIndexOf(':')
         if (separator > 0 && hostHeader.indexOf(':') == separator) {
-            return hostHeader.substring(0, separator).ifBlank { "127.0.0.1" } to
+            return hostHeader.substring(0, separator) to
                 (hostHeader.substring(separator + 1).toIntOrNull() ?: defaultPort)
         }
-        return hostHeader.ifBlank { "127.0.0.1" } to defaultPort
+        return hostHeader to defaultPort
     }
 
     private fun LinkShareHttpRequest.shouldKeepAliveConnection(): Boolean {

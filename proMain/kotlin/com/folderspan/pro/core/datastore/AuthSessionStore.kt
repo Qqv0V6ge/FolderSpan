@@ -1,5 +1,6 @@
 package com.folderspan.pro.core.datastore
 
+import com.folderspan.utils.SettingsUtils
 import com.russhwolf.settings.Settings
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -51,6 +52,9 @@ class SettingsAuthSessionStore(
         settings.remove(KEY_USER_EMAIL)
         settings.remove(KEY_LOGIN_DATA)
         settings.remove(KEY_EXPIRES_AT)
+        settings.remove(SettingsUtils.KEY_CRYPTO_KEY)
+        settings.remove(SettingsUtils.KEY_FILE_SHARE_ACCESS_KEY)
+        settings.remove(SettingsUtils.KEY_DATA_ENCRYPTION_KEY_SYNC)
     }
 
     override fun loadRememberedEmail(): String? =

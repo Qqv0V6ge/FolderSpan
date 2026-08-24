@@ -23,7 +23,9 @@ import com.folderspan.service.http.server.DefaultAdvertisedHostProvider
 import com.folderspan.service.http.server.LinkSharePageConfig
 import com.folderspan.service.http.server.buildLinkShareBaseUrl
 import com.folderspan.service.http.server.buildLinkShareHttpsConsentKey
+import com.folderspan.service.http.server.isAdvertisedOrLoopbackHost
 import com.folderspan.service.http.server.resolvePublicHttpHost
+import com.folderspan.service.mcp.http.normalizeHostHeader
 import com.folderspan.service.http.server.templates.HtmlTemplates
 import com.folderspan.service.http.server.templates.PageAssets
 import com.folderspan.service.http.server.templates.ThemeConfigScriptBuilder
@@ -124,6 +126,9 @@ class LinkShareRouteDispatcher(
         if (corsPreflight != null) {
             return corsPreflight.withCommonHeaders(request)
         }
+        rejectedLinkShareHostResponse(request)?.let { response ->
+            return response.withCommonHeaders(request)
+        }
 
         return try {
             val pageConfig = request.buildLinkSharePageConfig()
@@ -145,6 +150,17 @@ class LinkShareRouteDispatcher(
 
     private fun requiresLinkShareDeviceGuard(request: LinkShareHttpRequest): Boolean {
         return request.path != "/favicon.ico" && !request.path.startsWith("/static/")
+    }
+
+    private fun rejectedLinkShareHostResponse(request: LinkShareHttpRequest): LinkShareHttpResponse? {
+        val host = request.host.trim()
+        if (host.isEmpty()) return LinkShareHttpResponse.bytes(statusCode = 403)
+        val normalized = normalizeHostHeader(host) ?: return LinkShareHttpResponse.bytes(statusCode = 403)
+        return if (isAdvertisedOrLoopbackHost(normalized, advertisedHostProvider.get())) {
+            null
+        } else {
+            LinkShareHttpResponse.bytes(statusCode = 403)
+        }
     }
 
     private suspend fun prepareLinkShareAccess(

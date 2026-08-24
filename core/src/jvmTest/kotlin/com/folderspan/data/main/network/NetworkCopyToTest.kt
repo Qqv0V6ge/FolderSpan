@@ -384,6 +384,61 @@ class NetworkCopyToTest : ChineseLocalizationTest() {
         }
     }
 
+    @Test
+    fun networkDirectoryDownloadRejectsParentDirectoryEntriesBeforeWriting() = runBlocking {
+        val parent = createTempDirectory(prefix = "network-copy-zipslip-parent-").toFile()
+        val targetRoot = File(parent, "dest")
+        targetRoot.mkdirs()
+        val outside = File(parent, "secret.txt")
+        val localTaskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
+        val fakeClient = FakeNetworkClient(
+            listedEntries = mapOf(
+                "/remote-root" to listOf(
+                    NetworkFileEntry(
+                        name = "..",
+                        path = "/remote-root/../secret.txt",
+                        isDirectory = false,
+                        size = 5L,
+                    )
+                )
+            ),
+        )
+        val network = buildTestNetwork(fakeClient, localTaskState)
+        val task = Task(
+            taskType = TaskType.Copy,
+            status = StatusEnum.LOADING,
+            protocol = FileProtocol.Network,
+            protocolId = network.protocolId,
+        )
+        localTaskState.addOrUpdate(task)
+        val src = FileSimpleInfo.nullFileSimpleInfo().withCopy(
+            name = "remote-root",
+            isDirectory = true,
+            path = "/remote-root",
+            protocol = FileProtocol.Network,
+            protocolId = network.protocolId,
+            size = 1L,
+        )
+        val dest = FileSimpleInfo.nullFileSimpleInfo().withCopy(
+            name = targetRoot.name,
+            isDirectory = true,
+            path = targetRoot.absolutePath,
+            protocol = FileProtocol.Local,
+            size = 0L,
+        )
+
+        try {
+            val result = network.copyTo(task, src, dest)
+
+            assertTrue(result.isFailure)
+            assertEquals(0, fakeClient.downloadCalls)
+            assertFalse(outside.exists())
+            assertTrue(targetRoot.listFiles().orEmpty().isEmpty())
+        } finally {
+            parent.deleteRecursively()
+        }
+    }
+
     private fun buildTestNetwork(
         fakeClient: NetworkClient,
         localTaskState: TaskState,

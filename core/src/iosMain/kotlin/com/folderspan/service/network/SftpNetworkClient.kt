@@ -130,7 +130,7 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
                     if (rc <= 0) break
                     if (rc < 1024) nameBuf[rc] = 0
                     val name = nameBuf.toKString()
-                    if (name == "." || name == "..") continue
+                    if (isUnsafeNetworkPathSegment(name)) continue
                     val isDir = (attrs.permissions.toInt() and LIBSSH2_SFTP_S_IFMT) == LIBSSH2_SFTP_S_IFDIR
                     val size = if (isDir) {
                         -1L
@@ -182,7 +182,7 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
                 ) ?: return@withSecurityScopeIfNeeded Result.failure(
                     Exception(AppStrings.ui_sftp_open_remote_file_failed)
                 )
-                val fd = open(localPath, O_WRONLY or O_CREAT or O_TRUNC, 420)
+                val fd = open(localPath, O_WRONLY or O_CREAT or O_TRUNC or O_NOFOLLOW, 420)
                 if (fd < 0) {
                     libssh2_sftp_close_handle(handle)
                     return@withSecurityScopeIfNeeded Result.failure(posixError(AppStrings.ui_unable_create_local_file))
@@ -527,6 +527,7 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
     }
 
     private fun joinPath(base: String, name: String): String {
+        require(!isUnsafeNetworkPathSegment(name)) { "远程路径段无效" }
         val normalized = if (base.endsWith("/")) base else "$base/"
         return normalized + name
     }

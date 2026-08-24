@@ -191,10 +191,26 @@ class LinkShareRouteDispatcherJvmTest {
                     ).copy(host = "share.example", port = 1204)
                 )
 
-                val html = response.bodyText()
-                assertEquals(200, response.statusCode, html)
-                assertContains(html, "data-link-share-http-base-url=\"http://192.168.1.20:1204\"")
-                assertFalse("share.example" in html)
+                assertEquals(403, response.statusCode, response.bodyText())
+                assertRejectedHostSecurityHeaders(response)
+                assertFalse("share.example" in response.bodyText())
+            }
+        }
+    }
+
+    @Test
+    fun blankHostIsRejectedBeforeDispatch() = runBlocking(Dispatchers.IO) {
+        withTestKoin {
+            withSharedLocalFile("notes.txt", "hello".encodeToByteArray()) { root, state, sessionToken ->
+                val response = dispatcher(state).dispatch(
+                    authorizedRequest(
+                        rawUri = "/${root.name}",
+                        sessionToken = sessionToken,
+                    ).copy(host = "")
+                )
+
+                assertEquals(403, response.statusCode, response.bodyText())
+                assertRejectedHostSecurityHeaders(response)
             }
         }
     }
@@ -1222,6 +1238,12 @@ class LinkShareRouteDispatcherJvmTest {
             LinkShareHttpResponseBody.Empty -> ""
             is LinkShareHttpResponseBody.Stream -> "<stream>"
         }
+    }
+
+    private fun assertRejectedHostSecurityHeaders(response: LinkShareHttpResponse) {
+        assertEquals("nosniff", response.header("X-Content-Type-Options"))
+        assertEquals("DENY", response.header("X-Frame-Options"))
+        assertContains(response.header("Content-Security-Policy").orEmpty(), "connect-src 'self'")
     }
 
     private fun parseTestRangeHeader(header: String?, fileSize: Long): LongRange? {

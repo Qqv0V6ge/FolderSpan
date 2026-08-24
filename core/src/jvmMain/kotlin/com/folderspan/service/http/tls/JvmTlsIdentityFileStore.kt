@@ -5,6 +5,7 @@ import strings.AppStrings
 import com.folderspan.createSettings
 import com.folderspan.utils.PathUtils
 import com.folderspan.utils.SettingsUtils
+import com.folderspan.utils.restrictOwnerOnlyPath
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -53,8 +54,10 @@ internal fun openJvmTlsIdentityFileStore(
     if (!directory.isDirectory && !directory.mkdirs() && !directory.isDirectory) {
         throw IOException(AppStrings.ui_tls_identity_store_directory_creation_failed)
     }
+    restrictOwnerOnlyPath(directory.toPath(), directory = true)
     val saltFile = File(directory, TlsIdentityStorageKeyMaterial.ENTROPY_SALT_FILE)
     val saltHex = if (saltFile.isFile) {
+        restrictOwnerOnlyPath(saltFile.toPath(), directory = false)
         saltFile.readBytes().toHex()
     } else {
         val salt = ByteArray(32).also { SecureRandom().nextBytes(it) }
@@ -99,15 +102,7 @@ private fun writeOwnerOnlyFile(file: File, bytes: ByteArray) {
         output.write(bytes)
         output.fd.sync()
     }
-    runCatching {
-        Files.setPosixFilePermissions(
-            file.toPath(),
-            setOf(
-                java.nio.file.attribute.PosixFilePermission.OWNER_READ,
-                java.nio.file.attribute.PosixFilePermission.OWNER_WRITE,
-            ),
-        )
-    }
+    restrictOwnerOnlyPath(file.toPath(), directory = false)
 }
 
 internal class JvmTlsIdentityFileStore(
@@ -158,6 +153,7 @@ internal class JvmTlsIdentityFileStore(
         if (!directory.isDirectory) {
             throw IOException(AppStrings.ui_tls_identity_store_path_not_directory)
         }
+        restrictOwnerOnlyPath(directory.toPath(), directory = true)
     }
 
     private fun verifyEncodedPayload(file: File, expectedPayload: ByteArray) {
@@ -176,6 +172,7 @@ private fun replaceAtomically(source: File, destination: File) {
         StandardCopyOption.ATOMIC_MOVE,
         StandardCopyOption.REPLACE_EXISTING
     )
+    restrictOwnerOnlyPath(destination.toPath(), directory = false)
 }
 
 private class AesGcmTlsIdentitySegmentCipher(keyMaterial: ByteArray) : TlsIdentitySegmentCipher {

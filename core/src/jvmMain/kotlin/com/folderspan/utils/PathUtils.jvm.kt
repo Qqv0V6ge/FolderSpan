@@ -1,5 +1,6 @@
 package com.folderspan.utils
 
+import com.folderspan.cleanup.resolveDesktopApplicationDataDirectory
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.file.PathInfo
 import com.folderspan.exception.AuthorityException
@@ -135,7 +136,12 @@ actual object PathUtils {
     actual fun getHomePath(): String = System.getProperty("user.home")
 
     // 获取缓存目录
-    actual fun getCachePath(): String = System.getProperty("java.io.tmpdir")
+    actual fun getCachePath(): String {
+        val root = resolveDesktopApplicationDataDirectory().resolve("cache")
+        Files.createDirectories(root)
+        restrictOwnerOnlyPath(root, directory = true)
+        return root.toString()
+    }
 
     // 获取路径分隔符
     actual fun getPathSeparator(): String = separator
@@ -247,6 +253,7 @@ actual object PathUtils {
                 throw Exception("创建目录失败")
             }
         }
+        restrictOwnerOnlyPath(dir.toPath(), directory = true)
     }
 
     actual fun deleteDirectory(permission: FileAccessPermission, path: String) {

@@ -7,7 +7,9 @@ import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.file.PathInfo
 import com.folderspan.data.main.DiskBase
 import com.folderspan.data.main.DiskMenuPermission
+import com.folderspan.exception.AuthorityException
 import com.folderspan.exception.NetworkUnsupportedException
+import com.folderspan.service.http.archive.FolderSpanArchiveCodec
 import com.folderspan.extensions.formatBytes
 import com.folderspan.extensions.formatDuration
 import com.folderspan.extensions.formatPercent
@@ -820,11 +822,26 @@ open class Network(
 
                         fun buildLocalPath(remotePath: String): String {
                             val relative = remotePath.removePrefix(srcRoot)
-                            return if (destRoot.endsWith(localSeparator)) {
-                                destRoot + relative.replace(pathSeparator, localSeparator)
-                            } else {
-                                destRoot + localSeparator + relative.replace(pathSeparator, localSeparator)
+                                .replace('\\', '/')
+                                .replace(pathSeparator, "/")
+                            val normalizedRelative = FolderSpanArchiveCodec.normalizeRelativePath(relative)
+                            val localPath = FolderSpanArchiveCodec.buildTargetPath(
+                                rootPath = destRoot,
+                                relativePath = normalizedRelative,
+                                separator = localSeparator,
+                            )
+                            if (
+                                !PathUtils.isPathWithinRoot(
+                                    FileAccessPermission.Allowed,
+                                    destRoot,
+                                    localPath,
+                                    allowNonExistentLeaf = true,
+                                )
+                            ) {
+                                throw AuthorityException("下载路径超出目标目录")
                             }
+                            SensitiveFileAccessPolicy.deniedException(localPath)?.let { error -> throw error }
+                            return localPath
                         }
 
                         suspend fun processDirectoryEntry(entry: FileSimpleInfo) {

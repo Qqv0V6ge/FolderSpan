@@ -7,6 +7,7 @@ import java.io.DataOutputStream
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermission
 import java.security.MessageDigest
 import javax.crypto.Cipher
 import javax.crypto.spec.IvParameterSpec
@@ -207,6 +208,9 @@ class JvmTlsIdentityFileStoreTest {
             )
             assertContentEquals(payload, reopened.readIdentityPayload())
             assertEquals(opened.identityFileName(), reopened.identityFileName())
+            assertOwnerOnlyDirectory(directory)
+            assertOwnerOnlyFile(directory.resolve(TlsIdentityStorageKeyMaterial.ENTROPY_SALT_FILE))
+            assertOwnerOnlyFile(directory.resolve(opened.identityFileName()))
         } finally {
             directory.deleteRecursively()
         }
@@ -233,6 +237,27 @@ class JvmTlsIdentityFileStoreTest {
         assertTrue(text.contains("openIosTlsIdentityFileStore"))
         assertTrue(text.contains("TlsIdentityStorageKeyMaterial.build"))
         assertTrue(text.contains("ENTROPY_SALT_FILE") || text.contains("storage.salt"))
+    }
+
+    private fun assertOwnerOnlyDirectory(path: java.nio.file.Path) {
+        val permissions = runCatching { Files.getPosixFilePermissions(path) }.getOrNull() ?: return
+        assertEquals(
+            setOf(
+                PosixFilePermission.OWNER_READ,
+                PosixFilePermission.OWNER_WRITE,
+                PosixFilePermission.OWNER_EXECUTE,
+            ),
+            permissions,
+        )
+    }
+
+    private fun assertOwnerOnlyFile(path: java.nio.file.Path) {
+        if (!Files.exists(path)) return
+        val permissions = runCatching { Files.getPosixFilePermissions(path) }.getOrNull() ?: return
+        assertEquals(
+            setOf(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE),
+            permissions,
+        )
     }
 
     private fun createStore(

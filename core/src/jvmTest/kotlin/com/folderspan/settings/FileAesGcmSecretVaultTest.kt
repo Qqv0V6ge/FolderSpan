@@ -35,6 +35,11 @@ class FileAesGcmSecretVaultTest {
             assertFalse(blob.contains("crypto-key"))
             assertOwnerOnlyFile(masterKey)
             assertOwnerOnlyFile(valuesFile)
+
+            val reopened = FileAesGcmSecretVault(directory)
+            assertEquals("token-value", reopened.get("auth.accessToken"))
+            assertOwnerOnlyFile(masterKey)
+            assertOwnerOnlyFile(valuesFile)
         } finally {
             directory.deleteRecursively()
         }

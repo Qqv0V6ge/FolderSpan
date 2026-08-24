@@ -9,6 +9,10 @@ internal class SensitiveSettings(
     private val plaintext: Settings,
     private val vault: StringSecretVault,
 ) : Settings {
+    init {
+        scrubPlaintextSecrets()
+    }
+
     override val keys: Set<String>
         get() = plaintext.keys + vault.keys()
 
@@ -38,9 +42,16 @@ internal class SensitiveSettings(
     override fun putString(key: String, value: String) {
         if (SensitiveSettingKeys.isSensitive(key)) {
             vault.put(key, value)
+            plaintext.remove(key)
             return
         }
         plaintext.putString(key, value)
+    }
+
+    private fun scrubPlaintextSecrets() {
+        plaintext.keys.filter(SensitiveSettingKeys::isSensitive).forEach { key ->
+            plaintext.remove(key)
+        }
     }
 
     override fun getString(key: String, defaultValue: String): String =

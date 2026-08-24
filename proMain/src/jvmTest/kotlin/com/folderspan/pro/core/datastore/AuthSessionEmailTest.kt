@@ -1,10 +1,12 @@
 package com.folderspan.pro.core.datastore
 
+import com.folderspan.utils.SettingsUtils
 import com.russhwolf.settings.MapSettings
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 
 class AuthSessionEmailTest {
     @Test
@@ -140,5 +142,23 @@ class AuthSessionEmailTest {
 
         assertEquals(null, store.load())
         assertEquals("remembered@example.com", store.loadRememberedEmail())
+    }
+
+    @Test
+    fun settingsAuthSessionStoreClearRemovesCryptoAndAccessKey() {
+        val settings = MapSettings().apply {
+            putString("auth.accessToken", "token-value")
+            putString(SettingsUtils.KEY_CRYPTO_KEY, "dek-secret")
+            putString(SettingsUtils.KEY_FILE_SHARE_ACCESS_KEY, "access-key-secret")
+            putString(SettingsUtils.KEY_DATA_ENCRYPTION_KEY_SYNC, "dek-sync-secret")
+        }
+        val store = SettingsAuthSessionStore(settings)
+
+        store.clear()
+
+        assertEquals(null, store.load())
+        assertFalse(settings.hasKey(SettingsUtils.KEY_CRYPTO_KEY))
+        assertFalse(settings.hasKey(SettingsUtils.KEY_FILE_SHARE_ACCESS_KEY))
+        assertFalse(settings.hasKey(SettingsUtils.KEY_DATA_ENCRYPTION_KEY_SYNC))
     }
 }

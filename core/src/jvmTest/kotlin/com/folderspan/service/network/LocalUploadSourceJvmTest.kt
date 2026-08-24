@@ -28,6 +28,24 @@ class LocalUploadSourceJvmTest {
     }
 
     @Test
+    fun openLocalSinkNoFollowRejectsSymbolicLinkWithoutWritingTarget() {
+        val directory = Files.createTempDirectory("local-sink-nofollow-")
+        val secret = directory.resolve("secret.bin")
+        val link = directory.resolve("alias.bin")
+        try {
+            Files.write(secret, byteArrayOf(9, 9, 9))
+            Files.createSymbolicLink(link, secret)
+            val error = runCatching { openLocalSinkNoFollow(link.toString()) }.exceptionOrNull()
+            assertTrue(error is AuthorityException || error?.message.orEmpty().contains("符号链接"))
+            assertContentEquals(byteArrayOf(9, 9, 9), Files.readAllBytes(secret))
+        } finally {
+            Files.deleteIfExists(link)
+            Files.deleteIfExists(secret)
+            Files.deleteIfExists(directory)
+        }
+    }
+
+    @Test
     fun ftpsTransportEnablesEndpointChecking() {
         val client = createFtpTransportClient(ftpsEnabled = true)
         assertTrue(client is FTPSClient)

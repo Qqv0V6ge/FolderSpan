@@ -7,6 +7,7 @@ import strings.AppStrings
 import com.folderspan.createSettings
 import com.folderspan.utils.PathUtils
 import com.folderspan.utils.SettingsUtils
+import com.folderspan.utils.protectIosPrivatePath
 import kotlinx.cinterop.*
 import okio.FileSystem
 import okio.Path.Companion.toPath
@@ -47,6 +48,7 @@ internal object DeviceTlsIdentityFileStore {
             if (!fileSystem.metadata(path.toPath()).isDirectory) {
                 error("${AppStrings.ui_tls_identity_store_path_not_directory}: $path")
             }
+            protectIosPrivatePath(path)
             return
         }
         memScoped {
@@ -64,6 +66,7 @@ internal object DeviceTlsIdentityFileStore {
         if (fileSystem.metadataOrNull(path.toPath())?.isDirectory != true) {
             error("${AppStrings.ui_tls_identity_directory_post_creation_verification_failed}: $path")
         }
+        protectIosPrivatePath(path)
     }
 
     internal fun fileExists(path: String): Boolean {

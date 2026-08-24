@@ -20,9 +20,6 @@ import com.hierynomus.smbj.session.Session
 import com.hierynomus.smbj.share.DiskShare
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okio.FileSystem
-import okio.Path.Companion.toPath
-import okio.buffer
 import java.util.*
 
 internal class SmbNetworkClient(private val network: Network) : NetworkClient, ChunkReadableNetworkClient {
@@ -66,7 +63,7 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient, C
         return withShare { share ->
             val target = normalizePath(path)
             val entries = share.list(target)
-            val files = entries.filterNot { it.fileName == "." || it.fileName == ".." }
+            val files = entries.filterNot { isUnsafeNetworkPathSegment(it.fileName) }
                 .map { entry ->
                     val attrs = entry.fileAttributes
                     val isDir = attrs and FileAttributes.FILE_ATTRIBUTE_DIRECTORY.value != 0L
@@ -103,8 +100,10 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient, C
             )
             file.use { opened ->
                 opened.inputStream.use { input ->
-                    FileSystem.SYSTEM.sink(localPath.toPath()).buffer().use { sink ->
-                        copyStreamWithProgress(input, sink.outputStream(), size, onProgress)
+                    openLocalSinkNoFollow(localPath).use { channel ->
+                        java.nio.channels.Channels.newOutputStream(channel).use { output ->
+                            copyStreamWithProgress(input, output, size, onProgress)
+                        }
                     }
                 }
             }
@@ -280,6 +279,7 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient, C
     }
 
     private fun joinPath(base: String, name: String): String {
+        require(!isUnsafeNetworkPathSegment(name)) { "远程路径段无效" }
         val separator = network.pathSeparator
         val normalized = if (base.endsWith(separator)) base else base + separator
         return normalized + name

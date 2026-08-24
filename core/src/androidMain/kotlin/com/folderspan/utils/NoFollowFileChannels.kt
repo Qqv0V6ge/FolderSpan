@@ -22,6 +22,12 @@ internal object NoFollowFileChannels {
         return open(path, *options.toTypedArray())
     }
 
+    fun openWriteTruncate(path: String, create: Boolean = true): FileChannel {
+        val options = mutableSetOf<OpenOption>(StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)
+        if (create) options += StandardOpenOption.CREATE
+        return open(path, *options.toTypedArray())
+    }
+
     fun openAppend(path: String): FileChannel {
         return open(path, StandardOpenOption.WRITE, StandardOpenOption.APPEND, StandardOpenOption.CREATE)
     }

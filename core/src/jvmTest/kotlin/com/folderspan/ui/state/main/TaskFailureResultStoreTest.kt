@@ -1,6 +1,7 @@
 package com.folderspan.ui.state.main
 
 import com.folderspan.data.file.FileProtocol
+import com.folderspan.utils.PathUtils
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -105,7 +106,7 @@ class TaskFailureResultStoreTest {
             store.deleteTask(taskKey)
             store.recordFailure(taskKey, entry, "protobuf failure")
 
-            val root = File(File(System.getProperty("java.io.tmpdir")), "task-failure-results")
+            val root = File(PathUtils.getCachePath(), "task-failure-results")
             val protoFile = File(root, "$taskKey.pb64l")
 
             assertFalse(File(root, "$taskKey.jsonl").exists())

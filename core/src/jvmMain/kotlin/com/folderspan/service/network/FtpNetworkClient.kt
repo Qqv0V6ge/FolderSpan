@@ -9,9 +9,6 @@ import com.folderspan.utils.LogKit
 import com.folderspan.utils.NetworkHostUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okio.FileSystem
-import okio.Path.Companion.toPath
-import okio.buffer
 import org.apache.commons.net.ftp.*
 import java.io.*
 
@@ -70,7 +67,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient, C
         return withClient { client ->
             val target = normalizePath(path)
             val files = client.listFiles(target) ?: emptyArray()
-            val entries = files.filterNot { it.name == "." || it.name == ".." }
+            val entries = files.filterNot { isUnsafeNetworkPathSegment(it.name) }
                 .map { file ->
                     NetworkFileEntry(
                         name = file.name,
@@ -94,12 +91,14 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient, C
         onProgress: (Long, Long) -> Unit
     ): Result<Boolean> {
         return withClient { client ->
-            FileSystem.SYSTEM.sink(localPath.toPath()).buffer().use { sink ->
-                val progressOutput = ProgressOutputStream(sink.outputStream(), size, onProgress)
-                val success = client.retrieveFile(normalizePath(remotePath), progressOutput)
-                progressOutput.flush()
-                if (!success) {
-                    throw IllegalStateException("FTP 下载失败: ${client.replyString}")
+            openLocalSinkNoFollow(localPath).use { channel ->
+                java.nio.channels.Channels.newOutputStream(channel).use { output ->
+                    val progressOutput = ProgressOutputStream(output, size, onProgress)
+                    val success = client.retrieveFile(normalizePath(remotePath), progressOutput)
+                    progressOutput.flush()
+                    if (!success) {
+                        throw IllegalStateException("FTP 下载失败: ${client.replyString}")
+                    }
                 }
             }
             true
@@ -191,6 +190,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient, C
     }
 
     private fun joinPath(base: String, file: FTPFile): String {
+        require(!isUnsafeNetworkPathSegment(file.name)) { "远程路径段无效" }
         val separator = network.pathSeparator
         val normalized = if (base.endsWith(separator)) base else base + separator
         return normalized + file.name

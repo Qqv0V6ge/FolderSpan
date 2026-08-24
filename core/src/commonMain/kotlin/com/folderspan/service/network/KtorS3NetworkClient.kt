@@ -84,11 +84,11 @@ internal class KtorS3NetworkClient(
 
                 page.commonPrefixes.forEach { rawPrefix ->
                     val dirKey = rawPrefix.trim().trimEnd('/')
-                    if (dirKey.isBlank()) return@forEach
+                    if (dirKey.isBlank() || containsUnsafeNetworkPathSegment(dirKey)) return@forEach
                     val entryPath = "/$dirKey"
                     if (comparablePath(entryPath) == currentComparablePath) return@forEach
                     val dirName = dirKey.substringAfterLast('/', dirKey)
-                    if (dirName.isBlank()) return@forEach
+                    if (dirName.isBlank() || isUnsafeNetworkPathSegment(dirName)) return@forEach
                     if (!entriesByPath.containsKey(entryPath)) {
                         entriesByPath[entryPath] = NetworkFileEntry(
                             name = dirName,
@@ -108,7 +108,7 @@ internal class KtorS3NetworkClient(
                     if (prefix.isNotEmpty() && !key.startsWith(prefix)) return@forEach
                     val relative = if (prefix.isEmpty()) key else key.removePrefix(prefix)
                     if (relative.isBlank()) return@forEach
-                    if (relative.contains('/')) return@forEach
+                    if (relative.contains('/') || isUnsafeNetworkPathSegment(relative.trimEnd('/'))) return@forEach
 
                     val isDirectory = key.endsWith('/')
                     val normalizedKey = if (isDirectory) key.trimEnd('/') else key

@@ -6,13 +6,17 @@ import com.folderspan.cleanup.resolveDesktopApplicationDataDirectory
 import com.folderspan.db.FolderSpanDatabase
 import com.folderspan.utils.DatabaseReady
 import com.folderspan.utils.LogKit
+import com.folderspan.utils.restrictOwnerOnlyPath
+import java.io.File
 
 actual class DriverFactory {
     actual fun createDriver(): SqlDriver {
         val dbFile = resolveDatabaseFile()
         dbFile.parentFile?.mkdirs()
+        dbFile.parentFile?.toPath()?.let { parent -> restrictOwnerOnlyPath(parent, directory = true) }
         val existed = dbFile.exists()
         val driver: SqlDriver = JdbcSqliteDriver("jdbc:sqlite:${dbFile.absolutePath}")
+        restrictOwnerOnlyDatabaseFiles(dbFile)
         val currentVersion = FolderSpanDatabase.Schema.version
         if (!existed || !hasUserTables(driver)) {
             FolderSpanDatabase.Schema.create(driver)
@@ -35,8 +39,22 @@ actual class DriverFactory {
                 )
             }
         }
+        restrictOwnerOnlyDatabaseFiles(dbFile)
         DatabaseReady.markReady()
         return driver
+    }
+
+    private fun restrictOwnerOnlyDatabaseFiles(dbFile: File) {
+        val parent = dbFile.parentFile ?: return
+        parent.toPath().let { restrictOwnerOnlyPath(it, directory = true) }
+        listOf(
+            dbFile,
+            File(parent, "${dbFile.name}-wal"),
+            File(parent, "${dbFile.name}-shm"),
+            File(parent, "${dbFile.name}-journal"),
+        ).filter(File::exists).forEach { file ->
+            restrictOwnerOnlyPath(file.toPath(), directory = false)
+        }
     }
 
     private fun resolveDatabaseFile() =

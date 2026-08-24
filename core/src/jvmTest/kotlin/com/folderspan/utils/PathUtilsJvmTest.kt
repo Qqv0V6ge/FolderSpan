@@ -1,7 +1,9 @@
 package com.folderspan.utils
 
+import com.folderspan.cleanup.resolveDesktopApplicationDataDirectory
 import com.folderspan.test.runSuspendTest
 import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermission
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -171,6 +173,27 @@ class PathUtilsJvmTest {
         } finally {
             Files.deleteIfExists(link)
             root.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun jvmCachePathIsNotSystemTmpdirAndIsOwnerOnly() {
+        val cachePath = PathUtils.getCachePath()
+        val tmpdir = System.getProperty("java.io.tmpdir").orEmpty()
+        val applicationCache = resolveDesktopApplicationDataDirectory().resolve("cache").toString()
+
+        assertEquals(applicationCache, cachePath)
+        assertFalse(cachePath.startsWith(tmpdir))
+        val permissions = runCatching { Files.getPosixFilePermissions(java.nio.file.Paths.get(cachePath)) }.getOrNull()
+        if (permissions != null) {
+            assertEquals(
+                setOf(
+                    PosixFilePermission.OWNER_READ,
+                    PosixFilePermission.OWNER_WRITE,
+                    PosixFilePermission.OWNER_EXECUTE,
+                ),
+                permissions,
+            )
         }
     }
 }
