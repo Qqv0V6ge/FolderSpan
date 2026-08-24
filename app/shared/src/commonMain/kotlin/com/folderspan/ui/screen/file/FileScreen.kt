@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
@@ -56,6 +56,7 @@ import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.file.FilePropertySummary
 import com.folderspan.ui.state.main.*
 import com.folderspan.ui.state.main.DrawerState
+import com.folderspan.ui.thumbnail.DefaultFileThumbnailLoader
 import com.folderspan.utils.VerificationUtils
 import com.folderspan.utils.scrollToItemAfterFrame
 import kotlinx.coroutines.Dispatchers
@@ -86,6 +87,10 @@ data class FileFilterButtonsUiState(
 @Composable
 fun FileScreen(snackbarHostState: SnackbarHostState) {
     val fileState = koinInject<FileState>()
+    val thumbnailLoader = remember(fileState) { DefaultFileThumbnailLoader(fileState) }
+    DisposableEffect(thumbnailLoader) {
+        onDispose(thumbnailLoader::close)
+    }
     val homeState = koinInject<HomeState>()
     val taskState = koinInject<TaskState>()
     val drawerState = koinInject<DrawerState>()
@@ -370,6 +375,14 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
         selectedFiles.size > 1 || selectedFiles.any { item -> item.isDirectory }
     }
     val itemContentType = if (isFileGridView) FileListContentType.Grid else FileListContentType.List
+    val thumbnailLoadRange = remember(lazyGridState, isFileGridView) {
+        derivedStateOf {
+            fileThumbnailLoadRange(
+                visibleItemIndices = lazyGridState.layoutInfo.visibleItemsInfo.map { info -> info.index },
+                isGrid = isFileGridView,
+            )
+        }
+    }
 
     val pageException = exception.takeIf { isCurrentLocationContent }
     GridList(
@@ -384,12 +397,13 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
         horizontalSpacing = 0.dp,
         floatingActionButtonPadding = if (hasFloatingActionButton) GridListFabPadding else 0.dp
     ) {
-        items(
+        itemsIndexed(
             items = fileListEntries,
-            key = FileListEntry::operationKey,
-            contentType = { itemContentType },
-        ) { entry ->
+            key = { _, entry -> entry.operationKey },
+            contentType = { _, _ -> itemContentType },
+        ) { index, entry ->
             val item = entry.file
+            val shouldLoadThumbnail = thumbnailLoadRange.value?.contains(index) == true
             val itemOperationKey = entry.operationKey
             val isSelected = itemOperationKey in selectedOperationKeys
             val operationStatus = when {
@@ -554,6 +568,8 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
                     isSelected = isSelected,
                     isSelectionMode = isSelectionMode,
                     operationStatus = operationStatus,
+                    thumbnailLoader = thumbnailLoader,
+                    loadThumbnail = shouldLoadThumbnail && !isSelectionMode,
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(0.95f),
@@ -569,6 +585,8 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
                     isSelectionMode = isSelectionMode,
                     isFavorite = currentFavorites.contains(item.path),
                     operationStatus = operationStatus,
+                    thumbnailLoader = thumbnailLoader,
+                    loadThumbnail = shouldLoadThumbnail && !isSelectionMode,
                     modifier = Modifier,
                     onToggleSelect = toggleSelection,
                     onClick = onClick,
@@ -632,6 +650,23 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
         )
     }
 
+}
+
+internal fun shouldLoadFileThumbnail(
+    itemIndex: Int,
+    visibleItemIndices: List<Int>,
+    isGrid: Boolean,
+): Boolean = fileThumbnailLoadRange(visibleItemIndices, isGrid)?.contains(itemIndex) == true
+
+private fun fileThumbnailLoadRange(
+    visibleItemIndices: List<Int>,
+    isGrid: Boolean,
+): IntRange? {
+    if (visibleItemIndices.isEmpty()) return null
+    val firstVisible = visibleItemIndices.minOrNull() ?: return null
+    val lastVisible = visibleItemIndices.maxOrNull() ?: return null
+    val aheadItems = if (isGrid) maxOf(1, visibleItemIndices.size / 4) else 1
+    return firstVisible..(lastVisible + aheadItems)
 }
 
 @Composable

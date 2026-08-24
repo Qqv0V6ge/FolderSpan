@@ -18,6 +18,7 @@ import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.PathUtils
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -110,6 +111,7 @@ private fun localEditorContentSource(
 ): FileEditorContentSource = LambdaFileEditorContentSource(
     initialSize = initialSize,
     canWrite = canWrite,
+    localPathProvider = { path },
     capabilities = FileEditorSourceCapabilities(
         supportsRangeWrite = canWrite,
         supportsStreamedReplace = canWrite,
@@ -185,10 +187,15 @@ private suspend fun openCachedNetworkEditorContentSource(
 ): Result<FileEditorContentSource> {
     cleanupStaleEditorContentCaches()
     val initialCachePath = buildEditorCachePath(file.name)
-    val prepared = networkAccess.downloadFileToLocal(
-        file = file,
-        localPath = initialCachePath,
-    )
+    val prepared = try {
+        networkAccess.downloadFileToLocal(
+            file = file,
+            localPath = initialCachePath,
+        )
+    } catch (error: Throwable) {
+        deleteLocalFileBestEffort(initialCachePath)
+        throw error
+    }
     if (prepared.isFailure || !prepared.getOrDefault(false)) {
         deleteLocalFileBestEffort(initialCachePath)
         return Result.failure(prepared.exceptionOrNull() ?: Exception("下载编辑器缓存失败"))
@@ -207,6 +214,7 @@ private suspend fun openCachedNetworkEditorContentSource(
         LambdaFileEditorContentSource(
             initialSize = actualSize,
             canWrite = requestedCanWrite && endpointCanWrite,
+            localPathProvider = { activeCachePath },
             capabilities = FileEditorSourceCapabilities(
                 supportsStreamedReplace = requestedCanWrite && endpointCanWrite,
                 supportsSaveAs = true,
@@ -292,6 +300,7 @@ private suspend fun uploadCachedEditorContent(
 private class LambdaFileEditorContentSource(
     initialSize: Long,
     override val canWrite: Boolean,
+    private val localPathProvider: (() -> String?)? = null,
     override val capabilities: FileEditorSourceCapabilities,
     private val snapshotBlock: suspend () -> Result<FileEditorSourceSnapshot>,
     private val readBlock: suspend (startOffset: Long, endOffsetExclusive: Long) -> Result<ByteArray>,
@@ -309,6 +318,9 @@ private class LambdaFileEditorContentSource(
 ) : FileEditorContentSource {
     override var size: Long = initialSize
         private set
+
+    override val localPath: String?
+        get() = localPathProvider?.invoke()
 
     override suspend fun currentSnapshot(): Result<FileEditorSourceSnapshot> =
         snapshotBlock().mapCatching { snapshot ->
@@ -661,7 +673,7 @@ private suspend fun deleteDeviceFileBestEffort(device: Device, path: String) {
 }
 
 private suspend fun deleteLocalFileBestEffort(path: String) {
-    withContext(Dispatchers.Default) {
+    withContext(NonCancellable + Dispatchers.Default) {
         runCatching {
             if (PathUtils.exists(FileAccessPermission.Allowed, path)) {
                 FileUtils.deleteFile(FileAccessPermission.Allowed, path)

@@ -32,6 +32,7 @@ import com.folderspan.db.FileFavorite
 import com.folderspan.extensions.formatFileSize
 import com.folderspan.extensions.timestampToSyncDate
 import com.folderspan.ui.components.combinedClickableWithContextClick
+import com.folderspan.ui.thumbnail.FileThumbnailLoader
 
 private const val HIDDEN_FILE_ALPHA = 0.6f
 private const val IGNORED_FILE_ALPHA = 0.38f
@@ -49,6 +50,8 @@ fun FileCard(
     isSelectionMode: Boolean = false,
     isFavorite: Boolean = false,
     operationStatus: FileItemOperationStatus? = null,
+    thumbnailLoader: FileThumbnailLoader? = null,
+    loadThumbnail: Boolean = false,
     modifier: Modifier = Modifier,
     onToggleSelect: () -> Unit,
     onClick: () -> Unit,
@@ -204,7 +207,15 @@ fun FileCard(
                         )
                     }
 
-                    else -> FileIcon(file)
+                    else -> FileThumbnail(
+                        file = file,
+                        loader = thumbnailLoader,
+                        enabled = loadThumbnail,
+                        targetSize = 40.dp,
+                        modifier = Modifier.size(40.dp),
+                    ) {
+                        FileIcon(file)
+                    }
                 }
             }
         },
@@ -226,6 +237,8 @@ fun FileGridCard(
     isSelected: Boolean,
     isSelectionMode: Boolean = false,
     operationStatus: FileItemOperationStatus? = null,
+    thumbnailLoader: FileThumbnailLoader? = null,
+    loadThumbnail: Boolean = false,
     modifier: Modifier = Modifier,
     onToggleSelect: () -> Unit,
     onClick: () -> Unit,
@@ -313,10 +326,18 @@ fun FileGridCard(
                             )
                         }
 
-                        else -> FileIcon(
+                        else -> FileThumbnail(
                             file = file,
-                            modifier = Modifier.size(34.dp),
-                        )
+                            loader = thumbnailLoader,
+                            enabled = loadThumbnail,
+                            targetSize = 52.dp,
+                            modifier = Modifier.size(46.dp),
+                        ) {
+                            FileIcon(
+                                file = file,
+                                modifier = Modifier.size(34.dp),
+                            )
+                        }
                     }
                 }
                 Spacer(Modifier.weight(1f))

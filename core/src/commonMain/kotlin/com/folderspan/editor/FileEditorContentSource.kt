@@ -34,6 +34,12 @@ class FileEditorUnsupportedOperationException(
 interface FileEditorContentSource {
     val size: Long
     val canWrite: Boolean
+    /**
+     * 内容已经位于本地文件系统时返回其路径，供图片等支持采样读取的消费者使用。
+     * 远端缓存的生命周期仍由 [close] 管理，调用方不得长期持有该路径。
+     */
+    val localPath: String?
+        get() = null
     val capabilities: FileEditorSourceCapabilities
         get() = FileEditorSourceCapabilities(
             supportsStreamedReplace = canWrite,

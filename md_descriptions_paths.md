@@ -28,6 +28,11 @@
 - docs/security / FolderSpan 2026-08-24 全仓安全审计第十轮报告（复核 CSRF、XSS、开放重定向、归档穿越、导出组件、MCP、SMB 与 StreamSaver 等安全面，无新增置信度达标漏洞；含残留纵深防御建议与防御性验证代码）：docs/security/2026-08-24-security-audit-round-10.md
 - docs/security / FolderSpan 2026-08-24 全仓安全审计第十一轮报告（FS-45～FS-46 已修复：链路分享非上传请求体限制与分块读取、待审/授权设备及通知和请求日志数量上限、缺失客户端 Cookie 时稳定派生身份；含可折叠修复方案与防御性验证代码）：docs/security/2026-08-24-security-audit-round-11.md
 - docs/security / FolderSpan 敏感路径注册表与分级标记（含数据库、TLS 身份与 storage.salt、桌面 secure-settings 金库与凭据包装密钥、iOS Keychain、平台设置、运行态、MCP 暂存数据、编辑器恢复缓存及对外访问保护要求）：docs/security/sensitive-files-and-directories.md
+- openspec/changes/archive/2026-08-24-add-file-card-image-thumbnails / FileCard 跨协议、跨平台低内存图片缩略图变更提案（列表与网格展示、资源边界、可见项加载及兼容影响）：openspec/changes/archive/2026-08-24-add-file-card-image-thumbnails/proposal.md
+- openspec/changes/archive/2026-08-24-add-file-card-image-thumbnails / FileCard 图片缩略图技术设计（100% 圆形裁剪、协议源解析、平台采样解码、并发取消、LRU 缓存与回退策略）：openspec/changes/archive/2026-08-24-add-file-card-image-thumbnails/design.md
+- openspec/changes/archive/2026-08-24-add-file-card-image-thumbnails / FileCard 图片缩略图实施任务清单（核心策略、四协议、五类目标平台、Compose 接入与验证）：openspec/changes/archive/2026-08-24-add-file-card-image-thumbnails/tasks.md
+- openspec/changes/archive/2026-08-24-add-file-card-image-thumbnails/specs/file-card-image-thumbnails / FileCard 图片缩略图行为规格（列表网格 100% 圆形展示、四协议支持、资源限额、失败回退与缓存身份）：openspec/changes/archive/2026-08-24-add-file-card-image-thumbnails/specs/file-card-image-thumbnails/spec.md
+- openspec/specs/file-card-image-thumbnails / FileCard 图片缩略图正式行为规格（列表网格 100% 圆形展示、四协议支持、资源限额、失败回退与缓存身份）：openspec/specs/file-card-image-thumbnails/spec.md
 - openspec/changes/archive/2026-08-23-add-paste-files-from-clipboard / 剪贴板文件与图片内容粘贴变更提案（动机、能力范围、现有拖拽复用边界与影响）：openspec/changes/archive/2026-08-23-add-paste-files-from-clipboard/proposal.md
 - openspec/changes/archive/2026-08-23-add-paste-files-from-clipboard / 剪贴板文件与图片内容粘贴技术设计（公共导入协调、四平台图片/文件载荷准备、任务资源租约、焦点保护与迁移策略）：openspec/changes/archive/2026-08-23-add-paste-files-from-clipboard/design.md
 - openspec/changes/archive/2026-08-23-add-paste-files-from-clipboard / 剪贴板文件与图片内容粘贴实施任务清单（公共模型、图片转换、资源租约、平台适配、交互入口与验证矩阵）：openspec/changes/archive/2026-08-23-add-paste-files-from-clipboard/tasks.md
