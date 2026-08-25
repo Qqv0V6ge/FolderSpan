@@ -263,6 +263,8 @@ fun iosNativeXcframeworksEnvFor(targetName: String): String? = when (targetName)
 
 fun taskNamesLowercase(): List<String> = gradle.startParameter.taskNames.map { it.lowercase() }
 
+fun isMacOsHost(): Boolean = System.getProperty("os.name").lowercase().contains("mac")
+
 fun shouldValidateIosNativeDeps(taskNames: List<String>): Boolean {
     return taskNames.isNotEmpty() && taskNames.any { taskName ->
         taskName.contains("ios") ||
@@ -348,7 +350,7 @@ kotlin {
     val iosSimulatorArm64Target = iosSimulatorArm64()
 
     val taskNamesLowercase = taskNamesLowercase()
-    val validateIosNativeDeps = shouldValidateIosNativeDeps(taskNamesLowercase)
+    val validateIosNativeDeps = isMacOsHost() && shouldValidateIosNativeDeps(taskNamesLowercase)
     val requestedTargets = requestedIosTargets(taskNamesLowercase)
     val requestedLibs = requestedCinteropLibs(taskNamesLowercase)
 

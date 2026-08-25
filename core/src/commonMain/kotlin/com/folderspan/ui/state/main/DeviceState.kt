@@ -91,6 +91,8 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
 
 private const val ACCOUNT_AUTO_CONNECT_RETRY_MILLIS = 5_000L
+private const val DISCOVERY_REQUEST_TIMEOUT_MILLIS = 3_000L
+private const val DISCOVERY_CONNECT_TIMEOUT_MILLIS = 1_000L
 
 data class HttpDeviceConnectionFailure(
     val device: SocketDevice,
@@ -126,6 +128,15 @@ internal fun canUseBrowserWebRtcSignalingBaseUrl(
     )
 }
 
+internal fun isDiscoveryScanSourceAddress(address: String): Boolean {
+    val octets = address.split(".").map { item -> item.toIntOrNull() }
+    if (octets.size != 4 || octets.any { item -> item == null || item !in 0..255 }) {
+        return false
+    }
+    // RFC 2544 benchmarking addresses are commonly used by TUN interfaces and are not LAN peers.
+    return octets[0] != 198 || octets[1] !in 18..19
+}
+
 class DeviceState : KoinComponent, AccountDeviceAutomation {
     private val database by inject<FolderSpanDatabase>()
     private val shareHistoryStore by inject<ShareHistoryStore>()
@@ -151,9 +162,9 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
     private val discoveryClientConfig: HttpClientConfig<*>.() -> Unit = {
         expectSuccess = false
         install(HttpTimeout) {
-            requestTimeoutMillis = 1000
-            connectTimeoutMillis = 1000
-            socketTimeoutMillis = 1000
+            requestTimeoutMillis = DISCOVERY_REQUEST_TIMEOUT_MILLIS
+            connectTimeoutMillis = DISCOVERY_CONNECT_TIMEOUT_MILLIS
+            socketTimeoutMillis = DISCOVERY_REQUEST_TIMEOUT_MILLIS
         }
     }
     private val discoveryPingPool = DiscoveryCapturingClientPool(config = discoveryClientConfig)
@@ -483,6 +494,12 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
             val readFile = withContext(Dispatchers.Default) {
                 FileUtils.readFile(FileAccessPermission.Allowed, path)
             }
+            val cachedIps = readFile.getOrNull()
+                ?.decodeToString()
+                ?.split(",")
+                ?.map { item -> item.trim() }
+                ?.filter { item -> item.isNotEmpty() && isDiscoveryScanSourceAddress(item) }
+                .orEmpty()
             currentCoroutineContext().ensureActive()
             // 扫描结果收集到本地集合，避免跨线程修改共享可变集合
             val scannedIps = mutableListOf<String>()
@@ -492,17 +509,10 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
                 Pair(device?.id.orEmpty(), ipSet)
             }
             currentCoroutineContext().ensureActive()
+            val scanSourceAddresses = address.filter(::isDiscoveryScanSourceAddress)
             val ipAddresses = mutableSetOf<String>().apply {
-                if (readFile.isSuccess) {
-                    val bytes = readFile.getOrDefault(byteArrayOf())
-                    addAll(
-                        bytes.decodeToString(0, bytes.size)
-                            .split(",")
-                            .map { item -> item.trim() }
-                            .filter { item -> item.isNotEmpty() }
-                    )
-                }
-                for (host in address) {
+                addAll(cachedIps)
+                for (host in scanSourceAddresses) {
                     addAll(host.getSubnetIps().filter { item -> item != host && item !in localIpSet })
                 }
             }
