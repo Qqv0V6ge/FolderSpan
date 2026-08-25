@@ -39,7 +39,10 @@ internal fun LazyGridScope.languageOptions(
     selectedMode: AppLanguageMode,
     onModeSelected: (AppLanguageMode) -> Unit,
 ) {
-    item(span = { GridItemSpan(maxLineSpan) }) {
+    item(
+        key = "language-description",
+        span = { GridItemSpan(maxLineSpan) },
+    ) {
         Text(
             text = AppStrings.settings_language_screen_description,
             style = MaterialTheme.typography.bodyMedium,

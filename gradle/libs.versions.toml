@@ -29,7 +29,7 @@ compose-material-icons-extended = "1.7.3"
 compose-image-loader = "1.10.0"
 compose-settings = "3.1.0"
 compose-native-tray = "1.3.3"
-material3 = "1.10.0-alpha05"
+material3 = "1.12.0-alpha03"
 material-kolor = "5.0.0"
 reorderable = "3.1.0"
 libres = "1.2.4"
@@ -50,7 +50,7 @@ sqldelight = "2.3.2"
 
 # 加密 / 安全
 tink = "1.23.0"
-bcprov = "1.85.2"
+bcprov = "1.85"
 
 # 远程协议
 commons-net = "3.13.0"

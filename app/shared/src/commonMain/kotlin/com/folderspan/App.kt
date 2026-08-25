@@ -38,6 +38,7 @@ import com.folderspan.ui.effects.McpServerLifecycleEffect
 import com.folderspan.ui.effects.UserNotificationLifecycleEffect
 import com.folderspan.ui.navigation.AppRoute
 import com.folderspan.ui.navigation.matchesScreen
+import com.folderspan.ui.navigator.rememberHomeNavigatorContent
 import com.folderspan.ui.screen.crash.CrashScreen
 import com.folderspan.ui.screen.main.HomeScreen
 import com.folderspan.ui.screen.main.MainScreen
@@ -226,6 +227,8 @@ fun App(
         AppRuntimeEffects(mainState, crashState, dependencies)
     }
 
+    val homeNavigatorContent = rememberHomeNavigatorContent()
+
     FolderSpanAppTheme {
         BoxWithConstraints(
             modifier = Modifier
@@ -266,7 +269,7 @@ fun App(
                                 }
 
                                 else -> {
-                                    MainScreen(windowSizeClass)
+                                    MainScreen(windowSizeClass, homeNavigatorContent)
                                 }
                             }
                                 overlayContent()

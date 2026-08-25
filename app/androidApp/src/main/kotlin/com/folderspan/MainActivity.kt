@@ -11,10 +11,9 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.tooling.preview.Preview
 import com.folderspan.cleanup.ApplicationDataCleanup
 import com.folderspan.data.main.share.Share
@@ -95,6 +94,7 @@ class MainActivity : ComponentActivity() {
     private val launcherIconManager by lazy { LauncherIconManager(this) }
     private lateinit var shareIntentHandler: ShareIntentHandler
     private var platformRuntimeInitialized = false
+    private var pendingDynamicLauncherIcon: Boolean? = null
     private val backPressedCallback = object : OnBackPressedCallback(true) {
         override fun handleOnBackPressed() {
             val navigator = mainState.navigator
@@ -152,10 +152,8 @@ class MainActivity : ComponentActivity() {
             val customColorEnabled by settingsState.customColorEnabled.collectAsState()
             val useDynamicLauncherIcon = dynamicColorEnabled && !customColorEnabled
 
-            LaunchedEffect(useDynamicLauncherIcon) {
-                withFrameNanos { }
-                withFrameNanos { }
-                launcherIconManager.setDynamicColorEnabled(useDynamicLauncherIcon)
+            SideEffect {
+                pendingDynamicLauncherIcon = useDynamicLauncherIcon
             }
             App(
                 onFirstFrameRendered = {
@@ -183,6 +181,14 @@ class MainActivity : ComponentActivity() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         synchronizeAppLanguage()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        pendingDynamicLauncherIcon?.let { enabled ->
+            pendingDynamicLauncherIcon = null
+            launcherIconManager.setDynamicColorEnabled(enabled)
+        }
     }
 
     private fun synchronizeAppLanguage() {

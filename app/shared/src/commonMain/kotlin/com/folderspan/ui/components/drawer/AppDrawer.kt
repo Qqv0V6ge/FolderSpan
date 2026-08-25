@@ -2,14 +2,7 @@ package com.folderspan.ui.components.drawer
 
 import strings.AppStrings
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -29,7 +22,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -413,8 +408,6 @@ fun appDrawerAccountHeader(session: AuthSession?): AppDrawerAccountHeader {
 }
 
 internal const val APP_DRAWER_SIGN_IN_PROMPT_INTERVAL_MS = 2_500L
-private const val APP_DRAWER_SIGN_IN_PROMPT_ANIMATION_MS = 300
-
 @Composable
 internal fun rememberAppDrawerSignInPrompt(enabled: Boolean): Boolean {
     var showPrompt by remember { mutableStateOf(false) }
@@ -482,6 +475,7 @@ internal fun AppDrawerAccountTitle(
 }
 
 @Composable
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private fun AppDrawerSignInPromptSwitcher(
     showSignInPrompt: Boolean,
     modifier: Modifier = Modifier,
@@ -489,25 +483,38 @@ private fun AppDrawerSignInPromptSwitcher(
     prompt: @Composable () -> Unit,
     idle: @Composable () -> Unit,
 ) {
-    AnimatedContent(
-        targetState = showSignInPrompt,
-        modifier = modifier,
-        transitionSpec = {
-            val slideTowardTop = targetState
-            val enter = slideInVertically(
-                animationSpec = tween(APP_DRAWER_SIGN_IN_PROMPT_ANIMATION_MS),
-                initialOffsetY = { height -> if (slideTowardTop) height else -height },
-            ) + fadeIn(animationSpec = tween(APP_DRAWER_SIGN_IN_PROMPT_ANIMATION_MS))
-            val exit = slideOutVertically(
-                animationSpec = tween(APP_DRAWER_SIGN_IN_PROMPT_ANIMATION_MS),
-                targetOffsetY = { height -> if (slideTowardTop) -height else height },
-            ) + fadeOut(animationSpec = tween(APP_DRAWER_SIGN_IN_PROMPT_ANIMATION_MS))
-            enter togetherWith exit using SizeTransform(clip = false)
+    var displayedPrompt by remember { mutableStateOf(showSignInPrompt) }
+    var slideDirection by remember { mutableFloatStateOf(0f) }
+    val transitionProgress = remember { Animatable(1f) }
+    val slideDistance = with(LocalDensity.current) { 8.dp.toPx() }
+    val motionScheme = MaterialTheme.motionScheme
+
+    LaunchedEffect(showSignInPrompt, motionScheme) {
+        if (displayedPrompt == showSignInPrompt) return@LaunchedEffect
+
+        slideDirection = if (showSignInPrompt) -1f else 1f
+        transitionProgress.animateTo(
+            targetValue = 0f,
+            animationSpec = motionScheme.fastEffectsSpec(),
+        )
+        displayedPrompt = showSignInPrompt
+        slideDirection = if (showSignInPrompt) 1f else -1f
+        transitionProgress.snapTo(0f)
+        transitionProgress.animateTo(
+            targetValue = 1f,
+            animationSpec = motionScheme.defaultEffectsSpec(),
+        )
+    }
+
+    Box(
+        modifier = modifier.graphicsLayer {
+            val progress = transitionProgress.value.coerceIn(0f, 1f)
+            alpha = progress
+            translationY = slideDirection * (1f - progress) * slideDistance
         },
         contentAlignment = contentAlignment,
-        label = "AppDrawerSignInPrompt",
-    ) { showPrompt ->
-        if (showPrompt) prompt() else idle()
+    ) {
+        if (displayedPrompt) prompt() else idle()
     }
 }
 

@@ -2,6 +2,7 @@ package com.folderspan.ui.screen.settings
 
 import strings.AppStrings
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -13,6 +14,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -21,16 +28,17 @@ import com.folderspan.data.main.device.DeviceType
 import com.folderspan.ui.components.dialog.SeedColorPickerDialog
 import com.folderspan.ui.components.grid.GridList
 import com.folderspan.ui.components.scaffold.AppScaffold
-import com.folderspan.ui.state.settings.SettingsState
-import com.folderspan.ui.state.settings.ThemeMode
-import com.folderspan.ui.theme.parseHexColor
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
+import com.folderspan.ui.state.settings.SettingsState
+import com.folderspan.ui.state.settings.ThemeMode
+import com.folderspan.ui.theme.parseHexColor
 import org.koin.compose.koinInject
+import kotlin.math.roundToInt
 
 class AppearanceSettingsScreen : AppScreenRoute {
-    @OptIn(ExperimentalMaterial3Api::class)
+    @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
     @Composable
     override fun Content() {
         val navigator = LocalAppNavigator.currentOrThrow
@@ -68,7 +76,10 @@ class AppearanceSettingsScreen : AppScreenRoute {
                     .fillMaxSize()
                     .padding(padding)
             ) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
+                item(
+                    key = "appearance-section-header",
+                    span = { GridItemSpan(maxLineSpan) },
+                ) {
                     Text(
                         text = AppStrings.settings_appearance_title,
                         style = MaterialTheme.typography.titleSmall,
@@ -77,7 +88,10 @@ class AppearanceSettingsScreen : AppScreenRoute {
                     )
                 }
 
-                item(span = { GridItemSpan(maxLineSpan) }) {
+                item(
+                    key = "appearance-theme-mode",
+                    span = { GridItemSpan(maxLineSpan) },
+                ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -112,7 +126,10 @@ class AppearanceSettingsScreen : AppScreenRoute {
                     }
                 }
 
-                item(span = { GridItemSpan(maxLineSpan) }) {
+                item(
+                    key = "appearance-dynamic-color",
+                    span = { GridItemSpan(maxLineSpan) },
+                ) {
                     ListItem(
                         headlineContent = { Text(AppStrings.ui_dynamic_color_selection) },
                         supportingContent = {
@@ -136,7 +153,10 @@ class AppearanceSettingsScreen : AppScreenRoute {
                     )
                 }
 
-                item(span = { GridItemSpan(maxLineSpan) }) {
+                item(
+                    key = "appearance-custom-color-toggle",
+                    span = { GridItemSpan(maxLineSpan) },
+                ) {
                     ListItem(
                         headlineContent = { Text(AppStrings.ui_custom_color) },
                         supportingContent = { Text(AppStrings.ui_automatically_generate_complete_material_3_compliant_color_palette_using) },
@@ -152,8 +172,11 @@ class AppearanceSettingsScreen : AppScreenRoute {
                     )
                 }
 
-                if (customColorEnabled) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
+                item(
+                    key = "appearance-custom-color-controls",
+                    span = { GridItemSpan(maxLineSpan) },
+                ) {
+                    CollapsibleCustomColorControls(visible = customColorEnabled) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -172,7 +195,10 @@ class AppearanceSettingsScreen : AppScreenRoute {
                     }
                 }
 
-                item(span = { GridItemSpan(maxLineSpan) }) {
+                item(
+                    key = "language-section-header",
+                    span = { GridItemSpan(maxLineSpan) },
+                ) {
                     Text(
                         text = AppStrings.settings_language_title,
                         style = MaterialTheme.typography.titleSmall,
@@ -197,6 +223,49 @@ class AppearanceSettingsScreen : AppScreenRoute {
                     showColorPicker = false
                 }
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun CollapsibleCustomColorControls(
+    visible: Boolean,
+    content: @Composable () -> Unit,
+) {
+    val progress by animateFloatAsState(
+        targetValue = if (visible) 1f else 0f,
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+        label = "CustomColorControlsVisibility",
+    )
+    val slideDistance = with(LocalDensity.current) { 12.dp.toPx() }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clipToBounds()
+            .layout { measurable, constraints ->
+                val placeable = measurable.measure(constraints.copy(minHeight = 0))
+                val animatedHeight = (placeable.height * progress.coerceIn(0f, 1f)).roundToInt()
+                layout(
+                    width = placeable.width.coerceIn(constraints.minWidth, constraints.maxWidth),
+                    height = animatedHeight.coerceIn(constraints.minHeight, constraints.maxHeight),
+                ) {
+                    placeable.placeRelative(0, 0)
+                }
+            }
+            .semantics {
+                if (!visible) hideFromAccessibility()
+            },
+    ) {
+        Box(
+            modifier = Modifier.graphicsLayer {
+                val animatedProgress = progress.coerceIn(0f, 1f)
+                alpha = animatedProgress
+                translationY = (1f - animatedProgress) * -slideDistance
+            },
+        ) {
+            content()
         }
     }
 }

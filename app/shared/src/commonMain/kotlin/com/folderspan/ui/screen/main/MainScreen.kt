@@ -20,7 +20,6 @@ import com.folderspan.ui.components.file.LocalFileSelectorDependencies
 import com.folderspan.ui.components.filter.FeedbackTicketFilterSheetProvider
 import com.folderspan.ui.components.scaffold.AppScaffoldBannerUiState
 import com.folderspan.ui.components.scaffold.LocalAppScaffoldBannerUiState
-import com.folderspan.ui.navigator.HomeNavigator
 import com.folderspan.ui.state.main.MainState
 import com.folderspan.ui.state.main.NotificationState
 import com.folderspan.ui.state.file.FileBookmarkState
@@ -30,7 +29,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import org.koin.compose.koinInject
 
 @Composable
-fun MainScreen(screenType: WindowSizeClass) {
+fun MainScreen(
+    screenType: WindowSizeClass,
+    homeNavigatorContent: @Composable () -> Unit,
+) {
     val mainState = koinInject<MainState>()
     val notificationState = koinInject<NotificationState>()
     val fileFilterState = koinInject<FileFilterState>()
@@ -64,7 +66,6 @@ fun MainScreen(screenType: WindowSizeClass) {
         configuredFileFilters = fileFilterState.filterFileTypes.toList(),
         bookmarks = fileBookmarkState.bookmarks.toList(),
     )
-    val homeNavigator = remember { movableContentOf { HomeNavigator() } }
     val compactDrawerState = rememberDrawerState(
         initialValue = if (expandDrawer) DrawerValue.Open else DrawerValue.Closed,
         confirmStateChange = { true },
@@ -135,7 +136,7 @@ fun MainScreen(screenType: WindowSizeClass) {
                                 AppDrawerContainer()
                             },
                         ) {
-                            homeNavigator()
+                            homeNavigatorContent()
                         }
                     } else {
                         Row(Modifier.background(colorScheme.background)) {
@@ -146,7 +147,7 @@ fun MainScreen(screenType: WindowSizeClass) {
                             ) {
                                 AppDrawerContainer()
                             }
-                            homeNavigator()
+                            homeNavigatorContent()
                         }
                     }
                 }
