@@ -18,7 +18,8 @@ from typing import Iterable
 
 import numpy as np
 
-CELL_PX = 8
+CELL_PX = 4
+LEGACY_CELL_PX = 8
 TILE = 32
 MIN_CELLS = 12
 MIN_CELL_COUNT = 256
@@ -27,9 +28,11 @@ MIN_SIZE_PX = MIN_DECODE_CELL_PX * MIN_CELLS
 PAYLOAD_MAGIC = b"FS"
 PAYLOAD_VERSION = 1
 PAYLOAD_MAX_IDENTITY_BYTES = 60
-PAYLOAD_OVERHEAD_BYTES = 8
-MAX_BITS = (PAYLOAD_MAX_IDENTITY_BYTES + PAYLOAD_OVERHEAD_BYTES) * 8
-DECODE_CELL_PX = (8, 7, 9, 6, 10, 5, 11, 12)
+HEADER_BITS = 32
+HEADER_CELLS = 96
+TILE_CELLS = TILE * TILE
+LEGACY_MAX_BITS = (PAYLOAD_MAX_IDENTITY_BYTES + 8) * 8
+DECODE_CELL_PX = (4, 3, 5, 6, 7, 8, 9, 10, 11, 12)
 GATED_CELL_PX = (4, 8, 5, 6, 7, 9, 10)
 RESAMPLE_SCALES = (0.75, 0.8, 2 / 3, 1.25, 4 / 3, 1.5, 2.0)
 SMALL_CAPTURE_PIXELS = 1_200_000
@@ -63,11 +66,14 @@ TILE_POLARITY = np.array(
     [_cell_polarity(index % TILE, index // TILE) for index in range(TILE * TILE)],
     dtype=bool,
 ).reshape(TILE, TILE)
-TILE_BIT_INDEX = np.array(
-    [index % MAX_BITS for index in range(TILE * TILE)],
-    dtype=np.int32,
-)
 TILE_SIGN = np.where(TILE_POLARITY, -1.0, 1.0)
+PERMUTED_RANK = ((np.arange(TILE_CELLS) * 607 + 191) % TILE_CELLS).reshape(TILE, TILE)
+RANKED_FLAT_INDEX = np.argsort(PERMUTED_RANK, axis=None)
+HEADER_FLAT_INDEX = RANKED_FLAT_INDEX[:HEADER_CELLS]
+HEADER_ROWS, HEADER_COLS = np.unravel_index(HEADER_FLAT_INDEX, (TILE, TILE))
+HEADER_SIGN = TILE_SIGN.ravel()[HEADER_FLAT_INDEX]
+BODY_FLAT_INDEX = RANKED_FLAT_INDEX[HEADER_CELLS:]
+LEGACY_TILE_BIT_INDEX = np.arange(TILE_CELLS, dtype=np.int32) % LEGACY_MAX_BITS
 
 
 @dataclass(frozen=True)
@@ -186,6 +192,11 @@ def _decode_pixels(pixels: np.ndarray, resample: bool = True) -> str | None:
         identity = _recover_tiled(aligned, origin_zero_only=True)
         if identity:
             return identity
+    legacy_aligned = _extract_fixed_cells(integral, LEGACY_CELL_PX, 0, 0, gated=False)
+    if legacy_aligned is not None:
+        identity = _recover_tiled(legacy_aligned, origin_zero_only=True)
+        if identity:
+            return identity
     if _is_small_capture(width, height):
         identity = _decode_cropped(integral, gated=True, cell_px=MIN_DECODE_CELL_PX)
         if identity:
@@ -193,11 +204,17 @@ def _decode_pixels(pixels: np.ndarray, resample: bool = True) -> str | None:
         identity = _decode_cropped(integral, gated=False, cell_px=CELL_PX)
         if identity:
             return identity
+        identity = _decode_cropped(integral, gated=False, cell_px=LEGACY_CELL_PX)
+        if identity:
+            return identity
         if resample:
             identity = _decode_resampled(pixels)
             if identity:
                 return identity
-        return _decode_cropped(integral, gated=True, cell_px=CELL_PX)
+        identity = _decode_cropped(integral, gated=True, cell_px=CELL_PX)
+        if identity:
+            return identity
+        return _decode_cropped(integral, gated=True, cell_px=LEGACY_CELL_PX)
     cropped = _decode_cropped(integral, gated=False)
     if cropped:
         return cropped
@@ -209,8 +226,6 @@ def _decode_pixels(pixels: np.ndarray, resample: bool = True) -> str | None:
 
 def _decode_gated(integral: IntegralLuma) -> str | None:
     for cell_px in GATED_CELL_PX:
-        if cell_px < 6:
-            continue
         identity = _decode_cropped(integral, gated=True, cell_px=cell_px)
         if identity:
             return identity
@@ -233,7 +248,7 @@ def _decode_resampled(pixels: np.ndarray) -> str | None:
         identity = _decode_cropped(integral, gated=True, cell_px=MIN_DECODE_CELL_PX)
         if identity:
             return identity
-        identity = _decode_cropped(integral, gated=True, cell_px=CELL_PX)
+        identity = _decode_cropped(integral, gated=True, cell_px=LEGACY_CELL_PX)
         if identity:
             return identity
     return None
@@ -369,19 +384,20 @@ def _recover_tiled(grid: CellGrid, origin_zero_only: bool = False) -> str | None
     buckets = padded.reshape(tile_rows, TILE, tile_cols, TILE).sum(axis=(0, 2))
     origin_limit = 1 if origin_zero_only else TILE
 
-    # A complete payload recovery is relatively expensive. Check its fixed
-    # 32-bit header ("FS", version, length) for all possible tile origins in one
-    # vectorized pass, then fully score only the origins that can be valid.
+    # Check the fixed 32-bit header ("FS", version, length) for all possible
+    # tile origins in one vectorized pass, then score the length-dependent body
+    # only for origins whose repeated header is valid.
     origins = np.arange(origin_limit, dtype=np.intp)
     origin_y = origins[:, None, None]
     origin_x = origins[None, :, None]
-    header_cols = (np.arange(32, dtype=np.intp)[None, None, :] - origin_x) % TILE
-    first_rows = (-origin_y) % TILE
-    second_rows = (17 - origin_y) % TILE
-    header_scores = (
-        buckets[first_rows, header_cols] * TILE_SIGN[0, :][None, None, :]
-        + buckets[second_rows, header_cols] * TILE_SIGN[17, :][None, None, :]
+    header_values = (
+        buckets[
+            (HEADER_ROWS[None, None, :] - origin_y) % TILE,
+            (HEADER_COLS[None, None, :] - origin_x) % TILE,
+        ]
+        * HEADER_SIGN[None, None, :]
     )
+    header_scores = header_values.reshape(origin_limit, origin_limit, -1, HEADER_BITS).sum(axis=2)
     positive_header = np.packbits(header_scores > 0.0, axis=-1, bitorder="big")
     negative_header = np.packbits(header_scores < 0.0, axis=-1, bitorder="big")
     candidate_origins = _matching_header_origins(positive_header) | _matching_header_origins(
@@ -390,15 +406,27 @@ def _recover_tiled(grid: CellGrid, origin_zero_only: bool = False) -> str | None
 
     for candidate_y, candidate_x in np.argwhere(candidate_origins):
         src = np.roll(buckets, (int(candidate_y), int(candidate_x)), axis=(0, 1))
-        scores = np.bincount(
-            TILE_BIT_INDEX.ravel(),
-            weights=(src * TILE_SIGN).ravel(),
-            minlength=MAX_BITS,
-        )
-        identity = _unpack_from_scores(scores)
-        if identity:
-            return identity
-    return None
+        signed = (src * TILE_SIGN).ravel()
+        for header, positive_scores_are_one in (
+            (positive_header[candidate_y, candidate_x], True),
+            (negative_header[candidate_y, candidate_x], False),
+        ):
+            if not _header_matches(header):
+                continue
+            identity_bytes = int(header[3])
+            body_bits = (identity_bytes + 4) * 8
+            body_scores = np.bincount(
+                np.arange(TILE_CELLS - HEADER_CELLS, dtype=np.int32) % body_bits,
+                weights=signed[BODY_FLAT_INDEX],
+                minlength=body_bits,
+            )
+            body = _bits_to_bytes(
+                body_scores > 0.0 if positive_scores_are_one else body_scores < 0.0
+            )
+            identity = unpack_page_identity_payload(bytes(header) + body)
+            if identity:
+                return identity
+    return _recover_legacy_tiled(buckets, origin_limit)
 
 
 def _matching_header_origins(headers: np.ndarray) -> np.ndarray:
@@ -410,12 +438,46 @@ def _matching_header_origins(headers: np.ndarray) -> np.ndarray:
     )
 
 
-def _unpack_from_scores(scores: Iterable[float]) -> str | None:
-    values = np.asarray(scores, dtype=np.float64)
-    identity = unpack_page_identity_payload(_bits_to_bytes(values > 0.0))
-    if identity:
-        return identity
-    return unpack_page_identity_payload(_bits_to_bytes(values < 0.0))
+def _header_matches(header: np.ndarray) -> bool:
+    return bool(
+        header[0] == PAYLOAD_MAGIC[0]
+        and header[1] == PAYLOAD_MAGIC[1]
+        and header[2] == PAYLOAD_VERSION
+        and header[3] <= PAYLOAD_MAX_IDENTITY_BYTES
+    )
+
+
+def _recover_legacy_tiled(buckets: np.ndarray, origin_limit: int) -> str | None:
+    origins = np.arange(origin_limit, dtype=np.intp)
+    origin_y = origins[:, None, None]
+    origin_x = origins[None, :, None]
+    header_cols = (np.arange(HEADER_BITS, dtype=np.intp)[None, None, :] - origin_x) % TILE
+    first_rows = (-origin_y) % TILE
+    second_rows = (17 - origin_y) % TILE
+    header_scores = (
+        buckets[first_rows, header_cols] * TILE_SIGN[0, :][None, None, :]
+        + buckets[second_rows, header_cols] * TILE_SIGN[17, :][None, None, :]
+    )
+    positive_header = np.packbits(header_scores > 0.0, axis=-1, bitorder="big")
+    negative_header = np.packbits(header_scores < 0.0, axis=-1, bitorder="big")
+    candidate_origins = _matching_header_origins(positive_header) | _matching_header_origins(
+        negative_header
+    )
+    for candidate_y, candidate_x in np.argwhere(candidate_origins):
+        src = np.roll(buckets, (int(candidate_y), int(candidate_x)), axis=(0, 1))
+        scores = np.bincount(
+            LEGACY_TILE_BIT_INDEX,
+            weights=(src * TILE_SIGN).ravel(),
+            minlength=LEGACY_MAX_BITS,
+        )
+        values = np.asarray(scores, dtype=np.float64)
+        identity = unpack_page_identity_payload(_bits_to_bytes(values > 0.0))
+        if identity:
+            return identity
+        identity = unpack_page_identity_payload(_bits_to_bytes(values < 0.0))
+        if identity:
+            return identity
+    return None
 
 
 def _residual_energy(grid: CellGrid) -> float:

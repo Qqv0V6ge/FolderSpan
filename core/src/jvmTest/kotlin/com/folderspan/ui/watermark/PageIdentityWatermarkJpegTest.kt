@@ -13,9 +13,42 @@ import com.folderspan.image.encodeImage
 import com.folderspan.ui.navigation.AppRoute
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PageIdentityWatermarkJpegTest {
+    @Test
+    fun minimum128PixelRasterRecoversFullPayload() {
+        listOf("SettingsScreen", "A".repeat(60)).forEach { identity ->
+            listOf(Color.White, Color.Black, Color(0xFF808080)).forEach { background ->
+                val image = watermarkedImage(
+                    width = 128,
+                    height = 128,
+                    background = background,
+                    identity = identity,
+                )
+                assertEquals(identity, decodePageWatermark(image), "identity=$identity background=$background")
+            }
+        }
+    }
+
+    @Test
+    fun subMinimumSurfaceDoesNotWritePartialTile() {
+        val image = watermarkedImage(
+            width = 127,
+            height = 128,
+            background = Color.White,
+            identity = "SettingsScreen",
+        )
+        val pixels = image.toPixelMap()
+        repeat(pixels.height) { y ->
+            repeat(pixels.width) { x ->
+                assertEquals(Color.White, pixels[x, y], "unexpected watermark pixel at ($x,$y)")
+            }
+        }
+        assertNull(decodePageWatermark(image))
+    }
+
     @Test
     fun losslessRasterRecoversIdentityOnPlainAndBusyBackgrounds() {
         listOf(Color.White, Color.Black, Color(0xFF808080)).forEach { background ->
@@ -44,11 +77,12 @@ class PageIdentityWatermarkJpegTest {
 
     @Test
     fun watermarkContrastStaysBelowPerceptibleCheckerboard() {
+        val identity = "SettingsScreen"
         val image = watermarkedImage(
             width = 640,
             height = 400,
             background = Color.White,
-            identity = "SettingsScreen",
+            identity = identity,
         )
         val pixels = image.toPixelMap()
         var minLuma = 1f
@@ -68,6 +102,39 @@ class PageIdentityWatermarkJpegTest {
         assertTrue(
             maxLuma - minLuma <= 2f / 255f + 0.0001f,
             "watermark swing too visible: luma=[$minLuma,$maxLuma]",
+        )
+
+        val layout = pageWatermarkLayout(640f, 400f, identity)
+        var positiveLuma = 0.0
+        var positiveCount = 0
+        var negativeLuma = 0.0
+        var negativeCount = 0
+        repeat(layout.rows) { row ->
+            repeat(layout.cols) { col ->
+                val index = row * layout.cols + col
+                val cellPx = layout.cellWidth.toInt()
+                repeat(cellPx) { localY ->
+                    repeat(cellPx) { localX ->
+                        val color = pixels[
+                            col * cellPx + localX,
+                            row * cellPx + localY,
+                        ]
+                        val luma = 0.2126f * color.red + 0.7152f * color.green + 0.0722f * color.blue
+                        if (layout.encodedBits[index]) {
+                            positiveLuma += luma.toDouble()
+                            positiveCount += 1
+                        } else {
+                            negativeLuma += luma.toDouble()
+                            negativeCount += 1
+                        }
+                    }
+                }
+            }
+        }
+        val encodedSwing = positiveLuma / positiveCount - negativeLuma / negativeCount
+        assertTrue(
+            encodedSwing <= 0.6 / 255.0,
+            "watermark encoded swing was quantized too high: $encodedSwing",
         )
     }
 

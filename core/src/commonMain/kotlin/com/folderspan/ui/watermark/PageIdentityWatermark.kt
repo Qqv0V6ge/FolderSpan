@@ -17,19 +17,23 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 internal const val PAGE_WATERMARK_ALPHA = 1f / 255f
-internal const val PAGE_WATERMARK_CELL_PX = 8
+internal const val PAGE_WATERMARK_CELL_PX = 4
 internal const val PAGE_WATERMARK_TILE = 32
 val LocalPageIdentityWriter = staticCompositionLocalOf<(String) -> Unit> { {} }
+private const val LARGE_PAGE_WATERMARK_CELL_PX = 8
 private const val MIN_CELLS = 12
 private const val MIN_CELL_COUNT = 256
 private const val MIN_DECODE_CELL_PX = 4
 private const val MIN_SIZE_PX = MIN_DECODE_CELL_PX * MIN_CELLS
+private const val MIN_RENDER_SIZE_PX = PAGE_WATERMARK_CELL_PX * PAGE_WATERMARK_TILE
 private const val PAYLOAD_MAGIC_0 = 0x46
 private const val PAYLOAD_MAGIC_1 = 0x53
 private const val PAYLOAD_VERSION = 1
 private const val PAYLOAD_MAX_IDENTITY_BYTES = 60
-private const val PAYLOAD_OVERHEAD_BYTES = 8
-private const val MAX_BITS = (PAYLOAD_MAX_IDENTITY_BYTES + PAYLOAD_OVERHEAD_BYTES) * 8
+private const val HEADER_BITS = 32
+private const val HEADER_CELLS = 96
+private const val TILE_CELLS = PAGE_WATERMARK_TILE * PAGE_WATERMARK_TILE
+private const val LEGACY_MAX_BITS = (PAYLOAD_MAX_IDENTITY_BYTES + 8) * 8
 private const val BUSY_CELL_STD = 6f / 255f
 private const val BUSY_CELL_VAR = BUSY_CELL_STD * BUSY_CELL_STD
 private const val NEIGHBOR_SPREAD = 2.5f / 255f
@@ -57,11 +61,9 @@ private val TILE_POLARITY = BooleanArray(PAGE_WATERMARK_TILE * PAGE_WATERMARK_TI
     cellPolarity(index % PAGE_WATERMARK_TILE, index / PAGE_WATERMARK_TILE)
 }
 
-private val TILE_BIT_INDEX = IntArray(PAGE_WATERMARK_TILE * PAGE_WATERMARK_TILE) { index ->
-    index % MAX_BITS
-}
+private val LEGACY_TILE_BIT_INDEX = IntArray(TILE_CELLS) { index -> index % LEGACY_MAX_BITS }
 
-private val DECODE_CELL_PX = intArrayOf(8, 7, 9, 6, 10, 5, 11, 12)
+private val DECODE_CELL_PX = intArrayOf(4, 3, 5, 6, 7, 8, 9, 10, 11, 12)
 private val GATED_CELL_PX = intArrayOf(4, 8, 5, 6, 7, 9, 10)
 
 fun decodePageWatermark(bytes: ByteArray): String? =
@@ -73,11 +75,16 @@ fun decodePageWatermark(image: ImageBitmap): String? {
     extractFixedCells(integral, PAGE_WATERMARK_CELL_PX, 0, 0, gated = false)
         ?.let { recoverTiled(it, originZeroOnly = true) }
         ?.let { return it }
+    extractFixedCells(integral, LARGE_PAGE_WATERMARK_CELL_PX, 0, 0, gated = false)
+        ?.let { recoverTiled(it, originZeroOnly = true) }
+        ?.let { return it }
     if (isSmallCapture(image.width, image.height)) {
         decodeCropped(integral, gated = true, cellPx = MIN_DECODE_CELL_PX)?.let { return it }
         decodeCropped(integral, gated = false, cellPx = PAGE_WATERMARK_CELL_PX)?.let { return it }
+        decodeCropped(integral, gated = false, cellPx = LARGE_PAGE_WATERMARK_CELL_PX)?.let { return it }
         decodeResampled(image)?.let { return it }
-        return decodeCropped(integral, gated = true, cellPx = PAGE_WATERMARK_CELL_PX)
+        decodeCropped(integral, gated = true, cellPx = PAGE_WATERMARK_CELL_PX)?.let { return it }
+        return decodeCropped(integral, gated = true, cellPx = LARGE_PAGE_WATERMARK_CELL_PX)
     }
     decodeCropped(integral, gated = false)?.let { return it }
     decodeScaledFullFrame(integral)?.let { return it }
@@ -91,8 +98,8 @@ fun DrawScope.drawPageIdentityWatermark(identity: String) {
 fun Canvas.drawPageIdentityWatermark(width: Float, height: Float, identity: String) {
     val widthPx = width.roundToInt().coerceAtLeast(1)
     val heightPx = height.roundToInt().coerceAtLeast(1)
-    val gridPx = PAGE_WATERMARK_CELL_PX
-    if (widthPx < gridPx * MIN_CELLS || heightPx < gridPx * MIN_CELLS) return
+    val gridPx = pageWatermarkCellPx(widthPx, heightPx)
+    if (widthPx < MIN_RENDER_SIZE_PX || heightPx < MIN_RENDER_SIZE_PX) return
     val layout = pageWatermarkLayout(widthPx.toFloat(), heightPx.toFloat(), identity)
     val white = Paint().apply {
         color = Color.White
@@ -106,14 +113,21 @@ fun Canvas.drawPageIdentityWatermark(width: Float, height: Float, identity: Stri
         blendMode = BlendMode.SrcOver
         isAntiAlias = false
     }
+    // Keep the one-level signal, but halve each cell's painted area and break
+    // up the former full-cell checkerboard with deterministic half-cell bands.
+    val bandInset = gridPx / 4f
     repeat(layout.rows) { row ->
         repeat(layout.cols) { col ->
+            val index = row * layout.cols + col
+            val left = (col * gridPx).toFloat()
+            val top = (row * gridPx).toFloat()
+            val vertical = cellCoverageVertical(col, row)
             drawRect(
-                left = (col * gridPx).toFloat(),
-                top = (row * gridPx).toFloat(),
-                right = minOf(widthPx, (col + 1) * gridPx).toFloat(),
-                bottom = minOf(heightPx, (row + 1) * gridPx).toFloat(),
-                paint = if (layout.encodedBits[row * layout.cols + col]) white else black,
+                left = if (vertical) left + bandInset else left,
+                top = if (vertical) top else top + bandInset,
+                right = if (vertical) left + gridPx - bandInset else left + gridPx,
+                bottom = if (vertical) top + gridPx else top + gridPx - bandInset,
+                paint = if (layout.encodedBits[index]) white else black,
             )
         }
     }
@@ -122,16 +136,10 @@ fun Canvas.drawPageIdentityWatermark(width: Float, height: Float, identity: Stri
 internal fun pageWatermarkLayout(width: Float, height: Float, identity: String? = null): PageWatermarkLayout {
     val widthPx = width.roundToInt().coerceAtLeast(1)
     val heightPx = height.roundToInt().coerceAtLeast(1)
-    val gridPx = PAGE_WATERMARK_CELL_PX
+    val gridPx = pageWatermarkCellPx(widthPx, heightPx)
     val cols = (widthPx / gridPx).coerceAtLeast(1)
     val rows = (heightPx / gridPx).coerceAtLeast(1)
-    val payloadBits = identity?.let { packed ->
-        val bits = BooleanArray(MAX_BITS)
-        bytesToBits(packPageIdentityPayload(packed)).forEachIndexed { index, bit ->
-            if (index < bits.size) bits[index] = bit
-        }
-        bits
-    }
+    val payloadBits = identity?.let { bytesToBits(packPageIdentityPayload(it)) }
     val encodedBits = BooleanArray(cols * rows) { index ->
         val col = index % cols
         val row = index / cols
@@ -141,7 +149,7 @@ internal fun pageWatermarkLayout(width: Float, height: Float, identity: String? 
         if (payloadBits == null) {
             polarity
         } else {
-            payloadBits[tileBitIndex(localCol, localRow)] xor polarity
+            payloadBits[payloadBitIndex(localCol, localRow, payloadBits.size)] xor polarity
         }
     }
     return PageWatermarkLayout(
@@ -184,7 +192,6 @@ internal fun recoverIdentity(layout: PageWatermarkLayout, cellLuma: FloatArray):
 
 private fun decodeGated(integral: IntegralLuma): String? {
     for (cellPx in GATED_CELL_PX) {
-        if (cellPx < 6) continue
         decodeCropped(integral, gated = true, cellPx = cellPx)?.let { return it }
     }
     return null
@@ -196,7 +203,7 @@ private fun decodeResampled(image: ImageBitmap): String? {
         val scaled = scaleNearest(image, scale) ?: continue
         val integral = IntegralLuma(scaled)
         decodeCropped(integral, gated = true, cellPx = MIN_DECODE_CELL_PX)?.let { return it }
-        decodeCropped(integral, gated = true, cellPx = PAGE_WATERMARK_CELL_PX)?.let { return it }
+        decodeCropped(integral, gated = true, cellPx = LARGE_PAGE_WATERMARK_CELL_PX)?.let { return it }
     }
     return null
 }
@@ -328,6 +335,16 @@ private fun extractProportionalCells(integral: IntegralLuma, cols: Int, rows: In
 private fun hasEnoughCells(cols: Int, rows: Int): Boolean =
     cols >= MIN_CELLS && rows >= MIN_CELLS && cols * rows >= MIN_CELL_COUNT
 
+private fun pageWatermarkCellPx(widthPx: Int, heightPx: Int): Int =
+    if (
+        widthPx < LARGE_PAGE_WATERMARK_CELL_PX * PAGE_WATERMARK_TILE ||
+        heightPx < LARGE_PAGE_WATERMARK_CELL_PX * PAGE_WATERMARK_TILE
+    ) {
+        PAGE_WATERMARK_CELL_PX
+    } else {
+        LARGE_PAGE_WATERMARK_CELL_PX
+    }
+
 private fun recoverTiled(grid: CellGrid, originZeroOnly: Boolean = false): String? {
     val buckets = FloatArray(PAGE_WATERMARK_TILE * PAGE_WATERMARK_TILE)
     var row = 0
@@ -344,7 +361,94 @@ private fun recoverTiled(grid: CellGrid, originZeroOnly: Boolean = false): Strin
         row += 1
     }
     val originLimit = if (originZeroOnly) 1 else PAGE_WATERMARK_TILE
-    val scores = FloatArray(MAX_BITS)
+    val headerScores = FloatArray(HEADER_BITS)
+    var originY = 0
+    while (originY < originLimit) {
+        var originX = 0
+        while (originX < originLimit) {
+            headerScores.fill(0f)
+            var tileRow = 0
+            while (tileRow < PAGE_WATERMARK_TILE) {
+                val srcRow = (tileRow - originY).mod(PAGE_WATERMARK_TILE) * PAGE_WATERMARK_TILE
+                var tileCol = 0
+                while (tileCol < PAGE_WATERMARK_TILE) {
+                    val rank = permutedTileIndex(tileCol, tileRow)
+                    if (rank < HEADER_CELLS) {
+                        val residual = buckets[srcRow + (tileCol - originX).mod(PAGE_WATERMARK_TILE)]
+                        val tileIndex = tileRow * PAGE_WATERMARK_TILE + tileCol
+                        val signed = if (TILE_POLARITY[tileIndex]) -residual else residual
+                        headerScores[rank % HEADER_BITS] += signed
+                    }
+                    tileCol += 1
+                }
+                tileRow += 1
+            }
+            headerCandidates(headerScores).forEach { candidate ->
+                recoverBody(buckets, originX, originY, candidate)?.let { return it }
+            }
+            originX += 1
+        }
+        originY += 1
+    }
+    return recoverLegacyTiled(buckets, originLimit)
+}
+
+private data class HeaderCandidate(
+    val bytes: ByteArray,
+    val positiveScoresAreOne: Boolean,
+)
+
+private fun headerCandidates(scores: FloatArray): List<HeaderCandidate> = buildList {
+    listOf(true, false).forEach { positiveScoresAreOne ->
+        val bytes = bitsToBytes(BooleanArray(HEADER_BITS) { index ->
+            if (positiveScoresAreOne) scores[index] > 0f else scores[index] < 0f
+        })
+        if (
+            bytes[0].toInt() and 0xFF == PAYLOAD_MAGIC_0 &&
+            bytes[1].toInt() and 0xFF == PAYLOAD_MAGIC_1 &&
+            bytes[2].toInt() and 0xFF == PAYLOAD_VERSION &&
+            bytes[3].toInt() and 0xFF <= PAYLOAD_MAX_IDENTITY_BYTES
+        ) {
+            add(HeaderCandidate(bytes, positiveScoresAreOne))
+        }
+    }
+}
+
+private fun recoverBody(
+    buckets: FloatArray,
+    originX: Int,
+    originY: Int,
+    header: HeaderCandidate,
+): String? {
+    val identityBytes = header.bytes[3].toInt() and 0xFF
+    val bodyBits = (identityBytes + 4) * 8
+    val scores = FloatArray(bodyBits)
+    var tileRow = 0
+    while (tileRow < PAGE_WATERMARK_TILE) {
+        val srcRow = (tileRow - originY).mod(PAGE_WATERMARK_TILE) * PAGE_WATERMARK_TILE
+        var tileCol = 0
+        while (tileCol < PAGE_WATERMARK_TILE) {
+            val rank = permutedTileIndex(tileCol, tileRow)
+            if (rank >= HEADER_CELLS) {
+                val bodyPosition = rank - HEADER_CELLS
+                val bitIndex = bodyPosition % bodyBits
+                val residual = buckets[srcRow + (tileCol - originX).mod(PAGE_WATERMARK_TILE)]
+                val tileIndex = tileRow * PAGE_WATERMARK_TILE + tileCol
+                val signed = if (TILE_POLARITY[tileIndex]) -residual else residual
+                scores[bitIndex] += signed
+            }
+            tileCol += 1
+        }
+        tileRow += 1
+    }
+    val body = bitsToBytes(BooleanArray(bodyBits) { index ->
+        if (header.positiveScoresAreOne) scores[index] > 0f else scores[index] < 0f
+    })
+    return unpackPageIdentityPayload(header.bytes + body)
+}
+
+private fun recoverLegacyTiled(buckets: FloatArray, originLimit: Int): String? {
+    val scores = FloatArray(LEGACY_MAX_BITS)
     var originY = 0
     while (originY < originLimit) {
         var originX = 0
@@ -356,16 +460,14 @@ private fun recoverTiled(grid: CellGrid, originZeroOnly: Boolean = false): Strin
                 var tileCol = 0
                 while (tileCol < PAGE_WATERMARK_TILE) {
                     val residual = buckets[srcRow + (tileCol - originX).mod(PAGE_WATERMARK_TILE)]
-                    if (residual != 0f) {
-                        val tileIndex = tileRow * PAGE_WATERMARK_TILE + tileCol
-                        val signed = if (TILE_POLARITY[tileIndex]) -residual else residual
-                        scores[TILE_BIT_INDEX[tileIndex]] += signed
-                    }
+                    val tileIndex = tileRow * PAGE_WATERMARK_TILE + tileCol
+                    val signed = if (TILE_POLARITY[tileIndex]) -residual else residual
+                    scores[LEGACY_TILE_BIT_INDEX[tileIndex]] += signed
                     tileCol += 1
                 }
                 tileRow += 1
             }
-            unpackFromScores(scores)?.let { return it }
+            unpackLegacyScores(scores)?.let { return it }
             originX += 1
         }
         originY += 1
@@ -373,12 +475,10 @@ private fun recoverTiled(grid: CellGrid, originZeroOnly: Boolean = false): Strin
     return null
 }
 
-private fun unpackFromScores(scores: FloatArray): String? {
-    unpackPageIdentityPayload(bitsToBytes(BooleanArray(MAX_BITS) { scores[it] > 0f }))
+private fun unpackLegacyScores(scores: FloatArray): String? {
+    unpackPageIdentityPayload(bitsToBytes(BooleanArray(LEGACY_MAX_BITS) { scores[it] > 0f }))
         ?.let { return it }
-    unpackPageIdentityPayload(bitsToBytes(BooleanArray(MAX_BITS) { scores[it] < 0f }))
-        ?.let { return it }
-    return null
+    return unpackPageIdentityPayload(bitsToBytes(BooleanArray(LEGACY_MAX_BITS) { scores[it] < 0f }))
 }
 
 private fun residualEnergy(grid: CellGrid): Float {
@@ -525,8 +625,19 @@ private class IntegralLuma(image: ImageBitmap) {
 
 private fun cellPolarity(col: Int, row: Int): Boolean = (mix(col, row, 0x51ED) ushr 31) == 1
 
-private fun tileBitIndex(col: Int, row: Int): Int =
-    (row * PAGE_WATERMARK_TILE + col) % MAX_BITS
+private fun payloadBitIndex(col: Int, row: Int, payloadBits: Int): Int {
+    // Repeat the fixed four-byte header three times, then use the remaining
+    // cells for as many copies of the actual identity + CRC body as will fit.
+    val rank = permutedTileIndex(col, row)
+    if (rank < HEADER_CELLS) return rank % HEADER_BITS
+    return HEADER_BITS + (rank - HEADER_CELLS) % (payloadBits - HEADER_BITS)
+}
+
+private fun cellCoverageVertical(col: Int, row: Int): Boolean =
+    (mix(col.mod(PAGE_WATERMARK_TILE), row.mod(PAGE_WATERMARK_TILE), 0x7A31) and 1) == 0
+
+private fun permutedTileIndex(col: Int, row: Int): Int =
+    ((row * PAGE_WATERMARK_TILE + col) * 607 + 191).mod(TILE_CELLS)
 
 private fun mix(col: Int, row: Int, salt: Int): Int {
     var x = col * -1640531527 xor row * -2048144789 xor salt
