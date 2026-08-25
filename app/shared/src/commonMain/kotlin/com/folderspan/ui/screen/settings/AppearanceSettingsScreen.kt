@@ -13,7 +13,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -153,23 +152,23 @@ class AppearanceSettingsScreen : AppScreenRoute {
                     )
                 }
 
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp)
-                    ) {
-                        PresetSeedPalette(
-                            enabled = customColorEnabled,
-                            currentHex = customSeedColor
-                        ) { hex ->
-                            settingsState.setCustomSeedColor(hex)
+                if (customColorEnabled) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp)
+                        ) {
+                            PresetSeedPalette(
+                                currentHex = customSeedColor
+                            ) { hex ->
+                                settingsState.setCustomSeedColor(hex)
+                            }
+                            SeedColorRow(
+                                colorHex = customSeedColor,
+                                onEdit = { showColorPicker = true }
+                            )
                         }
-                        SeedColorRow(
-                            enabled = customColorEnabled,
-                            colorHex = customSeedColor,
-                            onEdit = { showColorPicker = true }
-                        )
                     }
                 }
 
@@ -216,7 +215,6 @@ private val presetSeedColors = listOf(
 
 @Composable
 private fun PresetSeedPalette(
-    enabled: Boolean,
     currentHex: String,
     onSelect: (String) -> Unit
 ) {
@@ -238,7 +236,6 @@ private fun PresetSeedPalette(
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
-                        .alpha(if (enabled) 1f else 0.6f)
                         .clickable { onSelect(preset.hex) }
                 ) {
                     Surface(
@@ -255,7 +252,7 @@ private fun PresetSeedPalette(
                     Text(
                         text = preset.name,
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                        color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
@@ -265,7 +262,6 @@ private fun PresetSeedPalette(
 
 @Composable
 private fun SeedColorRow(
-    enabled: Boolean,
     colorHex: String,
     onEdit: () -> Unit
 ) {
@@ -293,7 +289,7 @@ private fun SeedColorRow(
                 modifier = Modifier.size(36.dp)
             ) {}
             Spacer(modifier = Modifier.width(12.dp))
-            Button(onClick = onEdit, enabled = enabled) {
+            Button(onClick = onEdit) {
                 Icon(Icons.Filled.ColorLens, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(AppStrings.ui_adjust)
