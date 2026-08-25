@@ -81,6 +81,8 @@ dependencies {
     implementation(libs.koin.compose)
     implementation(libs.kotlinx.coroutines.swing)
     implementation(libs.napier)
+
+    testImplementation(kotlin("test"))
 }
 
 compose.desktop {

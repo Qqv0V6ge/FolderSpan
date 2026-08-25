@@ -1,11 +1,121 @@
 package com.folderspan.ui.tray
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.dp
+import com.kdroid.composetray.utils.IconRenderProperties
+import kotlinx.coroutines.Dispatchers
+import org.jetbrains.skia.Bitmap
+import org.jetbrains.skia.EncodedImageFormat
+import org.jetbrains.skia.FilterMipmap
+import org.jetbrains.skia.FilterMode
+import org.jetbrains.skia.Image
+import org.jetbrains.skia.MipmapMode
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+internal data class FolderSpanTrayIconFiles(
+    val iconPath: String,
+    val windowsIconPath: String,
+)
+
+internal fun renderFolderSpanTrayIconFiles(fillColor: Color): FolderSpanTrayIconFiles {
+    val renderProperties = IconRenderProperties.forCurrentOperatingSystem()
+    val pngBytes = renderFolderSpanTrayIconPng(fillColor, renderProperties)
+    val pngFile = createTrayIconFile(".png", pngBytes)
+    val icoFile = createTrayIconFile(
+        suffix = ".ico",
+        bytes = pngBytes.toIco(renderProperties.targetWidth, renderProperties.targetHeight),
+    )
+    return FolderSpanTrayIconFiles(
+        iconPath = pngFile.absolutePath,
+        windowsIconPath = icoFile.absolutePath,
+    )
+}
+
+private fun renderFolderSpanTrayIconPng(
+    fillColor: Color,
+    renderProperties: IconRenderProperties,
+): ByteArray {
+    val scene = ImageComposeScene(
+        width = renderProperties.sceneWidth,
+        height = renderProperties.sceneHeight,
+        density = renderProperties.sceneDensity,
+        coroutineContext = Dispatchers.Unconfined,
+    ) {
+        Image(
+            imageVector = createFolderSpanTrayIcon(fillColor),
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
+    try {
+        return scene.render().use { renderedIcon ->
+            if (!renderProperties.requiresScaling) {
+                return@use renderedIcon.encodePng()
+            }
+
+            Bitmap().use { scaledBitmap ->
+                scaledBitmap.allocN32Pixels(renderProperties.targetWidth, renderProperties.targetHeight)
+                check(
+                    renderedIcon.scalePixels(
+                        scaledBitmap.peekPixels() ?: error("Unable to access tray icon pixels"),
+                        FilterMipmap(FilterMode.LINEAR, MipmapMode.LINEAR),
+                        true,
+                    )
+                ) { "Unable to scale tray icon" }
+                Image.makeFromBitmap(scaledBitmap).use { scaledImage ->
+                    scaledImage.encodePng()
+                }
+            }
+        }
+    } finally {
+        scene.close()
+    }
+}
+
+private fun Image.encodePng(): ByteArray =
+    encodeToData(EncodedImageFormat.PNG, 100, 6)?.use { data -> data.bytes }
+        ?: error("Unable to encode tray icon as PNG")
+
+private fun createTrayIconFile(suffix: String, bytes: ByteArray): File =
+    File.createTempFile("folderspan_tray_", suffix).apply {
+        writeBytes(bytes)
+        deleteOnExit()
+    }
+
+private fun ByteArray.toIco(width: Int, height: Int): ByteArray {
+    require(width in 1..256 && height in 1..256) {
+        "ICO dimensions must be between 1 and 256 pixels"
+    }
+    return ByteBuffer.allocate(ICO_DATA_OFFSET + size)
+        .order(ByteOrder.LITTLE_ENDIAN)
+        .apply {
+            putShort(0)
+            putShort(1)
+            putShort(1)
+            put((width % 256).toByte())
+            put((height % 256).toByte())
+            put(0)
+            put(0)
+            putShort(1)
+            putShort(32)
+            putInt(size)
+            putInt(ICO_DATA_OFFSET)
+            put(this@toIco)
+        }
+        .array()
+}
+
+private const val ICO_DATA_OFFSET = 22
 
 internal fun createFolderSpanTrayIcon(fillColor: Color): ImageVector =
     ImageVector.Builder(

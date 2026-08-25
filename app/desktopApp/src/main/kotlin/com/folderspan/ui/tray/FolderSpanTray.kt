@@ -73,7 +73,7 @@ fun ApplicationScope.FolderSpanTray(
         }
     }
     val trayIconColor = remoteColorScheme?.primary ?: localTrayIconColor
-    val trayIcon = remember(trayIconColor) { createFolderSpanTrayIcon(trayIconColor) }
+    val trayIconFiles = remember(trayIconColor) { renderFolderSpanTrayIconFiles(trayIconColor) }
     val httpShareFileServer = HttpShareFileServer.getInstance(fileShareState)
     val loadingDevices by deviceState.loadingDevices.collectAsState()
     val isServerRunning by fileShareState.isHttpServerRunning.collectAsState()
@@ -172,8 +172,11 @@ fun ApplicationScope.FolderSpanTray(
         }
     }
 
+    // The file-path overload avoids ComposeNativeTray's renderer, which is linked to an older Skia ABI.
+    @Suppress("DEPRECATION")
     Tray(
-        icon = trayIcon,
+        iconPath = trayIconFiles.iconPath,
+        windowsIconPath = trayIconFiles.windowsIconPath,
         tooltip = "FolderSpan",
         primaryAction = { onOpenApp() }
     ) {
