@@ -5,7 +5,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.snapshotFlow
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.ui.NavDisplay
@@ -28,7 +27,6 @@ fun HomeNavigator() {
     val appNavigator = remember(backStack) { BackStackAppNavigator(backStack) }
 
     HomeNavigatorBindingEffect(mainState, appNavigator)
-    HomeNavigatorPageIdentityEffect(mainState, appNavigator)
 
     CompositionLocalProvider(LocalAppNavigator provides appNavigator) {
         NavDisplay(
@@ -50,19 +48,6 @@ internal fun HomeNavigatorBindingEffect(
             mainState.clearNavigator(appNavigator)
             AppRoutePayloadStore.release(appNavigator.routes)
         }
-    }
-}
-
-@Composable
-internal fun HomeNavigatorPageIdentityEffect(
-    mainState: MainState,
-    appNavigator: AppNavigator,
-) {
-    LaunchedEffect(mainState, appNavigator) {
-        snapshotFlow { appNavigator.currentRoute }
-            .collect { route ->
-                mainState.updatePageIdentity(route?.routeKey ?: AppRoute.Home.routeKey)
-            }
     }
 }
 

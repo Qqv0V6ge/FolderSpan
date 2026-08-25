@@ -5,19 +5,13 @@ import androidx.navigation3.runtime.NavKey
 import kotlinx.serialization.Serializable
 
 interface AppRoute : NavKey {
-    val routeKey: String
-        get() = this::class.simpleName ?: Home.routeKey
-
     @Serializable
-    data object Home : AppRoute {
-        override val routeKey: String
-            get() = "HomeScreen"
-    }
+    data object Home : AppRoute
 
     @Serializable
     data class Payload(
         val payloadId: String,
-        override val routeKey: String
+        val routeKey: String
     ) : AppRoute
 }
 

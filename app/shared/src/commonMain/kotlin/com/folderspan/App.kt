@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
 import com.folderspan.crash.installPlatformCrashHandler
 import com.folderspan.data.main.device.DeviceType
 import com.folderspan.data.main.share.Share
@@ -48,8 +47,6 @@ import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.main.*
 import com.folderspan.ui.state.settings.SettingsState
-import com.folderspan.ui.watermark.LocalPageIdentityWriter
-import com.folderspan.ui.watermark.drawPageIdentityWatermark
 import com.folderspan.ui.state.settings.ThemeMode
 import com.folderspan.ui.theme.*
 import com.folderspan.utils.SettingsUtils
@@ -229,86 +226,58 @@ fun App(
         AppRuntimeEffects(mainState, crashState, dependencies)
     }
 
-    val pageIdentity by mainState.pageIdentity.collectAsState()
-    val writePageIdentity = remember(mainState) {
-        { identity: String -> mainState.updatePageIdentity(identity) }
-    }
-    val welcomeAgreementScreen = remember {
-        WelcomeAgreementScreen(
-            onAccepted = {
-                showWelcomeAgreement = false
-                showStandaloneOnboarding = shouldShowStandaloneOnboarding()
-            }
-        )
-    }
-    val standaloneOnboardingScreen = remember {
-        OnboardingScreen(
-            onCompleted = {
-                showStandaloneOnboarding = false
-            }
-        )
-    }
-
     FolderSpanAppTheme {
-        CompositionLocalProvider(LocalPageIdentityWriter provides writePageIdentity) {
-            BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background)
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
-                    // Pixel-only overlay: no extra semantics node (TalkBack cannot
-                    // read the watermark, and a full-screen clearAndSetSemantics
-                    // layer would hide the real UI). No pointerInput, so clicks pass.
-                    .drawWithContent {
-                        drawContent()
-                        drawPageIdentityWatermark(pageIdentity)
-                    }
-            ) {
-                val windowSizeClass = calculateWindowSizeClass(maxWidth, maxHeight)
-                mainState.windowSize = windowSizeClass
-                val crashScreenState = crashInfo?.toScreenState()
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+        ) {
+            val windowSizeClass = calculateWindowSizeClass(maxWidth, maxHeight)
+            mainState.windowSize = windowSizeClass
+            val crashScreenState = crashInfo?.toScreenState()
 
-                LaunchedEffect(crashScreenState != null, showWelcomeAgreement, showStandaloneOnboarding) {
-                    when {
-                        crashScreenState != null -> mainState.updatePageIdentity(::CrashScreen.name)
-                        showWelcomeAgreement -> mainState.updatePageIdentity(welcomeAgreementScreen.routeKey)
-                        showStandaloneOnboarding -> mainState.updatePageIdentity(standaloneOnboardingScreen.routeKey)
-                    }
-                }
-
-                if (crashScreenState != null) {
-                    CrashScreen(
-                        state = crashScreenState,
-                        onRestart = { crashState.requestRestart() }
-                    )
-                } else {
-                    key(restartToken) {
-                        CrashBoundary {
-                            ImagePreviewHost {
-                                Box(modifier = Modifier.fillMaxSize()) {
-                                when {
-                                    showWelcomeAgreement -> {
-                                        welcomeAgreementScreen.Content()
-                                    }
-
-                                    showStandaloneOnboarding -> {
-                                        standaloneOnboardingScreen.Content()
-                                    }
-
-                                    else -> {
-                                        MainScreen(windowSizeClass)
-                                    }
+            if (crashScreenState != null) {
+                CrashScreen(
+                    state = crashScreenState,
+                    onRestart = { crashState.requestRestart() }
+                )
+            } else {
+                key(restartToken) {
+                    CrashBoundary {
+                        ImagePreviewHost {
+                            Box(modifier = Modifier.fillMaxSize()) {
+                            when {
+                                showWelcomeAgreement -> {
+                                    WelcomeAgreementScreen(
+                                        onAccepted = {
+                                            showWelcomeAgreement = false
+                                            showStandaloneOnboarding = shouldShowStandaloneOnboarding()
+                                        }
+                                    ).Content()
                                 }
-                                    overlayContent()
+
+                                showStandaloneOnboarding -> {
+                                    OnboardingScreen(
+                                        onCompleted = {
+                                            showStandaloneOnboarding = false
+                                        }
+                                    ).Content()
                                 }
+
+                                else -> {
+                                    MainScreen(windowSizeClass)
+                                }
+                            }
+                                overlayContent()
                             }
                         }
                     }
                 }
+            }
 
-                runtimeDependencies?.let { dependencies ->
-                    AppRuntimeOverlay(deviceState = dependencies.deviceState)
-                }
+            runtimeDependencies?.let { dependencies ->
+                AppRuntimeOverlay(deviceState = dependencies.deviceState)
             }
         }
     }
