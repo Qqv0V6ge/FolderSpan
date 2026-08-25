@@ -8,6 +8,8 @@ import com.folderspan.service.mcp.automation.McpFileSharing
 import com.folderspan.service.mcp.automation.McpLinkShareDto
 import com.folderspan.ui.state.main.TaskState
 import com.folderspan.ui.state.main.TaskType
+import com.folderspan.ui.state.main.TestTaskFailureResultStore
+import com.folderspan.ui.state.main.TestTaskRuntimePersistenceStore
 import com.folderspan.utils.PathUtils
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runTest
@@ -112,7 +114,7 @@ class FileGatewayTransferCoordinatorTest {
             deleteGate = CompletableDeferred()
         }
         val resolver = resolverFor(source)
-        val taskState = TaskState().also { state -> state.tasks.clear() }
+        val taskState = TaskState(TestTaskFailureResultStore(), TestTaskRuntimePersistenceStore())
         val submitter = FileGatewayTaskSubmitter(
             taskState = taskState,
             coordinator = FileGatewayTransferCoordinator(resolver),
@@ -139,7 +141,7 @@ class FileGatewayTransferCoordinatorTest {
     fun taskSubmitterRejectsProtectedLocalPathBeforeTaskCreation() = runTest {
         val share = MemoryGateway(FileEndpointRef(FileProtocol.Share, "share"))
         val resolver = resolverFor(share)
-        val taskState = TaskState().also { state -> state.tasks.clear() }
+        val taskState = TaskState(TestTaskFailureResultStore(), TestTaskRuntimePersistenceStore())
         val submitter = FileGatewayTaskSubmitter(
             taskState = taskState,
             coordinator = FileGatewayTransferCoordinator(resolver),
@@ -168,7 +170,7 @@ class FileGatewayTransferCoordinatorTest {
             resolver = resolver,
             reader = FileContentReader(resolver),
             submitter = FileGatewayTaskSubmitter(
-                taskState = TaskState().also { state -> state.tasks.clear() },
+                taskState = TaskState(TestTaskFailureResultStore(), TestTaskRuntimePersistenceStore()),
                 coordinator = FileGatewayTransferCoordinator(resolver),
                 scope = backgroundScope,
             ),

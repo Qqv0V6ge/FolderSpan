@@ -817,15 +817,12 @@ class TaskState(
             runtimeStore.clearTaskRuntime(task.key)
             return task
         }
-        val meta = runtimeStore.loadMeta(task.key)
-        val runState = runtimeStore.loadRunState(task.key)
-        val hasPendingEntries = runtimeStore.hasPendingEntries(task.key)
-        if (meta == null && runState == null && !hasPendingEntries) {
-            return task
-        }
         if (task.status != StatusEnum.LOADING && task.status != StatusEnum.PAUSE) {
             return task
         }
+        val meta = runtimeStore.loadMeta(task.key)
+        val runState = runtimeStore.loadRunState(task.key)
+        val hasPendingEntries = runtimeStore.hasPendingEntries(task.key)
         val fallbackQueue = runState ?: resolveEarliestRuntimeRunState(task, meta)
         val interruptedPath = fallbackQueue?.currentEntryPath
             ?.takeIf { item -> item.isNotBlank() }

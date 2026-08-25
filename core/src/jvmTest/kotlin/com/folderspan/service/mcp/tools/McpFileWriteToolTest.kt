@@ -11,6 +11,8 @@ import com.folderspan.service.mcp.file.FileGatewayTaskSubmitter
 import com.folderspan.service.mcp.file.FileGatewayTransferCoordinator
 import com.folderspan.service.mcp.file.LocalFileEndpointGateway
 import com.folderspan.ui.state.main.TaskState
+import com.folderspan.ui.state.main.TestTaskFailureResultStore
+import com.folderspan.ui.state.main.TestTaskRuntimePersistenceStore
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
@@ -182,7 +184,7 @@ class McpFileWriteToolTest {
                 resolver = resolver,
                 reader = FileContentReader(resolver),
                 submitter = FileGatewayTaskSubmitter(
-                    taskState = TaskState().also { state -> state.tasks.clear() },
+                    taskState = TaskState(TestTaskFailureResultStore(), TestTaskRuntimePersistenceStore()),
                     coordinator = FileGatewayTransferCoordinator(resolver),
                     scope = backgroundScope,
                 ),

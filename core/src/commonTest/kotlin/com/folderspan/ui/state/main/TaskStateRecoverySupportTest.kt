@@ -7,6 +7,29 @@ import kotlin.test.*
 
 class TaskStateRecoverySupportTest : ChineseLocalizationTest() {
     @Test
+    fun restoresActiveTasksWithoutRuntimeDataAsFailures() {
+        val runtimeStore = TestTaskRuntimePersistenceStore()
+        val loadingTask = Task(
+            taskType = TaskType.Move,
+            key = 500L,
+            status = StatusEnum.LOADING,
+            protocol = FileProtocol.Device,
+            protocolId = "device-a",
+        )
+        val pausedTask = loadingTask.copy(
+            key = 499L,
+            status = StatusEnum.PAUSE,
+        )
+        runtimeStore.saveTaskSnapshot(loadingTask)
+        runtimeStore.saveTaskSnapshot(pausedTask)
+
+        val taskState = TaskState(TestTaskFailureResultStore(), runtimeStore)
+
+        assertEquals(StatusEnum.FAILURE, taskState.getTask(loadingTask.key)?.status)
+        assertEquals(StatusEnum.FAILURE, taskState.getTask(pausedTask.key)?.status)
+    }
+
+    @Test
     fun restoresInterruptedTaskAsRecoverableFailure() {
         val runtimeStore = TestTaskRuntimePersistenceStore()
         val task = Task(

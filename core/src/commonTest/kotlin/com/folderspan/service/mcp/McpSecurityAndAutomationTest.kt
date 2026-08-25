@@ -25,6 +25,8 @@ import com.folderspan.service.data.SocketDevice
 import com.folderspan.ui.state.main.Task
 import com.folderspan.ui.state.main.TaskState
 import com.folderspan.ui.state.main.TaskType
+import com.folderspan.ui.state.main.TestTaskFailureResultStore
+import com.folderspan.ui.state.main.TestTaskRuntimePersistenceStore
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -167,8 +169,7 @@ class McpSecurityAndAutomationTest {
 
     @Test
     fun taskFacadeRedactsSecretsAndRejectsInvalidTransitions() {
-        val state = TaskState()
-        state.tasks.clear()
+        val state = TaskState(TestTaskFailureResultStore(), TestTaskRuntimePersistenceStore())
         state.addOrUpdate(
             Task(
                 taskType = TaskType.Copy,
