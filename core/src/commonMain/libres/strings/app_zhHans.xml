@@ -252,6 +252,10 @@
     <string name="ui_task_name">任务名称</string>
     <string name="ui_task_management">任务管理</string>
     <string name="ui_task_results">任务结果</string>
+    <string name="task_results_showing_count">显示 ${arg0} / ${arg1} 条</string>
+    <string name="task_results_empty">此任务没有结果明细。</string>
+    <string name="task_results_no_matches">没有匹配的任务结果</string>
+    <string name="task_results_adjust_filters">请尝试其他路径、信息类型，或重置当前筛选条件。</string>
     <string name="ui_transmitting">传输中</string>
     <string name="ui_transmit_information">传输信息</string>
     <string name="ui_transmission_test">传输测试</string>
