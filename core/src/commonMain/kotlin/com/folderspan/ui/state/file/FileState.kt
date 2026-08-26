@@ -35,6 +35,16 @@ private data class FileListRequestContext(
     val previousException: Throwable?,
 )
 
+internal fun shouldFallbackToLocalAfterFileListFailure(
+    requestDesk: DiskBase,
+    activeDesk: DiskBase,
+    error: Throwable?,
+): Boolean {
+    return requestDesk is Device &&
+        activeDesk === requestDesk &&
+        error?.isConnectionException() == true
+}
+
 class FileState : KoinComponent {
     val taskState: TaskState by inject()
     private val database: FolderSpanDatabase by inject()
@@ -351,6 +361,9 @@ class FileState : KoinComponent {
             if (!canLoad) return
 
             val fileAndFolderResult = getFileAndFolder(request.path)
+            val fileListError = fileAndFolderResult.exceptionOrNull()
+            if (fallbackToLocalAfterFileListFailure(request, fileListError)) return
+
             var committedFiles: List<FileSimpleInfo>? = null
             fileListRequestMutex.withLock {
                 if (isCurrentFileListRequest(request)) {
@@ -388,6 +401,8 @@ class FileState : KoinComponent {
             wasCancelled = true
             throw e
         } catch (e: Throwable) {
+            if (fallbackToLocalAfterFileListFailure(request, e)) return
+
             fileListRequestMutex.withLock {
                 if (isCurrentFileListRequest(request)) {
                     fileAndFolder.clear()
@@ -410,6 +425,23 @@ class FileState : KoinComponent {
                     }
                 }
             }
+        }
+    }
+
+    private suspend fun fallbackToLocalAfterFileListFailure(
+        request: FileListRequestContext,
+        error: Throwable?,
+    ): Boolean = withContext(Dispatchers.Main) {
+        fileListRequestMutex.withLock {
+            if (
+                !isCurrentFileListRequest(request) ||
+                !shouldFallbackToLocalAfterFileListFailure(request.desk, _deskType.value, error)
+            ) {
+                return@withLock false
+            }
+
+            updateDesk(FileProtocol.Local, Local())
+            true
         }
     }
 
