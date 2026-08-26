@@ -1,6 +1,7 @@
 package com.folderspan.notification
 
 import com.folderspan.pro.core.datastore.SessionManager
+import com.folderspan.pro.presentation.navigation.ProFeedbackRoute
 import com.folderspan.pro.presentation.navigation.ProFeedbackTicketsRoute
 import com.folderspan.pro.presentation.navigation.ProPendingLoginRoute
 import com.folderspan.pro.presentation.navigation.ProPersonalSettingsRoute
@@ -21,6 +22,8 @@ internal class AppNotificationRouteScreenFactory(
 ) : NotificationRouteScreenFactory {
     override fun feedbackTickets(ticketUuid: String?): AppScreenRoute =
         authenticatedScreen(ProFeedbackTicketsRoute(ticketUuid))
+
+    fun feedbackForm(): AppScreenRoute = authenticatedScreen(ProFeedbackRoute)
 
     override fun notificationCenter(): AppScreenRoute = NotificationScreen()
 

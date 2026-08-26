@@ -28,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.folderspan.clipboard.writeClipboardText
@@ -39,6 +40,8 @@ import kotlinx.coroutines.launch
 fun CrashScreen(
     state: CrashScreenState,
     onRestart: () -> Unit,
+    showFeedback: Boolean = false,
+    onFeedback: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -101,6 +104,14 @@ fun CrashScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                if (showFeedback) {
+                    TextButton(
+                        onClick = onFeedback,
+                        modifier = Modifier.testTag("crash-feedback"),
+                    ) {
+                        Text(AppStrings.ui_crash_send_feedback)
+                    }
+                }
                 Button(
                     enabled = state.canRestart,
                     onClick = onRestart

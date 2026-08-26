@@ -3,6 +3,8 @@ package com.folderspan.notification
 import com.folderspan.data.main.device.DeviceConnectType
 import com.folderspan.db.FolderSpanDatabase
 import com.folderspan.openUrl
+import com.folderspan.notification.ErrorLogReporter
+import com.folderspan.pro.presentation.screen.feedback.ErrorLogFeedbackLaunch
 import com.folderspan.ui.screen.main.NotificationScreen
 import com.folderspan.ui.screen.settings.PermissionSettingsScreen
 import com.folderspan.ui.state.file.FileShareState
@@ -44,15 +46,24 @@ object NotificationDeepLinkHandler : KoinComponent {
             }
             val actionId = data[NotificationActionKeys.ACTION_ID]?.trim()
                 ?: NotificationActionKeys.ACTION_DEFAULT
+            val requestId = data[RequestNotificationFactory.META_REQUEST_ID]?.trim().orEmpty()
             if (RequestNotificationFactory.consumeAppUpdateNotificationAction(data, actionId, ::openUrl)) {
-                val requestId = data[RequestNotificationFactory.META_REQUEST_ID]
-                    ?.trim()
-                    .orEmpty()
-                    .ifEmpty { RequestNotificationFactory.APP_UPDATE_REQUEST_ID }
-                notificationState.markAsRead(RequestNotificationFactory.notificationIdFor(requestId))
+                notificationState.markAsRead(
+                    RequestNotificationFactory.notificationIdFor(
+                        requestId.ifEmpty { RequestNotificationFactory.APP_UPDATE_REQUEST_ID },
+                    ),
+                )
                 return@addClickListener
             }
-            val requestId = data[RequestNotificationFactory.META_REQUEST_ID]?.trim().orEmpty()
+            if (RequestNotificationFactory.isErrorLogMetadata(data) &&
+                (
+                    actionId == NotificationActionKeys.ACTION_OPEN ||
+                        actionId == NotificationActionKeys.ACTION_DEFAULT
+                    )
+            ) {
+                openErrorLogFeedback(data, requestId, notificationState, mainState)
+                return@addClickListener
+            }
             if (requestId.isEmpty()) return@addClickListener
 
             when (actionId) {
@@ -218,6 +229,22 @@ object NotificationDeepLinkHandler : KoinComponent {
                 fileShareState.rejectLinkShareUploadDevice(requestInfo.deviceId)
             }
         }
+    }
+
+    private fun openErrorLogFeedback(
+        data: NotificationPayload,
+        requestId: String,
+        notificationState: NotificationState,
+        mainState: MainState,
+    ) {
+        val resolvedRequestId = requestId.ifEmpty { RequestNotificationFactory.ERROR_LOG_REQUEST_ID }
+        notificationState.markAsRead(RequestNotificationFactory.notificationIdFor(resolvedRequestId))
+        ErrorLogFeedbackLaunch.offer(
+            ErrorLogReporter.consumePendingFeedback(
+                RequestNotificationFactory.errorLogSummary(data),
+            ),
+        )
+        mainState.requestOpenScreen(AppNotificationRouteScreenFactory().feedbackForm())
     }
 
     private fun openNotification(

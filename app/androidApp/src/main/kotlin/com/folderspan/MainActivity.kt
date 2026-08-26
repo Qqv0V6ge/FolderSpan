@@ -35,12 +35,12 @@ import com.folderspan.ui.state.main.MainState
 import com.folderspan.ui.state.settings.SettingsState
 import com.folderspan.utils.PathUtils
 import com.folderspan.utils.SettingsUtils
+import com.folderspan.utils.installAppLogging
 import com.mmk.kmpnotifier.KMPNotifier
 import com.mmk.kmpnotifier.extensions.initialize
 import com.mmk.kmpnotifier.extensions.onCreateOrOnNewIntent
 import com.mmk.kmpnotifier.local.LocalNotifications
 import com.mmk.kmpnotifier.notification.configuration.NotificationPlatformConfiguration
-import io.github.aakira.napier.DebugAntilog
 import io.github.aakira.napier.Napier
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
@@ -134,7 +134,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        Napier.base(DebugAntilog())
+        installAppLogging()
 
         super.onCreate(savedInstanceState)
         KMPNotifier.onCreateOrOnNewIntent(intent)

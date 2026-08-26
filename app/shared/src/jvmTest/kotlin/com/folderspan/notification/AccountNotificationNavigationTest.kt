@@ -91,6 +91,16 @@ class AccountNotificationNavigationTest {
     }
 
     @Test
+    fun errorLogFeedbackUsesPendingLoginWhenSignedOut() {
+        val signedOut = AppNotificationRouteScreenFactory { false }.feedbackForm()
+        val signedIn = AppNotificationRouteScreenFactory { true }.feedbackForm()
+
+        assertContains(signedOut.routeKey, "ProPendingLoginRoute")
+        assertContains(signedIn.routeKey, "ProFeedbackRoute")
+        assertFalse(signedIn.routeKey.contains("ProPendingLoginRoute"))
+    }
+
+    @Test
     fun systemPayloadParsesPrimaryRouteAndInvalidPayloadFallsBack() {
         val action = primaryAccountNotificationActionFromPayload(
             mapOf(

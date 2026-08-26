@@ -1,5 +1,6 @@
 package com.folderspan.editor
 
+import com.folderspan.utils.LogKit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -130,6 +131,7 @@ class LargeFileSearchEngine(
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (error: Throwable) {
+        LogKit.e("大文件搜索失败", error)
         Result.failure(error)
     }
 

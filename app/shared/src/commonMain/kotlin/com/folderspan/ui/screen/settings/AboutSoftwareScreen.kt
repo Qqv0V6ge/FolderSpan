@@ -18,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
@@ -34,6 +35,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -73,6 +75,7 @@ import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
+import com.folderspan.ui.state.settings.SettingsState
 import com.folderspan.utils.currentAppVersion
 import com.folderspan.utils.httpOrHttpsUrlOrNull
 import kotlinx.coroutines.launch
@@ -88,6 +91,8 @@ private val AboutSoftwareSpacingLg = 24.dp
 private val AboutSoftwareIconWellSize = 96.dp
 private val AboutSoftwareIconSize = 72.dp
 private val AboutSoftwareTouchTarget = 48.dp
+private const val ABOUT_SOFTWARE_WEBSITE_URL = "https://www.folderspan.com"
+private const val ABOUT_SOFTWARE_OTHER_PLATFORMS_URL = "https://www.folderspan.com/download"
 
 internal fun shouldShowAppUpdateCheck(platformType: DeviceType = PlatformType): Boolean =
     platformType != DeviceType.JS
@@ -104,8 +109,10 @@ class AboutSoftwareScreen : AppScreenRoute {
     override fun Content() {
         val navigator = LocalAppNavigator.currentOrThrow
         val appUpdateRuntime = koinInject<AppUpdateRuntime>()
+        val settingsState = koinInject<SettingsState>()
         val snapshot by appUpdateRuntime.state.collectAsState()
         val channel by appUpdateRuntime.selectedChannel.collectAsState()
+        val autoCaptureLogs by settingsState.autoCaptureLogs.collectAsState()
         val scope = rememberCoroutineScope()
         var pageCheckStarted by remember { mutableStateOf(false) }
         val displayedSnapshot = if (pageCheckStarted) snapshot else AppUpdateSnapshot()
@@ -137,6 +144,8 @@ class AboutSoftwareScreen : AppScreenRoute {
                 },
                 onOpenLink = { url -> openUrl(url) },
                 onOpenHistory = { navigator.push(AppUpdateHistoryScreen()) },
+                autoCaptureLogs = autoCaptureLogs,
+                onAutoCaptureLogsChange = settingsState::setAutoCaptureLogs,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding),
@@ -156,6 +165,8 @@ internal fun AboutSoftwareContent(
     channel: AppUpdateChannel = AppUpdateChannel.Release,
     onChannelChange: (AppUpdateChannel) -> Unit = {},
     onOpenHistory: () -> Unit = {},
+    autoCaptureLogs: Boolean = false,
+    onAutoCaptureLogsChange: (Boolean) -> Unit = {},
 ) {
     val update = snapshot.update
     val openLink = update?.let { httpOrHttpsUrlOrNull(it.link) }
@@ -196,6 +207,9 @@ internal fun AboutSoftwareContent(
                 onChannelChange = onChannelChange,
                 onViewNewer = { showUpdateDialog = true },
                 onOpenHistory = onOpenHistory,
+                onOpenLink = onOpenLink,
+                autoCaptureLogs = autoCaptureLogs,
+                onAutoCaptureLogsChange = onAutoCaptureLogsChange,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -220,6 +234,9 @@ private fun AboutSoftwareActionsCard(
     onChannelChange: (AppUpdateChannel) -> Unit,
     onViewNewer: () -> Unit,
     onOpenHistory: () -> Unit,
+    onOpenLink: (String) -> Unit,
+    autoCaptureLogs: Boolean,
+    onAutoCaptureLogsChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Card(
@@ -271,7 +288,75 @@ private fun AboutSoftwareActionsCard(
             onOpenHistory = onOpenHistory,
             modifier = Modifier.fillMaxWidth(),
         )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        AboutSoftwareExternalLinkItem(
+            title = AppStrings.settings_about_software_website,
+            url = ABOUT_SOFTWARE_WEBSITE_URL,
+            testTag = "about-software-website",
+            onOpenLink = onOpenLink,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        AboutSoftwareExternalLinkItem(
+            title = AppStrings.settings_about_software_download_other_platforms,
+            url = ABOUT_SOFTWARE_OTHER_PLATFORMS_URL,
+            testTag = "about-software-download-other-platforms",
+            onOpenLink = onOpenLink,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        AboutSoftwareAutoCaptureLogsItem(
+            checked = autoCaptureLogs,
+            onCheckedChange = onAutoCaptureLogsChange,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
+}
+
+@Composable
+internal fun AboutSoftwareAutoCaptureLogsItem(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    ListItem(
+        headlineContent = { Text(AppStrings.settings_about_software_auto_capture_logs) },
+        supportingContent = { Text(AppStrings.settings_about_software_auto_capture_logs_subtitle) },
+        trailingContent = {
+            Switch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                modifier = Modifier.testTag("about-software-auto-capture-switch"),
+            )
+        },
+        colors = aboutSoftwareListItemColors(),
+        modifier = modifier
+            .heightIn(min = AboutSoftwareTouchTarget)
+            .testTag("about-software-auto-capture"),
+    )
+}
+
+@Composable
+private fun AboutSoftwareExternalLinkItem(
+    title: String,
+    url: String,
+    testTag: String,
+    onOpenLink: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    ListItem(
+        headlineContent = { Text(title) },
+        supportingContent = { Text(url) },
+        trailingContent = {
+            Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null)
+        },
+        colors = aboutSoftwareListItemColors(),
+        modifier = modifier
+            .heightIn(min = AboutSoftwareTouchTarget)
+            .clickable { onOpenLink(url) }
+            .testTag(testTag)
+            .semantics { role = Role.Button },
+    )
 }
 
 @Composable

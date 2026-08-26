@@ -2,6 +2,9 @@ package com.folderspan.ui.state.main
 
 import com.folderspan.PlatformType
 import com.folderspan.data.main.device.DeviceType
+import com.folderspan.notification.ErrorLogReporter
+import com.folderspan.utils.LogCapture
+import com.folderspan.utils.LogKit
 import com.folderspan.utils.SettingsUtils
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -100,6 +103,11 @@ class CrashState(private val settings: Settings) {
     fun recordCrash(info: CrashInfo) {
         _crashInfo.value = info
         settings.putString(SettingsUtils.KEY_LAST_CRASH, json.encodeToString(info))
+        if (LogCapture.isEnabled()) {
+            val summary = info.toReportText()
+            LogKit.e(summary)
+            ErrorLogReporter.report(summary)
+        }
     }
 
     fun clearCrash() {

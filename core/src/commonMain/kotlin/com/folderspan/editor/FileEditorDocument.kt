@@ -1,5 +1,6 @@
 package com.folderspan.editor
 
+import com.folderspan.utils.LogKit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CoroutineScope
@@ -1760,6 +1761,7 @@ class FileEditorDocument(
             check(expected.size == currentSize) { "范围保存后文件大小发生变化" }
             return Result.success(Unit)
         } catch (saveFailure: Throwable) {
+            LogKit.e("编辑器保存失败", saveFailure)
             if (saveFailure is FileEditorSourceChangedException) {
                 _state.value = _state.value.copy(
                     saveConflict = EditorSaveConflict(saveFailure.expected, saveFailure.actual),

@@ -1,6 +1,7 @@
 package com.folderspan.service.mcp.automation
 
 import com.folderspan.service.http.getNetworkInterfacesInfo
+import com.folderspan.utils.LogKit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -152,7 +153,8 @@ class DeviceScanOperationStore(
         } catch (error: CancellationException) {
             update(id) { item -> item.copy(status = DeviceScanStatus.Cancelled, completedAt = nowMillis()) }
             throw error
-        } catch (_: Throwable) {
+        } catch (error: Throwable) {
+            LogKit.e("MCP 设备扫描失败: $id", error)
             update(id) { item ->
                 item.copy(
                     status = DeviceScanStatus.Failure,

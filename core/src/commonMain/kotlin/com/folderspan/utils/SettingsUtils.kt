@@ -68,6 +68,8 @@ object SettingsUtils {
     const val KEY_ANNOUNCEMENT_READ_CUTOFF = "settings.notification.announcementReadCutoff"
     const val KEY_APP_UPDATE_CHANNEL = "settings.app.updateChannel"
     const val DEFAULT_APP_UPDATE_CHANNEL = "release"
+    /** Device-local diagnostic capture; intentionally absent from syncableSettings. */
+    const val KEY_AUTO_CAPTURE_LOGS = "settings.app.autoCaptureLogs"
     const val KEY_WELCOME_AGREEMENT_ACCEPTED = "settings.app.welcomeAgreement.accepted"
     const val KEY_ONBOARDING_COMPLETED = "settings.app.onboarding.completed"
     const val KEY_SETTINGS_SYNC_LAST_TIMESTAMP = "settings.sync.lastTimestamp"

@@ -37,8 +37,7 @@ import com.folderspan.composeapp.generated.resources.app_icon
 import com.mmk.kmpnotifier.KMPNotifier
 import com.mmk.kmpnotifier.local.LocalNotifications
 import com.mmk.kmpnotifier.notification.configuration.NotificationPlatformConfiguration
-import io.github.aakira.napier.DebugAntilog
-import io.github.aakira.napier.Napier
+import com.folderspan.utils.installAppLogging
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -67,7 +66,7 @@ fun main() {
     ApplicationDataCleanup.completePendingCleanup().onFailure { error ->
         System.err.println("FolderSpan local data cleanup failed: ${error.message}")
     }
-    Napier.base(DebugAntilog())
+    installAppLogging()
     val startupSystemScale = DesktopDpiSupport.readSystemScale()
     DesktopDpiSupport.applyDesktopUiScaleProperty(systemScale = startupSystemScale)
 

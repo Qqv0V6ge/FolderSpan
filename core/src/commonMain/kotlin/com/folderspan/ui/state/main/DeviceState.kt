@@ -234,6 +234,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
                 connectHttpDevice(device, allowChangedTrustedCertificate = true)
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
+                LogKit.e("设备连接失败: ${device.id}", error)
                 updateSocketDeviceConnectType(device, Fail)
             }
         }
@@ -544,7 +545,8 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
                                 pingDevice(ip, port, localIpSet)
                             } catch (error: CancellationException) {
                                 throw error
-                            } catch (_: Exception) {
+                            } catch (error: Exception) {
+                                LogKit.d("设备探测失败: $ip:$port ${error.message}")
                                 null
                             }
                             if (device != null) return@async ip
@@ -604,7 +606,8 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
             httpWebRtcDiscoveryClient.discoverHost(baseUrl)
         } catch (error: CancellationException) {
             throw error
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            LogKit.e("WebRTC 主机发现失败: $baseUrl", error)
             null
         }
         val host = hostResult?.getOrNull() ?: return null
@@ -860,7 +863,8 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
                     )
                 } catch (error: CancellationException) {
                     throw error
-                } catch (_: Exception) {
+                } catch (error: Exception) {
+                    LogKit.e("账号设备自动连接失败: ${device.id}", error)
                     device.connectType = Fail
                     recordAccountAutoConnectFailure(device.id, nowEpochMillis)
                 } finally {

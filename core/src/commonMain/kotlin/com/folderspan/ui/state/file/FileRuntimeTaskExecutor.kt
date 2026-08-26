@@ -674,6 +674,7 @@ internal class FileRuntimeTaskExecutor(
                     throw cancel
                 } catch (error: Throwable) {
                     val exception = error as? Exception ?: Exception(error)
+                    LogKit.e("文件任务队列失败: task=${task.key}", exception)
                     return Result.failure(exception)
                 }
             }
@@ -802,6 +803,7 @@ internal class FileRuntimeTaskExecutor(
                     throw cancel
                 } catch (error: Throwable) {
                     val exception = error as? Exception ?: Exception(error)
+                    LogKit.e("文件任务队列失败: task=${task.key}", exception)
                     return Result.failure(exception)
                 }
             }
@@ -980,6 +982,7 @@ internal class FileRuntimeTaskExecutor(
         } catch (cancel: CancellationException) {
             return Result.failure(cancel)
         } catch (error: Exception) {
+            LogKit.e("文件任务执行失败: task=${task.key} type=${runtimeMeta.taskType}", error)
             runtimeMeta = runtimeMeta.copy(
                 currentPhase = TaskRuntimePhase.EXECUTING,
                 resumedFromRecovery = resumedFromRecovery || runtimeMeta.resumedFromRecovery,

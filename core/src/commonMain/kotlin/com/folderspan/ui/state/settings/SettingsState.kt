@@ -10,6 +10,7 @@ import com.folderspan.utils.SettingsUtils.KEY_APPEARANCE_CUSTOM_COLOR_ENABLED
 import com.folderspan.utils.SettingsUtils.KEY_APPEARANCE_CUSTOM_PRIMARY
 import com.folderspan.utils.SettingsUtils.KEY_APPEARANCE_DYNAMIC_COLOR
 import com.folderspan.utils.SettingsUtils.KEY_APPEARANCE_THEME_MODE
+import com.folderspan.utils.SettingsUtils.KEY_AUTO_CAPTURE_LOGS
 import com.folderspan.utils.SettingsUtils.KEY_DEVICE_ID
 import com.folderspan.utils.SettingsUtils.KEY_DEVICE_NAME
 import com.folderspan.utils.SettingsUtils.KEY_EASY_FILE_SHARE_ALLOW_DEVICE_SHARE
@@ -36,6 +37,8 @@ import com.folderspan.utils.SettingsUtils.KEY_FILE_SHARE_PORT
 import com.folderspan.utils.SettingsUtils.KEY_REMOTE_OPEN_CONFIRM
 import com.folderspan.utils.SettingsUtils.KEY_REMOTE_OPEN_DOWNLOAD_DIR
 import com.folderspan.utils.SettingsUtils.KEY_ROOT_REQUEST_ON_STARTUP
+import com.folderspan.utils.LogCapture
+import com.folderspan.utils.LogKit
 import com.folderspan.utils.SettingsUtils.notifySettingChanged
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -94,6 +97,11 @@ class SettingsState(
     private val _rootStartupRequestEnabled =
         MutableStateFlow(settings.getBoolean(KEY_ROOT_REQUEST_ON_STARTUP, false))
     val rootStartupRequestEnabled = _rootStartupRequestEnabled.asStateFlow()
+
+    // 自动捕获日志是本机诊断设置，不触发 Pro 配置同步。
+    private val _autoCaptureLogs =
+        MutableStateFlow(settings.getBoolean(KEY_AUTO_CAPTURE_LOGS, false))
+    val autoCaptureLogs = _autoCaptureLogs.asStateFlow()
 
     // EasyFileShare 设置状态
     private val _easyFileSharePort = MutableStateFlow(settings.getInt(KEY_EASY_FILE_SHARE_PORT, 1204))
@@ -175,6 +183,10 @@ class SettingsState(
     private val _customSeedColor = MutableStateFlow(initialSeedColor)
     val customSeedColor = _customSeedColor.asStateFlow()
 
+    init {
+        LogCapture.setEnabled(_autoCaptureLogs.value)
+    }
+
     // 保存设备名称
     fun setDeviceName(value: String) {
         settings.putString(KEY_DEVICE_NAME, value)
@@ -196,6 +208,8 @@ class SettingsState(
         _remoteOpenConfirmEnabled.value = settings.getBoolean(KEY_REMOTE_OPEN_CONFIRM, true)
         _remoteOpenDownloadDirectory.value = settings.getString(KEY_REMOTE_OPEN_DOWNLOAD_DIR, "")
         _rootStartupRequestEnabled.value = settings.getBoolean(KEY_ROOT_REQUEST_ON_STARTUP, false)
+        _autoCaptureLogs.value = settings.getBoolean(KEY_AUTO_CAPTURE_LOGS, false)
+        LogCapture.setEnabled(_autoCaptureLogs.value)
         _easyFileSharePort.value = settings.getInt(KEY_EASY_FILE_SHARE_PORT, 1204)
         _easyFileShareAutoStart.value = settings.getBoolean(KEY_EASY_FILE_SHARE_AUTO_START, false)
         _easyFileShareAutoStartOnOpen.value = settings.getBoolean(KEY_EASY_FILE_SHARE_AUTO_START_ON_OPEN, false)
@@ -278,6 +292,13 @@ class SettingsState(
         settings.putBoolean(KEY_ROOT_REQUEST_ON_STARTUP, enabled)
         _rootStartupRequestEnabled.value = enabled
         notifySettingChanged(KEY_ROOT_REQUEST_ON_STARTUP)
+    }
+
+    fun setAutoCaptureLogs(enabled: Boolean) {
+        settings.putBoolean(KEY_AUTO_CAPTURE_LOGS, enabled)
+        _autoCaptureLogs.value = enabled
+        LogCapture.setEnabled(enabled)
+        LogKit.i("自动捕获日志: $enabled")
     }
 
     // EasyFileShare 设置方法

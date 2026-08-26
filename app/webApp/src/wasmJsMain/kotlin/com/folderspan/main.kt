@@ -18,8 +18,7 @@ import com.folderspan.ui.state.file.FileState
 import com.mmk.kmpnotifier.KMPNotifier
 import com.mmk.kmpnotifier.local.LocalNotifications
 import com.mmk.kmpnotifier.notification.configuration.NotificationPlatformConfiguration
-import io.github.aakira.napier.DebugAntilog
-import io.github.aakira.napier.Napier
+import com.folderspan.utils.installAppLogging
 import kotlinx.browser.document
 import org.koin.compose.koinInject
 import kotlin.js.ExperimentalWasmJsInterop
@@ -29,7 +28,7 @@ private var webRuntimeInitialized = false
 
 private fun initLoggingOnce() {
     if (loggingInitialized) return
-    Napier.base(DebugAntilog())
+    installAppLogging()
     loggingInitialized = true
 }
 

@@ -8,6 +8,7 @@ import com.folderspan.ui.state.main.Notification
 import com.folderspan.ui.state.main.NotificationDisplayOptions
 import com.folderspan.ui.state.main.NotificationType
 import com.folderspan.utils.httpOrHttpsUrlOrNull
+import strings.AppStrings
 import kotlin.math.absoluteValue
 import kotlin.time.Clock
 
@@ -54,10 +55,14 @@ object RequestNotificationFactory {
 
     const val KIND_PERMISSION_REMINDER = "permission_reminder"
     const val KIND_APP_UPDATE = "app_update"
+    const val KIND_ERROR_LOG = "error_log_capture"
     const val APP_UPDATE_REQUEST_ID = "app_update"
+    const val ERROR_LOG_REQUEST_ID = "error_log_capture"
     const val OPEN_TARGET_PERMISSION_SETTINGS = "permission_settings"
+    const val OPEN_TARGET_FEEDBACK = "feedback"
     const val META_APP_UPDATE_LINK = "app_update_link"
     const val META_APP_UPDATE_VERSION = "app_update_version"
+    const val META_ERROR_SUMMARY = "error_summary"
 
     fun requestId(kind: RequestNotificationKind, deviceId: String): String {
         return "${kind.name}:$deviceId"
@@ -87,6 +92,42 @@ object RequestNotificationFactory {
 
     fun isAppUpdateMetadata(metadata: Map<String, String>): Boolean {
         return metadata[META_NOTIFICATION_KIND] == KIND_APP_UPDATE
+    }
+
+    fun isErrorLogMetadata(metadata: Map<String, String>): Boolean {
+        return metadata[META_NOTIFICATION_KIND] == KIND_ERROR_LOG &&
+            metadata[META_OPEN_TARGET] == OPEN_TARGET_FEEDBACK
+    }
+
+    fun errorLogSummary(metadata: Map<String, String>): String {
+        return metadata[META_ERROR_SUMMARY].orEmpty()
+    }
+
+    fun buildErrorLogNotification(
+        summary: String,
+        timestamp: Long = Clock.System.now().toEpochMilliseconds(),
+        config: NotificationFactoryConfig = ERROR_LOG_NOTIFICATION_CONFIG,
+    ): RequestNotificationBundle {
+        val trimmed = summary.trim().ifBlank { AppStrings.notification_error_log_body }
+        val localizedTitle = LocalizedMessage(LocalizedMessageKeys.NOTIFICATION_ERROR_LOG_TITLE)
+        val localizedMessage = LocalizedMessage(LocalizedMessageKeys.NOTIFICATION_ERROR_LOG_BODY)
+        return buildCustomNotificationBundle(
+            kind = KIND_ERROR_LOG,
+            title = localizedTitle.render(),
+            message = localizedMessage.render(),
+            type = NotificationType.Error,
+            category = LocalizedMessage(LocalizedMessageKeys.CATEGORY_ERROR).render(),
+            metadata = mapOf(
+                META_OPEN_TARGET to OPEN_TARGET_FEEDBACK,
+                META_ERROR_SUMMARY to trimmed.take(500),
+            ),
+            timestamp = timestamp,
+            requestId = ERROR_LOG_REQUEST_ID,
+            config = config,
+            localizedTitle = localizedTitle,
+            localizedMessage = localizedMessage,
+            localizedCategory = LocalizedMessage(LocalizedMessageKeys.CATEGORY_ERROR),
+        )
     }
 
     fun appUpdateHttpLink(metadata: Map<String, String>): String? {
@@ -453,6 +494,12 @@ private val APP_UPDATE_NOTIFICATION_CONFIG = NotificationFactoryConfig(
     showInBell = true,
     showInBanner = false,
     sendSystemNotification = false,
+)
+
+private val ERROR_LOG_NOTIFICATION_CONFIG = NotificationFactoryConfig(
+    showInBell = true,
+    showInBanner = true,
+    sendSystemNotification = true,
 )
 
 private fun NotificationFactoryConfig.toDisplayOptions(

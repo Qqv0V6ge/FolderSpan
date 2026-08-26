@@ -9,6 +9,7 @@ import com.folderspan.pro.domain.model.FeedbackPage
 import com.folderspan.pro.domain.model.FeedbackTransferProgress
 import com.folderspan.pro.domain.model.FeedbackUpload
 import com.folderspan.pro.domain.usecase.FeedbackSessionService
+import com.folderspan.utils.ErrorLogFeedbackPayload
 import com.folderspan.pro.testing.FakeFeedbackRepository
 import com.folderspan.pro.testing.FakeUserRepository
 import com.folderspan.pro.testing.feedbackCase
@@ -39,6 +40,7 @@ class FeedbackViewModelTest {
     @AfterTest
     fun tearDown() {
         SessionManager.clear()
+        ErrorLogFeedbackLaunch.pending = null
     }
 
     @Test
@@ -67,6 +69,45 @@ class FeedbackViewModelTest {
         assertEquals("important details", viewModel.state.value.content)
         assertEquals("try later", viewModel.state.value.formErrorMessage)
         assertFalse(viewModel.state.value.isSubmitting)
+    }
+
+    @Test
+    fun launchPayloadPrefillsContentAndUploadsLogAfterSubmit() = runTest {
+        val repository = FakeFeedbackRepository()
+        val uploaded = mutableListOf<Pair<String, String>>()
+        repository.submitHandler = { _, _ -> ApiResult.Success("ticket-log") }
+        repository.uploadHandler = { uuid, upload, _, _ ->
+            uploaded += uuid to upload.fileName
+            ApiResult.Success(
+                FeedbackAttachment(
+                    uuid = "att-1",
+                    originalName = upload.fileName,
+                    contentType = upload.contentType,
+                    size = upload.bytes.size.toLong(),
+                    createdAt = "now",
+                ),
+            )
+        }
+        val payload = ErrorLogFeedbackPayload(
+            summary = "copy failed",
+            logBytes = "log-line\n".encodeToByteArray(),
+        )
+        val viewModel = FeedbackFormViewModel(
+            repository = repository,
+            sessionService = FeedbackSessionService(repository, FakeUserRepository(), sessionProvider = { null }),
+            onUnauthorized = {},
+            metadata = FeedbackClientMetadata("2.0.0", "linux"),
+        )
+        viewModel.applyLaunchPayload(payload)
+        viewModel.onSessionChanged(AuthSession("token"))
+
+        assertEquals("copy failed", viewModel.state.value.content)
+        viewModel.submit()
+        advanceUntilIdle()
+
+        assertEquals("ticket-log", viewModel.state.value.submittedReference)
+        assertEquals(listOf("ticket-log" to "folderspan-error.log"), uploaded)
+        assertTrue(payload.logBytes.size <= 10L * 1024L * 1024L)
     }
 
     @Test

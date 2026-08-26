@@ -10,9 +10,13 @@ import com.folderspan.crash.installPlatformCrashHandler
 import com.folderspan.data.main.device.DeviceType
 import com.folderspan.data.main.share.Share
 import com.folderspan.data.main.share.ShareProtocol
+import com.folderspan.notification.AppNotificationRouteScreenFactory
+import com.folderspan.notification.ErrorLogReporter
 import com.folderspan.notification.NotificationDeepLinkHandler
 import com.folderspan.notification.StartupPermissionReminderCoordinator
 import com.folderspan.notification.initializeNotifications
+import com.folderspan.pro.presentation.screen.feedback.ErrorLogFeedbackLaunch
+import com.folderspan.utils.LogCapture
 import com.folderspan.pro.core.datastore.AuthSessionStore
 import com.folderspan.pro.core.datastore.SessionManager
 import com.folderspan.pro.core.datastore.SettingsAuthSessionStore
@@ -239,11 +243,23 @@ fun App(
             val windowSizeClass = calculateWindowSizeClass(maxWidth, maxHeight)
             mainState.windowSize = windowSizeClass
             val crashScreenState = crashInfo?.toScreenState()
+            val settingsState = koinInject<SettingsState>()
+            val autoCaptureLogs by settingsState.autoCaptureLogs.collectAsState()
 
             if (crashScreenState != null) {
                 CrashScreen(
                     state = crashScreenState,
-                    onRestart = { crashState.requestRestart() }
+                    onRestart = { crashState.requestRestart() },
+                    showFeedback = autoCaptureLogs,
+                    onFeedback = {
+                        ErrorLogFeedbackLaunch.offer(
+                            ErrorLogReporter.consumePendingFeedback(crashScreenState.reportText),
+                        )
+                        crashState.clearCrash()
+                        mainState.requestOpenScreen(
+                            AppNotificationRouteScreenFactory().feedbackForm(),
+                        )
+                    },
                 )
             } else {
                 key(restartToken) {
@@ -359,6 +375,8 @@ private fun AppRuntimeEffects(
         registerProDeviceSettingChangeSync(settings, scope)
         registerProSnapshotChangeSync(settings, scope)
         pullProDeviceSettingsIfLoggedIn(settings)
+        ErrorLogReporter.attach(notificationState)
+        LogCapture.setEnabled(SettingsUtils.getBoolean(SettingsUtils.KEY_AUTO_CAPTURE_LOGS, false))
         installPlatformCrashHandler { item -> crashState.recordCrash(item) }
     }
 

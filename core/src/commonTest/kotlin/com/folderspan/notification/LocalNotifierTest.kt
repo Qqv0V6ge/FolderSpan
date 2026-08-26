@@ -1,5 +1,6 @@
 package com.folderspan.notification
 
+import com.folderspan.data.main.device.DeviceType
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -47,6 +48,15 @@ class LocalNotifierTest {
             listOf(NotificationActionKeys.ACTION_OPEN),
             actions.map { action -> action.id },
         )
+    }
+
+    @Test
+    fun errorLogUsesFeedbackActionOnNativeAndNoneOnWeb() {
+        assertEquals(
+            listOf(NotificationActionKeys.ACTION_OPEN),
+            errorLogNotificationActions(DeviceType.Android).map { action -> action.id },
+        )
+        assertEquals(emptyList(), errorLogNotificationActions(DeviceType.JS))
     }
 
     @Test

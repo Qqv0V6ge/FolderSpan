@@ -6,8 +6,10 @@ import com.folderspan.pro.core.common.ApiResult
 import com.folderspan.pro.core.datastore.AuthSession
 import com.folderspan.pro.domain.model.FeedbackDraft
 import com.folderspan.pro.domain.model.FeedbackType
+import com.folderspan.pro.domain.model.FeedbackUpload
 import com.folderspan.pro.domain.repository.FeedbackRepository
 import com.folderspan.pro.domain.usecase.FeedbackSessionService
+import com.folderspan.utils.ErrorLogFeedbackPayload
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -23,6 +25,29 @@ class FeedbackFormViewModel(
     private val _state = MutableStateFlow(FeedbackFormUiState())
     val state: StateFlow<FeedbackFormUiState> = _state
     private var session: AuthSession? = null
+    private var pendingLogUpload: FeedbackUpload? = null
+
+    init {
+        ErrorLogFeedbackLaunch.consume()?.let(::applyLaunchPayload)
+    }
+
+    fun applyLaunchPayload(payload: ErrorLogFeedbackPayload) {
+        val summary = payload.summary.trim().ifBlank { AppStrings.notification_error_log_body }
+        pendingLogUpload = FeedbackUpload(
+            fileName = "folderspan-error.log",
+            contentType = "text/plain",
+            bytes = payload.logBytes,
+        )
+        _state.update {
+            it.copy(
+                type = FeedbackType.Feedback,
+                content = summary.take(MaxFeedbackContentLength),
+                submittedReference = null,
+                formErrorMessage = null,
+                contentErrorMessage = null,
+            )
+        }
+    }
 
     fun onSessionChanged(session: AuthSession?) {
         this.session = session
@@ -91,12 +116,19 @@ class FeedbackFormViewModel(
                 platform = metadata.platform,
             )
             when (val result = sessionService.submit(draft, session, onUnauthorized)) {
-                is ApiResult.Success -> _state.update {
-                    it.copy(
-                        content = "",
-                        submittedReference = result.data,
-                        contentErrorMessage = null,
-                    )
+                is ApiResult.Success -> {
+                    val upload = pendingLogUpload
+                    pendingLogUpload = null
+                    if (upload != null && upload.bytes.isNotEmpty() && session != null) {
+                        sessionService.upload(result.data, upload, session, onUnauthorized)
+                    }
+                    _state.update {
+                        it.copy(
+                            content = "",
+                            submittedReference = result.data,
+                            contentErrorMessage = null,
+                        )
+                    }
                 }
                 is ApiResult.Failure -> _state.update { it.copy(formErrorMessage = result.message) }
             }

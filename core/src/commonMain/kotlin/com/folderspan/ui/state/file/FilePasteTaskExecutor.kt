@@ -17,6 +17,7 @@ import com.folderspan.ui.state.main.TaskType
 import com.folderspan.ui.state.main.resolveTaskFailureMessage
 import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
+import com.folderspan.utils.LogKit
 import com.folderspan.utils.PathUtils
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -204,6 +205,7 @@ internal class FilePasteTaskExecutor(
                 }
             }
         } catch (error: Throwable) {
+            LogKit.e("剪贴板粘贴任务失败", error)
             tasks.forEach { (task, _) -> taskState.delete(task) }
             lease?.let { item -> ExternalFileResourceLeaseRegistry.releaseProducer(item.id) }
             throw error

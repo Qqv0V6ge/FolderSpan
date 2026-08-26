@@ -47,7 +47,8 @@ object RequestNotificationDispatcher {
         val systemNotificationRequested = bundle.systemNotification != null
         val alwaysPostSystemNotification =
             bundle.notification.metadata[RequestNotificationFactory.META_REQUEST_KIND] ==
-                RequestNotificationKind.DeviceConnect.name
+                RequestNotificationKind.DeviceConnect.name ||
+                RequestNotificationFactory.isErrorLogMetadata(bundle.notification.metadata)
         val systemNotificationSuppressed =
             systemNotificationRequested && inAppVisible && !alwaysPostSystemNotification
         val systemNotificationPosted = if (systemNotificationSuppressed) {

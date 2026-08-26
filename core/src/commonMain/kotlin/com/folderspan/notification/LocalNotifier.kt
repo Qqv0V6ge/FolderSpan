@@ -1,5 +1,7 @@
 package com.folderspan.notification
 
+import com.folderspan.PlatformType
+import com.folderspan.data.main.device.DeviceType
 import com.mmk.kmpnotifier.KMPNotifier
 import com.mmk.kmpnotifier.local.localNotifier
 import com.mmk.kmpnotifier.notification.NotificationAction
@@ -131,7 +133,20 @@ internal interface LocalNotificationBackend {
     fun remove(id: Int)
 }
 
+internal fun errorLogNotificationActions(platformType: DeviceType): List<NotificationAction> {
+    if (platformType == DeviceType.JS) return emptyList()
+    return listOf(
+        NotificationAction(
+            NotificationActionKeys.ACTION_OPEN,
+            AppStrings.notification_error_log_feedback,
+        ),
+    )
+}
+
 internal fun notificationActionsFor(payloadData: NotificationPayload): List<NotificationAction> {
+    if (RequestNotificationFactory.isErrorLogMetadata(payloadData)) {
+        return errorLogNotificationActions(PlatformType)
+    }
     if (RequestNotificationFactory.isPermissionReminderMetadata(payloadData)) {
         return listOf(
             NotificationAction(NotificationActionKeys.ACTION_OPEN, AppStrings.android_action_open),

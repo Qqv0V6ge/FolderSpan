@@ -14,6 +14,7 @@ import com.folderspan.ui.state.file.ExternalFileImportTargetCapture
 import com.folderspan.ui.state.file.FileOperationState
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.file.PreparedExternalFileBatch
+import com.folderspan.utils.LogKit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.BufferOverflow
@@ -37,6 +38,7 @@ internal suspend fun executeClipboardFilePaste(
         reader()
     } catch (error: Throwable) {
         if (error is CancellationException) throw error
+        LogKit.e("剪贴板文件读取失败", error)
         return ExternalFileImportResult(failure = ExternalFileImportFailure.ReadFailed)
     }
     return importBatch(target, batch)

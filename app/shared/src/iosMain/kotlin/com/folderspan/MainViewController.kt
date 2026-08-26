@@ -5,8 +5,8 @@ import com.folderspan.cleanup.ApplicationDataCleanup
 import com.folderspan.di.initKoin
 import com.folderspan.service.http.server.startBackgroundShareServices
 import com.folderspan.ui.state.file.FileShareState
-import io.github.aakira.napier.DebugAntilog
-import io.github.aakira.napier.Napier
+import com.folderspan.utils.LogKit
+import com.folderspan.utils.installAppLogging
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -20,7 +20,7 @@ private var loggingInitialized = false
 fun MainViewController() = run {
     initLoggingOnce()
     ApplicationDataCleanup.completePendingCleanup()
-        .onFailure { error -> Napier.e("清理 FolderSpan 本地数据失败", error) }
+        .onFailure { error -> LogKit.e("清理 FolderSpan 本地数据失败", error) }
     initKoin()
     ComposeUIViewController {
         App(onFirstFrameRendered = ::startBackgroundShareServicesOnce)
@@ -29,7 +29,7 @@ fun MainViewController() = run {
 
 private fun initLoggingOnce() {
     if (loggingInitialized) return
-    Napier.base(DebugAntilog())
+    installAppLogging()
     loggingInitialized = true
 }
 

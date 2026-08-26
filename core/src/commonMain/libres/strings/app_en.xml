@@ -33,6 +33,15 @@
     <string name="settings_about_software_history_failed">Unable to load version history. Try again later.</string>
     <string name="settings_about_software_history_current">Current version</string>
     <string name="settings_about_software_history_select">Select a version to view its notes</string>
+    <string name="settings_about_software_website">Official website</string>
+    <string name="settings_about_software_download_other_platforms">Download for other platforms</string>
+    <string name="settings_about_software_auto_capture_logs">Auto capture logs</string>
+    <string name="settings_about_software_auto_capture_logs_subtitle">Record app logs on this device. Logs may include file paths and device names. They stay here until you send feedback. Off by default.</string>
+    <string name="notification_error_log_title">Error detected</string>
+    <string name="notification_error_log_body">An error was recorded. Tap to send feedback with logs.</string>
+    <string name="notification_error_log_feedback">Feedback</string>
+    <string name="notification_category_error">Errors</string>
+    <string name="ui_crash_send_feedback">Feedback</string>
     <string name="notification_app_update_title">Update available</string>
     <string name="notification_app_update_body">Version ${version} is ready to download</string>
     <string name="notification_category_update">Updates</string>

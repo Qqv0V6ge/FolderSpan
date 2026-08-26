@@ -56,11 +56,14 @@ object LocalizedMessageKeys {
         "notification.device_share_view.failure_body_with_detail"
     const val NOTIFICATION_APP_UPDATE_TITLE = "notification.app_update.title"
     const val NOTIFICATION_APP_UPDATE_BODY = "notification.app_update.body"
+    const val NOTIFICATION_ERROR_LOG_TITLE = "notification.error_log.title"
+    const val NOTIFICATION_ERROR_LOG_BODY = "notification.error_log.body"
     const val CATEGORY_DEVICE = "category.device"
     const val CATEGORY_SHARE = "category.share"
     const val CATEGORY_PERMISSION = "category.permission"
     const val CATEGORY_SERVICE = "category.service"
     const val CATEGORY_UPDATE = "category.update"
+    const val CATEGORY_ERROR = "category.error"
 }
 
 object LocalizedMessageValues {
@@ -213,11 +216,18 @@ data class LocalizedMessage(
                     version = args["version"].orEmpty(),
                 )
 
+            LocalizedMessageKeys.NOTIFICATION_ERROR_LOG_TITLE ->
+                AppStrings.notification_error_log_title
+
+            LocalizedMessageKeys.NOTIFICATION_ERROR_LOG_BODY ->
+                AppStrings.notification_error_log_body
+
             LocalizedMessageKeys.CATEGORY_DEVICE -> AppStrings.notification_category_device
             LocalizedMessageKeys.CATEGORY_SHARE -> AppStrings.notification_category_share
             LocalizedMessageKeys.CATEGORY_PERMISSION -> AppStrings.notification_category_permission
             LocalizedMessageKeys.CATEGORY_SERVICE -> AppStrings.notification_category_service
             LocalizedMessageKeys.CATEGORY_UPDATE -> AppStrings.notification_category_update
+            LocalizedMessageKeys.CATEGORY_ERROR -> AppStrings.notification_category_error
             else -> null
         }
         return rendered ?: fallbackDetail.orEmpty()

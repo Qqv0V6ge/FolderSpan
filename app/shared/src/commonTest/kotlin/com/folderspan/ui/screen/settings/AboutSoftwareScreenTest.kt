@@ -44,6 +44,8 @@ class AboutSoftwareScreenTest {
         onAllNodesWithTag("about-software-check").assertCountEquals(0)
         onAllNodesWithTag("about-software-channel").assertCountEquals(0)
         onNodeWithTag("about-software-history").assertIsDisplayed()
+        onNodeWithTag("about-software-auto-capture").assertIsDisplayed()
+        onNodeWithTag("about-software-auto-capture-switch").assertIsDisplayed()
     }
 
     @Test
@@ -177,6 +179,30 @@ class AboutSoftwareScreenTest {
     }
 
     @Test
+    fun autoCaptureSwitchIsVisibleAndDoesNotCheckForUpdates() = runComposeUiTest {
+        val checks = mutableListOf<Unit>()
+        val toggles = mutableListOf<Boolean>()
+        setContent {
+            MaterialTheme {
+                AboutSoftwareContent(
+                    version = "1.0.0",
+                    showCheck = true,
+                    snapshot = AppUpdateSnapshot(),
+                    onCheck = { checks += Unit },
+                    onOpenLink = {},
+                    autoCaptureLogs = false,
+                    onAutoCaptureLogsChange = toggles::add,
+                )
+            }
+        }
+
+        onNodeWithTag("about-software-auto-capture").assertIsDisplayed()
+        onNodeWithTag("about-software-auto-capture-switch").assertIsDisplayed().performClick()
+        assertEquals(listOf(true), toggles)
+        assertEquals(emptyList(), checks)
+    }
+
+    @Test
     fun newerUpdateDialogCanBeDismissedAndOpenedAgain() = runComposeUiTest {
         setContent {
             MaterialTheme {
@@ -228,6 +254,33 @@ class AboutSoftwareScreenTest {
 
         onNodeWithTag("about-software-history").assertIsDisplayed().performClick()
         assertEquals(1, opened.size)
+    }
+
+    @Test
+    fun externalLinkItemsOpenExpectedUrls() = runComposeUiTest {
+        val opened = mutableListOf<String>()
+        setContent {
+            MaterialTheme {
+                AboutSoftwareContent(
+                    version = "1.2.3",
+                    showCheck = false,
+                    snapshot = AppUpdateSnapshot(),
+                    onCheck = {},
+                    onOpenLink = opened::add,
+                )
+            }
+        }
+
+        onNodeWithTag("about-software-website").performClick()
+        onNodeWithTag("about-software-download-other-platforms").performClick()
+
+        assertEquals(
+            listOf(
+                "https://www.folderspan.com",
+                "https://www.folderspan.com/download",
+            ),
+            opened,
+        )
     }
 
     @Test
