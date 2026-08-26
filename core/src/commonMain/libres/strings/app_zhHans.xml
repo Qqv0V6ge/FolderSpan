@@ -260,10 +260,10 @@
     <string name="ui_task_list">任务列表</string>
     <string name="ui_task_name">任务名称</string>
     <string name="ui_task_management">任务管理</string>
-    <string name="ui_task_results">任务结果</string>
+    <string name="ui_task_results">错误信息</string>
     <string name="task_results_showing_count">显示 ${arg0} / ${arg1} 条</string>
-    <string name="task_results_empty">此任务没有结果明细。</string>
-    <string name="task_results_no_matches">没有匹配的任务结果</string>
+    <string name="task_results_empty">此任务没有错误信息。</string>
+    <string name="task_results_no_matches">没有匹配的错误信息</string>
     <string name="task_results_adjust_filters">请尝试其他路径、信息类型，或重置当前筛选条件。</string>
     <string name="ui_transmitting">传输中</string>
     <string name="ui_transmit_information">传输信息</string>
@@ -352,7 +352,7 @@
     <string name="ui_close_page_automatically_close_service">关闭页面自动关闭服务</string>
     <string name="ui_when_other_devices_connect_these_devices">其他设备连接这些设备时</string>
     <string name="ui_when_other_devices_connect_this_device">其他设备连接这台设备时</string>
-    <string name="ui_other_failure_details_please_click_view_results">其余失败详情请点击“查看结果”</string>
+    <string name="ui_other_failure_details_please_click_view_results">其余失败详情请点击“查看错误信息”</string>
     <string name="ui_enter_new_password_again">再次输入新密码</string>
     <string name="ui_enter_your_login_password_again">再次输入登录密码</string>
     <string name="ui_write_sentence_that_you_want_show">写一句你想展示的话</string>
@@ -983,7 +983,7 @@
     <string name="ui_see_which_devices_using_your_account">查看哪些设备正在使用你的账号。</string>
     <string name="ui_view_manage_devices_logged_into_current_account">查看并管理当前账户已登录的设备。</string>
     <string name="ui_view_system_application_directory_paths">查看系统与应用目录路径</string>
-    <string name="ui_view_results">查看结果</string>
+    <string name="ui_view_results">查看错误信息</string>
     <string name="ui_view_details">查看详情</string>
     <string name="ui_see_how_these_features_covered_privacy_policy">查看隐私政策如何覆盖这些功能</string>
     <string name="ui_view_only_open_sharing_no_automatic_saving">查看：仅打开共享，不会自动保存</string>

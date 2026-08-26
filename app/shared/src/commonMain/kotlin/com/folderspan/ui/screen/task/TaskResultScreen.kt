@@ -32,8 +32,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -151,7 +151,7 @@ class TaskResultScreen(
             key2 = revision,
         ) {
             value = withContext(Dispatchers.Default) {
-                taskState.loadTaskDisplayResultsSnapshot(displayTask)
+                taskState.loadFailureDisplayResultsSnapshot(displayTask)
             }
         }
 
@@ -823,7 +823,7 @@ private fun TaskResultFilterSection(
                     onClick = { onMessageTypeToggle(type) },
                     leadingIcon = {
                         Icon(
-                            imageVector = Icons.Default.Info,
+                            imageVector = Icons.Outlined.ErrorOutline,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
@@ -1051,9 +1051,9 @@ private fun TaskResultMessageContent(
     ) {
         if (showLabel) {
             Text(
-                text = AppStrings.ui_information,
+                text = AppStrings.ui_error,
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.error,
             )
         }
         Row(
@@ -1061,9 +1061,9 @@ private fun TaskResultMessageContent(
             verticalAlignment = Alignment.Top,
         ) {
             Icon(
-                imageVector = Icons.Default.Info,
+                imageVector = Icons.Outlined.ErrorOutline,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = MaterialTheme.colorScheme.error,
                 modifier = Modifier.size(18.dp),
             )
             Text(

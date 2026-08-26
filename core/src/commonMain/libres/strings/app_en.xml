@@ -260,10 +260,10 @@
     <string name="ui_task_list">Task list</string>
     <string name="ui_task_name">Task name</string>
     <string name="ui_task_management">Task management</string>
-    <string name="ui_task_results">Task results</string>
+    <string name="ui_task_results">Error details</string>
     <string name="task_results_showing_count">Showing ${arg0} of ${arg1}</string>
-    <string name="task_results_empty">This task has no result details.</string>
-    <string name="task_results_no_matches">No matching task results</string>
+    <string name="task_results_empty">This task has no error details.</string>
+    <string name="task_results_no_matches">No matching error details</string>
     <string name="task_results_adjust_filters">Try another path or message type, or reset the current filters.</string>
     <string name="ui_transmitting">Transmitting</string>
     <string name="ui_transmit_information">Transmit information</string>
@@ -352,7 +352,7 @@
     <string name="ui_close_page_automatically_close_service">Close the page and automatically close the service</string>
     <string name="ui_when_other_devices_connect_these_devices">When other devices connect to these devices</string>
     <string name="ui_when_other_devices_connect_this_device">When other devices connect to this device</string>
-    <string name="ui_other_failure_details_please_click_view_results">For other failure details, please click "View Results"</string>
+    <string name="ui_other_failure_details_please_click_view_results">For other failure details, click "View error details"</string>
     <string name="ui_enter_new_password_again">Enter new password again</string>
     <string name="ui_enter_your_login_password_again">Enter your login password again</string>
     <string name="ui_write_sentence_that_you_want_show">Write a sentence that you want to show</string>
@@ -983,7 +983,7 @@
     <string name="ui_see_which_devices_using_your_account">See which devices are using your account.</string>
     <string name="ui_view_manage_devices_logged_into_current_account">View and manage devices logged into the current account.</string>
     <string name="ui_view_system_application_directory_paths">View system and application directory paths</string>
-    <string name="ui_view_results">View results</string>
+    <string name="ui_view_results">View error details</string>
     <string name="ui_view_details">View details</string>
     <string name="ui_see_how_these_features_covered_privacy_policy">See how these features are covered in the privacy policy</string>
     <string name="ui_view_only_open_sharing_no_automatic_saving">View: Only open sharing, no automatic saving</string>
