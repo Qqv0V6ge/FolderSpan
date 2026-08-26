@@ -7,8 +7,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.protobuf.ProtoNumber
 
 internal const val FOLDER_SPAN_ARCHIVE_SMALL_FILE_THRESHOLD_BYTES = 1024 * 1024L
-internal const val FOLDER_SPAN_ARCHIVE_TARGET_BATCH_ENTRIES = 64
-internal const val FOLDER_SPAN_ARCHIVE_TARGET_BATCH_PAYLOAD_BYTES = 8L * 1024L * 1024L
+internal const val FOLDER_SPAN_ARCHIVE_TARGET_BATCH_ENTRIES = 256
+internal const val FOLDER_SPAN_ARCHIVE_TARGET_BATCH_PAYLOAD_BYTES = 32L * 1024L * 1024L
 internal const val FOLDER_SPAN_ARCHIVE_MAX_ENTRIES = 512
 internal const val FOLDER_SPAN_ARCHIVE_MAX_PAYLOAD_BYTES = 32L * 1024L * 1024L
 internal const val FOLDER_SPAN_ARCHIVE_BUFFER_BYTES = 256 * 1024

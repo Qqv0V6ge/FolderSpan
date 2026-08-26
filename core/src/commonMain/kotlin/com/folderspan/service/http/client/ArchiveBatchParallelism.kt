@@ -2,7 +2,7 @@ package com.folderspan.service.http.client
 
 import com.folderspan.service.operation.OperationParallelismConfig
 
-internal const val ARCHIVE_TRANSFER_MAX_CONCURRENT_BATCHES = 4
+internal const val ARCHIVE_TRANSFER_MAX_CONCURRENT_BATCHES = 8
 
 internal fun archiveTransferBatchOperationConfig(
     baseConfig: OperationParallelismConfig,
