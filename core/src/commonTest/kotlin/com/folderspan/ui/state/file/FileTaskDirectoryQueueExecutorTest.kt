@@ -108,6 +108,53 @@ class FileTaskDirectoryQueueExecutorTest {
     }
 
     @Test
+    fun deviceDirectoryCreateUsesBoundedConcurrentRequestsWithLargerBatches() = runSuspendTest {
+        val entries = (0 until 769).map { index ->
+            queuedDirectory("dir-$index", "/target/dir-$index", index)
+        }
+        val stateMutex = Mutex()
+        val requestSizes = mutableListOf<Int>()
+        var activeRequests = 0
+        var maxActiveRequests = 0
+        val successes = mutableListOf<String>()
+
+        val result = executeDirectoryCreateQueueAdaptiveBatch(
+            queuedEntries = entries,
+            operationConfig = OperationParallelismConfig(
+                initialParallelism = 8,
+                maxParallelism = 24,
+                queueCapacity = 96,
+                hardMaxParallelism = 24,
+            ),
+            dynamicMaxParallelismProvider = { 24 },
+            createDirectory = { Result.failure(AssertionError("不应逐项创建")) },
+            createDirectoryBatch = { batchEntries ->
+                stateMutex.withLock {
+                    requestSizes += batchEntries.size
+                    activeRequests++
+                    maxActiveRequests = maxOf(maxActiveRequests, activeRequests)
+                }
+                delay(100.milliseconds)
+                stateMutex.withLock {
+                    activeRequests--
+                }
+                Result.success(List(batchEntries.size) { Result.success(true) })
+            },
+            onSuccess = { queuedEntry, _ ->
+                stateMutex.withLock {
+                    successes += queuedEntry.entry.entryId
+                }
+            },
+            onRetryableFailure = { _, _, _ -> },
+        )
+
+        assertTrue(result.getOrThrow())
+        assertEquals(listOf(1) + List(8) { 96 }, requestSizes.sorted())
+        assertEquals(8, maxActiveRequests)
+        assertEquals(entries.map { item -> item.entry.entryId }.toSet(), successes.toSet())
+    }
+
+    @Test
     fun directoryCreateBatchCreatesParentDirectoriesBeforeChildren() = runSuspendTest {
         val entries = listOf(
             queuedDirectory("codex", "/target/.codex", 0),

@@ -27,17 +27,32 @@ import com.folderspan.ui.state.file.ShareTokenFingerprint
 import com.folderspan.utils.ProtoBufCodec
 
 
-internal fun RawHttpApiDispatcher.requireAuth(request: RawHttpRequest): RawHttpResponse? {
+internal suspend fun RawHttpApiDispatcher.requireAuth(request: RawHttpRequest): RawHttpResponse? {
+    return authorizeDeviceRequest(
+        request = request,
+        resolveDeviceId = deviceCertificateState::getDeviceIdByToken,
+        validateToken = deviceCertificateState::isTokenValid,
+        onAuthorized = deviceState::markRemoteDeviceConnected,
+    )
+}
+
+internal suspend fun authorizeDeviceRequest(
+    request: RawHttpRequest,
+    resolveDeviceId: (String) -> String?,
+    validateToken: (String, DeviceTokenFingerprint) -> Boolean,
+    onAuthorized: suspend (String) -> Unit,
+): RawHttpResponse? {
     val token = request.authToken()
     if (token.isNullOrEmpty()) {
         return protobufFailure(401, AuthorityException(AppStrings.ui_auth_token_missing))
     }
-    val deviceId = deviceCertificateState.getDeviceIdByToken(token)
+    val deviceId = resolveDeviceId(token)
         ?: return protobufFailure(401, AuthorityException(AppStrings.ui_auth_token_invalid))
     val fingerprint = request.buildDeviceFingerprint(deviceId)
-    if (!deviceCertificateState.isTokenValid(token, fingerprint)) {
+    if (!validateToken(token, fingerprint)) {
         return protobufFailure(401, AuthorityException(AppStrings.ui_auth_token_invalid))
     }
+    onAuthorized(deviceId)
     return null
 }
 

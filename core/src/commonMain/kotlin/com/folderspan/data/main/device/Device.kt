@@ -770,6 +770,7 @@ data class Device(
 
             var successCount = 0
             var failureCount = 0
+            var rejectedEntryCount = 0
             var firstFailedPath: String? = null
             var firstError: String? = null
             val progressMutex = Mutex()
@@ -779,6 +780,14 @@ data class Device(
                 if (firstFailedPath == null) firstFailedPath = targetPath
                 if (firstError == null) firstError = message.ifBlank { AppStrings.ui_copy_failed }
                 taskState.putResult(task, targetPath, message.ifBlank { AppStrings.ui_copy_failed })
+            }
+
+            fun recordRejectedEntry(entry: FileSimpleInfo, error: Throwable) {
+                rejectedEntryCount++
+                recordFailure(
+                    targetPath = destFileSimpleInfo.path + entry.path.removePrefix(srcFileSimpleInfo.path),
+                    message = error.message.orEmpty(),
+                )
             }
 
             suspend fun recordEntryResult(
@@ -857,6 +866,7 @@ data class Device(
                             resolveTraversalRuntimeMaxParallelism(TraversalEndpointKind.Local)
                         },
                         rejectSymbolicLinkEntries = true,
+                        onRejectedEntry = { entry, error -> recordRejectedEntry(entry, error) },
                     ) { directory ->
                         PathUtils.getFileAndFolder(FileAccessPermission.Allowed, directory.path).map { entries ->
                             entries.map { entry -> entry.withCopy(protocol = FileProtocol.Local, protocolId = "") }
@@ -895,6 +905,7 @@ data class Device(
                         },
                         requireKnownSymbolicLinkMetadata = true,
                         rejectSymbolicLinkEntries = true,
+                        onRejectedEntry = { entry, error -> recordRejectedEntry(entry, error) },
                     ) { directory ->
                         sourcePathClient
                             .listPath(
@@ -915,7 +926,7 @@ data class Device(
 
             taskState.putCopyScanProgress(task)
             val traversalEntries = collectSourceTraversalEntries()
-            val plannedEntries = traversalEntries.size
+            val plannedEntries = traversalEntries.size + rejectedEntryCount
             val resolvedProgressMax = plannedEntries.coerceAtLeast(1)
             taskState.putValue(task, "progressMax", resolvedProgressMax.toString())
             taskState.putValue(task, "progressCur", "0")

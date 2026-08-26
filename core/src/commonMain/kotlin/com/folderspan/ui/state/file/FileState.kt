@@ -66,6 +66,14 @@ class FileState : KoinComponent {
                     requestBatchId = buildTaskScanRequestBatchId(task),
                     onScanProgress = onScanProgress,
                     rejectSymbolicLinkEntries = true,
+                    onRejectedEntry = { entry, error ->
+                        taskState.recordRetryFailure(
+                            task = task,
+                            entry = buildCopyRetryEntry(task.taskType, entry, entry),
+                            message = error.message.orEmpty(),
+                            fallback = "暂不支持复制或打包符号链接，已跳过此项",
+                        )
+                    },
                 )
             },
             ensureTaskRunning = { task -> ensureQueuedTaskRunning(task) },
@@ -612,6 +620,7 @@ class FileState : KoinComponent {
         onScanProgress: suspend (TraversalScanProgress) -> Unit = {},
         onEntriesDiscovered: suspend (List<FileSimpleInfo>) -> Unit = {},
         rejectSymbolicLinkEntries: Boolean = false,
+        onRejectedEntry: suspend (FileSimpleInfo, Throwable) -> Unit = { _, _ -> },
     ): List<FileSimpleInfo> = entryReader.collectDirectoryEntries(
         root = root,
         ensureRunning = ensureRunning,
@@ -619,6 +628,7 @@ class FileState : KoinComponent {
         onScanProgress = onScanProgress,
         onEntriesDiscovered = onEntriesDiscovered,
         rejectSymbolicLinkEntries = rejectSymbolicLinkEntries,
+        onRejectedEntry = onRejectedEntry,
     )
 
     private fun resolveNetworkAccess(

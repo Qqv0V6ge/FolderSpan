@@ -690,27 +690,37 @@ class OperationParallelTraversalTest {
     }
 
     @Test
-    fun copyTraversalRejectsSymbolicLinkLeaf() = runSuspendTest {
-        val error = assertFailsWith<IllegalStateException> {
-            collectDirectoryEntriesAdaptive(
-                root = directory("/root"),
-                config = TraversalParallelismConfig(initialParallelism = 1, maxParallelism = 1, queueCapacity = 4),
-                pathSeparator = "/",
-                rejectSymbolicLinkEntries = true,
-                listChildren = {
-                    Result.success(
-                        listOf(
-                            file("/root/link").withCopy(
-                                isSymbolicLink = true,
-                                isSymbolicLinkKnown = true,
-                            )
-                        )
-                    )
-                },
-            )
-        }
+    fun copyTraversalReportsAndSkipsSymbolicLinkLeaf() = runSuspendTest {
+        val rejectedEntries = mutableListOf<Pair<FileSimpleInfo, Throwable>>()
+        val progress = mutableListOf<TraversalScanProgress>()
+        val listedPaths = mutableListOf<String>()
+        val childDirectory = directory("/root/child")
+        val regularFile = file("/root/child/file.txt")
+        val symbolicLink = file("/root/link").withCopy(
+            isSymbolicLink = true,
+            isSymbolicLinkKnown = true,
+        )
 
-        assertTrue(error.message.orEmpty().contains("不支持符号链接"))
+        val entries = collectDirectoryEntriesAdaptive(
+            root = directory("/root"),
+            config = TraversalParallelismConfig(initialParallelism = 1, maxParallelism = 1, queueCapacity = 4),
+            pathSeparator = "/",
+            rejectSymbolicLinkEntries = true,
+            onRejectedEntry = { entry, error -> rejectedEntries += entry to error },
+            onScanProgress = { item -> progress += item },
+            listChildren = { directory ->
+                listedPaths += directory.path
+                Result.success(
+                    if (directory.path == "/root") listOf(symbolicLink, childDirectory) else listOf(regularFile)
+                )
+            },
+        )
+
+        assertEquals(listOf("/root", "/root/child"), listedPaths)
+        assertEquals(listOf(childDirectory, regularFile), entries)
+        assertEquals(listOf(symbolicLink), rejectedEntries.map { (entry, _) -> entry })
+        assertEquals("暂不支持复制或打包符号链接，已跳过此项", rejectedEntries.single().second.message)
+        assertEquals(3, progress.last().discoveredEntries)
     }
 
     @Test

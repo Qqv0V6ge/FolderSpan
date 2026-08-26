@@ -141,7 +141,7 @@
     <string name="webrtc_access_authorization_timeout">等待远端访问授权超时</string>
     <string name="webrtc_data_channel_closed">数据通道已关闭</string>
     <string name="file_symbolic_link_read_not_supported">不支持读取符号链接：${path}</string>
-    <string name="file_symbolic_link_copy_not_supported">不支持复制符号链接：${path}</string>
+    <string name="file_symbolic_link_copy_not_supported">暂不支持复制或打包符号链接，已跳过此项</string>
     <string name="file_write_incomplete">文件写入未完成</string>
     <string name="file_read_failed">读取文件失败</string>
     <string name="task_transfer_failed">传输失败</string>

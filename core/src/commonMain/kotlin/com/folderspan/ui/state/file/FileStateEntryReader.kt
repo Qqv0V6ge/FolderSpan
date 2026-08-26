@@ -204,6 +204,7 @@ internal class FileStateEntryReader(
         onScanProgress: suspend (TraversalScanProgress) -> Unit = {},
         onEntriesDiscovered: suspend (List<FileSimpleInfo>) -> Unit = {},
         rejectSymbolicLinkEntries: Boolean = false,
+        onRejectedEntry: suspend (FileSimpleInfo, Throwable) -> Unit = { _, _ -> },
     ): List<FileSimpleInfo> = directoryCollector.collectDirectoryEntries(
         root = root,
         ensureRunning = ensureRunning,
@@ -211,5 +212,6 @@ internal class FileStateEntryReader(
         onScanProgress = onScanProgress,
         onEntriesDiscovered = onEntriesDiscovered,
         rejectSymbolicLinkEntries = rejectSymbolicLinkEntries,
+        onRejectedEntry = onRejectedEntry,
     )
 }

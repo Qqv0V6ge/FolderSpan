@@ -65,4 +65,36 @@ class PathRouteClientTest {
         assertEquals(7, latestStatus.activeRequests)
         assertTrue(latestStatus.busy)
     }
+
+    @Test
+    fun listPathRetriesTransientTlsEofOnce() = runBlocking {
+        val responseBody: Map<Pair<FileProtocol, String>, MutableList<FileSimpleInfo>> = emptyMap()
+        var attempts = 0
+        val engine = MockEngine {
+            attempts++
+            if (attempts == 1) {
+                throw java.io.EOFException("Not enough data available")
+            }
+            respond(
+                content = ByteReadChannel(
+                    ProtoBufCodec.encode(Result.success(responseBody).toSerializableResult())
+                ),
+                status = HttpStatusCode.OK,
+                headers = Headers.build {
+                    append(HttpHeaders.ContentType, "application/protobuf")
+                },
+            )
+        }
+        val httpClient = HttpClient(engine) {
+            defaultRequest {
+                url("http://localhost")
+            }
+        }
+        val client = PathRouteClient(httpClient, HttpRouteClientManager())
+
+        val result = client.listPath(ListRequest("/storage/emulated/0"))
+
+        assertTrue(result.isSuccess, result.exceptionOrNull()?.stackTraceToString().orEmpty())
+        assertEquals(2, attempts)
+    }
 }

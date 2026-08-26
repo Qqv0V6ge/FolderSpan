@@ -298,6 +298,12 @@ internal class FileRuntimeTaskExecutor(
                     remoteRecommendedParallelism = resolveCopyQueueRemoteRecommendedParallelism(queueEntries),
                     remoteBusy = resolveCopyQueueRemoteBusy(queueEntries),
                 )
+                val canBatchDeviceDirectoryCreates = queueEntries.isNotEmpty() &&
+                    queueEntries.all { entry ->
+                        entry.kind == TaskRuntimeEntryKind.DIRECTORY_CREATE &&
+                            entry.destProtocol == FileProtocol.Device
+                    } &&
+                    queueEntries.map { entry -> entry.destProtocolId }.distinct().size == 1
                 val result = executeDirectoryCreateQueueAdaptiveBatch(
                     queuedEntries = queuedEntries,
                     operationConfig = operationConfig,
@@ -315,6 +321,11 @@ internal class FileRuntimeTaskExecutor(
                             throw CancellationException("任务已取消")
                         }
                         result
+                    },
+                    createDirectoryBatch = if (canBatchDeviceDirectoryCreates) {
+                        { entries -> executeDeviceDirectoryCreateBatch(task, entries) }
+                    } else {
+                        null
                     },
                     onStarted = { queuedEntry, entryPath ->
                         stateMutex.withLock {
@@ -1001,6 +1012,9 @@ internal class FileRuntimeTaskExecutor(
             ensureRunning = { ensureQueuedTaskRunning(task) },
             requestBatchId = buildTaskScanRequestBatchId(task),
             onScanProgress = taskState.buildCopyScanProgressPublisher(task),
+            onRejectedEntry = { entry, error ->
+                recordRejectedCopyEntry(task, src, dest, entry, error)
+            },
         )
         publishCompletedCopyScanProgress(task, copyPlan)
         recordIgnoredSkipCount(task, copyPlan)
@@ -1328,6 +1342,9 @@ internal class FileRuntimeTaskExecutor(
             ensureRunning = { ensureQueuedTaskRunning(task) },
             requestBatchId = buildTaskScanRequestBatchId(task),
             onScanProgress = taskState.buildCopyScanProgressPublisher(task),
+            onRejectedEntry = { entry, error ->
+                recordRejectedCopyEntry(task, src, dest, entry, error)
+            },
         )
         publishCompletedCopyScanProgress(task, copyPlan)
         recordIgnoredSkipCount(task, copyPlan)
@@ -1358,10 +1375,29 @@ internal class FileRuntimeTaskExecutor(
         task: Task,
         copyPlan: CopyQueueBuildResult,
     ) {
-        val discoveredEntries = copyPlan.entries.totalSize + copyPlan.skippedCount
+        val discoveredEntries = copyPlan.entries.totalSize + copyPlan.skippedCount + copyPlan.rejectedCount
         if (discoveredEntries > 0) {
             taskState.putCopyScanProgress(task, discoveredEntries)
         }
+    }
+
+    private fun recordRejectedCopyEntry(
+        task: Task,
+        sourceRoot: FileSimpleInfo,
+        targetRoot: FileSimpleInfo,
+        entry: FileSimpleInfo,
+        error: Throwable,
+    ) {
+        taskState.recordRetryFailure(
+            task = task,
+            entry = buildCopyRetryEntry(
+                taskType = task.taskType,
+                src = entry,
+                dest = entry.toCopyDestination(sourceRoot, targetRoot),
+            ),
+            message = error.message.orEmpty(),
+            fallback = AppStrings.file_symbolic_link_copy_not_supported,
+        )
     }
 
     private suspend fun prepareDeleteRuntime(
@@ -1561,11 +1597,13 @@ internal class FileRuntimeTaskExecutor(
         requestBatchId: String? = null,
         onScanProgress: suspend (TraversalScanProgress) -> Unit = {},
         onEntriesDiscovered: suspend (List<FileSimpleInfo>) -> Unit = {},
+        onRejectedEntry: suspend (FileSimpleInfo, Throwable) -> Unit = { _, _ -> },
     ): CopyQueueBuildResult {
         ensureRunning()
         val sourceSeparator = resolveProtocolPathSeparator(src.protocol, src.protocolId)
         val ignoreMatcher = operationIgnoreResolver.resolveForSource(src, sourceSeparator)
         ensureRunning()
+        var rejectedCount = 0
         val children = if (src.isDirectory) {
             collectDirectoryEntries(
                 root = src,
@@ -1574,6 +1612,10 @@ internal class FileRuntimeTaskExecutor(
                 onScanProgress = onScanProgress,
                 onEntriesDiscovered = onEntriesDiscovered,
                 rejectSymbolicLinkEntries = true,
+                onRejectedEntry = { entry, error ->
+                    rejectedCount++
+                    onRejectedEntry(entry, error)
+                },
             )
         } else {
             emptyList()
@@ -1585,7 +1627,7 @@ internal class FileRuntimeTaskExecutor(
             sourceSeparator = sourceSeparator,
             ignoreMatcher = ignoreMatcher,
             children = children,
-        )
+        ).copy(rejectedCount = rejectedCount)
     }
 
     private suspend fun buildDeleteQueueEntries(
@@ -1645,6 +1687,7 @@ internal class FileRuntimeTaskExecutor(
         onScanProgress: suspend (TraversalScanProgress) -> Unit = {},
         onEntriesDiscovered: suspend (List<FileSimpleInfo>) -> Unit = {},
         rejectSymbolicLinkEntries: Boolean = false,
+        onRejectedEntry: suspend (FileSimpleInfo, Throwable) -> Unit = { _, _ -> },
     ): List<FileSimpleInfo> = directoryCollector.collectDirectoryEntries(
         root = root,
         ensureRunning = ensureRunning,
@@ -1652,6 +1695,7 @@ internal class FileRuntimeTaskExecutor(
         onScanProgress = onScanProgress,
         onEntriesDiscovered = onEntriesDiscovered,
         rejectSymbolicLinkEntries = rejectSymbolicLinkEntries,
+        onRejectedEntry = onRejectedEntry,
     )
 
     suspend fun ensureQueuedTaskRunning(task: Task) {
@@ -1671,21 +1715,7 @@ internal class FileRuntimeTaskExecutor(
         if (entry.kind == TaskRuntimeEntryKind.DIRECTORY_CREATE) {
             taskState.putCreatingFolderProgress(task, entry.destPath)
             val result = createDirectoryForQueueEntry(entry)
-            if (result.isSuccess && result.getOrDefault(false)) {
-                resolveSuccessfulMainQueueEntry(task, trackedEntry)
-            }
-            val failure = result.exceptionOrNull()
-            if ((result.isFailure || !result.getOrDefault(false)) && !failure.isTaskLevelTransferFailure()) {
-                if (taskState.getFailedRetryEntries(task).none { item -> item.entryKey == trackedEntry.entryKey }) {
-                    taskState.recordRetryFailure(
-                        task = task,
-                        entry = trackedEntry,
-                        message = failure?.message.orEmpty(),
-                        fallback = AppStrings.ui_folder_creation_failed,
-                    )
-                }
-            }
-            return result
+            return recordDirectoryCreateResult(task, trackedEntry, result)
         }
         if (entry.kind == TaskRuntimeEntryKind.EMPTY_FILE_CREATE) {
             taskState.putCreatingEmptyFileProgress(task, entry.destPath)
@@ -2025,6 +2055,70 @@ internal class FileRuntimeTaskExecutor(
 
             FileProtocol.Share -> Result.failure(Exception("共享目标不支持创建文件夹"))
         }
+    }
+
+    private suspend fun executeDeviceDirectoryCreateBatch(
+        task: Task,
+        entries: List<TaskRuntimeQueueEntry>,
+    ): Result<List<Result<Boolean>>> {
+        if (entries.isEmpty()) return Result.success(emptyList())
+        val protocolId = entries.first().destProtocolId
+        if (entries.any { entry ->
+                entry.kind != TaskRuntimeEntryKind.DIRECTORY_CREATE ||
+                    entry.destProtocol != FileProtocol.Device ||
+                    entry.destProtocolId != protocolId
+            }
+        ) {
+            return Result.failure(IllegalArgumentException("批量创建文件夹的目标设备不一致"))
+        }
+        val device = resolveDevice(currentDesk(), protocolId)
+            ?: return Result.failure(
+                DeviceEndpointUnavailableException(AppStrings.message_task_target_device_disconnected)
+            )
+        entries.forEach { entry ->
+            taskState.putCreatingFolderProgress(task, entry.destPath)
+        }
+        val batchResult = device.files.createFolders(entries.map { entry -> entry.destPath })
+        val batchFailure = batchResult.exceptionOrNull()
+        if (batchFailure != null &&
+            (batchFailure is CancellationException || batchFailure.isTaskLevelTransferFailure())
+        ) {
+            return Result.failure(batchFailure)
+        }
+        val rawResults = batchResult.getOrElse { failure ->
+            List(entries.size) { Result.failure(failure) }
+        }
+        val normalizedResults = entries.indices.map { index ->
+            rawResults.getOrNull(index)
+                ?: Result.failure(IllegalStateException("批量创建文件夹响应数量不足"))
+        }
+        normalizedResults.forEachIndexed { index, result ->
+            val entry = entries[index]
+            recordDirectoryCreateResult(task, entry.toCopyRetryEntry(task.taskType), result)
+        }
+        return Result.success(normalizedResults)
+    }
+
+    private fun recordDirectoryCreateResult(
+        task: Task,
+        trackedEntry: TaskRetryEntry,
+        result: Result<Boolean>,
+    ): Result<Boolean> {
+        if (result.isSuccess && result.getOrDefault(false)) {
+            resolveSuccessfulMainQueueEntry(task, trackedEntry)
+        }
+        val failure = result.exceptionOrNull()
+        if ((result.isFailure || !result.getOrDefault(false)) && !failure.isTaskLevelTransferFailure()) {
+            if (taskState.getFailedRetryEntries(task).none { item -> item.entryKey == trackedEntry.entryKey }) {
+                taskState.recordRetryFailure(
+                    task = task,
+                    entry = trackedEntry,
+                    message = failure?.message.orEmpty(),
+                    fallback = AppStrings.ui_folder_creation_failed,
+                )
+            }
+        }
+        return result
     }
 
     private suspend fun createEmptyFileForQueueEntry(entry: TaskRuntimeQueueEntry): Result<Boolean> {

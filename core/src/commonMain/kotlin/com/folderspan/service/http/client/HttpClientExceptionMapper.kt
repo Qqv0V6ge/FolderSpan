@@ -6,9 +6,37 @@ import com.folderspan.service.data.SerializableResult
 import com.folderspan.service.data.toResult
 import com.folderspan.utils.ProtoBufCodec
 import io.ktor.client.call.*
+import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.CancellationException
+import kotlinx.io.EOFException
+
+internal fun Throwable.isRetryableDeviceConnectionError(): Boolean {
+    var current: Throwable? = this
+    var retryable = false
+    while (current != null) {
+        if (current is CancellationException) return false
+        if (current is EOFException || current is HttpRequestTimeoutException) {
+            retryable = true
+        }
+        val message = current.message.orEmpty().lowercase()
+        if (
+            message.contains("not enough data available") ||
+            message.contains("unexpected eof") ||
+            message.contains("connection reset") ||
+            message.contains("connection closed") ||
+            message.contains("broken pipe") ||
+            message.contains("timeout") ||
+            message.contains("timed out")
+        ) {
+            retryable = true
+        }
+        current = current.cause
+    }
+    return retryable
+}
 
 internal fun HttpRequestBuilder.setFolderSpanRequestBody(
     body: ByteArray,

@@ -26,6 +26,7 @@ private suspend fun collectLocalDirectoryEntriesAdaptive(
     ensureRunning: suspend () -> Unit,
     onScanProgress: suspend (TraversalScanProgress) -> Unit = {},
     onEntriesDiscovered: suspend (List<FileSimpleInfo>) -> Unit = {},
+    onRejectedEntry: suspend (FileSimpleInfo, Throwable) -> Unit = { _, _ -> },
 ): List<FileSimpleInfo> {
     if (PathUtils.isSymbolicLink(FileAccessPermission.Allowed, root.path)) return emptyList()
     return collectDirectoryEntriesAdaptive(
@@ -39,6 +40,7 @@ private suspend fun collectLocalDirectoryEntriesAdaptive(
             resolveTraversalRuntimeMaxParallelism(TraversalEndpointKind.Local)
         },
         rejectSymbolicLinkEntries = true,
+        onRejectedEntry = onRejectedEntry,
     ) { directory ->
         PathUtils.getFileAndFolder(FileAccessPermission.Allowed, directory.path).map { entries ->
             entries.map { entry ->
@@ -222,7 +224,7 @@ data class FileSimpleInfo(
         if (isSymbolicLink || (protocol == FileProtocol.Local && PathUtils.isSymbolicLink(FileAccessPermission.Allowed, path))) {
             return Result.failure(
                 IllegalStateException(
-                    AppStrings.file_symbolic_link_copy_not_supported.format(path = path)
+                    AppStrings.file_symbolic_link_copy_not_supported
                 )
             )
         }
@@ -513,7 +515,7 @@ data class FileSimpleInfo(
         if (isSymbolicLink || (protocol == FileProtocol.Local && PathUtils.isSymbolicLink(FileAccessPermission.Allowed, path))) {
             return Result.failure(
                 IllegalStateException(
-                    AppStrings.file_symbolic_link_copy_not_supported.format(path = path)
+                    AppStrings.file_symbolic_link_copy_not_supported
                 )
             )
         }
@@ -832,6 +834,17 @@ data class FileSimpleInfo(
                         .asSequence()
                         .filterNot { item -> item.isDirectory }
                         .sumOf { item -> item.size.coerceAtLeast(0L) }
+                    taskState.putCopyScanProgress(task, plannedEntries)
+                },
+                onRejectedEntry = { entry, error ->
+                    plannedEntries++
+                    val normalizedEntry = entry.withCopy(protocol = protocol, protocolId = protocolId)
+                    recordEntryFailure(
+                        src = normalizedEntry,
+                        targetPath = entry.path.replaceFirst(path, destPath),
+                        message = error.message.orEmpty(),
+                        fallback = AppStrings.file_symbolic_link_copy_not_supported,
+                    )
                     taskState.putCopyScanProgress(task, plannedEntries)
                 },
             )

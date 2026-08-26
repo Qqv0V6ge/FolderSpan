@@ -261,24 +261,28 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
 
     // 存储已连接的远程设备ID和连接时间的映射，key为设备ID，value为连接时间戳
     val remoteDeviceConnections = mutableStateMapOf<String, Long>()
+    private val remoteDeviceLastSeenMutex = Mutex()
+    private val remoteDeviceLastSeen = mutableMapOf<String, Long>()
 
     private val remoteDeviceConnectionMonitor = RemoteDeviceConnectionMonitor(
         scope = mainScope,
-        getConnections = {
-            withContext(Dispatchers.Main) {
-                remoteDeviceConnections.toMap()
-            }
-        },
+        getConnections = { remoteDeviceLastSeenMutex.withLock { remoteDeviceLastSeen.toMap() } },
         onStale = { candidateIds ->
-            withContext(Dispatchers.Main) {
-                val staleIds = findStaleRemoteDeviceConnectionIds(
-                    connections = remoteDeviceConnections
+            val staleIds = remoteDeviceLastSeenMutex.withLock {
+                findStaleRemoteDeviceConnectionIds(
+                    connections = remoteDeviceLastSeen
                         .filterKeys { deviceId -> deviceId in candidateIds },
                     nowMs = Clock.System.now().toEpochMilliseconds(),
-                )
-                staleIds.forEach { deviceId ->
-                    remoteDeviceConnections.remove(deviceId)
-                    deviceCertificateState.removeDeviceToken(deviceId)
+                ).also { confirmedIds ->
+                    confirmedIds.forEach(remoteDeviceLastSeen::remove)
+                }
+            }
+            if (staleIds.isNotEmpty()) {
+                withContext(Dispatchers.Main) {
+                    staleIds.forEach { deviceId ->
+                        remoteDeviceConnections.remove(deviceId)
+                        deviceCertificateState.removeDeviceToken(deviceId)
+                    }
                 }
             }
         },
@@ -290,15 +294,20 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
         roleId: Long,
         fingerprint: DeviceTokenFingerprint,
     ) {
+        val connectedAt = Clock.System.now().toEpochMilliseconds()
+        remoteDeviceLastSeenMutex.withLock {
+            remoteDeviceLastSeen[deviceId] = connectedAt
+        }
         withContext(Dispatchers.Main) {
             deviceCertificateState.setDeviceTokenAndPermission(deviceId, token, roleId, fingerprint)
-            remoteDeviceConnections[deviceId] = Clock.System.now().toEpochMilliseconds()
+            remoteDeviceConnections[deviceId] = connectedAt
         }
     }
 
     suspend fun markRemoteDeviceConnected(deviceId: String) {
-        withContext(Dispatchers.Main) {
-            remoteDeviceConnections[deviceId] = Clock.System.now().toEpochMilliseconds()
+        val connectedAt = Clock.System.now().toEpochMilliseconds()
+        remoteDeviceLastSeenMutex.withLock {
+            remoteDeviceLastSeen[deviceId] = connectedAt
         }
     }
 
@@ -945,6 +954,9 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
     }
 
     override suspend fun revokeTemporaryTrust(deviceKey: String, disconnect: Boolean) {
+        remoteDeviceLastSeenMutex.withLock {
+            remoteDeviceLastSeen.remove(deviceKey)
+        }
         withContext(Dispatchers.Main) {
             if (!accountAuthorizedDeviceIds.remove(deviceKey)) return@withContext
             deviceCertificateState.removeDeviceToken(deviceKey)

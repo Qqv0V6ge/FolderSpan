@@ -52,6 +52,9 @@ internal class PathRouteTransferClient(
         LogKit.d("copyFile: $srcFileSimpleInfo -> $destFileSimpleInfo")
         var successCount = 0
         var failureCount = 0
+        var rejectedEntryCount = 0
+        var firstFailedPath: String? = null
+        var firstError: String? = null
 
         fun buildTrackedEntry(srcPath: String, destPath: String, isDirectory: Boolean) = buildCopyRetryEntry(
             taskType = task.taskType,
@@ -92,6 +95,22 @@ internal class PathRouteTransferClient(
             ensureCopyActive(task, srcFileSimpleInfo, destFileSimpleInfo)
         }
 
+        fun recordRejectedEntry(entry: FileSimpleInfo, error: Throwable) {
+            val targetPath = destFileSimpleInfo.path + entry.path.removePrefix(srcFileSimpleInfo.path)
+            val message = error.message.orEmpty().ifBlank { "暂不支持复制或打包符号链接，已跳过此项" }
+            markCopyFailure(
+                srcPath = entry.path,
+                destPath = targetPath,
+                isDirectory = entry.isDirectory,
+                message = message,
+                fallback = "复制失败",
+            )
+            failureCount++
+            rejectedEntryCount++
+            if (firstFailedPath == null) firstFailedPath = targetPath
+            if (firstError == null) firstError = message
+        }
+
         suspend fun collectSourceTraversalEntries(): List<FileSimpleInfo> {
             var discoveredEntries = 0
             val scanProgressPublisher = taskState.buildCopyScanProgressPublisher(task)
@@ -112,6 +131,7 @@ internal class PathRouteTransferClient(
                         resolveTraversalRuntimeMaxParallelism(TraversalEndpointKind.Local)
                     },
                     rejectSymbolicLinkEntries = true,
+                    onRejectedEntry = ::recordRejectedEntry,
                 ) { directory ->
                     PathUtils.getFileAndFolder(FileAccessPermission.Allowed, directory.path).map { entries ->
                         entries.map { entry -> entry.withCopy(protocol = FileProtocol.Local, protocolId = "") }
@@ -149,6 +169,7 @@ internal class PathRouteTransferClient(
                         },
                         requireKnownSymbolicLinkMetadata = true,
                         rejectSymbolicLinkEntries = true,
+                        onRejectedEntry = ::recordRejectedEntry,
                     ) { directory ->
                         listPath(
                             request = ListRequest(directory.path),
@@ -165,8 +186,6 @@ internal class PathRouteTransferClient(
             }
         }
 
-        var firstFailedPath: String? = null
-        var firstError: String? = null
         val progressMutex = Mutex()
         val deviceTransferSemaphore = Semaphore(DEVICE_COPY_MAX_CONCURRENT_REQUESTS)
 
@@ -490,7 +509,7 @@ internal class PathRouteTransferClient(
             return Result.failure(e)
         }
 
-        val plannedEntries = traversalEntries.size
+        val plannedEntries = traversalEntries.size + rejectedEntryCount
         val resolvedProgressMax = plannedEntries.coerceAtLeast(1)
         taskState.putValue(task, "progressMax", resolvedProgressMax.toString())
         taskState.putValue(task, "progressCur", "0")

@@ -25,6 +25,7 @@ import io.ktor.http.*
 import io.ktor.http.content.*
 import io.ktor.util.date.*
 import io.ktor.utils.io.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -38,6 +39,8 @@ private const val DEVICE_COPY_BLOCK_TIMEOUT_MS = 20_000L
 private const val DEVICE_COPY_WRITE_BLOCK_SOCKET_TIMEOUT_MS = 60_000L
 private const val DEVICE_COPY_WRITE_BLOCK_MAX_ATTEMPTS = 2
 private const val DEVICE_COPY_WRITE_BLOCK_RETRY_DELAY_MS = 250L
+private const val FOLDER_CREATE_MAX_ATTEMPTS = 2
+private const val FOLDER_CREATE_RETRY_DELAY_MS = 250L
 
 private fun Throwable.isRetryableWriteBlockError(): Boolean {
     var current: Throwable? = this
@@ -226,26 +229,47 @@ class FileRouteClient(
         batchId: String? = null,
     ): Result<List<Result<Boolean>>> {
         return manager.requestRegistry.trackResult(requestId, batchId) {
-            try {
-            val response = httpClient.post("/api/files/create-folder") {
-                setFolderSpanRequestBody(ProtoBufCodec.encode(CreateFolderRequest(infos)), manager.encryptedHttpTransport)
-            }
-            updateTransferStatus(response)
+            var attempt = 1
+            var finalResult: Result<List<Result<Boolean>>>? = null
+            while (finalResult == null) {
+                try {
+                    val response = httpClient.post("/api/files/create-folder") {
+                        setFolderSpanRequestBody(
+                            ProtoBufCodec.encode(CreateFolderRequest(infos)),
+                            manager.encryptedHttpTransport,
+                        )
+                    }
+                    updateTransferStatus(response)
 
-            if (!response.status.isSuccess()) {
-                val error = readHttpResponseException(response)
-                LogKit.w("创建文件夹失败: HTTP ${response.status.value} ${error.message}")
-                throw error
-            }
+                    if (!response.status.isSuccess()) {
+                        val error = readHttpResponseException(response)
+                        LogKit.w("创建文件夹失败: HTTP ${response.status.value} ${error.message}")
+                        throw error
+                    }
 
-            val bytes = response.folderSpanBodyBytes()
-            val list = decodeHttpSuccessBody<List<SerializableResult>>(bytes)
-                .map { result -> result.toResult<Boolean>() }
-            Result.success(list)
-            } catch (e: Exception) {
-            LogKit.e("创建文件夹异常: ${e.message}", e)
-            Result.failure(e)
-        }
+                    val bytes = response.folderSpanBodyBytes()
+                    val list = decodeHttpSuccessBody<List<SerializableResult>>(bytes)
+                        .map { result -> result.toResult<Boolean>() }
+                    finalResult = Result.success(list)
+                } catch (e: Exception) {
+                    if (attempt < FOLDER_CREATE_MAX_ATTEMPTS && e.isRetryableDeviceConnectionError()) {
+                        LogKit.w(
+                            "创建文件夹请求发生瞬时连接异常，准备重试: " +
+                                "count=${infos.size}, attempt=$attempt/$FOLDER_CREATE_MAX_ATTEMPTS, error=${e.message}"
+                        )
+                        delay((FOLDER_CREATE_RETRY_DELAY_MS * attempt).milliseconds)
+                        attempt++
+                        continue
+                    }
+                    if (e is CancellationException) {
+                        LogKit.w("创建文件夹请求已终止: ${e.message}")
+                    } else {
+                        LogKit.e("创建文件夹异常: ${e.message}", e)
+                    }
+                    finalResult = Result.failure(e)
+                }
+            }
+            finalResult
         }
     }
 

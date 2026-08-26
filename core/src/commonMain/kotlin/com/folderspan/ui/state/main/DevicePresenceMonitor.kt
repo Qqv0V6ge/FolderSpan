@@ -1,6 +1,7 @@
 package com.folderspan.ui.state.main
 
 import com.folderspan.service.data.SocketDevice
+import com.folderspan.service.http.client.DEVICE_HEARTBEAT_STALE_DISCONNECT_MS
 import io.ktor.client.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
@@ -9,7 +10,9 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
 
 internal const val REMOTE_DEVICE_CONNECTION_CHECK_INTERVAL_MS = 5_000L
-internal const val REMOTE_DEVICE_CONNECTION_STALE_AFTER_MS = 30_000L
+private const val REMOTE_DEVICE_CONNECTION_STALE_GRACE_MS = 60_000L
+internal const val REMOTE_DEVICE_CONNECTION_STALE_AFTER_MS =
+    DEVICE_HEARTBEAT_STALE_DISCONNECT_MS + REMOTE_DEVICE_CONNECTION_STALE_GRACE_MS
 
 internal fun findStaleRemoteDeviceConnectionIds(
     connections: Map<String, Long>,

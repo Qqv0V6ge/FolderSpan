@@ -39,6 +39,7 @@ internal class FileStateDirectoryCollector(
         deduplicateDirectories: Boolean = true,
         depthFirst: Boolean = false,
         rejectSymbolicLinkEntries: Boolean = false,
+        onRejectedEntry: suspend (FileSimpleInfo, Throwable) -> Unit = { _, _ -> },
         continueOnDirectoryError: Boolean = false,
         onScanIssues: suspend (Int, List<FilePropertyScanIssue>) -> Unit = { _, _ -> },
         onEntriesDiscovered: suspend (List<FileSimpleInfo>) -> Unit = {},
@@ -84,6 +85,7 @@ internal class FileStateDirectoryCollector(
                     deduplicateDirectories = deduplicateDirectories,
                     depthFirst = depthFirst,
                     rejectSymbolicLinkEntries = rejectSymbolicLinkEntries,
+                    onRejectedEntry = onRejectedEntry,
                     continueOnDirectoryError = continueOnDirectoryError,
                     onDirectoryError = reportDirectoryError,
                 ) { directory ->
@@ -167,6 +169,7 @@ internal class FileStateDirectoryCollector(
                     depthFirst = depthFirst,
                     requireKnownSymbolicLinkMetadata = true,
                     rejectSymbolicLinkEntries = rejectSymbolicLinkEntries,
+                    onRejectedEntry = onRejectedEntry,
                     continueOnDirectoryError = continueOnDirectoryError,
                     onDirectoryError = reportDirectoryError,
                 ) { directory ->
@@ -197,6 +200,7 @@ internal class FileStateDirectoryCollector(
                     depthFirst = depthFirst,
                     requireKnownSymbolicLinkMetadata = true,
                     rejectSymbolicLinkEntries = rejectSymbolicLinkEntries,
+                    onRejectedEntry = onRejectedEntry,
                     continueOnDirectoryError = continueOnDirectoryError,
                     onDirectoryError = reportDirectoryError,
                 ) { directory ->
@@ -227,6 +231,7 @@ internal class FileStateDirectoryCollector(
                     depthFirst = depthFirst,
                     requireKnownSymbolicLinkMetadata = true,
                     rejectSymbolicLinkEntries = rejectSymbolicLinkEntries,
+                    onRejectedEntry = onRejectedEntry,
                     continueOnDirectoryError = continueOnDirectoryError,
                     onDirectoryError = reportDirectoryError,
                 ) { directory ->

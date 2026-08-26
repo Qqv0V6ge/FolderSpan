@@ -165,6 +165,7 @@ internal fun resolveTraversalRuntimeMaxParallelism(
  * 该方法只负责扫描和清单生成阶段：目录会去重，默认在列表失败时 fail-fast，取消时会调用 onCancel。
  * continueOnDirectoryError=true 时会报告失败目录并继续处理其余队列，适用于允许部分结果的统计任务。
  * onDirectoryListed 在协调协程中回调成功列举的目录，供调用方安全地汇总 worker 产生的附加信息。
+ * rejectSymbolicLinkEntries=true 时会通过 onRejectedEntry 逐项报告并跳过链接，其余条目继续遍历。
  * retainDiscoveredEntries=false 时仅通过 onEntriesDiscovered 流式消费条目，避免为统计任务保留完整清单。
  * deduplicateDirectories=false 只适用于不会产生目录环的本地、非符号链接遍历，可避免保留全量目录路径。
  * depthFirst=true 会优先处理刚发现的子目录，以缩小宽目录树的待处理队列。
@@ -186,6 +187,7 @@ internal suspend fun collectDirectoryEntriesAdaptive(
     depthFirst: Boolean = false,
     requireKnownSymbolicLinkMetadata: Boolean = false,
     rejectSymbolicLinkEntries: Boolean = false,
+    onRejectedEntry: suspend (FileSimpleInfo, Throwable) -> Unit = { _, _ -> },
     continueOnDirectoryError: Boolean = false,
     onDirectoryError: suspend (FileSimpleInfo, Throwable) -> Unit = { _, _ -> },
     listChildren: suspend (FileSimpleInfo) -> Result<List<FileSimpleInfo>>,
@@ -287,11 +289,6 @@ internal suspend fun collectDirectoryEntriesAdaptive(
                 ) {
                     throw IllegalStateException("远端未提供可信的符号链接元数据，请升级远端后重试")
                 }
-                listedEntries.firstOrNull { entry -> entry.isSymbolicLink }
-                    ?.takeIf { rejectSymbolicLinkEntries }
-                    ?.let { entry ->
-                        throw IllegalStateException("复制或打包目录时不支持符号链接：${entry.path}")
-                    }
                 scannedDirectories++
                 onDirectoryListed(workerResult.directory)
                 val directoriesQueuedDuringFiltering = emittedEntries == null && visitedDirectories != null
@@ -314,13 +311,31 @@ internal suspend fun collectDirectoryEntriesAdaptive(
 
                     else -> listedEntries
                 }
-                if (uniqueEntries.isNotEmpty()) {
-                    discoveredEntryCount += uniqueEntries.size
-                    collectedEntries?.addAll(uniqueEntries)
-                    onEntriesDiscovered(uniqueEntries)
+                val rejectedEntries = if (rejectSymbolicLinkEntries) {
+                    uniqueEntries.filter { entry -> entry.isSymbolicLink }
+                } else {
+                    emptyList()
+                }
+                rejectedEntries.forEach { entry ->
+                    onRejectedEntry(
+                        entry,
+                        IllegalStateException("暂不支持复制或打包符号链接，已跳过此项"),
+                    )
+                }
+                val acceptedEntries = if (rejectedEntries.isEmpty()) {
+                    uniqueEntries
+                } else {
+                    uniqueEntries.filterNot { entry -> entry.isSymbolicLink }
                 }
                 if (uniqueEntries.isNotEmpty()) {
-                    val entriesToQueue = if (depthFirst) uniqueEntries.asReversed() else uniqueEntries
+                    discoveredEntryCount += uniqueEntries.size
+                }
+                if (acceptedEntries.isNotEmpty()) {
+                    collectedEntries?.addAll(acceptedEntries)
+                    onEntriesDiscovered(acceptedEntries)
+                }
+                if (acceptedEntries.isNotEmpty()) {
+                    val entriesToQueue = if (depthFirst) acceptedEntries.asReversed() else acceptedEntries
                     entriesToQueue
                         .asSequence()
                         .filter { entry ->

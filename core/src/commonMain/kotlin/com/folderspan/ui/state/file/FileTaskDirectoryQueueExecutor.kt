@@ -11,12 +11,16 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
+private const val DIRECTORY_CREATE_REQUEST_BATCH_SIZE = 96
+private const val DIRECTORY_CREATE_BATCH_REQUEST_PARALLELISM = 8
+
 internal suspend fun executeDirectoryCreateQueueAdaptiveBatch(
     queuedEntries: List<TaskRuntimeQueuedEntry>,
     operationConfig: OperationParallelismConfig,
     ensureRunning: suspend () -> Unit = {},
     dynamicMaxParallelismProvider: () -> Int,
     createDirectory: suspend (TaskRuntimeQueueEntry) -> Result<Boolean>,
+    createDirectoryBatch: (suspend (List<TaskRuntimeQueueEntry>) -> Result<List<Result<Boolean>>>)? = null,
     retryableFailureFallback: String = AppStrings.ui_folder_creation_failed,
     onStarted: suspend (TaskRuntimeQueuedEntry, String) -> Unit = { _, _ -> },
     onActiveParallelismChanged: suspend (Int) -> Unit = {},
@@ -36,6 +40,26 @@ internal suspend fun executeDirectoryCreateQueueAdaptiveBatch(
         }
         onActiveParallelismChanged(activeCount)
     }
+    suspend fun handleCreateResult(
+        queuedEntry: TaskRuntimeQueuedEntry,
+        entryPath: String,
+        result: Result<Boolean>,
+    ) {
+        val failure = result.exceptionOrNull()
+        if (failure is CancellationException) {
+            throw failure
+        }
+        if (result.getOrNull() == true) {
+            onSuccess(queuedEntry, entryPath)
+            return
+        }
+        val message = failure?.message ?: retryableFailureFallback
+        if (shouldContinueAfterFailure(failure)) {
+            onRetryableFailure(queuedEntry, entryPath, message)
+            return
+        }
+        throw failure ?: Exception(message)
+    }
     return try {
         val layeredEntries = queuedEntries
             .sortedWith(
@@ -45,6 +69,51 @@ internal suspend fun executeDirectoryCreateQueueAdaptiveBatch(
             .groupBy { item -> item.entry.directoryCreateDepth() }
             .values
         layeredEntries.forEach { layerEntries ->
+            if (createDirectoryBatch != null) {
+                val requestParallelism = minOf(
+                    DIRECTORY_CREATE_BATCH_REQUEST_PARALLELISM,
+                    operationConfig.maxParallelism,
+                    operationConfig.hardMaxParallelism,
+                ).coerceAtLeast(1)
+                val requestConfig = OperationParallelismConfig(
+                    initialParallelism = minOf(operationConfig.initialParallelism, requestParallelism),
+                    maxParallelism = requestParallelism,
+                    queueCapacity = maxOf(4, requestParallelism * 2),
+                    hardMaxParallelism = requestParallelism,
+                )
+                processItemsAdaptive(
+                    items = layerEntries.chunked(DIRECTORY_CREATE_REQUEST_BATCH_SIZE),
+                    config = requestConfig,
+                    ensureRunning = ensureRunning,
+                    dynamicMaxParallelismProvider = {
+                        minOf(requestParallelism, dynamicMaxParallelismProvider()).coerceAtLeast(1)
+                    },
+                ) { requestEntries ->
+                    val entryPaths = requestEntries.map { item -> item.entry.directoryCreateDisplayPath() }
+                    requestEntries.zip(entryPaths).forEach { (queuedEntry, entryPath) ->
+                        onStarted(queuedEntry, entryPath)
+                    }
+                    updateActiveCreates(1)
+                    try {
+                        val batchResult = createDirectoryBatch(requestEntries.map { item -> item.entry })
+                        val batchFailure = batchResult.exceptionOrNull()
+                        if (batchFailure is CancellationException) {
+                            throw batchFailure
+                        }
+                        val itemResults = batchResult.getOrElse { failure ->
+                            List(requestEntries.size) { Result.failure(failure) }
+                        }
+                        requestEntries.forEachIndexed { index, queuedEntry ->
+                            val itemResult = itemResults.getOrNull(index)
+                                ?: Result.failure(IllegalStateException("批量创建文件夹响应数量不足"))
+                            handleCreateResult(queuedEntry, entryPaths[index], itemResult)
+                        }
+                    } finally {
+                        updateActiveCreates(-1)
+                    }
+                }
+                return@forEach
+            }
             processItemsAdaptive(
                 items = layerEntries,
                 config = operationConfig,
@@ -56,20 +125,7 @@ internal suspend fun executeDirectoryCreateQueueAdaptiveBatch(
                 updateActiveCreates(1)
                 try {
                     val result = createDirectory(queuedEntry.entry)
-                    val failure = result.exceptionOrNull()
-                    if (failure is CancellationException) {
-                        throw failure
-                    }
-                    if (result.getOrNull() == true) {
-                        onSuccess(queuedEntry, entryPath)
-                        return@processItemsAdaptive
-                    }
-                    val message = failure?.message ?: retryableFailureFallback
-                    if (shouldContinueAfterFailure(failure)) {
-                        onRetryableFailure(queuedEntry, entryPath, message)
-                        return@processItemsAdaptive
-                    }
-                    throw failure ?: Exception(message)
+                    handleCreateResult(queuedEntry, entryPath, result)
                 } finally {
                     updateActiveCreates(-1)
                 }

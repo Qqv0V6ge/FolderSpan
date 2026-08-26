@@ -391,6 +391,7 @@ open class Network(
                         ensureRunning()
                         taskState.putCopyScanProgress(task)
                         val traversalEntries: List<FileSimpleInfo>
+                        val rejectedEntries = mutableListOf<Pair<FileSimpleInfo, Throwable>>()
                         try {
                             var discoveredEntries = 0
                             val scanProgressPublisher = taskState.buildCopyScanProgressPublisher(task)
@@ -408,6 +409,11 @@ open class Network(
                                     resolveTraversalRuntimeMaxParallelism(TraversalEndpointKind.Local)
                                 },
                                 rejectSymbolicLinkEntries = true,
+                                onRejectedEntry = { entry, error ->
+                                    rejectedEntries += entry to error
+                                    discoveredEntries++
+                                    taskState.putCopyScanProgress(task, discoveredEntries)
+                                },
                             ) { directory ->
                                 PathUtils.getFileAndFolder(FileAccessPermission.Allowed, directory.path).map { entries ->
                                     entries.map { entry ->
@@ -428,7 +434,7 @@ open class Network(
                             )
                             return Result.failure(error)
                         }
-                        val plannedEntries = traversalEntries.size
+                        val plannedEntries = traversalEntries.size + rejectedEntries.size
                         taskState.putCreatingFolderProgress(task, destFileSimpleInfo.path)
                         val rootCreateResult = client.createFolder(destFileSimpleInfo.path)
                         if (rootCreateResult.isFailure || !rootCreateResult.getOrDefault(false)) {
@@ -498,6 +504,12 @@ open class Network(
                                 destFileSimpleInfo.path,
                                 relative.replace(localSeparator, pathSeparator)
                             )
+                        }
+
+                        rejectedEntries.forEach { (entry, error) ->
+                            val remotePath = buildRemotePath(entry)
+                            recordFailure(remotePath, error.message.orEmpty(), entry.isDirectory)
+                            updateEntryProgress(false, remotePath)
                         }
 
                         suspend fun processDirectoryEntry(entry: FileSimpleInfo) {
@@ -725,6 +737,7 @@ open class Network(
                         taskState.putCopyScanProgress(task)
                         var plannedEntries = 0
                         val traversalEntries: List<FileSimpleInfo>
+                        val rejectedEntries = mutableListOf<Pair<FileSimpleInfo, Throwable>>()
                         try {
                             val scanProgressPublisher = taskState.buildCopyScanProgressPublisher(task)
                             traversalEntries = collectDirectoryEntriesAdaptive(
@@ -742,6 +755,11 @@ open class Network(
                                 },
                                 requireKnownSymbolicLinkMetadata = true,
                                 rejectSymbolicLinkEntries = true,
+                                onRejectedEntry = { entry, error ->
+                                    rejectedEntries += entry to error
+                                    plannedEntries++
+                                    taskState.putCopyScanProgress(task, plannedEntries)
+                                },
                             ) { directory ->
                                 client.list(directory.path).map { entries ->
                                     entries.map(::buildFileEntry)
@@ -842,6 +860,12 @@ open class Network(
                             }
                             SensitiveFileAccessPolicy.deniedException(localPath)?.let { error -> throw error }
                             return localPath
+                        }
+
+                        rejectedEntries.forEach { (entry, error) ->
+                            val localPath = buildLocalPath(entry.path)
+                            recordFailure(localPath, error.message.orEmpty(), entry.isDirectory)
+                            updateEntryProgress(false, localPath)
                         }
 
                         suspend fun processDirectoryEntry(entry: FileSimpleInfo) {
@@ -1060,7 +1084,7 @@ open class Network(
         SensitiveFileAccessPolicy.deniedException(entry.path)?.let { error -> return error }
         if (entry.isSymbolicLink || PathUtils.isSymbolicLink(FileAccessPermission.Allowed, entry.path)) {
             return IllegalStateException(
-                AppStrings.file_symbolic_link_copy_not_supported.format(path = entry.path)
+                AppStrings.file_symbolic_link_copy_not_supported
             )
         }
         return null

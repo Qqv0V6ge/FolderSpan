@@ -326,6 +326,7 @@ internal data class CopyQueueBuildResult(
     val entries: TaskRuntimeQueueEntriesByCategory,
     val protectedSourceDirectories: Set<String> = emptySet(),
     val skippedCount: Int = 0,
+    val rejectedCount: Int = 0,
     val sourceSeparator: String = "/",
 )
 

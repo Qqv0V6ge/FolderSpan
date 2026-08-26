@@ -1,5 +1,6 @@
 package com.folderspan.ui.state.main
 
+import com.folderspan.service.http.client.DEVICE_HEARTBEAT_STALE_DISCONNECT_MS
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -10,6 +11,21 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
 class RemoteDeviceConnectionMonitorTest {
+    @Test
+    fun serverSessionLeaseOutlivesClientHeartbeatRecoveryWindow() {
+        assertEquals(
+            60_000L,
+            REMOTE_DEVICE_CONNECTION_STALE_AFTER_MS - DEVICE_HEARTBEAT_STALE_DISCONNECT_MS,
+        )
+        assertEquals(
+            emptySet(),
+            findStaleRemoteDeviceConnectionIds(
+                connections = mapOf("recovering" to 0L),
+                nowMs = DEVICE_HEARTBEAT_STALE_DISCONNECT_MS,
+            ),
+        )
+    }
+
     @Test
     fun staleConnectionsAreReportedAtTimeoutBoundary() = runTest {
         val scope = CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob())

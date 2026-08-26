@@ -183,6 +183,60 @@ class NetworkCopyToTest : ChineseLocalizationTest() {
     }
 
     @Test
+    fun localDirectoryUploadRecordsSymbolicLinkFailureAndContinuesRegularFiles() = runBlocking {
+        val parent = createTempDirectory(prefix = "network-copy-link-entry-").toFile()
+        val sourceDir = File(parent, "source").apply { mkdirs() }
+        val regularFile = File(sourceDir, "regular.txt").apply { writeText("regular") }
+        val externalFile = File(parent, "external.txt").apply { writeText("external") }
+        val link = File(sourceDir, "alias.txt").toPath()
+        runCatching { Files.createSymbolicLink(link, externalFile.toPath()) }.getOrNull()
+            ?: run {
+                parent.deleteRecursively()
+                return@runBlocking
+            }
+
+        val localTaskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
+        val fakeClient = FakeNetworkClient()
+        val network = buildTestNetwork(fakeClient, localTaskState)
+        val task = Task(
+            taskType = TaskType.Copy,
+            status = StatusEnum.LOADING,
+            protocol = FileProtocol.Local,
+        )
+        localTaskState.addOrUpdate(task)
+        val src = FileSimpleInfo.nullFileSimpleInfo().withCopy(
+            name = sourceDir.name,
+            isDirectory = true,
+            path = sourceDir.absolutePath,
+            protocol = FileProtocol.Local,
+        )
+        val dest = FileSimpleInfo.nullFileSimpleInfo().withCopy(
+            name = "remote-root",
+            isDirectory = true,
+            path = "/remote-root",
+            protocol = FileProtocol.Network,
+            protocolId = network.protocolId,
+        )
+
+        try {
+            val result = network.copyTo(task, src, dest)
+
+            assertTrue(result.isFailure)
+            assertEquals(listOf(regularFile.absolutePath), fakeClient.uploadedLocalPaths)
+            assertFalse(fakeClient.recordedPaths.contains("/remote-root/alias.txt"))
+            val storedTask = localTaskState.tasks.first { it.key == task.key }
+            assertTrue(
+                localTaskState.getFailedRetryEntries(storedTask)
+                    .first { it.resultPath == "/remote-root/alias.txt" }
+                    .failureMessage
+                    .contains("已跳过此项")
+            )
+        } finally {
+            parent.deleteRecursively()
+        }
+    }
+
+    @Test
     fun localDirectoryUploadReturnsFailureAndRecordsChildError() = runBlocking {
         val sourceDir = createTempDirectory(prefix = "network-copy-upload-").toFile()
         val childFile = File(sourceDir, "file.txt")

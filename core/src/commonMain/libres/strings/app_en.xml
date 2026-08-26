@@ -141,7 +141,7 @@
     <string name="webrtc_access_authorization_timeout">Timed out waiting for remote access authorization</string>
     <string name="webrtc_data_channel_closed">The data channel is closed</string>
     <string name="file_symbolic_link_read_not_supported">Reading symbolic links is not supported: ${path}</string>
-    <string name="file_symbolic_link_copy_not_supported">Copying symbolic links is not supported: ${path}</string>
+    <string name="file_symbolic_link_copy_not_supported">Symbolic links cannot currently be copied or archived; this item was skipped.</string>
     <string name="file_write_incomplete">The file write did not complete</string>
     <string name="file_read_failed">Failed to read the file</string>
     <string name="task_transfer_failed">Transfer failed</string>

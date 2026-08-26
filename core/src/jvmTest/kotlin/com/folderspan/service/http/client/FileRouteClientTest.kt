@@ -99,6 +99,37 @@ class FileRouteClientTest {
     }
 
     @Test
+    fun createFoldersRetriesTransientTlsEofOnce() = runBlocking {
+        var attempts = 0
+        val engine = MockEngine {
+            attempts++
+            if (attempts == 1) {
+                throw java.io.EOFException("Not enough data available")
+            }
+            respond(
+                content = ByteReadChannel(
+                    ProtoBufCodec.encode(
+                        Result.success(listOf(Result.success(true).toSerializableResult())).toSerializableResult()
+                    )
+                ),
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/protobuf"),
+            )
+        }
+        val httpClient = HttpClient(engine) {
+            defaultRequest {
+                url("http://localhost")
+            }
+        }
+        val client = FileRouteClient(httpClient, HttpRouteClientManager())
+
+        val result = client.createFolders(listOf("/target"))
+
+        assertTrue(result.isSuccess, result.exceptionOrNull()?.stackTraceToString().orEmpty())
+        assertEquals(2, attempts)
+    }
+
+    @Test
     fun downloadBytesToFileWritesWholeRangeAsOneLocalBlock() = runBlocking {
         SettingsUtils.init(createSettings())
         withTempDir("file-route-client-download-") { tempDir ->

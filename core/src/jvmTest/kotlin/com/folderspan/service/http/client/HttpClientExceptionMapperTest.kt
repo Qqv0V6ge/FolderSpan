@@ -10,6 +10,7 @@ import com.folderspan.service.data.toSerializableResult
 import com.folderspan.utils.ProtoBufCodec
 import com.folderspan.utils.SettingsUtils
 import io.ktor.http.*
+import kotlinx.coroutines.CancellationException
 import kotlin.test.*
 
 class HttpClientExceptionMapperTest {
@@ -24,6 +25,12 @@ class HttpClientExceptionMapperTest {
 
         assertIs<AuthorityException>(exception)
         assertEquals("没有权限", exception.message)
+    }
+
+    @Test
+    fun transientTlsEofIsRetryableButCancellationIsNot() {
+        assertTrue(java.io.EOFException("Not enough data available").isRetryableDeviceConnectionError())
+        assertFalse(CancellationException("401 Unauthorized").isRetryableDeviceConnectionError())
     }
 
     @Test

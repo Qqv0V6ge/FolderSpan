@@ -113,10 +113,6 @@ internal suspend fun RawHttpApiDispatcher.handleDevice(request: RawHttpRequest):
         "/api/devices/heartbeat" -> {
             requireAuth(request)?.let { return it }
             request.decodeProtobuf<DeviceHeartbeatRequest>()
-            val token = request.authToken()
-            val deviceId = token?.let { item -> deviceCertificateState.getDeviceIdByToken(item) }
-                ?: return protobufFailure(401, AuthorityException(AppStrings.ui_auth_token_invalid))
-            deviceState.markRemoteDeviceConnected(deviceId)
             protobuf(DeviceHeartbeatResponse(serverTimeMillis = Clock.System.now().toEpochMilliseconds()))
         }
 

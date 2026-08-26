@@ -19,7 +19,7 @@ private const val DEVICE_HEARTBEAT_INITIAL_STALE_DISCONNECT_MS = 120_000L
 private const val DEVICE_HEARTBEAT_INTERVAL_MS = 3_000L
 private const val DEVICE_HEARTBEAT_TIMEOUT_MS = 30_000L
 private const val DEVICE_HEARTBEAT_CONNECTED_FAILURE_LIMIT = 5
-private const val DEVICE_HEARTBEAT_STALE_DISCONNECT_MS = 120_000L
+internal const val DEVICE_HEARTBEAT_STALE_DISCONNECT_MS = 120_000L
 
 class DeviceRouteClient(
     private val httpClient: HttpClient,

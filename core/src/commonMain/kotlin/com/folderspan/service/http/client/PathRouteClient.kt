@@ -21,6 +21,10 @@ import kotlinx.coroutines.sync.Semaphore
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import strings.AppStrings
+import kotlin.time.Duration.Companion.milliseconds
+
+private const val PATH_LIST_MAX_ATTEMPTS = 2
+private const val PATH_LIST_RETRY_DELAY_MS = 250L
 
 class PathRouteClient(
     private val httpClient: HttpClient,
@@ -136,45 +140,58 @@ class PathRouteClient(
         batchId: String?,
     ): Result<List<FileSimpleInfo>> {
         return manager.requestRegistry.trackResult(requestId, batchId) {
-            try {
-//                LogKit.i("列出路径（客户端）: path=${request.path}")
-                val fileSimpleInfos: MutableList<FileSimpleInfo> = mutableListOf()
+            var attempt = 1
+            var finalResult: Result<List<FileSimpleInfo>>? = null
+            while (finalResult == null) {
+                try {
+                    val fileSimpleInfos: MutableList<FileSimpleInfo> = mutableListOf()
 
-                val response = httpClient.post("/api/paths/list") {
-                    setFolderSpanRequestBody(ProtoBufCodec.encode(request), manager.encryptedHttpTransport)
-                }
-                updateTransferStatus(response)
-
-                if (!response.status.isSuccess()) {
-                    val error = readHttpResponseException(response)
-                    LogKit.w("列出路径失败: HTTP ${response.status.value} ${error.message}")
-                    throw error
-                }
-
-                val responseBody = decodeHttpResultBody<Map<Pair<FileProtocol, String>, MutableList<FileSimpleInfo>>>(
-                    response.folderSpanBodyBytes()
-                )
-                if (responseBody.isFailure) {
-                    throw responseBody.exceptionOrNull()!!
-                }
-                responseBody.getOrDefault(mapOf()).forEach { (protocol, fileInfos) ->
-                    for (info in fileInfos) {
-                        fileSimpleInfos.add(info.apply {
-                            this.protocol = protocol.first
-                            this.protocolId = protocol.second
-                            this.path = request.path + this.path
-                        })
+                    val response = httpClient.post("/api/paths/list") {
+                        setFolderSpanRequestBody(ProtoBufCodec.encode(request), manager.encryptedHttpTransport)
                     }
-                }
+                    updateTransferStatus(response)
 
-//                LogKit.d("列出路径成功: count=${fileSimpleInfos.size}")
-                Result.success(fileSimpleInfos)
-            } catch (e: CancellationException) {
-                Result.failure(e)
-            } catch (e: Exception) {
-                LogKit.e("列出路径异常: path=${request.path}, ${e.message}", e)
-                Result.failure(e)
+                    if (!response.status.isSuccess()) {
+                        val error = readHttpResponseException(response)
+                        LogKit.w("列出路径失败: HTTP ${response.status.value} ${error.message}")
+                        throw error
+                    }
+
+                    val responseBody =
+                        decodeHttpResultBody<Map<Pair<FileProtocol, String>, MutableList<FileSimpleInfo>>>(
+                            response.folderSpanBodyBytes()
+                        )
+                    if (responseBody.isFailure) {
+                        throw responseBody.exceptionOrNull()!!
+                    }
+                    responseBody.getOrDefault(mapOf()).forEach { (protocol, fileInfos) ->
+                        for (info in fileInfos) {
+                            fileSimpleInfos.add(info.apply {
+                                this.protocol = protocol.first
+                                this.protocolId = protocol.second
+                                this.path = request.path + this.path
+                            })
+                        }
+                    }
+
+                    finalResult = Result.success(fileSimpleInfos)
+                } catch (e: CancellationException) {
+                    finalResult = Result.failure(e)
+                } catch (e: Exception) {
+                    if (attempt < PATH_LIST_MAX_ATTEMPTS && e.isRetryableDeviceConnectionError()) {
+                        LogKit.w(
+                            "列出路径请求发生瞬时连接异常，准备重试: " +
+                                "path=${request.path}, attempt=$attempt/$PATH_LIST_MAX_ATTEMPTS, error=${e.message}"
+                        )
+                        delay((PATH_LIST_RETRY_DELAY_MS * attempt).milliseconds)
+                        attempt++
+                        continue
+                    }
+                    LogKit.e("列出路径异常: path=${request.path}, ${e.message}", e)
+                    finalResult = Result.failure(e)
+                }
             }
+            finalResult
         }
     }
 
