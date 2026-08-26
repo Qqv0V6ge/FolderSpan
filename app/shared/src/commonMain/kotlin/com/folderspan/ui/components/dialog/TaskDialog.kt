@@ -51,14 +51,20 @@ fun TaskInfoDialogContainer(
     val canContinueTask = remember(latestTask, taskState.revision) {
         needsContinueState && taskState.canContinueTask(latestTask)
     }
+    val failureCount = remember(latestTask, taskState.revision) {
+        taskState.getFailureCount(latestTask)
+    }
 
-    LaunchedEffect(openedAsActiveTask, latestTask.status) {
-        if (openedAsActiveTask && latestTask.status.isTaskDialogSuccessfulStatus()) {
+    LaunchedEffect(openedAsActiveTask, latestTask.status, failureCount) {
+        if (
+            openedAsActiveTask &&
+            latestTask.status.isTaskDialogSuccessfulStatus() &&
+            failureCount == 0
+        ) {
             onDismiss()
         }
     }
 
-    val failureCount = remember(latestTask, taskState.revision) { taskState.getFailureCount(latestTask) }
     val failureSummary = remember(latestTask, taskState.revision) { taskState.getFailureSummary(latestTask) }
     val queueResults = remember(latestTask, taskState.revision) {
         when (latestTask.status) {
@@ -119,49 +125,41 @@ fun TaskInfoDialog(
             }
         },
         dismissButton = {
-            when (latestTask.status) {
-                StatusEnum.SUCCESS -> Box(Modifier.size(0.dp))
-                StatusEnum.FAILURE -> Row {
-                    if (uiState.canContinueTask) {
-                        TextButton(
-                            onClick = onContinue
-                        ) {
-                            Text(AppStrings.ui_continue_task)
-                        }
+            Row {
+                if (latestTask.status == StatusEnum.FAILURE && uiState.canContinueTask) {
+                    TextButton(onClick = onContinue) {
+                        Text(AppStrings.ui_continue_task)
                     }
+                }
+
+                if (uiState.failureCount > 0) {
                     TextButton(onToResult) {
                         Text(AppStrings.ui_view_results)
                     }
-                    TextButton(
-                        onClick = onDelete
-                    ) {
+                }
+
+                when (latestTask.status) {
+                    StatusEnum.SUCCESS -> Unit
+                    StatusEnum.FAILURE -> TextButton(onClick = onDelete) {
                         Text(AppStrings.ui_delete_task)
                     }
-                }
 
-                StatusEnum.LOADING -> Row {
-                    TextButton(
-                        onClick = onCancelTask
-                    ) {
-                        Text(AppStrings.ui_cancel_task)
+                    StatusEnum.LOADING -> {
+                        TextButton(onClick = onCancelTask) {
+                            Text(AppStrings.ui_cancel_task)
+                        }
+                        TextButton(onClick = onPauseTask) {
+                            Text(AppStrings.ui_pause_task)
+                        }
                     }
-                    TextButton(
-                        onClick = onPauseTask
-                    ) {
-                        Text(AppStrings.ui_pause_task)
-                    }
-                }
 
-                StatusEnum.PAUSE -> Row {
-                    TextButton(
-                        onClick = onCancelTask
-                    ) {
-                        Text(AppStrings.ui_cancel_task)
-                    }
-                    TextButton(
-                        onClick = onResumeTask
-                    ) {
-                        Text(AppStrings.ui_continue_task)
+                    StatusEnum.PAUSE -> {
+                        TextButton(onClick = onCancelTask) {
+                            Text(AppStrings.ui_cancel_task)
+                        }
+                        TextButton(onClick = onResumeTask) {
+                            Text(AppStrings.ui_continue_task)
+                        }
                     }
                 }
             }
