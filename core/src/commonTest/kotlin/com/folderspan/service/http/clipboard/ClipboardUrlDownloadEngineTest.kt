@@ -53,6 +53,76 @@ class ClipboardUrlDownloadEngineTest {
     }
 
     @Test
+    fun missingContentLengthStreamsToCompletionAndPublishesActualSize(): Unit = runBlocking {
+        val body = "stream-without-size".encodeToByteArray()
+        val progress = mutableListOf<ClipboardUrlDownloadProgress>()
+        val client = mockClient {
+            respond(
+                content = ByteReadChannel(body),
+                status = HttpStatusCode.OK,
+                headers = headersOf(
+                    HttpHeaders.ContentType to listOf("application/octet-stream"),
+                    HttpHeaders.ContentDisposition to listOf("attachment; filename=unknown-size.bin"),
+                ),
+            )
+        }
+
+        val result = ClipboardUrlDownloadEngine(
+            clientProvider = { client },
+            stagingFactory = MemoryClipboardDownloadStagingFactory(),
+        ).download(config(), onProgress = { progress += it })
+
+        val success = assertIs<ClipboardUrlDownloadResult.Success>(result)
+        assertEquals(body.size.toLong(), success.staged.size)
+        assertContentEquals(body, success.staged.bytes)
+        assertTrue(progress.isNotEmpty())
+        assertTrue(progress.all { it.totalBytes == null })
+    }
+
+    @Test
+    fun unknownRangeTotalFallsBackAndCompletesWithoutContentLength(): Unit = runBlocking {
+        val body = "unknown-range-total".encodeToByteArray()
+        var fullGets = 0
+        val progress = mutableListOf<ClipboardUrlDownloadProgress>()
+        val client = mockClient { request ->
+            when (request.headers[HttpHeaders.Range]) {
+                "bytes=0-0" -> respond(
+                    content = ByteReadChannel(byteArrayOf(body.first())),
+                    status = HttpStatusCode.PartialContent,
+                    headers = headersOf(
+                        HttpHeaders.ContentType to listOf("application/octet-stream"),
+                        HttpHeaders.ContentRange to listOf("bytes 0-0/*"),
+                        HttpHeaders.ETag to listOf("\"v1\""),
+                    ),
+                )
+
+                null -> {
+                    fullGets++
+                    respond(
+                        content = ByteReadChannel(body),
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentType, "application/octet-stream"),
+                    )
+                }
+
+                else -> error("未知总大小时不应发起分段请求")
+            }
+        }
+
+        val result = ClipboardUrlDownloadEngine(
+            clientProvider = { client },
+            stagingFactory = MemoryClipboardDownloadStagingFactory(),
+        ).download(config(threads = 4), onProgress = { progress += it })
+
+        val success = assertIs<ClipboardUrlDownloadResult.Success>(result)
+        assertEquals(body.size.toLong(), success.staged.size)
+        assertContentEquals(body, success.staged.bytes)
+        assertEquals(1, fullGets)
+        assertTrue(progress.isNotEmpty())
+        assertTrue(progress.all { it.totalBytes == null && it.fellBackToSingleThread })
+    }
+
+    @Test
     fun retryableStatusUsesBoundedRetryThenSucceeds(): Unit = runBlocking {
         var calls = 0
         val waits = mutableListOf<Long>()
