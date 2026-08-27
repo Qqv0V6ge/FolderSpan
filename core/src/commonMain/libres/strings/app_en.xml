@@ -2603,7 +2603,7 @@
     <string name="ui_clipboard_url_error_authentication">The server requires authentication.</string>
     <string name="ui_clipboard_url_error_html">The target returned a web page, so it was not saved as a file.</string>
     <string name="ui_clipboard_url_error_file_identity">The response does not identify a downloadable file.</string>
-    <string name="ui_clipboard_url_error_size">The file exceeds this platform's download limit.</string>
+    <string name="ui_clipboard_url_error_file_size">The server did not provide the total file size, so it was not downloaded.</string>
     <string name="ui_clipboard_url_error_redirect">The redirect did not meet the security rules.</string>
     <string name="ui_clipboard_url_error_timeout">The download timed out.</string>
     <string name="ui_clipboard_url_error_tls">The secure connection failed.</string>

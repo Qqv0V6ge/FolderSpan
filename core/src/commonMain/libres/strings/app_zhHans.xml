@@ -2603,7 +2603,7 @@
     <string name="ui_clipboard_url_error_authentication">服务器要求身份验证。</string>
     <string name="ui_clipboard_url_error_html">目标返回了网页内容，因此不会保存为文件。</string>
     <string name="ui_clipboard_url_error_file_identity">响应没有提供可下载文件的信息。</string>
-    <string name="ui_clipboard_url_error_size">文件超过本平台的下载大小限制。</string>
+    <string name="ui_clipboard_url_error_file_size">服务器未提供文件总大小，因此不会下载。</string>
     <string name="ui_clipboard_url_error_redirect">重定向不符合安全规则。</string>
     <string name="ui_clipboard_url_error_timeout">下载等待超时。</string>
     <string name="ui_clipboard_url_error_tls">安全连接失败。</string>

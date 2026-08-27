@@ -39,6 +39,14 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalTestApi::class)
 class ClipboardUrlDownloadDialogsTest {
     @Test
+    fun missingFileSizeHasDedicatedFallbackMessage() {
+        assertEquals(
+            AppStrings.ui_clipboard_url_error_file_size,
+            clipboardUrlDownloadErrorMessage(ClipboardUrlDownloadError.MissingFileSize),
+        )
+    }
+
+    @Test
     fun settingsDoNotRequestBeforeConfirmAndSubmitModifiedValues() = runComposeUiTest {
         val downloader = RecordingDownloader()
         val coordinator = createCoordinator(downloader, NATIVE_CAPABILITIES)

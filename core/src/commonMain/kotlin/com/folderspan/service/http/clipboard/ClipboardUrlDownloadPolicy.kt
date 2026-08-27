@@ -10,8 +10,6 @@ import kotlin.math.pow
 import kotlin.time.Clock
 
 data class ClipboardUrlDownloadPolicy(
-    val nativeMaximumBytes: Long = 4L * 1024L * 1024L * 1024L,
-    val webMaximumBytes: Long = 128L * 1024L * 1024L,
     val connectTimeoutMillis: Long = 15_000L,
     val firstByteTimeoutMillis: Long = 30_000L,
     val idleReadTimeoutMillis: Long = 30_000L,
@@ -19,10 +17,7 @@ data class ClipboardUrlDownloadPolicy(
     val chunkSize: Int = 64 * 1024,
     val maximumRedirects: Int = 5,
     val maximumRetryDelayMillis: Long = 30_000L,
-) {
-    fun maximumBytes(capabilities: ClipboardUrlDownloadPlatformCapabilities): Long =
-        if (capabilities.isBrowser) webMaximumBytes else nativeMaximumBytes
-}
+)
 
 data class ClipboardUrlRequestHeaders(
     val values: Map<String, String>,

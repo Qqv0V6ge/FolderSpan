@@ -31,20 +31,19 @@ interface ClipboardDownloadStagingBatch {
 }
 
 fun interface ClipboardDownloadStagingFactory {
-    suspend fun create(maximumBytes: Long): ClipboardDownloadStagingBatch
+    suspend fun create(): ClipboardDownloadStagingBatch
 }
 
 expect fun createPlatformClipboardDownloadStagingFactory(): ClipboardDownloadStagingFactory
 
 internal class MemoryClipboardDownloadStagingFactory : ClipboardDownloadStagingFactory {
-    override suspend fun create(maximumBytes: Long): ClipboardDownloadStagingBatch =
-        MemoryClipboardDownloadStagingBatch(maximumBytes)
+    override suspend fun create(): ClipboardDownloadStagingBatch = MemoryClipboardDownloadStagingBatch()
 }
 
 internal class WebClipboardDownloadStagingFactory : ClipboardDownloadStagingFactory {
-    override suspend fun create(maximumBytes: Long): ClipboardDownloadStagingBatch =
+    override suspend fun create(): ClipboardDownloadStagingBatch =
         WebClipboardDownloadStagingBatch(
-            delegate = MemoryClipboardDownloadStagingFactory().create(maximumBytes),
+            delegate = MemoryClipboardDownloadStagingFactory().create(),
         )
 }
 
@@ -78,9 +77,7 @@ private class WebClipboardDownloadStagingBatch(
     }
 }
 
-private class MemoryClipboardDownloadStagingBatch(
-    private val maximumBytes: Long,
-) : ClipboardDownloadStagingBatch {
+private class MemoryClipboardDownloadStagingBatch : ClipboardDownloadStagingBatch {
     private val id = newClipboardStagingId()
     private val mutex = Mutex()
     private val parts = mutableMapOf<Int, MutableList<ByteArray>>()
@@ -94,8 +91,6 @@ private class MemoryClipboardDownloadStagingBatch(
 
     override suspend fun append(index: Int, bytes: ByteArray) = mutex.withLock {
         ensureActive()
-        val currentSize = parts.values.sumOf { chunks -> chunks.sumOf { chunk -> chunk.size.toLong() } }
-        if (currentSize + bytes.size > maximumBytes) throw ClipboardDownloadSizeLimitException()
         parts.getOrPut(index) { mutableListOf() }.add(bytes.copyOf())
         Unit
     }
@@ -142,7 +137,7 @@ private class MemoryClipboardDownloadStagingBatch(
     }
 }
 
-class ClipboardDownloadSizeLimitException : Exception()
+class ClipboardDownloadStagingException : Exception()
 class ClipboardDownloadLengthMismatchException : Exception()
 
 internal fun newClipboardStagingId(): String = buildString {
@@ -152,6 +147,6 @@ internal fun newClipboardStagingId(): String = buildString {
 }
 
 private fun Long.toIntExact(): Int {
-    if (this > Int.MAX_VALUE) throw ClipboardDownloadSizeLimitException()
+    if (this > Int.MAX_VALUE) throw ClipboardDownloadStagingException()
     return toInt()
 }

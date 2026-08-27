@@ -375,7 +375,7 @@ internal fun clipboardUrlDownloadErrorMessage(error: ClipboardUrlDownloadError):
     ClipboardUrlDownloadError.AuthenticationRequired -> AppStrings.ui_clipboard_url_error_authentication
     ClipboardUrlDownloadError.HtmlContent -> AppStrings.ui_clipboard_url_error_html
     ClipboardUrlDownloadError.MissingFileIdentity -> AppStrings.ui_clipboard_url_error_file_identity
-    ClipboardUrlDownloadError.SizeLimitExceeded -> AppStrings.ui_clipboard_url_error_size
+    ClipboardUrlDownloadError.MissingFileSize -> AppStrings.ui_clipboard_url_error_file_size
     ClipboardUrlDownloadError.RedirectLimit,
     ClipboardUrlDownloadError.RedirectRejected -> AppStrings.ui_clipboard_url_error_redirect
     ClipboardUrlDownloadError.ReadTimeout -> AppStrings.ui_clipboard_url_error_timeout

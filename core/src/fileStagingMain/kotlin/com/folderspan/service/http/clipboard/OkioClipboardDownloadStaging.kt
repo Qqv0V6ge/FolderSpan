@@ -12,7 +12,7 @@ internal class OkioClipboardDownloadStagingFactory(
     private val fileSystem: FileSystem = FileSystem.SYSTEM,
     private val cacheRoot: () -> String = PathUtils::getCachePath,
 ) : ClipboardDownloadStagingFactory {
-    override suspend fun create(maximumBytes: Long): ClipboardDownloadStagingBatch {
+    override suspend fun create(): ClipboardDownloadStagingBatch {
         val id = newClipboardStagingId()
         val separator = PathUtils.getPathSeparator()
         val root = listOf(cacheRoot().trimEnd('/', '\\'), "clipboard-url-download", id)
@@ -20,14 +20,13 @@ internal class OkioClipboardDownloadStagingFactory(
             .joinToString(separator)
             .toPath()
         fileSystem.createDirectories(root)
-        return OkioClipboardDownloadStagingBatch(id, root, maximumBytes, fileSystem)
+        return OkioClipboardDownloadStagingBatch(id, root, fileSystem)
     }
 }
 
 private class OkioClipboardDownloadStagingBatch(
     private val id: String,
     private val root: Path,
-    private val maximumBytes: Long,
     private val fileSystem: FileSystem,
 ) : ClipboardDownloadStagingBatch {
     private val mutex = Mutex()
@@ -45,8 +44,6 @@ private class OkioClipboardDownloadStagingBatch(
 
     override suspend fun append(index: Int, bytes: ByteArray) = mutex.withLock {
         ensureActive()
-        val total = partSizes.values.sum() + bytes.size
-        if (total > maximumBytes) throw ClipboardDownloadSizeLimitException()
         fileSystem.appendingSink(partPath(index), mustExist = false).buffer().use { sink ->
             sink.write(bytes)
         }

@@ -56,15 +56,14 @@ class ClipboardUrlDownloadEngine(
         var staging: ClipboardDownloadStagingBatch? = null
         return try {
             withTimeout(policy.totalTaskTimeoutMillis) {
-                val maximumBytes = policy.maximumBytes(config.capabilities)
-                staging = stagingFactory.create(maximumBytes)
-                val counter = DownloadProgressCounter(maximumBytes)
+                staging = stagingFactory.create()
+                val counter = DownloadProgressCounter()
                 val prepared = if (config.threads > 1) {
                     try {
                         downloadRanges(client, config, requireNotNull(staging), counter, onProgress, onRetry)
                     } catch (_: ClipboardRangeFallbackException) {
                         requireNotNull(staging).cleanup()
-                        staging = stagingFactory.create(maximumBytes)
+                        staging = stagingFactory.create()
                         counter.clear()
                         downloadSingle(
                             client = client,
@@ -111,16 +110,16 @@ class ClipboardUrlDownloadEngine(
         staging.resetPart(SINGLE_PART_INDEX)
         counter.reset(SINGLE_PART_INDEX)
         executeGet(client, config) { response, finalUrl ->
-            val metadata = requireDownloadableResponse(response, finalUrl, config)
+            val metadata = requireDownloadableResponse(response, finalUrl)
             streamResponse(
                 response = response,
                 staging = staging,
                 partIndex = SINGLE_PART_INDEX,
-                expectedBytes = metadata.contentLength,
+                expectedBytes = metadata.totalBytes,
                 counter = counter,
                 progress = ClipboardUrlDownloadProgress(
                     bytesReceived = 0L,
-                    totalBytes = metadata.contentLength,
+                    totalBytes = metadata.totalBytes,
                     attempt = attempt,
                     maxAttempts = config.retries + 1,
                     fellBackToSingleThread = fellBackToSingleThread,
@@ -128,7 +127,7 @@ class ClipboardUrlDownloadEngine(
                 onProgress = onProgress,
             )
             val actualBytes = staging.partSize(SINGLE_PART_INDEX)
-            if (metadata.contentLength != null && actualBytes != metadata.contentLength) {
+            if (actualBytes != metadata.totalBytes) {
                 throw ClipboardTransportInterruptedException()
             }
             PreparedDownload(
@@ -150,15 +149,18 @@ class ClipboardUrlDownloadEngine(
     ): PreparedDownload {
         val probe = executeGet(client, config, range = 0L..0L) { response, finalUrl ->
             if (response.status.value == 200) throw ClipboardRangeFallbackException()
-            val metadata = requireDownloadableResponse(response, finalUrl, config)
             val contentRange = parseClipboardContentRange(response.headers[HttpHeaders.ContentRange])
                 ?: throw ClipboardRangeFallbackException()
             if (contentRange.first != 0L || contentRange.last != 0L) throw ClipboardRangeFallbackException()
+            val metadata = requireDownloadableResponse(
+                response = response,
+                finalUrl = finalUrl,
+                knownFileSize = contentRange.total,
+            )
             val validator = clipboardRangeValidator(
                 response.headers[HttpHeaders.ETag],
                 response.headers[HttpHeaders.LastModified],
             ) ?: throw ClipboardRangeFallbackException()
-            if (contentRange.total > policy.maximumBytes(config.capabilities)) throw ClipboardDownloadSizeLimitException()
             val channel = response.bodyAsChannel()
             val probeByte = ByteArray(1)
             val probeRead = withTimeout(policy.firstByteTimeoutMillis) {
@@ -276,7 +278,7 @@ class ClipboardUrlDownloadEngine(
     private fun requireDownloadableResponse(
         response: HttpResponse,
         finalUrl: String,
-        config: ClipboardUrlDownloadTaskConfig,
+        knownFileSize: Long? = null,
     ): DownloadMetadata {
         val classification = classifyClipboardUrlResponse(
             status = response.status.value,
@@ -299,10 +301,8 @@ class ClipboardUrlDownloadEngine(
             ClipboardUrlResponseKind.Redirect -> throw ClipboardDownloadException(ClipboardUrlDownloadError.RedirectRejected)
             ClipboardUrlResponseKind.HttpFailure -> throw ClipboardDownloadException(ClipboardUrlDownloadError.HttpFailure)
         }
-        val maximumBytes = policy.maximumBytes(config.capabilities)
-        if (classification.contentLength != null && classification.contentLength > maximumBytes) {
-            throw ClipboardDownloadSizeLimitException()
-        }
+        val totalBytes = knownFileSize ?: classification.contentLength
+            ?: throw ClipboardDownloadException(ClipboardUrlDownloadError.MissingFileSize)
         return DownloadMetadata(
             displayName = resolveClipboardDownloadFileName(
                 response.headers[HttpHeaders.ContentDisposition],
@@ -310,7 +310,7 @@ class ClipboardUrlDownloadEngine(
                 classification.contentType,
             ),
             contentType = classification.contentType,
-            contentLength = classification.contentLength,
+            totalBytes = totalBytes,
         )
     }
 
@@ -318,7 +318,7 @@ class ClipboardUrlDownloadEngine(
         response: HttpResponse,
         staging: ClipboardDownloadStagingBatch,
         partIndex: Int,
-        expectedBytes: Long?,
+        expectedBytes: Long,
         counter: DownloadProgressCounter,
         progress: ClipboardUrlDownloadProgress,
         onProgress: suspend (ClipboardUrlDownloadProgress) -> Unit,
@@ -333,7 +333,7 @@ class ClipboardUrlDownloadEngine(
             firstRead = false
             if (read < 0) break
             if (read == 0) continue
-            if (expectedBytes != null && partBytes + read > expectedBytes) {
+            if (read.toLong() > expectedBytes - partBytes) {
                 throw ClipboardDownloadLengthMismatchException()
             }
             val chunk = buffer.copyOf(read)
@@ -342,7 +342,7 @@ class ClipboardUrlDownloadEngine(
             val totalReceived = counter.add(partIndex, read.toLong())
             onProgress(progress.copy(bytesReceived = totalReceived))
         }
-        if (expectedBytes != null && partBytes != expectedBytes) throw ClipboardTransportInterruptedException()
+        if (partBytes != expectedBytes) throw ClipboardTransportInterruptedException()
     }
 
     private suspend fun <T> requestWithRetries(
@@ -365,7 +365,7 @@ class ClipboardUrlDownloadEngine(
                     is SocketTimeoutException,
                     is TimeoutCancellationException -> true
                     is ClipboardDownloadException,
-                    is ClipboardDownloadSizeLimitException,
+                    is ClipboardDownloadStagingException,
                     is ClipboardDownloadLengthMismatchException -> false
                     is IOException -> !error.isTlsFailure()
                     else -> false
@@ -388,7 +388,7 @@ class ClipboardUrlDownloadEngine(
 private data class DownloadMetadata(
     val displayName: String,
     val contentType: String?,
-    val contentLength: Long?,
+    val totalBytes: Long,
 )
 
 private data class RangeProbe(
@@ -404,15 +404,13 @@ private data class PreparedDownload(
     val totalBytes: Long,
 )
 
-private class DownloadProgressCounter(private val maximumBytes: Long) {
+private class DownloadProgressCounter {
     private val mutex = Mutex()
     private val segmentBytes = mutableMapOf<Int, Long>()
 
     suspend fun add(index: Int, bytes: Long): Long = mutex.withLock {
         segmentBytes[index] = (segmentBytes[index] ?: 0L) + bytes
-        val total = segmentBytes.values.sum()
-        if (total > maximumBytes) throw ClipboardDownloadSizeLimitException()
-        total
+        segmentBytes.values.sum()
     }
 
     suspend fun reset(index: Int) = mutex.withLock { segmentBytes.remove(index) }
@@ -427,7 +425,7 @@ private class ClipboardRangeFallbackException : Exception()
 
 private fun Throwable.toClipboardDownloadError(): ClipboardUrlDownloadError = when (this) {
     is ClipboardDownloadException -> error
-    is ClipboardDownloadSizeLimitException -> ClipboardUrlDownloadError.SizeLimitExceeded
+    is ClipboardDownloadStagingException -> ClipboardUrlDownloadError.StagingFailure
     is ClipboardDownloadLengthMismatchException -> ClipboardUrlDownloadError.ResponseChanged
     is ClipboardTransportInterruptedException -> ClipboardUrlDownloadError.TransportInterrupted
     is ClipboardRetryableHttpException -> ClipboardUrlDownloadError.HttpFailure
@@ -447,7 +445,7 @@ private fun ClipboardUrlDownloadError.safeReason(): String = when (this) {
     ClipboardUrlDownloadError.AuthenticationRequired -> "服务器要求身份验证"
     ClipboardUrlDownloadError.HtmlContent -> "目标返回网页内容，不会将其保存为文件"
     ClipboardUrlDownloadError.MissingFileIdentity -> "响应缺少可用的文件信息"
-    ClipboardUrlDownloadError.SizeLimitExceeded -> "文件超过本平台允许的大小"
+    ClipboardUrlDownloadError.MissingFileSize -> "服务器未提供文件总大小"
     ClipboardUrlDownloadError.RedirectLimit,
     ClipboardUrlDownloadError.RedirectRejected -> "重定向不符合安全规则"
     ClipboardUrlDownloadError.ReadTimeout -> "下载等待超时"

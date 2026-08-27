@@ -53,9 +53,10 @@ class ClipboardUrlDownloadEngineTest {
     }
 
     @Test
-    fun missingContentLengthStreamsToCompletionAndPublishesActualSize(): Unit = runBlocking {
+    fun missingContentLengthIsRejectedWithoutPublishing(): Unit = runBlocking {
         val body = "stream-without-size".encodeToByteArray()
         val progress = mutableListOf<ClipboardUrlDownloadProgress>()
+        val staging = TrackingStagingFactory()
         val client = mockClient {
             respond(
                 content = ByteReadChannel(body),
@@ -69,21 +70,23 @@ class ClipboardUrlDownloadEngineTest {
 
         val result = ClipboardUrlDownloadEngine(
             clientProvider = { client },
-            stagingFactory = MemoryClipboardDownloadStagingFactory(),
+            stagingFactory = staging,
         ).download(config(), onProgress = { progress += it })
 
-        val success = assertIs<ClipboardUrlDownloadResult.Success>(result)
-        assertEquals(body.size.toLong(), success.staged.size)
-        assertContentEquals(body, success.staged.bytes)
-        assertTrue(progress.isNotEmpty())
-        assertTrue(progress.all { it.totalBytes == null })
+        assertEquals(
+            ClipboardUrlDownloadError.MissingFileSize,
+            assertIs<ClipboardUrlDownloadResult.Failure>(result).error,
+        )
+        assertTrue(progress.isEmpty())
+        assertEquals(1, staging.cleanupCount)
     }
 
     @Test
-    fun unknownRangeTotalFallsBackAndCompletesWithoutContentLength(): Unit = runBlocking {
+    fun unknownRangeTotalFallsBackAndRejectsFullResponseWithoutLength(): Unit = runBlocking {
         val body = "unknown-range-total".encodeToByteArray()
         var fullGets = 0
         val progress = mutableListOf<ClipboardUrlDownloadProgress>()
+        val staging = TrackingStagingFactory()
         val client = mockClient { request ->
             when (request.headers[HttpHeaders.Range]) {
                 "bytes=0-0" -> respond(
@@ -111,15 +114,16 @@ class ClipboardUrlDownloadEngineTest {
 
         val result = ClipboardUrlDownloadEngine(
             clientProvider = { client },
-            stagingFactory = MemoryClipboardDownloadStagingFactory(),
+            stagingFactory = staging,
         ).download(config(threads = 4), onProgress = { progress += it })
 
-        val success = assertIs<ClipboardUrlDownloadResult.Success>(result)
-        assertEquals(body.size.toLong(), success.staged.size)
-        assertContentEquals(body, success.staged.bytes)
+        assertEquals(
+            ClipboardUrlDownloadError.MissingFileSize,
+            assertIs<ClipboardUrlDownloadResult.Failure>(result).error,
+        )
         assertEquals(1, fullGets)
-        assertTrue(progress.isNotEmpty())
-        assertTrue(progress.all { it.totalBytes == null && it.fellBackToSingleThread })
+        assertTrue(progress.isEmpty())
+        assertEquals(2, staging.cleanupCount)
     }
 
     @Test
@@ -133,7 +137,10 @@ class ClipboardUrlDownloadEngineTest {
             } else {
                 respond(
                     ByteReadChannel(byteArrayOf(1, 2)),
-                    headers = headersOf(HttpHeaders.ContentType, "application/octet-stream"),
+                    headers = headersOf(
+                        HttpHeaders.ContentType to listOf("application/octet-stream"),
+                        HttpHeaders.ContentLength to listOf("2"),
+                    ),
                 )
             }
         }
@@ -178,7 +185,10 @@ class ClipboardUrlDownloadEngineTest {
             if (calls == 1) throw IOException("interrupted")
             respond(
                 ByteReadChannel(byteArrayOf(1)),
-                headers = headersOf(HttpHeaders.ContentType, "application/octet-stream"),
+                headers = headersOf(
+                    HttpHeaders.ContentType to listOf("application/octet-stream"),
+                    HttpHeaders.ContentLength to listOf("1"),
+                ),
             )
         }
         val result = ClipboardUrlDownloadEngine(
@@ -211,8 +221,8 @@ class ClipboardUrlDownloadEngineTest {
     }
 
     @Test
-    fun knownAndStreamingSizesAreBothLimited(): Unit = runBlocking {
-        val known = ClipboardUrlDownloadEngine(
+    fun knownSizeIsDownloadedWithoutAFixedPolicyLimit(): Unit = runBlocking {
+        val result = ClipboardUrlDownloadEngine(
             clientProvider = {
                 mockClient {
                     respond(
@@ -225,23 +235,69 @@ class ClipboardUrlDownloadEngineTest {
                 }
             },
             stagingFactory = MemoryClipboardDownloadStagingFactory(),
-            policy = ClipboardUrlDownloadPolicy(nativeMaximumBytes = 4L),
+            policy = ClipboardUrlDownloadPolicy(chunkSize = 2),
         ).download(config())
-        assertEquals(ClipboardUrlDownloadError.SizeLimitExceeded, assertIs<ClipboardUrlDownloadResult.Failure>(known).error)
 
-        val streaming = ClipboardUrlDownloadEngine(
-            clientProvider = {
-                mockClient {
-                    respond(
-                        ByteReadChannel(ByteArray(8)),
-                        headers = headersOf(HttpHeaders.ContentType, "application/octet-stream"),
-                    )
-                }
-            },
+        assertEquals(8L, assertIs<ClipboardUrlDownloadResult.Success>(result).staged.size)
+    }
+
+    @Test
+    fun declaredSizeAboveFormerNativeLimitIsNotRejectedBeforeStreaming(): Unit = runBlocking {
+        val declaredSize = 4L * 1024L * 1024L * 1024L + 1L
+        val progress = mutableListOf<ClipboardUrlDownloadProgress>()
+        val client = mockClient {
+            respond(
+                ByteReadChannel(byteArrayOf(1)),
+                headers = headersOf(
+                    HttpHeaders.ContentType to listOf("application/octet-stream"),
+                    HttpHeaders.ContentLength to listOf(declaredSize.toString()),
+                ),
+            )
+        }
+
+        val result = ClipboardUrlDownloadEngine(
+            clientProvider = { client },
             stagingFactory = MemoryClipboardDownloadStagingFactory(),
-            policy = ClipboardUrlDownloadPolicy(nativeMaximumBytes = 4L, chunkSize = 2),
-        ).download(config())
-        assertEquals(ClipboardUrlDownloadError.SizeLimitExceeded, assertIs<ClipboardUrlDownloadResult.Failure>(streaming).error)
+        ).download(config(retries = 0), onProgress = { progress += it })
+
+        assertEquals(
+            ClipboardUrlDownloadError.TransportInterrupted,
+            assertIs<ClipboardUrlDownloadResult.Failure>(result).error,
+        )
+        assertEquals(listOf(declaredSize), progress.map { it.totalBytes })
+        assertEquals(listOf(1L), progress.map { it.bytesReceived })
+    }
+
+    @Test
+    fun rangeProbeUsesContentRangeTotalWhenContentLengthIsMissing(): Unit = runBlocking {
+        val client = mockClient { request ->
+            when (request.headers[HttpHeaders.Range]) {
+                "bytes=0-0" -> respond(
+                    ByteReadChannel(byteArrayOf('A'.code.toByte())),
+                    status = HttpStatusCode.PartialContent,
+                    headers = headersOf(
+                        HttpHeaders.ContentType to listOf("application/octet-stream"),
+                        HttpHeaders.ContentRange to listOf("bytes 0-0/8"),
+                        HttpHeaders.ETag to listOf("\"v1\""),
+                        HttpHeaders.ContentDisposition to listOf("attachment; filename=range.bin"),
+                    ),
+                )
+
+                "bytes=0-3" -> rangeResponse(0, 3, "ABCD")
+                "bytes=4-7" -> rangeResponse(4, 7, "EFGH")
+                else -> error("意外范围")
+            }
+        }
+
+        val result = ClipboardUrlDownloadEngine(
+            clientProvider = { client },
+            stagingFactory = MemoryClipboardDownloadStagingFactory(),
+        ).download(config(threads = 2))
+
+        assertContentEquals(
+            "ABCDEFGH".encodeToByteArray(),
+            assertIs<ClipboardUrlDownloadResult.Success>(result).staged.bytes,
+        )
     }
 
     @Test
@@ -356,7 +412,10 @@ class ClipboardUrlDownloadEngineTest {
             } else {
                 respond(
                     ByteReadChannel(byteArrayOf(7)),
-                    headers = headersOf(HttpHeaders.ContentType, "application/octet-stream"),
+                    headers = headersOf(
+                        HttpHeaders.ContentType to listOf("application/octet-stream"),
+                        HttpHeaders.ContentLength to listOf("1"),
+                    ),
                 )
             }
         }
@@ -424,8 +483,8 @@ class ClipboardUrlDownloadEngineTest {
         var cleanupCount = 0
             private set
 
-        override suspend fun create(maximumBytes: Long): ClipboardDownloadStagingBatch {
-            val delegate = MemoryClipboardDownloadStagingFactory().create(maximumBytes)
+        override suspend fun create(): ClipboardDownloadStagingBatch {
+            val delegate = MemoryClipboardDownloadStagingFactory().create()
             return object : ClipboardDownloadStagingBatch by delegate {
                 override suspend fun cleanup() {
                     cleanupCount++
