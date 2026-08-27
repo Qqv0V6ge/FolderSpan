@@ -12,7 +12,9 @@ enum IosSharedImportCoordinator {
             guard !urls.isEmpty else { return }
 
             DispatchQueue.main.async {
-                IosDocumentOpenCoordinator.handle(urls)
+                IosDocumentOpenHandlerKt.handleIosShareExtensionFiles(
+                    urls: urls as NSArray
+                )
             }
         }
     }
@@ -52,7 +54,7 @@ enum IosSharedImportCoordinator {
                     try fileManager.copyItem(at: batchURL, to: destinationBatch)
                     try fileManager.removeItem(at: batchURL)
                 } catch {
-                    NSLog("Shared import claim failed for %@: %@", batchURL.path, error.localizedDescription)
+                    NSLog("Shared import claim failed")
                     continue
                 }
             }

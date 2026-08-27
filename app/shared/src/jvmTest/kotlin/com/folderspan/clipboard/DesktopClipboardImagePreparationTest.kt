@@ -5,6 +5,7 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import com.folderspan.ui.state.file.ExternalFileResourceLeaseRegistry
 import java.awt.Color
 import java.awt.KeyboardFocusManager
+import java.awt.Toolkit
 import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.StringSelection
 import java.awt.datatransfer.Transferable
@@ -25,6 +26,14 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class DesktopClipboardImagePreparationTest {
+    @Test
+    fun desktopTextSnapshotUsesCapturedTransferable() {
+        val content = desktopClipboardTextContent(StringSelection("https://example.com/file.zip"))
+
+        assertEquals(listOf("https://example.com/file.zip"), content?.texts)
+        assertFalse(hasDesktopClipboardFilePayload(StringSelection("plain text")))
+    }
+
     private var leaseId: String? = null
 
     @AfterTest
@@ -110,10 +119,13 @@ class DesktopClipboardImagePreparationTest {
     @Test
     fun desktopEffectInstallsNativeShortcutDispatcher() = runComposeUiTest {
         var pasteCount = 0
+        Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection("paste snapshot"), null)
         setContent {
-            PlatformClipboardFilePasteEffect(enabled = true) {
-                pasteCount++
-            }
+            PlatformClipboardFilePasteEffect(
+                enabled = true,
+                onPasteRequest = { pasteCount++ },
+                onTextPasteRequest = { pasteCount++ },
+            )
         }
         waitForIdle()
 

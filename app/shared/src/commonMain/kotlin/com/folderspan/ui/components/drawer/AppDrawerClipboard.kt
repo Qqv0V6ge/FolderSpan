@@ -23,6 +23,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.folderspan.clipboard.ClipboardContent
+import com.folderspan.clipboard.ClipboardTextDispatch
+import com.folderspan.clipboard.ClipboardTextPasteBus
+import com.folderspan.clipboard.dispatchClipboardTextSnapshot
 import com.folderspan.clipboard.parseClipboardContent
 import com.folderspan.clipboard.readClipboardContent
 import com.folderspan.data.file.FileProtocol
@@ -32,7 +35,9 @@ import com.folderspan.extensions.replaceLast
 import com.folderspan.ui.components.model.ClipboardPathDialogUiState
 import com.folderspan.ui.components.model.buildClipboardPathDialogUiState
 import com.folderspan.ui.state.file.FileState
+import com.folderspan.ui.state.file.ClipboardUrlDownloadCoordinator
 import com.folderspan.ui.state.main.HomeState
+import com.folderspan.service.http.clipboard.ClipboardUrlDraftOpenResult
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.PathUtils
@@ -45,43 +50,79 @@ import kotlinx.coroutines.withContext
 internal class ClipboardOpenState(
     private val fileState: FileState,
     private val homeState: HomeState,
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    private val downloadCoordinator: ClipboardUrlDownloadCoordinator,
 ) {
     var showDialog by mutableStateOf(false)
         private set
     private var candidates by mutableStateOf<List<ClipboardPathCandidate>>(emptyList())
     var dialogUiState by mutableStateOf(ClipboardPathDialogUiState(emptyList()))
         private set
+    var showAlreadyRunningDialog by mutableStateOf(false)
+        private set
 
     fun openFromClipboard() {
         scope.launch {
             val content = readClipboardContent() ?: return@launch
-            logClipboardContent(content)
-            val parsed = parseClipboardContent(content)
-            parsed.urls.forEach { url -> LogKit.i("Clipboard URL: $url") }
+            dispatchContent(content)
+        }
+    }
+
+    fun dispatchContent(content: ClipboardContent) {
+        val snapshot = ClipboardContent(
+            texts = content.texts.toList(),
+            filePaths = content.filePaths.toList(),
+        )
+        scope.launch {
+            logClipboardContent(snapshot)
+            val parsed = parseClipboardContent(snapshot)
+            parsed.standaloneHttpUrl?.let {
+                LogKit.i("Clipboard URL candidate: scheme=${it.substringBefore(':').lowercase()}")
+            }
 
             val resolvedCandidates = withContext(Dispatchers.Default) {
                 resolveClipboardCandidates(parsed.paths)
             }
 
-            when (resolvedCandidates.size) {
-                0 -> Unit
-                1 -> resolvedCandidates.first().let { candidate ->
-                    openPathWithCheckedFiles(listOf(candidate.fileInfo), candidate.openPath)
+            when (
+                val dispatch = dispatchClipboardTextSnapshot(
+                    parsed = parsed,
+                    resolvedPaths = resolvedCandidates.map { candidate -> candidate.displayPath },
+                )
+            ) {
+                ClipboardTextDispatch.Empty -> Unit
+                is ClipboardTextDispatch.DownloadUrl -> {
+                    if (downloadCoordinator.openUrl(dispatch.rawText, dispatch.url) ==
+                        ClipboardUrlDraftOpenResult.AlreadyRunning
+                    ) {
+                        showAlreadyRunningDialog = true
+                    }
                 }
+                is ClipboardTextDispatch.ShowContent -> {
+                    if (downloadCoordinator.showContent(dispatch.rawText) ==
+                        ClipboardUrlDraftOpenResult.AlreadyRunning
+                    ) {
+                        showAlreadyRunningDialog = true
+                    }
+                }
+                is ClipboardTextDispatch.ExistingPaths -> when (resolvedCandidates.size) {
+                    1 -> resolvedCandidates.first().let { candidate ->
+                    openPathWithCheckedFiles(listOf(candidate.fileInfo), candidate.openPath)
+                    }
 
-                else -> {
-                    val uniqueOpenPaths = resolvedCandidates
-                        .map { item ->  normalizeOpenPath(item.openPath) }
-                        .distinct()
-                    if (uniqueOpenPaths.size == 1) {
-                        val openPath = resolvedCandidates.first().openPath
-                        val highlightFiles = resolvedCandidates.map { item ->  item.fileInfo }
-                        openPathWithCheckedFiles(highlightFiles, openPath)
-                    } else {
-                        candidates = resolvedCandidates
-                        dialogUiState = buildClipboardPathDialogUiState(resolvedCandidates)
-                        showDialog = true
+                    else -> {
+                        val uniqueOpenPaths = resolvedCandidates
+                            .map { item -> normalizeOpenPath(item.openPath) }
+                            .distinct()
+                        if (uniqueOpenPaths.size == 1) {
+                            val openPath = resolvedCandidates.first().openPath
+                            val highlightFiles = resolvedCandidates.map { item -> item.fileInfo }
+                            openPathWithCheckedFiles(highlightFiles, openPath)
+                        } else {
+                            candidates = resolvedCandidates
+                            dialogUiState = buildClipboardPathDialogUiState(resolvedCandidates)
+                            showDialog = true
+                        }
                     }
                 }
             }
@@ -101,6 +142,10 @@ internal class ClipboardOpenState(
         showDialog = false
         candidates = emptyList()
         dialogUiState = ClipboardPathDialogUiState(emptyList())
+    }
+
+    fun dismissAlreadyRunningDialog() {
+        showAlreadyRunningDialog = false
     }
 
     private fun openPathWithCheckedFiles(files: Collection<FileSimpleInfo>, openPath: String) {
@@ -135,24 +180,27 @@ internal class ClipboardOpenState(
     }
 
     private fun logClipboardContent(content: ClipboardContent) {
-        content.texts.forEach { text ->
-            LogKit.i("Clipboard text: $text")
-        }
-        content.filePaths.forEach { path ->
-            LogKit.i("Clipboard file: $path")
-        }
+        LogKit.i(
+            "Clipboard content: textEntries=${content.texts.size}, " +
+                "textLength=${content.texts.sumOf(String::length)}, fileEntries=${content.filePaths.size}"
+        )
     }
 }
 
 @Composable
 internal fun rememberClipboardOpenState(
     fileState: FileState,
-    homeState: HomeState
+    homeState: HomeState,
+    downloadCoordinator: ClipboardUrlDownloadCoordinator,
 ): ClipboardOpenState {
     val scope = rememberCoroutineScope()
-    return remember(fileState, homeState, scope) {
-        ClipboardOpenState(fileState, homeState, scope)
+    val state = remember(fileState, homeState, scope, downloadCoordinator) {
+        ClipboardOpenState(fileState, homeState, scope, downloadCoordinator)
     }
+    LaunchedEffect(state) {
+        ClipboardTextPasteBus.events.collect(state::dispatchContent)
+    }
+    return state
 }
 
 @Composable

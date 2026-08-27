@@ -68,6 +68,9 @@ internal class FileStateEntryReader(
                 is Share -> {
                     if (desk.protocol == ShareProtocol.System) {
                         when {
+                            ExternalReceiveDeskRegistry.isRoot(path) -> Result.success(
+                                ExternalReceiveDeskRegistry.list(path).orEmpty()
+                            )
                             path == "/" -> "content://".getFileAndFolder(FileAccessPermission.Allowed)
                             path.startsWith("content://") -> path.getFileAndFolder(FileAccessPermission.Allowed)
                             else -> Result.failure(AuthorityException("系统分享不支持访问该路径"))
@@ -102,6 +105,16 @@ internal class FileStateEntryReader(
                 is Device -> desk.files.getInfo(path)
                 is Share -> if (desk.protocol == ShareProtocol.System) {
                     when {
+                        ExternalReceiveDeskRegistry.isRoot(path) -> Result.success(
+                            FileInfo.pathFileInfo(path).copy(
+                                protocol = FileProtocol.Share,
+                                protocolId = SYSTEM_SHARE_DESK_ID,
+                            )
+                        )
+
+                        ExternalReceiveDeskRegistry.find(path) != null ->
+                            FileUtils.getFileInfo(FileAccessPermission.Allowed, path)
+
                         path == "/" -> Result.success(
                             FileInfo.pathFileInfo("/").copy(
                                 protocol = FileProtocol.Share,
@@ -177,6 +190,9 @@ internal class FileStateEntryReader(
                 is Device -> desk.files.get(path)
                 is Share -> if (desk.protocol == ShareProtocol.System) {
                     when {
+                        ExternalReceiveDeskRegistry.find(path) != null ->
+                            Result.success(requireNotNull(ExternalReceiveDeskRegistry.find(path)))
+
                         path == "/" -> Result.success(
                             FileSimpleInfo.pathFileSimpleInfo("/").withCopy(
                                 protocol = FileProtocol.Share,

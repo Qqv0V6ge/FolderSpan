@@ -18,6 +18,9 @@ import com.folderspan.service.http.server.HttpShareFileServer
 import com.folderspan.service.http.server.HttpShareFileServerInterface
 import com.folderspan.service.http.server.SocketClientIPEnum
 import com.folderspan.service.http.server.getAllIPAddresses
+import com.folderspan.service.http.clipboard.ClipboardUrlDownloadEngine
+import com.folderspan.service.http.clipboard.ClipboardUrlDownloader
+import com.folderspan.service.http.clipboard.clipboardUrlDownloadWorkerDispatcher
 import com.folderspan.service.mcp.McpServerSettingsStore
 import com.folderspan.service.mcp.auth.McpTokenRepository
 import com.folderspan.service.mcp.automation.DeviceScanOperationStore
@@ -92,6 +95,18 @@ val commonScreenModule = module {
     single { SyncState(get()) }
     single { FileState() }
     single { HomeState() }
+    single { ExternalFileReceiveCoordinator() }
+    single { ExternalReceiveFileStatePresenter(get(), get()) }
+    single<ExternalReceivePresenter> { get<ExternalReceiveFileStatePresenter>() }
+    single<ClipboardUrlDownloader> { ClipboardUrlDownloadEngine() }
+    single {
+        ClipboardUrlDownloadCoordinator(
+            engine = get(),
+            receiveCoordinator = get(),
+            receivePresenter = get<ExternalReceivePresenter>(),
+            workerScope = CoroutineScope(SupervisorJob() + clipboardUrlDownloadWorkerDispatcher),
+        )
+    }
     single { FileFilterState(get()) }
     single { FileOperationState() }
     single<BookmarkSourceAvailability> {

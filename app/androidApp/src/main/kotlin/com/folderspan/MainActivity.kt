@@ -29,7 +29,9 @@ import com.folderspan.share.ShareIntentHandler
 import com.folderspan.shizuku.ShizukuManager
 import com.folderspan.ui.navigation.AppRoute
 import com.folderspan.ui.screen.file.share.FileShareScreen
-import com.folderspan.ui.state.file.FileShareState
+import com.folderspan.ui.state.file.ClipboardUrlDownloadCoordinator
+import com.folderspan.ui.state.file.ExternalFileReceiveCoordinator
+import com.folderspan.ui.state.file.ExternalReceiveFileStatePresenter
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.main.MainState
 import com.folderspan.ui.state.settings.SettingsState
@@ -89,7 +91,12 @@ class MainActivity : ComponentActivity() {
 
     private val mainState: MainState by inject(MainState::class.java)
     private val fileState: FileState by inject(FileState::class.java)
-    private val fileShareState: FileShareState by inject(FileShareState::class.java)
+    private val externalFileReceiveCoordinator: ExternalFileReceiveCoordinator by
+        inject(ExternalFileReceiveCoordinator::class.java)
+    private val externalReceivePresenter: ExternalReceiveFileStatePresenter by
+        inject(ExternalReceiveFileStatePresenter::class.java)
+    private val clipboardUrlDownloadCoordinator: ClipboardUrlDownloadCoordinator by
+        inject(ClipboardUrlDownloadCoordinator::class.java)
     private val settingsState: SettingsState by inject(SettingsState::class.java)
     private val launcherIconManager by lazy { LauncherIconManager(this) }
     private lateinit var shareIntentHandler: ShareIntentHandler
@@ -226,17 +233,20 @@ class MainActivity : ComponentActivity() {
 
     private fun ensureShareIntentHandler() {
         if (::shareIntentHandler.isInitialized) return
-        shareIntentHandler = ShareIntentHandler(this, fileState, fileShareState, mainState)
+        shareIntentHandler = ShareIntentHandler(
+            activity = this,
+            fileState = fileState,
+            mainState = mainState,
+            receiveCoordinator = externalFileReceiveCoordinator,
+            receivePresenter = externalReceivePresenter,
+            clipboardUrlDownloadCoordinator = clipboardUrlDownloadCoordinator,
+        )
     }
 
     private fun prepareInitialScreen(intent: Intent?) {
         if (shareIntentHandler.hasShareData(intent)) {
             shareIntentHandler.prepare(intent)
-            if (shareIntentHandler.opensFileShareScreen(intent)) {
-                mainState.requestOpenScreen(FileShareScreen)
-            } else {
-                mainState.requestOpenScreen(AppRoute.Home)
-            }
+            mainState.requestOpenScreen(AppRoute.Home)
         }
     }
 

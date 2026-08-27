@@ -390,7 +390,7 @@ private final class SharedImportBatchWriter {
             try fileManager.createDirectory(at: pendingRoot, withIntermediateDirectories: true)
             try fileManager.createDirectory(at: stagingURL, withIntermediateDirectories: true)
         } catch {
-            NSLog("Share extension staging setup failed: %@", error.localizedDescription)
+            NSLog("Share extension staging setup failed")
             return nil
         }
     }
@@ -411,7 +411,7 @@ private final class SharedImportBatchWriter {
             try fileManager.copyItem(at: sourceURL, to: destinationURL)
             return true
         } catch {
-            NSLog("Share extension copy failed for %@: %@", sourceURL.path, error.localizedDescription)
+            NSLog("Share extension copy failed")
             return false
         }
     }
@@ -423,7 +423,7 @@ private final class SharedImportBatchWriter {
             try data.write(to: destinationURL, options: .atomic)
             return true
         } catch {
-            NSLog("Share extension data write failed: %@", error.localizedDescription)
+            NSLog("Share extension data write failed")
             return false
         }
     }
@@ -433,7 +433,7 @@ private final class SharedImportBatchWriter {
             try fileManager.moveItem(at: stagingURL, to: pendingURL)
             return true
         } catch {
-            NSLog("Share extension finalize failed: %@", error.localizedDescription)
+            NSLog("Share extension finalize failed")
             return false
         }
     }

@@ -49,6 +49,7 @@ import com.folderspan.ui.screen.task.TaskListScreen
 import com.folderspan.ui.screen.task.TaskResultScreen
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.file.FileOperationState
+import com.folderspan.ui.state.file.ClipboardUrlDownloadCoordinator
 import com.folderspan.ui.state.main.*
 import com.folderspan.utils.SettingsUtils
 import com.seiko.imageloader.rememberImagePainter
@@ -72,6 +73,8 @@ fun AppDrawerContainer() {
     val deviceState = koinInject<DeviceState>()
     val fileState = koinInject<FileState>()
     val fileOperationState = koinInject<FileOperationState>()
+    val clipboardUrlDownloadCoordinator = koinInject<ClipboardUrlDownloadCoordinator>()
+    val clipboardUrlDownloadState by clipboardUrlDownloadCoordinator.state.collectAsState()
     val homeState = koinInject<HomeState>()
     val notificationState = koinInject<NotificationState>()
     val isDeviceAdd by deviceState.isDeviceAdd.collectAsState()
@@ -126,7 +129,11 @@ fun AppDrawerContainer() {
         localUnread = localUnreadCount,
         accountUnread = accountNotificationState.unreadTotal,
     )
-    val clipboardOpenState = rememberClipboardOpenState(fileState, homeState)
+    val clipboardOpenState = rememberClipboardOpenState(
+        fileState,
+        homeState,
+        clipboardUrlDownloadCoordinator,
+    )
     val clipboardFilePasteController = rememberClipboardFilePasteController(fileState, fileOperationState)
     fun navigateToAccount() {
         mainState.pushScreen(appDrawerAccountHeaderClickRoute())
@@ -353,6 +360,24 @@ fun AppDrawerContainer() {
             onDismiss = clipboardOpenState::dismissDialog
         )
     }
+
+    if (clipboardOpenState.showAlreadyRunningDialog) {
+        AlertDialog(
+            onDismissRequest = clipboardOpenState::dismissAlreadyRunningDialog,
+            title = { Text(AppStrings.ui_clipboard_url_download_title) },
+            text = { Text(AppStrings.ui_clipboard_url_download_already_running) },
+            confirmButton = {
+                TextButton(onClick = clipboardOpenState::dismissAlreadyRunningDialog) {
+                    Text(AppStrings.ui_close)
+                }
+            },
+        )
+    }
+
+    ClipboardUrlDownloadDialogHost(
+        state = clipboardUrlDownloadState,
+        coordinator = clipboardUrlDownloadCoordinator,
+    )
 }
 
 private data class LocalIpAddressState(

@@ -181,15 +181,27 @@ internal fun dispatchDesktopClipboardPasteKeyEvent(
 actual fun PlatformClipboardFilePasteEffect(
     enabled: Boolean,
     onPasteRequest: (ClipboardFileBatchReader) -> Unit,
+    onTextPasteRequest: (ClipboardContent) -> Unit,
 ) {
-    DisposableEffect(enabled, onPasteRequest) {
+    DisposableEffect(enabled, onPasteRequest, onTextPasteRequest) {
         if (!enabled) {
             onDispose {}
         } else {
             val keyboardFocusManager = KeyboardFocusManager.getCurrentKeyboardFocusManager()
             val dispatcher = KeyEventDispatcher { event ->
                 dispatchDesktopClipboardPasteKeyEvent(event, enabled = true) {
-                    onPasteRequest(::readClipboardFileBatch)
+                    val clipboard = runCatching { Toolkit.getDefaultToolkit().systemClipboard }.getOrNull()
+                    val transferable = runCatching { clipboard?.getContents(null) }.getOrNull()
+                        ?: return@dispatchDesktopClipboardPasteKeyEvent
+                    if (hasDesktopClipboardFilePayload(transferable)) {
+                        onPasteRequest {
+                            withContext(Dispatchers.IO) {
+                                prepareDesktopClipboardTransferable(transferable)
+                            }
+                        }
+                    } else {
+                        desktopClipboardTextContent(transferable)?.let(onTextPasteRequest)
+                    }
                 }
             }
             keyboardFocusManager.addKeyEventDispatcher(dispatcher)
@@ -198,4 +210,27 @@ actual fun PlatformClipboardFilePasteEffect(
             }
         }
     }
+}
+
+internal fun hasDesktopClipboardFilePayload(transferable: Transferable): Boolean {
+    val hasFiles = runCatching {
+        transferable.isDataFlavorSupported(DataFlavor.javaFileListFlavor) &&
+            (transferable.getTransferData(DataFlavor.javaFileListFlavor) as? List<*>)
+                .orEmpty()
+                .filterIsInstance<File>()
+                .isNotEmpty()
+    }.getOrDefault(false)
+    return hasFiles || runCatching {
+        transferable.isDataFlavorSupported(DataFlavor.imageFlavor)
+    }.getOrDefault(false)
+}
+
+internal fun desktopClipboardTextContent(transferable: Transferable): ClipboardContent? {
+    if (!runCatching { transferable.isDataFlavorSupported(DataFlavor.stringFlavor) }.getOrDefault(false)) {
+        return null
+    }
+    val text = runCatching {
+        transferable.getTransferData(DataFlavor.stringFlavor) as? String
+    }.getOrNull()?.takeIf(String::isNotBlank) ?: return null
+    return ClipboardContent(texts = listOf(text))
 }

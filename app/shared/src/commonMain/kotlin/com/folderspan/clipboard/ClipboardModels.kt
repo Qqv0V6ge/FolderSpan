@@ -6,9 +6,15 @@ data class ClipboardContent(
 )
 
 data class ClipboardParseResult(
+    val rawText: String,
+    val filePaths: List<String>,
     val paths: List<String>,
+    val standaloneHttpUrl: String?,
+    val unrecognizedTexts: List<String>,
+) {
     val urls: List<String>
-)
+        get() = listOfNotNull(standaloneHttpUrl)
+}
 
 fun parseClipboardContent(content: ClipboardContent): ClipboardParseResult {
     return parseClipboardContent(content.texts, content.filePaths)
@@ -19,11 +25,14 @@ internal fun parseClipboardContent(
     filePaths: List<String>
 ): ClipboardParseResult {
     val paths = LinkedHashSet<String>()
-    val urls = LinkedHashSet<String>()
+    val normalizedFilePaths = LinkedHashSet<String>()
+    val rawText = texts.joinToString(separator = "\n")
+    val standaloneHttpUrl = parseStandaloneHttpUrl(rawText)
 
     filePaths.forEach { entry ->
         val path = normalizeEntry(entry)
         if (path.isNotBlank()) {
+            normalizedFilePaths.add(path)
             paths.add(path)
         }
     }
@@ -40,14 +49,23 @@ internal fun parseClipboardContent(
                 return@forEach
             }
             if (looksLikeUrl(entry)) {
-                urls.add(entry)
                 return@forEach
             }
             paths.add(entry)
         }
     }
 
-    return ClipboardParseResult(paths = paths.toList(), urls = urls.toList())
+    return ClipboardParseResult(
+        rawText = rawText,
+        filePaths = normalizedFilePaths.toList(),
+        paths = paths.toList(),
+        standaloneHttpUrl = standaloneHttpUrl,
+        unrecognizedTexts = if (rawText.isBlank() || standaloneHttpUrl != null) {
+            emptyList()
+        } else {
+            texts.filter { text -> text.isNotBlank() }
+        },
+    )
 }
 
 private val schemeRegex = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:.*")
@@ -69,6 +87,64 @@ private fun isFileUrl(value: String): Boolean = value.startsWith("file://", igno
 
 private fun looksLikeUrl(value: String): Boolean {
     return !windowsPathRegex.matches(value) && schemeRegex.matches(value)
+}
+
+internal fun parseStandaloneHttpUrl(value: String): String? {
+    val candidate = value.trim()
+    if (
+        candidate.isEmpty() ||
+        candidate.any { char -> char.isWhitespace() || char.isISOControl() || char == '\\' }
+    ) {
+        return null
+    }
+    val schemeSeparator = candidate.indexOf("://")
+    if (schemeSeparator <= 0) return null
+    val scheme = candidate.substring(0, schemeSeparator).lowercase()
+    if (scheme != "http" && scheme != "https") return null
+
+    val authorityStart = schemeSeparator + 3
+    val authorityEnd = candidate.indexOfFirstFrom(authorityStart) { char ->
+        char == '/' || char == '?' || char == '#'
+    }.let { index -> if (index < 0) candidate.length else index }
+    val authority = candidate.substring(authorityStart, authorityEnd)
+    if (authority.isEmpty() || '@' in authority || !isValidHttpAuthority(authority)) return null
+    return candidate
+}
+
+private fun isValidHttpAuthority(authority: String): Boolean {
+    if (authority.startsWith('[')) {
+        val closingIndex = authority.indexOf(']')
+        if (closingIndex <= 1) return false
+        val host = authority.substring(1, closingIndex)
+        if (!host.all { char -> char.isDigit() || char.lowercaseChar() in 'a'..'f' || char == ':' || char == '.' }) {
+            return false
+        }
+        val suffix = authority.substring(closingIndex + 1)
+        return suffix.isEmpty() || isValidPortSuffix(suffix)
+    }
+
+    if (authority.count { char -> char == ':' } > 1) return false
+    val host = authority.substringBeforeLast(':', authority)
+    val suffix = authority.removePrefix(host)
+    if (host.isEmpty() || host.startsWith('.') || host.endsWith('.')) return false
+    if (!host.any { char -> char.isLetterOrDigit() }) return false
+    if (!host.all { char -> char.isLetterOrDigit() || char == '.' || char == '-' }) return false
+    return suffix.isEmpty() || isValidPortSuffix(suffix)
+}
+
+private fun isValidPortSuffix(value: String): Boolean {
+    if (!value.startsWith(':')) return false
+    val port = value.drop(1)
+    return port.isNotEmpty() &&
+        port.all(Char::isDigit) &&
+        port.toIntOrNull()?.let { parsed -> parsed in 1..65535 } == true
+}
+
+private inline fun String.indexOfFirstFrom(startIndex: Int, predicate: (Char) -> Boolean): Int {
+    for (index in startIndex until length) {
+        if (predicate(this[index])) return index
+    }
+    return -1
 }
 
 private fun fileUrlToPath(value: String): String {

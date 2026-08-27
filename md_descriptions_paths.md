@@ -24,3 +24,10 @@
 - ui/screen/network/form / 网络表单：app/shared/src/commonMain/kotlin/com/folderspan/ui/screen/network/form/README.md
 - ui / UI Agents 概览：app/shared/src/commonMain/kotlin/com/folderspan/ui/AGENTS.md
 - ui/components / 组件规范：app/shared/src/commonMain/kotlin/com/folderspan/ui/components/README.md
+- openspec/changes/handle-pasted-url-downloads / 主动粘贴 URL 下载与外部文件统一接收变更提案：openspec/changes/handle-pasted-url-downloads/proposal.md
+- openspec/changes/handle-pasted-url-downloads / 下载设置弹窗、后台重试/分段线程、安全请求头与外部接收上下文技术设计：openspec/changes/handle-pasted-url-downloads/design.md
+- openspec/changes/handle-pasted-url-downloads / 主动粘贴 URL 下载和外部文件接收实现任务清单：openspec/changes/handle-pasted-url-downloads/tasks.md
+- openspec/changes/handle-pasted-url-downloads/specs/open-clipboard-items / 用户触发剪贴板分流、URL 设置弹窗、原文回退与隐私日志增量规范：openspec/changes/handle-pasted-url-downloads/specs/open-clipboard-items/spec.md
+- openspec/changes/handle-pasted-url-downloads/specs/paste-clipboard-files / 多平台剪贴板文件优先及非编辑态文字转交增量规范：openspec/changes/handle-pasted-url-downloads/specs/paste-clipboard-files/spec.md
+- openspec/changes/handle-pasted-url-downloads/specs/pasted-url-downloads / URL 下载确认、重试、Cookie、User-Agent、自动请求头、线程与安全边界规范：openspec/changes/handle-pasted-url-downloads/specs/pasted-url-downloads/spec.md
+- openspec/changes/handle-pasted-url-downloads/specs/receive-external-files / 系统分享文件与 URL 下载结果统一进入文件浏览器接收上下文规范：openspec/changes/handle-pasted-url-downloads/specs/receive-external-files/spec.md

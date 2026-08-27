@@ -38,7 +38,7 @@ internal suspend fun executeClipboardFilePaste(
         reader()
     } catch (error: Throwable) {
         if (error is CancellationException) throw error
-        LogKit.e("剪贴板文件读取失败", error)
+        LogKit.e("剪贴板文件读取失败: type=${error::class.simpleName.orEmpty()}")
         return ExternalFileImportResult(failure = ExternalFileImportFailure.ReadFailed)
     }
     return importBatch(target, batch)
@@ -64,6 +64,7 @@ expect suspend fun readClipboardFileBatch(): PreparedExternalFileBatch
 expect fun PlatformClipboardFilePasteEffect(
     enabled: Boolean,
     onPasteRequest: (ClipboardFileBatchReader) -> Unit,
+    onTextPasteRequest: (ClipboardContent) -> Unit,
 )
 
 object ClipboardFilePasteFeedbackBus {

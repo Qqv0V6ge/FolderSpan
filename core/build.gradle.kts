@@ -521,17 +521,23 @@ kotlin {
         val nonJvmMain = maybeCreate("nonJvmMain").apply {
             dependsOn(commonMain)
         }
+        val fileStagingMain = maybeCreate("fileStagingMain").apply {
+            dependsOn(commonMain)
+        }
         val skiaMain = maybeCreate("skiaMain").apply {
             dependsOn(commonMain)
         }
 
         androidMain.dependsOn(nonJvmMain)
         androidMain.dependsOn(serverRouteMain)
+        androidMain.dependsOn(fileStagingMain)
         jvmMain.dependsOn(skiaMain)
         jvmMain.dependsOn(serverRouteMain)
+        jvmMain.dependsOn(fileStagingMain)
         iosMain.dependsOn(skiaMain)
         iosMain.dependsOn(nonJvmMain)
         iosMain.dependsOn(serverRouteMain)
+        iosMain.dependsOn(fileStagingMain)
         jsMain.dependsOn(skiaMain)
         jsMain.dependsOn(nonJvmMain)
         wasmJsMain.dependsOn(skiaMain)

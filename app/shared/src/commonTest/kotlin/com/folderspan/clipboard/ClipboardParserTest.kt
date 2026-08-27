@@ -2,6 +2,7 @@ package com.folderspan.clipboard
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ClipboardParserTest {
@@ -21,12 +22,42 @@ class ClipboardParserTest {
 
     @Test
     fun parseClipboardContent_detectsUrls() {
-        val content = ClipboardContent(texts = listOf("https://example.com"))
+        val content = ClipboardContent(texts = listOf("  https://example.com/file.zip?token=secret#part  "))
 
         val result = parseClipboardContent(content)
 
-        assertEquals(listOf("https://example.com"), result.urls)
+        assertEquals(listOf("https://example.com/file.zip?token=secret#part"), result.urls)
+        assertEquals("  https://example.com/file.zip?token=secret#part  ", result.rawText)
         assertTrue(result.paths.isEmpty())
+    }
+
+    @Test
+    fun parseClipboardContent_acceptsStandaloneHttpAndBracketedIpv6() {
+        assertEquals(
+            "http://localhost:8080/file.bin",
+            parseStandaloneHttpUrl("http://localhost:8080/file.bin"),
+        )
+        assertEquals(
+            "https://[2001:db8::1]:8443/file.bin",
+            parseStandaloneHttpUrl("https://[2001:db8::1]:8443/file.bin"),
+        )
+    }
+
+    @Test
+    fun parseClipboardContent_rejectsMixedMultipleCredentialAndOtherSchemeUrls() {
+        val rejected = listOf(
+            "download https://example.com/file.zip",
+            "https://example.com/a\nhttps://example.com/b",
+            "https://user:pass@example.com/file.zip",
+            "ftp://example.com/file.zip",
+            "https:///file.zip",
+            "https://example.com:70000/file.zip",
+            "https://example.com\\file.zip",
+        )
+
+        rejected.forEach { value ->
+            assertNull(parseStandaloneHttpUrl(value), value)
+        }
     }
 
     @Test
@@ -59,6 +90,8 @@ class ClipboardParserTest {
         val result = parseClipboardContent(content)
 
         assertEquals(listOf("/var/log", "/tmp/data"), result.paths)
-        assertEquals(listOf("https://example.com"), result.urls)
+        assertTrue(result.urls.isEmpty())
+        assertEquals(listOf("/var/log"), result.filePaths)
+        assertEquals(listOf("/tmp/data\nhttps://example.com"), result.unrecognizedTexts)
     }
 }

@@ -39,20 +39,29 @@ actual suspend fun readClipboardFileBatch(): PreparedExternalFileBatch {
 actual fun PlatformClipboardFilePasteEffect(
     enabled: Boolean,
     onPasteRequest: (ClipboardFileBatchReader) -> Unit,
+    onTextPasteRequest: (ClipboardContent) -> Unit,
 ) {
-    DisposableEffect(enabled, onPasteRequest) {
+    DisposableEffect(enabled, onPasteRequest, onTextPasteRequest) {
         val listener: (Event) -> Unit = listener@{ rawEvent ->
             if (!enabled) return@listener
             val event = rawEvent.unsafeCast<ClipboardPasteEvent>()
             val dataTransfer = event.clipboardData ?: return@listener
-            if (isEditablePasteTarget(rawEvent) || !hasBrowserClipboardFiles(dataTransfer)) {
+            if (isEditablePasteTarget(rawEvent)) {
                 return@listener
             }
-            val items = browserClipboardEventItems(dataTransfer)
-            event.preventDefault()
-            event.stopPropagation()
-            onPasteRequest {
-                prepareBrowserClipboardBatch(items)
+            if (hasBrowserClipboardFiles(dataTransfer)) {
+                val items = browserClipboardEventItems(dataTransfer)
+                event.preventDefault()
+                event.stopPropagation()
+                onPasteRequest {
+                    prepareBrowserClipboardBatch(items)
+                }
+            } else {
+                val text = dataTransfer.getData("text/plain").takeIf(String::isNotBlank)
+                    ?: return@listener
+                event.preventDefault()
+                event.stopPropagation()
+                onTextPasteRequest(ClipboardContent(texts = listOf(text)))
             }
         }
         document.addEventListener("paste", listener, true)

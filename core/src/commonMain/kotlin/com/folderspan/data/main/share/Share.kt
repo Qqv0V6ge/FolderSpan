@@ -1,5 +1,6 @@
 package com.folderspan.data.main.share
 
+import com.folderspan.PlatformType
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.DiskBase
@@ -39,7 +40,7 @@ fun buildSystemShareDesk(): Share {
         pathSeparator = "/",
         clientManager = HttpShareRouteClientManager(),
         protocol = ShareProtocol.System,
-        type = DeviceType.Android,
+        type = PlatformType,
     )
 }
 

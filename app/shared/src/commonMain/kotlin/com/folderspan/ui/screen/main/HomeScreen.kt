@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.folderspan.clipboard.ClipboardFilePasteFeedbackBus
+import com.folderspan.clipboard.ClipboardTextPasteBus
 import com.folderspan.clipboard.PlatformClipboardFilePasteEffect
 import com.folderspan.clipboard.clipboardFilePasteFeedbackMessage
 import com.folderspan.clipboard.rememberClipboardFilePasteController
@@ -102,6 +103,7 @@ object HomeScreen : AppScreenRoute {
         PlatformClipboardFilePasteEffect(
             enabled = clipboardPasteEnabled,
             onPasteRequest = clipboardFilePasteController::pasteFiles,
+            onTextPasteRequest = ClipboardTextPasteBus::publish,
         )
         LaunchedEffect(snackbarHostState) {
             ClipboardFilePasteFeedbackBus.events.collect { result ->

@@ -25,8 +25,17 @@ import com.folderspan.service.http.server.startBackgroundShareServices
 import com.folderspan.ui.components.drawer.DeviceConnectNewDialog
 import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.ui.state.file.FileState
+import com.folderspan.ui.state.file.ClipboardUrlDownloadCoordinator
+import com.folderspan.ui.state.file.ExternalFileReceiveCoordinator
+import com.folderspan.ui.state.file.ExternalReceiveBatch
+import com.folderspan.ui.state.file.ExternalReceiveEntry
+import com.folderspan.ui.state.file.ExternalReceiveFileStatePresenter
+import com.folderspan.ui.state.file.ExternalReceiveSourceType
+import com.folderspan.ui.state.file.newExternalReceiveBatchId
 import com.folderspan.ui.state.main.DeviceState
 import com.folderspan.ui.state.main.HomeState
+import com.folderspan.ui.state.main.MainState
+import com.folderspan.ui.navigation.AppRoute
 import com.folderspan.ui.state.settings.SettingsState
 import com.folderspan.ui.tray.FolderSpanTray
 import com.folderspan.utils.DesktopDpiSupport
@@ -53,6 +62,8 @@ import java.awt.event.ComponentEvent
 import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
 import java.beans.PropertyChangeListener
+import java.io.File
+import java.nio.file.Files
 import kotlin.math.roundToInt
 import strings.AppStrings
 import java.awt.Window as AwtWindow
@@ -60,7 +71,7 @@ import java.awt.Window as AwtWindow
 private var desktopNotificationsInitialized = false
 
 @OptIn(ExperimentalComposeUiApi::class)
-fun main() {
+fun main(args: Array<String>) {
     ComposeUiFlags.pollSystemTheme = true
 
     ApplicationDataCleanup.completePendingCleanup().onFailure { error ->
@@ -74,6 +85,7 @@ fun main() {
         initKoin()
 
         val koin = remember { GlobalContext.get() }
+        val externalPathArguments = remember(args) { args.toList() }
         var platformRuntimeReady by remember { mutableStateOf(false) }
         var isWindowVisible by remember { mutableStateOf(true) }
         var appWindow: AwtWindow? by remember { mutableStateOf(null) }
@@ -191,7 +203,54 @@ fun main() {
                     startBackgroundShareServices(fileShareState)
                 }
             }
+
+            val clipboardUrlDownloadCoordinator = remember(koin) {
+                koin.get<ClipboardUrlDownloadCoordinator>()
+            }
+            DisposableEffect(clipboardUrlDownloadCoordinator) {
+                onDispose { clipboardUrlDownloadCoordinator.teardown() }
+            }
+
+            val receiveCoordinator = remember(koin) { koin.get<ExternalFileReceiveCoordinator>() }
+            val receivePresenter = remember(koin) { koin.get<ExternalReceiveFileStatePresenter>() }
+            val mainState = remember(koin) { koin.get<MainState>() }
+            LaunchedEffect(externalPathArguments) {
+                val entries = withContext(Dispatchers.IO) {
+                    resolveDesktopExternalEntries(externalPathArguments)
+                }
+                if (entries.isNotEmpty()) {
+                    val batch = ExternalReceiveBatch(
+                        id = newExternalReceiveBatchId("desktop-open"),
+                        entries = entries,
+                        sourceType = ExternalReceiveSourceType.DesktopExternalPath,
+                    )
+                    val result = receiveCoordinator.submit(batch)
+                    if (result.failure == null && result.acceptedCount > 0) {
+                        mainState.requestOpenScreen(AppRoute.Home)
+                        receiveCoordinator.currentBatch.value?.let(receivePresenter::open)
+                    }
+                }
+            }
         }
+    }
+}
+
+private fun resolveDesktopExternalEntries(arguments: List<String>): List<ExternalReceiveEntry> {
+    val sourceType = ExternalReceiveSourceType.DesktopExternalPath
+    val seen = mutableSetOf<String>()
+    return arguments.mapNotNull { argument ->
+        val file = File(argument)
+        if (!file.isFile || !file.canRead()) return@mapNotNull null
+        val normalizedPath = runCatching { file.canonicalPath }.getOrElse { file.absolutePath }
+        if (!seen.add(normalizedPath)) return@mapNotNull null
+        ExternalReceiveEntry(
+            sourceIdentity = "desktop-path:$normalizedPath",
+            path = normalizedPath,
+            displayName = file.name.ifBlank { "external-file" },
+            size = file.length().coerceAtLeast(0L),
+            contentType = runCatching { Files.probeContentType(file.toPath()) }.getOrNull(),
+            sourceType = sourceType,
+        )
     }
 }
 

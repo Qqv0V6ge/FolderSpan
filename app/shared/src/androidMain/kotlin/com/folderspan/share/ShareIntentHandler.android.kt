@@ -10,11 +10,16 @@ import android.os.Build
 import android.view.DragAndDropPermissions
 import android.view.DragEvent
 import com.folderspan.ui.navigation.AppRoute
-import com.folderspan.ui.screen.file.share.FileShareScreen
-import com.folderspan.ui.state.file.FileShareState
+import com.folderspan.ui.state.file.ClipboardUrlDownloadCoordinator
+import com.folderspan.ui.state.file.ExternalFileReceiveCoordinator
+import com.folderspan.ui.state.file.ExternalReceiveBatch
+import com.folderspan.ui.state.file.ExternalReceiveEntry
+import com.folderspan.ui.state.file.ExternalReceiveFileStatePresenter
+import com.folderspan.ui.state.file.ExternalReceiveSourceType
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.file.ShareListDropRegistry
 import com.folderspan.ui.state.file.ShareListDropResourceRegistry
+import com.folderspan.ui.state.file.newExternalReceiveBatchId
 import com.folderspan.ui.state.main.MainState
 import com.folderspan.utils.ShareHandler
 
@@ -24,8 +29,10 @@ import com.folderspan.utils.ShareHandler
 class ShareIntentHandler(
     private val activity: Activity,
     private val fileState: FileState,
-    private val fileShareState: FileShareState,
     private val mainState: MainState,
+    private val receiveCoordinator: ExternalFileReceiveCoordinator,
+    private val receivePresenter: ExternalReceiveFileStatePresenter,
+    private val clipboardUrlDownloadCoordinator: ClipboardUrlDownloadCoordinator,
 ) {
     private val heldDropPermissions = mutableListOf<DragAndDropPermissions>()
     private var preparedShareIntent: Intent? = null
@@ -43,16 +50,6 @@ class ShareIntentHandler(
         if (!hasShareData(intent) || preparedShareIntent === intent) return
         preparedShareIntent = intent
         fileState.beginExternalShareHandling()
-    }
-
-    fun opensFileShareScreen(intent: Intent?): Boolean {
-        return intent != null && when (intent.action) {
-            Intent.ACTION_SEND ->
-                intent.type?.startsWith("text/") != true &&
-                    grantedShareUri(intent, intent.getParcelableUriExtra(Intent.EXTRA_STREAM)) != null
-            Intent.ACTION_SEND_MULTIPLE -> hasSendMultipleData(intent)
-            else -> false
-        }
     }
 
     fun handle(intent: Intent?): Boolean {
@@ -135,7 +132,8 @@ class ShareIntentHandler(
         if (intent.type?.startsWith("text/") == true) {
             val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return false
             openHomeScreen()
-            ShareHandler.handleSharedText(activity, fileState, sharedText, onComplete)
+            clipboardUrlDownloadCoordinator.showContent(sharedText)
+            onComplete()
             return true
         }
         val uri = grantedShareUri(intent, intent.getParcelableUriExtra(Intent.EXTRA_STREAM)) ?: return false
@@ -159,8 +157,7 @@ class ShareIntentHandler(
     private fun handleView(intent: Intent, onComplete: () -> Unit): Boolean {
         if (!hasGrantedContentViewUri(intent)) return false
         val uri = intent.data ?: return false
-        openHomeScreen()
-        ShareHandler.handleOpenFile(activity, fileState, uri, onComplete)
+        handleSharedFiles(listOf(uri), onComplete)
         return true
     }
 
@@ -189,12 +186,27 @@ class ShareIntentHandler(
     }
 
     private fun handleSharedFiles(uris: List<Uri>, onComplete: () -> Unit) {
-        ShareHandler.handleSharedFilesForShare(activity, uris) { files ->
-            openIncomingFilesInFileShare(
-                files = files,
-                fileShareState = fileShareState,
-                mainState = mainState,
+        ShareHandler.prepareExternalSharedFiles(activity, uris) { files ->
+            val sourceType = ExternalReceiveSourceType.AndroidShareIntent
+            val batch = ExternalReceiveBatch(
+                id = newExternalReceiveBatchId("android-share"),
+                entries = files.map { file ->
+                    ExternalReceiveEntry(
+                        sourceIdentity = "android-uri:${file.path}",
+                        path = file.path,
+                        displayName = file.name,
+                        size = file.size,
+                        contentType = file.mineType,
+                        sourceType = sourceType,
+                    )
+                },
+                sourceType = sourceType,
             )
+            val result = receiveCoordinator.submit(batch)
+            if (result.failure == null && result.acceptedCount > 0) {
+                openHomeScreen()
+                receiveCoordinator.currentBatch.value?.let(receivePresenter::open)
+            }
             onComplete()
         }
     }

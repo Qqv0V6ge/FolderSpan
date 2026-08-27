@@ -39,15 +39,22 @@ class AndroidViewIntentSecurityTest {
         ).find(handler)?.value.orEmpty()
         assertTrue(grantedUriGuard.isNotEmpty(), "content URI permission guard must remain explicit")
         assertTrue("uri.scheme != ContentResolver.SCHEME_CONTENT" in grantedUriGuard)
-        assertTrue("Intent.FLAG_GRANT_READ_URI_PERMISSION" in grantedUriGuard)
+        assertTrue("hasSystemUriGrant(uri)" in grantedUriGuard)
+        val systemGrantGuard = Regex(
+            """private fun hasSystemUriGrant\(uri: Uri\): Boolean \{[\s\S]*?\n    \}"""
+        ).find(handler)?.value.orEmpty()
+        assertTrue(systemGrantGuard.isNotEmpty(), "system URI permission check must remain explicit")
+        assertTrue("Intent.FLAG_GRANT_READ_URI_PERMISSION" in systemGrantGuard)
         assertFalse("isSupportedViewMimeType" in handler)
 
         val shareHandler = Files.readString(
             projectRoot().resolve("core/src/androidMain/kotlin/com/folderspan/utils/ShareHandler.kt")
         )
-        val activeMetadataPath = shareHandler.substringBefore("// 以下是注释掉的旧实现代码")
-        assertTrue("contentResolver.query(uri" in activeMetadataPath)
-        assertFalse("contentResolver.openInputStream(uri)" in activeMetadataPath)
+        val externalReceivePath = shareHandler
+            .substringAfter("fun prepareExternalSharedFiles(")
+            .substringBefore("\n    /**\n     * 处理跨应用拖拽导入")
+        assertTrue("getFileInfoFromUri(activity.contentResolver, uri)" in externalReceivePath)
+        assertFalse("openInputStream" in externalReceivePath)
     }
 
     private fun projectRoot(): Path {

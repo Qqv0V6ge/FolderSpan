@@ -29,4 +29,5 @@ actual suspend fun readClipboardFileBatch(): PreparedExternalFileBatch {
 actual fun PlatformClipboardFilePasteEffect(
     enabled: Boolean,
     onPasteRequest: (ClipboardFileBatchReader) -> Unit,
+    onTextPasteRequest: (ClipboardContent) -> Unit,
 ) = Unit

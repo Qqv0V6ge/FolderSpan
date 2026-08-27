@@ -147,4 +147,5 @@ private fun reserveIosClipboardTargetPath(
 actual fun PlatformClipboardFilePasteEffect(
     enabled: Boolean,
     onPasteRequest: (ClipboardFileBatchReader) -> Unit,
+    onTextPasteRequest: (ClipboardContent) -> Unit,
 ) = Unit
