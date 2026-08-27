@@ -150,7 +150,7 @@
 
 ### Requirement: Message UI separates offline history from online sending
 
-系统 SHALL 为有本地历史或当前在线的设备提供消息界面。界面 SHALL 始终显示持久化历史，并仅在当前存在存活且已认证的消息端点时启用输入与发送；连接状态变化 SHALL 立即反映到发送能力。
+系统 SHALL 为有本地历史或当前在线的设备提供消息界面。界面 SHALL 始终显示持久化历史，并仅在当前存在存活且已认证的消息端点时启用输入与发送；连接状态变化 SHALL 立即反映到发送能力。界面 SHALL 根据当前可用窗口尺寸调整会话列表密度、内容留白和消息正文宽度，不得按平台名称采用固定布局。
 
 #### Scenario: User opens messaging for a connected device
 - **WHEN** 用户从当前已连接设备进入消息界面
@@ -166,3 +166,23 @@
 - **WHEN** 在线设备发来消息且其消息界面当前未打开
 - **THEN** 系统持久化该消息并增加持久化未读计数
 - **AND** 用户稍后离线打开历史时仍能看到该消息
+
+#### Scenario: Multiple authenticated transports are online
+- **WHEN** 同一设备同时存在多个存活且已认证的消息端点
+- **THEN** 消息界面不显示传输通道选择控件，并优先沿用当前存活端点
+- **AND** 当前端点失效时，系统从排序后的在线端点中确定性选择一个端点，而不隐式建立连接或排队发送
+
+#### Scenario: User edits a message draft
+- **WHEN** 用户在消息输入框中输入正文
+- **THEN** 输入框辅助信息以“当前使用 / 总数”格式显示正文的 Unicode 字符数量，而不是 UTF-8 字节数量
+- **AND** 1 MiB 上限仍按 UTF-8 编码后的字节数校验
+
+#### Scenario: Messaging is opened in a compact window
+- **WHEN** 用户在窄屏手机、窄桌面窗口或竖屏 Web 视口中打开设备消息
+- **THEN** 会话入口保持单列，消息正文和编辑器在可用宽度内完整显示
+- **AND** 发送、复制、重试和删除操作仍保持可触达
+
+#### Scenario: Messaging is opened in a wide window
+- **WHEN** 用户在平板横屏、宽桌面窗口或宽 Web 视口中打开设备消息
+- **THEN** 会话入口可使用自适应多列并限制整体可读宽度
+- **AND** 消息历史与编辑器居中限宽，不随窗口无限拉伸

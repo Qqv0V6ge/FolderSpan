@@ -50,6 +50,9 @@
 - [x] 5.7 Add explicit retry for failed/unconfirmed messages only while online, reusing the stable message ID, plus a confirmed local-only conversation deletion action
 - [x] 5.8 Add and update localized strings for online/offline state, 1 MiB validation, long transfer, delivery states, storage/rate failures, retry, unread, and local deletion
 - [x] 5.9 Add state and shared UI tests for offline history after restart, offline send rejection with no row, reconnect without auto-send, long text rendering, unread persistence, retry, and deletion
+- [x] 5.10 Rework the messaging list and conversation into a minimal constraint-driven layout for compact, medium, expanded, and wide windows
+- [x] 5.11 Add shared layout tests for single-column compact windows, adaptive wide grids, readable content bounds, and short-window composer sizing
+- [x] 5.12 Remove the visible transport selector, add deterministic live-endpoint fallback, and show a current/total Unicode character counter while preserving UTF-8 byte validation
 
 ## 6. Verification and documentation
 

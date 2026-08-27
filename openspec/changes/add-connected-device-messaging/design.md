@@ -71,7 +71,7 @@ The receiver rejects chunks without an authorized active transfer and validates 
 
 A live endpoint registry is keyed by remote device ID, transport, and generated connection ID. Outgoing Session clients, accepted inbound Session connections, and authenticated WebRTC peers register only after approval. Disconnect, token revocation, permanent rejection, and controller shutdown unregister the endpoint before failing in-flight sends.
 
-Durable conversations are keyed only by stable remote device ID, so history survives reconnects and transport changes. If Session and WebRTC are simultaneously connected to the same device, the UI sends through the explicitly selected `SocketDevice` endpoint and never silently switches, opens a connection, or queues work.
+Durable conversations are keyed only by stable remote device ID, so history survives reconnects and transport changes. The conversation UI does not expose transport controls: it keeps the current live `SocketDevice` endpoint, otherwise prefers the endpoint used to open the conversation, then deterministically falls back to the first sorted live endpoint. This selection never opens a connection or queues work.
 
 The UI checks online state for usability, but the service checks the registry and authorization again before creating the outgoing database record. If the endpoint disappears after that atomic gate, the created message becomes `Failed` or `Unconfirmed`; it never becomes queued.
 
@@ -97,9 +97,11 @@ History remains until local deletion or ordinary application-data removal. No au
 
 Add a message entry for devices that are online or have local history. The Compose screen observes paged database history, persisted unread state, and the live endpoint registry. It renders text literally, offers copy/expand behavior for long bodies, and shows `Sending`, `Delivered`, `Failed`, `Unconfirmed`, and `Received` states.
 
-The message list remains available offline, but the composer and send action are disabled unless the selected endpoint is live and authenticated. Reconnection re-enables the composer without transmitting anything. A failed/unconfirmed row can be resent only through an explicit user action after reconnection, reusing the stable message ID for idempotency.
+The message list remains available offline, but the composer and send action are disabled unless the automatically resolved endpoint is live and authenticated. Reconnection re-enables the composer without transmitting anything. A failed/unconfirmed row can be resent only through an explicit user action after reconnection, reusing the stable message ID for idempotency. The composer displays Unicode character count in current/total format for writing feedback while retaining the 1 MiB UTF-8 byte limit for validation and transport safety.
 
 Deleting a conversation is a confirmed local-only operation. It deletes local rows and unread state but sends no remote deletion message.
+
+The messaging UI derives a small layout specification from the available Compose constraints rather than the target platform. Compact windows use a tight single-column conversation list and wider message bubbles; medium and expanded windows progressively add breathing room, while wide windows use an adaptive conversation grid and center the history/composer inside a readable maximum width. Short landscape windows reduce vertical spacing and composer growth so primary actions remain visible. These layout changes do not alter paging, retry, unread, deletion, or send-gating behavior.
 
 ### 8. Bound abuse and storage pressure
 

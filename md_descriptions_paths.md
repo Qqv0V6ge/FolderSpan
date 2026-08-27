@@ -25,9 +25,9 @@
 - ui / UI Agents 概览：app/shared/src/commonMain/kotlin/com/folderspan/ui/AGENTS.md
 - ui/components / 组件规范：app/shared/src/commonMain/kotlin/com/folderspan/ui/components/README.md
 - openspec/changes/add-connected-device-messaging / 仅允许在线已认证设备双向发送最长 1 MiB 文本并持久化离线历史的变更提案：openspec/changes/add-connected-device-messaging/proposal.md
-- openspec/changes/add-connected-device-messaging / TLS Session/WebRTC 分块长消息、持久化确认、全新 SQLDelight 建库、离线历史与在线发送门控技术设计：openspec/changes/add-connected-device-messaging/design.md
-- openspec/changes/add-connected-device-messaging / 已完成的长消息模型与存储、双传输分块、离线历史 UI、安全边界、测试与验证任务清单：openspec/changes/add-connected-device-messaging/tasks.md
-- openspec/changes/add-connected-device-messaging/specs/connected-device-messaging / 在线设备长文本传输、持久化确认与去重、离线历史查看及离线禁发规范：openspec/changes/add-connected-device-messaging/specs/connected-device-messaging/spec.md
+- openspec/changes/add-connected-device-messaging / TLS Session/WebRTC 分块长消息、持久化确认、全新 SQLDelight 建库、离线历史、自动在线端点选择、当前/总数字符计数与多屏响应式消息页技术设计：openspec/changes/add-connected-device-messaging/design.md
+- openspec/changes/add-connected-device-messaging / 已完成的长消息模型与存储、双传输分块、离线历史 UI、安全边界、自动端点兜底、多屏响应式布局、测试与验证任务清单：openspec/changes/add-connected-device-messaging/tasks.md
+- openspec/changes/add-connected-device-messaging/specs/connected-device-messaging / 在线设备长文本传输、持久化确认与去重、离线历史、离线禁发、当前/总数字符计数及消息页多屏适配规范：openspec/changes/add-connected-device-messaging/specs/connected-device-messaging/spec.md
 - openspec/changes/device-tls-session-transport / 原生设备 API 从 HTTP/1.1 迁移到 TLS 多路会话、UDP Beacon 发现与手动 IP 回退的变更提案：openspec/changes/device-tls-session-transport/proposal.md
 - openspec/changes/device-tls-session-transport / `folderspan/1` ALPN 与 Android 兼容、多路帧、流量信用、目录流、Beacon 连接中状态保持及手动地址首次信任引导技术设计：openspec/changes/device-tls-session-transport/design.md
 - openspec/changes/device-tls-session-transport / TLS 会话、Android ALPN 互通、流式文件、目录复制、Beacon 远端过滤与连接中状态保持、手动 IP 身份引导及清理任务清单：openspec/changes/device-tls-session-transport/tasks.md

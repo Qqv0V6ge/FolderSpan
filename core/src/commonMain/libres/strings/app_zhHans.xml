@@ -2653,7 +2653,7 @@
     <string name="device_message_connection_lost">设备连接已断开</string>
     <string name="device_message_send_failed">消息发送失败</string>
     <string name="device_message_unread_count">${arg0} 条未读</string>
-    <string name="device_message_bytes_count">${arg0} / 1,048,576 字节</string>
+    <string name="device_message_character_count">${arg0} / 1,048,576 个字符</string>
     <string name="device_message_long_transfer">正在发送长消息…</string>
     <string name="device_message_copy">复制消息</string>
 </resources>

@@ -2653,7 +2653,7 @@
     <string name="device_message_connection_lost">The device connection was lost</string>
     <string name="device_message_send_failed">Message could not be sent</string>
     <string name="device_message_unread_count">${arg0} unread</string>
-    <string name="device_message_bytes_count">${arg0} / 1,048,576 bytes</string>
+    <string name="device_message_character_count">${arg0} / 1,048,576 characters</string>
     <string name="device_message_long_transfer">Sending long message…</string>
     <string name="device_message_copy">Copy message</string>
 </resources>
