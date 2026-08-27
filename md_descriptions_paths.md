@@ -24,6 +24,10 @@
 - ui/screen/network/form / 网络表单：app/shared/src/commonMain/kotlin/com/folderspan/ui/screen/network/form/README.md
 - ui / UI Agents 概览：app/shared/src/commonMain/kotlin/com/folderspan/ui/AGENTS.md
 - ui/components / 组件规范：app/shared/src/commonMain/kotlin/com/folderspan/ui/components/README.md
+- openspec/changes/add-connected-device-messaging / 仅允许在线已认证设备双向发送最长 1 MiB 文本并持久化离线历史的变更提案：openspec/changes/add-connected-device-messaging/proposal.md
+- openspec/changes/add-connected-device-messaging / TLS Session/WebRTC 分块长消息、持久化确认、全新 SQLDelight 建库、离线历史与在线发送门控技术设计：openspec/changes/add-connected-device-messaging/design.md
+- openspec/changes/add-connected-device-messaging / 已完成的长消息模型与存储、双传输分块、离线历史 UI、安全边界、测试与验证任务清单：openspec/changes/add-connected-device-messaging/tasks.md
+- openspec/changes/add-connected-device-messaging/specs/connected-device-messaging / 在线设备长文本传输、持久化确认与去重、离线历史查看及离线禁发规范：openspec/changes/add-connected-device-messaging/specs/connected-device-messaging/spec.md
 - openspec/changes/handle-pasted-url-downloads / 主动粘贴 URL 下载、总大小确认与外部文件统一接收变更提案：openspec/changes/handle-pasted-url-downloads/proposal.md
 - openspec/changes/handle-pasted-url-downloads / 下载设置弹窗、总大小确认、无固定大小上限、后台重试/分段线程、安全请求头与外部接收上下文技术设计：openspec/changes/handle-pasted-url-downloads/design.md
 - openspec/changes/handle-pasted-url-downloads / 主动粘贴 URL 下载、已知长度校验和外部文件接收实现任务清单：openspec/changes/handle-pasted-url-downloads/tasks.md

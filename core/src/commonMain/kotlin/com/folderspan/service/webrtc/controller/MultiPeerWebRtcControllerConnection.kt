@@ -114,6 +114,7 @@ abstract class MultiPeerWebRtcControllerConnection(
     }
 
     fun disconnectPeer(remoteId: String) {
+        peerSessions[remoteId]?.let(::deactivateDeviceMessageEndpoint)
         pendingOutboundApprovalIds.remove(remoteId)
         pendingInboundApprovalIds.remove(remoteId)
         approvedPeerIds.remove(remoteId)
@@ -139,6 +140,9 @@ abstract class MultiPeerWebRtcControllerConnection(
         pendingInboundApprovalIds.remove(remoteId)
         pendingOutboundApprovalIds.remove(remoteId)
         approvedPeerIds.add(remoteId)
+        if (isConnected) {
+            activateDeviceMessageEndpoint(session)
+        }
         publishPeerSessionStates()
         scope.launch {
             sendSignaling(

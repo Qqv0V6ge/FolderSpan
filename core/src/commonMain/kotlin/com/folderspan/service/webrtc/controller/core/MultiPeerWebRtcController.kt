@@ -12,6 +12,15 @@ import com.folderspan.service.data.CopyPathProgress
 import com.folderspan.service.data.DeviceThemeResponse
 import com.folderspan.service.file.DeviceFileCopyService
 import com.folderspan.service.file.DeviceFileService
+import com.folderspan.service.message.DeviceMessageClient
+import com.folderspan.service.message.DeviceMessageEndpointIdentity
+import com.folderspan.service.message.DeviceMessageLiveEndpoint
+import com.folderspan.service.message.DeviceMessageLiveEndpointRegistry
+import com.folderspan.service.message.DeviceMessageTransferError
+import com.folderspan.service.message.DeviceMessageTransferException
+import com.folderspan.service.message.DeviceMessageTransport
+import com.folderspan.service.message.IncomingDeviceMessageCoordinator
+import com.folderspan.service.message.newDeviceMessageId
 import com.folderspan.service.path.DevicePathService
 import com.folderspan.service.webrtc.WebRtcRoomConnectionProbeClient
 import com.folderspan.service.webrtc.models.*
@@ -298,6 +307,8 @@ abstract class MultiPeerWebRtcControllerCore(
         internal var remoteTransportCapabilities: WebRtcTransportCapabilities? = null
         val remoteIceCandidates = mutableListOf<WebRtcIceCandidate>()
         var isRelayConnection: Boolean = false
+        var messageEndpointIdentity: DeviceMessageEndpointIdentity? = null
+        var messageEndpointActive: Boolean = false
 
         val remoteId: String
             get() = peer.id
@@ -327,6 +338,7 @@ abstract class MultiPeerWebRtcControllerCore(
     protected val frameDeviceRpc: Byte = 4
     protected val frameCopyProgress: Byte = 5
     protected val frameFileStreamControl: Byte = 6
+    protected val frameDeviceMessageBody: Byte = 7
     protected val keepAliveIntervalMs = 5000L
     protected val bufferedAmountLimitBytes = 4L * 1024L * 1024L
     protected val bufferedAmountDelayMs = 2L
@@ -370,6 +382,8 @@ abstract class MultiPeerWebRtcControllerCore(
     protected val fileStreamTransferControlMutex = Mutex()
     protected val pendingPeerAccessTokenRequests = mutableMapOf<String, CompletableDeferred<Result<String>>>()
     protected val pendingPeerAccessTokenRequestMutex = Mutex()
+    private var deviceMessageEndpointRegistry: DeviceMessageLiveEndpointRegistry? = null
+    private var incomingDeviceMessageCoordinator: IncomingDeviceMessageCoordinator? = null
 
     protected var signalingClient: WebRtcRoomConnectionProbeClient? = null
     private var signalingJob: Job? = null
@@ -380,6 +394,101 @@ abstract class MultiPeerWebRtcControllerCore(
     protected var sendScope: CoroutineScope? = null
     protected var currentConfig: WebRtcConfig? = null
     protected var currentLocalDeviceId: String = ""
+
+    internal fun configureDeviceMessaging(
+        endpointRegistry: DeviceMessageLiveEndpointRegistry,
+        incomingCoordinator: IncomingDeviceMessageCoordinator,
+    ) {
+        deviceMessageEndpointRegistry = endpointRegistry
+        incomingDeviceMessageCoordinator = incomingCoordinator
+    }
+
+    internal fun activateDeviceMessageEndpoint(session: PeerSession) {
+        val registry = deviceMessageEndpointRegistry ?: return
+        if (!isDeviceMessageSessionEligible(session)) return
+        if (session.messageEndpointActive && session.messageEndpointIdentity != null) return
+        val identity = newDeviceMessageEndpointIdentity(session)
+        session.messageEndpointIdentity = identity
+        session.messageEndpointActive = true
+        val endpoint = buildDeviceMessageEndpoint(session, identity)
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            runCatching { registry.register(endpoint) }
+                .onFailure {
+                    if (session.messageEndpointIdentity == identity) {
+                        session.messageEndpointActive = false
+                        session.messageEndpointIdentity = null
+                    }
+                }
+        }
+    }
+
+    internal fun deactivateDeviceMessageEndpoint(session: PeerSession) {
+        val identity = session.messageEndpointIdentity ?: return
+        session.messageEndpointActive = false
+        session.messageEndpointIdentity = null
+        val registry = deviceMessageEndpointRegistry
+        val coordinator = incomingDeviceMessageCoordinator
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            registry?.unregister(identity)
+            coordinator?.discardEndpoint(identity)
+        }
+    }
+
+    internal suspend fun requireIncomingDeviceMessageEndpoint(
+        session: PeerSession,
+    ): Pair<DeviceMessageEndpointIdentity, IncomingDeviceMessageCoordinator> {
+        val registry = deviceMessageEndpointRegistry
+            ?: throw DeviceMessageTransferException(DeviceMessageTransferError.TransportFailure)
+        val coordinator = incomingDeviceMessageCoordinator
+            ?: throw DeviceMessageTransferException(DeviceMessageTransferError.TransportFailure)
+        if (!isDeviceMessageSessionEligible(session)) {
+            throw DeviceMessageTransferException(DeviceMessageTransferError.Unauthorized)
+        }
+        if (!session.messageEndpointActive || session.messageEndpointIdentity == null) {
+            val identity = newDeviceMessageEndpointIdentity(session)
+            session.messageEndpointIdentity = identity
+            session.messageEndpointActive = true
+            runCatching { registry.register(buildDeviceMessageEndpoint(session, identity)) }
+                .getOrElse { failure ->
+                    session.messageEndpointActive = false
+                    session.messageEndpointIdentity = null
+                    throw failure
+                }
+        }
+        val identity = session.messageEndpointIdentity
+            ?: throw DeviceMessageTransferException(DeviceMessageTransferError.Unauthorized)
+        if (!registry.isLiveAndAuthorized(identity)) {
+            registry.register(buildDeviceMessageEndpoint(session, identity))
+        }
+        return identity to coordinator
+    }
+
+    private fun newDeviceMessageEndpointIdentity(session: PeerSession) = DeviceMessageEndpointIdentity(
+        peerDeviceId = session.remoteId,
+        transport = DeviceMessageTransport.WebRtc,
+        connectionId = "webrtc:${session.generation}:${newDeviceMessageId()}",
+    )
+
+    private fun buildDeviceMessageEndpoint(
+        session: PeerSession,
+        identity: DeviceMessageEndpointIdentity,
+    ): DeviceMessageLiveEndpoint = DeviceMessageLiveEndpoint(
+        identity = identity,
+        client = createWebRtcDeviceMessageClient(session, identity),
+        isAuthorized = { isDeviceMessageEndpointAuthorized(session, identity) },
+    )
+
+    private fun isDeviceMessageSessionEligible(session: PeerSession): Boolean =
+        peerSessions[session.remoteId] === session &&
+            session.remoteId in approvedPeerIds &&
+            session.isConnected()
+
+    private fun isDeviceMessageEndpointAuthorized(
+        session: PeerSession,
+        identity: DeviceMessageEndpointIdentity,
+    ): Boolean = session.messageEndpointActive &&
+        session.messageEndpointIdentity == identity &&
+        isDeviceMessageSessionEligible(session)
 
     protected val _connectionStatus = MutableStateFlow(WebRtcConnectionStatus.Idle)
     val connectionStatus: StateFlow<WebRtcConnectionStatus> = _connectionStatus.asStateFlow()
@@ -444,6 +553,7 @@ abstract class MultiPeerWebRtcControllerCore(
         closeCurrentSignalingConnection()
 
         val sessions = peerSessions.values.toList()
+        sessions.forEach(::deactivateDeviceMessageEndpoint)
         peerSessions.clear()
         pendingOutboundApprovalIds.clear()
         pendingInboundApprovalIds.clear()
@@ -704,6 +814,9 @@ abstract class MultiPeerWebRtcControllerCore(
                 val authToken = message.authToken?.takeIf { it.isNotBlank() }
                 if (authToken != null) {
                     peerDeviceAuthTokens[remote.id] = authToken
+                }
+                if (isConnected) {
+                    activateDeviceMessageEndpoint(session)
                 }
                 scope.launch {
                     val pendingAccessTokenRequest = completePendingPeerAccessTokenRequest(
@@ -1097,6 +1210,7 @@ abstract class MultiPeerWebRtcControllerCore(
             if (role == ChannelRole.Control || (role == ChannelRole.Legacy && session.controlChannel == null)) {
                 session.status = WebRtcConnectionStatus.Connected
                 publishPeerSessionStates()
+                activateDeviceMessageEndpoint(session)
                 startKeepAlive(session, channel, generation)
                 sendLocalTransportCapabilities(session, channel, generation)
             }
@@ -1140,6 +1254,7 @@ abstract class MultiPeerWebRtcControllerCore(
                 recreatePersistentPayloadChannelAsync(session, generation)
             }
             if (role == ChannelRole.Control || (role == ChannelRole.Legacy && session.controlChannel == null)) {
+                deactivateDeviceMessageEndpoint(session)
                 stopKeepAlive(session)
                 session.remoteTransportCapabilities = null
                 session.status = WebRtcConnectionStatus.Disconnected
@@ -1258,6 +1373,11 @@ abstract class MultiPeerWebRtcControllerCore(
         label: String,
         streamInfo: StreamLabelInfo?
     )
+
+    internal abstract fun createWebRtcDeviceMessageClient(
+        session: PeerSession,
+        identity: DeviceMessageEndpointIdentity,
+    ): DeviceMessageClient
 
     internal abstract fun startKeepAlive(session: PeerSession, channel: WebRtcDataChannel, generation: Int)
 

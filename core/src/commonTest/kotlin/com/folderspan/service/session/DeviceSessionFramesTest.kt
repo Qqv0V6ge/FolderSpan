@@ -221,6 +221,22 @@ class DeviceSessionProtocolTest {
     }
 
     @Test
+    fun messageStreamOpenRoundTripKeepsOnlyStableMessageId() {
+        val messageId = "message-stream-open-001"
+        val open = DeviceSessionStreamOpen(
+            kind = DEVICE_SESSION_STREAM_MESSAGE_BODY,
+            payload = com.folderspan.utils.ProtoBufCodec.encode(DeviceSessionMessageBodyOpen(messageId)),
+        )
+
+        val restored = DeviceSessionProtocol.decodeStreamOpen(DeviceSessionProtocol.encodeStreamOpen(open))
+        val body = com.folderspan.utils.ProtoBufCodec.decode<DeviceSessionMessageBodyOpen>(restored.payload)
+
+        assertEquals(DEVICE_SESSION_STREAM_MESSAGE_BODY, restored.kind)
+        assertEquals(messageId, body.messageId)
+        assertEquals("", restored.path)
+    }
+
+    @Test
     fun controlAssemblerReassemblesChunkedEnvelope() {
         val payload = ByteArray(DEVICE_SESSION_MAX_PAYLOAD_BYTES + 17) { index -> (index % 251).toByte() }
         val enveloped = DeviceSessionProtocol.envelopeControl(payload)

@@ -1,0 +1,418 @@
+package com.folderspan.service.session
+
+import com.folderspan.service.message.DeviceConversationSummary
+import com.folderspan.service.message.DeviceMessageDirection
+import com.folderspan.service.message.DeviceMessageEndpointIdentity
+import com.folderspan.service.message.DeviceMessageLiveEndpoint
+import com.folderspan.service.message.DeviceMessageMetadata
+import com.folderspan.service.message.DeviceMessagePersistenceException
+import com.folderspan.service.message.DeviceMessageStatus
+import com.folderspan.service.message.DeviceMessageStore
+import com.folderspan.service.message.DeviceMessageTransport
+import com.folderspan.service.message.DeviceStoredMessage
+import com.folderspan.service.message.IncomingDeviceMessageCoordinator
+import com.folderspan.service.message.IncomingDeviceMessagePersistence
+import com.folderspan.service.message.ValidatedDeviceMessage
+import com.folderspan.service.message.chunkDeviceMessageBody
+import com.folderspan.service.message.DeviceMessageLiveEndpointRegistry
+import com.folderspan.service.message.DEVICE_MESSAGE_MAX_BODY_BYTES
+import com.folderspan.service.message.prepareDeviceMessage
+import com.folderspan.test.runSuspendTest
+import com.folderspan.utils.ProtoBufCodec
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.supervisorScope
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+
+class DeviceSessionSymmetricControlTest {
+    @Test
+    fun simultaneousBidirectionalRpcUsesDisjointRequestIds() = runSuspendTest {
+        DeviceSessionPeerTestPair().use { client, server ->
+            val receivedByClient = mutableListOf<Int>()
+            val receivedByServer = mutableListOf<Int>()
+            val captureMutex = Mutex()
+            client.setRequestHandler { request ->
+                captureMutex.withLock { receivedByClient += request.requestId }
+                DeviceSessionControlResponse(request.requestId, DEVICE_SESSION_RPC_OK, request.payload)
+            }
+            server.setRequestHandler { request ->
+                captureMutex.withLock { receivedByServer += request.requestId }
+                DeviceSessionControlResponse(request.requestId, DEVICE_SESSION_RPC_OK, request.payload)
+            }
+
+            coroutineScope {
+                val clientCalls = (0 until 20).map { index ->
+                    async { client.rpc("client-$index", byteArrayOf(index.toByte())) }
+                }
+                val serverCalls = (0 until 20).map { index ->
+                    async { server.rpc("server-$index", byteArrayOf(index.toByte())) }
+                }
+                (clientCalls + serverCalls).forEach { call ->
+                    assertEquals(DEVICE_SESSION_RPC_OK, call.await().status)
+                }
+            }
+
+            assertEquals((1..39 step 2).toSet(), receivedByServer.toSet())
+            assertEquals((2..40 step 2).toSet(), receivedByClient.toSet())
+        }
+    }
+
+    @Test
+    fun closeFailsPendingRpc() = runSuspendTest {
+        DeviceSessionPeerTestPair().use { client, server ->
+            val requestStarted = CompletableDeferred<Unit>()
+            server.setRequestHandler { request ->
+                requestStarted.complete(Unit)
+                awaitCancellation()
+            }
+            supervisorScope {
+                val pending = async { client.rpc("never-completes", byteArrayOf()) }
+                requestStarted.await()
+                client.close()
+                assertFailsWith<DeviceSessionClosedException> { pending.await() }
+            }
+        }
+    }
+}
+
+class DeviceSessionMessageTransportTest {
+    @Test
+    fun missingCommitReceiptTimesOutAsUnconfirmedDelivery() = runSuspendTest {
+        val identity = DeviceMessageEndpointIdentity(
+            peerDeviceId = "server-device",
+            transport = DeviceMessageTransport.Session,
+            connectionId = "timeout-connection",
+        )
+        val client = SessionDeviceMessageClient(
+            endpointIdentity = identity,
+            rpcCall = { method, _ ->
+                if (method == DEVICE_SESSION_RPC_BEGIN_MESSAGE) {
+                    DeviceSessionControlResponse(
+                        requestId = 1,
+                        status = DEVICE_SESSION_RPC_OK,
+                        payload = ProtoBufCodec.encode(DeviceSessionMessageBeginResponse(ready = true)),
+                    )
+                } else {
+                    awaitCancellation()
+                }
+            },
+            openBodyStream = { _, _ -> },
+            rpcTimeoutMillis = 10L,
+        )
+        val message = prepareDeviceMessage("timeout", "receipt-timeout-000001", NOW, NOW)
+
+        val failure = client.send(message.metadata, flowOf(message.bodyBytes)).exceptionOrNull()
+
+        val transferFailure = assertIs<com.folderspan.service.message.DeviceMessageTransferException>(failure)
+        assertTrue(transferFailure.deliveryUncertain)
+    }
+
+    @Test
+    fun bothRolesSendOneMiBAndPersistAuthenticatedPeerIdentity() = runSuspendTest {
+        DeviceSessionPeerTestPair().use { clientPeer, serverPeer ->
+            val clientSide = messageSide(
+                peer = clientPeer,
+                peerDeviceId = "server-device",
+                connectionId = "client-connection",
+            )
+            val serverSide = messageSide(
+                peer = serverPeer,
+                peerDeviceId = "client-device",
+                connectionId = "server-connection",
+            )
+            clientPeer.setRequestHandler(clientSide.handler)
+            clientPeer.setStreamOpenHandler(clientSide.handler)
+            serverPeer.setRequestHandler(serverSide.handler)
+            serverPeer.setStreamOpenHandler(serverSide.handler)
+
+            val largeBody = "a".repeat(DEVICE_MESSAGE_MAX_BODY_BYTES)
+            val clientMessage = prepareDeviceMessage(largeBody, "client-large-message-01", NOW, NOW)
+            val serverMessage = prepareDeviceMessage("from server", "server-small-message-01", NOW, NOW)
+            coroutineScope {
+                val toServer = async {
+                    clientSide.client.send(
+                        clientMessage.metadata,
+                        chunkDeviceMessageBody(clientMessage.bodyBytes, clientSide.client.maxChunkBytes),
+                    ).getOrThrow()
+                }
+                val toClient = async {
+                    serverSide.client.send(
+                        serverMessage.metadata,
+                        chunkDeviceMessageBody(serverMessage.bodyBytes, 3),
+                    ).getOrThrow()
+                }
+                assertEquals(clientMessage.metadata.messageId, toServer.await().messageId)
+                assertEquals(serverMessage.metadata.messageId, toClient.await().messageId)
+            }
+
+            val receivedByServer = serverSide.store.page("client-device", 10).single()
+            val receivedByClient = clientSide.store.page("server-device", 10).single()
+            assertEquals(largeBody, receivedByServer.body)
+            assertEquals("client-device", receivedByServer.peerDeviceId)
+            assertEquals("from server", receivedByClient.body)
+            assertEquals("server-device", receivedByClient.peerDeviceId)
+        }
+    }
+
+    @Test
+    fun duplicateAndPartialTransfersNeverCreateDuplicateOrIncompleteHistory() = runSuspendTest {
+        DeviceSessionPeerTestPair().use { clientPeer, serverPeer ->
+            val clientSide = messageSide(clientPeer, "server-device", "client-connection")
+            val serverSide = messageSide(serverPeer, "client-device", "server-connection")
+            clientPeer.setRequestHandler(clientSide.handler)
+            clientPeer.setStreamOpenHandler(clientSide.handler)
+            serverPeer.setRequestHandler(serverSide.handler)
+            serverPeer.setStreamOpenHandler(serverSide.handler)
+
+            val complete = prepareDeviceMessage("complete", "duplicate-message-0001", NOW, NOW)
+            repeat(2) {
+                clientSide.client.send(
+                    complete.metadata,
+                    chunkDeviceMessageBody(complete.bodyBytes, 2),
+                ).getOrThrow()
+            }
+            assertEquals(1L, serverSide.store.count("client-device"))
+
+            val partial = prepareDeviceMessage("incomplete", "partial-message-000001", NOW, NOW)
+            val begin = clientPeer.rpc(
+                DEVICE_SESSION_RPC_BEGIN_MESSAGE,
+                ProtoBufCodec.encode(partial.metadata),
+            )
+            assertEquals(DEVICE_SESSION_RPC_OK, begin.status)
+            clientPeer.openMessageBodyStream(partial.metadata.messageId, flowOf(byteArrayOf('i'.code.toByte())))
+            val commit = clientPeer.rpc(
+                DEVICE_SESSION_RPC_COMMIT_MESSAGE,
+                ProtoBufCodec.encode(DeviceSessionMessageCommitRequest(partial.metadata.messageId)),
+            )
+            assertEquals(DEVICE_SESSION_RPC_BAD_REQUEST, commit.status)
+            assertEquals(1L, serverSide.store.count("client-device"))
+        }
+    }
+
+    @Test
+    fun unapprovedAndRevokedEndpointsRejectBeforeBodyPersistence() = runSuspendTest {
+        DeviceSessionPeerTestPair().use { clientPeer, serverPeer ->
+            val metadata = prepareDeviceMessage("blocked", "blocked-message-00001", NOW, NOW).metadata
+
+            val unapproved = clientPeer.rpc(DEVICE_SESSION_RPC_BEGIN_MESSAGE, ProtoBufCodec.encode(metadata))
+            assertEquals(DEVICE_SESSION_RPC_NOT_FOUND, unapproved.status)
+
+            var authorized = true
+            val serverSide = messageSide(
+                peer = serverPeer,
+                peerDeviceId = "client-device",
+                connectionId = "server-connection",
+                authorization = { authorized },
+            )
+            serverPeer.setRequestHandler(serverSide.handler)
+            serverPeer.setStreamOpenHandler(serverSide.handler)
+            authorized = false
+
+            val revoked = clientPeer.rpc(DEVICE_SESSION_RPC_BEGIN_MESSAGE, ProtoBufCodec.encode(metadata))
+            assertEquals(DEVICE_SESSION_RPC_UNAUTHORIZED, revoked.status)
+            assertEquals(0L, serverSide.store.count("client-device"))
+        }
+    }
+
+    private suspend fun messageSide(
+        peer: DeviceSessionPeer,
+        peerDeviceId: String,
+        connectionId: String,
+        authorization: () -> Boolean = { true },
+    ): SessionMessageSide {
+        val identity = DeviceMessageEndpointIdentity(
+            peerDeviceId = peerDeviceId,
+            transport = DeviceMessageTransport.Session,
+            connectionId = connectionId,
+        )
+        val registry = DeviceMessageLiveEndpointRegistry()
+        val store = SessionMemoryMessageStore()
+        val coordinator = IncomingDeviceMessageCoordinator(
+            store = store,
+            endpointRegistry = registry,
+            nowMillis = { NOW + 1 },
+        )
+        val client = SessionDeviceMessageClient(peer, identity)
+        registry.register(DeviceMessageLiveEndpoint(identity, client, authorization))
+        return SessionMessageSide(
+            store = store,
+            client = client,
+            handler = DeviceSessionMessageHandler(identity, coordinator),
+        )
+    }
+
+    private companion object {
+        const val NOW = 1_700_000_000_000L
+    }
+}
+
+private data class SessionMessageSide(
+    val store: SessionMemoryMessageStore,
+    val client: SessionDeviceMessageClient,
+    val handler: DeviceSessionMessageHandler,
+)
+
+private class DeviceSessionPeerTestPair {
+    private val clientToServer = Channel<ByteArray>(Channel.UNLIMITED)
+    private val serverToClient = Channel<ByteArray>(Channel.UNLIMITED)
+    private val plan = DeviceSessionWindowPlan(
+        sessionWindowBytes = 2 * 1024 * 1024,
+        streamWindowBytes = DEVICE_SESSION_MAX_PAYLOAD_BYTES,
+        maxFileStreams = 8,
+    )
+    private val clientTransport = DeviceSessionTransport(
+        channel = TestDeviceSessionByteChannel(serverToClient, clientToServer),
+        sendPlan = plan,
+        isClient = true,
+    )
+    private val serverTransport = DeviceSessionTransport(
+        channel = TestDeviceSessionByteChannel(clientToServer, serverToClient),
+        sendPlan = plan,
+        isClient = false,
+    )
+    private val client = DeviceSessionPeer(
+        transport = clientTransport,
+        receiveCredit = DeviceSessionCredit(plan),
+        role = DeviceSessionEndpointRole.Client,
+    )
+    private val server = DeviceSessionPeer(
+        transport = serverTransport,
+        receiveCredit = DeviceSessionCredit(plan),
+        role = DeviceSessionEndpointRole.Server,
+    )
+
+    suspend fun <T> use(block: suspend (DeviceSessionPeer, DeviceSessionPeer) -> T): T = coroutineScope {
+        client.start(this)
+        server.start(this)
+        try {
+            block(client, server)
+        } finally {
+            client.close()
+            server.close()
+        }
+    }
+}
+
+private class TestDeviceSessionByteChannel(
+    private val incoming: Channel<ByteArray>,
+    private val outgoing: Channel<ByteArray>,
+) : DeviceSessionByteChannel {
+    private var current = ByteArray(0)
+    private var currentOffset = 0
+
+    override suspend fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+        while (currentOffset >= current.size) {
+            current = incoming.receiveCatching().getOrNull() ?: return -1
+            currentOffset = 0
+        }
+        val count = minOf(length, current.size - currentOffset)
+        current.copyInto(buffer, destinationOffset = offset, startIndex = currentOffset, endIndex = currentOffset + count)
+        currentOffset += count
+        return count
+    }
+
+    override suspend fun write(buffer: ByteArray, offset: Int, length: Int) {
+        outgoing.send(buffer.copyOfRange(offset, offset + length))
+    }
+
+    override suspend fun flush() = Unit
+
+    override fun close() {
+        outgoing.close()
+    }
+}
+
+private class SessionMemoryMessageStore : DeviceMessageStore {
+    private val messages = mutableListOf<DeviceStoredMessage>()
+    private var nextId = 1L
+
+    override suspend fun insertOutgoing(
+        peerDeviceId: String,
+        message: ValidatedDeviceMessage,
+        createdAtMillis: Long,
+    ): DeviceStoredMessage = unsupported()
+
+    override suspend fun updateOutgoingStatus(
+        peerDeviceId: String,
+        messageId: String,
+        status: DeviceMessageStatus,
+        receivedAtMillis: Long?,
+    ): DeviceStoredMessage = unsupported()
+
+    override suspend fun prepareExplicitRetry(peerDeviceId: String, messageId: String): DeviceStoredMessage = unsupported()
+
+    override suspend fun persistIncoming(
+        peerDeviceId: String,
+        message: ValidatedDeviceMessage,
+        receivedAtMillis: Long,
+        isRead: Boolean,
+    ): IncomingDeviceMessagePersistence {
+        val existing = find(peerDeviceId, message.metadata.messageId, DeviceMessageDirection.Incoming)
+        if (existing != null) return IncomingDeviceMessagePersistence(existing, duplicate = true)
+        val stored = DeviceStoredMessage(
+            localId = nextId++,
+            messageId = message.metadata.messageId,
+            peerDeviceId = peerDeviceId,
+            direction = DeviceMessageDirection.Incoming,
+            body = message.body,
+            bodyUtf8Length = message.metadata.utf8Length,
+            bodySha256 = message.metadata.sha256,
+            sentAtMillis = message.metadata.sentAtEpochMillis,
+            receivedAtMillis = receivedAtMillis,
+            status = DeviceMessageStatus.Received,
+            isRead = isRead,
+            createdAtMillis = receivedAtMillis,
+        )
+        messages += stored
+        return IncomingDeviceMessagePersistence(stored, duplicate = false)
+    }
+
+    override suspend fun recoverInterruptedSends(): Long = 0L
+
+    override suspend fun page(peerDeviceId: String, limit: Long, offset: Long): List<DeviceStoredMessage> =
+        messages.filter { it.peerDeviceId == peerDeviceId }
+            .sortedByDescending(DeviceStoredMessage::localId)
+            .drop(offset.toInt())
+            .take(limit.toInt())
+
+    override suspend fun pageBefore(
+        peerDeviceId: String,
+        beforeSentAtMillis: Long,
+        beforeLocalId: Long,
+        limit: Long,
+    ): List<DeviceStoredMessage> = unsupported()
+
+    override suspend fun conversations(): List<DeviceConversationSummary> = unsupported()
+
+    override suspend fun conversation(peerDeviceId: String): DeviceConversationSummary? = unsupported()
+
+    override suspend fun count(peerDeviceId: String): Long = messages.count { it.peerDeviceId == peerDeviceId }.toLong()
+
+    override suspend fun find(
+        peerDeviceId: String,
+        messageId: String,
+        direction: DeviceMessageDirection,
+    ): DeviceStoredMessage? = messages.firstOrNull { item ->
+        item.peerDeviceId == peerDeviceId && item.messageId == messageId && item.direction == direction
+    }
+
+    override suspend fun markConversationRead(peerDeviceId: String) = Unit
+
+    override suspend fun deleteConversation(peerDeviceId: String) {
+        messages.removeAll { it.peerDeviceId == peerDeviceId }
+    }
+
+    private fun <T> unsupported(): T = throw DeviceMessagePersistenceException("unsupported test operation")
+}

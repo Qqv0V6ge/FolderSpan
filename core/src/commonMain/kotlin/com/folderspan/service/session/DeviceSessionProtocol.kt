@@ -1,5 +1,6 @@
 package com.folderspan.service.session
 
+import com.folderspan.service.message.DeviceMessageReceipt
 import com.folderspan.utils.ProtoBufCodec
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
@@ -30,10 +31,13 @@ internal const val DEVICE_SESSION_RPC_BOOKMARK_UPDATE = "BookmarkUpdate"
 internal const val DEVICE_SESSION_RPC_BOOKMARK_DELETE = "BookmarkDelete"
 internal const val DEVICE_SESSION_RPC_BOOKMARK_REORDER = "BookmarkReorder"
 internal const val DEVICE_SESSION_RPC_CREATE_EMPTY_DIRECTORIES = "CreateEmptyDirectories"
+internal const val DEVICE_SESSION_RPC_BEGIN_MESSAGE = "BeginMessage"
+internal const val DEVICE_SESSION_RPC_COMMIT_MESSAGE = "CommitMessage"
 
 internal const val DEVICE_SESSION_STREAM_WRITE = "Write"
 internal const val DEVICE_SESSION_STREAM_READ = "Read"
 internal const val DEVICE_SESSION_STREAM_MANIFEST = "Manifest"
+internal const val DEVICE_SESSION_STREAM_MESSAGE_BODY = "MessageBody"
 
 internal const val DEVICE_SESSION_CONTROL_REQUEST_PREFIX: Byte = 1
 internal const val DEVICE_SESSION_CONTROL_RESPONSE_PREFIX: Byte = 2
@@ -44,6 +48,8 @@ internal const val DEVICE_SESSION_RPC_FORBIDDEN = 2
 internal const val DEVICE_SESSION_RPC_BAD_REQUEST = 3
 internal const val DEVICE_SESSION_RPC_NOT_FOUND = 4
 internal const val DEVICE_SESSION_RPC_INTERNAL = 5
+internal const val DEVICE_SESSION_RPC_RATE_LIMITED = 6
+internal const val DEVICE_SESSION_RPC_CONFLICT = 7
 
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
@@ -140,6 +146,25 @@ internal data class DeviceSessionManifestEntry(
 @Serializable
 internal data class DeviceSessionDirectoryManifest(
     @ProtoNumber(1) val entries: List<DeviceSessionManifestEntry> = emptyList(),
+)
+
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+internal data class DeviceSessionMessageBeginResponse(
+    @ProtoNumber(1) val ready: Boolean,
+    @ProtoNumber(2) val receipt: DeviceMessageReceipt? = null,
+)
+
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+internal data class DeviceSessionMessageCommitRequest(
+    @ProtoNumber(1) val messageId: String,
+)
+
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+internal data class DeviceSessionMessageBodyOpen(
+    @ProtoNumber(1) val messageId: String,
 )
 
 internal const val DEVICE_SESSION_CONTROL_MAX_MESSAGE_BYTES = 16 * 1024 * 1024

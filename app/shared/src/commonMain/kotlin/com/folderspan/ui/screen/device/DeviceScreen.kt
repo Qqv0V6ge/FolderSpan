@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.Message
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme.colorScheme
@@ -545,6 +546,12 @@ class DeviceScreen : AppScreenRoute {
                         }
                     },
                     actions = {
+                        IconButton(onClick = { navigator.push(DeviceMessagesScreen()) }) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.Message,
+                                contentDescription = AppStrings.device_messages,
+                            )
+                        }
                         IconToggleButton(
                             checked = searchQuery.isNotBlank(),
                             onCheckedChange = {

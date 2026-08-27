@@ -5,9 +5,9 @@ import com.folderspan.service.data.SerializableResult
 import com.folderspan.service.data.toResult
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.ProtoBufCodec
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
@@ -19,16 +19,36 @@ internal class DeviceSessionRpcException(
     message: String,
 ) : IllegalStateException(message)
 
+internal interface DeviceSessionIncomingStream {
+    suspend fun onData(chunk: ByteArray)
+
+    suspend fun onTrailer(payload: ByteArray) = Unit
+
+    suspend fun onReset() = Unit
+}
+
+internal fun interface DeviceSessionStreamOpenHandler {
+    suspend fun open(
+        streamId: Int,
+        open: DeviceSessionStreamOpen,
+    ): DeviceSessionIncomingStream?
+}
+
 internal class DeviceSessionPeer(
     private val transport: DeviceSessionTransport,
     private val receiveCredit: DeviceSessionCredit,
+    private val role: DeviceSessionEndpointRole = DeviceSessionEndpointRole.Client,
 ) {
     private val mutex = Mutex()
-    private val pending = HashMap<Int, CompletableDeferred<DeviceSessionControlResponse>>()
     private val streamData = HashMap<Int, Channel<ByteArray>>()
     private val streamTrailers = HashMap<Int, CompletableDeferred<ByteArray>>()
+    private val incomingStreams = HashMap<Int, DeviceSessionIncomingStream>()
     private val controlAssembler = DeviceSessionControlAssembler()
-    private var nextRequestId = 1
+    private var requestHandler: DeviceSessionRequestHandler? = null
+    private var streamOpenHandler: DeviceSessionStreamOpenHandler? = null
+    private var closeHandler: (suspend () -> Unit)? = null
+    private var closeNotified = false
+    private var controlEndpoint: DeviceSessionControlEndpoint? = null
     private var dispatcherJob: Job? = null
 
     val connection: DeviceSessionConnection
@@ -36,23 +56,36 @@ internal class DeviceSessionPeer(
 
     fun start(scope: CoroutineScope): Job {
         LogKit.i("设备会话对端调度启动")
+        check(controlEndpoint == null) { "Device session peer already started" }
+        controlEndpoint = DeviceSessionControlEndpoint(
+            connection = connection,
+            role = role,
+            scope = scope,
+            requestHandler = requestHandler,
+        )
         val transportJob = transport.start(scope)
         dispatcherJob = scope.launch { dispatchIncoming() }
         return transportJob
     }
 
+    suspend fun setRequestHandler(handler: DeviceSessionRequestHandler?) {
+        requestHandler = handler
+        controlEndpoint?.setRequestHandler(handler)
+    }
+
+    suspend fun setStreamOpenHandler(handler: DeviceSessionStreamOpenHandler?) {
+        mutex.withLock { streamOpenHandler = handler }
+    }
+
+    suspend fun setCloseHandler(handler: (suspend () -> Unit)?) {
+        mutex.withLock { closeHandler = handler }
+    }
+
     suspend fun rpc(method: String, payload: ByteArray): DeviceSessionControlResponse {
-        val requestId = mutex.withLock { nextRequestId++ }
-        val waiter = CompletableDeferred<DeviceSessionControlResponse>()
-        mutex.withLock { pending[requestId] = waiter }
-        LogKit.d("设备会话 RPC 发送: id=$requestId method=$method payload=${payload.size}")
-        connection.sendControl(
-            DeviceSessionProtocol.encodeControlRequest(
-                DeviceSessionControlRequest(requestId = requestId, method = method, payload = payload),
-            )
-        )
-        val response = waiter.await()
-        LogKit.d("设备会话 RPC 返回: id=$requestId method=$method status=${response.status} payload=${response.payload.size}")
+        val endpoint = controlEndpoint ?: throw DeviceSessionClosedException("device session peer not started")
+        LogKit.d("设备会话 RPC 发送: method=$method payload=${payload.size}")
+        val response = endpoint.rpc(method, payload)
+        LogKit.d("设备会话 RPC 返回: method=$method status=${response.status} payload=${response.payload.size}")
         return response
     }
 
@@ -148,23 +181,47 @@ internal class DeviceSessionPeer(
         }
     }
 
+    suspend fun openMessageBodyStream(
+        messageId: String,
+        data: Flow<ByteArray>,
+    ) {
+        val streamId = connection.openStream(
+            DeviceSessionProtocol.encodeStreamOpen(
+                DeviceSessionStreamOpen(
+                    kind = DEVICE_SESSION_STREAM_MESSAGE_BODY,
+                    payload = ProtoBufCodec.encode(DeviceSessionMessageBodyOpen(messageId)),
+                ),
+            ),
+        )
+        try {
+            data.collect { chunk ->
+                if (chunk.isNotEmpty()) connection.sendData(streamId, chunk)
+            }
+            connection.sendTrailer(streamId)
+        } catch (error: Throwable) {
+            runCatching { connection.sendRst(streamId) }
+            throw error
+        }
+    }
+
     suspend fun ping(payload: ByteArray): ByteArray = connection.ping(payload)
 
     suspend fun close() {
         LogKit.i("设备会话对端关闭")
-        val waiters = mutex.withLock {
-            pending.values.toList().also { pending.clear() }
+        notifyClosed()
+        controlEndpoint?.close()
+        val handlers = mutex.withLock {
+            incomingStreams.values.toList().also { incomingStreams.clear() }
         }
-        waiters.forEach { waiter ->
-            waiter.completeExceptionally(DeviceSessionClosedException())
-        }
+        handlers.forEach { handler -> runCatching { handler.onReset() } }
         transport.close()
         dispatcherJob?.cancel()
     }
 
     private suspend fun dispatchIncoming() {
-        for (frame in connection.incomingEvents) {
-            when (frame.type) {
+        try {
+            for (frame in connection.incomingEvents) {
+                when (frame.type) {
                 DeviceSessionFrameType.Data -> {
                     if (frame.streamId == DEVICE_SESSION_CONTROL_STREAM_ID) {
                         val messages = try {
@@ -179,33 +236,79 @@ internal class DeviceSessionPeer(
                         if (channel != null) {
                             receiveCredit.grant(frame.streamId, frame.payload.size)
                             channel.send(frame.payload)
+                        } else {
+                            val handler = mutex.withLock { incomingStreams[frame.streamId] }
+                            if (handler != null) {
+                                receiveCredit.grant(frame.streamId, frame.payload.size)
+                                handler.onData(frame.payload)
+                                connection.sendWindowUpdate(frame.streamId, frame.payload.size)
+                            }
                         }
                     }
                 }
+                DeviceSessionFrameType.Open -> handleOpen(frame)
                 DeviceSessionFrameType.Trailer -> {
                     val channel = mutex.withLock { streamData.remove(frame.streamId) }
                     val trailer = mutex.withLock { streamTrailers.remove(frame.streamId) }
+                    val handler = mutex.withLock { incomingStreams.remove(frame.streamId) }
                     channel?.close()
                     trailer?.complete(frame.payload)
+                    handler?.onTrailer(frame.payload)
                 }
-                DeviceSessionFrameType.Rst, DeviceSessionFrameType.GoAway -> {
-                    LogKit.w("设备会话收到关闭帧: type=${frame.type} stream=${frame.streamId}")
+                DeviceSessionFrameType.Rst -> {
+                    LogKit.w("设备会话收到 RST: stream=${frame.streamId}")
+                    val channel = mutex.withLock { streamData.remove(frame.streamId) }
+                    val trailer = mutex.withLock { streamTrailers.remove(frame.streamId) }
+                    val handler = mutex.withLock { incomingStreams.remove(frame.streamId) }
+                    val error = DeviceSessionIoException("stream reset: ${frame.streamId}")
+                    channel?.close(error)
+                    trailer?.completeExceptionally(error)
+                    handler?.onReset()
+                }
+                DeviceSessionFrameType.GoAway -> {
+                    LogKit.w("设备会话收到 GOAWAY")
                     close()
                     return
                 }
-                else -> Unit
+                    else -> Unit
+                }
             }
+        } finally {
+            notifyClosed()
+            controlEndpoint?.close()
+            val handlers = mutex.withLock {
+                incomingStreams.values.toList().also { incomingStreams.clear() }
+            }
+            handlers.forEach { handler -> runCatching { handler.onReset() } }
         }
     }
 
-    private suspend fun handleControl(payload: ByteArray) {
-        when (val decoded = DeviceSessionProtocol.decodeControlMessage(payload)) {
-            is DeviceSessionControlResponse -> {
-                val waiter = mutex.withLock { pending.remove(decoded.requestId) }
-                waiter?.complete(decoded)
-            }
-            else -> Unit
+    private suspend fun notifyClosed() {
+        val handler = mutex.withLock {
+            if (closeNotified) return
+            closeNotified = true
+            closeHandler
         }
+        handler?.invoke()
+    }
+
+    private suspend fun handleControl(payload: ByteArray) {
+        controlEndpoint?.handle(payload)
+    }
+
+    private suspend fun handleOpen(frame: DeviceSessionFrame) {
+        val open = runCatching { DeviceSessionProtocol.decodeStreamOpen(frame.payload) }.getOrNull()
+        val handler = mutex.withLock { streamOpenHandler }
+        if (open == null || handler == null) {
+            connection.sendRst(frame.streamId)
+            return
+        }
+        val incoming = runCatching { handler.open(frame.streamId, open) }.getOrNull()
+        if (incoming == null) {
+            connection.sendRst(frame.streamId)
+            return
+        }
+        mutex.withLock { incomingStreams[frame.streamId] = incoming }
     }
 
     private fun rpcFailure(response: DeviceSessionControlResponse): Throwable {

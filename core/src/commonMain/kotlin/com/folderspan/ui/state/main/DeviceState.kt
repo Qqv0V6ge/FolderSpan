@@ -48,6 +48,14 @@ import com.folderspan.service.http.server.selectAdvertisedHttpHost
 import com.folderspan.service.http.tls.DEVICE_CERTIFICATE_FINGERPRINT_MISMATCH_MESSAGE
 import com.folderspan.service.http.tls.containsMessage
 import com.folderspan.service.http.tls.normalizeTlsFingerprintSha256
+import com.folderspan.service.message.DeviceMessageLiveEndpointRegistry
+import com.folderspan.service.message.DeviceConversationSummary
+import com.folderspan.service.message.DeviceMessageEndpointIdentity
+import com.folderspan.service.message.DeviceMessageService
+import com.folderspan.service.message.DeviceStoredMessage
+import com.folderspan.service.message.DeviceMessageTransport
+import com.folderspan.service.message.IncomingDeviceMessageCoordinator
+import com.folderspan.service.message.SqlDelightDeviceMessageStore
 import com.folderspan.service.path.DevicePathService
 import com.folderspan.service.session.DeviceLanBeaconListener
 import com.folderspan.service.session.DeviceLanBeacons
@@ -141,6 +149,18 @@ internal fun isDiscoveryScanSourceAddress(address: String): Boolean {
     return octets[0] != 198 || octets[1] !in 18..19
 }
 
+internal fun resolveDeviceMessageEndpointSelection(
+    selected: DeviceMessageEndpointIdentity?,
+    preferred: Pair<String, DeviceMessageTransport>?,
+    liveEndpoints: Set<DeviceMessageEndpointIdentity>,
+): DeviceMessageEndpointIdentity? {
+    if (selected != null && selected in liveEndpoints) return selected
+    val (peerDeviceId, transport) = preferred ?: return null
+    return liveEndpoints.singleOrNull { identity ->
+        identity.peerDeviceId == peerDeviceId && identity.transport == transport
+    }
+}
+
 class DeviceState : KoinComponent, AccountDeviceAutomation {
     private val database by inject<FolderSpanDatabase>()
     private val shareHistoryStore by inject<ShareHistoryStore>()
@@ -152,6 +172,144 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
     private val accountDeviceTrustRefreshTrigger by inject<AccountDeviceTrustRefreshTrigger>()
     private val accountDeviceNonceReplayCache by inject<AccountDeviceNonceReplayCache>()
     private val mainScope = MainScope()
+    internal val deviceMessageStore by lazy { SqlDelightDeviceMessageStore(database) }
+    internal val deviceMessageEndpointRegistry = DeviceMessageLiveEndpointRegistry()
+    private val _deviceMessageConversations = MutableStateFlow<List<DeviceConversationSummary>>(emptyList())
+    val deviceMessageConversations: StateFlow<List<DeviceConversationSummary>> = _deviceMessageConversations
+    private val _deviceMessageRevision = MutableStateFlow(0L)
+    val deviceMessageRevision: StateFlow<Long> = _deviceMessageRevision
+    val deviceMessageLiveEndpoints: StateFlow<Set<DeviceMessageEndpointIdentity>> =
+        deviceMessageEndpointRegistry.liveEndpoints
+    private val _selectedDeviceMessageEndpoint = MutableStateFlow<DeviceMessageEndpointIdentity?>(null)
+    val selectedDeviceMessageEndpoint: StateFlow<DeviceMessageEndpointIdentity?> =
+        _selectedDeviceMessageEndpoint
+    private var selectedDeviceMessageTransport: Pair<String, DeviceMessageTransport>? = null
+    private val _openDeviceMessageConversationId = MutableStateFlow<String?>(null)
+    internal val incomingDeviceMessageCoordinator by lazy {
+        IncomingDeviceMessageCoordinator(
+            store = deviceMessageStore,
+            endpointRegistry = deviceMessageEndpointRegistry,
+            isConversationOpen = { peerDeviceId ->
+                _openDeviceMessageConversationId.value == peerDeviceId
+            },
+            onIncomingPersisted = {
+                mainScope.launch { refreshDeviceMessageConversations() }
+            },
+        )
+    }
+    internal val deviceMessageService by lazy {
+        DeviceMessageService(
+            store = deviceMessageStore,
+            endpointRegistry = deviceMessageEndpointRegistry,
+            onOutgoingChanged = {
+                mainScope.launch { refreshDeviceMessageConversations() }
+            },
+        )
+    }
+
+    suspend fun refreshDeviceMessageConversations() {
+        _deviceMessageConversations.value = deviceMessageStore.conversations()
+        _deviceMessageRevision.value += 1L
+    }
+
+    suspend fun loadDeviceMessagePage(
+        peerDeviceId: String,
+        limit: Long = 50L,
+        offset: Long = 0L,
+    ): List<DeviceStoredMessage> = deviceMessageStore.page(peerDeviceId, limit, offset)
+
+    suspend fun loadOlderDeviceMessages(
+        peerDeviceId: String,
+        beforeSentAtMillis: Long,
+        beforeLocalId: Long,
+        limit: Long = 50L,
+    ): List<DeviceStoredMessage> = deviceMessageStore.pageBefore(
+        peerDeviceId = peerDeviceId,
+        beforeSentAtMillis = beforeSentAtMillis,
+        beforeLocalId = beforeLocalId,
+        limit = limit,
+    )
+
+    fun availableDeviceMessageEndpoints(peerDeviceId: String): List<DeviceMessageEndpointIdentity> =
+        deviceMessageLiveEndpoints.value
+            .filter { identity -> identity.peerDeviceId == peerDeviceId }
+            .sortedWith(compareBy<DeviceMessageEndpointIdentity> { it.transport.name }.thenBy { it.connectionId })
+
+    fun resolveDeviceMessageEndpoint(device: SocketDevice): DeviceMessageEndpointIdentity? {
+        val transport = when (device.transportType) {
+            DeviceTransportType.Session -> DeviceMessageTransport.Session
+            DeviceTransportType.WebRtc -> DeviceMessageTransport.WebRtc
+        }
+        return deviceMessageLiveEndpoints.value.singleOrNull { identity ->
+            identity.peerDeviceId == device.id && identity.transport == transport
+        }
+    }
+
+    fun selectDeviceMessageEndpoint(identity: DeviceMessageEndpointIdentity?): Boolean {
+        if (identity != null && identity !in deviceMessageLiveEndpoints.value) return false
+        _selectedDeviceMessageEndpoint.value = identity
+        selectedDeviceMessageTransport = identity?.let { it.peerDeviceId to it.transport }
+        return true
+    }
+
+    fun selectDeviceMessageEndpoint(device: SocketDevice): DeviceMessageEndpointIdentity? =
+        resolveDeviceMessageEndpoint(device)?.also { identity ->
+            _selectedDeviceMessageEndpoint.value = identity
+            selectedDeviceMessageTransport = identity.peerDeviceId to identity.transport
+        }
+
+    fun openDeviceMessageConversation(
+        peerDeviceId: String,
+        endpointIdentity: DeviceMessageEndpointIdentity?,
+    ) {
+        _openDeviceMessageConversationId.value = peerDeviceId
+        _selectedDeviceMessageEndpoint.value = endpointIdentity?.takeIf { identity ->
+            identity.peerDeviceId == peerDeviceId && identity in deviceMessageLiveEndpoints.value
+        }
+        selectedDeviceMessageTransport = _selectedDeviceMessageEndpoint.value?.let { identity ->
+            identity.peerDeviceId to identity.transport
+        }
+        mainScope.launch {
+            deviceMessageStore.markConversationRead(peerDeviceId)
+            refreshDeviceMessageConversations()
+        }
+    }
+
+    fun closeDeviceMessageConversation(peerDeviceId: String) {
+        if (_openDeviceMessageConversationId.value == peerDeviceId) {
+            _openDeviceMessageConversationId.value = null
+            _selectedDeviceMessageEndpoint.value = null
+            selectedDeviceMessageTransport = null
+        }
+    }
+
+    suspend fun sendDeviceMessage(
+        endpointIdentity: DeviceMessageEndpointIdentity,
+        body: String,
+    ): Result<DeviceStoredMessage> {
+        val result = deviceMessageService.send(endpointIdentity, body)
+        refreshDeviceMessageConversations()
+        return result
+    }
+
+    suspend fun retryDeviceMessage(
+        endpointIdentity: DeviceMessageEndpointIdentity,
+        messageId: String,
+    ): Result<DeviceStoredMessage> {
+        val result = deviceMessageService.retry(endpointIdentity, messageId)
+        refreshDeviceMessageConversations()
+        return result
+    }
+
+    suspend fun deleteDeviceMessageConversation(peerDeviceId: String) {
+        deviceMessageStore.deleteConversation(peerDeviceId)
+        if (_openDeviceMessageConversationId.value == peerDeviceId) {
+            _openDeviceMessageConversationId.value = null
+            _selectedDeviceMessageEndpoint.value = null
+            selectedDeviceMessageTransport = null
+        }
+        refreshDeviceMessageConversations()
+    }
     private val notificationConfig = NotificationFactoryConfig(
         showInBell = true,
         showInBanner = true,
@@ -186,6 +344,8 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
             } ?: getDefaultColorScheme(isDark)
             DeviceThemeResponse(colorScheme = colorScheme.toSerializable())
         },
+        deviceMessageEndpointRegistry = deviceMessageEndpointRegistry,
+        incomingDeviceMessageCoordinator = incomingDeviceMessageCoordinator,
     )
     private val browserWebRtcController = MultiPeerWebRtcController(
         scope = mainScope,
@@ -205,6 +365,8 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
                 mimeType = null,
             )
         },
+        deviceMessageEndpointRegistry = deviceMessageEndpointRegistry,
+        incomingDeviceMessageCoordinator = incomingDeviceMessageCoordinator,
     )
 
     private val _isDeviceAdd: MutableStateFlow<Boolean> = MutableStateFlow(false)
@@ -475,6 +637,19 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
     }
 
     init {
+        mainScope.launch {
+            deviceMessageStore.recoverInterruptedSends()
+            refreshDeviceMessageConversations()
+        }
+        deviceMessageLiveEndpoints
+            .onEach { endpoints ->
+                _selectedDeviceMessageEndpoint.value = resolveDeviceMessageEndpointSelection(
+                    selected = _selectedDeviceMessageEndpoint.value,
+                    preferred = selectedDeviceMessageTransport,
+                    liveEndpoints = endpoints,
+                )
+            }
+            .launchIn(mainScope)
         remoteDeviceConnectionMonitor.start()
         if (PlatformType != DeviceType.JS) {
             lanBeaconListener.start()

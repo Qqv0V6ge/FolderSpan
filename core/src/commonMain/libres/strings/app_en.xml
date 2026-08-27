@@ -1948,7 +1948,7 @@
     <string name="ui_arg0_connection_failed_arg1">${arg0} Connection failed: ${arg1}</string>
     <string name="ui_arg0_arg1_speed_arg2">(${arg0}/${arg1}), speed ${arg2},</string>
     <string name="ui_http_device_heartbeat_failed_disconnected_id_arg0_message_arg1">HTTP device heartbeat failed and disconnected: id=${arg0}, message=${arg1}</string>
-    <string name="ui_http_device_connection_failed_id_arg0_host_arg1_arg2">HTTP device connection failed: id=${arg0}, host=${arg1}:${arg2},</string>
+    <string name="ui_http_device_connection_failed_id_arg0_host_arg1_arg2">TLS session device connection failed: id=${arg0}, host=${arg1}:${arg2},</string>
     <string name="ui_webrtc_auto_approval_failed_failed_generate_access_token_device">WebRTC auto-approval failed: Failed to generate access token for device ${arg0}</string>
     <string name="ui_webrtc_connection_approval_failed_failed_generate_access_token_device">WebRTC connection approval failed: Failed to generate access token for device ${arg0}</string>
     <string name="ui_task_execution_exception_taskkey_arg0">Task execution exception: taskKey=${arg0}</string>
@@ -2624,4 +2624,36 @@
     <string name="ui_clipboard_url_validation_user_agent_required">User-Agent cannot be empty.</string>
     <string name="ui_clipboard_url_validation_user_agent_too_long">User-Agent is too long.</string>
     <string name="ui_clipboard_url_validation_user_agent_control">User-Agent contains invalid control characters.</string>
+    <string name="device_messages">Device messages</string>
+    <string name="device_message_history">Message history</string>
+    <string name="device_message_no_conversations">No device messages yet</string>
+    <string name="device_message_no_history">No messages in this conversation</string>
+    <string name="device_message_online">Online · sending available</string>
+    <string name="device_message_offline">Offline · history only</string>
+    <string name="device_message_choose_connection">Choose a connected transport before sending</string>
+    <string name="device_message_session_connection">TLS Session</string>
+    <string name="device_message_webrtc_connection">WebRTC</string>
+    <string name="device_message_input_placeholder">Message this device</string>
+    <string name="device_message_body_too_large">Messages can contain at most 1 MiB of UTF-8 text</string>
+    <string name="device_message_sending">Sending</string>
+    <string name="device_message_delivered">Delivered</string>
+    <string name="device_message_failed">Failed</string>
+    <string name="device_message_unconfirmed">Delivery unconfirmed</string>
+    <string name="device_message_received">Received</string>
+    <string name="device_message_retry">Retry</string>
+    <string name="device_message_show_more">Show more</string>
+    <string name="device_message_show_less">Show less</string>
+    <string name="device_message_delete_conversation">Delete local conversation</string>
+    <string name="device_message_delete_confirm_title">Delete this local conversation?</string>
+    <string name="device_message_delete_confirm_body">This removes the history only from this device. The remote copy is not deleted.</string>
+    <string name="device_message_load_older">Load older messages</string>
+    <string name="device_message_offline_send_disabled">Connect and authorize this device before sending</string>
+    <string name="device_message_rate_limited">The receiving device is accepting messages too quickly. Try again later.</string>
+    <string name="device_message_storage_failed">The receiving device could not store the message</string>
+    <string name="device_message_connection_lost">The device connection was lost</string>
+    <string name="device_message_send_failed">Message could not be sent</string>
+    <string name="device_message_unread_count">${arg0} unread</string>
+    <string name="device_message_bytes_count">${arg0} / 1,048,576 bytes</string>
+    <string name="device_message_long_transfer">Sending long message…</string>
+    <string name="device_message_copy">Copy message</string>
 </resources>

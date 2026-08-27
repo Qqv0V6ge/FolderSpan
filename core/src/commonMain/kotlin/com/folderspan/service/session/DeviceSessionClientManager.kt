@@ -51,6 +51,11 @@ import com.folderspan.service.http.client.toHttpConnectType
 import com.folderspan.service.http.tls.DEVICE_CERTIFICATE_FINGERPRINT_MISMATCH_MESSAGE
 import com.folderspan.service.http.tls.TrustedDeviceCertificateStore
 import com.folderspan.service.http.tls.createDeviceIdentityProof
+import com.folderspan.service.message.DeviceMessageClient
+import com.folderspan.service.message.DeviceMessageEndpointIdentity
+import com.folderspan.service.message.DeviceMessageLiveEndpoint
+import com.folderspan.service.message.DeviceMessageTransport
+import com.folderspan.service.message.newDeviceMessageId
 import com.folderspan.service.operation.HttpTransferRuntimeMemoryStatus
 import com.folderspan.service.operation.HttpTransferStatus
 import com.folderspan.service.path.DevicePathClient
@@ -91,7 +96,11 @@ class DeviceSessionClientManager : KoinComponent {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var cancelConnectCallback: (suspend (HttpRouteDisconnectReason) -> Unit)? = null
     private var peer: DeviceSessionPeer? = null
+    private var messageEndpointIdentity: DeviceMessageEndpointIdentity? = null
+    private var messageAuthorized = false
     private var heartbeatJob: Job? = null
+    internal var deviceMessageClient: DeviceMessageClient? = null
+        private set
     lateinit var fileRouteClient: DeviceFileClient
     lateinit var pathRouteClient: DevicePathClient
     lateinit var bookmarkRouteClient: DeviceBookmarkClient
@@ -136,6 +145,7 @@ class DeviceSessionClientManager : KoinComponent {
         val receivePlan = DeviceSessionWindowPlan.fromMemory(HttpTransferRuntimeMemoryStatus.unknown())
         val transport = DeviceSessionTransport(channel = channel, sendPlan = sendPlan, isClient = true)
         val session = DeviceSessionPeer(transport, DeviceSessionCredit(receivePlan))
+        session.setCloseHandler { cleanupMessageEndpoint() }
         session.start(scope)
         peer = session
         try {
@@ -166,6 +176,28 @@ class DeviceSessionClientManager : KoinComponent {
                 onSuccess = { deviceState.markHttpDeviceSeen(connectDevice.id) },
                 onFailure = { handleCancelConnect() },
             )
+            val endpointIdentity = DeviceMessageEndpointIdentity(
+                peerDeviceId = connectDevice.id,
+                transport = DeviceMessageTransport.Session,
+                connectionId = newDeviceMessageId(),
+            )
+            val messageHandler = DeviceSessionMessageHandler(
+                endpointIdentity = endpointIdentity,
+                coordinator = deviceState.incomingDeviceMessageCoordinator,
+            )
+            session.setRequestHandler(messageHandler)
+            session.setStreamOpenHandler(messageHandler)
+            val messageClient = SessionDeviceMessageClient(session, endpointIdentity)
+            messageAuthorized = true
+            messageEndpointIdentity = endpointIdentity
+            deviceMessageClient = messageClient
+            deviceState.deviceMessageEndpointRegistry.register(
+                DeviceMessageLiveEndpoint(
+                    identity = endpointIdentity,
+                    client = messageClient,
+                    isAuthorized = { messageAuthorized && peer === session },
+                ),
+            )
             withContext(Dispatchers.Main) {
                 upsertSocketDevice(connectDevice, resolvedConnectType, connectResponse.token, this@DeviceSessionClientManager)
             }
@@ -173,6 +205,7 @@ class DeviceSessionClientManager : KoinComponent {
             LogKit.i("设备会话已绑定: id=${connectDevice.id}")
         } catch (error: Throwable) {
             LogKit.e("设备会话连接失败: id=${connectDevice.id} message=${error.message}", error)
+            cleanupMessageEndpoint()
             session.close()
             throw error
         }
@@ -186,14 +219,21 @@ class DeviceSessionClientManager : KoinComponent {
                 try {
                     cancelConnectCallback?.invoke(HttpRouteDisconnectReason.Explicit)
                 } finally {
+                    cleanupMessageEndpoint()
                     cleanupConnectedDevice(ConnectType.UnConnect)
                     peer?.close()
                     scope.cancel()
                 }
             }
         } else {
-            scope.launch { peer?.close() }
-            scope.cancel()
+            scope.launch {
+                try {
+                    cleanupMessageEndpoint()
+                    peer?.close()
+                } finally {
+                    scope.cancel()
+                }
+            }
         }
         return true
     }
@@ -269,9 +309,21 @@ class DeviceSessionClientManager : KoinComponent {
         try {
             cancelConnectCallback?.invoke(HttpRouteDisconnectReason.Unauthorized)
         } finally {
+            cleanupMessageEndpoint()
             cleanupConnectedDevice(ConnectType.UnConnect)
             peer?.close()
             scope.cancel()
+        }
+    }
+
+    private suspend fun cleanupMessageEndpoint() {
+        messageAuthorized = false
+        val identity = messageEndpointIdentity ?: return
+        deviceState.incomingDeviceMessageCoordinator.discardEndpoint(identity)
+        deviceState.deviceMessageEndpointRegistry.unregister(identity)
+        if (messageEndpointIdentity == identity) {
+            messageEndpointIdentity = null
+            deviceMessageClient = null
         }
     }
 

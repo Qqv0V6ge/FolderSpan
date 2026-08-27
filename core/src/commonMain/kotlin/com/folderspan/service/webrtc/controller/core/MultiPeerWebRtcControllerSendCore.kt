@@ -11,7 +11,21 @@ import com.folderspan.service.data.SerializableResult
 import com.folderspan.service.data.toResult
 import com.folderspan.service.file.DeviceFileCopyService
 import com.folderspan.service.file.DeviceFileService
+import com.folderspan.service.message.DeviceMessageBeginResult
+import com.folderspan.service.message.DeviceMessageClient
+import com.folderspan.service.message.DeviceMessageEndpointIdentity
+import com.folderspan.service.message.DeviceMessageMetadata
+import com.folderspan.service.message.DeviceMessageReceipt
+import com.folderspan.service.message.DeviceMessageTransferError
+import com.folderspan.service.message.DeviceMessageTransferException
 import com.folderspan.service.path.DevicePathService
+import com.folderspan.service.webrtc.WebRtcDeviceMessageBeginResponse
+import com.folderspan.service.webrtc.WebRtcDeviceMessageBodyFrame
+import com.folderspan.service.webrtc.WebRtcDeviceMessageClient
+import com.folderspan.service.webrtc.decodeWebRtcDeviceMessageBeginResponse
+import com.folderspan.service.webrtc.decodeWebRtcDeviceMessageError
+import com.folderspan.service.webrtc.encodeWebRtcDeviceMessageBodyFrame
+import com.folderspan.service.webrtc.resolveWebRtcDeviceMessageChunkBytes
 import com.folderspan.service.webrtc.models.*
 import com.folderspan.service.webrtc.signaling.SignalingMessage
 import com.folderspan.service.webrtc.signaling.asTargetDevice
@@ -24,6 +38,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.decodeFromByteArray
+import kotlinx.serialization.encodeToByteArray
 import kotlinx.serialization.protobuf.ProtoBuf
 import kotlin.math.min
 import kotlin.random.Random
@@ -57,6 +72,83 @@ abstract class MultiPeerWebRtcControllerSendCore(
     themeProvider = themeProvider,
     incomingFileChunkWriterFactory = incomingFileChunkWriterFactory,
 ) {
+    override fun createWebRtcDeviceMessageClient(
+        session: PeerSession,
+        identity: DeviceMessageEndpointIdentity,
+    ): DeviceMessageClient = WebRtcDeviceMessageClient(
+        endpointIdentity = identity,
+        chunkBytesProvider = {
+            resolveWebRtcDeviceMessageChunkBytes(
+                remoteChunkPayloadBytes = session.remoteTransportCapabilities?.maxChunkPayloadBytes,
+                remoteFrameBytes = session.remoteTransportCapabilities?.maxFrameBytes,
+            )
+        },
+        beginMessage = { metadata -> requestWebRtcDeviceMessageBegin(session, metadata) },
+        sendBodyFrame = { frame -> sendWebRtcDeviceMessageBodyFrame(session, identity, frame) },
+        commitMessage = { messageId -> requestWebRtcDeviceMessageCommit(session, messageId) },
+    )
+
+    private suspend fun requestWebRtcDeviceMessageBegin(
+        session: PeerSession,
+        metadata: DeviceMessageMetadata,
+    ): Result<DeviceMessageBeginResult> = requestDeviceRpc(
+        remoteId = session.remoteId,
+        method = WebRtcDeviceRpcMethod.BeginMessage,
+        requestPayload = ProtoBuf.encodeToByteArray(metadata),
+    ) { envelope ->
+        if (envelope.errorMessage.isNotBlank()) {
+            return@requestDeviceRpc Result.failure(decodeWebRtcDeviceMessageError(envelope.errorMessage))
+        }
+        runCatching {
+            val response = decodeWebRtcDeviceMessageBeginResponse(envelope.payload)
+            if (response.alreadyPersisted) {
+                DeviceMessageBeginResult.AlreadyPersisted(
+                    response.receipt
+                        ?: throw DeviceMessageTransferException(DeviceMessageTransferError.ReceiptMismatch),
+                )
+            } else {
+                DeviceMessageBeginResult.Ready
+            }
+        }
+    }
+
+    private suspend fun sendWebRtcDeviceMessageBodyFrame(
+        session: PeerSession,
+        identity: DeviceMessageEndpointIdentity,
+        bodyFrame: WebRtcDeviceMessageBodyFrame,
+    ): Boolean {
+        if (!session.messageEndpointActive ||
+            session.messageEndpointIdentity != identity ||
+            peerSessions[session.remoteId] !== session ||
+            session.remoteId !in approvedPeerIds ||
+            !session.isConnected()
+        ) {
+            return false
+        }
+        val channel = session.primaryChannel() ?: return false
+        val frame = wrapFrame(frameDeviceMessageBody, encodeWebRtcDeviceMessageBodyFrame(bodyFrame))
+        val remoteFrameLimit = session.remoteTransportCapabilities?.maxFrameBytes
+            ?: WEB_RTC_MAX_DATA_CHANNEL_FRAME_BYTES
+        if (frame.size > minOf(WEB_RTC_MAX_DATA_CHANNEL_FRAME_BYTES, remoteFrameLimit)) {
+            throw DeviceMessageTransferException(DeviceMessageTransferError.ChunkTooLarge)
+        }
+        return sendFrameWithBackpressure(channel, frame)
+    }
+
+    private suspend fun requestWebRtcDeviceMessageCommit(
+        session: PeerSession,
+        messageId: String,
+    ): Result<DeviceMessageReceipt> = requestDeviceRpc(
+        remoteId = session.remoteId,
+        method = WebRtcDeviceRpcMethod.CommitMessage,
+        requestPayload = messageId.encodeToByteArray(),
+    ) { envelope ->
+        if (envelope.errorMessage.isNotBlank()) {
+            return@requestDeviceRpc Result.failure(decodeWebRtcDeviceMessageError(envelope.errorMessage))
+        }
+        runCatching { ProtoBuf.decodeFromByteArray<DeviceMessageReceipt>(envelope.payload) }
+    }
+
     internal fun resolveActiveTransferSession(): PeerSession? {
         val preferred = _suggestedRemoteId.value
         val selected = chooseTransferTargetPeerId(

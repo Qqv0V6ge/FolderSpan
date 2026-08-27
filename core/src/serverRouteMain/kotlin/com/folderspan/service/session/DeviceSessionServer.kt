@@ -31,6 +31,10 @@ import com.folderspan.service.data.UpdateBookmarkRequest
 import com.folderspan.service.data.WriteBytesStreamRequest
 import com.folderspan.service.data.toSerializableResult
 import com.folderspan.service.file.sameTargetFileWriteParallelism
+import com.folderspan.service.message.DeviceMessageEndpointIdentity
+import com.folderspan.service.message.DeviceMessageLiveEndpoint
+import com.folderspan.service.message.DeviceMessageTransport
+import com.folderspan.service.message.newDeviceMessageId
 import com.folderspan.service.operation.HttpTransferRuntimeMemoryStatus
 import com.folderspan.ui.state.device.DeviceTokenFingerprint
 import com.folderspan.ui.theme.getDefaultColorScheme
@@ -43,6 +47,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
@@ -67,8 +72,23 @@ internal class DeviceSessionServer(
             boundDeviceId?.let { deviceId -> dispatcher.deviceState.markRemoteDeviceConnected(deviceId) }
         },
     )
+    private val controlEndpoint = DeviceSessionControlEndpoint(
+        connection = transport.connection,
+        role = DeviceSessionEndpointRole.Server,
+        scope = scope,
+        requestHandler = DeviceSessionRequestHandler(::dispatchRpc),
+        onResponseSent = { _, response ->
+            if (response.status == DEVICE_SESSION_RPC_UNAUTHORIZED && boundToken != null) {
+                LogKit.w("设备会话未授权，发送 GOAWAY: remote=$remoteHost")
+                transport.connection.goAway()
+            }
+        },
+    )
     private val incomingWrites = HashMap<Int, IncomingWrite>()
+    private val incomingMessageStreams = HashMap<Int, DeviceSessionIncomingStream>()
     private val controlAssembler = DeviceSessionControlAssembler()
+    private var messageHandler: DeviceSessionMessageHandler? = null
+    private var messageEndpointIdentity: DeviceMessageEndpointIdentity? = null
     @Volatile
     private var boundToken: String? = null
     @Volatile
@@ -88,11 +108,13 @@ internal class DeviceSessionServer(
             runCatching { transport.connection.goAway() }
         } finally {
             LogKit.i("设备会话服务端结束: remote=$remoteHost device=$boundDeviceId")
+            cleanupMessageEndpoint()
             boundToken?.let { token ->
                 boundDeviceId?.let { deviceId ->
                     dispatcher.deviceCertificateState.removeDeviceToken(deviceId)
                 }
             }
+            controlEndpoint.close()
             transport.close()
             job.cancel()
         }
@@ -110,8 +132,23 @@ internal class DeviceSessionServer(
                     }
                     messages.forEach { message -> handleControl(message) }
                 } else {
-                    incomingWrites[frame.streamId]?.data?.send(frame.payload)
-                    transport.connection.sendWindowUpdate(frame.streamId, frame.payload.size)
+                    val write = incomingWrites[frame.streamId]
+                    if (write != null) {
+                        write.data.send(frame.payload)
+                        transport.connection.sendWindowUpdate(frame.streamId, frame.payload.size)
+                    } else {
+                        val messageStream = incomingMessageStreams[frame.streamId]
+                        if (messageStream != null) {
+                            try {
+                                messageStream.onData(frame.payload)
+                                transport.connection.sendWindowUpdate(frame.streamId, frame.payload.size)
+                            } catch (error: Throwable) {
+                                incomingMessageStreams.remove(frame.streamId)
+                                messageStream.onReset()
+                                transport.connection.sendRst(frame.streamId)
+                            }
+                        }
+                    }
                 }
             }
             DeviceSessionFrameType.Open -> handleOpen(frame)
@@ -121,10 +158,12 @@ internal class DeviceSessionServer(
                     write.data.close()
                     write.completed.await()
                 }
+                incomingMessageStreams.remove(frame.streamId)?.onTrailer(frame.payload)
             }
             DeviceSessionFrameType.Rst -> {
                 LogKit.w("设备会话收到 RST: stream=${frame.streamId}")
                 incomingWrites.remove(frame.streamId)?.data?.close()
+                incomingMessageStreams.remove(frame.streamId)?.onReset()
             }
             DeviceSessionFrameType.GoAway -> {
                 LogKit.w("设备会话收到 GOAWAY: remote=$remoteHost")
@@ -135,43 +174,7 @@ internal class DeviceSessionServer(
     }
 
     private suspend fun handleControl(payload: ByteArray) {
-        val request = DeviceSessionProtocol.decodeControlMessage(payload) as? DeviceSessionControlRequest ?: return
-        LogKit.d("设备会话 RPC 收到: id=${request.requestId} method=${request.method} payload=${request.payload.size}")
-        val response = try {
-            dispatchRpc(request)
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: Throwable) {
-            LogKit.e("设备会话 RPC 异常: method=${request.method} message=${error.message}", error)
-            DeviceSessionControlResponse(
-                requestId = request.requestId,
-                status = rpcStatus(error),
-                errorMessage = error.message.orEmpty(),
-            )
-        }
-        LogKit.d("设备会话 RPC 应答: id=${request.requestId} method=${request.method} status=${response.status}")
-        try {
-            transport.connection.sendControl(DeviceSessionProtocol.encodeControlResponse(response))
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: Throwable) {
-            LogKit.e("设备会话 RPC 应答发送失败: method=${request.method} message=${error.message}", error)
-            runCatching {
-                transport.connection.sendControl(
-                    DeviceSessionProtocol.encodeControlResponse(
-                        DeviceSessionControlResponse(
-                            requestId = request.requestId,
-                            status = DEVICE_SESSION_RPC_INTERNAL,
-                            errorMessage = error.message.orEmpty(),
-                        ),
-                    ),
-                )
-            }
-        }
-        if (response.status == DEVICE_SESSION_RPC_UNAUTHORIZED && boundToken != null) {
-            LogKit.w("设备会话未授权，发送 GOAWAY: remote=$remoteHost")
-            transport.connection.goAway()
-        }
+        controlEndpoint.handle(payload)
     }
 
     private suspend fun dispatchRpc(request: DeviceSessionControlRequest): DeviceSessionControlResponse {
@@ -212,6 +215,12 @@ internal class DeviceSessionServer(
             DEVICE_SESSION_RPC_BOOKMARK_UPDATE -> result(request, dispatcher.bookmarkService.updateBookmark(requireToken(), ProtoBufCodec.decode(request.payload)))
             DEVICE_SESSION_RPC_BOOKMARK_DELETE -> result(request, dispatcher.bookmarkService.deleteBookmark(requireToken(), ProtoBufCodec.decode(request.payload)))
             DEVICE_SESSION_RPC_BOOKMARK_REORDER -> result(request, dispatcher.bookmarkService.reorderBookmarks(requireToken(), ProtoBufCodec.decode(request.payload)))
+            DEVICE_SESSION_RPC_BEGIN_MESSAGE,
+            DEVICE_SESSION_RPC_COMMIT_MESSAGE -> messageHandler?.handle(request) ?: DeviceSessionControlResponse(
+                requestId = request.requestId,
+                status = DEVICE_SESSION_RPC_UNAUTHORIZED,
+                errorMessage = "未授权",
+            )
             else -> DeviceSessionControlResponse(
                 requestId = request.requestId,
                 status = DEVICE_SESSION_RPC_NOT_FOUND,
@@ -233,6 +242,7 @@ internal class DeviceSessionServer(
         if (response.token.isNotBlank()) {
             boundToken = response.token
             boundDeviceId = body.device.id
+            registerMessageEndpoint(body.device.id, response.token)
             LogKit.i("设备会话已绑定 token: device=${body.device.id} remote=$remoteHost")
         } else {
             LogKit.w("设备会话 Connect 未发放 token: device=${body.device.id} type=${response.connectType}")
@@ -277,7 +287,77 @@ internal class DeviceSessionServer(
             DEVICE_SESSION_STREAM_MANIFEST -> {
                 transport.connection.sendTrailer(frame.streamId)
             }
+            DEVICE_SESSION_STREAM_MESSAGE_BODY -> {
+                val incoming = messageHandler?.open(frame.streamId, open)
+                if (incoming == null) {
+                    transport.connection.sendRst(frame.streamId)
+                } else {
+                    incomingMessageStreams[frame.streamId] = incoming
+                }
+            }
             else -> transport.connection.sendRst(frame.streamId)
+        }
+    }
+
+    private suspend fun registerMessageEndpoint(deviceId: String, token: String) {
+        cleanupMessageEndpoint()
+        val identity = DeviceMessageEndpointIdentity(
+            peerDeviceId = deviceId,
+            transport = DeviceMessageTransport.Session,
+            connectionId = newDeviceMessageId(),
+        )
+        val handler = DeviceSessionMessageHandler(
+            endpointIdentity = identity,
+            coordinator = dispatcher.deviceState.incomingDeviceMessageCoordinator,
+        )
+        val client = SessionDeviceMessageClient(
+            endpointIdentity = identity,
+            rpcCall = controlEndpoint::rpc,
+            openBodyStream = ::openMessageBodyStream,
+        )
+        messageEndpointIdentity = identity
+        messageHandler = handler
+        dispatcher.deviceState.deviceMessageEndpointRegistry.register(
+            DeviceMessageLiveEndpoint(
+                identity = identity,
+                client = client,
+                isAuthorized = {
+                    boundToken == token && dispatcher.deviceCertificateState.isTokenValid(token)
+                },
+            ),
+        )
+    }
+
+    private suspend fun cleanupMessageEndpoint() {
+        val identity = messageEndpointIdentity ?: return
+        dispatcher.deviceState.incomingDeviceMessageCoordinator.discardEndpoint(identity)
+        dispatcher.deviceState.deviceMessageEndpointRegistry.unregister(identity)
+        if (messageEndpointIdentity == identity) {
+            messageEndpointIdentity = null
+            messageHandler = null
+        }
+    }
+
+    private suspend fun openMessageBodyStream(
+        messageId: String,
+        data: Flow<ByteArray>,
+    ) {
+        val streamId = transport.connection.openStream(
+            DeviceSessionProtocol.encodeStreamOpen(
+                DeviceSessionStreamOpen(
+                    kind = DEVICE_SESSION_STREAM_MESSAGE_BODY,
+                    payload = ProtoBufCodec.encode(DeviceSessionMessageBodyOpen(messageId)),
+                ),
+            ),
+        )
+        try {
+            data.collect { chunk ->
+                if (chunk.isNotEmpty()) transport.connection.sendData(streamId, chunk)
+            }
+            transport.connection.sendTrailer(streamId)
+        } catch (error: Throwable) {
+            runCatching { transport.connection.sendRst(streamId) }
+            throw error
         }
     }
 

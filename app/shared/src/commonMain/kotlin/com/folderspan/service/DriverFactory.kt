@@ -59,7 +59,7 @@ expect class DriverFactory() {
 // - Windows %APPDATA%/FolderSpan/folderspan.db
 // - Linux ~/.local/share/FolderSpan/folderspan.db
 // - iOS: app sandbox home directory (NSHomeDirectory)/folderspan.db
-// - JS/WASM: SQL.js WebWorkerDriver uses an in-memory database (no file persistence by default).
+// - JS/WASM: SQL.js WebWorkerDriver snapshots the database into IndexedDB.
 fun createDatabase(driverFactory: DriverFactory): FolderSpanDatabase {
     val database = FolderSpanDatabase(
         driver = driverFactory.createDriver(),

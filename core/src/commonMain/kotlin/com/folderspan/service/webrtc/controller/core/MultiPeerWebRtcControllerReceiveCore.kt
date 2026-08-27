@@ -7,7 +7,16 @@ import com.folderspan.service.bookmark.DeviceBookmarkService
 import com.folderspan.service.data.*
 import com.folderspan.service.file.DeviceFileCopyService
 import com.folderspan.service.file.DeviceFileService
+import com.folderspan.service.message.DEVICE_MESSAGE_MAX_CHUNK_BYTES
+import com.folderspan.service.message.DeviceMessageBeginResult
+import com.folderspan.service.message.DeviceMessageMetadata
+import com.folderspan.service.message.DeviceMessageTransferError
+import com.folderspan.service.message.DeviceMessageTransferException
 import com.folderspan.service.path.DevicePathService
+import com.folderspan.service.webrtc.WebRtcDeviceMessageBeginResponse
+import com.folderspan.service.webrtc.decodeWebRtcDeviceMessageBodyFrame
+import com.folderspan.service.webrtc.encodeWebRtcDeviceMessageBeginResponse
+import com.folderspan.service.webrtc.encodeWebRtcDeviceMessageError
 import com.folderspan.service.webrtc.models.*
 import com.folderspan.service.webrtc.transfer.*
 import com.folderspan.utils.FileUtils
@@ -57,6 +66,32 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
             frameCopyProgress -> handleCopyProgressFrame(payload)
             frameTransport -> handleTransportFrame(session, payload, role, label)
             frameFileStreamControl -> handleFileStreamControlFrame(session, payload)
+            frameDeviceMessageBody -> handleDeviceMessageBodyFrame(session, payload, role)
+        }
+    }
+
+    private suspend fun handleDeviceMessageBodyFrame(
+        session: PeerSession,
+        payload: ByteArray,
+        role: ChannelRole,
+    ) {
+        if (role != ChannelRole.Control && role != ChannelRole.Legacy) return
+        val (identity, coordinator) = runCatching {
+            requireIncomingDeviceMessageEndpoint(session)
+        }.getOrElse { return }
+        if (payload.size > DEVICE_MESSAGE_MAX_CHUNK_BYTES + 513) return
+        val frame = runCatching {
+            decodeWebRtcDeviceMessageBodyFrame(payload.copyOfRange(1, payload.size))
+        }.getOrElse { return }
+        runCatching {
+            coordinator.appendChunk(
+                endpointIdentity = identity,
+                messageId = frame.messageId,
+                chunkIndex = frame.chunkIndex,
+                chunk = frame.bodyChunk,
+            )
+        }.onFailure {
+            coordinator.discardTransfer(identity, frame.messageId)
         }
     }
 
@@ -453,7 +488,17 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
         }
 
         if (pathService?.isAuthorizedWebRtcPeerToken(envelope.authToken, session.remoteId) != true) {
-            sendDeviceRpcError(session, envelope, AppStrings.ui_webrtc_auth_token_peer_mismatch)
+            val message = if (
+                envelope.method == WebRtcDeviceRpcMethod.BeginMessage ||
+                envelope.method == WebRtcDeviceRpcMethod.CommitMessage
+            ) {
+                encodeWebRtcDeviceMessageError(
+                    DeviceMessageTransferException(DeviceMessageTransferError.Unauthorized),
+                )
+            } else {
+                AppStrings.ui_webrtc_auth_token_peer_mismatch
+            }
+            sendDeviceRpcError(session, envelope, message)
             return
         }
 
@@ -693,13 +738,51 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
                         payload = ProtoBuf.encodeToByteArray(provider(request.isDark))
                     )
                 }
+
+                WebRtcDeviceRpcMethod.BeginMessage -> {
+                    val (identity, coordinator) = requireIncomingDeviceMessageEndpoint(session)
+                    val metadata = ProtoBuf.decodeFromByteArray<DeviceMessageMetadata>(envelope.payload)
+                    val result = coordinator.begin(identity, metadata)
+                    val beginResponse = when (result) {
+                        DeviceMessageBeginResult.Ready -> WebRtcDeviceMessageBeginResponse()
+                        is DeviceMessageBeginResult.AlreadyPersisted -> WebRtcDeviceMessageBeginResponse(
+                            alreadyPersisted = true,
+                            receipt = result.receipt,
+                        )
+                    }
+                    WebRtcDeviceRpcEnvelope(
+                        requestId = envelope.requestId,
+                        method = envelope.method,
+                        isResponse = true,
+                        payload = encodeWebRtcDeviceMessageBeginResponse(beginResponse),
+                    )
+                }
+
+                WebRtcDeviceRpcMethod.CommitMessage -> {
+                    val (identity, coordinator) = requireIncomingDeviceMessageEndpoint(session)
+                    val messageId = envelope.payload.decodeToString(throwOnInvalidSequence = true)
+                    val receipt = coordinator.commit(identity, messageId)
+                    WebRtcDeviceRpcEnvelope(
+                        requestId = envelope.requestId,
+                        method = envelope.method,
+                        isResponse = true,
+                        payload = ProtoBuf.encodeToByteArray(receipt),
+                    )
+                }
             }
         } catch (error: Throwable) {
             WebRtcDeviceRpcEnvelope(
                 requestId = envelope.requestId,
                 method = envelope.method,
                 isResponse = true,
-                errorMessage = error.message ?: AppStrings.ui_webrtc_device_rpc_processing_failed
+                errorMessage = if (
+                    envelope.method == WebRtcDeviceRpcMethod.BeginMessage ||
+                    envelope.method == WebRtcDeviceRpcMethod.CommitMessage
+                ) {
+                    encodeWebRtcDeviceMessageError(error)
+                } else {
+                    error.message ?: AppStrings.ui_webrtc_device_rpc_processing_failed
+                }
             )
         }
 
@@ -1438,6 +1521,7 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
     }
 
     override fun closeSessionPeerConnection(session: PeerSession) {
+        deactivateDeviceMessageEndpoint(session)
         // 先推进代际，再关闭旧连接，避免旧 onClose/onConnectionStateChange 事件污染新会话状态。
         session.generation += 1
         val pc = session.peerConnection
