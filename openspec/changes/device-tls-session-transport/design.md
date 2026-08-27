@@ -9,7 +9,7 @@ See proposal.md for why the HTTP/1.1 device API is being replaced. Native deskto
 - One pinned TLS connection per device pair, ALPN `folderspan/1` only.
 - Multiplex control RPCs and credit-limited file streams so heartbeat cannot be starved.
 - Stream files in ≤64 KiB frames sized from `HttpTransferRuntimeMemoryStatus`.
-- Discover native LAN devices with a signed UDP beacon instead of /24 HTTPS ping.
+- Continuously discover native LAN devices with a signed UDP beacon instead of triggered /24 HTTPS ping.
 - Keep LinkShare HTTP, WebRTC, and network-drive protocols unchanged.
 
 **Non-Goals:**
@@ -74,7 +74,9 @@ Share HTTP (`/api/share/read-bytes`) keeps `X-FolderSpan-Transfer-*` headers.
 
 ### 8. UDP beacon replaces HTTPS ping
 
-Beacon port `12041`, signed with `DeviceTlsIdentity.signSha256WithRsa`, link/site local only. Native scanner listens; it does not sweep /24 with TLS. Manual IP still opens `folderspan/1` on `12040`. Web discovery stays on WebRTC.
+Beacon port `12041`, signed with `DeviceTlsIdentity.signSha256WithRsa`, link/site local only. The native discovery listener receives beacons continuously; it does not sweep /24 with TLS. Manual IP still opens `folderspan/1` on `12040`. Web discovery stays on WebRTC.
+
+Native discovery is continuous for the lifetime of `DeviceState`: it starts the beacon listener once and consumes valid beacons without a startup/resume scanner job or a scan/pause UI. `DeviceState.scanner` remains only for JS/Wasm WebRTC discovery. Manual IP entry remains available on native platforms and is not treated as a scan.
 
 Repeated beacons merge discovery metadata without replacing an in-flight native session state. In particular, `Loading` remains visible while the `Connect` RPC is waiting for remote approval even though the session client is not attached to the device record until approval succeeds.
 

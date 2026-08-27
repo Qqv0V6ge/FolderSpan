@@ -61,9 +61,9 @@ import com.folderspan.service.session.DeviceLanBeaconListener
 import com.folderspan.service.session.DeviceLanBeacons
 import com.folderspan.service.session.DeviceSessionClientManager
 import com.folderspan.service.session.identifyDeviceSessionEndpoint
-import com.folderspan.service.session.isLinkOrSiteLocalHost
 import com.folderspan.service.session.resolveLanBeaconLocalHosts
 import com.folderspan.service.session.shouldAcceptLanBeacon
+import com.folderspan.service.session.usesTriggeredDeviceDiscovery
 import com.folderspan.service.webrtc.client.WebRtcDeviceBookmarkClient
 import com.folderspan.service.webrtc.client.WebRtcDeviceFileClient
 import com.folderspan.service.webrtc.client.WebRtcDevicePathClient
@@ -502,7 +502,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
         }
     }
 
-    private val _loadingDevices: MutableStateFlow<Boolean> = MutableStateFlow(true)
+    private val _loadingDevices: MutableStateFlow<Boolean> = MutableStateFlow(false)
     val loadingDevices: StateFlow<Boolean> = _loadingDevices
     fun updateLoadingDevices(value: Boolean) {
         _loadingDevices.value = value
@@ -512,6 +512,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
     private val lanBeaconListener = DeviceLanBeaconListener(mainScope, ::handleIncomingLanBeacon)
 
     fun pauseScanner() {
+        if (!PlatformType.usesTriggeredDeviceDiscovery()) return
         _scannerPaused.value = true
         scannerJob?.cancel()
         updateLoadingDevices(false)
@@ -675,7 +676,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
             }
             .launchIn(mainScope)
         remoteDeviceConnectionMonitor.start()
-        if (PlatformType != DeviceType.JS) {
+        if (!PlatformType.usesTriggeredDeviceDiscovery()) {
             lanBeaconListener.start()
         }
         webRtcPeerSessionStates
@@ -701,6 +702,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
     }
 
     suspend fun scanner(address: List<String>, port: Int, resumeIfPaused: Boolean = false) {
+        if (!PlatformType.usesTriggeredDeviceDiscovery()) return
         if (resumeIfPaused) {
             _scannerPaused.value = false
         }
@@ -729,15 +731,10 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
                 Pair(device?.id.orEmpty(), ipSet)
             }
             currentCoroutineContext().ensureActive()
-            val scanSourceAddresses = address.filter(::isDiscoveryScanSourceAddress)
             val ipAddresses = mutableSetOf<String>().apply {
                 addAll(cachedIps)
             }
             ipAddresses.removeAll(localIpSet)
-
-            if (PlatformType != DeviceType.JS) {
-                delay(1_500.milliseconds)
-            }
 
             for (chunk in ipAddresses.chunked(64)) {
                 currentCoroutineContext().ensureActive()
@@ -748,10 +745,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
                                 // 双重兜底：绝不扫描或 Ping 本机 IP。
                                 return@async null
                             }
-                            if (PlatformType == DeviceType.JS) {
-                                return@async if (discoverBrowserWebRtcDevice(ip, port) != null) ip else null
-                            }
-                            null
+                            if (discoverBrowserWebRtcDevice(ip, port) != null) ip else null
                         }
                     }.awaitAll()
                 }
@@ -939,33 +933,20 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
             detectedLocalHosts = getLocalIpv4Set(),
             localDeviceHost = self?.host,
         )
-        val beacon = DeviceLanBeacons.decode(payload) ?: run {
-            LogKit.d("忽略 beacon: 解码失败 host=$host")
-            return
-        }
+        val beacon = DeviceLanBeacons.decode(payload) ?: return
         if (!DeviceLanBeacons.verify(beacon)) {
             LogKit.w("忽略 beacon: 签名无效 host=$host id=${beacon.deviceId}")
             return
         }
         if (!shouldAcceptLanBeacon(host, beacon.deviceId, localDeviceId, localIpSet)) {
-            LogKit.d(
-                "忽略 beacon: host=$host id=${beacon.deviceId} " +
-                    "deviceIdBlank=${beacon.deviceId.isBlank()} " +
-                    "localDevice=${beacon.deviceId == localDeviceId} " +
-                    "localHost=${host in localIpSet} " +
-                    "linkOrSiteLocal=${isLinkOrSiteLocalHost(host)}"
-            )
             return
         }
-        LogKit.i("发现 LAN 设备: id=${beacon.deviceId} name=${beacon.name} host=$host port=${beacon.sessionPort}")
         ingestDiscoveredLanDevice(DeviceLanBeacons.toSocketDevice(beacon, host), localIpSet)
     }
 
     private suspend fun ingestDiscoveredLanDevice(device: SocketDevice, localIpSet: Set<String>) {
         if (device.id.isBlank()) return
-        LogKit.i("入库发现设备: id=${device.id} name=${device.name} host=${device.host}:${device.httpsPort}")
         if (device.host in localIpSet) {
-            LogKit.d("跳过本机发现设备: id=${device.id} host=${device.host}")
             return
         }
         presenceMonitor.markSeen(device.id)

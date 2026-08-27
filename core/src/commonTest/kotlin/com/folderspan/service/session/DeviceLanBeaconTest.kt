@@ -1,10 +1,23 @@
 package com.folderspan.service.session
 
+import com.folderspan.data.main.device.DeviceType
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class DeviceLanBeaconTest {
+    @Test
+    fun nativePlatformsUseContinuousBeaconDiscovery() {
+        listOf(DeviceType.Android, DeviceType.IOS, DeviceType.JVM).forEach { platformType ->
+            assertFalse(platformType.usesTriggeredDeviceDiscovery())
+        }
+    }
+
+    @Test
+    fun browserUsesTriggeredWebRtcDiscovery() {
+        assertTrue(DeviceType.JS.usesTriggeredDeviceDiscovery())
+    }
+
     @Test
     fun linkAndSiteLocalHostsAreAccepted() {
         assertTrue(isLinkOrSiteLocalHost("192.168.1.20"))

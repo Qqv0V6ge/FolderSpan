@@ -24,7 +24,7 @@
 - `http-socket-tls-transport`: 设备端口不再处理 HTTP/1.1；TLS 钉扎保留，应用协议改为会话
 - `http-file-transfer-status`: 设备直连调谐从 HTTP 头改为会话接收窗口 / 并发流
 - `device-heartbeat`: 心跳从 `/api/devices/heartbeat` 改为会话 PING，鉴权失败不再走 HTTP 401
-- `refresh-device-scan`: 扫描改为收 UDP beacon，不再 HTTPS ping；Web 仍走现有 WebRTC 发现
+- `refresh-device-scan`: 原生端改为运行期持续接收 UDP beacon，不再启动/恢复扫描或 HTTPS ping；Web 仍走现有 WebRTC 发现
 - `account-device-lan-connectivity`: 同账号自动连改为会话 `Connect` + beacon，不再 HTTP ping/connect
 - `connect-browser-device-webrtc`: 设备端口不再提供 `/api/webrtc/signaling/*`；浏览器不连 `12040` 会话端口，继续走已有跨网 / 房间 WebRTC
 
@@ -32,7 +32,7 @@
 
 - 服务端：`RawTlsHttpServer` 设备端口改为会话服务器；`RawHttpApiDispatcher` 的设备路由删除
 - 客户端：`HttpRouteClientManager` 退出设备连接路径，由 `DeviceSessionClientManager` 取代
-- 发现：`DeviceState.scanner` / `pingDevice` 改为 beacon + 会话握手
+- 发现：原生端只保留持续 beacon 接收与手动 IP 会话握手；`DeviceState.scanner` 仅服务 WebRTC 浏览器发现
 - 传输：`DeviceFileClient` 增加流式 API；`PathRouteTransferClient` 只走 Session
 - 复用：`DeviceTlsIdentity` 钉扎/签名、`DeviceFileService` 权限与流式写入、内存采样
 - 不改：`LinkShareRawHttpServer`、`WebRtcDeviceFileClient`、`NetworkClient`

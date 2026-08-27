@@ -13,12 +13,17 @@ class AppDrawerDeviceTest {
 
     @Test
     fun appDrawerDeviceNetworkActionsVisible_returnsFalseWhenNoIpAddressesAvailable() {
-        assertFalse(appDrawerDeviceNetworkActionsVisible(emptyList()))
+        assertFalse(appDrawerDeviceNetworkActionsVisible(DeviceType.JS, emptyList()))
     }
 
     @Test
-    fun appDrawerDeviceNetworkActionsVisible_returnsTrueWhenIpAddressesAvailable() {
-        assertTrue(appDrawerDeviceNetworkActionsVisible(listOf("192.168.1.8")))
+    fun appDrawerDeviceNetworkActionsVisible_returnsFalseForNativeContinuousDiscovery() {
+        assertFalse(appDrawerDeviceNetworkActionsVisible(DeviceType.JVM, listOf("192.168.1.8")))
+    }
+
+    @Test
+    fun appDrawerDeviceNetworkActionsVisible_returnsTrueForBrowserWithIpAddresses() {
+        assertTrue(appDrawerDeviceNetworkActionsVisible(DeviceType.JS, listOf("192.168.1.8")))
     }
 
     @Test

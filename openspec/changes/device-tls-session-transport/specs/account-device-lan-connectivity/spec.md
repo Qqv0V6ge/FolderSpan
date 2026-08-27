@@ -19,7 +19,7 @@ It SHALL NOT create or modify a permanent per-device auto-connect preference as 
 - **THEN** the system does not automatically connect to that device
 
 #### Scenario: Discovery is repeated
-- **WHEN** repeated scans discover the same eligible device while it is connected or being connected
+- **WHEN** repeated beacons announce the same eligible device while it is connected or being connected
 - **THEN** the system does not start a duplicate connection attempt
 
 #### Scenario: Discovery identity proof is absent or invalid

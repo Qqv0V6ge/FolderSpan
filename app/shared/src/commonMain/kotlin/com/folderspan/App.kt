@@ -34,6 +34,7 @@ import com.folderspan.service.http.server.getAllIPAddresses
 import com.folderspan.service.mcp.McpServerSettingsStore
 import com.folderspan.service.mcp.http.McpHttpServiceLifecycle
 import com.folderspan.service.mcp.http.McpHttpServiceInterface
+import com.folderspan.service.session.usesTriggeredDeviceDiscovery
 import com.folderspan.ui.components.crash.CrashBoundary
 import com.folderspan.ui.components.dialog.HttpDeviceConnectionFailureDialog
 import com.folderspan.ui.components.image.ImagePreviewHost
@@ -337,6 +338,7 @@ private fun AppRuntimeEffects(
     val announcementRuntime = dependencies.announcementRuntime
     val appUpdateRuntime = dependencies.appUpdateRuntime
     val scope = rememberCoroutineScope()
+    val triggeredDeviceDiscovery = PlatformType.usesTriggeredDeviceDiscovery()
     val loadingDevices by deviceState.loadingDevices.collectAsState()
     val isFileLoading by fileState.isLoading.collectAsState()
     val isExternalShareHandling by fileState.isExternalShareHandling.collectAsState()
@@ -380,7 +382,7 @@ private fun AppRuntimeEffects(
         installPlatformCrashHandler { item -> crashState.recordCrash(item) }
     }
 
-    // 应用从后台/隐藏恢复时触发设备扫描（扫描中则跳过）
+    // 浏览器从后台/隐藏恢复时刷新 WebRTC 设备发现；原生端持续监听 LAN beacon。
     OnAppResumeEffect {
         scope.launch(Dispatchers.Default) {
             accountDeviceTrustRuntime.refreshIfNeeded(force = false)
@@ -434,7 +436,7 @@ private fun AppRuntimeEffects(
             }
         }
 
-        if (isFirstResume || loadingDevices) return@OnAppResumeEffect
+        if (!triggeredDeviceDiscovery || isFirstResume || loadingDevices) return@OnAppResumeEffect
 
         scope.launch(Dispatchers.Default) {
             deviceState.scanner(
@@ -456,6 +458,7 @@ private fun AppRuntimeEffects(
     }
 
     LaunchedEffect(Unit) {
+        if (!triggeredDeviceDiscovery) return@LaunchedEffect
         withContext(Dispatchers.Default) {
             deviceState.scanner(
                 getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP),

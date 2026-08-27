@@ -24,7 +24,6 @@ internal class DeviceLanBeaconAdvertiser(
                     val device = getSocketDevice()
                     val beacon = DeviceLanBeacons.create(device, sessionPort = sessionPort) ?: return@runCatching
                     DeviceLanBeaconUdp.broadcast(DeviceLanBeacons.encode(beacon))
-                    LogKit.d("LAN beacon 已发送: id=${device.id} name=${device.name} sessionPort=$sessionPort")
                 }.onFailure { error ->
                     if (error is CancellationException) throw error
                     LogKit.d("lan beacon broadcast failed: ${error.message}")

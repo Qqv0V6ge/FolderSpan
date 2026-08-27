@@ -21,7 +21,6 @@ internal actual object DeviceLanBeaconUdp {
                 destinations().forEach { address ->
                     runCatching {
                         socket.send(DatagramPacket(payload, payload.size, InetSocketAddress(address, port)))
-                        LogKit.d("LAN beacon UDP 发送: dest=${address.hostAddress} port=$port bytes=${payload.size}")
                     }.onFailure { error ->
                         LogKit.d("LAN beacon UDP 发送失败: dest=${address.hostAddress} message=${error.message}")
                     }
@@ -45,7 +44,6 @@ internal actual object DeviceLanBeaconUdp {
                         socket.receive(packet)
                         val host = packet.address?.hostAddress ?: continue
                         if (!isLinkOrSiteLocalHost(host)) continue
-                        LogKit.d("LAN beacon UDP 收到: host=$host bytes=${packet.length}")
                         packets += host to packet.data.copyOf(packet.length)
                     } catch (_: SocketTimeoutException) {
                         break
@@ -72,7 +70,6 @@ internal actual object DeviceLanBeaconUdp {
                         socket.receive(packet)
                         val host = packet.address?.hostAddress ?: continue
                         if (!isLinkOrSiteLocalHost(host)) continue
-                        LogKit.d("LAN beacon UDP 收到: host=$host bytes=${packet.length}")
                         onPacket(host, packet.data.copyOf(packet.length))
                     } catch (_: SocketTimeoutException) {
                         continue

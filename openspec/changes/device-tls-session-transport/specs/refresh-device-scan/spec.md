@@ -1,14 +1,15 @@
 ## ADDED Requirements
 
-### Requirement: Native resume scan uses LAN beacons
+### Requirement: Native discovery remains continuous across resume
 
-On desktop, Android, and iOS, a resume-triggered device scan SHALL listen for signed LAN beacons and SHALL NOT probe addresses with HTTPS ping. Web JS and Wasm resume scans SHALL continue to use the existing WebRTC discovery path.
+On desktop, Android, and iOS, native discovery SHALL continuously listen for signed LAN beacons while the application runtime is active. Startup and resume SHALL NOT launch a separate device scan. Web JS and Wasm startup and resume scans SHALL continue to use the existing WebRTC discovery path.
 
-#### Scenario: Native resume scan does not HTTPS ping
+#### Scenario: Native resume keeps continuous discovery
 
-- **WHEN** a native app becomes active and starts a device scan
-- **THEN** newly discovered LAN devices come from valid beacons or a user-entered IP
-- **AND** the scan does not send HTTPS ping requests
+- **WHEN** a native app starts or becomes active again
+- **THEN** the existing LAN beacon listener remains the only automatic discovery mechanism
+- **AND** the app does not start a scanner job or send HTTPS ping requests
+- **AND** it does not present a scan or pause-scan action
 
 #### Scenario: Web resume scan stays on WebRTC discovery
 

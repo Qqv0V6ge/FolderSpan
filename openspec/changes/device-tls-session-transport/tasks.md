@@ -33,7 +33,7 @@
 ## 5. LAN beacon discovery
 
 - [x] 5.1 Broadcast a signed UDP beacon on 12041 from native listeners (link/site local only)
-- [x] 5.2 Replace native `DeviceState.scanner` HTTPS ping with beacon receive
+- [x] 5.2 Replace native `DeviceState.scanner` HTTPS ping with continuous beacon receive
 - [x] 5.3 Keep manual IP connect on the session port; do not fall back to HTTPS ping
 - [x] 5.4 Keep same-account auto-connect, but evaluate beacons and session `Connect` instead of HTTP ping/connect
 - [x] 5.5 Bootstrap unknown manual IP endpoints with ALPN-only TLS `Identify`, then reconnect with the captured certificate fingerprint pinned
@@ -47,3 +47,11 @@
 - [x] 6.3 Leave LinkShare HTTP, `HttpShareRouteClientManager`, WebRTC, and `NetworkClient` unchanged
 - [x] 6.4 Update `service/http` AGENTS notes so device API is documented as the TLS session, not HTTP/1.1
 - [x] 6.5 Run `openspec validate device-tls-session-transport --strict` and `:core:jvmTest` for session plus remaining device tests
+
+## 7. Continuous native discovery cleanup
+
+- [x] 7.1 Add regression coverage for native continuous Beacon discovery versus triggered WebRTC browser discovery
+- [x] 7.2 Restrict `DeviceState.scanner` and its loading/pause state to JS/Wasm WebRTC discovery
+- [x] 7.3 Remove native startup/resume, drawer, file-share, and desktop-tray scan actions while retaining manual IP connection
+- [x] 7.4 Run focused discovery tests, relevant module tests/compilation, and strict OpenSpec validation
+- [x] 7.5 Remove normal per-packet Beacon discovery logs while retaining lifecycle and failure diagnostics, then validate affected targets

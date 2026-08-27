@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
+import com.folderspan.PlatformType
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.file.toIcon
 import com.folderspan.data.main.device.Device
@@ -37,6 +38,7 @@ import com.folderspan.service.data.SocketDevice
 import com.folderspan.service.http.server.HttpShareFileServer
 import com.folderspan.service.http.server.SocketClientIPEnum
 import com.folderspan.service.http.server.getAllIPAddresses
+import com.folderspan.service.session.usesTriggeredDeviceDiscovery
 import com.folderspan.share.SystemShareItem
 import com.folderspan.share.shareSystemItems
 import com.folderspan.ui.components.buttons.IpsButton
@@ -82,6 +84,7 @@ object FileShareScreen : AppScreenRoute {
         val scope = rememberCoroutineScope()
 
         val deviceState = koinInject<DeviceState>()
+        val triggeredDeviceDiscovery = PlatformType.usesTriggeredDeviceDiscovery()
 
         val fileShareState = koinInject<FileShareState>()
         val settingsState = koinInject<SettingsState>()
@@ -263,11 +266,13 @@ object FileShareScreen : AppScreenRoute {
                 getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP)
             }
             localIpAddresses = addresses
-            withContext(Dispatchers.Default) {
-                deviceState.scanner(
-                    addresses,
-                    SettingsUtils.fileShare.getPort(),
-                )
+            if (triggeredDeviceDiscovery) {
+                withContext(Dispatchers.Default) {
+                    deviceState.scanner(
+                        addresses,
+                        SettingsUtils.fileShare.getPort(),
+                    )
+                }
             }
         }
 
@@ -529,51 +534,53 @@ object FileShareScreen : AppScreenRoute {
                                             deviceState.updateDeviceAdd(true)
                                         }
                                     )
-                                    Spacer(Modifier.width(8.dp))
-                                    Icon(
-                                        if (loadingDevices) Icons.Default.Pause else Icons.Default.Sync,
-                                        if (loadingDevices) AppStrings.ui_pause_scanning else AppStrings.ui_scanning_device,
-                                        Modifier
-                                            .clip(RoundedCornerShape(25.dp))
-                                            .graphicsLayer {
-                                                rotationZ = if (loadingDevices) 0f else rotation
-                                                scaleX = scannerScale
-                                                scaleY = scannerScale
-                                            }
-                                            .clickable {
-                                                if (loadingDevices) {
-                                                    deviceState.pauseScanner()
-                                                    return@clickable
+                                    if (triggeredDeviceDiscovery) {
+                                        Spacer(Modifier.width(8.dp))
+                                        Icon(
+                                            if (loadingDevices) Icons.Default.Pause else Icons.Default.Sync,
+                                            if (loadingDevices) AppStrings.ui_pause_scanning else AppStrings.ui_scanning_device,
+                                            Modifier
+                                                .clip(RoundedCornerShape(25.dp))
+                                                .graphicsLayer {
+                                                    rotationZ = if (loadingDevices) 0f else rotation
+                                                    scaleX = scannerScale
+                                                    scaleY = scannerScale
                                                 }
-                                                scope.launch {
-                                                    val addresses = withContext(Dispatchers.Default) {
-                                                        getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP)
+                                                .clickable {
+                                                    if (loadingDevices) {
+                                                        deviceState.pauseScanner()
+                                                        return@clickable
                                                     }
-                                                    localIpAddresses = addresses
-                                                    withContext(Dispatchers.Default) {
-                                                        deviceState.scanner(
-                                                            addresses,
-                                                            SettingsUtils.fileShare.getPort(),
-                                                            resumeIfPaused = true
-                                                        )
+                                                    scope.launch {
+                                                        val addresses = withContext(Dispatchers.Default) {
+                                                            getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP)
+                                                        }
+                                                        localIpAddresses = addresses
+                                                        withContext(Dispatchers.Default) {
+                                                            deviceState.scanner(
+                                                                addresses,
+                                                                SettingsUtils.fileShare.getPort(),
+                                                                resumeIfPaused = true
+                                                            )
+                                                        }
                                                     }
                                                 }
-                                            }
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                    IpsButton(
-                                        ipAddresses = localIpAddresses,
-                                        isScanning = loadingDevices,
-                                        onIpClick = { ipAddress ->
-                                            scope.launch(Dispatchers.Default) {
-                                                deviceState.scanner(
-                                                    listOf(ipAddress),
-                                                    SettingsUtils.fileShare.getPort(),
-                                                    resumeIfPaused = true,
-                                                )
-                                            }
-                                        },
-                                    )
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        IpsButton(
+                                            ipAddresses = localIpAddresses,
+                                            isScanning = loadingDevices,
+                                            onIpClick = { ipAddress ->
+                                                scope.launch(Dispatchers.Default) {
+                                                    deviceState.scanner(
+                                                        listOf(ipAddress),
+                                                        SettingsUtils.fileShare.getPort(),
+                                                        resumeIfPaused = true,
+                                                    )
+                                                }
+                                            },
+                                        )
+                                    }
                                     Spacer(Modifier.width(8.dp))
                                     Icon(
                                         Icons.Default.Settings,

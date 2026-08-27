@@ -20,13 +20,14 @@ Native desktop, Android, and iOS devices SHALL periodically broadcast a small UD
 - **OR** the source is not link-local or site-local
 - **THEN** the receiver does not add or update a discovered device from that datagram
 
-### Requirement: Native scan consumes beacons instead of HTTPS ping
+### Requirement: Native discovery continuously consumes beacons instead of HTTPS ping
 
-Native device scan SHALL discover LAN devices by receiving valid beacons. It SHALL NOT probe the /24 with HTTPS ping requests. When automatic discovery is blocked, the user MAY still enter an IP and connect to the session port with `folderspan/1`.
+Native device discovery SHALL continuously discover LAN devices by receiving valid beacons while the application runtime is active. It SHALL NOT start an address scan, probe the /24 with HTTPS ping requests, or expose a scan/pause control. When automatic discovery is blocked, the user MAY still enter an IP and connect to the session port with `folderspan/1`.
+Normal beacon broadcast, receive, expected self/local rejection, and discovered-device refresh SHALL NOT emit a log entry for every packet. Lifecycle transitions, validation warnings, and transport failures MAY still be logged.
 
 #### Scenario: Beacon upserts a discovered device
 
-- **WHEN** a valid signed beacon is received during a native scan
+- **WHEN** a valid signed beacon is received by the native discovery listener
 - **THEN** the app inserts or updates that device in the discovered list
 - **AND** it does not send an HTTPS ping to confirm the device
 
@@ -42,6 +43,12 @@ Native device scan SHALL discover LAN devices by receiving valid beacons. It SHA
 - **WHEN** a valid signed beacon arrives from a link-local or site-local source address that is not assigned to the receiver
 - **THEN** the receiver does not add that datagram source to its local-address fallback set
 - **AND** the app inserts or updates the peer in the discovered list
+
+#### Scenario: Continuous discovery stays quiet during normal operation
+
+- **WHEN** native devices continuously broadcast, receive, reject expected self/local beacons, or refresh a discovered device
+- **THEN** those normal per-packet events do not emit repetitive log entries
+- **AND** listener lifecycle, invalid-signature warnings, and transport failures remain diagnosable
 
 #### Scenario: Isolated network still allows manual IP
 

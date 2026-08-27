@@ -75,7 +75,6 @@ fun ApplicationScope.FolderSpanTray(
     val trayIconColor = remoteColorScheme?.primary ?: localTrayIconColor
     val trayIconFiles = remember(trayIconColor) { renderFolderSpanTrayIconFiles(trayIconColor) }
     val httpShareFileServer = HttpShareFileServer.getInstance(fileShareState)
-    val loadingDevices by deviceState.loadingDevices.collectAsState()
     val isServerRunning by fileShareState.isHttpServerRunning.collectAsState()
     val autoApprove by fileShareState.autoApprove.collectAsState()
     val connectPassword by fileShareState.connectPassword.collectAsState()
@@ -181,18 +180,6 @@ fun ApplicationScope.FolderSpanTray(
         primaryAction = { onOpenApp() }
     ) {
         SubMenu(label = AppStrings.ui_device_arg0.format(arg0 = (deviceState.socketDevices.size).toString())) {
-            val scanLabel = if (loadingDevices) AppStrings.ui_scanning_device_scanning else AppStrings.ui_scanning_device
-            Item(label = scanLabel, isEnabled = !loadingDevices) {
-                if (loadingDevices) return@Item
-                scope.launch(Dispatchers.Default) {
-                    deviceState.scanner(
-                        getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP),
-                        SettingsUtils.fileShare.getPort(),
-                        resumeIfPaused = true
-                    )
-                }
-            }
-            Divider()
             val connectedDevices = deviceState.socketDevices.filter { item ->  item.connectType == Connect }
             SubMenu(label = AppStrings.ui_connected_device_arg0.format(arg0 = (connectedDevices.size).toString())) {
                 if (connectedDevices.isEmpty()) {

@@ -16,11 +16,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
+import com.folderspan.PlatformType
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.main.DiskBase
 import com.folderspan.data.main.device.Device
 import com.folderspan.data.main.device.DeviceCategory
 import com.folderspan.data.main.device.DeviceConnectType
+import com.folderspan.data.main.device.DeviceType
 import com.folderspan.db.FolderSpanDatabase
 import com.folderspan.extensions.DeviceIcon
 import com.folderspan.service.data.ConnectType
@@ -29,6 +31,7 @@ import com.folderspan.service.data.DeviceTransportType
 import com.folderspan.service.data.SocketDevice
 import com.folderspan.service.http.server.SocketClientIPEnum
 import com.folderspan.service.http.server.getAllIPAddresses
+import com.folderspan.service.session.usesTriggeredDeviceDiscovery
 import com.folderspan.ui.components.buttons.IpsButton
 import com.folderspan.ui.screen.device.DeviceScreen
 import com.folderspan.ui.state.file.FileState
@@ -55,8 +58,11 @@ internal fun appDrawerSocketDevicesInDisplayOrder(devices: List<SocketDevice>): 
         sortedDevices.filter { item -> item.transportType == DeviceTransportType.WebRtc }
 }
 
-internal fun appDrawerDeviceNetworkActionsVisible(ipAddresses: List<String>): Boolean {
-    return ipAddresses.any { item -> item.isNotBlank() }
+internal fun appDrawerDeviceNetworkActionsVisible(
+    platformType: DeviceType,
+    ipAddresses: List<String>,
+): Boolean {
+    return platformType.usesTriggeredDeviceDiscovery() && ipAddresses.any { item -> item.isNotBlank() }
 }
 
 // 通用的设备状态更新函数
@@ -111,6 +117,7 @@ internal fun rememberAppDrawerDeviceUiState(): AppDrawerDeviceUiState {
         initialValue = emptyList(),
         key1 = isExpandDevice,
     ) {
+        if (!PlatformType.usesTriggeredDeviceDiscovery()) return@produceState
         value = withContext(Dispatchers.Default) {
             getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP)
         }
@@ -266,7 +273,7 @@ internal fun LazyListScope.appDrawerDevice(uiState: AppDrawerDeviceUiState) {
 
 @Composable
 private fun AppDrawerDeviceActions(uiState: AppDrawerDeviceUiState) {
-    val showNetworkActions = appDrawerDeviceNetworkActionsVisible(uiState.scanIpAddresses)
+    val showNetworkActions = appDrawerDeviceNetworkActionsVisible(PlatformType, uiState.scanIpAddresses)
     val infiniteTransition = rememberInfiniteTransition()
     val rotation by infiniteTransition.animateFloat(
         initialValue = 360f,
