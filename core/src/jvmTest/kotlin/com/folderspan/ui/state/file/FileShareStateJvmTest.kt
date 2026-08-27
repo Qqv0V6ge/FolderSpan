@@ -186,6 +186,35 @@ class FileShareStateJvmTest {
     }
 
     @Test
+    fun manualApprovalCanOnlyBeResolvedByTheOriginalRequestFingerprint() = runBlocking {
+        withTestKoin {
+            val state = FileShareState()
+            val device = device(id = "manual-client")
+            val approvedFingerprint = ShareTokenFingerprint(
+                clientIp = "192.168.1.20",
+                userAgent = "FolderSpan Browser",
+            )
+            state.updateLinkShareDefaults(allowHidden = false, files = emptyList())
+            state.addPendingLinkShareDevice(
+                device = device,
+                sourceHost = approvedFingerprint.clientIp,
+                fingerprint = approvedFingerprint,
+            )
+
+            state.approveLinkShareDevice(device.id)
+
+            assertNotNull(state.resolveAuthorizedLinkShareDevice(device.id, approvedFingerprint))
+            assertEquals(
+                null,
+                state.resolveAuthorizedLinkShareDevice(
+                    deviceId = device.id,
+                    fingerprint = approvedFingerprint.copy(userAgent = "Different Browser"),
+                ),
+            )
+        }
+    }
+
+    @Test
     fun pendingLinkShareDevicesCapAtMaxAndDedupeById() = runBlocking {
         withTestKoin {
             val state = FileShareState()

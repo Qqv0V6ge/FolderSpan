@@ -212,7 +212,8 @@ class LinkShareRouteDispatcher(
             fileShareState.authorizeLinkShareDevice(
                 device = device,
                 access = redeemedTicket.access,
-                revokeExistingSessions = false
+                revokeExistingSessions = false,
+                fingerprint = fingerprint,
             )
             exchange.put(LINK_SHARE_PENDING_SESSION_COOKIE_KEY, linkShareSessionCookie(request, session.token))
             fileShareState.removePendingLinkShareDevice(device.id)
@@ -226,11 +227,32 @@ class LinkShareRouteDispatcher(
                 device = device,
                 access = session.access,
                 revokeExistingSessions = false,
-                clearUploadRequestState = false
+                clearUploadRequestState = false,
+                fingerprint = fingerprint,
             )
             exchange.put(LINK_SHARE_AUTHORIZATION_KEY, session.authorization())
             exchange.put(LINK_SHARE_SESSION_TOKEN_KEY, session.token)
             fileShareState.removePendingLinkShareDevice(device.id)
+            return null
+        }
+
+        val approvedAccess = fileShareState.resolveAuthorizedLinkShareDevice(device.id, fingerprint)
+        if (approvedAccess != null) {
+            val approvedSession = fileShareState.issueLinkShareSession(
+                clientId = device.id,
+                fingerprint = fingerprint,
+                allowHidden = approvedAccess.allowHidden,
+                allowUpload = approvedAccess.allowUpload,
+                files = approvedAccess.files,
+            )
+            exchange.put(
+                LINK_SHARE_PENDING_SESSION_COOKIE_KEY,
+                linkShareSessionCookie(request, approvedSession.token),
+            )
+            exchange.put(LINK_SHARE_AUTHORIZATION_KEY, approvedSession.authorization())
+            exchange.put(LINK_SHARE_SESSION_TOKEN_KEY, approvedSession.token)
+            fileShareState.removePendingLinkShareDevice(device.id)
+            LogKit.i("链接分享已批准并签发会话: clientId=${device.id}")
             return null
         }
 
@@ -248,7 +270,8 @@ class LinkShareRouteDispatcher(
                 allowHidden = defaults.allowHidden,
                 allowUpload = defaults.allowUpload,
                 files = defaults.files,
-                revokeExistingSessions = false
+                revokeExistingSessions = false,
+                fingerprint = fingerprint,
             )
             exchange.put(LINK_SHARE_PENDING_SESSION_COOKIE_KEY, linkShareSessionCookie(request, autoSession.token))
             exchange.put(LINK_SHARE_AUTHORIZATION_KEY, autoSession.authorization())
@@ -268,7 +291,11 @@ class LinkShareRouteDispatcher(
         }
 
         if (fileShareState.pendingLinkShareDevices.none { item -> item.id == device.id }) {
-            fileShareState.addPendingLinkShareDevice(device, sourceHost = request.remoteHost)
+            fileShareState.addPendingLinkShareDevice(
+                device = device,
+                sourceHost = request.remoteHost,
+                fingerprint = fingerprint,
+            )
             LogKit.d("加入待授权列表: $device")
         }
         return null
@@ -332,7 +359,8 @@ class LinkShareRouteDispatcher(
             allowHidden = defaults.allowHidden,
             allowUpload = defaults.allowUpload,
             files = defaults.files,
-            revokeExistingSessions = false
+            revokeExistingSessions = false,
+            fingerprint = request.buildLinkShareTokenFingerprint(),
         )
         exchange.put(LINK_SHARE_PENDING_SESSION_COOKIE_KEY, linkShareSessionCookie(request, session.token))
         fileShareState.removePendingLinkShareDevice(clientRequest.id)

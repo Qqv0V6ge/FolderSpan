@@ -23,6 +23,7 @@ import kotlin.test.assertContains
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class LinkShareRouteDispatcherJvmTest {
@@ -323,6 +324,37 @@ class LinkShareRouteDispatcherJvmTest {
                 )
                 assertEquals(302, unauthorized.statusCode, unauthorized.bodyText())
                 assertEquals("/", unauthorized.header("Location"))
+            }
+        }
+    }
+
+    @Test
+    fun manuallyApprovedRequestReceivesSessionAndStopsRequestingPermission() = runBlocking(Dispatchers.IO) {
+        withTestKoin {
+            withSharedDirectory { root, state ->
+                state.files.add(root)
+                state.updateLinkShareDefaults(allowHidden = false, files = listOf(root))
+                val dispatcher = dispatcher(state)
+
+                val pendingResponse = dispatcher.dispatch(rootRequest())
+                assertEquals(200, pendingResponse.statusCode, pendingResponse.bodyText())
+                assertTrue(state.pendingLinkShareDevices.any { device -> device.id == CLIENT_ID })
+
+                state.approveLinkShareDevice(CLIENT_ID)
+
+                val approvedResponse = dispatcher.dispatch(rootRequest())
+                val sessionCookie = assertNotNull(
+                    approvedResponse.headerValues("Set-Cookie")
+                        .firstOrNull { cookie -> cookie.startsWith("FolderSpanLinkShareSession=") },
+                    approvedResponse.headerValues("Set-Cookie").joinToString(),
+                )
+                assertTrue(state.pendingLinkShareDevices.isEmpty())
+                assertTrue(state.authorizedLinkShareDevices.keys.any { device -> device.id == CLIENT_ID })
+
+                val sessionToken = sessionCookie.substringAfter('=').substringBefore(';')
+                val subsequentResponse = dispatcher.dispatch(authorizedRequest("/", sessionToken))
+                assertEquals(302, subsequentResponse.statusCode, subsequentResponse.bodyText())
+                assertTrue(state.pendingLinkShareDevices.isEmpty())
             }
         }
     }

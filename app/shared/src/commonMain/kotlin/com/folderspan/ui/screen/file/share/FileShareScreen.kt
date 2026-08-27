@@ -183,15 +183,25 @@ object FileShareScreen : AppScreenRoute {
 
         LaunchedEffect(fileShareState.incomingFiles) {
             val incomingFiles = fileShareState.incomingFiles
-            val hasNewFiles = incomingFiles.isNotEmpty()
-            if (!hasNewFiles) {
+            if (incomingFiles.isEmpty()) {
                 return@LaunchedEffect
             }
-            val existingSet = fileShareState.files.toSet()
-            val incomingSet = incomingFiles.toSet()
-            if (existingSet != incomingSet) {
-                pendingIncomingFiles = incomingFiles
-                showFileMergeDialog = true
+            val existingFiles = fileShareState.files.toList()
+            when {
+                existingFiles.isEmpty() -> {
+                    fileShareState.files.addAll(incomingFiles)
+                    fileShareState.checkedFiles.apply {
+                        clear()
+                        addAll(incomingFiles)
+                    }
+                    pendingIncomingFiles = null
+                    showFileMergeDialog = false
+                }
+
+                shouldShowFileShareMergeDialog(existingFiles, incomingFiles) -> {
+                    pendingIncomingFiles = incomingFiles
+                    showFileMergeDialog = true
+                }
             }
             fileShareState.clearIncomingFiles()
         }
@@ -1053,6 +1063,14 @@ object FileShareScreen : AppScreenRoute {
         }
     }
 
+}
+
+internal fun shouldShowFileShareMergeDialog(
+    existingFiles: List<FileSimpleInfo>,
+    incomingFiles: List<FileSimpleInfo>,
+): Boolean {
+    if (existingFiles.isEmpty() || incomingFiles.isEmpty()) return false
+    return existingFiles.toSet() != incomingFiles.toSet()
 }
 
 @Composable

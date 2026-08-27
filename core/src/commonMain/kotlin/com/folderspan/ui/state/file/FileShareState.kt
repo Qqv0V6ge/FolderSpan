@@ -72,6 +72,7 @@ class FileShareState : KoinComponent {
     // 已授权通过链接访问文件的设备
     // Map<设备, 授权访问快照>
     val authorizedLinkShareDevices = mutableStateMapOf<Device, LinkShareDeviceAccess>()
+    private val authorizedLinkShareDeviceFingerprints = mutableMapOf<String, ShareTokenFingerprint>()
     val linkShareSessions = mutableStateMapOf<String, LinkShareSession>()
     val linkShareTickets = mutableStateMapOf<String, LinkShareTicket>()
 
@@ -82,6 +83,7 @@ class FileShareState : KoinComponent {
         files: List<FileSimpleInfo>,
         revokeExistingSessions: Boolean = true,
         clearUploadRequestState: Boolean = true,
+        fingerprint: ShareTokenFingerprint? = null,
     ) {
         authorizeLinkShareDevice(
             device = device,
@@ -92,6 +94,7 @@ class FileShareState : KoinComponent {
             ),
             revokeExistingSessions = revokeExistingSessions,
             clearUploadRequestState = clearUploadRequestState,
+            fingerprint = fingerprint,
         )
     }
 
@@ -100,7 +103,9 @@ class FileShareState : KoinComponent {
         access: LinkShareDeviceAccess,
         revokeExistingSessions: Boolean = true,
         clearUploadRequestState: Boolean = true,
+        fingerprint: ShareTokenFingerprint? = null,
     ) {
+        val resolvedFingerprint = fingerprint ?: authorizedLinkShareDeviceFingerprints[device.id]
         removeAuthorizedLinkShareDevice(
             deviceId = device.id,
             revokeExistingSessions = revokeExistingSessions,
@@ -112,6 +117,9 @@ class FileShareState : KoinComponent {
             )
         }
         authorizedLinkShareDevices[device] = access.withFiles(filterShareableFiles(access.files))
+        if (resolvedFingerprint != null) {
+            authorizedLinkShareDeviceFingerprints[device.id] = resolvedFingerprint
+        }
         if (clearUploadRequestState) {
             clearLinkShareUploadRequestState(device.id)
         }
@@ -121,6 +129,15 @@ class FileShareState : KoinComponent {
         return authorizedLinkShareDevices.entries
             .firstOrNull { item -> item.key.id == deviceId }
             ?.value
+    }
+
+    fun resolveAuthorizedLinkShareDevice(
+        deviceId: String,
+        fingerprint: ShareTokenFingerprint,
+    ): LinkShareDeviceAccess? {
+        val approvedFingerprint = authorizedLinkShareDeviceFingerprints[deviceId] ?: return null
+        if (!approvedFingerprint.matches(fingerprint)) return null
+        return getAuthorizedLinkShareDevice(deviceId)
     }
 
     fun issueLinkShareSession(
@@ -204,6 +221,7 @@ class FileShareState : KoinComponent {
     ): Boolean {
         val devices = authorizedLinkShareDevices.keys.filter { item -> item.id == deviceId }
         devices.forEach { item -> authorizedLinkShareDevices.remove(item) }
+        authorizedLinkShareDeviceFingerprints.remove(deviceId)
         if (clearUploadRequestState) {
             clearLinkShareUploadRequestState(deviceId)
         }
@@ -343,6 +361,7 @@ class FileShareState : KoinComponent {
     fun addPendingLinkShareDevice(
         device: Device,
         sourceHost: String? = null,
+        fingerprint: ShareTokenFingerprint? = null,
         config: NotificationFactoryConfig = notificationConfig
     ) {
         if (pendingLinkShareDevices.any { item -> item.id == device.id }) return
@@ -362,6 +381,9 @@ class FileShareState : KoinComponent {
         if (normalizedSource.isNotEmpty()) {
             pendingLinkShareDeviceSources[device.id] = normalizedSource
         }
+        if (fingerprint != null) {
+            pendingLinkShareDeviceFingerprints[device.id] = fingerprint
+        }
         val bundle = RequestNotificationFactory.buildLinkShareNotification(
             deviceId = device.id,
             deviceName = device.name,
@@ -375,9 +397,17 @@ class FileShareState : KoinComponent {
     fun approveLinkShareDevice(deviceId: String) {
         val device = pendingLinkShareDevices.firstOrNull { item -> item.id == deviceId } ?: return
         val defaults = resolveLinkShareDefaults()
+        val fingerprint = pendingLinkShareDeviceFingerprints[deviceId]
         pendingLinkShareDevices.removeAll { item -> item.id == deviceId }
         pendingLinkShareDeviceSources.remove(deviceId)
-        authorizeLinkShareDevice(device, defaults.allowHidden, defaults.allowUpload, defaults.files)
+        pendingLinkShareDeviceFingerprints.remove(deviceId)
+        authorizeLinkShareDevice(
+            device = device,
+            allowHidden = defaults.allowHidden,
+            allowUpload = defaults.allowUpload,
+            files = defaults.files,
+            fingerprint = fingerprint,
+        )
         clearLinkShareRequestNotification(deviceId)
     }
 
@@ -386,6 +416,7 @@ class FileShareState : KoinComponent {
         removeAuthorizedLinkShareDevice(deviceId)
         pendingLinkShareDevices.removeAll { item -> item.id == deviceId }
         pendingLinkShareDeviceSources.remove(deviceId)
+        pendingLinkShareDeviceFingerprints.remove(deviceId)
         removeLinkShareSessionsForClient(deviceId)
         clearLinkShareUploadRequestState(deviceId)
         if (device != null) {
@@ -397,6 +428,7 @@ class FileShareState : KoinComponent {
     fun removePendingLinkShareDevice(deviceId: String) {
         pendingLinkShareDevices.removeAll { item -> item.id == deviceId }
         pendingLinkShareDeviceSources.remove(deviceId)
+        pendingLinkShareDeviceFingerprints.remove(deviceId)
         clearLinkShareRequestNotification(deviceId)
     }
 
@@ -404,6 +436,7 @@ class FileShareState : KoinComponent {
         val ids = pendingLinkShareDevices.map { item -> item.id }
         pendingLinkShareDevices.clear()
         pendingLinkShareDeviceSources.clear()
+        pendingLinkShareDeviceFingerprints.clear()
         ids.forEach { item -> clearLinkShareRequestNotification(item) }
     }
 
@@ -424,6 +457,7 @@ class FileShareState : KoinComponent {
     fun clearLinkShareRuntimeAuthorizations() {
         val uploadRequestIds = pendingLinkShareUploadDevices.map { item -> item.id }
         authorizedLinkShareDevices.clear()
+        authorizedLinkShareDeviceFingerprints.clear()
         clearPendingLinkShareDevices()
         rejectedLinkShareDevices.clear()
         pendingLinkShareUploadDevices.clear()
@@ -472,6 +506,7 @@ class FileShareState : KoinComponent {
         pendingLinkShareDevices.removeAll(removed)
         removed.forEach { device ->
             pendingLinkShareDeviceSources.remove(device.id)
+            pendingLinkShareDeviceFingerprints.remove(device.id)
             clearLinkShareRequestNotification(device.id)
         }
     }
@@ -482,6 +517,7 @@ class FileShareState : KoinComponent {
             .take(count)
             .forEach { device ->
                 authorizedLinkShareDevices.remove(device)
+                authorizedLinkShareDeviceFingerprints.remove(device.id)
                 removeLinkShareSessionsForClient(device.id)
             }
     }
@@ -579,6 +615,7 @@ class FileShareState : KoinComponent {
     val deviceRequestLog = mutableStateMapOf<String, DeviceRequestLogUtils>()
 
     private val pendingLinkShareDeviceSources = mutableMapOf<String, String>()
+    private val pendingLinkShareDeviceFingerprints = mutableMapOf<String, ShareTokenFingerprint>()
 
     fun deviceRequestLogFor(device: Device): DeviceRequestLogUtils {
         deviceRequestLog[device.id]?.let { existing -> return existing }
