@@ -78,6 +78,9 @@ actual object DeviceTlsIdentity {
         }
     }
 
+    /** Device session TLS only. LinkShare HTTPS must keep using [createServerSslContext]. */
+    internal fun createSessionServerSslContext(): SSLContext = createServerSslContext()
+
     private fun loadOrCreateCached(): CachedIdentity {
         cached?.let { return it }
         return synchronized(this) {

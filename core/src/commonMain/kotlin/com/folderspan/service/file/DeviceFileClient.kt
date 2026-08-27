@@ -20,6 +20,40 @@ interface DeviceFileClient {
 
     suspend fun deletes(paths: List<String>): Result<List<Result<Boolean>>>
 
+    suspend fun writeStream(
+        path: String,
+        fileSize: Long,
+        startOffset: Long,
+        chunks: kotlinx.coroutines.flow.Flow<ByteArray>,
+    ): Result<Boolean> {
+        return runCatching {
+            chunks.collect { chunk ->
+                writeBytes(
+                    fileSize = fileSize,
+                    blockIndex = 0L,
+                    blockLength = chunk.size.toLong(),
+                    path = path,
+                    byteArray = chunk,
+                    startOffset = startOffset,
+                ).getOrThrow()
+            }
+            true
+        }
+    }
+
+    suspend fun readStream(
+        path: String,
+        startOffset: Long,
+        endOffset: Long,
+        onChunk: suspend (ByteArray) -> Unit,
+    ): Result<Boolean> {
+        val bytes = readBytes(path, startOffset, endOffset).getOrElse { error ->
+            return Result.failure(error)
+        }
+        onChunk(bytes)
+        return Result.success(true)
+    }
+
     suspend fun writeBytes(
         fileSize: Long,
         blockIndex: Long,

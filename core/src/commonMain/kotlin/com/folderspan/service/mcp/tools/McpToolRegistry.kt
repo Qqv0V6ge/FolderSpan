@@ -204,10 +204,10 @@ class McpToolRegistry(
             json(facade.device.scanStatus(args.requiredString("id")))
         },
         tool("folderspan_devices_list", "List currently online HTTP devices by status.", McpTokenScope.DevicesRead, emptySchema(), readOnly = true) {
-            json(facade.device.list(DeviceTransportType.Http))
+            json(facade.device.list(DeviceTransportType.Session))
         },
         tool("folderspan_device_connect", "Connect a discovered online HTTP device.", McpTokenScope.DevicesConnect, stringIdSchema()) { args ->
-            json(facade.device.connect(args.requiredString("id"), DeviceTransportType.Http))
+            json(facade.device.connect(args.requiredString("id"), DeviceTransportType.Session))
         },
         tool("folderspan_webrtc_devices_list", "List currently discovered online WebRTC peers.", McpTokenScope.DevicesRead, emptySchema(), readOnly = true) {
             json(facade.device.list(DeviceTransportType.WebRtc))

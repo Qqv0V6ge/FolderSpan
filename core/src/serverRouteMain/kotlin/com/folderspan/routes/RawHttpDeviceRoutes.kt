@@ -123,9 +123,21 @@ internal suspend fun RawHttpApiDispatcher.handleDevice(request: RawHttpRequest):
 
 internal suspend fun RawHttpApiDispatcher.handleDeviceConnect(request: RawHttpRequest): RawHttpResponse {
     val body = request.decodeProtobuf<DeviceConnectRequest>()
+    ensureDiscoveryAccepted(request, body.device)?.let { return it }
+    return protobuf(
+        evaluateDeviceConnect(
+            body = body,
+            fingerprint = request.buildDeviceFingerprint(body.device.id),
+        )
+    )
+}
+
+internal suspend fun RawHttpApiDispatcher.evaluateDeviceConnect(
+    body: DeviceConnectRequest,
+    fingerprint: DeviceTokenFingerprint,
+): DeviceConnectResponse {
     val device = body.device
-    ensureDiscoveryAccepted(request, device)?.let { return it }
-    val requestFingerprint = request.buildDeviceFingerprint(device.id)
+    val requestFingerprint = fingerprint
     val autoAuthorizeDeviceConnect = settings.getBoolean(
         SettingsUtils.KEY_FILE_SHARE_AUTO_AUTHORIZE_DEVICE_CONNECT,
         false
@@ -141,7 +153,7 @@ internal suspend fun RawHttpApiDispatcher.handleDeviceConnect(request: RawHttpRe
     val token = 32.randomString()
 
     if (queriedDevice?.connectionType == PERMANENTLY_BANNED) {
-        return protobuf(DeviceConnectResponse(REJECTED, "", DeviceConnectAuthorizationMode.STANDARD))
+        return DeviceConnectResponse(REJECTED, "", DeviceConnectAuthorizationMode.STANDARD)
     }
 
     val accountFeatureEnabled = settings.getBoolean(
@@ -153,19 +165,19 @@ internal suspend fun RawHttpApiDispatcher.handleDeviceConnect(request: RawHttpRe
     val accountProof = body.accountDeviceProof
     if (body.authorizationMode == DeviceConnectAuthorizationMode.UNSPECIFIED) {
         LogKit.w(AppStrings.ui_device_connection_rejected_authorization_mode_missing)
-        return protobuf(DeviceConnectResponse(REJECTED, "", DeviceConnectAuthorizationMode.STANDARD))
+        return DeviceConnectResponse(REJECTED, "", DeviceConnectAuthorizationMode.STANDARD)
     }
     val accountAuthorizationRequested =
         body.authorizationMode == DeviceConnectAuthorizationMode.ACCOUNT_DEVICE
     if (accountAuthorizationRequested != (accountProof != null)) {
         LogKit.w(AppStrings.ui_device_connection_rejected_authorization_mode_mismatch)
-        return protobuf(DeviceConnectResponse(REJECTED, "", DeviceConnectAuthorizationMode.STANDARD))
+        return DeviceConnectResponse(REJECTED, "", DeviceConnectAuthorizationMode.STANDARD)
     }
     val proofVerification = if (!accountAuthorizationRequested || !accountFeatureEnabled) {
         AccountDeviceProofVerification.Missing
     } else {
         val verifiedAccountProof = accountProof
-            ?: return protobuf(DeviceConnectResponse(REJECTED, "", DeviceConnectAuthorizationMode.STANDARD))
+            ?: return DeviceConnectResponse(REJECTED, "", DeviceConnectAuthorizationMode.STANDARD)
         val unsignedBody = body.copy(accountDeviceProof = null, identityProof = null)
         verifyAccountDeviceProof(
             proof = verifiedAccountProof,
@@ -204,7 +216,7 @@ internal suspend fun RawHttpApiDispatcher.handleDeviceConnect(request: RawHttpRe
             "${AppStrings.ui_account_device_connection_rejected_identity_proof_failed}, " +
                 "category=${proofVerification.name}"
         )
-        return protobuf(DeviceConnectResponse(REJECTED, "", DeviceConnectAuthorizationMode.STANDARD))
+        return DeviceConnectResponse(REJECTED, "", DeviceConnectAuthorizationMode.STANDARD)
     }
 
     if (
@@ -216,7 +228,7 @@ internal suspend fun RawHttpApiDispatcher.handleDeviceConnect(request: RawHttpRe
         )
         if (roleId == null) {
             LogKit.w(AppStrings.ui_account_device_connection_rejected_no_minimum_role)
-            return protobuf(DeviceConnectResponse(REJECTED, "", DeviceConnectAuthorizationMode.STANDARD))
+            return DeviceConnectResponse(REJECTED, "", DeviceConnectAuthorizationMode.STANDARD)
         }
         insertUnknownDeviceIfNeeded(device, ConnectType.UnConnect)
         issueDeviceToken(device, token, roleId, requestFingerprint, body.identityProof)
@@ -227,13 +239,11 @@ internal suspend fun RawHttpApiDispatcher.handleDeviceConnect(request: RawHttpRe
                 DeviceCategory.SERVER,
             ).awaitDatabaseReady()
         }
-        return protobuf(
-            DeviceConnectResponse(
+        return DeviceConnectResponse(
                 connectType = APPROVED,
                 token = token,
                 authorizationMode = DeviceConnectAuthorizationMode.ACCOUNT_DEVICE,
             )
-        )
     }
 
     if (queriedDevice != null) {
@@ -261,7 +271,7 @@ internal suspend fun RawHttpApiDispatcher.handleDeviceConnect(request: RawHttpRe
             device.id,
             DeviceCategory.SERVER
         ).awaitDatabaseReady()
-        return protobuf(response)
+        return response
     }
 
     if (autoAuthorizeDeviceConnect) {
@@ -271,7 +281,7 @@ internal suspend fun RawHttpApiDispatcher.handleDeviceConnect(request: RawHttpRe
     }
 
     insertUnknownDeviceIfNeeded(device, ConnectType.New)
-    return protobuf(waitForFirstDeviceApproval(device, token, requestFingerprint, body.identityProof))
+    return waitForFirstDeviceApproval(device, token, requestFingerprint, body.identityProof)
 }
 
 internal suspend fun RawHttpApiDispatcher.approveAutoConnectedDevice(

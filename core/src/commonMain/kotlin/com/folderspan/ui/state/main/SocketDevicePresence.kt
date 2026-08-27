@@ -23,6 +23,11 @@ import kotlinx.serialization.protobuf.ProtoBuf
  * @return 返回 true 表示目标可达且响应可解析，否则返回 false
  */
 internal suspend fun SocketDevice.probeAlive(client: HttpClient): Boolean {
+    if (sessionClient != null) return true
+    if (httpClient == null) {
+        // 设备会话端口只接受 ALPN folderspan/1，HTTPS /ping 会被拒绝并误判离线。
+        return false
+    }
     val targetHost = host
     val encryptedTransport = usePlainHttpDeviceTransport()
     val requestProtocol = deviceApiProtocol(plainHttpTransport = encryptedTransport)

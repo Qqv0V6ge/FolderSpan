@@ -60,24 +60,14 @@ class RawHttpApiDispatcher(
     }
 
     suspend fun dispatch(request: RawHttpRequest): RawHttpResponse {
-        val signaling = request.path.startsWith("/api/webrtc/signaling/")
         if (request.method.equals("OPTIONS", ignoreCase = true)) {
             if (isRejectedPrivateWebRequest(request)) {
-                return RawHttpResponse.bytes(
-                    403,
-                    headers = if (signaling) webRtcSignalingHeaders(this) else deviceApiCorsHeaders(this),
-                )
+                return RawHttpResponse.bytes(403, headers = deviceApiCorsHeaders(this))
             }
-            return RawHttpResponse.bytes(
-                204,
-                headers = if (signaling) webRtcSignalingHeaders(this, request) else deviceApiCorsHeaders(this, request),
-            )
+            return RawHttpResponse.bytes(204, headers = deviceApiCorsHeaders(this, request))
         }
         if (isRejectedPrivateWebRequest(request)) {
-            return RawHttpResponse.bytes(
-                403,
-                headers = if (signaling) webRtcSignalingHeaders(this) else deviceApiCorsHeaders(this),
-            )
+            return RawHttpResponse.bytes(403, headers = deviceApiCorsHeaders(this))
         }
         val accessKeyConfig = settings.readFileShareAccessKeyConfig()
         if (accessKeyConfig.enabled &&
@@ -87,13 +77,7 @@ class RawHttpApiDispatcher(
                     actual = request.header(FILE_SHARE_ACCESS_KEY_HEADER),
                 ))
         ) {
-            return RawHttpResponse.bytes(
-                403,
-                headers = if (signaling) webRtcSignalingHeaders(this, request) else deviceApiCorsHeaders(this, request),
-            )
-        }
-        if (signaling) {
-            return handleWebRtcSignaling(request)
+            return RawHttpResponse.bytes(403, headers = deviceApiCorsHeaders(this, request))
         }
         if (!request.method.equals("POST", ignoreCase = true)) {
             return protobufFailure(405, IllegalArgumentException("Method Not Allowed"))
@@ -108,11 +92,6 @@ class RawHttpApiDispatcher(
         }
         return try {
             val response = when {
-                request.path == "/ping" -> handlePing(request)
-                request.path.startsWith("/api/devices/") -> handleDevice(request)
-                request.path.startsWith("/api/paths/") -> handlePath(request)
-                request.path.startsWith("/api/bookmarks") -> handleBookmark(request)
-                request.path.startsWith("/api/files/") -> handleFile(request)
                 request.path.startsWith("/api/share/") -> handleShare(request)
                 else -> protobufFailure(404, EmptyDataException())
             }

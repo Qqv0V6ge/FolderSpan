@@ -688,7 +688,7 @@ class McpFileSharingFacade(
         allowHidden: Boolean,
     ): McpDeviceShareDto {
         val files = resolveShareFiles(locators)
-        val device = deviceState.snapshotSocketDevices(DeviceTransportType.Http)
+        val device = deviceState.snapshotSocketDevices(DeviceTransportType.Session)
             .firstOrNull { item -> item.id == deviceId && item.connectType == ConnectType.Connect }
             ?: throw McpAutomationException("not_connected", "target device is not online and connected")
         shareState.shareToDevices[deviceId] = allowHidden to files
@@ -798,7 +798,7 @@ private fun SocketDevice.toMcpDto(approvalRequired: Boolean): McpDeviceDto = Mcp
     id = id,
     name = name,
     host = host,
-    port = if (transportType == DeviceTransportType.Http) httpsPort else port,
+    port = if (transportType == DeviceTransportType.Session) httpsPort else port,
     platform = type.name.lowercase(),
     transport = transportType.name.lowercase(),
     status = when {

@@ -61,7 +61,9 @@ class PathRouteClient(
     }
 
     private fun findConnectedDevice(deviceId: String) =
-        deviceState.socketDevices.firstOrNull { device -> device.id == deviceId && device.httpClient != null }
+        deviceState.socketDevices.firstOrNull { device ->
+            device.id == deviceId && (device.sessionClient != null || device.httpClient != null)
+        }
 
     private fun ensureDeviceConnected(deviceId: String, errorMessage: String) {
         if (deviceId.isBlank()) return

@@ -206,7 +206,7 @@ class McpSecurityAndAutomationTest {
         fun device(
             id: String,
             status: ConnectType,
-            transport: DeviceTransportType = DeviceTransportType.Http,
+            transport: DeviceTransportType = DeviceTransportType.Session,
         ) = SocketDevice(id, id, "/", "192.168.1.2", 12040, DeviceType.JVM, status, transport)
 
         val devices = listOf(
@@ -218,7 +218,7 @@ class McpSecurityAndAutomationTest {
             device("rejected", ConnectType.Rejected),
             device("rtc", ConnectType.Connect, DeviceTransportType.WebRtc),
         )
-        val http = groupOnlineDevices(devices, setOf("approval"), DeviceTransportType.Http)
+        val http = groupOnlineDevices(devices, setOf("approval"), DeviceTransportType.Session)
         val webRtc = groupOnlineDevices(devices, emptySet(), DeviceTransportType.WebRtc)
 
         assertEquals(listOf("connected"), http.connected.map { it.id })

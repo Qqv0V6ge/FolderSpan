@@ -16,10 +16,10 @@ class DeviceAddressConnectModeTest {
     }
 
     @Test
-    fun nativeAddressConnectUsesHttpPing() {
-        assertEquals(DeviceAddressConnectMode.HttpPing, resolveDeviceAddressConnectMode(DeviceType.Android))
-        assertEquals(DeviceAddressConnectMode.HttpPing, resolveDeviceAddressConnectMode(DeviceType.IOS))
-        assertEquals(DeviceAddressConnectMode.HttpPing, resolveDeviceAddressConnectMode(DeviceType.JVM))
+    fun nativeAddressConnectUsesSessionPort() {
+        assertEquals(DeviceAddressConnectMode.SessionPort, resolveDeviceAddressConnectMode(DeviceType.Android))
+        assertEquals(DeviceAddressConnectMode.SessionPort, resolveDeviceAddressConnectMode(DeviceType.IOS))
+        assertEquals(DeviceAddressConnectMode.SessionPort, resolveDeviceAddressConnectMode(DeviceType.JVM))
     }
 
     @Test

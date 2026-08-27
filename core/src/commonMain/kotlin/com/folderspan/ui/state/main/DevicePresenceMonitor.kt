@@ -106,7 +106,7 @@ class DevicePresenceMonitor(
         lastSeenAtMutex.withLock { lastSeenAtMs.remove(deviceId) }
     }
 
-    private suspend fun prune() {
+    internal suspend fun prune() {
         val now = Clock.System.now().toEpochMilliseconds()
         val devices = getProbeTargets()
         if (devices.isEmpty()) return
@@ -114,7 +114,10 @@ class DevicePresenceMonitor(
         val results = coroutineScope {
             devices.chunked(config.probeConcurrency).flatMap { chunk ->
                 chunk.map { device ->
-                    async(Dispatchers.Default) { device.id to device.probeAlive(client) }
+                    async(Dispatchers.Default) {
+                        val alive = device.hasActiveConnection() || device.probeAlive(client)
+                        device.id to alive
+                    }
                 }.awaitAll()
             }
         }

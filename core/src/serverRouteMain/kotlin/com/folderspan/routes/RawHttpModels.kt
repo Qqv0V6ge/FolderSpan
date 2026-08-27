@@ -145,19 +145,9 @@ internal class RawHttpCapacityPermit(
 
 internal const val DEFAULT_MAX_PAIRING_REQUESTS = 4
 
-private val PAIRING_ROUTES = setOf(
-    "/api/devices/connect",
-)
+private val PAIRING_ROUTES = emptySet<String>()
 
 private val DATA_ROUTES = setOf(
-    "/api/paths/list",
-    "/api/files/copy",
-    "/api/files/read-bytes",
-    "/api/files/write-bytes",
-    "/api/files/stream-file",
-    "/api/files/stream-upload",
-    "/api/files/archive-download",
-    "/api/files/archive-upload",
     "/api/share/list",
     "/api/share/read-bytes",
     "/api/share/stream-file",
@@ -166,9 +156,6 @@ private val DATA_ROUTES = setOf(
 )
 
 private val STREAMING_REQUEST_BODY_ROUTES = setOf(
-    "/api/files/write-bytes",
-    "/api/files/stream-upload",
-    "/api/files/archive-upload",
     "/api/share/stream-upload",
 )
 

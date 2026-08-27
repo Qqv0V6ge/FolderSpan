@@ -17,6 +17,7 @@ import com.folderspan.service.data.CopyPathProgress
 import com.folderspan.service.data.ListRequest
 import com.folderspan.service.data.RenameInfo
 import com.folderspan.service.file.*
+import com.folderspan.service.http.client.FileRouteClient
 import com.folderspan.service.http.client.HttpRouteClientManager
 import com.folderspan.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_LENGTH
 import com.folderspan.service.operation.HttpTransferStatus
@@ -30,6 +31,7 @@ import com.folderspan.service.operation.resolveOperationRuntimeMaxParallelism
 import com.folderspan.service.operation.resolveTraversalParallelism
 import com.folderspan.service.operation.resolveTraversalRuntimeMaxParallelism
 import com.folderspan.service.path.DevicePathClient
+import com.folderspan.service.session.DEVICE_SESSION_MAX_PAYLOAD_BYTES
 import com.folderspan.service.webrtc.client.WebRtcDeviceFileClient
 import com.folderspan.ui.state.file.DrawerBookmark
 import com.folderspan.ui.state.file.DrawerBookmarkType
@@ -325,7 +327,7 @@ data class Device(
         }
 
         private fun Device.requiresTransportAgnosticCopy(): Boolean {
-            return host.isEmpty() && fileClient != null
+            return fileClient != null && (host.isEmpty() || fileClient !is com.folderspan.service.http.client.FileRouteClient)
         }
 
         private fun resolveTransportPipelineConfig(
@@ -675,6 +677,87 @@ data class Device(
                     )
                 } finally {
                     controlMonitor.cancel()
+                }
+            }
+
+            val sourceClient = sourceDevice?.resolveTransferFileClient()
+            val targetClient = targetDevice?.resolveTransferFileClient()
+            val useSessionStreams = sourceClient !is WebRtcDeviceFileClient &&
+                targetClient !is WebRtcDeviceFileClient &&
+                (sourceClient != null || targetClient != null) &&
+                listOfNotNull(sourceClient, targetClient).any { client -> client !is FileRouteClient }
+            if (useSessionStreams) {
+                val startMs = Clock.System.now().toEpochMilliseconds()
+                val rateSampler = TaskProgressRateSampler(initialAt = startMs)
+                taskState.putResult(task, targetPath, startText)
+                updateTaskChunkProgress(progressMax = "1")
+                var transferred = 0L
+                suspend fun noteProgress(bytes: Int) {
+                    transferred += bytes
+                    val now = Clock.System.now().toEpochMilliseconds()
+                    val rateSample = rateSampler.update(
+                        completed = transferred,
+                        total = file.size,
+                        now = now,
+                        force = file.size > 0L && transferred >= file.size,
+                    )
+                    taskState.putValue(task, "path", targetPath)
+                    updateTaskChunkProgress(progressCur = if (transferred >= file.size) "1" else "0")
+                    taskState.putResult(
+                        task,
+                        targetPath,
+                        AppStrings.message_task_progress_with_metrics.format(
+                            progress = progressText,
+                            percent = transferred.formatPercent(file.size),
+                            current = transferred.toString(),
+                            total = file.size.toString(),
+                            speed = rateSample.speedPerSecond.formatSpeed(),
+                            remaining = rateSample.etaMs.formatDuration(),
+                        )
+                    )
+                }
+                return when {
+                    sourceDevice != null && targetDevice != null -> {
+                        val chunks = kotlinx.coroutines.flow.channelFlow {
+                            sourceClient!!.readStream(sourcePath, 0L, file.size) { chunk ->
+                                ensureRunning()
+                                send(chunk)
+                                noteProgress(chunk.size)
+                            }.getOrThrow()
+                        }
+                        targetClient!!.writeStream(targetPath, file.size, 0L, chunks)
+                    }
+                    sourceDevice != null -> {
+                        sourceClient!!.readStream(sourcePath, 0L, file.size) { chunk ->
+                            ensureRunning()
+                            FileUtils.writeBytes(
+                                FileAccessPermission.Allowed,
+                                path = targetPath,
+                                fileSize = file.size,
+                                data = chunk,
+                                offset = transferred,
+                            ).getOrThrow()
+                            noteProgress(chunk.size)
+                        }
+                    }
+                    else -> {
+                        val chunks = kotlinx.coroutines.flow.flow {
+                            FileUtils.readFileRangeChunks(
+                                FileAccessPermission.Allowed,
+                                path = sourcePath,
+                                start = 0L,
+                                end = file.size,
+                                chunkSize = DEVICE_SESSION_MAX_PAYLOAD_BYTES.toLong(),
+                            ).collect { result ->
+                                ensureRunning()
+                                val chunk = result.getOrThrow().second
+                                emit(chunk)
+                            }
+                        }
+                        targetClient!!.writeStream(targetPath, file.size, 0L, chunks).also { result ->
+                            if (result.isSuccess) noteProgress(file.size.toInt().coerceAtMost(Int.MAX_VALUE))
+                        }
+                    }
                 }
             }
 

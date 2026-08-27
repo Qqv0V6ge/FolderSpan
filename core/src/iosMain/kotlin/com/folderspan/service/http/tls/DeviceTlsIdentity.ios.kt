@@ -9,6 +9,7 @@ import platform.openssl.SSL_CTX
 import platform.openssl.SSL_CTX_free
 import platform.openssl.X509_free
 import platform.openssl.fm_create_server_ctx
+import platform.openssl.fm_ssl_ctx_require_alpn
 import platform.openssl.fm_generate_rsa_key
 import platform.openssl.fm_generate_self_signed_cert
 import platform.openssl.fm_openssl_init
@@ -76,6 +77,16 @@ actual object DeviceTlsIdentity {
         val ctx = fm_create_server_ctx(identity.certPem, identity.privateKeyPem)
             ?: error(AppStrings.ui_tls_server_context_creation_failed)
         return ServerContext(ctx)
+    }
+
+    /** Device session TLS only. LinkShare HTTPS must keep using [createServerContext]. */
+    internal fun createSessionServerContext(): ServerContext {
+        val context = createServerContext()
+        if (fm_ssl_ctx_require_alpn(context.pointer) != 1) {
+            context.close()
+            error(AppStrings.ui_tls_server_context_creation_failed)
+        }
+        return context
     }
 
     private fun loadOrCreateCached(): CachedIdentity {

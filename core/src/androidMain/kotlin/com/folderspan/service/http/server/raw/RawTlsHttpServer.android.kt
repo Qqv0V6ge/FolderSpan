@@ -8,6 +8,12 @@ import com.folderspan.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_VERSION
 import com.folderspan.service.http.server.HttpPortSchemeSwitchingProxy
 import com.folderspan.service.http.tls.DeviceTlsIdentity
 import com.folderspan.service.http.tls.restrictToModernTls
+import com.folderspan.service.session.AndroidDeviceSessionByteChannel
+import com.folderspan.service.session.DEVICE_SESSION_ALPN
+import com.folderspan.service.session.DeviceLanBeaconAdvertiser
+import com.folderspan.service.session.DeviceSessionServer
+import com.folderspan.service.session.advertiseDeviceSessionAlpn
+import com.folderspan.service.session.hasDeviceSessionAlpn
 import com.folderspan.service.operation.HttpTransferRuntimeTuning
 import com.folderspan.utils.LogKit
 import kotlinx.coroutines.*
@@ -35,6 +41,7 @@ class RawTlsHttpServer {
     private var plainAcceptJob: Job? = null
     private var tlsServerSocket: SSLServerSocket? = null
     private var tlsAcceptJob: Job? = null
+    private val beaconAdvertiser = DeviceLanBeaconAdvertiser(scope)
 
     fun start(port: Int) {
         if (isRunning()) {
@@ -49,10 +56,11 @@ class RawTlsHttpServer {
                 internalHttpPort = internalHttpPort,
                 internalTlsPort = internalTlsPort,
                 bindLan = true,
-                allowPlainHttpOnLan = true,
+                allowPlainHttpOnLan = false,
             )
             startPlainHttpServer(internalHttpPort)
             startTlsHttpServer(internalTlsPort)
+            beaconAdvertiser.start(port)
             LogKit.i(AppStrings.ui_raw_tls_http_file_sharing_service_starts_listening_arg0.format(arg0 = (port).toString()))
         } catch (error: Throwable) {
             runBlocking { stop() }
@@ -94,10 +102,11 @@ class RawTlsHttpServer {
     }
 
     private fun startTlsHttpServer(port: Int) {
-        val socket = DeviceTlsIdentity.createServerSslContext()
+        val socket = DeviceTlsIdentity.createSessionServerSslContext()
             .serverSocketFactory
             .createServerSocket(port, BACKLOG, InetAddress.getByName("127.0.0.1")) as SSLServerSocket
         socket.restrictToModernTls()
+        socket.advertiseDeviceSessionAlpn()
         tlsServerSocket = socket
         tlsAcceptJob = scope.launch {
             try {
@@ -131,6 +140,7 @@ class RawTlsHttpServer {
 
     suspend fun stop() {
         runCatching { schemeSwitchingProxy.stop() }
+        beaconAdvertiser.stop()
         val plainSocket = plainServerSocket
         plainServerSocket = null
         runCatching { plainSocket?.close() }
@@ -153,7 +163,20 @@ class RawTlsHttpServer {
             try {
                 client.soTimeout = SOCKET_TIMEOUT_MS
                 if (client is SSLSocket) {
+                    LogKit.d("设备会话 TLS 握手开始: remote=${client.inetAddress?.hostAddress}")
                     client.startHandshake()
+                    if (!client.hasDeviceSessionAlpn()) {
+                        LogKit.w("设备会话拒绝连接: 缺少 ALPN $DEVICE_SESSION_ALPN remote=${client.inetAddress?.hostAddress}")
+                        return
+                    }
+                    LogKit.i("设备会话 TLS 完成: remote=${client.inetAddress?.hostAddress} alpn=$DEVICE_SESSION_ALPN")
+                    DeviceSessionServer(
+                        dispatcher = dispatcher,
+                        channel = AndroidDeviceSessionByteChannel(client),
+                        remoteHost = client.inetAddress?.hostAddress,
+                        scope = scope,
+                    ).run()
+                    return
                 }
                 val output = client.getOutputStream()
                 while (currentCoroutineContext().isActive) {

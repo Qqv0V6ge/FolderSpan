@@ -267,3 +267,78 @@ static inline SSL_CTX *fm_create_server_ctx(const char *cert_pem, const char *ke
     }
     return ctx;
 }
+
+static const unsigned char FM_DEVICE_SESSION_ALPN[] = {
+    12, 'f', 'o', 'l', 'd', 'e', 'r', 's', 'p', 'a', 'n', '/', '1'
+};
+
+static inline int fm_alpn_select_cb(
+    SSL *ssl,
+    const unsigned char **out,
+    unsigned char *outlen,
+    const unsigned char *in,
+    unsigned int inlen,
+    void *arg
+) {
+    (void)ssl;
+    (void)arg;
+    unsigned char *selected = NULL;
+    unsigned char selected_len = 0;
+    if (SSL_select_next_proto(
+            &selected,
+            &selected_len,
+            FM_DEVICE_SESSION_ALPN,
+            (unsigned int)sizeof(FM_DEVICE_SESSION_ALPN),
+            in,
+            inlen
+        ) != OPENSSL_NPN_NEGOTIATED) {
+        return SSL_TLSEXT_ERR_ALERT_FATAL;
+    }
+    *out = selected;
+    *outlen = selected_len;
+    return SSL_TLSEXT_ERR_OK;
+}
+
+static inline int fm_ssl_ctx_require_alpn(SSL_CTX *ctx) {
+    if (ctx == NULL) return 0;
+    SSL_CTX_set_alpn_select_cb(ctx, fm_alpn_select_cb, NULL);
+    return 1;
+}
+
+static inline int fm_ssl_ctx_offer_alpn(SSL_CTX *ctx) {
+    if (ctx == NULL) return 0;
+    return SSL_CTX_set_alpn_protos(
+        ctx,
+        FM_DEVICE_SESSION_ALPN,
+        (unsigned int)sizeof(FM_DEVICE_SESSION_ALPN)
+    ) == 0;
+}
+
+static inline int fm_ssl_alpn_is_folderspan(SSL *ssl) {
+    const unsigned char *data = NULL;
+    unsigned int len = 0;
+    if (ssl == NULL) return 0;
+    SSL_get0_alpn_selected(ssl, &data, &len);
+    return data != NULL && len == 12 && memcmp(data, "folderspan/1", 12) == 0;
+}
+
+static inline SSL_CTX *fm_create_client_ctx(void) {
+    fm_openssl_init();
+    SSL_CTX *ctx = SSL_CTX_new(TLS_client_method());
+    if (ctx == NULL) return NULL;
+    SSL_CTX_set_min_proto_version(ctx, TLS1_2_VERSION);
+    SSL_CTX_set_verify(ctx, SSL_VERIFY_NONE, NULL);
+    if (!fm_ssl_ctx_offer_alpn(ctx)) {
+        SSL_CTX_free(ctx);
+        return NULL;
+    }
+    return ctx;
+}
+
+static inline int fm_ssl_peer_fingerprint_sha256(SSL *ssl, unsigned char *out, unsigned int *out_len) {
+    X509 *cert = SSL_get_peer_certificate(ssl);
+    if (cert == NULL) return 0;
+    int ok = X509_digest(cert, EVP_sha256(), out, out_len);
+    X509_free(cert);
+    return ok;
+}

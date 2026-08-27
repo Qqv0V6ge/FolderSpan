@@ -4,6 +4,7 @@ import com.folderspan.data.main.device.DeviceType
 import com.folderspan.service.data.ConnectType
 import com.folderspan.service.data.DeviceTransportType
 import com.folderspan.service.data.SocketDevice
+import com.folderspan.service.session.DeviceSessionClientManager
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -20,7 +21,7 @@ class BrowserWebRtcSocketDeviceSyncTest {
             port = 12040,
             httpsPort = 12040,
             type = DeviceType.JVM,
-            transportType = DeviceTransportType.Http,
+            transportType = DeviceTransportType.Session,
         )
 
         val stored = upsertDiscoveredSocketDevice(
@@ -44,7 +45,7 @@ class BrowserWebRtcSocketDeviceSyncTest {
                 port = 12040,
                 httpsPort = 12040,
                 type = DeviceType.JVM,
-                transportType = DeviceTransportType.Http,
+                transportType = DeviceTransportType.Session,
             )
         )
         val discovered = devices.first().withCopy(name = "Desktop Updated")
@@ -71,7 +72,7 @@ class BrowserWebRtcSocketDeviceSyncTest {
             port = 12040,
             httpsPort = 12040,
             type = DeviceType.JVM,
-            transportType = DeviceTransportType.Http,
+            transportType = DeviceTransportType.Session,
         )
 
         val stored = upsertDiscoveredSocketDevice(
@@ -80,8 +81,78 @@ class BrowserWebRtcSocketDeviceSyncTest {
             browserWebRtcTransport = false,
         )
 
-        assertEquals(DeviceTransportType.Http, stored.transportType)
-        assertEquals(listOf(DeviceTransportType.Http), devices.map { item -> item.transportType })
+        assertEquals(DeviceTransportType.Session, stored.transportType)
+        assertEquals(listOf(DeviceTransportType.Session), devices.map { item -> item.transportType })
+    }
+
+    @Test
+    fun nativeRediscoveryKeepsConnectedSessionClient() {
+        val sessionClient = DeviceSessionClientManager()
+        val devices = mutableListOf(
+            SocketDevice(
+                id = "device-1",
+                name = "Desktop",
+                pathSeparator = "/",
+                host = "192.168.1.20",
+                port = 12040,
+                httpsPort = 12040,
+                type = DeviceType.JVM,
+                connectType = ConnectType.Connect,
+                transportType = DeviceTransportType.Session,
+            ).apply { this.sessionClient = sessionClient }
+        )
+        val discovered = SocketDevice(
+            id = "device-1",
+            name = "Desktop Updated",
+            pathSeparator = "/",
+            host = "192.168.1.21",
+            port = 12040,
+            httpsPort = 12040,
+            type = DeviceType.JVM,
+            connectType = ConnectType.New,
+            transportType = DeviceTransportType.Session,
+        )
+
+        upsertDiscoveredSocketDevice(
+            socketDevices = devices,
+            device = discovered,
+            browserWebRtcTransport = false,
+        )
+
+        val stored = devices.single()
+        assertEquals(ConnectType.Connect, stored.connectType)
+        assertEquals("192.168.1.20", stored.host)
+        assertEquals(sessionClient, stored.sessionClient)
+        assertEquals("Desktop Updated", stored.name)
+    }
+
+    @Test
+    fun nativeRediscoveryRestoresConnectWhenSessionClientSurvivesStaleNewBadge() {
+        val sessionClient = DeviceSessionClientManager()
+        val devices = mutableListOf(
+            SocketDevice(
+                id = "device-1",
+                name = "Desktop",
+                pathSeparator = "/",
+                host = "192.168.1.20",
+                port = 12040,
+                httpsPort = 12040,
+                type = DeviceType.JVM,
+                connectType = ConnectType.New,
+                transportType = DeviceTransportType.Session,
+            ).apply { this.sessionClient = sessionClient }
+        )
+        val discovered = devices.first().withCopy(connectType = ConnectType.New, name = "Desktop")
+
+        upsertDiscoveredSocketDevice(
+            socketDevices = devices,
+            device = discovered,
+            browserWebRtcTransport = false,
+        )
+
+        val stored = devices.single()
+        assertEquals(ConnectType.Connect, stored.connectType)
+        assertEquals(sessionClient, stored.sessionClient)
     }
 
     @Test
@@ -95,7 +166,7 @@ class BrowserWebRtcSocketDeviceSyncTest {
                 port = 12040,
                 httpsPort = 12040,
                 type = DeviceType.JVM,
-                transportType = DeviceTransportType.Http,
+                transportType = DeviceTransportType.Session,
             ),
             SocketDevice(
                 id = "device-1",
@@ -130,7 +201,7 @@ class BrowserWebRtcSocketDeviceSyncTest {
                 port = 12040,
                 httpsPort = 12040,
                 type = DeviceType.JVM,
-                transportType = DeviceTransportType.Http,
+                transportType = DeviceTransportType.Session,
             ),
             SocketDevice(
                 id = "device-1",
@@ -151,7 +222,7 @@ class BrowserWebRtcSocketDeviceSyncTest {
         )
 
         assertEquals(
-            listOf(DeviceTransportType.Http, DeviceTransportType.WebRtc),
+            listOf(DeviceTransportType.Session, DeviceTransportType.WebRtc),
             devices.map { item -> item.transportType }
         )
     }

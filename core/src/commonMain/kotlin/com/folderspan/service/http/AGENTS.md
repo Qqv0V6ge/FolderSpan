@@ -1,7 +1,13 @@
 # AGENTS 指南（service/http）
 
 本文件适用于目录 `com.folderspan.service.http` 及其子目录（client、templates 等），
-以及 `serverRouteMain` 下的 `com.folderspan.routes`。
+以及 `serverRouteMain` 下的 `com.folderspan.routes`。原生设备直连另见 `com.folderspan.service.session`。
+
+## 目录与职责
+- `client/`：LinkShare HTTP 客户端、连接复用与请求封装（优先复用 `HttpClientFactory`）。
+- `routes/`（`serverRouteMain/kotlin/com/folderspan/routes`）：LinkShare Raw HTTP API 分发与处理器；设备业务也可被 TLS 会话服务端复用。
+- `templates/`：HTTP 返回的 HTML 模板/片段。
+- `service/session/`：原生设备 API 的 TLS 多路会话（ALPN `folderspan/1`），不再走 HTTP/1.1。
 
 ## 目录与职责
 - `client/`：HTTP 客户端、连接复用与请求封装（优先复用 `HttpClientFactory`）。
@@ -19,10 +25,12 @@
 - 公共模型/协议优先放在 `commonMain`，平台差异通过 expect/actual 或后缀文件隔离。
 
 ## 协议与序列化
-- Content-Type 固定为 `ContentType.Application.ProtoBuf`，设备 API 业务请求/响应使用 `ProtoBufCodec` 直接编解码；传输安全由 TLS 提供，不再叠加应用层对称加密。
-- 设备 API 只允许 HTTPS/TLS 传输；JS/Wasm 不再使用 HTTP 加密载荷兼容通道。收到旧 `X-FolderSpan-Encrypted: v1` 设备 API 请求时必须拒绝进入业务分发。
-- 客户端请求必须携带 `Content-Type: application/x-protobuf`。
-- 服务端在 `RawHttpApiDispatcher` 中校验 Content-Type 与鉴权；认证失败响应 401，文案与现有实现一致。
+- 原生设备 API 使用 TLS + ALPN `folderspan/1` 多路会话：控制 RPC 与文件流共用一条连接，帧 payload ≤64KiB。Connect 之后 token 绑定到该 TLS 会话，后续帧不再携带 Bearer。
+- 设备监听器不解析 HTTP/1.1；未协商到 `folderspan/1` 的连接直接关闭。浏览器/JS/Wasm 不连 `12040` 会话端口。
+- LinkShare 仍走 HTTP/HTTPS：Content-Type 固定为 `ContentType.Application.ProtoBuf`，业务请求/响应使用 `ProtoBufCodec` 直接编解码；传输安全由 TLS 提供，不再叠加应用层对称加密。
+- 设备 API 只允许 TLS 传输；JS/Wasm 不再使用 HTTP 加密载荷兼容通道。收到旧 `X-FolderSpan-Encrypted: v1` 设备 API 请求时必须拒绝进入业务分发。
+- LinkShare 客户端请求必须携带 `Content-Type: application/x-protobuf`。
+- 服务端在 `RawHttpApiDispatcher` 中校验 LinkShare Content-Type 与鉴权；设备会话鉴权失败发送 goaway，不再返回 HTTP 401。
 - `@Serializable` 数据类字段必须标注 `@ProtoNumber(tag)`，tag 从 1 递增且只追加不复用。
 
 ## 共享审批短轮询

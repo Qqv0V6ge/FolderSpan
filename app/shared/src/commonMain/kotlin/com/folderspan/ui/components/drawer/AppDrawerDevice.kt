@@ -32,6 +32,7 @@ import com.folderspan.service.http.server.getAllIPAddresses
 import com.folderspan.ui.components.buttons.IpsButton
 import com.folderspan.ui.screen.device.DeviceScreen
 import com.folderspan.ui.state.file.FileState
+import com.folderspan.ui.state.file.usesWebRtcFileTransport
 import com.folderspan.ui.state.main.DeviceState
 import com.folderspan.ui.state.main.DrawerState
 import com.folderspan.ui.state.main.MainState
@@ -46,11 +47,11 @@ import org.koin.compose.koinInject
 internal fun appDrawerSocketDevicesInDisplayOrder(devices: List<SocketDevice>): List<SocketDevice> {
     val sortedDevices = devices.sortedWith(
         compareByDescending<SocketDevice> { item -> item.hasActiveConnection() }
-            .thenBy { item -> item.transportType != DeviceTransportType.Http }
+            .thenBy { item -> item.transportType != DeviceTransportType.Session }
             .thenBy { item -> item.name.lowercase() }
     )
 
-    return sortedDevices.filter { item -> item.transportType == DeviceTransportType.Http } +
+    return sortedDevices.filter { item -> item.transportType == DeviceTransportType.Session } +
         sortedDevices.filter { item -> item.transportType == DeviceTransportType.WebRtc }
 }
 
@@ -125,7 +126,7 @@ internal fun rememberAppDrawerDeviceUiState(): AppDrawerDeviceUiState {
     val socketDevices = deviceState.socketDevices.toList()
     val groupedDevices = remember(socketDevices) {
         val sortedDevices = appDrawerSocketDevicesInDisplayOrder(socketDevices)
-        sortedDevices.filter { item -> item.transportType == DeviceTransportType.Http } to
+        sortedDevices.filter { item -> item.transportType == DeviceTransportType.Session } to
             sortedDevices.filter { item -> item.transportType == DeviceTransportType.WebRtc }
     }
 
@@ -415,14 +416,15 @@ private fun DeviceDrawerStateListItem(
     )
 }
 
-private fun isSelectedDevice(
+internal fun isSelectedDevice(
     currentDesk: DiskBase,
     device: SocketDevice
 ): Boolean {
     val currentDevice = currentDesk as? Device ?: return false
-    return currentDevice.id == device.id && when (device.transportType) {
-        DeviceTransportType.Http -> currentDevice.host.isNotEmpty()
-        DeviceTransportType.WebRtc -> currentDevice.host.isEmpty()
+    if (currentDevice.id != device.id) return false
+    return when (device.transportType) {
+        DeviceTransportType.Session -> !currentDevice.usesWebRtcFileTransport()
+        DeviceTransportType.WebRtc -> currentDevice.usesWebRtcFileTransport()
     }
 }
 

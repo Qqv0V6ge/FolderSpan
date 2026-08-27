@@ -156,7 +156,7 @@ class FavoriteScreen : AppScreenRoute {
         fun updateDeviceConnectType(deviceId: String, newConnectType: ConnectType) {
             deviceState.devices.removeAll { item -> item.id == deviceId }
             val updatedDevices = deviceState.socketDevices.map { item ->
-                if (item.id == deviceId && item.transportType == DeviceTransportType.Http) {
+                if (item.id == deviceId && item.transportType == DeviceTransportType.Session) {
                     val keepClient = newConnectType == ConnectType.Connect || newConnectType == ConnectType.Loading
                     item.withCopy(connectType = newConnectType, httpClient = if (keepClient) item.httpClient else null)
                 } else {
@@ -212,7 +212,7 @@ class FavoriteScreen : AppScreenRoute {
                         return
                     }
                     val socketDevice = deviceState.socketDevices.firstOrNull { item ->
-                        item.id == resolvedId && item.transportType == DeviceTransportType.Http
+                        item.id == resolvedId && item.transportType == DeviceTransportType.Session
                     }
                     if (socketDevice == null) {
                         snackbarHostState.showSnackbar(AppStrings.ui_target_unavailable)

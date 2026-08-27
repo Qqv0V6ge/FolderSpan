@@ -6,6 +6,9 @@ import com.folderspan.routes.*
 import com.folderspan.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_HEADER
 import com.folderspan.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_VERSION
 import com.folderspan.service.http.tls.DeviceTlsIdentity
+import com.folderspan.service.session.DeviceLanBeaconAdvertiser
+import com.folderspan.service.session.DeviceSessionByteChannel
+import com.folderspan.service.session.DeviceSessionServer
 import com.folderspan.service.operation.HttpTransferRuntimeTuning
 import com.folderspan.utils.LogKit
 import kotlinx.cinterop.*
@@ -19,6 +22,7 @@ import platform.openssl.SSL_new
 import platform.openssl.SSL_read
 import platform.openssl.SSL_set_fd
 import platform.openssl.SSL_write
+import platform.openssl.fm_ssl_alpn_is_folderspan
 import platform.posix.*
 
 @OptIn(ExperimentalForeignApi::class)
@@ -35,13 +39,14 @@ class RawTlsHttpServer {
     private var serverFd: Int = INVALID_FD
     private var acceptJob: Job? = null
     private var serverContext: DeviceTlsIdentity.ServerContext? = null
+    private val beaconAdvertiser = DeviceLanBeaconAdvertiser(scope)
 
     fun start(port: Int) {
         if (acceptJob?.isActive == true || serverFd >= 0) {
             LogKit.i(AppStrings.ui_ios_raw_tls_file_sharing_service_already_running_skip)
             return
         }
-        val context = DeviceTlsIdentity.createServerContext()
+        val context = DeviceTlsIdentity.createSessionServerContext()
         val fd = try {
             createListeningSocket(port)
         } catch (error: Throwable) {
@@ -50,6 +55,7 @@ class RawTlsHttpServer {
         }
         serverContext = context
         serverFd = fd
+        beaconAdvertiser.start(port)
         acceptJob = scope.launch {
             try {
                 LogKit.i(AppStrings.ui_ios_raw_tls_file_sharing_service_starts_listening_arg0.format(arg0 = (port).toString()))
@@ -88,6 +94,7 @@ class RawTlsHttpServer {
         val fd = serverFd
         serverFd = INVALID_FD
         if (fd >= 0) close(fd)
+        beaconAdvertiser.stop()
         acceptJob?.cancelAndJoin()
         acceptJob = null
         serverContext?.close()
@@ -105,9 +112,23 @@ class RawTlsHttpServer {
         var connection: RawHttpConnection? = null
         var idleDataKeepAlivePermit: RawHttpCapacityPermit? = null
         try {
+            LogKit.d("设备会话 TLS 握手开始: remote=$remoteHost")
             if (SSL_set_fd(ssl, clientFd) != 1 || SSL_accept(ssl) != 1) {
+                LogKit.w("设备会话 TLS 握手失败: remote=$remoteHost")
                 return
             }
+            if (fm_ssl_alpn_is_folderspan(ssl) != 1) {
+                LogKit.w("设备会话拒绝连接: 缺少 ALPN folderspan/1 remote=$remoteHost")
+                return
+            }
+            LogKit.i("设备会话 TLS 完成: remote=$remoteHost alpn=folderspan/1")
+            DeviceSessionServer(
+                dispatcher = dispatcher,
+                channel = IosAcceptedSessionByteChannel(ssl),
+                remoteHost = remoteHost,
+                scope = scope,
+            ).run()
+            return
             val activeConnection = SslRawHttpConnection(ssl)
             connection = activeConnection
             while (currentCoroutineContext().isActive) {
@@ -557,7 +578,21 @@ private interface RawHttpConnection {
 }
 
 @OptIn(ExperimentalForeignApi::class)
-private class SslRawHttpConnection(private val ssl: CPointer<SSL>) : RawHttpConnection {
+private class IosAcceptedSessionByteChannel(
+    private val ssl: CPointer<SSL>,
+) : DeviceSessionByteChannel {
+    override suspend fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+        return sslRead(ssl, buffer, offset, length)
+    }
+
+    override suspend fun write(buffer: ByteArray, offset: Int, length: Int) {
+        sslWriteFully(ssl, buffer, offset, length)
+    }
+
+    override suspend fun flush() = Unit
+
+    override fun close() = Unit
+}
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
         return sslRead(ssl, buffer, offset, length)
     }

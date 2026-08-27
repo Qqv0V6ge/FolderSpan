@@ -11,7 +11,7 @@ import com.folderspan.service.http.client.HttpRouteClientManager.Companion.PORT
 import com.folderspan.service.http.client.HttpShareRouteClientManager
 import com.folderspan.service.http.tls.normalizeTlsFingerprintSha256
 import com.folderspan.service.path.DevicePathClient
-import com.folderspan.service.http.tls.normalizeTlsFingerprintSha256
+import com.folderspan.service.session.DeviceSessionClientManager
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
@@ -30,7 +30,7 @@ enum class ConnectType(type: String) {
 
 @Serializable
 enum class DeviceTransportType(type: String) {
-    Http("Http"),
+    Session("Session"),
     WebRtc("WebRtc"),
 }
 
@@ -44,7 +44,7 @@ data class SocketDevice(
     @ProtoNumber(5) var port: Int = PORT,
     @ProtoNumber(6) val type: DeviceType,
     @ProtoNumber(7) var connectType: ConnectType = ConnectType.New,
-    @ProtoNumber(8) val transportType: DeviceTransportType = DeviceTransportType.Http,
+    @ProtoNumber(8) val transportType: DeviceTransportType = DeviceTransportType.Session,
     @ProtoNumber(9) var httpsPort: Int = port,
     @ProtoNumber(10) var tlsFingerprintSha256: String = "",
     @Transient
@@ -55,21 +55,28 @@ data class SocketDevice(
     @Transient
     var httpClient: HttpRouteClientManager? = null
 
+    @Transient
+    var sessionClient: DeviceSessionClientManager? = null
+
     fun matchesRecord(other: SocketDevice): Boolean {
         return id == other.id && transportType == other.transportType
     }
 
     fun toDevice(
         includeHost: Boolean = true,
-        pathClient: DevicePathClient? = httpClient?.pathRouteClient,
-        bookmarkClient: DeviceBookmarkClient? = httpClient?.bookmarkRouteClient,
-        fileClient: DeviceFileClient? = httpClient?.fileRouteClient,
+        pathClient: DevicePathClient? = sessionClient?.pathRouteClient ?: httpClient?.pathRouteClient,
+        bookmarkClient: DeviceBookmarkClient? = sessionClient?.bookmarkRouteClient ?: httpClient?.bookmarkRouteClient,
+        fileClient: DeviceFileClient? = sessionClient?.fileRouteClient ?: httpClient?.fileRouteClient,
     ): Device {
         return Device(
             id = id,
             name = name,
             pathSeparator = pathSeparator,
-            host = if (includeHost && httpClient != null) mutableMapOf(host to httpClient!!) else mutableMapOf(),
+            host = if (includeHost && httpClient != null) {
+                mutableMapOf(host to httpClient!!)
+            } else {
+                mutableMapOf()
+            },
             type = type,
             token = token,
             pathClient = pathClient,
@@ -102,7 +109,8 @@ data class SocketDevice(
         tlsFingerprintSha256: String = this.tlsFingerprintSha256,
         token: String = this.token,
         shareConnectNonce: String = this.shareConnectNonce,
-        httpClient: HttpRouteClientManager? = this.httpClient
+        httpClient: HttpRouteClientManager? = this.httpClient,
+        sessionClient: DeviceSessionClientManager? = this.sessionClient,
     ): SocketDevice {
         return SocketDevice(
             id = id,
@@ -119,12 +127,13 @@ data class SocketDevice(
             shareConnectNonce = shareConnectNonce,
         ).apply {
             this.httpClient = httpClient
+            this.sessionClient = sessionClient
         }
     }
 
     fun hasActiveConnection(): Boolean {
         return when (transportType) {
-            DeviceTransportType.Http -> httpClient != null
+            DeviceTransportType.Session -> sessionClient != null || httpClient != null
             DeviceTransportType.WebRtc -> connectType == ConnectType.Connect || connectType == ConnectType.Loading
         }
     }

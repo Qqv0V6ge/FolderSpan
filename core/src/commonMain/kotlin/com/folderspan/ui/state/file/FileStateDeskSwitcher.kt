@@ -120,17 +120,7 @@ internal class FileStateDeskSwitcher(
     private suspend fun applyRemoteDeviceTheme(type: Device) {
         try {
             val isDark = mainState.currentDarkTheme.value
-            val themeResult = when {
-                type.host.isNotEmpty() -> {
-                    type.host.values.firstOrNull()?.deviceRouteClient?.getDeviceTheme(isDark)
-                }
-
-                type.pathClient != null || type.bookmarkClient != null || type.fileClient != null -> {
-                    deviceState.getWebRtcDeviceTheme(type.id, isDark)
-                }
-
-                else -> null
-            }
+            val themeResult = deviceState.getRemoteDeviceTheme(type, isDark)
 
             if (themeResult == null) {
                 LogKit.w(AppStrings.ui_there_currently_no_available_topic_channels_remote_device_arg0.format(arg0 = type.id))

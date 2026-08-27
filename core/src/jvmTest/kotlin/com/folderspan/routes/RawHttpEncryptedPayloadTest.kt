@@ -7,6 +7,7 @@ import com.folderspan.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_VERSION
 import com.folderspan.service.operation.HttpTransferStatusHeaders
 import com.folderspan.service.webrtc.signaling.HTTP_WEBRTC_CLIENT_TOKEN_HEADER
 import com.folderspan.service.webrtc.signaling.HTTP_WEBRTC_HOST_SECRET_HEADER
+import com.russhwolf.settings.MapSettings
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -18,14 +19,14 @@ class RawHttpEncryptedPayloadTest {
     fun encryptedPayloadMarkerIsRejectedForDeviceApi() {
         val request = RawHttpRequest(
             method = "POST",
-            path = "/api/devices/heartbeat",
+            path = "/api/share/heartbeat",
             headers = mapOf(
                 HTTP_ENCRYPTED_PAYLOAD_HEADER.lowercase() to HTTP_ENCRYPTED_PAYLOAD_VERSION,
             ),
             body = byteArrayOf(1, 2, 3),
         )
 
-        val response = RawHttpApiDispatcher().dispatchBlockingForTest(request)
+        val response = RawHttpApiDispatcher(settings = MapSettings()).dispatchBlockingForTest(request)
 
         assertEquals(400, response.statusCode)
         assertFalse(response.headers.containsKey(HTTP_ENCRYPTED_PAYLOAD_HEADER))

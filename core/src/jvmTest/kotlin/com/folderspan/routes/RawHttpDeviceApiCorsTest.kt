@@ -2,6 +2,7 @@ package com.folderspan.routes
 
 import com.folderspan.service.data.DISCOVERY_PING_HEADER
 import com.folderspan.service.http.FILE_SHARE_ACCESS_KEY_HEADER
+import com.russhwolf.settings.MapSettings
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -74,7 +75,7 @@ class RawHttpDeviceApiCorsTest {
 
     @Test
     fun nativeRequestWithoutOriginHasNoAllowOrigin() = runBlocking {
-        val response = RawHttpApiDispatcher().dispatch(
+        val response = RawHttpApiDispatcher(settings = MapSettings()).dispatch(
             RawHttpRequest(method = "POST", path = "/unknown"),
         )
 

@@ -1,5 +1,10 @@
 package com.folderspan.ui.components.drawer
 
+import com.folderspan.data.main.device.Device
+import com.folderspan.data.main.device.DeviceType
+import com.folderspan.service.data.ConnectType
+import com.folderspan.service.data.DeviceTransportType
+import com.folderspan.service.data.SocketDevice
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -14,5 +19,30 @@ class AppDrawerDeviceTest {
     @Test
     fun appDrawerDeviceNetworkActionsVisible_returnsTrueWhenIpAddressesAvailable() {
         assertTrue(appDrawerDeviceNetworkActionsVisible(listOf("192.168.1.8")))
+    }
+
+    @Test
+    fun sessionDeskWithEmptyHostStillHighlightsSelectedDevice() {
+        val socketDevice = SocketDevice(
+            id = "device-1",
+            name = "Linux",
+            pathSeparator = "/",
+            host = "192.168.1.20",
+            port = 12040,
+            httpsPort = 12040,
+            type = DeviceType.JVM,
+            connectType = ConnectType.Connect,
+            transportType = DeviceTransportType.Session,
+        )
+        val desk = Device(
+            id = "device-1",
+            name = "Linux",
+            pathSeparator = "/",
+            host = mutableMapOf(),
+            type = DeviceType.JVM,
+            token = "token",
+        )
+
+        assertTrue(isSelectedDevice(desk, socketDevice))
     }
 }

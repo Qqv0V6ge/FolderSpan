@@ -18,6 +18,7 @@ import com.folderspan.service.http.archive.selectSmallFileArchiveBatches
 import com.folderspan.service.http.client.*
 import com.folderspan.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_LENGTH
 import com.folderspan.service.operation.*
+import com.folderspan.service.webrtc.client.WebRtcDeviceFileClient
 import com.folderspan.ui.state.main.*
 import kotlinx.coroutines.*
 
@@ -130,8 +131,8 @@ internal fun uniqueZipRootName(rawName: String, usedNames: MutableSet<String>): 
     }
 }
 
-internal fun Device.usesWebRtcFileTransport(): Boolean {
-    return host.isEmpty() && fileClient != null
+fun Device.usesWebRtcFileTransport(): Boolean {
+    return fileClient is WebRtcDeviceFileClient
 }
 
 internal fun resolveDeviceRelayPipelineConfig(device: Device): DeviceTransportPipelineConfig {
