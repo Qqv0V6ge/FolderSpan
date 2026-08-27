@@ -9,8 +9,12 @@ internal fun SSLServerSocket.advertiseDeviceSessionAlpn() {
     applyDeviceSessionAlpn(sslParameters)?.let { params -> sslParameters = params }
 }
 
+internal fun SSLSocket.advertiseDeviceSessionAlpn() {
+    configureDeviceSessionAlpn()
+}
+
 internal fun SSLSocket.offerDeviceSessionAlpn() {
-    applyDeviceSessionAlpn(sslParameters)?.let { params -> sslParameters = params }
+    configureDeviceSessionAlpn()
 }
 
 internal fun SSLSocket.hasDeviceSessionAlpn(): Boolean {
@@ -18,6 +22,19 @@ internal fun SSLSocket.hasDeviceSessionAlpn(): Boolean {
         return applicationProtocolViaReflection() == DEVICE_SESSION_ALPN
     }
     return isDeviceSessionAlpn(applicationProtocol)
+}
+
+private fun SSLSocket.configureDeviceSessionAlpn() {
+    val configuredParameters = applyDeviceSessionAlpn(sslParameters)
+    if (configuredParameters != null) {
+        sslParameters = configuredParameters
+        return
+    }
+    val configured = runCatching {
+        val method = javaClass.getMethod("setAlpnProtocols", ByteArray::class.java)
+        method.invoke(this, DEVICE_SESSION_ALPN_WIRE_BYTES)
+    }.isSuccess
+    check(configured) { "Android TLS provider does not support ALPN $DEVICE_SESSION_ALPN" }
 }
 
 private fun applyDeviceSessionAlpn(params: SSLParameters): SSLParameters? {
@@ -33,7 +50,12 @@ private fun applyDeviceSessionAlpn(params: SSLParameters): SSLParameters? {
 }
 
 private fun SSLSocket.applicationProtocolViaReflection(): String? {
-    return runCatching {
+    val standardProtocol = runCatching {
         javaClass.getMethod("getApplicationProtocol").invoke(this) as? String
+    }.getOrNull().orEmpty()
+    if (standardProtocol.isNotEmpty()) return standardProtocol
+    return runCatching {
+        val selected = javaClass.getMethod("getAlpnSelectedProtocol").invoke(this) as? ByteArray
+        selected?.decodeToString()
     }.getOrNull()
 }

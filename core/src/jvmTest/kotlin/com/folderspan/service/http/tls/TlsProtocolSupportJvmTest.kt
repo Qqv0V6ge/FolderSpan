@@ -51,4 +51,17 @@ class TlsProtocolSupportJvmTest {
             socket.close()
         }
     }
+
+    @Test
+    fun advertiseDeviceSessionAlpnSetsFolderspanProtocolOnAcceptedSocket() {
+        val context = SSLContext.getInstance("TLS")
+        context.init(null, null, SecureRandom())
+        val socket = context.socketFactory.createSocket() as SSLSocket
+        try {
+            socket.advertiseDeviceSessionAlpn()
+            assertContentEquals(arrayOf(DEVICE_SESSION_ALPN), socket.sslParameters.applicationProtocols)
+        } finally {
+            socket.close()
+        }
+    }
 }

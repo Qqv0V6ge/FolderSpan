@@ -163,6 +163,7 @@ class RawTlsHttpServer {
             try {
                 client.soTimeout = SOCKET_TIMEOUT_MS
                 if (client is SSLSocket) {
+                    client.advertiseDeviceSessionAlpn()
                     LogKit.d("设备会话 TLS 握手开始: remote=${client.inetAddress?.hostAddress}")
                     client.startHandshake()
                     if (!client.hasDeviceSessionAlpn()) {

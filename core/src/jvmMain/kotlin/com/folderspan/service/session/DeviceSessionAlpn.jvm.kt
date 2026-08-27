@@ -9,7 +9,15 @@ internal fun SSLServerSocket.advertiseDeviceSessionAlpn() {
     sslParameters = params
 }
 
+internal fun SSLSocket.advertiseDeviceSessionAlpn() {
+    configureDeviceSessionAlpn()
+}
+
 internal fun SSLSocket.offerDeviceSessionAlpn() {
+    configureDeviceSessionAlpn()
+}
+
+private fun SSLSocket.configureDeviceSessionAlpn() {
     val params = sslParameters
     params.applicationProtocols = arrayOf(DEVICE_SESSION_ALPN)
     sslParameters = params

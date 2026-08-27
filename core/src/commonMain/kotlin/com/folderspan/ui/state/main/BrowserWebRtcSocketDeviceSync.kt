@@ -28,12 +28,12 @@ internal fun upsertDiscoveredSocketDevice(
         socketDevices.add(storedDevice)
     } else {
         val existing = socketDevices[index]
-        val keepConnection =
+        val keepConnectionState =
             !browserWebRtcTransport &&
                 existing.transportType == DeviceTransportType.Session &&
-                existing.hasActiveConnection()
+                (existing.hasActiveConnection() || existing.connectType == ConnectType.Loading)
         socketDevices[index] = storedDevice.withCopy(
-            connectType = if (keepConnection) {
+            connectType = if (keepConnectionState) {
                 if (existing.connectType == ConnectType.Connect || existing.connectType == ConnectType.Loading) {
                     existing.connectType
                 } else {
@@ -42,12 +42,12 @@ internal fun upsertDiscoveredSocketDevice(
             } else {
                 storedDevice.connectType
             },
-            host = if (keepConnection) existing.host else storedDevice.host,
-            port = if (keepConnection) existing.port else storedDevice.port,
-            httpsPort = if (keepConnection) existing.httpsPort else storedDevice.httpsPort,
-            tlsFingerprintSha256 = if (keepConnection) existing.tlsFingerprintSha256 else storedDevice.tlsFingerprintSha256,
-            httpClient = if (keepConnection) existing.httpClient else null,
-            sessionClient = if (keepConnection) existing.sessionClient else null,
+            host = if (keepConnectionState) existing.host else storedDevice.host,
+            port = if (keepConnectionState) existing.port else storedDevice.port,
+            httpsPort = if (keepConnectionState) existing.httpsPort else storedDevice.httpsPort,
+            tlsFingerprintSha256 = if (keepConnectionState) existing.tlsFingerprintSha256 else storedDevice.tlsFingerprintSha256,
+            httpClient = if (keepConnectionState) existing.httpClient else null,
+            sessionClient = if (keepConnectionState) existing.sessionClient else null,
         )
     }
     return storedDevice

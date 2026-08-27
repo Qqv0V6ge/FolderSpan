@@ -127,6 +127,39 @@ class BrowserWebRtcSocketDeviceSyncTest {
     }
 
     @Test
+    fun nativeRediscoveryKeepsPendingSessionConnectionLoading() {
+        val devices = mutableListOf(
+            SocketDevice(
+                id = "device-1",
+                name = "Desktop",
+                pathSeparator = "/",
+                host = "192.168.1.20",
+                port = 12040,
+                httpsPort = 12040,
+                type = DeviceType.JVM,
+                connectType = ConnectType.Loading,
+                transportType = DeviceTransportType.Session,
+            )
+        )
+        val discovered = devices.first().withCopy(
+            name = "Desktop Updated",
+            host = "192.168.1.21",
+            connectType = ConnectType.UnConnect,
+        )
+
+        upsertDiscoveredSocketDevice(
+            socketDevices = devices,
+            device = discovered,
+            browserWebRtcTransport = false,
+        )
+
+        val stored = devices.single()
+        assertEquals(ConnectType.Loading, stored.connectType)
+        assertEquals("192.168.1.20", stored.host)
+        assertEquals("Desktop Updated", stored.name)
+    }
+
+    @Test
     fun nativeRediscoveryRestoresConnectWhenSessionClientSurvivesStaleNewBadge() {
         val sessionClient = DeviceSessionClientManager()
         val devices = mutableListOf(
