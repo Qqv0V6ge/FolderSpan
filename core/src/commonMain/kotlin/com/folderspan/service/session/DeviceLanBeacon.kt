@@ -108,6 +108,18 @@ internal fun isLinkOrSiteLocalHost(host: String): Boolean {
     return a == 10 || (a == 172 && b in 16..31) || (a == 192 && b == 168) || a == 127
 }
 
+internal fun resolveLanBeaconLocalHosts(
+    detectedLocalHosts: Set<String>,
+    localDeviceHost: String?,
+): Set<String> {
+    val advertisedLocalHost = localDeviceHost?.trim().orEmpty()
+    return if (advertisedLocalHost.isEmpty()) {
+        detectedLocalHosts
+    } else {
+        detectedLocalHosts + advertisedLocalHost
+    }
+}
+
 internal fun shouldAcceptLanBeacon(
     host: String,
     beaconDeviceId: String,

@@ -28,6 +28,17 @@
 - openspec/changes/add-connected-device-messaging / TLS Session/WebRTC 分块长消息、持久化确认、全新 SQLDelight 建库、离线历史与在线发送门控技术设计：openspec/changes/add-connected-device-messaging/design.md
 - openspec/changes/add-connected-device-messaging / 已完成的长消息模型与存储、双传输分块、离线历史 UI、安全边界、测试与验证任务清单：openspec/changes/add-connected-device-messaging/tasks.md
 - openspec/changes/add-connected-device-messaging/specs/connected-device-messaging / 在线设备长文本传输、持久化确认与去重、离线历史查看及离线禁发规范：openspec/changes/add-connected-device-messaging/specs/connected-device-messaging/spec.md
+- openspec/changes/device-tls-session-transport / 原生设备 API 从 HTTP/1.1 迁移到 TLS 多路会话、UDP Beacon 发现与手动 IP 回退的变更提案：openspec/changes/device-tls-session-transport/proposal.md
+- openspec/changes/device-tls-session-transport / `folderspan/1` ALPN 与 Android 兼容、多路帧、流量信用、目录流、Beacon 连接中状态保持及手动地址首次信任引导技术设计：openspec/changes/device-tls-session-transport/design.md
+- openspec/changes/device-tls-session-transport / TLS 会话、Android ALPN 互通、流式文件、目录复制、Beacon 远端过滤与连接中状态保持、手动 IP 身份引导及清理任务清单：openspec/changes/device-tls-session-transport/tasks.md
+- openspec/changes/device-tls-session-transport/specs/account-device-lan-connectivity / 可信账号设备通过有效 Beacon 身份证明自动建立局域网会话的增量规范：openspec/changes/device-tls-session-transport/specs/account-device-lan-connectivity/spec.md
+- openspec/changes/device-tls-session-transport/specs/connect-browser-device-webrtc / 浏览器设备继续使用 WebRTC 且不连接原生会话端口的增量规范：openspec/changes/device-tls-session-transport/specs/connect-browser-device-webrtc/spec.md
+- openspec/changes/device-tls-session-transport/specs/device-heartbeat / 已认证 TLS 会话通过控制流 Ping/Pong 更新在线状态的增量规范：openspec/changes/device-tls-session-transport/specs/device-heartbeat/spec.md
+- openspec/changes/device-tls-session-transport/specs/device-tls-session-transport / 原生设备 TLS 多路会话、Android ALPN 互通、授权前 Identify、控制 RPC、信用窗口与文件流规范：openspec/changes/device-tls-session-transport/specs/device-tls-session-transport/spec.md
+- openspec/changes/device-tls-session-transport/specs/http-file-transfer-status / 分享 HTTP 保留状态头、原生设备改用会话信用和流式写入的增量规范：openspec/changes/device-tls-session-transport/specs/http-file-transfer-status/spec.md
+- openspec/changes/device-tls-session-transport/specs/http-socket-tls-transport / 设备端口仅接受证书钉扎 `folderspan/1` 会话并移除 HTTP 业务路由的增量规范：openspec/changes/device-tls-session-transport/specs/http-socket-tls-transport/spec.md
+- openspec/changes/device-tls-session-transport/specs/lan-device-beacon / 签名 UDP Beacon 发现、远端来源过滤、连接中状态保持以及未知手动地址 TLS 身份与指纹引导规范：openspec/changes/device-tls-session-transport/specs/lan-device-beacon/spec.md
+- openspec/changes/device-tls-session-transport/specs/refresh-device-scan / 原生恢复扫描消费 Beacon、浏览器保持 WebRTC 发现的增量规范：openspec/changes/device-tls-session-transport/specs/refresh-device-scan/spec.md
 - openspec/changes/handle-pasted-url-downloads / 主动粘贴 URL 下载、总大小确认与外部文件统一接收变更提案：openspec/changes/handle-pasted-url-downloads/proposal.md
 - openspec/changes/handle-pasted-url-downloads / 下载设置弹窗、总大小确认、无固定大小上限、后台重试/分段线程、安全请求头与外部接收上下文技术设计：openspec/changes/handle-pasted-url-downloads/design.md
 - openspec/changes/handle-pasted-url-downloads / 主动粘贴 URL 下载、已知长度校验和外部文件接收实现任务清单：openspec/changes/handle-pasted-url-downloads/tasks.md

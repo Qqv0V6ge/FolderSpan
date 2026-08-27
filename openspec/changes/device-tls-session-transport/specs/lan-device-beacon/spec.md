@@ -30,9 +30,23 @@ Native device scan SHALL discover LAN devices by receiving valid beacons. It SHA
 - **THEN** the app inserts or updates that device in the discovered list
 - **AND** it does not send an HTTPS ping to confirm the device
 
+#### Scenario: Repeated beacon preserves a pending connection
+
+- **WHEN** a native session connection is waiting for the remote user to approve its `Connect` RPC
+- **AND** another valid beacon for the same device refreshes the discovered list
+- **THEN** the device remains in the connecting state until the RPC succeeds, fails, or is cancelled
+- **AND** the refresh does not replace the connecting state with disconnected
+
+#### Scenario: Private peer source is not mistaken for the local device
+
+- **WHEN** a valid signed beacon arrives from a link-local or site-local source address that is not assigned to the receiver
+- **THEN** the receiver does not add that datagram source to its local-address fallback set
+- **AND** the app inserts or updates the peer in the discovered list
+
 #### Scenario: Isolated network still allows manual IP
 
 - **WHEN** client isolation prevents UDP beacons from arriving
 - **AND** the user enters the peer IP manually
-- **THEN** the app opens a `folderspan/1` session to the device session port
+- **THEN** the app obtains the peer's public identity and presented certificate fingerprint through an ALPN-only `folderspan/1` bootstrap
+- **AND** closes the bootstrap connection before opening a fingerprint-pinned `folderspan/1` session to the device session port
 - **AND** it does not fall back to HTTPS ping

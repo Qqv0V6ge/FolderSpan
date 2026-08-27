@@ -214,15 +214,15 @@ internal class DeviceSessionConnection(
                     send(DeviceSessionFrames.rst(frame.streamId, errorCode = 1))
                     return true
                 }
-                incomingFrames.send(frame)
+                if (incomingFrames.trySend(frame).isFailure) return false
             }
             DeviceSessionFrameType.Rst -> {
                 closeLocalStream(frame.streamId)
-                incomingFrames.send(frame)
+                if (incomingFrames.trySend(frame).isFailure) return false
             }
             DeviceSessionFrameType.Trailer -> {
                 closeLocalStream(frame.streamId)
-                incomingFrames.send(frame)
+                if (incomingFrames.trySend(frame).isFailure) return false
             }
             DeviceSessionFrameType.GoAway -> {
                 val lastId = if (frame.payload.size >= 4) {
@@ -231,10 +231,10 @@ internal class DeviceSessionConnection(
                     DEVICE_SESSION_CONTROL_STREAM_ID
                 }
                 mutex.withLock { goAway = DeviceSessionGoAway(lastId) }
-                incomingFrames.send(frame)
+                incomingFrames.trySend(frame)
                 return false
             }
-            DeviceSessionFrameType.Data -> incomingFrames.send(frame)
+            DeviceSessionFrameType.Data -> if (incomingFrames.trySend(frame).isFailure) return false
         }
         return true
     }

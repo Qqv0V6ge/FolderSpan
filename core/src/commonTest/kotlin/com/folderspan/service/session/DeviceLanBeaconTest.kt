@@ -58,4 +58,22 @@ class DeviceLanBeaconTest {
             )
         )
     }
+
+    @Test
+    fun remoteBeaconSourceIsNotAddedToLocalHostFallbacks() {
+        val localHosts = resolveLanBeaconLocalHosts(
+            detectedLocalHosts = setOf("10.0.0.122"),
+            localDeviceHost = "10.0.0.122",
+        )
+
+        assertFalse("10.0.0.226" in localHosts)
+        assertTrue(
+            shouldAcceptLanBeacon(
+                host = "10.0.0.226",
+                beaconDeviceId = "peer-1",
+                localDeviceId = "self-1",
+                localIpSet = localHosts,
+            )
+        )
+    }
 }

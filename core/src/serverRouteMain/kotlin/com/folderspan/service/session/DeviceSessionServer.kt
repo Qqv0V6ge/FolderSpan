@@ -1,6 +1,7 @@
 package com.folderspan.service.session
 
 import com.folderspan.exception.AuthorityException
+import com.folderspan.getSocketDevice
 import com.folderspan.routes.RawHttpApiDispatcher
 import com.folderspan.routes.evaluateDeviceConnect
 import com.folderspan.service.data.AppendToFileRequest
@@ -178,7 +179,7 @@ internal class DeviceSessionServer(
     }
 
     private suspend fun dispatchRpc(request: DeviceSessionControlRequest): DeviceSessionControlResponse {
-        if (request.method != DEVICE_SESSION_RPC_CONNECT) {
+        if (!isDeviceSessionRpcAllowedBeforeAuthorization(request.method)) {
             val token = boundToken
             if (token.isNullOrBlank() || !dispatcher.deviceCertificateState.isTokenValid(token)) {
                 return DeviceSessionControlResponse(
@@ -190,6 +191,7 @@ internal class DeviceSessionServer(
             dispatcher.deviceState.markRemoteDeviceConnected(boundDeviceId.orEmpty())
         }
         return when (request.method) {
+            DEVICE_SESSION_RPC_IDENTIFY -> ok(request, ProtoBufCodec.encode(getSocketDevice()))
             DEVICE_SESSION_RPC_CONNECT -> handleConnect(request)
             DEVICE_SESSION_RPC_THEME -> ok(request, ProtoBufCodec.encode(handleTheme(request.payload)))
             DEVICE_SESSION_RPC_LIST_PATH -> result(request, dispatcher.pathService.list(requireToken(), ProtoBufCodec.decode(request.payload)))
@@ -275,7 +277,7 @@ internal class DeviceSessionServer(
             return
         }
         val token = boundToken
-        if (token.isNullOrBlank()) {
+        if (token.isNullOrBlank() || !dispatcher.deviceCertificateState.isTokenValid(token)) {
             LogKit.w("设备会话 OPEN 未授权: stream=${frame.streamId} kind=${open.kind}")
             transport.connection.sendRst(frame.streamId)
             return

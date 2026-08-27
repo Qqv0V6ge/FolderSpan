@@ -46,6 +46,23 @@ internal actual fun connectPinnedDeviceSessionChannel(
     port: Int,
     expectedFingerprintSha256: String,
 ): DeviceSessionByteChannel {
+    return connectDeviceSessionChannel(host, port, expectedFingerprintSha256).channel
+}
+
+@OptIn(ExperimentalForeignApi::class)
+internal actual fun connectUnpinnedDeviceSessionChannel(
+    host: String,
+    port: Int,
+): DeviceSessionBootstrapConnection {
+    return connectDeviceSessionChannel(host, port, expectedFingerprintSha256 = null)
+}
+
+@OptIn(ExperimentalForeignApi::class)
+private fun connectDeviceSessionChannel(
+    host: String,
+    port: Int,
+    expectedFingerprintSha256: String?,
+): DeviceSessionBootstrapConnection {
     LogKit.d("设备会话客户端连接: host=$host port=$port")
     val ctx = fm_create_client_ctx() ?: throw DeviceSessionIoException("TLS client context failed")
     val fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)
@@ -79,14 +96,21 @@ internal actual fun connectPinnedDeviceSessionChannel(
             throw DeviceSessionIoException("missing ALPN $DEVICE_SESSION_ALPN")
         }
         val actual = peerFingerprint(ssl)
-        val expected = normalizeTlsFingerprintSha256(expectedFingerprintSha256)
-        if (actual != expected) {
+        if (actual.isBlank()) {
+            SSL_free(ssl)
+            throw DeviceSessionIoException("设备 TLS 证书指纹为空")
+        }
+        val expected = expectedFingerprintSha256?.let(::normalizeTlsFingerprintSha256).orEmpty()
+        if (expected.isNotBlank() && actual != expected) {
             LogKit.w("设备会话客户端证书指纹不匹配: host=$host")
             SSL_free(ssl)
             throw DeviceSessionIoException("设备 TLS 证书指纹不匹配")
         }
         LogKit.i("设备会话客户端 TLS 完成: host=$host alpn=$DEVICE_SESSION_ALPN")
-        return IosDeviceSessionByteChannel(ssl, ctx, fd)
+        return DeviceSessionBootstrapConnection(
+            channel = IosDeviceSessionByteChannel(ssl, ctx, fd),
+            peerFingerprintSha256 = actual,
+        )
     } catch (error: Throwable) {
         close(fd)
         SSL_CTX_free(ctx)

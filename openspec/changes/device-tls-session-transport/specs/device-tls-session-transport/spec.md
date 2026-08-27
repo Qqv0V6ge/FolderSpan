@@ -13,6 +13,12 @@ Native desktop, Android, and iOS device listeners SHALL complete TLS with per-de
 - **WHEN** a native client connects to the device port with a matching certificate fingerprint and ALPN `folderspan/1`
 - **THEN** the server keeps the connection and enters the session frame loop
 
+#### Scenario: JVM client negotiates with an Android listener
+
+- **WHEN** a JVM client offers `folderspan/1` to an Android device listener
+- **THEN** the Android listener configures `folderspan/1` on the accepted TLS socket before its handshake
+- **AND** both peers observe `folderspan/1` as the negotiated application protocol
+
 #### Scenario: HTTP or missing ALPN is rejected
 
 - **WHEN** a client connects to the device port without ALPN `folderspan/1`
@@ -23,6 +29,14 @@ Native desktop, Android, and iOS device listeners SHALL complete TLS with per-de
 
 - **WHEN** a client sends a plaintext HTTP request to the device port
 - **THEN** the request never reaches a device business handler
+
+#### Scenario: Unknown manual endpoint exposes only public identity before authorization
+
+- **WHEN** a native client opens `folderspan/1` for a manually entered endpoint whose device identity and certificate fingerprint are not known
+- **THEN** the client MAY call a read-only `Identify` RPC that returns the peer's public `SocketDevice` identity
+- **AND** the client captures the presented leaf-certificate SHA-256 fingerprint and closes the bootstrap connection
+- **AND** no file, path, bookmark, message, or other device business RPC is authorized on that bootstrap connection
+- **AND** the subsequent device connection pins the captured fingerprint
 
 ### Requirement: One session multiplexes control and file streams
 

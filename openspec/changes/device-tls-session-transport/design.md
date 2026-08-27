@@ -30,6 +30,8 @@ HTTP/2 still has a request/response model and is not available on the current ra
 
 Reuse `12040` and the current device certificate. After TLS, require ALPN `folderspan/1` and close anything else. Do not parse HTTP request lines on that listener. Link-share keeps its own HTTP/HTTPS port.
 
+Android TLS providers do not consistently propagate application protocols configured on `SSLServerSocket` to each accepted `SSLSocket`. Configure `folderspan/1` again on every accepted socket before `startHandshake()`. API 29+ uses `SSLParameters.applicationProtocols`; API 26–28 uses the platform Conscrypt socket ALPN methods so the minimum supported Android version keeps the same protocol requirement.
+
 WebRTC HTTP signaling currently lives on the same device dispatcher (`/api/webrtc/signaling/`). Move native-hosted browser signaling off that port in this change so `12040` never speaks HTTP. Browsers continue to connect over the existing WebRTC path, not `folderspan/1`.
 
 ### 3. Frame format is independent of WebRTC chunks
@@ -73,6 +75,10 @@ Share HTTP (`/api/share/read-bytes`) keeps `X-FolderSpan-Transfer-*` headers.
 ### 8. UDP beacon replaces HTTPS ping
 
 Beacon port `12041`, signed with `DeviceTlsIdentity.signSha256WithRsa`, link/site local only. Native scanner listens; it does not sweep /24 with TLS. Manual IP still opens `folderspan/1` on `12040`. Web discovery stays on WebRTC.
+
+Repeated beacons merge discovery metadata without replacing an in-flight native session state. In particular, `Loading` remains visible while the `Connect` RPC is waiting for remote approval even though the session client is not attached to the device record until approval succeeds.
+
+When a manually entered endpoint has no matching discovered device, the client performs a narrow TOFU bootstrap on the session port: negotiate only `folderspan/1`, capture the presented leaf-certificate SHA-256 fingerprint, and call an unauthenticated read-only `Identify` RPC for the peer's public `SocketDevice` identity. The bootstrap connection performs no device business operation and is closed before the client reconnects with the captured fingerprint pinned. Known endpoints reuse their discovered identity and fingerprint without this probe.
 
 ### 9. Transport enum
 

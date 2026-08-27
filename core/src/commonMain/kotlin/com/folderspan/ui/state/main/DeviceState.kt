@@ -60,6 +60,9 @@ import com.folderspan.service.path.DevicePathService
 import com.folderspan.service.session.DeviceLanBeaconListener
 import com.folderspan.service.session.DeviceLanBeacons
 import com.folderspan.service.session.DeviceSessionClientManager
+import com.folderspan.service.session.identifyDeviceSessionEndpoint
+import com.folderspan.service.session.isLinkOrSiteLocalHost
+import com.folderspan.service.session.resolveLanBeaconLocalHosts
 import com.folderspan.service.session.shouldAcceptLanBeacon
 import com.folderspan.service.webrtc.client.WebRtcDeviceBookmarkClient
 import com.folderspan.service.webrtc.client.WebRtcDeviceFileClient
@@ -127,6 +130,27 @@ internal fun resolveDeviceAddressConnectMode(platformType: DeviceType): DeviceAd
     } else {
         DeviceAddressConnectMode.SessionPort
     }
+}
+
+internal suspend fun resolveManualSessionDevice(
+    host: String,
+    port: Int,
+    knownDevices: List<SocketDevice>,
+    identify: suspend (host: String, port: Int) -> SocketDevice,
+): SocketDevice {
+    val normalizedHost = host.trim()
+    val knownDevice = knownDevices.firstOrNull { device ->
+        device.transportType == DeviceTransportType.Session &&
+            device.id.isNotBlank() &&
+            device.normalizedTlsFingerprint().isNotBlank() &&
+            device.host.trim().equals(normalizedHost, ignoreCase = true) &&
+            device.httpsPortOrFallback() == port
+    }
+    return knownDevice?.withCopy(
+        host = normalizedHost,
+        port = port,
+        httpsPort = port,
+    ) ?: identify(normalizedHost, port)
 }
 
 internal fun canUseBrowserWebRtcSignalingBaseUrl(
@@ -896,15 +920,11 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
 
             DeviceAddressConnectMode.SessionPort -> {
                 LogKit.i("手动 IP 会话连接: host=$ip port=$port")
-                val socketDevice = SocketDevice(
-                    id = "",
-                    name = ip,
-                    pathSeparator = "/",
+                val socketDevice = resolveManualSessionDevice(
                     host = ip,
                     port = port,
-                    type = DeviceType.JVM,
-                    transportType = DeviceTransportType.Session,
-                    httpsPort = port,
+                    knownDevices = snapshotSocketDevices(DeviceTransportType.Session),
+                    identify = ::identifyDeviceSessionEndpoint,
                 )
                 connect(socketDevice)
                 socketDevice
@@ -915,7 +935,10 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
     private suspend fun handleIncomingLanBeacon(host: String, payload: ByteArray) {
         val self = runCatching { getSocketDevice() }.getOrNull()
         val localDeviceId = self?.id.orEmpty()
-        val localIpSet = getLocalIpv4Set(listOfNotNull(self?.host, host))
+        val localIpSet = resolveLanBeaconLocalHosts(
+            detectedLocalHosts = getLocalIpv4Set(),
+            localDeviceHost = self?.host,
+        )
         val beacon = DeviceLanBeacons.decode(payload) ?: run {
             LogKit.d("忽略 beacon: 解码失败 host=$host")
             return
@@ -925,18 +948,23 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
             return
         }
         if (!shouldAcceptLanBeacon(host, beacon.deviceId, localDeviceId, localIpSet)) {
-            LogKit.d("忽略 beacon: 本机或非链路/站点本地 host=$host id=${beacon.deviceId}")
+            LogKit.d(
+                "忽略 beacon: host=$host id=${beacon.deviceId} " +
+                    "deviceIdBlank=${beacon.deviceId.isBlank()} " +
+                    "localDevice=${beacon.deviceId == localDeviceId} " +
+                    "localHost=${host in localIpSet} " +
+                    "linkOrSiteLocal=${isLinkOrSiteLocalHost(host)}"
+            )
             return
         }
         LogKit.i("发现 LAN 设备: id=${beacon.deviceId} name=${beacon.name} host=$host port=${beacon.sessionPort}")
         ingestDiscoveredLanDevice(DeviceLanBeacons.toSocketDevice(beacon, host), localIpSet)
     }
 
-    private suspend fun ingestDiscoveredLanDevice(device: SocketDevice, localIpSet: Set<String>? = null) {
+    private suspend fun ingestDiscoveredLanDevice(device: SocketDevice, localIpSet: Set<String>) {
         if (device.id.isBlank()) return
         LogKit.i("入库发现设备: id=${device.id} name=${device.name} host=${device.host}:${device.httpsPort}")
-        val resolvedLocalIps = localIpSet ?: getLocalIpv4Set(listOf(device.host))
-        if (device.host in resolvedLocalIps) {
+        if (device.host in localIpSet) {
             LogKit.d("跳过本机发现设备: id=${device.id} host=${device.host}")
             return
         }

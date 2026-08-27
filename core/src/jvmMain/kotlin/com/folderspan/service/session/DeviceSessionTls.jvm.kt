@@ -1,5 +1,6 @@
 package com.folderspan.service.session
 
+import com.folderspan.service.http.tls.normalizeTlsFingerprintSha256
 import com.folderspan.utils.LogKit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -41,33 +42,59 @@ internal fun createPinnedDeviceSessionSocket(
     port: Int,
     expectedFingerprintSha256: String,
 ): SSLSocket {
+    return createDeviceSessionSocket(
+        host = host,
+        port = port,
+        trustManager = FingerprintTrustManager(expectedFingerprintSha256),
+    )
+}
+
+internal fun createUnpinnedDeviceSessionSocket(host: String, port: Int): Pair<SSLSocket, String> {
+    val trustManager = FingerprintTrustManager(expectedFingerprintSha256 = null)
+    val socket = createDeviceSessionSocket(host = host, port = port, trustManager = trustManager)
+    val fingerprint = trustManager.peerFingerprintSha256
+    check(fingerprint.isNotBlank()) { "设备 TLS 证书指纹为空" }
+    return socket to fingerprint
+}
+
+private fun createDeviceSessionSocket(
+    host: String,
+    port: Int,
+    trustManager: FingerprintTrustManager,
+): SSLSocket {
     val context = SSLContext.getInstance("TLS")
     context.init(
         null,
-        arrayOf(FingerprintTrustManager(expectedFingerprintSha256)),
+        arrayOf(trustManager),
         SecureRandom(),
     )
     LogKit.d("设备会话客户端连接: host=$host port=$port")
     val socket = context.socketFactory.createSocket(host, port) as SSLSocket
-    socket.enabledProtocols = socket.supportedProtocols
-        .filter { protocol -> protocol == "TLSv1.2" || protocol == "TLSv1.3" }
-        .toTypedArray()
-    socket.offerDeviceSessionAlpn()
-    LogKit.d("设备会话客户端 TLS 握手: host=$host")
-    socket.startHandshake()
-    if (!socket.hasDeviceSessionAlpn()) {
-        LogKit.w("设备会话客户端缺少 ALPN $DEVICE_SESSION_ALPN: host=$host")
+    try {
+        socket.enabledProtocols = socket.supportedProtocols
+            .filter { protocol -> protocol == "TLSv1.2" || protocol == "TLSv1.3" }
+            .toTypedArray()
+        socket.offerDeviceSessionAlpn()
+        LogKit.d("设备会话客户端 TLS 握手: host=$host")
+        socket.startHandshake()
+        if (!socket.hasDeviceSessionAlpn()) {
+            LogKit.w("设备会话客户端缺少 ALPN $DEVICE_SESSION_ALPN: host=$host")
+            throw DeviceSessionIoException("missing ALPN $DEVICE_SESSION_ALPN")
+        }
+        LogKit.i("设备会话客户端 TLS 完成: host=$host alpn=$DEVICE_SESSION_ALPN")
+        return socket
+    } catch (error: Throwable) {
         runCatching { socket.close() }
-        throw DeviceSessionIoException("missing ALPN $DEVICE_SESSION_ALPN")
+        throw error
     }
-    LogKit.i("设备会话客户端 TLS 完成: host=$host alpn=$DEVICE_SESSION_ALPN")
-    return socket
 }
 
 private class FingerprintTrustManager(
-    expectedFingerprintSha256: String,
+    expectedFingerprintSha256: String?,
 ) : X509TrustManager {
-    private val expected = expectedFingerprintSha256.trim().uppercase()
+    private val expected = normalizeTlsFingerprintSha256(expectedFingerprintSha256.orEmpty())
+    var peerFingerprintSha256: String = ""
+        private set
 
     override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
 
@@ -76,7 +103,8 @@ private class FingerprintTrustManager(
             ?: throw java.security.cert.CertificateException("服务端证书为空")
         val digest = MessageDigest.getInstance("SHA-256").digest(certificate.encoded)
         val actual = digest.joinToString("") { byte -> "%02X".format(byte) }
-        if (actual != expected) {
+        peerFingerprintSha256 = actual
+        if (expected.isNotBlank() && actual != expected) {
             throw java.security.cert.CertificateException("设备 TLS 证书指纹不匹配")
         }
     }

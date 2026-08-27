@@ -12,6 +12,7 @@
 - [x] 2.3 Implement session `Connect` using existing identity proof and bind the token to the TLS connection
 - [x] 2.4 Replace `/api/devices/heartbeat` with control-stream ping/pong that updates last-seen
 - [x] 2.5 Point native `DeviceState.connect` at the session client and stop creating device `HttpRouteClientManager` instances
+- [x] 2.6 Configure ALPN on every accepted Android TLS socket, retain API 26–28 Conscrypt compatibility, and verify Linux-to-Android negotiation on a real device
 
 ## 3. Streaming file transfer
 
@@ -35,6 +36,9 @@
 - [x] 5.2 Replace native `DeviceState.scanner` HTTPS ping with beacon receive
 - [x] 5.3 Keep manual IP connect on the session port; do not fall back to HTTPS ping
 - [x] 5.4 Keep same-account auto-connect, but evaluate beacons and session `Connect` instead of HTTP ping/connect
+- [x] 5.5 Bootstrap unknown manual IP endpoints with ALPN-only TLS `Identify`, then reconnect with the captured certificate fingerprint pinned
+- [x] 5.6 Keep the remote beacon source out of the local-address fallback set and cover peer discovery with a regression test
+- [x] 5.7 Preserve a pending native session `Loading` state across repeated beacon refreshes and add regression coverage
 
 ## 6. Cleanup
 

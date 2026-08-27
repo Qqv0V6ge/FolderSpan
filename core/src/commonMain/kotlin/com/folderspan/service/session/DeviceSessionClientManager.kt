@@ -28,6 +28,7 @@ import com.folderspan.service.data.DeleteRequest
 import com.folderspan.service.data.DeviceConnectAuthorizationMode
 import com.folderspan.service.data.DeviceConnectRequest
 import com.folderspan.service.data.DeviceConnectResponse
+import com.folderspan.service.data.DeviceTransportType
 import com.folderspan.service.data.DeviceThemeRequest
 import com.folderspan.service.data.DeviceThemeResponse
 import com.folderspan.service.data.EmptyRequest
@@ -51,6 +52,7 @@ import com.folderspan.service.http.client.toHttpConnectType
 import com.folderspan.service.http.tls.DEVICE_CERTIFICATE_FINGERPRINT_MISMATCH_MESSAGE
 import com.folderspan.service.http.tls.TrustedDeviceCertificateStore
 import com.folderspan.service.http.tls.createDeviceIdentityProof
+import com.folderspan.service.http.tls.normalizeTlsFingerprintSha256
 import com.folderspan.service.message.DeviceMessageClient
 import com.folderspan.service.message.DeviceMessageEndpointIdentity
 import com.folderspan.service.message.DeviceMessageLiveEndpoint
@@ -88,6 +90,60 @@ import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
+
+internal suspend fun identifyDeviceSessionEndpoint(host: String, port: Int): SocketDevice {
+    return identifyDeviceSessionEndpoint(host, port) { targetHost, targetPort ->
+        withContext(Dispatchers.Default) {
+            connectUnpinnedDeviceSessionChannel(targetHost, targetPort)
+        }
+    }
+}
+
+internal suspend fun identifyDeviceSessionEndpoint(
+    host: String,
+    port: Int,
+    openConnection: suspend (host: String, port: Int) -> DeviceSessionBootstrapConnection,
+): SocketDevice {
+    val bootstrap = openConnection(host, port)
+    val fingerprint = normalizeTlsFingerprintSha256(bootstrap.peerFingerprintSha256)
+    if (fingerprint.isBlank()) {
+        bootstrap.channel.close()
+        throw IllegalStateException("设备 TLS 证书指纹为空")
+    }
+
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val sendPlan = DeviceSessionWindowPlan.fromMemory(HttpTransferRuntimeMemoryStatus.unknown())
+    val receivePlan = DeviceSessionWindowPlan.fromMemory(HttpTransferRuntimeMemoryStatus.unknown())
+    val session = DeviceSessionPeer(
+        transport = DeviceSessionTransport(bootstrap.channel, sendPlan, isClient = true),
+        receiveCredit = DeviceSessionCredit(receivePlan),
+    )
+    return try {
+        session.start(scope)
+        val device = session.rpcValue<EmptyRequest, SocketDevice>(
+            DEVICE_SESSION_RPC_IDENTIFY,
+            EmptyRequest(),
+        )
+        check(device.id.isNotBlank()) { "设备 Identify 响应缺少设备 ID" }
+        val advertisedFingerprint = device.normalizedTlsFingerprint()
+        check(advertisedFingerprint.isBlank() || advertisedFingerprint == fingerprint) {
+            "设备 Identify 响应中的证书指纹与 TLS 握手不一致"
+        }
+        device.withCopy(
+            host = host,
+            port = port,
+            transportType = DeviceTransportType.Session,
+            httpsPort = port,
+            tlsFingerprintSha256 = fingerprint,
+            token = "",
+            httpClient = null,
+            sessionClient = null,
+        )
+    } finally {
+        runCatching { session.close() }
+        scope.cancel()
+    }
+}
 
 class DeviceSessionClientManager : KoinComponent {
     private val deviceState by inject<DeviceState>()
