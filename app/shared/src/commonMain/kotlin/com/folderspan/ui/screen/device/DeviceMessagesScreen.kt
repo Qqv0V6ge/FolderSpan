@@ -284,7 +284,6 @@ data class DeviceMessageScreen(
         var draft by remember(peerDeviceId) { mutableStateOf("") }
         var sending by remember(peerDeviceId) { mutableStateOf(false) }
         var retryingMessageIds by remember(peerDeviceId) { mutableStateOf<Set<String>>(emptySet()) }
-        var showDeleteDialog by remember(peerDeviceId) { mutableStateOf(false) }
         val bodyUtf8Length = remember(draft) { draft.encodeToByteArray().size }
         val bodyCharacterCount = remember(draft) { deviceMessageCharacterCount(draft) }
         val bodyTooLarge = bodyUtf8Length > DEVICE_MESSAGE_MAX_BODY_BYTES
@@ -319,30 +318,6 @@ data class DeviceMessageScreen(
             reloadMessages(scrollToBottom = true)
         }
 
-        if (showDeleteDialog) {
-            AlertDialog(
-                onDismissRequest = { showDeleteDialog = false },
-                title = { Text(AppStrings.device_message_delete_confirm_title) },
-                text = { Text(AppStrings.device_message_delete_confirm_body) },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            scope.launch {
-                                deviceState.deleteDeviceMessageConversation(peerDeviceId)
-                                showDeleteDialog = false
-                                navigator.pop()
-                            }
-                        },
-                    ) { Text(AppStrings.ui_delete) }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showDeleteDialog = false }) {
-                        Text(AppStrings.ui_cancel)
-                    }
-                },
-            )
-        }
-
         AppScaffold(
             topBar = {
                 TopAppBar(
@@ -358,7 +333,21 @@ data class DeviceMessageScreen(
                         }
                     },
                     actions = {
-                        IconButton(onClick = { showDeleteDialog = true }) {
+                        IconButton(
+                            onClick = {
+                                scope.launch {
+                                    val snackbarResult = snackbarHostState.showSnackbar(
+                                        message = AppStrings.device_message_delete_confirm_body,
+                                        actionLabel = AppStrings.ui_delete,
+                                        withDismissAction = true,
+                                    )
+                                    if (snackbarResult == SnackbarResult.ActionPerformed) {
+                                        deviceState.deleteDeviceMessageConversation(peerDeviceId)
+                                        navigator.pop()
+                                    }
+                                }
+                            },
+                        ) {
                             Icon(
                                 Icons.Default.Delete,
                                 contentDescription = AppStrings.device_message_delete_conversation,
@@ -382,10 +371,14 @@ data class DeviceMessageScreen(
                         emptyMessage = AppStrings.device_message_no_history,
                     ),
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    onRetry = {
-                        scope.launch {
-                            reloadMessages(scrollToBottom = false)
+                    onRetry = if (messageLoadError != null) {
+                        {
+                            scope.launch {
+                                reloadMessages(scrollToBottom = false)
+                            }
                         }
+                    } else {
+                        null
                     },
                 ) {
                     LazyColumn(
@@ -429,11 +422,11 @@ data class DeviceMessageScreen(
                                 DeviceMessageBubble(
                                     message = message,
                                     canRetry = endpointOnline &&
-                                            message.status in setOf(
-                                        DeviceMessageStatus.Failed,
-                                        DeviceMessageStatus.Unconfirmed,
-                                    ) &&
-                                            message.messageId !in retryingMessageIds,
+                                        message.status in setOf(
+                                            DeviceMessageStatus.Failed,
+                                            DeviceMessageStatus.Unconfirmed,
+                                        ) &&
+                                        message.messageId !in retryingMessageIds,
                                     onRetry = {
                                         val endpoint = activeEndpoint ?: return@DeviceMessageBubble
                                         retryingMessageIds = retryingMessageIds + message.messageId
