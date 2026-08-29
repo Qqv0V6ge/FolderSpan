@@ -53,6 +53,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlin.concurrent.Volatile
+import kotlin.time.Duration
+import kotlin.time.TimeSource
+
+private const val DEVICE_SESSION_FILE_READ_BLOCK_BYTES = 256 * 1024
 
 internal class DeviceSessionServer(
     private val dispatcher: RawHttpApiDispatcher,
@@ -423,6 +428,9 @@ internal class DeviceSessionServer(
 
     private suspend fun startRead(streamId: Int, token: String, open: DeviceSessionStreamOpen) {
         scope.launch {
+            val started = TimeSource.Monotonic.markNow()
+            var bytesSent = 0L
+            var sendDataDuration = Duration.ZERO
             try {
                 val prepared = dispatcher.fileService.prepareReadBytes(
                     authToken = token,
@@ -439,19 +447,33 @@ internal class DeviceSessionServer(
                     path = prepared.path,
                     start = prepared.startOffset,
                     end = prepared.endOffset,
-                    chunkSize = DEVICE_SESSION_MAX_PAYLOAD_BYTES.toLong(),
+                    chunkSize = DEVICE_SESSION_FILE_READ_BLOCK_BYTES.toLong(),
                 ).collect { chunkResult ->
                     val chunk = chunkResult.getOrThrow().second
                     if (chunk.isNotEmpty()) {
+                        val sendStarted = TimeSource.Monotonic.markNow()
                         transport.connection.sendData(streamId, chunk)
+                        sendDataDuration += sendStarted.elapsedNow()
+                        bytesSent += chunk.size.toLong()
                     }
                 }
                 transport.connection.sendTrailer(streamId)
-                LogKit.i("设备会话读流完成: stream=$streamId path=${open.path}")
+                val durationMs = started.elapsedNow().inWholeMilliseconds.coerceAtLeast(1L)
+                val bytesPerSecond = bytesSent * 1000L / durationMs
+                LogKit.i(
+                    "event=device_session_read_completed stream=$streamId bytes=$bytesSent " +
+                        "durationMs=$durationMs bytesPerSecond=$bytesPerSecond " +
+                        "sendDataMs=${sendDataDuration.inWholeMilliseconds}"
+                )
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Throwable) {
-                LogKit.e("device session read failed: ${error.message}", error)
+                LogKit.e(
+                    "event=device_session_read_failed stream=$streamId bytes=$bytesSent " +
+                        "durationMs=${started.elapsedNow().inWholeMilliseconds} " +
+                        "sendDataMs=${sendDataDuration.inWholeMilliseconds} message=${error.message}",
+                    error,
+                )
                 runCatching { transport.connection.sendRst(streamId) }
             }
         }

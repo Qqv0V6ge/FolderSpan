@@ -10,6 +10,7 @@ import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.convert
+import kotlinx.cinterop.get
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.reinterpret
@@ -18,6 +19,7 @@ import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.value
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import platform.darwin.inet_pton
 import platform.openssl.SSL
 import platform.openssl.SSL_CTX
 import platform.openssl.SSL_CTX_free
@@ -35,7 +37,6 @@ import platform.posix.IPPROTO_TCP
 import platform.posix.SOCK_STREAM
 import platform.posix.close
 import platform.posix.connect
-import platform.posix.inet_pton
 import platform.posix.memset
 import platform.posix.sockaddr_in
 import platform.posix.socket

@@ -593,6 +593,11 @@ private class IosAcceptedSessionByteChannel(
 
     override fun close() = Unit
 }
+
+@OptIn(ExperimentalForeignApi::class)
+private class SslRawHttpConnection(
+    private val ssl: CPointer<SSL>,
+) : RawHttpConnection {
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
         return sslRead(ssl, buffer, offset, length)
     }

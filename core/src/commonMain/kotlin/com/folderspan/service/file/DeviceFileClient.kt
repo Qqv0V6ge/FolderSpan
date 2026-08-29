@@ -1,13 +1,20 @@
 package com.folderspan.service.file
 
-import com.folderspan.utils.FileAccessPermission
 import com.folderspan.data.file.FileInfo
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.service.data.CopyPathControlAction
 import com.folderspan.service.data.CopyPathProgress
 import com.folderspan.service.data.RenameInfo
 import com.folderspan.service.operation.HttpTransferStatus
+import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.coroutineScope
+
+private const val DEVICE_FILE_DOWNLOAD_BUFFER_BYTES = 256 * 1024
 
 interface DeviceFileClient {
     fun transferStatus(): HttpTransferStatus = HttpTransferStatus.default()
@@ -77,25 +84,64 @@ interface DeviceFileClient {
         fileSize: Long,
         localOffset: Long = startOffset,
         onBytesWritten: suspend (offset: Long, bytesWritten: Int) -> Unit,
-    ): Result<Boolean> {
+    ): Result<Boolean> = coroutineScope {
         val expectedBytes = (endOffset - startOffset).coerceAtLeast(0L)
-        val bytes = readBytes(remotePath, startOffset, endOffset).getOrElse { error ->
-            return Result.failure(error)
+        var receivedBytes = 0L
+        val chunks = Channel<ByteArray>(capacity = Channel.RENDEZVOUS)
+        val source = async {
+            var closeCause: Throwable? = null
+            try {
+                val read = readStream(remotePath, startOffset, endOffset) { chunk ->
+                    if (chunk.isEmpty()) return@readStream
+                    val nextReceivedBytes = receivedBytes + chunk.size.toLong()
+                    if (nextReceivedBytes > expectedBytes) {
+                        throw IllegalStateException("读取的数据长度与请求范围不匹配")
+                    }
+                    chunks.send(chunk)
+                    receivedBytes = nextReceivedBytes
+                }.getOrElse { error -> throw error }
+                if (!read) {
+                    throw IllegalStateException("读取失败")
+                }
+                Result.success(true)
+            } catch (cancel: CancellationException) {
+                closeCause = cancel
+                throw cancel
+            } catch (error: Throwable) {
+                closeCause = error
+                Result.failure(error)
+            } finally {
+                chunks.close(closeCause)
+            }
         }
-        if (bytes.size.toLong() != expectedBytes) {
-            return Result.failure(IllegalStateException("读取的数据长度与请求范围不匹配"))
-        }
-        val write = FileUtils.writeBytes(FileAccessPermission.Allowed,
+        val chunkReader = DeviceFileDownloadChunkReader(chunks)
+        val write = FileUtils.writeByteStream(
+            permission = FileAccessPermission.Allowed,
             path = localPath,
             fileSize = fileSize,
-            data = bytes,
-            offset = localOffset,
+            startOffset = localOffset,
+            expectedBytes = expectedBytes,
+            bufferSize = DEVICE_FILE_DOWNLOAD_BUFFER_BYTES,
+            readNext = chunkReader::readNext,
+            onBytesWritten = onBytesWritten,
         )
         if (write.isFailure || !write.getOrDefault(false)) {
-            return Result.failure(write.exceptionOrNull() ?: IllegalStateException("写入失败"))
+            source.cancel()
+            source.join()
+            return@coroutineScope Result.failure(
+                write.exceptionOrNull() ?: IllegalStateException("写入失败")
+            )
         }
-        onBytesWritten(localOffset, bytes.size)
-        return Result.success(true)
+        val read = source.await()
+        if (read.isFailure || !read.getOrDefault(false)) {
+            return@coroutineScope Result.failure(
+                read.exceptionOrNull() ?: IllegalStateException("读取失败")
+            )
+        }
+        if (receivedBytes != expectedBytes) {
+            return@coroutineScope Result.failure(IllegalStateException("读取的数据长度与请求范围不匹配"))
+        }
+        Result.success(true)
     }
 
     suspend fun getFileByPath(path: String): Result<FileSimpleInfo>
@@ -122,3 +168,43 @@ interface DeviceFileClient {
         action: CopyPathControlAction,
     ): Result<Boolean>
 }
+
+private class DeviceFileDownloadChunkReader(
+    private val chunks: ReceiveChannel<ByteArray>,
+) {
+    private var currentChunk = ByteArray(0)
+    private var currentOffset = 0
+
+    suspend fun readNext(buffer: ByteArray, length: Int): Int {
+        require(length in 0..buffer.size)
+        if (length == 0) return 0
+        var copied = 0
+        while (copied < length) {
+            if (currentOffset >= currentChunk.size) {
+                val next = chunks.receiveCatching()
+                val chunk = next.getOrNull()
+                if (chunk == null) {
+                    next.exceptionOrNull()?.let { error -> throw error }
+                    return if (copied == 0) -1 else copied
+                }
+                currentChunk = chunk
+                currentOffset = 0
+                if (currentChunk.isEmpty()) continue
+            }
+            val copyLength = minOf(length - copied, currentChunk.size - currentOffset)
+            currentChunk.copyInto(
+                destination = buffer,
+                destinationOffset = copied,
+                startIndex = currentOffset,
+                endIndex = currentOffset + copyLength,
+            )
+            copied += copyLength
+            currentOffset += copyLength
+        }
+        return copied
+    }
+}
+
+internal interface SequentialRangeDeviceFileClient
+
+internal interface ContinuousRangeDeviceFileClient : DeviceFileClient, SequentialRangeDeviceFileClient

@@ -78,6 +78,30 @@ internal object DeviceSessionFrames {
         return buffer
     }
 
+    fun encodeAll(frames: List<DeviceSessionFrame>): ByteArray {
+        if (frames.isEmpty()) return ByteArray(0)
+        val totalBytes = frames.sumOf { frame ->
+            require(frame.streamId >= 0) { "streamId must be non-negative" }
+            require(frame.payload.size <= DEVICE_SESSION_MAX_PAYLOAD_BYTES) {
+                "payload exceeds $DEVICE_SESSION_MAX_PAYLOAD_BYTES bytes"
+            }
+            DEVICE_SESSION_HEADER_SIZE.toLong() + frame.payload.size.toLong()
+        }
+        require(totalBytes <= Int.MAX_VALUE.toLong()) { "encoded frame batch is too large" }
+        val buffer = ByteArray(totalBytes.toInt())
+        var offset = 0
+        frames.forEach { frame ->
+            buffer[offset] = frame.type.code.toByte()
+            writeIntLe(buffer, offset + 1, frame.streamId)
+            writeIntLe(buffer, offset + 5, frame.payload.size)
+            if (frame.payload.isNotEmpty()) {
+                frame.payload.copyInto(buffer, destinationOffset = offset + DEVICE_SESSION_HEADER_SIZE)
+            }
+            offset += DEVICE_SESSION_HEADER_SIZE + frame.payload.size
+        }
+        return buffer
+    }
+
     fun decode(
         buffer: ByteArray,
         startIndex: Int = 0,

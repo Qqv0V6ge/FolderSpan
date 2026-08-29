@@ -3,8 +3,11 @@ package com.folderspan.service.session
 import com.folderspan.service.operation.HttpTransferRuntimeMemoryStatus
 import com.folderspan.test.runSuspendTest
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.yield
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -84,6 +87,26 @@ class DeviceSessionFramesTest {
 
 class DeviceSessionCreditTest {
     @Test
+    fun ampleMemoryAllowsOneStreamToFillTheSessionWindowWithFrames() = runSuspendTest {
+        val plan = DeviceSessionWindowPlan.fromMemory(HttpTransferRuntimeMemoryStatus.unknown())
+        val credit = DeviceSessionCredit(plan)
+        val frameCapacity = plan.sessionWindowBytes / DEVICE_SESSION_MAX_PAYLOAD_BYTES
+
+        repeat(frameCapacity) {
+            assertTrue(
+                credit.tryConsume(
+                    streamId = 1,
+                    bytes = DEVICE_SESSION_MAX_PAYLOAD_BYTES,
+                ),
+            )
+        }
+
+        assertEquals(256, frameCapacity)
+        assertEquals(plan.sessionWindowBytes, credit.inFlightBytes())
+        assertFalse(credit.tryConsume(streamId = 1, bytes = 1))
+    }
+
+    @Test
     fun criticalMemoryClampsSessionWindow() {
         val plan = DeviceSessionWindowPlan.fromMemory(
             HttpTransferRuntimeMemoryStatus(
@@ -93,6 +116,7 @@ class DeviceSessionCreditTest {
             ),
         )
         assertEquals(DEVICE_SESSION_CRITICAL_WINDOW_BYTES, plan.sessionWindowBytes)
+        assertEquals(DEVICE_SESSION_CRITICAL_WINDOW_BYTES, plan.streamWindowBytes)
         assertEquals(1, plan.maxFileStreams)
     }
 
@@ -318,4 +342,63 @@ class DeviceSessionConnectionControlTest {
             client.openStream()
         }
     }
+}
+
+class DeviceSessionTransportBatchTest {
+    @Test
+    fun transportWritesAlreadyQueuedFramesInOneBoundedFlush() = runSuspendTest {
+        coroutineScope {
+            val channel = RecordingDeviceSessionByteChannel()
+            val transport = DeviceSessionTransport(
+                channel = channel,
+                sendPlan = DeviceSessionWindowPlan.fromMemory(),
+                isClient = true,
+            )
+            val transportJob = transport.start(this)
+            val streamId = transport.connection.openStream()
+            transport.connection.sendData(
+                streamId = streamId,
+                payload = ByteArray(DEVICE_SESSION_MAX_PAYLOAD_BYTES * 4) { index -> index.toByte() },
+            )
+            transport.connection.sendTrailer(streamId)
+
+            while (channel.writes.isEmpty()) yield()
+            transportJob.cancelAndJoin()
+
+            assertEquals(1, channel.writes.size)
+            assertEquals(1, channel.flushes)
+            val frames = DeviceSessionFrames.decodeAll(channel.writes.single())
+            assertEquals(
+                listOf(
+                    DeviceSessionFrameType.Open,
+                    DeviceSessionFrameType.Data,
+                    DeviceSessionFrameType.Data,
+                    DeviceSessionFrameType.Data,
+                    DeviceSessionFrameType.Data,
+                    DeviceSessionFrameType.Trailer,
+                ),
+                frames.map { it.type },
+            )
+            assertTrue(frames.filter { it.type == DeviceSessionFrameType.Data }.all {
+                it.payload.size == DEVICE_SESSION_MAX_PAYLOAD_BYTES
+            })
+        }
+    }
+}
+
+private class RecordingDeviceSessionByteChannel : DeviceSessionByteChannel {
+    val writes = mutableListOf<ByteArray>()
+    var flushes = 0
+
+    override suspend fun read(buffer: ByteArray, offset: Int, length: Int): Int = awaitCancellation()
+
+    override suspend fun write(buffer: ByteArray, offset: Int, length: Int) {
+        writes += buffer.copyOfRange(offset, offset + length)
+    }
+
+    override suspend fun flush() {
+        flushes++
+    }
+
+    override fun close() = Unit
 }

@@ -5,7 +5,6 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-internal const val DEVICE_SESSION_STREAM_WINDOW_BYTES = DEVICE_SESSION_MAX_PAYLOAD_BYTES
 internal const val DEVICE_SESSION_CRITICAL_WINDOW_BYTES = 256 * 1024
 internal const val DEVICE_SESSION_TIGHT_WINDOW_BYTES = 1024 * 1024
 internal const val DEVICE_SESSION_AMPLE_WINDOW_BYTES = 8 * 1024 * 1024
@@ -26,9 +25,6 @@ internal data class DeviceSessionWindowPlan(
         require(sessionWindowBytes > 0) { "sessionWindowBytes must be positive" }
         require(streamWindowBytes > 0) { "streamWindowBytes must be positive" }
         require(maxFileStreams > 0) { "maxFileStreams must be positive" }
-        require(streamWindowBytes <= DEVICE_SESSION_MAX_PAYLOAD_BYTES) {
-            "stream window cannot exceed the frame payload cap"
-        }
         require(streamWindowBytes <= sessionWindowBytes) {
             "stream window must fit the session window"
         }
@@ -41,7 +37,7 @@ internal data class DeviceSessionWindowPlan(
             if (!memoryStatus.lowMemory && !memoryStatus.isKnown) {
                 return DeviceSessionWindowPlan(
                     sessionWindowBytes = DEVICE_SESSION_WIDE_WINDOW_BYTES,
-                    streamWindowBytes = DEVICE_SESSION_STREAM_WINDOW_BYTES,
+                    streamWindowBytes = DEVICE_SESSION_WIDE_WINDOW_BYTES,
                     maxFileStreams = 16,
                 )
             }
@@ -55,22 +51,22 @@ internal data class DeviceSessionWindowPlan(
             return when {
                 critical || heapConstrained -> DeviceSessionWindowPlan(
                     sessionWindowBytes = DEVICE_SESSION_CRITICAL_WINDOW_BYTES,
-                    streamWindowBytes = DEVICE_SESSION_STREAM_WINDOW_BYTES,
+                    streamWindowBytes = DEVICE_SESSION_CRITICAL_WINDOW_BYTES,
                     maxFileStreams = 1,
                 )
                 tight || heapSmall -> DeviceSessionWindowPlan(
                     sessionWindowBytes = DEVICE_SESSION_TIGHT_WINDOW_BYTES,
-                    streamWindowBytes = DEVICE_SESSION_STREAM_WINDOW_BYTES,
+                    streamWindowBytes = DEVICE_SESSION_TIGHT_WINDOW_BYTES,
                     maxFileStreams = 4,
                 )
                 moderate -> DeviceSessionWindowPlan(
                     sessionWindowBytes = DEVICE_SESSION_AMPLE_WINDOW_BYTES,
-                    streamWindowBytes = DEVICE_SESSION_STREAM_WINDOW_BYTES,
+                    streamWindowBytes = DEVICE_SESSION_AMPLE_WINDOW_BYTES,
                     maxFileStreams = 8,
                 )
                 else -> DeviceSessionWindowPlan(
                     sessionWindowBytes = DEVICE_SESSION_WIDE_WINDOW_BYTES,
-                    streamWindowBytes = DEVICE_SESSION_STREAM_WINDOW_BYTES,
+                    streamWindowBytes = DEVICE_SESSION_WIDE_WINDOW_BYTES,
                     maxFileStreams = 16,
                 )
             }
@@ -109,6 +105,7 @@ internal class DeviceSessionCredit(
     suspend fun awaitAndConsume(streamId: Int, bytes: Int) {
         require(bytes >= 0) { "bytes must be non-negative" }
         if (bytes == 0) return
+        require(bytes <= DEVICE_SESSION_MAX_PAYLOAD_BYTES) { "frame exceeds payload cap" }
         require(bytes <= plan.streamWindowBytes) { "frame exceeds stream window" }
         while (true) {
             val consumed = mutex.withLock {
@@ -127,7 +124,7 @@ internal class DeviceSessionCredit(
     suspend fun tryConsume(streamId: Int, bytes: Int): Boolean {
         require(bytes >= 0) { "bytes must be non-negative" }
         if (bytes == 0) return true
-        if (bytes > plan.streamWindowBytes) return false
+        if (bytes > DEVICE_SESSION_MAX_PAYLOAD_BYTES || bytes > plan.streamWindowBytes) return false
         return mutex.withLock {
             if (!canConsumeLocked(streamId, bytes)) {
                 false

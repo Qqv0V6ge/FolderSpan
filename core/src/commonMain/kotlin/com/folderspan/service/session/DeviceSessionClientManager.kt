@@ -43,6 +43,7 @@ import com.folderspan.service.data.ReorderBookmarksRequest
 import com.folderspan.service.data.SocketDevice
 import com.folderspan.service.data.UpdateBookmarkRequest
 import com.folderspan.service.data.resolveRequiredCopyRequestId
+import com.folderspan.service.file.ContinuousRangeDeviceFileClient
 import com.folderspan.service.file.DeviceFileClient
 import com.folderspan.service.http.client.HttpRouteDisconnectReason
 import com.folderspan.service.http.client.httpsPortOrFallback
@@ -67,8 +68,6 @@ import com.folderspan.service.path.restoreDevicePathEntries
 import com.folderspan.ui.state.file.DrawerBookmark
 import com.folderspan.ui.state.file.DrawerBookmarkType
 import com.folderspan.ui.state.main.DeviceState
-import com.folderspan.utils.FileAccessPermission
-import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.ProtoBufCodec
 import com.folderspan.utils.SettingsUtils
@@ -464,7 +463,7 @@ internal class DeviceSessionHeartbeatClient(
 
 private class DeviceSessionClients(
     private val peer: DeviceSessionPeer,
-) : DeviceFileClient, DevicePathClient, DeviceBookmarkClient {
+) : ContinuousRangeDeviceFileClient, DevicePathClient, DeviceBookmarkClient {
     override fun transferStatus(): HttpTransferStatus = HttpTransferStatus.default()
 
     override suspend fun renames(renameInfos: List<RenameInfo>): Result<List<Result<Boolean>>> {
@@ -533,34 +532,6 @@ private class DeviceSessionClients(
                 offset += chunk.size
             }
             result
-        }
-    }
-
-    override suspend fun downloadRangeToFile(
-        remotePath: String,
-        startOffset: Long,
-        endOffset: Long,
-        localPath: String,
-        fileSize: Long,
-        localOffset: Long,
-        onBytesWritten: suspend (offset: Long, bytesWritten: Int) -> Unit,
-    ): Result<Boolean> {
-        return runCatching {
-            val pending = ArrayList<ByteArray>()
-            peer.openReadStream(remotePath, startOffset, endOffset) { chunk -> pending += chunk }
-            var offset = localOffset
-            pending.forEach { chunk ->
-                FileUtils.writeBytes(
-                    FileAccessPermission.Allowed,
-                    path = localPath,
-                    fileSize = fileSize,
-                    data = chunk,
-                    offset = offset,
-                ).getOrThrow()
-                onBytesWritten(offset, chunk.size)
-                offset += chunk.size
-            }
-            true
         }
     }
 

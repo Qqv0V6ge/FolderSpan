@@ -32,6 +32,12 @@ internal class JvmDeviceSessionByteChannel(
         output.flush()
     }
 
+    override suspend fun writeAndFlush(buffer: ByteArray, offset: Int, length: Int) =
+        withContext(Dispatchers.IO) {
+            output.write(buffer, offset, length)
+            output.flush()
+        }
+
     override fun close() {
         runCatching { socket.close() }
     }

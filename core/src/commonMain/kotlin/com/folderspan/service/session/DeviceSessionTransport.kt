@@ -7,6 +7,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 
+private const val DEVICE_SESSION_WRITE_BATCH_BYTES = 1024 * 1024
+
 internal class DeviceSessionTransport(
     private val channel: DeviceSessionByteChannel,
     private val sendPlan: DeviceSessionWindowPlan,
@@ -30,8 +32,26 @@ internal class DeviceSessionTransport(
         return scope.launch {
             val writer = launch {
                 try {
-                    for (frame in outgoing) {
-                        DeviceSessionIo.writeFrame(channel, frame)
+                    var pendingFrame: DeviceSessionFrame? = null
+                    while (true) {
+                        val received = if (pendingFrame == null) outgoing.receiveCatching() else null
+                        received?.exceptionOrNull()?.let { throw it }
+                        val first = pendingFrame ?: received?.getOrNull() ?: break
+                        pendingFrame = null
+                        val frames = ArrayList<DeviceSessionFrame>()
+                        frames += first
+                        var batchBytes = DEVICE_SESSION_HEADER_SIZE + first.payload.size
+                        while (batchBytes < DEVICE_SESSION_WRITE_BATCH_BYTES) {
+                            val next = outgoing.tryReceive().getOrNull() ?: break
+                            val nextBytes = DEVICE_SESSION_HEADER_SIZE + next.payload.size
+                            if (batchBytes + nextBytes > DEVICE_SESSION_WRITE_BATCH_BYTES) {
+                                pendingFrame = next
+                                break
+                            }
+                            frames += next
+                            batchBytes += nextBytes
+                        }
+                        DeviceSessionIo.writeFrames(channel, frames)
                     }
                 } catch (error: CancellationException) {
                     throw error
