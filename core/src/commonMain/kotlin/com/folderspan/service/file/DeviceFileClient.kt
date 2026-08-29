@@ -13,8 +13,12 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.flow
 
 private const val DEVICE_FILE_DOWNLOAD_BUFFER_BYTES = 256 * 1024
+private const val DEVICE_FILE_UPLOAD_BUFFER_BYTES = 256 * 1024
 
 interface DeviceFileClient {
     fun transferStatus(): HttpTransferStatus = HttpTransferStatus.default()
@@ -31,21 +35,97 @@ interface DeviceFileClient {
         path: String,
         fileSize: Long,
         startOffset: Long,
-        chunks: kotlinx.coroutines.flow.Flow<ByteArray>,
+        chunks: Flow<ByteArray>,
+    ): Result<Boolean> {
+        return writeRangeStream(
+            path = path,
+            fileSize = fileSize,
+            startOffset = startOffset,
+            endOffset = fileSize,
+            chunks = chunks,
+        )
+    }
+
+    suspend fun writeRangeStream(
+        path: String,
+        fileSize: Long,
+        startOffset: Long,
+        endOffset: Long,
+        chunks: Flow<ByteArray>,
     ): Result<Boolean> {
         return runCatching {
+            require(startOffset >= 0L && endOffset >= startOffset && endOffset <= fileSize) {
+                "invalid device write range: $startOffset..$endOffset/$fileSize"
+            }
+            var writeOffset = startOffset
             chunks.collect { chunk ->
-                writeBytes(
+                if (chunk.isEmpty()) return@collect
+                require(writeOffset <= endOffset - chunk.size.toLong()) {
+                    "device write stream exceeds declared range"
+                }
+                val written = writeBytes(
                     fileSize = fileSize,
                     blockIndex = 0L,
                     blockLength = chunk.size.toLong(),
                     path = path,
                     byteArray = chunk,
-                    startOffset = startOffset,
+                    startOffset = writeOffset,
                 ).getOrThrow()
+                if (!written) throw IllegalStateException("device write failed")
+                writeOffset += chunk.size.toLong()
+            }
+            require(writeOffset == endOffset) {
+                "device write stream length mismatch: ${writeOffset - startOffset}/${endOffset - startOffset}"
             }
             true
         }
+    }
+
+    suspend fun uploadRangeFromFile(
+        localPath: String,
+        localStartOffset: Long,
+        localEndOffset: Long,
+        remotePath: String,
+        remoteFileSize: Long,
+        remoteStartOffset: Long = localStartOffset,
+    ): Result<Boolean> {
+        if (localStartOffset < 0L || localEndOffset < localStartOffset) {
+            return Result.failure(
+                IllegalArgumentException("invalid local upload range: $localStartOffset..$localEndOffset")
+            )
+        }
+        val expectedBytes = localEndOffset - localStartOffset
+        if (
+            remoteFileSize < 0L ||
+            expectedBytes > remoteFileSize ||
+            remoteStartOffset < 0L ||
+            remoteStartOffset > remoteFileSize - expectedBytes
+        ) {
+            return Result.failure(
+                IllegalArgumentException(
+                    "invalid remote upload range: $remoteStartOffset..${remoteStartOffset + expectedBytes}/$remoteFileSize"
+                )
+            )
+        }
+        val chunks = flow {
+            FileUtils.readFileRangeChunks(
+                permission = FileAccessPermission.Allowed,
+                path = localPath,
+                start = localStartOffset,
+                end = localEndOffset,
+                chunkSize = DEVICE_FILE_UPLOAD_BUFFER_BYTES.toLong(),
+            ).collect { chunkResult ->
+                val chunk = chunkResult.getOrElse { error -> throw error }.second
+                if (chunk.isNotEmpty()) emit(chunk)
+            }
+        }
+        return writeRangeStream(
+            path = remotePath,
+            fileSize = remoteFileSize,
+            startOffset = remoteStartOffset,
+            endOffset = remoteStartOffset + expectedBytes,
+            chunks = chunks,
+        )
     }
 
     suspend fun readStream(

@@ -511,14 +511,15 @@ private class DeviceSessionClients(
         return peer.rpcResult<Request, List<SerializableResult>>(method, request).toBooleanBatchResult()
     }
 
-    override suspend fun writeStream(
+    override suspend fun writeRangeStream(
         path: String,
         fileSize: Long,
         startOffset: Long,
+        endOffset: Long,
         chunks: kotlinx.coroutines.flow.Flow<ByteArray>,
     ): Result<Boolean> {
         return runCatching {
-            peer.openWriteStream(path, fileSize, startOffset, fileSize, chunks)
+            peer.openWriteStream(path, fileSize, startOffset, endOffset, chunks)
             true
         }
     }

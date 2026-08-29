@@ -49,6 +49,48 @@ internal fun shouldContinueRuntimeQueueAfterFailure(
 ): Boolean = !failure.isTaskLevelTransferFailure() &&
     !(taskType == TaskType.Move && stage == TaskRuntimeStage.COPY)
 
+internal suspend fun copyLocalRangeToContinuousDevice(
+    targetClient: ContinuousRangeDeviceFileClient,
+    localPath: String,
+    remotePath: String,
+    fileSize: Long,
+    startOffset: Long,
+    endOffset: Long,
+    segmentSize: Int = DEVICE_DIRECT_MAX_LENGTH,
+    ensureRunning: suspend () -> Unit = {},
+    onBytesCommitted: suspend (offset: Long, bytesWritten: Int) -> Unit,
+): Result<Boolean> {
+    if (fileSize < 0L || startOffset < 0L || endOffset < startOffset || endOffset > fileSize) {
+        return Result.failure(IllegalArgumentException("本地上传范围无效"))
+    }
+    if (segmentSize <= 0) {
+        return Result.failure(IllegalArgumentException("本地上传分段大小无效"))
+    }
+    return try {
+        var segmentStart = startOffset
+        while (segmentStart < endOffset) {
+            ensureRunning()
+            val segmentEnd = minOf(segmentStart + segmentSize.toLong(), endOffset)
+            val uploaded = targetClient.uploadRangeFromFile(
+                localPath = localPath,
+                localStartOffset = segmentStart,
+                localEndOffset = segmentEnd,
+                remotePath = remotePath,
+                remoteFileSize = fileSize,
+                remoteStartOffset = segmentStart,
+            ).getOrElse { error -> throw error }
+            if (!uploaded) throw IllegalStateException("写入失败")
+            onBytesCommitted(segmentStart, (segmentEnd - segmentStart).toInt())
+            segmentStart = segmentEnd
+        }
+        Result.success(true)
+    } catch (cancel: CancellationException) {
+        Result.failure(cancel)
+    } catch (error: Throwable) {
+        Result.failure(error)
+    }
+}
+
 internal class FileRuntimeTaskExecutor(
     private val taskState: TaskState,
     private val deviceState: DeviceState,
@@ -1935,24 +1977,40 @@ internal class FileRuntimeTaskExecutor(
                 null
             }
         val continuousSourceClient = sourceClient as? ContinuousRangeDeviceFileClient
-        val copyRemainingDirectly: RemainingFileDirectCopy? = if (
+        val continuousTargetClient = targetClient as? ContinuousRangeDeviceFileClient
+        val copyRemainingDirectly: RemainingFileDirectCopy? = when {
             entry.srcProtocol == FileProtocol.Device &&
-            entry.destProtocol == FileProtocol.Local &&
-            continuousSourceClient != null
-        ) {
-            { startOffset, endOffset, onBytesCommitted ->
-                continuousSourceClient.downloadRangeToFile(
-                    remotePath = entry.srcPath,
-                    startOffset = startOffset,
-                    endOffset = endOffset,
-                    localPath = entry.destPath,
-                    fileSize = entry.size,
-                    localOffset = startOffset,
-                    onBytesWritten = onBytesCommitted,
-                )
+                entry.destProtocol == FileProtocol.Local &&
+                continuousSourceClient != null -> {
+                { startOffset, endOffset, onBytesCommitted ->
+                    continuousSourceClient.downloadRangeToFile(
+                        remotePath = entry.srcPath,
+                        startOffset = startOffset,
+                        endOffset = endOffset,
+                        localPath = entry.destPath,
+                        fileSize = entry.size,
+                        localOffset = startOffset,
+                        onBytesWritten = onBytesCommitted,
+                    )
+                }
             }
-        } else {
-            null
+            entry.srcProtocol == FileProtocol.Local &&
+                entry.destProtocol == FileProtocol.Device &&
+                continuousTargetClient != null -> {
+                { startOffset, endOffset, onBytesCommitted ->
+                    copyLocalRangeToContinuousDevice(
+                        targetClient = continuousTargetClient,
+                        localPath = entry.srcPath,
+                        remotePath = entry.destPath,
+                        fileSize = entry.size,
+                        startOffset = startOffset,
+                        endOffset = endOffset,
+                        ensureRunning = { ensureQueuedTaskRunning(task) },
+                        onBytesCommitted = onBytesCommitted,
+                    )
+                }
+            }
+            else -> null
         }
         val allowParallelChunks = sourceClient !is SequentialRangeDeviceFileClient &&
             targetClient !is SequentialRangeDeviceFileClient
