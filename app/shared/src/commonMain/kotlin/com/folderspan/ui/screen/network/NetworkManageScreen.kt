@@ -59,7 +59,10 @@ class NetworkManageScreen : AppScreenRoute {
         val colorScheme = MaterialTheme.colorScheme
         val snackbarHostState = remember { SnackbarHostState() }
         val settings = remember { createSettings() }
-        val filterSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val filterSheetState = rememberBottomSheetState(
+            initialValue = SheetValue.Hidden,
+            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+        )
 
         var selectionMode by rememberSaveable { mutableStateOf(false) }
         var selectedEntryIds by rememberSaveable(stateSaver = NetworkEntryIdSetSaver) {

@@ -338,7 +338,10 @@ object HomeScreen : AppScreenRoute {
         val currentFavorites by fileFavoriteState.currentFavorites.collectAsState()
         val updateKey by fileFilterState.updateKey.collectAsState()
 
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val sheetState = rememberBottomSheetState(
+            initialValue = SheetValue.Hidden,
+            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+        )
         var showSelectedFilesSheet by remember { mutableStateOf(false) }
         val selectedFiles by remember(homeState) {
             derivedStateOf { homeState.checkedFileSimpleInfo.toList() }

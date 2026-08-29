@@ -70,7 +70,10 @@ class BookmarkManageScreen : AppScreenRoute {
             }
         }
 
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val sheetState = rememberBottomSheetState(
+            initialValue = SheetValue.Hidden,
+            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+        )
 
         val snackbarHostState = remember { SnackbarHostState() }
         val scope = rememberCoroutineScope()

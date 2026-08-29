@@ -50,7 +50,10 @@ object SyncManageScreen : AppScreenRoute {
         val database = koinInject<FolderSpanDatabase>()
         val snackbarHostState = remember { SnackbarHostState() }
         val scope = rememberCoroutineScope()
-        val filterSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val filterSheetState = rememberBottomSheetState(
+            initialValue = SheetValue.Hidden,
+            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+        )
 
         var selectionMode by rememberSaveable { mutableStateOf(false) }
         var selectedTaskIds by rememberSaveable(stateSaver = SyncTaskIdSetSaver) {

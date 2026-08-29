@@ -59,7 +59,10 @@ class WebRtcRoomManageScreen : AppScreenRoute {
         val deviceState = koinInject<DeviceState>()
         val scope = rememberCoroutineScope()
         val snackbarHostState = remember { SnackbarHostState() }
-        val filterSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val filterSheetState = rememberBottomSheetState(
+            initialValue = SheetValue.Hidden,
+            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+        )
 
         val connectionStatus by deviceState.webRtcConnectionStatus.collectAsState()
         val activeConfig by deviceState.webRtcRoomConfig.collectAsState()

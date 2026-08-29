@@ -239,7 +239,7 @@ object FileShareScreen : AppScreenRoute {
         var curDevice by remember { mutableStateOf<SocketDevice?>(null) }
 
 
-        val sheetState = rememberModalBottomSheetState()
+        val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden)
         var showBottomSheet by remember { mutableStateOf(false) }
         var fileShareType by remember { mutableStateOf(FileShareType.NONE) }
         var showFileSelector by remember { mutableStateOf(false) }
