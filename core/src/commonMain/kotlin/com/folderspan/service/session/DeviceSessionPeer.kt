@@ -36,7 +36,7 @@ internal fun interface DeviceSessionStreamOpenHandler {
 
 internal class DeviceSessionPeer(
     private val transport: DeviceSessionTransport,
-    private val receiveCredit: DeviceSessionCredit,
+    private val receivePlan: DeviceSessionWindowPlan,
     private val role: DeviceSessionEndpointRole = DeviceSessionEndpointRole.Client,
 ) {
     private val mutex = Mutex()
@@ -109,32 +109,70 @@ internal class DeviceSessionPeer(
         path: String,
         fileSize: Long,
         startOffset: Long,
+        endOffset: Long = fileSize,
         data: Flow<ByteArray>,
     ) {
-        val streamId = connection.openStream(
-            DeviceSessionProtocol.encodeStreamOpen(
-                DeviceSessionStreamOpen(
-                    kind = DEVICE_SESSION_STREAM_WRITE,
-                    path = path,
-                    fileSize = fileSize,
-                    startOffset = startOffset,
-                    endOffset = fileSize,
-                )
+        require(startOffset >= 0L && endOffset >= startOffset && endOffset <= fileSize) {
+            "invalid device session write range: $startOffset..$endOffset/$fileSize"
+        }
+        val trailer = CompletableDeferred<ByteArray>()
+        var allocatedStreamId: Int? = null
+        val streamId = try {
+            connection.openStream(
+                payload = DeviceSessionProtocol.encodeStreamOpen(
+                    DeviceSessionStreamOpen(
+                        kind = DEVICE_SESSION_STREAM_WRITE,
+                        path = path,
+                        fileSize = fileSize,
+                        startOffset = startOffset,
+                        endOffset = endOffset,
+                    )
+                ),
+                onStreamAllocated = { streamId ->
+                    allocatedStreamId = streamId
+                    mutex.withLock { streamTrailers[streamId] = trailer }
+                },
             )
+        } catch (error: Throwable) {
+            allocatedStreamId?.let { streamId ->
+                mutex.withLock { streamTrailers.remove(streamId) }
+            }
+            throw error
+        }
+        LogKit.i(
+            "设备会话写流打开: stream=$streamId path=$path size=$fileSize " +
+                "start=$startOffset end=$endOffset",
         )
-        LogKit.i("设备会话写流打开: stream=$streamId path=$path size=$fileSize offset=$startOffset")
         try {
+            val expectedBytes = endOffset - startOffset
+            var sentBytes = 0L
             data.collect { chunk ->
                 if (chunk.isNotEmpty()) {
+                    require(sentBytes + chunk.size <= expectedBytes) {
+                        "device session write exceeds declared range: " +
+                            "${sentBytes + chunk.size}/$expectedBytes"
+                    }
                     connection.sendData(streamId, chunk)
+                    sentBytes += chunk.size
                 }
             }
+            require(sentBytes == expectedBytes) {
+                "device session write length mismatch: $sentBytes/$expectedBytes"
+            }
             connection.sendTrailer(streamId)
+            trailer.await()
             LogKit.i("设备会话写流完成: stream=$streamId path=$path")
         } catch (error: Throwable) {
             LogKit.w("设备会话写流失败: stream=$streamId path=$path message=${error.message}")
             runCatching { connection.sendRst(streamId) }
-            throw error
+            val remoteFailure = if (trailer.isCompleted || error is DeviceSessionClosedException) {
+                runCatching { trailer.await() }.exceptionOrNull()
+            } else {
+                null
+            }
+            throw remoteFailure ?: error
+        } finally {
+            mutex.withLock { streamTrailers.remove(streamId) }
         }
     }
 
@@ -144,22 +182,37 @@ internal class DeviceSessionPeer(
         endOffset: Long,
         onChunk: suspend (ByteArray) -> Unit,
     ) {
-        val streamId = connection.openStream(
-            DeviceSessionProtocol.encodeStreamOpen(
-                DeviceSessionStreamOpen(
-                    kind = DEVICE_SESSION_STREAM_READ,
-                    path = path,
-                    startOffset = startOffset,
-                    endOffset = endOffset,
-                    fileSize = (endOffset - startOffset).coerceAtLeast(0L),
-                )
-            )
-        )
-        val data = Channel<ByteArray>(capacity = Channel.UNLIMITED)
+        val data = Channel<ByteArray>(capacity = receivePlan.streamFrameQueueCapacity())
         val trailer = CompletableDeferred<ByteArray>()
-        mutex.withLock {
-            streamData[streamId] = data
-            streamTrailers[streamId] = trailer
+        var allocatedStreamId: Int? = null
+        val streamId = try {
+            connection.openStream(
+                payload = DeviceSessionProtocol.encodeStreamOpen(
+                    DeviceSessionStreamOpen(
+                        kind = DEVICE_SESSION_STREAM_READ,
+                        path = path,
+                        startOffset = startOffset,
+                        endOffset = endOffset,
+                        fileSize = (endOffset - startOffset).coerceAtLeast(0L),
+                    )
+                ),
+                onStreamAllocated = { streamId ->
+                    allocatedStreamId = streamId
+                    mutex.withLock {
+                        streamData[streamId] = data
+                        streamTrailers[streamId] = trailer
+                    }
+                },
+            )
+        } catch (error: Throwable) {
+            allocatedStreamId?.let { streamId ->
+                mutex.withLock {
+                    streamData.remove(streamId)
+                    streamTrailers.remove(streamId)
+                }
+            }
+            data.close(error)
+            throw error
         }
         LogKit.i("设备会话读流打开: stream=$streamId path=$path start=$startOffset end=$endOffset")
         try {
@@ -210,10 +263,7 @@ internal class DeviceSessionPeer(
         LogKit.i("设备会话对端关闭")
         notifyClosed()
         controlEndpoint?.close()
-        val handlers = mutex.withLock {
-            incomingStreams.values.toList().also { incomingStreams.clear() }
-        }
-        handlers.forEach { handler -> runCatching { handler.onReset() } }
+        failPendingStreams(DeviceSessionClosedException())
         transport.close()
         dispatcherJob?.cancel()
     }
@@ -234,12 +284,10 @@ internal class DeviceSessionPeer(
                     } else {
                         val channel = mutex.withLock { streamData[frame.streamId] }
                         if (channel != null) {
-                            receiveCredit.grant(frame.streamId, frame.payload.size)
                             channel.send(frame.payload)
                         } else {
                             val handler = mutex.withLock { incomingStreams[frame.streamId] }
                             if (handler != null) {
-                                receiveCredit.grant(frame.streamId, frame.payload.size)
                                 handler.onData(frame.payload)
                                 connection.sendWindowUpdate(frame.streamId, frame.payload.size)
                             }
@@ -276,11 +324,23 @@ internal class DeviceSessionPeer(
         } finally {
             notifyClosed()
             controlEndpoint?.close()
-            val handlers = mutex.withLock {
-                incomingStreams.values.toList().also { incomingStreams.clear() }
-            }
-            handlers.forEach { handler -> runCatching { handler.onReset() } }
+            failPendingStreams(DeviceSessionClosedException())
         }
+    }
+
+    private suspend fun failPendingStreams(error: Throwable) {
+        val pending = mutex.withLock {
+            val channels = streamData.values.toList()
+            val trailers = streamTrailers.values.toList()
+            val handlers = incomingStreams.values.toList()
+            streamData.clear()
+            streamTrailers.clear()
+            incomingStreams.clear()
+            Triple(channels, trailers, handlers)
+        }
+        pending.first.forEach { channel -> channel.close(error) }
+        pending.second.forEach { trailer -> trailer.completeExceptionally(error) }
+        pending.third.forEach { handler -> runCatching { handler.onReset() } }
     }
 
     private suspend fun notifyClosed() {

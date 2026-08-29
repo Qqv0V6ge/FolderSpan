@@ -2,12 +2,16 @@ package com.folderspan.service.session
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ClosedSendChannelException
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
+
+private const val DEVICE_SESSION_CREDIT_WAIT_TIMEOUT_MILLIS = 120_000L
 
 internal class DeviceSessionClosedException(
     message: String = "device session closed",
@@ -27,11 +31,13 @@ internal class DeviceSessionConnection(
     private val sendCredit: DeviceSessionCredit,
     private val isClient: Boolean,
     private val maxActiveStreams: Int = DEVICE_SESSION_MAX_ACTIVE_STREAMS,
+    incomingFrameCapacity: Int = DEVICE_SESSION_MAX_FRAME_QUEUE_CAPACITY,
+    private val creditWaitTimeoutMillis: Long = DEVICE_SESSION_CREDIT_WAIT_TIMEOUT_MILLIS,
     private val onPing: (suspend (ByteArray) -> Unit)? = null,
 ) {
     private val mutex = Mutex()
     private val openStreams = HashSet<Int>()
-    private val incomingFrames = Channel<DeviceSessionFrame>(capacity = Channel.UNLIMITED)
+    private val incomingFrames = Channel<DeviceSessionFrame>(capacity = incomingFrameCapacity.coerceAtLeast(1))
     private val pendingPings = HashMap<String, CompletableDeferred<ByteArray>>()
     private var nextStreamIndex = 0
     private var lastStreamId = DEVICE_SESSION_CONTROL_STREAM_ID
@@ -41,7 +47,10 @@ internal class DeviceSessionConnection(
     val incomingEvents: ReceiveChannel<DeviceSessionFrame>
         get() = incomingFrames
 
-    suspend fun openStream(payload: ByteArray = ByteArray(0)): Int {
+    suspend fun openStream(
+        payload: ByteArray = ByteArray(0),
+        onStreamAllocated: suspend (Int) -> Unit = {},
+    ): Int {
         val streamId = mutex.withLock {
             ensureOpenLocked()
             if (openStreams.size >= maxActiveStreams) {
@@ -61,7 +70,13 @@ internal class DeviceSessionConnection(
             mutex.withLock { openStreams.remove(streamId) }
             throw IllegalArgumentException("OPEN payload exceeds $DEVICE_SESSION_MAX_PAYLOAD_BYTES bytes")
         }
-        send(DeviceSessionFrame(type = DeviceSessionFrameType.Open, streamId = streamId, payload = payload))
+        try {
+            onStreamAllocated(streamId)
+            send(DeviceSessionFrame(type = DeviceSessionFrameType.Open, streamId = streamId, payload = payload))
+        } catch (error: Throwable) {
+            closeLocalStream(streamId)
+            throw error
+        }
         return streamId
     }
 
@@ -82,16 +97,14 @@ internal class DeviceSessionConnection(
 
     suspend fun sendData(streamId: Int, payload: ByteArray) {
         if (payload.size <= DEVICE_SESSION_MAX_PAYLOAD_BYTES) {
-            sendCredit.awaitAndConsume(streamId, payload.size)
-            send(DeviceSessionFrame(type = DeviceSessionFrameType.Data, streamId = streamId, payload = payload))
+            sendDataFrame(streamId, payload)
             return
         }
         var offset = 0
         while (offset < payload.size) {
             val end = minOf(offset + DEVICE_SESSION_MAX_PAYLOAD_BYTES, payload.size)
             val chunk = payload.copyOfRange(offset, end)
-            sendCredit.awaitAndConsume(streamId, chunk.size)
-            send(DeviceSessionFrame(type = DeviceSessionFrameType.Data, streamId = streamId, payload = chunk))
+            sendDataFrame(streamId, chunk)
             offset = end
         }
     }
@@ -214,15 +227,15 @@ internal class DeviceSessionConnection(
                     send(DeviceSessionFrames.rst(frame.streamId, errorCode = 1))
                     return true
                 }
-                if (incomingFrames.trySend(frame).isFailure) return false
+                if (!emitIncoming(frame)) return false
             }
             DeviceSessionFrameType.Rst -> {
                 closeLocalStream(frame.streamId)
-                if (incomingFrames.trySend(frame).isFailure) return false
+                if (!emitIncoming(frame)) return false
             }
             DeviceSessionFrameType.Trailer -> {
                 closeLocalStream(frame.streamId)
-                if (incomingFrames.trySend(frame).isFailure) return false
+                if (!emitIncoming(frame)) return false
             }
             DeviceSessionFrameType.GoAway -> {
                 val lastId = if (frame.payload.size >= 4) {
@@ -231,12 +244,21 @@ internal class DeviceSessionConnection(
                     DEVICE_SESSION_CONTROL_STREAM_ID
                 }
                 mutex.withLock { goAway = DeviceSessionGoAway(lastId) }
-                incomingFrames.trySend(frame)
+                emitIncoming(frame)
                 return false
             }
-            DeviceSessionFrameType.Data -> if (incomingFrames.trySend(frame).isFailure) return false
+            DeviceSessionFrameType.Data -> if (!emitIncoming(frame)) return false
         }
         return true
+    }
+
+    private suspend fun emitIncoming(frame: DeviceSessionFrame): Boolean {
+        return try {
+            incomingFrames.send(frame)
+            true
+        } catch (_: ClosedSendChannelException) {
+            false
+        }
     }
 
     private suspend fun send(frame: DeviceSessionFrame) {
@@ -247,6 +269,35 @@ internal class DeviceSessionConnection(
         }
         mutex.withLock { ensureOpenLocked() }
         outgoing.send(frame)
+    }
+
+    private suspend fun sendDataFrame(streamId: Int, payload: ByteArray) {
+        ensureStreamOpen(streamId)
+        val acquired = withTimeoutOrNull(creditWaitTimeoutMillis) {
+            sendCredit.awaitAndConsume(streamId, payload.size)
+            true
+        } ?: false
+        if (!acquired) {
+            throw DeviceSessionIoException(
+                "stream credit timeout: stream=$streamId timeoutMs=$creditWaitTimeoutMillis",
+            )
+        }
+        try {
+            ensureStreamOpen(streamId)
+            send(DeviceSessionFrame(type = DeviceSessionFrameType.Data, streamId = streamId, payload = payload))
+        } catch (error: Throwable) {
+            sendCredit.grant(streamId, payload.size)
+            throw error
+        }
+    }
+
+    private suspend fun ensureStreamOpen(streamId: Int) {
+        mutex.withLock {
+            ensureOpenLocked()
+            if (streamId !in openStreams) {
+                throw DeviceSessionClosedException("device session stream closed: $streamId")
+            }
+        }
     }
 
     private suspend fun closeLocalStream(streamId: Int) {

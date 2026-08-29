@@ -11,7 +11,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-private const val DIRECTORY_CREATE_REQUEST_BATCH_SIZE = 96
+private const val DIRECTORY_CREATE_REQUEST_BATCH_SIZE = 16
 private const val DIRECTORY_CREATE_BATCH_REQUEST_PARALLELISM = 8
 
 internal suspend fun executeDirectoryCreateQueueAdaptiveBatch(
@@ -24,6 +24,7 @@ internal suspend fun executeDirectoryCreateQueueAdaptiveBatch(
     retryableFailureFallback: String = AppStrings.ui_folder_creation_failed,
     onStarted: suspend (TaskRuntimeQueuedEntry, String) -> Unit = { _, _ -> },
     onActiveParallelismChanged: suspend (Int) -> Unit = {},
+    onBatchCompleted: suspend () -> Unit = {},
     onSuccess: suspend (TaskRuntimeQueuedEntry, String) -> Unit,
     onRetryableFailure: suspend (TaskRuntimeQueuedEntry, String, String) -> Unit,
     shouldContinueAfterFailure: (Throwable?) -> Boolean = { failure ->
@@ -108,6 +109,7 @@ internal suspend fun executeDirectoryCreateQueueAdaptiveBatch(
                                 ?: Result.failure(IllegalStateException("批量创建文件夹响应数量不足"))
                             handleCreateResult(queuedEntry, entryPaths[index], itemResult)
                         }
+                        onBatchCompleted()
                     } finally {
                         updateActiveCreates(-1)
                     }

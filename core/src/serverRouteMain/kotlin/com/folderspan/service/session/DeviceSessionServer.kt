@@ -31,12 +31,10 @@ import com.folderspan.service.data.SerializableResult
 import com.folderspan.service.data.UpdateBookmarkRequest
 import com.folderspan.service.data.WriteBytesStreamRequest
 import com.folderspan.service.data.toSerializableResult
-import com.folderspan.service.file.sameTargetFileWriteParallelism
 import com.folderspan.service.message.DeviceMessageEndpointIdentity
 import com.folderspan.service.message.DeviceMessageLiveEndpoint
 import com.folderspan.service.message.DeviceMessageTransport
 import com.folderspan.service.message.newDeviceMessageId
-import com.folderspan.service.operation.HttpTransferRuntimeMemoryStatus
 import com.folderspan.ui.state.device.DeviceTokenFingerprint
 import com.folderspan.ui.theme.getDefaultColorScheme
 import com.folderspan.ui.theme.toSerializable
@@ -48,8 +46,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ClosedSendChannelException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
@@ -65,14 +65,15 @@ internal class DeviceSessionServer(
     private val remoteHost: String?,
     private val scope: CoroutineScope,
 ) {
-    private val receivePlan = DeviceSessionWindowPlan.fromMemory(HttpTransferRuntimeMemoryStatus.unknown())
-    private val sendPlan = DeviceSessionWindowPlan.fromMemory(HttpTransferRuntimeMemoryStatus.unknown())
+    private val sessionPlan = DeviceSessionWindowPlan.fromMemory()
     private val writeLocks = HashMap<String, Mutex>()
     private val writeLocksMutex = Mutex()
-    private val fileStreamSemaphore = Semaphore(receivePlan.maxFileStreams.coerceAtLeast(sameTargetFileWriteParallelism(1)))
+    private val incomingWritesMutex = Mutex()
+    private val fileStreamSlots = Semaphore(sessionPlan.maxFileStreams)
     private val transport = DeviceSessionTransport(
         channel = channel,
-        sendPlan = sendPlan,
+        sendPlan = sessionPlan,
+        receivePlan = sessionPlan,
         isClient = false,
         onPing = {
             boundDeviceId?.let { deviceId -> dispatcher.deviceState.markRemoteDeviceConnected(deviceId) }
@@ -138,10 +139,12 @@ internal class DeviceSessionServer(
                     }
                     messages.forEach { message -> handleControl(message) }
                 } else {
-                    val write = incomingWrites[frame.streamId]
+                    val write = incomingWritesMutex.withLock { incomingWrites[frame.streamId] }
                     if (write != null) {
-                        write.data.send(frame.payload)
-                        transport.connection.sendWindowUpdate(frame.streamId, frame.payload.size)
+                        if (!write.enqueue(frame.payload)) {
+                            incomingWritesMutex.withLock { incomingWrites.remove(frame.streamId) }
+                            runCatching { transport.connection.sendRst(frame.streamId) }
+                        }
                     } else {
                         val messageStream = incomingMessageStreams[frame.streamId]
                         if (messageStream != null) {
@@ -160,15 +163,22 @@ internal class DeviceSessionServer(
             DeviceSessionFrameType.Open -> handleOpen(frame)
             DeviceSessionFrameType.Trailer -> {
                 LogKit.d("设备会话收到 trailer: stream=${frame.streamId}")
-                incomingWrites.remove(frame.streamId)?.let { write ->
-                    write.data.close()
-                    write.completed.await()
+                incomingWritesMutex.withLock { incomingWrites.remove(frame.streamId) }?.let { write ->
+                    write.closeInput()
+                    runCatching { write.completed.await() }
+                        .onFailure { error ->
+                            LogKit.w(
+                                "设备会话写流收尾失败: stream=${frame.streamId} message=${error.message}",
+                            )
+                        }
                 }
                 incomingMessageStreams.remove(frame.streamId)?.onTrailer(frame.payload)
             }
             DeviceSessionFrameType.Rst -> {
                 LogKit.w("设备会话收到 RST: stream=${frame.streamId}")
-                incomingWrites.remove(frame.streamId)?.data?.close()
+                incomingWritesMutex.withLock { incomingWrites.remove(frame.streamId) }?.closeInput(
+                    DeviceSessionIoException("stream reset: ${frame.streamId}"),
+                )
                 incomingMessageStreams.remove(frame.streamId)?.onReset()
             }
             DeviceSessionFrameType.GoAway -> {
@@ -205,10 +215,10 @@ internal class DeviceSessionServer(
             DEVICE_SESSION_RPC_CREATE_DIRECTORY -> result(request, dispatcher.pathService.createDirectory(requireToken(), ProtoBufCodec.decode(request.payload)))
             DEVICE_SESSION_RPC_DELETE_DIRECTORY -> result(request, dispatcher.pathService.deleteDirectory(requireToken(), ProtoBufCodec.decode(request.payload)))
             DEVICE_SESSION_RPC_CREATE_FOLDERS,
-            DEVICE_SESSION_RPC_CREATE_EMPTY_DIRECTORIES -> result(request, dispatcher.fileService.createFolders(requireToken(), ProtoBufCodec.decode(request.payload)))
-            DEVICE_SESSION_RPC_CREATE_FILES -> result(request, dispatcher.fileService.createFiles(requireToken(), ProtoBufCodec.decode(request.payload)))
-            DEVICE_SESSION_RPC_RENAME -> result(request, dispatcher.fileService.renames(requireToken(), ProtoBufCodec.decode(request.payload)))
-            DEVICE_SESSION_RPC_DELETE -> result(request, dispatcher.fileService.deletes(requireToken(), ProtoBufCodec.decode(request.payload)))
+            DEVICE_SESSION_RPC_CREATE_EMPTY_DIRECTORIES -> batchBooleanResult(request, dispatcher.fileService.createFolders(requireToken(), ProtoBufCodec.decode(request.payload)))
+            DEVICE_SESSION_RPC_CREATE_FILES -> batchBooleanResult(request, dispatcher.fileService.createFiles(requireToken(), ProtoBufCodec.decode(request.payload)))
+            DEVICE_SESSION_RPC_RENAME -> batchBooleanResult(request, dispatcher.fileService.renames(requireToken(), ProtoBufCodec.decode(request.payload)))
+            DEVICE_SESSION_RPC_DELETE -> batchBooleanResult(request, dispatcher.fileService.deletes(requireToken(), ProtoBufCodec.decode(request.payload)))
             DEVICE_SESSION_RPC_COPY_PATH -> handleCopy(request)
             DEVICE_SESSION_RPC_COPY_CONTROL -> result(request, dispatcher.fileCopyService.controlCopy(requireToken(), ProtoBufCodec.decode(request.payload)))
             DEVICE_SESSION_RPC_GET_FILE_BY_PATH -> result(request, dispatcher.fileService.getFileByPath(requireToken(), ProtoBufCodec.decode(request.payload)))
@@ -254,10 +264,15 @@ internal class DeviceSessionServer(
         } else {
             LogKit.w("设备会话 Connect 未发放 token: device=${body.device.id} type=${response.connectType}")
         }
+        val sessionResponse = DeviceSessionConnectResponse(
+            connection = response,
+            maxFileStreams = sessionPlan.maxFileStreams,
+            recommendedChunkBytes = sessionPlan.recommendedChunkBytes(),
+        )
         return DeviceSessionControlResponse(
             requestId = request.requestId,
             status = DEVICE_SESSION_RPC_OK,
-            payload = ProtoBufCodec.encode(response),
+            payload = ProtoBufCodec.encode(sessionResponse),
         )
     }
 
@@ -289,8 +304,12 @@ internal class DeviceSessionServer(
         }
         LogKit.i("设备会话 OPEN: stream=${frame.streamId} kind=${open.kind} path=${open.path} size=${open.fileSize} offset=${open.startOffset}")
         when (open.kind) {
-            DEVICE_SESSION_STREAM_WRITE -> startWrite(frame.streamId, token, open)
-            DEVICE_SESSION_STREAM_READ -> startRead(frame.streamId, token, open)
+            DEVICE_SESSION_STREAM_WRITE -> startFileStreamOrReject(frame.streamId, open.kind) {
+                startWrite(frame.streamId, token, open)
+            }
+            DEVICE_SESSION_STREAM_READ -> startFileStreamOrReject(frame.streamId, open.kind) {
+                startRead(frame.streamId, token, open)
+            }
             DEVICE_SESSION_STREAM_MANIFEST -> {
                 transport.connection.sendTrailer(frame.streamId)
             }
@@ -303,6 +322,27 @@ internal class DeviceSessionServer(
                 }
             }
             else -> transport.connection.sendRst(frame.streamId)
+        }
+    }
+
+    private suspend fun startFileStreamOrReject(
+        streamId: Int,
+        kind: String,
+        start: suspend () -> Unit,
+    ) {
+        if (!fileStreamSlots.tryAcquire()) {
+            LogKit.w(
+                "设备会话文件流超过并发上限: stream=$streamId kind=$kind " +
+                    "limit=${sessionPlan.maxFileStreams}",
+            )
+            transport.connection.sendRst(streamId)
+            return
+        }
+        try {
+            start()
+        } catch (error: Throwable) {
+            fileStreamSlots.release()
+            throw error
         }
     }
 
@@ -372,11 +412,14 @@ internal class DeviceSessionServer(
         val lock = writeLocksMutex.withLock {
             writeLocks.getOrPut(open.path) { Mutex() }
         }
-        val data = Channel<ByteArray>(capacity = Channel.UNLIMITED)
-        val completed = CompletableDeferred<Unit>()
-        incomingWrites[streamId] = IncomingWrite(data, completed)
+        val incomingWrite = IncomingWrite(
+            queueCapacity = sessionPlan.streamFrameQueueCapacity(),
+            onBytesPersisted = { bytesWritten ->
+                transport.connection.sendWindowUpdate(streamId, bytesWritten)
+            },
+        )
+        incomingWritesMutex.withLock { incomingWrites[streamId] = incomingWrite }
         scope.launch {
-            fileStreamSemaphore.acquire()
             try {
                 lock.withLock {
                     val prepared = dispatcher.fileService.prepareWriteBytes(
@@ -384,7 +427,7 @@ internal class DeviceSessionServer(
                         request = WriteBytesStreamRequest(
                             fileSize = open.fileSize,
                             blockIndex = 0L,
-                            blockLength = (open.fileSize - open.startOffset).coerceAtLeast(0L),
+                            blockLength = (open.endOffset - open.startOffset).coerceAtLeast(0L),
                             path = open.path,
                             blockStartOffset = open.startOffset,
                         ),
@@ -403,25 +446,32 @@ internal class DeviceSessionServer(
                         expectedBytes = prepared.blockLength,
                         bufferSize = DEVICE_SESSION_MAX_PAYLOAD_BYTES,
                         readNext = { buffer, length ->
-                            val chunk = data.receiveCatching().getOrNull() ?: return@writeByteStream -1
+                            val chunk = incomingWrite.data.receiveCatching().getOrNull()
+                                ?: return@writeByteStream -1
                             val copy = minOf(length, chunk.size)
                             chunk.copyInto(buffer, endIndex = copy)
                             copy
                         },
-                        onBytesWritten = { _, _ -> },
-                    )
+                        onBytesWritten = { _, bytesWritten ->
+                            incomingWrite.acknowledgePersisted(bytesWritten)
+                        },
+                    ).getOrThrow()
                 }
-                completed.complete(Unit)
+                incomingWrite.completed.complete(Unit)
+                incomingWritesMutex.withLock { incomingWrites.remove(streamId) }
+                transport.connection.sendTrailer(streamId)
                 LogKit.i("设备会话写流完成: stream=$streamId path=${open.path}")
             } catch (error: CancellationException) {
-                completed.completeExceptionally(error)
+                incomingWritesMutex.withLock { incomingWrites.remove(streamId) }
+                incomingWrite.fail(error)
                 throw error
             } catch (error: Throwable) {
+                incomingWritesMutex.withLock { incomingWrites.remove(streamId) }
                 LogKit.e("设备会话写流失败: stream=$streamId path=${open.path} message=${error.message}", error)
-                completed.completeExceptionally(error)
+                incomingWrite.fail(error)
                 runCatching { transport.connection.sendRst(streamId) }
             } finally {
-                fileStreamSemaphore.release()
+                fileStreamSlots.release()
             }
         }
     }
@@ -475,6 +525,8 @@ internal class DeviceSessionServer(
                     error,
                 )
                 runCatching { transport.connection.sendRst(streamId) }
+            } finally {
+                fileStreamSlots.release()
             }
         }
     }
@@ -509,6 +561,13 @@ internal class DeviceSessionServer(
         }
     }
 
+    private fun batchBooleanResult(
+        request: DeviceSessionControlRequest,
+        value: Result<List<Result<Boolean>>>,
+    ): DeviceSessionControlResponse {
+        return result(request, value.toSerializableBooleanBatchResult())
+    }
+
     private fun rpcStatus(error: Throwable): Int {
         return when (error) {
             is AuthorityException -> DEVICE_SESSION_RPC_FORBIDDEN
@@ -517,8 +576,39 @@ internal class DeviceSessionServer(
         }
     }
 
-    private data class IncomingWrite(
-        val data: Channel<ByteArray>,
-        val completed: CompletableDeferred<Unit>,
-    )
+}
+
+internal class IncomingWrite(
+    queueCapacity: Int,
+    private val onBytesPersisted: suspend (Int) -> Unit,
+) {
+    val data = Channel<ByteArray>(capacity = queueCapacity.coerceAtLeast(1))
+    val completed = CompletableDeferred<Unit>()
+    private val inputClosed = CompletableDeferred<Unit>()
+
+    suspend fun enqueue(chunk: ByteArray): Boolean {
+        return try {
+            select {
+                inputClosed.onAwait { false }
+                data.onSend(chunk) { true }
+            }
+        } catch (_: ClosedSendChannelException) {
+            false
+        }
+    }
+
+    suspend fun acknowledgePersisted(bytesWritten: Int) {
+        require(bytesWritten >= 0) { "bytesWritten must be non-negative" }
+        if (bytesWritten > 0) onBytesPersisted(bytesWritten)
+    }
+
+    fun closeInput(cause: Throwable? = null) {
+        inputClosed.complete(Unit)
+        data.close(cause)
+    }
+
+    fun fail(error: Throwable) {
+        closeInput(error)
+        completed.completeExceptionally(error)
+    }
 }

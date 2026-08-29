@@ -1,5 +1,9 @@
 package com.folderspan.service.session
 
+import com.folderspan.service.data.DeviceConnectResponse
+import com.folderspan.service.data.SerializableResult
+import com.folderspan.service.data.toResult
+import com.folderspan.service.data.toSerializableResult
 import com.folderspan.service.message.DeviceMessageReceipt
 import com.folderspan.utils.ProtoBufCodec
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -54,6 +58,33 @@ internal const val DEVICE_SESSION_RPC_CONFLICT = 7
 
 internal fun isDeviceSessionRpcAllowedBeforeAuthorization(method: String): Boolean {
     return method == DEVICE_SESSION_RPC_CONNECT || method == DEVICE_SESSION_RPC_IDENTIFY
+}
+
+internal fun Result<List<Result<Boolean>>>.toSerializableBooleanBatchResult(): Result<List<SerializableResult>> {
+    return mapCatching { results ->
+        results.map { result -> result.toSerializableResult() }
+    }
+}
+
+internal fun Result<List<SerializableResult>>.toBooleanBatchResult(): Result<List<Result<Boolean>>> {
+    return mapCatching { results ->
+        results.map { result -> result.toResult<Boolean>() }
+    }
+}
+
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+internal data class DeviceSessionConnectResponse(
+    @ProtoNumber(1) val connection: DeviceConnectResponse,
+    @ProtoNumber(2) val maxFileStreams: Int,
+    @ProtoNumber(3) val recommendedChunkBytes: Int,
+) {
+    init {
+        require(maxFileStreams > 0) { "maxFileStreams must be positive" }
+        require(recommendedChunkBytes >= DEVICE_SESSION_MAX_PAYLOAD_BYTES) {
+            "recommendedChunkBytes must fit one session frame"
+        }
+    }
 }
 
 @OptIn(ExperimentalSerializationApi::class)

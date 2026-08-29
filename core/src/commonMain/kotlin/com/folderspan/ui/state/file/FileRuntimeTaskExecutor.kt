@@ -170,6 +170,7 @@ internal class FileRuntimeTaskExecutor(
         var lastFlushedStage: TaskRuntimeStage? = null
         var lastFlushedCategory: TaskRuntimeQueueCategory? = null
         var lastFlushedQueueFile = ""
+        var lastRuntimeStateFlushedAt = 0L
         var copyFileByteMetricsRestored = false
         val copyFileEntries = taskState.loadPendingRuntimeQueueEntries(
             taskKey = task.key,
@@ -199,10 +200,14 @@ internal class FileRuntimeTaskExecutor(
         }
 
         fun flushRuntimeState(force: Boolean = false) {
+            val now = Clock.System.now().toEpochMilliseconds()
             val queueChanged = runState.currentStage != lastFlushedStage ||
                 runState.currentQueueCategory != lastFlushedCategory ||
                 runState.currentQueueFile != lastFlushedQueueFile
-            if (!force && !queueChanged && ackedSinceLastStateFlush < TASK_RUNTIME_STATE_FLUSH_INTERVAL) {
+            val countThresholdReached = ackedSinceLastStateFlush >= TASK_RUNTIME_STATE_FLUSH_INTERVAL
+            val delayThresholdReached = ackedSinceLastStateFlush > 0 &&
+                now - lastRuntimeStateFlushedAt >= TASK_RUNTIME_STATE_FLUSH_MAX_DELAY_MILLIS
+            if (!force && !queueChanged && !countThresholdReached && !delayThresholdReached) {
                 return
             }
             taskState.saveRuntimeMeta(runtimeMeta)
@@ -229,6 +234,7 @@ internal class FileRuntimeTaskExecutor(
             lastFlushedStage = runState.currentStage
             lastFlushedCategory = runState.currentQueueCategory
             lastFlushedQueueFile = runState.currentQueueFile
+            lastRuntimeStateFlushedAt = now
             ackedSinceLastStateFlush = 0
         }
 
@@ -350,6 +356,11 @@ internal class FileRuntimeTaskExecutor(
                     onActiveParallelismChanged = { activeCount ->
                         stateMutex.withLock {
                             reportRuntimeParallelCount(activeCount)
+                        }
+                    },
+                    onBatchCompleted = {
+                        stateMutex.withLock {
+                            flushRuntimeState(force = true)
                         }
                     },
                     onSuccess = { queuedEntry, entryPath ->

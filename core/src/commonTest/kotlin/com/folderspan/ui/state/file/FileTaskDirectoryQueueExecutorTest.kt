@@ -108,7 +108,7 @@ class FileTaskDirectoryQueueExecutorTest {
     }
 
     @Test
-    fun deviceDirectoryCreateUsesBoundedConcurrentRequestsWithLargerBatches() = runSuspendTest {
+    fun deviceDirectoryCreateUsesBoundedConcurrentResponsiveBatches() = runSuspendTest {
         val entries = (0 until 769).map { index ->
             queuedDirectory("dir-$index", "/target/dir-$index", index)
         }
@@ -116,6 +116,7 @@ class FileTaskDirectoryQueueExecutorTest {
         val requestSizes = mutableListOf<Int>()
         var activeRequests = 0
         var maxActiveRequests = 0
+        var completedRequests = 0
         val successes = mutableListOf<String>()
 
         val result = executeDirectoryCreateQueueAdaptiveBatch(
@@ -145,12 +146,18 @@ class FileTaskDirectoryQueueExecutorTest {
                     successes += queuedEntry.entry.entryId
                 }
             },
+            onBatchCompleted = {
+                stateMutex.withLock {
+                    completedRequests++
+                }
+            },
             onRetryableFailure = { _, _, _ -> },
         )
 
         assertTrue(result.getOrThrow())
-        assertEquals(listOf(1) + List(8) { 96 }, requestSizes.sorted())
+        assertEquals(listOf(1) + List(48) { 16 }, requestSizes.sorted())
         assertEquals(8, maxActiveRequests)
+        assertEquals(requestSizes.size, completedRequests)
         assertEquals(entries.map { item -> item.entry.entryId }.toSet(), successes.toSet())
     }
 

@@ -1,5 +1,9 @@
 package com.folderspan.service.session
 
+import com.folderspan.exception.AuthorityException
+import com.folderspan.service.data.EmptyRequest
+import com.folderspan.service.data.SerializableResult
+import com.folderspan.service.data.toSerializableResult
 import com.folderspan.service.message.DeviceConversationSummary
 import com.folderspan.service.message.DeviceMessageDirection
 import com.folderspan.service.message.DeviceMessageEndpointIdentity
@@ -26,17 +30,50 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class DeviceSessionSymmetricControlTest {
+    @Test
+    fun batchBooleanRpcRoundTripsMixedItemResults() = runSuspendTest {
+        DeviceSessionPeerTestPair().use { client, server ->
+            server.setRequestHandler { request ->
+                val operationResult = Result.success(
+                    listOf(
+                        Result.success(true),
+                        Result.failure<Boolean>(AuthorityException("没有权限")),
+                    )
+                )
+                DeviceSessionControlResponse(
+                    requestId = request.requestId,
+                    status = DEVICE_SESSION_RPC_OK,
+                    payload = ProtoBufCodec.encode(
+                        operationResult.toSerializableBooleanBatchResult().toSerializableResult()
+                    ),
+                )
+            }
+
+            val restored = client
+                .rpcResult<EmptyRequest, List<SerializableResult>>("BatchBoolean", EmptyRequest())
+                .toBooleanBatchResult()
+                .getOrThrow()
+
+            assertTrue(restored[0].getOrThrow())
+            assertIs<AuthorityException>(restored[1].exceptionOrNull())
+            assertEquals("没有权限", restored[1].exceptionOrNull()?.message)
+        }
+    }
+
     @Test
     fun simultaneousBidirectionalRpcUsesDisjointRequestIds() = runSuspendTest {
         DeviceSessionPeerTestPair().use { client, server ->
@@ -82,6 +119,69 @@ class DeviceSessionSymmetricControlTest {
                 requestStarted.await()
                 client.close()
                 assertFailsWith<DeviceSessionClosedException> { pending.await() }
+            }
+        }
+    }
+}
+
+class DeviceSessionFileStreamTest {
+    @Test
+    fun writeCompletesOnlyAfterReceiverAcknowledgesPersistence() = runSuspendTest {
+        DeviceSessionPeerTestPair().use { client, server ->
+            val dataReceived = CompletableDeferred<Unit>()
+            val allowPersistenceAck = CompletableDeferred<Unit>()
+            server.setStreamOpenHandler { streamId, open ->
+                assertEquals(DEVICE_SESSION_STREAM_WRITE, open.kind)
+                object : DeviceSessionIncomingStream {
+                    override suspend fun onData(chunk: ByteArray) {
+                        assertTrue(byteArrayOf(1, 2, 3).contentEquals(chunk))
+                        dataReceived.complete(Unit)
+                    }
+
+                    override suspend fun onTrailer(payload: ByteArray) {
+                        allowPersistenceAck.await()
+                        server.connection.sendTrailer(streamId)
+                    }
+                }
+            }
+
+            coroutineScope {
+                val upload = async {
+                    client.openWriteStream(
+                        path = "/target.bin",
+                        fileSize = 3L,
+                        startOffset = 0L,
+                        data = flowOf(byteArrayOf(1, 2, 3)),
+                    )
+                }
+                dataReceived.await()
+                delay(10)
+                assertFalse(upload.isCompleted)
+
+                allowPersistenceAck.complete(Unit)
+                upload.await()
+            }
+        }
+    }
+
+    @Test
+    fun remoteResetAbortsLargeWriteInsteadOfWaitingForeverForCredit() = runSuspendTest {
+        DeviceSessionPeerTestPair().use { client, server ->
+            server.setStreamOpenHandler { _, _ -> null }
+
+            assertFailsWith<DeviceSessionIoException> {
+                withTimeout(2_000L) {
+                    client.openWriteStream(
+                        path = "/rejected.bin",
+                        fileSize = (DEVICE_SESSION_MAX_PAYLOAD_BYTES * 4L),
+                        startOffset = 0L,
+                        data = flow {
+                            repeat(4) {
+                                emit(ByteArray(DEVICE_SESSION_MAX_PAYLOAD_BYTES))
+                            }
+                        },
+                    )
+                }
             }
         }
     }
@@ -284,12 +384,12 @@ private class DeviceSessionPeerTestPair {
     )
     private val client = DeviceSessionPeer(
         transport = clientTransport,
-        receiveCredit = DeviceSessionCredit(plan),
+        receivePlan = plan,
         role = DeviceSessionEndpointRole.Client,
     )
     private val server = DeviceSessionPeer(
         transport = serverTransport,
-        receiveCredit = DeviceSessionCredit(plan),
+        receivePlan = plan,
         role = DeviceSessionEndpointRole.Server,
     )
 

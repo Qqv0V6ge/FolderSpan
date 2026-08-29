@@ -222,6 +222,7 @@ data class FilePropertySummary(
 internal val recoverableTransferProtocols = setOf(FileProtocol.Local, FileProtocol.Device)
 
 internal const val TASK_RUNTIME_STATE_FLUSH_INTERVAL = 32
+internal const val TASK_RUNTIME_STATE_FLUSH_MAX_DELAY_MILLIS = 250L
 internal const val TASK_RUNTIME_ADAPTIVE_COPY_QUEUE_BATCH_SIZE = 512
 internal const val TASK_RUNTIME_ADAPTIVE_DELETE_QUEUE_BATCH_SIZE = 512
 internal const val IGNORE_FILE_OPERATION_MAX_BYTES = 256 * 1024

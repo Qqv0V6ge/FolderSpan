@@ -1,6 +1,8 @@
 package com.folderspan.service.session
 
 import com.folderspan.service.operation.HttpTransferRuntimeMemoryStatus
+import com.folderspan.service.operation.HttpTransferRuntimeMemoryStatusProvider
+import com.folderspan.service.operation.HttpTransferStatus
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -9,6 +11,7 @@ internal const val DEVICE_SESSION_CRITICAL_WINDOW_BYTES = 256 * 1024
 internal const val DEVICE_SESSION_TIGHT_WINDOW_BYTES = 1024 * 1024
 internal const val DEVICE_SESSION_AMPLE_WINDOW_BYTES = 8 * 1024 * 1024
 internal const val DEVICE_SESSION_WIDE_WINDOW_BYTES = 16 * 1024 * 1024
+internal const val DEVICE_SESSION_MAX_FRAME_QUEUE_CAPACITY = 64
 
 private const val LOW_MEMORY_CRITICAL_BYTES = 8L * 1024L * 1024L
 private const val LOW_MEMORY_SEVERE_BYTES = 16L * 1024L * 1024L
@@ -32,12 +35,12 @@ internal data class DeviceSessionWindowPlan(
 
     companion object {
         fun fromMemory(
-            memoryStatus: HttpTransferRuntimeMemoryStatus = HttpTransferRuntimeMemoryStatus.unknown(),
+            memoryStatus: HttpTransferRuntimeMemoryStatus = HttpTransferRuntimeMemoryStatusProvider.sample(),
         ): DeviceSessionWindowPlan {
             if (!memoryStatus.lowMemory && !memoryStatus.isKnown) {
                 return DeviceSessionWindowPlan(
                     sessionWindowBytes = DEVICE_SESSION_WIDE_WINDOW_BYTES,
-                    streamWindowBytes = DEVICE_SESSION_WIDE_WINDOW_BYTES,
+                    streamWindowBytes = DEVICE_SESSION_TIGHT_WINDOW_BYTES,
                     maxFileStreams = 16,
                 )
             }
@@ -56,22 +59,69 @@ internal data class DeviceSessionWindowPlan(
                 )
                 tight || heapSmall -> DeviceSessionWindowPlan(
                     sessionWindowBytes = DEVICE_SESSION_TIGHT_WINDOW_BYTES,
-                    streamWindowBytes = DEVICE_SESSION_TIGHT_WINDOW_BYTES,
+                    streamWindowBytes = DEVICE_SESSION_CRITICAL_WINDOW_BYTES,
                     maxFileStreams = 4,
                 )
                 moderate -> DeviceSessionWindowPlan(
                     sessionWindowBytes = DEVICE_SESSION_AMPLE_WINDOW_BYTES,
-                    streamWindowBytes = DEVICE_SESSION_AMPLE_WINDOW_BYTES,
+                    streamWindowBytes = DEVICE_SESSION_TIGHT_WINDOW_BYTES,
                     maxFileStreams = 8,
                 )
                 else -> DeviceSessionWindowPlan(
                     sessionWindowBytes = DEVICE_SESSION_WIDE_WINDOW_BYTES,
-                    streamWindowBytes = DEVICE_SESSION_WIDE_WINDOW_BYTES,
+                    streamWindowBytes = DEVICE_SESSION_TIGHT_WINDOW_BYTES,
                     maxFileStreams = 16,
                 )
             }
         }
     }
+}
+
+internal fun DeviceSessionWindowPlan.frameQueueCapacity(): Int {
+    return frameQueueCapacity(sessionWindowBytes)
+}
+
+internal fun DeviceSessionWindowPlan.streamFrameQueueCapacity(): Int {
+    return frameQueueCapacity(streamWindowBytes)
+}
+
+private fun frameQueueCapacity(windowBytes: Int): Int {
+    val frameCount = (windowBytes.toLong() + DEVICE_SESSION_MAX_PAYLOAD_BYTES - 1L) /
+        DEVICE_SESSION_MAX_PAYLOAD_BYTES
+    return frameCount.coerceIn(1L, DEVICE_SESSION_MAX_FRAME_QUEUE_CAPACITY.toLong()).toInt()
+}
+
+internal fun DeviceSessionWindowPlan.recommendedChunkBytes(): Int {
+    val aggregateShare = (sessionWindowBytes / maxFileStreams).coerceAtLeast(1)
+    return minOf(streamWindowBytes, aggregateShare)
+        .coerceAtLeast(DEVICE_SESSION_MAX_PAYLOAD_BYTES)
+}
+
+internal fun DeviceSessionWindowPlan.toTransferStatus(
+    remoteMaxFileStreams: Int,
+    remoteRecommendedChunkBytes: Int,
+    sampledAtMillis: Long,
+): HttpTransferStatus {
+    require(remoteMaxFileStreams > 0) { "remoteMaxFileStreams must be positive" }
+    require(remoteRecommendedChunkBytes >= DEVICE_SESSION_MAX_PAYLOAD_BYTES) {
+        "remoteRecommendedChunkBytes must fit one session frame"
+    }
+    val effectiveParallelism = minOf(
+        maxFileStreams,
+        remoteMaxFileStreams,
+    ).coerceAtLeast(1)
+    val localChunkBytes = recommendedChunkBytes()
+    val effectiveChunkBytes = minOf(
+        localChunkBytes,
+        remoteRecommendedChunkBytes,
+    ).coerceAtLeast(DEVICE_SESSION_MAX_PAYLOAD_BYTES)
+    return HttpTransferStatus(
+        recommendedChunkBytes = effectiveChunkBytes,
+        recommendedParallelRequests = effectiveParallelism,
+        maxChunkBytes = effectiveChunkBytes,
+        maxParallelRequests = effectiveParallelism,
+        sampledAtMillis = sampledAtMillis.coerceAtLeast(1L),
+    ).clamped()
 }
 
 internal class DeviceSessionCredit(

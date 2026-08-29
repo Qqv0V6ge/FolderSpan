@@ -68,7 +68,7 @@ class DeviceSessionIdentityBootstrapTest {
         )
         return DeviceSessionPeer(
             transport = DeviceSessionTransport(channel, plan, isClient = role == DeviceSessionEndpointRole.Client),
-            receiveCredit = DeviceSessionCredit(plan),
+            receivePlan = plan,
             role = role,
         )
     }

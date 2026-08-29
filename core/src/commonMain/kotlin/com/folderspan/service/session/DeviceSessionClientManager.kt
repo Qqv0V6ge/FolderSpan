@@ -27,7 +27,6 @@ import com.folderspan.service.data.DeleteDirectoryRequest
 import com.folderspan.service.data.DeleteRequest
 import com.folderspan.service.data.DeviceConnectAuthorizationMode
 import com.folderspan.service.data.DeviceConnectRequest
-import com.folderspan.service.data.DeviceConnectResponse
 import com.folderspan.service.data.DeviceTransportType
 import com.folderspan.service.data.DeviceThemeRequest
 import com.folderspan.service.data.DeviceThemeResponse
@@ -40,6 +39,7 @@ import com.folderspan.service.data.ReadFileLinesRequest
 import com.folderspan.service.data.RenameInfo
 import com.folderspan.service.data.RenameRequest
 import com.folderspan.service.data.ReorderBookmarksRequest
+import com.folderspan.service.data.SerializableResult
 import com.folderspan.service.data.SocketDevice
 import com.folderspan.service.data.UpdateBookmarkRequest
 import com.folderspan.service.data.resolveRequiredCopyRequestId
@@ -59,7 +59,6 @@ import com.folderspan.service.message.DeviceMessageEndpointIdentity
 import com.folderspan.service.message.DeviceMessageLiveEndpoint
 import com.folderspan.service.message.DeviceMessageTransport
 import com.folderspan.service.message.newDeviceMessageId
-import com.folderspan.service.operation.HttpTransferRuntimeMemoryStatus
 import com.folderspan.service.operation.HttpTransferStatus
 import com.folderspan.service.path.DevicePathClient
 import com.folderspan.service.path.DevicePathEntries
@@ -111,11 +110,15 @@ internal suspend fun identifyDeviceSessionEndpoint(
     }
 
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    val sendPlan = DeviceSessionWindowPlan.fromMemory(HttpTransferRuntimeMemoryStatus.unknown())
-    val receivePlan = DeviceSessionWindowPlan.fromMemory(HttpTransferRuntimeMemoryStatus.unknown())
+    val sessionPlan = DeviceSessionWindowPlan.fromMemory()
     val session = DeviceSessionPeer(
-        transport = DeviceSessionTransport(bootstrap.channel, sendPlan, isClient = true),
-        receiveCredit = DeviceSessionCredit(receivePlan),
+        transport = DeviceSessionTransport(
+            channel = bootstrap.channel,
+            sendPlan = sessionPlan,
+            receivePlan = sessionPlan,
+            isClient = true,
+        ),
+        receivePlan = sessionPlan,
     )
     return try {
         session.start(scope)
@@ -196,15 +199,20 @@ class DeviceSessionClientManager : KoinComponent {
             expectedFingerprintSha256 = tlsFingerprint,
         )
         LogKit.i("设备会话 TLS 完成: id=${connectDevice.id} alpn=$DEVICE_SESSION_ALPN")
-        val sendPlan = DeviceSessionWindowPlan.fromMemory(HttpTransferRuntimeMemoryStatus.unknown())
-        val receivePlan = DeviceSessionWindowPlan.fromMemory(HttpTransferRuntimeMemoryStatus.unknown())
-        val transport = DeviceSessionTransport(channel = channel, sendPlan = sendPlan, isClient = true)
-        val session = DeviceSessionPeer(transport, DeviceSessionCredit(receivePlan))
+        val sessionPlan = DeviceSessionWindowPlan.fromMemory()
+        val transport = DeviceSessionTransport(
+            channel = channel,
+            sendPlan = sessionPlan,
+            receivePlan = sessionPlan,
+            isClient = true,
+        )
+        val session = DeviceSessionPeer(transport, sessionPlan)
         session.setCloseHandler { cleanupMessageEndpoint() }
         session.start(scope)
         peer = session
         try {
-            val connectResponse = performConnect(session, connectDevice, accountDeviceAuthorization)
+            val sessionConnectResponse = performConnect(session, connectDevice, accountDeviceAuthorization)
+            val connectResponse = sessionConnectResponse.connection
             LogKit.i(
                 "设备会话 Connect 结果: id=${connectDevice.id} type=${connectResponse.connectType} " +
                     "mode=${connectResponse.authorizationMode} tokenLen=${connectResponse.token.length}"
@@ -222,7 +230,18 @@ class DeviceSessionClientManager : KoinComponent {
             if (connectResponse.authorizationMode == DeviceConnectAuthorizationMode.ACCOUNT_DEVICE) {
                 deviceState.markAccountDeviceAutoAuthorized(connectDevice.id)
             }
-            val clients = DeviceSessionClients(session)
+            val negotiatedTransferStatus = sessionPlan.toTransferStatus(
+                remoteMaxFileStreams = sessionConnectResponse.maxFileStreams,
+                remoteRecommendedChunkBytes = sessionConnectResponse.recommendedChunkBytes,
+                sampledAtMillis = Clock.System.now().toEpochMilliseconds(),
+            )
+            LogKit.i(
+                "设备会话传输参数: id=${connectDevice.id} " +
+                    "parallel=${negotiatedTransferStatus.maxParallelRequests} " +
+                    "chunk=${negotiatedTransferStatus.maxChunkBytes} " +
+                    "window=${sessionPlan.sessionWindowBytes}",
+            )
+            val clients = DeviceSessionClients(session, negotiatedTransferStatus)
             fileRouteClient = clients
             pathRouteClient = clients
             bookmarkRouteClient = clients
@@ -301,7 +320,7 @@ class DeviceSessionClientManager : KoinComponent {
         session: DeviceSessionPeer,
         connectDevice: SocketDevice,
         accountDeviceAuthorization: Boolean,
-    ): DeviceConnectResponse {
+    ): DeviceSessionConnectResponse {
         val selfDevice = getSocketDevice()
         val featureEnabled = SettingsUtils.fileShare.isAccountDeviceAutoConnectEnabled()
         if (accountDeviceAuthorization && featureEnabled &&
@@ -463,23 +482,33 @@ internal class DeviceSessionHeartbeatClient(
 
 private class DeviceSessionClients(
     private val peer: DeviceSessionPeer,
+    private val transferStatus: HttpTransferStatus,
 ) : ContinuousRangeDeviceFileClient, DevicePathClient, DeviceBookmarkClient {
-    override fun transferStatus(): HttpTransferStatus = HttpTransferStatus.default()
+    override fun transferStatus(): HttpTransferStatus = transferStatus.copy(
+        sampledAtMillis = Clock.System.now().toEpochMilliseconds(),
+    )
 
     override suspend fun renames(renameInfos: List<RenameInfo>): Result<List<Result<Boolean>>> {
-        return peer.rpcResult(DEVICE_SESSION_RPC_RENAME, RenameRequest(renameInfos))
+        return batchBooleanRpcResult(DEVICE_SESSION_RPC_RENAME, RenameRequest(renameInfos))
     }
 
     override suspend fun createFolders(paths: List<String>): Result<List<Result<Boolean>>> {
-        return peer.rpcResult(DEVICE_SESSION_RPC_CREATE_FOLDERS, CreateFolderRequest(paths))
+        return batchBooleanRpcResult(DEVICE_SESSION_RPC_CREATE_FOLDERS, CreateFolderRequest(paths))
     }
 
     override suspend fun createFiles(paths: List<String>): Result<List<Result<Boolean>>> {
-        return peer.rpcResult(DEVICE_SESSION_RPC_CREATE_FILES, CreateFileRequest(paths))
+        return batchBooleanRpcResult(DEVICE_SESSION_RPC_CREATE_FILES, CreateFileRequest(paths))
     }
 
     override suspend fun deletes(paths: List<String>): Result<List<Result<Boolean>>> {
-        return peer.rpcResult(DEVICE_SESSION_RPC_DELETE, DeleteRequest(paths))
+        return batchBooleanRpcResult(DEVICE_SESSION_RPC_DELETE, DeleteRequest(paths))
+    }
+
+    private suspend inline fun <reified Request> batchBooleanRpcResult(
+        method: String,
+        request: Request,
+    ): Result<List<Result<Boolean>>> {
+        return peer.rpcResult<Request, List<SerializableResult>>(method, request).toBooleanBatchResult()
     }
 
     override suspend fun writeStream(
@@ -489,7 +518,7 @@ private class DeviceSessionClients(
         chunks: kotlinx.coroutines.flow.Flow<ByteArray>,
     ): Result<Boolean> {
         return runCatching {
-            peer.openWriteStream(path, fileSize, startOffset, chunks)
+            peer.openWriteStream(path, fileSize, startOffset, fileSize, chunks)
             true
         }
     }
@@ -515,7 +544,22 @@ private class DeviceSessionClients(
         startOffset: Long,
     ): Result<Boolean> {
         return runCatching {
-            peer.openWriteStream(path, fileSize, startOffset, flow { emit(byteArray) })
+            require(blockLength == byteArray.size.toLong()) { "blockLength does not match byteArray size" }
+            require(
+                fileSize >= 0L &&
+                    startOffset >= 0L &&
+                    blockLength in 0L..fileSize &&
+                    startOffset <= fileSize - blockLength
+            ) {
+                "invalid device session write range"
+            }
+            peer.openWriteStream(
+                path = path,
+                fileSize = fileSize,
+                startOffset = startOffset,
+                endOffset = startOffset + blockLength,
+                data = flow { emit(byteArray) },
+            )
             true
         }
     }

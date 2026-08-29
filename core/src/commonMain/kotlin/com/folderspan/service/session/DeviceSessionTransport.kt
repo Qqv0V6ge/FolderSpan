@@ -12,23 +12,28 @@ private const val DEVICE_SESSION_WRITE_BATCH_BYTES = 1024 * 1024
 internal class DeviceSessionTransport(
     private val channel: DeviceSessionByteChannel,
     private val sendPlan: DeviceSessionWindowPlan,
+    private val receivePlan: DeviceSessionWindowPlan = sendPlan,
     private val isClient: Boolean,
     onPing: (suspend (ByteArray) -> Unit)? = null,
 ) {
-    private val outgoing = Channel<DeviceSessionFrame>(capacity = Channel.UNLIMITED)
-    private val incoming = Channel<DeviceSessionFrame>(capacity = Channel.UNLIMITED)
+    private val outgoing = Channel<DeviceSessionFrame>(capacity = sendPlan.frameQueueCapacity())
+    private val incoming = Channel<DeviceSessionFrame>(capacity = receivePlan.frameQueueCapacity())
     val sendCredit = DeviceSessionCredit(sendPlan)
     val connection = DeviceSessionConnection(
         outgoing = outgoing,
         incoming = incoming,
         sendCredit = sendCredit,
         isClient = isClient,
+        incomingFrameCapacity = receivePlan.frameQueueCapacity(),
         onPing = onPing,
     )
 
     fun start(scope: CoroutineScope): Job {
         val role = if (isClient) "client" else "server"
-        LogKit.i("设备会话传输启动: role=$role window=${sendPlan.sessionWindowBytes}")
+        LogKit.i(
+            "设备会话传输启动: role=$role sendWindow=${sendPlan.sessionWindowBytes} " +
+                "receiveWindow=${receivePlan.sessionWindowBytes}",
+        )
         return scope.launch {
             val writer = launch {
                 try {

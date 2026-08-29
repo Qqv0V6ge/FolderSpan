@@ -1,12 +1,18 @@
 package com.folderspan.service.session
 
+import com.folderspan.data.main.device.DeviceConnectType
+import com.folderspan.service.data.DeviceConnectAuthorizationMode
+import com.folderspan.service.data.DeviceConnectResponse
 import com.folderspan.service.operation.HttpTransferRuntimeMemoryStatus
 import com.folderspan.test.runSuspendTest
+import com.folderspan.utils.ProtoBufCodec
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -87,10 +93,10 @@ class DeviceSessionFramesTest {
 
 class DeviceSessionCreditTest {
     @Test
-    fun ampleMemoryAllowsOneStreamToFillTheSessionWindowWithFrames() = runSuspendTest {
+    fun unknownMemoryUsesWideSessionWithAFairPerStreamWindow() = runSuspendTest {
         val plan = DeviceSessionWindowPlan.fromMemory(HttpTransferRuntimeMemoryStatus.unknown())
         val credit = DeviceSessionCredit(plan)
-        val frameCapacity = plan.sessionWindowBytes / DEVICE_SESSION_MAX_PAYLOAD_BYTES
+        val frameCapacity = plan.streamWindowBytes / DEVICE_SESSION_MAX_PAYLOAD_BYTES
 
         repeat(frameCapacity) {
             assertTrue(
@@ -101,9 +107,10 @@ class DeviceSessionCreditTest {
             )
         }
 
-        assertEquals(256, frameCapacity)
-        assertEquals(plan.sessionWindowBytes, credit.inFlightBytes())
+        assertEquals(16, frameCapacity)
+        assertEquals(plan.streamWindowBytes, credit.inFlightBytes())
         assertFalse(credit.tryConsume(streamId = 1, bytes = 1))
+        assertTrue(credit.tryConsume(streamId = 2, bytes = DEVICE_SESSION_MAX_PAYLOAD_BYTES))
     }
 
     @Test
@@ -118,6 +125,134 @@ class DeviceSessionCreditTest {
         assertEquals(DEVICE_SESSION_CRITICAL_WINDOW_BYTES, plan.sessionWindowBytes)
         assertEquals(DEVICE_SESSION_CRITICAL_WINDOW_BYTES, plan.streamWindowBytes)
         assertEquals(1, plan.maxFileStreams)
+    }
+
+    @Test
+    fun frameQueueCapacityTracksSmallWindowsAndCapsWideWindows() {
+        val critical = DeviceSessionWindowPlan(
+            sessionWindowBytes = DEVICE_SESSION_CRITICAL_WINDOW_BYTES,
+            streamWindowBytes = DEVICE_SESSION_CRITICAL_WINDOW_BYTES,
+            maxFileStreams = 1,
+        )
+        val wide = DeviceSessionWindowPlan(
+            sessionWindowBytes = DEVICE_SESSION_WIDE_WINDOW_BYTES,
+            streamWindowBytes = DEVICE_SESSION_WIDE_WINDOW_BYTES,
+            maxFileStreams = 16,
+        )
+
+        assertEquals(4, critical.frameQueueCapacity())
+        assertEquals(DEVICE_SESSION_MAX_FRAME_QUEUE_CAPACITY, wide.frameQueueCapacity())
+        assertEquals(DEVICE_SESSION_MAX_FRAME_QUEUE_CAPACITY, wide.streamFrameQueueCapacity())
+    }
+
+    @Test
+    fun memoryPlansGiveEachStreamAFairShareOfTheSessionWindow() {
+        val tight = DeviceSessionWindowPlan.fromMemory(
+            HttpTransferRuntimeMemoryStatus(
+                availableHeapBytes = 12L * 1024L * 1024L,
+                maxHeapBytes = 512L * 1024L * 1024L,
+            ),
+        )
+        val ample = DeviceSessionWindowPlan.fromMemory(
+            HttpTransferRuntimeMemoryStatus(
+                availableHeapBytes = 24L * 1024L * 1024L,
+                maxHeapBytes = 512L * 1024L * 1024L,
+            ),
+        )
+        val wide = DeviceSessionWindowPlan.fromMemory(
+            HttpTransferRuntimeMemoryStatus(
+                availableHeapBytes = 128L * 1024L * 1024L,
+                maxHeapBytes = 512L * 1024L * 1024L,
+            ),
+        )
+
+        assertEquals(DEVICE_SESSION_CRITICAL_WINDOW_BYTES, tight.streamWindowBytes)
+        assertEquals(DEVICE_SESSION_TIGHT_WINDOW_BYTES, ample.streamWindowBytes)
+        assertEquals(DEVICE_SESSION_TIGHT_WINDOW_BYTES, wide.streamWindowBytes)
+        listOf(tight, ample, wide).forEach { plan ->
+            assertTrue(
+                plan.streamWindowBytes.toLong() * plan.maxFileStreams <= plan.sessionWindowBytes.toLong(),
+            )
+        }
+    }
+
+    @Test
+    fun transferStatusUsesTheStricterLocalAndRemoteSessionLimits() {
+        val plan = DeviceSessionWindowPlan(
+            sessionWindowBytes = DEVICE_SESSION_WIDE_WINDOW_BYTES,
+            streamWindowBytes = DEVICE_SESSION_WIDE_WINDOW_BYTES,
+            maxFileStreams = 16,
+        )
+
+        val status = plan.toTransferStatus(
+            remoteMaxFileStreams = 8,
+            remoteRecommendedChunkBytes = 512 * 1024,
+            sampledAtMillis = 123L,
+        )
+
+        assertEquals(8, status.recommendedParallelRequests)
+        assertEquals(8, status.maxParallelRequests)
+        assertEquals(512 * 1024, status.recommendedChunkBytes)
+        assertEquals(512 * 1024, status.maxChunkBytes)
+        assertEquals(123L, status.sampledAtMillis)
+    }
+
+    @Test
+    fun transferStatusRejectsMissingRemoteSessionCapabilities() {
+        val plan = DeviceSessionWindowPlan.fromMemory(HttpTransferRuntimeMemoryStatus.unknown())
+
+        assertFailsWith<IllegalArgumentException> {
+            plan.toTransferStatus(
+                remoteMaxFileStreams = 0,
+                remoteRecommendedChunkBytes = DEVICE_SESSION_MAX_PAYLOAD_BYTES,
+                sampledAtMillis = 1L,
+            )
+        }
+        assertFailsWith<IllegalArgumentException> {
+            plan.toTransferStatus(
+                remoteMaxFileStreams = 1,
+                remoteRecommendedChunkBytes = 0,
+                sampledAtMillis = 1L,
+            )
+        }
+    }
+
+    @Test
+    fun transferStatusKeepsAggregateChunkAllocationInsideSessionWindow() {
+        val plans = listOf(
+            DeviceSessionWindowPlan(
+                sessionWindowBytes = DEVICE_SESSION_CRITICAL_WINDOW_BYTES,
+                streamWindowBytes = DEVICE_SESSION_CRITICAL_WINDOW_BYTES,
+                maxFileStreams = 1,
+            ),
+            DeviceSessionWindowPlan(
+                sessionWindowBytes = DEVICE_SESSION_TIGHT_WINDOW_BYTES,
+                streamWindowBytes = DEVICE_SESSION_TIGHT_WINDOW_BYTES,
+                maxFileStreams = 4,
+            ),
+            DeviceSessionWindowPlan(
+                sessionWindowBytes = DEVICE_SESSION_AMPLE_WINDOW_BYTES,
+                streamWindowBytes = DEVICE_SESSION_AMPLE_WINDOW_BYTES,
+                maxFileStreams = 8,
+            ),
+            DeviceSessionWindowPlan(
+                sessionWindowBytes = DEVICE_SESSION_WIDE_WINDOW_BYTES,
+                streamWindowBytes = DEVICE_SESSION_WIDE_WINDOW_BYTES,
+                maxFileStreams = 16,
+            ),
+        )
+
+        plans.forEach { plan ->
+            val status = plan.toTransferStatus(
+                remoteMaxFileStreams = plan.maxFileStreams,
+                remoteRecommendedChunkBytes = plan.recommendedChunkBytes(),
+                sampledAtMillis = 1L,
+            )
+            assertTrue(
+                status.recommendedChunkBytes.toLong() * status.recommendedParallelRequests <=
+                    plan.sessionWindowBytes.toLong(),
+            )
+        }
     }
 
     @Test
@@ -148,6 +283,72 @@ class DeviceSessionCreditTest {
 }
 
 class DeviceSessionConnectionTest {
+    @Test
+    fun missingWindowUpdateFailsInsteadOfBlockingForever() = runSuspendTest {
+        val plan = DeviceSessionWindowPlan(
+            sessionWindowBytes = 8,
+            streamWindowBytes = 8,
+            maxFileStreams = 1,
+        )
+        val connection = DeviceSessionConnection(
+            outgoing = Channel<DeviceSessionFrame>(Channel.UNLIMITED),
+            incoming = Channel<DeviceSessionFrame>(Channel.UNLIMITED),
+            sendCredit = DeviceSessionCredit(plan),
+            isClient = true,
+            creditWaitTimeoutMillis = 10L,
+        )
+        val streamId = connection.openStream()
+        connection.sendData(streamId, ByteArray(8))
+
+        val failure = assertFailsWith<DeviceSessionIoException> {
+            connection.sendData(streamId, byteArrayOf(1))
+        }
+
+        assertTrue(failure.message.orEmpty().contains("credit timeout"))
+        connection.close()
+    }
+
+    @Test
+    fun incomingFrameQueueBackpressuresBeforeProcessingLaterWindowUpdates() = runSuspendTest {
+        val plan = DeviceSessionWindowPlan(
+            sessionWindowBytes = DEVICE_SESSION_MAX_PAYLOAD_BYTES,
+            streamWindowBytes = DEVICE_SESSION_MAX_PAYLOAD_BYTES,
+            maxFileStreams = 1,
+        )
+        val incoming = Channel<DeviceSessionFrame>(Channel.UNLIMITED)
+        val outgoing = Channel<DeviceSessionFrame>(Channel.UNLIMITED)
+        val credit = DeviceSessionCredit(plan)
+        val streamId = DeviceSessionFrames.clientStreamId(0)
+        assertTrue(credit.tryConsume(streamId, 1))
+        val connection = DeviceSessionConnection(
+            outgoing = outgoing,
+            incoming = incoming,
+            sendCredit = credit,
+            isClient = false,
+            incomingFrameCapacity = 1,
+        )
+
+        coroutineScope {
+            val runner = launch { connection.run() }
+            incoming.send(DeviceSessionFrame(DeviceSessionFrameType.Open, streamId))
+            incoming.send(DeviceSessionFrame(DeviceSessionFrameType.Data, streamId, byteArrayOf(7)))
+            incoming.send(DeviceSessionFrame(DeviceSessionFrameType.Data, streamId, byteArrayOf(8)))
+            incoming.send(DeviceSessionFrames.windowUpdate(streamId, 1))
+
+            delay(10)
+            assertEquals(1, credit.inFlightBytes())
+            assertEquals(DeviceSessionFrameType.Open, connection.incomingEvents.receive().type)
+            delay(10)
+            assertEquals(1, credit.inFlightBytes())
+            assertEquals(DeviceSessionFrameType.Data, connection.incomingEvents.receive().type)
+            assertEquals(DeviceSessionFrameType.Data, connection.incomingEvents.receive().type)
+            while (credit.inFlightBytes() != 0) yield()
+
+            incoming.close()
+            runner.join()
+        }
+    }
+
     @Test
     fun loopbackInterleavesDataAndAnswersPing() = runSuspendTest {
         val pair = InMemoryDeviceSessionPair(
@@ -214,6 +415,27 @@ class DeviceSessionConnectionTest {
 
 class DeviceSessionProtocolTest {
     @Test
+    fun connectResponseRoundTripRequiresExplicitSessionCapabilities() {
+        val response = DeviceSessionConnectResponse(
+            connection = DeviceConnectResponse(
+                connectType = DeviceConnectType.APPROVED,
+                token = "token",
+                authorizationMode = DeviceConnectAuthorizationMode.STANDARD,
+            ),
+            maxFileStreams = 3,
+            recommendedChunkBytes = 512 * 1024,
+        )
+
+        val restored = ProtoBufCodec.decode<DeviceSessionConnectResponse>(
+            ProtoBufCodec.encode(response),
+        )
+
+        assertEquals(DeviceConnectType.APPROVED, restored.connection.connectType)
+        assertEquals(3, restored.maxFileStreams)
+        assertEquals(512 * 1024, restored.recommendedChunkBytes)
+    }
+
+    @Test
     fun controlRequestRoundTripKeepsMethodAndPayload() {
         val request = DeviceSessionControlRequest(
             requestId = 7,
@@ -249,11 +471,11 @@ class DeviceSessionProtocolTest {
         val messageId = "message-stream-open-001"
         val open = DeviceSessionStreamOpen(
             kind = DEVICE_SESSION_STREAM_MESSAGE_BODY,
-            payload = com.folderspan.utils.ProtoBufCodec.encode(DeviceSessionMessageBodyOpen(messageId)),
+            payload = ProtoBufCodec.encode(DeviceSessionMessageBodyOpen(messageId)),
         )
 
         val restored = DeviceSessionProtocol.decodeStreamOpen(DeviceSessionProtocol.encodeStreamOpen(open))
-        val body = com.folderspan.utils.ProtoBufCodec.decode<DeviceSessionMessageBodyOpen>(restored.payload)
+        val body = ProtoBufCodec.decode<DeviceSessionMessageBodyOpen>(restored.payload)
 
         assertEquals(DEVICE_SESSION_STREAM_MESSAGE_BODY, restored.kind)
         assertEquals(messageId, body.messageId)

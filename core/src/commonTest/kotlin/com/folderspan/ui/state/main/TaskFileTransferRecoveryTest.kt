@@ -303,7 +303,10 @@ class TaskFileTransferRecoveryTest {
         assertTrue(result.getOrThrow())
         assertEquals(listOf(4L to 12L), streamedRanges)
         assertContentEquals(sourceBytes, targetBytes)
-        assertEquals(listOf(1, 3), savedCheckpoints.map { it.completedChunks })
+        val persistedChunks = savedCheckpoints.map { it.completedChunks }
+        assertTrue(persistedChunks.isNotEmpty())
+        assertEquals(3, persistedChunks.last())
+        assertTrue(persistedChunks.all { completedChunks -> completedChunks == 1 || completedChunks == 3 })
         assertEquals(listOf(4L, 6L, 10L, 12L), progressSamples.map { it.transferredBytes })
         assertEquals(listOf(1, 1, 2, 3), progressSamples.map { it.completedChunks })
     }
@@ -341,14 +344,19 @@ class TaskFileTransferRecoveryTest {
         )
 
         assertTrue(result.getOrThrow())
-        assertEquals(
-            listOf(0) + (16..256 step 16),
-            savedCompletedChunks,
+        assertTrue(savedCompletedChunks.isNotEmpty())
+        assertEquals(256, savedCompletedChunks.last())
+        assertEquals(savedCompletedChunks.sorted().distinct(), savedCompletedChunks)
+        assertTrue(savedCompletedChunks.size <= 17)
+        assertTrue(
+            savedCompletedChunks.all { completedChunks ->
+                completedChunks == 0 || completedChunks in 16..256 && completedChunks % 16 == 0
+            }
         )
     }
 
     @Test
-    fun continuousCopyPersistsLatestCheckpointAtBoundedTimeIntervals() = runSuspendTest {
+    fun continuousCopyConflatesIntermediateCheckpointsButPersistsLatestForTimePolicy() = runSuspendTest {
         val mebibyte = 1024L * 1024L
         val fileSize = 16L * mebibyte
         val chunkSize = mebibyte.toInt()
@@ -381,7 +389,15 @@ class TaskFileTransferRecoveryTest {
         )
 
         assertTrue(result.getOrThrow())
-        assertEquals(listOf(0, 4, 8, 12, 16), savedCompletedChunks)
+        assertTrue(savedCompletedChunks.isNotEmpty())
+        assertEquals(16, savedCompletedChunks.last())
+        assertEquals(savedCompletedChunks.sorted().distinct(), savedCompletedChunks)
+        assertTrue(savedCompletedChunks.size <= 5)
+        assertTrue(
+            savedCompletedChunks.all { completedChunks ->
+                completedChunks == 0 || completedChunks in 4..16 && completedChunks % 4 == 0
+            }
+        )
     }
 
     @Test

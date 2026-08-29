@@ -689,17 +689,20 @@ data class Device(
             if (useSessionStreams) {
                 val startMs = Clock.System.now().toEpochMilliseconds()
                 val rateSampler = TaskProgressRateSampler(initialAt = startMs)
+                var lastProgressReportedAt = startMs
                 taskState.putResult(task, targetPath, startText)
                 updateTaskChunkProgress(progressMax = "1")
                 var transferred = 0L
-                suspend fun noteProgress(bytes: Int) {
+                suspend fun noteProgress(bytes: Int, force: Boolean = false) {
                     transferred += bytes
                     val now = Clock.System.now().toEpochMilliseconds()
+                    val completed = file.size <= 0L || transferred >= file.size
+                    if (!force && !completed && now - lastProgressReportedAt < 500L) return
                     val rateSample = rateSampler.update(
                         completed = transferred,
                         total = file.size,
                         now = now,
-                        force = file.size > 0L && transferred >= file.size,
+                        force = completed,
                     )
                     taskState.putValue(task, "path", targetPath)
                     updateTaskChunkProgress(progressCur = if (transferred >= file.size) "1" else "0")
@@ -715,6 +718,7 @@ data class Device(
                             remaining = rateSample.etaMs.formatDuration(),
                         )
                     )
+                    lastProgressReportedAt = now
                 }
                 return when {
                     sourceDevice != null && targetDevice != null -> {
@@ -752,10 +756,11 @@ data class Device(
                                 ensureRunning()
                                 val chunk = result.getOrThrow().second
                                 emit(chunk)
+                                noteProgress(chunk.size)
                             }
                         }
                         targetClient!!.writeStream(targetPath, file.size, 0L, chunks).also { result ->
-                            if (result.isSuccess) noteProgress(file.size.toInt().coerceAtMost(Int.MAX_VALUE))
+                            if (result.isSuccess) noteProgress(0, force = true)
                         }
                     }
                 }
