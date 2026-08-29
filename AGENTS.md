@@ -43,4 +43,4 @@ iOS 通过 Xcode 打开 `app/iosApp/` 并运行。
 - 避免提交敏感信息，优先使用环境变量或 Gradle 属性。
 
 ## 文档同步
-- 当仓库内新增或修改 `.md` 文件时，需同步更新 `md_descriptions_paths.md`（按该文件既有格式维护描述与路径）。
+- 当仓库内新增或修改 `.md` 文件时，需同步更新 `md_descriptions_paths.md`（按该文件既有格式维护描述与路径）；同步范围排除根目录其他通用文档和 `server/`，`openspec/` 仅登记主规范、活跃变更与已归档变更。
