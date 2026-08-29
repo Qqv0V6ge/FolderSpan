@@ -43,6 +43,19 @@ enum class WindowSizeClass {
     ExtraLarge
 }
 
+/**
+ * 表示响应式窗口布局可同时展示的窗格数量。
+ */
+enum class WindowPaneMode {
+    /** 单窗格布局。 */
+    SinglePane,
+
+    /** 双窗格布局。 */
+    TwoPane,
+
+    /** 三窗格布局。 */
+    ThreePane,
+}
 
 fun calculateWindowSizeClass(maxWidth: Dp, maxHeight: Dp): WindowSizeClass = when {
     maxWidth < 600.dp -> WindowSizeClass.Compact

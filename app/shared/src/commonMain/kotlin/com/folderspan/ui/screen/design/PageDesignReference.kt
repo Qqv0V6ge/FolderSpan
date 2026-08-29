@@ -1,34 +1,30 @@
 package com.folderspan.ui.screen.design
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -37,9 +33,9 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,9 +51,18 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.folderspan.ui.components.error.ErrorBase
+import com.folderspan.ui.components.error.ErrorEmptyData
+import com.folderspan.ui.components.loading.LoadingBase
+import com.folderspan.ui.components.pagestate.PageErrorState
+import com.folderspan.ui.components.pagestate.PageErrorType
+import com.folderspan.ui.components.pagestate.PageStateLayout
+import com.folderspan.ui.components.pagestate.PageViewState
+import com.folderspan.ui.components.pagestate.resolvePageViewState
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.components.status.StatusWidget
 import com.folderspan.ui.components.status.StatusWidgetDefaults
+import com.folderspan.utils.WindowPaneMode
 import com.folderspan.utils.WindowSizeClass
 import com.folderspan.utils.calculateWindowSizeClass
 
@@ -81,6 +86,18 @@ internal data class PageDesignReferenceUiState(
         get() = files.firstOrNull { it.id == selectedFileId }
 }
 
+internal fun PageDesignReferenceUiState.toPageViewState(): PageViewState =
+    resolvePageViewState(
+        isLoading = isLoading,
+        errorState = errorMessage?.let { message ->
+            PageErrorState(
+                type = PageErrorType.General,
+                message = message,
+            )
+        },
+        isEmpty = files.isEmpty(),
+    )
+
 internal data class PageDesignReferenceText(
     val pageTitle: String,
     val listTitle: String,
@@ -98,57 +115,20 @@ internal data class PageDesignReferenceText(
     val deleteLabel: String,
 )
 
-internal enum class ReferencePagePaneMode {
-    Single,
-    TwoPane,
-}
-
-internal enum class ReferenceWindowHeightClass {
-    Compact,
-    Medium,
-    Expanded,
-}
-
 /**
  * 由各平台宿主根据当前 Compose 窗口提供，而不是根据 Android、iOS、Desktop 或 Web 名称分支。
  * [separatingPaneGap] 用于避开双屏接缝或折叠屏铰链；普通窗口保持为 0.dp。
  */
 internal data class ReferencePageWindowInfo(
     val widthSizeClass: WindowSizeClass,
-    val heightSizeClass: ReferenceWindowHeightClass,
     val separatingPaneGap: Dp = 0.dp,
 )
 
 internal data class ReferencePageLayoutSpec(
-    val paneMode: ReferencePagePaneMode,
-    val horizontalPadding: Dp,
-    val verticalPadding: Dp,
+    val paneMode: WindowPaneMode,
     val paneSpacing: Dp,
     val listPaneWidth: Dp,
-    val detailContentMaxWidth: Dp?,
 )
-
-private object PageDesignTokens {
-    val spacingXs = 4.dp
-    val spacingSm = 8.dp
-    val spacingMd = 16.dp
-    val spacingLg = 24.dp
-    val minimumTouchTarget = 48.dp
-    val mediumListPaneWidth = 240.dp
-    val expandedListPaneWidth = 320.dp
-    val largeListPaneWidth = 360.dp
-    val extraLargeListPaneWidth = 400.dp
-    val maximumReadableDetailWidth = 840.dp
-    val detailIconContainerSize = 72.dp
-    val detailIconSize = 36.dp
-}
-
-internal fun calculateReferenceWindowHeightClass(maxHeight: Dp): ReferenceWindowHeightClass =
-    when {
-        maxHeight < 480.dp -> ReferenceWindowHeightClass.Compact
-        maxHeight < 900.dp -> ReferenceWindowHeightClass.Medium
-        else -> ReferenceWindowHeightClass.Expanded
-    }
 
 internal fun referencePageWindowInfo(
     maxWidth: Dp,
@@ -156,61 +136,39 @@ internal fun referencePageWindowInfo(
     separatingPaneGap: Dp = 0.dp,
 ): ReferencePageWindowInfo = ReferencePageWindowInfo(
     widthSizeClass = calculateWindowSizeClass(maxWidth, maxHeight),
-    heightSizeClass = calculateReferenceWindowHeightClass(maxHeight),
     separatingPaneGap = separatingPaneGap,
 )
 
 internal fun referencePageLayout(windowInfo: ReferencePageWindowInfo): ReferencePageLayoutSpec {
-    val verticalPadding = when (windowInfo.heightSizeClass) {
-        ReferenceWindowHeightClass.Compact -> PageDesignTokens.spacingSm
-        ReferenceWindowHeightClass.Medium,
-        ReferenceWindowHeightClass.Expanded -> PageDesignTokens.spacingMd
-    }
-
     return when (windowInfo.widthSizeClass) {
         WindowSizeClass.Compact -> ReferencePageLayoutSpec(
-            paneMode = ReferencePagePaneMode.Single,
-            horizontalPadding = PageDesignTokens.spacingMd,
-            verticalPadding = verticalPadding,
+            paneMode = WindowPaneMode.SinglePane,
             paneSpacing = 0.dp,
             listPaneWidth = 0.dp,
-            detailContentMaxWidth = null,
         )
 
         WindowSizeClass.Medium -> ReferencePageLayoutSpec(
-            paneMode = ReferencePagePaneMode.TwoPane,
-            horizontalPadding = PageDesignTokens.spacingLg,
-            verticalPadding = verticalPadding,
-            paneSpacing = maxOf(PageDesignTokens.spacingLg, windowInfo.separatingPaneGap),
-            listPaneWidth = PageDesignTokens.mediumListPaneWidth,
-            detailContentMaxWidth = null,
+            paneMode = WindowPaneMode.TwoPane,
+            paneSpacing = windowInfo.separatingPaneGap,
+            listPaneWidth = 240.dp,
         )
 
         WindowSizeClass.Expanded -> ReferencePageLayoutSpec(
-            paneMode = ReferencePagePaneMode.TwoPane,
-            horizontalPadding = PageDesignTokens.spacingLg,
-            verticalPadding = verticalPadding,
-            paneSpacing = maxOf(PageDesignTokens.spacingLg, windowInfo.separatingPaneGap),
-            listPaneWidth = PageDesignTokens.expandedListPaneWidth,
-            detailContentMaxWidth = null,
+            paneMode = WindowPaneMode.TwoPane,
+            paneSpacing = windowInfo.separatingPaneGap,
+            listPaneWidth = 320.dp,
         )
 
         WindowSizeClass.Large -> ReferencePageLayoutSpec(
-            paneMode = ReferencePagePaneMode.TwoPane,
-            horizontalPadding = PageDesignTokens.spacingLg,
-            verticalPadding = verticalPadding,
-            paneSpacing = maxOf(PageDesignTokens.spacingLg, windowInfo.separatingPaneGap),
-            listPaneWidth = PageDesignTokens.largeListPaneWidth,
-            detailContentMaxWidth = PageDesignTokens.maximumReadableDetailWidth,
+            paneMode = WindowPaneMode.TwoPane,
+            paneSpacing = windowInfo.separatingPaneGap,
+            listPaneWidth = 360.dp,
         )
 
         WindowSizeClass.ExtraLarge -> ReferencePageLayoutSpec(
-            paneMode = ReferencePagePaneMode.TwoPane,
-            horizontalPadding = PageDesignTokens.spacingLg,
-            verticalPadding = verticalPadding,
-            paneSpacing = maxOf(PageDesignTokens.spacingLg, windowInfo.separatingPaneGap),
-            listPaneWidth = PageDesignTokens.extraLargeListPaneWidth,
-            detailContentMaxWidth = PageDesignTokens.maximumReadableDetailWidth,
+            paneMode = WindowPaneMode.TwoPane,
+            paneSpacing = windowInfo.separatingPaneGap,
+            listPaneWidth = 400.dp,
         )
     }
 }
@@ -230,7 +188,7 @@ internal fun PageDesignReferencePage(
     val layout = referencePageLayout(windowInfo)
     val selectedFile = state.selectedFile
     val showingCompactDetail =
-        layout.paneMode == ReferencePagePaneMode.Single && selectedFile != null
+        layout.paneMode == WindowPaneMode.SinglePane && selectedFile != null
 
     ReferencePageTemplate(
         modifier = modifier,
@@ -243,28 +201,18 @@ internal fun PageDesignReferencePage(
             )
         },
     ) { scaffoldPadding ->
-        Box(
+        ReferencePageContent(
+            state = state,
+            text = text,
+            layout = layout,
+            onFileSelected = onFileSelected,
+            onRetry = onRetry,
+            onShare = onShare,
+            onDelete = onDelete,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(scaffoldPadding),
-        ) {
-            ReferencePageContent(
-                state = state,
-                text = text,
-                layout = layout,
-                onFileSelected = onFileSelected,
-                onRetry = onRetry,
-                onShare = onShare,
-                onDelete = onDelete,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(
-                        start = layout.horizontalPadding,
-                        end = layout.horizontalPadding,
-                        bottom = layout.verticalPadding,
-                    ),
-            )
-        }
+        )
     }
 }
 
@@ -300,13 +248,7 @@ private fun ReferenceTopBarWidget(
         modifier = modifier,
         navigationIcon = {
             if (showBack) {
-                IconButton(
-                    onClick = onBack,
-                    modifier = Modifier.sizeIn(
-                        minWidth = PageDesignTokens.minimumTouchTarget,
-                        minHeight = PageDesignTokens.minimumTouchTarget,
-                    ),
-                ) {
+                IconButton(onClick = onBack) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = backDescription,
@@ -328,7 +270,7 @@ private fun ReferencePageContent(
     onDelete: (ReferenceFileUiModel) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (layout.paneMode == ReferencePagePaneMode.Single) {
+    if (layout.paneMode == WindowPaneMode.SinglePane) {
         val selectedFile = state.selectedFile
         if (selectedFile == null) {
             FileListPaneWidget(
@@ -344,7 +286,6 @@ private fun ReferencePageContent(
                 text = text,
                 onShare = onShare,
                 onDelete = onDelete,
-                contentMaxWidth = layout.detailContentMaxWidth,
                 modifier = modifier,
             )
         }
@@ -353,7 +294,6 @@ private fun ReferencePageContent(
 
     Row(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(layout.paneSpacing),
     ) {
         FileListPaneWidget(
             state = state,
@@ -364,12 +304,23 @@ private fun ReferencePageContent(
                 .width(layout.listPaneWidth)
                 .fillMaxHeight(),
         )
+        if (layout.paneSpacing > 0.dp) {
+            Spacer(
+                modifier = Modifier
+                    .width(layout.paneSpacing)
+                    .fillMaxHeight(),
+            )
+        } else {
+            VerticalDivider(
+                modifier = Modifier.fillMaxHeight(),
+                color = MaterialTheme.colorScheme.outlineVariant,
+            )
+        }
         FileDetailPaneWidget(
             file = state.selectedFile,
             text = text,
             onShare = onShare,
             onDelete = onDelete,
-            contentMaxWidth = layout.detailContentMaxWidth,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight(),
@@ -385,78 +336,49 @@ private fun FileListPaneWidget(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier,
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-    ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            Text(
-                text = text.listTitle,
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier
-                    .padding(PageDesignTokens.spacingMd)
-                    .semantics { heading() },
-            )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    Column(modifier = modifier.fillMaxSize()) {
+        Text(
+            text = text.listTitle,
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier
+                .padding(16.dp)
+                .semantics { heading() },
+        )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-            when {
-                state.isLoading -> StatusWidget(
-                    title = text.loadingDescription,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(StatusWidgetDefaults.VisualSize),
-                    )
-                }
-
-                state.errorMessage != null -> StatusWidget(
-                    title = text.errorTitle,
-                    supportingText = state.errorMessage,
+        PageStateLayout(
+            state = state.toPageViewState(),
+            onRetry = onRetry,
+            loading = {
+                LoadingBase(loadingText = text.loadingDescription)
+            },
+            error = { error ->
+                ErrorBase(
+                    text = text.errorTitle,
+                    supportingText = error.message,
                     actionLabel = text.retryLabel,
                     onAction = onRetry,
-                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.ErrorOutline,
-                        contentDescription = null,
-                        modifier = Modifier.size(StatusWidgetDefaults.VisualSize),
+                )
+            },
+            empty = { message ->
+                ErrorEmptyData(message = message ?: text.emptyFilesMessage)
+            },
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+        ) {
+            LazyColumn(modifier = Modifier.fillMaxSize()) {
+                itemsIndexed(
+                    items = state.files,
+                    key = { _, file -> file.id },
+                ) { index, file ->
+                    FileListItemWidget(
+                        file = file,
+                        selected = file.id == state.selectedFileId,
+                        onClick = { onFileSelected(file.id) },
                     )
-                }
-
-                state.files.isEmpty() -> StatusWidget(
-                    title = text.emptyFilesMessage,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Folder,
-                        contentDescription = null,
-                        modifier = Modifier.size(StatusWidgetDefaults.VisualSize),
-                    )
-                }
-
-                else -> LazyColumn(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    contentPadding = PaddingValues(vertical = PageDesignTokens.spacingSm),
-                    verticalArrangement = Arrangement.spacedBy(PageDesignTokens.spacingXs),
-                ) {
-                    items(state.files, key = ReferenceFileUiModel::id) { file ->
-                        FileListItemWidget(
-                            file = file,
-                            selected = file.id == state.selectedFileId,
-                            onClick = { onFileSelected(file.id) },
-                        )
+                    if (index < state.files.lastIndex) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
                 }
             }
@@ -493,7 +415,6 @@ private fun FileListItemWidget(
         },
         modifier = modifier
             .fillMaxWidth()
-            .sizeIn(minHeight = PageDesignTokens.minimumTouchTarget)
             .semantics { this.selected = selected }
             .selectable(
                 selected = selected,
@@ -516,85 +437,79 @@ private fun FileDetailPaneWidget(
     text: PageDesignReferenceText,
     onShare: (ReferenceFileUiModel) -> Unit,
     onDelete: (ReferenceFileUiModel) -> Unit,
-    contentMaxWidth: Dp?,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier,
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+    if (file == null) {
+        ReferenceEmptyDetailWidget(
+            message = text.selectFilePrompt,
+            modifier = modifier.fillMaxSize(),
+        )
+        return
+    }
+
+    val fullWidthContentModifier = Modifier.fillMaxWidth()
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(24.dp),
+        verticalArrangement = Arrangement.spacedBy(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        if (file == null) {
-            ReferenceEmptyDetailWidget(
-                message = text.selectFilePrompt,
-                modifier = Modifier.fillMaxSize(),
-            )
-            return@Surface
+        item(key = "file-heading") {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = fullWidthContentModifier,
+            ) {
+                Icon(
+                    imageVector = if (file.isDirectory) Icons.Default.Folder else Icons.Default.Description,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(36.dp),
+                )
+                Text(
+                    text = file.name,
+                    style = MaterialTheme.typography.headlineSmall,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Text(
+                    text = file.path,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
 
-        val readableContentModifier = contentMaxWidth?.let { maxWidth ->
-            Modifier
-                .widthIn(max = maxWidth)
-                .fillMaxWidth()
-        } ?: Modifier.fillMaxWidth()
+        item(key = "file-heading-divider") {
+            HorizontalDivider(
+                modifier = fullWidthContentModifier,
+                color = MaterialTheme.colorScheme.outlineVariant,
+            )
+        }
 
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(PageDesignTokens.spacingLg),
-            verticalArrangement = Arrangement.spacedBy(PageDesignTokens.spacingLg),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            item(key = "file-heading") {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(PageDesignTokens.spacingSm),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = readableContentModifier,
-                ) {
-                    Surface(
-                        shape = MaterialTheme.shapes.extraLarge,
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(PageDesignTokens.detailIconContainerSize),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = if (file.isDirectory) Icons.Default.Folder else Icons.Default.Description,
-                                contentDescription = null,
-                                modifier = Modifier.size(PageDesignTokens.detailIconSize),
-                            )
-                        }
-                    }
-                    Text(
-                        text = file.name,
-                        style = MaterialTheme.typography.headlineSmall,
-                        modifier = Modifier.semantics { heading() },
-                    )
-                    Text(
-                        text = file.path,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+        item(key = "file-metadata") {
+            FileMetadataWidget(
+                file = file,
+                text = text,
+                modifier = fullWidthContentModifier,
+            )
+        }
 
-            item(key = "file-metadata") {
-                FileMetadataWidget(
-                    file = file,
-                    text = text,
-                    modifier = readableContentModifier,
-                )
-            }
+        item(key = "file-actions-divider") {
+            HorizontalDivider(
+                modifier = fullWidthContentModifier,
+                color = MaterialTheme.colorScheme.outlineVariant,
+            )
+        }
 
-            item(key = "file-actions") {
-                FileActionBarWidget(
-                    shareLabel = text.shareLabel,
-                    deleteLabel = text.deleteLabel,
-                    onShare = { onShare(file) },
-                    onDelete = { onDelete(file) },
-                    modifier = readableContentModifier,
-                )
-            }
+        item(key = "file-actions") {
+            FileActionBarWidget(
+                shareLabel = text.shareLabel,
+                deleteLabel = text.deleteLabel,
+                onShare = { onShare(file) },
+                onDelete = { onDelete(file) },
+                modifier = fullWidthContentModifier,
+            )
         }
     }
 }
@@ -605,12 +520,11 @@ private fun FileMetadataWidget(
     text: PageDesignReferenceText,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(PageDesignTokens.spacingSm),
-    ) {
+    Column(modifier = modifier) {
         ReferenceMetadataRowWidget(label = text.sizeLabel, value = file.sizeLabel)
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         ReferenceMetadataRowWidget(label = text.typeLabel, value = file.typeLabel)
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         ReferenceMetadataRowWidget(label = text.modifiedLabel, value = file.modifiedLabel)
     }
 }
@@ -621,28 +535,23 @@ private fun ReferenceMetadataRowWidget(
     value: String,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier.padding(PageDesignTokens.spacingMd),
-            horizontalArrangement = Arrangement.spacedBy(PageDesignTokens.spacingMd),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                text = value,
-                style = MaterialTheme.typography.bodyLarge,
-            )
-        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyLarge,
+        )
     }
 }
 
@@ -656,25 +565,21 @@ private fun FileActionBarWidget(
 ) {
     Row(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(PageDesignTokens.spacingSm),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Button(
             onClick = onShare,
-            modifier = Modifier
-                .weight(1f)
-                .sizeIn(minHeight = PageDesignTokens.minimumTouchTarget),
+            modifier = Modifier.weight(1f),
         ) {
             Icon(imageVector = Icons.Default.Share, contentDescription = null)
             Text(
                 text = shareLabel,
-                modifier = Modifier.padding(start = PageDesignTokens.spacingSm),
+                modifier = Modifier.padding(start = 8.dp),
             )
         }
         OutlinedButton(
             onClick = onDelete,
-            modifier = Modifier
-                .weight(1f)
-                .sizeIn(minHeight = PageDesignTokens.minimumTouchTarget),
+            modifier = Modifier.weight(1f),
             colors = ButtonDefaults.outlinedButtonColors(
                 contentColor = MaterialTheme.colorScheme.error,
             ),
@@ -682,7 +587,7 @@ private fun FileActionBarWidget(
             Icon(imageVector = Icons.Default.DeleteOutline, contentDescription = null)
             Text(
                 text = deleteLabel,
-                modifier = Modifier.padding(start = PageDesignTokens.spacingSm),
+                modifier = Modifier.padding(start = 8.dp),
             )
         }
     }

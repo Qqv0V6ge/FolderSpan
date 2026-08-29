@@ -20,9 +20,9 @@
 
 1. 只使用 `androidx.compose.material3` 组件，不得混用 Material 2。
 2. 页面必须由 Widget 组合：令牌 → 基础 Widget → 组合 Widget → 页面区域 Widget → 页面模板。
-3. 颜色、排版和形状必须来自 `MaterialTheme.colorScheme`、`MaterialTheme.typography` 与 `MaterialTheme.shapes`。
-4. 页面必须同时支持五档窗口宽度、三档窗口高度，以及宿主提供的双屏接缝/折叠铰链间隔。
-5. 共享实现优先位于 `app/shared/src/commonMain`；平台 API 只能放在对应平台 source set。
+3. 颜色、排版和形状必须来自 `MaterialTheme.colorScheme`、`MaterialTheme.typography` 与 `MaterialTheme.shapes`；标准 Material 3 组件优先使用默认尺寸，页面布局需要的间距和尺寸直接使用清晰的 Compose `Dp` 值，禁止创建页面私有令牌对象或自定义尺寸 `CompositionLocal`。
+4. 页面必须支持五档窗口宽度、可滚动的矮窗口，以及宿主提供的双屏接缝/折叠铰链间隔。
+5. 共享页面实现优先位于 `app/shared/src/commonMain`；通用 UI 组件同时优先复用 `core/src/commonMain/kotlin/com/folderspan/ui/components`；平台 API 只能放在对应平台 source set。
 6. 状态由页面入口接入，Widget 只接收不可变数据与事件回调，不直接访问 ViewModel、服务或全局状态。
 7. 所有交互必须支持无障碍语义、至少 48dp 的触控目标，以及目标平台具备的触摸、键盘、鼠标/触控板等输入方式。
 
@@ -30,9 +30,14 @@
 
 本项目中的 Widget 指职责单一、可组合、可独立预览的 `@Composable` 函数。
 
+实现新 Widget 前必须先检查并复用以下组件目录，不得在页面内重复实现已有组件：
+
+- `app/shared/src/commonMain/kotlin/com/folderspan/ui/components`
+- `core/src/commonMain/kotlin/com/folderspan/ui/components`
+
 | 层级 | 职责 | 示例 |
 |---|---|---|
-| 令牌 | 提供颜色、排版、形状、间距和尺寸 | `MaterialTheme`、页面尺寸对象 |
+| 令牌 | 提供颜色、排版、形状及标准控件默认尺寸 | `MaterialTheme`、Material 3 组件默认值 |
 | 基础 Widget | 包装一个 Material 3 组件或一个最小交互单元 | 图标按钮、属性行 |
 | 组合 Widget | 组合多个基础 Widget，完成一个独立功能 | 文件列表项、搜索栏 |
 | 页面区域 Widget | 形成可复用的页面区域 | 文件列表面板、文件详情面板 |
@@ -53,10 +58,10 @@
 ### 颜色
 
 - 页面背景使用 `surface` 或项目 Scaffold 默认背景。
-- 普通容器使用 `surfaceContainerLow` / `surfaceContainer`，选中项使用 `secondaryContainer`。
+- 页面 body、pane、连续列表和元数据默认沿用页面 `surface`，不为分组叠加 `surfaceContainer*` 背景；选中项使用 `secondaryContainer`。
 - 容器上的内容必须使用对应的 `on*` 颜色，例如 `secondaryContainer` 配 `onSecondaryContainer`。
 - 错误区域使用 `errorContainer` 与 `onErrorContainer`；危险操作使用 `error`。
-- 分隔线使用 `outlineVariant`，不得以阴影作为默认层级表达。
+- 需要区分连续内容时，可适量使用 Material 3 `HorizontalDivider` / `VerticalDivider`，颜色使用 `outlineVariant`；不得为每个区域重复加线，也不得以阴影作为默认层级表达。
 - 禁止在 Widget 内出现业务用途的 `Color(0x...)`、`Color.Black` 或 `Color.White`。
 
 ### 排版
@@ -69,48 +74,42 @@
 
 ### 形状和层级
 
-- 使用 `MaterialTheme.shapes`；卡片通常使用 `medium`，页面面板使用 `large`。
-- 优先通过 tonal surface 表达层级，只在浮层确有必要时使用阴影。
-- 同级容器保持相同形状，不为单一页面创造任意圆角。
+- 页面 body、pane、连续列表和元数据采用扁平结构，不使用 `Card` 或带圆角、tonal 背景的 `Surface` 包裹。
+- 本规范页面默认不使用卡片表达分组；只有产品需求明确要求独立、可单独操作或搬移的信息实体时，才可评估使用 `Card`。
+- 优先通过标题、排版、留白和适量分隔线表达层级；只有选中、错误、强调或浮层等明确语义才使用对应 tonal container 或阴影。
+- 确需形状的 Material 3 控件统一使用 `MaterialTheme.shapes`，不为单一页面创造任意圆角。
 
 ### 间距
 
-间距使用 4dp 基准，并集中为令牌：
+间距使用 4dp 基准；标准 Material 3 组件的触控尺寸优先沿用组件默认值，不在页面重复指定 48dp，也不为下列少量标准值额外创建尺寸令牌体系：
 
-| 令牌 | 值 | 用途 |
-|---|---:|---|
-| `xs` | 4dp | 图标与紧邻信息 |
-| `sm` | 8dp | 组件内部紧凑间距 |
-| `md` | 16dp | 默认组件和 Compact 页边距 |
-| `lg` | 24dp | Medium+ 页边距、区域间距 |
-| `xl` | 32dp | 大区域分隔 |
+| Compose `Dp` 值 | 用途 |
+|---:|---|
+| `4.dp` | 图标与紧邻信息 |
+| `8.dp` | 组件内部紧凑间距 |
+| `16.dp` | 默认组件内部留白 |
+| `24.dp` | 页面区域内部留白、区域间距 |
+| `32.dp` | 大区域分隔 |
 
 ## 4. 多平台、多窗口与多屏幕
 
 共享页面使用仓库的 `WindowSizeClass` 与 `calculateWindowSizeClass`。以下断点是 Compose `Dp` 窗口约定，不是 CSS 媒体查询；窗口旋转、分屏或缩放后必须即时重排。
 
-| 宽度级别 | 范围 | 页面行为 | 页边距 |
+| 宽度级别 | 范围 | 页面行为 | body 外边距 |
 |---|---:|---|---:|
-| Compact | `< 600dp` | 单栏；列表与详情通过页面状态切换 | 16dp |
-| Medium | `600–839dp` | 双栏；窄列表 + 弹性详情 | 24dp |
-| Expanded | `840–1199dp` | 标准双栏或 supporting pane | 24dp |
-| Large | `1200–1599dp` | 双栏/三栏；pane 填满可用宽度，正文限制行宽 | 24dp |
-| Extra-large | `≥ 1600dp` | 双栏/三栏；增宽列表或增加 supporting pane | 24dp |
+| Compact | `< 600dp` | 单栏；列表与详情通过页面状态切换 | 0dp |
+| Medium | `600–839dp` | 双栏；窄列表 + 弹性详情 | 0dp |
+| Expanded | `840–1199dp` | 标准双栏或 supporting pane | 0dp |
+| Large | `1200–1599dp` | 双栏/三栏；pane 填满可用宽度，长正文可单独限制行宽 | 0dp |
+| Extra-large | `≥ 1600dp` | 双栏/三栏；增宽列表或增加 supporting pane | 0dp |
 
-宽度决定导航结构、pane 数量和可读内容宽度；高度单独决定垂直密度和滚动策略：
-
-| 高度级别 | 范围 | 页面行为 |
-|---|---:|---|
-| Compact height | `< 480dp` | 缩小页面上下留白；所有主要区域必须可滚动，不隐藏关键动作 |
-| Medium height | `480–899dp` | 使用标准上下留白和滚动区域 |
-| Expanded height | `≥ 900dp` | 使用标准留白；可展示更多内容，但不得用固定高度填充 |
+宽度决定导航结构、pane 数量和可读内容宽度。高度没有产生不同布局行为时，不得仅为保存断点而创建 `WindowHeightClass`；矮窗口通过区域滚动保证关键内容和操作可访问。只有产品行为确实随高度变化时，才增加对应的高度状态与测试。
 
 页面入口接收平台无关的窗口信息，不接收平台枚举：
 
 ```kotlin
 data class PageWindowInfo(
     val widthSizeClass: WindowSizeClass,
-    val heightSizeClass: WindowHeightClass,
     val separatingPaneGap: Dp = 0.dp,
 )
 ```
@@ -119,10 +118,11 @@ data class PageWindowInfo(
 
 强制要求：
 
-- Large 与 Extra-large 的页面骨架和 pane 必须使用除 24dp 边距外的可用宽度，不得给整个 `Row`、页面模板或 `Scaffold` 设置 840–1040dp 最大宽度。
-- 840–1040dp 的可读宽度只用于详情 pane 内的长文本、表单或元数据内容；pane 的 tonal surface、列表和支持区域仍需利用窗口空间。
+- `Scaffold` 内容区域、页面 body 和 pane 必须依次使用 `fillMaxSize()` / `weight()` 占满 `Scaffold` padding 与不可占用分隔区域之外的全部空间，不得添加页面级 start、end 或 bottom 外边距。
+- 只有详情 pane 内的长篇正文文字本身可以限制可读行宽；pane、列表、元数据、操作区和 supporting 区域仍须填满其父级可用空间，不得给整个区域设置 840–1040dp 最大宽度。
 - 内容较高时由区域自身滚动，不依赖固定屏幕高度。
 - `Scaffold` 的 padding 必须传递给页面内容；系统栏、刘海和 IME 由宿主的 `WindowInsets` 处理。
+- 页面 `body` 自身禁止设置顶部 padding；顶部空间只能来自 `Scaffold` 传入的内容 padding 或宿主处理的 `WindowInsets`，不得在 `body` 上重复叠加。
 - 折叠屏或双屏不得把关键内容放在接缝/铰链区域；存在纵向分隔区域时，列表与详情分别落在两个 pane。
 - 平台差异只能改变能力接入或交互增强，不能复制页面结构。例如鼠标平台可增加悬停和右键菜单，但同一动作仍应能通过标准 Material 3 控件完成。
 - 不允许使用 `PlatformType`、User-Agent、设备品牌、平台名称或横竖屏布尔值决定页面 pane；这些信息必须先归一化为窗口能力。
@@ -147,6 +147,7 @@ Page Template
 - 加载态使用 Material 3 进度组件，并设置 `LiveRegionMode.Polite`。
 - 错误态使用 `errorContainer`，提供可恢复时的“重试”动作。
 - 空态说明下一步操作，不使用空白页面表达“没有数据”。
+- 标准加载、错误、空数据与内容状态必须优先复用 `core/src/commonMain/kotlin/com/folderspan/ui/components/pagestate` 中的 `PageStateLayout`、`PageViewState` 和 `resolvePageViewState`，并按需通过 slot 复用同一 core 组件体系中的 `LoadingBase`、`ErrorBase`、`ErrorEmptyData`；页面内不得重复编写互斥状态 `when` 分支。
 - 选中态同时通过颜色和 `selected` 语义表达，不能只依赖颜色。
 - 列表使用稳定 key；大数据集使用 `LazyColumn` / `LazyGrid`。
 - 临时 UI 状态尽量下沉；业务状态由页面入口提升。
@@ -200,17 +201,28 @@ fun FileListDetailPage(
             }
         } else {
             Row(
-                modifier = contentModifier,
-                horizontalArrangement = Arrangement.spacedBy(layout.paneSpacing),
+                modifier = contentModifier.fillMaxSize(),
             ) {
                 FileListPaneWidget(
                     files = state.files,
                     onFileSelected = onFileSelected,
-                    modifier = Modifier.width(layout.listPaneWidth),
+                    modifier = Modifier
+                        .width(layout.listPaneWidth)
+                        .fillMaxHeight(),
                 )
+                if (layout.paneSpacing > 0.dp) {
+                    Spacer(Modifier.width(layout.paneSpacing).fillMaxHeight())
+                } else {
+                    VerticalDivider(
+                        modifier = Modifier.fillMaxHeight(),
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                    )
+                }
                 FileDetailPaneWidget(
                     file = state.selectedFile,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
                 )
             }
         }
@@ -220,13 +232,14 @@ fun FileListDetailPage(
 
 ## 8. Preview、测试与验收
 
-每个新页面至少覆盖 Compact、Medium、Expanded、Large、Extra-large 五档宽度，并额外覆盖一个 Compact height 横向短窗口。推荐预览为 360×800、640×360、720×900、1024×768、1366×900、1600×900dp。预览代表窗口能力，不代表某个固定平台。检查：
+每个新页面至少覆盖 Compact、Medium、Expanded、Large、Extra-large 五档宽度，并额外覆盖一个横向矮窗口。推荐预览为 360×800、640×360、720×900、1024×768、1366×900、1600×900dp。预览代表窗口能力，不代表某个固定平台。检查：
 
 - 页面无横向或纵向溢出，长内容可以滚动。
 - Compact 的列表/详情切换完整，返回动作可用。
 - Medium+ 双栏比例合理，列表与详情都可独立理解。
-- Large/Extra-large 页面 pane 填满除 24dp 边距外的可用宽度；详情内部正文不超过 840–1040dp。
-- Compact height 下关键动作仍可通过滚动访问；双屏/折叠间隔没有内容覆盖。
+- 页面区域保持扁平，不以 Card 或圆角 tonal Surface 包裹 pane、连续列表和元数据；分隔线数量适度且使用 `outlineVariant`。
+- 所有宽度档位的页面 body 与 pane 填满 `Scaffold` 提供的可用空间；只有长篇正文文字本身可以限制可读行宽。
+- 矮窗口下关键动作仍可通过滚动访问；双屏/折叠间隔没有内容覆盖。
 - 亮色、暗色与动态配色下没有硬编码颜色造成的不可读内容。
 - 放大字体后信息不被裁切，控件仍能操作。
 - 键盘、鼠标和触摸均可完成主要流程。
@@ -236,6 +249,10 @@ fun FileListDetailPage(
 
 - 页面直接访问服务层或在区域 Widget 内注入 ViewModel。
 - 页面内重复实现已有 `components/` Widget。
+- 页面自行重复实现 `PageStateLayout` 已覆盖的加载、错误、空数据与内容状态切换。
+- 在页面 `body` 上设置顶部 padding。
+- 用 `Card` 或带圆角、tonal 背景的 `Surface` 包裹页面 body、pane、连续列表项或元数据行。
+- 以密集边框或分隔线替代清晰的排版、留白和信息层级。
 - 混用 Material 2 与 Material 3。
 - 硬编码业务颜色、字号、任意圆角或散落间距。
 - 只为手机编写布局，或在超宽屏拉伸正文。

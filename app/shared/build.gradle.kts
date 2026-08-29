@@ -250,6 +250,10 @@ kotlin {
     }
 }
 
+dependencies {
+    androidRuntimeClasspath(libs.compose.ui.tooling)
+}
+
 compose.resources {
     packageOfResClass = "com.folderspan.composeapp.generated.resources"
     publicResClass = true
