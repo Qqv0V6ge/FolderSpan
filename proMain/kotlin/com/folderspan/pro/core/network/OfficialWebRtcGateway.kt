@@ -1,5 +1,6 @@
 package com.folderspan.pro.core.network
 
+import com.folderspan.AppBuildConfig
 import com.folderspan.data.main.webrtc.WebRtcOfficialGateway
 import com.folderspan.data.main.webrtc.WebRtcOfficialGatewayProvider
 import com.folderspan.pro.core.common.normalizeAccessToken
@@ -15,7 +16,7 @@ fun installProWebRtcOfficialGatewayProvider() {
 }
 
 internal fun officialWebRtcWebSocketUrl(
-    gatewayBaseUrl: String = runtimeGatewayBaseUrl()
+    gatewayBaseUrl: String = AppBuildConfig.GATEWAY_BASE_URL
 ): String {
     val trimmed = gatewayBaseUrl.trim().trimEnd('/')
     val websocketBase = when {

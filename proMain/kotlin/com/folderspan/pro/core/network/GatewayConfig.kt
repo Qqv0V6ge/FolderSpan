@@ -1,5 +1,7 @@
 package com.folderspan.pro.core.network
 
+import com.folderspan.AppBuildConfig
+
 private const val USER_PREFIX = "/api/v1/user"
 private const val PLUGIN_PREFIX = "/api/v1/plugins"
 private const val PLUGIN_SIMPLE_PREFIX = "/api/v1/plugins/simple"
@@ -10,7 +12,7 @@ private const val MESSAGE_PREFIX = "/api/v1/messages"
 private const val UPDATES_PREFIX = "/api/v1/updates"
 
 data class GatewayConfig(
-    val baseUrl: String = runtimeGatewayBaseUrl(),
+    val baseUrl: String = AppBuildConfig.GATEWAY_BASE_URL,
     val userPrefix: String = USER_PREFIX,
     val pluginPrefix: String = PLUGIN_PREFIX,
     val pluginSimplePrefix: String = PLUGIN_SIMPLE_PREFIX,

@@ -1,5 +1,6 @@
 package com.folderspan.pro.core.network
 
+import com.folderspan.AppBuildConfig
 import com.folderspan.pro.data.remote.api.SettingApiService
 import com.folderspan.pro.data.remote.api.UserApiService
 import com.folderspan.pro.data.remote.dto.SettingCloneTargetRequest
@@ -42,7 +43,7 @@ class ProNetworkHeadersTest {
         assertEquals("application/json", headers[HttpHeaders.ContentType])
         assertEquals("application/json", headers[HttpHeaders.Accept])
         assertEquals("zh-Hans-CN,en-US", headers[HttpHeaders.AcceptLanguage])
-        assertEquals("127.0.0.1:8888", headers[HttpHeaders.Host])
+        assertEquals(PRO_API_HOST_HEADER_VALUE, headers[HttpHeaders.Host])
         assertEquals("desktop-app", headers["X-App-Key"])
         assertNull(headers["X-Timestamp"])
         assertNull(headers["X-Nonce"])
@@ -215,7 +216,7 @@ class ProNetworkHeadersTest {
 
         val userHeaders = capturedRequests.single { it.first == "/api/v1/user/ping" }.second
         val settingHeaders = capturedRequests.single { it.first == "/api/v1/settings/ping" }.second
-        assertEquals("127.0.0.1:8888", userHeaders[HttpHeaders.Host])
+        assertEquals(PRO_API_HOST_HEADER_VALUE, userHeaders[HttpHeaders.Host])
         assertEquals("JVM", userHeaders["X-Device-Type"])
         assertEquals("device-id", userHeaders["X-Device-Key"])
         assertEquals("Workstation", userHeaders["X-Device-Name"])
@@ -292,7 +293,7 @@ class ProNetworkHeadersTest {
             token = "access-token",
         )
 
-        assertEquals("127.0.0.1:8888", cloneHeaders[HttpHeaders.Host])
+        assertEquals(PRO_API_HOST_HEADER_VALUE, cloneHeaders[HttpHeaders.Host])
         assertEquals("JVM", cloneHeaders["X-Device-Type"])
         assertEquals("device-id", cloneHeaders["X-Device-Key"])
         assertEquals("Workstation", cloneHeaders["X-Device-Name"])
@@ -372,11 +373,11 @@ class ProNetworkHeadersTest {
     }
 
     @Test
-    fun defaultGatewayBaseUrlUsesValidHttpUrlHost() {
-        val url = Url(DEFAULT_GATEWAY_BASE_URL)
+    fun gatewayBaseUrlComesFromBuildConfigAndUsesHttps() {
+        val url = Url(AppBuildConfig.GATEWAY_BASE_URL)
         val host = url.host
 
-        assertTrue(url.protocol == URLProtocol.HTTP || url.protocol == URLProtocol.HTTPS)
+        assertEquals(URLProtocol.HTTPS, url.protocol)
         assertNotNull(host)
         if (host.firstOrNull()?.isDigit() == true) {
             assertTrue(host.matches(Regex("""\d{1,3}(\.\d{1,3}){3}""")))
@@ -443,9 +444,13 @@ class ProNetworkHeadersTest {
     fun defaultHttpProxyUsesRequestedHostAndPort() {
         val proxy = runtimeHttpProxyConfig()
 
-        assertNotNull(proxy)
-        assertEquals("10.0.0.122", proxy.host)
-        assertEquals(8080, proxy.port)
-        assertEquals("http://10.0.0.122:8080", proxy.url)
+        if (AppBuildConfig.HTTP_PROXY_URL.isBlank()) {
+            assertNull(proxy)
+        } else {
+            assertNotNull(proxy)
+            assertEquals("10.0.0.122", proxy.host)
+            assertEquals(8080, proxy.port)
+            assertEquals(AppBuildConfig.HTTP_PROXY_URL, proxy.url)
+        }
     }
 }

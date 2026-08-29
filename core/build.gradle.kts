@@ -15,6 +15,30 @@ plugins {
 val appReleaseVersion = providers.gradleProperty("releaseVersion")
     .map { item -> item.removePrefix("v") }
     .orElse("1.0.0")
+val debugGatewayBaseUrl = "https://10.0.0.122"
+val releaseGatewayBaseUrl = "https://api.folderspan.com"
+val debugHttpProxyUrl = "http://10.0.0.122:8080"
+val releaseHttpProxyUrl = ""
+val debugApiHostHeader = "127.0.0.1:8888"
+val releaseApiHostHeader = "api.folderspan.com"
+val requestedTasks = gradle.startParameter.taskNames.map(String::lowercase)
+val inferredBuildType =
+    if (requestedTasks.any { task -> task.contains("release") || task.contains("production") }) {
+        "release"
+    } else {
+        "debug"
+    }
+val appBuildType = providers.gradleProperty("folderspanBuildType")
+    .orElse(inferredBuildType)
+    .get()
+    .trim()
+    .lowercase()
+require(appBuildType == "debug" || appBuildType == "release") {
+    "folderspanBuildType must be 'debug' or 'release', but was '$appBuildType'."
+}
+val gatewayBaseUrl = if (appBuildType == "release") releaseGatewayBaseUrl else debugGatewayBaseUrl
+val httpProxyUrl = if (appBuildType == "release") releaseHttpProxyUrl else debugHttpProxyUrl
+val apiHostHeader = if (appBuildType == "release") releaseApiHostHeader else debugApiHostHeader
 
 require(Regex("""^\d+\.\d+\.\d+$""").matches(appReleaseVersion.get())) {
     "releaseVersion must use MAJOR.MINOR.PATCH format, but was '${appReleaseVersion.get()}'."
@@ -27,6 +51,10 @@ buildConfig {
         internalVisibility = false
     }
     buildConfigField("APP_VERSION", appReleaseVersion)
+    buildConfigField("BUILD_TYPE", appBuildType)
+    buildConfigField("GATEWAY_BASE_URL", gatewayBaseUrl)
+    buildConfigField("HTTP_PROXY_URL", httpProxyUrl)
+    buildConfigField("API_HOST_HEADER", apiHostHeader)
 }
 
 val kotlinVersion = libs.versions.kotlin.get()

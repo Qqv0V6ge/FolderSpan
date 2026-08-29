@@ -1,7 +1,6 @@
 package com.folderspan.pro.core.network
 
-internal const val DEFAULT_GATEWAY_BASE_URL = "http://10.0.0.122:8888"
-internal const val DEFAULT_HTTP_PROXY_URL = "http://10.0.0.122:8080"
+import com.folderspan.AppBuildConfig
 
 internal data class HttpProxyConfig(
     val url: String,
@@ -9,18 +8,8 @@ internal data class HttpProxyConfig(
     val port: Int,
 )
 
-internal fun platformBaseUrlOverride(): String? = null
-
-internal fun platformHttpProxyUrl(): String = DEFAULT_HTTP_PROXY_URL
-
-internal fun runtimeGatewayBaseUrl(): String =
-    platformBaseUrlOverride()
-        ?.trim()
-        ?.takeIf { it.isNotEmpty() }
-        ?: DEFAULT_GATEWAY_BASE_URL
-
 internal fun runtimeHttpProxyConfig(): HttpProxyConfig? =
-    platformHttpProxyUrl()
+    AppBuildConfig.HTTP_PROXY_URL
         .trim()
         .takeIf { it.isNotEmpty() }
         ?.let(::parseHttpProxyConfig)

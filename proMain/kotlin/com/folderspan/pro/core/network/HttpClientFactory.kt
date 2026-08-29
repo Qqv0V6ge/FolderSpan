@@ -1,5 +1,6 @@
 package com.folderspan.pro.core.network
 
+import com.folderspan.AppBuildConfig
 import com.folderspan.localization.DefaultAppLanguagePlatform
 import io.ktor.client.*
 import io.ktor.client.engine.*
@@ -16,7 +17,7 @@ import kotlinx.serialization.json.Json
 internal const val PRO_API_DEVICE_TYPE_HEADER = "X-Device-Type"
 internal const val PRO_API_DEVICE_KEY_HEADER = "X-Device-Key"
 internal const val PRO_API_DEVICE_NAME_HEADER = "X-Device-Name"
-internal const val PRO_API_HOST_HEADER_VALUE = "127.0.0.1:8888"
+internal val PRO_API_HOST_HEADER_VALUE: String = AppBuildConfig.API_HOST_HEADER
 
 fun httpClient(): HttpClient = configuredHttpClient(useProxy = true)
 
