@@ -7,6 +7,9 @@
     <string name="settings_appearance_title">外观</string>
     <string name="settings_language_title">语言</string>
     <string name="settings_language_screen_description">语言切换会立即生效，并且仅保存在当前设备。</string>
+    <string name="settings_laboratory_title">实验室</string>
+    <string name="settings_laboratory_subtitle">体验仍在开发中的实验功能</string>
+    <string name="settings_laboratory_device_messages_subtitle">在设备之间发送和查看消息</string>
     <string name="language_system_title">跟随系统</string>
     <string name="language_system_description">使用操作系统选择的语言</string>
     <string name="language_simplified_chinese_title">简体中文</string>
@@ -2626,6 +2629,7 @@
     <string name="ui_clipboard_url_validation_user_agent_control">User-Agent 包含非法控制字符。</string>
     <string name="device_messages">设备消息</string>
     <string name="device_message_history">消息记录</string>
+    <string name="device_message_peer">对方</string>
     <string name="device_message_no_conversations">还没有设备消息</string>
     <string name="device_message_no_history">此会话还没有消息</string>
     <string name="device_message_online">在线 · 可以发送</string>

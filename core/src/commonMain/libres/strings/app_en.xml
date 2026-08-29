@@ -7,6 +7,9 @@
     <string name="settings_appearance_title">Appearance</string>
     <string name="settings_language_title">Language</string>
     <string name="settings_language_screen_description">Language changes apply immediately and are stored only on this device.</string>
+    <string name="settings_laboratory_title">Laboratory</string>
+    <string name="settings_laboratory_subtitle">Explore experimental features still in development</string>
+    <string name="settings_laboratory_device_messages_subtitle">Send and view messages between devices</string>
     <string name="language_system_title">System</string>
     <string name="language_system_description">Use the language selected by the operating system</string>
     <string name="language_simplified_chinese_title">简体中文</string>
@@ -2626,6 +2629,7 @@
     <string name="ui_clipboard_url_validation_user_agent_control">User-Agent contains invalid control characters.</string>
     <string name="device_messages">Device messages</string>
     <string name="device_message_history">Message history</string>
+    <string name="device_message_peer">Other device</string>
     <string name="device_message_no_conversations">No device messages yet</string>
     <string name="device_message_no_history">No messages in this conversation</string>
     <string name="device_message_online">Online · sending available</string>

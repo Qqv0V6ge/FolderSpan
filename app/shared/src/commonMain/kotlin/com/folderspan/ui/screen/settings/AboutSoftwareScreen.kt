@@ -22,8 +22,6 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -195,11 +193,11 @@ internal fun AboutSoftwareContent(
                 ),
             verticalArrangement = Arrangement.spacedBy(AboutSoftwareSpacingMd),
         ) {
-            AboutSoftwareIdentityCard(
+            AboutSoftwareIdentitySection(
                 version = version,
                 modifier = Modifier.fillMaxWidth(),
             )
-            AboutSoftwareActionsCard(
+            AboutSoftwareActionsSection(
                 showCheck = showCheck,
                 snapshot = snapshot,
                 channel = channel,
@@ -226,7 +224,7 @@ internal fun AboutSoftwareContent(
 }
 
 @Composable
-private fun AboutSoftwareActionsCard(
+private fun AboutSoftwareActionsSection(
     showCheck: Boolean,
     snapshot: AppUpdateSnapshot,
     channel: AppUpdateChannel,
@@ -239,13 +237,7 @@ private fun AboutSoftwareActionsCard(
     onAutoCaptureLogsChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Card(
-        modifier = modifier,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
-        shape = MaterialTheme.shapes.medium,
-    ) {
+    Column(modifier = modifier) {
         if (showCheck) {
             AboutSoftwareChannelSelector(
                 channel = channel,
@@ -380,58 +372,48 @@ internal fun AboutSoftwareHistoryItem(
 }
 
 @Composable
-private fun AboutSoftwareIdentityCard(
+private fun AboutSoftwareIdentitySection(
     version: String,
     modifier: Modifier = Modifier,
 ) {
-    Card(
-        modifier = modifier,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
-        shape = MaterialTheme.shapes.medium,
+    Column(
+        modifier = modifier.padding(AboutSoftwareSpacingLg),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(AboutSoftwareSpacingSm),
     ) {
-        Column(
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(AboutSoftwareSpacingLg),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(AboutSoftwareSpacingSm),
+                .size(AboutSoftwareIconWellSize)
+                .clip(MaterialTheme.shapes.medium)
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(
+            Image(
+                painter = painterResource(Res.drawable.app_icon),
+                contentDescription = null,
                 modifier = Modifier
-                    .size(AboutSoftwareIconWellSize)
-                    .clip(MaterialTheme.shapes.medium)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                contentAlignment = Alignment.Center,
-            ) {
-                Image(
-                    painter = painterResource(Res.drawable.app_icon),
-                    contentDescription = null,
-                    modifier = Modifier
-                        .size(AboutSoftwareIconSize)
-                        .clip(MaterialTheme.shapes.medium),
-                )
-            }
-            Text(
-                text = AppStrings.app_name,
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.semantics { heading() },
-            )
-            Text(
-                text = AppStrings.settings_about_software_version,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = version,
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.testTag("about-software-version"),
+                    .size(AboutSoftwareIconSize)
+                    .clip(MaterialTheme.shapes.medium),
             )
         }
+        Text(
+            text = AppStrings.app_name,
+            style = MaterialTheme.typography.headlineSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.semantics { heading() },
+        )
+        Text(
+            text = AppStrings.settings_about_software_version,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = version,
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.testTag("about-software-version"),
+        )
     }
 }
 
@@ -519,24 +501,17 @@ private fun AboutSoftwareCheckError(
     message: String?,
     modifier: Modifier = Modifier,
 ) {
-    Card(
-        modifier = modifier,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.errorContainer,
-            contentColor = MaterialTheme.colorScheme.onErrorContainer,
-        ),
-        shape = MaterialTheme.shapes.medium,
-    ) {
-        Text(
-            text = message ?: AppStrings.settings_about_software_check_failed,
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(AboutSoftwareSpacingMd)
-                .testTag("about-software-error")
-                .semantics { liveRegion = LiveRegionMode.Assertive },
-        )
-    }
+    Text(
+        text = message ?: AppStrings.settings_about_software_check_failed,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onErrorContainer,
+        modifier = modifier
+            .clip(MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.errorContainer)
+            .padding(AboutSoftwareSpacingMd)
+            .testTag("about-software-error")
+            .semantics { liveRegion = LiveRegionMode.Assertive },
+    )
 }
 
 @Composable
