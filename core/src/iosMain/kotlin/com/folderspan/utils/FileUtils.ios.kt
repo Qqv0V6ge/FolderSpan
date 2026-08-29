@@ -551,7 +551,7 @@ actual object FileUtils {
                 throw mapFileError(error)
             }
         }
-        return Unit
+        return
     }
 
     private fun BufferedSource.readAllLines(): List<String> {

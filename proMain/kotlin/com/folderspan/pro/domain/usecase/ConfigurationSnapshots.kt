@@ -22,8 +22,7 @@ data class EncryptedNetworkSnapshotItem(
     val encryptedExtras: ByteArray,
 )
 
-class NetworkConfigurationSnapshotCodec(
-) {
+class NetworkConfigurationSnapshotCodec {
     fun encode(networks: List<EncryptedNetworkSnapshotItem>): NetworkConfigurationSnapshot =
         NetworkConfigurationSnapshot(
             networks = networks.map { item ->

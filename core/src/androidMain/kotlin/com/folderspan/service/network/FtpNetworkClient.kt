@@ -200,7 +200,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient, C
 
 internal fun createFtpTransportClient(ftpsEnabled: Boolean): FTPClient {
     return if (ftpsEnabled) {
-        FTPSClient().apply { setEndpointCheckingEnabled(true) }
+        FTPSClient().apply { isEndpointCheckingEnabled = true }
     } else {
         FTPClient()
     }

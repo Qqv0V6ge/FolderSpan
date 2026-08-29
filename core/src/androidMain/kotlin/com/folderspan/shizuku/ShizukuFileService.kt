@@ -294,7 +294,7 @@ class ShizukuFileService : Binder(), IInterface {
         var uid = ""
         var gid = ""
         try {
-            val stat = android.system.Os.lstat(path)
+            val stat = Os.lstat(path)
             mode = stat.st_mode and 0x1FF
             uid = stat.st_uid.toString()
             gid = stat.st_gid.toString()
@@ -329,8 +329,7 @@ class ShizukuFileService : Binder(), IInterface {
 
     private fun createDirectory(path: String): Boolean {
         val file = File(path)
-        if (file.isSymbolicLinkNoFollow()) return false
-        return if (file.exists()) file.isDirectory else file.mkdirs()
+        return !file.isSymbolicLinkNoFollow() && if (file.exists()) file.isDirectory else file.mkdirs()
     }
 
     private fun createFile(path: String): Boolean {

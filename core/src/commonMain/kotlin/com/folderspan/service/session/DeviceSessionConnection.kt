@@ -83,9 +83,7 @@ internal class DeviceSessionConnection(
     suspend fun acceptRemoteStream(streamId: Int): Boolean {
         return mutex.withLock {
             ensureOpenLocked()
-            if (openStreams.contains(streamId)) {
-                true
-            } else if (openStreams.size >= maxActiveStreams) {
+            openStreams.contains(streamId) || if (openStreams.size >= maxActiveStreams) {
                 false
             } else {
                 openStreams += streamId

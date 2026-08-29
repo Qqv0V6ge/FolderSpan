@@ -50,8 +50,7 @@ internal fun FileSimpleInfo.isThumbnailEligible(
         fileFilterType == FileFilterType.Image ||
         fileFilterType == FileFilterType.ImageRaw ||
         fileFilterType == FileFilterType.ImageVector
-    if (!isImage) return false
-    return when {
+    return isImage && when {
         isWeb -> size <= WEB_THUMBNAIL_MAX_BYTES
         protocol != FileProtocol.Local -> size <= REMOTE_THUMBNAIL_MAX_BYTES
         else -> true

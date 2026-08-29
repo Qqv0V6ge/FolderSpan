@@ -12,7 +12,7 @@ actual val clipboardUrlDownloadPlatformCapabilities = ClipboardUrlDownloadPlatfo
     browserCredentialsOmitted = true,
 )
 
-@OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
+@OptIn(ExperimentalWasmJsInterop::class)
 internal actual fun createClipboardUrlPlatformHttpClient(
     config: HttpClientConfig<*>.() -> Unit,
 ): HttpClient = HttpClient(Js) {

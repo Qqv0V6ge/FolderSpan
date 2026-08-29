@@ -516,7 +516,7 @@ private class DeviceSessionClients(
         fileSize: Long,
         startOffset: Long,
         endOffset: Long,
-        chunks: kotlinx.coroutines.flow.Flow<ByteArray>,
+        chunks: Flow<ByteArray>,
     ): Result<Boolean> {
         return runCatching {
             peer.openWriteStream(path, fileSize, startOffset, endOffset, chunks)

@@ -257,7 +257,7 @@ internal class LinkShareRawHttpServer(
     ) = withContext(Dispatchers.IO) {
         val headers = response.headers.toMutableList()
         if (headers.none { item -> item.name.equals("Connection", ignoreCase = true) }) {
-            headers += com.folderspan.service.http.server.linkshare.LinkShareHttpHeader(
+            headers += LinkShareHttpHeader(
                 "Connection",
                 if (keepAlive) "keep-alive" else "close"
             )
@@ -265,7 +265,7 @@ internal class LinkShareRawHttpServer(
         when (val body = response.body) {
             LinkShareHttpResponseBody.Empty -> {
                 if (headers.none { item -> item.name.equals("Content-Length", ignoreCase = true) }) {
-                    headers += com.folderspan.service.http.server.linkshare.LinkShareHttpHeader("Content-Length", "0")
+                    headers += LinkShareHttpHeader("Content-Length", "0")
                 }
                 output.writeStatusAndHeaders(response, headers)
                 output.flush()
@@ -273,7 +273,7 @@ internal class LinkShareRawHttpServer(
 
             is LinkShareHttpResponseBody.Bytes -> {
                 if (headers.none { item -> item.name.equals("Content-Length", ignoreCase = true) }) {
-                    headers += com.folderspan.service.http.server.linkshare.LinkShareHttpHeader(
+                    headers += LinkShareHttpHeader(
                         "Content-Length",
                         body.bytes.size.toString()
                     )
@@ -287,7 +287,7 @@ internal class LinkShareRawHttpServer(
                 val writer = if (body.contentLength == null &&
                     headers.none { item -> item.name.equals("Content-Length", ignoreCase = true) }
                 ) {
-                    headers += com.folderspan.service.http.server.linkshare.LinkShareHttpHeader("Transfer-Encoding", "chunked")
+                    headers += LinkShareHttpHeader("Transfer-Encoding", "chunked")
                     output.writeStatusAndHeaders(response, headers)
                     ChunkedOutputWriter(output)
                 } else {
@@ -303,7 +303,7 @@ internal class LinkShareRawHttpServer(
 
     private fun OutputStream.writeStatusAndHeaders(
         response: LinkShareHttpResponse,
-        headers: List<com.folderspan.service.http.server.linkshare.LinkShareHttpHeader>,
+        headers: List<LinkShareHttpHeader>,
     ) {
         writeAscii("HTTP/1.1 ${response.statusCode} ${response.reasonPhrase}\r\n")
         headers.forEach { header -> writeAscii("${header.name}: ${header.value}\r\n") }

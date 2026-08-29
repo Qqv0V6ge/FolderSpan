@@ -742,8 +742,7 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
                 WebRtcDeviceRpcMethod.BeginMessage -> {
                     val (identity, coordinator) = requireIncomingDeviceMessageEndpoint(session)
                     val metadata = ProtoBuf.decodeFromByteArray<DeviceMessageMetadata>(envelope.payload)
-                    val result = coordinator.begin(identity, metadata)
-                    val beginResponse = when (result) {
+                    val beginResponse = when (val result = coordinator.begin(identity, metadata)) {
                         DeviceMessageBeginResult.Ready -> WebRtcDeviceMessageBeginResponse()
                         is DeviceMessageBeginResult.AlreadyPersisted -> WebRtcDeviceMessageBeginResponse(
                             alreadyPersisted = true,

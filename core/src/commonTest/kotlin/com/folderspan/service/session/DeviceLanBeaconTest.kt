@@ -33,7 +33,7 @@ class DeviceLanBeaconTest {
         val beacon = DeviceLanBeacon(
             deviceId = "dev-1",
             name = "Phone",
-            type = com.folderspan.data.main.device.DeviceType.JVM,
+            type = DeviceType.JVM,
             sessionPort = 12040,
             fingerprintSha256 = "ABC",
             protocol = "http/1.1",

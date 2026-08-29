@@ -215,8 +215,7 @@ internal class WindowsLoginStartupBackend(
     }
 
     override fun disable(): Boolean {
-        if (readRunValue() == null) return true
-        return commandRunner.run(
+        return readRunValue() == null || commandRunner.run(
             listOf(
                 "reg",
                 "delete",

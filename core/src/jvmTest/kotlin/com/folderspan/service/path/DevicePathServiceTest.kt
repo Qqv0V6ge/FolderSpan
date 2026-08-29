@@ -93,7 +93,6 @@ class DevicePathServiceTest {
         } finally {
             directory.toFile().deleteRecursively()
         }
-        Unit
     }
 
     @Test
@@ -113,7 +112,6 @@ class DevicePathServiceTest {
         val entries = result.getOrThrow().values.flatten()
         assertEquals(setOf("docs", "hello.txt"), entries.map { entry -> entry.name }.toSet())
         assertTrue(entries.all { entry -> entry.sensitivity == FileSensitivity.None })
-        Unit
     }
 
     @Test
@@ -129,7 +127,6 @@ class DevicePathServiceTest {
         val result = service.list(token, ListRequest(directory.absolutePathString()))
 
         assertTrue(result.getOrThrow().isEmpty())
-        Unit
     }
 
     @Test
@@ -262,7 +259,6 @@ class DevicePathServiceTest {
             Files.deleteIfExists(terminalLink)
             parent.toFile().deleteRecursively()
         }
-        Unit
     }
 
     @Test
@@ -288,7 +284,6 @@ class DevicePathServiceTest {
         val result = service.list(token, ListRequest(child.absolutePathString()))
 
         assertTrue(result.isSuccess)
-        Unit
     }
 
     @Test
@@ -309,7 +304,6 @@ class DevicePathServiceTest {
         val result = service.list(token, ListRequest(ignoredDirectory.absolutePathString()))
 
         assertTrue(result.isSuccess)
-        Unit
     }
 
     @Test

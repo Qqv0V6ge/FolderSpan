@@ -45,8 +45,7 @@ object ClipboardTextPasteBus {
     val events: SharedFlow<ClipboardContent> = mutableEvents
 
     fun publish(content: ClipboardContent): Boolean {
-        if (content.texts.all(String::isBlank) && content.filePaths.isEmpty()) return false
-        return mutableEvents.tryEmit(
+        return !(content.texts.all(String::isBlank) && content.filePaths.isEmpty()) && mutableEvents.tryEmit(
             ClipboardContent(
                 texts = content.texts.toList(),
                 filePaths = content.filePaths.toList(),

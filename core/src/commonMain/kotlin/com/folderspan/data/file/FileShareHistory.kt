@@ -29,6 +29,4 @@ data class FileShareHistory(
     val targetDeviceId: String,
     val targetDeviceName: String,
     val targetDeviceType: DeviceType
-) {
-
-}
+)

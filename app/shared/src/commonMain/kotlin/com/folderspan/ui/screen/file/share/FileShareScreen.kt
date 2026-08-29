@@ -1076,8 +1076,7 @@ internal fun shouldShowFileShareMergeDialog(
     existingFiles: List<FileSimpleInfo>,
     incomingFiles: List<FileSimpleInfo>,
 ): Boolean {
-    if (existingFiles.isEmpty() || incomingFiles.isEmpty()) return false
-    return existingFiles.toSet() != incomingFiles.toSet()
+    return !(existingFiles.isEmpty() || incomingFiles.isEmpty()) && existingFiles.toSet() != incomingFiles.toSet()
 }
 
 @Composable

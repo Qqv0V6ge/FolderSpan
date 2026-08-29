@@ -695,8 +695,7 @@ object ShareHandler : KoinComponent {
 
     private fun stageClipboardEntry(context: Context, sourcePath: String, destination: File): Boolean {
         val parent = destination.parentFile ?: return false
-        if (!parent.mkdirs() && !parent.isDirectory) return false
-        return runCatching {
+        return !(!parent.mkdirs() && !parent.isDirectory) && runCatching {
             val sourceStream = if (sourcePath.startsWith("content://", ignoreCase = true)) {
                 val uri = Uri.parse(sourcePath)
                 if (!hasClipboardUriGrant(context, uri)) return@runCatching false
@@ -729,8 +728,7 @@ object ShareHandler : KoinComponent {
     }
 
     private fun hasClipboardUriGrant(context: Context, uri: Uri): Boolean {
-        if (uri.scheme != ContentResolver.SCHEME_CONTENT) return false
-        return context.checkUriPermission(
+        return uri.scheme == ContentResolver.SCHEME_CONTENT && context.checkUriPermission(
             uri,
             android.os.Process.myPid(),
             android.os.Process.myUid(),

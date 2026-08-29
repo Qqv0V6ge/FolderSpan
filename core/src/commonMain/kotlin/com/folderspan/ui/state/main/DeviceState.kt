@@ -166,11 +166,8 @@ internal fun canUseBrowserWebRtcSignalingBaseUrl(
 
 internal fun isDiscoveryScanSourceAddress(address: String): Boolean {
     val octets = address.split(".").map { item -> item.toIntOrNull() }
-    if (octets.size != 4 || octets.any { item -> item == null || item !in 0..255 }) {
-        return false
-    }
+    return !(octets.size != 4 || octets.any { item -> item == null || item !in 0..255 }) && (octets[0] != 198 || octets[1] !in 18..19)
     // RFC 2544 benchmarking addresses are commonly used by TUN interfaces and are not LAN peers.
-    return octets[0] != 198 || octets[1] !in 18..19
 }
 
 internal fun resolveDeviceMessageEndpointSelection(

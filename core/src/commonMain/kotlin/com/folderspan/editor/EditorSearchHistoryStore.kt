@@ -34,8 +34,7 @@ class EditorSearchHistoryStore(
         val normalizedQueries = request.queries.filter(String::isNotEmpty)
         if (normalizedQueries.isEmpty()) return list()
         val current = list()
-        val currentMaximumUpdatedAt = current.maxOfOrNull(EditorSearchHistoryEntry::updatedAt)
-        val recordedAt = when (currentMaximumUpdatedAt) {
+        val recordedAt = when (val currentMaximumUpdatedAt = current.maxOfOrNull(EditorSearchHistoryEntry::updatedAt)) {
             null -> now()
             Long.MAX_VALUE -> Long.MAX_VALUE
             else -> maxOf(now(), currentMaximumUpdatedAt + 1L)

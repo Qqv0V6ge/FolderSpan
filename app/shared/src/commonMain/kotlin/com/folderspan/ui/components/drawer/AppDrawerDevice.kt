@@ -428,8 +428,7 @@ internal fun isSelectedDevice(
     device: SocketDevice
 ): Boolean {
     val currentDevice = currentDesk as? Device ?: return false
-    if (currentDevice.id != device.id) return false
-    return when (device.transportType) {
+    return currentDevice.id == device.id && when (device.transportType) {
         DeviceTransportType.Session -> !currentDevice.usesWebRtcFileTransport()
         DeviceTransportType.WebRtc -> currentDevice.usesWebRtcFileTransport()
     }

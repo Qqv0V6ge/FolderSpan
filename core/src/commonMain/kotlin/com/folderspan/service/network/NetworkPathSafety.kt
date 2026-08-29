@@ -9,6 +9,5 @@ internal fun isUnsafeNetworkPathSegment(name: String): Boolean {
 
 internal fun containsUnsafeNetworkPathSegment(path: String): Boolean {
     val normalized = path.replace('\\', '/').trim('/')
-    if (normalized.isEmpty()) return false
-    return normalized.split('/').any(::isUnsafeNetworkPathSegment)
+    return normalized.isNotEmpty() && normalized.split('/').any(::isUnsafeNetworkPathSegment)
 }

@@ -432,7 +432,7 @@ actual object FileUtils {
         if (!hasFileAccess(permission)) return deniedFileAccessResult()
         return try {
             NoFollowFileChannels.openReadWrite(path, create = true).use { }
-            restrictOwnerOnlyPath(java.nio.file.Paths.get(path), directory = false)
+            restrictOwnerOnlyPath(Paths.get(path), directory = false)
             Result.success(true)
         } catch (e: Exception) {
             Result.failure(Exception(e.message))

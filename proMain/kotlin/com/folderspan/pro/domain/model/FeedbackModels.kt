@@ -131,5 +131,5 @@ data class FeedbackDownload(
             contentType == other.contentType &&
             bytes.contentEquals(other.bytes)
 
-    override fun hashCode(): Int = 31 * (31 * (fileName?.hashCode() ?: 0) + (contentType?.hashCode() ?: 0)) + bytes.contentHashCode()
+    override fun hashCode(): Int = 31 * (31 * fileName.hashCode() + contentType.hashCode()) + bytes.contentHashCode()
 }

@@ -720,9 +720,9 @@ class DeviceScreen : AppScreenRoute {
                         database.deviceConnectQueries.upsert(
                             id = socketDevice.id,
                             connectionType = if (isAuto) {
-                                DeviceConnectType.AUTO_CONNECT
+                                AUTO_CONNECT
                             } else {
-                                DeviceConnectType.WAITING
+                                WAITING
                             },
                             category = DeviceCategory.CLIENT,
                             roleId = -1L,

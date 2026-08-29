@@ -65,14 +65,8 @@ suspend fun startEasyFileShareService(
             port = port,
             server = server,
             awaitInitializationReady = {
-                if (
-                    SettingsUtils.easyFileShare.isAutoStart() &&
-                    SettingsUtils.easyFileShare.getSharePaths().isNotEmpty()
-                ) {
-                    awaitInitializationReady()
-                } else {
-                    true
-                }
+                !(SettingsUtils.easyFileShare.isAutoStart() &&
+                        SettingsUtils.easyFileShare.getSharePaths().isNotEmpty()) || awaitInitializationReady()
             },
             initializeIfNeeded = fileShareState::initializeEasyShareIfNeeded
         )

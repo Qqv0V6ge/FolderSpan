@@ -98,8 +98,7 @@ internal class DesktopLocalNotificationBackend(
 
     private fun removeIfActive(id: Int, token: Any): Boolean {
         val active = activeNotifications[id] ?: return false
-        if (active.token !== token) return false
-        return activeNotifications.remove(id, active)
+        return active.token === token && activeNotifications.remove(id, active)
     }
 }
 
@@ -125,8 +124,7 @@ private class NucleusDesktopSystemNotificationGateway(
     }
 
     override fun isAvailable(): Boolean {
-        if (macAuthorizationDenied) return false
-        return runCatching { NotificationManager.isAvailable() }.getOrDefault(false)
+        return !macAuthorizationDenied && runCatching { NotificationManager.isAvailable() }.getOrDefault(false)
     }
 
     override fun post(notification: DesktopSystemNotification): DesktopSystemNotificationHandle? {

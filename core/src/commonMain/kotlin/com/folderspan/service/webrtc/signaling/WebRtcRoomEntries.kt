@@ -15,8 +15,7 @@ data class WebRtcRoomEntries(
     val hostCount: Int,
     val roomCount: Int,
     val pairingError: String? = null
-) {
-}
+)
 
 fun parseWebRtcConfigValues(raw: String): List<String> {
     return raw

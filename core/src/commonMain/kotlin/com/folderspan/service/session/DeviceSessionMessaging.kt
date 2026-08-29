@@ -23,8 +23,7 @@ internal class DeviceSessionMessageHandler(
         return when (request.method) {
             DEVICE_SESSION_RPC_BEGIN_MESSAGE -> {
                 val metadata = ProtoBufCodec.decode<DeviceMessageMetadata>(request.payload)
-                val begin = coordinator.begin(endpointIdentity, metadata)
-                val response = when (begin) {
+                val response = when (val begin = coordinator.begin(endpointIdentity, metadata)) {
                     DeviceMessageBeginResult.Ready -> DeviceSessionMessageBeginResponse(ready = true)
                     is DeviceMessageBeginResult.AlreadyPersisted -> DeviceSessionMessageBeginResponse(
                         ready = false,

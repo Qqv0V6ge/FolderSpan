@@ -110,8 +110,7 @@ class AccountDeviceTrustCoordinator(
         } catch (_: Throwable) {
             AccountDeviceTrustRefreshResult.Failure
         }
-        if (activeContext != context) return false
-        return when (result) {
+        return activeContext == context && when (result) {
             is AccountDeviceTrustRefreshResult.Success -> {
                 val fetchedAt = nowEpochMillis()
                 val update = registry.replaceSnapshot(

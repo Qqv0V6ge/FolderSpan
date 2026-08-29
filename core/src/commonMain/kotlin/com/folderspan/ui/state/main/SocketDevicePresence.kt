@@ -63,9 +63,7 @@ internal suspend fun SocketDevice.probeAlive(client: HttpClient): Boolean {
         }
         ?: client.takeIf { requestProtocol != URLProtocol.HTTPS }
 
-    if (probeClient == null) return false
-
-    return try {
+    return probeClient != null && try {
         val response = probeClient.post {
             url {
                 protocol = requestProtocol

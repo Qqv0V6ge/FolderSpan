@@ -13,8 +13,7 @@ actual fun getNetworkInterfacesInfo(): List<NetworkInterfaceInfo> {
 
         val ips = mutableListOf<IpAddressInfo>()
         nif.interfaceAddresses.forEach { interfaceAddress ->
-            val inetAddress = interfaceAddress.address
-            when (inetAddress) {
+            when (val inetAddress = interfaceAddress.address) {
                 is Inet4Address -> ips.add(
                     IpAddressInfo(
                         inetAddress.hostAddress,

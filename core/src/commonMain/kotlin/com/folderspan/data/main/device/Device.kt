@@ -327,7 +327,7 @@ data class Device(
         }
 
         private fun Device.requiresTransportAgnosticCopy(): Boolean {
-            return fileClient != null && (host.isEmpty() || fileClient !is com.folderspan.service.http.client.FileRouteClient)
+            return fileClient != null && (host.isEmpty() || fileClient !is FileRouteClient)
         }
 
         private fun resolveTransportPipelineConfig(

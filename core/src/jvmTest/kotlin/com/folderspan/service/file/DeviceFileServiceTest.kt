@@ -71,7 +71,6 @@ class DeviceFileServiceTest {
         } finally {
             directory.toFile().deleteRecursively()
         }
-        Unit
     }
 
     @Test
@@ -351,7 +350,6 @@ class DeviceFileServiceTest {
         )
         assertTrue(missingOffset.isFailure)
         assertEquals(AppStrings.error_write_block_offset_invalid, missingOffset.exceptionOrNull()?.message)
-        Unit
     }
 
     @Test
@@ -386,7 +384,6 @@ class DeviceFileServiceTest {
         )
 
         assertTrue(stream.isSuccess)
-        Unit
     }
 
     @Test

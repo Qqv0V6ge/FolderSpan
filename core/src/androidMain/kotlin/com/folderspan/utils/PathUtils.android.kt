@@ -166,8 +166,7 @@ actual object PathUtils {
     }.flowOn(Dispatchers.IO)
 
     actual fun exists(permission: FileAccessPermission, path: String): Boolean {
-        if (!hasFileAccess(permission)) return false
-        return PrivilegedFileAccess.withFallback(
+        return hasFileAccess(permission) && PrivilegedFileAccess.withFallback(
             primary = {
                 runCatching { File(path).exists() }.fold(
                     onSuccess = { exists -> Result.success(exists) },

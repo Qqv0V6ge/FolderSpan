@@ -16,8 +16,7 @@ object RemoteCopyControlRegistry {
     private val slots = mutableMapOf<String, RemoteCopySlot>()
 
     suspend fun register(requestId: String, ownerToken: String): Boolean {
-        if (requestId.isBlank() || ownerToken.isBlank()) return false
-        return mutex.withLock {
+        return !(requestId.isBlank() || ownerToken.isBlank()) && mutex.withLock {
             if (slots.containsKey(requestId)) {
                 false
             } else {
@@ -35,8 +34,7 @@ object RemoteCopyControlRegistry {
         status: RemoteCopyStatus,
         callerToken: String,
     ): Boolean {
-        if (requestId.isBlank() || callerToken.isBlank()) return false
-        return mutex.withLock {
+        return !(requestId.isBlank() || callerToken.isBlank()) && mutex.withLock {
             val slot = slots[requestId] ?: return@withLock false
             if (!ownerMatches(slot.ownerToken, callerToken)) return@withLock false
             slots[requestId] = slot.copy(status = status)

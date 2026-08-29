@@ -105,6 +105,5 @@ fun shouldTriggerLoadMore(
     totalItemsCount: Int,
     prefetchDistance: Int = PageStateDefaults.AppendPrefetchDistance,
 ): Boolean {
-    if (totalItemsCount <= 0 || lastVisibleIndex < 0) return false
-    return lastVisibleIndex >= totalItemsCount - 1 - prefetchDistance.coerceAtLeast(0)
+    return !(totalItemsCount <= 0 || lastVisibleIndex < 0) && lastVisibleIndex >= totalItemsCount - 1 - prefetchDistance.coerceAtLeast(0)
 }

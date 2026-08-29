@@ -267,8 +267,7 @@ fun validateClipboardRangeResponse(
 ): Boolean {
     if (status != 206) return false
     val actualRange = parseClipboardContentRange(contentRange) ?: return false
-    if (actualRange.first != expected.first || actualRange.last != expected.last || actualRange.total != expectedTotal) return false
-    return when {
+    return !(actualRange.first != expected.first || actualRange.last != expected.last || actualRange.total != expectedTotal) && when {
         expectedValidator.etag != null -> etag?.trim() == expectedValidator.etag
         expectedValidator.lastModified != null -> lastModified?.trim() == expectedValidator.lastModified
         else -> false

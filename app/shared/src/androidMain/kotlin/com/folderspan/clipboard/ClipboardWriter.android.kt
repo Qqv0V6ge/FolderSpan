@@ -11,6 +11,6 @@ actual suspend fun writeClipboardText(text: String): Boolean {
     val context = androidContext()
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         ?: return false
-    clipboard.setPrimaryClip(ClipData.newPlainText("text", text))
+    clipboard.primaryClip = ClipData.newPlainText("text", text)
     return true
 }

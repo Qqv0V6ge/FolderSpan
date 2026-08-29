@@ -102,8 +102,8 @@ class FileSelectorConstraints(
     override fun hashCode(): Int {
         var result = allowedKinds.hashCode()
         result = 31 * result + allowedExtensions.hashCode()
-        result = 31 * result + (minSizeBytes?.hashCode() ?: 0)
-        result = 31 * result + (maxSizeBytes?.hashCode() ?: 0)
+        result = 31 * result + minSizeBytes.hashCode()
+        result = 31 * result + maxSizeBytes.hashCode()
         return result
     }
 
