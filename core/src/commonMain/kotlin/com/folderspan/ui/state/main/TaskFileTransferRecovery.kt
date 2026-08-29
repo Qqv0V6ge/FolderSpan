@@ -5,10 +5,19 @@ import com.folderspan.service.file.calculateDeviceTransportRange
 import com.folderspan.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
 import com.folderspan.service.operation.OperationParallelismConfig
 import com.folderspan.service.operation.processItemsAdaptive
+import com.folderspan.utils.LogKit
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.yield
 import kotlin.time.Clock
+import kotlin.time.TimeSource
 
 private const val TASK_FILE_RECOVERY_MIN_CHUNKS = 30
 
@@ -37,6 +46,15 @@ internal data class TaskFileTransferRecoveryProgress(
     val resumed: Boolean,
 )
 
+internal typealias RemainingFileDirectCopy = suspend (
+    startOffset: Long,
+    endOffset: Long,
+    onBytesCommitted: suspend (offset: Long, bytesWritten: Int) -> Unit,
+) -> Result<Boolean>
+
+private const val CONTINUOUS_CHECKPOINT_MAX_UNPERSISTED_BYTES = 64L * 1024L * 1024L
+private const val CONTINUOUS_CHECKPOINT_MAX_INTERVAL_MS = 2_000L
+
 /**
  * 带 checkpoint 的文件分片复制。
  *
@@ -60,6 +78,9 @@ internal suspend fun copyFileWithTransferCheckpoint(
     operationConfig: OperationParallelismConfig? = null,
     dynamicMaxParallelismProvider: (() -> Int)? = null,
     copyChunkDirectly: (suspend (chunkIndex: Int, startOffset: Long, endOffset: Long) -> Result<Boolean>)? = null,
+    copyRemainingDirectly: RemainingFileDirectCopy? = null,
+    allowParallelChunks: Boolean = true,
+    checkpointNowMs: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ): Result<Boolean> {
     if (fileSize < 0L) {
         return Result.failure(IllegalArgumentException("文件大小无效"))
@@ -101,7 +122,9 @@ internal suspend fun copyFileWithTransferCheckpoint(
             createdAt = now,
             updatedAt = now,
         )
-    saveCheckpoint(initialCheckpoint)
+    if (copyRemainingDirectly == null) {
+        saveCheckpoint(initialCheckpoint)
+    }
 
     val resumed = completedChunks > 0
     onProgress(
@@ -114,7 +137,21 @@ internal suspend fun copyFileWithTransferCheckpoint(
     )
 
     return try {
-        if (operationConfig == null) {
+        if (copyRemainingDirectly != null) {
+            copyRemainingWithTransferCheckpoint(
+                fileSize = fileSize,
+                chunkSize = chunkSize,
+                totalChunks = totalChunks,
+                completedChunks = completedChunks,
+                initialCheckpoint = initialCheckpoint,
+                resumed = resumed,
+                saveCheckpoint = saveCheckpoint,
+                ensureRunning = ensureRunning,
+                onProgress = onProgress,
+                copyRemainingDirectly = copyRemainingDirectly,
+                checkpointNowMs = checkpointNowMs,
+            )
+        } else if (operationConfig == null || !allowParallelChunks) {
             while (completedChunks < totalChunks) {
                 copyTransferChunkDirectly(
                     chunkIndex = completedChunks,
@@ -203,6 +240,172 @@ internal suspend fun copyFileWithTransferCheckpoint(
     } catch (error: Throwable) {
         Result.failure(error)
     }
+}
+
+private suspend fun copyRemainingWithTransferCheckpoint(
+    fileSize: Long,
+    chunkSize: Int,
+    totalChunks: Int,
+    completedChunks: Int,
+    initialCheckpoint: TaskRuntimeTransferCheckpoint,
+    resumed: Boolean,
+    saveCheckpoint: (TaskRuntimeTransferCheckpoint) -> Unit,
+    ensureRunning: suspend () -> Unit,
+    onProgress: suspend (TaskFileTransferRecoveryProgress) -> Unit,
+    copyRemainingDirectly: RemainingFileDirectCopy,
+    checkpointNowMs: () -> Long,
+) {
+    // 独立 scope 是有意的：取消传输时不能等待正在阻塞的同步 checkpoint I/O。
+    val checkpointScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val pendingCheckpoint = Channel<TaskRuntimeTransferCheckpoint>(Channel.CONFLATED)
+    val checkpointStats = ContinuousCheckpointWriteStats()
+    val checkpointWriter = checkpointScope.launch {
+        for (checkpoint in pendingCheckpoint) {
+            val persistStarted = TimeSource.Monotonic.markNow()
+            checkpointStats.writeAttempts++
+            try {
+                saveCheckpoint(checkpoint)
+                checkpointStats.lastPersistedChunks = checkpoint.completedChunks
+                checkpointStats.lastFailure = null
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (error: Throwable) {
+                checkpointStats.lastFailure = error
+            } finally {
+                val persistMs = persistStarted.elapsedNow().inWholeMilliseconds
+                checkpointStats.totalPersistMs += persistMs
+                checkpointStats.maxPersistMs = maxOf(checkpointStats.maxPersistMs, persistMs)
+            }
+        }
+    }
+
+    var committedBytes = completedChunksToBytes(completedChunks, fileSize, chunkSize)
+    val initialCommittedBytes = committedBytes
+    var committedChunks = completedChunks
+    var scheduledChunks = completedChunks
+    var scheduledBytes = committedBytes
+    var scheduledAt = checkpointNowMs()
+    val transferStarted = TimeSource.Monotonic.markNow()
+    var previousCommitAt = transferStarted
+    var maxCommitGapMs = 0L
+
+    suspend fun scheduleCheckpoint(checkpoint: TaskRuntimeTransferCheckpoint) {
+        pendingCheckpoint.send(checkpoint)
+        yield()
+    }
+
+    suspend fun finishCheckpointWriter() {
+        pendingCheckpoint.close()
+        checkpointWriter.join()
+        checkpointScope.cancel()
+        if (checkpointStats.lastPersistedChunks != totalChunks) {
+            throw checkpointStats.lastFailure
+                ?: IllegalStateException("最终传输 checkpoint 未持久化")
+        }
+    }
+
+    try {
+        scheduleCheckpoint(initialCheckpoint)
+        if (committedBytes >= fileSize) {
+            finishCheckpointWriter()
+            return
+        }
+
+        ensureRunning()
+        val copied = copyRemainingDirectly(committedBytes, fileSize) { offset, bytesWritten ->
+            ensureRunning()
+            require(bytesWritten > 0) { "写入字节数必须为正数" }
+            require(offset == committedBytes) { "写入的数据范围不连续" }
+            val nextCommittedBytes = offset + bytesWritten.toLong()
+            require(nextCommittedBytes <= fileSize) { "写入的数据超出文件范围" }
+            committedBytes = nextCommittedBytes
+
+            val commitAt = TimeSource.Monotonic.markNow()
+            maxCommitGapMs = maxOf(maxCommitGapMs, previousCommitAt.elapsedNow().inWholeMilliseconds)
+            previousCommitAt = commitAt
+
+            val nextCompletedChunks = completedChunksForCommittedBytes(
+                committedBytes = committedBytes,
+                fileSize = fileSize,
+                chunkSize = chunkSize,
+                totalChunks = totalChunks,
+            )
+            if (nextCompletedChunks > committedChunks) {
+                committedChunks = nextCompletedChunks
+            }
+            val checkpointBytes = completedChunksToBytes(committedChunks, fileSize, chunkSize)
+            val checkpointAt = checkpointNowMs().coerceAtLeast(scheduledAt)
+            val shouldScheduleCheckpoint = committedChunks > scheduledChunks && (
+                checkpointBytes - scheduledBytes >= CONTINUOUS_CHECKPOINT_MAX_UNPERSISTED_BYTES ||
+                    checkpointAt - scheduledAt >= CONTINUOUS_CHECKPOINT_MAX_INTERVAL_MS ||
+                    committedChunks == totalChunks
+                )
+            if (shouldScheduleCheckpoint) {
+                scheduleCheckpoint(
+                    initialCheckpoint.copy(
+                        completedChunks = committedChunks,
+                        updatedAt = checkpointAt,
+                    )
+                )
+                scheduledChunks = committedChunks
+                scheduledBytes = checkpointBytes
+                scheduledAt = checkpointAt
+            }
+            onProgress(
+                TaskFileTransferRecoveryProgress(
+                    transferredBytes = committedBytes,
+                    completedChunks = committedChunks,
+                    totalChunks = totalChunks,
+                    resumed = resumed,
+                )
+            )
+        }
+            .getOrElse { error -> throw error }
+
+        if (!copied) throw IllegalStateException("写入失败")
+        if (committedBytes != fileSize || committedChunks != totalChunks) {
+            throw IllegalStateException("读取的数据长度与请求范围不匹配")
+        }
+
+        val transferDurationMs = transferStarted.elapsedNow().inWholeMilliseconds.coerceAtLeast(1L)
+        finishCheckpointWriter()
+        val transferredBytes = committedBytes - initialCommittedBytes
+        LogKit.i(
+            "event=device_session_receive_completed taskKey=${initialCheckpoint.taskKey} " +
+                "bytes=$transferredBytes durationMs=$transferDurationMs " +
+                "bytesPerSecond=${transferredBytes * 1000L / transferDurationMs} " +
+                "checkpointWrites=${checkpointStats.writeAttempts} " +
+                "checkpointPersistMs=${checkpointStats.totalPersistMs} " +
+                "checkpointMaxPersistMs=${checkpointStats.maxPersistMs} " +
+                "maxCommitGapMs=$maxCommitGapMs"
+        )
+    } catch (cancel: CancellationException) {
+        pendingCheckpoint.cancel()
+        checkpointScope.cancel()
+        throw cancel
+    } catch (error: Throwable) {
+        pendingCheckpoint.cancel()
+        checkpointScope.cancel()
+        throw error
+    }
+}
+
+private class ContinuousCheckpointWriteStats(
+    var writeAttempts: Int = 0,
+    var lastPersistedChunks: Int = -1,
+    var totalPersistMs: Long = 0L,
+    var maxPersistMs: Long = 0L,
+    var lastFailure: Throwable? = null,
+)
+
+private fun completedChunksForCommittedBytes(
+    committedBytes: Long,
+    fileSize: Long,
+    chunkSize: Int,
+    totalChunks: Int,
+): Int {
+    if (committedBytes >= fileSize) return totalChunks
+    return (committedBytes / chunkSize.toLong()).toInt().coerceIn(0, totalChunks)
 }
 
 private suspend fun copyTransferChunkDirectly(

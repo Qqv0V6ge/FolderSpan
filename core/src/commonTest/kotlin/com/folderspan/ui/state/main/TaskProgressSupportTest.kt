@@ -13,6 +13,28 @@ import kotlin.time.Duration.Companion.milliseconds
 
 class TaskProgressSupportTest : ChineseLocalizationTest() {
     @Test
+    fun rateSamplerSmoothsShortFluctuationsAndStillReportsSustainedStall() {
+        val sampler = TaskProgressRateSampler(
+            initialCompleted = 0L,
+            initialAt = 0L,
+            sampleIntervalMs = 1_000L,
+        )
+
+        val first = sampler.update(completed = 100L, total = 1_000L, now = 1_000L)
+        val burst = sampler.update(completed = 400L, total = 1_000L, now = 2_000L)
+        val shortStall = sampler.update(completed = 400L, total = 1_000L, now = 3_000L)
+        val secondStall = sampler.update(completed = 400L, total = 1_000L, now = 4_000L)
+        val sustainedStall = sampler.update(completed = 400L, total = 1_000L, now = 5_000L)
+
+        assertEquals(100.0, first.speedPerSecond)
+        assertTrue(burst.speedPerSecond in 165.0..175.0)
+        assertTrue(shortStall.speedPerSecond in 105.0..115.0)
+        assertTrue(secondStall.speedPerSecond in 65.0..75.0)
+        assertEquals(0.0, sustainedStall.speedPerSecond)
+        assertEquals(-1L, sustainedStall.etaMs)
+    }
+
+    @Test
     fun progressUpdateGateThrottlesIntermediateUpdatesAndAllowsForcedCompletion() {
         var now = 1_000L
         val gate = TaskProgressUpdateGate(
@@ -450,7 +472,7 @@ class TaskProgressSupportTest : ChineseLocalizationTest() {
     }
 
     @Test
-    fun itemRuntimeMetricsShowUnknownEtaWhenLastSecondHasNoProgress() = runSuspendTest {
+    fun itemRuntimeMetricsSmoothOneSecondWithoutProgress() = runSuspendTest {
         val taskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
         val task = Task(
             taskType = TaskType.Copy,
@@ -465,9 +487,9 @@ class TaskProgressSupportTest : ChineseLocalizationTest() {
         taskState.putRuntimeItemProgress(task, completed = 4, total = 10)
 
         val stalledTask = taskState.tasks.first { it.key == task.key }
-        assertEquals("0.0", stalledTask.values["__runtime_metric_speed"])
-        assertEquals("-1", stalledTask.values["__runtime_metric_eta_ms"])
-        assertNull(stalledTask.runtimeMetricRemainingText())
+        assertTrue(stalledTask.values["__runtime_metric_speed"]?.toDoubleOrNull()?.let { it > 0.0 } == true)
+        assertTrue(stalledTask.values["__runtime_metric_eta_ms"]?.toLongOrNull()?.let { it > 0L } == true)
+        assertNotNull(stalledTask.runtimeMetricRemainingText())
     }
 
     @Test

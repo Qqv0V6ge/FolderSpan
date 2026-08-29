@@ -31,7 +31,20 @@ Share HTTP file clients SHALL parse transfer status headers when present and use
 - **WHEN** a device session download writes a remote file range to a local target
 - **THEN** the client SHALL write validated stream data to the target file using a bounded buffer or platform streaming strategy
 - **AND** the default hot path SHALL avoid assembling the whole range in a single `ByteArray` before writing
+- **AND** a resumed large-file download SHALL keep one Session read stream and one platform file writer open from the committed checkpoint offset through EOF
+- **AND** adjacent session frames MAY be coalesced into bounded writes no larger than the local stream buffer
+- **AND** fixed-size checkpoint boundaries SHALL be persisted after their local bytes are committed without reopening the Session stream
+- **AND** checkpoint persistence SHALL coalesce adjacent committed boundaries so synchronous metadata replacement does not run for every recovery chunk
+- **AND** the latest eligible boundary SHALL be scheduled after 64 MiB of additional committed data, after two seconds, or at EOF, whichever occurs first
+- **AND** eligible checkpoint replacement SHALL run on one bounded latest-wins background writer instead of blocking the Session receive callback
+- **AND** successful EOF SHALL wait for the final checkpoint write while cancellation SHALL NOT wait for a blocked metadata write
 - **AND** progress, cancellation, pause checks, and range validation remain enforced.
+
+#### Scenario: Device transfer speed display resists short stalls
+- **WHEN** a native device transfer has produced at least one complete speed sample
+- **THEN** subsequent displayed speed samples use a bounded short-window smoothing calculation
+- **AND** exact transferred-byte progress and checkpoint offsets remain unsmoothed
+- **AND** a single scheduler, filesystem, or checkpoint pause does not replace the displayed rate with the full one-second drop
 
 #### Scenario: Low pressure recommends high concurrency
 - **WHEN** the local runtime has ample heap and the peer is not credit-blocked

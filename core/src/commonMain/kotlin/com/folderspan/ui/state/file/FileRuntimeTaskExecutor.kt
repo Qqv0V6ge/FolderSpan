@@ -1923,6 +1923,28 @@ internal class FileRuntimeTaskExecutor(
             } else {
                 null
             }
+        val continuousSourceClient = sourceClient as? ContinuousRangeDeviceFileClient
+        val copyRemainingDirectly: RemainingFileDirectCopy? = if (
+            entry.srcProtocol == FileProtocol.Device &&
+            entry.destProtocol == FileProtocol.Local &&
+            continuousSourceClient != null
+        ) {
+            { startOffset, endOffset, onBytesCommitted ->
+                continuousSourceClient.downloadRangeToFile(
+                    remotePath = entry.srcPath,
+                    startOffset = startOffset,
+                    endOffset = endOffset,
+                    localPath = entry.destPath,
+                    fileSize = entry.size,
+                    localOffset = startOffset,
+                    onBytesWritten = onBytesCommitted,
+                )
+            }
+        } else {
+            null
+        }
+        val allowParallelChunks = sourceClient !is SequentialRangeDeviceFileClient &&
+            targetClient !is SequentialRangeDeviceFileClient
 
         return copyFileWithTransferCheckpoint(
             taskKey = task.key,
@@ -1952,6 +1974,8 @@ internal class FileRuntimeTaskExecutor(
                 ).coerceAtMost(totalChunks.coerceAtLeast(1))
             },
             copyChunkDirectly = copyChunkDirectly,
+            copyRemainingDirectly = copyRemainingDirectly,
+            allowParallelChunks = allowParallelChunks,
             onProgress = { progress ->
                 val now = Clock.System.now().toEpochMilliseconds()
                 val forceProgressUpdate = progress.completedChunks == progress.totalChunks

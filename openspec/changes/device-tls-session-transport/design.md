@@ -8,7 +8,7 @@ See proposal.md for why the HTTP/1.1 device API is being replaced. Native deskto
 
 - One pinned TLS connection per device pair, ALPN `folderspan/1` only.
 - Multiplex control RPCs and credit-limited file streams so heartbeat cannot be starved.
-- Stream files in ≤64 KiB frames sized from `HttpTransferRuntimeMemoryStatus`.
+- Stream files in ≤64 KiB frames while allowing multiple frames in flight within a memory-bounded stream/session credit window.
 - Continuously discover native LAN devices with a signed UDP beacon instead of triggered /24 HTTPS ping.
 - Keep LinkShare HTTP, WebRTC, and network-drive protocols unchanged.
 
@@ -64,11 +64,21 @@ Default path: batched `OPEN manifest`, control `CreateFolders` for empty dirs, o
 
 Reuse `HttpTransferRuntimeMemoryStatus` / `HttpTransferRuntimeTuning`, but apply them to session receive windows:
 
-| memory | session window | stream window | file streams |
+| memory | session window | per-stream ceiling | file streams |
 |---|---|---|---|
-| critical | 256 KiB | 64 KiB | 1 |
-| tight | 1 MiB | 64 KiB | 2–4 |
-| ample | 8–16 MiB | 64 KiB | 8–16 |
+| critical | 256 KiB | 256 KiB | 1 |
+| tight | 1 MiB | 1 MiB | 2–4 |
+| ample | 8–16 MiB | shared full session window | 8–16 |
+
+The 64 KiB value is the maximum payload of one frame, not a stream credit window. A single large-file stream must be able to pipeline multiple frames before the first `WINDOW_UPDATE`; otherwise every frame becomes a network round trip and throughput collapses. The session window remains the aggregate in-flight memory bound across concurrent streams, while each stream may consume the available session credit. Receivers return credit only after the corresponding chunk has been consumed, such as after a download chunk has been written to its target range.
+
+Recovery parallelism applies across distinct files, not across fixed-size ranges of the same file. Concurrent range streams on one TLS/TCP connection divide the same credit and socket capacity while turning sequential source and destination I/O into random access. A resumable single-file Session download therefore opens one read stream from the latest committed checkpoint offset through EOF; the fixed-size recovery chunk remains only the checkpoint durability unit and does not create a new protocol stream. The local receiver bridges session frames into one `FileUtils.writeByteStream` call, keeps one platform file handle open for the remaining range, coalesces frames into a bounded 256 KiB buffer, and persists each newly completed checkpoint boundary after the corresponding local bytes are committed.
+
+The sender may read a bounded 256 KiB source block and split it into protocol frames no larger than 64 KiB. The transport writer drains already queued frames into a bounded TLS write batch without waiting to fill the batch, preserving frame boundaries and control ordering while avoiding one dispatcher hop and one flush for every 64 KiB DATA frame. Transfer completion diagnostics record bytes, elapsed time, effective bytes per second, and cumulative `sendData` time without logging file contents.
+
+Checkpoint durability must not turn each adaptive recovery chunk into synchronous metadata I/O on the receive hot path. During one continuous Session download, the receiver coalesces committed recovery boundaries and schedules only the latest eligible checkpoint when either 64 MiB more data has committed, two seconds have elapsed since the previous scheduling point, or EOF is committed. Progress and credit still advance from each bounded local write; only durable checkpoint file replacement is coalesced. While checkpoint storage remains responsive, a crash replays only the most recent bounded interval. If storage stalls, the single latest pending checkpoint remains memory-bounded and catches up after storage recovers instead of stopping the transfer. The displayed transfer rate uses a short exponentially weighted moving average after the first complete sample so one checkpoint, scheduler slice, or filesystem pause does not appear as a network-rate collapse.
+
+The remaining durable checkpoint writes also run outside the Session receive callback. One background writer owns a bounded latest-wins pending slot, so a slow temporary-file replace or persistence lock cannot delay local byte progress or the `WINDOW_UPDATE` coupled to it. Normal EOF closes and drains that writer before success is reported; cancellation does not wait for a blocked metadata write. A completion diagnostic records transfer bytes and duration together with checkpoint write count, cumulative and maximum checkpoint persistence time, and the maximum gap between committed local writes. This separates metadata stalls from network or destination-write stalls without adding per-frame logs.
 
 Share HTTP (`/api/share/read-bytes`) keeps `X-FolderSpan-Transfer-*` headers.
 

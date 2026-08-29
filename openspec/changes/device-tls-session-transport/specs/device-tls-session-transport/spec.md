@@ -70,6 +70,20 @@ Session frames SHALL be little-endian with a type, stream id, length, and payloa
 - **THEN** the sender does not emit further data frames on that stream
 - **AND** data resumes only after a window update
 
+#### Scenario: One file stream pipelines bounded frames
+
+- **WHEN** a large file stream has more than one frame of available receive credit
+- **THEN** the sender may emit multiple data frames before the first window update arrives
+- **AND** every frame payload remains at most 64 KiB
+- **AND** aggregate in-flight data remains within the memory-bounded session window
+
+#### Scenario: Ready frames use a bounded TLS write batch
+
+- **WHEN** multiple encoded session frames are already queued for the same TLS connection
+- **THEN** the transport MAY write and flush them as one bounded batch without waiting for more frames
+- **AND** each decoded frame still has its original type, stream id, ordering, and payload
+- **AND** no individual frame payload exceeds 64 KiB
+
 #### Scenario: Low memory shrinks the window
 
 - **WHEN** the local runtime reports critical available heap or a low-memory flag
@@ -113,6 +127,32 @@ A file write SHALL open a write stream with path, file size, and start offset, t
 - **WHEN** a transfer reconnects after a drop and the destination already has N committed bytes
 - **THEN** the new write stream starts at offset N
 - **AND** already written bytes are not resent as a required prefix
+
+#### Scenario: Resumable single-file download keeps one stream open
+
+- **WHEN** a large Session download resumes from a committed fixed-size recovery checkpoint
+- **THEN** one read stream opens at the committed offset and remains open through EOF
+- **AND** fixed-size checkpoint boundaries advance in ascending order as local bytes are committed
+- **AND** the implementation does not close and reopen a protocol stream at every checkpoint boundary
+- **AND** distinct files may still use concurrent streams
+
+#### Scenario: Continuous download coalesces durable checkpoints
+
+- **WHEN** a long-lived Session download crosses many fixed-size recovery boundaries at high rate
+- **THEN** local byte progress and receive credit continue after each bounded local write
+- **AND** durable checkpoint replacement stores the latest committed recovery boundary at a bounded byte or time interval instead of once per boundary
+- **AND** the final EOF boundary is persisted before the transfer reports success
+- **AND** while checkpoint storage remains responsive, interruption resumes from a boundary that is no more than the configured byte or time interval behind the last committed local write
+- **AND** a storage stall retains at most the latest pending boundary and catches up after storage recovers without blocking receive credit
+
+#### Scenario: Slow checkpoint storage does not stall receive credit
+
+- **WHEN** a continuous Session download reaches an eligible checkpoint while checkpoint storage or its persistence lock is slow
+- **THEN** durable checkpoint replacement runs outside the local-write and receive-credit callback
+- **AND** local byte progress and receive credit continue while at most one latest pending checkpoint is retained
+- **AND** normal EOF waits for its final checkpoint to be persisted before success is reported
+- **AND** cancellation does not wait for a blocked checkpoint replacement to drain
+- **AND** one completion diagnostic exposes checkpoint persistence time and the largest committed-write gap without logging file contents
 
 ### Requirement: Directory copies use a manifest and per-file streams
 

@@ -55,3 +55,41 @@
 - [x] 7.3 Remove native startup/resume, drawer, file-share, and desktop-tray scan actions while retaining manual IP connection
 - [x] 7.4 Run focused discovery tests, relevant module tests/compilation, and strict OpenSpec validation
 - [x] 7.5 Remove normal per-packet Beacon discovery logs while retaining lifecycle and failure diagnostics, then validate affected targets
+
+## 8. Session transfer throughput regression
+
+- [x] 8.1 Add regression coverage proving one stream can pipeline multiple 64 KiB frames and Session downloads write chunks incrementally
+- [x] 8.2 Decouple per-stream credit from the 64 KiB frame cap while preserving the memory-bounded aggregate session window and critical-memory clamp
+- [x] 8.3 Write Session download chunks directly to their local target range instead of buffering each recovery range before disk I/O
+- [x] 8.4 Collapse JVM and Android frame write-plus-flush into one I/O dispatcher hop
+- [x] 8.5 Run focused Session/file tests, relevant platform compilation, and strict OpenSpec validation
+
+## 9. Stable single-file session throughput
+
+- [x] 9.1 Add regression coverage for sequential same-file recovery ranges and bounded persistent range writes
+- [x] 9.2 Serialize recovery ranges for one file when either device endpoint requires ordered range transfer, while preserving concurrency across distinct files
+- [x] 9.3 Bridge Session download frames into one `FileUtils.writeByteStream` call with a bounded 256 KiB coalescing buffer
+- [x] 9.4 Run focused recovery/file/session tests, relevant native compilation, and strict OpenSpec validation
+
+## 10. Continuous Session throughput
+
+- [x] 10.1 Add regression coverage proving a resumed Session download uses one direct stream from the committed offset through EOF while advancing checkpoints from committed local writes
+- [x] 10.2 Replace per-4 MiB Session range OPEN/TRAILER cycles with one long-lived download stream and publish byte progress inside that stream
+- [x] 10.3 Add regression coverage and implementation for bounded batching of already queued frames into fewer TLS write-and-flush operations
+- [x] 10.4 Read Session source files in bounded multi-frame blocks and emit completion diagnostics for bytes, duration, effective rate, and cumulative send time
+- [x] 10.5 Run focused recovery/file/session tests, relevant native compilation, strict OpenSpec validation, and diff checks
+
+## 11. Stable receive hot path and rate reporting
+
+- [x] 11.1 Add a regression test proving a high-rate continuous download coalesces hundreds of recovery boundaries into bounded checkpoint writes while persisting EOF
+- [x] 11.2 Coalesce durable checkpoints by committed bytes or elapsed time without delaying local progress, receive credit, cancellation, or pause checks
+- [x] 11.3 Add a regression test for short-window transfer-rate smoothing after the first complete sample
+- [x] 11.4 Smooth displayed runtime transfer rates without changing exact byte progress or checkpoint offsets
+- [x] 11.5 Run focused recovery/rate/session tests, full core JVM tests, relevant native compilation, strict OpenSpec validation, and diff checks
+
+## 12. Checkpoint write-behind and late-transfer diagnostics
+
+- [x] 12.1 Add a regression test proving blocked checkpoint persistence does not stop continuous committed-byte flow
+- [x] 12.2 Move continuous Session checkpoint replacement to one bounded latest-wins writer, drain EOF before success, and keep cancellation non-blocking
+- [x] 12.3 Emit one receive-completion diagnostic with bytes, duration, checkpoint write count/time, and maximum committed-write gap
+- [x] 12.4 Run focused recovery tests, full core JVM tests, relevant native compilation, strict OpenSpec validation, and diff checks

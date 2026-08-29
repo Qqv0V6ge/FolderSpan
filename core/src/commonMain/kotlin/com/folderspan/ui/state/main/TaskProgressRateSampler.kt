@@ -1,6 +1,8 @@
 package com.folderspan.ui.state.main
 
 internal const val TASK_PROGRESS_RATE_SAMPLE_INTERVAL_MS = 1_000L
+private const val TASK_PROGRESS_RATE_SMOOTHING_ALPHA = 0.35
+private const val TASK_PROGRESS_RATE_STALL_SAMPLES = 3
 
 internal data class TaskProgressRateSample(
     val speedPerSecond: Double,
@@ -16,6 +18,8 @@ internal class TaskProgressRateSampler(
     private var sampleAt = initialAt.coerceAtLeast(0L)
     private var currentSpeedPerSecond = 0.0
     private var currentEtaMs = -1L
+    private var hasSpeedSample = false
+    private var consecutiveZeroSamples = 0
 
     fun current(): TaskProgressRateSample {
         return TaskProgressRateSample(
@@ -48,10 +52,33 @@ internal class TaskProgressRateSampler(
         if (!shouldSample) return current()
 
         val deltaCompleted = (normalizedCompleted - sampleCompleted).coerceAtLeast(0L)
-        val speed = if (deltaCompleted > 0L && elapsed > 0L) {
+        val measuredSpeed = if (deltaCompleted > 0L && elapsed > 0L) {
             deltaCompleted * 1_000.0 / elapsed
         } else {
             0.0
+        }
+        val speed = when {
+            measuredSpeed > 0.0 -> {
+                consecutiveZeroSamples = 0
+                if (!hasSpeedSample || currentSpeedPerSecond <= 0.0) {
+                    measuredSpeed
+                } else {
+                    currentSpeedPerSecond +
+                        TASK_PROGRESS_RATE_SMOOTHING_ALPHA * (measuredSpeed - currentSpeedPerSecond)
+                }
+            }
+            !hasSpeedSample -> {
+                consecutiveZeroSamples = 1
+                0.0
+            }
+            else -> {
+                consecutiveZeroSamples++
+                if (consecutiveZeroSamples >= TASK_PROGRESS_RATE_STALL_SAMPLES) {
+                    0.0
+                } else {
+                    currentSpeedPerSecond * (1.0 - TASK_PROGRESS_RATE_SMOOTHING_ALPHA)
+                }
+            }
         }
         val etaMs = when {
             !hasKnownTotal -> -1L
@@ -62,6 +89,7 @@ internal class TaskProgressRateSampler(
 
         sampleCompleted = normalizedCompleted
         sampleAt = normalizedNow
+        hasSpeedSample = true
         currentSpeedPerSecond = speed
         currentEtaMs = etaMs
         return current()
