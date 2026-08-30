@@ -976,6 +976,8 @@
     <string name="ui_release_switch_next_page">松开切换到下一页</string>
     <string name="ui_view">查看</string>
     <string name="ui_view_ip_list">查看 IP 列表</string>
+    <string name="ui_service_agreement_link_label">《服务协议》</string>
+    <string name="ui_privacy_policy_link_label">《隐私政策》</string>
     <string name="ui_view_service_agreement_privacy_policy">查看《服务协议》《隐私政策》</string>
     <string name="ui_view_edit_current_device_information">查看与编辑当前设备信息</string>
     <string name="ui_view_request_platform_permissions">查看与请求平台权限</string>

@@ -7,6 +7,7 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -65,7 +66,6 @@ class UserProfileStateWidgetTest {
             MaterialTheme {
                 Box(Modifier.size(400.dp)) {
                     EditorPageContent(
-                        maxContentWidth = 400.dp,
                         isLoading = true,
                         hasContent = false,
                         loadingTitle = AppStrings.ui_loading_data,
@@ -92,7 +92,6 @@ class UserProfileStateWidgetTest {
             MaterialTheme {
                 Box(Modifier.size(400.dp)) {
                     EditorPageContent(
-                        maxContentWidth = 400.dp,
                         isLoading = false,
                         hasContent = false,
                         loadingTitle = AppStrings.ui_loading_data,
@@ -113,5 +112,83 @@ class UserProfileStateWidgetTest {
         onNodeWithText(AppStrings.ui_reload).performClick()
         onNodeWithText("secret-content").assertDoesNotExist()
         assertEquals(1, retryCount)
+    }
+
+    @Test
+    fun loginDevicesRemovalUsesSnackbar() = runComposeUiTest {
+        var removedDeviceId: Long? = null
+        var removedCurrentDevice = false
+        setContent {
+            MaterialTheme {
+                Box(Modifier.size(900.dp, 600.dp)) {
+                    LoginDevicesPage(
+                        state = UserProfileUiState(
+                            devices = listOf(
+                                UserDeviceViewData(
+                                    id = 1L,
+                                    deviceType = "desktop",
+                                    deviceName = "Grid Device",
+                                    deviceKey = "current-device",
+                                    createdAt = 0L,
+                                )
+                            )
+                        ),
+                        currentDeviceKey = "current-device",
+                        onRemoveDevice = { deviceId, isCurrentDevice ->
+                            removedDeviceId = deviceId
+                            removedCurrentDevice = isCurrentDevice
+                        },
+                    )
+                }
+            }
+        }
+
+        onNodeWithText("Grid Device").assertIsDisplayed()
+        onNodeWithContentDescription(AppStrings.ui_remove).performClick()
+        onNodeWithText(
+            AppStrings.ui_delete_arg0.format(arg0 = "Grid Device")
+        ).assertIsDisplayed()
+        assertEquals(null, removedDeviceId)
+
+        onNodeWithText(AppStrings.ui_confirm).performClick()
+        waitUntil(timeoutMillis = 1_000) { removedDeviceId != null }
+        assertEquals(1L, removedDeviceId)
+        assertEquals(true, removedCurrentDevice)
+    }
+
+    @Test
+    fun personalSettingsDeletionUsesSnackbar() = runComposeUiTest {
+        val target = SettingTargetViewData(
+            id = "target-1",
+            name = "Grid Settings",
+            deviceKey = "device-1",
+            type = null,
+            description = null,
+        )
+        var deletedTarget: SettingTargetViewData? = null
+        setContent {
+            MaterialTheme {
+                Box(Modifier.size(900.dp, 600.dp)) {
+                    PersonalSettingsPage(
+                        state = PersonalSettingsUiState(
+                            targets = listOf(target)
+                        ),
+                        onDeleteTarget = { deletedTarget = it },
+                    )
+                }
+            }
+        }
+
+        onNodeWithText("Grid Settings").assertIsDisplayed()
+        onNodeWithContentDescription(AppStrings.ui_more_actions).performClick()
+        onNodeWithText(AppStrings.profile_delete_settings).performClick()
+        onNodeWithText(
+            AppStrings.ui_delete_arg0.format(arg0 = "Grid Settings")
+        ).assertIsDisplayed()
+        assertEquals(null, deletedTarget)
+
+        onNodeWithText(AppStrings.ui_confirm).performClick()
+        waitUntil(timeoutMillis = 1_000) { deletedTarget != null }
+        assertEquals(target, deletedTarget)
     }
 }

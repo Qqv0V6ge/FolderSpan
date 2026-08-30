@@ -976,6 +976,8 @@
     <string name="ui_release_switch_next_page">Release to switch to the next page</string>
     <string name="ui_view">View</string>
     <string name="ui_view_ip_list">View IP list</string>
+    <string name="ui_service_agreement_link_label">Service Agreement</string>
+    <string name="ui_privacy_policy_link_label">Privacy Policy</string>
     <string name="ui_view_service_agreement_privacy_policy">View the "Service Agreement" and "Privacy Policy"</string>
     <string name="ui_view_edit_current_device_information">View and edit current device information</string>
     <string name="ui_view_request_platform_permissions">View and request platform permissions</string>

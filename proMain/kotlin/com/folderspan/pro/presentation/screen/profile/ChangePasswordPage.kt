@@ -45,12 +45,11 @@ fun ChangePasswordPage(
         AccountEditorScaffold(
             modifier = Modifier.fillMaxSize(),
             title = AppStrings.ui_change_password,
-            subtitle = AppStrings.ui_change_new_login_password,
+            isFormPage = true,
             onNavigateBack = onNavigateBack,
             onLogout = onLogout
-        ) { _, maxContentWidth, requestLogout ->
+        ) { requestLogout ->
             EditorPageContent(
-                maxContentWidth = maxContentWidth,
                 isLoading = false,
                 hasContent = true,
                 loadingTitle = "",

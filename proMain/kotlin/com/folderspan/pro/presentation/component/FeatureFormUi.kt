@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -19,12 +20,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+
+internal const val FOLDERSPAN_USER_AGREEMENT_URL = "https://folderspan.com/legal/user-agreement"
+internal const val FOLDERSPAN_PRIVACY_POLICY_URL = "https://folderspan.com/legal/privacy-policy"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -55,13 +61,9 @@ internal fun FeatureFormScaffold(
                 .padding(innerPadding),
         ) {
             val isCompact = maxWidth < 720.dp
-            val pageContentModifier = if (isCompact) {
-                Modifier.fillMaxWidth()
-            } else {
-                Modifier
-                    .widthIn(max = 768.dp)
-                    .fillMaxWidth()
-            }
+            val pageContentModifier = Modifier
+                .widthIn(max = 768.dp)
+                .fillMaxWidth()
             val pageHorizontalPadding = when {
                 maxWidth >= 1100.dp -> 56.dp
                 maxWidth >= 720.dp -> 32.dp
@@ -319,6 +321,7 @@ internal fun FeatureHintPanel(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun FeatureAgreementRow(
     checked: Boolean,
@@ -326,14 +329,23 @@ internal fun FeatureAgreementRow(
     enabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val uriHandler = LocalUriHandler.current
+
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .toggleable(
+                value = checked,
+                enabled = enabled,
+                role = Role.Checkbox,
+                onValueChange = onCheckedChange,
+            ),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.Top,
     ) {
         Checkbox(
             checked = checked,
-            onCheckedChange = onCheckedChange,
+            onCheckedChange = null,
             modifier = Modifier.padding(top = 1.dp),
             enabled = enabled,
         )
@@ -346,12 +358,41 @@ internal fun FeatureAgreementRow(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurface,
             )
-            Text(
-                text = AppStrings.ui_view_service_agreement_privacy_policy,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.clickable { onCheckedChange(true) },
-            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = AppStrings.ui_view,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = AppStrings.ui_service_agreement_link_label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.clickable(
+                        enabled = enabled,
+                        role = Role.Button,
+                        onClick = { uriHandler.openUri(FOLDERSPAN_USER_AGREEMENT_URL) },
+                    ),
+                )
+                Text(
+                    text = AppStrings.ui_conjunction_and,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = AppStrings.ui_privacy_policy_link_label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.clickable(
+                        enabled = enabled,
+                        role = Role.Button,
+                        onClick = { uriHandler.openUri(FOLDERSPAN_PRIVACY_POLICY_URL) },
+                    ),
+                )
+            }
         }
     }
 }

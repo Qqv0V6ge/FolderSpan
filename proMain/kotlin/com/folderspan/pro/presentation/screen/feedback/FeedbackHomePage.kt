@@ -59,17 +59,21 @@ fun FeedbackHomePage(
             val horizontalPadding = if (maxWidth >= 720.dp) 32.dp else 16.dp
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
                     .widthIn(max = 760.dp)
+                    .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(start = horizontalPadding, end = horizontalPadding, bottom = 20.dp)
+                    .padding(
+                        start = horizontalPadding,
+                        end = horizontalPadding,
+                        bottom = 20.dp,
+                    )
                     .imePadding(),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
                 Text(AppStrings.ui_feedback_intro, style = MaterialTheme.typography.bodyLarge)
 
                 if (state.submittedReference != null) {
-                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+                    Column {
                         Column(
                             modifier = Modifier.fillMaxWidth().padding(20.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),

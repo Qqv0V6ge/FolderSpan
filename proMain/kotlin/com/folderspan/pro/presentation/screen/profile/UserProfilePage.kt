@@ -2,6 +2,7 @@ package com.folderspan.pro.presentation.screen.profile
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -35,8 +36,10 @@ import com.folderspan.pro.core.ui.components.AuthStatusTone
 import com.folderspan.pro.core.ui.components.ProSnackbarEffect
 import com.folderspan.pro.core.ui.components.ProSnackbarHost
 import com.folderspan.pro.core.ui.components.proSnackbarPrompt
+import com.folderspan.pro.core.ui.components.showProSnackbar
 import com.folderspan.pro.domain.model.MAX_PROFILE_AVATAR_BYTES
 import com.folderspan.ui.components.error.ErrorBase
+import com.folderspan.ui.components.grid.GridList
 import com.folderspan.ui.components.loading.LoadingBase
 import com.folderspan.ui.components.pagestate.PageErrorState
 import com.folderspan.ui.components.pagestate.PageErrorType
@@ -44,16 +47,12 @@ import com.folderspan.ui.components.pagestate.PageRefreshState
 import com.folderspan.ui.components.pagestate.PageStateLayout
 import com.folderspan.ui.components.pagestate.PageViewState
 import com.folderspan.ui.components.pagestate.resolvePageViewState
-import com.folderspan.ui.components.status.StatusWidget
-import com.folderspan.ui.components.status.StatusWidgetDefaults
 import com.seiko.imageloader.rememberImagePainter
+import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import strings.AppStrings
 import kotlin.time.Instant
-
-private val DeleteTargetConfirmationText: String
-    get() = AppStrings.ui_confirm_deletion
 
 private fun SectionFeedback?.toProSnackbarPrompt() =
     proSnackbarPrompt(
@@ -111,18 +110,11 @@ fun UserProfilePage(
                     }
                 },
                 title = {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = AppStrings.ui_my_account,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = AppStrings.ui_manage_profiles_passwords_login_devices,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    Text(
+                        text = AppStrings.ui_my_account,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
                 },
                 actions = {
                     IconButton(onClick = requestLogout) {
@@ -145,16 +137,6 @@ fun UserProfilePage(
                 .background(MaterialTheme.colorScheme.surface)
         ) {
             val layoutMode = resolveUserProfileLayoutMode(DpSize(maxWidth, maxHeight))
-            val maxContentWidth = when (layoutMode) {
-                UserProfileLayoutMode.Compact -> 620.dp
-                UserProfileLayoutMode.Medium -> 1080.dp
-                UserProfileLayoutMode.Expanded -> 1260.dp
-            }
-            val horizontalPadding = when (layoutMode) {
-                UserProfileLayoutMode.Compact -> 20.dp
-                UserProfileLayoutMode.Medium -> 28.dp
-                UserProfileLayoutMode.Expanded -> 40.dp
-            }
             val verticalPadding = when (layoutMode) {
                 UserProfileLayoutMode.Compact -> 20.dp
                 UserProfileLayoutMode.Medium -> 28.dp
@@ -164,16 +146,11 @@ fun UserProfilePage(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(
-                        start = horizontalPadding,
-                        end = horizontalPadding,
-                        bottom = verticalPadding,
-                    ),
+                    .padding(bottom = verticalPadding),
                 contentAlignment = Alignment.TopCenter,
             ) {
                 UserProfileContent(
                     modifier = Modifier.fillMaxSize(),
-                    maxContentWidth = maxContentWidth,
                     layoutMode = layoutMode,
                     profile = state.profile,
                     hasCheckedProfileCache = state.hasCheckedProfileCache,
@@ -219,8 +196,8 @@ fun LoginDevicesPage(
     onRemoveDevice: (Long, Boolean) -> Unit = { _, _ -> },
     onLogout: () -> Unit = {},
 ) {
-    var devicePendingRemoval by remember { mutableStateOf<UserDeviceViewData?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     val snackbarPrompt = proSnackbarPrompt(
         message = state.pageErrorMessage,
         tone = AuthStatusTone.Error,
@@ -243,10 +220,9 @@ fun LoginDevicesPage(
         AccountEditorScaffold(
             modifier = Modifier.fillMaxSize(),
             title = AppStrings.ui_device_management,
-            subtitle = AppStrings.ui_see_which_devices_using_your_account,
             onNavigateBack = onNavigateBack,
             onLogout = onLogout
-        ) { _, maxContentWidth, requestLogout ->
+        ) { requestLogout ->
             val devicesMode = resolveLoginDevicesContentMode(
                 hasDevices = state.devices.isNotEmpty(),
                 isRefreshingPage = state.isRefreshingPage,
@@ -260,7 +236,6 @@ fun LoginDevicesPage(
                     )
                     LoginDevicesContentMode.Content -> PageViewState.Content
                 },
-                maxContentWidth = maxContentWidth,
                 refreshState = if (state.isRefreshingPage && state.devices.isNotEmpty()) {
                     PageRefreshState.Refreshing
                 } else {
@@ -268,6 +243,7 @@ fun LoginDevicesPage(
                 },
                 onRefresh = onRefresh,
                 onRetry = onRefresh,
+                isContentScrollable = false,
                 loadingTitle = AppStrings.ui_reading_login_device,
                 error = {
                     UserProfileFallbackState(
@@ -280,12 +256,23 @@ fun LoginDevicesPage(
                     )
                 },
             ) {
-                DeviceListCard(
+                DeviceGrid(
                     devices = state.devices,
-                    total = state.deviceTotal,
                     currentDeviceKey = currentDeviceKey,
                     removingDeviceIds = state.removingDeviceIds,
-                    onRemoveDeviceRequest = { devicePendingRemoval = it },
+                    onRemoveDeviceRequest = { device ->
+                        scope.launch {
+                            val result = snackbarHostState.showProSnackbar(
+                                message = AppStrings.ui_delete_arg0.format(arg0 = device.deviceName),
+                                tone = AuthStatusTone.Error,
+                                actionLabel = AppStrings.ui_confirm,
+                                withDismissAction = true,
+                            )
+                            if (result == SnackbarResult.ActionPerformed) {
+                                onRemoveDevice(device.id, device.deviceKey == currentDeviceKey)
+                            }
+                        }
+                    },
                 )
             }
         }
@@ -295,17 +282,6 @@ fun LoginDevicesPage(
             modifier = Modifier.align(Alignment.BottomCenter),
         )
     }
-
-    devicePendingRemoval?.let { device ->
-        RemoveDeviceConfirmationDialog(
-            device = device,
-            onDismiss = { devicePendingRemoval = null },
-            onConfirm = {
-                devicePendingRemoval = null
-                onRemoveDevice(device.id, device.deviceKey == currentDeviceKey)
-            }
-        )
-    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -313,10 +289,10 @@ fun LoginDevicesPage(
 internal fun AccountEditorScaffold(
     modifier: Modifier = Modifier,
     title: String,
-    subtitle: String,
+    isFormPage: Boolean = false,
     onNavigateBack: () -> Unit,
     onLogout: () -> Unit,
-    content: @Composable (UserProfileLayoutMode, Dp, () -> Unit) -> Unit,
+    content: @Composable (() -> Unit) -> Unit,
 ) {
     var isLogoutConfirmationVisible by remember { mutableStateOf(false) }
     val requestLogout = { isLogoutConfirmationVisible = true }
@@ -339,18 +315,11 @@ internal fun AccountEditorScaffold(
                     }
                 },
                 title = {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
                 },
                 actions = {
                     IconButton(onClick = requestLogout) {
@@ -370,18 +339,18 @@ internal fun AccountEditorScaffold(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .background(MaterialTheme.colorScheme.surface)
+                .background(MaterialTheme.colorScheme.surface),
+            contentAlignment = Alignment.TopCenter,
         ) {
             val layoutMode = resolveUserProfileLayoutMode(DpSize(maxWidth, maxHeight))
-            val maxContentWidth = when (layoutMode) {
-                UserProfileLayoutMode.Compact -> 620.dp
-                UserProfileLayoutMode.Medium -> 940.dp
-                UserProfileLayoutMode.Expanded -> 1080.dp
-            }
-            val horizontalPadding = when (layoutMode) {
-                UserProfileLayoutMode.Compact -> 20.dp
-                UserProfileLayoutMode.Medium -> 28.dp
-                UserProfileLayoutMode.Expanded -> 40.dp
+            val horizontalPadding = if (isFormPage) {
+                when (layoutMode) {
+                    UserProfileLayoutMode.Compact -> 20.dp
+                    UserProfileLayoutMode.Medium -> 28.dp
+                    UserProfileLayoutMode.Expanded -> 40.dp
+                }
+            } else {
+                0.dp
             }
             val verticalPadding = when (layoutMode) {
                 UserProfileLayoutMode.Compact -> 20.dp
@@ -391,6 +360,7 @@ internal fun AccountEditorScaffold(
 
             Box(
                 modifier = Modifier
+                    .then(if (isFormPage) Modifier.widthIn(max = 760.dp) else Modifier)
                     .fillMaxSize()
                     .padding(
                         start = horizontalPadding,
@@ -399,7 +369,7 @@ internal fun AccountEditorScaffold(
                     ),
                 contentAlignment = Alignment.TopCenter,
             ) {
-                content(layoutMode, maxContentWidth, requestLogout)
+                content(requestLogout)
             }
 
             if (isLogoutConfirmationVisible) {
@@ -414,7 +384,6 @@ internal fun AccountEditorScaffold(
 
 @Composable
 internal fun EditorPageContent(
-    maxContentWidth: Dp,
     isLoading: Boolean,
     hasContent: Boolean,
     loadingTitle: String,
@@ -434,7 +403,6 @@ internal fun EditorPageContent(
                 null
             },
         ),
-        maxContentWidth = maxContentWidth,
         refreshState = if (isLoading && hasContent) {
             PageRefreshState.Refreshing
         } else {
@@ -460,11 +428,11 @@ internal fun EditorPageContent(
 @Composable
 internal fun ProfilePageStateLayout(
     state: PageViewState,
-    maxContentWidth: Dp,
     modifier: Modifier = Modifier,
     refreshState: PageRefreshState = PageRefreshState.Idle,
     onRefresh: (() -> Unit)? = null,
     onRetry: (() -> Unit)? = null,
+    isContentScrollable: Boolean = true,
     loadingTitle: String,
     error: @Composable (PageErrorState) -> Unit,
     content: @Composable () -> Unit,
@@ -475,9 +443,7 @@ internal fun ProfilePageStateLayout(
     ) {
         PageStateLayout(
             state = state,
-            modifier = Modifier
-                .widthIn(max = maxContentWidth)
-                .fillMaxHeight(),
+            modifier = Modifier.fillMaxSize(),
             refreshState = refreshState,
             onRefresh = onRefresh,
             onRetry = onRetry,
@@ -490,12 +456,16 @@ internal fun ProfilePageStateLayout(
             },
             error = error,
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
+            if (isContentScrollable) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    content()
+                }
+            } else {
                 content()
             }
         }
@@ -505,7 +475,6 @@ internal fun ProfilePageStateLayout(
 @Composable
 private fun UserProfileContent(
     modifier: Modifier,
-    maxContentWidth: Dp,
     layoutMode: UserProfileLayoutMode,
     profile: UserProfileViewData?,
     hasCheckedProfileCache: Boolean,
@@ -534,7 +503,6 @@ private fun UserProfileContent(
                 UserProfileContentMode.WaitingForCache,
                 UserProfileContentMode.Content -> PageViewState.Content
             },
-            maxContentWidth = maxContentWidth,
             modifier = modifier,
             refreshState = if (isRefreshingPage && profile != null) {
                 PageRefreshState.Refreshing
@@ -607,34 +575,6 @@ private fun WithdrawProfileReviewConfirmationDialog(
 }
 
 @Composable
-private fun RemoveDeviceConfirmationDialog(
-    device: UserDeviceViewData,
-    onDismiss: () -> Unit,
-    onConfirm: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(AppStrings.ui_confirm_remove_device) },
-        text = {
-            Text(
-                text = AppStrings.ui_this_sensitive_operation_after_removal_device_arg0_will_need.format(arg0 = device.deviceName),
-                style = MaterialTheme.typography.bodyMedium
-            )
-        },
-        confirmButton = {
-            Button(onClick = onConfirm) {
-                Text(AppStrings.ui_confirm_removal)
-            }
-        },
-        dismissButton = {
-            OutlinedButton(onClick = onDismiss) {
-                Text(AppStrings.ui_cancel)
-            }
-        }
-    )
-}
-
-@Composable
 private fun LogoutConfirmationDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
@@ -669,24 +609,11 @@ internal fun UserProfileHeroCard(
     onNavigateToEditProfile: (() -> Unit)? = null,
     onWithdrawProfileReview: (() -> Unit)? = null,
 ) {
-    Card(
-        shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
+    Column {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(
-                    brush = Brush.linearGradient(
-                        listOf(
-                            MaterialTheme.colorScheme.primaryContainer,
-                            MaterialTheme.colorScheme.surface,
-                            MaterialTheme.colorScheme.secondaryContainer,
-                        )
-                    )
-                )
-                .padding(22.dp)
+                .padding(start = 22.dp, end = 22.dp, bottom = 22.dp)
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 Row(
@@ -793,11 +720,7 @@ internal fun ProfileEditorCard(
     onSignatureChange: (String) -> Unit,
     onSubmit: () -> Unit,
 ) {
-    SettingsSectionCard(
-        modifier = modifier,
-        title = AppStrings.ui_personal_data,
-        subtitle = AppStrings.ui_nickname_picture_signature_can_updated
-    ) {
+    SettingsSectionCard(modifier = modifier) {
         if (!profile.profileEditable) {
             Text(
                 text = AppStrings.ui_profile_review_pending_lock,
@@ -945,11 +868,7 @@ internal fun PasswordEditorCard(
     onConfirmPasswordVisibilityToggle: () -> Unit,
     onSubmit: () -> Unit,
 ) {
-    SettingsSectionCard(
-        modifier = modifier,
-        title = AppStrings.ui_set_new_password,
-        subtitle = AppStrings.ui_enter_your_current_password_to_set_a_new_sign_in_password
-    ) {
+    SettingsSectionCard(modifier = modifier) {
         SettingsPasswordField(
             label = AppStrings.ui_old_password,
             value = oldPassword,
@@ -997,34 +916,30 @@ internal fun PasswordEditorCard(
 }
 
 @Composable
-private fun DeviceListCard(
+private fun DeviceGrid(
     devices: List<UserDeviceViewData>,
-    total: Int,
     currentDeviceKey: String,
     removingDeviceIds: Set<Long>,
     onRemoveDeviceRequest: (UserDeviceViewData) -> Unit,
 ) {
-    SettingsSectionCard(
-        title = AppStrings.ui_signed_device,
-        subtitle = AppStrings.ui_there_currently_arg0_devices_total_confirmation_will_required_before.format(arg0 = (total).toString()),
-        contentSlotHorizontalPadding = 0.dp
+    GridList(
+        modifier = Modifier.fillMaxSize(),
+        isEmpty = devices.isEmpty(),
+        emptyMessage = AppStrings.ui_there_currently_no_device_records_display,
+        verticalSpacing = 12.dp,
+        horizontalSpacing = 12.dp,
     ) {
-        if (devices.isEmpty()) {
-            ProfileInlineEmptyState(
-                text = AppStrings.ui_there_currently_no_device_records_display,
-                icon = Icons.Filled.Devices,
+        items(
+            items = devices,
+            key = { it.id },
+            contentType = { "login-device" },
+        ) { device ->
+            DeviceRowCard(
+                device = device,
+                isCurrentDevice = device.deviceKey == currentDeviceKey,
+                isRemoving = device.id in removingDeviceIds,
+                onRemove = { onRemoveDeviceRequest(device) }
             )
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                devices.forEach { device ->
-                    DeviceRowCard(
-                        device = device,
-                        isCurrentDevice = device.deviceKey == currentDeviceKey,
-                        isRemoving = device.id in removingDeviceIds,
-                        onRemove = { onRemoveDeviceRequest(device) }
-                    )
-                }
-            }
         }
     }
 }
@@ -1115,11 +1030,7 @@ private fun UserProfileActionCard(
     onNavigateToPersonalSettings: () -> Unit,
     onLogout: () -> Unit,
 ) {
-    SettingsSectionCard(
-        title = AppStrings.ui_quick_operation,
-        subtitle = AppStrings.ui_used_handle_account_security_personalization_logging_out,
-        contentSlotHorizontalPadding = 0.dp
-    ) {
+    SettingsSectionCard {
         QuickActionListItem(
             icon = Icons.Filled.Devices,
             title = AppStrings.ui_log_into_device,
@@ -1200,9 +1111,8 @@ private fun QuickActionListItem(
 }
 
 @Composable
-internal fun PersonalSettingsTargetListCard(
+internal fun PersonalSettingsTargetGrid(
     targets: List<SettingTargetViewData>,
-    total: Int,
     activeRequestHeaderDeviceKey: String? = null,
     isActionSubmitting: Boolean = false,
     onUseTargetRequest: (SettingTargetViewData) -> Unit = {},
@@ -1210,30 +1120,27 @@ internal fun PersonalSettingsTargetListCard(
     onCopyTargetRequest: (SettingTargetViewData) -> Unit = {},
     onDeleteTargetRequest: (SettingTargetViewData) -> Unit = {},
 ) {
-    SettingsSectionCard(
-        title = AppStrings.ui_available_settings,
-        subtitle = AppStrings.ui_there_currently_arg0_settings_that_can_copied_this_device.format(arg0 = (total).toString()),
-        contentSlotHorizontalPadding = 0.dp
+    GridList(
+        modifier = Modifier.fillMaxSize(),
+        isEmpty = targets.isEmpty(),
+        emptyMessage = AppStrings.ui_there_currently_no_settings_copy,
+        verticalSpacing = 12.dp,
+        horizontalSpacing = 12.dp,
     ) {
-        if (targets.isEmpty()) {
-            ProfileInlineEmptyState(
-                text = AppStrings.ui_there_currently_no_settings_copy,
-                icon = Icons.Filled.Settings,
+        items(
+            items = targets,
+            key = { it.id },
+            contentType = { "personal-setting-target" },
+        ) { target ->
+            PersonalSettingsTargetRow(
+                target = target,
+                isTargetInUse = target.isUsingRequestHeader(activeRequestHeaderDeviceKey),
+                actionsEnabled = !isActionSubmitting,
+                onUse = { onUseTargetRequest(target) },
+                onCancelUse = onCancelUseTargetRequest,
+                onCopy = { onCopyTargetRequest(target) },
+                onDelete = { onDeleteTargetRequest(target) }
             )
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                targets.forEach { target ->
-                    PersonalSettingsTargetRow(
-                        target = target,
-                        isTargetInUse = target.isUsingRequestHeader(activeRequestHeaderDeviceKey),
-                        actionsEnabled = !isActionSubmitting,
-                        onUse = { onUseTargetRequest(target) },
-                        onCancelUse = onCancelUseTargetRequest,
-                        onCopy = { onCopyTargetRequest(target) },
-                        onDelete = { onDeleteTargetRequest(target) }
-                    )
-                }
-            }
         }
     }
 }
@@ -1376,57 +1283,6 @@ private fun PersonalSettingsTargetRow(
     )
 }
 
-@Composable
-internal fun DeleteTargetSettingsDialog(
-    target: SettingTargetViewData,
-    isSubmitting: Boolean,
-    onDismiss: () -> Unit,
-    onConfirm: () -> Unit,
-) {
-    var confirmationText by remember(target.id) { mutableStateOf("") }
-
-    AlertDialog(
-        onDismissRequest = {
-            if (!isSubmitting) {
-                onDismiss()
-            }
-        },
-        title = { Text(AppStrings.ui_confirm_delete_settings) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    text = AppStrings.ui_all_personalization_settings_under_arg0_will_deleted_this_action.format(arg0 = target.name),
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                OutlinedTextField(
-                    value = confirmationText,
-                    onValueChange = { confirmationText = it },
-                    enabled = !isSubmitting,
-                    singleLine = true,
-                    label = { Text(AppStrings.ui_enter_arg0.format(arg0 = DeleteTargetConfirmationText)) },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = onConfirm,
-                enabled = confirmationText == DeleteTargetConfirmationText && !isSubmitting
-            ) {
-                Text(if (isSubmitting) AppStrings.profile_deleting else AppStrings.ui_confirm_deletion)
-            }
-        },
-        dismissButton = {
-            OutlinedButton(
-                onClick = onDismiss,
-                enabled = !isSubmitting
-            ) {
-                Text(AppStrings.ui_cancel)
-            }
-        }
-    )
-}
-
 internal enum class UserProfileContentMode {
     WaitingForCache,
     Requesting,
@@ -1551,62 +1407,19 @@ internal fun UserProfileFallbackState(
 }
 
 @Composable
-private fun ProfileInlineEmptyState(
-    text: String,
-    icon: ImageVector,
-    modifier: Modifier = Modifier,
-) {
-    StatusWidget(
-        title = text,
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            modifier = Modifier.size(StatusWidgetDefaults.VisualSize),
-        )
-    }
-}
-
-@Composable
 private fun SettingsSectionCard(
     modifier: Modifier = Modifier,
-    title: String,
-    subtitle: String,
-    contentSlotHorizontalPadding: Dp = 18.dp,
     content: @Composable () -> Unit,
 ) {
-    Card(
-        modifier = modifier,
-        shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
+    Column(modifier = modifier) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 18.dp),
+                .padding(bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = contentSlotHorizontalPadding),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 content()

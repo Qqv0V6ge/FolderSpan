@@ -28,7 +28,6 @@ fun PersonalSettingsPage(
     onDeleteTarget: (SettingTargetViewData) -> Unit = {},
     onLogout: () -> Unit = {},
 ) {
-    var targetPendingDelete by remember { mutableStateOf<SettingTargetViewData?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val snackbarPrompt = proSnackbarPrompt(
@@ -54,10 +53,9 @@ fun PersonalSettingsPage(
     Box(modifier = modifier.fillMaxSize()) {
         AccountEditorScaffold(
             title = AppStrings.ui_personalization,
-            subtitle = AppStrings.ui_copy_preferences_other_devices_this_device,
             onNavigateBack = onNavigateBack,
             onLogout = onLogout
-        ) { _, maxContentWidth, requestLogout ->
+        ) { requestLogout ->
             ProfilePageStateLayout(
                 state = resolvePageViewState(
                     isLoading = state.isLoading && state.targets.isEmpty(),
@@ -65,7 +63,6 @@ fun PersonalSettingsPage(
                         PageErrorState(PageErrorType.General, message)
                     },
                 ),
-                maxContentWidth = maxContentWidth,
                 refreshState = when {
                     state.isLoading && state.targets.isNotEmpty() -> PageRefreshState.Refreshing
                     state.pageErrorMessage != null && state.targets.isNotEmpty() ->
@@ -74,6 +71,7 @@ fun PersonalSettingsPage(
                 },
                 onRefresh = onRefresh,
                 onRetry = onRefresh,
+                isContentScrollable = false,
                 loadingTitle = AppStrings.ui_looking_available_settings,
                 error = {
                     UserProfileFallbackState(
@@ -86,9 +84,8 @@ fun PersonalSettingsPage(
                     )
                 },
             ) {
-                PersonalSettingsTargetListCard(
+                PersonalSettingsTargetGrid(
                     targets = state.targets,
-                    total = state.targetTotal,
                     activeRequestHeaderDeviceKey = state.activeRequestHeaderDeviceKey,
                     isActionSubmitting = state.isTargetActionSubmitting,
                     onUseTargetRequest = onUseTarget,
@@ -106,7 +103,19 @@ fun PersonalSettingsPage(
                             }
                         }
                     },
-                    onDeleteTargetRequest = { targetPendingDelete = it },
+                    onDeleteTargetRequest = { target ->
+                        scope.launch {
+                            val result = snackbarHostState.showProSnackbar(
+                                message = AppStrings.ui_delete_arg0.format(arg0 = target.name),
+                                tone = AuthStatusTone.Error,
+                                actionLabel = AppStrings.ui_confirm,
+                                withDismissAction = true,
+                            )
+                            if (result == SnackbarResult.ActionPerformed) {
+                                onDeleteTarget(target)
+                            }
+                        }
+                    },
                 )
             }
         }
@@ -114,18 +123,6 @@ fun PersonalSettingsPage(
         ProSnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier.align(Alignment.BottomCenter)
-        )
-    }
-
-    targetPendingDelete?.let { target ->
-        DeleteTargetSettingsDialog(
-            target = target,
-            isSubmitting = state.isTargetActionSubmitting,
-            onDismiss = { targetPendingDelete = null },
-            onConfirm = {
-                targetPendingDelete = null
-                onDeleteTarget(target)
-            }
         )
     }
 }

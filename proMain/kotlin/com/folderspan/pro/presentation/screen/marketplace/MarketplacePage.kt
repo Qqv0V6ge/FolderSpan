@@ -56,18 +56,11 @@ fun MarketplacePage(
         topBar = {
             TopAppBar(
                 title = {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = AppStrings.ui_plug_market,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = AppStrings.ui_browse_premium_plugins_like_app_store,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    Text(
+                        text = AppStrings.ui_plug_market,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
                 },
                 actions = {
                     IconButton(onClick = {}) {
@@ -96,16 +89,6 @@ fun MarketplacePage(
                 .background(MaterialTheme.colorScheme.surface)
         ) {
             val layoutMode = resolveMarketplaceLayoutMode(DpSize(maxWidth, maxHeight))
-            val maxContentWidth = when (layoutMode) {
-                MarketplaceLayoutMode.Compact -> 560.dp
-                MarketplaceLayoutMode.Medium -> 1040.dp
-                MarketplaceLayoutMode.Expanded -> 1360.dp
-            }
-            val horizontalPadding = when (layoutMode) {
-                MarketplaceLayoutMode.Compact -> 20.dp
-                MarketplaceLayoutMode.Medium -> 28.dp
-                MarketplaceLayoutMode.Expanded -> 40.dp
-            }
             val verticalPadding = when (layoutMode) {
                 MarketplaceLayoutMode.Compact -> 18.dp
                 MarketplaceLayoutMode.Medium -> 24.dp
@@ -116,17 +99,11 @@ fun MarketplacePage(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(
-                        start = horizontalPadding,
-                        end = horizontalPadding,
-                        bottom = verticalPadding,
-                    ),
+                    .padding(bottom = verticalPadding),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 MarketplaceContent(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = maxContentWidth),
+                    modifier = Modifier.fillMaxWidth(),
                     layoutMode = layoutMode,
                     query = state.query,
                     heroBanners = heroBanners,
@@ -299,12 +276,7 @@ private fun MarketplaceHeroBanner(
     width: Dp,
 ) {
     val colors = marketplaceToneColors(banner.tone)
-    Card(
-        modifier = Modifier.width(width),
-        shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
+    Column(modifier = Modifier.width(width)) {
         Column {
             Box(
                 modifier = Modifier
@@ -601,12 +573,7 @@ private fun MarketplacePluginCard(
 ) {
     val statusToneRole = marketplaceToneColors(card.statusTone).status
     val iconToneRoles = marketplaceToneColors(card.iconTone)
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
+    Column(modifier = modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
             Row(
                 modifier = Modifier

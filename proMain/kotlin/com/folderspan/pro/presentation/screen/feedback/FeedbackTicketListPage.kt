@@ -153,7 +153,7 @@ fun FeedbackTicketListPage(
             if (!state.isSignedIn) {
                 Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                     Column(
-                        modifier = Modifier.widthIn(max = 480.dp).padding(24.dp),
+                        modifier = Modifier.fillMaxWidth().padding(24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {

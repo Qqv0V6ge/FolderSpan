@@ -53,12 +53,11 @@ fun EditProfilePage(
         AccountEditorScaffold(
             modifier = Modifier.fillMaxSize(),
             title = AppStrings.ui_modify_information,
-            subtitle = AppStrings.ui_update_nickname_picture_signature,
+            isFormPage = true,
             onNavigateBack = onNavigateBack,
             onLogout = onLogout
-        ) { _, maxContentWidth, requestLogout ->
+        ) { requestLogout ->
             EditorPageContent(
-                maxContentWidth = maxContentWidth,
                 isLoading = state.isLoading,
                 hasContent = state.profile != null,
                 loadingTitle = AppStrings.ui_loading_data,
