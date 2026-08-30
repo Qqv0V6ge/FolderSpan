@@ -7,6 +7,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import strings.AppStrings
 
 class WebRtcBrowserDownloadSupportTest {
     @Test
@@ -26,7 +27,10 @@ class WebRtcBrowserDownloadSupportTest {
             ).getOrThrow()
         }
 
-        assertTrue(error.message.orEmpty().contains("缓存窗口"))
+        assertEquals(
+            AppStrings.ui_zip_file_chunk_caching_window_exceeds_limit_arg0.format(arg0 = "large.bin"),
+            error.message,
+        )
         assertEquals(listOf("large.bin"), session.begunFiles)
         assertTrue(session.writes.isEmpty())
     }

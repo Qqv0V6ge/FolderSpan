@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.file
 
+import strings.AppStrings
+
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.editor.FileEditorSourceChangedException
@@ -121,7 +123,7 @@ class FileEditorContentAccessJvmTest {
                 newSize = 8L,
                 content = flow {
                     emit("changed".encodeToByteArray())
-                    throw IllegalStateException("模拟流式写入中断")
+                    throw IllegalStateException(AppStrings.ui_test_file_editor_content_access_jvm_simulate_stream_writing_interruption)
                 },
             )
 

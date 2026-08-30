@@ -1,5 +1,7 @@
 package com.folderspan.service.network
 
+import strings.AppStrings
+
 import com.folderspan.exception.NetworkUnsupportedException
 import org.apache.commons.net.ftp.FTPClient
 import org.apache.sshd.sftp.client.SftpClient
@@ -137,7 +139,7 @@ class JvmServerSideCopySupportTest {
 
         override fun isSupported(): Boolean = supported
 
-        override fun getClient(): SftpClient = error("测试不会读取 SFTP client")
+        override fun getClient(): SftpClient = error(AppStrings.ui_test_jvm_server_side_copy_support_the_test_will_not_read_sftp_client)
 
         override fun copyFile(src: String, dst: String, overwriteDestination: Boolean) {
             invoked = true

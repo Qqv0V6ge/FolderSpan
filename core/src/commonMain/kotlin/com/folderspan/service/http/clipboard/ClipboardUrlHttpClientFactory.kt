@@ -4,6 +4,7 @@ import com.folderspan.utils.currentAppVersion
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.plugins.HttpTimeout
+import strings.AppStrings
 
 expect val clipboardUrlDownloadPlatformCapabilities: ClipboardUrlDownloadPlatformCapabilities
 
@@ -17,7 +18,7 @@ fun defaultClipboardUrlUserAgent(
 ): String = if (capabilities.canSetUserAgent) {
     "FolderSpan/$version (${capabilities.platformName}) ClipboardUrlDownload/1"
 } else {
-    "由浏览器管理"
+    AppStrings.ui_managed_by_browser
 }
 
 class ClipboardUrlHttpClientFactory(

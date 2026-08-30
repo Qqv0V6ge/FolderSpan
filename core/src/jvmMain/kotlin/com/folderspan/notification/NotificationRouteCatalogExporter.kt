@@ -1,8 +1,10 @@
 package com.folderspan.notification
 
+import io.github.skeptick.libres.LibresSettings
 import java.io.File
 
 fun main(args: Array<String>) {
+    LibresSettings.languageCode = "zhHans"
     require(args.size in 1..2) {
         "Expected an output path, optionally preceded by a committed catalog path to verify."
     }

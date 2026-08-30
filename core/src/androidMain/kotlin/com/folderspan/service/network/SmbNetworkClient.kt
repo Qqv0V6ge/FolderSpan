@@ -41,9 +41,9 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient, C
             val domain = smbExtras.domain.ifBlank { null }
             val auth = AuthenticationContext(network.username, network.password.toCharArray(), domain)
             session = connection.authenticate(auth)
-            val shareName = smbExtras.share.ifBlank { throw IllegalStateException("SMB 共享名不能为空") }
+            val shareName = smbExtras.share.ifBlank { throw IllegalStateException(AppStrings.ui_smb_share_name_cannot_be_empty) }
             share = session.connectShare(shareName) as DiskShare
-            LogKit.i("SMB 已连接: $host:$port share=$shareName")
+            LogKit.i(AppStrings.ui_smb_connected_arg0_arg1_share_arg2.format(arg0 = (host).toString(), arg1 = (port).toString(), arg2 = (shareName).toString()))
             Result.success(block(share))
         } catch (e: Exception) {
             LogKit.w(AppStrings.ui_smb_operation_failed_arg0.format(arg0 = (e.message).toString()), e)
@@ -197,7 +197,7 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient, C
                             error.status == NtStatus.STATUS_NOT_IMPLEMENTED
                         ) {
                             throw NetworkUnsupportedException(
-                                "SMB 服务器不支持远程复制: ${error.message}"
+                                AppStrings.ui_smb_server_does_not_support_remote_replication_arg0.format(arg0 = (error.message).toString())
                             )
                         }
                         throw error
@@ -280,7 +280,7 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient, C
     }
 
     private fun joinPath(base: String, name: String): String {
-        require(!isUnsafeNetworkPathSegment(name)) { "远程路径段无效" }
+        require(!isUnsafeNetworkPathSegment(name)) { AppStrings.ui_remote_path_invalid }
         val separator = network.pathSeparator
         val normalized = if (base.endsWith(separator)) base else base + separator
         return normalized + name

@@ -1,5 +1,7 @@
 package com.folderspan.service.message
 
+import strings.AppStrings
+
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.test.runTest
@@ -32,7 +34,7 @@ class DeviceMessageTransferCoordinatorTest {
     @Test
     fun multibyteCharactersMayCrossChunksAndTextRemainsLiteral() = runTest {
         val fixture = createLoopbackFixture(chunkBytes = 2)
-        val body = "  你🙂\n<em>literal</em>  "
+        val body = AppStrings.ui_test_device_message_transfer_coordinator_literal
 
         fixture.service.send(ENDPOINT, body, "multibyte-message-01").getOrThrow()
 

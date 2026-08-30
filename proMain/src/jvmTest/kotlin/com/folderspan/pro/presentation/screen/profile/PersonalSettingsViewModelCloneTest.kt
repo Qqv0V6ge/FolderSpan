@@ -25,6 +25,7 @@ import org.junit.runner.Description
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import strings.AppStrings
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PersonalSettingsViewModelCloneTest {
@@ -60,10 +61,10 @@ class PersonalSettingsViewModelCloneTest {
         viewModel.cloneTarget(
             SettingTargetViewData(
                 id = "source-target-id",
-                name = "源设备",
+                name = AppStrings.ui_source_device,
                 deviceKey = "source-device-key",
                 type = "device",
-                description = "源设备描述",
+                description = AppStrings.ui_test_personal_settings_view_model_clone_source_device_description,
             ),
         )
         advanceUntilIdle()
@@ -107,11 +108,11 @@ class PersonalSettingsViewModelCloneTest {
         viewModel.useTarget(
             SettingTargetViewData(
                 id = "source-target-id",
-                name = "源设备",
+                name = AppStrings.ui_source_device,
                 deviceKey = "source-device-key",
                 type = "device",
                 subType = "Android",
-                description = "源设备描述",
+                description = AppStrings.ui_test_personal_settings_view_model_clone_source_device_description,
             ),
         )
         advanceUntilIdle()
@@ -120,7 +121,7 @@ class PersonalSettingsViewModelCloneTest {
         val override = decodeProApiHeaderOverride(settings.getString(KEY_PRO_API_HEADER_OVERRIDE, ""))
         assertEquals("Android", override?.deviceType)
         assertEquals("source-device-key", override?.deviceKey)
-        assertEquals("源设备", override?.deviceName)
+        assertEquals(AppStrings.ui_source_device, override?.deviceName)
     }
 
     @Test
@@ -149,7 +150,7 @@ class PersonalSettingsViewModelCloneTest {
         viewModel.useTarget(
             SettingTargetViewData(
                 id = "source-target-id",
-                name = "源设备",
+                name = AppStrings.ui_source_device,
                 deviceKey = "source-device-key",
                 type = "device",
                 subType = "Android",
@@ -192,7 +193,7 @@ class PersonalSettingsViewModelCloneTest {
         viewModel.useTarget(
             SettingTargetViewData(
                 id = "",
-                name = "源设备",
+                name = AppStrings.ui_source_device,
                 deviceKey = null,
                 type = "device",
                 subType = "Android",
@@ -203,7 +204,7 @@ class PersonalSettingsViewModelCloneTest {
 
         assertEquals(null, settingRepository.lastCloneCommand)
         assertEquals(false, settings.hasKey(KEY_PRO_API_HEADER_OVERRIDE))
-        assertEquals("这份设置暂时不能使用，请换一份设置再试。", viewModel.state.value.feedback?.text)
+        assertEquals(AppStrings.ui_this_settings_snapshot_cannot_be_used_try_another_one, viewModel.state.value.feedback?.text)
     }
 
     @Test
@@ -232,7 +233,7 @@ class PersonalSettingsViewModelCloneTest {
         viewModel.useTarget(
             SettingTargetViewData(
                 id = "source-target-id",
-                name = "源设备",
+                name = AppStrings.ui_source_device,
                 deviceKey = null,
                 type = "device",
                 subType = "Android",
@@ -269,7 +270,7 @@ class PersonalSettingsViewModelCloneTest {
         assertEquals(false, settings.hasKey(KEY_PRO_API_HEADER_OVERRIDE))
         assertEquals(null, settingRepository.deletedTargetId)
         assertEquals(null, viewModel.state.value.activeRequestHeaderDeviceKey)
-        assertEquals("已恢复这台设备原来的设置。", viewModel.state.value.feedback?.text)
+        assertEquals(AppStrings.ui_this_device_has_been_restored_its_original_settings, viewModel.state.value.feedback?.text)
     }
 
     @Test
@@ -296,7 +297,7 @@ class PersonalSettingsViewModelCloneTest {
         viewModel.cloneTarget(
             SettingTargetViewData(
                 id = "source-target-id",
-                name = "源设备",
+                name = AppStrings.ui_source_device,
                 deviceKey = null,
                 type = null,
                 description = null,

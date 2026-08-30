@@ -1,5 +1,7 @@
 package com.folderspan.service.http.server.templates.route
 
+import strings.AppStrings
+
 import com.folderspan.service.http.server.templates.BaseTemplate
 import com.folderspan.service.http.server.templates.PageAssets
 import com.folderspan.service.http.server.templates.SvgIcon
@@ -16,7 +18,7 @@ class WaitingTemplate : BaseTemplate() {
     fun render(assets: PageAssets = PageAssets()): HTML.() -> Unit = {
         lang = "zh"
         head {
-            applyCommonHead("文件准备中", assets)
+            applyCommonHead(AppStrings.ui_file_preparation_in_progress, assets)
             meta { httpEquiv = "refresh"; content = "5" }
         }
         body {
@@ -42,14 +44,14 @@ class WaitingTemplate : BaseTemplate() {
 
                     h1 {
                         classes = setOf("form-title")
-                        +"文件准备中"
+                        +AppStrings.ui_file_preparation_in_progress
                     }
 
                     p {
                         classes = setOf("form-subtitle")
                         attributes["role"] = "status"
                         attributes["aria-live"] = "polite"
-                        +"对方正在准备文件，请稍候片刻..."
+                        +AppStrings.ui_opponent_is_preparing_a_file_please_wait_a_moment
                     }
 
                     div {

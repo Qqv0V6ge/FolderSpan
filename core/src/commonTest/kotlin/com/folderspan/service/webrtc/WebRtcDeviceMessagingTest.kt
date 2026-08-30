@@ -1,5 +1,7 @@
 package com.folderspan.service.webrtc
 
+import strings.AppStrings
+
 import com.folderspan.service.message.DEVICE_MESSAGE_MAX_BODY_BYTES
 import com.folderspan.service.message.DeviceMessageClient
 import com.folderspan.service.message.DeviceMessageEndpointIdentity
@@ -70,12 +72,12 @@ class WebRtcDeviceMessagingTest {
         val longBody = "x".repeat(DEVICE_MESSAGE_MAX_BODY_BYTES)
         val results = listOf(
             async { a.service.send(a.outgoingIdentity, longBody, "webrtc-long-message-001").getOrThrow() },
-            async { b.service.send(b.outgoingIdentity, "  你好🙂\n<em>literal</em>  ", "webrtc-small-message-01").getOrThrow() },
+            async { b.service.send(b.outgoingIdentity, AppStrings.ui_test_webrtc_device_message_whitespace_html_chinese_emoji, "webrtc-small-message-01").getOrThrow() },
         ).awaitAll()
 
         assertTrue(results.all { it.status == DeviceMessageStatus.Delivered })
         assertEquals(longBody, b.incomingStore.page("device-a", 10).single().body)
-        assertEquals("  你好🙂\n<em>literal</em>  ", a.incomingStore.page("device-b", 10).single().body)
+        assertEquals(AppStrings.ui_test_webrtc_device_message_whitespace_html_chinese_emoji, a.incomingStore.page("device-b", 10).single().body)
     }
 
     @Test

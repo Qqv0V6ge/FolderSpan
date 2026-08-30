@@ -6,6 +6,7 @@ import korlibs.crypto.SHA256
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import strings.AppStrings
 
 data class EditorFileHashes(
     val md5: String,
@@ -38,7 +39,7 @@ class EditorFileHashAnalyzer(
             val end = minOf(offset + chunkSize, initialSnapshot.size)
             val bytes = source.readRange(offset, end).getOrThrow()
             check(bytes.size.toLong() == end - offset) {
-                "读取的数据长度与请求范围不匹配"
+                AppStrings.ui_length_of_the_read_data_does_not_match_the_request_range
             }
             md5.update(bytes)
             sha1.update(bytes)

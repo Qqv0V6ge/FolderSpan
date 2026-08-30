@@ -208,13 +208,13 @@ class MultiPeerWebRtcControllerTest {
 
     @Test
     fun fileReadFailureKeepsUnderlyingReason() {
-        val error = IllegalStateException("文件仅保存在本地，不在内存中")
+        val error = IllegalStateException(AppStrings.ui_the_file_is_saved_locally_not_in_memory)
 
         val formatted = formatWebRtcFileReadFailure(error)
 
         assertEquals(
             AppStrings.webrtc_read_file_failed_with_detail.format(
-                detail = "文件仅保存在本地，不在内存中"
+                detail = AppStrings.ui_the_file_is_saved_locally_not_in_memory
             ),
             formatted,
         )
@@ -440,13 +440,13 @@ class MultiPeerWebRtcControllerTest {
                 localSendsPayload = false,
             )
 
-            val cancelResult = controller.cancelFileStreamTransfer("transfer-cancel", "用户取消传输")
+            val cancelResult = controller.cancelFileStreamTransfer("transfer-cancel", AppStrings.ui_test_multi_peer_web_rtc_controller_user_canceled_transmission)
             assertTrue(cancelResult.isSuccess && cancelResult.getOrDefault(false))
 
             val error = assertFailsWith<CancellationException> {
                 controller.awaitFileStreamTransferRunning(control)
             }
-            assertEquals("用户取消传输", error.message)
+            assertEquals(AppStrings.ui_test_multi_peer_web_rtc_controller_user_canceled_transmission, error.message)
         } finally {
             scope.cancel()
         }
@@ -464,7 +464,7 @@ class MultiPeerWebRtcControllerTest {
             )
 
             assertTrue(result.isFailure)
-            assertEquals("等待文件流控制超时", result.exceptionOrNull()?.message)
+            assertEquals(AppStrings.webrtc_file_stream_control_timeout, result.exceptionOrNull()?.message)
         } finally {
             scope.cancel()
         }
@@ -482,12 +482,12 @@ class MultiPeerWebRtcControllerTest {
                 localSendsPayload = true,
             )
 
-            controller.failFileStreamTransferControlsForPeer("peer-c", "连接已关闭")
+            controller.failFileStreamTransferControlsForPeer("peer-c", AppStrings.ui_connection_closed)
 
             val error = assertFailsWith<CancellationException> {
                 controller.awaitFileStreamTransferRunning(control)
             }
-            assertEquals("连接已关闭", error.message)
+            assertEquals(AppStrings.ui_connection_closed, error.message)
         } finally {
             scope.cancel()
         }

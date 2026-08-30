@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.webrtc
 
+import strings.AppStrings
+
 import com.folderspan.data.main.webrtc.WebRtcRoomSource
 import com.folderspan.service.webrtc.WebRtcRoomConnectionTestResult
 import com.folderspan.test.ChineseLocalizationTest
@@ -49,7 +51,7 @@ class WebRtcRoomEditScreenTest : ChineseLocalizationTest() {
     @Test
     fun connectionTestMessageMapsSuccess() {
         assertEquals(
-            "连接成功",
+            AppStrings.ui_connection_successful,
             webRtcRoomConnectionTestMessage(WebRtcRoomConnectionTestResult.Success)
         )
     }
@@ -57,7 +59,7 @@ class WebRtcRoomEditScreenTest : ChineseLocalizationTest() {
     @Test
     fun connectionTestMessageMapsFetchFailureToBrowserHint() {
         assertEquals(
-            "连接失败：浏览器无法访问目标服务（请检查 endpoint / CORS / HTTPS 证书）",
+            AppStrings.ui_connection_failed_browser_cannot_access_target_service_check_endpoint,
             webRtcRoomConnectionTestMessage(
                 WebRtcRoomConnectionTestResult.Failure("Failed to fetch")
             )

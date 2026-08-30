@@ -1,5 +1,7 @@
 package com.folderspan.routes
 
+import strings.AppStrings
+
 import com.folderspan.utils.FileAccessPermission
 import com.folderspan.exception.EmptyDataException
 import com.folderspan.service.data.SerializableResult
@@ -15,7 +17,7 @@ import kotlin.test.assertIs
 class RawHttpFileRoutesTest {
     @Test
     fun fileFailureMapsMissingFileMessagesToNotFound() {
-        listOf("找不到文件", "文件不存在").forEach { message ->
+        listOf(AppStrings.ui_not_found_file, AppStrings.ui_file_does_not_exist).forEach { message ->
             val response = fileFailure(
                 Result.failure<Unit>(Exception(message))
             )

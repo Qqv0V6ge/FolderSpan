@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.buttons
 
+import strings.AppStrings
+
 import com.folderspan.data.file.FileFilterType
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.file.displayName
@@ -26,7 +28,7 @@ class FileFilterButtonGroupUiStateTest {
             filterFileTypes = listOf(
                 FileFilter(
                     id = 1L,
-                    name = "图片",
+                    name = AppStrings.ui_pictures,
                     type = FileFilterType.Image,
                     extensions = listOf(".png"),
                     icon = null,

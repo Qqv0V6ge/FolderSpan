@@ -18,6 +18,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.io.EOFException
+import strings.AppStrings
 
 internal fun httpSegmentCount(totalBytes: Long, segmentBytes: Int): Int {
     if (totalBytes <= 0L) return 0
@@ -171,7 +172,7 @@ internal suspend fun streamHttpRangeToFile(
                 onBytesWritten = onBytesWritten,
             )
             if (write.isFailure || !write.getOrDefault(false)) {
-                throw write.exceptionOrNull() ?: Exception("写入失败")
+                throw write.exceptionOrNull() ?: Exception(AppStrings.ui_write_failed)
             }
             Result.success(true)
         }
@@ -194,7 +195,7 @@ internal suspend fun ByteReadChannel.readHttpRawByteRangeInto(
     endOfStreamMessage: String,
 ): Long {
     if (expectedLength != target.size.toLong()) {
-        throw IllegalArgumentException("目标缓冲区长度不匹配")
+        throw IllegalArgumentException(AppStrings.ui_target_buffer_length_mismatch)
     }
     var remaining = expectedLength
     var totalRead = 0L

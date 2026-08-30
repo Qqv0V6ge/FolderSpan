@@ -129,7 +129,7 @@ class BookmarkManageScreen : AppScreenRoute {
                     title = {
                         Text(
                             when {
-                                isSelectionMode -> AppStrings.ui_arg0_items_selected_eeeea2a7.format(arg0 = (selectedIds.size).toString())
+                                isSelectionMode -> AppStrings.ui_selected_item_count_arg0.format(arg0 = (selectedIds.size).toString())
                                 isSortMode -> AppStrings.ui_drag_sort
                                 deskType is Device -> AppStrings.ui_arg0_bookmark_management.format(arg0 = (deskType as Device).name)
                                 else -> AppStrings.ui_bookmark_management
@@ -259,7 +259,7 @@ class BookmarkManageScreen : AppScreenRoute {
                         ExtendedFloatingActionButton(
                             onClick = { showAddDialog = true },
                             icon = { Icon(Icons.Default.Add, contentDescription = AppStrings.ui_add_bookmark) },
-                            text = { Text(AppStrings.ui_new_2cd9e6ce) },
+                            text = { Text(AppStrings.ui_create_new_action) },
                         )
                     }
                 }

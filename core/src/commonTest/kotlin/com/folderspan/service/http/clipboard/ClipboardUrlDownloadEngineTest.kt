@@ -1,5 +1,7 @@
 package com.folderspan.service.http.clipboard
 
+import strings.AppStrings
+
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandler
@@ -108,7 +110,7 @@ class ClipboardUrlDownloadEngineTest {
                     )
                 }
 
-                else -> error("未知总大小时不应发起分段请求")
+                else -> error(AppStrings.ui_test_clipboard_url_download_engine_unknown_total_size_should_not_initiate)
             }
         }
 
@@ -214,7 +216,7 @@ class ClipboardUrlDownloadEngineTest {
         val result = ClipboardUrlDownloadEngine(
             clientProvider = { client },
             stagingFactory = MemoryClipboardDownloadStagingFactory(),
-            retryDelay = { error("不应重试") },
+            retryDelay = { error(AppStrings.ui_test_clipboard_url_download_engine_should_not_retry) },
         ).download(config())
         assertEquals(ClipboardUrlDownloadError.HtmlContent, assertIs<ClipboardUrlDownloadResult.Failure>(result).error)
         assertEquals(1, calls)
@@ -285,7 +287,7 @@ class ClipboardUrlDownloadEngineTest {
 
                 "bytes=0-3" -> rangeResponse(0, 3, "ABCD")
                 "bytes=4-7" -> rangeResponse(4, 7, "EFGH")
-                else -> error("意外范围")
+                else -> error(AppStrings.ui_test_clipboard_url_download_engine_unexpected_range)
             }
         }
 
@@ -310,7 +312,7 @@ class ClipboardUrlDownloadEngineTest {
                 "bytes=0-0" -> rangeResponse(0, 0, "A")
                 "bytes=0-3" -> rangeResponse(0, 3, "ABCD")
                 "bytes=4-7" -> rangeResponse(4, 7, "EFGH")
-                else -> error("意外范围")
+                else -> error(AppStrings.ui_test_clipboard_url_download_engine_unexpected_range)
             }
         }
         val result = ClipboardUrlDownloadEngine(
@@ -376,7 +378,7 @@ class ClipboardUrlDownloadEngineTest {
                         ),
                     )
                 }
-                else -> error("意外范围")
+                else -> error(AppStrings.ui_test_clipboard_url_download_engine_unexpected_range)
             }
         }
         val result = ClipboardUrlDownloadEngine(

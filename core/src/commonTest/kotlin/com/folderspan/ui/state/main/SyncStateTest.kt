@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.main
 
+import strings.AppStrings
+
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.test.ChineseLocalizationTest
 import kotlin.test.Test
@@ -42,7 +44,7 @@ class SyncStateTest : ChineseLocalizationTest() {
             targetPath = "/remote/source",
         )
 
-        assertEquals("来源与目标不能相同", error)
+        assertEquals(AppStrings.ui_source_target_cannot_same, error)
     }
 
     @Test
@@ -57,7 +59,7 @@ class SyncStateTest : ChineseLocalizationTest() {
             )
         )
         assertEquals(
-            "目标设备不存在",
+            AppStrings.ui_target_device_does_not_exist,
             syncTargetEndpointReadinessError(
                 type = SyncEndpointType.Device,
                 exists = false,
@@ -66,7 +68,7 @@ class SyncStateTest : ChineseLocalizationTest() {
             )
         )
         assertEquals(
-            "目标设备不在线",
+            AppStrings.ui_test_sync_state_target_device_is_offline,
             syncTargetEndpointReadinessError(
                 type = SyncEndpointType.Device,
                 exists = true,
@@ -75,7 +77,7 @@ class SyncStateTest : ChineseLocalizationTest() {
             )
         )
         assertEquals(
-            "目标设备未连接",
+            AppStrings.webrtc_target_device_not_connected,
             syncTargetEndpointReadinessError(
                 type = SyncEndpointType.Device,
                 exists = true,
@@ -84,7 +86,7 @@ class SyncStateTest : ChineseLocalizationTest() {
             )
         )
         assertEquals(
-            "目标网络盘不存在",
+            AppStrings.ui_target_network_disk_does_not_exist,
             syncTargetEndpointReadinessError(
                 type = SyncEndpointType.Network,
                 exists = false,
@@ -93,7 +95,7 @@ class SyncStateTest : ChineseLocalizationTest() {
             )
         )
         assertEquals(
-            "目标网络盘未连接",
+            AppStrings.ui_test_sync_state_target_network_drive_not_connected,
             syncTargetEndpointReadinessError(
                 type = SyncEndpointType.Network,
                 exists = true,
@@ -108,13 +110,13 @@ class SyncStateTest : ChineseLocalizationTest() {
         assertEquals(null, syncTargetEndpointMissingError(SyncEndpointType.Local, exists = false))
         assertEquals(null, syncTargetEndpointMissingError(SyncEndpointType.Device, exists = true))
         assertEquals(null, syncTargetEndpointMissingError(SyncEndpointType.Network, exists = true))
-        assertEquals("目标设备不存在", syncTargetEndpointMissingError(SyncEndpointType.Device, exists = false))
-        assertEquals("目标网络盘不存在", syncTargetEndpointMissingError(SyncEndpointType.Network, exists = false))
+        assertEquals(AppStrings.ui_target_device_does_not_exist, syncTargetEndpointMissingError(SyncEndpointType.Device, exists = false))
+        assertEquals(AppStrings.ui_target_network_disk_does_not_exist, syncTargetEndpointMissingError(SyncEndpointType.Network, exists = false))
     }
 
     @Test
     fun syncSkippedMessageWrapsEndpointReadinessReason() {
-        assertEquals("已跳过：目标设备未连接", syncSkippedMessage("目标设备未连接"))
+        assertEquals(AppStrings.ui_test_sync_state_target_device_not_connected, syncSkippedMessage(AppStrings.webrtc_target_device_not_connected))
     }
 
     @Test

@@ -1,5 +1,7 @@
 package com.folderspan.service.http.client
 
+import strings.AppStrings
+
 import com.folderspan.service.operation.HttpTransferRuntimeMemoryStatus
 import com.folderspan.service.operation.HttpTransferRuntimeTuning
 import com.folderspan.ui.state.main.DeviceEndpointUnavailableException
@@ -166,14 +168,14 @@ class DeviceDirectPathCopyChunkPlanTest {
 
     @Test
     fun streamFallbackSkipsTaskLevelEndpointFailures() {
-        assertFalse(shouldFallbackDeviceDirectStreamFailure(DeviceEndpointUnavailableException("源设备已断开连接")))
-        assertFalse(shouldFallbackDeviceDirectStreamFailure(CancellationException("任务已取消")))
+        assertFalse(shouldFallbackDeviceDirectStreamFailure(DeviceEndpointUnavailableException(AppStrings.message_task_source_device_disconnected)))
+        assertFalse(shouldFallbackDeviceDirectStreamFailure(CancellationException(AppStrings.message_task_cancelled)))
         assertTrue(shouldFallbackDeviceDirectStreamFailure(Exception("socket closed")))
     }
 
     @Test
     fun rangeTransferLogsTaskLevelEndpointFailuresAsWarnings() {
-        assertFalse(shouldLogHttpRangeTransferFailureAsError(DeviceEndpointUnavailableException("源设备已断开连接")))
+        assertFalse(shouldLogHttpRangeTransferFailureAsError(DeviceEndpointUnavailableException(AppStrings.message_task_source_device_disconnected)))
         assertTrue(shouldLogHttpRangeTransferFailureAsError(Exception("socket closed")))
     }
 }

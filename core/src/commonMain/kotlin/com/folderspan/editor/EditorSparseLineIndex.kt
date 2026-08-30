@@ -2,6 +2,7 @@ package com.folderspan.editor
 
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import strings.AppStrings
 
 const val EDITOR_LINE_INDEX_CHECKPOINT_LINES: Long = 4096L
 
@@ -134,7 +135,7 @@ class EditorSparseLineIndexer(
         if (checkpoint.lineNumber == targetLine) return@runCatching checkpoint.byteOffset
         scanFrom(checkpoint.byteOffset, checkpoint.lineNumber) { line, offset ->
             if (line == targetLine) offset else null
-        } ?: throw IllegalArgumentException("行号超出文件范围")
+        } ?: throw IllegalArgumentException(AppStrings.ui_line_number_exceeds_file_range)
     }
 
     suspend fun byteToLine(index: EditorSparseLineIndex, targetOffset: Long): Result<Long> = runCatching {

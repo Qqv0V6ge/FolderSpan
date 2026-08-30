@@ -41,6 +41,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
+import strings.AppStrings
 
 data class WebRtcPeerSessionSummary(
     val peer: SignalingDevice,
@@ -253,7 +254,7 @@ abstract class MultiPeerWebRtcControllerCore(
         val mutex = Mutex()
         var paused: Boolean = false
         var cancelled: Boolean = false
-        var cancelReason: String = "任务已取消"
+        var cancelReason: String = AppStrings.message_task_cancelled
     }
 
     internal sealed class OutgoingChunk {
@@ -521,11 +522,11 @@ abstract class MultiPeerWebRtcControllerCore(
 
     protected fun connectPeerInternal(remoteId: String) {
         currentConfig ?: run {
-            _lastError.value = "请先加入房间"
+            _lastError.value = AppStrings.webrtc_join_room_required
             return
         }
         if (remoteId.isBlank()) {
-            _lastError.value = "远端 Device ID 不能为空"
+            _lastError.value = AppStrings.ui_remote_device_id_cannot_be_empty
             return
         }
         val session = ensureSession(remoteId)
@@ -559,20 +560,20 @@ abstract class MultiPeerWebRtcControllerCore(
         pendingInboundApprovalIds.clear()
         approvedPeerIds.clear()
         peerDeviceAuthTokens.clear()
-        failPendingDeviceRpcRequests("房间连接已关闭")
+        failPendingDeviceRpcRequests(AppStrings.ui_room_connection_is_closed)
         scope.launch {
-            failPendingPeerAccessTokenRequests(reason = "房间连接已关闭")
+            failPendingPeerAccessTokenRequests(reason = AppStrings.ui_room_connection_is_closed)
         }
         scope.launch {
-            failPendingFileStreamWaiters("房间连接已关闭")
+            failPendingFileStreamWaiters(AppStrings.ui_room_connection_is_closed)
         }
         scope.launch {
-            failAllFileStreamTransferControls("房间连接已关闭")
+            failAllFileStreamTransferControls(AppStrings.ui_room_connection_is_closed)
         }
         sessions.forEach { session ->
             session.manualDisconnect = true
             session.connectRequested = false
-            closeSessionResources(session, reason = "房间连接已关闭")
+            closeSessionResources(session, reason = AppStrings.ui_room_connection_is_closed)
         }
 
         _availablePeers.value = emptyList()
@@ -613,7 +614,7 @@ abstract class MultiPeerWebRtcControllerCore(
         }.launchIn(scope)
         signalingFailureJob = signaling.failureEvents.onEach { error ->
             if (signalingClient !== signaling) return@onEach
-            _lastError.value = error.message ?: "HTTP WebRTC 信令连接失败"
+            _lastError.value = error.message ?: AppStrings.ui_http_webrtc_signaling_connection_failed
             _connectionStatus.value = WebRtcConnectionStatus.Error
         }.launchIn(scope)
         signalingClosedJob = signaling.closedEvents.onEach {
@@ -641,7 +642,7 @@ abstract class MultiPeerWebRtcControllerCore(
         connectBrowserHttpSignaling(
             baseUrl = baseUrl,
             role = HttpWebRtcSignalingRole.Host,
-            incompleteMessage = "浏览器 WebRTC 连接参数不完整"
+            incompleteMessage = AppStrings.ui_webrtc_connection_parameters_are_incomplete
         )
     }
 
@@ -649,7 +650,7 @@ abstract class MultiPeerWebRtcControllerCore(
         connectBrowserHttpSignaling(
             baseUrl = baseUrl,
             role = HttpWebRtcSignalingRole.Browser,
-            incompleteMessage = "浏览器 WebRTC 服务器地址不能为空"
+            incompleteMessage = AppStrings.ui_webrtc_server_address_cannot_be_empty
         )
     }
 
@@ -705,7 +706,7 @@ abstract class MultiPeerWebRtcControllerCore(
         }.launchIn(scope)
         signalingFailureJob = signaling.failureEvents.onEach { error ->
             if (signalingClient !== signaling) return@onEach
-            _lastError.value = error.message ?: "HTTP WebRTC 信令连接失败"
+            _lastError.value = error.message ?: AppStrings.ui_http_webrtc_signaling_connection_failed
             _connectionStatus.value = WebRtcConnectionStatus.Error
         }.launchIn(scope)
         signalingClosedJob = signaling.closedEvents.onEach {
@@ -744,7 +745,7 @@ abstract class MultiPeerWebRtcControllerCore(
         LogKit.w("WebRTC room disconnected: $reason")
         disconnectInternal(clearConfig = false, clearTransfers = true)
         _connectionStatus.value = WebRtcConnectionStatus.Disconnected
-        _lastError.value = "WebRTC 房间连接已关闭，请手动重新连接"
+        _lastError.value = AppStrings.ui_webrtc_room_connection_is_closed_please_manually_reconnect
     }
 
     private fun handleUnexpectedPeerDisconnect(
@@ -765,7 +766,7 @@ abstract class MultiPeerWebRtcControllerCore(
         session.connectRequested = false
         session.status = status
         _lastError.value =
-            "与设备 ${session.peer.name?.takeIf { it.isNotBlank() } ?: session.remoteId} 的连接已断开，请手动重新连接"
+            AppStrings.ui_the_connection_to_the_device_arg0_has_been_disconnected_please_manually.format(arg0 = (session.peer.name?.takeIf { it.isNotBlank() } ?: session.remoteId).toString())
         publishPeerSessionStates()
     }
 
@@ -823,7 +824,7 @@ abstract class MultiPeerWebRtcControllerCore(
                         remoteId = remote.id,
                         result = authToken
                             ?.let { Result.success(it) }
-                            ?: Result.failure(IllegalStateException("远端未签发访问令牌"))
+                            ?: Result.failure(IllegalStateException(AppStrings.ui_remote_access_token_not_issued))
                     )
                     publishPeerSessionStates()
                     if (shouldReconnectAfterConnectApproved(isConnected, pendingAccessTokenRequest)) {
@@ -841,7 +842,7 @@ abstract class MultiPeerWebRtcControllerCore(
                 scope.launch {
                     val pendingAccessTokenRequest = completePendingPeerAccessTokenRequest(
                         remoteId = remote.id,
-                        result = Result.failure(IllegalStateException(message.errorMessage ?: "远端拒绝签发访问令牌"))
+                        result = Result.failure(IllegalStateException(message.errorMessage ?: AppStrings.ui_remote_reject_issuing_access_token))
                     )
                     if (shouldDisconnectOnConnectRejected(isConnected, pendingAccessTokenRequest)) {
                         approvedPeerIds.remove(remote.id)
@@ -852,7 +853,7 @@ abstract class MultiPeerWebRtcControllerCore(
                         closeSessionPeerConnection(session)
                     }
                     publishPeerSessionStates()
-                    _lastError.value = message.errorMessage ?: "远端拒绝了连接请求"
+                    _lastError.value = message.errorMessage ?: AppStrings.ui_remote_rejected_connection_request
                 }
             }
 
@@ -860,8 +861,8 @@ abstract class MultiPeerWebRtcControllerCore(
                 val sdp = message.sdp ?: return
                 val remote = message.from ?: return
                 if (remote.id !in approvedPeerIds) {
-                    _lastError.value = "未获授权的 WebRTC 连接请求"
-                    LogKit.w("忽略未授权 offer: remote=${remote.id}")
+                    _lastError.value = AppStrings.ui_unauthorised_webrtc_connection_request
+                    LogKit.w(AppStrings.ui_ignore_unauthorized_offer_remote_arg0.format(arg0 = (remote.id).toString()))
                     return
                 }
                 val session = ensureSession(remote.id, remote)
@@ -894,8 +895,8 @@ abstract class MultiPeerWebRtcControllerCore(
                     }.onFailure { error ->
                         session.status = WebRtcConnectionStatus.Error
                         publishPeerSessionStates()
-                        _lastError.value = error.message ?: "处理 offer 失败"
-                        LogKit.w("处理 WebRTC offer 失败: remote=${session.remoteId} ${error.message}")
+                        _lastError.value = error.message ?: AppStrings.ui_process_offer_failure
+                        LogKit.w(AppStrings.ui_handling_webrtc_offer_failure_remote_arg0_arg1.format(arg0 = (session.remoteId).toString(), arg1 = (error.message).toString()))
                     }
                 }
             }
@@ -912,8 +913,8 @@ abstract class MultiPeerWebRtcControllerCore(
                     }.onFailure { error ->
                         session.status = WebRtcConnectionStatus.Error
                         publishPeerSessionStates()
-                        _lastError.value = error.message ?: "处理 answer 失败"
-                        LogKit.w("处理 WebRTC answer 失败: remote=${session.remoteId} ${error.message}")
+                        _lastError.value = error.message ?: AppStrings.ui_processing_answer_failed
+                        LogKit.w(AppStrings.ui_processing_webrtc_answer_failure_remote_arg0_arg1.format(arg0 = (session.remoteId).toString(), arg1 = (error.message).toString()))
                     }
                 }
             }
@@ -936,7 +937,7 @@ abstract class MultiPeerWebRtcControllerCore(
                     runCatching {
                         session.peerConnection?.addIceCandidate(iceCandidate)
                     }.onFailure { error ->
-                        LogKit.w("添加 ICE 失败: remote=${session.remoteId} ${error.message}")
+                        LogKit.w(AppStrings.ui_add_ice_failure_remote_arg0_arg1.format(arg0 = (session.remoteId).toString(), arg1 = (error.message).toString()))
                     }
                 }
             }
@@ -949,19 +950,19 @@ abstract class MultiPeerWebRtcControllerCore(
                 approvedPeerIds.remove(remoteId)
                 peerDeviceAuthTokens.remove(remoteId)
                 scope.launch {
-                    failPendingPeerAccessTokenRequests(remoteId = remoteId, reason = "远端已离线")
+                    failPendingPeerAccessTokenRequests(remoteId = remoteId, reason = AppStrings.ui_remote_is_offline)
                 }
                 peerSessions.remove(remoteId)?.let { session ->
                     session.manualDisconnect = true
                     session.connectRequested = false
-                    failActiveTransfersForPeer(remoteId, "远端已离线")
-                    closeSessionResources(session, reason = "远端已离线")
+                    failActiveTransfersForPeer(remoteId, AppStrings.ui_remote_is_offline)
+                    closeSessionResources(session, reason = AppStrings.ui_remote_is_offline)
                 }
                 publishPeerSessionStates()
             }
 
             "error" -> {
-                _lastError.value = message.errorMessage ?: message.code ?: "信令错误"
+                _lastError.value = message.errorMessage ?: message.code ?: AppStrings.webrtc_signaling_error
                 _connectionStatus.value = WebRtcConnectionStatus.Error
             }
         }
@@ -998,7 +999,7 @@ abstract class MultiPeerWebRtcControllerCore(
             session.peerConnection = null
             session.status = WebRtcConnectionStatus.Error
             publishPeerSessionStates()
-            _lastError.value = "创建 PeerConnection 失败: ${error.message ?: "unknown"}"
+            _lastError.value = AppStrings.ui_peerconnection_failed_arg0.format(arg0 = (error.message ?: "unknown").toString())
             return
         }
         val generation = session.generation
@@ -1150,8 +1151,8 @@ abstract class MultiPeerWebRtcControllerCore(
                 session.started = false
                 session.status = WebRtcConnectionStatus.Error
                 publishPeerSessionStates()
-                _lastError.value = error.message ?: "创建 offer 失败"
-                LogKit.w("创建 WebRTC offer 失败: remote=${session.remoteId} ${error.message}")
+                _lastError.value = error.message ?: AppStrings.ui_create_offer_failure
+                LogKit.w(AppStrings.ui_creating_webrtc_offer_failed_remote_arg0_arg1.format(arg0 = (session.remoteId).toString(), arg1 = (error.message).toString()))
             }
         }
     }
@@ -1526,7 +1527,7 @@ abstract class MultiPeerWebRtcControllerCore(
         val reason = control.mutex.withLock {
             if (control.cancelled) control.cancelReason else null
         } ?: return
-        throw CancellationException(reason.ifBlank { "任务已取消" })
+        throw CancellationException(reason.ifBlank { AppStrings.message_task_cancelled })
     }
 
     internal suspend fun awaitFileStreamTransferRunning(

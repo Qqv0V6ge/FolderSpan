@@ -124,7 +124,7 @@ internal class FileOperationIgnoreResolver(
         val result = reader.downloadFileByChunks(task, file) { chunk, _ ->
             totalBytes += chunk.size
             if (totalBytes > IGNORE_FILE_OPERATION_MAX_BYTES) {
-                Result.failure(IllegalArgumentException("ignore 文件不可读取"))
+                Result.failure(IllegalArgumentException(AppStrings.operation_ignore_file_unreadable))
             } else {
                 chunks.add(chunk)
                 Result.success(Unit)

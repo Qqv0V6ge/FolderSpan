@@ -84,8 +84,11 @@ actual object FileUtils {
         }
 
         val message = memoryResult.exceptionOrNull()?.message.orEmpty()
-        return if (message.contains("仅有元数据")) {
-            Result.failure(Exception("文件仅保存在本地，不在内存中"))
+        return if (
+            message.contains(AppStrings.ui_only_metadata) ||
+            message.contains(AppStrings.ui_only_metadata)
+        ) {
+            Result.failure(Exception(AppStrings.ui_the_file_is_saved_locally_not_in_memory))
         } else {
             memoryResult
         }
@@ -99,9 +102,9 @@ actual object FileUtils {
     ): Result<ByteArray> =
         run {
             if (!hasFileAccess(permission)) return@run deniedFileAccessResult()
-            if (start !in 0..end) return@run Result.failure(Exception("无效的范围"))
+            if (start !in 0..end) return@run Result.failure(Exception(AppStrings.ui_invalid_range))
             val bytes = readFile(permission, path).getOrElse { item -> return@run Result.failure(item) }
-            if (end > bytes.size.toLong()) return@run Result.failure(Exception("无效的范围"))
+            if (end > bytes.size.toLong()) return@run Result.failure(Exception(AppStrings.ui_invalid_range))
             Result.success(bytes.copyOfRange(start.toInt(), end.toInt()))
         }
 
@@ -115,7 +118,7 @@ actual object FileUtils {
             return@flow
         }
         if (chunkSize <= 0L || chunkSize > Int.MAX_VALUE.toLong()) {
-            emit(Result.failure(Exception("无效的块大小")))
+            emit(Result.failure(Exception(AppStrings.ui_invalid_block_size)))
             return@flow
         }
         val info = WebInMemoryFileStore.get(path).getOrNull()
@@ -172,13 +175,13 @@ actual object FileUtils {
             return@flow
         }
         if (chunkSize <= 0L || chunkSize > Int.MAX_VALUE.toLong() || start < 0L || end < start) {
-            emit(Result.failure(Exception("无效的范围")))
+            emit(Result.failure(Exception(AppStrings.ui_invalid_range)))
             return@flow
         }
         val info = WebInMemoryFileStore.get(path).getOrNull()
         if (info != null && !info.isDirectory && WebInMemoryFileStore.hasExternalFileSource(path)) {
             if (end > info.size) {
-                emit(Result.failure(Exception("无效的范围")))
+                emit(Result.failure(Exception(AppStrings.ui_invalid_range)))
                 return@flow
             }
             var offset = start
@@ -201,7 +204,7 @@ actual object FileUtils {
             return@flow
         }
         if (end > allBytes.size.toLong()) {
-            emit(Result.failure(Exception("无效的范围")))
+            emit(Result.failure(Exception(AppStrings.ui_invalid_range)))
             return@flow
         }
         var offset = start
@@ -245,7 +248,7 @@ actual object FileUtils {
             ranges.collect { (offset, data) ->
                 val result = writeBytes(permission, path, fileSize, data, offset)
                 if (result.isFailure || !result.getOrDefault(false)) {
-                    throw (result.exceptionOrNull() ?: Exception("写入失败"))
+                    throw (result.exceptionOrNull() ?: Exception(AppStrings.ui_write_failed))
                 }
                 onRangeWritten(offset, data.size)
             }
@@ -278,7 +281,7 @@ actual object FileUtils {
             writeChunk = { offset, data ->
                 val result = WebInMemoryFileStore.writeBytesMetadataOnly(path, fileSize, data.size, offset)
                 if (result.isFailure || !result.getOrDefault(false)) {
-                    throw (result.exceptionOrNull() ?: Exception("写入失败"))
+                    throw (result.exceptionOrNull() ?: Exception(AppStrings.ui_write_failed))
                 }
                 WebFileSystemApiStore.persistLocalFile(
                     path = path,
@@ -304,7 +307,7 @@ actual object FileUtils {
         requireFileAccess(permission)
         val bytes = readFile(permission, path).getOrElse { item -> throw item }
         val content = runCatching { bytes.decodeToString() }.getOrElse { item ->
-            throw Exception(item.message ?: "读取文件失败", item)
+            throw Exception(item.message ?: AppStrings.file_read_failed, item)
         }
         return content.split("\n")
     }

@@ -1,5 +1,8 @@
 package com.folderspan.pro.data.remote.api
 
+import strings.AppStrings
+
+import com.folderspan.pro.test.ChineseLocalizationTest
 import com.folderspan.pro.core.common.ApiResult
 import com.folderspan.pro.core.network.GatewayConfig
 import com.folderspan.pro.core.network.RequestSigningConfig
@@ -43,7 +46,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.test.assertFailsWith
 
-class FeedbackApiServiceTest {
+class FeedbackApiServiceTest : ChineseLocalizationTest() {
     @Test
     fun routeBuilderBuildsEveryFeedbackRouteFromConfig() {
         val routes = RouteBuilder(
@@ -295,7 +298,7 @@ class FeedbackApiServiceTest {
             MockEngine { request ->
                 gatewayRequests += request
                 respond(
-                    content = """{"code":0,"msg":"OK","data":{"uuid":"file","originalName":"截图.png","contentType":"image/png","size":4,"url":"https://objects.example.test/report/file.png?signature=test","expiresAt":"2026-08-15T04:00:00Z"}}""",
+                    content = AppStrings.ui_test_feedback_api_file_upload_response_json,
                     status = HttpStatusCode.OK,
                     headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
                 )
@@ -337,7 +340,7 @@ class FeedbackApiServiceTest {
         val download = assertIs<com.folderspan.pro.domain.model.FeedbackDownload>(
             assertIs<ApiResult.Success<*>>(result).data,
         )
-        assertEquals("截图.png", download.fileName)
+        assertEquals(AppStrings.ui_test_feedback_api_service_creenshot_png, download.fileName)
         assertEquals("image/png", download.contentType)
         assertTrue(download.bytes.contentEquals(fileBytes))
         assertRequest(
@@ -465,7 +468,7 @@ class FeedbackApiServiceTest {
     @Test
     fun contentDispositionParserPrefersEncodedAndRemovesPathsAndControls() {
         assertEquals(
-            "报告 1.pdf",
+            AppStrings.ui_test_index_template_report_1_pdf,
             parseFeedbackContentDispositionFileName(
                 "attachment; filename=ignored.txt; filename*=UTF-8''folder%2F%E6%8A%A5%E5%91%8A%201.pdf",
             ),

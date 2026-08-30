@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import strings.AppStrings
 
 private const val EDITOR_BACKUP_DIRECTORY = "file-editor-backups"
 private const val EDITOR_COMPLETE_BACKUP_EXTENSION = ".full.bak"
@@ -70,10 +71,10 @@ class ApplicationPrivateEditorBackupStore : EditorBackupStore {
                         offset += chunk.size
                     }
                 }
-                check(offset == size) { "完整备份读取长度不匹配" }
+                check(offset == size) { AppStrings.ui_complete_backup_read_length_mismatch }
             }
             check(FileUtils.writeByteRanges(FileAccessPermission.Allowed, path, size, ranges) { _, _ -> }.getOrThrow()) {
-                "无法写入完整备份"
+                AppStrings.ui_unable_to_write_a_complete_backup
             }
             EditorBackupHandle(id, path, EditorBackupMode.CompleteFile, size)
         }
@@ -99,7 +100,7 @@ class ApplicationPrivateEditorBackupStore : EditorBackupStore {
             )
             recreateFile(path)
             check(FileUtils.writeBytes(FileAccessPermission.Allowed, path, payload.size.toLong(), payload, 0L).getOrThrow()) {
-                "无法写入范围备份"
+                AppStrings.ui_the_range_backup_cannot_be_written
             }
             EditorBackupHandle(
                 id = id,
@@ -125,7 +126,7 @@ class ApplicationPrivateEditorBackupStore : EditorBackupStore {
 
     private fun recreateFile(path: String) {
         if (PathUtils.exists(FileAccessPermission.Allowed, path)) FileUtils.deleteFile(FileAccessPermission.Allowed, path).getOrThrow()
-        check(FileUtils.createFile(FileAccessPermission.Allowed, path).getOrThrow()) { "无法创建编辑器备份" }
+        check(FileUtils.createFile(FileAccessPermission.Allowed, path).getOrThrow()) { AppStrings.ui_unable_to_create_an_editor_backup }
     }
 
     private fun backupId(key: String, snapshot: FileEditorSourceSnapshot): String =

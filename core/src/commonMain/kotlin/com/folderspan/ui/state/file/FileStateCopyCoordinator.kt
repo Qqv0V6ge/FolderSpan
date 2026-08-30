@@ -55,7 +55,7 @@ internal class FileStateCopyCoordinator(
         srcFileSimpleInfo: FileSimpleInfo,
         destFileSimpleInfo: FileSimpleInfo,
     ): Result<Boolean> {
-        val cancellation = CancellationException("任务已取消")
+        val cancellation = CancellationException(AppStrings.message_task_cancelled)
 
         suspend fun ensureRunningOrThrow() {
             if (!taskState.awaitIfPaused(task.key)) {
@@ -220,7 +220,7 @@ internal class FileStateCopyCoordinator(
                         )
                     }
 
-                    CopyRoute.Unsupported -> Result.failure(Exception("不支持复制"))
+                    CopyRoute.Unsupported -> Result.failure(Exception(AppStrings.ui_not_supported_for_copying))
                 }
             }
             if (result.isFailure && result.exceptionOrNull() is CancellationException) throw cancellation
@@ -262,7 +262,7 @@ internal class FileStateCopyCoordinator(
         sourceDesk: DiskBase,
         targetDesk: DiskBase,
     ): Result<Boolean> {
-        val cancellation = CancellationException("任务已取消")
+        val cancellation = CancellationException(AppStrings.message_task_cancelled)
 
         suspend fun ensureRunningOrThrow() {
             if (!taskState.awaitIfPaused(task.key)) {
@@ -377,7 +377,7 @@ internal class FileStateCopyCoordinator(
                         )
                     }
 
-                    CopyRoute.Unsupported -> Result.failure(Exception("不支持复制"))
+                    CopyRoute.Unsupported -> Result.failure(Exception(AppStrings.ui_not_supported_for_copying))
                 }
             }
             if (result.isFailure && result.exceptionOrNull() is CancellationException) throw cancellation
@@ -497,10 +497,10 @@ internal class FileStateCopyCoordinator(
             isSameEndpoint &&
             isParentPath(source.path, destination.path, separator)
         ) {
-            return Result.failure(IllegalArgumentException("目标路径不能位于来源目录内"))
+            return Result.failure(IllegalArgumentException(AppStrings.ui_target_path_cannot_within_source_directory))
         }
         if (source.isDirectory && isSameEndpoint) {
-            return Result.failure(IllegalArgumentException("同一网络端点的目录复制必须按文件任务执行"))
+            return Result.failure(IllegalArgumentException(AppStrings.ui_same_directory_copy_must_be_executed_as_file_task))
         }
 
         if (isSameEndpoint) {
@@ -671,7 +671,7 @@ internal class FileStateCopyCoordinator(
                         startOffset = writeStartOffset,
                     )
                     if (writeResult.isFailure || !writeResult.getOrDefault(false)) {
-                        throw (writeResult.exceptionOrNull() ?: Exception("写入失败"))
+                        throw (writeResult.exceptionOrNull() ?: Exception(AppStrings.ui_write_failed))
                     }
                     writeProgressMutex.withLock {
                         writtenBytes += blockBytes
@@ -722,7 +722,7 @@ internal class FileStateCopyCoordinator(
                             val flushResult = flushRelayBuffer(this)
                             if (flushResult.isFailure) {
                                 return@downloadFileByChunks Result.failure(
-                                    flushResult.exceptionOrNull() ?: Exception("写入失败")
+                                    flushResult.exceptionOrNull() ?: Exception(AppStrings.ui_write_failed)
                                 )
                             }
                         }
@@ -739,12 +739,12 @@ internal class FileStateCopyCoordinator(
             if (error is NetworkUnsupportedException) {
                 return null
             }
-            return Result.failure(error ?: Exception("流式中继失败"))
+            return Result.failure(error ?: Exception(AppStrings.ui_flow_relay_failed))
         }
 
         val finalFlush = coroutineScope { flushRelayBuffer(this) }
         if (finalFlush.isFailure) {
-            return Result.failure(finalFlush.exceptionOrNull() ?: Exception("写入失败"))
+            return Result.failure(finalFlush.exceptionOrNull() ?: Exception(AppStrings.ui_write_failed))
         }
         pendingWrites.joinAll()
         updateRelayProgress(force = true)
@@ -775,7 +775,7 @@ internal class FileStateCopyCoordinator(
             ensureSourceDeviceConnected()
             val createResult = FileUtils.createFile(FileAccessPermission.Allowed, tempInfo.path)
             if (createResult.isFailure || !createResult.getOrDefault(false)) {
-                return Result.failure(createResult.exceptionOrNull() ?: Exception("创建临时文件失败"))
+                return Result.failure(createResult.exceptionOrNull() ?: Exception(AppStrings.ui_create_temporary_files_failed))
             }
             return Result.success(true)
         }
@@ -907,7 +907,7 @@ internal class FileStateCopyCoordinator(
                 fileClient.readBytes(source.path, startOffset, endOffset).mapCatching { bytes ->
                     val expectedBytes = (endOffset - startOffset).coerceAtLeast(0L)
                     if (bytes.size.toLong() != expectedBytes) {
-                        throw IllegalStateException("读取的数据长度与请求范围不匹配")
+                        throw IllegalStateException(AppStrings.ui_length_of_the_read_data_does_not_match_the_request_range)
                     }
                     bytes
                 }

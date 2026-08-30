@@ -21,6 +21,7 @@ import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import kotlin.concurrent.Volatile
 import kotlin.time.Clock
+import strings.AppStrings
 
 object NotificationDeepLinkHandler : KoinComponent {
     @Volatile
@@ -208,7 +209,7 @@ object NotificationDeepLinkHandler : KoinComponent {
             RequestNotificationKind.DeviceShare -> {
                 val socketDevice = deviceState.resolveShareRequestDevice(requestInfo.deviceId)
                 if (socketDevice == null) {
-                    LogKit.w("未找到分享设备: ${requestInfo.deviceId}")
+                    LogKit.w(AppStrings.ui_not_found_to_share_device_arg0.format(arg0 = (requestInfo.deviceId).toString()))
                     return
                 }
                 handlerScope.launch {

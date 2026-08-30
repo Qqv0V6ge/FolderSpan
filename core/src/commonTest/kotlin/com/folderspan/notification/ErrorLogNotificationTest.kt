@@ -1,5 +1,7 @@
 package com.folderspan.notification
 
+import strings.AppStrings
+
 import com.folderspan.data.main.device.DeviceType
 import com.folderspan.test.ChineseLocalizationTest
 import com.folderspan.ui.state.main.NotificationState
@@ -62,7 +64,7 @@ class ErrorLogNotificationTest : ChineseLocalizationTest() {
     fun nativeActionsContainFeedback() {
         val actions = errorLogNotificationActions(DeviceType.JVM)
         assertEquals(listOf(NotificationActionKeys.ACTION_OPEN), actions.map { action -> action.id })
-        assertEquals(listOf("反馈"), actions.map { action -> action.title })
+        assertEquals(listOf(AppStrings.ui_feedback), actions.map { action -> action.title })
     }
 
     @Test

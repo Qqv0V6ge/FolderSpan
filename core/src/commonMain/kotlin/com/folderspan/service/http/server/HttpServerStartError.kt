@@ -12,6 +12,7 @@ import com.folderspan.ui.state.main.NotificationType
 import com.folderspan.utils.LogKit
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+import strings.AppStrings
 
 enum class ServerStartNotificationService(val localizationId: String) {
     FileSharing(LocalizedMessageValues.SERVER_SERVICE_FILE_SHARING),
@@ -99,7 +100,7 @@ private fun postServerStartFailureNotification(
     val postedInApp = runCatching {
         ServerStartFailureInAppNotifier.post(bundle)
     }.onFailure { notifyError ->
-        LogKit.w("写入应用内通知失败: ${notifyError.message}")
+        LogKit.w(AppStrings.ui_write_application_internal_notification_failed_arg0.format(arg0 = (notifyError.message).toString()))
     }.isSuccess
 
     if (!postedInApp) {
@@ -112,7 +113,7 @@ private fun postServerStartFailureNotification(
                 payloadData = payload.payloadData
             )
         }.onFailure { notifyError ->
-            LogKit.w("发送服务启动失败通知失败: ${notifyError.message}")
+            LogKit.w(AppStrings.ui_send_service_start_failure_notification_arg0.format(arg0 = (notifyError.message).toString()))
         }
     }
 }

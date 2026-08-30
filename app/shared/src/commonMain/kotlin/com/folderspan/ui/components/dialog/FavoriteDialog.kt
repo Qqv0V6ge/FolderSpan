@@ -24,7 +24,7 @@ fun FavoritePickerDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(AppStrings.ui_select_favorites_e72078f3) },
+        title = { Text(AppStrings.ui_select_favorites) },
         text = {
             FileSelector(
                 deskType = deskType,

@@ -1,5 +1,7 @@
 package com.folderspan.data.file
 
+import strings.AppStrings
+
 import com.folderspan.utils.FileAccessPermission
 import com.folderspan.data.main.device.DeviceType
 import com.folderspan.ui.state.file.FileShareStatus
@@ -136,7 +138,7 @@ class TempShareHistoryStore(
     }
 
     override fun clear() = withOperationLock {
-        deleteFileIfExists(buildHistoryFilePath(), "分享历史")
+        deleteFileIfExists(buildHistoryFilePath(), AppStrings.ui_share_history)
     }
 
     private fun ShareHistoryInput.toRecord(id: Long): ShareHistoryRecord {
@@ -163,7 +165,7 @@ class TempShareHistoryStore(
     private fun appendRecord(record: ShareHistoryRecord) {
         ensureParentDirectory(buildHistoryFilePath())
         FileUtils.createFile(FileAccessPermission.Allowed, buildHistoryFilePath()).onFailure { error ->
-            LogKit.e("创建分享历史文件失败", error)
+            LogKit.e(AppStrings.ui_create_sharing_history_file_failure, error)
         }
         runCatching {
             FileUtils.appendToFile(FileAccessPermission.Allowed,
@@ -171,7 +173,7 @@ class TempShareHistoryStore(
                 encodeProtoLine(record) + "\n",
             )
         }.onFailure { error ->
-            LogKit.e("追加分享历史失败: id=${record.id}", error)
+            LogKit.e(AppStrings.ui_append_history_failure_id_arg0.format(arg0 = (record.id).toString()), error)
         }
     }
 
@@ -183,14 +185,14 @@ class TempShareHistoryStore(
                 val trimmed = line.trim()
                 if (trimmed.isEmpty()) return@mapNotNull null
                 runCatching { decodeProtoLine<ShareHistoryRecord>(trimmed) }
-                    .onFailure { error -> LogKit.e("解析分享历史失败: path=$path", error) }
+                    .onFailure { error -> LogKit.e(AppStrings.ui_parse_history_failure_path_arg0.format(arg0 = (path).toString()), error) }
                     .getOrNull()
             }
     }
 
     private fun replaceRecords(records: List<ShareHistoryRecord>) {
         if (records.isEmpty()) {
-            deleteFileIfExists(buildHistoryFilePath(), "分享历史")
+            deleteFileIfExists(buildHistoryFilePath(), AppStrings.ui_share_history)
             return
         }
         replaceTextFile(
@@ -198,7 +200,7 @@ class TempShareHistoryStore(
             content = records.joinToString(separator = "\n", postfix = "\n") { record ->
                 encodeProtoLine(record)
             },
-            label = "分享历史",
+            label = AppStrings.ui_share_history,
         )
     }
 
@@ -216,7 +218,7 @@ class TempShareHistoryStore(
             val content = FileUtils.readFile(FileAccessPermission.Allowed, path).getOrElse { failure -> throw failure }.decodeToString()
             decodeProtoLine<ShareHistoryStoreMeta>(content)
         }.onFailure { error ->
-            LogKit.e("读取分享历史元数据失败: path=$path", error)
+            LogKit.e(AppStrings.ui_reading_metadata_for_shared_history_failed_path_arg0.format(arg0 = (path).toString()), error)
         }.getOrDefault(ShareHistoryStoreMeta())
     }
 
@@ -224,7 +226,7 @@ class TempShareHistoryStore(
         replaceTextFile(
             path = buildMetaFilePath(),
             content = encodeProtoLine(meta),
-            label = "分享历史元数据",
+            label = AppStrings.ui_share_historical_metadata,
         )
     }
 
@@ -242,14 +244,14 @@ class TempShareHistoryStore(
             }
             renameSiblingFile(tempPath, path).getOrElse { failure -> throw failure }
         }.onFailure { error ->
-            LogKit.e("替换${label}失败: path=$path", error)
+            LogKit.e(AppStrings.ui_replacement_arg0_failed_path_arg1.format(arg0 = (label).toString(), arg1 = (path).toString()), error)
         }
     }
 
     private fun deleteFileIfExists(path: String, label: String) {
         if (!PathUtils.exists(FileAccessPermission.Allowed, path)) return
         FileUtils.deleteFile(FileAccessPermission.Allowed, path).onFailure { error ->
-            LogKit.e("删除${label}失败: path=$path", error)
+            LogKit.e(AppStrings.ui_failed_delete_arg0_path_arg1.format(arg0 = (label).toString(), arg1 = (path).toString()), error)
         }
     }
 

@@ -24,12 +24,12 @@ class UserProfileStateWidgetTest {
         setContent {
             MaterialTheme {
                 UserProfileLoadingState(
-                    title = "正在读取资料",
+                    title = AppStrings.ui_reading_data,
                 )
             }
         }
 
-        onNodeWithText("正在读取资料").assertIsDisplayed()
+        onNodeWithText(AppStrings.ui_reading_data).assertIsDisplayed()
     }
 
     @Test
@@ -40,20 +40,20 @@ class UserProfileStateWidgetTest {
         setContent {
             MaterialTheme {
                 UserProfileFallbackState(
-                    title = "暂时无法读取",
-                    description = "请稍后重试。",
-                    primaryLabel = "重新加载",
+                    title = AppStrings.ui_test_user_profile_state_widget_unable_to_read,
+                    description = AppStrings.ui_test_user_profile_state_widget_please_retry,
+                    primaryLabel = AppStrings.ui_reload,
                     onPrimary = { primaryCount++ },
-                    secondaryLabel = "退出登录",
+                    secondaryLabel = AppStrings.ui_log_out,
                     onSecondary = { secondaryCount++ },
                 )
             }
         }
 
-        onNodeWithText("暂时无法读取").assertIsDisplayed()
-        onNodeWithText("请稍后重试。").assertIsDisplayed()
-        onNodeWithText("重新加载").performClick()
-        onNodeWithText("退出登录").performClick()
+        onNodeWithText(AppStrings.ui_test_user_profile_state_widget_unable_to_read).assertIsDisplayed()
+        onNodeWithText(AppStrings.ui_test_user_profile_state_widget_please_retry).assertIsDisplayed()
+        onNodeWithText(AppStrings.ui_reload).performClick()
+        onNodeWithText(AppStrings.ui_log_out).performClick()
 
         assertEquals(1, primaryCount)
         assertEquals(1, secondaryCount)
@@ -68,9 +68,9 @@ class UserProfileStateWidgetTest {
                         maxContentWidth = 400.dp,
                         isLoading = true,
                         hasContent = false,
-                        loadingTitle = "正在加载资料",
-                        fallbackTitle = "暂时无法读取",
-                        fallbackDescription = "请稍后重试。",
+                        loadingTitle = AppStrings.ui_loading_data,
+                        fallbackTitle = AppStrings.ui_test_user_profile_state_widget_unable_to_read,
+                        fallbackDescription = AppStrings.ui_test_user_profile_state_widget_please_retry,
                         onRetry = {},
                         onLogout = {},
                     ) {
@@ -81,7 +81,7 @@ class UserProfileStateWidgetTest {
         }
 
         onNodeWithTag(PageStateTestTags.Loading).assertIsDisplayed()
-        onNodeWithText("正在加载资料").assertIsDisplayed()
+        onNodeWithText(AppStrings.ui_loading_data).assertIsDisplayed()
         onNodeWithText("secret-content").assertDoesNotExist()
     }
 
@@ -95,9 +95,9 @@ class UserProfileStateWidgetTest {
                         maxContentWidth = 400.dp,
                         isLoading = false,
                         hasContent = false,
-                        loadingTitle = "正在加载资料",
-                        fallbackTitle = "暂时无法读取",
-                        fallbackDescription = "请稍后重试。",
+                        loadingTitle = AppStrings.ui_loading_data,
+                        fallbackTitle = AppStrings.ui_test_user_profile_state_widget_unable_to_read,
+                        fallbackDescription = AppStrings.ui_test_user_profile_state_widget_please_retry,
                         onRetry = { retryCount++ },
                         onLogout = {},
                     ) {
@@ -108,8 +108,8 @@ class UserProfileStateWidgetTest {
         }
 
         onNodeWithTag(PageStateTestTags.Error).assertIsDisplayed()
-        onNodeWithText("暂时无法读取").assertIsDisplayed()
-        onNodeWithText("请稍后重试。").assertIsDisplayed()
+        onNodeWithText(AppStrings.ui_test_user_profile_state_widget_unable_to_read).assertIsDisplayed()
+        onNodeWithText(AppStrings.ui_test_user_profile_state_widget_please_retry).assertIsDisplayed()
         onNodeWithText(AppStrings.ui_reload).performClick()
         onNodeWithText("secret-content").assertDoesNotExist()
         assertEquals(1, retryCount)

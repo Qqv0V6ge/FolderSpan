@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
 import io.github.aakira.napier.Napier
+import strings.AppStrings
 
 /**
  * 在支持系统动态取色的图标与应用固定配色图标之间切换。
@@ -24,7 +25,7 @@ internal class LauncherIconManager(context: Context) {
             setComponentState(enabledAlias, PackageManager.COMPONENT_ENABLED_STATE_ENABLED)
             setComponentState(disabledAlias, PackageManager.COMPONENT_ENABLED_STATE_DISABLED)
         }.onFailure { error ->
-            Napier.e("切换 Launcher 图标失败", error)
+            Napier.e(AppStrings.ui_switch_launcher_icon_failed, error)
         }
     }
 

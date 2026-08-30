@@ -14,8 +14,8 @@ actual fun getPlatformDirectories(): List<PlatformDirectoryItem> {
     }
 
     add(AppStrings.ui_application_catalog, AppStrings.ui_web_version_virtual_application_directory, PathUtils.getAppPath())
-    add(AppStrings.ui_home_directory_78f0d337, AppStrings.ui_web_version_virtual_home_directory, PathUtils.getHomePath())
-    add(AppStrings.ui_cache_directory_21128183, AppStrings.ui_web_version_virtual_cache_directory, PathUtils.getCachePath())
+    add(AppStrings.ui_home_directory_label, AppStrings.ui_web_version_virtual_home_directory, PathUtils.getHomePath())
+    add(AppStrings.ui_cache_directory_label, AppStrings.ui_web_version_virtual_cache_directory, PathUtils.getCachePath())
 
     PathUtils.getRootPaths(FileAccessPermission.Allowed)
         .getOrNull()

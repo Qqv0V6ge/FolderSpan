@@ -1,6 +1,7 @@
 package com.folderspan.ui.thumbnail
 
 import androidx.compose.ui.graphics.ImageBitmap
+import strings.AppStrings
 
 internal data class FileThumbnailDecodeSource(
     val localPath: String? = null,
@@ -8,7 +9,7 @@ internal data class FileThumbnailDecodeSource(
 ) {
     init {
         require((localPath != null) xor (bytes != null)) {
-            "缩略图解码源必须且只能包含路径或字节"
+            AppStrings.ui_image_decoding_source_must_and_only_contain_paths_or_bytes
         }
     }
 }

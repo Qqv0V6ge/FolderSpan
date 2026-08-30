@@ -198,7 +198,7 @@ actual object FileUtils {
                 if (size <= 0L) return@withCoordinatedReadIfNeeded Result.success(ByteArray(0))
                 if (size > MAX_IN_MEMORY_READ_BYTES) {
                     return@withCoordinatedReadIfNeeded Result.failure(
-                        Exception("文件过大，无法一次性读入内存：${size} bytes，请改用分块读取")
+                        Exception(AppStrings.ui_file_too_large_cannot_read_all_at_once_arg0_bytes_please_use_chunked_reading.format(arg0 = (size).toString()))
                     )
                 }
                 runCatching {
@@ -462,7 +462,7 @@ actual object FileUtils {
                     while (remaining > 0L) {
                         val read = readNext(buffer, minOf(buffer.size.toLong(), remaining).toInt())
                         if (read < 0) {
-                            throw IllegalStateException("文件字节流提前结束")
+                            throw IllegalStateException(AppStrings.ui_file_stream_ends_before_the_file_is_read)
                         }
                         if (read == 0) continue
                         writeBytesAt(fd, buffer, 0, read, offset)
@@ -643,7 +643,7 @@ actual object FileUtils {
         fileManager.fileExistsAtPath(path) || PathUtils.isSymbolicLink(permission, path)
 
     private fun symbolicLinkAccessException(): AuthorityException =
-        AuthorityException("拒绝通过符号链接访问文件")
+        AuthorityException(AppStrings.ui_file_access_through_symbolic_links_was_rejected)
 
     private fun <T> symbolicLinkAccessFailure(): Result<T> =
         Result.failure(symbolicLinkAccessException())
@@ -653,7 +653,8 @@ actual object FileUtils {
         val message = throwable.message.orEmpty()
         val lower = message.lowercase()
         return when {
-            "符号链接" in message ||
+            AppStrings.legacy_symbolic_link_marker in message ||
+            AppStrings.legacy_symbolic_link_marker in message ||
                 "symbolic link" in lower ||
                 "symlink" in lower ||
                 "too many levels" in lower -> symbolicLinkAccessException()

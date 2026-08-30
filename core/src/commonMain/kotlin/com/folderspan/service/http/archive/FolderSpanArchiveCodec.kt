@@ -5,6 +5,7 @@ import com.folderspan.utils.ProtoBufCodec
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.protobuf.ProtoNumber
+import strings.AppStrings
 
 internal const val FOLDER_SPAN_ARCHIVE_SMALL_FILE_THRESHOLD_BYTES = 1024 * 1024L
 internal const val FOLDER_SPAN_ARCHIVE_TARGET_BATCH_ENTRIES = 256
@@ -118,13 +119,13 @@ internal object FolderSpanArchiveCodec {
     val MAGIC: ByteArray = byteArrayOf('F'.code.toByte(), 'S'.code.toByte(), 'A'.code.toByte(), 'R'.code.toByte(), 1)
 
     fun normalizeRelativePath(path: String): String {
-        require(!path.contains('\\')) { "归档相对路径不能包含反斜杠" }
+        require(!path.contains('\\')) { AppStrings.ui_archive_relative_path_cannot_contain_backslash }
         val normalized = path.trim().trim('/')
-        require(normalized.isNotBlank()) { "归档相对路径不能为空" }
-        require(!path.startsWith("/") && !path.startsWith("\\")) { "归档相对路径不能是绝对路径" }
+        require(normalized.isNotBlank()) { AppStrings.ui_archive_relative_path_cannot_be_empty }
+        require(!path.startsWith("/") && !path.startsWith("\\")) { AppStrings.ui_archive_relative_path_cannot_be_absolute_path }
         val parts = normalized.split('/').filter { item -> item.isNotBlank() }
-        require(parts.none { item -> item == "." || item == ".." }) { "归档相对路径不能包含上级目录" }
-        require(parts.joinToString("/") == normalized) { "归档相对路径无效" }
+        require(parts.none { item -> item == "." || item == ".." }) { AppStrings.ui_archive_relative_path_cannot_contain_parent_directory }
+        require(parts.joinToString("/") == normalized) { AppStrings.ui_archive_invalid_relative_path }
         return normalized
     }
 
@@ -148,15 +149,15 @@ internal object FolderSpanArchiveCodec {
         normalizeRelativePath(header.relativePath)
         when (header.kind) {
             FolderSpanArchiveEntryKind.File -> {
-                require(header.size >= 0L) { "归档文件长度无效" }
-                require(header.size <= FOLDER_SPAN_ARCHIVE_MAX_PAYLOAD_BYTES) { "归档文件长度超过限制" }
+                require(header.size >= 0L) { AppStrings.ui_archive_file_length_invalid }
+                require(header.size <= FOLDER_SPAN_ARCHIVE_MAX_PAYLOAD_BYTES) { AppStrings.ui_archive_file_length_exceeds_the_limit }
             }
 
             FolderSpanArchiveEntryKind.Directory -> {
-                require(header.size == 0L) { "归档目录长度必须为 0" }
+                require(header.size == 0L) { AppStrings.ui_archive_directory_length_must_be_0 }
             }
 
-            else -> throw IllegalArgumentException("归档条目类型无效")
+            else -> throw IllegalArgumentException(AppStrings.ui_archive_entry_type_invalid)
         }
     }
 
@@ -172,29 +173,29 @@ internal object FolderSpanArchiveCodec {
     }
 
     fun headerLengthBytes(length: Int): ByteArray {
-        require(length >= 0) { "归档头长度无效" }
+        require(length >= 0) { AppStrings.ui_archive_header_length_invalid }
         return length.toIntBytes()
     }
 
     fun readHeaderLength(bytes: ByteArray, offset: Int = 0): Int {
-        require(offset >= 0 && offset + 4 <= bytes.size) { "归档流提前结束" }
+        require(offset >= 0 && offset + 4 <= bytes.size) { AppStrings.ui_archive_the_flow_before_it_ends }
         return bytes.readInt(offset)
     }
 
     fun validateDownloadRequest(request: FolderSpanArchiveDownloadRequest) {
-        require(request.entries.isNotEmpty()) { "归档下载条目不能为空" }
-        require(request.entries.size <= FOLDER_SPAN_ARCHIVE_MAX_ENTRIES) { "归档条目数量超过限制" }
+        require(request.entries.isNotEmpty()) { AppStrings.ui_archive_and_download_entries_cannot_be_empty }
+        require(request.entries.size <= FOLDER_SPAN_ARCHIVE_MAX_ENTRIES) { AppStrings.ui_number_of_entries_exceeds_the_limit }
         var totalBytes = 0L
         val relativePaths = mutableSetOf<String>()
         request.entries.forEach { entry ->
-            require(entry.sourcePath.isNotBlank()) { "归档源路径不能为空" }
+            require(entry.sourcePath.isNotBlank()) { AppStrings.ui_archive_source_path_cannot_be_empty }
             val normalizedPath = normalizeRelativePath(entry.relativePath)
             if (!entry.directory) {
-                require(relativePaths.add(normalizedPath)) { "归档文件路径重复: $normalizedPath" }
-                require(entry.size >= 0L) { "归档文件长度无效" }
-                require(entry.size <= FOLDER_SPAN_ARCHIVE_SMALL_FILE_THRESHOLD_BYTES) { "归档文件长度超过小文件阈值" }
+                require(relativePaths.add(normalizedPath)) { AppStrings.ui_archive_file_path_duplication_arg0.format(arg0 = (normalizedPath).toString()) }
+                require(entry.size >= 0L) { AppStrings.ui_archive_file_length_invalid }
+                require(entry.size <= FOLDER_SPAN_ARCHIVE_SMALL_FILE_THRESHOLD_BYTES) { AppStrings.ui_archive_file_length_exceeds_the_threshold }
                 totalBytes += entry.size
-                require(totalBytes <= FOLDER_SPAN_ARCHIVE_MAX_PAYLOAD_BYTES) { "归档总长度超过限制" }
+                require(totalBytes <= FOLDER_SPAN_ARCHIVE_MAX_PAYLOAD_BYTES) { AppStrings.ui_archive_total_exceeds_limit }
             }
         }
     }
@@ -217,38 +218,38 @@ internal object FolderSpanArchiveCodec {
     }
 
     fun decodeForTests(bytes: ByteArray): List<FolderSpanArchiveDecodedEntry> {
-        require(bytes.size >= MAGIC.size + 4) { "归档流提前结束" }
-        require(bytes.copyOf(MAGIC.size).contentEquals(MAGIC)) { "归档流魔数无效" }
+        require(bytes.size >= MAGIC.size + 4) { AppStrings.ui_archive_the_flow_before_it_ends }
+        require(bytes.copyOf(MAGIC.size).contentEquals(MAGIC)) { AppStrings.ui_archive_flow_number_invalid }
         var cursor = MAGIC.size
         var totalPayloadBytes = 0L
         val paths = mutableSetOf<String>()
         val entries = mutableListOf<FolderSpanArchiveDecodedEntry>()
         while (true) {
-            if (cursor + 4 > bytes.size) throw IllegalArgumentException("归档流提前结束")
+            if (cursor + 4 > bytes.size) throw IllegalArgumentException(AppStrings.ui_archive_the_flow_before_it_ends)
             val headerSize = readHeaderLength(bytes, cursor)
             cursor += 4
             if (headerSize == 0) {
-                require(cursor == bytes.size) { "归档结束标记后存在多余数据" }
+                require(cursor == bytes.size) { AppStrings.ui_end_of_archive_marking_contains_extra_data }
                 return entries
             }
-            require(headerSize > 0) { "归档头长度无效" }
-            if (cursor + headerSize > bytes.size) throw IllegalArgumentException("归档头提前结束")
+            require(headerSize > 0) { AppStrings.ui_archive_header_length_invalid }
+            if (cursor + headerSize > bytes.size) throw IllegalArgumentException(AppStrings.ui_archive_header_ends_before)
             val header = decodeHeader(
                 bytes.copyOfRange(cursor, cursor + headerSize)
             )
             cursor += headerSize
             validateHeader(header)
-            require(entries.size < FOLDER_SPAN_ARCHIVE_MAX_ENTRIES) { "归档条目数量超过限制" }
+            require(entries.size < FOLDER_SPAN_ARCHIVE_MAX_ENTRIES) { AppStrings.ui_number_of_entries_exceeds_the_limit }
             val normalizedPath = normalizeRelativePath(header.relativePath)
             if (header.kind == FolderSpanArchiveEntryKind.File) {
-                require(paths.add(normalizedPath)) { "归档文件路径重复: $normalizedPath" }
+                require(paths.add(normalizedPath)) { AppStrings.ui_archive_file_path_duplication_arg0.format(arg0 = (normalizedPath).toString()) }
             }
             totalPayloadBytes += header.size
-            require(totalPayloadBytes <= FOLDER_SPAN_ARCHIVE_MAX_PAYLOAD_BYTES) { "归档总长度超过限制" }
-            if (header.size > Int.MAX_VALUE.toLong()) throw IllegalArgumentException("归档文件长度超过内存解码限制")
+            require(totalPayloadBytes <= FOLDER_SPAN_ARCHIVE_MAX_PAYLOAD_BYTES) { AppStrings.ui_archive_total_exceeds_limit }
+            if (header.size > Int.MAX_VALUE.toLong()) throw IllegalArgumentException(AppStrings.ui_archive_file_length_exceeds_memory_decoding_limit)
             val size = header.size.toInt()
             if (cursor + size > bytes.size - 4) {
-                throw IllegalArgumentException("归档条目长度不匹配或提前结束")
+                throw IllegalArgumentException(AppStrings.ui_archive_entry_length_does_not_match_or_ends_prematurely)
             }
             val data = if (size == 0) byteArrayOf() else bytes.copyOfRange(cursor, cursor + size)
             cursor += size
@@ -257,20 +258,20 @@ internal object FolderSpanArchiveCodec {
     }
 
     private fun validateEntries(entries: List<FolderSpanArchiveEntry>) {
-        require(entries.size <= FOLDER_SPAN_ARCHIVE_MAX_ENTRIES) { "归档条目数量超过限制" }
+        require(entries.size <= FOLDER_SPAN_ARCHIVE_MAX_ENTRIES) { AppStrings.ui_number_of_entries_exceeds_the_limit }
         var totalPayloadBytes = 0L
         val paths = mutableSetOf<String>()
         entries.forEach { entry ->
             validateHeader(entry.header)
             val normalizedPath = normalizeRelativePath(entry.header.relativePath)
             if (entry.header.kind == FolderSpanArchiveEntryKind.File) {
-                require(paths.add(normalizedPath)) { "归档文件路径重复: $normalizedPath" }
-                require(entry.header.size == entry.data.size.toLong()) { "归档条目长度不匹配" }
+                require(paths.add(normalizedPath)) { AppStrings.ui_archive_file_path_duplication_arg0.format(arg0 = (normalizedPath).toString()) }
+                require(entry.header.size == entry.data.size.toLong()) { AppStrings.ui_archive_entry_length_does_not_match }
             } else {
-                require(entry.data.isEmpty()) { "归档目录不能包含数据" }
+                require(entry.data.isEmpty()) { AppStrings.ui_archive_directory_cannot_contain_data }
             }
             totalPayloadBytes += entry.header.size
-            require(totalPayloadBytes <= FOLDER_SPAN_ARCHIVE_MAX_PAYLOAD_BYTES) { "归档总长度超过限制" }
+            require(totalPayloadBytes <= FOLDER_SPAN_ARCHIVE_MAX_PAYLOAD_BYTES) { AppStrings.ui_archive_total_exceeds_limit }
         }
     }
 }

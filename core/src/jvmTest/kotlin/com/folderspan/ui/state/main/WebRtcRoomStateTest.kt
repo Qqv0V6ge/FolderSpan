@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.main
 
+import strings.AppStrings
+
 import app.cash.sqldelight.ColumnAdapter
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.folderspan.data.file.FileFilterSort
@@ -30,7 +32,7 @@ class WebRtcRoomStateTest {
         SyncSnapshotChangeNotifier.setWebRtcConfigurationHandler { changes += "webrtc" }
 
         val initialRoom = WebRtcRoomInput(
-            name = "测试房间",
+            name = AppStrings.ui_test_web_rtc_room_state_testing_room,
             wssUrl = "wss://example.com/ws",
             roomId = generateRoomId(),
             stunUrl = "stun:example.com:3478",
@@ -44,13 +46,13 @@ class WebRtcRoomStateTest {
         assertEquals(1, state.rooms.size)
 
         val savedRoom = database.webRtcRoomQueries.selectAll().executeAsListAwait().single()
-        assertEquals("测试房间", savedRoom.name)
+        assertEquals(AppStrings.ui_test_web_rtc_room_state_testing_room, savedRoom.name)
         assertEquals(WebRtcRoomSource.Other.name, savedRoom.source)
         assertEquals(0L, savedRoom.pinned)
         assertNotEquals("secret-a", savedRoom.turnPassword)
 
         val updatedRoom = initialRoom.copy(
-            name = "更新后房间",
+            name = AppStrings.ui_test_web_rtc_room_state_updated_room,
             roomId = generateRoomId(),
             turnPassword = "secret-b",
             source = WebRtcRoomSource.Official,
@@ -58,7 +60,7 @@ class WebRtcRoomStateTest {
         assertTrue(state.updateRoom(roomId, updatedRoom))
 
         val updatedRow = database.webRtcRoomQueries.selectById(roomId).executeAsOneAwait()
-        assertEquals("更新后房间", updatedRow.name)
+        assertEquals(AppStrings.ui_test_web_rtc_room_state_updated_room, updatedRow.name)
         assertEquals(WebRtcRoomSource.Official.name, updatedRow.source)
         assertEquals(WebRtcRoomSource.Official, state.rooms.single().source)
         assertTrue(state.rooms.single().roomIdValid)
@@ -77,7 +79,7 @@ class WebRtcRoomStateTest {
         val database = createInMemoryDatabase(settings)
         val existingPassword = SymmetricCrypto.encrypt("persisted-secret")
         database.webRtcRoomQueries.insert(
-            name = "已存在房间",
+            name = AppStrings.ui_test_web_rtc_room_state_there_is_a_room,
             wssUrl = "wss://persisted.example/ws",
             roomId = generateRoomId(),
             stunUrl = "stun:persisted.example:3478",
@@ -95,7 +97,7 @@ class WebRtcRoomStateTest {
         state.loadPersisted()
 
         assertEquals(1, state.rooms.size)
-        assertEquals("已存在房间", state.rooms.single().name)
+        assertEquals(AppStrings.ui_test_web_rtc_room_state_there_is_a_room, state.rooms.single().name)
         assertEquals(WebRtcRoomSource.Official, state.rooms.single().source)
         assertEquals("persisted-secret", state.rooms.single().turnPassword)
         assertEquals(false, state.rooms.single().pinned)
@@ -109,7 +111,7 @@ class WebRtcRoomStateTest {
 
         val result = state.addRoom(
             WebRtcRoomInput(
-                name = "无效房间",
+                name = AppStrings.ui_test_web_rtc_room_state_invalid_room,
                 wssUrl = "wss://example.com/ws",
                 roomId = "invalid-room-id",
                 stunUrl = "",
@@ -132,7 +134,7 @@ class WebRtcRoomStateTest {
 
         val result = state.addRoom(
             WebRtcRoomInput(
-                name = "HTTP 信令",
+                name = AppStrings.ui_test_web_rtc_room_state_http_signaling,
                 wssUrl = "http://127.0.0.1:12040",
                 roomId = "",
                 stunUrl = "",
@@ -156,7 +158,7 @@ class WebRtcRoomStateTest {
         val firstId = assertNotNull(
             state.addRoom(
                 WebRtcRoomInput(
-                    name = "普通房间",
+                    name = AppStrings.ui_test_web_rtc_room_state_common_room,
                     wssUrl = "wss://a.example/ws",
                     roomId = generateRoomId(),
                     stunUrl = "",
@@ -170,7 +172,7 @@ class WebRtcRoomStateTest {
         val secondId = assertNotNull(
             state.addRoom(
                 WebRtcRoomInput(
-                    name = "待置顶房间",
+                    name = AppStrings.ui_test_web_rtc_room_state_top_room,
                     wssUrl = "wss://b.example/ws",
                     roomId = generateRoomId(),
                     stunUrl = "",
@@ -202,7 +204,7 @@ class WebRtcRoomStateTest {
         val firstId = assertNotNull(
             state.addRoom(
                 WebRtcRoomInput(
-                    name = "房间 A",
+                    name = AppStrings.ui_test_web_rtc_room_state_room_a,
                     wssUrl = "wss://a.example/ws",
                     roomId = generateRoomId(),
                     stunUrl = "",
@@ -216,7 +218,7 @@ class WebRtcRoomStateTest {
         val secondId = assertNotNull(
             state.addRoom(
                 WebRtcRoomInput(
-                    name = "房间 B",
+                    name = AppStrings.ui_test_web_rtc_room_state_room_b,
                     wssUrl = "wss://b.example/ws",
                     roomId = generateRoomId(),
                     stunUrl = "",
@@ -230,7 +232,7 @@ class WebRtcRoomStateTest {
         val thirdId = assertNotNull(
             state.addRoom(
                 WebRtcRoomInput(
-                    name = "房间 C",
+                    name = AppStrings.ui_test_web_rtc_room_state_room_c,
                     wssUrl = "wss://c.example/ws",
                     roomId = generateRoomId(),
                     stunUrl = "",

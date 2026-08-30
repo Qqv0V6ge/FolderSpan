@@ -107,7 +107,7 @@ class PathRouteClient(
     ): Result<List<PathInfo>> {
         return manager.requestRegistry.trackResult(requestId, batchId) {
             try {
-            LogKit.i("获取根路径（客户端）")
+            LogKit.i(AppStrings.ui_get_root_path_client)
             val response = httpClient.post("/api/paths/rootPaths") {
                 setFolderSpanRequestBody(ProtoBufCodec.encode(EmptyRequest()), manager.encryptedHttpTransport)
             }
@@ -115,16 +115,16 @@ class PathRouteClient(
 
             if (!response.status.isSuccess()) {
                 val error = readHttpResponseException(response)
-                LogKit.w("获取根路径失败: HTTP ${response.status.value} ${error.message}")
+                LogKit.w(AppStrings.ui_get_root_path_failed_http_arg0_arg1.format(arg0 = (response.status.value).toString(), arg1 = (error.message).toString()))
                 throw error
             }
 
             val bytes = response.folderSpanBodyBytes()
             val list = decodeHttpSuccessBody<List<PathInfo>>(bytes)
-            LogKit.d("获取根路径成功: count=${list.size}")
+            LogKit.d(AppStrings.ui_get_root_path_succeeded_count_arg0.format(arg0 = (list.size).toString()))
             Result.success(list)
             } catch (e: Exception) {
-            LogKit.e("获取根路径异常: ${e.message}", e)
+            LogKit.e(AppStrings.ui_root_path_exception_arg0.format(arg0 = (e.message).toString()), e)
             Result.failure(e)
         }
         }
@@ -155,7 +155,7 @@ class PathRouteClient(
 
                     if (!response.status.isSuccess()) {
                         val error = readHttpResponseException(response)
-                        LogKit.w("列出路径失败: HTTP ${response.status.value} ${error.message}")
+                        LogKit.w(AppStrings.ui_list_of_paths_failed_http_arg0_arg1.format(arg0 = (response.status.value).toString(), arg1 = (error.message).toString()))
                         throw error
                     }
 
@@ -182,14 +182,14 @@ class PathRouteClient(
                 } catch (e: Exception) {
                     if (attempt < PATH_LIST_MAX_ATTEMPTS && e.isRetryableDeviceConnectionError()) {
                         LogKit.w(
-                            "列出路径请求发生瞬时连接异常，准备重试: " +
+                            AppStrings.ui_list_the_path_request_for_a_sudden_connection_exception_preparing_retry +
                                 "path=${request.path}, attempt=$attempt/$PATH_LIST_MAX_ATTEMPTS, error=${e.message}"
                         )
                         delay((PATH_LIST_RETRY_DELAY_MS * attempt).milliseconds)
                         attempt++
                         continue
                     }
-                    LogKit.e("列出路径异常: path=${request.path}, ${e.message}", e)
+                    LogKit.e(AppStrings.ui_list_path_exception_path_arg0_arg1.format(arg0 = (request.path).toString(), arg1 = (e.message).toString()), e)
                     finalResult = Result.failure(e)
                 }
             }
@@ -213,7 +213,7 @@ class PathRouteClient(
 
             manager.requestRegistry.track(requestId, batchId) {
                 try {
-                    LogKit.i("遍历路径（客户端）: path=$path")
+                    LogKit.i(AppStrings.ui_client_traversal_path_arg0.format(arg0 = (path).toString()))
                     fun currentTransferStatus() = this@PathRouteClient
                         .transferStatus()
                         .clamped()
@@ -260,7 +260,7 @@ class PathRouteClient(
                         runCatching { send(Result.failure(e)) }
                     }
                 } catch (e: Exception) {
-                    LogKit.e("遍历路径异常: ${e.message}", e)
+                    LogKit.e(AppStrings.ui_path_traversal_exception_arg0.format(arg0 = (e.message).toString()), e)
                     send(Result.failure(e))
                 }
             }
@@ -306,7 +306,7 @@ class PathRouteClient(
     ): Result<Boolean> {
         return manager.requestRegistry.trackResult(requestId, batchId) {
             try {
-            LogKit.i("检查路径存在（客户端）: path=$path")
+            LogKit.i(AppStrings.ui_check_path_client_path_arg0.format(arg0 = (path).toString()))
             val request = PathExistsRequest(path)
             val response = httpClient.post("/api/paths/exists") {
                 setFolderSpanRequestBody(ProtoBufCodec.encode(request), manager.encryptedHttpTransport)
@@ -314,16 +314,16 @@ class PathRouteClient(
 
             if (!response.status.isSuccess()) {
                 val error = readHttpResponseException(response)
-                LogKit.w("检查路径存在失败: HTTP ${response.status.value} ${error.message}")
+                LogKit.w(AppStrings.ui_check_path_exists_http_arg0_arg1.format(arg0 = (response.status.value).toString(), arg1 = (error.message).toString()))
                 throw error
             }
 
             val bytes = response.folderSpanBodyBytes()
             val exists = decodeHttpSuccessBody<Boolean>(bytes)
-            LogKit.d("检查路径存在成功: path=$path, exists=$exists")
+            LogKit.d(AppStrings.ui_check_path_exists_successfully_path_arg0_exists_arg1.format(arg0 = (path).toString(), arg1 = (exists).toString()))
             Result.success(exists)
             } catch (e: Exception) {
-            LogKit.e("检查路径存在异常: ${e.message}", e)
+            LogKit.e(AppStrings.ui_check_path_existence_error_arg0.format(arg0 = (e.message).toString()), e)
             Result.failure(e)
         }
         }
@@ -340,7 +340,7 @@ class PathRouteClient(
     ): Result<Boolean> {
         return manager.requestRegistry.trackResult(requestId, batchId) {
             try {
-            LogKit.i("创建目录（客户端）: path=$path")
+            LogKit.i(AppStrings.ui_create_directory_client_path_arg0.format(arg0 = (path).toString()))
             val request = CreateDirectoryRequest(path)
             val response = httpClient.post("/api/paths/create-directory") {
                 setFolderSpanRequestBody(ProtoBufCodec.encode(request), manager.encryptedHttpTransport)
@@ -348,16 +348,16 @@ class PathRouteClient(
 
             if (!response.status.isSuccess()) {
                 val error = readHttpResponseException(response)
-                LogKit.w("创建目录失败: HTTP ${response.status.value} ${error.message}")
+                LogKit.w(AppStrings.ui_create_directory_failure_http_arg0_arg1.format(arg0 = (response.status.value).toString(), arg1 = (error.message).toString()))
                 throw error
             }
 
             val bytes = response.folderSpanBodyBytes()
             val success = decodeHttpSuccessBody<Boolean>(bytes)
-            LogKit.d("创建目录成功: path=$path")
+            LogKit.d(AppStrings.ui_directory_created_successfully_path_arg0.format(arg0 = (path).toString()))
             Result.success(success)
             } catch (e: Exception) {
-            LogKit.e("创建目录异常: ${e.message}", e)
+            LogKit.e(AppStrings.ui_directory_creation_error_arg0.format(arg0 = (e.message).toString()), e)
             Result.failure(e)
         }
         }
@@ -374,7 +374,7 @@ class PathRouteClient(
     ): Result<Boolean> {
         return manager.requestRegistry.trackResult(requestId, batchId) {
             try {
-            LogKit.i("删除目录（客户端）: path=$path")
+            LogKit.i(AppStrings.ui_remove_directory_client_path_arg0.format(arg0 = (path).toString()))
             val request = DeleteDirectoryRequest(path)
             val response = httpClient.post("/api/paths/delete-directory") {
                 setFolderSpanRequestBody(ProtoBufCodec.encode(request), manager.encryptedHttpTransport)
@@ -382,16 +382,16 @@ class PathRouteClient(
 
             if (!response.status.isSuccess()) {
                 val error = readHttpResponseException(response)
-                LogKit.w("删除目录失败: HTTP ${response.status.value} ${error.message}")
+                LogKit.w(AppStrings.ui_failed_to_delete_directory_http_arg0_arg1.format(arg0 = (response.status.value).toString(), arg1 = (error.message).toString()))
                 throw error
             }
 
             val bytes = response.folderSpanBodyBytes()
             val success = decodeHttpSuccessBody<Boolean>(bytes)
-            LogKit.d("删除目录成功: path=$path")
+            LogKit.d(AppStrings.ui_deleted_directory_successfully_path_arg0.format(arg0 = (path).toString()))
             Result.success(success)
             } catch (e: Exception) {
-            LogKit.e("删除目录异常: ${e.message}", e)
+            LogKit.e(AppStrings.ui_remove_directory_error_arg0.format(arg0 = (e.message).toString()), e)
             Result.failure(e)
         }
         }

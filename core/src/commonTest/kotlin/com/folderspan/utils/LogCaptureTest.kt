@@ -1,5 +1,7 @@
 package com.folderspan.utils
 
+import strings.AppStrings
+
 import io.github.aakira.napier.LogLevel
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -48,11 +50,11 @@ class LogCaptureTest {
     @Test
     fun snapshotIsUtf8LogBytes() {
         LogCapture.setEnabled(true)
-        LogCapture.append(LogLevel.ERROR, "FileState.kt:10", null, "复制失败")
+        LogCapture.append(LogLevel.ERROR, "FileState.kt:10", null, AppStrings.ui_copy_failed)
         val snapshot = LogCapture.snapshot()
         val text = snapshot.decodeToString()
         assertTrue(text.contains("[ERROR]"))
-        assertTrue(text.contains("复制失败"))
+        assertTrue(text.contains(AppStrings.ui_copy_failed))
         assertTrue(text.endsWith("\n"))
     }
 }

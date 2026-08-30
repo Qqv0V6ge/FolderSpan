@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.main
 
+import strings.AppStrings
+
 import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.test.ChineseLocalizationTest
@@ -100,7 +102,7 @@ class TaskStateRecoverySupportTest : ChineseLocalizationTest() {
         assertEquals(StatusEnum.FAILURE, restored.status)
         assertEquals("/dest/root/file.txt", restored.values["path"])
         assertTrue(taskState.canContinueTask(restored))
-        assertEquals("任务在应用退出后中断，可继续任务", restored.result["/dest/root/file.txt"])
+        assertEquals(AppStrings.ui_task_interrupted_after_application_exits_task_can_continued, restored.result["/dest/root/file.txt"])
         assertEquals("execute", restored.values["__runtime_phase"])
         assertEquals(TaskRuntimeStage.COPY.name, restored.values["__runtime_stage"])
         assertEquals(TaskRuntimeQueueCategory.FILES.name, restored.values["__runtime_queue_category"])

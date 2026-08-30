@@ -5,6 +5,7 @@ import com.folderspan.data.file.PathInfo
 import com.folderspan.exception.NetworkUnsupportedException
 import com.folderspan.ui.state.main.Task
 import kotlinx.coroutines.flow.Flow
+import strings.AppStrings
 
 interface NetworkAccess {
     val protocolId: String
@@ -42,7 +43,7 @@ interface NetworkAccess {
         srcFileSimpleInfo: FileSimpleInfo,
         destFileSimpleInfo: FileSimpleInfo,
     ): Result<Boolean> = Result.failure(
-        NetworkUnsupportedException("当前网络端点不支持服务端复制")
+        NetworkUnsupportedException(AppStrings.ui_the_current_network_endpoint_does_not_support_service_replication)
     )
 
     /**
@@ -76,7 +77,7 @@ interface NetworkAccess {
 
     fun disconnect(): Boolean = true
 
-    suspend fun cancelBatch(batchId: String, reason: String = "取消列表请求"): Int = 0
+    suspend fun cancelBatch(batchId: String, reason: String = AppStrings.ui_cancel_list_request): Int = 0
 }
 
 internal interface ChunkReadableNetworkAccess {

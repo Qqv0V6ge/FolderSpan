@@ -48,7 +48,7 @@ internal fun buildBatchTaskFailureMessage(
             append(normalizedPath)
         }
         if (normalizedError.isNotEmpty()) {
-            append(AppStrings.ui_error_87ea07dc)
+            append(AppStrings.task_error_suffix)
             append(normalizedError)
         }
     }
@@ -79,7 +79,7 @@ internal fun String?.toExplicitPermissionFailureMessage(): String {
     if (normalized.isBlank()) return normalized
     if (!normalized.isPermissionFailureMessage()) return normalized
     if (
-        normalized.startsWith("权限不足：") ||
+        normalized.startsWith(AppStrings.legacy_permission_insufficient_prefix) ||
         normalized.startsWith("Permission denied:", ignoreCase = true)
     ) {
         return normalized
@@ -92,10 +92,10 @@ internal fun String?.toExplicitPermissionFailureMessage(): String {
 private fun String.isPermissionFailureMessage(): Boolean {
     return contains(AppStrings.message_task_permission_denied) ||
         contains(AppStrings.ui_insufficient_permissions) ||
-        contains("没有权限") ||
-        contains("权限不足") ||
-        contains("无权") ||
-        contains("未授权") ||
+        contains(AppStrings.message_task_permission_denied) ||
+        contains(AppStrings.ui_insufficient_permissions) ||
+        contains(AppStrings.legacy_permission_unauthorized_marker) ||
+        contains(AppStrings.ui_unauthorized) ||
         contains("AccessDeniedException") ||
         contains("Permission denied", ignoreCase = true) ||
         contains("Operation not permitted", ignoreCase = true) ||
@@ -119,11 +119,11 @@ fun shouldHideTaskResultPath(message: String): Boolean {
             normalized == AppStrings.message_task_cancelled ||
             normalized.startsWith(AppStrings.message_task_request_timeout) ||
             normalized.endsWith(AppStrings.message_task_share_session_expired) ||
-            normalized == "设备离线" ||
-            normalized == "任务已取消" ||
-            normalized.startsWith("请求超时") ||
-            normalized.endsWith("已断开连接") ||
-            normalized.endsWith("共享会话已失效")
+            normalized == AppStrings.message_task_device_offline ||
+            normalized == AppStrings.message_task_cancelled ||
+            normalized.startsWith(AppStrings.ui_request_timeout) ||
+            normalized.endsWith(AppStrings.ui_disconnected) ||
+            normalized.endsWith(AppStrings.message_task_share_session_expired)
         )
 }
 
@@ -157,8 +157,8 @@ internal fun String.isTransientTaskResultMessage(): Boolean {
     val message = trim()
     if (message.isEmpty()) return true
     val transientPrefixes = listOf(
-        AppStrings.ui_start_79cc871c,
-        AppStrings.ui_text_eb1e6e551f,
+        AppStrings.legacy_task_start_marker,
+        AppStrings.task_transient_progressive_prefix,
         AppStrings.ui_copy_progress,
         AppStrings.ui_upload_progress,
         AppStrings.ui_download_progress,
@@ -177,17 +177,17 @@ internal fun String.isTransientTaskResultMessage(): Boolean {
         AppStrings.ui_synchronization_completed,
     )
     val legacyChineseTransientPrefixes = listOf(
-        "开始",
-        "正在",
-        "等待",
-        "复制进度",
-        "上传进度",
-        "下载进度",
-        "传输进度",
-        "暂停请求",
-        "已暂停",
-        "已恢复",
-        "重试",
+        AppStrings.legacy_task_start_marker,
+        AppStrings.task_transient_progressive_prefix,
+        AppStrings.ui_wait,
+        AppStrings.ui_copy_progress,
+        AppStrings.ui_upload_progress,
+        AppStrings.ui_download_progress,
+        AppStrings.ui_transfer_progress,
+        AppStrings.ui_pause_request,
+        AppStrings.ui_suspended,
+        AppStrings.ui_restored,
+        AppStrings.ui_try_again,
     )
     return transientPrefixes.any { prefix -> message.startsWith(prefix) } ||
         legacyChineseTransientPrefixes.any { prefix -> message.startsWith(prefix) }

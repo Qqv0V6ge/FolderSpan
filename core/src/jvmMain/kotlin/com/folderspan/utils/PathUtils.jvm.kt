@@ -22,6 +22,7 @@ import java.nio.file.Path
 import java.nio.file.Paths
 import java.nio.file.SimpleFileVisitor
 import java.nio.file.attribute.BasicFileAttributes
+import strings.AppStrings
 
 actual object PathUtils {
     // 获取目录下所有文件和文件夹
@@ -41,11 +42,11 @@ actual object PathUtils {
         includeDirectoryEntryCount: Boolean,
         permission: FileAccessPermission,
     ): Result<FileListingResult> {
-        if (path.isEmpty()) return Result.failure(AuthorityException("目录错误"))
-        if (isSymbolicLink(permission, path)) return Result.failure(AuthorityException("符号链接不能作为目录访问"))
+        if (path.isEmpty()) return Result.failure(AuthorityException(AppStrings.ui_directory_error))
+        if (isSymbolicLink(permission, path)) return Result.failure(AuthorityException(AppStrings.ui_symbol_links_cannot_be_used_as_directory_access))
         val file = File(path)
-        if (!file.exists()) return Result.failure(AuthorityException("该目录并不存在"))
-        if (!file.canRead()) return Result.failure(AuthorityException("没有权限"))
+        if (!file.exists()) return Result.failure(AuthorityException(AppStrings.ui_the_directory_does_not_exist))
+        if (!file.canRead()) return Result.failure(AuthorityException(AppStrings.message_task_permission_denied))
 
         val listFiles = file.listFiles() ?: run {
             Napier.w { "getFileAndFolder listFiles=null: path=$path, isDirectory=${file.isDirectory}, exists=${file.exists()}, canRead=${file.canRead()}" }
@@ -178,9 +179,9 @@ actual object PathUtils {
                 PathInfo(info.path, info.totalSpace, info.freeSpace)
             })
         } catch (e: SecurityException) {
-            Result.failure(AuthorityException("没有权限访问目录"))
+            Result.failure(AuthorityException(AppStrings.ui_no_permission_to_access_directory))
         } catch (e: Exception) {
-            Result.failure(Exception("无法获取根目录：${e.message ?: "未知错误"}"))
+            Result.failure(Exception(AppStrings.ui_unable_to_retrieve_the_root_directory_arg0.format(arg0 = (e.message ?: AppStrings.ui_unknown_error).toString())))
         }
     }
 
@@ -191,7 +192,7 @@ actual object PathUtils {
             return@flow
         }
         if (path.isEmpty()) {
-            emit(Result.failure(AuthorityException("路径错误")))
+            emit(Result.failure(AuthorityException(AppStrings.ui_path_error)))
             return@flow
         }
 
@@ -205,11 +206,11 @@ actual object PathUtils {
             if (!visited.add(key)) continue
 
             if (!Files.exists(directoryPath, LinkOption.NOFOLLOW_LINKS)) {
-                emit(Result.failure(AuthorityException("该目录并不存在")))
+                emit(Result.failure(AuthorityException(AppStrings.ui_the_directory_does_not_exist)))
                 continue
             }
             if (!directory.canRead()) {
-                emit(Result.failure(AuthorityException("没有权限读取该目录")))
+                emit(Result.failure(AuthorityException(AppStrings.ui_no_permission_to_read_the_directory)))
                 continue
             }
 
@@ -225,7 +226,7 @@ actual object PathUtils {
                 }
                 val fileList = files.mapNotNull { file ->
                     runCatching { file.toFileSimpleInfo().getOrThrow() }
-                        .onFailure { error -> Napier.e { "文件处理失败：${error.message}" } }
+                        .onFailure { error -> Napier.e { AppStrings.ui_file_processing_failed_arg0.format(arg0 = (error.message).toString()) } }
                         .getOrNull()
                 }
                 emit(Result.success(fileList))
@@ -235,9 +236,9 @@ actual object PathUtils {
                     }
                 }
             } catch (e: SecurityException) {
-                emit(Result.failure(AuthorityException("没有权限访问目录")))
+                emit(Result.failure(AuthorityException(AppStrings.ui_no_permission_to_access_directory)))
             } catch (e: Exception) {
-                emit(Result.failure(Exception("未知错误：${e.message}")))
+                emit(Result.failure(Exception(AppStrings.ui_unknown_error_arg0.format(arg0 = (e.message).toString()))))
             }
         }
     }.flowOn(Dispatchers.IO)
@@ -250,7 +251,7 @@ actual object PathUtils {
         val dir = File(path)
         if (!dir.exists()) {
             if (!dir.mkdirs() && !dir.exists()) {
-                throw Exception("创建目录失败")
+                throw Exception(AppStrings.ui_failed_create_directory)
             }
         }
         restrictOwnerOnlyPath(dir.toPath(), directory = true)

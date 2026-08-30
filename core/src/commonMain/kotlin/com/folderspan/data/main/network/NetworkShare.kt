@@ -14,6 +14,7 @@ import com.folderspan.utils.FileUtils
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import org.koin.core.component.KoinComponent
+import strings.AppStrings
 
 class NetworkShare(
     name: String,
@@ -91,7 +92,7 @@ class NetworkShare(
         onProgress: (completedBytes: Long, totalBytes: Long) -> Unit,
     ): Result<Boolean> {
         if (file.isDirectory) {
-            return Result.failure(NetworkUnsupportedException("目录不支持作为编辑器内容源"))
+            return Result.failure(NetworkUnsupportedException(AppStrings.network_directory_editor_source_not_supported))
         }
         if (file.size == 0L) {
             return FileUtils.createFile(FileAccessPermission.Allowed, localPath)
@@ -115,7 +116,7 @@ class NetworkShare(
                 onProgress(completedBytes, totalBytes)
                 Result.success(Unit)
             } else {
-                Result.failure(write.exceptionOrNull() ?: Exception("写入编辑器缓存失败"))
+                Result.failure(write.exceptionOrNull() ?: Exception(AppStrings.ui_insert_into_editor_cache_failed))
             }
         }
     }
@@ -125,7 +126,7 @@ class NetworkShare(
         remotePath: String,
         size: Long,
         onProgress: (completedBytes: Long, totalBytes: Long) -> Unit,
-    ): Result<Boolean> = Result.failure(NetworkUnsupportedException("LinkShare 不支持写入文件"))
+    ): Result<Boolean> = Result.failure(NetworkUnsupportedException(AppStrings.ui_linkshare_does_not_support_writing_files))
 
     override suspend fun downloadFileByChunks(
         task: Task,
@@ -133,7 +134,7 @@ class NetworkShare(
         onChunk: suspend (chunk: ByteArray, totalBytes: Long) -> Result<Unit>,
     ): Result<Boolean> {
         if (srcFileSimpleInfo.isDirectory) {
-            return Result.failure(NetworkUnsupportedException("目录暂不支持流式中继"))
+            return Result.failure(NetworkUnsupportedException(AppStrings.network_directory_stream_relay_not_supported))
         }
         return routeClient.writeBytes(
             path = srcFileSimpleInfo.path,
@@ -148,19 +149,19 @@ class NetworkShare(
     }
 
     override suspend fun rename(path: String, oldName: String, newName: String): Result<Boolean> {
-        return Result.failure(NetworkUnsupportedException("LinkShare 不支持重命名"))
+        return Result.failure(NetworkUnsupportedException(AppStrings.ui_linkshare_does_not_support_renaming))
     }
 
     override suspend fun delete(path: String, isDirectory: Boolean): Result<Boolean> {
-        return Result.failure(NetworkUnsupportedException("LinkShare 不支持删除"))
+        return Result.failure(NetworkUnsupportedException(AppStrings.ui_linkshare_does_not_support_deleting))
     }
 
     override suspend fun createFolder(path: String, name: String): Result<Boolean> {
-        return Result.failure(NetworkUnsupportedException("LinkShare 不支持创建文件夹"))
+        return Result.failure(NetworkUnsupportedException(AppStrings.ui_linkshare_does_not_support_creating_folders))
     }
 
     override suspend fun createFile(path: String, name: String): Result<Boolean> {
-        return Result.failure(NetworkUnsupportedException("LinkShare 不支持创建文件"))
+        return Result.failure(NetworkUnsupportedException(AppStrings.ui_linkshare_does_not_support_creating_files))
     }
 
     internal fun tagEntries(entries: List<FileSimpleInfo>): List<FileSimpleInfo> {

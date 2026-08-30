@@ -28,6 +28,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.milliseconds
+import strings.AppStrings
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class UserProfileViewModelRemoveDeviceTest {
@@ -79,7 +80,7 @@ class UserProfileViewModelRemoveDeviceTest {
         )
         val repository = RecordingUserRepository(
             profileResult = ApiResult.Success(profileJson("Cached", "cached@example.test")),
-            devicesResult = ApiResult.Failure("不应该请求设备列表。"),
+            devicesResult = ApiResult.Failure(AppStrings.ui_test_user_profile_view_model_remove_device_should_not_request_device_list),
         )
         val viewModel = UserProfileViewModel(repository)
 
@@ -210,7 +211,7 @@ class UserProfileViewModelRemoveDeviceTest {
         val state = viewModel.state.value
         assertEquals("Cached", state.profile?.name)
         assertEquals("cached@example.test", state.profile?.email)
-        assertEquals("暂时无法显示资料，请稍后重试。", state.pageErrorMessage)
+        assertEquals(AppStrings.ui_data_cannot_displayed_moment_please_try_again_later, state.pageErrorMessage)
         assertEquals(false, state.isRefreshingPage)
     }
 
@@ -255,7 +256,7 @@ class UserProfileViewModelRemoveDeviceTest {
             ),
         )
         val repository = RecordingUserRepository(
-            profileResult = ApiResult.Failure("不应该请求资料。"),
+            profileResult = ApiResult.Failure(AppStrings.ui_test_user_profile_view_model_remove_device_should_not_request_materials),
         )
         val viewModel = UserProfileViewModel(repository)
 
@@ -286,14 +287,14 @@ class UserProfileViewModelRemoveDeviceTest {
         advanceUntilIdle()
 
         repository.profileResult = ApiResult.Success(profileJson("Network", "network@example.test"))
-        repository.devicesResult = ApiResult.Failure("设备列表暂时无法同步。")
+        repository.devicesResult = ApiResult.Failure(AppStrings.ui_test_user_profile_view_model_remove_device_device_list_temporarily_cannot)
         viewModel.refreshDevices()
         advanceUntilIdle()
 
         val state = viewModel.state.value
         assertEquals(listOf("Cached Phone"), state.devices.map { it.deviceName })
         assertEquals(1, state.deviceTotal)
-        assertEquals("设备列表暂时无法同步。", state.pageErrorMessage)
+        assertEquals(AppStrings.ui_test_user_profile_view_model_remove_device_device_list_temporarily_cannot, state.pageErrorMessage)
         assertEquals(false, state.isRefreshingPage)
     }
 

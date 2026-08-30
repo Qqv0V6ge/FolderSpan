@@ -17,7 +17,7 @@ class TaskFailureSupportTest : ChineseLocalizationTest() {
         )
         taskState.addOrUpdate(task)
 
-        val progress = taskProgress(AppStrings.ui_transfer_progress, "50%", "1", "2", "1 MB/s", "1 秒")
+        val progress = taskProgress(AppStrings.ui_transfer_progress, "50%", "1", "2", "1 MB/s", AppStrings.ui_test_task_failure_support_1_sec)
         taskState.putResult(task, "/target/file.txt", AppStrings.ui_start_transfer)
         taskState.putResult(task, "/target/file.txt", progress)
 
@@ -29,11 +29,11 @@ class TaskFailureSupportTest : ChineseLocalizationTest() {
         )
         assertNull(taskState.getMeaningfulResult(task, "/target/file.txt"))
         assertEquals(
-            "文件复制失败",
+            AppStrings.ui_file_copy_failed,
             taskState.resolveTaskFailureMessage(
                 task = task,
                 preferredPath = "/target/file.txt",
-                fallback = "文件复制失败",
+                fallback = AppStrings.ui_file_copy_failed,
             )
         )
     }
@@ -47,15 +47,15 @@ class TaskFailureSupportTest : ChineseLocalizationTest() {
         )
         taskState.addOrUpdate(task)
 
-        taskState.putResult(task, "/target/file.txt", taskProgress(AppStrings.ui_download_progress, "50%", "1", "2", "1 MB/s", "1 秒"))
-        taskState.putResult(task, "/target", "设备离线")
+        taskState.putResult(task, "/target/file.txt", taskProgress(AppStrings.ui_download_progress, "50%", "1", "2", "1 MB/s", AppStrings.ui_test_task_failure_support_1_sec))
+        taskState.putResult(task, "/target", AppStrings.message_task_device_offline)
 
         assertEquals(
-            "设备离线",
+            AppStrings.message_task_device_offline,
             taskState.resolveTaskFailureMessage(
                 task = task,
                 preferredPath = "/target/file.txt",
-                fallback = "文件复制失败",
+                fallback = AppStrings.ui_file_copy_failed,
             )
         )
     }
@@ -70,12 +70,12 @@ class TaskFailureSupportTest : ChineseLocalizationTest() {
         taskState.addOrUpdate(task)
 
         assertEquals(
-            "权限不足：没有权限写入该路径。请检查远端设备授权或系统文件权限。",
+            AppStrings.ui_test_task_failure_support_no_permission_no_permission_to_write_to_that_path,
             taskState.resolveTaskFailureMessage(
                 task = task,
                 preferredPath = "/target/.codex",
-                error = AuthorityException("没有权限写入该路径"),
-                fallback = "文件复制失败",
+                error = AuthorityException(AppStrings.ui_no_permission_to_write_to_that_path),
+                fallback = AppStrings.ui_file_copy_failed,
             )
         )
     }
@@ -99,10 +99,10 @@ class TaskFailureSupportTest : ChineseLocalizationTest() {
         )
         taskState.addOrUpdate(task)
 
-        val message = taskState.recordRetryFailure(task, retryEntry, "没有权限", "复制失败")
+        val message = taskState.recordRetryFailure(task, retryEntry, AppStrings.message_task_permission_denied, AppStrings.ui_copy_failed)
 
         assertEquals(
-            "权限不足：没有权限。请检查远端设备授权或系统文件权限。",
+            AppStrings.ui_test_task_failure_support_no_permissions_no_permissions_please_check_remote,
             message
         )
     }
@@ -132,7 +132,7 @@ class TaskFailureSupportTest : ChineseLocalizationTest() {
         taskState.addOrUpdate(affectedTask)
         taskState.addOrUpdate(unaffectedTask)
 
-        taskState.recordRetryFailure(affectedTask, retryEntry, "复制失败", "复制失败")
+        taskState.recordRetryFailure(affectedTask, retryEntry, AppStrings.ui_copy_failed, AppStrings.ui_copy_failed)
 
         assertEquals(1, taskState.getFailureRevision(affectedTask.key))
         assertEquals(0, taskState.getFailureRevision(unaffectedTask.key))
@@ -150,12 +150,12 @@ class TaskFailureSupportTest : ChineseLocalizationTest() {
     @Test
     fun buildBatchTaskFailureMessageHighlightsPermissionErrors() {
         assertEquals(
-            "批量复制部分失败：2 个条目失败；首个失败项：/target/.codex；错误：权限不足：没有权限。请检查远端设备授权或系统文件权限。",
+            AppStrings.ui_test_task_failure_support_batch_copy_failed_2_entries_failed_the_first,
             buildBatchTaskFailureMessage(
-                operation = "复制",
+                operation = AppStrings.ui_copy,
                 failureCount = 2,
                 firstFailedPath = "/target/.codex",
-                firstError = "没有权限",
+                firstError = AppStrings.message_task_permission_denied,
             )
         )
     }
@@ -203,7 +203,7 @@ class TaskFailureSupportTest : ChineseLocalizationTest() {
                 currentEntryPath = "/target/a.txt",
             )
         )
-        val progress = taskProgress(AppStrings.ui_download_progress, "50%", "1", "2", "1 MB/s", "1 秒")
+        val progress = taskProgress(AppStrings.ui_download_progress, "50%", "1", "2", "1 MB/s", AppStrings.ui_test_task_failure_support_1_sec)
         taskState.putTransientResult(task, "/target/a.txt", progress)
 
         assertEquals(
@@ -253,7 +253,7 @@ class TaskFailureSupportTest : ChineseLocalizationTest() {
 
         assertEquals(
             listOf(
-                "/target/delete.txt" to "执行中 · 删除文件",
+                "/target/delete.txt" to AppStrings.ui_test_task_failure_support_executing_deleting_file,
             ),
             taskState.loadTaskDisplayResults(task),
         )
@@ -267,9 +267,9 @@ class TaskFailureSupportTest : ChineseLocalizationTest() {
             status = StatusEnum.LOADING,
         )
         taskState.addOrUpdate(task)
-        taskState.putTransientResult(task, "/target/a.txt", taskProgress(AppStrings.ui_download_progress, "50%", "1", "2", "1 MB/s", "1 秒"))
-        taskState.putTransientResult(task, "/target/b.txt", taskProgress(AppStrings.ui_download_progress, "25%", "1", "4", "1 MB/s", "3 秒"))
-        val latestProgress = taskProgress(AppStrings.ui_download_progress, "75%", "3", "4", "1 MB/s", "1 秒")
+        taskState.putTransientResult(task, "/target/a.txt", taskProgress(AppStrings.ui_download_progress, "50%", "1", "2", "1 MB/s", AppStrings.ui_test_task_failure_support_1_sec))
+        taskState.putTransientResult(task, "/target/b.txt", taskProgress(AppStrings.ui_download_progress, "25%", "1", "4", "1 MB/s", AppStrings.ui_test_task_failure_support_3_seconds))
+        val latestProgress = taskProgress(AppStrings.ui_download_progress, "75%", "3", "4", "1 MB/s", AppStrings.ui_test_task_failure_support_1_sec)
         taskState.putTransientResult(task, "/target/a.txt", latestProgress)
 
         assertEquals(
@@ -331,7 +331,7 @@ class TaskFailureSupportTest : ChineseLocalizationTest() {
         )
         taskState.addOrUpdate(task)
 
-        taskState.putTransientResult(task, "/target/file.txt", "传输进度 50% (1/2), 速度 1 MB/s, 剩余 1 秒")
+        taskState.putTransientResult(task, "/target/file.txt", AppStrings.ui_test_task_failure_support_transmission_progress_50_1_2_speed_1_mb_s)
         taskState.updateStatus(task, StatusEnum.FAILURE)
 
         val latestTask = assertNotNull(taskState.getTask(task.key))
@@ -350,13 +350,13 @@ class TaskFailureSupportTest : ChineseLocalizationTest() {
         ).withFailureSummary(
             failureCount = 1,
             firstFailurePath = "/target/file.txt",
-            firstFailureMessage = "设备离线",
+            firstFailureMessage = AppStrings.message_task_device_offline,
         )
         taskState.addOrUpdate(task)
 
         val displayResults = taskState.loadFailureDisplayResults(task)
 
-        assertEquals(listOf("" to "设备离线"), displayResults)
+        assertEquals(listOf("" to AppStrings.message_task_device_offline), displayResults)
     }
 
     @Test
@@ -379,7 +379,7 @@ class TaskFailureSupportTest : ChineseLocalizationTest() {
         assertFalse(taskState.hasInMemoryFailureMarkers(task))
         assertEquals(0, store.loadFailuresCount)
 
-        taskState.recordRetryFailure(task, retryEntry, "删除失败", "删除失败")
+        taskState.recordRetryFailure(task, retryEntry, AppStrings.ui_delete_failed, AppStrings.ui_delete_failed)
 
         assertTrue(taskState.hasInMemoryFailureMarkers(task))
         assertEquals(0, store.loadFailuresCount)
@@ -404,7 +404,7 @@ class TaskFailureSupportTest : ChineseLocalizationTest() {
         )
         taskState.addOrUpdate(task)
 
-        val message = taskState.recordRetryFailure(task, retryEntry, "没有权限", "复制失败")
+        val message = taskState.recordRetryFailure(task, retryEntry, AppStrings.message_task_permission_denied, AppStrings.ui_copy_failed)
         taskState.updateStatus(task, StatusEnum.SUCCESS)
         taskState.getTask(task.key)
             ?.clearCompletedRuntimeState()
@@ -437,53 +437,53 @@ class TaskFailureSupportTest : ChineseLocalizationTest() {
             destProtocol = FileProtocol.Local,
         )
         taskState.addOrUpdate(task)
-        taskState.recordRetryFailure(task, retryEntry, "401 Unauthorized，已经终止该请求", "复制失败")
-        taskState.putResult(task, retryEntry.resultPath, "401 Unauthorized，已经终止该请求")
+        taskState.recordRetryFailure(task, retryEntry, AppStrings.ui_test_task_failure_support_401_unauthorized_request_terminated, AppStrings.ui_copy_failed)
+        taskState.putResult(task, retryEntry.resultPath, AppStrings.ui_test_task_failure_support_401_unauthorized_request_terminated)
 
         taskState.clearRetryFailureForRetry(task, retryEntry)
-        taskState.putTransientResult(task, retryEntry.resultPath, "传输进度 50% (15/30), 速度 1 MB/s, 剩余 1 秒")
+        taskState.putTransientResult(task, retryEntry.resultPath, AppStrings.ui_test_task_failure_support_transmission_progress_50_15_30_speed_1_mb_s)
 
         val latestTask = assertNotNull(taskState.getTask(task.key))
         assertEquals(0, taskState.getFailureCount(latestTask))
         assertNull(taskState.getFailureSummary(latestTask))
         assertTrue(taskState.loadFailureDisplayResults(latestTask).isEmpty())
-        assertEquals("传输进度 50% (15/30), 速度 1 MB/s, 剩余 1 秒", latestTask.transientResultMessage())
+        assertEquals(AppStrings.ui_test_task_failure_support_transmission_progress_50_15_30_speed_1_mb_s, latestTask.transientResultMessage())
     }
 
     @Test
     fun formatTaskResultDisplayOmitsPathForEndpointLevelErrors() {
         assertEquals(
-            "设备离线",
-            formatTaskResultDisplay("/storage/emulated/0/node_modules", "设备离线")
+            AppStrings.message_task_device_offline,
+            formatTaskResultDisplay("/storage/emulated/0/node_modules", AppStrings.message_task_device_offline)
         )
         assertEquals(
-            "请求超时，请检查连接状态",
-            formatTaskResultDisplay("/storage/emulated/0/node_modules", "请求超时，请检查连接状态")
+            AppStrings.message_task_request_timeout,
+            formatTaskResultDisplay("/storage/emulated/0/node_modules", AppStrings.message_task_request_timeout)
         )
     }
 
     @Test
     fun formatTaskResultDisplayKeepsPathForFileSpecificErrors() {
         assertEquals(
-            "/storage/emulated/0/node_modules: 写入失败",
-            formatTaskResultDisplay("/storage/emulated/0/node_modules", "写入失败")
+            AppStrings.ui_test_task_failure_support_write_error,
+            formatTaskResultDisplay("/storage/emulated/0/node_modules", AppStrings.ui_write_failed)
         )
     }
 
     @Test
     fun formatTaskResultDisplayOmitsPackingPath() {
         assertEquals(
-            "/storage/emulated/0/Download/file.txt: 正在打包",
+            AppStrings.ui_test_task_failure_support_downloading_file_storage_emulated_0_download_file,
             formatTaskResultDisplay(
                 "/storage/emulated/0/Download/file.txt",
-                "正在打包 /storage/emulated/0/Download/file.txt",
+                AppStrings.ui_test_task_failure_support_downloading_file_from_storage_emulated_0_download,
             )
         )
         assertEquals(
-            "/storage/emulated/0/Download/file.txt: 正在打包",
+            AppStrings.ui_test_task_failure_support_downloading_file_storage_emulated_0_download_file,
             formatTaskResultDisplay(
                 "/storage/emulated/0/Download/file.txt",
-                "正在打包 folder/file.txt",
+                AppStrings.ui_test_task_failure_support_the_file_is_being_packed,
             )
         )
     }

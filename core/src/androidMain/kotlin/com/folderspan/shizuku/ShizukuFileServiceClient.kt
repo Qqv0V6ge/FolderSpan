@@ -7,6 +7,7 @@ import com.folderspan.data.file.FileInfo
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.privileged.PrivilegedFileClient
 import kotlinx.serialization.json.Json
+import strings.AppStrings
 
 /**
  * 轻量级 Binder 客户端，将高层文件操作转发到远端 Shizuku 服务，并把 Parcel 载荷还原为类型安全的 [Result]。
@@ -123,7 +124,7 @@ class ShizukuFileServiceClient(
             if (descriptor != null) {
                 Result.success(descriptor)
             } else {
-                Result.failure(IllegalStateException("无法获取文件描述符"))
+                Result.failure(IllegalStateException(AppStrings.ui_file_descriptor_not_available))
             }
         }
     )

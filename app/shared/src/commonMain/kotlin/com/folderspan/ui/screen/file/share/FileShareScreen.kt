@@ -1107,7 +1107,10 @@ internal fun ShareToDeviceListItem(
                 ) { Text(statusLabel) }
 
                 FileShareStatus.REJECTED -> Badge(
-                    containerColor = if (sendMessage?.contains("拒绝") == true) {
+                    containerColor = if (
+                        sendMessage?.contains(AppStrings.ui_reject) == true ||
+                        sendMessage?.contains(AppStrings.ui_reject) == true
+                    ) {
                         colorScheme.error
                     } else {
                         colorScheme.tertiary
@@ -1174,7 +1177,10 @@ internal fun shareToDeviceListItemStatusLabel(
     FileShareStatus.WAITING -> AppStrings.ui_waiting_receive
     FileShareStatus.SENDING -> AppStrings.ui_sending
     FileShareStatus.REJECTED -> {
-        if (sendMessage?.contains("拒绝") == true) {
+        if (
+            sendMessage?.contains(AppStrings.ui_reject) == true ||
+            sendMessage?.contains(AppStrings.ui_reject) == true
+        ) {
             AppStrings.ui_rejected
         } else {
             AppStrings.ui_not_received
@@ -1194,7 +1200,7 @@ internal fun shareToDeviceListItemSupportingText(
 
         FileShareStatus.WAITING -> AppStrings.ui_wait_other_party_receive
 
-        FileShareStatus.SENDING -> AppStrings.ui_sending_a1121121
+        FileShareStatus.SENDING -> AppStrings.share_status_sending
 
         FileShareStatus.REJECTED -> {
             if (!sendMessage.isNullOrBlank()) sendMessage else AppStrings.ui_other_party_did_not_receive

@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.task
 
+import strings.AppStrings
+
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -9,8 +11,8 @@ class TaskResultScreenTest {
     fun buildTaskResultListItems_assignsDistinctKeysToDuplicatePaths() {
         val items = buildTaskResultListItems(
             listOf(
-                "/duplicate" to "第一条",
-                "/duplicate" to "第二条",
+                "/duplicate" to AppStrings.ui_test_task_result_screen_first,
+                "/duplicate" to AppStrings.ui_test_task_result_screen_second_line,
             )
         )
 
@@ -21,8 +23,8 @@ class TaskResultScreenTest {
     fun filterTaskResultListItems_preservesStableKeyAcrossFilters() {
         val items = buildTaskResultListItems(
             listOf(
-                "/duplicate" to "成功",
-                "/duplicate" to "失败",
+                "/duplicate" to AppStrings.ui_success,
+                "/duplicate" to AppStrings.ui_failed,
             )
         )
 
@@ -31,7 +33,7 @@ class TaskResultScreenTest {
             searchText = "duplicate",
             useRegex = false,
             searchRegex = null,
-            selectedMessageTypes = setOf("失败"),
+            selectedMessageTypes = setOf(AppStrings.ui_failed),
         )
 
         assertEquals(listOf(items[1].stableKey), filtered.map { item -> item.stableKey })
@@ -41,9 +43,9 @@ class TaskResultScreenTest {
     fun filterTaskResultListItems_appliesRegexAndMessageTypeTogether() {
         val items = buildTaskResultListItems(
             listOf(
-                "/photos/2026.jpg" to "失败",
-                "/photos/readme.txt" to "失败",
-                "/photos/2025.jpg" to "成功",
+                "/photos/2026.jpg" to AppStrings.ui_failed,
+                "/photos/readme.txt" to AppStrings.ui_failed,
+                "/photos/2025.jpg" to AppStrings.ui_success,
             )
         )
 
@@ -52,7 +54,7 @@ class TaskResultScreenTest {
             searchText = "2026\\.jpg$",
             useRegex = true,
             searchRegex = Regex("2026\\.jpg$", RegexOption.IGNORE_CASE),
-            selectedMessageTypes = setOf("失败"),
+            selectedMessageTypes = setOf(AppStrings.ui_failed),
         )
 
         assertEquals(listOf("/photos/2026.jpg"), filtered.map { item -> item.path })

@@ -1,5 +1,7 @@
 package com.folderspan.editor
 
+import strings.AppStrings
+
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
@@ -32,7 +34,7 @@ internal class VirtualFileEditorContentSource(
         content: Flow<ByteArray>,
         expectedSnapshot: FileEditorSourceSnapshot?,
         onProgress: suspend (Long, Long) -> Unit,
-    ): Result<Unit> = Result.failure(FileEditorUnsupportedOperationException("流式替换"))
+    ): Result<Unit> = Result.failure(FileEditorUnsupportedOperationException(AppStrings.ui_test_file_editor_content_source_fixtures_flow_replacement))
 
     override suspend fun close() {
         closed = true
@@ -98,7 +100,7 @@ internal class RecordingFileEditorContentSource(
         onProgress: suspend (Long, Long) -> Unit,
     ): Result<Unit> {
         if (!canWrite || !capabilities.supportsRangeWrite) {
-            return Result.failure(FileEditorUnsupportedOperationException("等长范围写入"))
+            return Result.failure(FileEditorUnsupportedOperationException(AppStrings.ui_long_range_writing))
         }
         validateSnapshot(expectedSnapshot).exceptionOrNull()?.let { return Result.failure(it) }
         writeFailure?.let { return Result.failure(it) }
@@ -110,7 +112,7 @@ internal class RecordingFileEditorContentSource(
             revision += 1L
             if (failWriteAfterMutationAtCall == writeCallCount) {
                 failWriteAfterMutationAtCall = null
-                throw IllegalStateException("测试注入范围写入后失败")
+                throw IllegalStateException(AppStrings.ui_test_file_editor_content_source_fixtures_test_injection_range_written_failed)
             }
             onProgress(data.size.toLong(), data.size.toLong())
         }
@@ -123,7 +125,7 @@ internal class RecordingFileEditorContentSource(
         onProgress: suspend (Long, Long) -> Unit,
     ): Result<Unit> {
         if (!canWrite || !capabilities.supportsStreamedReplace) {
-            return Result.failure(FileEditorUnsupportedOperationException("流式替换"))
+            return Result.failure(FileEditorUnsupportedOperationException(AppStrings.ui_test_file_editor_content_source_fixtures_flow_replacement))
         }
         validateSnapshot(expectedSnapshot).exceptionOrNull()?.let { return Result.failure(it) }
         replaceFailure?.let { return Result.failure(it) }
@@ -134,10 +136,10 @@ internal class RecordingFileEditorContentSource(
             content.collect { chunk ->
                 chunkCount += 1
                 if (cancelReplacementAfterChunks == chunkCount) {
-                    throw CancellationException("测试取消流式替换")
+                    throw CancellationException(AppStrings.ui_test_file_editor_content_source_fixtures_test_cancel_flow_replacement)
                 }
                 if (failReplacementAfterChunks == chunkCount) {
-                    throw IllegalStateException("测试注入流式替换失败")
+                    throw IllegalStateException(AppStrings.ui_test_file_editor_content_source_fixtures_test_injection_of_stream)
                 }
                 replacementChunkSizes += chunk.size
                 chunk.forEach(output::add)
@@ -146,7 +148,7 @@ internal class RecordingFileEditorContentSource(
             }
             check(output.size.toLong() == newSize)
             if (failReplacementVerification) {
-                throw IllegalStateException("测试注入流式替换校验失败")
+                throw IllegalStateException(AppStrings.ui_test_file_editor_content_source_fixtures_test_injection_flow_replacement)
             }
             data = ByteArray(output.size) { index -> output[index] }
             revision += 1L

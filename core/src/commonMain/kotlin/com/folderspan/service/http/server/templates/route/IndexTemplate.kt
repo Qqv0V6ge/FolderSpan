@@ -1,5 +1,7 @@
 package com.folderspan.service.http.server.templates.route
 
+import strings.AppStrings
+
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.extensions.formatFileSize
 import com.folderspan.getSocketDevice
@@ -33,7 +35,7 @@ class IndexTemplate : BaseTemplate() {
         linkSharePageConfig: LinkSharePageConfig? = null,
         assets: PageAssets = PageAssets()
     ): HTML.() -> Unit = {
-        val title = "来自${getSocketDevice().name}的分享"
+        val title = AppStrings.ui_share_arg0.format(arg0 = (getSocketDevice().name).toString())
         lang = "zh"
         head {
             applyCommonHead(title, assets)
@@ -102,7 +104,7 @@ class IndexTemplate : BaseTemplate() {
                                     label {
                                         htmlFor = "searchInput"
                                         classes = setOf("sr-only")
-                                        +"搜索文件"
+                                        +AppStrings.ui_search_files
                                     }
 
                                     span {
@@ -114,10 +116,10 @@ class IndexTemplate : BaseTemplate() {
                                         type = InputType.search
                                         name = "search"
                                         id = "searchInput"
-                                        placeholder = "搜索文件"
+                                        placeholder = AppStrings.ui_search_files
                                         value = search ?: ""
                                         classes = setOf("search-input")
-                                        attributes["aria-label"] = "搜索文件"
+                                        attributes["aria-label"] = AppStrings.ui_search_files
                                         attributes["aria-describedby"] = "searchInputHelp"
                                         attributes["enterkeyhint"] = "search"
                                         attributes["inputmode"] = "search"
@@ -126,7 +128,7 @@ class IndexTemplate : BaseTemplate() {
                                 p {
                                     id = "searchInputHelp"
                                     classes = setOf("sr-only")
-                                    +"输入关键词后按回车即可过滤文件列表"
+                                    +AppStrings.ui_input_keywords_and_press_enter_to_filter_the_file_list
                                 }
                             }
                         }
@@ -140,11 +142,11 @@ class IndexTemplate : BaseTemplate() {
                                 h2 {
                                     id = "filesSectionTitle"
                                     classes = setOf("section-title")
-                                    +"共享内容"
+                                    +AppStrings.ui_shared_content
                                 }
                                 span {
                                     classes = setOf("section-counter")
-                                    +"${files.size} 项"
+                                    +AppStrings.ui_item_count_arg0.format(arg0 = (files.size).toString())
                                 }
                             }
 
@@ -183,10 +185,10 @@ class IndexTemplate : BaseTemplate() {
         val directoryCount = files.count { item -> item.isDirectory }
         val fileCount = files.size - directoryCount
         return when {
-            directoryCount > 0 && fileCount > 0 -> "$directoryCount 个文件夹 · $fileCount 个文件"
-            directoryCount > 0 -> "$directoryCount 个文件夹"
-            fileCount > 0 -> "$fileCount 个文件"
-            else -> "没有可显示的项目"
+            directoryCount > 0 && fileCount > 0 -> AppStrings.ui_arg0_folders_arg1_files.format(arg0 = (directoryCount).toString(), arg1 = (fileCount).toString())
+            directoryCount > 0 -> AppStrings.ui_arg0_folders.format(arg0 = (directoryCount).toString())
+            fileCount > 0 -> AppStrings.ui_arg0_files.format(arg0 = (fileCount).toString())
+            else -> AppStrings.ui_no_visible_projects
         }
     }
 
@@ -194,7 +196,7 @@ class IndexTemplate : BaseTemplate() {
         section {
             id = "uploadSection"
             classes = setOf("upload-section")
-            attributes["aria-label"] = "上传文件和文件夹"
+            attributes["aria-label"] = AppStrings.ui_upload_files_and_folders
 
             input {
                 id = "uploadFileInput"
@@ -219,7 +221,7 @@ class IndexTemplate : BaseTemplate() {
         if (breadcrumbs.isEmpty()) return
 
         nav {
-            attributes["aria-label"] = "页面路径"
+            attributes["aria-label"] = AppStrings.ui_page_path
             classes = setOf("breadcrumbs")
 
             breadcrumbs.forEachIndexed { index, item ->
@@ -264,7 +266,7 @@ class IndexTemplate : BaseTemplate() {
             id = "fileGrid"
             classes = setOf("file-grid")
             attributes["role"] = "region"
-            attributes["aria-label"] = "共享文件和文件夹列表"
+            attributes["aria-label"] = AppStrings.ui_share_file_and_folder_lists
             attributes["aria-live"] = "polite"
 
             if (files.isEmpty()) {
@@ -275,7 +277,7 @@ class IndexTemplate : BaseTemplate() {
                     svgIcon(SvgIcon.Info, "icon--xl")
                     p {
                         classes = setOf("text-muted")
-                        +"未找到匹配的文件或文件夹"
+                        +AppStrings.ui_no_matching_file_or_folder_found
                     }
                 }
                 return@div
@@ -304,7 +306,7 @@ class IndexTemplate : BaseTemplate() {
                                 }
                                 span {
                                     classes = setOf("file-card__meta")
-                                    +"${file.size}项"
+                                    +AppStrings.ui_arg0_items.format(arg0 = (file.size).toString())
                                 }
                             }
                         }
@@ -328,7 +330,7 @@ class IndexTemplate : BaseTemplate() {
                             href = file.path
                             classes = setOf("file-card__content")
                             attributes["download"] = file.name
-                            attributes["aria-label"] = "下载 ${file.name}"
+                            attributes["aria-label"] = AppStrings.ui_download_arg0.format(arg0 = (file.name).toString())
                             renderFileCardContent(file)
                         }
 
@@ -343,8 +345,8 @@ class IndexTemplate : BaseTemplate() {
                                     attributes["rel"] = "noopener"
                                     attributes["type"] = previewContentType
                                     attributes["data-preview-mime"] = previewContentType
-                                    attributes["aria-label"] = "在浏览器中打开 ${file.name}"
-                                    attributes["title"] = "在浏览器中打开"
+                                    attributes["aria-label"] = AppStrings.ui_open_arg0_in_the_browser.format(arg0 = (file.name).toString())
+                                    attributes["title"] = AppStrings.ui_open_in_the_browser
                                     svgIcon(SvgIcon.OpenInNew)
                                 }
                             }
@@ -352,8 +354,8 @@ class IndexTemplate : BaseTemplate() {
                             a {
                                 href = file.path
                                 attributes["download"] = file.name
-                                attributes["aria-label"] = "下载 ${file.name}"
-                                attributes["title"] = "下载"
+                                attributes["aria-label"] = AppStrings.ui_download_arg0.format(arg0 = (file.name).toString())
+                                attributes["title"] = AppStrings.ui_download
                                 classes = setOf("file-card__download")
                                 svgIcon(SvgIcon.Download)
                             }
@@ -393,7 +395,7 @@ class IndexTemplate : BaseTemplate() {
                     classes = setOf("btn", "btn--tonal", "ripple")
                     attributes["aria-controls"] = "uploadFileInput"
                     svgIcon(SvgIcon.File)
-                    span { +"选择文件" }
+                    span { +AppStrings.ui_select_file }
                 }
 
                 button {
@@ -402,16 +404,16 @@ class IndexTemplate : BaseTemplate() {
                     classes = setOf("btn", "btn--tonal", "ripple")
                     attributes["aria-controls"] = "uploadDirectoryInput"
                     svgIcon(SvgIcon.Folder)
-                    span { +"选择文件夹" }
+                    span { +AppStrings.ui_select_folder }
                 }
             } else if (canRequestUpload) {
                 button {
                     id = "requestUploadPermission"
                     type = ButtonType.button
                     classes = setOf("btn", "btn--tonal", "ripple")
-                    attributes["aria-label"] = "请求上传权限"
+                    attributes["aria-label"] = AppStrings.ui_request_to_upload_permissions
                     svgIcon(SvgIcon.Upload)
-                    span { +"请求上传权限" }
+                    span { +AppStrings.ui_request_to_upload_permissions }
                 }
             }
 
@@ -423,7 +425,7 @@ class IndexTemplate : BaseTemplate() {
                 attributes["aria-haspopup"] = "dialog"
                 attributes["aria-expanded"] = "false"
                 svgIcon(SvgIcon.Download)
-                span { +"批量下载" }
+                span { +AppStrings.ui_batch_download }
             }
         }
     }
@@ -442,7 +444,7 @@ class IndexTemplate : BaseTemplate() {
                 }
                 span {
                     classes = setOf("upload-page-drop-overlay__title")
-                    +"松开上传到当前目录"
+                    +AppStrings.ui_release_to_upload_current_directory
                 }
             }
         }
@@ -464,7 +466,7 @@ class IndexTemplate : BaseTemplate() {
                 h3 {
                     id = "batchDownloadModalTitle"
                     classes = setOf("modal__title")
-                    +"批量下载"
+                    +AppStrings.ui_batch_download
                 }
 
                 if (scripts.isNotEmpty()) {
@@ -496,7 +498,7 @@ class IndexTemplate : BaseTemplate() {
                             id = "downloadScript"
                             type = ButtonType.button
                             classes = setOf("btn", "btn--primary", "ripple", "script-tabbar__action")
-                            +"下载脚本"
+                            +AppStrings.ui_download_script
                         }
                     }
 
@@ -528,7 +530,7 @@ class IndexTemplate : BaseTemplate() {
                     p {
                         classes = setOf("text-muted")
                         attributes["role"] = "status"
-                        +"暂无可用脚本"
+                        +AppStrings.ui_no_available_script
                     }
                 }
 
@@ -538,15 +540,15 @@ class IndexTemplate : BaseTemplate() {
                         id = "closeModal"
                         type = ButtonType.button
                         classes = setOf("btn", "btn--outlined", "ripple")
-                        attributes["aria-label"] = "关闭批量下载弹窗"
-                        +"取消"
+                        attributes["aria-label"] = AppStrings.ui_close_the_batch_download_pop_up
+                        +AppStrings.ui_cancel
                     }
                     button {
                         id = "openZipDownloadModal"
                         type = ButtonType.button
                         classes = setOf("btn", "btn--primary", "ripple")
                         svgIcon(SvgIcon.Download)
-                        span { +"下载 ZIP" }
+                        span { +AppStrings.ui_download_zip }
                     }
                 }
             }
@@ -569,12 +571,12 @@ class IndexTemplate : BaseTemplate() {
                 h3 {
                     id = "zipDownloadModalTitle"
                     classes = setOf("modal__title")
-                    +"下载 ZIP"
+                    +AppStrings.ui_download_zip
                 }
 
                 section {
                     classes = setOf("batch-download-panel")
-                    attributes["aria-label"] = "浏览器 ZIP 下载"
+                    attributes["aria-label"] = AppStrings.ui_download_from_browser_zip
 
                     p {
                         id = "zipDownloadStatus"
@@ -582,9 +584,9 @@ class IndexTemplate : BaseTemplate() {
                         attributes["role"] = "status"
                         attributes["aria-live"] = "polite"
                         if (config?.httpsAvailable == true) {
-                            +"可以将当前共享内容打包保存为 ZIP。"
+                            +AppStrings.ui_can_the_current_shared_content_be_saved_as_a_zip_file
                         } else {
-                            +"当前平台暂不支持下载 ZIP，可使用脚本下载。"
+                            +AppStrings.ui_the_current_platform_does_not_support_downloading_zip_files_you_can
                         }
                     }
 
@@ -612,21 +614,21 @@ class IndexTemplate : BaseTemplate() {
                         id = "closeZipDownloadModal"
                         type = ButtonType.button
                         classes = setOf("btn", "btn--outlined", "ripple")
-                        attributes["aria-label"] = "关闭 ZIP 下载弹窗"
-                        +"取消"
+                        attributes["aria-label"] = AppStrings.ui_close_zip_download_window
+                        +AppStrings.ui_cancel
                     }
                     button {
                         id = "startStreamBatchDownload"
                         type = ButtonType.button
                         classes = setOf("btn", "btn--primary", "ripple")
                         svgIcon(SvgIcon.Download)
-                        span { +"打包保存 ZIP" }
+                        span { +AppStrings.ui_package_and_save_zip }
                     }
                     button {
                         id = "cancelStreamBatchDownload"
                         type = ButtonType.button
                         classes = setOf("btn", "btn--outlined", "ripple", "hidden")
-                        +"取消打包"
+                        +AppStrings.ui_cancel_packaging
                     }
                 }
             }
@@ -649,12 +651,12 @@ class IndexTemplate : BaseTemplate() {
                 h3 {
                     id = "uploadProgressModalTitle"
                     classes = setOf("modal__title")
-                    +"上传进度"
+                    +AppStrings.ui_upload_progress
                 }
 
                 section {
                     classes = setOf("upload-progress-panel")
-                    attributes["aria-label"] = "上传进度"
+                    attributes["aria-label"] = AppStrings.ui_upload_progress
 
                     renderWakeLockToggle("uploadKeepAwakeToggle")
 
@@ -671,11 +673,11 @@ class IndexTemplate : BaseTemplate() {
                         attributes["role"] = "status"
                         h4 {
                             classes = setOf("upload-completion-panel__title")
-                            +"上传完成"
+                            +AppStrings.ui_upload_completed
                         }
                         p {
                             classes = setOf("upload-completion-panel__text")
-                            +"刷新页面即可查看最新文件。"
+                            +AppStrings.ui_refresh_page_to_view_latest_file_description
                         }
                     }
                 }
@@ -686,27 +688,27 @@ class IndexTemplate : BaseTemplate() {
                         id = "cancelUploadProgress"
                         type = ButtonType.button
                         classes = setOf("btn", "btn--outlined", "ripple", "hidden")
-                        attributes["aria-label"] = "取消上传"
+                        attributes["aria-label"] = AppStrings.ui_cancel_upload
                         svgIcon(SvgIcon.Cancel)
                         span {
                             id = "cancelUploadProgressLabel"
-                            +"取消上传"
+                            +AppStrings.ui_cancel_upload
                         }
                     }
                     button {
                         id = "refreshAfterUpload"
                         type = ButtonType.button
                         classes = setOf("btn", "btn--primary", "ripple", "hidden")
-                        attributes["aria-label"] = "刷新页面查看最新文件"
+                        attributes["aria-label"] = AppStrings.ui_refresh_page_to_view_latest_file_action
                         svgIcon(SvgIcon.Refresh)
-                        span { +"刷新页面" }
+                        span { +AppStrings.ui_refresh_the_page }
                     }
                     button {
                         id = "closeUploadProgressModal"
                         type = ButtonType.button
                         classes = setOf("btn", "btn--outlined", "ripple")
-                        attributes["aria-label"] = "关闭上传进度弹窗"
-                        +"关闭"
+                        attributes["aria-label"] = AppStrings.ui_close_the_upload_progress_dialog
+                        +AppStrings.ui_close
                     }
                 }
             }
@@ -732,7 +734,7 @@ class IndexTemplate : BaseTemplate() {
             }
             span {
                 classes = setOf("wake-lock-switch__label")
-                +"屏幕常亮"
+                +AppStrings.ui_screen_is_on
             }
         }
     }
@@ -753,12 +755,12 @@ class IndexTemplate : BaseTemplate() {
                 h3 {
                     id = "httpsConsentModalTitle"
                     classes = setOf("modal__title")
-                    +"需要切换到 HTTPS"
+                    +AppStrings.ui_to_switch_to_https
                 }
 
                 p {
                     classes = setOf("text-muted")
-                    +"下载 ZIP 需要安全上下文。FolderSpan 使用本机自签名证书，浏览器提示证书风险是预期现象，当前局域网分享不涉及第三方服务。"
+                    +AppStrings.ui_download_zip_requires_secure_context_folderspan_uses_the_local_self_signed
                 }
 
                 div {
@@ -767,13 +769,13 @@ class IndexTemplate : BaseTemplate() {
                         id = "declineHttpsDownload"
                         type = ButtonType.button
                         classes = setOf("btn", "btn--outlined", "ripple")
-                        +"留在 HTTP"
+                        +AppStrings.ui_stay_on_http
                     }
                     button {
                         id = "continueHttpsDownload"
                         type = ButtonType.button
                         classes = setOf("btn", "btn--primary", "ripple")
-                        +"继续使用 HTTPS"
+                        +AppStrings.ui_continue_using_https
                     }
                 }
             }

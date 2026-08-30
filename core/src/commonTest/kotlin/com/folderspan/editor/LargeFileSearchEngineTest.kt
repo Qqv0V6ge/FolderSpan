@@ -1,5 +1,8 @@
 package com.folderspan.editor
 
+import strings.AppStrings
+
+import com.folderspan.test.ChineseLocalizationTest
 import com.folderspan.test.runSuspendTest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -10,16 +13,16 @@ import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-class LargeFileSearchEngineTest {
+class LargeFileSearchEngineTest : ChineseLocalizationTest() {
     @Test
     fun textSearchKeepsExactOffsetsAcrossChunksForUtf16AndGbk() = runSuspendTest {
         val codec = EditorTextCodec.load()
         listOf(EditorTextEncoding.UTF16_LE, EditorTextEncoding.UTF16_BE, EditorTextEncoding.GBK)
             .forEach { encoding ->
-                val text = "ab你好cd你好"
+                val text = AppStrings.ui_test_large_file_search_engine_hi_cd_hi
                 val bytes = codec.encode(text, encoding).bytes
                 val expectedStart = codec.encode("ab", encoding).bytes.size.toLong()
-                val keywordSize = codec.encode("你好", encoding).bytes.size.toLong()
+                val keywordSize = codec.encode(AppStrings.ui_test_large_file_search_engine_hello, encoding).bytes.size.toLong()
                 val source = RecordingFileEditorContentSource(bytes, canWrite = false)
                 val results = mutableListOf<EditorSearchResult>()
 
@@ -27,7 +30,7 @@ class LargeFileSearchEngineTest {
                     .search(
                         EditorSearchRequest(
                             mode = EditorSearchMode.Text,
-                            queries = listOf("你好"),
+                            queries = listOf(AppStrings.ui_test_large_file_search_engine_hello),
                             range = EditorSearchRange(0L, bytes.size.toLong()),
                             encoding = encoding,
                         ),
@@ -233,7 +236,7 @@ class LargeFileSearchEngineTest {
 
         override suspend fun readRange(startOffset: Long, endOffsetExclusive: Long): Result<ByteArray> {
             reads += 1
-            if (reads == 2) throw CancellationException("取消搜索")
+            if (reads == 2) throw CancellationException(AppStrings.ui_cancel_search)
             return Result.success(ByteArray((endOffsetExclusive - startOffset).toInt()))
         }
 
@@ -242,6 +245,6 @@ class LargeFileSearchEngineTest {
             content: Flow<ByteArray>,
             expectedSnapshot: FileEditorSourceSnapshot?,
             onProgress: suspend (Long, Long) -> Unit,
-        ): Result<Unit> = Result.failure(IllegalStateException("只读"))
+        ): Result<Unit> = Result.failure(IllegalStateException(AppStrings.ui_read_only))
     }
 }

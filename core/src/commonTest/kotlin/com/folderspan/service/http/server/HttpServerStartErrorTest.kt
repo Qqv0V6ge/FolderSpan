@@ -1,5 +1,7 @@
 package com.folderspan.service.http.server
 
+import strings.AppStrings
+
 import io.github.skeptick.libres.LibresSettings
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -17,7 +19,7 @@ class HttpServerStartErrorTest {
         LibresSettings.languageCode = "zhHans"
         val result = portInUseMessage(1204)
 
-        assertEquals("端口 1204 已被占用，请在设置中更换端口后重试，或关闭占用端口的应用。", result)
+        assertEquals(AppStrings.ui_test_http_server_start_error_port_1204_is_already_occupied_please_change, result)
     }
 
     @Test
@@ -27,7 +29,7 @@ class HttpServerStartErrorTest {
 
         val result = error.toServerStartFailureMessage(1204)
 
-        assertContains(result, "服务启动失败")
+        assertContains(result, AppStrings.ui_test_http_server_start_error_service_started_failed)
         assertContains(result, "network init timeout")
     }
 
@@ -38,7 +40,7 @@ class HttpServerStartErrorTest {
 
         val result = error.toServerStartFailureMessage(1204)
 
-        assertEquals("端口 1204 已被占用，请在设置中更换端口后重试，或关闭占用端口的应用。", result)
+        assertEquals(AppStrings.ui_test_http_server_start_error_port_1204_is_already_occupied_please_change, result)
     }
 
     @Test

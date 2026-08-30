@@ -37,15 +37,15 @@ abstract class MultiPeerWebRtcControllerConnection(
 ) {
     fun requestPeerConnection(remoteId: String) {
         val config = currentConfig ?: run {
-            _lastError.value = "请先加入房间"
+            _lastError.value = AppStrings.webrtc_join_room_required
             return
         }
         if (remoteId.isBlank()) {
-            _lastError.value = "远端 Device ID 不能为空"
+            _lastError.value = AppStrings.ui_remote_device_id_cannot_be_empty
             return
         }
         if (!isPeerAvailable(remoteId)) {
-            _lastError.value = "目标设备已离线"
+            _lastError.value = AppStrings.ui_the_device_is_offline
             return
         }
         val session = ensureSession(remoteId)
@@ -82,12 +82,12 @@ abstract class MultiPeerWebRtcControllerConnection(
             config.roomId.isBlank() ||
             localDeviceId.isBlank()
         ) {
-            _lastError.value = "连接参数不完整"
+            _lastError.value = AppStrings.ui_parameter_connection_incomplete
             _connectionStatus.value = WebRtcConnectionStatus.Error
             return
         }
         if (!isValidRoomId(config.roomId)) {
-            _lastError.value = "Room ID 无效（需 base64url 256-bit）"
+            _lastError.value = AppStrings.ui_room_id_invalid_base64_url_256_bit
             _connectionStatus.value = WebRtcConnectionStatus.Error
             return
         }
@@ -120,16 +120,16 @@ abstract class MultiPeerWebRtcControllerConnection(
         approvedPeerIds.remove(remoteId)
         peerDeviceAuthTokens.remove(remoteId)
         scope.launch {
-            failPendingPeerAccessTokenRequests(remoteId = remoteId, reason = "连接已关闭")
+            failPendingPeerAccessTokenRequests(remoteId = remoteId, reason = AppStrings.ui_connection_closed)
         }
         scope.launch {
-            failFileStreamTransferControlsForPeer(remoteId, "连接已关闭")
+            failFileStreamTransferControlsForPeer(remoteId, AppStrings.ui_connection_closed)
         }
         val session = peerSessions.remove(remoteId) ?: return
         session.manualDisconnect = true
         session.connectRequested = false
-        failActiveTransfersForPeer(remoteId, "连接已关闭")
-        closeSessionResources(session, reason = "连接已关闭")
+        failActiveTransfersForPeer(remoteId, AppStrings.ui_connection_closed)
+        closeSessionResources(session, reason = AppStrings.ui_connection_closed)
         publishPeerSessionStates()
     }
 

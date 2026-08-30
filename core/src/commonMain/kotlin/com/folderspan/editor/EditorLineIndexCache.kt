@@ -13,6 +13,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
+import strings.AppStrings
 
 private const val EDITOR_LINE_INDEX_CACHE_DIRECTORY = "file-editor-line-index"
 private const val EDITOR_LINE_INDEX_CACHE_EXTENSION = ".fsli"
@@ -34,9 +35,9 @@ class ApplicationPrivateEditorLineIndexCache : EditorLineIndexCacheStore {
     override suspend fun write(key: String, bytes: ByteArray) = withContext(Dispatchers.Default) {
         val path = cachePath(key)
         if (PathUtils.exists(FileAccessPermission.Allowed, path)) FileUtils.deleteFile(FileAccessPermission.Allowed, path).getOrThrow()
-        check(FileUtils.createFile(FileAccessPermission.Allowed, path).getOrThrow()) { "无法创建行索引缓存" }
+        check(FileUtils.createFile(FileAccessPermission.Allowed, path).getOrThrow()) { AppStrings.ui_cannot_create_a_line_index_cache }
         check(FileUtils.writeBytes(FileAccessPermission.Allowed, path, bytes.size.toLong(), bytes, 0L).getOrThrow()) {
-            "无法写入行索引缓存"
+            AppStrings.ui_cannot_write_to_the_index_cache
         }
     }
 

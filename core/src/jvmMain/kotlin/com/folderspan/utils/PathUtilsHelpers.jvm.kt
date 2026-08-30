@@ -4,6 +4,7 @@ import io.github.aakira.napier.Napier
 import java.io.File
 import java.nio.file.FileStore
 import java.nio.file.Files
+import strings.AppStrings
 
 internal data class FileStoreInfo(
     val path: String,
@@ -93,7 +94,7 @@ internal fun File.tryAddAsRoot(
     } catch (_: SecurityException) {
         // 忽略需要权限的路径
     } catch (e: Exception) {
-        Napier.w(e) { "忽略根目录：$path" }
+        Napier.w(e) { AppStrings.ui_ignore_root_directory_arg0.format(arg0 = (path).toString()) }
     }
 }
 

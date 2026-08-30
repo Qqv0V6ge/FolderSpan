@@ -89,7 +89,7 @@ class RawTlsHttpServer {
                     }
                 }
             } catch (_: CancellationException) {
-                throw CancellationException("Raw HTTP 文件共享服务已停止")
+                throw CancellationException(AppStrings.ui_http_file_sharing_service_has_stopped)
             } catch (error: Throwable) {
                 if (isActive) {
                     LogKit.e(AppStrings.ui_raw_http_file_sharing_service_accept_exception_arg0.format(arg0 = (error.message).toString()), error)
@@ -126,7 +126,7 @@ class RawTlsHttpServer {
                     }
                 }
             } catch (_: CancellationException) {
-                throw CancellationException("Raw TLS 文件共享服务已停止")
+                throw CancellationException(AppStrings.ui_raw_tls_file_sharing_service_has_stopped)
             } catch (error: Throwable) {
                 if (isActive) {
                     LogKit.e(AppStrings.ui_raw_tls_file_sharing_service_accept_exception_arg0.format(arg0 = (error.message).toString()), error)
@@ -164,13 +164,13 @@ class RawTlsHttpServer {
                 client.soTimeout = SOCKET_TIMEOUT_MS
                 if (client is SSLSocket) {
                     client.advertiseDeviceSessionAlpn()
-                    LogKit.d("设备会话 TLS 握手开始: remote=${client.inetAddress?.hostAddress}")
+                    LogKit.d(AppStrings.ui_device_session_tls_handshake_remote_arg0.format(arg0 = (client.inetAddress?.hostAddress).toString()))
                     client.startHandshake()
                     if (!client.hasDeviceSessionAlpn()) {
-                        LogKit.w("设备会话拒绝连接: 缺少 ALPN $DEVICE_SESSION_ALPN remote=${client.inetAddress?.hostAddress}")
+                        LogKit.w(AppStrings.ui_device_session_rejected_connection_missing_alpn_arg0_remote_arg1.format(arg0 = (DEVICE_SESSION_ALPN).toString(), arg1 = (client.inetAddress?.hostAddress).toString()))
                         return
                     }
-                    LogKit.i("设备会话 TLS 完成: remote=${client.inetAddress?.hostAddress} alpn=$DEVICE_SESSION_ALPN")
+                    LogKit.i(AppStrings.ui_device_session_tls_complete_remote_arg0_alpn_arg1.format(arg0 = (client.inetAddress?.hostAddress).toString(), arg1 = (DEVICE_SESSION_ALPN).toString()))
                     DeviceSessionServer(
                         dispatcher = dispatcher,
                         channel = AndroidDeviceSessionByteChannel(client),
@@ -234,9 +234,9 @@ class RawTlsHttpServer {
     private fun parseRequest(socket: Socket): RawHttpRequest {
         val input = socket.getInputStream()
         val requestLine = input.readHttpLine().takeIf { item -> item.isNotBlank() }
-            ?: throw EOFException("请求行为空")
+            ?: throw EOFException(AppStrings.ui_empty_request_line)
         val requestParts = requestLine.split(" ")
-        if (requestParts.size < 2) throw IllegalArgumentException("HTTP 请求行无效")
+        if (requestParts.size < 2) throw IllegalArgumentException(AppStrings.ui_http_request_line_invalid)
         val method = requestParts[0].trim()
         val target = requestParts[1].trim()
         val protocolVersion = requestParts.getOrNull(2)?.trim().orEmpty().ifBlank { "HTTP/1.0" }
@@ -251,7 +251,7 @@ class RawTlsHttpServer {
             headerCount++
             headerBytes += line.encodeToByteArray().size
             if (headerCount > MAX_HEADER_COUNT || headerBytes > MAX_HEADER_BYTES) {
-                throw IllegalArgumentException("HTTP header 过多")
+                throw IllegalArgumentException(AppStrings.ui_http_header_too_many)
             }
             val separator = line.indexOf(':')
             if (separator <= 0) continue
@@ -266,7 +266,7 @@ class RawTlsHttpServer {
             bufferedRequestBodyLimitBytes()
         }
         if (contentLength !in 0L..maxRequestBodyBytes) {
-            throw IllegalArgumentException("请求体过大")
+            throw IllegalArgumentException(AppStrings.ui_the_request_body_is_too_large)
         }
         val isEncryptedPayload = headers[HTTP_ENCRYPTED_PAYLOAD_HEADER.lowercase()] == HTTP_ENCRYPTED_PAYLOAD_VERSION
         val bodyReader = if (shouldStreamRawHttpRequestBody(path, contentLength, isChunked = false)) {
@@ -372,7 +372,7 @@ class RawTlsHttpServer {
             )
             while (remainingBytes > 0L) {
                 val read = read(buffer, 0, minOf(buffer.size.toLong(), remainingBytes).toInt())
-                if (read < 0) throw EOFException("请求体不完整")
+                if (read < 0) throw EOFException(AppStrings.ui_the_request_body_is_incomplete)
             }
         }
     }
@@ -404,12 +404,12 @@ class RawTlsHttpServer {
         while (true) {
             val next = read()
             if (next < 0) {
-                if (bytes.isEmpty()) throw EOFException("连接已关闭")
+                if (bytes.isEmpty()) throw EOFException(AppStrings.ui_connection_closed)
                 break
             }
             if (next == '\n'.code) break
             if (next != '\r'.code) bytes.add(next.toByte())
-            if (bytes.size > MAX_HEADER_LINE_BYTES) throw IllegalArgumentException("HTTP header 过长")
+            if (bytes.size > MAX_HEADER_LINE_BYTES) throw IllegalArgumentException(AppStrings.ui_http_header_too_long)
         }
         return bytes.toByteArray().decodeToString()
     }
@@ -419,7 +419,7 @@ class RawTlsHttpServer {
         var offset = 0
         while (offset < length) {
             val read = read(result, offset, length - offset)
-            if (read < 0) throw EOFException("请求体不完整")
+            if (read < 0) throw EOFException(AppStrings.ui_the_request_body_is_incomplete)
             offset += read
         }
         return result

@@ -131,7 +131,7 @@ object HomeScreen : AppScreenRoute {
                     ExtendedFloatingActionButton(
                         onClick = { homeState.updateCreateFolder(true) },
                         icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                        text = { Text(AppStrings.ui_new_2cd9e6ce) }
+                        text = { Text(AppStrings.ui_create_new_action) }
                     )
                 }
             }
@@ -397,7 +397,7 @@ object HomeScreen : AppScreenRoute {
                 sheetState = sheetState
             ) {
                 Column(Modifier.fillMaxWidth()) {
-                    Text(text = AppStrings.ui_arg0_items_selected_eeeea2a7.format(arg0 = (selectedFiles.size).toString()), modifier = Modifier.padding(horizontal = 16.dp))
+                    Text(text = AppStrings.ui_selected_item_count_arg0.format(arg0 = (selectedFiles.size).toString()), modifier = Modifier.padding(horizontal = 16.dp))
                     Spacer(Modifier.height(16.dp))
                     LazyColumn(modifier = Modifier.fillMaxWidth()) {
                         items(
@@ -638,7 +638,7 @@ object HomeScreen : AppScreenRoute {
                     }.distinct()
                     when {
                         filterNames.size == 1 ->
-                            AppStrings.ui_file_arg0_92fcc6ae.format(arg0 = filterNames.first())
+                            AppStrings.ui_file_filter_arg0.format(arg0 = filterNames.first())
                         fileInfos.size == 1 -> AppStrings.ui_file
                         else -> AppStrings.ui_file_arg0_item.format(arg0 = selectedFileCount.toString())
                     }

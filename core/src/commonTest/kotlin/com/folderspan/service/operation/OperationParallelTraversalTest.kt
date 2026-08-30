@@ -17,6 +17,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
+import strings.AppStrings
 
 class OperationParallelTraversalTest {
 
@@ -169,7 +170,7 @@ class OperationParallelTraversalTest {
                 config = TraversalParallelismConfig(initialParallelism = 4, maxParallelism = 4, queueCapacity = 8),
                 pathSeparator = "/",
                 ensureRunning = {
-                    if (canceled) throw CancellationException("任务已取消")
+                    if (canceled) throw CancellationException(AppStrings.message_task_cancelled)
                 },
                 onScanProgress = { _ ->
                     canceled = true
@@ -204,7 +205,7 @@ class OperationParallelTraversalTest {
                     config = TraversalParallelismConfig(initialParallelism = 1, maxParallelism = 1, queueCapacity = 4),
                     pathSeparator = "/",
                     ensureRunning = {
-                        if (canceled) throw CancellationException("任务已取消")
+                        if (canceled) throw CancellationException(AppStrings.message_task_cancelled)
                     },
                     onCancel = {
                         cancelCallbacks++
@@ -235,7 +236,7 @@ class OperationParallelTraversalTest {
                 }
             }
 
-            assertEquals("任务已取消", thrown.message)
+            assertEquals(AppStrings.message_task_cancelled, thrown.message)
             assertEquals(1, cancelCallbacks)
             withTimeout(2_000.milliseconds) {
                 childRequestCancelled.await()
@@ -286,7 +287,7 @@ class OperationParallelTraversalTest {
                             directory("/root/readable"),
                         )
                     )
-                    "/root/unreadable" -> Result.failure(IllegalStateException("没有权限"))
+                    "/root/unreadable" -> Result.failure(IllegalStateException(AppStrings.message_task_permission_denied))
                     else -> Result.success(listOf(file("/root/readable/file.txt")))
                 }
             },
@@ -296,7 +297,7 @@ class OperationParallelTraversalTest {
             listOf("/root", "/root/unreadable", "/root/readable"),
             listedPaths,
         )
-        assertEquals(listOf<Pair<String, String?>>("/root/unreadable" to "没有权限"), reportedErrors)
+        assertEquals(listOf<Pair<String, String?>>("/root/unreadable" to AppStrings.message_task_permission_denied), reportedErrors)
         assertEquals(
             setOf("/root/unreadable", "/root/readable", "/root/readable/file.txt"),
             entries.map { entry -> entry.path }.toSet(),
@@ -312,7 +313,7 @@ class OperationParallelTraversalTest {
                 pathSeparator = "/",
                 continueOnDirectoryError = true,
                 listChildren = {
-                    Result.failure(CancellationException("任务已取消"))
+                    Result.failure(CancellationException(AppStrings.message_task_cancelled))
                 },
             )
         }
@@ -686,7 +687,7 @@ class OperationParallelTraversalTest {
             )
         }
 
-        assertTrue(error.message.orEmpty().contains("符号链接元数据"))
+        assertEquals(AppStrings.ui_no_trustworthy_metadata_for_remote_links_please_upgrade_the_remote_and_retry, error.message)
     }
 
     @Test
@@ -719,7 +720,7 @@ class OperationParallelTraversalTest {
         assertEquals(listOf("/root", "/root/child"), listedPaths)
         assertEquals(listOf(childDirectory, regularFile), entries)
         assertEquals(listOf(symbolicLink), rejectedEntries.map { (entry, _) -> entry })
-        assertEquals("暂不支持复制或打包符号链接，已跳过此项", rejectedEntries.single().second.message)
+        assertEquals(AppStrings.file_symbolic_link_copy_not_supported, rejectedEntries.single().second.message)
         assertEquals(3, progress.last().discoveredEntries)
     }
 

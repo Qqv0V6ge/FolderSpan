@@ -37,7 +37,7 @@ fun DeviceEditDialog(
                     onEditedNameChange(value)
                     isNameError = value.isBlank()
                 },
-                label = { Text(AppStrings.ui_device_name_4433eb13) },
+                label = { Text(AppStrings.ui_device_name) },
                 singleLine = true,
                 isError = isNameError,
                 supportingText = {

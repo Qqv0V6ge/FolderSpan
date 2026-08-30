@@ -1,5 +1,7 @@
 package com.folderspan.service.http.server
 
+import strings.AppStrings
+
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponse
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -249,7 +251,9 @@ class HttpShareFileServerEngineJvmTest {
             client.getOutputStream().flush()
             val statusLine = client.getInputStream().bufferedReader().readLine().orEmpty()
             val code = statusLine.split(" ").getOrNull(1)?.toIntOrNull()
-            checkNotNull(code) { "无效的 HTTP 状态行: $statusLine" }
+            checkNotNull(code) {
+                AppStrings.ui_test_http_share_file_server_engine_jvm_invalid_http_status_line_arg0.format(arg0 = statusLine)
+            }
             return code
         }
     }

@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlin.math.min
 import kotlin.time.Clock
+import strings.AppStrings
 
 interface WebExternalFileSource {
     suspend fun readRange(start: Long, endExclusive: Long): Result<ByteArray>
@@ -43,9 +44,9 @@ object WebInMemoryFileStore {
 
     fun list(path: String): Result<List<FileSimpleInfo>> {
         val normalized = normalizePath(path)
-        val node = getNode(normalized) ?: return Result.failure(AuthorityException("该目录并不存在"))
+        val node = getNode(normalized) ?: return Result.failure(AuthorityException(AppStrings.ui_the_directory_does_not_exist))
         if (node !is DirectoryNode) {
-            return Result.failure(AuthorityException("该目录并不存在"))
+            return Result.failure(AuthorityException(AppStrings.ui_the_directory_does_not_exist))
         }
         val children = node.children.values.map { child ->
             toSimpleInfo(child, joinPath(normalized, child.name))
@@ -57,7 +58,7 @@ object WebInMemoryFileStore {
         val normalized = normalizePath(path)
         val node = getNode(normalized)
         if (node == null) {
-            emit(Result.failure(AuthorityException("该目录并不存在")))
+            emit(Result.failure(AuthorityException(AppStrings.ui_the_directory_does_not_exist)))
             return@flow
         }
         if (node is FileNode) {
@@ -79,7 +80,7 @@ object WebInMemoryFileStore {
 
     fun get(path: String): Result<FileSimpleInfo> {
         val normalized = normalizePath(path)
-        val node = getNode(normalized) ?: return Result.failure(Exception("找不到文件"))
+        val node = getNode(normalized) ?: return Result.failure(Exception(AppStrings.ui_not_found_file))
         return Result.success(toSimpleInfo(node, normalized))
     }
 
@@ -106,7 +107,7 @@ object WebInMemoryFileStore {
     }
 
     fun ensureDirectory(path: String): Result<Boolean> {
-        if (path.trim().isEmpty()) return Result.failure(Exception("目录错误"))
+        if (path.trim().isEmpty()) return Result.failure(Exception(AppStrings.ui_directory_error))
         val normalized = normalizePath(path)
         if (normalized == ROOT_PATH) return Result.success(true)
         val segments = normalized.trim('/').split('/').filter { item ->  item.isNotBlank() }
@@ -130,10 +131,10 @@ object WebInMemoryFileStore {
         val normalized = normalizePath(path)
         if (normalized == ROOT_PATH) return Result.success(true)
         val (parent, name) = getParentAndName(normalized)
-            ?: return Result.failure(Exception("路径不存在"))
+            ?: return Result.failure(Exception(AppStrings.ui_path_does_not_exist))
         val existing = parent.children[name]
         if (existing is DirectoryNode) return Result.success(true)
-        if (existing != null) return Result.failure(Exception("创建失败"))
+        if (existing != null) return Result.failure(Exception(AppStrings.ui_creation_failed))
         parent.children[name] = DirectoryNode(name = name, createdAt = now(), updatedAt = now())
         parent.updatedAt = now()
         return Result.success(true)
@@ -141,12 +142,12 @@ object WebInMemoryFileStore {
 
     fun createFile(path: String): Result<Boolean> {
         val normalized = normalizePath(path)
-        if (normalized == ROOT_PATH) return Result.failure(Exception("创建失败"))
+        if (normalized == ROOT_PATH) return Result.failure(Exception(AppStrings.ui_creation_failed))
         val (parent, name) = getParentAndName(normalized)
-            ?: return Result.failure(Exception("路径不存在"))
+            ?: return Result.failure(Exception(AppStrings.ui_path_does_not_exist))
         val existing = parent.children[name]
         if (existing is FileNode) return Result.success(true)
-        if (existing != null) return Result.failure(Exception("创建失败"))
+        if (existing != null) return Result.failure(Exception(AppStrings.ui_creation_failed))
         parent.children[name] = FileNode(
             name = name,
             createdAt = now(),
@@ -160,7 +161,7 @@ object WebInMemoryFileStore {
     }
 
     fun deleteDirectory(path: String): Result<Boolean> {
-        if (path.trim().isEmpty()) return Result.failure(Exception("目录错误"))
+        if (path.trim().isEmpty()) return Result.failure(Exception(AppStrings.ui_directory_error))
         val normalized = normalizePath(path)
         if (normalized == ROOT_PATH) {
             root.children.clear()
@@ -172,16 +173,16 @@ object WebInMemoryFileStore {
         return if (removed || !exists(normalized)) {
             Result.success(true)
         } else {
-            Result.failure(Exception("删除目录失败"))
+            Result.failure(Exception(AppStrings.ui_failed_delete_directory))
         }
     }
 
     fun delete(path: String): Result<Boolean> {
         val trimmed = path.trim()
-        if (trimmed.isEmpty()) return Result.failure(Exception("找不到文件"))
+        if (trimmed.isEmpty()) return Result.failure(Exception(AppStrings.ui_not_found_file))
         val normalized = normalizePath(trimmed)
         if (!exists(normalized)) {
-            return Result.failure(Exception("找不到文件"))
+            return Result.failure(Exception(AppStrings.ui_not_found_file))
         }
         if (normalized == ROOT_PATH) {
             root.children.clear()
@@ -189,26 +190,26 @@ object WebInMemoryFileStore {
             return Result.success(true)
         }
         val removed = removeEntry(normalized)
-        return if (removed) Result.success(true) else Result.failure(Exception("删除失败"))
+        return if (removed) Result.success(true) else Result.failure(Exception(AppStrings.ui_delete_failed))
     }
 
     fun rename(path: String, oldName: String, newName: String): Result<Boolean> {
         val normalizedBasePath = normalizePath(path)
         val baseNode = getNode(normalizedBasePath) as? DirectoryNode
-            ?: return Result.failure(Exception("该目录并不存在"))
+            ?: return Result.failure(Exception(AppStrings.ui_the_directory_does_not_exist))
         val normalizedOldName = normalizeRelativePath(oldName)
         val normalizedNewName = normalizeRelativePath(newName)
         if (normalizedOldName.isEmpty() || normalizedNewName.isEmpty()) {
-            return Result.failure(Exception("文件名不能为空"))
+            return Result.failure(Exception(AppStrings.error_web_file_name_empty))
         }
         if (normalizedOldName.contains('/') || normalizedNewName.contains('/')) {
-            return Result.failure(Exception("文件名不合法"))
+            return Result.failure(Exception(AppStrings.ui_file_name_invalid))
         }
         if (normalizedOldName == normalizedNewName) return Result.success(true)
         val oldNode = baseNode.children[normalizedOldName]
-            ?: return Result.failure(Exception("原文件不存在，无法重命名"))
+            ?: return Result.failure(Exception(AppStrings.ui_file_does_not_exist_cannot_rename))
         if (baseNode.children.containsKey(normalizedNewName)) {
-            return Result.failure(Exception("目标文件名已存在，无法重命名"))
+            return Result.failure(Exception(AppStrings.ui_the_file_name_is_already_present_and_cannot_be_renamed))
         }
         baseNode.children.remove(normalizedOldName)
         baseNode.children[normalizedNewName] = cloneWithNewName(oldNode, normalizedNewName)
@@ -219,7 +220,7 @@ object WebInMemoryFileStore {
     fun readFile(path: String): Result<ByteArray> {
         val normalized = normalizePath(path)
         val fileNode = getFileNode(normalized)
-            ?: return Result.failure(Exception("文件不存在"))
+            ?: return Result.failure(Exception(AppStrings.ui_file_does_not_exist))
         return getFileContent(fileNode)
     }
 
@@ -229,12 +230,12 @@ object WebInMemoryFileStore {
     }
 
     fun readFileRange(path: String, start: Long, end: Long): Result<ByteArray> {
-        if (start !in 0..end) return Result.failure(Exception("无效的范围"))
+        if (start !in 0..end) return Result.failure(Exception(AppStrings.ui_invalid_range))
         val normalized = normalizePath(path)
         val fileNode = getFileNode(normalized)
-            ?: return Result.failure(Exception("文件不存在"))
+            ?: return Result.failure(Exception(AppStrings.ui_file_does_not_exist))
         val fileSize = fileNode.size
-        if (end > fileSize) return Result.failure(Exception("无效的范围"))
+        if (end > fileSize) return Result.failure(Exception(AppStrings.ui_invalid_range))
         if (start == end) return Result.success(byteArrayOf())
         val bytes = getFileContent(fileNode).getOrElse { item ->  return Result.failure(item) }
         val startInt = start.toInt()
@@ -244,18 +245,18 @@ object WebInMemoryFileStore {
 
     fun writeBytes(path: String, fileSize: Long, data: ByteArray, offset: Long): Result<Boolean> {
         if (fileSize < 0 || offset < 0 || fileSize > Int.MAX_VALUE.toLong() || offset > Int.MAX_VALUE.toLong()) {
-            return Result.failure(Exception("无效的范围"))
+            return Result.failure(Exception(AppStrings.ui_invalid_range))
         }
         if (!isWriteRangeWithinFile(fileSize, offset, data.size.toLong())) {
-            return Result.failure(Exception("无效的范围"))
+            return Result.failure(Exception(AppStrings.ui_invalid_range))
         }
         val normalized = normalizePath(path)
-        if (normalized == ROOT_PATH) return Result.failure(Exception("写入失败"))
+        if (normalized == ROOT_PATH) return Result.failure(Exception(AppStrings.ui_write_failed))
         val (parent, name) = getParentAndName(normalized)
-            ?: return Result.failure(Exception("路径不存在"))
+            ?: return Result.failure(Exception(AppStrings.ui_path_does_not_exist))
 
         val existing = parent.children[name]
-        if (existing is DirectoryNode) return Result.failure(Exception("写入失败"))
+        if (existing is DirectoryNode) return Result.failure(Exception(AppStrings.ui_write_failed))
         val node = existing as? FileNode
             ?: FileNode(
                 name = name,
@@ -303,21 +304,21 @@ object WebInMemoryFileStore {
 
     fun writeBytesMetadataOnly(path: String, fileSize: Long, dataSize: Int, offset: Long): Result<Boolean> {
         if (fileSize < 0 || offset < 0 || fileSize > Int.MAX_VALUE.toLong() || offset > Int.MAX_VALUE.toLong()) {
-            return Result.failure(Exception("无效的范围"))
+            return Result.failure(Exception(AppStrings.ui_invalid_range))
         }
         if (dataSize < 0) {
-            return Result.failure(Exception("无效的范围"))
+            return Result.failure(Exception(AppStrings.ui_invalid_range))
         }
         if (!isWriteRangeWithinFile(fileSize, offset, dataSize.toLong())) {
-            return Result.failure(Exception("无效的范围"))
+            return Result.failure(Exception(AppStrings.ui_invalid_range))
         }
         val normalized = normalizePath(path)
-        if (normalized == ROOT_PATH) return Result.failure(Exception("写入失败"))
+        if (normalized == ROOT_PATH) return Result.failure(Exception(AppStrings.ui_write_failed))
         val (parent, name) = getParentAndName(normalized)
-            ?: return Result.failure(Exception("路径不存在"))
+            ?: return Result.failure(Exception(AppStrings.ui_path_does_not_exist))
 
         val existing = parent.children[name]
-        if (existing is DirectoryNode) return Result.failure(Exception("写入失败"))
+        if (existing is DirectoryNode) return Result.failure(Exception(AppStrings.ui_write_failed))
         val node = existing as? FileNode
             ?: FileNode(
                 name = name,
@@ -345,22 +346,22 @@ object WebInMemoryFileStore {
     }
 
     fun appendToFile(path: String, content: String): Result<Boolean> {
-        if (path.trim().isEmpty()) return Result.failure(Exception("路径错误"))
+        if (path.trim().isEmpty()) return Result.failure(Exception(AppStrings.ui_path_error))
         val normalized = normalizePath(path)
-        if (normalized == ROOT_PATH) return Result.failure(Exception("追加失败"))
+        if (normalized == ROOT_PATH) return Result.failure(Exception(AppStrings.ui_append_failed))
         val payload = content.encodeToByteArray()
         if (!exists(normalized)) {
             createFile(normalized).getOrElse { item ->  return Result.failure(item) }
         }
         val (parent, name) = getParentAndName(normalized)
-            ?: return Result.failure(Exception("路径不存在"))
+            ?: return Result.failure(Exception(AppStrings.ui_path_does_not_exist))
         val existing = parent.children[name]
-            ?: return Result.failure(Exception("文件不存在"))
-        if (existing !is FileNode) return Result.failure(Exception("目标不是文件"))
+            ?: return Result.failure(Exception(AppStrings.ui_file_does_not_exist))
+        if (existing !is FileNode) return Result.failure(Exception(AppStrings.ui_the_goal_is_not_a_file))
 
         val baseBytes = when {
             existing.size <= 0L -> ByteArray(0)
-            existing.size > Int.MAX_VALUE.toLong() -> return Result.failure(Exception("文件过大"))
+            existing.size > Int.MAX_VALUE.toLong() -> return Result.failure(Exception(AppStrings.ui_file_too_large))
             else -> {
                 val buffer = ByteArray(existing.size.toInt())
                 existing.content?.let { current ->
@@ -371,7 +372,7 @@ object WebInMemoryFileStore {
         }
 
         val nextSize = baseBytes.size.toLong() + payload.size
-        if (nextSize > Int.MAX_VALUE.toLong()) return Result.failure(Exception("文件过大"))
+        if (nextSize > Int.MAX_VALUE.toLong()) return Result.failure(Exception(AppStrings.ui_file_too_large))
         val merged = ByteArray(nextSize.toInt())
         if (baseBytes.isNotEmpty()) {
             baseBytes.copyInto(merged, endIndex = baseBytes.size)
@@ -415,17 +416,17 @@ object WebInMemoryFileStore {
     }
 
     suspend fun readExternalFileRange(path: String, start: Long, endExclusive: Long): Result<ByteArray> {
-        if (start !in 0..endExclusive) return Result.failure(Exception("无效的范围"))
+        if (start !in 0..endExclusive) return Result.failure(Exception(AppStrings.ui_invalid_range))
         val normalized = normalizePath(path)
         val fileNode = getFileNode(normalized)
-            ?: return Result.failure(Exception("文件不存在"))
-        if (endExclusive > fileNode.size) return Result.failure(Exception("无效的范围"))
+            ?: return Result.failure(Exception(AppStrings.ui_file_does_not_exist))
+        if (endExclusive > fileNode.size) return Result.failure(Exception(AppStrings.ui_invalid_range))
         val source = fileNode.source
-            ?: return Result.failure(Exception("当前 Web 文件仅有元数据，无法读取内容"))
+            ?: return Result.failure(Exception(AppStrings.ui_the_current_web_file_contains_only_metadata_which_cannot_be_read))
         return source.readRange(start, endExclusive).mapCatching { data ->
             val expectedSize = endExclusive - start
             if (data.size.toLong() != expectedSize) {
-                throw IllegalStateException("读取的数据长度与请求范围不匹配")
+                throw IllegalStateException(AppStrings.ui_length_of_the_read_data_does_not_match_the_request_range)
             }
             data
         }
@@ -543,14 +544,14 @@ object WebInMemoryFileStore {
     }
 
     private fun getFileContent(fileNode: FileNode): Result<ByteArray> {
-        if (fileNode.size < 0L) return Result.failure(Exception("文件不存在"))
+        if (fileNode.size < 0L) return Result.failure(Exception(AppStrings.ui_file_does_not_exist))
         if (fileNode.size == 0L) return Result.success(byteArrayOf())
         if (fileNode.size > Int.MAX_VALUE.toLong()) {
-            return Result.failure(Exception("文件过大"))
+            return Result.failure(Exception(AppStrings.ui_file_too_large))
         }
         val sizeInt = fileNode.size.toInt()
         val content = fileNode.content
-            ?: return Result.failure(Exception("当前 Web 文件仅有元数据，无法读取内容"))
+            ?: return Result.failure(Exception(AppStrings.ui_the_current_web_file_contains_only_metadata_which_cannot_be_read))
         if (content.size == sizeInt) {
             return Result.success(content.copyOf())
         }

@@ -1,5 +1,8 @@
 package com.folderspan.editor
 
+import strings.AppStrings
+
+import com.folderspan.test.ChineseLocalizationTest
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -7,16 +10,16 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-class EditorTextCodecTest {
+class EditorTextCodecTest : ChineseLocalizationTest() {
     @Test
     fun supportedEncodingsRoundTripRepresentativeText() = runTest {
         val codec = EditorTextCodec.load()
         val samples = mapOf(
             EditorTextEncoding.ASCII to "FolderSpan 123",
-            EditorTextEncoding.UTF8 to "FolderSpan 中文 😀",
-            EditorTextEncoding.UTF16_LE to "FolderSpan 中文 😀",
-            EditorTextEncoding.UTF16_BE to "FolderSpan 中文 😀",
-            EditorTextEncoding.GBK to "FolderSpan 中文",
+            EditorTextEncoding.UTF8 to AppStrings.ui_test_editor_text_codec_multilingual_emoji_sample,
+            EditorTextEncoding.UTF16_LE to AppStrings.ui_test_editor_text_codec_multilingual_emoji_sample,
+            EditorTextEncoding.UTF16_BE to AppStrings.ui_test_editor_text_codec_multilingual_emoji_sample,
+            EditorTextEncoding.GBK to AppStrings.ui_test_editor_text_codec_folderspan,
             EditorTextEncoding.ISO_8859_1 to "FolderSpan café",
         )
 
@@ -52,14 +55,14 @@ class EditorTextCodecTest {
         val codec = EditorTextCodec.load()
 
         assertEquals(EditorTextEncoding.ASCII, codec.detect("plain".encodeToByteArray()).encoding)
-        assertEquals(EditorTextEncoding.UTF8, codec.detect("中文".encodeToByteArray()).encoding)
+        assertEquals(EditorTextEncoding.UTF8, codec.detect(AppStrings.ui_test_editor_text_codec_chinese_sample.encodeToByteArray()).encoding)
         assertEquals(
             EditorTextEncoding.UTF16_LE,
             codec.detect(codec.encode("English text", EditorTextEncoding.UTF16_LE).bytes).encoding,
         )
         assertEquals(
             EditorTextEncoding.GBK,
-            codec.detect(codec.encode("中文", EditorTextEncoding.GBK).bytes).encoding,
+            codec.detect(codec.encode(AppStrings.ui_test_editor_text_codec_chinese_sample, EditorTextEncoding.GBK).bytes).encoding,
         )
         val fallback = codec.detect(byteArrayOf(0x81.toByte(), 0x30))
         assertEquals(EditorTextEncoding.ISO_8859_1, fallback.encoding)
@@ -70,8 +73,8 @@ class EditorTextCodecTest {
     fun unavailableCharactersAreReplacedAndReported() = runTest {
         val codec = EditorTextCodec.load()
 
-        val ascii = codec.encode("A中B", EditorTextEncoding.ASCII)
-        val latin = codec.encode("A中B", EditorTextEncoding.ISO_8859_1)
+        val ascii = codec.encode(AppStrings.ui_test_editor_text_codec_a_b, EditorTextEncoding.ASCII)
+        val latin = codec.encode(AppStrings.ui_test_editor_text_codec_a_b, EditorTextEncoding.ISO_8859_1)
         val gbk = codec.encode("A😀B", EditorTextEncoding.GBK)
 
         assertContentEquals("A?B".encodeToByteArray(), ascii.bytes)
@@ -95,10 +98,10 @@ class EditorTextCodecTest {
     fun incrementalDecoderPreservesCharactersAcrossEveryByteBoundary() = runTest {
         val codec = EditorTextCodec.load()
         val samples = mapOf(
-            EditorTextEncoding.UTF8 to "A中文😀Z",
-            EditorTextEncoding.UTF16_LE to "A中文😀Z",
-            EditorTextEncoding.UTF16_BE to "A中文😀Z",
-            EditorTextEncoding.GBK to "A中文Z",
+            EditorTextEncoding.UTF8 to AppStrings.ui_test_editor_text_codec_unicode_chinese_emoji_sample,
+            EditorTextEncoding.UTF16_LE to AppStrings.ui_test_editor_text_codec_unicode_chinese_emoji_sample,
+            EditorTextEncoding.UTF16_BE to AppStrings.ui_test_editor_text_codec_unicode_chinese_emoji_sample,
+            EditorTextEncoding.GBK to AppStrings.ui_test_editor_text_codec_gbk_chinese_sample,
         )
 
         samples.forEach { (encoding, expected) ->

@@ -1,5 +1,7 @@
 package com.folderspan.service.http.server.templates.route
 
+import strings.AppStrings
+
 import com.folderspan.service.http.server.templates.BaseTemplate
 import com.folderspan.service.http.server.templates.PageAssets
 import com.folderspan.service.http.server.templates.SvgIcon
@@ -20,7 +22,7 @@ class PasswordTemplate : BaseTemplate() {
     ): HTML.() -> Unit = {
         lang = "zh"
         head {
-            applyCommonHead("访问验证", assets)
+            applyCommonHead(AppStrings.ui_access_verification, assets)
         }
         body {
             applyBodyClasses()
@@ -52,12 +54,12 @@ class PasswordTemplate : BaseTemplate() {
                             h1 {
                                 classes = setOf("form-title")
                                 id = "passwordFormTitle"
-                                +"访问验证"
+                                +AppStrings.ui_access_verification
                             }
                             p {
                                 classes = setOf("form-subtitle")
                                 id = "passwordFormDescription"
-                                +"此内容需要密码才能访问"
+                                +AppStrings.ui_this_content_requires_a_password_to_access
                             }
                         }
 
@@ -66,7 +68,7 @@ class PasswordTemplate : BaseTemplate() {
                             label {
                                 htmlFor = "passwordInput"
                                 classes = setOf("sr-only")
-                                +"访问密码"
+                                +AppStrings.ui_access_password
                             }
                             span {
                                 classes = setOf("text-field__icon")
@@ -76,7 +78,7 @@ class PasswordTemplate : BaseTemplate() {
                                 type = InputType.password
                                 name = "pwd"
                                 id = "passwordInput"
-                                placeholder = "请输入访问密码"
+                                placeholder = AppStrings.ui_enter_the_access_password
                                 classes = setOf("text-field__input")
                                 attributes["autocomplete"] = "current-password"
                                 attributes["aria-required"] = "true"
@@ -96,7 +98,7 @@ class PasswordTemplate : BaseTemplate() {
                         p {
                             id = "passwordInputHint"
                             classes = setOf("sr-only")
-                            +"请输入设备所有者提供的共享密码。密码不会被保存。"
+                            +AppStrings.ui_please_enter_the_shared_password_provided_by_the_device_owner_the_password
                         }
 
                         if (error != null) {
@@ -113,7 +115,7 @@ class PasswordTemplate : BaseTemplate() {
                             type = ButtonType.submit
                             classes = setOf("btn", "btn--primary", "btn--block", "ripple")
                             svgIcon(SvgIcon.ChevronRight)
-                            span { +"验证访问" }
+                            span { +AppStrings.ui_check_access }
                         }
                     }
                 }

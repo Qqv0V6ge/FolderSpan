@@ -1,6 +1,7 @@
 package com.folderspan.editor
 
 import kotlinx.coroutines.flow.Flow
+import strings.AppStrings
 
 data class FileEditorSourceCapabilities(
     val supportsRangeRead: Boolean = true,
@@ -19,11 +20,11 @@ data class FileEditorSourceSnapshot(
 class FileEditorSourceChangedException(
     val expected: FileEditorSourceSnapshot,
     val actual: FileEditorSourceSnapshot,
-) : IllegalStateException("文件已被外部修改，请重新加载、另存为或确认覆盖")
+) : IllegalStateException(AppStrings.ui_file_has_been_modified_externally_please_reload_save_as_or_confirm_overwrite)
 
 class FileEditorUnsupportedOperationException(
     operation: String,
-) : UnsupportedOperationException("当前内容源不支持$operation")
+) : UnsupportedOperationException(AppStrings.ui_current_content_source_does_not_support_arg0.format(arg0 = (operation).toString()))
 
 /**
  * Protocol-independent, bounded access to the contents edited by [FileEditorDocument].
@@ -67,7 +68,7 @@ interface FileEditorContentSource {
         expectedSnapshot: FileEditorSourceSnapshot? = null,
         onProgress: suspend (writtenBytes: Long, totalBytes: Long) -> Unit = { _, _ -> },
     ): Result<Unit> = Result.failure(
-        FileEditorUnsupportedOperationException("等长范围写入")
+        FileEditorUnsupportedOperationException(AppStrings.ui_long_range_writing)
     )
 
     suspend fun saveAs(
@@ -78,7 +79,7 @@ interface FileEditorContentSource {
         onProgress: suspend (writtenBytes: Long, totalBytes: Long) -> Unit = { _, _ -> },
     ): Result<Unit> {
         if (!capabilities.supportsSaveAs) {
-            return Result.failure(FileEditorUnsupportedOperationException("另存为"))
+            return Result.failure(FileEditorUnsupportedOperationException(AppStrings.ui_save_as))
         }
         return destination.replaceContent(
             newSize = newSize,

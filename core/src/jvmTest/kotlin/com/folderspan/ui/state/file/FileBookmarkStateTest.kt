@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.file
 
+import strings.AppStrings
+
 import app.cash.sqldelight.ColumnAdapter
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.folderspan.data.file.FileFilterSort
@@ -58,11 +60,11 @@ class FileBookmarkStateTest {
         val deviceScope = BookmarkScope.of(FileProtocol.Device, "linux")
         repository.create(
             deviceScope,
-            ScopedBookmarkInput("缓存主目录", DrawerBookmarkType.Home, "/stale"),
+            ScopedBookmarkInput(AppStrings.ui_test_file_bookmark_state_cache_directory, DrawerBookmarkType.Home, "/stale"),
         )
         val remoteBookmarks = listOf(
-            DrawerBookmark(11, "主目录", DrawerBookmarkType.Home, "/home/webb", sort = 1),
-            DrawerBookmark(12, "下载", DrawerBookmarkType.Download, "/home/webb/Downloads", sort = 2),
+            DrawerBookmark(11, AppStrings.ui_home_directory, DrawerBookmarkType.Home, "/home/webb", sort = 1),
+            DrawerBookmark(12, AppStrings.ui_download, DrawerBookmarkType.Download, "/home/webb/Downloads", sort = 2),
         )
         val client = RecordingBookmarkClient(bookmarksResult = Result.success(remoteBookmarks))
         val device = testDevice(client)
@@ -81,7 +83,7 @@ class FileBookmarkStateTest {
         val deviceScope = BookmarkScope.of(FileProtocol.Device, "linux")
         repository.create(
             deviceScope,
-            ScopedBookmarkInput("缓存主目录", DrawerBookmarkType.Home, "/stale"),
+            ScopedBookmarkInput(AppStrings.ui_test_file_bookmark_state_cache_directory, DrawerBookmarkType.Home, "/stale"),
         )
         val client = RecordingBookmarkClient(
             bookmarksResult = Result.failure(IllegalStateException("offline")),
@@ -102,19 +104,19 @@ class FileBookmarkStateTest {
         val device = testDevice(client)
         val state = FileBookmarkState(repository) { device }
         val reordered = listOf(
-            DrawerBookmark(2, "下载", DrawerBookmarkType.Download, "/home/webb/Downloads", sort = 1),
-            DrawerBookmark(1, "主目录", DrawerBookmarkType.Home, "/home/webb", sort = 2),
+            DrawerBookmark(2, AppStrings.ui_download, DrawerBookmarkType.Download, "/home/webb/Downloads", sort = 1),
+            DrawerBookmark(1, AppStrings.ui_home_directory, DrawerBookmarkType.Home, "/home/webb", sort = 2),
         )
 
-        assertTrue(state.add("项目", DrawerBookmarkType.Custom, "/home/webb/project", "icon").getOrThrow())
+        assertTrue(state.add(AppStrings.ui_project, DrawerBookmarkType.Custom, "/home/webb/project", "icon").getOrThrow())
         assertTrue(
-            state.update(7, "项目2", DrawerBookmarkType.Document, "/home/webb/project2", null).getOrThrow(),
+            state.update(7, AppStrings.ui_test_file_bookmark_state_project_2, DrawerBookmarkType.Document, "/home/webb/project2", null).getOrThrow(),
         )
         assertTrue(state.delete(7).getOrThrow())
         assertTrue(state.updateSort(reordered).getOrThrow())
 
-        assertEquals(CreateCall("项目", "/home/webb/project", DrawerBookmarkType.Custom, "icon"), client.createCall)
-        assertEquals(UpdateCall(7, "项目2", "/home/webb/project2", DrawerBookmarkType.Document, ""), client.updateCall)
+        assertEquals(CreateCall(AppStrings.ui_project, "/home/webb/project", DrawerBookmarkType.Custom, "icon"), client.createCall)
+        assertEquals(UpdateCall(7, AppStrings.ui_test_file_bookmark_state_project_2, "/home/webb/project2", DrawerBookmarkType.Document, ""), client.updateCall)
         assertEquals(7L, client.deletedId)
         assertEquals(listOf(2L, 1L), client.reorderedIds)
         assertEquals(0L, repository.list(BookmarkScope.of(FileProtocol.Device, device.id)).totalCount)
@@ -124,15 +126,15 @@ class FileBookmarkStateTest {
     fun localLoadAndMutationsStillUseLocalRepository() = runTest {
         val state = FileBookmarkState(repository) { Local() }
 
-        assertTrue(state.add("文档", DrawerBookmarkType.Document, "/Users/test/Documents").getOrThrow())
+        assertTrue(state.add(AppStrings.ui_documentation, DrawerBookmarkType.Document, "/Users/test/Documents").getOrThrow())
         state.load()
         val created = state.bookmarks.single()
 
-        assertEquals("文档", created.name)
+        assertEquals(AppStrings.ui_documentation, created.name)
         assertTrue(
             state.update(
                 created.id,
-                "资料",
+                AppStrings.ui_test_index_template_data,
                 DrawerBookmarkType.Document,
                 "/Users/test/Documents",
             ).getOrThrow(),

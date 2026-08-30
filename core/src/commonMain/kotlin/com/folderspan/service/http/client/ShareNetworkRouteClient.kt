@@ -70,7 +70,7 @@ class ShareNetworkRouteClient(
      */
     fun disconnect(): Boolean {
         CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
-            runCatching { requestRegistry.cancelAll("链接分享断开") }
+            runCatching { requestRegistry.cancelAll(AppStrings.ui_link_share_break) }
         }
         return true
     }
@@ -97,7 +97,7 @@ class ShareNetworkRouteClient(
                 }
                 if (!response.status.isSuccess()) {
                     val error = readHttpResponseException(response)
-                    LogKit.w("链接分享列表失败: HTTP ${response.status.value} ${error.message}")
+                    LogKit.w(AppStrings.ui_link_share_list_failed_http_arg0_arg1.format(arg0 = (response.status.value).toString(), arg1 = (error.message).toString()))
                     return@trackResult Result.failure(error)
                 }
                 val text = response.bodyAsText()
@@ -106,7 +106,7 @@ class ShareNetworkRouteClient(
             } catch (e: CancellationException) {
                 Result.failure(e)
             } catch (e: Exception) {
-                LogKit.e("链接分享列表异常: ${e.message}", e)
+                LogKit.e(AppStrings.ui_link_share_list_exception_arg0.format(arg0 = (e.message).toString()), e)
                 Result.failure(e)
             }
         }
@@ -167,7 +167,7 @@ class ShareNetworkRouteClient(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            LogKit.e("链接分享遍历异常: ${e.message}", e)
+            LogKit.e(AppStrings.ui_link_sharing_traversal_exception_arg0.format(arg0 = (e.message).toString()), e)
             send(Result.failure(e))
         }
     }
@@ -419,7 +419,7 @@ class ShareNetworkRouteClient(
                         if (result.isFailure) {
                             traversalError = result.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
                                 ?: AppStrings.ui_failed_read_source_directory
-                            LogKit.w("链接分享遍历失败: $traversalError")
+                            LogKit.w(AppStrings.ui_link_share_traversal_failed_arg0.format(arg0 = (traversalError).toString()))
                             return@collect
                         }
 
@@ -664,7 +664,7 @@ class ShareNetworkRouteClient(
                 }.execute { response ->
                     if (!response.status.isSuccess()) {
                         val error = readHttpResponseException(response)
-                        LogKit.w("链接分享下载失败: HTTP ${response.status.value} ${error.message}")
+                        LogKit.w(AppStrings.ui_link_download_failed_http_arg0_arg1.format(arg0 = (response.status.value).toString(), arg1 = (error.message).toString()))
                         return@execute Result.failure(error)
                     }
                     val channel = response.bodyAsChannel()
@@ -685,7 +685,7 @@ class ShareNetworkRouteClient(
                     Result.success(true)
                 }
             } catch (e: Exception) {
-                LogKit.e("链接分享下载异常: ${e.message}", e)
+                LogKit.e(AppStrings.ui_link_download_error_arg0.format(arg0 = (e.message).toString()), e)
                 Result.failure(e)
             }
         }
@@ -698,7 +698,7 @@ class ShareNetworkRouteClient(
      * @param reason 取消原因。
      * @return 实际取消的请求数量。
      */
-    suspend fun cancelBatch(batchId: String, reason: String = "取消请求批次"): Int {
+    suspend fun cancelBatch(batchId: String, reason: String = AppStrings.ui_cancel_request_batch): Int {
         return requestRegistry.cancelBatch(batchId, reason)
     }
 

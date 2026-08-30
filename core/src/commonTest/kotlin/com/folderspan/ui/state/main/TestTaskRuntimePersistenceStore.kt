@@ -1,5 +1,8 @@
 package com.folderspan.ui.state.main
 
+import strings.AppStrings
+
+
 class TestTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
     val taskSnapshots = linkedMapOf<Long, Task>()
     val metas = mutableMapOf<Long, TaskRuntimeMeta>()
@@ -71,7 +74,7 @@ class TestTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
         peekCounts[key] = (peekCounts[key] ?: 0) + 1
         if (key in corruptedQueueFiles) {
             throw IllegalStateException(
-                "损坏的队列文件: taskKey=$taskKey, stage=$stage, category=$category, file=$selectedFile"
+                AppStrings.ui_test_test_task_runtime_persistence_store_queue_file_damaged_taskkey_arg0.format(arg0 = (taskKey).toString(), arg1 = (stage).toString(), arg2 = (category).toString(), arg3 = (selectedFile).toString())
             )
         }
         val entry = categoryQueues(taskKey, stage, category)[selectedFile]?.firstOrNull() ?: return null

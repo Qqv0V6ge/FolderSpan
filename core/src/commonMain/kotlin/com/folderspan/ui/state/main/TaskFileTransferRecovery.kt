@@ -18,6 +18,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.yield
 import kotlin.time.Clock
 import kotlin.time.TimeSource
+import strings.AppStrings
 
 private const val TASK_FILE_RECOVERY_MIN_CHUNKS = 30
 
@@ -83,10 +84,10 @@ internal suspend fun copyFileWithTransferCheckpoint(
     checkpointNowMs: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ): Result<Boolean> {
     if (fileSize < 0L) {
-        return Result.failure(IllegalArgumentException("文件大小无效"))
+        return Result.failure(IllegalArgumentException(AppStrings.ui_file_size_invalid))
     }
     if (chunkSize <= 0) {
-        return Result.failure(IllegalArgumentException("分片大小无效"))
+        return Result.failure(IllegalArgumentException(AppStrings.ui_split_size_invalid))
     }
     if (fileSize == 0L) {
         deleteCheckpoint()
@@ -300,7 +301,7 @@ private suspend fun copyRemainingWithTransferCheckpoint(
         checkpointScope.cancel()
         if (checkpointStats.lastPersistedChunks != totalChunks) {
             throw checkpointStats.lastFailure
-                ?: IllegalStateException("最终传输 checkpoint 未持久化")
+                ?: IllegalStateException(AppStrings.ui_final_checkpoint_not_persisted)
         }
     }
 
@@ -314,10 +315,10 @@ private suspend fun copyRemainingWithTransferCheckpoint(
         ensureRunning()
         val copied = copyRemainingDirectly(committedBytes, fileSize) { offset, bytesWritten ->
             ensureRunning()
-            require(bytesWritten > 0) { "写入字节数必须为正数" }
-            require(offset == committedBytes) { "写入的数据范围不连续" }
+            require(bytesWritten > 0) { AppStrings.ui_insert_bytes_must_be_a_positive_number }
+            require(offset == committedBytes) { AppStrings.ui_input_data_range_is_not_continuous }
             val nextCommittedBytes = offset + bytesWritten.toLong()
-            require(nextCommittedBytes <= fileSize) { "写入的数据超出文件范围" }
+            require(nextCommittedBytes <= fileSize) { AppStrings.ui_the_data_entered_exceeds_the_file_range }
             committedBytes = nextCommittedBytes
 
             val commitAt = TimeSource.Monotonic.markNow()
@@ -362,9 +363,9 @@ private suspend fun copyRemainingWithTransferCheckpoint(
         }
             .getOrElse { error -> throw error }
 
-        if (!copied) throw IllegalStateException("写入失败")
+        if (!copied) throw IllegalStateException(AppStrings.ui_write_failed)
         if (committedBytes != fileSize || committedChunks != totalChunks) {
-            throw IllegalStateException("读取的数据长度与请求范围不匹配")
+            throw IllegalStateException(AppStrings.ui_length_of_the_read_data_does_not_match_the_request_range)
         }
 
         val transferDurationMs = transferStarted.elapsedNow().inWholeMilliseconds.coerceAtLeast(1L)
@@ -426,18 +427,18 @@ private suspend fun copyTransferChunkDirectly(
     if (copyChunkDirectly != null) {
         val directSuccess = copyChunkDirectly(chunkIndex, startOffset, endOffset).getOrElse { error -> throw error }
         if (!directSuccess) {
-            throw IllegalStateException("写入失败")
+            throw IllegalStateException(AppStrings.ui_write_failed)
         }
         return
     }
     val bytes = readChunk(startOffset, endOffset).getOrElse { error -> throw error }
     val expectedBytes = (endOffset - startOffset).coerceAtLeast(0L)
     if (bytes.size.toLong() != expectedBytes) {
-        throw IllegalStateException("读取的数据长度与请求范围不匹配")
+        throw IllegalStateException(AppStrings.ui_length_of_the_read_data_does_not_match_the_request_range)
     }
     val writeSuccess = writeChunk(chunkIndex, startOffset, bytes).getOrElse { error -> throw error }
     if (!writeSuccess) {
-        throw IllegalStateException("写入失败")
+        throw IllegalStateException(AppStrings.ui_write_failed)
     }
 }
 

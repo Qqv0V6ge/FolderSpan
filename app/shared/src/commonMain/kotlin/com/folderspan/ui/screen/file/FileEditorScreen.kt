@@ -788,7 +788,7 @@ private fun FileEditorOpeningScreen(
                     },
                 ) {
                     CircularProgressIndicator()
-                    Text(AppStrings.ui_opening_file_63991bce)
+                    Text(AppStrings.editor_opening_file)
                 }
             } else {
                 Column(
@@ -1738,7 +1738,7 @@ private fun EditorStatisticsDialog(
             ) {
                 EditorDialogPropertyRow(AppStrings.ui_number_lines, result.lineCount.toString())
                 EditorDialogPropertyRow(AppStrings.ui_blank_line, result.blankLineCount.toString())
-                EditorDialogPropertyRow(AppStrings.ui_text_aaf48a90c7, result.zeroByteCount.toString())
+                EditorDialogPropertyRow(AppStrings.ui_0x00_bytes, result.zeroByteCount.toString())
                 EditorDialogPropertyRow(AppStrings.ui_replace_character, result.replacementCharacterCount.toString())
                 EditorDialogPropertyRow(AppStrings.ui_high_frequency_characters, frequent.ifBlank { AppStrings.ui_none })
                 EditorDialogPropertyRow(AppStrings.ui_byte_value_that_appears, "$byteKinds / 256")
@@ -1763,7 +1763,7 @@ private fun EditorStatisticsDialog(
 }
 
 private fun Char.toVisibleStatisticLabel(): String = when (this) {
-    ' ' -> AppStrings.ui_space_816bea70
+    ' ' -> AppStrings.editor_whitespace_space
     '\t' -> "Tab"
     '\r' -> "CR"
     '\n' -> "LF"
@@ -3527,7 +3527,7 @@ private fun FileEditorBottomBar(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.Undo,
-                            contentDescription = AppStrings.ui_cancel_9fcefd8d,
+                            contentDescription = AppStrings.editor_cancel_action,
                             modifier = Modifier.size(20.dp),
                         )
                     }
@@ -3846,12 +3846,12 @@ private fun EditorModificationKind.displayName(): String = when (this) {
 }
 
 private fun EditorModification.byteRangeLabel(): String =
-    AppStrings.ui_text_276d357682.format(arg0 = startOffset.toString(16).uppercase(), arg1 = endOffsetExclusive.toString(16).uppercase())
+    AppStrings.ui_0x_arg0_0x_arg1_excluding_end.format(arg0 = startOffset.toString(16).uppercase(), arg1 = endOffsetExclusive.toString(16).uppercase())
 
-private fun Long.editorByteCountLabel(): String = AppStrings.ui_arg0_arg1_bytes_8f1bcf9c.format(arg0 = formatFileSize(), arg1 = (this).toString())
+private fun Long.editorByteCountLabel(): String = AppStrings.editor_file_size_and_bytes_arg0_arg1.format(arg0 = formatFileSize(), arg1 = (this).toString())
 
 private fun Long.signedByteDeltaLabel(): String =
-    AppStrings.ui_arg0_arg1_bytes_a57d3f82.format(arg0 = if (this >= 0L) "+" else "", arg1 = (this).toString())
+    AppStrings.editor_signed_byte_delta_arg0_arg1.format(arg0 = if (this >= 0L) "+" else "", arg1 = (this).toString())
 
 private fun EditorBackupMode.displayName(): String = when (this) {
     EditorBackupMode.CompleteFile -> AppStrings.ui_full_file_backup

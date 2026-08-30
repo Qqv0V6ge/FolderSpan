@@ -88,7 +88,7 @@ actual object BookmarkManager : KoinComponent {
         return try {
             // 获取当前书签以保持原有的 sort 值
             val existingBookmark = database.fileBookmarkQueries.selectAll().executeAsList()
-                .find { item ->  item.id == id } ?: return Result.failure(Exception("书签不存在"))
+                .find { item ->  item.id == id } ?: return Result.failure(Exception(AppStrings.ui_bookmarks_do_not_exist))
 
             database.fileBookmarkQueries.updateById(
                 id = id,

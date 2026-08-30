@@ -1,5 +1,7 @@
 package com.folderspan.service.session
 
+import strings.AppStrings
+
 import com.folderspan.exception.AuthorityException
 import com.folderspan.service.data.EmptyRequest
 import com.folderspan.service.data.SerializableResult
@@ -51,7 +53,7 @@ class DeviceSessionSymmetricControlTest {
                 val operationResult = Result.success(
                     listOf(
                         Result.success(true),
-                        Result.failure<Boolean>(AuthorityException("没有权限")),
+                        Result.failure<Boolean>(AuthorityException(AppStrings.message_task_permission_denied)),
                     )
                 )
                 DeviceSessionControlResponse(
@@ -70,7 +72,7 @@ class DeviceSessionSymmetricControlTest {
 
             assertTrue(restored[0].getOrThrow())
             assertIs<AuthorityException>(restored[1].exceptionOrNull())
-            assertEquals("没有权限", restored[1].exceptionOrNull()?.message)
+            assertEquals(AppStrings.message_task_permission_denied, restored[1].exceptionOrNull()?.message)
         }
     }
 

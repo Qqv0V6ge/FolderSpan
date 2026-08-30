@@ -4,6 +4,7 @@ import io.ktor.http.Url
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import strings.AppStrings
 
 const val CLIPBOARD_DOWNLOAD_DEFAULT_RETRIES = 2
 const val CLIPBOARD_DOWNLOAD_MIN_RETRIES = 0
@@ -308,7 +309,7 @@ class ClipboardUrlDownloadStateMachine {
 }
 
 fun clipboardUrlTargetSummary(rawUrl: String): String {
-    val url = runCatching { Url(rawUrl) }.getOrNull() ?: return "HTTP/HTTPS 下载"
+    val url = runCatching { Url(rawUrl) }.getOrNull() ?: return AppStrings.ui_http_https_download
     val port = if (url.port == url.protocol.defaultPort) "" else ":${url.port}"
     return "${url.protocol.name}://${url.host}$port"
 }

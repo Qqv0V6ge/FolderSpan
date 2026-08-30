@@ -94,12 +94,12 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
         return IosSecurityScopeStore.withSecurityScopeIfNeeded(localPath) {
             val fd = open(localPath, O_WRONLY or O_CREAT or O_TRUNC or O_NOFOLLOW, 420)
             if (fd < 0) {
-                return@withSecurityScopeIfNeeded Result.failure(Exception("无法写入本地文件"))
+                return@withSecurityScopeIfNeeded Result.failure(Exception(AppStrings.ui_unable_to_write_to_local_file))
             }
             val file = fdopen(fd, "wb")
             if (file == null) {
                 close(fd)
-                return@withSecurityScopeIfNeeded Result.failure(Exception("无法写入本地文件"))
+                return@withSecurityScopeIfNeeded Result.failure(Exception(AppStrings.ui_unable_to_write_to_local_file))
             }
             try {
                 withCurl(AppStrings.ui_download, buildUrl(remotePath)) { curl ->
@@ -110,7 +110,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
                         curl_easy_setopt(curl, CURLOPT_WRITEDATA, ref.asCPointer())
                         val res = curl_easy_perform(curl)
                         if (res != CURLE_OK) {
-                            Result.failure(Exception("FTP 下载失败: ${curlError(res)}"))
+                            Result.failure(Exception(AppStrings.ui_ftp_download_failed_arg0.format(arg0 = (curlError(res)).toString())))
                         } else {
                             Result.success(true)
                         }
@@ -133,12 +133,12 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
         return IosSecurityScopeStore.withSuspendSecurityScopeIfNeeded(localPath) {
             val fd = open(localPath, O_RDONLY or O_NOFOLLOW)
             if (fd < 0) {
-                return@withSuspendSecurityScopeIfNeeded Result.failure(Exception("无法读取本地文件"))
+                return@withSuspendSecurityScopeIfNeeded Result.failure(Exception(AppStrings.ui_unable_read_local_file))
             }
             val file = fdopen(fd, "rb")
             if (file == null) {
                 close(fd)
-                return@withSuspendSecurityScopeIfNeeded Result.failure(Exception("无法读取本地文件"))
+                return@withSuspendSecurityScopeIfNeeded Result.failure(Exception(AppStrings.ui_unable_read_local_file))
             }
             try {
                 withCurl(AppStrings.ui_upload, buildUrl(remotePath)) { curl ->
@@ -151,7 +151,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
                         curl_easy_setopt(curl, CURLOPT_READDATA, ref.asCPointer())
                         val res = curl_easy_perform(curl)
                         if (res != CURLE_OK) {
-                            Result.failure(Exception("FTP 上传失败: ${curlError(res)}"))
+                            Result.failure(Exception(AppStrings.ui_ftp_upload_failed_arg0.format(arg0 = (curlError(res)).toString())))
                         } else {
                             Result.success(true)
                         }
@@ -169,10 +169,10 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
         val source = normalizePath(sourcePath)
         val target = normalizePath(targetPath)
         if (source.isBlank() || target.isBlank()) {
-            return Result.failure(IllegalArgumentException("FTP 服务端复制路径不能为空"))
+            return Result.failure(IllegalArgumentException(AppStrings.ui_ftp_server_path_cannot_be_empty))
         }
         if (source.contains('\r') || source.contains('\n') || target.contains('\r') || target.contains('\n')) {
-            return Result.failure(IllegalArgumentException("FTP 服务端复制路径不能包含换行符"))
+            return Result.failure(IllegalArgumentException(AppStrings.ui_ftp_server_copy_path_cannot_contain_newline_characters))
         }
         return performQuote(
             listOf(
@@ -208,7 +208,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
             curl_easy_setopt(curl, CURLOPT_READFUNCTION, staticCFunction(::curlEmptyReadCallback))
             val res = curl_easy_perform(curl)
             if (res != CURLE_OK) {
-                Result.failure(Exception("FTP 创建文件失败: ${curlError(res)}"))
+                Result.failure(Exception(AppStrings.ui_ftp_creates_file_failed_arg0.format(arg0 = (curlError(res)).toString())))
             } else {
                 Result.success(true)
             }
@@ -343,7 +343,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
                 }
                 val res = curl_easy_perform(curl)
                 if (res != CURLE_OK) {
-                    Result.failure(Exception("FTP 列表失败: ${curlError(res)}"))
+                    Result.failure(Exception(AppStrings.ui_ftp_list_failed_arg0.format(arg0 = (curlError(res)).toString())))
                 } else {
                     Result.success(buffer.asString())
                 }
@@ -392,7 +392,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
                 }
                 val res = curl_easy_perform(curl)
                 if (res != CURLE_OK) {
-                    Result.failure(Exception("FTP 列表失败: ${curlError(res)}"))
+                    Result.failure(Exception(AppStrings.ui_ftp_list_failed_arg0.format(arg0 = (curlError(res)).toString())))
                 } else {
                     Result.success(buffer.asString())
                 }
@@ -452,11 +452,11 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
                 if (responseCode in unsupportedReplyCodes) {
                     Result.failure(
                         NetworkUnsupportedException(
-                            "FTP 服务器不支持服务端复制: $responseCode"
+                            AppStrings.ui_ftp_server_does_not_support_server_replication_arg0.format(arg0 = (responseCode).toString())
                         )
                     )
                 } else if (res != CURLE_OK) {
-                    Result.failure(Exception("FTP 命令失败: ${curlError(res)}"))
+                    Result.failure(Exception(AppStrings.ui_ftp_command_failed_arg0.format(arg0 = (curlError(res)).toString())))
                 } else {
                     Result.success(true)
                 }
@@ -478,12 +478,12 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
         val globalInit = curl_global_init(CURL_GLOBAL_DEFAULT.toLong())
         if (globalInit != CURLE_OK) {
             LogKit.w(AppStrings.ui_ftp_initialization_failed_arg0.format(arg0 = label))
-            return@withContext Result.failure(Exception("初始化 FTP 客户端失败"))
+            return@withContext Result.failure(Exception(AppStrings.ui_initialization_of_ftp_client_failed))
         }
         val curl = curl_easy_init() ?: run {
             curl_global_cleanup()
             LogKit.w(AppStrings.ui_ftp_initialization_failed_arg0.format(arg0 = label))
-            return@withContext Result.failure(Exception("初始化 FTP 客户端失败"))
+            return@withContext Result.failure(Exception(AppStrings.ui_initialization_of_ftp_client_failed))
         }
         try {
             configureCommon(curl, url)
@@ -674,7 +674,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
     }
 
     private fun joinPath(base: String, name: String): String {
-        require(!isUnsafeNetworkPathSegment(name)) { "远程路径段无效" }
+        require(!isUnsafeNetworkPathSegment(name)) { AppStrings.ui_remote_path_invalid }
         val separator = network.pathSeparator
         val normalized = if (base.endsWith(separator)) base else base + separator
         return normalized + name

@@ -28,7 +28,7 @@ class DeviceFileCopyService(
         if (authResult.isFailure) return Result.failure(authResult.exceptionOrNull()!!)
 
         if (request.srcPath.isBlank() || request.destPath.isBlank()) {
-            return Result.failure(IllegalArgumentException("复制路径不能为空"))
+            return Result.failure(IllegalArgumentException(AppStrings.ui_copy_path_cannot_be_empty))
         }
         SensitiveFileAccessPolicy.deniedException(request.srcPath)?.let { error ->
             return Result.failure(error)
@@ -37,18 +37,18 @@ class DeviceFileCopyService(
             return Result.failure(error)
         }
         if (deviceCertificateState.checkPermission(FileAccessPermission.Allowed, authToken, request.srcPath, "read")) {
-            return Result.failure(AuthorityException("没有权限读取该路径"))
+            return Result.failure(AuthorityException(AppStrings.ui_no_permission_to_read_the_path))
         }
 
         val separator = PathUtils.getPathSeparator()
         val destParentPath = request.destPath.parentPath(separator)
         if (deviceCertificateState.checkPermission(FileAccessPermission.Allowed, authToken, destParentPath, "write")) {
-            return Result.failure(AuthorityException("没有权限写入该路径"))
+            return Result.failure(AuthorityException(AppStrings.ui_no_permission_to_write_to_that_path))
         }
 
         val sourceInfo = FileUtils.getFile(FileAccessPermission.Allowed, request.srcPath)
         if (sourceInfo.isFailure) {
-            return Result.failure(sourceInfo.exceptionOrNull() ?: Exception("源文件不存在"))
+            return Result.failure(sourceInfo.exceptionOrNull() ?: Exception(AppStrings.ui_the_file_does_not_exist))
         }
         ensureCopyTreeIsOrdinary(sourceInfo.getOrThrow(), request.destPath).exceptionOrNull()?.let { error ->
             return Result.failure(error)
@@ -90,9 +90,9 @@ class DeviceFileCopyService(
             ).fold(
                 onSuccess = { copied ->
                     if (!copied) {
-                        Result.failure(Exception("复制失败"))
+                        Result.failure(Exception(AppStrings.ui_copy_failed))
                     } else if (!currentCoroutineContext().isActive) {
-                        Result.failure(Exception("任务已取消"))
+                        Result.failure(Exception(AppStrings.message_task_cancelled))
                     } else {
                         emitProgress(
                             CopyPathProgress(
@@ -159,9 +159,9 @@ class DeviceFileCopyService(
     }
 
     private fun ensureAuthorized(authToken: String): Result<Unit> {
-        if (authToken.isBlank()) return Result.failure(AuthorityException("无效的认证令牌"))
+        if (authToken.isBlank()) return Result.failure(AuthorityException(AppStrings.ui_auth_token_invalid))
         if (!deviceCertificateState.isTokenValid(authToken)) {
-            return Result.failure(AuthorityException("无效的认证令牌"))
+            return Result.failure(AuthorityException(AppStrings.ui_auth_token_invalid))
         }
         return Result.success(Unit)
     }

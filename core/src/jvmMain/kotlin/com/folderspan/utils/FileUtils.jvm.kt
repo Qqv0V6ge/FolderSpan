@@ -31,7 +31,7 @@ actual object FileUtils {
     actual fun getFileInfo(permission: FileAccessPermission, path: String): Result<FileInfo> {
         if (!hasFileAccess(permission)) return deniedFileAccessResult()
         val file = File(path)
-        if (!file.exists() && !file.isSymbolicLinkNoFollow()) return Result.failure(Exception("找不到文件"))
+        if (!file.exists() && !file.isSymbolicLinkNoFollow()) return Result.failure(Exception(AppStrings.ui_not_found_file))
 
         val simple = file.toFileSimpleInfo().getOrElse { item -> return Result.failure(item) }
 
@@ -86,7 +86,7 @@ actual object FileUtils {
         if (file.exists() || file.isSymbolicLinkNoFollow()) {
             return File(path).toFileSimpleInfo()
         }
-        return Result.failure(Exception("找不到文件"))
+        return Result.failure(Exception(AppStrings.ui_not_found_file))
     }
 
     actual fun getFile(
@@ -100,7 +100,7 @@ actual object FileUtils {
         requireFileAccess(permission)
         val target = File(file)
         if (target.isSymbolicLinkNoFollow()) {
-            throw AuthorityException("不允许读写符号链接: $file")
+            throw AuthorityException(AppStrings.ui_not_allowed_to_read_write_symbolic_links_arg0.format(arg0 = (file).toString()))
         }
         Desktop.getDesktop().open(target)
     }
@@ -109,16 +109,16 @@ actual object FileUtils {
         if (!hasFileAccess(permission)) return deniedFileAccessResult()
         val file = File(path)
         if (!file.exists() && !file.isSymbolicLinkNoFollow()) {
-            return Result.failure(Exception("找不到文件"))
+            return Result.failure(Exception(AppStrings.ui_not_found_file))
         }
         return try {
             if (file.delete()) {
                 Result.success(true)
             } else {
-                Result.failure(Exception("删除失败"))
+                Result.failure(Exception(AppStrings.ui_delete_failed))
             }
         } catch (_: SecurityException) {
-            Result.failure(AuthorityException("没有权限"))
+            Result.failure(AuthorityException(AppStrings.message_task_permission_denied))
         } catch (e: Exception) {
             Result.failure(Exception(e.message))
         }
@@ -137,12 +137,12 @@ actual object FileUtils {
     actual fun createFolder(permission: FileAccessPermission, path: String): Result<Boolean> {
         if (!hasFileAccess(permission)) return deniedFileAccessResult()
         val file = File(path)
-        if (file.isSymbolicLinkNoFollow()) return Result.failure(AuthorityException("不允许写入符号链接"))
+        if (file.isSymbolicLinkNoFollow()) return Result.failure(AuthorityException(AppStrings.ui_forbidden_to_write_symbolic_links))
         if (file.exists()) return Result.success(true)
         return try {
             Result.success(file.mkdir())
         } catch (_: SecurityException) {
-            Result.failure(AuthorityException("没有权限"))
+            Result.failure(AuthorityException(AppStrings.message_task_permission_denied))
         } catch (e: Exception) {
             Result.failure(AuthorityException(e.message))
         }
@@ -159,20 +159,20 @@ actual object FileUtils {
         val newFile = File(path, newName)
 
         if (!oldFile.exists() && !oldFile.isSymbolicLinkNoFollow()) {
-            return Result.failure(Exception("原文件不存在，无法重命名"))
+            return Result.failure(Exception(AppStrings.ui_file_does_not_exist_cannot_rename))
         }
         if (newFile.exists() || newFile.isSymbolicLinkNoFollow()) {
-            return Result.failure(Exception("目标文件名已存在，无法重命名"))
+            return Result.failure(Exception(AppStrings.ui_the_file_name_is_already_present_and_cannot_be_renamed))
         }
 
         return try {
             if (oldFile.renameTo(newFile)) {
                 Result.success(true)
             } else {
-                Result.failure(Exception("重命名失败"))
+                Result.failure(Exception(AppStrings.ui_rename_failed))
             }
         } catch (_: SecurityException) {
-            Result.failure(AuthorityException("没有权限"))
+            Result.failure(AuthorityException(AppStrings.message_task_permission_denied))
         } catch (e: Exception) {
             Result.failure(Exception(e.message))
         }
@@ -184,13 +184,13 @@ actual object FileUtils {
             NoFollowFileChannels.openRead(path).use { channel ->
                 val fileLength = channel.size()
                 if (fileLength > MAX_IN_MEMORY_READ_BYTES) {
-                    Result.failure(Exception("文件过大，无法一次性读入内存：${fileLength} bytes，请改用分块读取"))
+                    Result.failure(Exception(AppStrings.ui_file_too_large_cannot_read_all_at_once_arg0_bytes_please_use_chunked_reading.format(arg0 = (fileLength).toString())))
                 } else {
                     Result.success(channel.asBufferedSource().use { source -> source.readByteArray() })
                 }
             }
         } catch (_: SecurityException) {
-            Result.failure(AuthorityException("没有权限"))
+            Result.failure(AuthorityException(AppStrings.message_task_permission_denied))
         } catch (e: Exception) {
             Result.failure(Exception(e.message))
         }
@@ -208,12 +208,12 @@ actual object FileUtils {
                 NoFollowFileChannels.openRead(path).use { channel ->
                     val fileLength = channel.size()
                     if (start < 0 || end > fileLength || start > end) {
-                        return@run Result.failure(Exception("无效的范围"))
+                        return@run Result.failure(Exception(AppStrings.ui_invalid_range))
                     }
                     Result.success(channel.readRangeBytes(start, end))
                 }
             } catch (_: SecurityException) {
-                Result.failure(AuthorityException("没有权限"))
+                Result.failure(AuthorityException(AppStrings.message_task_permission_denied))
             } catch (e: Exception) {
                 Result.failure(Exception(e.message))
             }
@@ -229,14 +229,14 @@ actual object FileUtils {
             return@flow
         }
         if (chunkSize <= 0 || chunkSize > Int.MAX_VALUE) {
-            emit(Result.failure(Exception("无效的块大小")))
+            emit(Result.failure(Exception(AppStrings.ui_invalid_block_size)))
             return@flow
         }
 
         val channel = try {
             NoFollowFileChannels.openRead(path)
         } catch (_: SecurityException) {
-            emit(Result.failure(AuthorityException("没有权限")))
+            emit(Result.failure(AuthorityException(AppStrings.message_task_permission_denied)))
             return@flow
         } catch (e: Exception) {
             emit(Result.failure(Exception(e.message)))
@@ -255,7 +255,7 @@ actual object FileUtils {
                     val chunk = try {
                         bufferedSource.readChunkOrNull(bufferSize)
                     } catch (_: SecurityException) {
-                        emit(Result.failure(AuthorityException("没有权限")))
+                        emit(Result.failure(AuthorityException(AppStrings.message_task_permission_denied)))
                         return@flow
                     } catch (e: Exception) {
                         emit(Result.failure(Exception(e.message)))
@@ -280,13 +280,13 @@ actual object FileUtils {
             return@flow
         }
         if (chunkSize <= 0 || chunkSize > Int.MAX_VALUE || start < 0L || end < start) {
-            emit(Result.failure(Exception("无效的范围")))
+            emit(Result.failure(Exception(AppStrings.ui_invalid_range)))
             return@flow
         }
         val channel = try {
             NoFollowFileChannels.openRead(path)
         } catch (_: SecurityException) {
-            emit(Result.failure(AuthorityException("没有权限")))
+            emit(Result.failure(AuthorityException(AppStrings.message_task_permission_denied)))
             return@flow
         } catch (e: Exception) {
             emit(Result.failure(Exception(e.message)))
@@ -294,7 +294,7 @@ actual object FileUtils {
         }
         channel.use { opened ->
             if (end > opened.size()) {
-                emit(Result.failure(Exception("无效的范围")))
+                emit(Result.failure(Exception(AppStrings.ui_invalid_range)))
                 return@flow
             }
             if (start == end) return@flow
@@ -304,7 +304,7 @@ actual object FileUtils {
                 val data = ByteArray(expectedSize)
                 val bytes = opened.readFully(offset, data, expectedSize)
                 if (bytes.size != expectedSize) {
-                    emit(Result.failure(Exception("读取范围长度不匹配")))
+                    emit(Result.failure(Exception(AppStrings.ui_read_range_length_mismatch)))
                     return@flow
                 }
                 emit(Result.success(offset to bytes))
@@ -337,7 +337,7 @@ actual object FileUtils {
                 Result.success(true)
             }
         } catch (_: SecurityException) {
-            Result.failure(AuthorityException("没有权限写入文件"))
+            Result.failure(AuthorityException(AppStrings.error_local_file_write_permission_denied))
         } catch (e: Exception) {
             Result.failure(Exception(e.messageWithType(), e))
         }
@@ -354,7 +354,7 @@ actual object FileUtils {
         try {
             File(path).parentFile?.let { parent ->
                 if (!parent.exists() && !parent.mkdirs()) {
-                    return@withContext Result.failure(Exception("无法创建父目录"))
+                    return@withContext Result.failure(Exception(AppStrings.ui_unable_to_create_a_parent_directory))
                 }
             }
             NoFollowFileChannels.openReadWrite(path, create = true).use { channel ->
@@ -373,7 +373,7 @@ actual object FileUtils {
                 Result.success(true)
             }
         } catch (_: SecurityException) {
-            Result.failure(AuthorityException("没有权限写入文件"))
+            Result.failure(AuthorityException(AppStrings.error_local_file_write_permission_denied))
         } catch (e: Exception) {
             Result.failure(Exception(e.messageWithType(), e))
         }
@@ -396,7 +396,7 @@ actual object FileUtils {
             }
             File(path).parentFile?.let { parent ->
                 if (!parent.exists() && !parent.mkdirs()) {
-                    return@withContext Result.failure(Exception("无法创建父目录"))
+                    return@withContext Result.failure(Exception(AppStrings.ui_unable_to_create_a_parent_directory))
                 }
             }
             NoFollowFileChannels.openReadWrite(path, create = true).use { channel ->
@@ -411,7 +411,7 @@ actual object FileUtils {
                 while (remaining > 0L) {
                     val read = readNext(buffer, minOf(buffer.size.toLong(), remaining).toInt())
                     if (read < 0) {
-                        throw IllegalStateException("文件字节流提前结束")
+                        throw IllegalStateException(AppStrings.ui_file_stream_ends_before_the_file_is_read)
                     }
                     if (read == 0) continue
                     channel.writeFully(buffer, 0, read, offset)
@@ -422,7 +422,7 @@ actual object FileUtils {
                 Result.success(true)
             }
         } catch (_: SecurityException) {
-            Result.failure(AuthorityException("没有权限写入文件"))
+            Result.failure(AuthorityException(AppStrings.error_local_file_write_permission_denied))
         } catch (e: Exception) {
             Result.failure(Exception(e.messageWithType(), e))
         }
@@ -453,7 +453,7 @@ actual object FileUtils {
             val buffer = ByteBuffer.wrap(bytes)
             while (buffer.hasRemaining()) {
                 val written = channel.write(buffer)
-                if (written < 0) throw IllegalStateException("写入文件失败")
+                if (written < 0) throw IllegalStateException(AppStrings.ui_writing_file_failed)
                 if (written == 0) Thread.yield()
             }
         }
@@ -483,7 +483,7 @@ actual object FileUtils {
         val rangeSize = (end - start).coerceAtLeast(0L)
         if (rangeSize == 0L) return byteArrayOf()
         if (rangeSize > Int.MAX_VALUE) {
-            throw IllegalArgumentException("读取范围过大")
+            throw IllegalArgumentException(AppStrings.ui_read_the_range_too_large)
         }
         val expectedSize = rangeSize.toInt()
         val data = ByteArray(expectedSize)
@@ -527,7 +527,7 @@ actual object FileUtils {
         while (buffer.hasRemaining()) {
             val written = write(buffer, position)
             if (written < 0) {
-                throw IllegalStateException("写入文件失败")
+                throw IllegalStateException(AppStrings.ui_writing_file_failed)
             }
             if (written == 0) {
                 Thread.yield()

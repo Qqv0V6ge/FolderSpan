@@ -1,5 +1,7 @@
 package com.folderspan.service.http.server.templates.route
 
+import strings.AppStrings
+
 import com.folderspan.service.http.server.templates.BaseTemplate
 import com.folderspan.service.http.server.templates.PageAssets
 import com.folderspan.service.http.server.templates.SvgIcon
@@ -13,10 +15,10 @@ class RequestRejectedTemplate : BaseTemplate() {
     /**
      * 生成访问被拒绝页面
      */
-    fun render(message: String = "当前设备的访问请求已被拒绝。", assets: PageAssets = PageAssets()): HTML.() -> Unit = {
+    fun render(message: String = AppStrings.ui_the_request_to_access_the_device_has_been_denied, assets: PageAssets = PageAssets()): HTML.() -> Unit = {
         lang = "zh"
         head {
-            applyCommonHead("访问被拒绝", assets)
+            applyCommonHead(AppStrings.ui_access_denied, assets)
         }
         body {
             applyBodyClasses()
@@ -41,7 +43,7 @@ class RequestRejectedTemplate : BaseTemplate() {
 
                     h1 {
                         classes = setOf("form-title")
-                        +"访问被拒绝"
+                        +AppStrings.ui_access_denied
                     }
 
                     p {

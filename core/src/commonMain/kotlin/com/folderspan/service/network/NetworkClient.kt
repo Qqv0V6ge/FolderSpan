@@ -2,6 +2,7 @@ package com.folderspan.service.network
 
 import com.folderspan.data.main.network.Network
 import com.folderspan.exception.NetworkUnsupportedException
+import strings.AppStrings
 
 // Protocol-level client interface.
 data class NetworkFileEntry(
@@ -38,7 +39,7 @@ interface NetworkClient {
     suspend fun copyFile(sourcePath: String, targetPath: String): Result<Boolean> =
         Result.failure(
             NetworkUnsupportedException(
-                "当前网络协议不支持远端单文件复制: $sourcePath -> $targetPath"
+                AppStrings.ui_current_network_protocol_does_not_support_remote_single_file_replication.format(arg0 = (sourcePath).toString(), arg1 = (targetPath).toString())
             )
         )
 

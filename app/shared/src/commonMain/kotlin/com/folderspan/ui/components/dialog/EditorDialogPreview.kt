@@ -23,7 +23,7 @@ private fun EditorDialogPreview() {
         ) {
             EditorDialogSection(title = AppStrings.ui_file) {
                 EditorDialogPropertyRow(AppStrings.ui_path, "/Documents/example.txt", monospace = true)
-                EditorDialogPropertyRow(AppStrings.ui_size, AppStrings.ui_text_94894c90b1)
+                EditorDialogPropertyRow(AppStrings.ui_size, AppStrings.ui_24_6_kb_25_219_bytes)
             }
             EditorDialogSection(title = AppStrings.ui_current_location) {
                 EditorDialogPropertyRow(AppStrings.ui_byte_offset, "4,096")

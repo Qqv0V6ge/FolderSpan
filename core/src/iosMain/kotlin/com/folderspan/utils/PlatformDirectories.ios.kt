@@ -29,7 +29,7 @@ actual fun getPlatformDirectories(): List<PlatformDirectoryItem> {
 
     add(AppStrings.ui_application_sandbox_directory, AppStrings.ui_application_sandbox_root_directory, NSHomeDirectory())
     add(AppStrings.ui_document_directory, AppStrings.ui_application_documentation_directory, searchPath(NSDocumentDirectory))
-    add(AppStrings.ui_cache_directory_21128183, AppStrings.ui_application_cache_directory, searchPath(NSCachesDirectory))
+    add(AppStrings.ui_cache_directory_label, AppStrings.ui_application_cache_directory, searchPath(NSCachesDirectory))
     add(AppStrings.ui_application_support_catalog, AppStrings.ui_application_support_catalog, searchPath(NSApplicationSupportDirectory))
     add(AppStrings.ui_library_directory, AppStrings.ui_application_library_directory, searchPath(NSLibraryDirectory))
     add(AppStrings.ui_temporary_directory, AppStrings.ui_system_temporary_directory, NSTemporaryDirectory())

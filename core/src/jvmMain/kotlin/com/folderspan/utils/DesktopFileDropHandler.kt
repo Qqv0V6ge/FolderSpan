@@ -125,7 +125,7 @@ object DesktopFileDropHandler {
                                     val sourcePaths = preparedFiles.map { item -> item.path }
                                     val dropTarget = resolveDropTarget(desk)
                                     if (dropTarget == null) {
-                                        LogKit.d(AppStrings.ui_file_drag_drop_unable_identify_drag_target_arg0_4a4ddb37.format(arg0 = (desk::class.simpleName).toString()))
+                                        LogKit.d(AppStrings.ui_desktop_file_drag_drop_unable_identify_drag_target_arg0.format(arg0 = (desk::class.simpleName).toString()))
                                         return@launch
                                     }
                                     startDropUpload(fileState, dropTarget, targetPath, sourcePaths)

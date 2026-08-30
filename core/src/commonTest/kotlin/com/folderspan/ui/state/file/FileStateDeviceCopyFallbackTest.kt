@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.file
 
+import strings.AppStrings
+
 import com.folderspan.exception.DeviceCopyUnsupportedException
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -61,7 +63,7 @@ class FileStateDeviceCopyFallbackTest {
 
     @Test
     fun ordinaryFailureDoesNotUseFallback() = runTest {
-        val expected = IllegalStateException("连接失败")
+        val expected = IllegalStateException(AppStrings.ui_connection_failed)
         var fallbackCalled = false
 
         val result = copyDeviceFileWithUnsupportedFallback(

@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.file
 
+import strings.AppStrings
+
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.service.operation.OperationParallelismConfig
 import com.folderspan.test.runSuspendTest
@@ -128,7 +130,7 @@ class FileTaskDirectoryQueueExecutorTest {
                 hardMaxParallelism = 24,
             ),
             dynamicMaxParallelismProvider = { 24 },
-            createDirectory = { Result.failure(AssertionError("不应逐项创建")) },
+            createDirectory = { Result.failure(AssertionError(AppStrings.ui_test_file_task_directory_queue_executor_should_not_create_in_batches)) },
             createDirectoryBatch = { batchEntries ->
                 stateMutex.withLock {
                     requestSizes += batchEntries.size

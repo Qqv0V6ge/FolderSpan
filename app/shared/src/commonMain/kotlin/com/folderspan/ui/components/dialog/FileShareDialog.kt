@@ -156,7 +156,7 @@ fun FileShareDeviceLogDialog(
         title = { Text(AppStrings.ui_access_log) },
         text = {
             Column {
-                Text(AppStrings.ui_device_arg0_02329aa6.format(arg0 = device.name))
+                Text(AppStrings.ui_device_label_arg0.format(arg0 = device.name))
                 Spacer(Modifier.height(8.dp))
                 Text(AppStrings.ui_device_id_arg0.format(arg0 = device.id))
                 Spacer(Modifier.height(8.dp))

@@ -1,5 +1,7 @@
 package com.folderspan.service.http.tls
 
+import strings.AppStrings
+
 data class DeviceTlsIdentityInfo(
     val fingerprintSha256: String
 )
@@ -30,9 +32,9 @@ fun normalizeTlsFingerprintSha256(value: String): String {
         .uppercase()
 }
 
-const val SERVER_CERTIFICATE_FINGERPRINT_MISMATCH_MESSAGE = "服务端证书指纹不匹配"
-const val DEVICE_CERTIFICATE_FINGERPRINT_MISMATCH_MESSAGE = "设备 TLS 证书指纹不匹配"
-const val SHARE_DEVICE_CERTIFICATE_FINGERPRINT_MISMATCH_MESSAGE = "共享设备 TLS 证书指纹不匹配"
+val SERVER_CERTIFICATE_FINGERPRINT_MISMATCH_MESSAGE = AppStrings.ui_service_certificate_fingerprint_does_not_match
+val DEVICE_CERTIFICATE_FINGERPRINT_MISMATCH_MESSAGE = AppStrings.ui_device_tls_certificate_fingerprint_does_not_match
+val SHARE_DEVICE_CERTIFICATE_FINGERPRINT_MISMATCH_MESSAGE = AppStrings.ui_shared_device_tls_certificate_fingerprint_mismatch
 
 fun Throwable.containsMessage(expected: String): Boolean {
     var current: Throwable? = this

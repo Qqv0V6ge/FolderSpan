@@ -3,6 +3,7 @@ package com.folderspan.editor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import strings.AppStrings
 
 data class EditorFileStatistics(
     val lineCount: Long,
@@ -63,7 +64,7 @@ class EditorFileStatisticsAnalyzer(
     ): Result<EditorStatisticsAnalysis> = try {
         val normalizedQueries = queries.map(String::trim).filter(String::isNotEmpty).distinct()
         val initialSnapshot = source.currentSnapshot().getOrThrow()
-        require(range.endOffsetExclusive <= initialSnapshot.size) { "统计范围超出文件" }
+        require(range.endOffsetExclusive <= initialSnapshot.size) { AppStrings.editor_statistics_range_exceeds_file }
         val decoder = codec.incrementalDecoder(encoding)
         val totalBytes = range.endOffsetExclusive - range.startOffset
         val textStatistics = TextStatisticsAccumulator(totalBytes > 0L)
@@ -77,7 +78,7 @@ class EditorFileStatisticsAnalyzer(
             val end = minOf(offset + chunkSize, range.endOffsetExclusive)
             val bytes = source.readRange(offset, end).getOrThrow()
             check(bytes.size.toLong() == end - offset) {
-                "读取的数据长度与请求范围不匹配"
+                AppStrings.ui_length_of_the_read_data_does_not_match_the_request_range
             }
             bytes.forEach { byte -> distribution[byte.toInt() and 0xFF] += 1L }
             keywordCounter.accept(bytes, offset)
@@ -142,7 +143,7 @@ class EditorFileStatisticsAnalyzer(
         onProgress: suspend (completedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> },
     ): Result<EditorKeywordStatistics> {
         val normalized = queries.map(String::trim).filter(String::isNotEmpty).distinct()
-        require(normalized.isNotEmpty()) { "关键词不能为空" }
+        require(normalized.isNotEmpty()) { AppStrings.ui_keywords_cannot_be_empty }
         val occurrences = normalized.associateWith { 0L }.toMutableMap()
         return LargeFileSearchEngine(source, codec, chunkSize = chunkSize).search(
             request = EditorSearchRequest(
@@ -183,19 +184,19 @@ private class ExactKeywordCounter(
         Pattern(
             keyword = query,
             bytes = codec.encode(query, encoding).bytes.also { bytes ->
-                require(bytes.isNotEmpty()) { "关键词不能为空" }
+                require(bytes.isNotEmpty()) { AppStrings.ui_keywords_cannot_be_empty }
                 require(bytes.size <= EDITOR_SEARCH_MAX_TEXT_PATTERN_BYTES) {
-                    "单个关键词不能超过 $EDITOR_SEARCH_MAX_TEXT_PATTERN_BYTES 字节"
+                    AppStrings.ui_a_single_keyword_cannot_exceed_arg0_bytes.format(arg0 = (EDITOR_SEARCH_MAX_TEXT_PATTERN_BYTES).toString())
                 }
             },
         )
     }
     init {
         require(patterns.size <= EDITOR_SEARCH_MAX_QUERY_COUNT) {
-            "关键词不能超过 $EDITOR_SEARCH_MAX_QUERY_COUNT 个"
+            AppStrings.ui_keywords_cannot_exceed_arg0.format(arg0 = (EDITOR_SEARCH_MAX_QUERY_COUNT).toString())
         }
         require(patterns.sumOf { it.bytes.size } <= EDITOR_SEARCH_MAX_TOTAL_PATTERN_BYTES) {
-            "关键词总长度不能超过 $EDITOR_SEARCH_MAX_TOTAL_PATTERN_BYTES 字节"
+            AppStrings.editor_statistics_keyword_length_exceeds_arg0_bytes.format(arg0 = (EDITOR_SEARCH_MAX_TOTAL_PATTERN_BYTES).toString())
         }
     }
 

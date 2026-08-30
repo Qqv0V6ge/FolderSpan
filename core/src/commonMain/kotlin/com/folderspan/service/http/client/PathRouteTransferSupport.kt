@@ -3,6 +3,7 @@ package com.folderspan.service.http.client
 import com.folderspan.service.operation.*
 import com.folderspan.ui.state.main.*
 import kotlinx.coroutines.*
+import strings.AppStrings
 
 internal const val DEVICE_COPY_CHUNK_BYTES = HttpRouteClientManager.DEVICE_DIRECT_MAX_LENGTH
 internal const val DEVICE_COPY_MIN_CHUNK_BYTES = 64 * 1024
@@ -92,9 +93,12 @@ internal fun Throwable?.isMissingSourceFileFailure(): Boolean {
     while (current != null) {
         val message = current.message.orEmpty().lowercase()
         if (
-            message.contains("文件不存在") ||
-            message.contains("找不到文件") ||
-            message.contains("路径不存在") ||
+            message.contains(AppStrings.ui_file_does_not_exist.lowercase()) ||
+            message.contains(AppStrings.ui_not_found_file.lowercase()) ||
+            message.contains(AppStrings.ui_path_does_not_exist.lowercase()) ||
+            message.contains(AppStrings.ui_file_does_not_exist) ||
+            message.contains(AppStrings.ui_not_found_file) ||
+            message.contains(AppStrings.ui_path_does_not_exist) ||
             message.contains("no such file") ||
             message.contains("not found")
         ) {
@@ -122,4 +126,3 @@ internal fun deviceDirectPathCopyChunkBytes(recommendedChunkBytes: Int? = null):
         maxParallelRequests = DEVICE_COPY_MAX_CONCURRENT_REQUESTS,
     ).recommendedChunkBytes.coerceIn(DEVICE_COPY_MIN_CHUNK_BYTES, boundedChunkBytes)
 }
-

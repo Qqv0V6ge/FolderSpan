@@ -5,6 +5,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.random.Random
 import kotlin.time.Clock
+import strings.AppStrings
 
 data class ClipboardStagedDownload(
     val id: String,
@@ -133,7 +134,7 @@ private class MemoryClipboardDownloadStagingBatch : ClipboardDownloadStagingBatc
     }
 
     private fun ensureActive() {
-        check(!cleaned) { "暂存批次已清理" }
+        check(!cleaned) { AppStrings.ui_batch_staging_has_been_cleared }
     }
 }
 

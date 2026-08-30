@@ -1,5 +1,7 @@
 package com.folderspan.service.http.tls
 
+import strings.AppStrings
+
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -70,7 +72,7 @@ class IosTlsIdentityFileStoreTest {
             store.readIdentityPayload()
         }
 
-        assertTrue(error.message.orEmpty().contains("无效或已损坏"))
+        assertTrue(error.message.orEmpty().contains(AppStrings.ui_test_ios_tls_identity_file_store_invalid_or_damaged))
     }
 
     @Test

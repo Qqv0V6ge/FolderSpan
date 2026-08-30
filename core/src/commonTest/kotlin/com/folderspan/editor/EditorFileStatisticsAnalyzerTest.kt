@@ -1,16 +1,19 @@
 package com.folderspan.editor
 
+import strings.AppStrings
+
+import com.folderspan.test.ChineseLocalizationTest
 import com.folderspan.test.runSuspendTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
-class EditorFileStatisticsAnalyzerTest {
+class EditorFileStatisticsAnalyzerTest : ChineseLocalizationTest() {
     @Test
     fun collectsTextAndByteStatisticsAcrossEveryByteBoundary() = runSuspendTest {
         val codec = EditorTextCodec.load()
-        val text = "a\r\n\r\n中\n"
+        val text = "a\r\n\r\n${AppStrings.ui_test_editor_file_statistics_analyzer_chinese}\n"
         val encoded = codec.encode(text, EditorTextEncoding.UTF16_LE, includeBom = true).bytes
         val source = RecordingFileEditorContentSource(encoded, canWrite = false)
 

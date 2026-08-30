@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.file
 
+import strings.AppStrings
+
 import com.folderspan.exception.NetworkUnsupportedException
 import com.folderspan.test.runSuspendTest
 import kotlin.test.Test
@@ -17,7 +19,7 @@ class FileStateNetworkCopyFallbackTest {
         val result = copyNetworkFileWithUnsupportedFallback(
             copyOnServer = {
                 serverCalls++
-                Result.failure(NetworkUnsupportedException("服务器不支持直接复制"))
+                Result.failure(NetworkUnsupportedException(AppStrings.ui_test_file_state_network_copy_fallback_the_server_does_not_support_direct))
             },
             copyViaLocal = {
                 localCalls++
@@ -35,7 +37,7 @@ class FileStateNetworkCopyFallbackTest {
         var localCalls = 0
 
         val result = copyNetworkFileWithUnsupportedFallback(
-            copyOnServer = { throw NetworkUnsupportedException("服务器不支持直接复制") },
+            copyOnServer = { throw NetworkUnsupportedException(AppStrings.ui_test_file_state_network_copy_fallback_the_server_does_not_support_direct) },
             copyViaLocal = {
                 localCalls++
                 Result.success(true)
@@ -67,7 +69,7 @@ class FileStateNetworkCopyFallbackTest {
         var localCalls = 0
 
         val result = copyNetworkFileWithUnsupportedFallback(
-            copyOnServer = { Result.failure(IllegalStateException("权限不足")) },
+            copyOnServer = { Result.failure(IllegalStateException(AppStrings.ui_insufficient_permissions)) },
             copyViaLocal = {
                 localCalls++
                 Result.success(true)

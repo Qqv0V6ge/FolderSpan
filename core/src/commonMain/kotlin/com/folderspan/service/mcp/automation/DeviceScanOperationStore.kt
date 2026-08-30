@@ -17,6 +17,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlin.random.Random
 import kotlin.time.Clock
+import strings.AppStrings
 
 @Serializable
 data class Ipv4InterfaceSubnet(
@@ -154,7 +155,7 @@ class DeviceScanOperationStore(
             update(id) { item -> item.copy(status = DeviceScanStatus.Cancelled, completedAt = nowMillis()) }
             throw error
         } catch (error: Throwable) {
-            LogKit.e("MCP 设备扫描失败: $id", error)
+            LogKit.e(AppStrings.ui_mcp_device_scan_failed_arg0.format(arg0 = (id).toString()), error)
             update(id) { item ->
                 item.copy(
                     status = DeviceScanStatus.Failure,

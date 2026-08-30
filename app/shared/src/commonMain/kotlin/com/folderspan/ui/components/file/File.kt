@@ -39,7 +39,7 @@ private const val IGNORED_FILE_ALPHA = 0.38f
 
 enum class FileItemOperationStatus(val label: String) {
     Copy(AppStrings.ui_copying),
-    Move(AppStrings.ui_move_bbae5839),
+    Move(AppStrings.task_status_moving),
     Delete(AppStrings.ui_deleting),
 }
 

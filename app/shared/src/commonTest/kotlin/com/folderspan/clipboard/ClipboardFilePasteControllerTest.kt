@@ -1,5 +1,7 @@
 package com.folderspan.clipboard
 
+import strings.AppStrings
+
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.Local
@@ -27,7 +29,7 @@ class ClipboardFilePasteControllerTest {
                 clipboardRead = true
                 PreparedExternalFileBatch()
             },
-            importBatch = { _, _ -> error("不应导入") },
+            importBatch = { _, _ -> error(AppStrings.ui_test_clipboard_file_paste_controller_should_not_import) },
         )
 
         assertFalse(clipboardRead)

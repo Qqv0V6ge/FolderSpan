@@ -10,6 +10,7 @@ import kotlinx.serialization.decodeFromByteArray
 import kotlinx.serialization.encodeToByteArray
 import kotlinx.serialization.protobuf.ProtoNumber
 import kotlinx.serialization.protobuf.ProtoBuf
+import strings.AppStrings
 
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
@@ -59,7 +60,7 @@ inline fun <reified T> Result<T>.toSerializableResult(): SerializableResult {
 inline fun <reified T> SerializableResult.toResult(): Result<T> {
     return if (isSuccess) {
         if (!hasData) {
-            Result.failure(IllegalStateException("缺少返回数据"))
+            Result.failure(IllegalStateException(AppStrings.ui_missing_return_data))
         } else {
             runCatching { ProtoBuf.decodeFromByteArray<T>(data) }
         }

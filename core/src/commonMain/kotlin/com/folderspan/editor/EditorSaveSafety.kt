@@ -1,5 +1,7 @@
 package com.folderspan.editor
 
+import strings.AppStrings
+
 enum class EditorBackupMode {
     CompleteFile,
     ModifiedRanges,
@@ -40,9 +42,9 @@ class EditorSaveRollbackException(
     val rollbackFailure: Throwable?,
 ) : IllegalStateException(
     if (rollbackFailure == null) {
-        "范围写入失败，已恢复原始字节：${cause.message ?: "未知错误"}"
+        AppStrings.ui_range_write_failed_original_bytes_restored_arg0.format(arg0 = (cause.message ?: AppStrings.ui_unknown_error).toString())
     } else {
-        "范围写入失败且回滚未完成：${rollbackFailure.message ?: cause.message ?: "未知错误"}"
+        AppStrings.ui_rollback_not_completed_arg0.format(arg0 = (rollbackFailure.message ?: cause.message ?: AppStrings.ui_unknown_error).toString())
     },
     cause,
 )

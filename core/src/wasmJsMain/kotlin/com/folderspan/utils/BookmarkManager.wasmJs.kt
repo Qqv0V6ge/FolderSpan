@@ -2,6 +2,7 @@ package com.folderspan.utils
 
 import com.folderspan.ui.state.file.DrawerBookmark
 import com.folderspan.ui.state.file.DrawerBookmarkType
+import strings.AppStrings
 
 actual object BookmarkManager {
     private var nextId = 1L
@@ -34,7 +35,7 @@ actual object BookmarkManager {
         iconPath: String
     ): Result<Boolean> {
         val index = bookmarks.indexOfFirst { item ->  item.id == id }
-        if (index == -1) return Result.failure(Exception("书签不存在"))
+        if (index == -1) return Result.failure(Exception(AppStrings.ui_bookmarks_do_not_exist))
         bookmarks[index] = bookmarks[index].copy(
             name = name,
             path = path,

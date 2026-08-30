@@ -91,7 +91,7 @@ actual object FileUtils {
             return
         }
         if (PathUtils.isSymbolicLink(permission, file)) {
-            throw AuthorityException("不允许打开符号链接")
+            throw AuthorityException(AppStrings.ui_forbidden_to_open_symbolic_links)
         }
         SensitiveFileAccessPolicy.deniedExceptionForFileProvider(file)?.let { error -> throw error }
         val target = File(file)
@@ -131,7 +131,7 @@ actual object FileUtils {
         return PrivilegedFileAccess.withFallback(
             primary = {
                 localTotalSpace(path)?.let { value -> Result.success(value) }
-                    ?: Result.failure(AuthorityException("没有权限读取空间信息"))
+                    ?: Result.failure(AuthorityException(AppStrings.ui_no_permission_to_read_space_information))
             },
             operation = { client -> client.totalSpace(path) }
         ).getOrElse { 0L }
@@ -142,7 +142,7 @@ actual object FileUtils {
         return PrivilegedFileAccess.withFallback(
             primary = {
                 localFreeSpace(path)?.let { value -> Result.success(value) }
-                    ?: Result.failure(AuthorityException("没有权限读取空间信息"))
+                    ?: Result.failure(AuthorityException(AppStrings.ui_no_permission_to_read_space_information))
             },
             operation = { client -> client.freeSpace(path) }
         ).getOrElse { 0L }
@@ -181,12 +181,12 @@ actual object FileUtils {
                 context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { afd ->
                     val length = afd.length
                     if (length > MAX_IN_MEMORY_READ_BYTES) {
-                        throw IllegalStateException("文件过大，无法一次性读入内存：${length} bytes，请改用分块读取")
+                        throw IllegalStateException(AppStrings.ui_file_too_large_cannot_read_all_at_once_arg0_bytes_please_use_chunked_reading.format(arg0 = (length).toString()))
                     }
                 }
                 context.contentResolver.openInputStream(uri)?.source()?.buffer()?.use { source ->
                     source.readByteArray()
-                } ?: throw IllegalStateException("无法读取分享文件")
+                } ?: throw IllegalStateException(AppStrings.ui_unable_to_read_shared_files)
             }.fold(
                 onSuccess = { item -> Result.success(item) },
                 onFailure = { item -> Result.failure(item) }
@@ -229,7 +229,7 @@ actual object FileUtils {
         val expectedSize = (end - safeStart).coerceAtLeast(0L)
         if (expectedSize == 0L) return byteArrayOf()
         if (expectedSize > DEVICE_DIRECT_MAX_LENGTH.toLong()) {
-            throw IllegalArgumentException("读取范围超过单块限制: $DEVICE_DIRECT_MAX_LENGTH")
+            throw IllegalArgumentException(AppStrings.ui_read_range_exceeds_single_block_limit_arg0.format(arg0 = (DEVICE_DIRECT_MAX_LENGTH).toString()))
         }
 
         val dataByFileDescriptor = runCatching {
@@ -268,7 +268,7 @@ actual object FileUtils {
 
         return context.contentResolver.openInputStream(uri)?.source()?.buffer()?.use { source ->
             source.readRangeBytes(start, end)
-        } ?: throw IllegalStateException("无法读取分享文件")
+        } ?: throw IllegalStateException(AppStrings.ui_unable_to_read_shared_files)
     }
 
     private fun skipBufferedSource(source: BufferedSource, byteCount: Long): Long {
@@ -292,7 +292,7 @@ actual object FileUtils {
         chunkSize: Long
     ): Flow<Result<Pair<Long, ByteArray>>> = flow {
         if (chunkSize <= 0 || chunkSize > Int.MAX_VALUE || start < 0L || end < start) {
-            emit(Result.failure(Exception("无效的范围")))
+            emit(Result.failure(Exception(AppStrings.ui_invalid_range)))
             return@flow
         }
         if (start == end) return@flow
@@ -312,7 +312,7 @@ actual object FileUtils {
                 offset += data.size
             }
             if (offset != end) {
-                emit(Result.failure(Exception("读取范围长度不匹配")))
+                emit(Result.failure(Exception(AppStrings.ui_read_range_length_mismatch)))
             }
         }
 
@@ -352,13 +352,13 @@ actual object FileUtils {
 
         val input = context.contentResolver.openInputStream(uri)
         if (input == null) {
-            emit(Result.failure(IllegalStateException("无法读取分享文件")))
+            emit(Result.failure(IllegalStateException(AppStrings.ui_unable_to_read_shared_files)))
             return@flow
         }
         input.source().buffer().use { source ->
             val skipped = skipBufferedSource(source, start)
             if (skipped != start) {
-                emit(Result.failure(Exception("读取范围长度不匹配")))
+                emit(Result.failure(Exception(AppStrings.ui_read_range_length_mismatch)))
                 return@flow
             }
             emitFromCurrentPosition { readSize ->
@@ -380,7 +380,7 @@ actual object FileUtils {
                 val bufferSize = when {
                     chunkSize <= 0 -> DEFAULT_BUFFER_SIZE
                     chunkSize > Int.MAX_VALUE -> {
-                        emit(Result.failure(Exception("无效的块大小")))
+                        emit(Result.failure(Exception(AppStrings.ui_invalid_block_size)))
                         return@flow
                     }
 
@@ -388,7 +388,7 @@ actual object FileUtils {
                 }
                 val input = context.contentResolver.openInputStream(uri)
                 if (input == null) {
-                    emit(Result.failure(IllegalStateException("无法读取分享文件")))
+                    emit(Result.failure(IllegalStateException(AppStrings.ui_unable_to_read_shared_files)))
                     return@flow
                 }
                 input.source().buffer().use { source ->
@@ -459,7 +459,7 @@ actual object FileUtils {
         } else {
             PrivilegedFileBackends.beforeLocalIo()?.let { backend ->
                 val client = backend.withClient { item -> Result.success(item) }.getOrNull()
-                    ?: return@withContext Result.failure(AuthorityException("Root 服务未就绪"))
+                    ?: return@withContext Result.failure(AuthorityException(AppStrings.ui_root_service_is_not_ready))
                 return@withContext remoteWriteByteRanges(client, path, fileSize, ranges, onRangeWritten)
             }
             val primary = localWriteByteRanges(path, fileSize, ranges, onRangeWritten)
@@ -493,7 +493,7 @@ actual object FileUtils {
         } else {
             PrivilegedFileBackends.beforeLocalIo()?.let { backend ->
                 val client = backend.withClient { item -> Result.success(item) }.getOrNull()
-                    ?: return@withContext Result.failure(AuthorityException("Root 服务未就绪"))
+                    ?: return@withContext Result.failure(AuthorityException(AppStrings.ui_root_service_is_not_ready))
                 return@withContext remoteWriteByteStream(
                     client = client,
                     path = path,
@@ -552,9 +552,9 @@ actual object FileUtils {
             val uri = path.toUri()
             return context.contentResolver.openInputStream(uri)?.source()?.buffer()?.use { source ->
                 source.readAllLines()
-            } ?: throw IllegalStateException("无法读取分享文件")
+            } ?: throw IllegalStateException(AppStrings.ui_unable_to_read_shared_files)
         }
-        if (PathUtils.isSymbolicLink(permission, path)) throw AuthorityException("不允许读取符号链接")
+        if (PathUtils.isSymbolicLink(permission, path)) throw AuthorityException(AppStrings.ui_not_allowed_to_read_symbolic_links)
         return PrivilegedFileAccess.withFallback(
             primary = {
                 runCatching { localReadFileLines(path) }.fold(
@@ -579,7 +579,7 @@ actual object FileUtils {
         if (path.startsWith("content://")) {
             throw contentUriReadOnlyException()
         }
-        if (PathUtils.isSymbolicLink(permission, path)) throw AuthorityException("不允许写入符号链接")
+        if (PathUtils.isSymbolicLink(permission, path)) throw AuthorityException(AppStrings.ui_forbidden_to_write_symbolic_links)
         PrivilegedFileAccess.withFallback(
             primary = {
                 runCatching {
@@ -610,9 +610,9 @@ actual object FileUtils {
     private fun contentUriReadOnlyFailure(): Result<Boolean> = Result.failure(contentUriReadOnlyException())
 
     private fun <T> symbolicLinkAccessFailure(): Result<T> =
-        Result.failure(AuthorityException("不允许读写符号链接"))
+        Result.failure(AuthorityException(AppStrings.ui_not_allowed_to_read_write_symbolic_links))
 
-    private fun contentUriReadOnlyException() = AuthorityException("分享文件仅支持读取")
+    private fun contentUriReadOnlyException() = AuthorityException(AppStrings.ui_share_files_only_support_reading)
 
     private fun contentUriToFileSimpleInfo(path: String): Result<FileSimpleInfo> {
         return runCatching {

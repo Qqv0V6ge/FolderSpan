@@ -1,5 +1,7 @@
 package com.folderspan.service.http.server.raw
 
+import strings.AppStrings
+
 internal fun isExpectedRawTlsClientDisconnectMessage(message: String): Boolean {
     val normalized = message.lowercase()
     val isAndroidSslProtocolReadFailure = normalized.contains("read error:") &&
@@ -18,5 +20,6 @@ internal fun isExpectedRawTlsClientDisconnectMessage(message: String): Boolean {
         normalized.contains("plain http request") ||
         normalized.contains("plaintext connection") ||
         isAndroidSslProtocolReadFailure ||
-        normalized.contains("连接已关闭")
+        normalized.contains(AppStrings.ui_connection_closed.lowercase()) ||
+        normalized.contains(AppStrings.ui_connection_closed)
 }

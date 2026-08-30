@@ -68,7 +68,7 @@ class FileFilterManagerScreen(private val filterId: Long) : AppScreenRoute {
                 ExtendedFloatingActionButton(
                     onClick = { fileFilterState.updateCreateDialog(true) },
                     icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                    text = { Text(AppStrings.ui_new_2cd9e6ce) }
+                    text = { Text(AppStrings.ui_create_new_action) }
                 )
             }
         ) { item ->

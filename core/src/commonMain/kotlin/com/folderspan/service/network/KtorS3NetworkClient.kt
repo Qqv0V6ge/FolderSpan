@@ -19,6 +19,7 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
 import kotlin.time.Instant
+import strings.AppStrings
 
 private const val S3_LIST_DELIMITER = "/"
 private const val S3_STREAM_BUFFER_SIZE = 64 * 1024
@@ -57,7 +58,7 @@ internal class KtorS3NetworkClient(
         val prefix = listPrefixFromPath(normalizedPath)
         val currentComparablePath = comparablePath(normalizedPath)
 
-        return runWithConfig(operation = "列表", detail = normalizedPath) {
+        return runWithConfig(operation = AppStrings.ui_list, detail = normalizedPath) {
             val entriesByPath = LinkedHashMap<String, NetworkFileEntry>()
             var continuationToken: String? = null
             do {
@@ -78,7 +79,7 @@ internal class KtorS3NetworkClient(
                     query = query
                 )
                 if (!response.status.isSuccess()) {
-                    return@runWithConfig failureWithResponse("S3 列表失败", response)
+                    return@runWithConfig failureWithResponse(AppStrings.ui_failed_to_retrieve_s3_list, response)
                 }
                 val page = parseListObjectsPage(response.bodyAsText())
 
@@ -136,7 +137,7 @@ internal class KtorS3NetworkClient(
             } while (!continuationToken.isNullOrBlank())
 
             val entries = entriesByPath.values.toList()
-            LogKit.i("S3 列表: $normalizedPath count=${entries.size}")
+            LogKit.i(AppStrings.ui_s3_list_arg0_count_arg1.format(arg0 = (normalizedPath).toString(), arg1 = (entries.size).toString()))
             Result.success(entries)
         }
     }
@@ -148,14 +149,14 @@ internal class KtorS3NetworkClient(
         onProgress: (Long, Long) -> Unit
     ): Result<Boolean> {
         val key = normalizeObjectKey(remotePath, keepTrailingSlash = false)
-        if (key.isBlank()) return Result.failure(IllegalArgumentException("S3 对象路径不能为空"))
+        if (key.isBlank()) return Result.failure(IllegalArgumentException(AppStrings.ui_s3_object_path_cannot_be_empty))
 
-        return runWithConfig(operation = "下载", detail = key) {
+        return runWithConfig(operation = AppStrings.ui_download, detail = key) {
             val expectedTotal = size.coerceAtLeast(0L)
             val existingSize = localExistingFileSize(localPath)
             if (existingSize > 0L && expectedTotal > 0L && existingSize >= expectedTotal) {
                 onProgress(expectedTotal, expectedTotal)
-                LogKit.i("S3 下载跳过(本地已完整): $key")
+                LogKit.i(AppStrings.ui_s3_download_skip_local_already_complete_arg0.format(arg0 = (key).toString()))
                 return@runWithConfig Result.success(true)
             }
 
@@ -173,12 +174,12 @@ internal class KtorS3NetworkClient(
                     val remoteTotal = parseUnsatisfiedRangeTotal(response.headers[HttpHeaders.ContentRange])
                     if (remoteTotal != null && existingSize >= remoteTotal) {
                         onProgress(remoteTotal, remoteTotal)
-                        LogKit.i("S3 下载跳过(服务端范围不可满足，视为已完成): $key")
+                        LogKit.i(AppStrings.ui_s3_download_service_end_range_not_satisfiable_considered_complete_arg0.format(arg0 = (key).toString()))
                         return@executeSignedRequest Result.success(true)
                     }
                 }
                 if (!response.status.isSuccess()) {
-                    return@executeSignedRequest failureWithResponse("S3 下载失败", response)
+                    return@executeSignedRequest failureWithResponse(AppStrings.ui_download_failed_from_s3, response)
                 }
 
                 val isPartialResponse = existingSize > 0L && response.status == HttpStatusCode.PartialContent
@@ -186,7 +187,7 @@ internal class KtorS3NetworkClient(
                     val contentRange = parseContentRange(response.headers[HttpHeaders.ContentRange])
                     if (contentRange == null || contentRange.start != existingSize) {
                         return@executeSignedRequest Result.failure(
-                            Exception("S3 续传失败: 服务端返回范围与本地偏移不一致")
+                            Exception(AppStrings.ui_s3_continuation_failed_the_server_returned_a_range_that_does_not_match_the)
                         )
                     }
                     existingSize
@@ -207,7 +208,7 @@ internal class KtorS3NetworkClient(
                     keepExisting = isPartialResponse
                 )
                 if (prepareResult.isFailure) {
-                    val error = prepareResult.exceptionOrNull() ?: Exception("创建文件失败")
+                    val error = prepareResult.exceptionOrNull() ?: Exception(AppStrings.ui_create_file_failure)
                     return@executeSignedRequest Result.failure(error)
                 }
 
@@ -228,7 +229,7 @@ internal class KtorS3NetworkClient(
                         offset,
                     )
                     if (writeResult.isFailure) {
-                        val error = writeResult.exceptionOrNull() ?: Exception("写入失败")
+                        val error = writeResult.exceptionOrNull() ?: Exception(AppStrings.ui_write_failed)
                         return@executeSignedRequest Result.failure(error)
                     }
                     offset += read
@@ -237,7 +238,7 @@ internal class KtorS3NetworkClient(
                 }
                 val progressTotal = if (totalBytes > 0L) totalBytes else offset
                 onProgress(offset, progressTotal)
-                LogKit.i("S3 下载成功: $key")
+                LogKit.i(AppStrings.ui_s3_download_success_arg0.format(arg0 = (key).toString()))
                 Result.success(true)
             }
         }
@@ -249,15 +250,15 @@ internal class KtorS3NetworkClient(
         onChunk: suspend (chunk: ByteArray, totalBytes: Long) -> Result<Unit>,
     ): Result<Boolean> {
         val key = normalizeObjectKey(remotePath, keepTrailingSlash = false)
-        if (key.isBlank()) return Result.failure(IllegalArgumentException("S3 对象路径不能为空"))
+        if (key.isBlank()) return Result.failure(IllegalArgumentException(AppStrings.ui_s3_object_path_cannot_be_empty))
 
-        return runWithConfig(operation = "流式下载", detail = key) {
+        return runWithConfig(operation = AppStrings.ui_streamed_download, detail = key) {
             executeSignedRequest(
                 method = HttpMethod.Get,
                 key = key,
             ) { response ->
                 if (!response.status.isSuccess()) {
-                    return@executeSignedRequest failureWithResponse("S3 流式下载失败", response)
+                    return@executeSignedRequest failureWithResponse(AppStrings.network_s3_stream_download_failed, response)
                 }
 
                 val totalBytes = response.contentLength()?.takeIf { it > 0L } ?: size.coerceAtLeast(0L)
@@ -269,11 +270,11 @@ internal class KtorS3NetworkClient(
                     val chunkResult = onChunk(buffer.copyOf(read), totalBytes)
                     if (chunkResult.isFailure) {
                         return@executeSignedRequest Result.failure(
-                            chunkResult.exceptionOrNull() ?: Exception("S3 流式下载失败")
+                            chunkResult.exceptionOrNull() ?: Exception(AppStrings.network_s3_stream_download_failed)
                         )
                     }
                 }
-                LogKit.i("S3 流式下载成功: $key")
+                LogKit.i(AppStrings.ui_s3_stream_download_successful_arg0.format(arg0 = (key).toString()))
                 Result.success(true)
             }
         }
@@ -286,24 +287,24 @@ internal class KtorS3NetworkClient(
         onProgress: (Long, Long) -> Unit
     ): Result<Boolean> {
         val key = normalizeObjectKey(remotePath, keepTrailingSlash = false)
-        if (key.isBlank()) return Result.failure(IllegalArgumentException("S3 对象路径不能为空"))
+        if (key.isBlank()) return Result.failure(IllegalArgumentException(AppStrings.ui_s3_object_path_cannot_be_empty))
 
         val localSize = resolveLocalFileSize(localPath, size)
         if (localSize < 0L) {
-            return Result.failure(IllegalArgumentException("本地文件不存在: $localPath"))
+            return Result.failure(IllegalArgumentException(AppStrings.ui_local_file_does_not_exist_arg0.format(arg0 = (localPath).toString())))
         }
 
-        return runWithConfig(operation = "上传", detail = key) {
+        return runWithConfig(operation = AppStrings.ui_upload, detail = key) {
             val remoteSizeResult = headObjectSize(key)
             if (remoteSizeResult.isFailure) {
                 return@runWithConfig Result.failure(
-                    remoteSizeResult.exceptionOrNull() ?: Exception("S3 查询对象失败")
+                    remoteSizeResult.exceptionOrNull() ?: Exception(AppStrings.ui_s3_query_failed)
                 )
             }
             val remoteSize = remoteSizeResult.getOrNull()
             if (remoteSize != null && remoteSize == localSize) {
                 onProgress(localSize, localSize)
-                LogKit.i("S3 上传跳过(服务端已完整): $key")
+                LogKit.i(AppStrings.ui_s3_upload_skip_server_complete_arg0.format(arg0 = (key).toString()))
                 return@runWithConfig Result.success(true)
             }
 
@@ -318,13 +319,13 @@ internal class KtorS3NetworkClient(
                     onProgress = onProgress
                 )
                 if (multipartResult.isFailure) return@runWithConfig multipartResult
-                LogKit.i("S3 分片续传上传成功: $key")
+                LogKit.i(AppStrings.ui_s3_multipart_upload_complete_arg0.format(arg0 = (key).toString()))
                 return@runWithConfig Result.success(true)
             }
 
             val singleUpload = uploadSingleObject(localPath, key, localSize, onProgress)
             if (singleUpload.isFailure) return@runWithConfig singleUpload
-            LogKit.i("S3 上传成功: $key")
+            LogKit.i(AppStrings.ui_s3_upload_successful_arg0.format(arg0 = (key).toString()))
             Result.success(true)
         }
     }
@@ -333,12 +334,12 @@ internal class KtorS3NetworkClient(
         val sourceKey = normalizeObjectKey(sourcePath, keepTrailingSlash = false)
         val targetKey = normalizeObjectKey(targetPath, keepTrailingSlash = false)
         if (sourceKey.isBlank() || targetKey.isBlank()) {
-            return Result.failure(IllegalArgumentException("S3 文件路径不能为空"))
+            return Result.failure(IllegalArgumentException(AppStrings.ui_s3_file_path_cannot_be_empty))
         }
-        return runWithConfig(operation = "复制文件", detail = "$sourceKey -> $targetKey") {
+        return runWithConfig(operation = AppStrings.ui_copy_files, detail = "$sourceKey -> $targetKey") {
             val result = copyObject(sourceKey, targetKey)
             if (result.isFailure) return@runWithConfig result
-            LogKit.i("S3 复制文件成功: $sourceKey -> $targetKey")
+            LogKit.i(AppStrings.ui_s3_copy_file_success_arg0_arg1.format(arg0 = (sourceKey).toString(), arg1 = (targetKey).toString()))
             Result.success(true)
         }
     }
@@ -347,9 +348,9 @@ internal class KtorS3NetworkClient(
         val sourceKey = normalizeObjectKey(path, keepTrailingSlash = true)
         val targetKey = normalizeObjectKey(newPath, keepTrailingSlash = true)
         if (sourceKey.isBlank() || targetKey.isBlank()) {
-            return Result.failure(IllegalArgumentException("S3 路径不能为空"))
+            return Result.failure(IllegalArgumentException(AppStrings.ui_path_cannot_be_empty))
         }
-        return runWithConfig(operation = "重命名", detail = "$sourceKey -> $targetKey") {
+        return runWithConfig(operation = AppStrings.ui_rename, detail = "$sourceKey -> $targetKey") {
             val sourceIsDirectory = isDirectoryKey(sourceKey)
             if (!sourceIsDirectory) {
                 val copy = copyObject(sourceKey, targetKey.trimEnd('/'))
@@ -362,7 +363,7 @@ internal class KtorS3NetworkClient(
                 val move = movePrefix(sourcePrefix, targetPrefix)
                 if (move.isFailure) return@runWithConfig move
             }
-            LogKit.i("S3 重命名成功: $sourceKey -> $targetKey")
+            LogKit.i(AppStrings.ui_s3_rename_succeeded_arg0_arg1.format(arg0 = (sourceKey).toString(), arg1 = (targetKey).toString()))
             Result.success(true)
         }
     }
@@ -370,16 +371,16 @@ internal class KtorS3NetworkClient(
     override suspend fun delete(path: String, isDirectory: Boolean): Result<Boolean> {
         val key = normalizeObjectKey(path, keepTrailingSlash = isDirectory)
         if (key.isBlank()) {
-            return Result.failure(IllegalArgumentException("不支持删除 S3 根目录"))
+            return Result.failure(IllegalArgumentException(AppStrings.ui_not_supported_for_deleting_s3_root_directory))
         }
-        return runWithConfig(operation = "删除", detail = key) {
+        return runWithConfig(operation = AppStrings.ui_delete, detail = key) {
             val result = if (isDirectory) {
                 deletePrefix(ensureDirectoryKey(key))
             } else {
                 deleteObject(key.trimEnd('/'))
             }
             if (result.isFailure) return@runWithConfig result
-            LogKit.i("S3 删除成功: $key")
+            LogKit.i(AppStrings.ui_s3_deleted_successfully_arg0.format(arg0 = (key).toString()))
             Result.success(true)
         }
     }
@@ -388,28 +389,28 @@ internal class KtorS3NetworkClient(
         val key = normalizeObjectKey(path, keepTrailingSlash = true)
         if (key.isBlank()) return Result.success(true)
         val folderKey = ensureDirectoryKey(key)
-        return runWithConfig(operation = "创建目录", detail = folderKey) {
+        return runWithConfig(operation = AppStrings.ui_create_directory, detail = folderKey) {
             val ensureResult = ensureDirectoryMarkerHierarchy(folderKey)
             if (ensureResult.isFailure) return@runWithConfig ensureResult
-            LogKit.i("S3 创建目录成功: $folderKey")
+            LogKit.i(AppStrings.ui_s3_creates_a_directory_successfully_arg0.format(arg0 = (folderKey).toString()))
             Result.success(true)
         }
     }
 
     override suspend fun createFile(path: String): Result<Boolean> {
         val key = normalizeObjectKey(path, keepTrailingSlash = false)
-        if (key.isBlank()) return Result.failure(IllegalArgumentException("S3 对象路径不能为空"))
-        return runWithConfig(operation = "创建文件", detail = key) {
+        if (key.isBlank()) return Result.failure(IllegalArgumentException(AppStrings.ui_s3_object_path_cannot_be_empty))
+        return runWithConfig(operation = AppStrings.ui_create_file, detail = key) {
             val ensureDirectories = ensureParentDirectoryMarkersForObject(key)
             if (ensureDirectories.isFailure) return@runWithConfig ensureDirectories
 
             val response = putEmptyObject(key)
             if (response.isFailure) {
                 return@runWithConfig Result.failure(
-                    response.exceptionOrNull() ?: Exception("S3 创建文件失败")
+                    response.exceptionOrNull() ?: Exception(AppStrings.ui_s3_creates_a_file_failure)
                 )
             }
-            LogKit.i("S3 创建文件成功: $key")
+            LogKit.i(AppStrings.ui_s3_creates_the_file_successfully_arg0.format(arg0 = (key).toString()))
             Result.success(true)
         }
     }
@@ -453,7 +454,7 @@ internal class KtorS3NetworkClient(
         return if (response.status.isSuccess()) {
             Result.success(true)
         } else {
-            failureWithResponse("S3 上传失败", response)
+            failureWithResponse(AppStrings.network_s3_upload_failed, response)
         }
     }
 
@@ -485,7 +486,7 @@ internal class KtorS3NetworkClient(
                     uploadedPartSizes[part.partNumber] = part.size
                 }
             } else {
-                LogKit.w("S3 续传状态失效，重新创建分片上传: ${listResult.exceptionOrNull()?.message}")
+                LogKit.w(AppStrings.ui_s3_continuation_status_invalid_re_create_slices_upload_arg0.format(arg0 = (listResult.exceptionOrNull()?.message).toString()))
                 clearMultipartState(statePath)
                 uploadId = null
                 uploadedEtags = linkedMapOf()
@@ -496,11 +497,11 @@ internal class KtorS3NetworkClient(
         if (uploadId.isNullOrBlank()) {
             val createResult = createMultipartUpload(key)
             if (createResult.isFailure) {
-                return Result.failure(createResult.exceptionOrNull() ?: Exception("S3 创建分片上传失败"))
+                return Result.failure(createResult.exceptionOrNull() ?: Exception(AppStrings.ui_failed_to_create_s3_bucket))
             }
             uploadId = createResult.getOrNull()
             if (uploadId.isNullOrBlank()) {
-                return Result.failure(Exception("S3 创建分片上传失败: UploadId 为空"))
+                return Result.failure(Exception(AppStrings.ui_s3_create_partition_upload_failed_uploadid_is_empty))
             }
             uploadedEtags.clear()
             uploadedPartSizes.clear()
@@ -516,7 +517,7 @@ internal class KtorS3NetworkClient(
 
         val stableUploadId = uploadId
         val safeUploadId = stableUploadId.ifBlank {
-            return Result.failure(Exception("S3 续传失败: UploadId 为空"))
+            return Result.failure(Exception(AppStrings.ui_s3_continuation_failed_uploadid_is_empty))
         }
 
         uploadedEtags.keys.forEach { partNumber ->
@@ -540,13 +541,13 @@ internal class KtorS3NetworkClient(
                 FileUtils.readFileRange(FileAccessPermission.Allowed, localPath, start, endExclusive)
             }
             if (partBytesResult.isFailure) {
-                return Result.failure(partBytesResult.exceptionOrNull() ?: Exception("读取分片失败"))
+                return Result.failure(partBytesResult.exceptionOrNull() ?: Exception(AppStrings.ui_read_the_chunk_failed))
             }
             val partBytes = partBytesResult.getOrDefault(ByteArray(0))
             val expectedSize = endExclusive - start
             if (partBytes.size.toLong() != expectedSize) {
                 return Result.failure(
-                    Exception("读取分片失败: 期望 $expectedSize 字节，实际 ${partBytes.size} 字节")
+                    Exception(AppStrings.ui_reading_chunk_failed_expected_arg0_bytes_actual_arg1_bytes.format(arg0 = (expectedSize).toString(), arg1 = (partBytes.size).toString()))
                 )
             }
 
@@ -557,11 +558,11 @@ internal class KtorS3NetworkClient(
                 payload = partBytes
             )
             if (uploadPartResult.isFailure) {
-                return Result.failure(uploadPartResult.exceptionOrNull() ?: Exception("S3 上传分片失败"))
+                return Result.failure(uploadPartResult.exceptionOrNull() ?: Exception(AppStrings.network_s3_multipart_upload_failed))
             }
             val eTag = uploadPartResult.getOrNull()?.trim().orEmpty().trim('"')
             if (eTag.isBlank()) {
-                return Result.failure(Exception("S3 上传分片失败: 响应缺少 ETag"))
+                return Result.failure(Exception(AppStrings.ui_s3_upload_chunk_failed_response_missing_etag))
             }
             uploadedEtags[partNumber] = eTag
             uploadedPartSizes[partNumber] = partBytes.size.toLong()
@@ -580,7 +581,7 @@ internal class KtorS3NetworkClient(
         }
 
         if (uploadedEtags.size < totalParts) {
-            return Result.failure(Exception("S3 分片上传失败: 分片不完整"))
+            return Result.failure(Exception(AppStrings.ui_s3_multipart_upload_failed_incomplete_partition))
         }
         val completeResult = completeMultipartUpload(
             key = key,
@@ -601,12 +602,12 @@ internal class KtorS3NetworkClient(
             query = mapOf("uploads" to "")
         )
         if (!response.status.isSuccess()) {
-            return failureWithResponse("S3 创建分片上传失败", response)
+            return failureWithResponse(AppStrings.ui_failed_to_create_s3_bucket, response)
         }
         val body = runCatching { response.bodyAsText() }.getOrDefault("")
         val uploadId = extractTagValue(body, "UploadId")?.let(::unescapeXml)?.trim().orEmpty()
         if (uploadId.isBlank()) {
-            return Result.failure(Exception("S3 创建分片上传失败: UploadId 为空"))
+            return Result.failure(Exception(AppStrings.ui_s3_create_partition_upload_failed_uploadid_is_empty))
         }
         return Result.success(uploadId)
     }
@@ -626,10 +627,10 @@ internal class KtorS3NetworkClient(
                 query = query
             )
             if (response.status == HttpStatusCode.NotFound) {
-                return Result.failure(Exception("S3 分片上传不存在"))
+                return Result.failure(Exception(AppStrings.ui_s3_upload_partition_does_not_exist))
             }
             if (!response.status.isSuccess()) {
-                return failureWithResponse("S3 查询分片上传失败", response)
+                return failureWithResponse(AppStrings.ui_s3_query_failed_to_upload_part, response)
             }
             val xml = runCatching { response.bodyAsText() }.getOrDefault("")
             val page = parseListPartsPage(xml)
@@ -665,11 +666,11 @@ internal class KtorS3NetworkClient(
             }
         )
         if (!response.status.isSuccess()) {
-            return failureWithResponse("S3 上传分片失败", response)
+            return failureWithResponse(AppStrings.network_s3_multipart_upload_failed, response)
         }
         val eTag = response.headers["ETag"]?.trim().orEmpty()
         if (eTag.isBlank()) {
-            return Result.failure(Exception("S3 上传分片失败: 响应缺少 ETag"))
+            return Result.failure(Exception(AppStrings.ui_s3_upload_chunk_failed_response_missing_etag))
         }
         return Result.success(eTag.trim('"'))
     }
@@ -706,7 +707,7 @@ internal class KtorS3NetworkClient(
             }
         )
         if (!response.status.isSuccess()) {
-            return failureWithResponse("S3 完成分片上传失败", response)
+            return failureWithResponse(AppStrings.network_s3_complete_multipart_upload_failed, response)
         }
         return Result.success(true)
     }
@@ -719,21 +720,21 @@ internal class KtorS3NetworkClient(
             }
 
             response.status == HttpStatusCode.NotFound -> Result.success(null)
-            else -> failureWithResponse("S3 查询对象失败", response)
+            else -> failureWithResponse(AppStrings.ui_s3_query_failed, response)
         }
     }
 
     private suspend fun ensureParentDirectoryMarkersForObject(key: String): Result<Boolean> {
         return ensureDirectoryMarkers(
             keys = buildDirectoryMarkerKeys(key, includeSelf = false),
-            failureMessage = "S3 创建父目录失败"
+            failureMessage = AppStrings.ui_failed_to_create_parent_directory
         )
     }
 
     private suspend fun ensureDirectoryMarkerHierarchy(key: String): Result<Boolean> {
         return ensureDirectoryMarkers(
             keys = buildDirectoryMarkerKeys(key, includeSelf = true),
-            failureMessage = "S3 创建目录失败"
+            failureMessage = AppStrings.ui_s3_creates_a_directory_error
         )
     }
 
@@ -746,14 +747,14 @@ internal class KtorS3NetworkClient(
 
             val createResult = putEmptyObject(directoryKey, failureMessage)
             if (createResult.isFailure) return createResult
-            LogKit.i("S3 创建目录标记成功: $directoryKey")
+            LogKit.i(AppStrings.ui_s3_creates_a_directory_tag_successfully_arg0.format(arg0 = (directoryKey).toString()))
         }
         return Result.success(true)
     }
 
     private suspend fun putEmptyObject(
         key: String,
-        failureMessage: String = "S3 创建对象失败",
+        failureMessage: String = AppStrings.ui_object_creation_failed,
     ): Result<Boolean> {
         val response = signedRequest(
             method = HttpMethod.Put,
@@ -879,11 +880,11 @@ internal class KtorS3NetworkClient(
             runCatching { FileUtils.deleteFile(FileAccessPermission.Allowed, statePath) }
             val createResult = FileUtils.createFile(FileAccessPermission.Allowed, statePath)
             if (createResult.isFailure) {
-                throw createResult.exceptionOrNull() ?: Exception("创建续传状态文件失败")
+                throw createResult.exceptionOrNull() ?: Exception(AppStrings.ui_create_the_continuation_status_file_failed)
             }
             FileUtils.appendToFile(FileAccessPermission.Allowed, statePath, content)
         }.onFailure { error ->
-            LogKit.w("S3 保存续传状态失败: ${error.message}")
+            LogKit.w(AppStrings.ui_failed_to_save_s3_resume_state_arg0.format(arg0 = (error.message).toString()))
         }
     }
 
@@ -936,20 +937,20 @@ internal class KtorS3NetworkClient(
         detail: String,
         block: suspend () -> Result<T>,
     ): Result<T> {
-        if (bucketName.isBlank()) return Result.failure(IllegalArgumentException("S3 Bucket 不能为空"))
-        if (accessKeyId.isBlank()) return Result.failure(IllegalArgumentException("S3 Access Key 不能为空"))
-        if (secretAccessKey.isBlank()) return Result.failure(IllegalArgumentException("S3 Secret Key 不能为空"))
-        if (region.isBlank()) return Result.failure(IllegalArgumentException("S3 Region 不能为空"))
-        if (endpointInput.isNullOrBlank()) return Result.failure(IllegalArgumentException("S3 Endpoint 不能为空"))
+        if (bucketName.isBlank()) return Result.failure(IllegalArgumentException(AppStrings.ui_s3_bucket_cannot_be_empty))
+        if (accessKeyId.isBlank()) return Result.failure(IllegalArgumentException(AppStrings.ui_s3_access_key_cannot_be_empty))
+        if (secretAccessKey.isBlank()) return Result.failure(IllegalArgumentException(AppStrings.ui_secret_key_cannot_be_empty))
+        if (region.isBlank()) return Result.failure(IllegalArgumentException(AppStrings.ui_region_cannot_be_empty))
+        if (endpointInput.isNullOrBlank()) return Result.failure(IllegalArgumentException(AppStrings.ui_endpoint_cannot_be_empty))
 
         val endpointLabel = endpointInput
-        LogKit.i("S3 $operation 开始: $detail")
-        LogKit.i("S3 连接: bucket=$bucketName region=$region endpoint=$endpointLabel forcePathStyle=$forcePathStyle")
+        LogKit.i(AppStrings.ui_s3_arg0_starts_arg1.format(arg0 = (operation).toString(), arg1 = (detail).toString()))
+        LogKit.i(AppStrings.ui_s3_connection_bucket_arg0_region_arg1_endpoint_arg2_forcepathstyle_arg3.format(arg0 = (bucketName).toString(), arg1 = (region).toString(), arg2 = (endpointLabel).toString(), arg3 = (forcePathStyle).toString()))
         return try {
             block()
         } catch (t: Throwable) {
             if (t is CancellationException) throw t
-            LogKit.w("S3 $operation 失败: ${t.message}", t)
+            LogKit.w(AppStrings.ui_s3_arg0_fails_arg1.format(arg0 = (operation).toString(), arg1 = (t.message).toString()), t)
             Result.failure(t)
         }
     }
@@ -1137,7 +1138,7 @@ internal class KtorS3NetworkClient(
                 query = query
             )
             if (!response.status.isSuccess()) {
-                return failureWithResponse("S3 列表失败", response)
+                return failureWithResponse(AppStrings.ui_failed_to_retrieve_s3_list, response)
             }
             val page = parseListObjectsPage(response.bodyAsText())
             page.contents.forEach { item ->
@@ -1162,13 +1163,13 @@ internal class KtorS3NetworkClient(
         return if (response.status.isSuccess()) {
             Result.success(true)
         } else {
-            failureWithResponse("S3 删除失败", response)
+            failureWithResponse(AppStrings.ui_failed_to_delete_from_s3, response)
         }
     }
 
     private suspend fun copyObject(sourceKey: String, targetKey: String): Result<Boolean> {
         val normalizedTarget = targetKey.trim().ifBlank {
-            return Result.failure(IllegalArgumentException("S3 目标路径不能为空"))
+            return Result.failure(IllegalArgumentException(AppStrings.ui_target_path_cannot_be_empty))
         }
         val copySourceValue = buildCopySource(sourceKey)
         val response = signedRequest(
@@ -1187,11 +1188,11 @@ internal class KtorS3NetworkClient(
             ) {
                 return Result.failure(
                     NetworkUnsupportedException(
-                        "S3 服务器不支持 CopyObject: HTTP ${response.status.value}"
+                        AppStrings.ui_s3_server_does_not_support_copyobject_http_arg0.format(arg0 = (response.status.value).toString())
                     )
                 )
             }
-            return failureWithResponse("S3 复制失败", response)
+            return failureWithResponse(AppStrings.ui_s3_copy_failed, response)
         }
         val responseBody = response.bodyAsText()
         val validationError = validateCopyObjectResponse(responseBody)
@@ -1444,17 +1445,17 @@ internal class KtorS3NetworkClient(
                 .filter { value -> value.isNotBlank() }
                 .joinToString(": ")
             return Exception(
-                if (suffix.isBlank()) "S3 复制失败: 服务器在成功状态中返回错误"
-                else "S3 复制失败: $suffix"
+                if (suffix.isBlank()) AppStrings.ui_s3_copy_failed_server_returned_an_error_in_the_successful_state
+                else AppStrings.ui_s3_copy_failed_arg0.format(arg0 = (suffix).toString())
             )
         }
 
         val result = extractTagValue(responseBody, "CopyObjectResult")
-            ?: return Exception("S3 复制失败: 响应缺少完整的 CopyObjectResult")
+            ?: return Exception(AppStrings.ui_s3_copy_failed_response_missing_copyobjectresult)
         val eTag = extractTagValue(result, "ETag")?.trim().orEmpty()
         val lastModified = extractTagValue(result, "LastModified")?.trim().orEmpty()
         if (eTag.isBlank() || lastModified.isBlank()) {
-            return Exception("S3 复制失败: CopyObjectResult 不完整")
+            return Exception(AppStrings.network_s3_copy_failed_incomplete_result)
         }
         return null
     }

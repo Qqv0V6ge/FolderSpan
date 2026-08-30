@@ -13,6 +13,7 @@ import platform.Foundation.NSFileCoordinatorReadingWithoutChanges
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSLock
 import platform.Foundation.NSURL
+import strings.AppStrings
 
 /**
  * Stores security-scoped URLs (typically from the Files app) keyed by file system path.
@@ -151,7 +152,7 @@ object IosSecurityScopeStore {
                 } else {
                     throw IllegalStateException(
                         coordinationError.value?.localizedDescription
-                            ?: "无法协调读取外部文件"
+                            ?: AppStrings.ui_unable_to_coordinate_reading_external_files
                     )
                 }
             }

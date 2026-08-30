@@ -97,13 +97,13 @@ internal class PathRouteTransferClient(
 
         fun recordRejectedEntry(entry: FileSimpleInfo, error: Throwable) {
             val targetPath = destFileSimpleInfo.path + entry.path.removePrefix(srcFileSimpleInfo.path)
-            val message = error.message.orEmpty().ifBlank { "暂不支持复制或打包符号链接，已跳过此项" }
+            val message = error.message.orEmpty().ifBlank { AppStrings.file_symbolic_link_copy_not_supported }
             markCopyFailure(
                 srcPath = entry.path,
                 destPath = targetPath,
                 isDirectory = entry.isDirectory,
                 message = message,
-                fallback = "复制失败",
+                fallback = AppStrings.ui_copy_failed,
             )
             failureCount++
             rejectedEntryCount++
@@ -221,7 +221,7 @@ internal class PathRouteTransferClient(
         }
 
         fun recordFailure(path: String, message: String, isDirectory: Boolean) {
-            val errorText = message.ifBlank { "复制失败" }
+            val errorText = message.ifBlank { AppStrings.ui_copy_failed }
             val relativePath = path.removePrefix(destFileSimpleInfo.path)
             val resolvedSrcPath = if (relativePath.isBlank()) {
                 srcFileSimpleInfo.path
@@ -233,7 +233,7 @@ internal class PathRouteTransferClient(
                 destPath = path,
                 isDirectory = isDirectory,
                 message = errorText,
-                fallback = if (isDirectory) "文件夹创建失败" else "复制失败",
+                fallback = if (isDirectory) AppStrings.ui_folder_creation_failed else AppStrings.ui_copy_failed,
             )
             failureCount++
             if (firstFailedPath == null) {
@@ -290,7 +290,7 @@ internal class PathRouteTransferClient(
                     destFileSimpleInfo.path,
                     false,
                     result.exceptionOrNull()?.message.orEmpty(),
-                    "复制失败",
+                    AppStrings.ui_copy_failed,
                 )
             }
             return result
@@ -328,13 +328,13 @@ internal class PathRouteTransferClient(
                                     srcFileSimpleInfo.path,
                                     destFileSimpleInfo.path,
                                     true,
-                                    first.exceptionOrNull()?.message?.ifBlank { "文件夹创建失败" } ?: "文件夹创建失败",
-                                    "文件夹创建失败",
+                                    first.exceptionOrNull()?.message?.ifBlank { AppStrings.ui_folder_creation_failed } ?: AppStrings.ui_folder_creation_failed,
+                                    AppStrings.ui_folder_creation_failed,
                                 )
                             }
                             first
                         } else {
-                            markCopyFailure(srcFileSimpleInfo.path, destFileSimpleInfo.path, true, "文件夹创建失败", "文件夹创建失败")
+                            markCopyFailure(srcFileSimpleInfo.path, destFileSimpleInfo.path, true, AppStrings.ui_folder_creation_failed, AppStrings.ui_folder_creation_failed)
                             Result.success(false)
                         }
                     },
@@ -343,8 +343,8 @@ internal class PathRouteTransferClient(
                             srcFileSimpleInfo.path,
                             destFileSimpleInfo.path,
                             true,
-                            item.message?.ifBlank { "文件夹创建失败" } ?: "文件夹创建失败",
-                            "文件夹创建失败",
+                            item.message?.ifBlank { AppStrings.ui_folder_creation_failed } ?: AppStrings.ui_folder_creation_failed,
+                            AppStrings.ui_folder_creation_failed,
                         )
                         Result.failure(item)
                     }
@@ -361,7 +361,7 @@ internal class PathRouteTransferClient(
                         taskState.removeResult(task, "")
                         markCopySuccess(srcFileSimpleInfo.path, destFileSimpleInfo.path, true)
                     } else {
-                        markCopyFailure(srcFileSimpleInfo.path, destFileSimpleInfo.path, true, "文件夹创建失败", "文件夹创建失败")
+                        markCopyFailure(srcFileSimpleInfo.path, destFileSimpleInfo.path, true, AppStrings.ui_folder_creation_failed, AppStrings.ui_folder_creation_failed)
                     }
                     Result.success(status)
                 },
@@ -370,8 +370,8 @@ internal class PathRouteTransferClient(
                         srcFileSimpleInfo.path,
                         destFileSimpleInfo.path,
                         true,
-                        item.message?.ifBlank { "文件夹创建失败" } ?: "文件夹创建失败",
-                        "文件夹创建失败",
+                        item.message?.ifBlank { AppStrings.ui_folder_creation_failed } ?: AppStrings.ui_folder_creation_failed,
+                        AppStrings.ui_folder_creation_failed,
                     )
                     Result.failure(item)
                 }
@@ -403,9 +403,9 @@ internal class PathRouteTransferClient(
                         destFileSimpleInfo.path,
                         srcFileSimpleInfo.isDirectory,
                         failure.message?.ifBlank {
-                            if (srcFileSimpleInfo.isDirectory) "文件夹创建失败" else "写入失败"
-                        } ?: if (srcFileSimpleInfo.isDirectory) "文件夹创建失败" else "写入失败",
-                        if (srcFileSimpleInfo.isDirectory) "文件夹创建失败" else "写入失败",
+                            if (srcFileSimpleInfo.isDirectory) AppStrings.ui_folder_creation_failed else AppStrings.ui_write_failed
+                        } ?: if (srcFileSimpleInfo.isDirectory) AppStrings.ui_folder_creation_failed else AppStrings.ui_write_failed,
+                        if (srcFileSimpleInfo.isDirectory) AppStrings.ui_folder_creation_failed else AppStrings.ui_write_failed,
                     )
                 }
                 return result
@@ -424,8 +424,8 @@ internal class PathRouteTransferClient(
                         srcFileSimpleInfo.path,
                         destFileSimpleInfo.path,
                         true,
-                        createFolder.exceptionOrNull()?.message?.ifBlank { "文件夹创建失败" } ?: "文件夹创建失败",
-                        "文件夹创建失败",
+                        createFolder.exceptionOrNull()?.message?.ifBlank { AppStrings.ui_folder_creation_failed } ?: AppStrings.ui_folder_creation_failed,
+                        AppStrings.ui_folder_creation_failed,
                     )
                     return Result.failure(createFolder.exceptionOrNull() ?: Exception())
                 } else {
@@ -457,8 +457,8 @@ internal class PathRouteTransferClient(
                         srcFileSimpleInfo.path,
                         destFileSimpleInfo.path,
                         true,
-                        createFolder.exceptionOrNull()?.message?.ifBlank { "文件夹创建失败" } ?: "文件夹创建失败",
-                        "文件夹创建失败",
+                        createFolder.exceptionOrNull()?.message?.ifBlank { AppStrings.ui_folder_creation_failed } ?: AppStrings.ui_folder_creation_failed,
+                        AppStrings.ui_folder_creation_failed,
                     )
                     return Result.failure(createFolder.exceptionOrNull() ?: Exception())
                 } else {
@@ -469,15 +469,15 @@ internal class PathRouteTransferClient(
                                 srcFileSimpleInfo.path,
                                 destFileSimpleInfo.path,
                                 true,
-                                results.first().exceptionOrNull()?.message?.ifBlank { "文件夹创建失败" } ?: "文件夹创建失败",
-                                "文件夹创建失败",
+                                results.first().exceptionOrNull()?.message?.ifBlank { AppStrings.ui_folder_creation_failed } ?: AppStrings.ui_folder_creation_failed,
+                                AppStrings.ui_folder_creation_failed,
                             )
                             return Result.failure(results.first().exceptionOrNull() ?: Exception())
                         }
                         markCopySuccess(srcFileSimpleInfo.path, destFileSimpleInfo.path, true)
                     } else {
-                        markCopyFailure(srcFileSimpleInfo.path, destFileSimpleInfo.path, true, "文件夹创建失败", "文件夹创建失败")
-                        return Result.failure(Exception("文件夹创建失败"))
+                        markCopyFailure(srcFileSimpleInfo.path, destFileSimpleInfo.path, true, AppStrings.ui_folder_creation_failed, AppStrings.ui_folder_creation_failed)
+                        return Result.failure(Exception(AppStrings.ui_folder_creation_failed))
                     }
                 }
             }
@@ -495,7 +495,7 @@ internal class PathRouteTransferClient(
                 return Result.failure(e)
             }
             if (e.isMissingSourceFileFailure()) {
-                LogKit.w("源路径不存在，跳过复制: src=${srcFileSimpleInfo.path} dest=${destFileSimpleInfo.path}")
+                LogKit.w(AppStrings.ui_source_path_missing_skip_copy_arg0_destination_arg1.format(arg0 = (srcFileSimpleInfo.path).toString(), arg1 = (destFileSimpleInfo.path).toString()))
                 taskState.removeResult(task, destFileSimpleInfo.path)
                 return Result.success(true)
             }
@@ -503,8 +503,8 @@ internal class PathRouteTransferClient(
                 srcFileSimpleInfo.path,
                 destFileSimpleInfo.path,
                 true,
-                e.message ?: "遍历失败",
-                if (srcFileSimpleInfo.protocol == FileProtocol.Device) "遍历失败" else "读取失败",
+                e.message ?: AppStrings.ui_failed_to_traverse,
+                if (srcFileSimpleInfo.protocol == FileProtocol.Device) AppStrings.ui_failed_to_traverse else AppStrings.ui_read_failed,
             )
             return Result.failure(e)
         }
@@ -543,7 +543,7 @@ internal class PathRouteTransferClient(
                             } else {
                                 recordEntryFailure(
                                     targetPath,
-                                    result.exceptionOrNull()?.message.orEmpty().ifBlank { "文件夹创建失败" },
+                                    result.exceptionOrNull()?.message.orEmpty().ifBlank { AppStrings.ui_folder_creation_failed },
                                     true
                                 )
                             }
@@ -563,7 +563,7 @@ internal class PathRouteTransferClient(
                                 } else {
                                     recordEntryFailure(
                                         targetPath,
-                                        item.exceptionOrNull()?.message.orEmpty().ifBlank { "文件夹创建失败" },
+                                        item.exceptionOrNull()?.message.orEmpty().ifBlank { AppStrings.ui_folder_creation_failed },
                                         true
                                     )
                                 }
@@ -572,7 +572,7 @@ internal class PathRouteTransferClient(
                             paths.forEach { targetPath ->
                                 recordEntryFailure(
                                     targetPath,
-                                    result.exceptionOrNull()?.message.orEmpty().ifBlank { "文件夹创建失败" },
+                                    result.exceptionOrNull()?.message.orEmpty().ifBlank { AppStrings.ui_folder_creation_failed },
                                     true
                                 )
                             }
@@ -617,7 +617,7 @@ internal class PathRouteTransferClient(
                 batchId = "path-copy-archive-download:${task.key}",
             )
             if (result.isFailure) {
-                LogKit.w("小文件归档下载失败，回退未完成条目逐文件复制: ${result.exceptionOrNull()?.message.orEmpty()}")
+                LogKit.w(AppStrings.ui_small_files_are_being_archived_and_downloaded_but_the_download_failed_the.format(arg0 = (result.exceptionOrNull()?.message.orEmpty()).toString()))
             }
             val completed = result.getOrDefault(emptySet()) +
                 result.exceptionOrNull()?.completedArchiveRelativePaths().orEmpty()
@@ -655,7 +655,7 @@ internal class PathRouteTransferClient(
                 return
             }
 
-            LogKit.w("小文件归档上传失败，回退逐文件复制: ${result.exceptionOrNull()?.message.orEmpty()}")
+            LogKit.w(AppStrings.ui_small_files_are_uploaded_and_failed_so_revert_to_file_copy_arg0.format(arg0 = (result.exceptionOrNull()?.message.orEmpty()).toString()))
             batch.items.forEach { file -> copyFileEntry(file) }
         }
 
@@ -725,7 +725,7 @@ internal class PathRouteTransferClient(
                     }
                     val batchConfig = archiveTransferBatchOperationConfig(baseOperationConfig, batchCount)
                     LogKit.i(
-                        "小文件归档批次计划: direction=${srcFileSimpleInfo.protocol}->${destFileSimpleInfo.protocol}, " +
+                        AppStrings.ui_batch_file_directory_plan_direction_arg0_arg1.format(arg0 = (srcFileSimpleInfo.protocol).toString(), arg1 = (destFileSimpleInfo.protocol).toString()) +
                             "files=${files.size}, archived=$archivedFileCount, remaining=${selection.remainingItems.size}, " +
                             "batches=$batchCount, bytes=$archivedBytes, parallel=${batchConfig.initialParallelism}/${batchConfig.hardMaxParallelism}, " +
                             "encrypted=${manager.encryptedHttpTransport}"
@@ -757,14 +757,14 @@ internal class PathRouteTransferClient(
                     }
                 } else if (files.size >= 2) {
                     LogKit.i(
-                        "小文件归档未命中: direction=${srcFileSimpleInfo.protocol}->${destFileSimpleInfo.protocol}, " +
+                        AppStrings.ui_small_files_not_found_direction_arg0_arg1.format(arg0 = (srcFileSimpleInfo.protocol).toString(), arg1 = (destFileSimpleInfo.protocol).toString()) +
                             "files=${files.size}, remaining=${selection.remainingItems.size}, encrypted=${manager.encryptedHttpTransport}"
                     )
                 }
             } ?: run {
                 if (files.size >= 2) {
                     LogKit.i(
-                        "小文件归档未启用: direction=${srcFileSimpleInfo.protocol}->${destFileSimpleInfo.protocol}, " +
+                        AppStrings.ui_small_files_archived_not_enabled_direction_arg0_arg1.format(arg0 = (srcFileSimpleInfo.protocol).toString(), arg1 = (destFileSimpleInfo.protocol).toString()) +
                             "files=${files.size}, encrypted=${manager.encryptedHttpTransport}"
                     )
                 }
@@ -801,8 +801,8 @@ internal class PathRouteTransferClient(
                 srcFileSimpleInfo.path,
                 destFileSimpleInfo.path,
                 true,
-                e.message ?: "遍历失败",
-                if (srcFileSimpleInfo.protocol == FileProtocol.Device) "遍历失败" else "读取失败",
+                e.message ?: AppStrings.ui_failed_to_traverse,
+                if (srcFileSimpleInfo.protocol == FileProtocol.Device) AppStrings.ui_failed_to_traverse else AppStrings.ui_read_failed,
             )
             return Result.failure(e)
         }

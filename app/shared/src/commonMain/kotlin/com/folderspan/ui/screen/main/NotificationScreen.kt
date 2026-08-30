@@ -1055,7 +1055,7 @@ internal fun buildAutoRejectHint(
     val isSameDay = localDateTime.year == nowDateTime.year &&
             localDateTime.month == nowDateTime.month &&
             localDateTime.day == nowDateTime.day
-    val dateText = if (isSameDay) AppStrings.ui_today_af2b85af else AppStrings.ui_tomorrow
+    val dateText = if (isSameDay) AppStrings.notification_today else AppStrings.ui_tomorrow
     val timeText = "${localDateTime.hour.toString().padStart(2, '0')}:" +
             localDateTime.minute.toString().padStart(2, '0')
     return AppStrings.ui_unoperated_items_will_automatically_rejected_after_arg0_arg1.format(arg0 = dateText, arg1 = timeText)

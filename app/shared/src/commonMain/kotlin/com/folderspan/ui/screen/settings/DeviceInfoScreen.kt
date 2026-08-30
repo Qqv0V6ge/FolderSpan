@@ -55,7 +55,7 @@ class DeviceInfoScreen : AppScreenRoute {
             ) {
                 item {
                     ListItem(
-                        headlineContent = { Text(AppStrings.ui_device_name_4433eb13) },
+                        headlineContent = { Text(AppStrings.ui_device_name) },
                         supportingContent = { Text(deviceName) },
                         trailingContent = {
                             IconButton(onClick = { showEditNameDialog.value = true }) {
@@ -85,7 +85,7 @@ class DeviceInfoScreen : AppScreenRoute {
         if (showEditNameDialog.value) {
             TextFieldDialog(
                 title = AppStrings.ui_modify_device_name,
-                label = AppStrings.ui_device_name_4433eb13,
+                label = AppStrings.ui_device_name,
                 initText = deviceName,
                 verifyFun = { text ->
                     if (text.isBlank()) Pair(true, AppStrings.ui_name_cannot_empty) else Pair(false, "")

@@ -7,6 +7,7 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import strings.AppStrings
 
 internal data class DeviceTransportPipelineConfig(
     val chunkSize: Int,
@@ -112,7 +113,7 @@ internal suspend fun runDeviceTransportPipeline(
                             throw error
                         }
                         if (bytes.size.toLong() != expectedSize) {
-                            throw IllegalStateException("读取的数据长度与请求范围不匹配")
+                            throw IllegalStateException(AppStrings.ui_length_of_the_read_data_does_not_match_the_request_range)
                         }
                         chunkQueue.send(
                             DeviceTransportChunk(
@@ -136,7 +137,7 @@ internal suspend fun runDeviceTransportPipeline(
                     for (chunk in chunkQueue) {
                         val writeResult = writeChunk(chunk)
                         if (writeResult.isFailure || !writeResult.getOrDefault(false)) {
-                            throw (writeResult.exceptionOrNull() ?: IllegalStateException("写入失败"))
+                            throw (writeResult.exceptionOrNull() ?: IllegalStateException(AppStrings.ui_write_failed))
                         }
                         progressMutex.withLock {
                             transferredBytes += chunk.size.toLong()

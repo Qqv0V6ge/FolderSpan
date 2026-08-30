@@ -1,6 +1,7 @@
 package com.folderspan.service.http.archive
 
 import kotlin.test.*
+import strings.AppStrings
 
 class FolderSpanArchiveCodecTest {
     @Test
@@ -56,7 +57,10 @@ class FolderSpanArchiveCodecTest {
             FolderSpanArchiveCodec.decodeForTests(encoded)
         }
 
-        assertTrue(failure.message.orEmpty().contains("重复"))
+        assertEquals(
+            AppStrings.ui_archive_file_path_duplication_arg0.format(arg0 = "dup.txt"),
+            failure.message,
+        )
     }
 
     @Test
@@ -76,7 +80,7 @@ class FolderSpanArchiveCodecTest {
             FolderSpanArchiveCodec.decodeForTests(encoded)
         }
 
-        assertTrue(failure.message.orEmpty().contains("长度"))
+        assertEquals(AppStrings.ui_archive_entry_length_does_not_match_or_ends_prematurely, failure.message)
     }
 
     @Test
@@ -90,7 +94,7 @@ class FolderSpanArchiveCodecTest {
             FolderSpanArchiveCodec.decodeForTests(truncated)
         }
 
-        assertTrue(failure.message.orEmpty().contains("提前结束"))
+        assertEquals(AppStrings.ui_archive_entry_length_does_not_match_or_ends_prematurely, failure.message)
     }
 
     @Test

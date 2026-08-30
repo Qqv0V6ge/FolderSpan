@@ -75,7 +75,7 @@ class BackgroundService : Service() {
     }
 
     override fun onTimeout(startId: Int, fgsType: Int) {
-        LogKit.w(AppStrings.ui_foreground_service_has_timed_out_ready_stop_startid_arg0_1e9ef7e6.format(arg0 = (startId).toString(), arg1 = (fgsType).toString()))
+        LogKit.w(AppStrings.ui_foreground_service_timeout_stop_start_id_arg0_fgs_type_arg1.format(arg0 = (startId).toString(), arg1 = (fgsType).toString()))
         stopForegroundService(AppStrings.ui_front_desk_service_timeout)
     }
 

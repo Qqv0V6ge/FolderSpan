@@ -12,6 +12,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import strings.AppStrings
 
 class FileUtilsJvmTest {
     @Test
@@ -92,7 +93,7 @@ class FileUtilsJvmTest {
             val firstWrite = FileUtils.writeBytes(FileAccessPermission.Allowed, path, fileSize, head, 0L)
             assertTrue(firstWrite.isSuccess, firstWrite.exceptionOrNull()?.stackTraceToString().orEmpty())
             assertTrue(firstWrite.getOrThrow())
-            assertEquals(head.size.toLong(), target.length(), "首块写入后不应把最终文件大小提前铺满")
+            assertEquals(head.size.toLong(), target.length(), AppStrings.ui_test_file_utils_jvm_after_writing_the_first_block_the_final_file_size)
 
             val secondWrite = FileUtils.writeBytes(FileAccessPermission.Allowed, path, fileSize, tail, tailOffset)
             assertTrue(secondWrite.isSuccess, secondWrite.exceptionOrNull()?.stackTraceToString().orEmpty())
@@ -154,7 +155,7 @@ class FileUtilsJvmTest {
             val result = FileUtils.readFile(FileAccessPermission.Allowed, target.absolutePath)
             assertTrue(result.isFailure)
             assertEquals(
-                "文件过大，无法一次性读入内存：${target.length()} bytes，请改用分块读取",
+                AppStrings.ui_file_too_large_cannot_read_all_at_once_arg0_bytes_please_use_chunked_reading.format(arg0 = (target.length()).toString()),
                 result.exceptionOrNull()?.message
             )
         }
@@ -172,7 +173,10 @@ class FileUtilsJvmTest {
             assertEquals(1, results.size)
             assertTrue(results.single().isFailure)
             val error = results.single().exceptionOrNull()
-            assertTrue(error is AuthorityException || error?.message.orEmpty().contains("符号链接"))
+            assertTrue(
+                error is AuthorityException ||
+                    error?.message == AppStrings.ui_not_allowed_to_read_write_symbolic_links_arg0.format(arg0 = link.absolutePath)
+            )
             assertContentEquals(byteArrayOf(9, 9, 9, 9), secret.readBytes())
         }
     }
@@ -194,7 +198,10 @@ class FileUtilsJvmTest {
             )
             assertTrue(result.isFailure)
             val error = result.exceptionOrNull()
-            assertTrue(error is AuthorityException || error?.message.orEmpty().contains("符号链接"))
+            assertTrue(
+                error is AuthorityException ||
+                    error?.message == AppStrings.ui_not_allowed_to_read_write_symbolic_links_arg0.format(arg0 = link.absolutePath)
+            )
             assertContentEquals(byteArrayOf(1, 2, 3, 4), secret.readBytes())
         }
     }

@@ -453,7 +453,7 @@ internal fun webRtcRoomConnectionTestMessage(result: WebRtcRoomConnectionTestRes
                     AppStrings.ui_connection_failed_browser_cannot_access_target_service_check_endpoint
                 }
 
-                reason == "连接失败" -> reason
+                reason == AppStrings.ui_connection_failed -> reason
                 else -> AppStrings.ui_connection_failed_arg0.format(arg0 = reason)
             }
         }

@@ -1,5 +1,8 @@
 package com.folderspan.service.http.clipboard
 
+import strings.AppStrings
+
+import com.folderspan.test.ChineseLocalizationTest
 import io.ktor.http.HttpHeaders
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -7,7 +10,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-class ClipboardUrlDownloadPolicyTest {
+class ClipboardUrlDownloadPolicyTest : ChineseLocalizationTest() {
     private val native = ClipboardUrlDownloadPlatformCapabilities(
         platformName = "Desktop",
         canSetCookie = true,
@@ -47,7 +50,7 @@ class ClipboardUrlDownloadPolicyTest {
     @Test
     fun fileNameUsesExtendedDispositionBeforeOtherSources() {
         assertEquals(
-            "报告 2026.pdf",
+            AppStrings.ui_test_clipboard_url_download_policy_report_2026_pdf,
             resolveClipboardDownloadFileName(
                 "attachment; filename=old.pdf; filename*=UTF-8''%E6%8A%A5%E5%91%8A%202026.pdf",
                 "https://example.com/path/final.bin",

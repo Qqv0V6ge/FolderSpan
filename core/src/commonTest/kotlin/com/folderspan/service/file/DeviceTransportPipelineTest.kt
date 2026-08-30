@@ -12,6 +12,7 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
+import strings.AppStrings
 
 class DeviceTransportPipelineTest {
     @Test
@@ -147,7 +148,7 @@ class DeviceTransportPipelineTest {
         )
 
         assertTrue(result.isFailure)
-        assertEquals(true, result.exceptionOrNull()?.message?.contains("长度"))
+        assertEquals(true, result.exceptionOrNull()?.message?.contains(AppStrings.ui_test_device_transport_pipeline_length))
     }
 
     @Test

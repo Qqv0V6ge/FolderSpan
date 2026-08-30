@@ -1,5 +1,7 @@
 package com.folderspan.testing
 
+import strings.AppStrings
+
 import com.folderspan.db.FolderSpanDatabase
 
 internal fun FolderSpanDatabase.grantTestAdministratorAccess() {
@@ -13,7 +15,7 @@ internal fun FolderSpanDatabase.grantTestAdministratorAccess() {
         true,
         true,
         0L,
-        "测试根路径权限",
+        AppStrings.ui_test_test_path_permissions_test_root_permission,
     )
     deviceRoleDevicePermissionQueries.insert(1L, permissionId)
 }

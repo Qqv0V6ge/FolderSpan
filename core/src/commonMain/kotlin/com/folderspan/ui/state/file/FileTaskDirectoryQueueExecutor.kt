@@ -106,7 +106,7 @@ internal suspend fun executeDirectoryCreateQueueAdaptiveBatch(
                         }
                         requestEntries.forEachIndexed { index, queuedEntry ->
                             val itemResult = itemResults.getOrNull(index)
-                                ?: Result.failure(IllegalStateException("批量创建文件夹响应数量不足"))
+                                ?: Result.failure(IllegalStateException(AppStrings.ui_batch_create_folder_response_quantity_insufficient))
                             handleCreateResult(queuedEntry, entryPaths[index], itemResult)
                         }
                         onBatchCompleted()

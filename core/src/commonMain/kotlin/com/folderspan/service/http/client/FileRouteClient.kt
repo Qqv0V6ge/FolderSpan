@@ -32,6 +32,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.io.EOFException
 import kotlin.io.encoding.Base64
 import kotlin.time.Duration.Companion.milliseconds
+import strings.AppStrings
 
 private const val DEVICE_COPY_LONG_STREAM_TIMEOUT_MS = 120_000L
 private const val DEVICE_COPY_STREAM_TIMEOUT_MS = 30_000L
@@ -87,7 +88,7 @@ private data class ArchiveUploadStreamPlan(
                         }
                         if (writtenBytes != item.entry.size) {
                             throw IllegalStateException(
-                                "本地文件读取长度不匹配: path=${item.entry.sourcePath}, " +
+                                AppStrings.ui_local_file_reading_length_mismatch_path_arg0.format(arg0 = (item.entry.sourcePath).toString()) +
                                     "expect=${item.entry.size}, actual=$writtenBytes"
                             )
                         }
@@ -149,7 +150,7 @@ class FileRouteClient(
     private fun verifyPlainByteStream(response: HttpResponse, expectedPlainLength: Long) {
         val contentLength = response.headers[HttpHeaders.ContentLength]?.toLongOrNull()
         if (contentLength != null && contentLength != expectedPlainLength) {
-            throw Exception("读取长度不匹配: expect=$expectedPlainLength, header=$contentLength")
+            throw Exception(AppStrings.ui_read_length_mismatch_expect_arg0_header_arg1.format(arg0 = (expectedPlainLength).toString(), arg1 = (contentLength).toString()))
         }
     }
 
@@ -196,24 +197,24 @@ class FileRouteClient(
     ): Result<List<Result<Boolean>>> {
         return manager.requestRegistry.trackResult(requestId, batchId) {
             try {
-            LogKit.i("重命名请求（客户端）: count=${renameInfos.size}")
+            LogKit.i(AppStrings.ui_rename_request_client_count_arg0.format(arg0 = (renameInfos.size).toString()))
             val response = httpClient.post("/api/files/rename") {
                 setFolderSpanRequestBody(ProtoBufCodec.encode(RenameRequest(renameInfos)), manager.encryptedHttpTransport)
             }
 
             if (!response.status.isSuccess()) {
                 val error = readHttpResponseException(response)
-                LogKit.w("重命名失败: HTTP ${response.status.value} ${error.message}")
+                LogKit.w(AppStrings.ui_failed_to_rename_http_arg0_arg1.format(arg0 = (response.status.value).toString(), arg1 = (error.message).toString()))
                 throw error
             }
 
             val bytes = response.folderSpanBodyBytes()
             val list = decodeHttpSuccessBody<List<SerializableResult>>(bytes)
                 .map { result -> result.toResult<Boolean>() }
-            LogKit.d("重命名响应: count=${list.size}")
+            LogKit.d(AppStrings.ui_rename_response_count_arg0.format(arg0 = (list.size).toString()))
             Result.success(list)
             } catch (e: Exception) {
-            LogKit.e("重命名异常: ${e.message}", e)
+            LogKit.e(AppStrings.ui_rename_exception_arg0.format(arg0 = (e.message).toString()), e)
             Result.failure(e)
         }
         }
@@ -243,7 +244,7 @@ class FileRouteClient(
 
                     if (!response.status.isSuccess()) {
                         val error = readHttpResponseException(response)
-                        LogKit.w("创建文件夹失败: HTTP ${response.status.value} ${error.message}")
+                        LogKit.w(AppStrings.ui_create_folder_failed_http_arg0_arg1.format(arg0 = (response.status.value).toString(), arg1 = (error.message).toString()))
                         throw error
                     }
 
@@ -254,7 +255,7 @@ class FileRouteClient(
                 } catch (e: Exception) {
                     if (attempt < FOLDER_CREATE_MAX_ATTEMPTS && e.isRetryableDeviceConnectionError()) {
                         LogKit.w(
-                            "创建文件夹请求发生瞬时连接异常，准备重试: " +
+                            AppStrings.ui_create_folder_request_for_temporary_connection_failure_retrying +
                                 "count=${infos.size}, attempt=$attempt/$FOLDER_CREATE_MAX_ATTEMPTS, error=${e.message}"
                         )
                         delay((FOLDER_CREATE_RETRY_DELAY_MS * attempt).milliseconds)
@@ -262,9 +263,9 @@ class FileRouteClient(
                         continue
                     }
                     if (e is CancellationException) {
-                        LogKit.w("创建文件夹请求已终止: ${e.message}")
+                        LogKit.w(AppStrings.ui_folder_request_terminated_arg0.format(arg0 = (e.message).toString()))
                     } else {
-                        LogKit.e("创建文件夹异常: ${e.message}", e)
+                        LogKit.e(AppStrings.ui_folder_creation_exception_arg0.format(arg0 = (e.message).toString()), e)
                     }
                     finalResult = Result.failure(e)
                 }
@@ -282,7 +283,7 @@ class FileRouteClient(
     ): Result<Boolean> {
         return manager.requestRegistry.trackResult(requestId, batchId) {
             try {
-                LogKit.i("设备内复制（客户端）: src=$srcPath, dest=$destPath")
+                LogKit.i(AppStrings.ui_device_internal_copy_client_src_arg0_dest_arg1.format(arg0 = (srcPath).toString(), arg1 = (destPath).toString()))
                 val statement = httpClient.preparePost("/api/files/copy") {
                     timeout {
                         requestTimeoutMillis = DEVICE_COPY_STREAM_TIMEOUT_MS
@@ -305,12 +306,12 @@ class FileRouteClient(
                             HttpStatusCode.NotFound,
                             HttpStatusCode.MethodNotAllowed,
                             HttpStatusCode.NotImplemented -> DeviceCopyUnsupportedException(
-                                "当前设备不支持设备内直接复制: HTTP ${response.status.value}"
+                                AppStrings.ui_device_direct_copy_unsupported_http_arg0.format(arg0 = (response.status.value).toString())
                             )
 
                             else -> readHttpResponseException(response)
                         }
-                        LogKit.w("设备内复制失败: HTTP ${response.status.value} ${error.message}")
+                        LogKit.w(AppStrings.ui_device_internal_copy_failed_http_arg0_arg1.format(arg0 = (response.status.value).toString(), arg1 = (error.message).toString()))
                         throw error
                     }
 
@@ -335,15 +336,15 @@ class FileRouteClient(
                         }
                     }
 
-                    val terminalEvent = terminal ?: throw Exception("复制进度中断")
+                    val terminalEvent = terminal ?: throw Exception(AppStrings.ui_copy_progress_interruption)
                     if (!terminalEvent.success) {
-                        throw Exception(terminalEvent.message.ifBlank { "复制失败" })
+                        throw Exception(terminalEvent.message.ifBlank { AppStrings.ui_copy_failed })
                     }
-                    LogKit.d("设备内复制完成: success=true")
+                    LogKit.d(AppStrings.ui_device_direct_copy_completed)
                     Result.success(true)
                 }
             } catch (e: Exception) {
-                LogKit.e("设备内复制异常: ${e.message}", e)
+                LogKit.e(AppStrings.ui_device_internal_copy_error_arg0.format(arg0 = (e.message).toString()), e)
                 Result.failure(e)
             }
         }
@@ -364,7 +365,7 @@ class FileRouteClient(
 
                 if (!response.status.isSuccess()) {
                     val error = readHttpResponseException(response)
-                    LogKit.w("设备复制控制失败: HTTP ${response.status.value} ${error.message}")
+                    LogKit.w(AppStrings.ui_device_replication_failed_http_arg0_arg1.format(arg0 = (response.status.value).toString(), arg1 = (error.message).toString()))
                     throw error
                 }
 
@@ -372,7 +373,7 @@ class FileRouteClient(
                 val success = decodeHttpSuccessBody<Boolean>(bytes)
                 Result.success(success)
             } catch (e: Exception) {
-                LogKit.e("设备复制控制异常: ${e.message}", e)
+                LogKit.e(AppStrings.ui_device_copy_control_exception_arg0.format(arg0 = (e.message).toString()), e)
                 Result.failure(e)
             }
         }
@@ -389,24 +390,24 @@ class FileRouteClient(
     ): Result<List<Result<Boolean>>> {
         return manager.requestRegistry.trackResult(requestId, batchId) {
             try {
-            LogKit.i("删除（客户端）: count=${paths.size}")
+            LogKit.i(AppStrings.ui_remove_client_count_arg0.format(arg0 = (paths.size).toString()))
             val response = httpClient.post("/api/files/delete") {
                 setFolderSpanRequestBody(ProtoBufCodec.encode(DeleteRequest(paths)), manager.encryptedHttpTransport)
             }
 
             if (!response.status.isSuccess()) {
                 val error = readHttpResponseException(response)
-                LogKit.w("删除失败: HTTP ${response.status.value} ${error.message}")
+                LogKit.w(AppStrings.ui_delete_failed_http_arg0_message_arg1.format(arg0 = (response.status.value).toString(), arg1 = (error.message).toString()))
                 throw error
             }
 
             val bytes = response.folderSpanBodyBytes()
             val list = decodeHttpSuccessBody<List<SerializableResult>>(bytes)
                 .map { result -> result.toResult<Boolean>() }
-            LogKit.d("删除响应: count=${list.size}")
+            LogKit.d(AppStrings.ui_remove_response_count_arg0.format(arg0 = (list.size).toString()))
             Result.success(list)
             } catch (e: Exception) {
-            LogKit.e("删除异常: ${e.message}", e)
+            LogKit.e(AppStrings.ui_remove_exception_arg0.format(arg0 = (e.message).toString()), e)
             Result.failure(e)
         }
         }
@@ -445,10 +446,10 @@ class FileRouteClient(
         suspend fun execute(): Result<Boolean> {
             return try {
                 if (byteArray.size.toLong() != blockLength) {
-                    throw IllegalArgumentException("写入数据大小与声明块长度不匹配")
+                    throw IllegalArgumentException(AppStrings.ui_insert_data_size_and_declaration_block_length_mismatch)
                 }
                 if (blockLength > DEVICE_DIRECT_MAX_LENGTH.toLong()) {
-                    throw IllegalArgumentException("写入范围超过设备直连单块限制: $DEVICE_DIRECT_MAX_LENGTH")
+                    throw IllegalArgumentException(AppStrings.ui_insert_range_exceeds_device_direct_block_limit_arg0.format(arg0 = (DEVICE_DIRECT_MAX_LENGTH).toString()))
                 }
                 val encodedFileSize = when {
                     fileSize <= Int.MAX_VALUE.toLong() -> fileSize
@@ -483,20 +484,20 @@ class FileRouteClient(
                         if (!response.status.isSuccess()) {
                             updateTransferStatus(response)
                             val error = readHttpResponseException(response)
-                            LogKit.w("写入块失败: HTTP ${response.status.value} ${error.message}")
+                            LogKit.w(AppStrings.ui_insert_block_failed_http_arg0_arg1.format(arg0 = (response.status.value).toString(), arg1 = (error.message).toString()))
                             throw error
                         }
 
                         updateTransferStatus(response)
                         val bytes = response.folderSpanBodyBytes()
                         val ok = decodeHttpSuccessBody<Boolean>(bytes)
-                        if (!ok) LogKit.w("写入块返回失败: path=$path, idx=$blockIndex")
+                        if (!ok) LogKit.w(AppStrings.ui_insert_block_failed_path_arg0_idx_arg1.format(arg0 = (path).toString(), arg1 = (blockIndex).toString()))
                         return Result.success(ok)
                     } catch (e: Exception) {
                         lastFailure = e
                         if (attempt < DEVICE_COPY_WRITE_BLOCK_MAX_ATTEMPTS && e.isRetryableWriteBlockError()) {
                             LogKit.w(
-                                "写入块超时，准备重试: path=$path, idx=$blockIndex, " +
+                                AppStrings.ui_write_block_timeout_retrying_path_arg0_idx_arg1.format(arg0 = (path).toString(), arg1 = (blockIndex).toString()) +
                                     "offset=$startOffset, attempt=$attempt/$DEVICE_COPY_WRITE_BLOCK_MAX_ATTEMPTS, " +
                                     "error=${e.message}"
                             )
@@ -506,12 +507,12 @@ class FileRouteClient(
                         throw e
                     }
                 }
-                Result.failure(lastFailure ?: Exception("写入块失败"))
+                Result.failure(lastFailure ?: Exception(AppStrings.ui_insert_block_failed))
             } catch (e: Exception) {
                 if (e.isTaskLevelTransferFailure()) {
-                    LogKit.w("写入块中止: ${e.message}")
+                    LogKit.w(AppStrings.ui_inserting_block_stop_arg0.format(arg0 = (e.message).toString()))
                 } else {
-                    LogKit.e("写入块异常: ${e.message}", e)
+                    LogKit.e(AppStrings.ui_insert_block_error_arg0.format(arg0 = (e.message).toString()), e)
                 }
                 Result.failure(e)
             }
@@ -539,13 +540,13 @@ class FileRouteClient(
         suspend fun execute(): Result<Boolean> {
             return try {
                 if (sourceOffset < 0L || destinationOffset < 0L || expectedBytes < 0L) {
-                    throw IllegalArgumentException("上传范围无效")
+                    throw IllegalArgumentException(AppStrings.ui_upload_range_invalid)
                 }
                 if (destinationOffset + expectedBytes > fileSize) {
-                    throw IllegalArgumentException("上传范围超过文件大小")
+                    throw IllegalArgumentException(AppStrings.ui_upload_range_exceeds_file_size)
                 }
                 if (expectedBytes > DEVICE_DIRECT_STREAM_RANGE_BYTES.toLong()) {
-                    throw IllegalArgumentException("流式写入范围超过设备直连长流限制: $DEVICE_DIRECT_STREAM_RANGE_BYTES")
+                    throw IllegalArgumentException(AppStrings.ui_flow_write_range_exceeds_the_devices_direct_stream_limit_arg0.format(arg0 = (DEVICE_DIRECT_STREAM_RANGE_BYTES).toString()))
                 }
                 val encodedFileSize = when {
                     fileSize <= Int.MAX_VALUE.toLong() -> fileSize
@@ -574,7 +575,7 @@ class FileRouteClient(
                             val (offset, chunk) = result.getOrElse { error -> throw error }
                             val expectedOffset = sourceOffset + writtenBytes
                             if (offset != expectedOffset) {
-                                throw IllegalStateException("上传读取范围偏移不连续")
+                                throw IllegalStateException(AppStrings.ui_upload_and_read_range_offset_discontinuous)
                             }
                             if (chunk.isEmpty()) return@collect
                             channel.writeFully(chunk)
@@ -582,7 +583,7 @@ class FileRouteClient(
                             writtenBytes += chunk.size
                         }
                         if (writtenBytes != expectedBytes) {
-                            throw IllegalStateException("上传读取长度不匹配: expect=$expectedBytes, actual=$writtenBytes")
+                            throw IllegalStateException(AppStrings.ui_upload_read_length_mismatch_expected_arg0_actual_arg1.format(arg0 = (expectedBytes).toString(), arg1 = (writtenBytes).toString()))
                         }
                     }
                 }
@@ -603,21 +604,21 @@ class FileRouteClient(
                 if (!response.status.isSuccess()) {
                     updateTransferStatus(response)
                     val error = readHttpResponseException(response)
-                    LogKit.w("长流上传范围失败: HTTP ${response.status.value} ${error.message}")
+                    LogKit.w(AppStrings.ui_long_flow_upload_range_failed_http_arg0_arg1.format(arg0 = (response.status.value).toString(), arg1 = (error.message).toString()))
                     throw error
                 }
 
                 updateTransferStatus(response)
                 val ok = decodeHttpSuccessBody<Boolean>(response.folderSpanBodyBytes())
-                if (!ok) LogKit.w("长流上传范围返回失败: path=$destinationPath, offset=$destinationOffset")
+                if (!ok) LogKit.w(AppStrings.ui_long_flow_upload_range_returns_failure_path_arg0_offset_arg1.format(arg0 = (destinationPath).toString(), arg1 = (destinationOffset).toString()))
                 if (ok) recordTransferSuccess(expectedBytes, getTimeMillis() - startedAt)
                 Result.success(ok)
             } catch (e: Exception) {
                 recordTransferFailure(e)
                 if (e.isTaskLevelTransferFailure()) {
-                    LogKit.w("长流上传范围中止: ${e.message}")
+                    LogKit.w(AppStrings.ui_long_flow_upload_stop_arg0.format(arg0 = (e.message).toString()))
                 } else {
-                    LogKit.e("长流上传范围异常: ${e.message}", e)
+                    LogKit.e(AppStrings.ui_long_flow_upload_range_abnormal_arg0.format(arg0 = (e.message).toString()), e)
                 }
                 Result.failure(e)
             }
@@ -650,7 +651,7 @@ class FileRouteClient(
             try {
                 val expectedSize = (endOffset - startOffset).coerceAtLeast(0L)
                 if (expectedSize > DEVICE_DIRECT_MAX_LENGTH.toLong()) {
-                    throw Exception("读取范围超过设备直连单块限制: $DEVICE_DIRECT_MAX_LENGTH")
+                    throw Exception(AppStrings.ui_read_range_exceeds_device_direct_connection_block_arg0.format(arg0 = (DEVICE_DIRECT_MAX_LENGTH).toString()))
                 }
                 val plan = currentTransferPlan()
                 val startedAt = getTimeMillis()
@@ -670,7 +671,7 @@ class FileRouteClient(
                 if (!response.status.isSuccess()) {
                     updateTransferStatus(response)
                     val error = readHttpResponseException(response)
-                    LogKit.w("读取范围失败: HTTP ${response.status.value} ${error.message}")
+                    LogKit.w(AppStrings.ui_read_range_failed_http_arg0_arg1.format(arg0 = (response.status.value).toString(), arg1 = (error.message).toString()))
                     throw error
                 }
 
@@ -681,13 +682,13 @@ class FileRouteClient(
                 channel.readHttpRawByteRangeInto(
                     expectedLength = expectedSize,
                     target = data,
-                    endOfStreamMessage = "文件字节流提前结束",
+                    endOfStreamMessage = AppStrings.ui_file_stream_ends_before_the_file_is_read,
                 )
                 recordTransferSuccess(expectedSize, getTimeMillis() - startedAt)
                 Result.success(data)
             } catch (e: Exception) {
                 recordTransferFailure(e)
-                LogKit.e("读取范围异常: ${e.message}", e)
+                LogKit.e(AppStrings.ui_reading_range_error_arg0.format(arg0 = (e.message).toString()), e)
                 Result.failure(e)
             }
 
@@ -714,7 +715,7 @@ class FileRouteClient(
             try {
                 val expectedSize = (endOffset - startOffset).coerceAtLeast(0L)
                 if (expectedSize > DEVICE_DIRECT_MAX_LENGTH.toLong()) {
-                    throw Exception("读取范围超过设备直连单块限制: $DEVICE_DIRECT_MAX_LENGTH")
+                    throw Exception(AppStrings.ui_read_range_exceeds_device_direct_connection_block_arg0.format(arg0 = (DEVICE_DIRECT_MAX_LENGTH).toString()))
                 }
                 val plan = currentTransferPlan()
                 val startedAt = getTimeMillis()
@@ -734,7 +735,7 @@ class FileRouteClient(
                 if (!response.status.isSuccess()) {
                     updateTransferStatus(response)
                     val error = readHttpResponseException(response)
-                    LogKit.w("下载范围流写失败: HTTP ${response.status.value} ${error.message}")
+                    LogKit.w(AppStrings.ui_download_range_write_failed_http_arg0_arg1.format(arg0 = (response.status.value).toString(), arg1 = (error.message).toString()))
                     throw error
                 }
 
@@ -745,7 +746,7 @@ class FileRouteClient(
                 channel.readHttpRawByteRangeInto(
                     expectedLength = expectedSize,
                     target = data,
-                    endOfStreamMessage = "文件字节流提前结束",
+                    endOfStreamMessage = AppStrings.ui_file_stream_ends_before_the_file_is_read,
                 )
                 val write = FileUtils.writeBytes(FileAccessPermission.Allowed,
                     path = localPath,
@@ -754,14 +755,14 @@ class FileRouteClient(
                     offset = localOffset,
                 )
                 if (write.isFailure || !write.getOrDefault(false)) {
-                    throw write.exceptionOrNull() ?: Exception("写入失败")
+                    throw write.exceptionOrNull() ?: Exception(AppStrings.ui_write_failed)
                 }
                 onBytesWritten(localOffset, data.size)
                 recordTransferSuccess(expectedSize, getTimeMillis() - startedAt)
                 Result.success(true)
             } catch (e: Exception) {
                 recordTransferFailure(e)
-                LogKit.e("下载范围流写异常: ${e.message}", e)
+                LogKit.e(AppStrings.ui_download_range_write_exception_arg0.format(arg0 = (e.message).toString()), e)
                 Result.failure(e)
             }
 
@@ -852,7 +853,7 @@ class FileRouteClient(
                 requestBody = ProtoBufCodec.encode(DeviceStreamFileRequest(remotePath, startOffset, endOffset)),
                 expectedSize = expectedSize,
                 maxExpectedSize = DEVICE_DIRECT_STREAM_RANGE_BYTES.toLong(),
-                maxExpectedSizeError = "流式读取范围超过设备直连长流限制: $DEVICE_DIRECT_STREAM_RANGE_BYTES",
+                maxExpectedSizeError = AppStrings.ui_flow_reading_exceeds_the_devices_direct_stream_limit_arg0.format(arg0 = (DEVICE_DIRECT_STREAM_RANGE_BYTES).toString()),
                 localPath = localPath,
                 fileSize = fileSize,
                 localOffset = localOffset,
@@ -864,9 +865,9 @@ class FileRouteClient(
                 verifyByteStream = ::verifyPlainByteStream,
                 encryptedTransport = manager.encryptedHttpTransport,
                 failureLogMessage = { response, error ->
-                    "长流下载范围失败: HTTP ${response.status.value} ${error.message}"
+                    AppStrings.ui_long_flow_download_range_failed_http_arg0_arg1.format(arg0 = (response.status.value).toString(), arg1 = (error.message).toString())
                 },
-                exceptionLogMessage = { error -> "长流下载范围异常: ${error.message}" },
+                exceptionLogMessage = { error -> AppStrings.ui_long_flow_download_range_anomaly_arg0.format(arg0 = (error.message).toString()) },
                 onBytesWritten = onBytesWritten,
             )
             if (result.isSuccess && result.getOrDefault(false)) {
@@ -914,7 +915,7 @@ class FileRouteClient(
                 if (!response.status.isSuccess()) {
                     updateTransferStatus(response)
                     val error = readHttpResponseException(response)
-                    LogKit.w("批量小文件归档下载失败: HTTP ${response.status.value} ${error.message}")
+                    LogKit.w(AppStrings.ui_batch_small_files_archive_and_download_failed_http_arg0_arg1.format(arg0 = (response.status.value).toString(), arg1 = (error.message).toString()))
                     throw error
                 }
 
@@ -928,7 +929,7 @@ class FileRouteClient(
                 Result.success(completed)
             } catch (e: Exception) {
                 recordTransferFailure(e)
-                LogKit.e("批量小文件归档下载异常: ${e.message}", e)
+                LogKit.e(AppStrings.ui_batch_small_files_archive_and_download_error_arg0.format(arg0 = (e.message).toString()), e)
                 Result.failure(e)
             }
 
@@ -970,13 +971,13 @@ class FileRouteClient(
                 if (!response.status.isSuccess()) {
                     updateTransferStatus(response)
                     val error = readHttpResponseException(response)
-                    LogKit.w("批量小文件归档上传失败: HTTP ${response.status.value} ${error.message}")
+                    LogKit.w(AppStrings.ui_batch_small_files_upload_failed_http_arg0_arg1.format(arg0 = (response.status.value).toString(), arg1 = (error.message).toString()))
                     throw error
                 }
 
                 updateTransferStatus(response)
                 val ok = decodeHttpSuccessBody<Boolean>(response.folderSpanBodyBytes())
-                if (!ok) throw Exception("批量小文件归档上传返回失败")
+                if (!ok) throw Exception(AppStrings.ui_batch_small_files_uploaded_and_returned_with_failure)
                 recordTransferSuccess(
                     bytesTransferred = request.entries.sumOf { entry -> if (entry.directory) 0L else entry.size },
                     durationMillis = getTimeMillis() - startedAt,
@@ -984,7 +985,7 @@ class FileRouteClient(
                 Result.success(uploadPlan.completedRelativePaths)
             } catch (e: Exception) {
                 recordTransferFailure(e)
-                LogKit.e("批量小文件归档上传异常: ${e.message}", e)
+                LogKit.e(AppStrings.ui_batch_small_files_uploaded_with_an_exception_arg0.format(arg0 = (e.message).toString()), e)
                 Result.failure(e)
             }
 
@@ -1007,23 +1008,23 @@ class FileRouteClient(
     ): Result<FileSimpleInfo> {
         return manager.requestRegistry.trackResult(requestId, batchId) {
             try {
-            LogKit.i("按路径获取文件: $path")
+            LogKit.i(AppStrings.ui_get_file_by_path_arg0.format(arg0 = (path).toString()))
             val response = httpClient.post("/api/files/get-file-by-path") {
                 setFolderSpanRequestBody(ProtoBufCodec.encode(GetFileByPathRequest(path)), manager.encryptedHttpTransport)
             }
 
             if (!response.status.isSuccess()) {
                 val error = readHttpResponseException(response)
-                LogKit.w("按路径获取文件失败: HTTP ${response.status.value} ${error.message}")
+                LogKit.w(AppStrings.ui_failed_to_retrieve_file_by_path_http_arg0_arg1.format(arg0 = (response.status.value).toString(), arg1 = (error.message).toString()))
                 throw error
             }
 
             val bytes = response.folderSpanBodyBytes()
             val info = decodeHttpSuccessBody<FileSimpleInfo>(bytes)
-            LogKit.d("按路径获取文件成功: ${info.name}")
+            LogKit.d(AppStrings.ui_file_retrieved_successfully_arg0.format(arg0 = (info.name).toString()))
             Result.success(info)
             } catch (e: Exception) {
-            LogKit.e("按路径获取文件异常: ${e.message}", e)
+            LogKit.e(AppStrings.ui_file_retrieval_error_arg0.format(arg0 = (e.message).toString()), e)
             Result.failure(e)
         }
         }
@@ -1041,7 +1042,7 @@ class FileRouteClient(
     ): Result<FileSimpleInfo> {
         return manager.requestRegistry.trackResult(requestId, batchId) {
             try {
-            LogKit.i("按路径+名称获取文件: $path/${name}")
+            LogKit.i(AppStrings.ui_get_file_by_path_and_name_arg0_arg1.format(arg0 = (path).toString(), arg1 = (name).toString()))
             val response = httpClient.post("/api/files/get-file-by-path-and-name") {
                 setFolderSpanRequestBody(
                     ProtoBufCodec.encode(GetFileByPathAndNameRequest(path, name)),
@@ -1051,16 +1052,16 @@ class FileRouteClient(
 
             if (!response.status.isSuccess()) {
                 val error = readHttpResponseException(response)
-                LogKit.w("按路径+名称获取文件失败: HTTP ${response.status.value} ${error.message}")
+                LogKit.w(AppStrings.ui_file_retrieval_failed_http_arg0_arg1.format(arg0 = (response.status.value).toString(), arg1 = (error.message).toString()))
                 throw error
             }
 
             val bytes = response.folderSpanBodyBytes()
             val info = decodeHttpSuccessBody<FileSimpleInfo>(bytes)
-            LogKit.d("按路径+名称获取文件成功: ${info.name}")
+            LogKit.d(AppStrings.ui_file_retrieved_successfully_by_path_name_arg0.format(arg0 = (info.name).toString()))
             Result.success(info)
             } catch (e: Exception) {
-            LogKit.e("按路径+名称获取文件异常: ${e.message}", e)
+            LogKit.e(AppStrings.ui_file_not_found_at_path_arg0.format(arg0 = (e.message).toString()), e)
             Result.failure(e)
         }
         }
@@ -1077,23 +1078,23 @@ class FileRouteClient(
     ): Result<FileInfo> {
         return manager.requestRegistry.trackResult(requestId, batchId) {
             try {
-            LogKit.i("按路径获取文件信息: $path")
+            LogKit.i(AppStrings.ui_get_file_information_by_path_arg0.format(arg0 = (path).toString()))
             val response = httpClient.post("/api/files/get-file-info-by-path") {
                 setFolderSpanRequestBody(ProtoBufCodec.encode(GetFileByPathRequest(path)), manager.encryptedHttpTransport)
             }
 
             if (!response.status.isSuccess()) {
                 val error = readHttpResponseException(response)
-                LogKit.w("按路径获取文件信息失败: HTTP ${response.status.value} ${error.message}")
+                LogKit.w(AppStrings.ui_failed_to_retrieve_file_information_by_path_http_arg0_arg1.format(arg0 = (response.status.value).toString(), arg1 = (error.message).toString()))
                 throw error
             }
 
             val bytes = response.folderSpanBodyBytes()
             val info = decodeHttpSuccessBody<FileInfo>(bytes)
-            LogKit.d("按路径获取文件信息成功: ${info.name}")
+            LogKit.d(AppStrings.ui_successfully_retrieved_file_information_by_path_arg0.format(arg0 = (info.name).toString()))
             Result.success(info)
             } catch (e: Exception) {
-            LogKit.e("按路径获取文件信息异常: ${e.message}", e)
+            LogKit.e(AppStrings.ui_path_file_information_retrieval_failed_arg0.format(arg0 = (e.message).toString()), e)
             Result.failure(e)
         }
         }
@@ -1111,7 +1112,7 @@ class FileRouteClient(
     ): Result<FileInfo> {
         return manager.requestRegistry.trackResult(requestId, batchId) {
             try {
-            LogKit.i("按路径+名称获取文件信息: $path/${name}")
+            LogKit.i(AppStrings.ui_get_file_information_by_path_and_name_arg0_arg1.format(arg0 = (path).toString(), arg1 = (name).toString()))
             val response = httpClient.post("/api/files/get-file-info-by-path-and-name") {
                 setFolderSpanRequestBody(
                     ProtoBufCodec.encode(GetFileByPathAndNameRequest(path, name)),
@@ -1121,16 +1122,16 @@ class FileRouteClient(
 
             if (!response.status.isSuccess()) {
                 val error = readHttpResponseException(response)
-                LogKit.w("按路径+名称获取文件信息失败: HTTP ${response.status.value} ${error.message}")
+                LogKit.w(AppStrings.ui_failed_to_retrieve_file_information_by_path_and_name_http_arg0_arg1.format(arg0 = (response.status.value).toString(), arg1 = (error.message).toString()))
                 throw error
             }
 
             val bytes = response.folderSpanBodyBytes()
             val info = decodeHttpSuccessBody<FileInfo>(bytes)
-            LogKit.d("按路径+名称获取文件信息成功: ${info.name}")
+            LogKit.d(AppStrings.ui_file_information_retrieved_successfully_by_path_name_arg0.format(arg0 = (info.name).toString()))
             Result.success(info)
             } catch (e: Exception) {
-            LogKit.e("按路径+名称获取文件信息异常: ${e.message}", e)
+            LogKit.e(AppStrings.ui_file_information_is_retrieved_by_path_name_but_an_error_occurred_arg0.format(arg0 = (e.message).toString()), e)
             Result.failure(e)
         }
         }
@@ -1147,24 +1148,24 @@ class FileRouteClient(
     ): Result<List<Result<Boolean>>> {
         return manager.requestRegistry.trackResult(requestId, batchId) {
             try {
-            LogKit.i("创建文件（客户端）: count=${paths.size}")
+            LogKit.i(AppStrings.ui_create_file_client_count_arg0.format(arg0 = (paths.size).toString()))
             val response = httpClient.post("/api/files/create-file") {
                 setFolderSpanRequestBody(ProtoBufCodec.encode(CreateFileRequest(paths)), manager.encryptedHttpTransport)
             }
 
             if (!response.status.isSuccess()) {
                 val error = readHttpResponseException(response)
-                LogKit.w("创建文件失败: HTTP ${response.status.value} ${error.message}")
+                LogKit.w(AppStrings.ui_create_file_failed_http_arg0_arg1.format(arg0 = (response.status.value).toString(), arg1 = (error.message).toString()))
                 throw error
             }
 
             val bytes = response.folderSpanBodyBytes()
             val list = decodeHttpSuccessBody<List<SerializableResult>>(bytes)
                 .map { result -> result.toResult<Boolean>() }
-            LogKit.d("创建文件响应: count=${list.size}")
+            LogKit.d(AppStrings.ui_create_file_response_count_arg0.format(arg0 = (list.size).toString()))
             Result.success(list)
             } catch (e: Exception) {
-            LogKit.e("创建文件异常: ${e.message}", e)
+            LogKit.e(AppStrings.ui_creating_file_error_arg0.format(arg0 = (e.message).toString()), e)
             Result.failure(e)
         }
         }
@@ -1181,7 +1182,7 @@ class FileRouteClient(
     ): Result<List<String>> {
         return manager.requestRegistry.trackResult(requestId, batchId) {
             try {
-            LogKit.i("读取文件行（客户端）: path=$path")
+            LogKit.i(AppStrings.ui_read_file_line_client_path_arg0.format(arg0 = (path).toString()))
             val request = ReadFileLinesRequest(path)
             val response = httpClient.post("/api/files/read-lines") {
                 setFolderSpanRequestBody(ProtoBufCodec.encode(request), manager.encryptedHttpTransport)
@@ -1189,16 +1190,16 @@ class FileRouteClient(
 
             if (!response.status.isSuccess()) {
                 val error = readHttpResponseException(response)
-                LogKit.w("读取文件行失败: HTTP ${response.status.value} ${error.message}")
+                LogKit.w(AppStrings.ui_read_file_line_failed_http_arg0_arg1.format(arg0 = (response.status.value).toString(), arg1 = (error.message).toString()))
                 throw error
             }
 
             val bytes = response.folderSpanBodyBytes()
             val lines = decodeHttpSuccessBody<List<String>>(bytes)
-            LogKit.d("读取文件行成功: path=$path, lines=${lines.size}")
+            LogKit.d(AppStrings.ui_read_file_line_successfully_path_arg0_lines_arg1.format(arg0 = (path).toString(), arg1 = (lines.size).toString()))
             Result.success(lines)
             } catch (e: Exception) {
-            LogKit.e("读取文件行异常: ${e.message}", e)
+            LogKit.e(AppStrings.ui_file_line_read_exception_arg0.format(arg0 = (e.message).toString()), e)
             Result.failure(e)
         }
         }
@@ -1216,7 +1217,7 @@ class FileRouteClient(
     ): Result<Boolean> {
         return manager.requestRegistry.trackResult(requestId, batchId) {
             try {
-            LogKit.i("追加文件内容（客户端）: path=$path, contentLength=${content.length}")
+            LogKit.i(AppStrings.ui_add_file_content_client_path_arg0_contentlength_arg1.format(arg0 = (path).toString(), arg1 = (content.length).toString()))
             val request = AppendToFileRequest(path, content)
             val response = httpClient.post("/api/files/append-content") {
                 setFolderSpanRequestBody(ProtoBufCodec.encode(request), manager.encryptedHttpTransport)
@@ -1225,17 +1226,17 @@ class FileRouteClient(
             if (!response.status.isSuccess()) {
                 updateTransferStatus(response)
                 val error = readHttpResponseException(response)
-                LogKit.w("追加文件内容失败: HTTP ${response.status.value} ${error.message}")
+                LogKit.w(AppStrings.ui_add_file_content_failed_http_arg0_arg1.format(arg0 = (response.status.value).toString(), arg1 = (error.message).toString()))
                 throw error
             }
 
             updateTransferStatus(response)
             val bytes = response.folderSpanBodyBytes()
             val success = decodeHttpSuccessBody<Boolean>(bytes)
-            LogKit.d("追加文件内容成功: path=$path")
+            LogKit.d(AppStrings.ui_added_file_content_successfully_path_arg0.format(arg0 = (path).toString()))
             Result.success(success)
             } catch (e: Exception) {
-            LogKit.e("追加文件内容异常: ${e.message}", e)
+            LogKit.e(AppStrings.ui_append_file_content_error_arg0.format(arg0 = (e.message).toString()), e)
             Result.failure(e)
         }
         }

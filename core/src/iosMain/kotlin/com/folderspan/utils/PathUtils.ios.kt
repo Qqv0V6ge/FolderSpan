@@ -58,9 +58,9 @@ actual object PathUtils {
                 )
             }
         }
-        if (normalizedPath.isEmpty()) return Result.failure(AuthorityException("目录错误"))
+        if (normalizedPath.isEmpty()) return Result.failure(AuthorityException(AppStrings.ui_directory_error))
         if (isSymbolicLink(permission, normalizedPath)) {
-            return Result.failure(AuthorityException("符号链接不能作为目录访问"))
+            return Result.failure(AuthorityException(AppStrings.ui_symbol_links_cannot_be_used_as_directory_access))
         }
 
         return IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
@@ -69,9 +69,9 @@ actual object PathUtils {
                     val isDir = alloc<BooleanVar>()
                     val exists = fileManager.fileExistsAtPath(normalizedPath, isDir.ptr)
                     if (!exists || !isDir.value) {
-                        throw AuthorityException("该目录并不存在")
+                        throw AuthorityException(AppStrings.ui_the_directory_does_not_exist)
                     }
-                    if (!fileManager.isReadableFileAtPath(normalizedPath)) throw AuthorityException("没有权限")
+                    if (!fileManager.isReadableFileAtPath(normalizedPath)) throw AuthorityException(AppStrings.message_task_permission_denied)
                     val error = alloc<ObjCObjectVar<NSError?>>()
                     val contents =
                         fileManager.contentsOfDirectoryAtPath(normalizedPath, error.ptr)
@@ -219,7 +219,7 @@ actual object PathUtils {
         requireFileAccess(permission)
         val normalizedPath = path.trim()
         if (normalizedPath == OPEN_IN_PLACE_ROOT) return
-        if (normalizedPath.isEmpty()) throw AuthorityException("目录错误")
+        if (normalizedPath.isEmpty()) throw AuthorityException(AppStrings.ui_directory_error)
         IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
             if (fileManager.fileExistsAtPath(normalizedPath)) return@withSecurityScopeIfNeeded
             memScoped {
@@ -239,7 +239,7 @@ actual object PathUtils {
         requireFileAccess(permission)
         val normalizedPath = path.trim()
         if (normalizedPath == OPEN_IN_PLACE_ROOT) return
-        if (normalizedPath.isEmpty()) throw AuthorityException("目录错误")
+        if (normalizedPath.isEmpty()) throw AuthorityException(AppStrings.ui_directory_error)
         IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
             if (!fileManager.fileExistsAtPath(normalizedPath)) return@withSecurityScopeIfNeeded
             memScoped {
@@ -257,7 +257,7 @@ actual object PathUtils {
             message.contains("operation not permitted", ignoreCase = true) ||
             message.contains("access denied", ignoreCase = true)
         ) {
-            AuthorityException("没有权限")
+            AuthorityException(AppStrings.message_task_permission_denied)
         } else {
             Exception(message)
         }
@@ -269,10 +269,10 @@ actual object PathUtils {
         return when {
             message.contains("permission denied", ignoreCase = true) ||
                 message.contains("operation not permitted", ignoreCase = true) ||
-                message.contains("access denied", ignoreCase = true) -> AuthorityException("没有权限")
+                message.contains("access denied", ignoreCase = true) -> AuthorityException(AppStrings.message_task_permission_denied)
 
             throwable is Exception -> throwable
-            else -> Exception(message.ifEmpty { "路径操作失败" })
+            else -> Exception(message.ifEmpty { AppStrings.ui_path_operation_failed })
         }
     }
 

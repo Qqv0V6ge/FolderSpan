@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
+import strings.AppStrings
 
 private const val LOCAL_TRAVERSAL_INITIAL_PARALLELISM = 8
 private const val DEVICE_TRAVERSAL_INITIAL_PARALLELISM = 4
@@ -287,7 +288,7 @@ internal suspend fun collectDirectoryEntriesAdaptive(
                     requireKnownSymbolicLinkMetadata &&
                     listedEntries.any { entry -> entry.isDirectory && !entry.isSymbolicLinkKnown }
                 ) {
-                    throw IllegalStateException("远端未提供可信的符号链接元数据，请升级远端后重试")
+                    throw IllegalStateException(AppStrings.ui_no_trustworthy_metadata_for_remote_links_please_upgrade_the_remote_and_retry)
                 }
                 scannedDirectories++
                 onDirectoryListed(workerResult.directory)
@@ -319,7 +320,7 @@ internal suspend fun collectDirectoryEntriesAdaptive(
                 rejectedEntries.forEach { entry ->
                     onRejectedEntry(
                         entry,
-                        IllegalStateException("暂不支持复制或打包符号链接，已跳过此项"),
+                        IllegalStateException(AppStrings.file_symbolic_link_copy_not_supported),
                     )
                 }
                 val acceptedEntries = if (rejectedEntries.isEmpty()) {

@@ -1,5 +1,7 @@
 package com.folderspan.editor
 
+import strings.AppStrings
+
 const val DEFAULT_EDITOR_EDIT_HISTORY_COMMANDS: Int = 100
 const val DEFAULT_EDITOR_EDIT_HISTORY_BYTES: Long = 8L * 1024L * 1024L
 const val DEFAULT_EDITOR_PENDING_EDIT_BYTES: Long = 32L * 1024L * 1024L
@@ -40,7 +42,7 @@ internal data class EditorEditTransaction(
     val commands: List<EditorEditCommand>,
 ) {
     init {
-        require(commands.isNotEmpty()) { "编辑事务不能为空" }
+        require(commands.isNotEmpty()) { AppStrings.ui_editing_tasks_cannot_be_empty }
     }
 
     val storedBytes: Long
@@ -52,8 +54,8 @@ internal class EditorEditCommandLog(
     private val maxStoredBytes: Long = DEFAULT_EDITOR_EDIT_HISTORY_BYTES,
 ) {
     init {
-        require(maxCommands > 0) { "maxCommands 必须大于 0" }
-        require(maxStoredBytes > 0L) { "maxStoredBytes 必须大于 0" }
+        require(maxCommands > 0) { AppStrings.ui_maxcommands_must_be_greater_than_0 }
+        require(maxStoredBytes > 0L) { AppStrings.ui_maxstoredbytes_must_be_greater_than_0 }
     }
 
     private val undoCommands = mutableListOf<EditorEditTransaction>()

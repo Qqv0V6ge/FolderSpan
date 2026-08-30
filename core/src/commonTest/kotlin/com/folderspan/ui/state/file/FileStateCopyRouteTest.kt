@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.file
 
+import strings.AppStrings
+
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.share.SYSTEM_SHARE_DESK_ID
@@ -114,7 +116,7 @@ class FileStateCopyRouteTest : ChineseLocalizationTest() {
             ),
         )
 
-        assertEquals("传输进度 50.0% (2/4), 速度 512.0 KB/s, 剩余 00:01", text)
+        assertEquals(AppStrings.ui_test_file_state_copy_route_transmission_progress_50_0_2_4_speed_512_0_kb_s, text)
     }
 
     @Test

@@ -173,7 +173,7 @@ class UserProfileViewModel(
             when (
                 val result = executor.execute(
                     session = activeSession,
-                    actionLabel = AppStrings.ui_remove_device_9064c223,
+                    actionLabel = AppStrings.profile_remove_device_action,
                     onUnauthorized = ::emitLoggedOut,
                 ) { token ->
                     repository.deleteDevice(deviceId, token)

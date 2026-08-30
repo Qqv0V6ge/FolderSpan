@@ -276,92 +276,92 @@ data class LocalizedMessage(
             val legacy = text?.trim().orEmpty()
             if (legacy.isEmpty()) return null
             return when (legacy) {
-                "设备离线" -> LocalizedMessage(LocalizedMessageKeys.TASK_DEVICE_OFFLINE)
-                "任务已取消" -> LocalizedMessage(LocalizedMessageKeys.TASK_CANCELLED)
-                "请求超时，请检查连接状态" ->
+                AppStrings.message_task_device_offline -> LocalizedMessage(LocalizedMessageKeys.TASK_DEVICE_OFFLINE)
+                AppStrings.message_task_cancelled -> LocalizedMessage(LocalizedMessageKeys.TASK_CANCELLED)
+                AppStrings.message_task_request_timeout ->
                     LocalizedMessage(LocalizedMessageKeys.TASK_REQUEST_TIMEOUT)
 
-                "共享会话已失效" ->
+                AppStrings.message_task_share_session_expired ->
                     LocalizedMessage(LocalizedMessageKeys.TASK_SHARE_SESSION_EXPIRED)
 
-                "操作失败" -> LocalizedMessage(LocalizedMessageKeys.TASK_OPERATION_FAILED)
-                "没有权限" -> LocalizedMessage(LocalizedMessageKeys.TASK_PERMISSION_DENIED)
-                "设备连接请求" ->
+                AppStrings.ui_operation_failed -> LocalizedMessage(LocalizedMessageKeys.TASK_OPERATION_FAILED)
+                AppStrings.message_task_permission_denied -> LocalizedMessage(LocalizedMessageKeys.TASK_PERMISSION_DENIED)
+                AppStrings.notification_device_connect_title ->
                     LocalizedMessage(LocalizedMessageKeys.NOTIFICATION_DEVICE_CONNECT_TITLE)
 
-                "设备分享请求" ->
+                AppStrings.notification_device_share_title ->
                     LocalizedMessage(LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_TITLE)
 
-                "链接访问请求" ->
+                AppStrings.notification_link_share_title ->
                     LocalizedMessage(LocalizedMessageKeys.NOTIFICATION_LINK_SHARE_TITLE)
 
-                "上传权限请求" ->
+                AppStrings.notification_link_upload_title ->
                     LocalizedMessage(LocalizedMessageKeys.NOTIFICATION_LINK_UPLOAD_TITLE)
 
-                "权限提醒" -> LocalizedMessage(LocalizedMessageKeys.NOTIFICATION_PERMISSION_TITLE)
-                "设备分享自动保存完成" ->
+                AppStrings.notification_permission_title -> LocalizedMessage(LocalizedMessageKeys.NOTIFICATION_PERMISSION_TITLE)
+                AppStrings.notification_device_share_auto_save_success_title ->
                     LocalizedMessage(LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_AUTO_SAVE_SUCCESS_TITLE)
 
-                "设备分享自动保存失败" ->
+                AppStrings.notification_device_share_auto_save_failure_title ->
                     LocalizedMessage(LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_AUTO_SAVE_FAILURE_TITLE)
 
-                "设备分享保存完成" ->
+                AppStrings.notification_device_share_save_success_title ->
                     LocalizedMessage(LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_SAVE_SUCCESS_TITLE)
 
-                "设备分享保存失败" ->
+                AppStrings.notification_device_share_save_failure_title ->
                     LocalizedMessage(LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_SAVE_FAILURE_TITLE)
 
-                "设备分享连接成功" ->
+                AppStrings.notification_device_share_view_success_title ->
                     LocalizedMessage(LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_VIEW_SUCCESS_TITLE)
 
-                "设备分享连接失败" ->
+                AppStrings.notification_device_share_view_failure_title ->
                     LocalizedMessage(LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_VIEW_FAILURE_TITLE)
 
-                "发现新版本" ->
+                AppStrings.notification_app_update_title ->
                     LocalizedMessage(LocalizedMessageKeys.NOTIFICATION_APP_UPDATE_TITLE)
 
-                "设备" -> LocalizedMessage(LocalizedMessageKeys.CATEGORY_DEVICE)
-                "分享" -> LocalizedMessage(LocalizedMessageKeys.CATEGORY_SHARE)
-                "权限" -> LocalizedMessage(LocalizedMessageKeys.CATEGORY_PERMISSION)
-                "服务" -> LocalizedMessage(LocalizedMessageKeys.CATEGORY_SERVICE)
-                "更新" -> LocalizedMessage(LocalizedMessageKeys.CATEGORY_UPDATE)
+                AppStrings.ui_equipment -> LocalizedMessage(LocalizedMessageKeys.CATEGORY_DEVICE)
+                AppStrings.ui_share -> LocalizedMessage(LocalizedMessageKeys.CATEGORY_SHARE)
+                AppStrings.ui_permissions -> LocalizedMessage(LocalizedMessageKeys.CATEGORY_PERMISSION)
+                AppStrings.notification_category_service -> LocalizedMessage(LocalizedMessageKeys.CATEGORY_SERVICE)
+                AppStrings.ui_update -> LocalizedMessage(LocalizedMessageKeys.CATEGORY_UPDATE)
                 else -> recognizedLegacyPattern(legacy)
                     ?: LocalizedMessage(key = "", fallbackDetail = text)
             }
         }
 
         private fun recognizedLegacyPattern(legacy: String): LocalizedMessage? {
-            Regex("""^(.+) 请求与您建立连接。$""").matchEntire(legacy)?.let { match ->
+            Regex(AppStrings.legacy_connection_request_pattern).matchEntire(legacy)?.let { match ->
                 return LocalizedMessage(
                     key = LocalizedMessageKeys.NOTIFICATION_DEVICE_CONNECT_BODY,
                     args = mapOf("deviceName" to match.groupValues[1]),
                 )
             }
-            Regex("""^(.+) 请求向您发送文件或文件夹。$""").matchEntire(legacy)?.let { match ->
+            Regex(AppStrings.legacy_send_file_or_folder_request_pattern).matchEntire(legacy)?.let { match ->
                 return LocalizedMessage(
                     key = LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_BODY,
                     args = mapOf("deviceName" to match.groupValues[1]),
                 )
             }
-            Regex("""^(.+) 请求通过链接访问分享内容。$""").matchEntire(legacy)?.let { match ->
+            Regex(AppStrings.legacy_share_link_access_request_pattern).matchEntire(legacy)?.let { match ->
                 return LocalizedMessage(
                     key = LocalizedMessageKeys.NOTIFICATION_LINK_SHARE_BODY,
                     args = mapOf("deviceName" to match.groupValues[1]),
                 )
             }
-            Regex("""^(.+) 请求上传文件或文件夹。$""").matchEntire(legacy)?.let { match ->
+            Regex(AppStrings.legacy_upload_file_or_folder_request_pattern).matchEntire(legacy)?.let { match ->
                 return LocalizedMessage(
                     key = LocalizedMessageKeys.NOTIFICATION_LINK_UPLOAD_BODY,
                     args = mapOf("deviceName" to match.groupValues[1]),
                 )
             }
-            Regex("""^(.+)启动失败$""").matchEntire(legacy)?.let { match ->
+            Regex(AppStrings.legacy_service_failed_to_start_pattern).matchEntire(legacy)?.let { match ->
                 return LocalizedMessage(
                     key = LocalizedMessageKeys.NOTIFICATION_SERVER_START_FAILURE_TITLE,
                     args = legacyServerServiceArgs(match.groupValues[1]),
                 )
             }
-            Regex("""^端口 (\d+) 已被占用，请在设置中更换端口后重试，或关闭占用端口的应用。$""")
+            Regex(AppStrings.ui_port_d_is_already_occupied_please_change_the_port_in_the_settings_and_retry)
                 .matchEntire(legacy)
                 ?.let { match ->
                     return LocalizedMessage(
@@ -369,16 +369,16 @@ data class LocalizedMessage(
                         args = mapOf("port" to match.groupValues[1]),
                     )
                 }
-            if (legacy == "服务启动失败，请稍后重试。") {
+            if (legacy == AppStrings.notification_server_start_failure_body) {
                 return LocalizedMessage(LocalizedMessageKeys.NOTIFICATION_SERVER_START_FAILURE_BODY)
             }
-            Regex("""^服务启动失败：(.+)$""").matchEntire(legacy)?.let { match ->
+            Regex(AppStrings.legacy_service_start_failure_with_detail_pattern).matchEntire(legacy)?.let { match ->
                 return LocalizedMessage(
                     key = LocalizedMessageKeys.NOTIFICATION_SERVER_START_FAILURE_BODY_WITH_DETAIL,
                     args = mapOf("detail" to match.groupValues[1]),
                 )
             }
-            Regex("""^来自 (.+) 的文件已保存到: (.+)$""").matchEntire(legacy)?.let { match ->
+            Regex(AppStrings.legacy_share_file_saved_message_pattern).matchEntire(legacy)?.let { match ->
                 return LocalizedMessage(
                     key = LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_SAVE_SUCCESS_BODY,
                     args = mapOf(
@@ -387,7 +387,7 @@ data class LocalizedMessage(
                     ),
                 )
             }
-            Regex("""^来自 (.+) 的文件保存失败: (.+)\n保存路径: (.+)$""")
+            Regex(AppStrings.legacy_share_file_save_failed_message_pattern)
                 .matchEntire(legacy)
                 ?.let { match ->
                     return LocalizedMessage(
@@ -399,13 +399,13 @@ data class LocalizedMessage(
                         ),
                     )
                 }
-            Regex("""^已连接到 (.+) 的共享内容。$""").matchEntire(legacy)?.let { match ->
+            Regex(AppStrings.legacy_share_connected_message_pattern).matchEntire(legacy)?.let { match ->
                 return LocalizedMessage(
                     key = LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_VIEW_SUCCESS_BODY,
                     args = mapOf("deviceName" to match.groupValues[1]),
                 )
             }
-            Regex("""^无法连接到 (.+): (.+)$""").matchEntire(legacy)?.let { match ->
+            Regex(AppStrings.legacy_cannot_connect_to_pattern).matchEntire(legacy)?.let { match ->
                 return LocalizedMessage(
                     key = LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_VIEW_FAILURE_BODY_WITH_DETAIL,
                     args = mapOf(
@@ -420,10 +420,10 @@ data class LocalizedMessage(
         private fun legacyServerServiceArgs(serviceName: String): Map<String, String> {
             val normalized = serviceName.trim()
             val service = when (normalized) {
-                "文件共享服务", "File sharing service" ->
+                AppStrings.ui_file_sharing_service, "File sharing service" ->
                     LocalizedMessageValues.SERVER_SERVICE_FILE_SHARING
 
-                "简易分享服务", "Simple sharing service" ->
+                AppStrings.ui_simple_sharing_service, "Simple sharing service" ->
                     LocalizedMessageValues.SERVER_SERVICE_SIMPLE_SHARING
 
                 else -> null

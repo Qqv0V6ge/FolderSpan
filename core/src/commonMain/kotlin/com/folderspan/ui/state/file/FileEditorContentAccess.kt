@@ -44,10 +44,10 @@ internal suspend fun createFileEditorContentSource(
     networkAccess: NetworkAccess? = null,
 ): Result<FileEditorContentSource> {
     if (file.isDirectory) {
-        return Result.failure(IllegalArgumentException("目录不能作为编辑器内容源"))
+        return Result.failure(IllegalArgumentException(AppStrings.ui_directory_cannot_be_used_as_an_editor_content_source))
     }
     if (file.size < 0L) {
-        return Result.failure(IllegalArgumentException("文件大小无效"))
+        return Result.failure(IllegalArgumentException(AppStrings.ui_file_size_invalid))
     }
 
     return when (file.protocol) {
@@ -61,7 +61,7 @@ internal suspend fun createFileEditorContentSource(
 
         FileProtocol.Device -> {
             val resolvedDevice = device
-                ?: return Result.failure(IllegalStateException("设备已断开连接"))
+                ?: return Result.failure(IllegalStateException(AppStrings.message_task_device_disconnected))
             Result.success(
                 deviceEditorContentSource(
                     file = file,
@@ -73,7 +73,7 @@ internal suspend fun createFileEditorContentSource(
 
         FileProtocol.Share -> {
             val resolvedShare = share
-                ?: return Result.failure(IllegalStateException("共享会话已失效"))
+                ?: return Result.failure(IllegalStateException(AppStrings.message_task_share_session_expired))
             Result.success(
                 LambdaFileEditorContentSource(
                     initialSize = file.size,
@@ -86,7 +86,7 @@ internal suspend fun createFileEditorContentSource(
                         resolvedShare.clientManager.readBytes(file.path, start, end)
                     },
                     replaceBlock = { _, _, _ ->
-                        Result.failure(IllegalStateException("共享文件为只读"))
+                        Result.failure(IllegalStateException(AppStrings.ui_shared_files_as_read_only))
                     },
                 )
             )
@@ -94,7 +94,7 @@ internal suspend fun createFileEditorContentSource(
 
         FileProtocol.Network -> {
             val resolvedAccess = networkAccess
-                ?: return Result.failure(IllegalStateException("网络存储连接已失效"))
+                ?: return Result.failure(IllegalStateException(AppStrings.ui_the_network_storage_connection_has_failed))
             openCachedNetworkEditorContentSource(
                 file = file,
                 networkAccess = resolvedAccess,
@@ -128,7 +128,7 @@ private fun localEditorContentSource(
     writeRangeBlock = { currentSize, start, data ->
         withContext(Dispatchers.Default) {
             FileUtils.writeBytes(FileAccessPermission.Allowed, path, currentSize, data, start).mapCatching { success ->
-                if (!success) throw IllegalStateException("写入本地文件范围失败")
+                if (!success) throw IllegalStateException(AppStrings.ui_write_the_file_range_successfully)
             }
         }
     },
@@ -166,7 +166,7 @@ private fun deviceEditorContentSource(
             data = data,
             offset = start,
         ).mapCatching { success ->
-            if (!success) throw IllegalStateException("写入设备文件范围失败")
+            if (!success) throw IllegalStateException(AppStrings.ui_insertion_of_device_file_range_failed)
         }
     },
     replaceBlock = { newSize, content, onProgress ->
@@ -198,7 +198,7 @@ private suspend fun openCachedNetworkEditorContentSource(
     }
     if (prepared.isFailure || !prepared.getOrDefault(false)) {
         deleteLocalFileBestEffort(initialCachePath)
-        return Result.failure(prepared.exceptionOrNull() ?: Exception("下载编辑器缓存失败"))
+        return Result.failure(prepared.exceptionOrNull() ?: Exception(AppStrings.ui_download_editor_cache_failed))
     }
 
     val actualSize = withContext(Dispatchers.Default) {
@@ -248,7 +248,7 @@ private suspend fun openCachedNetworkEditorContentSource(
                 if (uploaded.isFailure || !uploaded.getOrDefault(false)) {
                     deleteLocalFileBestEffort(stagedPath)
                     return@replace Result.failure(
-                        uploaded.exceptionOrNull() ?: Exception("上传编辑内容失败")
+                        uploaded.exceptionOrNull() ?: Exception(AppStrings.ui_upload_editing_content_failed)
                     )
                 }
 
@@ -324,7 +324,7 @@ private class LambdaFileEditorContentSource(
 
     override suspend fun currentSnapshot(): Result<FileEditorSourceSnapshot> =
         snapshotBlock().mapCatching { snapshot ->
-            if (snapshot.size < 0L) throw IllegalStateException("内容源快照大小无效")
+            if (snapshot.size < 0L) throw IllegalStateException(AppStrings.ui_content_snapshot_size_invalid)
             snapshot
         }
 
@@ -333,15 +333,15 @@ private class LambdaFileEditorContentSource(
         endOffsetExclusive: Long,
     ): Result<ByteArray> {
         if (startOffset < 0L || endOffsetExclusive < startOffset || endOffsetExclusive > size) {
-            return Result.failure(IllegalArgumentException("读取范围无效"))
+            return Result.failure(IllegalArgumentException(AppStrings.ui_read_range_invalid))
         }
         if (endOffsetExclusive - startOffset > FILE_EDITOR_MAX_READ_RANGE_BYTES) {
-            return Result.failure(IllegalArgumentException("单次读取范围不能超过 4 MiB"))
+            return Result.failure(IllegalArgumentException(AppStrings.ui_once_the_read_range_cannot_exceed_4_mib))
         }
         return readBlock(startOffset, endOffsetExclusive).mapCatching { bytes ->
             val expectedSize = endOffsetExclusive - startOffset
             if (bytes.size.toLong() != expectedSize) {
-                throw IllegalStateException("读取范围长度不匹配")
+                throw IllegalStateException(AppStrings.ui_read_range_length_mismatch)
             }
             bytes
         }
@@ -354,14 +354,14 @@ private class LambdaFileEditorContentSource(
         onProgress: suspend (writtenBytes: Long, totalBytes: Long) -> Unit,
     ): Result<Unit> {
         if (!canWrite || !capabilities.supportsStreamedReplace) {
-            return Result.failure(IllegalStateException("文件为只读"))
+            return Result.failure(IllegalStateException(AppStrings.ui_file_is_read_only))
         }
         if (newSize < 0L) {
-            return Result.failure(IllegalArgumentException("文件大小无效"))
+            return Result.failure(IllegalArgumentException(AppStrings.ui_file_size_invalid))
         }
         val validation = validateSnapshot(expectedSnapshot)
         if (validation.isFailure) {
-            return Result.failure(validation.exceptionOrNull() ?: IllegalStateException("校验内容源失败"))
+            return Result.failure(validation.exceptionOrNull() ?: IllegalStateException(AppStrings.editor_content_source_validation_failed))
         }
         return replaceBlock(newSize, content, onProgress).onSuccess {
             size = newSize
@@ -375,17 +375,17 @@ private class LambdaFileEditorContentSource(
         onProgress: suspend (writtenBytes: Long, totalBytes: Long) -> Unit,
     ): Result<Unit> {
         if (!canWrite || !capabilities.supportsRangeWrite) {
-            return Result.failure(FileEditorUnsupportedOperationException("等长范围写入"))
+            return Result.failure(FileEditorUnsupportedOperationException(AppStrings.ui_long_range_writing))
         }
         if (startOffset < 0L || startOffset + data.size.toLong() > size) {
             return Result.failure(IllegalArgumentException(AppStrings.error_write_range_invalid))
         }
         val validation = validateSnapshot(expectedSnapshot)
         if (validation.isFailure) {
-            return Result.failure(validation.exceptionOrNull() ?: IllegalStateException("校验内容源失败"))
+            return Result.failure(validation.exceptionOrNull() ?: IllegalStateException(AppStrings.editor_content_source_validation_failed))
         }
         val writer = writeRangeBlock
-            ?: return Result.failure(FileEditorUnsupportedOperationException("等长范围写入"))
+            ?: return Result.failure(FileEditorUnsupportedOperationException(AppStrings.ui_long_range_writing))
         val result = writer(size, startOffset, data.copyOf())
         if (result.isSuccess) {
             onProgress(data.size.toLong(), data.size.toLong())
@@ -431,7 +431,7 @@ private suspend fun readLocalRange(
         chunkSize = requestedSize,
     ).firstOrNull()
         ?.map { (_, bytes) -> bytes }
-        ?: Result.failure(IllegalStateException("读取范围未返回数据"))
+        ?: Result.failure(IllegalStateException(AppStrings.ui_read_range_not_returned_data))
 }
 
 private suspend fun replaceLocalFileAtomically(
@@ -441,7 +441,7 @@ private suspend fun replaceLocalFileAtomically(
     onProgress: suspend (writtenBytes: Long, totalBytes: Long) -> Unit,
 ): Result<Unit> {
     val parts = splitEditorPath(path, PathUtils.getPathSeparator())
-        ?: return Result.failure(IllegalArgumentException("文件路径无效"))
+        ?: return Result.failure(IllegalArgumentException(AppStrings.ui_file_path_invalid))
     val token = editorPathToken()
     val stagedName = buildTemporaryEditorName(parts.name, token, "stage")
     val backupName = buildTemporaryEditorName(parts.name, token, "backup")
@@ -459,7 +459,7 @@ private suspend fun replaceLocalFileAtomically(
     }
     if (backup.isFailure || !backup.getOrDefault(false)) {
         deleteLocalFileBestEffort(stagedPath)
-        return Result.failure(backup.exceptionOrNull() ?: Exception("创建文件备份失败"))
+        return Result.failure(backup.exceptionOrNull() ?: Exception(AppStrings.ui_create_file_backup_failed))
     }
 
     val activate = withContext(Dispatchers.Default) {
@@ -470,7 +470,7 @@ private suspend fun replaceLocalFileAtomically(
             FileUtils.rename(FileAccessPermission.Allowed, parts.parent, backupName, parts.name)
         }
         deleteLocalFileBestEffort(stagedPath)
-        return Result.failure(activate.exceptionOrNull() ?: Exception("替换文件失败"))
+        return Result.failure(activate.exceptionOrNull() ?: Exception(AppStrings.ui_replace_file_failed))
     }
 
     deleteLocalFileBestEffort(backupPath)
@@ -485,7 +485,7 @@ private suspend fun replaceDeviceFileAtomically(
     onProgress: suspend (writtenBytes: Long, totalBytes: Long) -> Unit,
 ): Result<Unit> {
     val parts = splitEditorPath(path, device.pathSeparator.ifBlank { "/" })
-        ?: return Result.failure(IllegalArgumentException("文件路径无效"))
+        ?: return Result.failure(IllegalArgumentException(AppStrings.ui_file_path_invalid))
     val token = editorPathToken()
     val stagedName = buildTemporaryEditorName(parts.name, token, "stage")
     val backupName = buildTemporaryEditorName(parts.name, token, "backup")
@@ -544,7 +544,7 @@ private suspend fun writeFlowToLocalFile(
                 val deleted = FileUtils.deleteFile(FileAccessPermission.Allowed, path)
                 if (deleted.isFailure || !deleted.getOrDefault(false)) {
                     return@withContext Result.failure(
-                        deleted.exceptionOrNull() ?: Exception("清空文件失败")
+                        deleted.exceptionOrNull() ?: Exception(AppStrings.ui_clear_file_failed)
                     )
                 }
             }
@@ -563,13 +563,13 @@ private suspend fun writeFlowToLocalFile(
             if (bytes.isEmpty()) return@collect
             val nextOffset = sourceBytes + bytes.size
             if (nextOffset > newSize) {
-                throw IllegalArgumentException("编辑内容超过声明大小")
+                throw IllegalArgumentException(AppStrings.ui_edit_content_over_the_declared_size)
             }
             emit(sourceBytes to bytes)
             sourceBytes = nextOffset
         }
         if (sourceBytes != newSize) {
-            throw IllegalStateException("编辑内容长度与声明大小不匹配")
+            throw IllegalStateException(AppStrings.ui_adjust_the_length_of_the_content_to_match_the_size_of_the_declaration)
         }
     }
     return FileUtils.writeByteRanges(
@@ -606,7 +606,7 @@ private suspend fun writeFlowToDeviceFile(
         content.collect { bytes ->
             if (bytes.isEmpty()) return@collect
             if (offset + bytes.size > newSize) {
-                throw IllegalArgumentException("编辑内容超过声明大小")
+                throw IllegalArgumentException(AppStrings.ui_edit_content_over_the_declared_size)
             }
             var chunkStart = 0
             while (chunkStart < bytes.size) {
@@ -624,7 +624,7 @@ private suspend fun writeFlowToDeviceFile(
                     blockIndex = blockIndex,
                 )
                 if (written.isFailure || !written.getOrDefault(false)) {
-                    throw (written.exceptionOrNull() ?: Exception("写入远端文件失败"))
+                    throw (written.exceptionOrNull() ?: Exception(AppStrings.ui_write_to_remote_file_failed))
                 }
                 offset += chunk.size
                 blockIndex += 1L
@@ -633,7 +633,7 @@ private suspend fun writeFlowToDeviceFile(
             }
         }
         if (offset != newSize) {
-            throw IllegalStateException("编辑内容长度与声明大小不匹配")
+            throw IllegalStateException(AppStrings.ui_adjust_the_length_of_the_content_to_match_the_size_of_the_declaration)
         }
         Result.success(Unit)
     } catch (error: Throwable) {
@@ -644,7 +644,7 @@ private suspend fun writeFlowToDeviceFile(
 private suspend fun validateEmptyContent(content: Flow<ByteArray>): Result<Unit> = try {
     content.collect { bytes ->
         if (bytes.isNotEmpty()) {
-            throw IllegalArgumentException("空文件不能包含数据")
+            throw IllegalArgumentException(AppStrings.ui_empty_file_cannot_contain_data)
         }
     }
     Result.success(Unit)

@@ -25,6 +25,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+import strings.AppStrings
 
 private data class FileListRequestContext(
     val token: Any,
@@ -71,7 +72,7 @@ class FileState : KoinComponent {
                             task = task,
                             entry = buildCopyRetryEntry(task.taskType, entry, entry),
                             message = error.message.orEmpty(),
-                            fallback = "暂不支持复制或打包符号链接，已跳过此项",
+                            fallback = AppStrings.file_symbolic_link_copy_not_supported,
                         )
                     },
                 )

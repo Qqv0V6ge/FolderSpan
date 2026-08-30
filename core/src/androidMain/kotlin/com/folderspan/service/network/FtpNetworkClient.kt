@@ -34,9 +34,9 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient, C
             val username = network.username.ifBlank { "anonymous" }
             val password = network.password
             if (!client.login(username, password)) {
-                throw IllegalStateException("FTP 登录失败")
+                throw IllegalStateException(AppStrings.ui_ftp_login_failed)
             }
-            LogKit.i("FTP 已连接: $host:$port")
+            LogKit.i(AppStrings.ui_ftp_connected_arg0_arg1.format(arg0 = (host).toString(), arg1 = (port).toString()))
             if (ftpExtras.passiveMode) {
                 client.enterLocalPassiveMode()
             } else {
@@ -97,7 +97,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient, C
                     val success = client.retrieveFile(normalizePath(remotePath), progressOutput)
                     progressOutput.flush()
                     if (!success) {
-                        throw IllegalStateException("FTP 下载失败: ${client.replyString}")
+                        throw IllegalStateException(AppStrings.ui_ftp_download_failed_arg0.format(arg0 = (client.replyString).toString()))
                     }
                 }
             }
@@ -118,7 +118,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient, C
                 client.completePendingCommand()
             } ?: false
             if (!success) {
-                throw IllegalStateException("FTP 流式下载失败: ${client.replyString}")
+                throw IllegalStateException(AppStrings.ui_ftp_stream_download_failed_arg0.format(arg0 = (client.replyString).toString()))
             }
             true
         }
@@ -136,7 +136,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient, C
                     val progressInput = ProgressInputStream(input, size, onProgress)
                     val success = client.storeFile(normalizePath(remotePath), progressInput)
                     if (!success) {
-                        throw IllegalStateException("FTP 上传失败: ${client.replyString}")
+                        throw IllegalStateException(AppStrings.ui_ftp_upload_failed_arg0.format(arg0 = (client.replyString).toString()))
                     }
                 }
                 true
@@ -190,7 +190,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient, C
     }
 
     private fun joinPath(base: String, file: FTPFile): String {
-        require(!isUnsafeNetworkPathSegment(file.name)) { "远程路径段无效" }
+        require(!isUnsafeNetworkPathSegment(file.name)) { AppStrings.ui_remote_path_invalid }
         val separator = network.pathSeparator
         val normalized = if (base.endsWith(separator)) base else base + separator
         return normalized + file.name
@@ -237,7 +237,7 @@ internal fun copyFileWithFtpSiteCommands(
 private fun throwFtpServerCopyFailure(command: String, replyCode: Int, reply: String): Nothing {
     val message = AppStrings.ui_ftp_server_rejected_site_arg0_arg1.format(arg0 = command, arg1 = reply.trim())
     if (isFtpServerCopyUnsupportedReply(replyCode)) {
-        throw NetworkUnsupportedException("无法执行 FTP 服务端复制，$message")
+        throw NetworkUnsupportedException(AppStrings.ui_unable_to_execute_ftp_server_replication_arg0.format(arg0 = (message).toString()))
     }
     throw IllegalStateException(message)
 }

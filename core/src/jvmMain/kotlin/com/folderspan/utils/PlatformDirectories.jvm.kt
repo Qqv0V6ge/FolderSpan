@@ -18,8 +18,8 @@ actual fun getPlatformDirectories(): List<PlatformDirectoryItem> {
     add(AppStrings.ui_temporary_directory, AppStrings.ui_system_temporary_directory, System.getProperty("java.io.tmpdir"))
 
     add(AppStrings.ui_application_catalog, AppStrings.ui_application_directory, PathUtils.getAppPath())
-    add(AppStrings.ui_home_directory_78f0d337, AppStrings.ui_user_home_directory, PathUtils.getHomePath())
-    add(AppStrings.ui_cache_directory, AppStrings.ui_cache_directory_21128183, PathUtils.getCachePath())
+    add(AppStrings.ui_home_directory_label, AppStrings.ui_user_home_directory, PathUtils.getHomePath())
+    add(AppStrings.ui_cache_directory, AppStrings.ui_cache_directory_label, PathUtils.getCachePath())
 
     PathUtils.getRootPaths(FileAccessPermission.Allowed)
         .getOrNull()

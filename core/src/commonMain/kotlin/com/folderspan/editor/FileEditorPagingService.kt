@@ -5,6 +5,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import strings.AppStrings
 
 data class FileEditorPage(
     val index: Long,
@@ -71,7 +72,7 @@ class FileEditorPagingService(
                 }
             }
             result.mapCatching { loaded ->
-                check(loaded.size.toLong() == end - start) { "读取的数据长度与请求范围不匹配" }
+                check(loaded.size.toLong() == end - start) { AppStrings.ui_length_of_the_read_data_does_not_match_the_request_range }
                 val page = FileEditorPage(normalized, start, end, loaded.copyOf())
                 cacheMutex.withLock {
                     cache.remove(normalized)

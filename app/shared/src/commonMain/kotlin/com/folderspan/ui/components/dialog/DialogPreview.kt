@@ -25,7 +25,7 @@ private fun FileInfoDialogPreview() {
             fileTypeText = AppStrings.ui_file,
             skippedItemCount = 62,
             scanIssues = listOf(
-                FilePropertyScanIssue("/home/webb/private", "没有权限"),
+                FilePropertyScanIssue("/home/webb/private", AppStrings.message_task_permission_denied),
             ),
         ),
         onCancel = {}
@@ -40,8 +40,8 @@ private fun PropertyScanIssuesDialogPreview() {
         skippedItemCount = 62,
         errorText = "",
         scanIssues = listOf(
-            FilePropertyScanIssue("/home/webb/private", "没有权限"),
-            FilePropertyScanIssue("/home/webb/broken-link", "无法读取目录"),
+            FilePropertyScanIssue("/home/webb/private", AppStrings.message_task_permission_denied),
+            FilePropertyScanIssue("/home/webb/broken-link", AppStrings.ui_unable_to_read_the_directory),
         ),
         onDismissRequest = {},
     )
@@ -71,7 +71,7 @@ private fun TextFieldDialogPreview() {
 @Composable
 private fun TextFieldWithTypeDialogPreview() {
     TextFieldWithTypeDialog(
-        title = AppStrings.ui_new_0cda8d1c,
+        title = AppStrings.ui_dialog_preview_new,
         label = AppStrings.ui_name,
         initText = AppStrings.ui_example,
         onConfirm = { _, _ -> },

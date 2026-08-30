@@ -20,6 +20,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
+import strings.AppStrings
 
 class WebRtcDevicePathClient(
     private val controller: MultiPeerWebRtcController,
@@ -71,7 +72,7 @@ class WebRtcDevicePathClient(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Throwable) {
-                LogKit.e("WebRTC 遍历路径失败: remote=$remoteId, msg=${error.message}", error)
+                LogKit.e(AppStrings.ui_webrtc_traverses_the_path_failed_remote_arg0_msg_arg1.format(arg0 = (remoteId).toString(), arg1 = (error.message).toString()), error)
                 send(Result.failure(error))
             }
         }

@@ -1,5 +1,7 @@
 package com.folderspan.data.file
 
+import strings.AppStrings
+
 import com.folderspan.db.FileFilter
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -10,7 +12,7 @@ class FileFilterDisplayNameTest {
     fun builtInFilterUsesLocalizedTypeNameInsteadOfStoredName() {
         val filter = FileFilter(
             id = 1L,
-            name = "图片",
+            name = AppStrings.ui_pictures,
             type = FileFilterType.Image,
             extensions = listOf(".png"),
             icon = null,

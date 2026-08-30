@@ -47,9 +47,9 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
         val conflictingFileSharePort = SettingsUtils.fileShare.isEnabled() &&
             SettingsUtils.fileShare.getPort() == port
         if (conflictingFileSharePort) {
-            val error = IllegalStateException("文件共享服务与简易分享服务不能使用相同端口 $port")
+            val error = IllegalStateException(AppStrings.ui_file_sharing_service_and_simple_sharing_service_cannot_use_the_same_port_arg0.format(arg0 = (port).toString()))
             val message = error.toServerStartFailureMessage(port)
-            LogKit.e("启动 HttpShareFileServer(iOS raw) 失败: $message", error)
+            LogKit.e(AppStrings.ui_failed_start_httpsharefileserver_ios_raw_arg0.format(arg0 = (message).toString()), error)
             fileShareState.updateHttpServerRunning(false)
             notifyServerStartFailure(ServerStartNotificationService.SimpleSharing, port, error)
             return

@@ -31,6 +31,7 @@ import platform.ImageIO.kCGImageSourceThumbnailMaxPixelSize
 import platform.UIKit.UIImage
 import platform.UIKit.UIImagePNGRepresentation
 import platform.posix.memcpy
+import strings.AppStrings
 
 @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
 internal actual suspend fun decodeFileThumbnail(
@@ -43,15 +44,15 @@ internal actual suspend fun decodeFileThumbnail(
                 val imageSource = CGImageSourceCreateWithURL(
                     NSURL.fileURLWithPath(source.localPath) as CFURLRef,
                     null,
-                ) ?: throw IllegalArgumentException("无法打开图片")
+                ) ?: throw IllegalArgumentException(AppStrings.ui_cannot_open_the_image)
                 decodeThumbnailSource(imageSource, targetSizePx)
             }
             source.bytes != null -> {
                 val imageSource = CGImageSourceCreateWithData(source.bytes.toNSData() as CFDataRef, null)
-                    ?: throw IllegalArgumentException("无法打开图片")
+                    ?: throw IllegalArgumentException(AppStrings.ui_cannot_open_the_image)
                 decodeThumbnailSource(imageSource, targetSizePx)
             }
-            else -> throw IllegalArgumentException("缺少图片源")
+            else -> throw IllegalArgumentException(AppStrings.ui_no_image_source_available)
         }
     }
 }
@@ -70,9 +71,9 @@ private fun decodeThumbnailSource(
         )
     }
     val thumbnail = CGImageSourceCreateThumbnailAtIndex(imageSource, 0uL, options as CFDictionaryRef)
-        ?: throw IllegalArgumentException("无法解码图片")
+        ?: throw IllegalArgumentException(AppStrings.ui_no_image_decoding_is_possible)
     val png = UIImagePNGRepresentation(UIImage.imageWithCGImage(thumbnail))
-        ?: throw IllegalArgumentException("无法转换缩略图")
+        ?: throw IllegalArgumentException(AppStrings.ui_unable_to_convert_a_screenshot)
     return png.toByteArray().decodeToImageBitmap()
 }
 

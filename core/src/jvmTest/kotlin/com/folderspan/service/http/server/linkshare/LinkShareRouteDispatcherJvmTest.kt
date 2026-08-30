@@ -7,6 +7,7 @@ import com.folderspan.data.main.device.DeviceType
 import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.ui.state.file.ShareTokenFingerprint
 import com.folderspan.ui.state.main.NotificationState
+import com.folderspan.test.ChineseLocalizationTest
 import strings.AppStrings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -26,7 +27,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
-class LinkShareRouteDispatcherJvmTest {
+class LinkShareRouteDispatcherJvmTest : ChineseLocalizationTest() {
     @Test
     fun previewFileUsesBrowserMediaTypeAndInlineDisposition() = runBlocking(Dispatchers.IO) {
         withTestKoin {
@@ -47,7 +48,7 @@ class LinkShareRouteDispatcherJvmTest {
     @Test
     fun textPreviewDeclaresUtf8CharsetAndKeepsOriginalBytes() = runBlocking(Dispatchers.IO) {
         withTestKoin {
-            val expectedBytes = "你好，FolderSpan".encodeToByteArray()
+            val expectedBytes = AppStrings.ui_test_link_share_route_dispatcher_jvm_hi_folderspan.encodeToByteArray()
             withSharedLocalFile("notes.txt", expectedBytes) { root, state, sessionToken ->
                 val response = dispatcher(state).dispatch(
                     sharedFileRequest(root, "notes.txt", sessionToken, preview = true)
@@ -168,11 +169,11 @@ class LinkShareRouteDispatcherJvmTest {
 
                 assertEquals(200, englishResponse.statusCode, englishResponse.bodyText())
                 assertContains(englishResponse.bodyText(), "Home</a>")
-                assertFalse("首页</a>" in englishResponse.bodyText())
+                assertFalse(AppStrings.ui_test_link_share_route_dispatcher_jvm_home in englishResponse.bodyText())
                 assertContains(englishResponse.bodyText(), "${root.name}</span>")
 
                 assertEquals(200, chineseResponse.statusCode, chineseResponse.bodyText())
-                assertContains(chineseResponse.bodyText(), "首页</a>")
+                assertContains(chineseResponse.bodyText(), AppStrings.ui_test_link_share_route_dispatcher_jvm_home)
                 assertFalse("Home</a>" in chineseResponse.bodyText())
                 assertContains(chineseResponse.bodyText(), "${root.name}</span>")
             }
@@ -384,7 +385,7 @@ class LinkShareRouteDispatcherJvmTest {
                 val setCookies = attacker.headerValues("Set-Cookie")
 
                 assertEquals(403, attacker.statusCode, attacker.bodyText())
-                assertEquals("未授权访问", attacker.bodyText())
+                assertEquals(AppStrings.ui_unauthorized_access, attacker.bodyText())
                 assertFalse(attacker.bodyText().contains("shared-secret"))
                 assertFalse(
                     setCookies.any { cookie -> cookie.startsWith("FolderSpanLinkShareSession=") },
@@ -431,7 +432,7 @@ class LinkShareRouteDispatcherJvmTest {
                 val response = dispatcher.dispatch(linkShareRequest(root, sessionToken, api = true, preview = true))
 
                 assertEquals(403, response.statusCode, response.bodyText())
-                assertEquals("无权访问隐藏文件", response.bodyText())
+                assertEquals(AppStrings.ui_no_right_to_access_hidden_files, response.bodyText())
             }
         }
     }
@@ -550,7 +551,7 @@ class LinkShareRouteDispatcherJvmTest {
                     passwordAuthRequest(password = "wrong", rawUri = "/auth?pwd=$LINK_PASSWORD")
                 )
                 assertEquals(401, queryOnly.statusCode, queryOnly.bodyText())
-                assertTrue(queryOnly.bodyText().contains("请输入正确密码"))
+                assertTrue(queryOnly.bodyText().contains(AppStrings.ui_test_link_share_route_dispatcher_jvm_enter_the_correct_password))
                 assertTrue(state.authorizedLinkShareDevices.isEmpty())
 
                 val unauthenticatedGet = dispatcher.dispatch(
@@ -565,7 +566,7 @@ class LinkShareRouteDispatcherJvmTest {
                     )
                 )
                 assertEquals(401, unauthenticatedGet.statusCode, unauthenticatedGet.bodyText())
-                assertTrue(unauthenticatedGet.bodyText().contains("请输入正确密码"))
+                assertTrue(unauthenticatedGet.bodyText().contains(AppStrings.ui_test_link_share_route_dispatcher_jvm_enter_the_correct_password))
             }
         }
     }
@@ -591,7 +592,7 @@ class LinkShareRouteDispatcherJvmTest {
                 val locked = dispatcher.dispatch(passwordAuthRequest("wrong-final"))
                 assertEquals(429, locked.statusCode, locked.bodyText())
                 assertEquals("60", locked.header("Retry-After"))
-                assertTrue(locked.bodyText().contains("尝试次数过多"))
+                assertTrue(locked.bodyText().contains(AppStrings.ui_test_link_share_route_dispatcher_jvm_try_too_many_times))
 
                 val correctAfterLock = dispatcher.dispatch(passwordAuthRequest(LINK_PASSWORD))
                 assertEquals(429, correctAfterLock.statusCode, correctAfterLock.bodyText())
@@ -683,7 +684,7 @@ class LinkShareRouteDispatcherJvmTest {
                 val deniedResponse = dispatcher.dispatch(uploadCheckRequest(root, session.token))
 
                 assertEquals(403, deniedResponse.statusCode, deniedResponse.bodyText())
-                assertEquals("未允许上传", deniedResponse.bodyText())
+                assertEquals(AppStrings.ui_upload_not_allowed, deniedResponse.bodyText())
 
                 assertTrue(state.approveLinkShareUploadDevice(CLIENT_ID))
 
@@ -719,7 +720,7 @@ class LinkShareRouteDispatcherJvmTest {
                 val rejectedResponse = dispatcher.dispatch(uploadPermissionRequest(session.token))
 
                 assertEquals(403, rejectedResponse.statusCode, rejectedResponse.bodyText())
-                assertEquals("上传权限请求已被拒绝", rejectedResponse.bodyText())
+                assertEquals(AppStrings.ui_upload_permission_request_has_been_denied, rejectedResponse.bodyText())
                 assertTrue(state.pendingLinkShareUploadDevices.none { device -> device.id == CLIENT_ID })
             }
         }
@@ -782,7 +783,7 @@ class LinkShareRouteDispatcherJvmTest {
                 )
 
                 assertEquals(200, unrelatedCancelResponse.statusCode, unrelatedCancelResponse.bodyText())
-                assertTrue(existingFile.exists(), "未登记的取消请求不应删除已有文件")
+                assertTrue(existingFile.exists(), AppStrings.ui_test_link_share_route_dispatcher_jvm_unregistered_cancellation_requests)
 
                 val partialFileName = "partial.bin"
                 val firstChunk = byteArrayOf(1, 2, 3)
@@ -807,7 +808,7 @@ class LinkShareRouteDispatcherJvmTest {
 
                 assertEquals(200, uploadResponse.statusCode, uploadResponse.bodyText())
                 assertEquals(200, cancelResponse.statusCode, cancelResponse.bodyText())
-                assertFalse(File(root.path, partialFileName).exists(), "已登记的未完成分片上传应被清理")
+                assertFalse(File(root.path, partialFileName).exists(), AppStrings.ui_test_link_share_route_dispatcher_jvm_already_completed_shard_uploads_should)
             }
         }
     }

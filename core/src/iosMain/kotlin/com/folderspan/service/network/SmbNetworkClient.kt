@@ -85,7 +85,7 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient {
                 val fd = open(localPath, O_WRONLY or O_CREAT or O_TRUNC or O_NOFOLLOW, 420)
                 if (fd < 0) {
                     smb2_close(ctx, fh)
-                    return@withSecurityScopeIfNeeded Result.failure(Exception("无法创建本地文件"))
+                    return@withSecurityScopeIfNeeded Result.failure(Exception(AppStrings.ui_unable_create_local_file))
                 }
                 val buffer = ByteArray(8192)
                 val uBuffer = buffer.asUByteArray()
@@ -105,7 +105,7 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient {
                                 (readCount - offset).toULong()
                             )
                             if (written <= 0) {
-                                return@withSecurityScopeIfNeeded Result.failure(Exception("写入本地文件失败"))
+                                return@withSecurityScopeIfNeeded Result.failure(Exception(AppStrings.ui_writing_local_file_failed))
                             }
                             offset += written.toInt()
                         }
@@ -130,7 +130,7 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient {
         return IosSecurityScopeStore.withSuspendSecurityScopeIfNeeded(localPath) {
             val fd = open(localPath, O_RDONLY or O_NOFOLLOW)
             if (fd < 0) {
-                return@withSuspendSecurityScopeIfNeeded Result.failure(Exception("无法读取本地文件"))
+                return@withSuspendSecurityScopeIfNeeded Result.failure(Exception(AppStrings.ui_unable_read_local_file))
             }
             try {
                 withShare { ctx ->
@@ -145,7 +145,7 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient {
                             val readCount = read(fd, buffer.refTo(0), buffer.size.toULong())
                             if (readCount == 0L) break
                             if (readCount < 0L) {
-                                return@withShare Result.failure(Exception("读取本地文件失败"))
+                                return@withShare Result.failure(Exception(AppStrings.ui_failed_read_local_file))
                             }
                             var offset = 0
                             while (offset < readCount.toInt()) {
@@ -210,7 +210,7 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient {
     }
 
     private suspend fun <T> withShare(block: (CPointer<smb2_context>) -> Result<T>): Result<T> = withContext(Dispatchers.Default) {
-        val ctx = smb2_init_context() ?: return@withContext Result.failure(Exception("初始化 SMB 失败"))
+        val ctx = smb2_init_context() ?: return@withContext Result.failure(Exception(AppStrings.ui_initialization_of_smb_failed))
         detectSmbStub(ctx)?.let { message ->
             smb2_destroy_context(ctx)
             LogKit.w(message)
@@ -229,7 +229,7 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient {
             if (smbExtras.domain.isNotBlank()) {
                 smb2_set_domain(ctx, smbExtras.domain)
             }
-            val share = smbExtras.share.ifBlank { return@withContext Result.failure(Exception("SMB 共享名不能为空")) }
+            val share = smbExtras.share.ifBlank { return@withContext Result.failure(Exception(AppStrings.ui_smb_share_name_cannot_be_empty)) }
             val hostPort = if (port != 445) NetworkHostUtils.combineHostPort(host, port) else host
             val rc = smb2_connect_share(ctx, hostPort, share, network.username)
             if (rc != 0) {
@@ -237,7 +237,7 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient {
                 LogKit.w(AppStrings.ui_smb_connection_failed_arg0.format(arg0 = error))
                 return@withContext Result.failure(Exception(error))
             }
-            LogKit.i("SMB 已连接: $hostPort share=$share")
+            LogKit.i(AppStrings.ui_smb_is_connected_arg0_share_arg1.format(arg0 = (hostPort).toString(), arg1 = (share).toString()))
             block(ctx)
         } finally {
             smb2_disconnect_share(ctx)
@@ -248,7 +248,7 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient {
     private fun detectSmbStub(ctx: CPointer<smb2_context>): String? {
         val marker = smb2_get_error(ctx)?.toKString().orEmpty()
         if (!marker.contains("stub", ignoreCase = true)) return null
-        return "检测到 iOS libsmb2 是 stub 占位库，请替换 ~/ios-native-xcframeworks/libsmb2.xcframework 为真实 iOS 构建产物"
+        return AppStrings.ui_detecting_ios_libsmb2_as_a_stub_placeholder_replace_ios_native_xcframeworks
     }
 
     private fun normalizePath(path: String): String {
@@ -257,13 +257,13 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient {
     }
 
     private fun joinPath(base: String, name: String): String {
-        require(!isUnsafeNetworkPathSegment(name)) { "远程路径段无效" }
+        require(!isUnsafeNetworkPathSegment(name)) { AppStrings.ui_remote_path_invalid }
         val separator = network.pathSeparator
         val normalized = if (base.endsWith(separator)) base else base + separator
         return normalized + name
     }
 
     private fun smbError(ctx: CPointer<smb2_context>): String {
-        return smb2_get_error(ctx)?.toKString() ?: "SMB 操作失败"
+        return smb2_get_error(ctx)?.toKString() ?: AppStrings.ui_smb_operation_failed
     }
 }

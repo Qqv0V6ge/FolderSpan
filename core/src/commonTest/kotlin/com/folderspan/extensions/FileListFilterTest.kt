@@ -1,5 +1,7 @@
 package com.folderspan.extensions
 
+import strings.AppStrings
+
 import com.folderspan.data.file.FileFilterSort
 import com.folderspan.data.file.FileFilterType
 import com.folderspan.data.file.FileSimpleInfo
@@ -13,7 +15,7 @@ class FileListFilterTest {
         val imageFilter = fileFilters().first()
         val fallbackFilter = FileFilter(
             id = 3L,
-            name = "备用",
+            name = AppStrings.ui_test_file_list_filter_backup,
             type = FileFilterType.Misc,
             extensions = listOf(".png", ".bin"),
             icon = null,
@@ -126,7 +128,7 @@ class FileListFilterTest {
     private fun fileFilters(): List<FileFilter> = listOf(
         FileFilter(
             id = 1L,
-            name = "图片",
+            name = AppStrings.ui_pictures,
             type = FileFilterType.Image,
             extensions = listOf(".png", ".jpg"),
             icon = null,
@@ -134,7 +136,7 @@ class FileListFilterTest {
         ),
         FileFilter(
             id = 2L,
-            name = "文档",
+            name = AppStrings.ui_documentation,
             type = FileFilterType.Text,
             extensions = listOf(".md"),
             icon = null,

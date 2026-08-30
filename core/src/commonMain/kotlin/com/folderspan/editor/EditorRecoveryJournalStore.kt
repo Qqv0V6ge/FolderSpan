@@ -7,6 +7,7 @@ import com.folderspan.utils.ProtoBufCodec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import strings.AppStrings
 
 private const val EDITOR_RECOVERY_DIRECTORY = "file-editor-recovery"
 private const val EDITOR_RECOVERY_EXTENSION = ".recovery.pb"
@@ -62,9 +63,9 @@ class ApplicationPrivateEditorRecoveryJournalStore : EditorRecoveryJournalStore 
                 val path = recoveryPath(key)
                 val payload = ProtoBufCodec.encode(journal)
                 if (PathUtils.exists(FileAccessPermission.Allowed, path)) FileUtils.deleteFile(FileAccessPermission.Allowed, path).getOrThrow()
-                check(FileUtils.createFile(FileAccessPermission.Allowed, path).getOrThrow()) { "无法创建编辑器恢复日志" }
+                check(FileUtils.createFile(FileAccessPermission.Allowed, path).getOrThrow()) { AppStrings.ui_unable_to_create_an_editor_to_restore_logs }
                 check(FileUtils.writeBytes(FileAccessPermission.Allowed, path, payload.size.toLong(), payload, 0L).getOrThrow()) {
-                    "无法写入编辑器恢复日志"
+                    AppStrings.ui_unable_to_restore_logs_to_the_editor
                 }
             }
         }

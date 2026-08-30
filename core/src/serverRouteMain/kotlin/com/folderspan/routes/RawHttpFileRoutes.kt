@@ -12,6 +12,7 @@ import com.folderspan.service.operation.HttpTransferStatusProvider
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.ProtoBufCodec
 import kotlin.io.encoding.Base64
+import strings.AppStrings
 
 internal suspend fun RawHttpApiDispatcher.handleFile(request: RawHttpRequest): RawHttpResponse {
     val isRawStreamBody = request.path == "/api/files/write-bytes" ||
@@ -44,19 +45,19 @@ internal suspend fun RawHttpApiDispatcher.handleFile(request: RawHttpRequest): R
         "/api/files/archive-upload" -> handleDeviceArchiveUpload(request, token)
         "/api/files/get-file-by-path" -> fileSimple(
             fileService.getFileByPath(token, request.decodeProtobuf()),
-            "文件不存在"
+            AppStrings.ui_file_does_not_exist
         )
         "/api/files/get-file-info-by-path" -> fileInfo(
             fileService.getFileInfoByPath(token, request.decodeProtobuf()),
-            "文件不存在"
+            AppStrings.ui_file_does_not_exist
         )
         "/api/files/get-file-by-path-and-name" -> fileSimple(
             fileService.getFileByPathAndName(token, request.decodeProtobuf()),
-            "文件不存在"
+            AppStrings.ui_file_does_not_exist
         )
         "/api/files/get-file-info-by-path-and-name" -> fileInfo(
             fileService.getFileInfoByPathAndName(token, request.decodeProtobuf()),
-            "文件不存在"
+            AppStrings.ui_file_does_not_exist
         )
         "/api/files/read-lines" -> {
             val result = fileService.readFileLines(token, request.decodeProtobuf<ReadFileLinesRequest>())
@@ -92,7 +93,7 @@ internal suspend fun RawHttpApiDispatcher.handleCopyPath(request: RawHttpRequest
                 }
                 val result = fileCopyService.copyPath(token, body, ::emit)
                 if (result.isFailure) {
-                    throw result.exceptionOrNull() ?: Exception("复制失败")
+                    throw result.exceptionOrNull() ?: Exception(AppStrings.ui_copy_failed)
                 }
             }
         }
@@ -123,14 +124,14 @@ private suspend fun RawHttpApiDispatcher.handleWriteBytesBody(
     return withTransferStatus {
         val metadata = request.writeBytesMetadataHeader()
             ?: return@withTransferStatus fileFailure(
-                Result.failure<Boolean>(IllegalArgumentException("缺少写入元数据")),
+                Result.failure<Boolean>(IllegalArgumentException(AppStrings.ui_missing_metadata_writing)),
                 extraHeaders = deviceTransferStatusHeaders()
             )
         val streamRequest = runCatching {
             ProtoBufCodec.decode<WriteBytesStreamRequest>(Base64.decode(metadata))
         }.getOrElse { error ->
             return@withTransferStatus fileFailure(
-                Result.failure<Boolean>(IllegalArgumentException("写入元数据无效", error)),
+                Result.failure<Boolean>(IllegalArgumentException(AppStrings.error_write_metadata_invalid, error)),
                 extraHeaders = deviceTransferStatusHeaders()
             )
         }
@@ -153,7 +154,7 @@ private suspend fun RawHttpApiDispatcher.handleWriteBytesBody(
         val result = if (bodyReader != null) {
             if (bodyReader.contentLength != prepared.blockLength) {
                 return@withTransferStatus fileFailure(
-                    Result.failure<Boolean>(IllegalArgumentException("数据大小与声明的块长度不匹配")),
+                    Result.failure<Boolean>(IllegalArgumentException(AppStrings.error_data_size_declared_block_length_mismatch)),
                     extraHeaders = deviceTransferStatusHeaders()
                 )
             }
@@ -171,7 +172,7 @@ private suspend fun RawHttpApiDispatcher.handleWriteBytesBody(
         } else {
             if (request.body.size.toLong() != prepared.blockLength) {
                 return@withTransferStatus fileFailure(
-                    Result.failure<Boolean>(IllegalArgumentException("数据大小与声明的块长度不匹配")),
+                    Result.failure<Boolean>(IllegalArgumentException(AppStrings.error_data_size_declared_block_length_mismatch)),
                     extraHeaders = deviceTransferStatusHeaders()
                 )
             }
@@ -233,11 +234,11 @@ internal suspend fun RawHttpApiDispatcher.handleDeviceStreamFile(request: RawHtt
                 chunkSize = DEVICE_DIRECT_STREAM_BUFFER_BYTES.toLong(),
             ).collect { chunkResult ->
                 val (offset, data) = chunkResult.getOrElse { error -> throw error }
-                if (offset != prepared.startOffset + bytesWritten) throw Exception("读取范围偏移不连续")
+                if (offset != prepared.startOffset + bytesWritten) throw Exception(AppStrings.ui_read_range_offset_discontinuous)
                 write(data)
                 bytesWritten += data.size
             }
-            if (bytesWritten != prepared.requestSize) throw Exception("读取的数据长度与请求范围不匹配")
+            if (bytesWritten != prepared.requestSize) throw Exception(AppStrings.ui_length_of_the_read_data_does_not_match_the_request_range)
         }
     }
 }
@@ -287,7 +288,7 @@ internal fun fileFailure(
             if (missingFileError != null) {
                 protobufFailure(404, missingFileError, extraHeaders)
             } else {
-                protobufFailure(500, error ?: Exception("文件操作失败"), extraHeaders)
+                protobufFailure(500, error ?: Exception(AppStrings.ui_webrtc_file_operation_failed), extraHeaders)
             }
         }
     }
@@ -314,9 +315,12 @@ private fun Throwable?.toMissingFileExceptionOrNull(): EmptyDataException? {
 private fun String.isMissingFileMessage(): Boolean {
     if (isBlank()) return false
     val text = lowercase()
-    return text.contains("文件不存在") ||
-        text.contains("找不到文件") ||
-        text.contains("路径不存在") ||
+    return text.contains(AppStrings.ui_file_does_not_exist.lowercase()) ||
+        text.contains(AppStrings.ui_not_found_file.lowercase()) ||
+        text.contains(AppStrings.ui_path_does_not_exist.lowercase()) ||
+        text.contains(AppStrings.ui_file_does_not_exist) ||
+        text.contains(AppStrings.ui_not_found_file) ||
+        text.contains(AppStrings.ui_path_does_not_exist) ||
         text.contains("no such file") ||
         text.contains("not found") ||
         text.contains("enoent")

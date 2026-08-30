@@ -1,5 +1,7 @@
 package com.folderspan.privileged
 
+import strings.AppStrings
+
 import android.os.ParcelFileDescriptor
 import com.folderspan.data.file.FileInfo
 import com.folderspan.data.file.FileSimpleInfo
@@ -62,7 +64,7 @@ class PrivilegedFileAccessTest {
         val shizuku = FakePrivilegedBackend("shizuku", attempts, Result.success("shizuku"), authorized = true)
 
         val result = PrivilegedFileAccess.withFallback(
-            primary = { Result.failure(AuthorityException("没有权限")) },
+            primary = { Result.failure(AuthorityException(AppStrings.message_task_permission_denied)) },
             backends = listOf(root, shizuku),
             operation = { client -> Result.success(client.backendName) }
         )
@@ -78,7 +80,7 @@ class PrivilegedFileAccessTest {
         val shizuku = FakePrivilegedBackend("shizuku", attempts, Result.success("shizuku"), authorized = true)
 
         val result = PrivilegedFileAccess.withFallback(
-            primary = { Result.failure(AuthorityException("没有权限")) },
+            primary = { Result.failure(AuthorityException(AppStrings.message_task_permission_denied)) },
             backends = listOf(root, shizuku),
             operation = { client -> Result.success(client.backendName) }
         )
@@ -89,7 +91,7 @@ class PrivilegedFileAccessTest {
 
     @Test
     fun permissionFailureDoesNotTrySecondAuthorizedBackendWhenSelectedBackendFails() {
-        val original = AuthorityException("没有权限")
+        val original = AuthorityException(AppStrings.message_task_permission_denied)
         val attempts = mutableListOf<String>()
         val root = FakePrivilegedBackend("root", attempts, Result.failure(IllegalStateException("root failed")), authorized = true)
         val shizuku = FakePrivilegedBackend("shizuku", attempts, Result.success("shizuku"), authorized = true)
@@ -107,7 +109,7 @@ class PrivilegedFileAccessTest {
 
     @Test
     fun originalPermissionFailureIsPreservedWhenNoBackendSucceeds() {
-        val original = AuthorityException("没有权限")
+        val original = AuthorityException(AppStrings.message_task_permission_denied)
         val attempts = mutableListOf<String>()
         val root = FakePrivilegedBackend("root", attempts, Result.failure(IllegalStateException("denied")), authorized = false)
         val shizuku = FakePrivilegedBackend("shizuku", attempts, Result.failure(IllegalStateException("missing")), authorized = false)

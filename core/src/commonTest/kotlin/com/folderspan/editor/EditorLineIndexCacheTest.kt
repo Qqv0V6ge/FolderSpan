@@ -1,5 +1,7 @@
 package com.folderspan.editor
 
+import strings.AppStrings
+
 import com.folderspan.test.runSuspendTest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -141,6 +143,6 @@ class EditorLineIndexCacheTest {
             content: Flow<ByteArray>,
             expectedSnapshot: FileEditorSourceSnapshot?,
             onProgress: suspend (Long, Long) -> Unit,
-        ): Result<Unit> = Result.failure(IllegalStateException("只读"))
+        ): Result<Unit> = Result.failure(IllegalStateException(AppStrings.ui_read_only))
     }
 }

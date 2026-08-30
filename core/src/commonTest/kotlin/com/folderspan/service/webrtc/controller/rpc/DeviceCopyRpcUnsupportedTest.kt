@@ -1,5 +1,7 @@
 package com.folderspan.service.webrtc.controller.rpc
 
+import strings.AppStrings
+
 import com.folderspan.exception.DeviceCopyUnsupportedException
 import com.folderspan.service.webrtc.models.DEVICE_COPY_RPC_UNAVAILABLE_MESSAGE
 import kotlin.test.Test
@@ -19,7 +21,7 @@ class DeviceCopyRpcUnsupportedTest {
 
     @Test
     fun ordinaryRpcFailureIsPreserved() {
-        val expected = IllegalStateException("设备已断开连接")
+        val expected = IllegalStateException(AppStrings.message_task_device_disconnected)
         val result = mapDeviceCopyRpcUnsupportedResult(Result.failure(expected))
 
         assertFalse(result.isSuccess)

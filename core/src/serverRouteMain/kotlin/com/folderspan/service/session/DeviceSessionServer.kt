@@ -56,6 +56,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlin.concurrent.Volatile
 import kotlin.time.Duration
 import kotlin.time.TimeSource
+import strings.AppStrings
 
 private const val DEVICE_SESSION_FILE_READ_BLOCK_BYTES = 256 * 1024
 
@@ -86,7 +87,7 @@ internal class DeviceSessionServer(
         requestHandler = DeviceSessionRequestHandler(::dispatchRpc),
         onResponseSent = { _, response ->
             if (response.status == DEVICE_SESSION_RPC_UNAUTHORIZED && boundToken != null) {
-                LogKit.w("设备会话未授权，发送 GOAWAY: remote=$remoteHost")
+                LogKit.w(AppStrings.ui_device_session_denied_sending_goaway_remote_arg0.format(arg0 = (remoteHost).toString()))
                 transport.connection.goAway()
             }
         },
@@ -102,7 +103,7 @@ internal class DeviceSessionServer(
     private var boundDeviceId: String? = null
 
     suspend fun run() {
-        LogKit.i("设备会话服务端开始: remote=$remoteHost")
+        LogKit.i(AppStrings.ui_device_session_server_start_remote_arg0.format(arg0 = (remoteHost).toString()))
         val job = transport.start(scope)
         try {
             for (frame in transport.connection.incomingEvents) {
@@ -114,7 +115,7 @@ internal class DeviceSessionServer(
             LogKit.e("device session server failed: ${error.message}", error)
             runCatching { transport.connection.goAway() }
         } finally {
-            LogKit.i("设备会话服务端结束: remote=$remoteHost device=$boundDeviceId")
+            LogKit.i(AppStrings.ui_device_session_server_ends_remote_arg0_device_arg1.format(arg0 = (remoteHost).toString(), arg1 = (boundDeviceId).toString()))
             cleanupMessageEndpoint()
             boundToken?.let { token ->
                 boundDeviceId?.let { deviceId ->
@@ -134,7 +135,7 @@ internal class DeviceSessionServer(
                     val messages = try {
                         controlAssembler.push(frame.payload)
                     } catch (error: DeviceSessionIoException) {
-                        LogKit.w("设备会话控制消息组装失败: ${error.message}")
+                        LogKit.w(AppStrings.ui_device_session_control_message_assembly_failed_arg0.format(arg0 = (error.message).toString()))
                         emptyList()
                     }
                     messages.forEach { message -> handleControl(message) }
@@ -162,27 +163,27 @@ internal class DeviceSessionServer(
             }
             DeviceSessionFrameType.Open -> handleOpen(frame)
             DeviceSessionFrameType.Trailer -> {
-                LogKit.d("设备会话收到 trailer: stream=${frame.streamId}")
+                LogKit.d(AppStrings.ui_device_session_receives_trailer_stream_arg0.format(arg0 = (frame.streamId).toString()))
                 incomingWritesMutex.withLock { incomingWrites.remove(frame.streamId) }?.let { write ->
                     write.closeInput()
                     runCatching { write.completed.await() }
                         .onFailure { error ->
                             LogKit.w(
-                                "设备会话写流收尾失败: stream=${frame.streamId} message=${error.message}",
+                                AppStrings.ui_device_session_write_stream_finalize_failed_arg0_message_arg1.format(arg0 = (frame.streamId).toString(), arg1 = (error.message).toString()),
                             )
                         }
                 }
                 incomingMessageStreams.remove(frame.streamId)?.onTrailer(frame.payload)
             }
             DeviceSessionFrameType.Rst -> {
-                LogKit.w("设备会话收到 RST: stream=${frame.streamId}")
+                LogKit.w(AppStrings.ui_device_session_receives_rst_stream_arg0.format(arg0 = (frame.streamId).toString()))
                 incomingWritesMutex.withLock { incomingWrites.remove(frame.streamId) }?.closeInput(
                     DeviceSessionIoException("stream reset: ${frame.streamId}"),
                 )
                 incomingMessageStreams.remove(frame.streamId)?.onReset()
             }
             DeviceSessionFrameType.GoAway -> {
-                LogKit.w("设备会话收到 GOAWAY: remote=$remoteHost")
+                LogKit.w(AppStrings.ui_device_session_receives_goaway_remote_arg0.format(arg0 = (remoteHost).toString()))
                 transport.close()
             }
             else -> Unit
@@ -200,7 +201,7 @@ internal class DeviceSessionServer(
                 return DeviceSessionControlResponse(
                     requestId = request.requestId,
                     status = DEVICE_SESSION_RPC_UNAUTHORIZED,
-                    errorMessage = "未授权",
+                    errorMessage = AppStrings.ui_unauthorized,
                 )
             }
             dispatcher.deviceState.markRemoteDeviceConnected(boundDeviceId.orEmpty())
@@ -236,7 +237,7 @@ internal class DeviceSessionServer(
             DEVICE_SESSION_RPC_COMMIT_MESSAGE -> messageHandler?.handle(request) ?: DeviceSessionControlResponse(
                 requestId = request.requestId,
                 status = DEVICE_SESSION_RPC_UNAUTHORIZED,
-                errorMessage = "未授权",
+                errorMessage = AppStrings.ui_unauthorized,
             )
             else -> DeviceSessionControlResponse(
                 requestId = request.requestId,
@@ -260,9 +261,9 @@ internal class DeviceSessionServer(
             boundToken = response.token
             boundDeviceId = body.device.id
             registerMessageEndpoint(body.device.id, response.token)
-            LogKit.i("设备会话已绑定 token: device=${body.device.id} remote=$remoteHost")
+            LogKit.i(AppStrings.ui_device_is_bound_to_token_device_arg0_remote_arg1.format(arg0 = (body.device.id).toString(), arg1 = (remoteHost).toString()))
         } else {
-            LogKit.w("设备会话 Connect 未发放 token: device=${body.device.id} type=${response.connectType}")
+            LogKit.w(AppStrings.ui_device_session_connect_token_missing_device_arg0_type_arg1.format(arg0 = (body.device.id).toString(), arg1 = (response.connectType).toString()))
         }
         val sessionResponse = DeviceSessionConnectResponse(
             connection = response,
@@ -292,17 +293,17 @@ internal class DeviceSessionServer(
 
     private suspend fun handleOpen(frame: DeviceSessionFrame) {
         val open = runCatching { DeviceSessionProtocol.decodeStreamOpen(frame.payload) }.getOrNull() ?: run {
-            LogKit.w("设备会话 OPEN 无法解码: stream=${frame.streamId}")
+            LogKit.w(AppStrings.ui_device_session_open_cannot_decode_stream_arg0.format(arg0 = (frame.streamId).toString()))
             transport.connection.sendRst(frame.streamId)
             return
         }
         val token = boundToken
         if (token.isNullOrBlank() || !dispatcher.deviceCertificateState.isTokenValid(token)) {
-            LogKit.w("设备会话 OPEN 未授权: stream=${frame.streamId} kind=${open.kind}")
+            LogKit.w(AppStrings.ui_device_session_open_unauthorized_stream_arg0_kind_arg1.format(arg0 = (frame.streamId).toString(), arg1 = (open.kind).toString()))
             transport.connection.sendRst(frame.streamId)
             return
         }
-        LogKit.i("设备会话 OPEN: stream=${frame.streamId} kind=${open.kind} path=${open.path} size=${open.fileSize} offset=${open.startOffset}")
+        LogKit.i(AppStrings.ui_device_session_stream_arg0_kind_arg1_path_arg2_size_arg3_offset_arg4.format(arg0 = (frame.streamId).toString(), arg1 = (open.kind).toString(), arg2 = (open.path).toString(), arg3 = (open.fileSize).toString(), arg4 = (open.startOffset).toString()))
         when (open.kind) {
             DEVICE_SESSION_STREAM_WRITE -> startFileStreamOrReject(frame.streamId, open.kind) {
                 startWrite(frame.streamId, token, open)
@@ -332,7 +333,7 @@ internal class DeviceSessionServer(
     ) {
         if (!fileStreamSlots.tryAcquire()) {
             LogKit.w(
-                "设备会话文件流超过并发上限: stream=$streamId kind=$kind " +
+                AppStrings.ui_device_session_file_stream_concurrency_limit_exceeded_arg0_kind_arg1.format(arg0 = (streamId).toString(), arg1 = (kind).toString()) +
                     "limit=${sessionPlan.maxFileStreams}",
             )
             transport.connection.sendRst(streamId)
@@ -433,11 +434,11 @@ internal class DeviceSessionServer(
                         ),
                         maxBlockLength = Long.MAX_VALUE,
                     ).getOrElse { error ->
-                        LogKit.w("设备会话写流准备失败: stream=$streamId path=${open.path} message=${error.message}")
+                        LogKit.w(AppStrings.ui_device_session_write_stream_prepare_failed_arg0_path_arg1_message_arg2.format(arg0 = (streamId).toString(), arg1 = (open.path).toString(), arg2 = (error.message).toString()))
                         transport.connection.sendRst(streamId)
                         throw error
                     }
-                    LogKit.i("设备会话写流落盘: stream=$streamId path=${prepared.path} offset=${prepared.blockOffset} length=${prepared.blockLength}")
+                    LogKit.i(AppStrings.ui_device_session_write_stream_flush_arg0_path_arg1_offset_arg2_length_arg3.format(arg0 = (streamId).toString(), arg1 = (prepared.path).toString(), arg2 = (prepared.blockOffset).toString(), arg3 = (prepared.blockLength).toString()))
                     FileUtils.writeByteStream(
                         permission = FileAccessPermission.Allowed,
                         path = prepared.path,
@@ -460,14 +461,14 @@ internal class DeviceSessionServer(
                 incomingWrite.completed.complete(Unit)
                 incomingWritesMutex.withLock { incomingWrites.remove(streamId) }
                 transport.connection.sendTrailer(streamId)
-                LogKit.i("设备会话写流完成: stream=$streamId path=${open.path}")
+                LogKit.i(AppStrings.ui_device_session_write_stream_completed_arg0_path_arg1.format(arg0 = (streamId).toString(), arg1 = (open.path).toString()))
             } catch (error: CancellationException) {
                 incomingWritesMutex.withLock { incomingWrites.remove(streamId) }
                 incomingWrite.fail(error)
                 throw error
             } catch (error: Throwable) {
                 incomingWritesMutex.withLock { incomingWrites.remove(streamId) }
-                LogKit.e("设备会话写流失败: stream=$streamId path=${open.path} message=${error.message}", error)
+                LogKit.e(AppStrings.ui_device_session_write_stream_failed_arg0_path_arg1_message_arg2.format(arg0 = (streamId).toString(), arg1 = (open.path).toString(), arg2 = (error.message).toString()), error)
                 incomingWrite.fail(error)
                 runCatching { transport.connection.sendRst(streamId) }
             } finally {
@@ -491,7 +492,7 @@ internal class DeviceSessionServer(
                     ),
                     maxRangeLength = Long.MAX_VALUE,
                 ).getOrThrow()
-                LogKit.i("设备会话读流开始: stream=$streamId path=${prepared.path} start=${prepared.startOffset} end=${prepared.endOffset}")
+                LogKit.i(AppStrings.ui_device_session_read_stream_started_arg0_path_arg1_start_arg2_end_arg3.format(arg0 = (streamId).toString(), arg1 = (prepared.path).toString(), arg2 = (prepared.startOffset).toString(), arg3 = (prepared.endOffset).toString()))
                 FileUtils.readFileRangeChunks(
                     permission = FileAccessPermission.Allowed,
                     path = prepared.path,
@@ -531,7 +532,7 @@ internal class DeviceSessionServer(
         }
     }
 
-    private fun requireToken(): String = boundToken ?: throw AuthorityException("未授权")
+    private fun requireToken(): String = boundToken ?: throw AuthorityException(AppStrings.ui_unauthorized)
 
     private fun ok(request: DeviceSessionControlRequest, payload: ByteArray): DeviceSessionControlResponse {
         return DeviceSessionControlResponse(

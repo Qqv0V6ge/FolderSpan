@@ -19,7 +19,7 @@ private fun AppDrawerHeaderPreview() {
 @Composable
 private fun AppDrawerItemPreview() {
     AppDrawerItem(
-        title = AppStrings.ui_bookmark_820f5b64,
+        title = AppStrings.ui_bookmark_label,
         actions = { TextButton(onClick = {}) { Text(AppStrings.ui_add) } },
         content = { Text(AppStrings.ui_sample_content) }
     )

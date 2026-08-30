@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.file
 
+import strings.AppStrings
+
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.service.operation.OperationParallelismConfig
 import com.folderspan.test.runSuspendTest
@@ -23,7 +25,7 @@ class FileStatePropertySummarizerTest {
             )
             onScanIssues(
                 1,
-                listOf(FilePropertyScanIssue("/root/unreadable", "没有权限")),
+                listOf(FilePropertyScanIssue("/root/unreadable", AppStrings.message_task_permission_denied)),
             )
             onEntriesDiscovered(listOf(file("/root/after.txt", size = 7L)))
             emptyList()
@@ -40,7 +42,7 @@ class FileStatePropertySummarizerTest {
         assertEquals(1, summary.folderCount)
         assertEquals(1, summary.skippedItemCount)
         assertEquals(
-            listOf(FilePropertyScanIssue("/root/unreadable", "没有权限")),
+            listOf(FilePropertyScanIssue("/root/unreadable", AppStrings.message_task_permission_denied)),
             summary.scanIssues,
         )
         assertEquals(summary, progress.last())
@@ -53,7 +55,7 @@ class FileStatePropertySummarizerTest {
             onScanIssues(
                 issueCount,
                 List(FILE_PROPERTY_SCAN_ISSUE_LIMIT) { index ->
-                    FilePropertyScanIssue("/root/error-$index", "读取失败")
+                    FilePropertyScanIssue("/root/error-$index", AppStrings.ui_read_failed)
                 },
             )
             emptyList()
@@ -89,7 +91,7 @@ class FileStatePropertySummarizerTest {
         val failedSummarizer = summarizer(
             releaseTemporaryMemory = { failureReleaseCount++ },
         ) { _, _, _, _ ->
-            throw IllegalStateException("统计失败")
+            throw IllegalStateException(AppStrings.ui_statistics_failed)
         }
 
         assertTrue(failedSummarizer.summarizeFileProperties(directory("/root")).isFailure)
@@ -99,7 +101,7 @@ class FileStatePropertySummarizerTest {
         val cancelledSummarizer = summarizer(
             releaseTemporaryMemory = { cancellationReleaseCount++ },
         ) { _, _, _, _ ->
-            throw CancellationException("统计取消")
+            throw CancellationException(AppStrings.ui_test_file_state_property_summarizer_count_canceled)
         }
 
         assertFailsWith<CancellationException> {
@@ -114,7 +116,7 @@ class FileStatePropertySummarizerTest {
         val summarizer = summarizer(
             releaseTemporaryMemory = { releaseCount++ },
         ) { _, _, _, _ ->
-            error("普通文件不应启动目录遍历")
+            error(AppStrings.ui_test_file_state_property_summarizer_ordinary_files_should_not_initiate)
         }
 
         val summary = summarizer.summarizeFileProperties(file("/root/file.txt", size = 3L)).getOrThrow()
@@ -146,7 +148,7 @@ class FileStatePropertySummarizerTest {
     @Test
     fun memoryReleaseFailureDoesNotReplaceStatisticsResult() = runSuspendTest {
         val summarizer = summarizer(
-            releaseTemporaryMemory = { error("平台拒绝回收") },
+            releaseTemporaryMemory = { error(AppStrings.ui_test_file_state_property_summarizer_platform_refuses_to_recycle) },
         ) { _, _, _, onEntriesDiscovered ->
             onEntriesDiscovered(listOf(file("/root/file.txt", size = 5L)))
             emptyList()

@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlin.time.Clock
+import strings.AppStrings
 
 enum class ExternalReceiveSourceType {
     ClipboardUrlDownload,
@@ -286,7 +287,7 @@ fun ClipboardStagedDownload.toExternalReceiveBatch(): ExternalReceiveBatch {
         entries = listOf(
             ExternalReceiveEntry(
                 sourceIdentity = "url-download:$id",
-                path = requireNotNull(localPath) { "下载结果缺少已发布路径" },
+                path = requireNotNull(localPath) { AppStrings.ui_download_result_missing_published_path },
                 displayName = displayName,
                 size = size,
                 contentType = contentType,

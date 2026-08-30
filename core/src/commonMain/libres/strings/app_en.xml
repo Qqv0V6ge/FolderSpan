@@ -67,26 +67,25 @@
     <string name="developer_cleanup_application_data_category_cache_description">Temporary content, device logs, editor backups, and task results</string>
     <string name="developer_cleanup_application_data_category_startup_title">Login startup item</string>
     <string name="developer_cleanup_application_data_category_startup_description">Remove FolderSpan from automatic startup after sign-in</string>
-    <string name="ui_text_a83b287c5c">?</string>
     <string name="ui_connection">Connection?</string>
     <string name="ui_choose_role">Choose a role:</string>
     <string name="ui_statistical">(Statistical)</string>
     <string name="ui_replace_list_clear_current_share_list_use_new_selections">- Replace list: Clear the current share list and use new selections.</string>
     <string name="ui_append_files_append_only_files_that_do_not_exist">- Append files: Append only files that do not exist in the list.</string>
-    <string name="ui_text_aaf48a90c7">0x00 bytes</string>
-    <string name="ui_text_d34972554a">12.4k downloads</string>
-    <string name="ui_text_b9ec4a5eec">128 ratings</string>
-    <string name="ui_text_2199244b4b">2.2k downloads</string>
-    <string name="ui_text_94894c90b1">24.6 KB (25,219 bytes)</string>
-    <string name="ui_text_ce4109cc0d">31 ratings</string>
-    <string name="ui_text_2f3db5f267">4.1k downloads</string>
-    <string name="ui_text_5dc0543fce">54 ratings</string>
-    <string name="ui_text_b6f85e0beb">6.3k downloads</string>
-    <string name="ui_text_49f6d7b7cf">61 ratings</string>
-    <string name="ui_text_ae0e5e3ac2">72 ratings</string>
-    <string name="ui_text_9a98373978">8.2k downloads</string>
-    <string name="ui_text_97f8bce521">9.8k downloads</string>
-    <string name="ui_text_474acbae83">96 ratings</string>
+    <string name="ui_0x00_bytes">0x00 bytes</string>
+    <string name="ui_12_4k_downloads">12.4k downloads</string>
+    <string name="ui_128_ratings">128 ratings</string>
+    <string name="ui_2_2k_downloads">2.2k downloads</string>
+    <string name="ui_24_6_kb_25_219_bytes">24.6 KB (25,219 bytes)</string>
+    <string name="ui_31_ratings">31 ratings</string>
+    <string name="ui_4_1k_downloads">4.1k downloads</string>
+    <string name="ui_54_ratings">54 ratings</string>
+    <string name="ui_6_3k_downloads">6.3k downloads</string>
+    <string name="ui_61_ratings">61 ratings</string>
+    <string name="ui_72_ratings">72 ratings</string>
+    <string name="ui_8_2k_downloads">8.2k downloads</string>
+    <string name="ui_9_8k_downloads">9.8k downloads</string>
+    <string name="ui_96_ratings">96 ratings</string>
     <string name="ui_auto_recommended">Auto (recommended)</string>
     <string name="ui_datacore_data_synchronization">DataCore · Data synchronization</string>
     <string name="ui_endpoint_cannot_empty">Endpoint cannot be empty</string>
@@ -244,7 +243,7 @@
     <string name="ui_personalized_signature">Personalized signature</string>
     <string name="ui_temporary_connection">Temporary connection</string>
     <string name="ui_theme_mode">Theme mode</string>
-    <string name="ui_bookmark_820f5b64">Bookmark</string>
+    <string name="ui_bookmark_label">Bookmark</string>
     <string name="ui_bookmark_management">Bookmark management</string>
     <string name="ui_brightness">Brightness</string>
     <string name="ui_back_up_only_modified_range">Back up only the modified range</string>
@@ -254,7 +253,7 @@
     <string name="ui_android_platform_support_only">Android platform support only</string>
     <string name="ui_only_non_pinned">Only non-pinned</string>
     <string name="ui_today">Today</string>
-    <string name="ui_today_af2b85af">Today</string>
+    <string name="notification_today">Today</string>
     <string name="ui_today_s_recommendation">Today's recommendation</string>
     <string name="ui_open_clipboard">Open from clipboard</string>
     <string name="ui_pay">Pay</string>
@@ -393,7 +392,7 @@
     <string name="ui_encryption_key">Encryption key</string>
     <string name="ui_encryption_algorithm">Encryption algorithm</string>
     <string name="ui_loading">Loading...</string>
-    <string name="ui_loading_300ee3de">Loading…</string>
+    <string name="ui_dialog_loading">Loading…</string>
     <string name="ui_loading_failed">Loading failed</string>
     <string name="ui_load_more">Load more</string>
     <string name="ui_failed_load_more">Failed to load more.</string>
@@ -412,7 +411,7 @@
     <string name="ui_discover_tools_that_work_you">Discover the tools that work for you</string>
     <string name="ui_send">Send</string>
     <string name="ui_sending">Sending</string>
-    <string name="ui_sending_6ed7650f">Sending...</string>
+    <string name="auth_sending_verification_code">Sending...</string>
     <string name="ui_sending_not_completed_please_try_again">Sending not completed, please try again</string>
     <string name="ui_sending_device">Sending device</string>
     <string name="ui_send_verification_code">Send verification code</string>
@@ -440,7 +439,7 @@
     <string name="ui_sync_recent_searches_large_file_editors">Sync recent searches for large file editors.</string>
     <string name="ui_sync_failed_please_try_again_later">Sync failed, please try again later.</string>
     <string name="ui_synchronization_completed">Synchronization completed</string>
-    <string name="ui_synchronization_completed_9f4ba471">Synchronization completed.</string>
+    <string name="pro_sync_completed">Synchronization completed.</string>
     <string name="ui_synchronize_saved_device_connection_configurations">Synchronize saved device and connection configurations.</string>
     <string name="ui_synchronize_file_collection_list">Synchronize file collection list.</string>
     <string name="ui_synchronize_empty_directories">Synchronize empty directories</string>
@@ -452,7 +451,6 @@
     <string name="ui_transmission_between_devices_same_network">Transmission between devices on the same network</string>
     <string name="ui_name">Name</string>
     <string name="ui_name_cannot_empty">Name cannot be empty</string>
-    <string name="ui_text_5ee551493c">?</string>
     <string name="ui_start">Start</string>
     <string name="ui_enable_ftps">Enable FTPS</string>
     <string name="ui_after_enabling_password_you_can_clear_old_authorization_require">After enabling a password, you can clear the old authorization and require the device to re-authenticate; you can also keep the old authorization and authorized devices will continue to be exempt from entering a new password.</string>
@@ -462,7 +460,7 @@
     <string name="ui_enable_regex">Enable regex</string>
     <string name="ui_enable_editing">Enable editing</string>
     <string name="ui_enable_edit_mode">Enable edit mode</string>
-    <string name="ui_text_9a3eb34097">and</string>
+    <string name="ui_conjunction_and">and</string>
     <string name="ui_great_helper_teams_automate_tasks">A great helper for teams to automate tasks</string>
     <string name="ui_fixed">Fixed</string>
     <string name="ui_pictures">Pictures</string>
@@ -625,7 +623,7 @@
     <string name="ui_mcp_saved">MCP settings saved</string>
     <string name="ui_saved">Saved</string>
     <string name="ui_network_endpoint_saved_currently_unavailable">Network endpoint saved (currently unavailable)</string>
-    <string name="ui_closed_f628761b">Closed</string>
+    <string name="ui_status_closed">Closed</string>
     <string name="ui_scheduled_execution_closed">Scheduled execution is closed</string>
     <string name="ui_automatic_startup_turned_off_will_take_effect_after_restarting">Automatic startup is turned off and will take effect after restarting the application.</string>
     <string name="ui_canceled">Canceled</string>
@@ -637,7 +635,7 @@
     <string name="ui_scheduled_execution_enabled">Scheduled execution is enabled</string>
     <string name="ui_automatic_startup_enabled_will_take_effect_after_restarting_application">Automatic startup is enabled and will take effect after restarting the application.</string>
     <string name="ui_this_device_has_been_restored_its_original_settings">This device has been restored to its original settings.</string>
-    <string name="ui_text_b58b793d20">12 files successfully synced</string>
+    <string name="ui_12_files_successfully_synced">12 files successfully synced</string>
     <string name="ui_upload_rejected">Upload rejected</string>
     <string name="ui_authorized">Authorized</string>
     <string name="ui_share_list_updated_auto_update_disabled_devices_keep_previous_files">The share list was updated; devices with automatic updates disabled keep their previous file list.</string>
@@ -793,7 +791,7 @@
     <string name="ui_summary_algorithm">Summary algorithm</string>
     <string name="ui_digest_algorithm_cannot_empty">Digest algorithm cannot be empty</string>
     <string name="ui_summary_algorithm_modifications_need_restart_application_take_effect">Summary algorithm modifications need to restart the application to take effect</string>
-    <string name="ui_cancel_9fcefd8d">Cancel</string>
+    <string name="editor_cancel_action">Cancel</string>
     <string name="ui_operation">Operation</string>
     <string name="ui_operation_failed">Operation failed</string>
     <string name="ui_operation_steps">Operation steps</string>
@@ -816,7 +814,6 @@
     <string name="ui_file_sharing">File sharing</string>
     <string name="ui_file_creation_time">File creation time</string>
     <string name="ui_file_name">File name</string>
-    <string name="ui_file_name_572c5cd9">File name</string>
     <string name="ui_file_size">File size</string>
     <string name="ui_folder">Folder</string>
     <string name="ui_folder_menu">Folder menu</string>
@@ -845,7 +842,7 @@
     <string name="ui_new_products_shelves">New products on shelves</string>
     <string name="ui_new_product_launch">New product launch</string>
     <string name="ui_new_product_express">New product express</string>
-    <string name="ui_new_2cd9e6ce">New</string>
+    <string name="ui_create_new_action">New</string>
     <string name="ui_add_bookmark">Add bookmark</string>
     <string name="ui_add_new_task">Add new task</string>
     <string name="ui_failed_add">Failed to add</string>
@@ -858,7 +855,7 @@
     <string name="ui_new_password">New password</string>
     <string name="ui_new_password_needs_least_6_characters_long">The new password needs to be at least 6 characters long.</string>
     <string name="ui_new_password_needs_least_8_characters_long">The new password needs to be at least 8 characters long.</string>
-    <string name="ui_new_0cda8d1c">New</string>
+    <string name="ui_dialog_preview_new">New</string>
     <string name="ui_create_new_folder">Create new folder</string>
     <string name="ui_new_device_pending">New device pending</string>
     <string name="ui_none">None</string>
@@ -945,7 +942,7 @@
     <string name="ui_no_rooms_deleted">No rooms deleted</string>
     <string name="ui_unnamed">Unnamed</string>
     <string name="ui_unnamed_sync">Unnamed sync</string>
-    <string name="ui_device_not_found_6302de6c">Device not found</string>
+    <string name="legacy_profile_device_not_found_marker">Device not found</string>
     <string name="ui_unknown">Unknown</string>
     <string name="ui_unknown_address">Unknown address</string>
     <string name="ui_unknown_permissions">Unknown permissions</string>
@@ -972,7 +969,7 @@
     <string name="ui_source_endpoint_unavailable_path_cannot_selected">Source endpoint unavailable, path cannot be selected</string>
     <string name="ui_source_type">Source type</string>
     <string name="ui_source_path">Source path</string>
-    <string name="ui_source_64b3b59a">Source:</string>
+    <string name="webrtc_source_prefix">Source:</string>
     <string name="ui_other_apps">From other apps</string>
     <string name="ui_plugin_author">From the plugin author</string>
     <string name="ui_release_switch_previous_page">Release to switch to the previous page</string>
@@ -997,18 +994,17 @@
     <string name="ui_password_link_detected">Password in link detected</string>
     <string name="ui_welcome_folderspan">Welcome to FolderSpan</string>
     <string name="ui_regular_expression_error">Regular expression error</string>
-    <string name="ui_deleting_ac8071a6">Deleting...</string>
-    <string name="ui_loading_30350f71">Loading...</string>
+    <string name="profile_deleting">Deleting...</string>
     <string name="ui_loading_previous_page">Loading previous page…</string>
     <string name="ui_loading_next_page">Loading next page…</string>
     <string name="ui_loading_plugin">Loading plugin...</string>
     <string name="ui_loading_more">Loading more...</string>
     <string name="ui_loading_data">Loading data</string>
-    <string name="ui_sending_a1121121">Sending</string>
+    <string name="share_status_sending">Sending</string>
     <string name="ui_synchronizing_data">Synchronizing data</string>
     <string name="ui_indexing">Indexing</string>
     <string name="ui_opening_file">Opening file</string>
-    <string name="ui_opening_file_63991bce">Opening file…</string>
+    <string name="editor_opening_file">Opening file…</string>
     <string name="ui_updating_available_settings">Updating available settings...</string>
     <string name="ui_updating_login_device">Updating login device...</string>
     <string name="ui_looking_available_settings">Looking for available settings</string>
@@ -1025,7 +1021,7 @@
     <string name="ui_no_matching_sync_task">No matching sync task</string>
     <string name="ui_there_no_writable_byte_changes">There are no writable byte changes.</string>
     <string name="ui_no_files_share">No files to share</string>
-    <string name="ui_device_not_found_5976abe1">Device not found</string>
+    <string name="legacy_profile_no_device_found_marker">Device not found</string>
     <string name="ui_registration_successful_you_have_automatically_logged">Registration is successful and you have automatically logged in.</string>
     <string name="ui_registration_successful_please_return_log">Registration successful, please return to log in.</string>
     <string name="ui_testing">Testing…</string>
@@ -1052,7 +1048,7 @@
     <string name="ui_clear_search_keywords">Clear search keywords</string>
     <string name="ui_clear_recent_searches">Clear recent searches?</string>
     <string name="ui_clear_record">Clear record</string>
-    <string name="ui_clear_7b15e5e8">Clear</string>
+    <string name="task_clear_action">Clear</string>
     <string name="ui_tourists">Tourists</string>
     <string name="ui_lake_blue">Lake blue</string>
     <string name="ui_source_file_has_changed">The source file has changed</string>
@@ -1080,7 +1076,7 @@
     <string name="ui_leave_blank_delete_matching_content">Leave blank to delete matching content</string>
     <string name="ui_login">Login</string>
     <string name="ui_tap_to_sign_in">Tap to sign in</string>
-    <string name="ui_login_ec507ddf">Login...</string>
+    <string name="auth_logging_in">Login...</string>
     <string name="ui_login_successful">Login successful.</string>
     <string name="ui_login_was_successful_but_complete_login_information_has_not">The login was successful, but the complete login information has not been obtained. Please try again later.</string>
     <string name="ui_log_into_device">Log into device</string>
@@ -1120,15 +1116,15 @@
     <string name="ui_automatically_stop_quick_sharing_service_when_leaving_sharing_page">Automatically stop the quick sharing service when leaving the sharing page</string>
     <string name="ui_private_key">Private key</string>
     <string name="ui_move">Move</string>
-    <string name="ui_move_bbae5839">On the move</string>
+    <string name="task_status_moving">On the move</string>
     <string name="ui_remove">Remove</string>
     <string name="ui_removing">Removing</string>
     <string name="ui_remove_shared_files">Remove shared files</string>
-    <string name="ui_remove_device_9064c223">Remove device</string>
+    <string name="profile_remove_device_action">Remove device</string>
     <string name="ui_stable_version_1_6_0">Stable version 1.6.0</string>
-    <string name="ui_space_816bea70">Space</string>
+    <string name="editor_whitespace_space">Space</string>
     <string name="ui_blank_line">Blank line</string>
-    <string name="ui_free_837e7a10">Free</string>
+    <string name="sync_status_idle">Free</string>
     <string name="ui_execute_immediately">Execute immediately</string>
     <string name="ui_register_now">Register now</string>
     <string name="ui_port_number">Port number</string>
@@ -1228,7 +1224,6 @@
     <string name="ui_device_sharing">Device sharing</string>
     <string name="ui_device_deletion_path">Device deletion path</string>
     <string name="ui_device_name">Device name</string>
-    <string name="ui_device_name_4433eb13">Device name</string>
     <string name="ui_device_name_cannot_empty">Device name cannot be empty</string>
     <string name="ui_device_removed">Device removed.</string>
     <string name="ui_used_when_downloading_device_files_local_local_deletion_will">Used when downloading device files to the local; local deletion will only delete the test targets derived in this directory.</string>
@@ -1309,15 +1304,15 @@
     <string name="ui_enter_name">Enter name</string>
     <string name="ui_enter_your_frequently_used_email_address">Enter your frequently used email address</string>
     <string name="ui_enter_current_password">Enter current password</string>
-    <string name="ui_text_6fe948f2d1">Enter your current password to set a new sign-in password.</string>
+    <string name="ui_enter_your_current_password_to_set_a_new_sign_in_password">Enter your current password to set a new sign-in password.</string>
     <string name="ui_enter_search_keywords">Enter search keywords</string>
     <string name="ui_enter_file_name">Enter file name</string>
     <string name="ui_enter_new_nickname">Enter new nickname</string>
-    <string name="ui_text_e0f26ed278">Enter your registered email to receive a verification code, then set a new sign-in password.</string>
+    <string name="ui_enter_your_registered_email_to_receive_a_verification_code_then_set_a_new">Enter your registered email to receive a verification code, then set a new sign-in password.</string>
     <string name="ui_enter_device_name">Enter device name</string>
-    <string name="ui_text_bb0110439f">Enter your email and password to continue to your personal space.</string>
-    <string name="ui_text_537d227290">Enter your email and password to create a new account.</string>
-    <string name="ui_text_825309dc7c">Enter the verification code sent to your email and set a new sign-in password.</string>
+    <string name="ui_enter_your_email_and_password_to_continue_to_your_personal_space">Enter your email and password to continue to your personal space.</string>
+    <string name="ui_enter_your_email_and_password_to_create_a_new_account">Enter your email and password to create a new account.</string>
+    <string name="ui_enter_the_verification_code_sent_to_your_email_and_set_a_new_sign_in_password">Enter the verification code sent to your email and set a new sign-in password.</string>
     <string name="ui_filter_type">Filter type</string>
     <string name="ui_file_filter_image">Pictures</string>
     <string name="ui_file_filter_audio">Music</string>
@@ -1368,11 +1363,11 @@
     <string name="ui_no_plugin_yet">No plugin yet</string>
     <string name="ui_don_t_have_account_yet">Don’t have an account yet?</string>
     <string name="ui_when_these_devices_actively_connect_other_devices">When these devices actively connect to other devices</string>
-    <string name="ui_text_4a780512ed">This settings snapshot cannot be used. Try another one.</string>
+    <string name="ui_this_settings_snapshot_cannot_be_used_try_another_one">This settings snapshot cannot be used. Try another one.</string>
     <string name="ui_when_this_device_actively_connects_other_devices">When this device actively connects to other devices</string>
     <string name="ui_enter_personalization_page">Enter the personalization page</string>
     <string name="ui_enter_password_change_page">Enter the password change page</string>
-    <string name="ui_text_7205f14495">Start the service when opening Quick Share (mutually exclusive with “Start automatically”)</string>
+    <string name="ui_start_the_service_when_opening_quick_share_mutually_exclusive_with_start">Start the service when opening Quick Share (mutually exclusive with “Start automatically”)</string>
     <string name="ui_enter_independent_page_update_login_password">Enter the independent page to update the login password.</string>
     <string name="ui_enter_login_device_page">Enter the login device page</string>
     <string name="ui_enter_debugging_testing_tools">Enter debugging and testing tools</string>
@@ -1414,7 +1409,6 @@
     <string name="ui_select_room">Select room</string>
     <string name="ui_select_receiving_directory">Select receiving directory</string>
     <string name="ui_select_favorites">Select favorites</string>
-    <string name="ui_select_favorites_e72078f3">Select favorites</string>
     <string name="ui_select_file">Select file</string>
     <string name="ui_select_text_bytes_count_selection">Select text or bytes to count the selection.</string>
     <string name="ui_select_text_encoding">Select text encoding</string>
@@ -1462,7 +1456,7 @@
     <string name="ui_share_link">Share by link</string>
     <string name="ui_link_based_file_sharing_service_still_running_do_you">The link-based file sharing service is still running. Do you want to continue?</string>
     <string name="ui_error">Error</string>
-    <string name="ui_error_43a2e1ab">Error:</string>
+    <string name="webrtc_error_prefix">Error:</string>
     <string name="ui_interval">Interval</string>
     <string name="ui_interval_minutes">Interval minutes</string>
     <string name="ui_descending_order">Descending order</string>
@@ -1477,7 +1471,7 @@
     <string name="ui_estimated_occupancy">Estimated occupancy</string>
     <string name="ui_verification_code">Verification code</string>
     <string name="ui_verification_code_will_sent_email_address_you_used_when">A verification code will be sent to the email address you used when registering.</string>
-    <string name="ui_text_768dda1579">The verification code was sent. Check your email.</string>
+    <string name="ui_the_verification_code_was_sent_check_your_email">The verification code was sent. Check your email.</string>
     <string name="ui_high_frequency_characters">High frequency characters</string>
     <string name="ui_fresh_orange">Fresh orange</string>
     <string name="ui_allow_access_hidden_files_default">Allow access to hidden files by default</string>
@@ -1487,7 +1481,6 @@
     <string name="ui_encryption_enabled_default">Encryption enabled by default</string>
     <string name="ui_default_password_access">Default password access</string>
     <string name="ui_automatically_allowed_default">Automatically allowed by default</string>
-    <string name="ui_failed_79e1b59b">(Failed)</string>
     <string name="dialog_disconnect_device">Disconnect from device "${deviceName}"?</string>
     <string name="dialog_delete_device">Delete device "${deviceName}"?</string>
     <string name="dialog_delete_bookmark">Delete bookmark "${bookmarkName}"?</string>
@@ -1513,15 +1506,15 @@
     <string name="ui_arg0_times">${arg0} times</string>
     <string name="ui_arg0_target_directory">${arg0} target directory</string>
     <string name="ui_arg0_rating">${arg0} Rating</string>
-    <string name="ui_arg0_arg1_bytes_a57d3f82">${arg0}${arg1} bytes</string>
+    <string name="editor_signed_byte_delta_arg0_arg1">${arg0}${arg1} bytes</string>
     <string name="ui_arg0_still_not_authorized">${arg0} is still not authorized</string>
     <string name="ui_arg0_devices">${arg0} devices</string>
     <string name="ui_arg0_not_available_current_platform_runtime">${arg0} is not available on the current platform or runtime</string>
     <string name="ui_arg0_authorization_denied">${arg0}Authorization denied</string>
     <string name="ui_arg0_items">${arg0} items</string>
-    <string name="ui_arg0_arg1_bytes_8f1bcf9c">${arg0} (${arg1} bytes)</string>
+    <string name="editor_file_size_and_bytes_arg0_arg1">${arg0} (${arg1} bytes)</string>
     <string name="ui_arg0_offline">${arg0} (offline)</string>
-    <string name="ui_text_276d357682">0x${arg0}–0x${arg1} (excluding end)</string>
+    <string name="ui_0x_arg0_0x_arg1_excluding_end">0x${arg0}–0x${arg1} (excluding end)</string>
     <string name="ui_arg0_has_arg1_unsaved_changes_there_no_way_recover">"${arg0}" has ${arg1} unsaved changes. There is no way to recover after giving up.</string>
     <string name="ui_last_connection_arg0">Last connection: ${arg0}</string>
     <string name="ui_task_arg0">Task(${arg0})</string>
@@ -1568,7 +1561,7 @@
     <string name="ui_sent_arg0_items">Sent ${arg0} items</string>
     <string name="ui_arg0_items_unpinned">${arg0} items unpinned</string>
     <string name="ui_arg0_copied">"${arg0}" copied</string>
-    <string name="ui_arg0_copied_3f93349a">"${arg0}" copied.</string>
+    <string name="profile_value_copied_arg0">"${arg0}" copied.</string>
     <string name="ui_scheduled_execution_arg0_tasks_has_been_enabled">Scheduled execution of ${arg0} tasks has been enabled</string>
     <string name="ui_arg0_tasks_started">${arg0} tasks started</string>
     <string name="ui_execution_has_started_arg0">Execution has started: ${arg0}</string>
@@ -1590,7 +1583,7 @@
     <string name="ui_connected_arg0">Connected "${arg0}"</string>
     <string name="ui_arg0_items_selected">${arg0} items selected</string>
     <string name="ui_arg0_devices_selected">${arg0} devices selected.</string>
-    <string name="ui_arg0_items_selected_eeeea2a7">${arg0} items selected</string>
+    <string name="ui_selected_item_count_arg0">${arg0} items selected</string>
     <string name="ui_arg0_permissions_configured">${arg0} permissions configured</string>
     <string name="ui_parallel_arg0">Parallel ${arg0}</string>
     <string name="ui_start_arg0_end_arg1">Start ${arg0} · End ${arg1}</string>
@@ -1616,7 +1609,7 @@
     <string name="ui_search_filter_current_arg0_conditions">Search and filter, current ${arg0} conditions</string>
     <string name="ui_search_progress_arg0">Search progress ${arg0}%</string>
     <string name="ui_file_arg0">File${arg0}</string>
-    <string name="ui_file_arg0_92fcc6ae">File(${arg0})</string>
+    <string name="ui_file_filter_arg0">File(${arg0})</string>
     <string name="ui_folder_arg0">Folder(${arg0})</string>
     <string name="ui_file_arg0_item">File (${arg0} item)</string>
     <string name="ui_new_selection_arg0_items">New selection: ${arg0} items</string>
@@ -1660,9 +1653,9 @@
     <string name="ui_more_scan_errors_arg0">${arg0} more errors are not shown</string>
     <string name="ui_role_arg0">Role: ${arg0}</string>
     <string name="ui_device_arg0">Device(${arg0})</string>
-    <string name="ui_device_arg0_02329aa6">Device: ${arg0}</string>
+    <string name="ui_device_label_arg0">Device: ${arg0}</string>
     <string name="ui_device_id_arg0">Device ID: ${arg0}</string>
-    <string name="ui_device_arg0_22bb5ed2">Device (${arg0})</string>
+    <string name="ui_device_reference_arg0">Device (${arg0})</string>
     <string name="ui_access_password_arg0">Access password: ${arg0}</string>
     <string name="ui_request_path_arg0">Request path (${arg0}):</string>
     <string name="ui_scheduling_arg0">Scheduling: ${arg0}</string>
@@ -1862,7 +1855,7 @@
     <string name="ui_restored">Restored</string>
     <string name="ui_suspended">Suspended</string>
     <string name="ui_skipped">Skipped</string>
-    <string name="ui_start_79cc871c">Start</string>
+    <string name="legacy_task_start_marker">Start</string>
     <string name="ui_start_transfer">Start transfer</string>
     <string name="ui_failed_restore_remote_files">Failed to restore remote files</string>
     <string name="ui_me">Me</string>
@@ -1891,7 +1884,7 @@
     <string name="ui_source_path_does_not_exist">Source path does not exist</string>
     <string name="ui_source_path_cannot_empty">Source path cannot be empty</string>
     <string name="ui_automatically_switch_light_dark_themes_based_system_appearance">Automatically switch light/dark themes based on system appearance</string>
-    <string name="ui_text_eb1e6e551f">are</string>
+    <string name="task_transient_progressive_prefix">are</string>
     <string name="ui_creating_folder">Creating folder...</string>
     <string name="ui_creating_empty_file">Creating empty file...</string>
     <string name="ui_completing_zip_packaging">Completing ZIP packaging</string>
@@ -1942,10 +1935,10 @@
     <string name="ui_downgrading_long_term_downloads">Downgrading of long-term downloads</string>
     <string name="ui_queue">In queue</string>
     <string name="ui_music">Music</string>
-    <string name="ui_error_87ea07dc">;Error:</string>
+    <string name="task_error_suffix">;Error:</string>
     <string name="ui_first_failed_item">;First failed item:</string>
     <string name="ui_arg0_items_s">${arg0} items/s</string>
-    <string name="ui_arg0_copy_a0f3ebbc">${arg0}-Copy</string>
+    <string name="sync_copy_name_arg0">${arg0}-Copy</string>
     <string name="ui_arg0_has_been_disconnected">${arg0} has been disconnected</string>
     <string name="ui_arg0_connection_failed">${arg0} Connection failed</string>
     <string name="ui_arg0_connection_failed_arg1">${arg0} Connection failed: ${arg1}</string>
@@ -2068,7 +2061,7 @@
     <string name="ui_cache_directory">Cache directory</string>
     <string name="ui_compose_scaling_detection_currently_no_need_override_density">Compose scaling detection: currently no need to override density</string>
     <string name="ui_ftp_server_copy_path_cannot_contain_newline_characters">FTP server copy path cannot contain newline characters</string>
-    <string name="ui_home_directory_78f0d337">Home Directory</string>
+    <string name="ui_home_directory_label">Home Directory</string>
     <string name="ui_httpsharefileserver_currently_not_available_js_platform">HttpShareFileServer is currently not available on the JS platform</string>
     <string name="ui_httpsharefileserver_already_running_skip_repeated_startup">HttpShareFileServer is already running, skip repeated startup</string>
     <string name="ui_httpsharefileserver_ios_raw_already_running_skip_repeated_startup">HttpShareFileServer(iOS raw) is already running, skip repeated startup</string>
@@ -2164,7 +2157,7 @@
     <string name="ui_user_home_directory">User home directory</string>
     <string name="ui_system_temporary_directory">System temporary directory</string>
     <string name="ui_system_public_download_directory">System public download directory</string>
-    <string name="ui_cache_directory_21128183">Cache directory</string>
+    <string name="ui_cache_directory_label">Cache directory</string>
     <string name="ui_encoding_android_tls_identity_failed">Encoding Android TLS identity failed</string>
     <string name="ui_encoding_desktop_tls_identity_failed">Encoding Desktop TLS identity failed</string>
     <string name="ui_encoding_newly_generated_ios_tls_identity_fails">Encoding newly generated iOS TLS identity fails</string>
@@ -2246,7 +2239,7 @@
     <string name="ui_foreground_service_startup_restricted_service_stopped_arg0">The foreground service startup is restricted and the service is stopped: ${arg0}</string>
     <string name="ui_frontend_service_failed_start_arg0">Frontend service failed to start: ${arg0}</string>
     <string name="ui_foreground_service_has_timed_out_ready_stop_startid_arg0">The foreground service has timed out and is ready to stop: startId=${arg0}</string>
-    <string name="ui_foreground_service_has_timed_out_ready_stop_startid_arg0_1e9ef7e6">The foreground service has timed out and is ready to stop: startId=${arg0}, fgsType=${arg1}</string>
+    <string name="ui_foreground_service_timeout_stop_start_id_arg0_fgs_type_arg1">The foreground service has timed out and is ready to stop: startId=${arg0}, fgsType=${arg1}</string>
     <string name="ui_failed_start_httpsharefileserver_ios_raw_arg0">Failed to start HttpShareFileServer(iOS raw): ${arg0}</string>
     <string name="ui_start_httpsharefileserver_ios_raw_http_https_port_arg0">Start HttpShareFileServer (iOS raw), HTTP/HTTPS port: ${arg0}</string>
     <string name="ui_failed_start_httpsharefileserver_raw_arg0">Failed to start HttpShareFileServer(raw): ${arg0}</string>
@@ -2263,7 +2256,7 @@
     <string name="ui_file_drag_drop_current_disk_type_does_not_support">File drag and drop: The current disk type does not support drag and drop opening (${arg0})</string>
     <string name="ui_file_drag_drop_open_path_arg0">File drag and drop: Open path ${arg0}</string>
     <string name="ui_file_drag_drop_unable_identify_drag_target_arg0">File drag and drop: Unable to identify drag target ${arg0}</string>
-    <string name="ui_file_drag_drop_unable_identify_drag_target_arg0_4a4ddb37">File drag and drop: Unable to identify drag target (${arg0})</string>
+    <string name="ui_desktop_file_drag_drop_unable_identify_drag_target_arg0">File drag and drop: Unable to identify drag target (${arg0})</string>
     <string name="ui_text_saved_arg0">Text saved to: ${arg0}</string>
     <string name="ui_unable_open_file_arg0">Unable to open file: ${arg0}</string>
     <string name="ui_desktop_ui_scaling_auto_set_arg0">Desktop UI scaling (auto) set to ${arg0}</string>
@@ -2660,4 +2653,1347 @@
     <string name="device_message_character_count">${arg0} / 1,048,576 characters</string>
     <string name="device_message_long_transfer">Sending long message…</string>
     <string name="device_message_copy">Copy message</string>
+    <string name="ui_device_renaming_failed_arg0">Device renaming failed: ${arg0}</string>
+    <string name="error_device_file_name_empty">File name cannot be empty</string>
+    <string name="ui_remote_device_id_cannot_be_empty">Remote Device ID cannot be empty</string>
+    <string name="ui_remote_sharing_does_not_support_direct_query_of_file_information">Remote sharing does not support direct query of file information.</string>
+    <string name="ui_remove_bookmark_error_arg0">Remove bookmark error: ${arg0}</string>
+    <string name="ui_remove_client_count_arg0">Remove (Client): count = ${arg0}</string>
+    <string name="ui_session_ends_role_arg0_message_arg1">Session ends: role=${arg0} message=${arg1}</string>
+    <string name="ui_get_device_theme_failed_http_arg0_arg1">Get device theme failed: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_the_device_is_not_in_the_current_accounts_trusted_list">The device is not in the current account's trusted list.</string>
+    <string name="ui_device_file_range_reading_failed_arg0">Device file range reading failed: ${arg0}</string>
+    <string name="ui_missing_metadata_for_archiving_uploads">Missing metadata for archiving uploads</string>
+    <string name="ui_access_request_denied">Access request denied.</string>
+    <string name="ui_webrtc_signaling_arg0_payloadlen_arg1">WebRTC signaling: ${arg0} payloadLen=${arg1}</string>
+    <string name="ui_read_data_with_length_exceeding_the_request_length">Read data with length exceeding the request length.</string>
+    <string name="ui_upload_path_exceeds_shared_directory_or_contains_symbolic_links">Upload path exceeds shared directory or contains symbolic links.</string>
+    <string name="ui_get_bookmark_failed_arg0">Get bookmark failed: ${arg0}</string>
+    <string name="ui_reading_file_line_failed_arg0">Reading file line failed: ${arg0}</string>
+    <string name="ui_file_access_through_symbolic_links_was_rejected">File access through symbolic links was rejected</string>
+    <string name="ui_the_request_is_restricted_by_the_browsers_security_policy">The request is restricted by the browser's security policy.</string>
+    <string name="ui_s3_copy_file_success_arg0_arg1">S3 Copy File Success: ${arg0} -&gt; ${arg1}</string>
+    <string name="ui_device_update_reminder_failed_arg0">Device update reminder failed: ${arg0}</string>
+    <string name="ui_restore_logs_include_the_removed_editing_types">Restore logs include the removed editing types.</string>
+    <string name="ui_device_reading_file_line_failed_arg0">Device reading file line failed: ${arg0}</string>
+    <string name="ui_unable_to_save_the_downloaded_content">Unable to save the downloaded content.</string>
+    <string name="ui_device_session_heartbeat_failed_consecutive_arg0_message_arg1">Device session heartbeat failed: consecutive = ${arg0} message = ${arg1}</string>
+    <string name="ui_shared_stream_reading_range_exceeds_long_stream_limit_arg0">Shared stream reading range exceeds long stream limit: ${arg0}</string>
+    <string name="ui_invalid_segment_size_for_local_upload">Invalid segment size for local upload</string>
+    <string name="ui_lan_beacon_listens_port_arg0">LAN beacon listens: port=${arg0}</string>
+    <string name="ui_device_query_failed_arg0">Device query failed: ${arg0}</string>
+    <string name="ui_remote_reject_issuing_access_token">Remote reject issuing access token</string>
+    <string name="ui_device_session_write_stream_failed_arg0_path_arg1_message_arg2">Stream = ${arg0} path = ${arg1} message = ${arg2}</string>
+    <string name="ui_remote_rejected_connection_request">Remote rejected connection request</string>
+    <string name="ui_webdav_creates_a_directory_arg0">WebDav creates a directory: ${arg0}</string>
+    <string name="ui_device_session_read_stream_completed_arg0_path_arg1">Stream = ${arg0} path = ${arg1}</string>
+    <string name="ui_send_file_stream_control_message_successfully_remote_arg0_transferid_arg1">Send file stream control message successfully: remote=${arg0} transferId=${arg1} type=PayloadComplete</string>
+    <string name="ui_download_script">Download script</string>
+    <string name="ui_create_a_bookmark_error_arg0">Create a bookmark error: ${arg0}</string>
+    <string name="ui_device_session_open_unauthorized_stream_arg0_kind_arg1">Device session: OPEN UNAUTHORIZED: stream = ${arg0} kind = ${arg1}</string>
+    <string name="ui_http_webrtc_signaling_connection_is_canceled_arg0">HTTP WebRTC signaling connection is canceled: ${arg0}</string>
+    <string name="ui_cleanup_incomplete_uploads_failed">Clean up failed uploads</string>
+    <string name="ui_long_flow_upload_failed_preparing_to_rollback_slices_to_complete_arg0">Long flow upload failed, preparing to rollback slices to complete: ${arg0}</string>
+    <string name="ui_backup_read_length_mismatch">Backup read length mismatch</string>
+    <string name="ui_s3_upload_chunk_failed_response_missing_etag">S3 upload chunk failed: response missing ETag</string>
+    <string name="ui_device_session_open_cannot_decode_stream_arg0">Device session OPEN cannot decode: stream=${arg0}</string>
+    <string name="ui_line_number_exceeds_file_range">Line number exceeds file range.</string>
+    <string name="ui_device_session_authentication_is_invalid_cleaning_connections">Device session authentication is invalid, cleaning connections.</string>
+    <string name="ui_update_bookmark_failed_arg0">Update bookmark failed: ${arg0}</string>
+    <string name="ui_target_path_and_directory_conflict">Target path and directory conflict.</string>
+    <string name="ui_get_bookmark_failed_http_arg0_arg1">Get bookmark failed: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_batch_file_directory_plan_direction_arg0_arg1">Batch file directory plan: direction = ${arg0}-&gt;${arg1}</string>
+    <string name="ui_select_folder">Select folder</string>
+    <string name="ui_remove_response_count_arg0">Remove response: count=${arg0}</string>
+    <string name="ui_access_verification">Access verification</string>
+    <string name="ui_total_file_count">Total file count:</string>
+    <string name="ui_the_disk_is_unavailable">The disk is unavailable.</string>
+    <string name="ui_revert_log_page_size_incompatibility">Revert log page size incompatibility</string>
+    <string name="ui_device_session_write_stream_finalize_failed_arg0_message_arg1">Stream = ${arg0} message = ${arg1}</string>
+    <string name="ui_missing_return_data">Missing return data</string>
+    <string name="ui_delete_failed_http_arg0_message_arg1">HTTP ${arg0} ${arg1}</string>
+    <string name="ui_file_task_execution_failed_task_arg0_type_arg1">File task execution failed: task = ${arg0} type = ${arg1}</string>
+    <string name="ui_share_replication_request_exception">Share replication request exception</string>
+    <string name="ui_failed_to_modify">Failed to modify</string>
+    <string name="ui_shared_conversation_cannot_read">Shared conversation cannot read</string>
+    <string name="ui_search_results_do_not_match_the_current_editing_content_please_re_search">Search results do not match the current editing content, please re-search.</string>
+    <string name="ui_smb_operation_failed">SMB operation failed.</string>
+    <string name="ui_download_waiting_timeout">Download waiting timeout</string>
+    <string name="ui_device_conversation_ended_notifycancel_arg0">Device conversation ended: notifyCancel=${arg0}</string>
+    <string name="ui_webdav_copy_successful_arg0_arg1">WebDav Copy successful: ${arg0} -&gt; ${arg1}</string>
+    <string name="ui_save_as">Save as</string>
+    <string name="ui_parameter_renaming_is_invalid">Parameter renaming is invalid.</string>
+    <string name="ui_http_header_too_long">HTTP header too long</string>
+    <string name="ui_device_session_write_stream_flush_arg0_path_arg1_offset_arg2_length_arg3">Stream = ${arg0} path = ${arg1} offset = ${arg2} length = ${arg3}</string>
+    <string name="ui_read_the_network_path_failed">Read the network path failed.</string>
+    <string name="ui_get_file_by_path_arg0">Get file by path: ${arg0}</string>
+    <string name="ui_unknown_error">Unknown error</string>
+    <string name="editor_statistics_keyword_length_exceeds_arg0_bytes">Keyword length cannot exceed ${arg0} bytes</string>
+    <string name="ui_remote_is_offline">Remote is offline</string>
+    <string name="ui_invalid_range">Invalid range</string>
+    <string name="ui_no_permission_to_adjust_the_bookmark_order">No permission to adjust the bookmark order</string>
+    <string name="ui_insertion_range_exceeds_the_shared_block_limit">Insertion range exceeds the shared block limit.</string>
+    <string name="ui_the_file_cannot_be_shared_arg0">The file cannot be shared: ${arg0}</string>
+    <string name="ui_the_device_has_been_disconnected_from_the_unknown_device">The device has been disconnected from the unknown device.</string>
+    <string name="ui_response_missing_file_information">Response missing file information</string>
+    <string name="ui_the_log_file_cannot_be_verified_corresponding_to_the_source_file">The log file cannot be verified corresponding to the source file.</string>
+    <string name="ui_read_range_failed_http_arg0_arg1">Read range failed: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_device_session_id_arg0_type_arg1">Device session: id=${arg0} type=${arg1}</string>
+    <string name="ui_automatic_receipt_of_target_path_retrieval_failed_arg0">Automatic receipt of target path retrieval failed: ${arg0}</string>
+    <string name="ui_shared_auto_save_copy_task_failed_task_arg0_dest_arg1">Shared auto save copy task failed: task = ${arg0}, dest = ${arg1}</string>
+    <string name="ui_search_keywords_cannot_exceed_arg0">Search keywords cannot exceed ${arg0}</string>
+    <string name="ui_no_permission_to_write_to_that_path">No permission to write to that path.</string>
+    <string name="network_s3_complete_multipart_upload_failed">S3 component upload failed.</string>
+    <string name="ui_shared_authorization_has_been_revoked">Shared authorization has been revoked.</string>
+    <string name="ui_no_recoverable_edit_records">No recoverable edit records.</string>
+    <string name="ui_shared_root_directory_cannot_be_deleted">Shared root directory cannot be deleted</string>
+    <string name="ui_device_retrieves_bookmark_failure_arg0">Device retrieves bookmark failure: ${arg0}</string>
+    <string name="ui_webrtc_signaling_connection_is_canceled_arg0">WebRTC signaling connection is canceled: ${arg0}</string>
+    <string name="ui_directory_error">Directory error</string>
+    <string name="ui_long_flow_download_segment_stop_arg0">Long flow download segment stop: ${arg0}</string>
+    <string name="ui_ftp_list_failed_arg0">FTP list failed: ${arg0}</string>
+    <string name="ui_preparing_files_api">Preparing files (API)</string>
+    <string name="ui_redirecting_to_a_location_that_does_not_comply_with_security_rules">Redirecting to a location that does not comply with security rules.</string>
+    <string name="ui_keywords_cannot_exceed_arg0">Keywords cannot exceed ${arg0}.</string>
+    <string name="ui_file_size_has_changed_skip_upload_src_arg0">File size has changed, skip upload: src=${arg0},</string>
+    <string name="ui_device_session_client_connection_host_arg0_port_arg1">Device session client connection: host = ${arg0} port = ${arg1}</string>
+    <string name="ui_s3_upload_partition_does_not_exist">S3 upload partition does not exist.</string>
+    <string name="ui_device_session_heartbeat_stops_and_disconnects_consecutive_arg0">Device session heartbeat stops and disconnects: consecutive = ${arg0}</string>
+    <string name="ui_upload_completed_arg0_result_arg1">Upload completed: ${arg0} Result = ${arg1}</string>
+    <string name="ui_streamed_download">Streamed download</string>
+    <string name="ui_device_session_client_missing_alpn_arg0_host_arg1">Device session client missing ALPN ${arg0}: host=${arg1}</string>
+    <string name="ui_directory_cannot_be_used_as_an_editor_content_source">Directory cannot be used as an editor content source</string>
+    <string name="ui_no_visible_projects">No visible projects.</string>
+    <string name="ui_lan_beacon_udp_send_failed_dest_arg0_message_arg1">LAN beacon UDP send failed: dest=${arg0} message=${arg1}</string>
+    <string name="ui_device_copy_control_exception_arg0">Device copy control exception: ${arg0}</string>
+    <string name="ui_s3_arg0_fails_arg1">S3 ${arg0} fails: ${arg1}</string>
+    <string name="ui_batch_small_files_uploaded_and_returned_with_failure">Batch small files uploaded and returned with failure</string>
+    <string name="ui_file_information_retrieved_successfully_by_path_name_arg0">File information retrieved successfully by path + name: ${arg0}</string>
+    <string name="ui_archive_directory_cannot_contain_data">Archive directory cannot contain data</string>
+    <string name="ui_read_range_not_returned_data">Read range not returned data.</string>
+    <string name="ui_archive_file_size_has_changed">Archive file size has changed</string>
+    <string name="ui_failed_to_retrieve_file_information_by_path_http_arg0_arg1">Failed to retrieve file information by path: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_shared_root_directory_cannot_be_renamed">Shared root directory cannot be renamed</string>
+    <string name="ui_read_the_target_directory_failed">Read the target directory failed.</string>
+    <string name="ui_the_webrtc_gateway_is_not_initialized">The WebRTC gateway is not initialized.</string>
+    <string name="ui_search_range_exceeds_the_file">Search range exceeds the file.</string>
+    <string name="ui_the_percentage_must_be_between_0_and_100">The percentage must be between 0 and 100.</string>
+    <string name="ui_save_before_verifying_file_version">Save before verifying file version</string>
+    <string name="ui_release_to_upload_current_directory">Unzip to current directory</string>
+    <string name="ui_client_traversal_path_arg0">Path = ${arg0}</string>
+    <string name="ui_adjusting_bookmark_order_failed_arg0">Adjusting bookmark order failed: ${arg0}</string>
+    <string name="ui_failed_to_write_temporary_thumbnail_file">Failed to write temporary thumbnail file</string>
+    <string name="ui_switch_launcher_icon_failed">Switch Launcher icon failed.</string>
+    <string name="ui_endpoint_cannot_be_empty">Endpoint cannot be empty</string>
+    <string name="ui_shared_small_files_archive_download_failed_revert_incomplete_entries_to">Shared small files archive download failed, revert incomplete entries to copy files one by one: ${arg0}</string>
+    <string name="ui_not_supported_for_archiving_and_reading_directories">Not supported for archiving and reading directories.</string>
+    <string name="ui_request_to_share_device_was_denied_arg0">Request to share device was denied: ${arg0}</string>
+    <string name="ui_path_invalid">Path invalid.</string>
+    <string name="ui_same_directory_copy_must_be_executed_as_file_task">Same directory copy must be executed as file task.</string>
+    <string name="ui_insert_block_error_arg0">Insert block error: ${arg0}</string>
+    <string name="ui_path_cannot_be_empty">Path cannot be empty</string>
+    <string name="ui_home">Home</string>
+    <string name="ui_not_supported_for_copying">Not supported for copying.</string>
+    <string name="ui_s3_multipart_upload_complete_arg0">S3 multipart upload complete: ${arg0}</string>
+    <string name="ui_unable_to_create_an_editor_backup">Unable to create an editor backup</string>
+    <string name="ui_list_of_paths_failed_http_arg0_arg1">List of paths failed: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_unable_to_access_hidden_file_arg0">Unable to access hidden file: ${arg0}</string>
+    <string name="ui_link_download_error_arg0">Link download error: ${arg0}</string>
+    <string name="ui_start_long_stream_upload_arg0_size_arg1">Start uploading: ${arg0} size = ${arg1}</string>
+    <string name="ui_refresh_page_to_view_latest_file_description">Refresh the page to view the latest file.</string>
+    <string name="ui_device_bookmark_creation_failed_arg0">Device bookmark creation failed: ${arg0}</string>
+    <string name="error_write_metadata_invalid">Metadata insertion failed</string>
+    <string name="ui_folder_creation_exception_arg0">Folder creation exception: ${arg0}</string>
+    <string name="ui_stop_sharing_service_failed_arg0">Stop sharing service failed: ${arg0}</string>
+    <string name="ui_file_size_cannot_be_negative">File size cannot be negative.</string>
+    <string name="ui_link_share_script_completed">Completed!</string>
+    <string name="ui_shared_small_files_archive_files_arg0_remaining_arg1">Shared small files archive: files = ${arg0}, remaining = ${arg1}</string>
+    <string name="ui_read_file_range_length_mismatch_expect_arg0_actual_arg1_range_arg2_arg3">Read file range length mismatch: expect = ${arg0}, actual = ${arg1}, range = ${arg2}-${arg3}</string>
+    <string name="ui_webrtc_signaling_connection_ended_arg0">WebRTC signaling connection ended: ${arg0}</string>
+    <string name="ui_the_file_is_being_loaded">The file is being loaded.</string>
+    <string name="ui_link_sharing_ticket_has_been_exchanged_clientid_arg0">Link sharing ticket has been exchanged: clientId=${arg0}</string>
+    <string name="ui_device_session_receives_goaway">Device session receives GOAWAY</string>
+    <string name="ui_return_file_list">Return file list</string>
+    <string name="ui_shared_renaming_cannot_cross_the_authorization_directory">Shared renaming cannot cross the authorization directory.</string>
+    <string name="ui_download_zip">Download ZIP</string>
+    <string name="ui_get_root_path_client">Get root path (client)</string>
+    <string name="ui_path_traversal_exception_arg0">Path traversal exception: ${arg0}</string>
+    <string name="ui_current_search_results_have_expired_please_re_search">Current search results have expired, please re-search</string>
+    <string name="ui_the_network_storage_connection_has_failed">The network storage connection has failed.</string>
+    <string name="ui_device_tls_certificate_fingerprint_does_not_match">Device TLS certificate fingerprint does not match.</string>
+    <string name="ui_insert_block_failed_path_arg0_idx_arg1">Insert block failed: path=${arg0}, idx=${arg1}</string>
+    <string name="ui_the_connection_to_the_device_arg0_has_been_disconnected_please_manually">The connection to the device ${arg0} has been disconnected, please manually reconnect.</string>
+    <string name="legacy_task_progress_percent_pattern">Progress (%)</string>
+    <string name="ui_open_arg0_in_the_browser">Open ${arg0} in the browser</string>
+    <string name="ui_file_details">File details</string>
+    <string name="ui_remove_directory_error_arg0">Remove directory error: ${arg0}</string>
+    <string name="ui_line_conversion_is_invalid">Line conversion is invalid.</string>
+    <string name="ui_device_session_heartbeat_start_id_arg0">Device session heartbeat start: id=${arg0}</string>
+    <string name="ui_shared_styles_not_found_styles_shared_styles_css">Shared styles not found: styles/shared-styles.css</string>
+    <string name="ui_upload_target_exceeds_shared_directory_or_contains_symbolic_links">Upload target exceeds shared directory or contains symbolic links.</string>
+    <string name="ui_get_file_by_path_and_name_arg0_arg1">Get file by path and name: ${arg0}/\${arg1}</string>
+    <string name="ui_failed_to_retrieve">Failed to retrieve</string>
+    <string name="ui_file_does_not_exist_cannot_rename">File does not exist, cannot rename</string>
+    <string name="ui_jump_to_the_main_content">Jump to the main content</string>
+    <string name="ui_read_file_line_successfully_path_arg0_lines_arg1">Read file line successfully: path = ${arg0}, lines = ${arg1}</string>
+    <string name="ui_s3_download_success_arg0">S3 Download Success: ${arg0}</string>
+    <string name="ui_archive_file_length_invalid">Archive file length invalid.</string>
+    <string name="ui_device_creation_directory_failed_arg0">Device creation directory failed: ${arg0}</string>
+    <string name="ui_the_latest_file_version_cannot_be_read">The latest file version cannot be read.</string>
+    <string name="ui_shared_path_cannot_pass_through_symbolic_links">Shared path cannot pass through symbolic links.</string>
+    <string name="ui_not_supporting_file_recovery">Not supporting file recovery</string>
+    <string name="ui_device_lacks_tls_certificate_fingerprint_cannot_establish_session_connection">Device lacks TLS certificate fingerprint, cannot establish session connection.</string>
+    <string name="ui_link_sharing_traversal_exception_arg0">Link sharing traversal exception: ${arg0}</string>
+    <string name="ui_the_current_web_file_contains_only_metadata_which_cannot_be_read">The current Web file contains only metadata, which cannot be read.</string>
+    <string name="ui_port_d_is_already_occupied_please_change_the_port_in_the_settings_and_retry">Port (\d+) is already occupied. Please change the port in the settings and retry, or close the application using the occupied port.</string>
+    <string name="ui_list_the_path_request_for_a_sudden_connection_exception_preparing_retry">List the path request for a sudden connection exception, preparing retry</string>
+    <string name="ui_api_request_file_does_not_exist_arg0">API request file does not exist: ${arg0}</string>
+    <string name="ui_empty_file_cannot_contain_data">Empty file cannot contain data</string>
+    <string name="ui_single_read_of_large_data">Single read of large data.</string>
+    <string name="ui_shared_read_range_failed_http_arg0_arg1">Shared read range failed: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_only_metadata">Only metadata</string>
+    <string name="ui_temporary_file_cannot_be_created">Temporary file cannot be created</string>
+    <string name="ui_total_success_rate">Total success rate:</string>
+    <string name="ui_the_current_shared_directory_does_not_support_file_uploads">The current shared directory does not support file uploads.</string>
+    <string name="ui_create_file_backup_failed">Create file backup failed.</string>
+    <string name="ui_shared_files_as_read_only">Shared files as read-only</string>
+    <string name="ui_shared_read_range_exception_arg0">Shared read range exception: ${arg0}</string>
+    <string name="ui_delete_the_remaining_task">Delete the remaining task.</string>
+    <string name="ui_s3_copy_failed_response_missing_copyobjectresult">S3 Copy failed: Response missing CopyObjectResult</string>
+    <string name="ui_the_file_is_saved_locally_not_in_memory">The file is saved locally, not in memory.</string>
+    <string name="ui_text_editing_content_cannot_exceed_arg0_bytes">Text editing content cannot exceed ${arg0} bytes</string>
+    <string name="ui_connection_closed">Connection closed.</string>
+    <string name="ui_close_the_upload_progress_dialog">Close the upload progress dialog</string>
+    <string name="ui_shared_content">Shared content</string>
+    <string name="ui_shared_read_range_request_exception">Shared read range request exception</string>
+    <string name="ui_rename_information_cannot_be_empty">Rename information cannot be empty</string>
+    <string name="ui_webdav_upload_failed_http_arg0_arg1">WebDav upload failed: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_target_device_data_channel_not_opened">Target device data channel not opened.</string>
+    <string name="ui_allowed_to_upload">Allowed to upload</string>
+    <string name="ui_the_current_page_boundary_contains_cross_page_characters_and_direct">The current page boundary contains cross-page characters, and direct modification is not allowed.</string>
+    <string name="ui_upload_target_is_not_a_directory">Upload target is not a directory.</string>
+    <string name="ui_archive_file_path_duplication_arg0">Archive file path duplication: ${arg0}</string>
+    <string name="ui_ftp_stream_download_failed_arg0">FTP stream download failed: ${arg0}</string>
+    <string name="ui_gbk_mapping_resources_contain_extra_data">GBK mapping resources contain extra data</string>
+    <string name="ui_editing_tasks_cannot_be_empty">Editing tasks cannot be empty</string>
+    <string name="ui_read_range_exceeds_single_block_limit_arg0">Read range exceeds single block limit: ${arg0}</string>
+    <string name="ui_failed_to_retrieve_shared_list">Failed to retrieve shared list.</string>
+    <string name="ui_insert_range_exceeds_device_direct_block_limit_arg0">Insert range exceeds device direct block limit: ${arg0}</string>
+    <string name="ui_device_session_tls_complete_remote_arg0_alpn_arg1">Device session TLS complete: remote=${arg0} alpn=${arg1}</string>
+    <string name="ui_share_connection_established_share_id_arg0">ShareId=${arg0}</string>
+    <string name="ui_no_permission_to_read_the_file">No permission to read the file.</string>
+    <string name="legacy_service_failed_to_start_pattern">^(.+) failed to start$</string>
+    <string name="ui_link_share_break">Link share break</string>
+    <string name="ui_insert_bytes_must_be_a_positive_number">Insert bytes must be a positive number</string>
+    <string name="ui_directory_browsing_path_arg0">Directory browsing: path=${arg0}</string>
+    <string name="ui_device_session_rpc_returns_method_arg0_status_arg1_payload_arg2">Device session RPC returns: method=${arg0} status=${arg1} payload=${arg2}</string>
+    <string name="ui_file_path_invalid">File path invalid.</string>
+    <string name="legacy_symbolic_link_marker">Symbol link</string>
+    <string name="ui_webdav_rename_start_arg0_arg1">WebDav rename start: ${arg0} -&gt; ${arg1}</string>
+    <string name="ui_socket_write_failed">Socket write failed</string>
+    <string name="ui_invalid_replacement_content">Invalid replacement content</string>
+    <string name="ui_ftp_connected_arg0_arg1">FTP connected: ${arg0}:${arg1}</string>
+    <string name="ui_file_does_not_exist">File does not exist.</string>
+    <string name="ui_no_permission_to_read_the_directory">No permission to read the directory.</string>
+    <string name="ui_create_folder_failed">Create folder failed.</string>
+    <string name="ui_enter_the_access_password">Enter the access password</string>
+    <string name="ui_shared_small_file_batch_plan_files_arg0_archived_arg1">Shared small file batch plan: files=${arg0}, archived=${arg1}</string>
+    <string name="ui_system_shares_should_be_processed_locally">System shares should be processed locally.</string>
+    <string name="ui_link_share_list_failed_http_arg0_arg1">Link share list failed: HTTP ${arg0} ${arg1}</string>
+    <string name="editor_search_keyword_length_exceeds_arg0_bytes">Keyword length cannot exceed ${arg0} bytes</string>
+    <string name="ui_device_internal_copy_error_arg0">Device internal copy error: ${arg0}</string>
+    <string name="ui_source_file_disappeared_skip_remaining_chunks_path_arg0_index_arg1">Path=${arg0}, idx=${arg1}</string>
+    <string name="ui_archive_relative_path_cannot_contain_parent_directory">Archive relative path cannot contain parent directory</string>
+    <string name="ui_download_result_missing_published_path">Download result missing published path.</string>
+    <string name="ui_download_file">Download file:</string>
+    <string name="ui_shared_devices_lack_tls_certificate_fingerprint_preventing_https_connection">Shared devices lack TLS certificate fingerprint, preventing HTTPS connection.</string>
+    <string name="ui_s3_download_skip_local_already_complete_arg0">S3 Download Skip (Local already complete): ${arg0}</string>
+    <string name="ui_linkshare_does_not_support_creating_folders">LinkShare does not support creating folders.</string>
+    <string name="ui_task_details">Task details</string>
+    <string name="ui_create_folder_request_for_temporary_connection_failure_retrying">Create folder request for temporary connection failure, retrying:</string>
+    <string name="ui_shared_endpoint_points_to_the_local_machine">Shared endpoint points to the local machine</string>
+    <string name="ui_http_file_sharing_service_has_stopped">HTTP file sharing service has stopped</string>
+    <string name="ui_reading_range_error_arg0">Reading range error: ${arg0}</string>
+    <string name="ui_shared_device_tls_certificate_fingerprint_mismatch">Shared device TLS certificate fingerprint mismatch</string>
+    <string name="ui_failed_to_retrieve_file_information_by_path_and_name_http_arg0_arg1">Failed to retrieve file information by path and name: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_not_found_file">Not found file.</string>
+    <string name="ui_long_flow_download_range_failed_http_arg0_arg1">Long flow download range failed: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_device_session_read_stream_started_arg0_path_arg1_start_arg2_end_arg3">Stream = ${arg0} path = ${arg1} start = ${arg2} end = ${arg3}</string>
+    <string name="ui_s3_rename_succeeded_arg0_arg1">S3 rename succeeded: ${arg0} -&gt; ${arg1}</string>
+    <string name="ui_long_flow_download_completed_arg0_results_true">Long flow download completed: ${arg0} results=true</string>
+    <string name="ui_upload_chunk_missing_start_file">Upload chunk missing start file</string>
+    <string name="ui_security_connection_failed">Security connection failed.</string>
+    <string name="ui_upload_mismatched_chunk_length">Upload mismatched chunk length.</string>
+    <string name="legacy_share_file_save_failed_message_pattern">^From (.+) file saved failed: (.+)\nSave path: (.+)$</string>
+    <string name="ui_send_data_failed">Send data failed.</string>
+    <string name="ui_editor_saved_failed">Editor saved failed.</string>
+    <string name="ui_cancel_request_batch">Cancel request batch</string>
+    <string name="ui_ios_raw_tls_file_sharing_service_stopped">iOS raw TLS file-sharing service stopped</string>
+    <string name="legacy_share_link_access_request_pattern">^(.+) Request to share content via link.</string>
+    <string name="ui_invalid_block_size">Invalid block size</string>
+    <string name="ui_webdav_delete_failed_http_arg0_arg1">WebDav delete failed: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_account_device_connection_failed_arg0">Account-device-connection-failed: ${arg0}</string>
+    <string name="ui_read_range_exceeds_device_direct_connection_block_arg0">Read range exceeds device direct connection block: ${arg0}</string>
+    <string name="ui_warning_the_directory_is_empty_and_continuing_may_overwrite_files">Warning: The directory is empty, and continuing may overwrite files.</string>
+    <string name="ui_the_device_has_not_established_an_http_connection">The device has not established an HTTP connection.</string>
+    <string name="ui_source_file_disappeared_skip_upload_arg0_destination_arg1">Src=${arg0} dest=${arg1}</string>
+    <string name="ui_target_already_exists_arg0">Target already exists: ${arg0}</string>
+    <string name="ui_byte_offset_exceeds_file_range">Byte offset exceeds file range</string>
+    <string name="ui_download_canceled">Download canceled</string>
+    <string name="ui_file_retrieved_successfully_arg0">File retrieved successfully: ${arg0}</string>
+    <string name="ui_please_enter_the_shared_password_provided_by_the_device_owner_the_password">Please enter the shared password provided by the device owner. The password will not be saved.</string>
+    <string name="ui_link_sharing_disk_unavailable_or_no_permissions_arg0">Link sharing disk unavailable or no permissions: ${arg0}</string>
+    <string name="ui_raw_tls_file_sharing_service_has_stopped">Raw TLS file sharing service has stopped.</string>
+    <string name="ui_add_file_content_failed_http_arg0_arg1">Add file content failed: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_long_flow_download_failed_preparing_to_rollback_and_complete_arg0">Long flow download failed, preparing to rollback and complete: ${arg0}</string>
+    <string name="ui_read_task_queue_partition_failed_taskkey_arg0_path_arg1">Read task queue partition failed: taskKey = ${arg0}, path = ${arg1}</string>
+    <string name="ui_no_account_device_connection_proof_can_be_generated">No account device connection proof can be generated.</string>
+    <string name="ui_link_share_script_create_directory">Create directory</string>
+    <string name="ui_root_path_exception_arg0">Root path exception: ${arg0}</string>
+    <string name="ui_shared_connection_skipped_action_arg0_deviceid_arg1">Shared connection skipped: action = ${arg0}, deviceId = ${arg1}</string>
+    <string name="ui_s3_download_service_end_range_not_satisfiable_considered_complete_arg0">S3 Download (Service End Range Not Satisfiable, Considered Complete): ${arg0}</string>
+    <string name="ui_no_available_script">No available script</string>
+    <string name="ui_the_file_has_changed_so_only_restore_for_review_or_save_as">The file has changed, so only restore for review or save as</string>
+    <string name="ui_s3_copy_failed_server_returned_an_error_in_the_successful_state">S3 Copy failed: Server returned an error in the successful state.</string>
+    <string name="ui_failed_to_add_file_content_arg0">Failed to add file content: ${arg0}</string>
+    <string name="ui_download_failed_file">Download failed file:</string>
+    <string name="ui_ios_linksharerawhttpserver_arg0_has_stopped">iOS LinkShareRawHttpServer(${arg0}) has stopped</string>
+    <string name="ui_current_network_protocol_does_not_support_remote_single_file_replication">Current network protocol does not support remote single-file replication: ${arg0} -&gt; ${arg1}</string>
+    <string name="ui_local_file_reading_length_mismatch_path_arg0">Local file reading length mismatch: path=${arg0}</string>
+    <string name="ui_cannot_create_a_line_index_cache">Cannot create a line index cache.</string>
+    <string name="ui_shared_small_files_archive_download_failed_http_arg0_arg1">Shared small files archive download failed: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_s3_creates_a_directory_tag_successfully_arg0">S3 creates a directory tag successfully: ${arg0}</string>
+    <string name="ui_tls_handshake_host_arg0_port_arg1">TLS handshake: host=${arg0} port=${arg1}</string>
+    <string name="ui_device_conversation_read_end_role_arg0_message_arg1">Device conversation read end: role=${arg0} message=${arg1}</string>
+    <string name="legacy_send_file_or_folder_request_pattern">^(.+) Request to send file or folder to you.</string>
+    <string name="ui_not_allowed_to_read_write_symbolic_links_arg0">Not allowed to read/write symbolic links: ${arg0}</string>
+    <string name="ui_file_retrieval_failed_http_arg0_arg1">File retrieval failed: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_upload_request_missing_api_identifier">Upload request missing API identifier.</string>
+    <string name="ui_regular_search_results_have_expired_please_re_search">Regular search results have expired, please re-search</string>
+    <string name="ui_archive_file_length_exceeds_the_threshold">Archive file length exceeds the threshold.</string>
+    <string name="ui_add_the_list_of_authorized_items_arg0">Add the list of authorized items: ${arg0}</string>
+    <string name="ui_http_header_too_many">HTTP header too many</string>
+    <string name="ui_s3_copy_failed">S3 Copy failed</string>
+    <string name="ui_archive_header_ends_before">Archive header ends before</string>
+    <string name="ui_timeout_for_file_stream_result">Timeout for file stream result</string>
+    <string name="ui_send_signal_failure_type_arg0_to_arg1_arg2">Send signal failure: type ${arg0} to ${arg1} ${arg2}</string>
+    <string name="ui_replace_the_length_mismatch">Replace the length mismatch.</string>
+    <string name="ui_ignore_root_directory_arg0">Ignore root directory: ${arg0}</string>
+    <string name="ui_device_failed_to_retrieve_file_list_arg0">Device failed to retrieve file list: ${arg0}</string>
+    <string name="ui_smb_is_connected_arg0_share_arg1">SMB is connected: ${arg0} share=${arg1}</string>
+    <string name="ui_client_list_request_path_arg0">Client list request: path=${arg0}</string>
+    <string name="ui_no_access_rights">No access rights.</string>
+    <string name="ui_webdav_copy_start_arg0_arg1">WebDav Copy Start: ${arg0} -&gt; ${arg1}</string>
+    <string name="ui_adjust_the_length_of_the_content_to_match_the_size_of_the_declaration">Adjust the length of the content to match the size of the declaration.</string>
+    <string name="ui_server_requires_authentication">Server requires authentication.</string>
+    <string name="ui_the_selection_area_is_invalid">The selection area is invalid.</string>
+    <string name="task_copy_request_ended">Request ended</string>
+    <string name="ui_start_long_stream_download_arg0_size_arg1">Start downloading: ${arg0} size = ${arg1}</string>
+    <string name="ui_remote_access_token_not_issued">Remote access token not issued</string>
+    <string name="legacy_upload_file_or_folder_request_pattern">^(.+) Request to upload file or folder.</string>
+    <string name="ui_directory_created_successfully_path_arg0">Directory created successfully: path=${arg0}</string>
+    <string name="webrtc_signaling_not_connected">WebRTC signaling not connected</string>
+    <string name="ui_room_id_invalid_base64_url_256_bit">Room ID invalid (base64 URL 256-bit)</string>
+    <string name="ui_create_a_folder">Create a folder.</string>
+    <string name="ui_initialization_of_ftp_client_failed">Initialization of FTP client failed</string>
+    <string name="ui_failed_to_delete_from_s3">Failed to delete from S3</string>
+    <string name="ui_there_is_no_such_thing">There is no such thing</string>
+    <string name="ui_share_file_and_folder_lists">Share file and folder lists</string>
+    <string name="ui_target_directory_arg0_target_dir_does_not_exist_creating">Target directory (${arg0}TARGET_DIR) does not exist, creating...</string>
+    <string name="ui_not_allowed_to_read_write_symbolic_links">Not allowed to read/write symbolic links</string>
+    <string name="ui_unable_to_create_a_parent_directory">Unable to create a parent directory</string>
+    <string name="ui_small_files_are_uploaded_and_failed_so_revert_to_file_copy_arg0">Small files are uploaded and failed, so revert to file copy: ${arg0}</string>
+    <string name="ui_read_file_line_client_path_arg0">Read file line (client): path=${arg0}</string>
+    <string name="network_s3_stream_download_failed">Stream download failed</string>
+    <string name="ui_archive_file_write_failure">Archive file write failure</string>
+    <string name="ui_check_path_exists_http_arg0_arg1">Check path exists: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_users_confirmed_that_the_file_will_be_continued_downloading">Users confirmed that the file will be continued downloading...</string>
+    <string name="ui_webdav_creates_a_directory_successfully_arg0">WebDav creates a directory successfully: ${arg0}</string>
+    <string name="ui_upload_permission_request_has_been_denied">Upload permission request has been denied.</string>
+    <string name="ui_link_share_list_exception_arg0">Link share list exception: ${arg0}</string>
+    <string name="ui_s3_bucket_cannot_be_empty">S3 Bucket cannot be empty.</string>
+    <string name="ui_application_notification_is_visible_skip_system_notification_requestid_arg0">Application notification is visible, skip system notification: requestId=${arg0}</string>
+    <string name="ui_webrtc_host_discovery_failed_arg0">WebRTC host discovery failed: ${arg0}</string>
+    <string name="ui_ftp_server_does_not_support_server_replication_arg0">FTP server does not support server replication: ${arg0}</string>
+    <string name="ui_this_content_requires_a_password_to_access">This content requires a password to access.</string>
+    <string name="ui_root_directory_list_count_arg0">Root directory list: count=${arg0}</string>
+    <string name="ui_insert_data_size_and_declaration_block_length_mismatch">Insert data size and declaration block length mismatch.</string>
+    <string name="ui_upload_completed">Upload completed.</string>
+    <string name="ui_pagesize_must_be_greater_than_0">PageSize must be greater than 0</string>
+    <string name="ui_no_permission_to_delete_bookmarks">No permission to delete bookmarks.</string>
+    <string name="ui_shared_byte_stream_ends_before">Shared byte stream ends before</string>
+    <string name="webrtc_receiver_idle_request_retransmission_remote_arg0_transfer_id_arg1">Remote = ${arg0} transferId = ${arg1}</string>
+    <string name="ui_heartbeat_failed_to_connect_multiple_times_within_arg0_seconds_stopping_arg1">Heartbeat failed to connect multiple times within ${arg0} seconds, stopping: ${arg1}</string>
+    <string name="ui_enter_the_specific_shared_directory_and_upload">Enter the specific shared directory and upload</string>
+    <string name="ui_device_session_transmission_close_role_arg0">Device session transmission close: role=${arg0}</string>
+    <string name="ui_webrtc_signaling_has_been_closed">WebRTC signaling has been closed</string>
+    <string name="ui_webrtc_traverses_the_path_failed_remote_arg0_msg_arg1">WebRTC traverses the path failed: remote=${arg0}, msg=${arg1}</string>
+    <string name="ui_remove_bookmark_failure_http_arg0_arg1">Remove bookmark failure: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_to_switch_to_https">To switch to HTTPS</string>
+    <string name="ui_device_session_transmission_stop_role_arg0">Device session transmission stop: role=${arg0}</string>
+    <string name="ui_object_creation_failed">Object creation failed</string>
+    <string name="ui_device_information_invalid">Device information invalid.</string>
+    <string name="ui_smb_share_name_cannot_be_empty">SMB share name cannot be empty.</string>
+    <string name="ui_device_creation_folder_failed_arg0">Device creation folder failed: ${arg0}</string>
+    <string name="ui_device_connection_error_arg0">Device connection error: ${arg0}</string>
+    <string name="ui_the_session_limit_exceeds_arg0_mib">The session limit exceeds ${arg0} MiB.</string>
+    <string name="ui_device_session_denied_sending_goaway_remote_arg0">Device session denied, sending GOAWAY: remote=${arg0}</string>
+    <string name="ui_device_auto_connected_id_arg0_policy_arg1_account_arg2">Device auto-connected: id=${arg0} policy=${arg1} account=${arg2}</string>
+    <string name="legacy_share_connected_message_pattern">^Connected to shared content (.+).$</string>
+    <string name="ui_no_permission_to_access_directory">No permission to access directory</string>
+    <string name="ui_single_write_operation_for_large_data">Single write operation for large data.</string>
+    <string name="ui_copy_progress_interruption">Copy progress interruption</string>
+    <string name="ui_device_tls_certificate_fingerprint_is_empty">Device TLS certificate fingerprint is empty</string>
+    <string name="ui_lan_beacon_port_arg0_sessionport_arg1">LAN beacon: port = ${arg0} sessionPort = ${arg1}</string>
+    <string name="ui_start_missing_blocks_transferid_arg0_round_arg1_arg2">Start missing blocks: transferId = ${arg0} round = ${arg1} / ${arg2}</string>
+    <string name="ui_start_download_arg0_size_arg1">Start downloading: ${arg0} size = ${arg1}</string>
+    <string name="ui_s3_stream_download_successful_arg0">S3 stream download successful: ${arg0}</string>
+    <string name="ui_device_delete_directory_failed_arg0">Device delete directory failed: ${arg0}</string>
+    <string name="ui_device_connection_failed_arg0">Device connection failed: ${arg0}</string>
+    <string name="ui_s3_object_path_cannot_be_empty">S3 object path cannot be empty.</string>
+    <string name="ui_webdav_creates_a_directory_failed_arg0">WebDav creates a directory failed: ${arg0}</string>
+    <string name="ui_failed_to_create_s3_bucket">Failed to create S3 bucket</string>
+    <string name="legacy_share_file_saved_message_pattern">^From (.+) file saved to: (.+)$</string>
+    <string name="ui_webdav_stream_download_successful_arg0">WebDav stream download successful: ${arg0}</string>
+    <string name="ui_archive_relative_path_cannot_be_empty">Archive relative path cannot be empty</string>
+    <string name="ui_long_flow_upload_stop_arg0">Long flow upload stop: ${arg0}</string>
+    <string name="ui_file_too_large">File too large.</string>
+    <string name="ui_not_allowed_to_read_symbolic_links">Not allowed to read symbolic links</string>
+    <string name="ui_link_to_share_password_attempt_locked">Link to share password attempt locked.</string>
+    <string name="ui_connection_not_ready">Connection not ready.</string>
+    <string name="ui_shared_list_successful_count_arg0">Shared list successful: count=${arg0}</string>
+    <string name="ui_no_permission_to_create_bookmarks">No permission to create bookmarks</string>
+    <string name="ui_archive_total_exceeds_limit">Archive total exceeds limit.</string>
+    <string name="ui_file_has_been_modified_externally_please_reload_save_as_or_confirm_overwrite">File has been modified externally. Please reload, save as, or confirm overwrite.</string>
+    <string name="ui_create_the_continuation_status_file_failed">Create the continuation status file failed.</string>
+    <string name="ui_not_supported_reading_directories">Not supported reading directories.</string>
+    <string name="ui_list_path_exception_path_arg0_arg1">List path exception: path = ${arg0}, ${arg1}</string>
+    <string name="ui_no_right_to_access_hidden_files">No right to access hidden files</string>
+    <string name="ui_s3_creates_the_file_successfully_arg0">S3 creates the file successfully: ${arg0}</string>
+    <string name="ui_batch_download">Batch download</string>
+    <string name="ui_find_and_replace_failed_item">Find and replace failed item.</string>
+    <string name="ui_no_permission_to_create_a_directory">No permission to create a directory</string>
+    <string name="ui_webdav_copy_failed_http_arg0_arg1">WebDav Copy failed: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_generated_material_3_theme_variables_synchronized_with_compose">Generated Material 3 Theme Variables, synchronized with Compose</string>
+    <string name="ui_read_the_range_beyond_the_file_size">Read the range beyond the file size.</string>
+    <string name="ui_current_content_source_does_not_support_saving">Current content source does not support saving</string>
+    <string name="ui_small_files_are_being_archived_and_downloaded_but_the_download_failed_the">Small files are being archived and downloaded, but the download failed. The incomplete entries are being copied one by one: ${arg0}.</string>
+    <string name="ui_upload_files_and_folders">Upload files and folders.</string>
+    <string name="ui_read_length_mismatch_expect_arg0_header_arg1">Read length mismatch: expect=${arg0}, header=${arg1}</string>
+    <string name="ui_the_server_rejected_the_download_request">The server rejected the download request.</string>
+    <string name="ui_permission_settings">Permission settings</string>
+    <string name="ui_remove_exception_arg0">Remove exception: ${arg0}</string>
+    <string name="ui_the_disk_does_not_support_link_downloads">The disk does not support link downloads.</string>
+    <string name="ui_maxpendingeditbytes_must_be_greater_than_0">MaxPendingEditBytes must be greater than 0.</string>
+    <string name="ui_flow_reading_exceeds_the_devices_direct_stream_limit_arg0">Flow reading exceeds the device's direct stream limit: ${arg0}</string>
+    <string name="ui_path_file_information_retrieval_failed_arg0">Path file information retrieval failed: ${arg0}</string>
+    <string name="webrtc_http_signaling_not_connected">WebRTC signaling not connected</string>
+    <string name="ui_webdav_download_successful_arg0">WebDav download successful: ${arg0}</string>
+    <string name="ui_access_denied">Access denied.</string>
+    <string name="ui_task_path_src_arg0_dest_arg1">Task path: src=${arg0} dest=${arg1}</string>
+    <string name="ui_check_access">Check access</string>
+    <string name="ui_creating_webrtc_offer_failed_remote_arg0_arg1">Creating WebRTC offer failed: remote = ${arg0} ${arg1}</string>
+    <string name="ui_error_cannot_download_file">Error: cannot download file</string>
+    <string name="ui_download_range_write_failed_http_arg0_arg1">Download range write failed: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_webdav_stream_download_arg0">WebDav stream download: ${arg0}</string>
+    <string name="ui_local_file_does_not_exist_arg0">Local file does not exist: ${arg0}</string>
+    <string name="ui_device_delete_bookmark_failed_arg0">Device delete bookmark failed: ${arg0}</string>
+    <string name="ui_download_range_write_exception_arg0">Download range write exception: ${arg0}</string>
+    <string name="ui_the_image_size_cannot_be_read">The image size cannot be read.</string>
+    <string name="ui_save_file_failed">Save file failed.</string>
+    <string name="ui_forbidden_to_open_symbolic_links">Forbidden to open symbolic links.</string>
+    <string name="error_delete_path_empty">Delete the path.</string>
+    <string name="ui_redirecting_to_root_directory_arg0">Redirecting to root directory: ${arg0}</string>
+    <string name="ui_file_stream_result_channel_closed">File stream result channel closed.</string>
+    <string name="ui_connection_not_approved">Connection not approved.</string>
+    <string name="ui_file_task_queue_failed_task_arg0">File task queue failed: task=${arg0}</string>
+    <string name="ui_upload_chunk_reading_failed_path_arg0_idx_arg1">Upload chunk reading failed: path = ${arg0}, idx = ${arg1}</string>
+    <string name="ui_share_historical_metadata">Share historical metadata</string>
+    <string name="ui_source_path_missing_skip_copy_arg0_destination_arg1">Src = ${arg0} dest = ${arg1}</string>
+    <string name="ui_device_rpc_frame_too_big_arg0_b_exceeding_control_channel_limit_arg1_b">Device RPC frame too big: ${arg0}B, exceeding control channel limit ${arg1}B</string>
+    <string name="ui_update_bookmark_error_arg0">Update bookmark error: ${arg0}</string>
+    <string name="ui_maxcachedpages_must_be_greater_than_0">MaxCachedPages must be greater than 0.</string>
+    <string name="ui_unable_to_create_directory">Unable to create directory</string>
+    <string name="ui_target_buffer_length_mismatch">Target buffer length mismatch.</string>
+    <string name="ui_check_network_connection_and_retry">Check network connection and retry.</string>
+    <string name="ui_long_flow_upload_range_failed_http_arg0_arg1">Long flow upload range failed: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_the_file_size_changes_after_saving_the_range">The file size changes after saving the range.</string>
+    <string name="ui_read_failed">Read failed.</string>
+    <string name="ui_maxcommands_must_be_greater_than_0">MaxCommands must be greater than 0</string>
+    <string name="ui_invalid_chunked_request_body">Invalid chunked request body.</string>
+    <string name="ui_file_not_found_arg0">File not found: ${arg0}</string>
+    <string name="ui_search_failed">Search failed.</string>
+    <string name="ui_webdav_upload_start_arg0">WebDav upload start: ${arg0}</string>
+    <string name="ui_upload_read_length_mismatch_expected_arg0_actual_arg1">Expect=${arg0}, actual=${arg1}</string>
+    <string name="ui_unable_to_coordinate_reading_external_files">Unable to coordinate reading external files.</string>
+    <string name="ui_reading_metadata_for_shared_history_failed_path_arg0">Reading metadata for shared history failed: path=${arg0}</string>
+    <string name="ui_data_channel_empty_timeout">Data channel empty timeout</string>
+    <string name="ui_shared_list_business_failed_path_arg0">Shared list business failed: path=${arg0}</string>
+    <string name="legacy_permission_unauthorized_marker">Not authorized</string>
+    <string name="ui_no_trustworthy_metadata_for_remote_links_please_upgrade_the_remote_and_retry">No trustworthy metadata for remote links, please upgrade the remote and retry.</string>
+    <string name="ui_create_a_bookmark_failure_arg0">Create a bookmark failure: ${arg0}</string>
+    <string name="ui_opponent_is_preparing_a_file_please_wait_a_moment">Opponent is preparing a file, please wait a moment.</string>
+    <string name="ui_adjusting_bookmark_order_failed_http_arg0_arg1">Adjusting bookmark order failed: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_device_endpoint_unavailable">Device endpoint unavailable.</string>
+    <string name="ui_the_request_body_is_too_large">The request body is too large.</string>
+    <string name="ui_ios_external_file_reading_failed_type_arg0">iOS external file reading failed: type=${arg0}</string>
+    <string name="ui_cancel_request">Cancel request</string>
+    <string name="ui_webrtc_signaling_receiver_loop_exception_arg0">WebRTC signaling receiver loop exception: ${arg0}</string>
+    <string name="ui_unable_to_write_to_local_file">Unable to write to local file</string>
+    <string name="ui_shared_copy_failed_arg0">Shared copy failed: ${arg0}</string>
+    <string name="ui_webdav_stream_download_failed_arg0">WebDav stream download failed: ${arg0}</string>
+    <string name="ui_inserting_archive_file_failed_arg0">Inserting archive file failed: ${arg0}</string>
+    <string name="ui_upload_file_size_does_not_match">Upload file size does not match.</string>
+    <string name="ui_device_session_receives_rst_stream_arg0">Device session receives RST: stream=${arg0}</string>
+    <string name="ui_flow_download_failed">Flow download failed.</string>
+    <string name="ui_device_connection_via_webrtc_id_arg0">Device connection via WebRTC: id=${arg0}</string>
+    <string name="ui_the_current_platform_does_not_support_downloading_zip_files_you_can">The current platform does not support downloading ZIP files. You can download them using a script.</string>
+    <string name="ui_rename_response_count_arg0">Rename response: count=${arg0}</string>
+    <string name="ui_read_path_failed">Read path failed.</string>
+    <string name="ui_cancel_packaging">Cancel packaging</string>
+    <string name="ui_smb_connected_arg0_arg1_share_arg2">SMB connected: ${arg0}:${arg1} share=${arg2}</string>
+    <string name="ui_update_bookmark_successfully_id_arg0">Update bookmark successfully: id=${arg0}</string>
+    <string name="ui_shared_list_failed_http_arg0_arg1">Shared list failed: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_file_session_missing_source_version_information_please_reload">File session missing source version information, please reload.</string>
+    <string name="ui_arg0_files">${arg0} files</string>
+    <string name="ui_webdav_rename_failed_http_arg0_arg1">WebDAV rename failed: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_search_history_storage_unavailable">Search history storage unavailable</string>
+    <string name="ui_arg0_folders">${arg0} folders</string>
+    <string name="ui_create_directory_failure_http_arg0_arg1">Create directory failure: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_batch_staging_has_been_cleared">Batch staging has been cleared</string>
+    <string name="ui_do_not_support_sending_files_to_directories">Do not support sending files to directories</string>
+    <string name="ui_content_snapshot_size_invalid">Content snapshot size invalid.</string>
+    <string name="ui_parse_history_failure_path_arg0">Parse history failure: path=${arg0}</string>
+    <string name="error_data_size_declared_block_length_mismatch">Data size and declaration block length do not match.</string>
+    <string name="ui_disconnected">Disconnected.</string>
+    <string name="ui_official_webrtc_gateway_address_unavailable">Official WebRTC Gateway Address Unavailable.</string>
+    <string name="ui_read_the_chunk_failed">Read the chunk failed.</string>
+    <string name="ui_s3_continuation_failed_the_server_returned_a_range_that_does_not_match_the">S3 Continuation failed: The server returned a range that does not match the local offset.</string>
+    <string name="ui_lan_beacon_broadcast_stop">LAN beacon broadcast stop</string>
+    <string name="ui_shared_target_does_not_support_creating_empty_files">Shared target does not support creating empty files.</string>
+    <string name="ui_a_regular_expression_cannot_exceed_arg0_bytes">A regular expression cannot exceed ${arg0} bytes.</string>
+    <string name="ui_device_is_bound_to_token_device_arg0_remote_arg1">Device is bound to token: device=${arg0} remote=${arg1}</string>
+    <string name="ui_insert_edit_snapshot">Insert edit snapshot</string>
+    <string name="ui_archive_invalid_relative_path">Archive invalid relative path.</string>
+    <string name="ui_shared_list_returned_failure_arg0">Shared list returned failure: ${arg0}</string>
+    <string name="ui_heartbeat_first_connection_exceeds_arg0_seconds_and_fails_stopping_arg1">Heartbeat first connection exceeds ${arg0} seconds and fails, stopping: ${arg1}</string>
+    <string name="ui_opponent_refuses_to_connect">Opponent refuses to connect</string>
+    <string name="ui_not_allowed_to_open_symbolic_links_arg0">Not allowed to open symbolic links: ${arg0}</string>
+    <string name="ui_get_arg0_from_device_id_arg1_name_arg2_type_arg3">GET ${arg0} from device: id=${arg1}, name=${arg2}, type=${arg3}</string>
+    <string name="ui_batch_small_files_archive_and_download_error_arg0">Batch small files archive and download error: ${arg0}</string>
+    <string name="error_local_file_write_permission_denied">No permission to write to the file</string>
+    <string name="ui_webdav_rename_succeeded_arg0_arg1">WebDAV rename succeeded: ${arg0} -&gt; ${arg1}</string>
+    <string name="ui_s3_query_failed_to_upload_part">S3 query failed to upload part</string>
+    <string name="ui_create_folder_not_executed">Create folder not executed.</string>
+    <string name="ui_small_files_not_found_direction_arg0_arg1">Small files not found: direction = ${arg0}-&gt;${arg1}</string>
+    <string name="ui_read_length_invalid">Read length invalid.</string>
+    <string name="ui_link_download_failed_http_arg0_arg1">Link download failed: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_added_file_content_successfully_path_arg0">Added file content successfully: path=${arg0}</string>
+    <string name="ui_read_range_length_mismatch">Read range length mismatch.</string>
+    <string name="ui_device_connection_via_browser_webrtc_id_arg0">Device connection via browser WebRTC: id=${arg0}</string>
+    <string name="ui_insert_block_failed_http_arg0_arg1">Insert block failed: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_unable_to_read_shared_files">Unable to read shared files.</string>
+    <string name="ui_webdav_list_start_arg0">WebDav list start: ${arg0}</string>
+    <string name="ui_no_changes_can_be_made">No changes can be made.</string>
+    <string name="ui_final_checkpoint_not_persisted">Final checkpoint not persisted</string>
+    <string name="ui_arg0_has_been_used_to_revert_to_source_code_resources_arg1">${arg0} has been used to revert to source code resources: ${arg1}</string>
+    <string name="ui_device_connection_id_arg0_transport_arg1">Device connection: id=${arg0} transport=${arg1}</string>
+    <string name="ui_create_temporary_files_failed">Create temporary files failed.</string>
+    <string name="ui_random_data_arg0">Random data ${arg0}</string>
+    <string name="ui_webdav_list_arg0_count_arg1">WebDav List: ${arg0} count=${arg1}</string>
+    <string name="ui_redirect_to_root_directory_arg0">Redirect to root directory: ${arg0}</string>
+    <string name="ui_http_request_line_invalid">HTTP request line invalid.</string>
+    <string name="ui_successfully_retrieved_file_information_by_path_arg0">Successfully retrieved file information by path: ${arg0}</string>
+    <string name="ui_save_as_before_but_the_source_file_cannot_be_verified">Save as before, but the source file cannot be verified.</string>
+    <string name="ui_read_the_range_too_large">Read the range too large.</string>
+    <string name="legacy_service_start_failure_with_detail_pattern">^Service started failed: (.)$</string>
+    <string name="ui_s3_multipart_upload_failed_incomplete_partition">S3 multipart upload failed: incomplete partition</string>
+    <string name="ui_batch_create_folder_response_quantity_insufficient">Batch create folder response quantity insufficient</string>
+    <string name="ui_directory_does_not_exist_arg0">Directory does not exist: ${arg0}</string>
+    <string name="ui_deleted_bookmarks_successfully_id_arg0">Deleted bookmarks successfully: id=${arg0}</string>
+    <string name="ui_link_to_share_password_error">Link to share password error</string>
+    <string name="ui_device_session_termination_missing_tls_certificate_fingerprint_arg0">Device session termination: Missing TLS certificate fingerprint ${arg0}</string>
+    <string name="ui_do_not_support_directory_reading">Do not support directory reading</string>
+    <string name="ui_share_traversal_client_request_path_arg0">Client: path=${arg0}</string>
+    <string name="ui_automatic_approval_of_link_sharing_and_session_signing_clientid_arg0">Automatic approval of link sharing and session signing: clientId=${arg0}</string>
+    <string name="ui_file_sharing_service_and_simple_sharing_service_cannot_use_the_same_port_arg0">File sharing service and simple sharing service cannot use the same port ${arg0}</string>
+    <string name="ui_shared_small_files_archive_download_error_arg0">Shared small files archive download error: ${arg0}</string>
+    <string name="ui_device_internal_copy_failed_http_arg0_arg1">Device internal copy failed: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_update_bookmark_failed_http_arg0_arg1">Update bookmark failed: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_clipboard_paste_task_failed">Clipboard paste task failed.</string>
+    <string name="ui_rename_file_name_invalid">Rename file name invalid.</string>
+    <string name="ui_ftp_upload_failed_arg0">FTP upload failed: ${arg0}</string>
+    <string name="ui_upload_range_invalid">Upload range invalid.</string>
+    <string name="ui_read_file_range_failed">Read file range failed.</string>
+    <string name="ui_get_bookmarked_count_arg0">Get bookmarked: count=${arg0}</string>
+    <string name="ui_device_creation_failed_arg0">Device creation failed: ${arg0}</string>
+    <string name="ui_archive_entry_length_does_not_match_or_ends_prematurely">Archive entry length does not match or ends prematurely</string>
+    <string name="ui_operation_canceled">Operation canceled.</string>
+    <string name="ui_failed_to_retrieve_s3_list">Failed to retrieve S3 list</string>
+    <string name="ui_device_session_write_stream_opened_arg0_path_arg1_size_arg2">Stream = ${arg0} path = ${arg1} size = ${arg2}</string>
+    <string name="ui_archive_relative_path_cannot_contain_backslash">Archive relative path cannot contain backslash</string>
+    <string name="ui_webdav_deleted_successfully_arg0">WebDav deleted successfully: ${arg0}</string>
+    <string name="ui_reload_will_discard_any_pending_modifications_please_confirm_before_reloading">Reload will discard any pending modifications. Please confirm before reloading.</string>
+    <string name="ui_received_401_response_triggering_onunauthorized_and_terminating_the_request">Received 401 response, triggering onUnauthorized and terminating the request.</string>
+    <string name="ui_auto_capture_logs_arg0">Auto capture logs: ${arg0}</string>
+    <string name="ui_device_session_write_stream_completed_arg0_path_arg1">Stream = ${arg0} path = ${arg1}</string>
+    <string name="ui_linkshare_does_not_support_renaming">LinkShare does not support renaming.</string>
+    <string name="ui_the_data_entered_exceeds_the_file_range">The data entered exceeds the file range.</string>
+    <string name="ui_file_processing_failed_arg0">File processing failed: ${arg0}</string>
+    <string name="ui_continue_with_enter_cancel_with_any_other_key">Continue with Enter, cancel with any other key.</string>
+    <string name="ui_there_are_unsaved_changes_so_you_cannot_switch_to_read_only_mode">There are unsaved changes, so you cannot switch to read-only mode.</string>
+    <string name="ui_device_check_path_failed_arg0">Device check path failed: ${arg0}</string>
+    <string name="ui_s3_copy_failed_arg0">S3 Copy failed: ${arg0}</string>
+    <string name="ui_initialization_of_smb_failed">Initialization of SMB failed</string>
+    <string name="ui_directory_creation_error_arg0">Directory creation error: ${arg0}</string>
+    <string name="ui_large_file_search_failed">Large file search failed.</string>
+    <string name="ui_request_exception_for_shared_list">Request exception for shared list</string>
+    <string name="ui_work_order_uuid">Work order UUID</string>
+    <string name="ui_create_directory_client_path_arg0">Create directory (client): path=${arg0}</string>
+    <string name="ui_webrtc_room_connection_is_closed_please_manually_reconnect">WebRTC room connection is closed, please manually reconnect.</string>
+    <string name="ui_create_backup_failed">Create backup failed.</string>
+    <string name="ui_download_zip_requires_secure_context_folderspan_uses_the_local_self_signed">Download ZIP requires secure context. FolderSpan uses the local self-signed certificate, and the browser prompts for certificate risk as expected. The local network share does not involve third-party services.</string>
+    <string name="ui_append_file_content_error_arg0">Append file content error: ${arg0}</string>
+    <string name="ui_handling_webrtc_offer_failure_remote_arg0_arg1">Handling WebRTC offer failure: remote = ${arg0} ${arg1}</string>
+    <string name="ui_inserting_block_stop_arg0">Inserting block stop: ${arg0}</string>
+    <string name="ui_upload_and_read_range_offset_discontinuous">Upload and read range offset discontinuous</string>
+    <string name="ui_replace_with_save_as">Replace with save as</string>
+    <string name="ui_package_and_save_zip">ZIP</string>
+    <string name="ui_download_failed">Download failed.</string>
+    <string name="ui_unable_to_write_a_complete_backup">Unable to write a complete backup.</string>
+    <string name="ui_lan_beacon_stops_listening">LAN beacon stops listening</string>
+    <string name="ui_download_file_arg0">Download file: ${arg0}</string>
+    <string name="ui_parameter_connection_incomplete">Parameter connection incomplete</string>
+    <string name="ui_remote_rejected_file_reception">Remote rejected file reception</string>
+    <string name="ui_device_session_connect_token_missing_device_arg0_type_arg1">Device: ${arg0} type: ${arg1}</string>
+    <string name="ui_request_timeout">Request timeout</string>
+    <string name="ui_too_many_attempts_try_again_later">Try again later.</string>
+    <string name="ui_device_session_rejected_connection_missing_alpn_arg0_remote_arg1">Device session rejected connection: Missing ALPN ${arg0} remote=${arg1}</string>
+    <string name="ui_html_list_responsive_count_arg0">HTML list responsive: count=${arg0}</string>
+    <string name="error_share_data_size_declared_block_length_mismatch">Data size and declaration block length do not match.</string>
+    <string name="ui_not_found">Not found.</string>
+    <string name="ui_create_bookmark_failure_http_arg0_arg1">Create bookmark failure: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_clear_file_failed">Clear file failed.</string>
+    <string name="ui_create_bookmark_name_arg0_path_arg1">Create bookmark: name=${arg0}, path=${arg1}</string>
+    <string name="ui_file_retrieval_error_arg0">File retrieval error: ${arg0}</string>
+    <string name="ui_http_https_download">HTTP/HTTPS Download</string>
+    <string name="ui_target_size_validation_failed">Target size validation failed</string>
+    <string name="ui_file_editor_session_closed">File editor session closed.</string>
+    <string name="ui_backup_space_is_insufficient_requiring_arg0_bytes_available_arg1_bytes">Backup space is insufficient, requiring ${arg0} bytes, available ${arg1} bytes.</string>
+    <string name="ui_device_session_read_stream_opened_arg0_path_arg1_start_arg2_end_arg3">Stream = ${arg0} path = ${arg1} start = ${arg2} end = ${arg3}</string>
+    <string name="ui_peerconnection_failed_arg0">PeerConnection failed: ${arg0}</string>
+    <string name="ui_current_content_source_does_not_support_arg0">Current content source does not support ${arg0}</string>
+    <string name="ui_shared_connection_result_type_arg0_token_length_arg1">Shared connection result: type = ${arg0}, token length = ${arg1}</string>
+    <string name="ui_download_task_failed">Download task failed.</string>
+    <string name="ui_webrtc_connection_parameters_are_incomplete">WebRTC connection parameters are incomplete</string>
+    <string name="ui_request_to_upload_permissions">Request to upload permissions.</string>
+    <string name="legacy_cannot_connect_to_pattern">^ cannot connect to (.) : (.)$</string>
+    <string name="ui_s3_creates_a_directory_error">S3 creates a directory error.</string>
+    <string name="ui_webdav_download_failed_arg0">WebDAV download failed: ${arg0}</string>
+    <string name="ui_archive_file_length_exceeds_the_limit">Archive file length exceeds the limit.</string>
+    <string name="ui_ftp_server_path_cannot_be_empty">FTP server path cannot be empty.</string>
+    <string name="ui_device_session_stream_arg0_kind_arg1_path_arg2_size_arg3_offset_arg4">Device session: stream=${arg0} kind=${arg1} path=${arg2} size=${arg3} offset=${arg4}</string>
+    <string name="ui_device_delete_file_failed_arg0">Device delete file failed: ${arg0}</string>
+    <string name="ui_file_retrieved_successfully_by_path_name_arg0">File retrieved successfully by path + name: ${arg0}</string>
+    <string name="ui_s3_file_path_cannot_be_empty">S3 file path cannot be empty.</string>
+    <string name="ui_device_session_connection_failed_id_arg0_message_arg1">Device session connection failed: id=${arg0} message=${arg1}</string>
+    <string name="ui_linksharerawhttpserver_arg0_has_stopped">LinkShareRawHttpServer(${arg0}) has stopped</string>
+    <string name="ui_write_application_internal_notification_failed_requestid_arg0_error_arg1">Write application internal notification failed: requestId = ${arg0}, error = ${arg1}</string>
+    <string name="ui_device_session_server_start_remote_arg0">Remote = ${arg0}</string>
+    <string name="ui_refresh_the_page">Refresh the page</string>
+    <string name="ui_shared_write_target_parent_path_is_not_a_directory">Shared write target parent path is not a directory</string>
+    <string name="ui_target_directory_arg0_target_dir_does_not_exist_creating_automatically">Target directory (${arg0}TARGET_DIR) does not exist, creating automatically...</string>
+    <string name="ui_missing_metadata_writing">Missing metadata writing</string>
+    <string name="ui_webrtc_signaling_connection_arg0">WebRTC signaling connection: ${arg0}</string>
+    <string name="ui_s3_query_failed">S3 query failed.</string>
+    <string name="ui_device_session_server_ends_remote_arg0_device_arg1">Device session server ends: remote = ${arg0} device = ${arg1}</string>
+    <string name="ui_unauthorized">Unauthorized</string>
+    <string name="ui_target_exists">Target exists.</string>
+    <string name="ui_image_decoding_source_must_and_only_contain_paths_or_bytes">Image decoding source must and only contain paths or bytes</string>
+    <string name="ui_arg0_has_been_used_to_revert_to_source_code_resources_arg1_arg2">${arg0} has been used to revert to source code resources: ${arg1}, ${arg2}</string>
+    <string name="ui_process_offer_failure">Process offer failure</string>
+    <string name="ui_keyword_search_cannot_be_empty">Keyword search cannot be empty</string>
+    <string name="ui_request_to_update_bookmark_id_arg0_name_arg1_path_arg2">Request to update bookmark: id=${arg0}, name=${arg1}, path=${arg2}</string>
+    <string name="ui_tls_handshake_host_arg0">TLS handshake: host=${arg0}</string>
+    <string name="ui_webdav_copy_failed_arg0">WebDav Copy failed: ${arg0}</string>
+    <string name="ui_ignore_beacon_signature_invalid_host_arg0_id_arg1">Ignore beacon: signature invalid host=${arg0} id=${arg1}</string>
+    <string name="ui_request_to_adjust_the_bookmark_order_count_arg0">Request to adjust the bookmark order: count=${arg0}</string>
+    <string name="ui_please_select_the_content_to_be_counted">Please select the content to be counted.</string>
+    <string name="ui_device_session_control_message_assembly_failed_arg0">Device session control message assembly failed: ${arg0}</string>
+    <string name="ui_file_path_cannot_be_empty">File path cannot be empty</string>
+    <string name="ui_the_file_only_supports_reading">The file only supports reading.</string>
+    <string name="ui_device_session_transmission_parameters_id_arg0">Device session transmission parameters: id = ${arg0}</string>
+    <string name="ui_processing_answer_failed">Processing answer failed</string>
+    <string name="ui_file_stream_ends_before_the_file_is_read">File stream ends before the file is read.</string>
+    <string name="ui_the_root_directory_cannot_be_used_as_a_write_target">The root directory cannot be used as a write target.</string>
+    <string name="ui_file_size_validation_failed_after_saving">File size validation failed after saving</string>
+    <string name="ui_archive_and_download_entries_cannot_be_empty">Archive and download entries cannot be empty.</string>
+    <string name="ui_device_connection_response_missing_authorization_mode">Device connection response missing authorization mode.</string>
+    <string name="ui_batch_small_files_upload_failed_http_arg0_arg1">Batch small files upload failed: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_accept_client_connection_failure">Accept client connection failure.</string>
+    <string name="ui_file_loading_failed">File loading failed.</string>
+    <string name="ui_device_id_response_is_missing">Device ID response is missing</string>
+    <string name="ui_shared_files_not_enabled_files_arg0_encrypted_arg1">Shared files not enabled: files=${arg0}, encrypted=${arg1}</string>
+    <string name="ui_unable_to_read_and_replace_page">Unable to read and replace page</string>
+    <string name="ui_maxstoredbytes_must_be_greater_than_0">MaxStoredBytes must be greater than 0.</string>
+    <string name="ui_successful_download">Successful download:</string>
+    <string name="ui_device_replication_failed_http_arg0_arg1">Device replication failed: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_close_zip_download_window">Close ZIP download window</string>
+    <string name="ui_archive_file_length_exceeds_memory_decoding_limit">Archive file length exceeds memory decoding limit.</string>
+    <string name="ui_device_direct_copy_unsupported_http_arg0">HTTP ${arg0}</string>
+    <string name="ui_text_decoder_not_initialized">Text decoder not initialized</string>
+    <string name="ui_s3_deleted_successfully_arg0">S3 deleted successfully: ${arg0}</string>
+    <string name="ui_webdav_creates_file_failed_arg0">WebDav creates file failed: ${arg0}</string>
+    <string name="ui_webdav_creates_a_directory_failed_http_arg0_arg1">WebDav creates a directory failed: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_download_settings_or_address_invalid">Download settings or address invalid</string>
+    <string name="ui_device_session_not_approved_id_arg0_type_arg1">Device session not approved: id=${arg0} type=${arg1}</string>
+    <string name="ui_unable_to_retrieve_the_root_directory_arg0">Unable to retrieve the root directory: ${arg0}</string>
+    <string name="ui_send_file_stream_control_message_failed_remote_arg0_transferid_arg1_type">Send file stream control message failed: remote=${arg0} transferId=${arg1} type=PayloadComplete</string>
+    <string name="ui_input_keywords_and_press_enter_to_filter_the_file_list">Input keywords and press Enter to filter the file list</string>
+    <string name="ui_link_to_share_password_validation_and_session_issuance_clientid_arg0">Link to share password validation and session issuance: clientId=${arg0}</string>
+    <string name="ui_the_request_body_is_incomplete">The request body is incomplete.</string>
+    <string name="ui_simple_sharing_service_is_already_running_skip_repeated_startup">Simple sharing service is already running, skip repeated startup</string>
+    <string name="ui_file_descriptor_not_available">File descriptor not available.</string>
+    <string name="ui_upload_target_path_invalid">Upload target path invalid.</string>
+    <string name="ui_the_device_lacks_tls_certificate_fingerprint_preventing_https_connection">The device lacks TLS certificate fingerprint, preventing HTTPS connection.</string>
+    <string name="ui_shell_template">Shell template</string>
+    <string name="ui_device_session_tls_complete_id_arg0_alpn_arg1">Device session TLS complete: id=${arg0} alpn=${arg1}</string>
+    <string name="ui_long_stream_download_incomplete_falling_back_to_range_recovery_arg0">Long-stream download incomplete; falling back to range recovery: ${arg0}, remainingRanges=${arg1}</string>
+    <string name="ui_check_path_client_path_arg0">Check path (client): path=${arg0}</string>
+    <string name="ui_failed_to_rename_http_arg0_arg1">Failed to rename: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_preparing_files_html">Preparing files (HTML)</string>
+    <string name="ui_shared_read_length_mismatch_expect_arg0_header_arg1">Shared read length mismatch: expect=${arg0}, header=${arg1}</string>
+    <string name="ui_device_direct_copy_completed">Success=true</string>
+    <string name="ui_no_image_source_available">No image source available.</string>
+    <string name="ui_webdav_download_failed_http_arg0_arg1">WebDav download failed: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_a_single_search_keyword_cannot_exceed_arg0_bytes">A single search keyword cannot exceed ${arg0} bytes.</string>
+    <string name="ui_create_a_listener_socket_failure">Create a listener socket failure.</string>
+    <string name="ui_s3_list_arg0_count_arg1">S3 List: ${arg0} count=${arg1}</string>
+    <string name="ui_path_error">Path error</string>
+    <string name="ui_archive_file_reading_exceeds_the_threshold">Archive file reading exceeds the threshold.</string>
+    <string name="ui_cancel_upload">Cancel upload.</string>
+    <string name="ui_zip_file_chunk_caching_window_exceeds_limit_arg0">ZIP file chunk caching window exceeds limit: ${arg0}</string>
+    <string name="ui_create_offer_failure">Create offer failure.</string>
+    <string name="ui_start_upload_arg0_size_arg1">Start uploading: ${arg0} size = ${arg1}</string>
+    <string name="ui_archive_flow_number_invalid">Archive flow number invalid</string>
+    <string name="ui_create_file_failed_http_arg0_arg1">Create file failed: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_get_root_path_succeeded_count_arg0">Count = ${arg0}</string>
+    <string name="ui_link_sharing_has_been_approved_and_issued_session_clientid_arg0">Link sharing has been approved and issued session: clientId=${arg0}</string>
+    <string name="ui_listening_port_arg0_failed">Listening port ${arg0} failed.</string>
+    <string name="ui_long_flow_upload_completed_arg0_result_true">Long flow upload completed: ${arg0} result=true</string>
+    <string name="ui_s3_connection_bucket_arg0_region_arg1_endpoint_arg2_forcepathstyle_arg3">S3 connection: bucket=${arg0} region=${arg1} endpoint=${arg2} forcePathStyle=${arg3}</string>
+    <string name="ui_unable_to_convert_a_screenshot">Unable to convert a screenshot</string>
+    <string name="ui_upload_request_source_invalid">Upload request source invalid.</string>
+    <string name="ui_device_connection_result_arg0_tokenlen_arg1">Device connection result: ${arg0}, tokenLen=${arg1}</string>
+    <string name="ui_service_certificate_fingerprint_does_not_match">Service certificate fingerprint does not match.</string>
+    <string name="ui_device_traversal_failed_arg0">Device traversal failed: ${arg0}</string>
+    <string name="ui_the_device_cannot_be_written_into">The device cannot be written into.</string>
+    <string name="ui_archive_relative_path_cannot_be_absolute_path">Archive relative path cannot be absolute path</string>
+    <string name="ui_network_transmission_interruption">Network transmission interruption.</string>
+    <string name="ui_simple_share_service_start_failed_arg0">Simple share service start failed: ${arg0}</string>
+    <string name="ui_there_are_arg0_files_saved_unsuccessfully">There are ${arg0} files saved unsuccessfully.</string>
+    <string name="ui_forbidden_to_write_symbolic_links">Forbidden to write symbolic links.</string>
+    <string name="ui_link_to_share_path_over_shared_root_or_containing_symbolic_link_arg0">Link to share path over shared root or containing symbolic link: ${arg0}</string>
+    <string name="ui_backing_off_for_arg0_ms_reason_arg1">Backing off for ${arg0} ms; reason: ${arg1}</string>
+    <string name="ui_the_system_does_not_support_accessing_the_specified_path">The system does not support accessing the specified path.</string>
+    <string name="ui_failed_to_save_s3_resume_state_arg0">Failed to save S3 resume state: ${arg0}</string>
+    <string name="ui_add_ice_failure_remote_arg0_arg1">Add ICE failure: remote = ${arg0} ${arg1}</string>
+    <string name="ui_download_completed_arg0_result_arg1">Download completed: ${arg0} Result: ${arg1}</string>
+    <string name="ui_managed_by_browser">Managed by browser</string>
+    <string name="ui_shared_target_does_not_support_replacement">Shared target does not support replacement.</string>
+    <string name="ui_download_statistics">Download statistics</string>
+    <string name="ui_no_permission_to_update_bookmarks">No permission to update bookmarks</string>
+    <string name="ui_the_current_network_endpoint_does_not_support_service_replication">The current network endpoint does not support service replication.</string>
+    <string name="error_share_upload_failed">Shared upload failed</string>
+    <string name="ui_http_webrtc_signaling_connection_failed">HTTP WebRTC signaling connection failed.</string>
+    <string name="ui_create_file_failure">Create file failure.</string>
+    <string name="ui_archive_directory_length_must_be_0">Archive directory length must be 0</string>
+    <string name="ui_the_server_does_not_provide_the_total_file_size">The server does not provide the total file size.</string>
+    <string name="network_s3_upload_failed">S3 upload failed.</string>
+    <string name="ui_the_disk_does_not_support_link_sharing">The disk does not support link sharing.</string>
+    <string name="ui_the_user_refuses_to_access_hidden_files_or_folders">The user refuses to access hidden files or folders</string>
+    <string name="ui_current_session_does_not_support_arg0">Current session does not support ${arg0}</string>
+    <string name="ui_unsupported_image_format">Unsupported image format.</string>
+    <string name="ui_shared_upload_target_already_exists">Shared upload target already exists.</string>
+    <string name="ui_bookmarking_failed_permission_arg0_msg_arg1">Bookmarking failed: permission = ${arg0}, msg = ${arg1}</string>
+    <string name="ui_file_is_read_only">File is read-only.</string>
+    <string name="ui_get_file_information_by_path_arg0">Get file information by path: ${arg0}</string>
+    <string name="ui_unable_to_create_an_editor_to_restore_logs">Unable to create an editor to restore logs</string>
+    <string name="ui_webdav_delete_arg0">WebDav delete: ${arg0}</string>
+    <string name="ui_file_preparation_in_progress">File preparation in progress.</string>
+    <string name="legacy_permission_insufficient_prefix">Permission insufficient:</string>
+    <string name="ui_device_session_connection_id_arg0_host_arg1">Device session connection: id=${arg0} host=${arg1}:</string>
+    <string name="ui_upload_data_length_mismatch">Upload data length mismatch.</string>
+    <string name="ui_archive_transmission_failed">Archive transmission failed</string>
+    <string name="ui_cannot_open_the_image">Cannot open the image.</string>
+    <string name="ui_save_path_unavailable">Save path unavailable</string>
+    <string name="ui_no_permission_to_read_the_path">No permission to read the path.</string>
+    <string name="ui_device_write_file_range_failed_arg0">Device write file range failed: ${arg0}</string>
+    <string name="ui_list">List</string>
+    <string name="ui_shared_style_content_decoding_failed_arg0">Shared style content decoding failed: ${arg0}</string>
+    <string name="ui_file_information_is_retrieved_by_path_name_but_an_error_occurred_arg0">File information is retrieved by path + name, but an error occurred: ${arg0}</string>
+    <string name="ui_zip_file_split_missing_arg0">ZIP file split missing: ${arg0}</string>
+    <string name="ui_close_the_batch_download_pop_up">Close the batch download pop-up</string>
+    <string name="ui_device_connection_via_tls_session_id_arg0">Device connection via TLS session: id=${arg0}</string>
+    <string name="ui_create_file_response_count_arg0">Create file response: count=${arg0}</string>
+    <string name="ui_cannot_access_directory_arg0">Cannot access directory: ${arg0}</string>
+    <string name="ui_device_session_heartbeat_successful">Device session heartbeat successful.</string>
+    <string name="ui_webdav_list_failed_http_arg0_arg1">WebDav list failed: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_warning_the_current_directory_is_not_an_empty_directory_and_downloading_may">Warning: The current directory is not an empty directory, and downloading may overwrite existing files.</string>
+    <string name="ui_shared_connection_failed_http_arg0_arg1">Shared connection failed: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_webdav_creates_a_file_arg0">WebDav creates a file: ${arg0}</string>
+    <string name="ui_device_session_tls_complete_remote_arg0_alpn_folderspan_1">Device session TLS complete: remote=${arg0} alpn=folderspan/1</string>
+    <string name="ui_write_to_remote_file_failed">Write to remote file failed.</string>
+    <string name="ui_file_not_found_at_path_arg0">File not found at path ${arg0}</string>
+    <string name="ui_flowing_transmission_failed">Flowing transmission failed.</string>
+    <string name="ui_shared_list_exception_arg0">Shared list exception: ${arg0}</string>
+    <string name="ui_heartbeat_first_retry_arg0_after_failure_stop_arg1">Heartbeat first retry: ${arg0} after failure, stop: ${arg1}</string>
+    <string name="ui_webdav_list_failed_arg0">WebDav list failed: ${arg0}</string>
+    <string name="ui_no_reversible_changes">No reversible changes.</string>
+    <string name="webrtc_signaling_error">Call error.</string>
+    <string name="ui_request_to_delete_bookmark_id_arg0">Request to delete bookmark: id=${arg0}</string>
+    <string name="ui_create_sharing_history_file_failure">Create sharing history file failure.</string>
+    <string name="ui_root_service_is_not_ready">Root service is not ready.</string>
+    <string name="ui_shared_traversal_failed_arg0">Shared traversal failed: ${arg0}</string>
+    <string name="ui_a_single_keyword_cannot_exceed_arg0_bytes">A single keyword cannot exceed ${arg0} bytes.</string>
+    <string name="ui_enter_the_correct_password">Enter the correct password!</string>
+    <string name="ui_source_file_does_not_exist_skip_upload_src_arg0_dest_arg1">Source file does not exist, skip upload: src=${arg0} dest=${arg1}</string>
+    <string name="ui_share_connection_established_successfully_you_are_now_added_to_the_desktop">Share connection established successfully, you are now added to the desktop: shareId=${arg0}</string>
+    <string name="ui_device_session_client_certificate_fingerprint_mismatch_host_arg0">Device session client certificate fingerprint mismatch: host=${arg0}</string>
+    <string name="editor_content_source_validation_failed">Validation failed.</string>
+    <string name="ui_long_flow_upload_range_returns_failure_path_arg0_offset_arg1">Long flow upload range returns failure: path = ${arg0}, offset = ${arg1}</string>
+    <string name="ui_http_webrtc_signaling_connection_failed_arg0">HTTP WebRTC signaling connection failed: ${arg0}</string>
+    <string name="ui_region_cannot_be_empty">Region cannot be empty</string>
+    <string name="ui_webdav_rename_failed_arg0">WebDAV rename failed: ${arg0}</string>
+    <string name="ui_request_to_retrieve_the_bookmark">Request to retrieve the bookmark</string>
+    <string name="ui_device_get_root_directory_failed_arg0">Device retrieval failed: ${arg0}</string>
+    <string name="ui_write_block_timeout_retrying_path_arg0_idx_arg1">Write block timeout, retrying: path=${arg0}, idx=${arg1}</string>
+    <string name="ui_target_device_connection_not_ready">Target device connection not ready.</string>
+    <string name="ui_device_session_termination_certificate_fingerprint_does_not_match_id_arg0">Device session termination: certificate fingerprint does not match id=${arg0}</string>
+    <string name="ui_invalid_range_for_editing_snapshot">Invalid range for editing snapshot</string>
+    <string name="ui_room_connection_is_closed">Room connection is closed.</string>
+    <string name="ui_stay_on_http">Stay on HTTP</string>
+    <string name="ui_download_failed_from_s3">Download failed from S3</string>
+    <string name="ui_ftp_creates_file_failed_arg0">FTP creates file failed: ${arg0}</string>
+    <string name="ui_device_adjustment_order_failed_arg0">Device adjustment order failed: ${arg0}</string>
+    <string name="ui_shared_conversation_is_not_allowed_arg0">Shared conversation is not allowed ${arg0}</string>
+    <string name="ui_write_the_file_range_successfully">Write the file range successfully.</string>
+    <string name="ui_s3_continuation_status_invalid_re_create_slices_upload_arg0">S3 Continuation Status Invalid, Re-Create Slices Upload: ${arg0}</string>
+    <string name="ui_archive_the_flow_before_it_ends">Archive the flow before it ends.</string>
+    <string name="ui_insertion_of_device_file_range_failed">Insertion of device file range failed</string>
+    <string name="ui_download_from_browser_zip">Download from browser ZIP</string>
+    <string name="ui_failed_to_retrieve_file_by_path_http_arg0_arg1">Failed to retrieve file by path: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_continue_using_https">Continue using HTTPS</string>
+    <string name="ui_regular_expressions_cannot_be_used_for_precise_searches">Regular expressions cannot be used for precise searches.</string>
+    <string name="ui_no_permission_to_delete_directory">No permission to delete directory</string>
+    <string name="ui_device_identifies_the_certificate_fingerprint_and_tls_handshake_mismatch">Device identifies the certificate fingerprint and TLS handshake mismatch.</string>
+    <string name="ui_refresh_page_to_view_latest_file_action">Refresh the page to view the latest file</string>
+    <string name="ui_create_device_session_client_id_arg0">Create device session client: id=${arg0}</string>
+    <string name="ui_parsing_signaling_message_failed_arg0_payloadlen_arg1">Parsing signaling message failed: ${arg0} payloadLen=${arg1}</string>
+    <string name="ui_file_too_large_cannot_read_all_at_once_arg0_bytes_please_use_chunked_reading">File too large, cannot read all at once: ${arg0} bytes, please use chunked reading.</string>
+    <string name="ui_enable_editing_before_confirming_changes">Enable editing before confirming changes.</string>
+    <string name="ui_s3_creates_a_directory_successfully_arg0">S3 creates a directory successfully: ${arg0}</string>
+    <string name="ui_shared_copy_end_exception_task_arg0_dest_arg1">Shared copy end exception: task = ${arg0}, dest = ${arg1}</string>
+    <string name="ui_s3_arg0_starts_arg1">S3 ${arg0} starts: ${arg1}</string>
+    <string name="ui_parsing_task_queue_partition_failed_taskkey_arg0_stage_arg1_file_arg2">Parsing task queue partition failed: taskKey = ${arg0}, stage = ${arg1}, file = ${arg2}</string>
+    <string name="ui_file_size_invalid">File size invalid.</string>
+    <string name="ui_get_bookmark_error_arg0">Get bookmark error: ${arg0}</string>
+    <string name="ui_empty_request_line">Empty request line</string>
+    <string name="ui_archive_entry_type_invalid">Archive entry type invalid.</string>
+    <string name="editor_statistics_range_exceeds_file">Range exceeds file</string>
+    <string name="ui_folder_name_cannot_be_empty">Folder name cannot be empty</string>
+    <string name="ui_network_endpoint_unavailable">Network endpoint unavailable.</string>
+    <string name="ui_system_notification_not_established_requestid_arg0">System notification not established: requestId=${arg0}</string>
+    <string name="ui_folder_created_successfully">Folder created successfully:</string>
+    <string name="ui_archive_header_length_invalid">Archive header length invalid</string>
+    <string name="settings_about_software_changelog_preview">- Add plugin market  &#10;- Optimize notification center performance  &#10;- Fix some crash issues</string>
+    <string name="ui_disconnect_shared_connection">Disconnect shared connection</string>
+    <string name="ui_shared_traversal_exception_arg0">Shared traversal exception: ${arg0}</string>
+    <string name="ui_the_file_has_changed_and_the_content_can_only_be_reviewed_or_saved">The file has changed, and the content can only be reviewed or saved.</string>
+    <string name="ui_upload_range_exceeds_file_size">Upload range exceeds file size.</string>
+    <string name="ui_open_in_the_browser">Open in the browser</string>
+    <string name="ui_ignore_files_on_the_current_disk">Ignore files on the current disk</string>
+    <string name="ui_upload_permission_request_is_waiting_for_processing">Upload permission request is waiting for processing.</string>
+    <string name="ui_share_file_in_browser_arg0">Share file in browser: ${arg0}</string>
+    <string name="ui_range_write_failed_original_bytes_restored_arg0">Range write failed, original bytes restored: ${arg0}</string>
+    <string name="ui_shared_long_flow_download_segment_failed_task_arg0_dest_arg1_error_arg2">Shared long flow download segment failed: task=${arg0}, dest=${arg1}, error=${arg2}</string>
+    <string name="ui_shared_connection_exception_arg0">Shared connection exception: ${arg0}</string>
+    <string name="ui_the_request_to_access_the_device_has_been_denied">The request to access the device has been denied.</string>
+    <string name="ui_device_session_connect_rpc_target_arg0_mode_arg1">Device session Connect RPC: target=${arg0} mode=${arg1}</string>
+    <string name="ui_link_sharing_request_processing_exception_arg0">Link sharing request processing exception: ${arg0}</string>
+    <string name="ui_small_files_archived_not_enabled_direction_arg0_arg1">Small files archived not enabled: direction = ${arg0}-&gt;${arg1}</string>
+    <string name="ui_linux_desktop_2_5_0_release">Linux desktop 2.5.0 release</string>
+    <string name="ui_select_the_file_to_view_details">Select the file to view details.</string>
+    <string name="ui_invalid_range_for_local_upload">Invalid range for local upload</string>
+    <string name="ui_not_supported_for_deleting_s3_root_directory">Not supported for deleting S3 root directory.</string>
+    <string name="ui_transmission_completed_arg0_result_arg1">Transmission completed: ${arg0} Result = ${arg1}</string>
+    <string name="ui_personal_settings">Personal settings</string>
+    <string name="ui_webdav_stream_download_failed_http_arg0_arg1">WebDav stream download failed: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_unable_to_read_the_directory">Unable to read the directory</string>
+    <string name="ui_device_session_tls_handshake_remote_arg0">Device session TLS handshake: remote=${arg0}</string>
+    <string name="ui_unknown_error_arg0">Unknown error: ${arg0}</string>
+    <string name="ui_line_number_must_be_greater_than_or_equal_to_1">Line number must be greater than or equal to 1</string>
+    <string name="ui_device_session_transmission_start_role_arg0_sendwindow_arg1">Device session transmission start: role = ${arg0} sendWindow = ${arg1}</string>
+    <string name="ui_account_device_trust_list_expired">Account device trust list expired.</string>
+    <string name="ui_page_path">Page path</string>
+    <string name="ui_read_length_does_not_match">Read length does not match</string>
+    <string name="ui_link_sharing_without_authentication_html">Link sharing without authentication (HTML)</string>
+    <string name="ui_read_range_invalid">Read range invalid.</string>
+    <string name="editor_snapshot_segment_read_length_mismatch">Segment read length mismatch</string>
+    <string name="ui_the_content_source_does_not_support_writing">The content source does not support writing.</string>
+    <string name="ui_the_path_cannot_be_accessed">The path cannot be accessed.</string>
+    <string name="ui_get_device_theme_anomaly_arg0">Get device theme anomaly: ${arg0}</string>
+    <string name="ui_shared_session_exception_reverted_to_local_disk">Shared session exception, reverted to local disk.</string>
+    <string name="ui_webdav_delete_failed_arg0">WebDav delete failed: ${arg0}</string>
+    <string name="ui_s3_server_does_not_support_copyobject_http_arg0">S3 server does not support CopyObject: HTTP ${arg0}</string>
+    <string name="ui_webdav_created_the_file_successfully_arg0">WebDav created the file successfully: ${arg0}</string>
+    <string name="ui_the_target_returns_the_webpage_content_and_does_not_save_it_as_a_file">The target returns the webpage content, and does not save it as a file.</string>
+    <string name="ui_binding_port_arg0_failed">Binding port ${arg0} failed.</string>
+    <string name="ui_replace_the_range_that_exceeds_the_file">Replace the range that exceeds the file.</string>
+    <string name="ui_the_editor_is_busy">The editor is busy.</string>
+    <string name="ui_s3_access_key_cannot_be_empty">S3 Access Key cannot be empty.</string>
+    <string name="ui_mcp_device_scan_failed_arg0">MCP device scan failed: ${arg0}</string>
+    <string name="ui_get_from_device_id_arg0_name_arg1_type_arg2">GET / from device: id=${arg0}, name=${arg1}, type=${arg2}</string>
+    <string name="ui_length_of_the_read_data_does_not_match_the_request_range">Length of the read data does not match the request range.</string>
+    <string name="ui_ftp_login_failed">FTP login failed.</string>
+    <string name="ui_download_process_has_changed_server_content">Download process has changed server content.</string>
+    <string name="ui_long_flow_upload_range_abnormal_arg0">Long flow upload range abnormal: ${arg0}</string>
+    <string name="ui_check_path_existence_error_arg0">Check path existence error: ${arg0}</string>
+    <string name="ui_read_the_parameter_invalid">Read the parameter invalid.</string>
+    <string name="ui_heartbeat_failed_arg0_times">Heartbeat failed ${arg0} times</string>
+    <string name="ui_device_session_client_tls_complete_host_arg0_alpn_arg1">Device session client TLS complete: host=${arg0} alpn=${arg1}</string>
+    <string name="ui_users_have_confirmed_continuing_to_cover_the_download">Users have confirmed, continuing to cover the download...</string>
+    <string name="ui_processing_webrtc_answer_failure_remote_arg0_arg1">Processing WebRTC answer failure: remote = ${arg0} ${arg1}</string>
+    <string name="ui_detecting_ios_libsmb2_as_a_stub_placeholder_replace_ios_native_xcframeworks">Detecting iOS libsmb2 as a stub placeholder. Replace ~/ios-native-xcframeworks/libsmb2.xcframework with the real iOS build product.</string>
+    <string name="ui_connection_has_been_reset">Connection has been reset.</string>
+    <string name="ui_arg0_loading_failed_arg1_arg2">${arg0} loading failed: ${arg1}, ${arg2}</string>
+    <string name="ui_covered_old_files_failed">Covered old files failed.</string>
+    <string name="ui_insert_into_editor_cache_failed">Insert into editor cache failed</string>
+    <string name="ui_upload_permission_request_has_been_submitted">Upload permission request has been submitted.</string>
+    <string name="ui_link_share_traversal_failed_arg0">Link sharing failed: ${arg0}</string>
+    <string name="ui_remote_path_invalid">Remote path invalid.</string>
+    <string name="ui_regular_expressions_cannot_exceed_arg0_characters">Regular expressions cannot exceed ${arg0} characters.</string>
+    <string name="ui_webrtc_signaling_arg0">WebRTC signaling: ${arg0}</string>
+    <string name="ui_bookmark_operation_failed">Bookmark operation failed</string>
+    <string name="ui_replace_range_exceeds_the_limit_for_undo_history_storage_please_reduce_the">Replace range exceeds the limit for undo history storage, please reduce the replacement range.</string>
+    <string name="ui_long_range_writing">Long-range writing</string>
+    <string name="ui_upload_of_the_slice_range_invalid">Upload of the slice range invalid.</string>
+    <string name="ui_batch_small_files_archive_and_download_failed_http_arg0_arg1">Batch small files archive and download failed: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_end_of_archive_marking_contains_extra_data">End of archive marking contains extra data</string>
+    <string name="ui_shared_write_target_already_exists">Shared write target already exists.</string>
+    <string name="ui_check_path_exists_successfully_path_arg0_exists_arg1">Check path exists successfully: path=${arg0}, exists=${arg1}</string>
+    <string name="ui_webdav_upload_failed_arg0">WebDav upload failed: ${arg0}</string>
+    <string name="ui_webdav_uploaded_successfully_arg0">WebDav uploaded successfully: ${arg0}</string>
+    <string name="ui_unable_to_restore_logs_to_the_editor">Unable to restore logs to the editor</string>
+    <string name="ui_send_service_start_failure_notification_arg0">Send service start failure notification: ${arg0}</string>
+    <string name="ui_file_version_information_cannot_be_read">File version information cannot be read.</string>
+    <string name="ui_heartbeat_retry_attempt_arg0_arg1_consecutive_failures">Heartbeat retry (attempt ${arg0}, ${arg1} consecutive failures),</string>
+    <string name="ui_rollback_not_completed_arg0">Rollback not completed: ${arg0}</string>
+    <string name="ui_user_data">User data</string>
+    <string name="ui_total_folder_count">Total folder count:</string>
+    <string name="ui_add_file_content_client_path_arg0_contentlength_arg1">Add file content (client): path = ${arg0}, contentLength = ${arg1}</string>
+    <string name="ui_unable_to_create_a_cache_directory_for_thumbnails">Unable to create a cache directory for thumbnails</string>
+    <string name="ui_wait_for_the_other_partys_agreement">Wait for the other party's agreement</string>
+    <string name="ui_single_batch_read_of_large_data">Single batch read of large data.</string>
+    <string name="ui_device_session_file_stream_concurrency_limit_exceeded_arg0_kind_arg1">Stream = ${arg0} kind = ${arg1}</string>
+    <string name="ui_split_size_invalid">Split size invalid.</string>
+    <string name="ui_gbk_mapping_resource_incomplete">GBK mapping resource incomplete</string>
+    <string name="ui_the_device_is_offline">The device is offline.</string>
+    <string name="ui_unauthorised_webrtc_connection_request">Unauthorised WebRTC connection request</string>
+    <string name="ui_the_range_backup_cannot_be_written">The range backup cannot be written.</string>
+    <string name="ui_device_query_file_information_failed_arg0">Device query file information failed: ${arg0}</string>
+    <string name="ui_device_session_scheduling_starts">Device session scheduling starts.</string>
+    <string name="ui_missing_slice_size">Missing slice size</string>
+    <string name="ui_download_editor_cache_failed">Download editor cache failed.</string>
+    <string name="ui_save_as_failed">Save as failed</string>
+    <string name="ui_shared_renaming_of_parameters_is_invalid">Shared renaming of parameters is invalid.</string>
+    <string name="ui_share_files_only_support_reading">Share files only support reading.</string>
+    <string name="ui_shared_file_download_error_task_arg0_dest_arg1_error_arg2">Shared file download error: task = ${arg0}, dest = ${arg1}, error = ${arg2}</string>
+    <string name="ui_http_webrtc_signaling_failed">HTTP WebRTC signaling failed.</string>
+    <string name="ui_shared_upload_target_does_not_exist_please_retry_from_the_first_block">Shared upload target does not exist, please retry from the first block.</string>
+    <string name="ui_the_file_is_deleted_during_upload">The file is deleted during upload.</string>
+    <string name="ui_continue_with_the_enter_key_or_press_any_other_key_to_cancel_the_operation">Continue with the Enter key, or press any other key to cancel the operation...</string>
+    <string name="ui_start_the_simple_sharing_server_port_arg0">Start the simple sharing server port ${arg0}</string>
+    <string name="ui_file_not_initialized">File not initialized.</string>
+    <string name="ui_the_disk_does_not_support_range_reading">The disk does not support range reading.</string>
+    <string name="ui_link_share_unauthenticated_api">API</string>
+    <string name="ui_create_folder_failed_http_arg0_arg1">Create folder failed: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_remove_directory_client_path_arg0">Remove directory (client): path=${arg0}</string>
+    <string name="ui_device_session_closed">Device session closed.</string>
+    <string name="ui_search_results_exceed_the_file_range">Search results exceed the file range</string>
+    <string name="ui_read_file_line_failed_http_arg0_arg1">Read file line failed: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_append_failed">Add failed</string>
+    <string name="ui_upload_path_invalid">Upload path invalid.</string>
+    <string name="ui_cannot_write_to_the_index_cache">Cannot write to the index cache.</string>
+    <string name="ui_device_session_rejected_connection_missing_alpn_folderspan_1_remote_arg0">Device session rejected connection: Missing ALPN folderspan/1 remote=${arg0}</string>
+    <string name="ui_webrtc_connection_failed_arg0">WebRTC connection failed: ${arg0}</string>
+    <string name="ui_ignore_unauthorized_offer_remote_arg0">Ignore unauthorized offer: remote=${arg0}</string>
+    <string name="ui_smb_server_does_not_support_remote_replication_arg0">SMB server does not support remote replication: ${arg0}</string>
+    <string name="ui_paths_and_file_names_cannot_be_empty">Paths and file names cannot be empty</string>
+    <string name="ui_upload_editing_content_failed">Upload editing content failed.</string>
+    <string name="ui_the_file_does_not_exist">The file does not exist.</string>
+    <string name="ui_file_type_text">File</string>
+    <string name="ui_process_path">Process path:</string>
+    <string name="ui_device_session_receives_trailer_stream_arg0">Device session receives trailer: stream=${arg0}</string>
+    <string name="ui_s3_upload_skip_server_complete_arg0">S3 upload skip (server complete): ${arg0}</string>
+    <string name="ui_linkshare_does_not_support_deleting">LinkShare does not support deleting.</string>
+    <string name="ui_replace_the_single_page_text_with_a_range_that_exceeds_the_safe_editing">Replace the single-page text with a range that exceeds the safe editing limit, please reduce the range.</string>
+    <string name="ui_deleted_directory_successfully_path_arg0">Deleted directory successfully: path=${arg0}</string>
+    <string name="ui_write_application_internal_notification_failed_arg0">Write application internal notification failed: ${arg0}</string>
+    <string name="ui_server_certificate_is_empty">Server certificate is empty</string>
+    <string name="ui_linkshare_does_not_support_creating_files">LinkShare does not support creating files.</string>
+    <string name="ui_no_files">No file</string>
+    <string name="ui_get_file_information_by_path_and_name_arg0_arg1">Get file information by path and name: ${arg0} / ${arg1}</string>
+    <string name="ui_missing_file_size">Missing file size</string>
+    <string name="legacy_connection_request_pattern">^(.+) Request to establish a connection with you.</string>
+    <string name="ui_unsupported_newline_conversion_target">Unsupported newline conversion target</string>
+    <string name="ui_shared_traversal_request_exception">Shared traversal request exception</string>
+    <string name="ui_archive_files_exceeding_the_threshold">Archive files exceeding the threshold.</string>
+    <string name="ui_api_list_response_count_arg0">API list response: count=${arg0}</string>
+    <string name="ui_archive_source_path_cannot_be_empty">Archive source path cannot be empty</string>
+    <string name="ui_link_share_script_failed_directory_count">Create folder</string>
+    <string name="ui_download_path_exceeds_the_target_directory">Download path exceeds the target directory.</string>
+    <string name="ui_file_line_read_exception_arg0">File line read exception: ${arg0}</string>
+    <string name="ui_no_matching_file_or_folder_found">No matching file or folder found.</string>
+    <string name="ui_create_a_bookmark_successfully">Create a bookmark successfully.</string>
+    <string name="ui_shared_auto_save_get_root_list_failed_deviceid_arg0_message_arg1">Shared auto save get root list failed: deviceId=${arg0}, message=${arg1}</string>
+    <string name="ui_number_of_entries_exceeds_the_limit">Number of entries exceeds the limit.</string>
+    <string name="ui_rename_request_client_count_arg0">Rename request (client): count=${arg0}</string>
+    <string name="ui_rename_failed">Rename failed.</string>
+    <string name="ui_webrtc_signaling_receiver_arg0_payloadlen_arg1">WebRTC signaling receiver: ${arg0} payloadLen=${arg1}</string>
+    <string name="ui_shared_path_invalid">Shared path invalid.</string>
+    <string name="network_s3_multipart_upload_failed">S3 upload failed.</string>
+    <string name="ui_no_image_decoding_is_possible">No image decoding is possible.</string>
+    <string name="ui_arg0_folders_arg1_files">${arg0} folders · ${arg1} files</string>
+    <string name="ui_webrtc_signaling_is_connected_arg0">WebRTC signaling is connected: ${arg0}</string>
+    <string name="ui_batch_small_files_uploaded_with_an_exception_arg0">Batch small files uploaded with an exception: ${arg0}</string>
+    <string name="ui_secret_key_cannot_be_empty">Secret key cannot be empty</string>
+    <string name="ui_can_the_current_shared_content_be_saved_as_a_zip_file">Can the current shared content be saved as a ZIP file.</string>
+    <string name="ui_upload_of_chunk_data_length_mismatch">Upload of chunk data length mismatch.</string>
+    <string name="ui_failed_to_generate_theme_style_arg0">Failed to generate theme style: ${arg0}</string>
+    <string name="ui_input_data_range_is_not_continuous">Input data range is not continuous</string>
+    <string name="ui_401_unauthorized_request_terminated">401 Unauthorized, Request Terminated</string>
+    <string name="ui_remove_bookmark_failure_arg0">Remove bookmark failure: ${arg0}</string>
+    <string name="ui_device_connection_request_failed_http_arg0_arg1">Device connection request failed: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_rename_exception_arg0">Rename exception: ${arg0}</string>
+    <string name="ui_failed_to_create_parent_directory">Failed to create parent directory</string>
+    <string name="ui_s3_upload_successful_arg0">S3 upload successful: ${arg0}</string>
+    <string name="ui_append_history_failure_id_arg0">Append history failure: id=${arg0}</string>
+    <string name="ui_path_does_not_exist">Path does not exist.</string>
+    <string name="ui_reading_chunk_failed_expected_arg0_bytes_actual_arg1_bytes">Reading chunk failed: Expected ${arg0} bytes, actual ${arg1} bytes.</string>
+    <string name="ui_long_flow_upload_not_completed_revert_to_chunk_upload_arg0">Long flow upload not completed, revert to chunk upload: ${arg0}</string>
+    <string name="ui_screen_is_on">Screen is on</string>
+    <string name="ui_web_thumbnail_requires_byte_source">Web thumbnail requires byte source</string>
+    <string name="ui_copy_path_cannot_be_empty">Copy path cannot be empty</string>
+    <string name="ui_bookmarks_do_not_exist">Bookmarks do not exist.</string>
+    <string name="ui_link_to_share_device_information_invalid_missing_user_agent">Link to share device information invalid, missing User-Agent</string>
+    <string name="ui_service_handles_exceptions">Service handles exceptions.</string>
+    <string name="ui_clear_folderspan_local_data_failed">Clear FolderSpan local data failed</string>
+    <string name="ui_ftp_command_failed_arg0">FTP command failed: ${arg0}</string>
+    <string name="ui_webrtc_server_address_cannot_be_empty">WebRTC server address cannot be empty</string>
+    <string name="ui_open_directory_arg0">Open directory: ${arg0}</string>
+    <string name="ui_unauthorized_access">Unauthorized access</string>
+    <string name="ui_static_resources">Static resources</string>
+    <string name="ui_read_failed_to_read_missing_blocks">Read failed to read missing blocks.</string>
+    <string name="ui_start_downloading_files_and_creating_directories_to_the_current_folder">Start downloading files and creating directories to the current folder...</string>
+    <string name="ui_the_goal_is_not_the_directory_arg0">The goal is not the directory: ${arg0}</string>
+    <string name="ui_shared_long_flow_download_error_arg0">Shared long flow download error: ${arg0}</string>
+    <string name="ui_symbol_links_cannot_be_used_as_directory_access">Symbol links cannot be used as directory access.</string>
+    <string name="ui_create_file_client_count_arg0">Create file (client): count=${arg0}</string>
+    <string name="ui_system_notification_failed_requestid_arg0_error_arg1">System notification failed: requestId=${arg0}, error=${arg1}</string>
+    <string name="ui_log_file_recovery_failed">Log file recovery failed</string>
+    <string name="ui_path_operation_failed">Path operation failed.</string>
+    <string name="ui_device_session_tls_handshake_failed_remote_arg0">Device session TLS handshake failed: remote=${arg0}</string>
+    <string name="ui_batch_storage_cannot_be_written">Batch storage cannot be written.</string>
+    <string name="ui_start_device_connection_id_arg0_name_arg1">Start device connection: id = ${arg0}, name = ${arg1}</string>
+    <string name="ui_target_device_for_batch_creating_folders_is_inconsistent">Target device for batch creating folders is inconsistent.</string>
+    <string name="ui_device_session_is_bound_id_arg0">Device session is bound: id=${arg0}</string>
+    <string name="ui_once_the_read_range_cannot_exceed_4_mib">Once the read range cannot exceed 4 MiB</string>
+    <string name="ui_shared_read_range_exceeds_single_block_limit_arg0">Shared read range exceeds single block limit: ${arg0}</string>
+    <string name="ui_upload_chunk_write_failed_path_arg0_idx_arg1">Upload chunk write failed: path = ${arg0}, idx = ${arg1}</string>
+    <string name="ui_keywords_cannot_be_empty">Keywords cannot be empty</string>
+    <string name="ui_no_right_to_share_this_path">No right to share this path.</string>
+    <string name="ui_shared_break_notification_failed_arg0">Shared break notification failed: ${arg0}</string>
+    <string name="ui_start_shared_connection_deviceid_arg0_baseurl_arg1">Start shared connection: deviceId=${arg0}, baseUrl=${arg1}</string>
+    <string name="ui_replace_file_failed">Replace file failed.</string>
+    <string name="ui_edit_content_over_the_declared_size">Edit content over the declared size.</string>
+    <string name="ui_manual_ip_session_connection_host_arg0_port_arg1">Manual IP session connection: host = ${arg0} port = ${arg1}</string>
+    <string name="ui_the_target_content_source_does_not_support_streaming_write_operations">The target content source does not support streaming write operations.</string>
+    <string name="ui_target_path_cannot_be_empty">Target path cannot be empty</string>
+    <string name="ui_load_shared_styles_failed_arg0">Load shared styles failed: ${arg0}</string>
+    <string name="ui_the_goal_is_not_a_file">The goal is not a file.</string>
+    <string name="ui_no_target_device_selected">No target device selected.</string>
+    <string name="ui_s3_continuation_failed_uploadid_is_empty">S3 Continuation failed: UploadId is empty.</string>
+    <string name="ui_start_transmission_arg0_size_arg1">Start transmission: ${arg0} size = ${arg1}</string>
+    <string name="ui_read_range_too_large_for_editing_snapshot">Read range too large for editing snapshot</string>
+    <string name="ui_download_completed_but_the_temporary_file_cannot_be_opened">Download completed, but the temporary file cannot be opened.</string>
+    <string name="ui_shared_upload_range_invalid">Shared upload range invalid.</string>
+    <string name="ui_device_session_read_stream_failed_arg0_path_arg1_message_arg2">Stream = ${arg0} path = ${arg1} message = ${arg2}</string>
+    <string name="ui_linkshare_does_not_support_writing_files">LinkShare does not support writing files.</string>
+    <string name="ui_write_failed">Write failed.</string>
+    <string name="ui_ftp_download_failed_arg0">FTP Download failed: ${arg0}</string>
+    <string name="ui_current_browser_does_not_support_zip_download">Current browser does not support ZIP download</string>
+    <string name="ui_unable_to_execute_ftp_server_replication_arg0">Unable to execute FTP server replication, ${arg0}</string>
+    <string name="ui_failed_to_delete_directory_http_arg0_arg1">Failed to delete directory: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_failed_to_traverse">Failed to traverse.</string>
+    <string name="ui_the_directory_does_not_exist">The directory does not exist.</string>
+    <string name="network_s3_copy_failed_incomplete_result">CopyObjectResult is incomplete.</string>
+    <string name="ui_device_copy_file_failed_arg0">Device copy file failed: ${arg0}</string>
+    <string name="ui_item_count_arg0">${arg0}</string>
+    <string name="ui_gbk_mapping_resource_damaged">GBK mapping resource damaged</string>
+    <string name="ui_device_internal_copy_client_src_arg0_dest_arg1">Device internal copy (client): src=${arg0}, dest=${arg1}</string>
+    <string name="webrtc_join_room_required">Add room.</string>
+    <string name="ui_insert_block_failed">Insert block failed.</string>
+    <string name="ui_heartbeat_failed_consecutively_arg0_times_stopping_arg1">Heartbeat failed consecutively ${arg0} times, stopping: ${arg1}</string>
+    <string name="ui_error_cannot_parse_path">Error: cannot parse path</string>
+    <string name="error_device_file_write_permission_denied">No permission to write to the file.</string>
+    <string name="ui_file_name_invalid">File name invalid.</string>
+    <string name="ui_no_permission_to_read_space_information">No permission to read space information.</string>
+    <string name="ui_shared_goals_do_not_support_creating_folders">Shared goals do not support creating folders.</string>
+    <string name="ui_webdav_creates_file_failed_http_arg0_arg1">WebDav creates file failed: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_device_session_receives_goaway_remote_arg0">Device session receives GOAWAY: remote=${arg0}</string>
+    <string name="ui_flow_write_range_exceeds_the_devices_direct_stream_limit_arg0">Flow write range exceeds the device's direct stream limit: ${arg0}</string>
+    <string name="ui_get_root_path_failed_http_arg0_arg1">Get root path failed: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_webdav_download_start_arg0">WebDav Download Start: ${arg0}</string>
+    <string name="error_share_upload_publish_failed">Shared upload failed</string>
+    <string name="ui_shared_read_range_failed_arg0">Shared read range failed: ${arg0}</string>
+    <string name="ui_unable_to_allocate_simplified_image_pixels">Unable to allocate simplified image pixels</string>
+    <string name="ui_device_session_write_stream_prepare_failed_arg0_path_arg1_message_arg2">Stream = ${arg0} Path = ${arg1} Message = ${arg2}</string>
+    <string name="ui_s3_creates_a_file_failure">S3 creates a file failure</string>
+    <string name="ui_tls_write_error">TLS write error</string>
+    <string name="ui_s3_create_partition_upload_failed_uploadid_is_empty">S3 Create partition upload failed: UploadId is empty.</string>
+    <string name="ui_search_results_are_expired_please_re_search">Search results are expired. Please re-search.</string>
+    <string name="ui_the_path_does_not_exist_redirecting_to_the_root_directory_arg0">The path does not exist, redirecting to the root directory: ${arg0}</string>
+    <string name="ui_heartbeat_request_failed_http_arg0_arg1">Heartbeat request failed: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_read_range_offset_discontinuous">Read range offset discontinuous.</string>
+    <string name="ui_match_items_exceeding_arg0_count_please_adjust_the_replacement_range">Match items exceeding ${arg0} count, please adjust the replacement range.</string>
+    <string name="ui_folder_request_terminated_arg0">Folder request terminated: ${arg0}</string>
+    <string name="ui_image_source_file_too_large">Image source file too large.</string>
+    <string name="ui_not_found_to_share_device_arg0">Not found to share device: ${arg0}</string>
+    <string name="ui_flow_relay_failed">Flow relay failed.</string>
+    <string name="ui_account_device_auto_connect_is_disabled">Account device auto-connect is disabled.</string>
+    <string name="ui_failed_to_generate_theme_configuration_style_arg0">Failed to generate theme configuration style: ${arg0}</string>
+    <string name="ui_shared_copy_arg0_arg1">Shared copy: ${arg0} -&gt; ${arg1}</string>
+    <string name="ui_get_device_theme_isdark_arg0">Get device theme (isDark = ${arg0})</string>
+    <string name="ui_device_session_rpc_send_method_arg0_payload_arg1">Device session rpc send: method=${arg0} payload=${arg1}</string>
+    <string name="ui_archive_upload_must_use_a_streaming_request_body">Archive upload must use a streaming request body</string>
+    <string name="ui_the_file_name_is_already_present_and_cannot_be_renamed">The file name is already present, and cannot be renamed.</string>
+    <string name="ui_clipboard_file_reading_failed_type_arg0">Clipboard file reading failed: type=${arg0}</string>
+    <string name="ui_shared_long_flow_download_failed_http_arg0_arg1">Shared long flow download failed: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_archive_entry_length_does_not_match">Archive entry length does not match</string>
+    <string name="ui_complete_backup_read_length_mismatch">Complete backup read length mismatch</string>
+    <string name="ui_write_the_parameter_invalid">Write the parameter invalid.</string>
+    <string name="ui_http_webrtc_signaling_is_connected_arg0_client_arg1_role_arg2">HTTP WebRTC signaling is connected: ${arg0} client=${arg1} role=${arg2}</string>
+    <string name="error_web_file_name_empty">File name cannot be empty.</string>
+    <string name="ui_creating_file_error_arg0">Creating file error: ${arg0}</string>
+    <string name="ui_heartbeat_failed_to_connect_multiple_times_within_arg0_seconds">Heartbeat failed to connect multiple times within ${arg0} seconds.</string>
+    <string name="ui_download_arg0">Download ${arg0}</string>
+    <string name="ui_archive_upload_target_path_cannot_be_empty">Archive upload target path cannot be empty</string>
+    <string name="ui_long_flow_download_range_anomaly_arg0">Long flow download range anomaly: ${arg0}</string>
+    <string name="ui_heartbeat_first_retry_arg0_after_failure">Heartbeat first retry ${arg0} after failure.</string>
+    <string name="ui_test_user_facing_copy_plugin_cards_should_not_display_internal_plugin_numbers">Plugin cards should not display internal plugin numbers.</string>
+    <string name="ui_test_task_result_screen_first">First</string>
+    <string name="ui_test_file_bookmark_state_project_2">Project 2</string>
+    <string name="ui_test_task_failure_support_batch_copy_failed_2_entries_failed_the_first">Batch copy failed: 2 entries failed; the first failed item: /target/.codex; error: insufficient permissions. Please check remote device authorization or system file permissions.</string>
+    <string name="ui_test_task_result_screen_second_line">Second line.</string>
+    <string name="ui_test_task_failure_support_downloading_file_storage_emulated_0_download_file">Downloading file: storage/emulated/0/Download/file.txt</string>
+    <string name="ui_test_default_sync_snapshots_already_shared">Already shared.</string>
+    <string name="ui_test_user_profile_state_widget_unable_to_read">Unable to read</string>
+    <string name="ui_test_task_state_completion_cleanup_completed_validation">Completed validation</string>
+    <string name="ui_test_device_connection_failure_dialog_certificate_fingerprint_has_changed">Certificate fingerprint has changed.</string>
+    <string name="ui_test_onboarding_pages_share_results">Share results</string>
+    <string name="ui_test_task_progress_support_10_5_items_s">10.5 items/s</string>
+    <string name="ui_test_about_software_screen_optimize_the_performance_of_the_notification">Optimize the performance of the notification center</string>
+    <string name="ui_test_feedback_mapper_chinese_category_json">Localized message</string>
+    <string name="ui_test_editor_text_codec_multilingual_emoji_sample">Localized message</string>
+    <string name="ui_test_task_failure_support_the_file_is_being_packed">The file is being packed.</string>
+    <string name="ui_test_web_rtc_room_state_there_is_a_room">There is a room.</string>
+    <string name="ui_test_device_message_chinese_emoji">Hi! 😊</string>
+    <string name="ui_test_localized_message_serialization_return_from_the_remote_e_custom">Return from the remote: E_CUSTOM</string>
+    <string name="ui_test_web_rtc_room_manage_screen_confirm_deleting_3_selected_rooms">Confirm deleting 3 selected rooms?</string>
+    <string name="ui_test_network_copy_to_batch_upload_failed">Batch upload failed</string>
+    <string name="ui_test_network_copy_to_batch_download_failed">Batch download failed</string>
+    <string name="ui_test_file_editor_content_source_fixtures_test_injection_range_written_failed">Test injection range written failed</string>
+    <string name="ui_test_network_client_testing_protocol_unavailable">Testing protocol unavailable.</string>
+    <string name="ui_test_http_server_start_error_service_started_failed">Service started failed.</string>
+    <string name="ui_test_user_notification_mapper_view_tickets">View tickets</string>
+    <string name="ui_test_file_state_property_summarizer_count_canceled">Count canceled</string>
+    <string name="ui_test_user_profile_page_device_text_identifier">Identifier</string>
+    <string name="ui_test_file_runtime_task_executor_recovery_route_file_deletion_failed">File deletion failed</string>
+    <string name="ui_test_user_facing_copy_network_failure_text_should_not_use_english_technical">Network failure text should not use English technical descriptions.</string>
+    <string name="ui_test_web_rtc_room_state_common_room">Common room</string>
+    <string name="ui_test_task_failure_support_transmission_progress_50_15_30_speed_1_mb_s">Transmission progress 50% (15/30), speed 1 MB/s, remaining 1 second.</string>
+    <string name="ui_test_file_task_directory_queue_executor_should_not_create_in_batches">Should not create in batches</string>
+    <string name="ui_test_user_profile_view_model_remove_device_should_not_request_device_list">Should not request device list.</string>
+    <string name="ui_test_clipboard_url_download_policy_report_2026_pdf">Report 2026.pdf</string>
+    <string name="ui_test_personal_settings_view_model_clone_source_device_description">Source device description</string>
+    <string name="ui_test_link_share_route_dispatcher_jvm_home">Home</string>
+    <string name="ui_test_device_settings_sync_service_local_document_remote_copy">Local document remote copy</string>
+    <string name="ui_test_pro_api_cache_aes_gcm_not_found_proapicachecrypto_kt">Not found ProApiCacheCrypto.kt</string>
+    <string name="ui_test_clipboard_url_download_engine_should_not_retry">Should not retry</string>
+    <string name="ui_test_pro_snackbar_confirm_coverage">Confirm coverage?</string>
+    <string name="ui_test_permission_reminder_notification_completed_3_synchronized_tasks">Completed 3 synchronized tasks</string>
+    <string name="ui_test_web_rtc_room_state_invalid_room">Invalid room.</string>
+    <string name="ui_test_onboarding_pages_cloud">Cloud</string>
+    <string name="ui_test_task_runtime_metric_mode_item">Item</string>
+    <string name="ui_test_editor_text_codec_gbk_chinese_sample">A Chinese Z</string>
+    <string name="ui_test_notification_route_registry_pattern">Pattern</string>
+    <string name="ui_test_task_failure_support_1_sec">1 sec</string>
+    <string name="ui_test_request_notification_dispatcher_test_equipment_2">Test equipment 2</string>
+    <string name="ui_test_share_download_script_resource_rem_declaration_of_global_variable">Rem declaration of global variable</string>
+    <string name="ui_test_index_template_aria_label_in_the_browser_open_report_1_pdf">Aria-label=&quot;In the browser, open report 1.pdf&quot;</string>
+    <string name="ui_test_multi_peer_web_rtc_controller_user_canceled_transmission">User canceled transmission.</string>
+    <string name="ui_test_file_endpoint_gateway_no_permission_to_access_the_file_system">No permission to access the file system.</string>
+    <string name="ui_test_sync_state_target_device_not_connected">Target device not connected</string>
+    <string name="ui_test_localized_message_serialization_file_sharing_service_started_failed">File sharing service failed to start</string>
+    <string name="ui_test_file_state_property_summarizer_platform_refuses_to_recycle">Platform refuses to recycle.</string>
+    <string name="ui_test_welcome_agreement_screen_local_file">Local file</string>
+    <string name="ui_test_settings_sync_whitelist_not_found_docs_product_settings_sync_whitelist">Not found docs/product/settings-sync-whitelist.md</string>
+    <string name="ui_test_task_progress_support_the_data_to_be_deleted_is_being_retrieved_64">The data to be deleted is being retrieved: 64 items found.</string>
+    <string name="ui_test_file_editor_document_a">A</string>
+    <string name="ui_test_notification_route_registry_type_routing">Type routing</string>
+    <string name="ui_test_ios_tls_identity_file_store_invalid_or_damaged">Invalid or damaged.</string>
+    <string name="ui_test_task_progress_support_creating_folder_target_new_folder">Creating folder: /target/new-folder</string>
+    <string name="ui_test_network_copy_to_s3_query_failed_http_403">S3 Query failed: HTTP 403</string>
+    <string name="ui_test_sync_state_target_network_drive_not_connected">Target network drive not connected.</string>
+    <string name="ui_test_notification_route_registry_quantity">Quantity</string>
+    <string name="ui_test_localized_message_serialization_file_sharing_service_failed_to_start">File sharing service failed to start.</string>
+    <string name="ui_test_file_editor_document_insert_interrupt">Insert interrupt</string>
+    <string name="ui_test_web_rtc_room_state_testing_room">Testing room</string>
+    <string name="ui_test_welcome_agreement_screen_do_not_automatically_upload">Do not automatically upload</string>
+    <string name="ui_test_profile_avatar_control_avatar_address">Avatar address</string>
+    <string name="ui_test_device_path_service_restricted_role">Restricted role</string>
+    <string name="ui_test_request_notification_dispatcher_this_notification_will_not_appear_in">This notification will not appear in the app and will not send a system notification.</string>
+    <string name="ui_test_large_file_search_engine_hello">Hello.</string>
+    <string name="ui_test_clipboard_snapshot_dispatcher_https_example_com_file_zip">Https://example.com/file.zip</string>
+    <string name="ui_test_file_runtime_task_executor_recovery_route_server_replication_failed">Server replication failed</string>
+    <string name="ui_test_webrtc_device_message_whitespace_html_chinese_emoji">Hi 😊</string>
+    <string name="ui_test_web_rtc_room_state_updated_room">Updated room</string>
+    <string name="ui_test_link_share_file_presentation_test">Test</string>
+    <string name="ui_test_task_progress_support_the_data_to_be_copied_is_being_retrieved_128">The data to be copied is being retrieved: 128 items found.</string>
+    <string name="ui_test_device_settings_sync_service_local_download">Local download</string>
+    <string name="ui_test_pro_snackbar_trimmed_saved_successfully_message">Saved successfully.</string>
+    <string name="ui_test_editor_text_codec_a_b">A B</string>
+    <string name="ui_test_task_progress_support_24_4_items_s">24.4 items/s</string>
+    <string name="ui_test_file_editor_document_read_the_interruption">Read the interruption.</string>
+    <string name="ui_test_editor_text_codec_chinese_sample">Localized message</string>
+    <string name="ui_test_feedback_page_compose_first_ticket_detail_should_be_loaded_when">First ticket detail should be loaded when entering the page.</string>
+    <string name="ui_test_clipboard_url_download_engine_unknown_total_size_should_not_initiate">Unknown total size should not initiate segment requests.</string>
+    <string name="ui_test_default_sync_snapshots_share_files">Share files.</string>
+    <string name="ui_test_sync_state_ignore_discovery_jvm_source_directory_does_not_contain">Source directory does not contain Ignore file: .dockerignore</string>
+    <string name="ui_test_device_settings_sync_service_log">Log</string>
+    <string name="ui_test_external_file_import_models_should_not_create_tasks">Should not create tasks.</string>
+    <string name="ui_test_welcome_agreement_screen_local_network">Local network</string>
+    <string name="ui_test_task_state_completion_cleanup_old_failure">Old failure</string>
+    <string name="ui_test_about_software_screen_new_plugin_market">New plugin market.</string>
+    <string name="ui_test_device_bookmark_service_first_item">First item</string>
+    <string name="ui_test_device_connection_failure_dialog_confirm_this_is_the_same_trustworthy">Confirm this is the same trustworthy device.</string>
+    <string name="ui_test_web_rtc_room_manage_screen_confirm_deleting_office">Confirm deleting &quot;Office&quot;?</string>
+    <string name="ui_test_device_session_batch_result_batch_request_failed">Batch request failed</string>
+    <string name="ui_test_task_failure_support_no_permissions_no_permissions_please_check_remote">No permissions: No permissions. Please check remote device authorization or system file permissions.</string>
+    <string name="ui_test_index_template_aria_label_download_gradle_properties">Aria-label=&quot;Download gradle.properties&quot;</string>
+    <string name="ui_test_device_batch_selection_default_role">Default role</string>
+    <string name="ui_test_device_messages_screen_you">You 😊</string>
+    <string name="ui_test_test_path_permissions_test_root_permission">Test root permission</string>
+    <string name="ui_test_network_copy_to_the_network_connection_has_been_interrupted">The network connection has been interrupted.</string>
+    <string name="ui_test_jvm_server_side_copy_support_the_test_will_not_read_sftp_client">The test will not read SFTP client.</string>
+    <string name="ui_test_localized_message_serialization_connection_refused_to_laptop">Connection refused to Laptop</string>
+    <string name="ui_test_clipboard_file_paste_controller_should_not_import">Should not import</string>
+    <string name="ui_test_user_facing_copy_plugin_cards_should_not_display_internal_author_ids">Plugin cards should not display internal author IDs.</string>
+    <string name="ui_test_task_failure_support_no_permission_no_permission_to_write_to_that_path">No permission: No permission to write to that path. Please check remote device authorization or system file permissions.</string>
+    <string name="ui_test_device_settings_sync_service_local_document">Local document</string>
+    <string name="ui_test_task_failure_support_401_unauthorized_request_terminated">401 Unauthorized, request terminated.</string>
+    <string name="ui_test_about_software_screen_add_plugin_market_optimize_notification_center">- Add plugin market  &#10;* Optimize notification center performance  &#10;• Fix some crash issues</string>
+    <string name="ui_test_status_widget_retry">Retry</string>
+    <string name="ui_test_onboarding_pages_effective_period">Effective period</string>
+    <string name="ui_test_clipboard_url_download_engine_unexpected_range">Unexpected range</string>
+    <string name="ui_test_link_share_route_dispatcher_jvm_enter_the_correct_password">Enter the correct password</string>
+    <string name="ui_test_file_runtime_task_executor_recovery_route_file_copy_failed">File copy failed</string>
+    <string name="ui_test_network_copy_to_this_is_skipped">This is skipped.</string>
+    <string name="ui_test_index_template_report_1_pdf">Report 1.pdf</string>
+    <string name="ui_test_request_notification_dispatcher_backend_equipment">Backend equipment</string>
+    <string name="ui_test_task_progress_support_0_0_items_s">0.0 items/s</string>
+    <string name="ui_test_http_server_start_error_port_1204_is_already_occupied_please_change">Port 1204 is already occupied. Please change the port in the settings and retry, or close the application using the occupied port.</string>
+    <string name="ui_test_task_failure_support_downloading_file_from_storage_emulated_0_download">Downloading file from /storage/emulated/0/Download/file.txt</string>
+    <string name="ui_test_file_editor_document_disk_space_is_insufficient">Disk space is insufficient.</string>
+    <string name="ui_test_editor_file_statistics_analyzer_chinese">Chinese</string>
+    <string name="ui_test_index_template_download_report_1_pdf">Download=&quot;report 1.pdf&quot;</string>
+    <string name="ui_test_file_editor_document_tail">Tail</string>
+    <string name="ui_test_web_rtc_room_state_room_c">Room C</string>
+    <string name="ui_test_device_settings_sync_service_remote_directory">Remote directory</string>
+    <string name="ui_test_device_message_transfer_coordinator_literal">Literal</string>
+    <string name="ui_test_user_facing_copy_unknown_failure_message_should_not_use_english">Unknown failure message should not use English technical descriptions.</string>
+    <string name="ui_test_task_state_completion_cleanup_upload_progress_100">Upload progress 100%</string>
+    <string name="ui_test_device_bookmark_service_second_term">Second term.</string>
+    <string name="ui_test_file_state_network_copy_fallback_the_server_does_not_support_direct">The server does not support direct copying.</string>
+    <string name="ui_test_device_connection_failure_dialog_testing_equipment">Testing equipment</string>
+    <string name="ui_test_task_failure_support_transmission_progress_50_1_2_speed_1_mb_s">Transmission progress 50% (1/2), speed 1 MB/s, remaining 1 second.</string>
+    <string name="ui_test_file_editor_content_source_fixtures_test_cancel_flow_replacement">Test cancel flow replacement</string>
+    <string name="ui_test_android_view_intent_security_process_drag_and_drop_import_across">Process drag and drop import across applications</string>
+    <string name="ui_test_settings_sync_whitelist_is">Is</string>
+    <string name="ui_test_device_path_service_test_path_permissions">Test path permissions</string>
+    <string name="ui_test_file_utils_jvm_after_writing_the_first_block_the_final_file_size">After writing the first block, the final file size should not be filled ahead.</string>
+    <string name="ui_test_about_software_screen_fix_the_crash_issue">Fix the crash issue.</string>
+    <string name="ui_test_editor_text_codec_unicode_chinese_emoji_sample">A Chinese 😊 Z</string>
+    <string name="ui_test_user_facing_copy_the_content_of_the_page_should_not_be_repeated_and">The content of the page should not be repeated and should not display the same text as the title.</string>
+    <string name="ui_test_localized_message_serialization_port_12040_is_already_occupied_please">Port 12040 is already occupied. Please change the port in the settings and retry, or close the application using the occupied port.</string>
+    <string name="ui_test_task_failure_support_write_error">Write error</string>
+    <string name="ui_test_link_share_route_dispatcher_jvm_hi_folderspan">Hi, FolderSpan</string>
+    <string name="ui_test_device_bookmark_service_updated_bookmarks">Updated bookmarks</string>
+    <string name="ui_test_request_notification_dispatcher_event_backend">Event backend</string>
+    <string name="ui_test_file_editor_document_a_b_c">A B C</string>
+    <string name="ui_test_link_share_route_dispatcher_jvm_already_completed_shard_uploads_should">Already completed shard uploads should be removed.</string>
+    <string name="ui_test_welcome_agreement_screen_active">Active</string>
+    <string name="ui_test_feedback_api_service_creenshot_png">Creenshot.png</string>
+    <string name="ui_test_pro_network_headers_chinese_message_json">Hi</string>
+    <string name="ui_test_file_editor_content_source_fixtures_test_injection_of_stream">Test injection of stream replacement failed</string>
+    <string name="ui_test_index_template_data">Data</string>
+    <string name="ui_test_file_state_property_summarizer_ordinary_files_should_not_initiate">Ordinary files should not initiate directory traversal</string>
+    <string name="ui_test_index_template_click_on_the_file_subject_to_download_and_cannot">Click on the file subject to download, and cannot trigger preview.</string>
+    <string name="ui_test_clipboard_url_download_dialogs_https_example_test_file_bin">Https://example.test/file.bin</string>
+    <string name="ui_test_index_template_the_download_link_must_be_displayed_alongside_the">The download link must be displayed alongside the preview link, and it cannot be nested.</string>
+    <string name="ui_test_web_rtc_room_state_room_a">Room A</string>
+    <string name="ui_test_localized_message_serialization_remote_path_does_not_exist">Remote path does not exist.</string>
+    <string name="ui_test_share_download_script_resource_rem_parse_json_list_directory">Rem parse JSON list directory</string>
+    <string name="ui_test_large_file_search_engine_hi_cd_hi">Hi cd hi</string>
+    <string name="ui_test_network_copy_to_the_server_does_not_support_copying">The server does not support copying.</string>
+    <string name="ui_test_localized_message_serialization_phone_request_to_upload_file_or_folder">Phone request to upload file or folder.</string>
+    <string name="ui_test_file_bookmark_state_cache_directory">Cache directory</string>
+    <string name="ui_test_file_editor_document_cannot_write_into">Cannot write into</string>
+    <string name="ui_test_file_editor_content_source_fixtures_flow_replacement">Flow replacement</string>
+    <string name="ui_test_editor_file_hash_analyzer_remove_hash_calculation">Remove hash calculation</string>
+    <string name="ui_test_link_share_route_dispatcher_jvm_unregistered_cancellation_requests">Unregistered cancellation requests should not delete existing files.</string>
+    <string name="ui_test_device_connection_failure_dialog_re_scan">Re scan</string>
+    <string name="ui_test_request_notification_dispatcher_frontend_connection_to_device">Frontend connection to device</string>
+    <string name="ui_test_sync_state_target_device_is_offline">Target device is offline.</string>
+    <string name="ui_test_pro_snackbar_saved_successfully_message">Saved successfully</string>
+    <string name="ui_test_account_notification_action_row_view">View</string>
+    <string name="ui_test_web_rtc_room_state_http_signaling">HTTP signaling</string>
+    <string name="ui_test_task_failure_support_3_seconds">3 seconds</string>
+    <string name="ui_test_web_rtc_room_state_top_room">Top room</string>
+    <string name="ui_test_feedback_page_compose_load_the_second_order_detail_after_switching">Load the second order detail after switching selection</string>
+    <string name="ui_test_feedback_api_file_upload_response_json">Localized message</string>
+    <string name="ui_test_index_template_the_file_body_download_link_must_be_displayed_alongside">The file body download link must be displayed alongside the operation icon, and cannot be nested.</string>
+    <string name="ui_test_file_state_copy_route_transmission_progress_50_0_2_4_speed_512_0_kb_s">Transmission progress 50.0% (2/4), speed 512.0 KB/s, remaining 00:01</string>
+    <string name="ui_test_link_share_route_dispatcher_jvm_try_too_many_times">Try too many times</string>
+    <string name="ui_test_user_profile_state_widget_please_retry">Please retry.</string>
+    <string name="ui_test_user_profile_view_model_remove_device_device_list_temporarily_cannot">Device list temporarily cannot be synchronized.</string>
+    <string name="ui_test_file_editor_content_access_jvm_simulate_stream_writing_interruption">Simulate stream writing interruption.</string>
+    <string name="ui_test_account_notification_markdown_links_task_123">Task-123</string>
+    <string name="ui_test_device_settings_sync_service_remote_image">Remote image</string>
+    <string name="ui_test_task_failure_support_executing_deleting_file">Executing · Deleting file</string>
+    <string name="ui_test_status_widget_unable_to_load">Unable to load</string>
+    <string name="ui_test_notification_route_registry_enable">Enable</string>
+    <string name="ui_test_file_editor_content_source_fixtures_test_injection_flow_replacement">Test injection flow replacement validation failed</string>
+    <string name="ui_test_device_bookmark_service_test_bookmarks">Test bookmarks</string>
+    <string name="ui_test_editor_text_codec_folderspan">FolderSpan</string>
+    <string name="ui_test_user_profile_view_model_remove_device_should_not_request_materials">Should not request materials.</string>
+    <string name="ui_test_web_rtc_room_state_room_b">Room B</string>
+    <string name="ui_test_test_task_runtime_persistence_store_queue_file_damaged_taskkey_arg0">Queue file damaged: taskKey=${arg0}, stage=${arg1}, category=${arg2}, file=${arg3}</string>
+    <string name="ui_test_index_template_aria_label_download_report_1_pdf">Aria-label=&quot;Download report 1.pdf&quot;</string>
+    <string name="ui_test_device_transport_pipeline_length">Length</string>
+    <string name="ui_test_file_list_filter_backup">Backup</string>
+    <string name="ui_test_device_settings_sync_service_remote_download">Remote download</string>
+    <string name="ui_test_onboarding_pages_entry">Entry</string>
+    <string name="ui_test_http_share_file_server_engine_jvm_invalid_http_status_line_arg0">Invalid HTTP status line: ${arg0}</string>
 </resources>

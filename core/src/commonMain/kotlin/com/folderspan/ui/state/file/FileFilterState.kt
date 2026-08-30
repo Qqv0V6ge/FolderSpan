@@ -34,6 +34,7 @@ import kotlinx.coroutines.withContext
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import kotlin.time.Clock
+import strings.AppStrings
 
 private const val PATH_PREFERENCE_KEEP_LIMIT = 500L
 
@@ -367,17 +368,17 @@ class FileFilterState(private val settings: Settings) : KoinComponent {
             is Device -> desk.files.readLines(filePath)
             is Share -> readShareIgnoreFileLines(filePath)
             is NetworkAccess -> readNetworkIgnoreFileLines(desk, filePath)
-            else -> Result.failure(IllegalStateException("当前磁盘不支持读取 ignore 文件"))
+            else -> Result.failure(IllegalStateException(AppStrings.ui_ignore_files_on_the_current_disk))
         }
     }
 
     private suspend fun readShareIgnoreFileLines(filePath: String): Result<List<String>> {
         val desk = currentDesk as? Share
-            ?: return Result.failure(IllegalStateException("当前共享磁盘不可用"))
+            ?: return Result.failure(IllegalStateException(AppStrings.ui_the_disk_is_unavailable))
         val file = resolveShareIgnoreFileInfo(desk, filePath)
-            ?: return Result.failure(IllegalStateException("ignore 文件不存在"))
+            ?: return Result.failure(IllegalStateException(AppStrings.operation_ignore_file_not_found))
         if (file.isDirectory || file.size < 0 || file.size > 256 * 1024) {
-            return Result.failure(IllegalArgumentException("ignore 文件不可读取"))
+            return Result.failure(IllegalArgumentException(AppStrings.operation_ignore_file_unreadable))
         }
         return desk.readBytes(file.path, 0, file.size)
             .map { bytes -> bytes.decodeToString().lines() }
@@ -395,11 +396,11 @@ class FileFilterState(private val settings: Settings) : KoinComponent {
 
     private suspend fun readNetworkIgnoreFileLines(desk: NetworkAccess, filePath: String): Result<List<String>> {
         val reader = desk as? ChunkReadableNetworkAccess
-            ?: return Result.failure(IllegalStateException("当前网络磁盘不支持读取 ignore 文件"))
+            ?: return Result.failure(IllegalStateException(AppStrings.operation_ignore_network_read_not_supported))
         val file = resolveIgnoreFileInfo(desk, filePath)
-            ?: return Result.failure(IllegalStateException("ignore 文件不存在"))
+            ?: return Result.failure(IllegalStateException(AppStrings.operation_ignore_file_not_found))
         if (file.isDirectory || file.size < 0 || file.size > 256 * 1024) {
-            return Result.failure(IllegalArgumentException("ignore 文件不可读取"))
+            return Result.failure(IllegalArgumentException(AppStrings.operation_ignore_file_unreadable))
         }
 
         val chunks = mutableListOf<ByteArray>()
@@ -413,7 +414,7 @@ class FileFilterState(private val settings: Settings) : KoinComponent {
         val result = reader.downloadFileByChunks(task, file) { chunk, _ ->
             totalBytes += chunk.size
             if (totalBytes > 256 * 1024) {
-                Result.failure(IllegalArgumentException("ignore 文件不可读取"))
+                Result.failure(IllegalArgumentException(AppStrings.operation_ignore_file_unreadable))
             } else {
                 chunks.add(chunk)
                 Result.success(Unit)

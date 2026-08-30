@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.main
 
+import strings.AppStrings
+
 import com.folderspan.data.StatusEnum
 import com.folderspan.test.runSuspendTest
 import kotlinx.coroutines.delay
@@ -33,7 +35,7 @@ class TaskStateCompletionCleanupTest {
                         destProtocol = task.protocol,
                         destProtocolId = task.protocolId,
                         state = TaskRetryState.FAILURE,
-                        failureMessage = "旧失败",
+                        failureMessage = AppStrings.ui_test_task_state_completion_cleanup_old_failure,
                         isDirectory = false,
                         size = 1L,
                     )
@@ -60,8 +62,8 @@ class TaskStateCompletionCleanupTest {
                         "targetPath" to "/target",
                     )
                 )
-                taskState.putResult(task, "/target/file.txt", "完成校验")
-                taskState.putTransientResult(task, "/target/file.txt", "上传进度 100%")
+                taskState.putResult(task, "/target/file.txt", AppStrings.ui_test_task_state_completion_cleanup_completed_validation)
+                taskState.putTransientResult(task, "/target/file.txt", AppStrings.ui_test_task_state_completion_cleanup_upload_progress_100)
                 taskState.updateStatus(task, StatusEnum.SUCCESS)
             }
 
