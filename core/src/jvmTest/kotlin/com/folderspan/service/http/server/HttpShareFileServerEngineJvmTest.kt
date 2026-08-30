@@ -3,9 +3,12 @@ package com.folderspan.service.http.server
 import strings.AppStrings
 
 import com.folderspan.service.http.server.linkshare.LinkShareHttpResponse
+import com.folderspan.ui.state.file.FileShareState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import java.net.ConnectException
+import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketTimeoutException
@@ -22,6 +25,34 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
 class HttpShareFileServerEngineJvmTest {
+    @Test
+    fun linkShareServerAcceptsLanTcpNotOnlyLoopback() = runBlocking {
+        val lanHost = getAllIPAddresses(SocketClientIPEnum.ALL)
+            .firstOrNull { address ->
+                ':' !in address && address != "0.0.0.0" && !address.startsWith("127.")
+            }
+            ?: return@runBlocking
+        val port = allocateLocalPort()
+        val server = HttpShareFileServer.getInstance(FileShareState())
+
+        try {
+            server.start(port)
+            assertTrue(server.isRunning())
+            Socket().use { socket ->
+                socket.connect(InetSocketAddress("127.0.0.1", port), 2_000)
+                assertTrue(socket.isConnected)
+            }
+            Socket().use { socket ->
+                socket.connect(InetSocketAddress(lanHost, port), 2_000)
+                assertTrue(socket.isConnected, "link share must listen on LAN, host=$lanHost port=$port")
+            }
+        } catch (error: ConnectException) {
+            throw AssertionError("link share LAN bind failed: $lanHost:$port", error)
+        } finally {
+            server.stop()
+        }
+    }
+
     @Test
     fun rawServerStartsWithHttpAndHttpsListeners() {
         val httpPort = allocateLocalPort()

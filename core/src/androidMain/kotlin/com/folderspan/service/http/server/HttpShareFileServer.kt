@@ -53,7 +53,9 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
                 schemeSwitchingHttpProxy.start(
                     publicHttpPort = port,
                     internalHttpPort = internalHttpPort,
-                    internalTlsPort = internalHttpsPort
+                    internalTlsPort = internalHttpsPort,
+                    bindLan = true,
+                    allowPlainHttpOnLan = true,
                 )
             }
             configureLinkSharePorts(port, httpsPort)
