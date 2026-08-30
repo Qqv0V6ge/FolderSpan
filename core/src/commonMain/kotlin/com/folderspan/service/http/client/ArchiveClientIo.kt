@@ -50,7 +50,7 @@ internal suspend fun extractFolderSpanArchiveToLocal(
                 }
 
                 FolderSpanArchiveEntryKind.File -> {
-                    require(filePaths.add(relativePath)) { AppStrings.ui_archive_file_path_duplication_arg0.format(arg0 = (relativePath).toString()) }
+                    require(filePaths.add(relativePath)) { AppStrings.ui_archive_file_path_duplication_arg0.format(arg0 = (relativePath)) }
                     require(header.size <= FOLDER_SPAN_ARCHIVE_SMALL_FILE_THRESHOLD_BYTES) { AppStrings.ui_archive_files_exceeding_the_threshold }
                     totalPayloadBytes += header.size
                     require(totalPayloadBytes <= FOLDER_SPAN_ARCHIVE_MAX_PAYLOAD_BYTES) { AppStrings.ui_archive_total_exceeds_limit }
@@ -60,7 +60,7 @@ internal suspend fun extractFolderSpanArchiveToLocal(
                         fileSize = header.size,
                     )
                     if (write.isFailure || !write.getOrDefault(false)) {
-                        throw write.exceptionOrNull() ?: Exception(AppStrings.ui_inserting_archive_file_failed_arg0.format(arg0 = (relativePath).toString()))
+                        throw write.exceptionOrNull() ?: Exception(AppStrings.ui_inserting_archive_file_failed_arg0.format(arg0 = (relativePath)))
                     }
                 }
 

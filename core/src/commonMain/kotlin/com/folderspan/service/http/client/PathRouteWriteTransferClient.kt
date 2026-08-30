@@ -290,7 +290,7 @@ internal class PathRouteWriteTransferClient(
         try {
         val srcFileSimpleInfoPath = srcFileSimpleInfo.path + fileSimpleInfo.path
         val destFileSimpleInfoPath = destFileSimpleInfo.path + fileSimpleInfo.path
-        LogKit.d(AppStrings.ui_task_path_src_arg0_dest_arg1.format(arg0 = (srcFileSimpleInfoPath).toString(), arg1 = (destFileSimpleInfoPath).toString()))
+        LogKit.d(AppStrings.ui_task_path_src_arg0_dest_arg1.format(arg0 = (srcFileSimpleInfoPath), arg1 = (destFileSimpleInfoPath)))
 
         // 当前处理路径用于 UI 展示
         taskState.putValue(task, "path", destFileSimpleInfoPath)
@@ -402,7 +402,7 @@ internal class PathRouteWriteTransferClient(
             if (currentSource.isFailure) {
                 val error = currentSource.exceptionOrNull()
                 if (error.isMissingSourceFileFailure()) {
-                    LogKit.w(AppStrings.ui_source_file_does_not_exist_skip_upload_src_arg0_dest_arg1.format(arg0 = (srcFileSimpleInfoPath).toString(), arg1 = (destFileSimpleInfoPath).toString()))
+                    LogKit.w(AppStrings.ui_source_file_does_not_exist_skip_upload_src_arg0_dest_arg1.format(arg0 = (srcFileSimpleInfoPath), arg1 = (destFileSimpleInfoPath)))
                     taskState.removeResult(task, destFileSimpleInfoPath)
                     return Result.success(true)
                 }
@@ -413,7 +413,7 @@ internal class PathRouteWriteTransferClient(
             val currentSourceSize = currentSource.getOrNull()?.size ?: fileSimpleInfo.size
             if (currentSourceSize != fileSimpleInfo.size) {
                 LogKit.w(
-                    AppStrings.ui_file_size_has_changed_skip_upload_src_arg0.format(arg0 = (srcFileSimpleInfoPath).toString()) +
+                    AppStrings.ui_file_size_has_changed_skip_upload_src_arg0.format(arg0 = (srcFileSimpleInfoPath)) +
                         "expected=${fileSimpleInfo.size}, actual=$currentSourceSize"
                 )
                 taskState.removeResult(task, destFileSimpleInfoPath)
@@ -451,7 +451,7 @@ internal class PathRouteWriteTransferClient(
             val chunkSize = transferChunkBytes(manager.fileRouteClient)
             if (fileSimpleInfo.size <= chunkSize.toLong()) {
                 val totalBytes = fileSimpleInfo.size
-                LogKit.i(AppStrings.ui_start_upload_arg0_size_arg1.format(arg0 = (fileSimpleInfo.name).toString(), arg1 = (totalBytes.formatBytes()).toString()))
+                LogKit.i(AppStrings.ui_start_upload_arg0_size_arg1.format(arg0 = (fileSimpleInfo.name), arg1 = (totalBytes.formatBytes())))
                 taskState.putResult(
                     task,
                     destFileSimpleInfoPath,
@@ -469,7 +469,7 @@ internal class PathRouteWriteTransferClient(
                 if (readResult.isFailure) {
                     val error = readResult.exceptionOrNull()
                     if (error.isMissingSourceFileFailure()) {
-                        LogKit.w(AppStrings.ui_source_file_disappeared_skip_upload_arg0_destination_arg1.format(arg0 = (srcFileSimpleInfoPath).toString(), arg1 = (destFileSimpleInfoPath).toString()))
+                        LogKit.w(AppStrings.ui_source_file_disappeared_skip_upload_arg0_destination_arg1.format(arg0 = (srcFileSimpleInfoPath), arg1 = (destFileSimpleInfoPath)))
                         taskState.removeResult(task, destFileSimpleInfoPath)
                         return Result.success(true)
                     }
@@ -509,7 +509,7 @@ internal class PathRouteWriteTransferClient(
             ).coerceAtLeast(chunkSize)
             val streamChunkCount = httpSegmentCount(fileSimpleInfo.size, streamChunkSize)
             val streamWrittenBytes = LongArray(streamChunkCount)
-            LogKit.i(AppStrings.ui_start_long_stream_upload_arg0_size_arg1.format(arg0 = (fileSimpleInfo.name).toString(), arg1 = (fileSimpleInfo.size.formatBytes()).toString()))
+            LogKit.i(AppStrings.ui_start_long_stream_upload_arg0_size_arg1.format(arg0 = (fileSimpleInfo.name), arg1 = (fileSimpleInfo.size.formatBytes())))
             taskState.putResult(
                 task,
                 destFileSimpleInfoPath,
@@ -586,11 +586,11 @@ internal class PathRouteWriteTransferClient(
                 return Result.failure(error)
             }
             if (streamOk) {
-                LogKit.i(AppStrings.ui_long_flow_upload_completed_arg0_result_true.format(arg0 = (fileSimpleInfo.name).toString()))
+                LogKit.i(AppStrings.ui_long_flow_upload_completed_arg0_result_true.format(arg0 = (fileSimpleInfo.name)))
                 taskState.removeResult(task, destFileSimpleInfoPath)
                 return Result.success(true)
             }
-            LogKit.w(AppStrings.ui_long_flow_upload_not_completed_revert_to_chunk_upload_arg0.format(arg0 = (fileSimpleInfo.name).toString()))
+            LogKit.w(AppStrings.ui_long_flow_upload_not_completed_revert_to_chunk_upload_arg0.format(arg0 = (fileSimpleInfo.name)))
 
             val chunkCount = httpSegmentCount(fileSimpleInfo.size, chunkSize)
             val workerCount = sameTargetFileWriteParallelism(
@@ -598,7 +598,7 @@ internal class PathRouteWriteTransferClient(
             )
             val progressUnits = httpSegmentCount(fileSimpleInfo.size, DEVICE_COPY_PROGRESS_BYTES).coerceAtLeast(1)
             val config = TransferConfig(fileSimpleInfo.size, chunkCount, workerCount)
-            LogKit.i(AppStrings.ui_start_upload_arg0_size_arg1.format(arg0 = (fileSimpleInfo.name).toString(), arg1 = (config.totalBytes.formatBytes()).toString()))
+            LogKit.i(AppStrings.ui_start_upload_arg0_size_arg1.format(arg0 = (fileSimpleInfo.name), arg1 = (config.totalBytes.formatBytes())))
             taskState.putResult(
                 task,
                 destFileSimpleInfoPath,
@@ -652,7 +652,7 @@ internal class PathRouteWriteTransferClient(
                         taskState.putResult(task, destFileSimpleInfoPath, msg)
                     }
                     LogKit.w(
-                        AppStrings.ui_upload_chunk_reading_failed_path_arg0_idx_arg1.format(arg0 = (srcFileSimpleInfoPath).toString(), arg1 = (blockIndex).toString()) +
+                        AppStrings.ui_upload_chunk_reading_failed_path_arg0_idx_arg1.format(arg0 = (srcFileSimpleInfoPath), arg1 = (blockIndex).toString()) +
                             "range=$start..$end, error=$msg"
                     )
                     return@processConcurrentChunks false
@@ -664,7 +664,7 @@ internal class PathRouteWriteTransferClient(
                 val shouldSkipWrite = uploadStateMutex.withLock { sourceMissingDuringUpload }
                 if (shouldSkipWrite) {
                     LogKit.w(
-                        AppStrings.ui_source_file_disappeared_skip_remaining_chunks_path_arg0_index_arg1.format(arg0 = (srcFileSimpleInfoPath).toString(), arg1 = (blockIndex).toString()) +
+                        AppStrings.ui_source_file_disappeared_skip_remaining_chunks_path_arg0_index_arg1.format(arg0 = (srcFileSimpleInfoPath), arg1 = (blockIndex).toString()) +
                             "range=$start..$end"
                     )
                     return@processConcurrentChunks false
@@ -689,7 +689,7 @@ internal class PathRouteWriteTransferClient(
                         nonSkipFailureDuringUpload = true
                     }
                     LogKit.w(
-                        AppStrings.ui_upload_chunk_write_failed_path_arg0_idx_arg1.format(arg0 = (destFileSimpleInfoPath).toString(), arg1 = (blockIndex).toString()) +
+                        AppStrings.ui_upload_chunk_write_failed_path_arg0_idx_arg1.format(arg0 = (destFileSimpleInfoPath), arg1 = (blockIndex).toString()) +
                             "range=$start..$end, error=$msg"
                     )
                     taskState.putResult(task, destFileSimpleInfoPath, msg)
@@ -704,12 +704,12 @@ internal class PathRouteWriteTransferClient(
                 true
             }
 
-            LogKit.i(AppStrings.ui_upload_completed_arg0_result_arg1.format(arg0 = (fileSimpleInfo.name).toString(), arg1 = (allOk).toString()))
+            LogKit.i(AppStrings.ui_upload_completed_arg0_result_arg1.format(arg0 = (fileSimpleInfo.name), arg1 = (allOk).toString()))
             val skippedMissingSource = uploadStateMutex.withLock {
                 sourceMissingDuringUpload && writtenChunkCount == 0 && !nonSkipFailureDuringUpload
             }
             if (skippedMissingSource) {
-                LogKit.w(AppStrings.ui_source_file_does_not_exist_skip_upload_src_arg0_dest_arg1.format(arg0 = (srcFileSimpleInfoPath).toString(), arg1 = (destFileSimpleInfoPath).toString()))
+                LogKit.w(AppStrings.ui_source_file_does_not_exist_skip_upload_src_arg0_dest_arg1.format(arg0 = (srcFileSimpleInfoPath), arg1 = (destFileSimpleInfoPath)))
                 taskState.removeResult(task, destFileSimpleInfoPath)
                 return Result.success(true)
             }
@@ -755,7 +755,7 @@ internal class PathRouteWriteTransferClient(
             if (fileSimpleInfo.size <= fallbackChunkSize.toLong()) {
                 val totalBytes = fileSimpleInfo.size
                 if (writeDownloadInfoLog) {
-                    LogKit.i(AppStrings.ui_start_download_arg0_size_arg1.format(arg0 = (fileSimpleInfo.name).toString(), arg1 = (totalBytes.formatBytes()).toString()))
+                    LogKit.i(AppStrings.ui_start_download_arg0_size_arg1.format(arg0 = (fileSimpleInfo.name), arg1 = (totalBytes.formatBytes())))
                 }
                 taskState.putResult(
                     task,
@@ -809,7 +809,7 @@ internal class PathRouteWriteTransferClient(
             val progressUnits = httpSegmentCount(fileSimpleInfo.size, DEVICE_COPY_PROGRESS_BYTES).coerceAtLeast(1)
             val streamConfig = TransferConfig(fileSimpleInfo.size, streamChunkCount, streamWorkerCount)
             if (writeDownloadInfoLog) {
-                LogKit.i(AppStrings.ui_start_long_stream_download_arg0_size_arg1.format(arg0 = (fileSimpleInfo.name).toString(), arg1 = (streamConfig.totalBytes.formatBytes()).toString()))
+                LogKit.i(AppStrings.ui_start_long_stream_download_arg0_size_arg1.format(arg0 = (fileSimpleInfo.name), arg1 = (streamConfig.totalBytes.formatBytes())))
             }
             taskState.putResult(
                 task,
@@ -878,7 +878,7 @@ internal class PathRouteWriteTransferClient(
                         val error = download.exceptionOrNull() ?: Exception(AppStrings.file_read_failed)
                         if (!shouldFallbackDeviceDirectStreamFailure(error)) {
                             val message = error.toTaskFailureMessage(AppStrings.file_read_failed)
-                            LogKit.w(AppStrings.ui_long_flow_download_segment_stop_arg0.format(arg0 = (message).toString()))
+                            LogKit.w(AppStrings.ui_long_flow_download_segment_stop_arg0.format(arg0 = (message)))
                             taskState.putResult(task, destFileSimpleInfoPath, message)
                             throw error
                         }
@@ -901,7 +901,7 @@ internal class PathRouteWriteTransferClient(
 
             if (streamOk) {
                 if (writeDownloadInfoLog) {
-                    LogKit.i(AppStrings.ui_long_flow_download_completed_arg0_results_true.format(arg0 = (fileSimpleInfo.name).toString()))
+                    LogKit.i(AppStrings.ui_long_flow_download_completed_arg0_results_true.format(arg0 = (fileSimpleInfo.name)))
                 }
                 taskState.removeResult(task, destFileSimpleInfoPath)
                 return Result.success(true)
@@ -916,13 +916,13 @@ internal class PathRouteWriteTransferClient(
 
             if (fallbackRanges.isEmpty()) {
                 if (writeDownloadInfoLog) {
-                    LogKit.i(AppStrings.ui_long_flow_download_completed_arg0_results_true.format(arg0 = (fileSimpleInfo.name).toString()))
+                    LogKit.i(AppStrings.ui_long_flow_download_completed_arg0_results_true.format(arg0 = (fileSimpleInfo.name)))
                 }
                 taskState.removeResult(task, destFileSimpleInfoPath)
                 return Result.success(true)
             }
 
-            LogKit.w(AppStrings.ui_long_stream_download_incomplete_falling_back_to_range_recovery_arg0.format(arg0 = (fileSimpleInfo.name).toString(), arg1 = (fallbackRanges.size).toString()))
+            LogKit.w(AppStrings.ui_long_stream_download_incomplete_falling_back_to_range_recovery_arg0.format(arg0 = (fileSimpleInfo.name), arg1 = (fallbackRanges.size).toString()))
             taskState.putResult(task, destFileSimpleInfoPath, AppStrings.ui_downgrading_long_term_downloads)
             val fallbackWorkerCount = transferWorkerCount(fallbackRanges.size, fallbackChunkSize, sourceFileService)
             val allOk = processConcurrentChunks(
@@ -982,7 +982,7 @@ internal class PathRouteWriteTransferClient(
             }
 
             if (writeDownloadInfoLog) {
-                LogKit.i(AppStrings.ui_download_completed_arg0_result_arg1.format(arg0 = (fileSimpleInfo.name).toString(), arg1 = (allOk).toString()))
+                LogKit.i(AppStrings.ui_download_completed_arg0_result_arg1.format(arg0 = (fileSimpleInfo.name), arg1 = (allOk).toString()))
             }
             if (allOk) {
                 taskState.removeResult(task, destFileSimpleInfoPath)
@@ -1042,7 +1042,7 @@ internal class PathRouteWriteTransferClient(
             ).coerceAtLeast(DEVICE_COPY_MIN_CHUNK_BYTES)
             if (fileSimpleInfo.size <= chunkSize.toLong()) {
                 val totalBytes = fileSimpleInfo.size
-                LogKit.i(AppStrings.ui_start_transmission_arg0_size_arg1.format(arg0 = (fileSimpleInfo.name).toString(), arg1 = (totalBytes.formatBytes()).toString()))
+                LogKit.i(AppStrings.ui_start_transmission_arg0_size_arg1.format(arg0 = (fileSimpleInfo.name), arg1 = (totalBytes.formatBytes())))
                 taskState.putResult(task, destFileSimpleInfoPath, AppStrings.ui_start_transfer)
                 val progressTracker = ProgressTracker(
                     task,
@@ -1104,7 +1104,7 @@ internal class PathRouteWriteTransferClient(
             ).coerceAtLeast(1)
             val progressUnits = httpSegmentCount(fileSimpleInfo.size, DEVICE_COPY_PROGRESS_BYTES).coerceAtLeast(1)
             val config = TransferConfig(fileSimpleInfo.size, chunkCount, workerCount)
-            LogKit.i(AppStrings.ui_start_transmission_arg0_size_arg1.format(arg0 = (fileSimpleInfo.name).toString(), arg1 = (config.totalBytes.formatBytes()).toString()))
+            LogKit.i(AppStrings.ui_start_transmission_arg0_size_arg1.format(arg0 = (fileSimpleInfo.name), arg1 = (config.totalBytes.formatBytes())))
             taskState.putResult(task, destFileSimpleInfoPath, AppStrings.ui_start_transfer)
 
             val progressTracker = ProgressTracker(
@@ -1185,7 +1185,7 @@ internal class PathRouteWriteTransferClient(
             }
             val allOk = pipelineResult.isSuccess && pipelineResult.getOrDefault(0L) == config.totalBytes
 
-            LogKit.i(AppStrings.ui_transmission_completed_arg0_result_arg1.format(arg0 = (fileSimpleInfo.name).toString(), arg1 = (allOk).toString()))
+            LogKit.i(AppStrings.ui_transmission_completed_arg0_result_arg1.format(arg0 = (fileSimpleInfo.name), arg1 = (allOk).toString()))
             if (allOk) {
                 taskState.removeResult(task, destFileSimpleInfoPath)
             } else {

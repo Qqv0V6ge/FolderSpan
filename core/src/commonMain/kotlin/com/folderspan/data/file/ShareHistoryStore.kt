@@ -185,7 +185,7 @@ class TempShareHistoryStore(
                 val trimmed = line.trim()
                 if (trimmed.isEmpty()) return@mapNotNull null
                 runCatching { decodeProtoLine<ShareHistoryRecord>(trimmed) }
-                    .onFailure { error -> LogKit.e(AppStrings.ui_parse_history_failure_path_arg0.format(arg0 = (path).toString()), error) }
+                    .onFailure { error -> LogKit.e(AppStrings.ui_parse_history_failure_path_arg0.format(arg0 = (path)), error) }
                     .getOrNull()
             }
     }
@@ -218,7 +218,7 @@ class TempShareHistoryStore(
             val content = FileUtils.readFile(FileAccessPermission.Allowed, path).getOrElse { failure -> throw failure }.decodeToString()
             decodeProtoLine<ShareHistoryStoreMeta>(content)
         }.onFailure { error ->
-            LogKit.e(AppStrings.ui_reading_metadata_for_shared_history_failed_path_arg0.format(arg0 = (path).toString()), error)
+            LogKit.e(AppStrings.ui_reading_metadata_for_shared_history_failed_path_arg0.format(arg0 = (path)), error)
         }.getOrDefault(ShareHistoryStoreMeta())
     }
 
@@ -244,14 +244,14 @@ class TempShareHistoryStore(
             }
             renameSiblingFile(tempPath, path).getOrElse { failure -> throw failure }
         }.onFailure { error ->
-            LogKit.e(AppStrings.ui_replacement_arg0_failed_path_arg1.format(arg0 = (label).toString(), arg1 = (path).toString()), error)
+            LogKit.e(AppStrings.ui_replacement_arg0_failed_path_arg1.format(arg0 = (label), arg1 = (path)), error)
         }
     }
 
     private fun deleteFileIfExists(path: String, label: String) {
         if (!PathUtils.exists(FileAccessPermission.Allowed, path)) return
         FileUtils.deleteFile(FileAccessPermission.Allowed, path).onFailure { error ->
-            LogKit.e(AppStrings.ui_failed_delete_arg0_path_arg1.format(arg0 = (label).toString(), arg1 = (path).toString()), error)
+            LogKit.e(AppStrings.ui_failed_delete_arg0_path_arg1.format(arg0 = (label), arg1 = (path)), error)
         }
     }
 

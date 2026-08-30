@@ -59,7 +59,7 @@ class HttpWebRtcSignalingClient(
                 cursor = joinResponse.nextCursor
                 joinResponse.messages.forEach { message -> _messages.tryEmit(message) }
                 _openedEvents.tryEmit(Unit)
-                LogKit.i(AppStrings.ui_http_webrtc_signaling_is_connected_arg0_client_arg1_role_arg2.format(arg0 = (baseUrl).toString(), arg1 = (clientId).toString(), arg2 = (role).toString()))
+                LogKit.i(AppStrings.ui_http_webrtc_signaling_is_connected_arg0_client_arg1_role_arg2.format(arg0 = (baseUrl), arg1 = (clientId), arg2 = (role).toString()))
 
                 while (isActive) {
                     val pollResponse = getPoll(clientId, clientToken, cursor)

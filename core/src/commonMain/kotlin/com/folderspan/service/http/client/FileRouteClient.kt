@@ -88,7 +88,7 @@ private data class ArchiveUploadStreamPlan(
                         }
                         if (writtenBytes != item.entry.size) {
                             throw IllegalStateException(
-                                AppStrings.ui_local_file_reading_length_mismatch_path_arg0.format(arg0 = (item.entry.sourcePath).toString()) +
+                                AppStrings.ui_local_file_reading_length_mismatch_path_arg0.format(arg0 = (item.entry.sourcePath)) +
                                     "expect=${item.entry.size}, actual=$writtenBytes"
                             )
                         }
@@ -283,7 +283,7 @@ class FileRouteClient(
     ): Result<Boolean> {
         return manager.requestRegistry.trackResult(requestId, batchId) {
             try {
-                LogKit.i(AppStrings.ui_device_internal_copy_client_src_arg0_dest_arg1.format(arg0 = (srcPath).toString(), arg1 = (destPath).toString()))
+                LogKit.i(AppStrings.ui_device_internal_copy_client_src_arg0_dest_arg1.format(arg0 = (srcPath), arg1 = (destPath)))
                 val statement = httpClient.preparePost("/api/files/copy") {
                     timeout {
                         requestTimeoutMillis = DEVICE_COPY_STREAM_TIMEOUT_MS
@@ -491,13 +491,13 @@ class FileRouteClient(
                         updateTransferStatus(response)
                         val bytes = response.folderSpanBodyBytes()
                         val ok = decodeHttpSuccessBody<Boolean>(bytes)
-                        if (!ok) LogKit.w(AppStrings.ui_insert_block_failed_path_arg0_idx_arg1.format(arg0 = (path).toString(), arg1 = (blockIndex).toString()))
+                        if (!ok) LogKit.w(AppStrings.ui_insert_block_failed_path_arg0_idx_arg1.format(arg0 = (path), arg1 = (blockIndex).toString()))
                         return Result.success(ok)
                     } catch (e: Exception) {
                         lastFailure = e
                         if (attempt < DEVICE_COPY_WRITE_BLOCK_MAX_ATTEMPTS && e.isRetryableWriteBlockError()) {
                             LogKit.w(
-                                AppStrings.ui_write_block_timeout_retrying_path_arg0_idx_arg1.format(arg0 = (path).toString(), arg1 = (blockIndex).toString()) +
+                                AppStrings.ui_write_block_timeout_retrying_path_arg0_idx_arg1.format(arg0 = (path), arg1 = (blockIndex).toString()) +
                                     "offset=$startOffset, attempt=$attempt/$DEVICE_COPY_WRITE_BLOCK_MAX_ATTEMPTS, " +
                                     "error=${e.message}"
                             )
@@ -610,7 +610,7 @@ class FileRouteClient(
 
                 updateTransferStatus(response)
                 val ok = decodeHttpSuccessBody<Boolean>(response.folderSpanBodyBytes())
-                if (!ok) LogKit.w(AppStrings.ui_long_flow_upload_range_returns_failure_path_arg0_offset_arg1.format(arg0 = (destinationPath).toString(), arg1 = (destinationOffset).toString()))
+                if (!ok) LogKit.w(AppStrings.ui_long_flow_upload_range_returns_failure_path_arg0_offset_arg1.format(arg0 = (destinationPath), arg1 = (destinationOffset).toString()))
                 if (ok) recordTransferSuccess(expectedBytes, getTimeMillis() - startedAt)
                 Result.success(ok)
             } catch (e: Exception) {
@@ -1008,7 +1008,7 @@ class FileRouteClient(
     ): Result<FileSimpleInfo> {
         return manager.requestRegistry.trackResult(requestId, batchId) {
             try {
-            LogKit.i(AppStrings.ui_get_file_by_path_arg0.format(arg0 = (path).toString()))
+            LogKit.i(AppStrings.ui_get_file_by_path_arg0.format(arg0 = (path)))
             val response = httpClient.post("/api/files/get-file-by-path") {
                 setFolderSpanRequestBody(ProtoBufCodec.encode(GetFileByPathRequest(path)), manager.encryptedHttpTransport)
             }
@@ -1021,7 +1021,7 @@ class FileRouteClient(
 
             val bytes = response.folderSpanBodyBytes()
             val info = decodeHttpSuccessBody<FileSimpleInfo>(bytes)
-            LogKit.d(AppStrings.ui_file_retrieved_successfully_arg0.format(arg0 = (info.name).toString()))
+            LogKit.d(AppStrings.ui_file_retrieved_successfully_arg0.format(arg0 = (info.name)))
             Result.success(info)
             } catch (e: Exception) {
             LogKit.e(AppStrings.ui_file_retrieval_error_arg0.format(arg0 = (e.message).toString()), e)
@@ -1042,7 +1042,7 @@ class FileRouteClient(
     ): Result<FileSimpleInfo> {
         return manager.requestRegistry.trackResult(requestId, batchId) {
             try {
-            LogKit.i(AppStrings.ui_get_file_by_path_and_name_arg0_arg1.format(arg0 = (path).toString(), arg1 = (name).toString()))
+            LogKit.i(AppStrings.ui_get_file_by_path_and_name_arg0_arg1.format(arg0 = (path), arg1 = (name)))
             val response = httpClient.post("/api/files/get-file-by-path-and-name") {
                 setFolderSpanRequestBody(
                     ProtoBufCodec.encode(GetFileByPathAndNameRequest(path, name)),
@@ -1058,7 +1058,7 @@ class FileRouteClient(
 
             val bytes = response.folderSpanBodyBytes()
             val info = decodeHttpSuccessBody<FileSimpleInfo>(bytes)
-            LogKit.d(AppStrings.ui_file_retrieved_successfully_by_path_name_arg0.format(arg0 = (info.name).toString()))
+            LogKit.d(AppStrings.ui_file_retrieved_successfully_by_path_name_arg0.format(arg0 = (info.name)))
             Result.success(info)
             } catch (e: Exception) {
             LogKit.e(AppStrings.ui_file_not_found_at_path_arg0.format(arg0 = (e.message).toString()), e)
@@ -1078,7 +1078,7 @@ class FileRouteClient(
     ): Result<FileInfo> {
         return manager.requestRegistry.trackResult(requestId, batchId) {
             try {
-            LogKit.i(AppStrings.ui_get_file_information_by_path_arg0.format(arg0 = (path).toString()))
+            LogKit.i(AppStrings.ui_get_file_information_by_path_arg0.format(arg0 = (path)))
             val response = httpClient.post("/api/files/get-file-info-by-path") {
                 setFolderSpanRequestBody(ProtoBufCodec.encode(GetFileByPathRequest(path)), manager.encryptedHttpTransport)
             }
@@ -1091,7 +1091,7 @@ class FileRouteClient(
 
             val bytes = response.folderSpanBodyBytes()
             val info = decodeHttpSuccessBody<FileInfo>(bytes)
-            LogKit.d(AppStrings.ui_successfully_retrieved_file_information_by_path_arg0.format(arg0 = (info.name).toString()))
+            LogKit.d(AppStrings.ui_successfully_retrieved_file_information_by_path_arg0.format(arg0 = (info.name)))
             Result.success(info)
             } catch (e: Exception) {
             LogKit.e(AppStrings.ui_path_file_information_retrieval_failed_arg0.format(arg0 = (e.message).toString()), e)
@@ -1112,7 +1112,7 @@ class FileRouteClient(
     ): Result<FileInfo> {
         return manager.requestRegistry.trackResult(requestId, batchId) {
             try {
-            LogKit.i(AppStrings.ui_get_file_information_by_path_and_name_arg0_arg1.format(arg0 = (path).toString(), arg1 = (name).toString()))
+            LogKit.i(AppStrings.ui_get_file_information_by_path_and_name_arg0_arg1.format(arg0 = (path), arg1 = (name)))
             val response = httpClient.post("/api/files/get-file-info-by-path-and-name") {
                 setFolderSpanRequestBody(
                     ProtoBufCodec.encode(GetFileByPathAndNameRequest(path, name)),
@@ -1128,7 +1128,7 @@ class FileRouteClient(
 
             val bytes = response.folderSpanBodyBytes()
             val info = decodeHttpSuccessBody<FileInfo>(bytes)
-            LogKit.d(AppStrings.ui_file_information_retrieved_successfully_by_path_name_arg0.format(arg0 = (info.name).toString()))
+            LogKit.d(AppStrings.ui_file_information_retrieved_successfully_by_path_name_arg0.format(arg0 = (info.name)))
             Result.success(info)
             } catch (e: Exception) {
             LogKit.e(AppStrings.ui_file_information_is_retrieved_by_path_name_but_an_error_occurred_arg0.format(arg0 = (e.message).toString()), e)
@@ -1182,7 +1182,7 @@ class FileRouteClient(
     ): Result<List<String>> {
         return manager.requestRegistry.trackResult(requestId, batchId) {
             try {
-            LogKit.i(AppStrings.ui_read_file_line_client_path_arg0.format(arg0 = (path).toString()))
+            LogKit.i(AppStrings.ui_read_file_line_client_path_arg0.format(arg0 = (path)))
             val request = ReadFileLinesRequest(path)
             val response = httpClient.post("/api/files/read-lines") {
                 setFolderSpanRequestBody(ProtoBufCodec.encode(request), manager.encryptedHttpTransport)
@@ -1196,7 +1196,7 @@ class FileRouteClient(
 
             val bytes = response.folderSpanBodyBytes()
             val lines = decodeHttpSuccessBody<List<String>>(bytes)
-            LogKit.d(AppStrings.ui_read_file_line_successfully_path_arg0_lines_arg1.format(arg0 = (path).toString(), arg1 = (lines.size).toString()))
+            LogKit.d(AppStrings.ui_read_file_line_successfully_path_arg0_lines_arg1.format(arg0 = (path), arg1 = (lines.size).toString()))
             Result.success(lines)
             } catch (e: Exception) {
             LogKit.e(AppStrings.ui_file_line_read_exception_arg0.format(arg0 = (e.message).toString()), e)
@@ -1217,7 +1217,7 @@ class FileRouteClient(
     ): Result<Boolean> {
         return manager.requestRegistry.trackResult(requestId, batchId) {
             try {
-            LogKit.i(AppStrings.ui_add_file_content_client_path_arg0_contentlength_arg1.format(arg0 = (path).toString(), arg1 = (content.length).toString()))
+            LogKit.i(AppStrings.ui_add_file_content_client_path_arg0_contentlength_arg1.format(arg0 = (path), arg1 = (content.length).toString()))
             val request = AppendToFileRequest(path, content)
             val response = httpClient.post("/api/files/append-content") {
                 setFolderSpanRequestBody(ProtoBufCodec.encode(request), manager.encryptedHttpTransport)
@@ -1233,7 +1233,7 @@ class FileRouteClient(
             updateTransferStatus(response)
             val bytes = response.folderSpanBodyBytes()
             val success = decodeHttpSuccessBody<Boolean>(bytes)
-            LogKit.d(AppStrings.ui_added_file_content_successfully_path_arg0.format(arg0 = (path).toString()))
+            LogKit.d(AppStrings.ui_added_file_content_successfully_path_arg0.format(arg0 = (path)))
             Result.success(success)
             } catch (e: Exception) {
             LogKit.e(AppStrings.ui_append_file_content_error_arg0.format(arg0 = (e.message).toString()), e)

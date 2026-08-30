@@ -217,7 +217,7 @@ class LinkShareRouteDispatcher(
             )
             exchange.put(LINK_SHARE_PENDING_SESSION_COOKIE_KEY, linkShareSessionCookie(request, session.token))
             fileShareState.removePendingLinkShareDevice(device.id)
-            LogKit.i(AppStrings.ui_link_sharing_ticket_has_been_exchanged_clientid_arg0.format(arg0 = (device.id).toString()))
+            LogKit.i(AppStrings.ui_link_sharing_ticket_has_been_exchanged_clientid_arg0.format(arg0 = (device.id)))
             return LinkShareHttpResponse.redirect(sanitizeLinkShareRedirect(request.path))
         }
 
@@ -252,7 +252,7 @@ class LinkShareRouteDispatcher(
             exchange.put(LINK_SHARE_AUTHORIZATION_KEY, approvedSession.authorization())
             exchange.put(LINK_SHARE_SESSION_TOKEN_KEY, approvedSession.token)
             fileShareState.removePendingLinkShareDevice(device.id)
-            LogKit.i(AppStrings.ui_link_sharing_has_been_approved_and_issued_session_clientid_arg0.format(arg0 = (device.id).toString()))
+            LogKit.i(AppStrings.ui_link_sharing_has_been_approved_and_issued_session_clientid_arg0.format(arg0 = (device.id)))
             return null
         }
 
@@ -276,7 +276,7 @@ class LinkShareRouteDispatcher(
             exchange.put(LINK_SHARE_PENDING_SESSION_COOKIE_KEY, linkShareSessionCookie(request, autoSession.token))
             exchange.put(LINK_SHARE_AUTHORIZATION_KEY, autoSession.authorization())
             exchange.put(LINK_SHARE_SESSION_TOKEN_KEY, autoSession.token)
-            LogKit.i(AppStrings.ui_automatic_approval_of_link_sharing_and_session_signing_clientid_arg0.format(arg0 = (device.id).toString()))
+            LogKit.i(AppStrings.ui_automatic_approval_of_link_sharing_and_session_signing_clientid_arg0.format(arg0 = (device.id)))
             return null
         }
 
@@ -364,7 +364,7 @@ class LinkShareRouteDispatcher(
         )
         exchange.put(LINK_SHARE_PENDING_SESSION_COOKIE_KEY, linkShareSessionCookie(request, session.token))
         fileShareState.removePendingLinkShareDevice(clientRequest.id)
-        LogKit.d(AppStrings.ui_link_to_share_password_validation_and_session_issuance_clientid_arg0.format(arg0 = (clientRequest.id).toString()))
+        LogKit.d(AppStrings.ui_link_to_share_password_validation_and_session_issuance_clientid_arg0.format(arg0 = (clientRequest.id)))
         return LinkShareHttpResponse.redirect(redirectTo)
     }
 
@@ -372,7 +372,7 @@ class LinkShareRouteDispatcher(
         val request = exchange.request
         val clientRequest = exchange.getOrNull(LINK_SHARE_DEVICE_KEY) ?: request.getClientDeviceInfo()
             ?: return LinkShareHttpResponse.bytes(statusCode = 403)
-        LogKit.i(AppStrings.ui_get_from_device_id_arg0_name_arg1_type_arg2.format(arg0 = (clientRequest.id).toString(), arg1 = (clientRequest.name).toString(), arg2 = (clientRequest.type).toString()))
+        LogKit.i(AppStrings.ui_get_from_device_id_arg0_name_arg1_type_arg2.format(arg0 = (clientRequest.id), arg1 = (clientRequest.name), arg2 = (clientRequest.type).toString()))
         fileShareState.deviceRequestLogFor(clientRequest).addPath("/")
 
         val sharedFileInfo = exchange.getOrNull(LINK_SHARE_AUTHORIZATION_KEY)
@@ -398,13 +398,13 @@ class LinkShareRouteDispatcher(
         if (!request.isApiRequest() && search.isNullOrEmpty() && visibleFiles.size == 1) {
             val sharedRoot = visibleFiles.first()
             if (sharedRoot.isDirectory) {
-                LogKit.d(AppStrings.ui_open_directory_arg0.format(arg0 = (sharedRoot.path).toString()))
+                LogKit.d(AppStrings.ui_open_directory_arg0.format(arg0 = (sharedRoot.path)))
                 return LinkShareHttpResponse.redirect("/${sharedRoot.name}".urlPath())
             }
 
             val shareDisk = fileShareState.resolveLinkShareDisk(sharedRoot)
             if (shareDisk != null && fileShareState.isLinkShareFileAllowed(sharedRoot)) {
-                LogKit.i(AppStrings.ui_share_file_in_browser_arg0.format(arg0 = (sharedRoot.path).toString()))
+                LogKit.i(AppStrings.ui_share_file_in_browser_arg0.format(arg0 = (sharedRoot.path)))
                 return downloadSharedFile(
                     root = sharedRoot,
                     disk = shareDisk,
@@ -431,12 +431,12 @@ class LinkShareRouteDispatcher(
         val clientRequest = exchange.getOrNull(LINK_SHARE_DEVICE_KEY) ?: request.getClientDeviceInfo()
             ?: return LinkShareHttpResponse.bytes(statusCode = 403)
         val urlPath = request.path
-        LogKit.i(AppStrings.ui_get_arg0_from_device_id_arg1_name_arg2_type_arg3.format(arg0 = (urlPath).toString(), arg1 = (clientRequest.id).toString(), arg2 = (clientRequest.name).toString(), arg3 = (clientRequest.type).toString()))
+        LogKit.i(AppStrings.ui_get_arg0_from_device_id_arg1_name_arg2_type_arg3.format(arg0 = (urlPath), arg1 = (clientRequest.id), arg2 = (clientRequest.name), arg3 = (clientRequest.type).toString()))
         fileShareState.deviceRequestLogFor(clientRequest).addPath(urlPath)
 
         val authorizedFiles = exchange.getOrNull(LINK_SHARE_AUTHORIZATION_KEY)
         if (authorizedFiles == null) {
-            LogKit.w(AppStrings.ui_redirect_to_root_directory_arg0.format(arg0 = (urlPath).toString()))
+            LogKit.w(AppStrings.ui_redirect_to_root_directory_arg0.format(arg0 = (urlPath)))
             return if (request.isApiRequest()) {
                 LinkShareHttpResponse.text(403, AppStrings.ui_unauthorized_access)
             } else {
@@ -446,14 +446,14 @@ class LinkShareRouteDispatcher(
 
         val rawParentFileSimpleInfo = authorizedFiles.files.find { item -> urlPath.matchesSharedRoot(item) }
         if (rawParentFileSimpleInfo != null && !fileShareState.isLinkShareFileAllowed(rawParentFileSimpleInfo)) {
-            LogKit.w(AppStrings.ui_the_file_cannot_be_shared_arg0.format(arg0 = (urlPath).toString()))
+            LogKit.w(AppStrings.ui_the_file_cannot_be_shared_arg0.format(arg0 = (urlPath)))
             return respondShareForbidden(AppStrings.ui_no_right_to_share_this_path)
         }
 
         val files = fileShareState.filterShareableFiles(authorizedFiles.files)
         val parentFileSimpleInfo = files.find { item -> urlPath.matchesSharedRoot(item) }
         if (parentFileSimpleInfo == null) {
-            LogKit.w(AppStrings.ui_the_path_does_not_exist_redirecting_to_the_root_directory_arg0.format(arg0 = (urlPath).toString()))
+            LogKit.w(AppStrings.ui_the_path_does_not_exist_redirecting_to_the_root_directory_arg0.format(arg0 = (urlPath)))
             return if (request.isApiRequest()) {
                 LinkShareHttpResponse.text(404, AppStrings.ui_path_does_not_exist)
             } else {
@@ -462,7 +462,7 @@ class LinkShareRouteDispatcher(
         }
         val shareDisk = fileShareState.resolveLinkShareDisk(parentFileSimpleInfo)
         if (!fileShareState.isLinkShareFileAllowed(parentFileSimpleInfo) || shareDisk == null) {
-            LogKit.w(AppStrings.ui_link_sharing_disk_unavailable_or_no_permissions_arg0.format(arg0 = (urlPath).toString()))
+            LogKit.w(AppStrings.ui_link_sharing_disk_unavailable_or_no_permissions_arg0.format(arg0 = (urlPath)))
             return respondShareForbidden(AppStrings.ui_no_right_to_share_this_path)
         }
 
@@ -471,7 +471,7 @@ class LinkShareRouteDispatcher(
             ?: return LinkShareHttpResponse.text(400, AppStrings.ui_path_invalid)
         val path = buildSharedPath(parentFileSimpleInfo.path, relativeSegments, shareDisk.pathSeparator)
         if (!isSharedPathSafe(parentFileSimpleInfo, shareDisk, relativeSegments)) {
-            LogKit.w(AppStrings.ui_link_to_share_path_over_shared_root_or_containing_symbolic_link_arg0.format(arg0 = (path).toString()))
+            LogKit.w(AppStrings.ui_link_to_share_path_over_shared_root_or_containing_symbolic_link_arg0.format(arg0 = (path)))
             return respondShareForbidden(AppStrings.ui_the_path_cannot_be_accessed)
         }
         val fileSimpleInfoResult = getSharedFileInfo(
@@ -483,10 +483,10 @@ class LinkShareRouteDispatcher(
 
         if (fileSimpleInfoResult == null) {
             if (request.isApiRequest()) {
-                LogKit.w(AppStrings.ui_api_request_file_does_not_exist_arg0.format(arg0 = (path).toString()))
+                LogKit.w(AppStrings.ui_api_request_file_does_not_exist_arg0.format(arg0 = (path)))
                 return LinkShareHttpResponse.text(404, AppStrings.ui_file_does_not_exist)
             }
-            LogKit.w(AppStrings.ui_redirecting_to_root_directory_arg0.format(arg0 = (path).toString()))
+            LogKit.w(AppStrings.ui_redirecting_to_root_directory_arg0.format(arg0 = (path)))
             return LinkShareHttpResponse.redirect("/")
         }
         val resolvedPath = fileSimpleInfoResult.path
@@ -497,12 +497,12 @@ class LinkShareRouteDispatcher(
                 relativeSegments = relativeSegments
             )
         ) {
-            LogKit.w(AppStrings.ui_unable_to_access_hidden_file_arg0.format(arg0 = (urlPath).toString()))
+            LogKit.w(AppStrings.ui_unable_to_access_hidden_file_arg0.format(arg0 = (urlPath)))
             return respondHiddenFileForbidden(request)
         }
 
         if (!fileSimpleInfoResult.isDirectory) {
-            LogKit.i(AppStrings.ui_download_file_arg0.format(arg0 = (fileSimpleInfoResult.path).toString()))
+            LogKit.i(AppStrings.ui_download_file_arg0.format(arg0 = (fileSimpleInfoResult.path)))
             return downloadSharedFile(
                 root = parentFileSimpleInfo,
                 disk = shareDisk,
@@ -524,7 +524,7 @@ class LinkShareRouteDispatcher(
             .map { file -> file.withCopy(path = "$urlPath/${file.name}".urlPath()) }
             .sortedWith(compareByDescending<FileSimpleInfo> { item -> item.isDirectory }.then(NaturalOrderComparator()))
 
-        LogKit.d(AppStrings.ui_directory_browsing_path_arg0.format(arg0 = (path).toString()))
+        LogKit.d(AppStrings.ui_directory_browsing_path_arg0.format(arg0 = (path)))
         return respondByRequestType(exchange, search, fileSimpleInfos)
     }
 
@@ -1795,15 +1795,15 @@ class LinkShareRouteDispatcher(
             val reason = bundledError?.message?.takeIf { message -> message.isNotBlank() }
             LogKit.i(
                 when (reason) {
-                    null -> AppStrings.ui_arg0_has_been_used_to_revert_to_source_code_resources_arg1.format(arg0 = (logName).toString(), arg1 = (displayPath).toString())
-                    else -> AppStrings.ui_arg0_has_been_used_to_revert_to_source_code_resources_arg1_arg2.format(arg0 = (logName).toString(), arg1 = (displayPath).toString(), arg2 = (reason).toString())
+                    null -> AppStrings.ui_arg0_has_been_used_to_revert_to_source_code_resources_arg1.format(arg0 = (logName), arg1 = (displayPath))
+                    else -> AppStrings.ui_arg0_has_been_used_to_revert_to_source_code_resources_arg1_arg2.format(arg0 = (logName), arg1 = (displayPath), arg2 = (reason))
                 }
             )
             return developmentBytes
         }
 
         if (bundledError != null) {
-            LogKit.w(AppStrings.ui_arg0_loading_failed_arg1_arg2.format(arg0 = (logName).toString(), arg1 = (displayPath).toString(), arg2 = (bundledError.message).toString()))
+            LogKit.w(AppStrings.ui_arg0_loading_failed_arg1_arg2.format(arg0 = (logName), arg1 = (displayPath), arg2 = (bundledError.message).toString()))
         }
         return null
     }

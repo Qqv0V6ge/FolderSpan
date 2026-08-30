@@ -39,7 +39,7 @@ interface NetworkClient {
     suspend fun copyFile(sourcePath: String, targetPath: String): Result<Boolean> =
         Result.failure(
             NetworkUnsupportedException(
-                AppStrings.ui_current_network_protocol_does_not_support_remote_single_file_replication.format(arg0 = (sourcePath).toString(), arg1 = (targetPath).toString())
+                AppStrings.ui_current_network_protocol_does_not_support_remote_single_file_replication.format(arg0 = (sourcePath), arg1 = (targetPath))
             )
         )
 

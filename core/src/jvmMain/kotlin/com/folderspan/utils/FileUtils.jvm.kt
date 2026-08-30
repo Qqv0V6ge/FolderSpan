@@ -100,7 +100,7 @@ actual object FileUtils {
         requireFileAccess(permission)
         val target = File(file)
         if (target.isSymbolicLinkNoFollow()) {
-            throw AuthorityException(AppStrings.ui_not_allowed_to_read_write_symbolic_links_arg0.format(arg0 = (file).toString()))
+            throw AuthorityException(AppStrings.ui_not_allowed_to_read_write_symbolic_links_arg0.format(arg0 = (file)))
         }
         Desktop.getDesktop().open(target)
     }

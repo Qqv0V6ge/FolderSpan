@@ -35,7 +35,7 @@ class IndexTemplate : BaseTemplate() {
         linkSharePageConfig: LinkSharePageConfig? = null,
         assets: PageAssets = PageAssets()
     ): HTML.() -> Unit = {
-        val title = AppStrings.ui_share_arg0.format(arg0 = (getSocketDevice().name).toString())
+        val title = AppStrings.ui_share_arg0.format(arg0 = (getSocketDevice().name))
         lang = "zh"
         head {
             applyCommonHead(title, assets)
@@ -330,7 +330,7 @@ class IndexTemplate : BaseTemplate() {
                             href = file.path
                             classes = setOf("file-card__content")
                             attributes["download"] = file.name
-                            attributes["aria-label"] = AppStrings.ui_download_arg0.format(arg0 = (file.name).toString())
+                            attributes["aria-label"] = AppStrings.ui_download_arg0.format(arg0 = (file.name))
                             renderFileCardContent(file)
                         }
 
@@ -345,7 +345,7 @@ class IndexTemplate : BaseTemplate() {
                                     attributes["rel"] = "noopener"
                                     attributes["type"] = previewContentType
                                     attributes["data-preview-mime"] = previewContentType
-                                    attributes["aria-label"] = AppStrings.ui_open_arg0_in_the_browser.format(arg0 = (file.name).toString())
+                                    attributes["aria-label"] = AppStrings.ui_open_arg0_in_the_browser.format(arg0 = (file.name))
                                     attributes["title"] = AppStrings.ui_open_in_the_browser
                                     svgIcon(SvgIcon.OpenInNew)
                                 }
@@ -354,7 +354,7 @@ class IndexTemplate : BaseTemplate() {
                             a {
                                 href = file.path
                                 attributes["download"] = file.name
-                                attributes["aria-label"] = AppStrings.ui_download_arg0.format(arg0 = (file.name).toString())
+                                attributes["aria-label"] = AppStrings.ui_download_arg0.format(arg0 = (file.name))
                                 attributes["title"] = AppStrings.ui_download
                                 classes = setOf("file-card__download")
                                 svgIcon(SvgIcon.Download)

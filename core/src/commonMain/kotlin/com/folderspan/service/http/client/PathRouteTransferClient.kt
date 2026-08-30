@@ -495,7 +495,7 @@ internal class PathRouteTransferClient(
                 return Result.failure(e)
             }
             if (e.isMissingSourceFileFailure()) {
-                LogKit.w(AppStrings.ui_source_path_missing_skip_copy_arg0_destination_arg1.format(arg0 = (srcFileSimpleInfo.path).toString(), arg1 = (destFileSimpleInfo.path).toString()))
+                LogKit.w(AppStrings.ui_source_path_missing_skip_copy_arg0_destination_arg1.format(arg0 = (srcFileSimpleInfo.path), arg1 = (destFileSimpleInfo.path)))
                 taskState.removeResult(task, destFileSimpleInfo.path)
                 return Result.success(true)
             }
@@ -617,7 +617,7 @@ internal class PathRouteTransferClient(
                 batchId = "path-copy-archive-download:${task.key}",
             )
             if (result.isFailure) {
-                LogKit.w(AppStrings.ui_small_files_are_being_archived_and_downloaded_but_the_download_failed_the.format(arg0 = (result.exceptionOrNull()?.message.orEmpty()).toString()))
+                LogKit.w(AppStrings.ui_small_files_are_being_archived_and_downloaded_but_the_download_failed_the.format(arg0 = (result.exceptionOrNull()?.message.orEmpty())))
             }
             val completed = result.getOrDefault(emptySet()) +
                 result.exceptionOrNull()?.completedArchiveRelativePaths().orEmpty()
@@ -655,7 +655,7 @@ internal class PathRouteTransferClient(
                 return
             }
 
-            LogKit.w(AppStrings.ui_small_files_are_uploaded_and_failed_so_revert_to_file_copy_arg0.format(arg0 = (result.exceptionOrNull()?.message.orEmpty()).toString()))
+            LogKit.w(AppStrings.ui_small_files_are_uploaded_and_failed_so_revert_to_file_copy_arg0.format(arg0 = (result.exceptionOrNull()?.message.orEmpty())))
             batch.items.forEach { file -> copyFileEntry(file) }
         }
 

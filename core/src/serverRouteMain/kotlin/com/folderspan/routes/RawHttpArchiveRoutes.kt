@@ -183,7 +183,7 @@ private suspend fun RawHttpApiDispatcher.extractArchiveUpload(
             }
 
             FolderSpanArchiveEntryKind.File -> {
-                if (!filePaths.add(targetPath)) throw IllegalArgumentException(AppStrings.ui_archive_file_path_duplication_arg0.format(arg0 = (header.relativePath).toString()))
+                if (!filePaths.add(targetPath)) throw IllegalArgumentException(AppStrings.ui_archive_file_path_duplication_arg0.format(arg0 = (header.relativePath)))
                 if (header.size > FOLDER_SPAN_ARCHIVE_SMALL_FILE_THRESHOLD_BYTES) {
                     throw IllegalArgumentException(AppStrings.ui_archive_files_exceeding_the_threshold)
                 }

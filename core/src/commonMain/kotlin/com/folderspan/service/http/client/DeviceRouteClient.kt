@@ -34,7 +34,7 @@ class DeviceRouteClient(
     ): Result<DeviceConnectResponse> {
         return manager.requestRegistry.trackResult(requestId, batchId) {
             try {
-            LogKit.i(AppStrings.ui_start_device_connection_id_arg0_name_arg1.format(arg0 = (request.device.id).toString(), arg1 = (request.device.name).toString()))
+            LogKit.i(AppStrings.ui_start_device_connection_id_arg0_name_arg1.format(arg0 = (request.device.id), arg1 = (request.device.name)))
             val response = httpClient.post("/api/devices/connect") {
                 setFolderSpanRequestBody(ProtoBufCodec.encode(request), manager.encryptedHttpTransport)
             }
@@ -156,7 +156,7 @@ class DeviceRouteClient(
 
                 LogKit.d(
                     AppStrings.ui_heartbeat_retry_attempt_arg0_arg1_consecutive_failures.format(arg0 = (retryCount).toString(), arg1 = (consecutiveFailures).toString()) +
-                        AppStrings.ui_backing_off_for_arg0_ms_reason_arg1.format(arg0 = (backoffMs).toString(), arg1 = (e.message.orEmpty()).toString())
+                        AppStrings.ui_backing_off_for_arg0_ms_reason_arg1.format(arg0 = (backoffMs).toString(), arg1 = (e.message.orEmpty()))
                 )
                 delay(backoffMs.milliseconds)
                 backoffMs = (backoffMs * 2).coerceAtMost(60_000L)

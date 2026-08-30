@@ -318,7 +318,7 @@ private fun FileShareState.resolveCurrentShareAuthorization(
         ShareWriteOperation.Rename -> capabilities.rename
         ShareWriteOperation.Delete -> capabilities.delete
     }
-    if (!allowed) throw AuthorityException(AppStrings.ui_shared_conversation_is_not_allowed_arg0.format(arg0 = (operation.name.lowercase()).toString()))
+    if (!allowed) throw AuthorityException(AppStrings.ui_shared_conversation_is_not_allowed_arg0.format(arg0 = (operation.name.lowercase())))
     val normalizedPath = endpointPath.normalizedShareEndpointPath()
     val roots = access.second.filter { root -> access.first || !root.isHidden }
     val root = roots.firstOrNull { item -> normalizedPath.matchesShareRootName(item.name) }

@@ -57,7 +57,7 @@ private const val SHARE_COPY_PROGRESS_BYTES = 1024 * 1024
 internal val SHARE_ENDPOINT_POINTS_TO_LOCAL_ERROR = AppStrings.ui_shared_endpoint_points_to_the_local_machine
 
 class ShareCapabilityUnsupportedException(operation: String) :
-    UnsupportedOperationException(AppStrings.ui_current_session_does_not_support_arg0.format(arg0 = (operation).toString()))
+    UnsupportedOperationException(AppStrings.ui_current_session_does_not_support_arg0.format(arg0 = (operation)))
 
 private fun shareArchiveRelativePath(path: String): String = path.trimStart('/', '\\')
 
@@ -334,7 +334,7 @@ class HttpShareRouteClientManager : KoinComponent {
         savePath: String? = null,
     ) {
         if (action == DeviceShareRequestAction.Reject || action == DeviceShareRequestAction.AutoReject) {
-            LogKit.w(AppStrings.ui_shared_connection_skipped_action_arg0_deviceid_arg1.format(arg0 = (action).toString(), arg1 = (connectDevice.id).toString()))
+            LogKit.w(AppStrings.ui_shared_connection_skipped_action_arg0_deviceid_arg1.format(arg0 = (action).toString(), arg1 = (connectDevice.id)))
             return
         }
         val localDevice = getSocketDevice()
@@ -361,7 +361,7 @@ class HttpShareRouteClientManager : KoinComponent {
         }
         encryptedHttpTransport = usePlainHttpDeviceTransport()
         val baseUrl = connectDevice.deviceApiBaseUrl()
-        LogKit.i(AppStrings.ui_start_shared_connection_deviceid_arg0_baseurl_arg1.format(arg0 = (connectDevice.id).toString(), arg1 = (baseUrl).toString()))
+        LogKit.i(AppStrings.ui_start_shared_connection_deviceid_arg0_baseurl_arg1.format(arg0 = (connectDevice.id), arg1 = (baseUrl)))
 
         try {
             // 第一步：无鉴权临时客户端请求令牌
@@ -414,11 +414,11 @@ class HttpShareRouteClientManager : KoinComponent {
             // 第二步：如果获批，则用 token 创建带鉴权客户端
             httpClient = createHttpClient(baseUrl, tlsFingerprint, token)
             currentShareId = connectDevice.id
-            LogKit.i(AppStrings.ui_share_connection_established_share_id_arg0.format(arg0 = (connectDevice.id).toString()))
+            LogKit.i(AppStrings.ui_share_connection_established_share_id_arg0.format(arg0 = (connectDevice.id)))
 
             val share = connectDevice.toShare(this)
             deviceState.shares.add(share)
-            LogKit.i(AppStrings.ui_share_connection_established_successfully_you_are_now_added_to_the_desktop.format(arg0 = (share.id).toString()))
+            LogKit.i(AppStrings.ui_share_connection_established_successfully_you_are_now_added_to_the_desktop.format(arg0 = (share.id)))
 
             if (shouldAutoSave) {
                 val autoSaveResult = runAutoSaveTransfers(connectDevice, resolvedSavePath)
@@ -503,7 +503,7 @@ class HttpShareRouteClientManager : KoinComponent {
             FileUtils.getFile(FileAccessPermission.Allowed, savePath)
         }.getOrElse { failure ->
             val message = failure.message ?: AppStrings.ui_save_path_unavailable
-            LogKit.e(AppStrings.ui_automatic_receipt_of_target_path_retrieval_failed_arg0.format(arg0 = (message).toString()), failure)
+            LogKit.e(AppStrings.ui_automatic_receipt_of_target_path_retrieval_failed_arg0.format(arg0 = (message)), failure)
             return AutoSaveResult(false, message)
         }
 
@@ -516,7 +516,7 @@ class HttpShareRouteClientManager : KoinComponent {
         val listResult = listDeferred.await()
         if (listResult.isFailure) {
             val message = listResult.exceptionOrNull()?.message ?: AppStrings.ui_failed_to_retrieve_shared_list
-            LogKit.w(AppStrings.ui_shared_auto_save_get_root_list_failed_deviceid_arg0_message_arg1.format(arg0 = (connectDevice.id).toString(), arg1 = (message).toString()))
+            LogKit.w(AppStrings.ui_shared_auto_save_get_root_list_failed_deviceid_arg0_message_arg1.format(arg0 = (connectDevice.id), arg1 = (message)))
             return AutoSaveResult(false, message)
         }
         val files = listResult.getOrDefault(emptyList())
@@ -553,7 +553,7 @@ class HttpShareRouteClientManager : KoinComponent {
                 } else {
                     taskState.updateStatus(task, StatusEnum.FAILURE)
                     LogKit.w(
-                        AppStrings.ui_shared_auto_save_copy_task_failed_task_arg0_dest_arg1.format(arg0 = (task.key).toString(), arg1 = (targetPath).toString()) +
+                        AppStrings.ui_shared_auto_save_copy_task_failed_task_arg0_dest_arg1.format(arg0 = (task.key).toString(), arg1 = (targetPath)) +
                             "error=${result.exceptionOrNull()?.message.orEmpty()}"
                     )
                 }
@@ -766,7 +766,7 @@ class HttpShareRouteClientManager : KoinComponent {
     ) {
         val reply = requestRegistry.trackResult(requestId, batchId) {
             try {
-                LogKit.i(AppStrings.ui_client_list_request_path_arg0.format(arg0 = (path).toString()))
+                LogKit.i(AppStrings.ui_client_list_request_path_arg0.format(arg0 = (path)))
                 val response = httpClient.post("/api/share/list") {
                     setFolderSpanRequestBody(ProtoBufCodec.encode(ListRequest(path)), encryptedHttpTransport)
                 }
@@ -781,7 +781,7 @@ class HttpShareRouteClientManager : KoinComponent {
 
                 if (result.isFailure) {
                     LogKit.w(
-                        AppStrings.ui_shared_list_business_failed_path_arg0.format(arg0 = (path).toString()) +
+                        AppStrings.ui_shared_list_business_failed_path_arg0.format(arg0 = (path)) +
                             "error=${result.exceptionOrNull()?.message.orEmpty()}"
                     )
                     return@trackResult Result.failure(result.exceptionOrNull()!!)
@@ -852,7 +852,7 @@ class HttpShareRouteClientManager : KoinComponent {
 
             requestRegistry.track(requestId, batchId) {
                 try {
-                    LogKit.i(AppStrings.ui_share_traversal_client_request_path_arg0.format(arg0 = (path).toString()))
+                    LogKit.i(AppStrings.ui_share_traversal_client_request_path_arg0.format(arg0 = (path)))
                     collectDirectoryEntriesAdaptive(
                         root = FileSimpleInfo.pathFileSimpleInfo(rootPath).withCopy(
                             protocol = FileProtocol.Share,
@@ -1155,7 +1155,7 @@ class HttpShareRouteClientManager : KoinComponent {
                     throw e
                 } catch (e: Exception) {
                     LogKit.w(
-                        AppStrings.ui_shared_copy_end_exception_task_arg0_dest_arg1.format(arg0 = (task.key).toString(), arg1 = (destFileSimpleInfo.path).toString()) +
+                        AppStrings.ui_shared_copy_end_exception_task_arg0_dest_arg1.format(arg0 = (task.key).toString(), arg1 = (destFileSimpleInfo.path)) +
                             "error=${e.message.orEmpty()}"
                     )
                     Result.failure(e)
@@ -1415,7 +1415,7 @@ class HttpShareRouteClientManager : KoinComponent {
                     batchId = "share-copy-archive-download:${task.key}",
                 )
                 if (result.isFailure) {
-                    LogKit.w(AppStrings.ui_shared_small_files_archive_download_failed_revert_incomplete_entries_to.format(arg0 = (result.exceptionOrNull()?.message.orEmpty()).toString()))
+                    LogKit.w(AppStrings.ui_shared_small_files_archive_download_failed_revert_incomplete_entries_to.format(arg0 = (result.exceptionOrNull()?.message.orEmpty())))
                 }
                 val completed = result.getOrDefault(emptySet()) +
                     result.exceptionOrNull()?.completedArchiveRelativePaths().orEmpty()
@@ -1786,7 +1786,7 @@ class HttpShareRouteClientManager : KoinComponent {
                     val error = streamResult.exceptionOrNull() ?: Exception(AppStrings.file_read_failed)
                     recordFailure(error)
                     taskState.putResult(task, visibleDestPath, error.toTaskFailureMessage(AppStrings.file_read_failed))
-                    LogKit.w(AppStrings.ui_shared_long_flow_download_segment_failed_task_arg0_dest_arg1_error_arg2.format(arg0 = (task.key).toString(), arg1 = (visibleDestPath).toString(), arg2 = (error.message).toString()))
+                    LogKit.w(AppStrings.ui_shared_long_flow_download_segment_failed_task_arg0_dest_arg1_error_arg2.format(arg0 = (task.key).toString(), arg1 = (visibleDestPath), arg2 = (error.message).toString()))
                     return@processHttpChunksUntilFailure false
                 }
                 val missingProgress = expectedBytes - streamWrittenBytes[segmentIndex]
@@ -1814,7 +1814,7 @@ class HttpShareRouteClientManager : KoinComponent {
         } catch (e: Exception) {
             taskState.clearRuntimeByteItem(task, visibleDestPath)
             taskState.putResult(task, visibleDestPath, e.toTaskFailureMessage(AppStrings.ui_file_download_failed))
-            LogKit.e(AppStrings.ui_shared_file_download_error_task_arg0_dest_arg1_error_arg2.format(arg0 = (task.key).toString(), arg1 = (visibleDestPath).toString(), arg2 = (e.message).toString()), e)
+            LogKit.e(AppStrings.ui_shared_file_download_error_task_arg0_dest_arg1_error_arg2.format(arg0 = (task.key).toString(), arg1 = (visibleDestPath), arg2 = (e.message).toString()), e)
             return Result.failure(e)
         }
     }

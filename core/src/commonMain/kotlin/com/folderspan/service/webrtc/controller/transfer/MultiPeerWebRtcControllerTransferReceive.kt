@@ -319,7 +319,7 @@ abstract class MultiPeerWebRtcControllerTransferReceive(
             return false
         }
         LogKit.w(
-            AppStrings.webrtc_receiver_idle_request_retransmission_remote_arg0_transfer_id_arg1.format(arg0 = (session.remoteId).toString(), arg1 = (state.rawTransferId).toString()) +
+            AppStrings.webrtc_receiver_idle_request_retransmission_remote_arg0_transfer_id_arg1.format(arg0 = (session.remoteId), arg1 = (state.rawTransferId)) +
                 "received=${completion.receivedBytes}/${completion.totalBytes} missing=${completion.missingRanges.size}"
         )
         return sendFileStreamControlEnvelope(

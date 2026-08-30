@@ -84,9 +84,9 @@ internal class DeviceSessionPeer(
 
     suspend fun rpc(method: String, payload: ByteArray): DeviceSessionControlResponse {
         val endpoint = controlEndpoint ?: throw DeviceSessionClosedException("device session peer not started")
-        LogKit.d(AppStrings.ui_device_session_rpc_send_method_arg0_payload_arg1.format(arg0 = (method).toString(), arg1 = (payload.size).toString()))
+        LogKit.d(AppStrings.ui_device_session_rpc_send_method_arg0_payload_arg1.format(arg0 = (method), arg1 = (payload.size).toString()))
         val response = endpoint.rpc(method, payload)
-        LogKit.d(AppStrings.ui_device_session_rpc_returns_method_arg0_status_arg1_payload_arg2.format(arg0 = (method).toString(), arg1 = (response.status).toString(), arg2 = (response.payload.size).toString()))
+        LogKit.d(AppStrings.ui_device_session_rpc_returns_method_arg0_status_arg1_payload_arg2.format(arg0 = (method), arg1 = (response.status).toString(), arg2 = (response.payload.size).toString()))
         return response
     }
 
@@ -141,7 +141,7 @@ internal class DeviceSessionPeer(
             throw error
         }
         LogKit.i(
-            AppStrings.ui_device_session_write_stream_opened_arg0_path_arg1_size_arg2.format(arg0 = (streamId).toString(), arg1 = (path).toString(), arg2 = (fileSize).toString()) +
+            AppStrings.ui_device_session_write_stream_opened_arg0_path_arg1_size_arg2.format(arg0 = (streamId).toString(), arg1 = (path), arg2 = (fileSize).toString()) +
                 "start=$startOffset end=$endOffset",
         )
         try {
@@ -162,9 +162,9 @@ internal class DeviceSessionPeer(
             }
             connection.sendTrailer(streamId)
             trailer.await()
-            LogKit.i(AppStrings.ui_device_session_write_stream_completed_arg0_path_arg1.format(arg0 = (streamId).toString(), arg1 = (path).toString()))
+            LogKit.i(AppStrings.ui_device_session_write_stream_completed_arg0_path_arg1.format(arg0 = (streamId).toString(), arg1 = (path)))
         } catch (error: Throwable) {
-            LogKit.w(AppStrings.ui_device_session_write_stream_failed_arg0_path_arg1_message_arg2.format(arg0 = (streamId).toString(), arg1 = (path).toString(), arg2 = (error.message).toString()))
+            LogKit.w(AppStrings.ui_device_session_write_stream_failed_arg0_path_arg1_message_arg2.format(arg0 = (streamId).toString(), arg1 = (path), arg2 = (error.message).toString()))
             runCatching { connection.sendRst(streamId) }
             val remoteFailure = if (trailer.isCompleted || error is DeviceSessionClosedException) {
                 runCatching { trailer.await() }.exceptionOrNull()
@@ -215,16 +215,16 @@ internal class DeviceSessionPeer(
             data.close(error)
             throw error
         }
-        LogKit.i(AppStrings.ui_device_session_read_stream_opened_arg0_path_arg1_start_arg2_end_arg3.format(arg0 = (streamId).toString(), arg1 = (path).toString(), arg2 = (startOffset).toString(), arg3 = (endOffset).toString()))
+        LogKit.i(AppStrings.ui_device_session_read_stream_opened_arg0_path_arg1_start_arg2_end_arg3.format(arg0 = (streamId).toString(), arg1 = (path), arg2 = (startOffset).toString(), arg3 = (endOffset).toString()))
         try {
             for (chunk in data) {
                 onChunk(chunk)
                 connection.sendWindowUpdate(streamId, chunk.size)
             }
             trailer.await()
-            LogKit.i(AppStrings.ui_device_session_read_stream_completed_arg0_path_arg1.format(arg0 = (streamId).toString(), arg1 = (path).toString()))
+            LogKit.i(AppStrings.ui_device_session_read_stream_completed_arg0_path_arg1.format(arg0 = (streamId).toString(), arg1 = (path)))
         } catch (error: Throwable) {
-            LogKit.w(AppStrings.ui_device_session_read_stream_failed_arg0_path_arg1_message_arg2.format(arg0 = (streamId).toString(), arg1 = (path).toString(), arg2 = (error.message).toString()))
+            LogKit.w(AppStrings.ui_device_session_read_stream_failed_arg0_path_arg1_message_arg2.format(arg0 = (streamId).toString(), arg1 = (path), arg2 = (error.message).toString()))
             runCatching { connection.sendRst(streamId) }
             throw error
         } finally {

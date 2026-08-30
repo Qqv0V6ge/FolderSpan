@@ -766,7 +766,7 @@ abstract class MultiPeerWebRtcControllerCore(
         session.connectRequested = false
         session.status = status
         _lastError.value =
-            AppStrings.ui_the_connection_to_the_device_arg0_has_been_disconnected_please_manually.format(arg0 = (session.peer.name?.takeIf { it.isNotBlank() } ?: session.remoteId).toString())
+            AppStrings.ui_the_connection_to_the_device_arg0_has_been_disconnected_please_manually.format(arg0 = (session.peer.name?.takeIf { it.isNotBlank() } ?: session.remoteId))
         publishPeerSessionStates()
     }
 
@@ -862,7 +862,7 @@ abstract class MultiPeerWebRtcControllerCore(
                 val remote = message.from ?: return
                 if (remote.id !in approvedPeerIds) {
                     _lastError.value = AppStrings.ui_unauthorised_webrtc_connection_request
-                    LogKit.w(AppStrings.ui_ignore_unauthorized_offer_remote_arg0.format(arg0 = (remote.id).toString()))
+                    LogKit.w(AppStrings.ui_ignore_unauthorized_offer_remote_arg0.format(arg0 = (remote.id)))
                     return
                 }
                 val session = ensureSession(remote.id, remote)
@@ -896,7 +896,7 @@ abstract class MultiPeerWebRtcControllerCore(
                         session.status = WebRtcConnectionStatus.Error
                         publishPeerSessionStates()
                         _lastError.value = error.message ?: AppStrings.ui_process_offer_failure
-                        LogKit.w(AppStrings.ui_handling_webrtc_offer_failure_remote_arg0_arg1.format(arg0 = (session.remoteId).toString(), arg1 = (error.message).toString()))
+                        LogKit.w(AppStrings.ui_handling_webrtc_offer_failure_remote_arg0_arg1.format(arg0 = (session.remoteId), arg1 = (error.message).toString()))
                     }
                 }
             }
@@ -914,7 +914,7 @@ abstract class MultiPeerWebRtcControllerCore(
                         session.status = WebRtcConnectionStatus.Error
                         publishPeerSessionStates()
                         _lastError.value = error.message ?: AppStrings.ui_processing_answer_failed
-                        LogKit.w(AppStrings.ui_processing_webrtc_answer_failure_remote_arg0_arg1.format(arg0 = (session.remoteId).toString(), arg1 = (error.message).toString()))
+                        LogKit.w(AppStrings.ui_processing_webrtc_answer_failure_remote_arg0_arg1.format(arg0 = (session.remoteId), arg1 = (error.message).toString()))
                     }
                 }
             }
@@ -937,7 +937,7 @@ abstract class MultiPeerWebRtcControllerCore(
                     runCatching {
                         session.peerConnection?.addIceCandidate(iceCandidate)
                     }.onFailure { error ->
-                        LogKit.w(AppStrings.ui_add_ice_failure_remote_arg0_arg1.format(arg0 = (session.remoteId).toString(), arg1 = (error.message).toString()))
+                        LogKit.w(AppStrings.ui_add_ice_failure_remote_arg0_arg1.format(arg0 = (session.remoteId), arg1 = (error.message).toString()))
                     }
                 }
             }
@@ -999,7 +999,7 @@ abstract class MultiPeerWebRtcControllerCore(
             session.peerConnection = null
             session.status = WebRtcConnectionStatus.Error
             publishPeerSessionStates()
-            _lastError.value = AppStrings.ui_peerconnection_failed_arg0.format(arg0 = (error.message ?: "unknown").toString())
+            _lastError.value = AppStrings.ui_peerconnection_failed_arg0.format(arg0 = (error.message ?: "unknown"))
             return
         }
         val generation = session.generation
@@ -1152,7 +1152,7 @@ abstract class MultiPeerWebRtcControllerCore(
                 session.status = WebRtcConnectionStatus.Error
                 publishPeerSessionStates()
                 _lastError.value = error.message ?: AppStrings.ui_create_offer_failure
-                LogKit.w(AppStrings.ui_creating_webrtc_offer_failed_remote_arg0_arg1.format(arg0 = (session.remoteId).toString(), arg1 = (error.message).toString()))
+                LogKit.w(AppStrings.ui_creating_webrtc_offer_failed_remote_arg0_arg1.format(arg0 = (session.remoteId), arg1 = (error.message).toString()))
             }
         }
     }

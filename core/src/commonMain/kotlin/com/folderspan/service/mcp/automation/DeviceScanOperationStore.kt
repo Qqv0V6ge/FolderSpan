@@ -155,7 +155,7 @@ class DeviceScanOperationStore(
             update(id) { item -> item.copy(status = DeviceScanStatus.Cancelled, completedAt = nowMillis()) }
             throw error
         } catch (error: Throwable) {
-            LogKit.e(AppStrings.ui_mcp_device_scan_failed_arg0.format(arg0 = (id).toString()), error)
+            LogKit.e(AppStrings.ui_mcp_device_scan_failed_arg0.format(arg0 = (id)), error)
             update(id) { item ->
                 item.copy(
                     status = DeviceScanStatus.Failure,

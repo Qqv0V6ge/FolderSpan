@@ -32,7 +32,7 @@ internal class DeviceSessionTransport(
     fun start(scope: CoroutineScope): Job {
         val role = if (isClient) "client" else "server"
         LogKit.i(
-            AppStrings.ui_device_session_transmission_start_role_arg0_sendwindow_arg1.format(arg0 = (role).toString(), arg1 = (sendPlan.sessionWindowBytes).toString()) +
+            AppStrings.ui_device_session_transmission_start_role_arg0_sendwindow_arg1.format(arg0 = (role), arg1 = (sendPlan.sessionWindowBytes).toString()) +
                 "receiveWindow=${receivePlan.sessionWindowBytes}",
         )
         return scope.launch {
@@ -62,7 +62,7 @@ internal class DeviceSessionTransport(
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Throwable) {
-                    LogKit.w(AppStrings.ui_session_ends_role_arg0_message_arg1.format(arg0 = (role).toString(), arg1 = (error.message).toString()))
+                    LogKit.w(AppStrings.ui_session_ends_role_arg0_message_arg1.format(arg0 = (role), arg1 = (error.message).toString()))
                     connection.close()
                 }
             }
@@ -74,7 +74,7 @@ internal class DeviceSessionTransport(
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Throwable) {
-                    LogKit.w(AppStrings.ui_device_conversation_read_end_role_arg0_message_arg1.format(arg0 = (role).toString(), arg1 = (error.message).toString()))
+                    LogKit.w(AppStrings.ui_device_conversation_read_end_role_arg0_message_arg1.format(arg0 = (role), arg1 = (error.message).toString()))
                     incoming.close()
                     connection.close()
                 }
@@ -82,7 +82,7 @@ internal class DeviceSessionTransport(
             try {
                 connection.run()
             } finally {
-                LogKit.i(AppStrings.ui_device_session_transmission_stop_role_arg0.format(arg0 = (role).toString()))
+                LogKit.i(AppStrings.ui_device_session_transmission_stop_role_arg0.format(arg0 = (role)))
                 writer.cancel()
                 reader.cancel()
                 incoming.close()
@@ -94,7 +94,7 @@ internal class DeviceSessionTransport(
 
     suspend fun close() {
         val role = if (isClient) "client" else "server"
-        LogKit.i(AppStrings.ui_device_session_transmission_close_role_arg0.format(arg0 = (role).toString()))
+        LogKit.i(AppStrings.ui_device_session_transmission_close_role_arg0.format(arg0 = (role)))
         runCatching { connection.goAway() }
         connection.close()
         channel.close()

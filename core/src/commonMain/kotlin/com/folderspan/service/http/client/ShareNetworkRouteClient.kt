@@ -419,7 +419,7 @@ class ShareNetworkRouteClient(
                         if (result.isFailure) {
                             traversalError = result.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
                                 ?: AppStrings.ui_failed_read_source_directory
-                            LogKit.w(AppStrings.ui_link_share_traversal_failed_arg0.format(arg0 = (traversalError).toString()))
+                            LogKit.w(AppStrings.ui_link_share_traversal_failed_arg0.format(arg0 = (traversalError)))
                             return@collect
                         }
 

@@ -36,7 +36,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient, C
             if (!client.login(username, password)) {
                 throw IllegalStateException(AppStrings.ui_ftp_login_failed)
             }
-            LogKit.i(AppStrings.ui_ftp_connected_arg0_arg1.format(arg0 = (host).toString(), arg1 = (port).toString()))
+            LogKit.i(AppStrings.ui_ftp_connected_arg0_arg1.format(arg0 = (host), arg1 = (port).toString()))
             if (ftpExtras.passiveMode) {
                 client.enterLocalPassiveMode()
             } else {
@@ -237,7 +237,7 @@ internal fun copyFileWithFtpSiteCommands(
 private fun throwFtpServerCopyFailure(command: String, replyCode: Int, reply: String): Nothing {
     val message = AppStrings.ui_ftp_server_rejected_site_arg0_arg1.format(arg0 = command, arg1 = reply.trim())
     if (isFtpServerCopyUnsupportedReply(replyCode)) {
-        throw NetworkUnsupportedException(AppStrings.ui_unable_to_execute_ftp_server_replication_arg0.format(arg0 = (message).toString()))
+        throw NetworkUnsupportedException(AppStrings.ui_unable_to_execute_ftp_server_replication_arg0.format(arg0 = (message)))
     }
     throw IllegalStateException(message)
 }

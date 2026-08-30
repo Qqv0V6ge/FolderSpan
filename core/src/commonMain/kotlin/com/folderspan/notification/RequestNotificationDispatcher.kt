@@ -39,7 +39,7 @@ object RequestNotificationDispatcher {
             }
         }
         inAppStoreResult.exceptionOrNull()?.let { error ->
-            LogKit.w(AppStrings.ui_write_application_internal_notification_failed_requestid_arg0_error_arg1.format(arg0 = (bundle.requestId).toString(), arg1 = (error.message).toString()), error)
+            LogKit.w(AppStrings.ui_write_application_internal_notification_failed_requestid_arg0_error_arg1.format(arg0 = (bundle.requestId), arg1 = (error.message).toString()), error)
         }
         val inAppStored = inAppStoreResult.isSuccess
         val inAppVisible = inAppStored &&
@@ -53,7 +53,7 @@ object RequestNotificationDispatcher {
         val systemNotificationSuppressed =
             systemNotificationRequested && inAppVisible && !alwaysPostSystemNotification
         val systemNotificationPosted = if (systemNotificationSuppressed) {
-            LogKit.d(AppStrings.ui_application_notification_is_visible_skip_system_notification_requestid_arg0.format(arg0 = (bundle.requestId).toString()))
+            LogKit.d(AppStrings.ui_application_notification_is_visible_skip_system_notification_requestid_arg0.format(arg0 = (bundle.requestId)))
             false
         } else {
             bundle.systemNotification?.let { payload ->
@@ -66,13 +66,13 @@ object RequestNotificationDispatcher {
                     )
                 }
                 postResult.exceptionOrNull()?.let { error ->
-                    LogKit.w(AppStrings.ui_system_notification_failed_requestid_arg0_error_arg1.format(arg0 = (bundle.requestId).toString(), arg1 = (error.message).toString()), error)
+                    LogKit.w(AppStrings.ui_system_notification_failed_requestid_arg0_error_arg1.format(arg0 = (bundle.requestId), arg1 = (error.message).toString()), error)
                 }
                 postResult.getOrDefault(false)
             } ?: false
         }
         if (systemNotificationRequested && !systemNotificationPosted && !systemNotificationSuppressed) {
-            LogKit.w(AppStrings.ui_system_notification_not_established_requestid_arg0.format(arg0 = (bundle.requestId).toString()))
+            LogKit.w(AppStrings.ui_system_notification_not_established_requestid_arg0.format(arg0 = (bundle.requestId)))
         }
         return RequestNotificationPostResult(
             inAppStored = inAppStored,

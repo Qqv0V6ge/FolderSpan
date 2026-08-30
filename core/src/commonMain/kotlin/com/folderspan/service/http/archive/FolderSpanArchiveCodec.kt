@@ -191,7 +191,7 @@ internal object FolderSpanArchiveCodec {
             require(entry.sourcePath.isNotBlank()) { AppStrings.ui_archive_source_path_cannot_be_empty }
             val normalizedPath = normalizeRelativePath(entry.relativePath)
             if (!entry.directory) {
-                require(relativePaths.add(normalizedPath)) { AppStrings.ui_archive_file_path_duplication_arg0.format(arg0 = (normalizedPath).toString()) }
+                require(relativePaths.add(normalizedPath)) { AppStrings.ui_archive_file_path_duplication_arg0.format(arg0 = (normalizedPath)) }
                 require(entry.size >= 0L) { AppStrings.ui_archive_file_length_invalid }
                 require(entry.size <= FOLDER_SPAN_ARCHIVE_SMALL_FILE_THRESHOLD_BYTES) { AppStrings.ui_archive_file_length_exceeds_the_threshold }
                 totalBytes += entry.size
@@ -242,7 +242,7 @@ internal object FolderSpanArchiveCodec {
             require(entries.size < FOLDER_SPAN_ARCHIVE_MAX_ENTRIES) { AppStrings.ui_number_of_entries_exceeds_the_limit }
             val normalizedPath = normalizeRelativePath(header.relativePath)
             if (header.kind == FolderSpanArchiveEntryKind.File) {
-                require(paths.add(normalizedPath)) { AppStrings.ui_archive_file_path_duplication_arg0.format(arg0 = (normalizedPath).toString()) }
+                require(paths.add(normalizedPath)) { AppStrings.ui_archive_file_path_duplication_arg0.format(arg0 = (normalizedPath)) }
             }
             totalPayloadBytes += header.size
             require(totalPayloadBytes <= FOLDER_SPAN_ARCHIVE_MAX_PAYLOAD_BYTES) { AppStrings.ui_archive_total_exceeds_limit }
@@ -265,7 +265,7 @@ internal object FolderSpanArchiveCodec {
             validateHeader(entry.header)
             val normalizedPath = normalizeRelativePath(entry.header.relativePath)
             if (entry.header.kind == FolderSpanArchiveEntryKind.File) {
-                require(paths.add(normalizedPath)) { AppStrings.ui_archive_file_path_duplication_arg0.format(arg0 = (normalizedPath).toString()) }
+                require(paths.add(normalizedPath)) { AppStrings.ui_archive_file_path_duplication_arg0.format(arg0 = (normalizedPath)) }
                 require(entry.header.size == entry.data.size.toLong()) { AppStrings.ui_archive_entry_length_does_not_match }
             } else {
                 require(entry.data.isEmpty()) { AppStrings.ui_archive_directory_cannot_contain_data }

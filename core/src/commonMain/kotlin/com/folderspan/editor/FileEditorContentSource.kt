@@ -24,7 +24,7 @@ class FileEditorSourceChangedException(
 
 class FileEditorUnsupportedOperationException(
     operation: String,
-) : UnsupportedOperationException(AppStrings.ui_current_content_source_does_not_support_arg0.format(arg0 = (operation).toString()))
+) : UnsupportedOperationException(AppStrings.ui_current_content_source_does_not_support_arg0.format(arg0 = (operation)))
 
 /**
  * Protocol-independent, bounded access to the contents edited by [FileEditorDocument].

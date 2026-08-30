@@ -421,7 +421,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
                 connectHttpDevice(device, allowChangedTrustedCertificate = true)
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
-                LogKit.e(AppStrings.ui_device_connection_failed_arg0.format(arg0 = (device.id).toString()), error)
+                LogKit.e(AppStrings.ui_device_connection_failed_arg0.format(arg0 = (device.id)), error)
                 updateSocketDeviceConnectType(device, Fail)
             }
         }
@@ -783,7 +783,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            LogKit.e(AppStrings.ui_webrtc_host_discovery_failed_arg0.format(arg0 = (baseUrl).toString()), error)
+            LogKit.e(AppStrings.ui_webrtc_host_discovery_failed_arg0.format(arg0 = (baseUrl)), error)
             null
         }
         val host = hostResult?.getOrNull() ?: return null
@@ -910,7 +910,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
             }
 
             DeviceAddressConnectMode.SessionPort -> {
-                LogKit.i(AppStrings.ui_manual_ip_session_connection_host_arg0_port_arg1.format(arg0 = (ip).toString(), arg1 = (port).toString()))
+                LogKit.i(AppStrings.ui_manual_ip_session_connection_host_arg0_port_arg1.format(arg0 = (ip), arg1 = (port).toString()))
                 val socketDevice = resolveManualSessionDevice(
                     host = ip,
                     port = port,
@@ -932,7 +932,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
         )
         val beacon = DeviceLanBeacons.decode(payload) ?: return
         if (!DeviceLanBeacons.verify(beacon)) {
-            LogKit.w(AppStrings.ui_ignore_beacon_signature_invalid_host_arg0_id_arg1.format(arg0 = (host).toString(), arg1 = (beacon.deviceId).toString()))
+            LogKit.w(AppStrings.ui_ignore_beacon_signature_invalid_host_arg0_id_arg1.format(arg0 = (host), arg1 = (beacon.deviceId)))
             return
         }
         if (!shouldAcceptLanBeacon(host, beacon.deviceId, localDeviceId, localIpSet)) {
@@ -981,14 +981,14 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
         val shouldAutoConnect = savedPolicy?.connectionType == DeviceConnectType.AUTO_CONNECT ||
             accountDecision == AccountDeviceLanDecision.AutoConnect
         if (shouldAutoConnect && beginAccountAutoConnect(device.id, nowEpochMillis)) {
-            LogKit.i(AppStrings.ui_device_auto_connected_id_arg0_policy_arg1_account_arg2.format(arg0 = (device.id).toString(), arg1 = (savedPolicy?.connectionType).toString(), arg2 = (accountDecision).toString()))
+            LogKit.i(AppStrings.ui_device_auto_connected_id_arg0_policy_arg1_account_arg2.format(arg0 = (device.id), arg1 = (savedPolicy?.connectionType).toString(), arg2 = (accountDecision).toString()))
             device.connectType = ConnectType.Loading
             try {
                 connect(connectDevice = device)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                LogKit.e(AppStrings.ui_account_device_connection_failed_arg0.format(arg0 = (device.id).toString()), error)
+                LogKit.e(AppStrings.ui_account_device_connection_failed_arg0.format(arg0 = (device.id)), error)
                 device.connectType = Fail
                 recordAccountAutoConnectFailure(device.id, nowEpochMillis)
             } finally {
@@ -1141,7 +1141,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {
-                    LogKit.e(AppStrings.ui_account_device_connection_failed_arg0.format(arg0 = (device.id).toString()), error)
+                    LogKit.e(AppStrings.ui_account_device_connection_failed_arg0.format(arg0 = (device.id)), error)
                     device.connectType = Fail
                     recordAccountAutoConnectFailure(device.id, nowEpochMillis)
                 } finally {
@@ -1179,20 +1179,20 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
         accountDeviceAuthorization: Boolean = false,
     ) {
         LogKit.i(
-            AppStrings.ui_device_connection_id_arg0_transport_arg1.format(arg0 = (connectDevice.id).toString(), arg1 = (connectDevice.transportType).toString()) +
+            AppStrings.ui_device_connection_id_arg0_transport_arg1.format(arg0 = (connectDevice.id), arg1 = (connectDevice.transportType).toString()) +
                 "host=${connectDevice.host}:${connectDevice.httpsPort} accountAuth=$accountDeviceAuthorization"
         )
         if (connectDevice.transportType == DeviceTransportType.WebRtc) {
-            LogKit.i(AppStrings.ui_device_connection_via_webrtc_id_arg0.format(arg0 = (connectDevice.id).toString()))
+            LogKit.i(AppStrings.ui_device_connection_via_webrtc_id_arg0.format(arg0 = (connectDevice.id)))
             connectWebRtcDevice(connectDevice)
             return
         }
         if (shouldConnectHttpDeviceThroughBrowserWebRtc(connectDevice)) {
-            LogKit.i(AppStrings.ui_device_connection_via_browser_webrtc_id_arg0.format(arg0 = (connectDevice.id).toString()))
+            LogKit.i(AppStrings.ui_device_connection_via_browser_webrtc_id_arg0.format(arg0 = (connectDevice.id)))
             connectBrowserWebRtcDevice(connectDevice)
             return
         }
-        LogKit.i(AppStrings.ui_device_connection_via_tls_session_id_arg0.format(arg0 = (connectDevice.id).toString()))
+        LogKit.i(AppStrings.ui_device_connection_via_tls_session_id_arg0.format(arg0 = (connectDevice.id)))
         connectHttpDevice(
             connectDevice = connectDevice,
             accountDeviceAuthorization = accountDeviceAuthorization,
@@ -1386,7 +1386,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
         val fileState = inject<FileState>().value
         val connection = mainScope.async(Dispatchers.Default) {
             val sessionClientManager = DeviceSessionClientManager()
-            LogKit.i(AppStrings.ui_create_device_session_client_id_arg0.format(arg0 = (connectDevice.id).toString()))
+            LogKit.i(AppStrings.ui_create_device_session_client_id_arg0.format(arg0 = (connectDevice.id)))
             sessionClientManager.onCancelConnect { reason ->
                 val connectType = when (reason) {
                     HttpRouteDisconnectReason.Unauthorized -> Fail
@@ -1497,7 +1497,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
     ) {
         withContext(Dispatchers.Main) {
             heartbeatJobs[deviceId]?.cancel()
-            LogKit.i(AppStrings.ui_device_session_heartbeat_start_id_arg0.format(arg0 = (deviceId).toString()))
+            LogKit.i(AppStrings.ui_device_session_heartbeat_start_id_arg0.format(arg0 = (deviceId)))
             heartbeatJobs[deviceId] = mainScope.launch {
                 try {
                     sessionClientManager.deviceRouteClient.heartbeat()

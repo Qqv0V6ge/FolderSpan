@@ -74,7 +74,7 @@ class BookmarkRouteClient(
     ): Result<Boolean> {
         return manager.requestRegistry.trackResult(requestId, batchId) {
             try {
-            LogKit.i(AppStrings.ui_create_bookmark_name_arg0_path_arg1.format(arg0 = (name).toString(), arg1 = (path).toString()))
+            LogKit.i(AppStrings.ui_create_bookmark_name_arg0_path_arg1.format(arg0 = (name), arg1 = (path)))
             val request = CreateBookmarkRequest(name, path, iconType, iconPath)
             val response = httpClient.post("/api/bookmarks") {
                 setFolderSpanRequestBody(ProtoBufCodec.encode(request), manager.encryptedHttpTransport)
@@ -132,7 +132,7 @@ class BookmarkRouteClient(
     ): Result<Boolean> {
         return manager.requestRegistry.trackResult(requestId, batchId) {
             try {
-            LogKit.i(AppStrings.ui_request_to_update_bookmark_id_arg0_name_arg1_path_arg2.format(arg0 = (id).toString(), arg1 = (name).toString(), arg2 = (path).toString()))
+            LogKit.i(AppStrings.ui_request_to_update_bookmark_id_arg0_name_arg1_path_arg2.format(arg0 = (id).toString(), arg1 = (name), arg2 = (path)))
             val request = UpdateBookmarkRequest(id, name, path, iconType, iconPath)
             val response = httpClient.post("/api/bookmarks/update") {
                 setFolderSpanRequestBody(ProtoBufCodec.encode(request), manager.encryptedHttpTransport)

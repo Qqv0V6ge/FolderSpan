@@ -127,7 +127,7 @@ class WebRtcBrowserZipFileWriter(
         val flushResult = flushAvailable(fileSize)
         if (flushResult.isFailure || !flushResult.getOrDefault(false)) return flushResult
         if (nextOffset < fileSize) {
-            return Result.failure(IllegalStateException(AppStrings.ui_zip_file_split_missing_arg0.format(arg0 = (relativePath).toString())))
+            return Result.failure(IllegalStateException(AppStrings.ui_zip_file_split_missing_arg0.format(arg0 = (relativePath))))
         }
         completed = true
         return session.writeFileChunk(
@@ -170,15 +170,15 @@ class WebRtcBrowserZipFileWriter(
 
     private fun validatePendingChunkWindow(data: ByteArray, offset: Long): IllegalStateException? {
         if (offset - nextOffset > WEB_RTC_BROWSER_ZIP_PENDING_OFFSET_WINDOW) {
-            return IllegalStateException(AppStrings.ui_zip_file_chunk_caching_window_exceeds_limit_arg0.format(arg0 = (relativePath).toString()))
+            return IllegalStateException(AppStrings.ui_zip_file_chunk_caching_window_exceeds_limit_arg0.format(arg0 = (relativePath)))
         }
         val previousSize = pendingChunks[offset]?.size?.toLong() ?: 0L
         val nextPendingBytes = pendingBytes - previousSize + data.size.toLong()
         if (pendingChunks.size >= WEB_RTC_BROWSER_ZIP_PENDING_CHUNK_LIMIT && !pendingChunks.containsKey(offset)) {
-            return IllegalStateException(AppStrings.ui_zip_file_chunk_caching_window_exceeds_limit_arg0.format(arg0 = (relativePath).toString()))
+            return IllegalStateException(AppStrings.ui_zip_file_chunk_caching_window_exceeds_limit_arg0.format(arg0 = (relativePath)))
         }
         if (nextPendingBytes > WEB_RTC_BROWSER_ZIP_PENDING_BYTE_LIMIT) {
-            return IllegalStateException(AppStrings.ui_zip_file_chunk_caching_window_exceeds_limit_arg0.format(arg0 = (relativePath).toString()))
+            return IllegalStateException(AppStrings.ui_zip_file_chunk_caching_window_exceeds_limit_arg0.format(arg0 = (relativePath)))
         }
         return null
     }

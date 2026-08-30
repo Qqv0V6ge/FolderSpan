@@ -39,7 +39,7 @@ class WebRtcSignalingClient(
 
     override fun connect(scope: CoroutineScope) {
         if (job != null) return
-        LogKit.i(AppStrings.ui_webrtc_signaling_connection_arg0.format(arg0 = (wssUrl).toString()))
+        LogKit.i(AppStrings.ui_webrtc_signaling_connection_arg0.format(arg0 = (wssUrl)))
         job = scope.launch {
             try {
                 client.webSocket(
@@ -50,7 +50,7 @@ class WebRtcSignalingClient(
                         }
                     }
                 ) {
-                    LogKit.i(AppStrings.ui_webrtc_signaling_is_connected_arg0.format(arg0 = (wssUrl).toString()))
+                    LogKit.i(AppStrings.ui_webrtc_signaling_is_connected_arg0.format(arg0 = (wssUrl)))
                     _openedEvents.tryEmit(Unit)
                     val sender = launch {
                         for (text in outgoingReceiver) {
@@ -64,7 +64,7 @@ class WebRtcSignalingClient(
                                 runCatching {
                                     json.decodeFromString(SignalingMessage.serializer(), payload)
                                 }.onSuccess { message ->
-                                    LogKit.d(AppStrings.ui_webrtc_signaling_receiver_arg0_payloadlen_arg1.format(arg0 = (summarize(message)).toString(), arg1 = (payload.length).toString()))
+                                    LogKit.d(AppStrings.ui_webrtc_signaling_receiver_arg0_payloadlen_arg1.format(arg0 = (summarize(message)), arg1 = (payload.length).toString()))
                                     _messages.tryEmit(message)
                                 }.onFailure { error ->
                                     LogKit.w(AppStrings.ui_parsing_signaling_message_failed_arg0_payloadlen_arg1.format(arg0 = (error.message).toString(), arg1 = (payload.length).toString()))
@@ -87,7 +87,7 @@ class WebRtcSignalingClient(
             } finally {
                 job = null
                 _closedEvents.tryEmit(Unit)
-                LogKit.i(AppStrings.ui_webrtc_signaling_connection_ended_arg0.format(arg0 = (wssUrl).toString()))
+                LogKit.i(AppStrings.ui_webrtc_signaling_connection_ended_arg0.format(arg0 = (wssUrl)))
             }
         }
     }
@@ -98,12 +98,12 @@ class WebRtcSignalingClient(
             throw IllegalStateException(AppStrings.ui_webrtc_signaling_has_been_closed)
         }
         val payload = json.encodeToString(SignalingMessage.serializer(), message)
-        LogKit.d(AppStrings.ui_webrtc_signaling_arg0_payloadlen_arg1.format(arg0 = (summarize(message)).toString(), arg1 = (payload.length).toString()))
+        LogKit.d(AppStrings.ui_webrtc_signaling_arg0_payloadlen_arg1.format(arg0 = (summarize(message)), arg1 = (payload.length).toString()))
         outgoing.send(payload)
     }
 
     override suspend fun close() {
-        LogKit.i(AppStrings.ui_webrtc_signaling_arg0.format(arg0 = (wssUrl).toString()))
+        LogKit.i(AppStrings.ui_webrtc_signaling_arg0.format(arg0 = (wssUrl)))
         job?.cancel()
         job = null
         outgoing.close()

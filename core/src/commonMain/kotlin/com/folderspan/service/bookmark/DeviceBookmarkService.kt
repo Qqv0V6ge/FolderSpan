@@ -103,7 +103,7 @@ class DeviceBookmarkService(
         }
 
         val result = runCatching { block() }.getOrElse { error ->
-            LogKit.e(AppStrings.ui_bookmarking_failed_permission_arg0_msg_arg1.format(arg0 = (permission).toString(), arg1 = (error.message).toString()), error)
+            LogKit.e(AppStrings.ui_bookmarking_failed_permission_arg0_msg_arg1.format(arg0 = (permission), arg1 = (error.message).toString()), error)
             return Result.failure(error)
         }
         if (result.isSuccess) {

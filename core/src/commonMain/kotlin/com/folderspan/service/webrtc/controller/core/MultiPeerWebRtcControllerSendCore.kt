@@ -467,7 +467,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
             }
 
             LogKit.w(
-                AppStrings.ui_start_missing_blocks_transferid_arg0_round_arg1_arg2.format(arg0 = (transferId).toString(), arg1 = (round + 1).toString(), arg2 = (fileStreamRecoveryMaxRounds).toString()) +
+                AppStrings.ui_start_missing_blocks_transferid_arg0_round_arg1_arg2.format(arg0 = (transferId), arg1 = (round + 1).toString(), arg2 = (fileStreamRecoveryMaxRounds).toString()) +
                     "ranges=${missingRanges.size}"
             )
             retransmitMissingRanges(
@@ -566,9 +566,9 @@ abstract class MultiPeerWebRtcControllerSendCore(
         )
         val sent = sendFrameWithBackpressure(control, frame)
         if (sent) {
-            LogKit.i(AppStrings.ui_send_file_stream_control_message_successfully_remote_arg0_transferid_arg1.format(arg0 = (session.remoteId).toString(), arg1 = (transferId).toString()))
+            LogKit.i(AppStrings.ui_send_file_stream_control_message_successfully_remote_arg0_transferid_arg1.format(arg0 = (session.remoteId), arg1 = (transferId)))
         } else {
-            LogKit.w(AppStrings.ui_send_file_stream_control_message_failed_remote_arg0_transferid_arg1_type.format(arg0 = (session.remoteId).toString(), arg1 = (transferId).toString()))
+            LogKit.w(AppStrings.ui_send_file_stream_control_message_failed_remote_arg0_transferid_arg1_type.format(arg0 = (session.remoteId), arg1 = (transferId)))
         }
         return sent
     }
@@ -608,7 +608,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
             updateTransfer(
                 TransferProgress(
                     id = progressId,
-                    name = AppStrings.ui_random_data_arg0.format(arg0 = (displaySize).toString()),
+                    name = AppStrings.ui_random_data_arg0.format(arg0 = (displaySize)),
                     totalBytes = sizeBytes,
                     transferredBytes = 0L,
                     speedBytesPerSec = 0L,
@@ -659,7 +659,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
                     session = session,
                     progressId = progressId,
                     transferId = rawTransferId,
-                    name = AppStrings.ui_random_data_arg0.format(arg0 = (displaySize).toString()),
+                    name = AppStrings.ui_random_data_arg0.format(arg0 = (displaySize)),
                     totalBytes = sizeBytes,
                     channels = openChannels,
                     tuning = tuning,
@@ -1272,7 +1272,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
             val client = signalingClient ?: error(AppStrings.webrtc_signaling_not_connected)
             client.send(message)
         }.onFailure { error ->
-            LogKit.w(AppStrings.ui_send_signal_failure_type_arg0_to_arg1_arg2.format(arg0 = (message.type).toString(), arg1 = (message.to?.id).toString(), arg2 = (error.message).toString()))
+            LogKit.w(AppStrings.ui_send_signal_failure_type_arg0_to_arg1_arg2.format(arg0 = (message.type), arg1 = (message.to?.id).toString(), arg2 = (error.message).toString()))
             if (currentConfig?.roomId == message.roomId) {
                 handleUnexpectedRoomDisconnect("Send ${message.type} failed")
             }

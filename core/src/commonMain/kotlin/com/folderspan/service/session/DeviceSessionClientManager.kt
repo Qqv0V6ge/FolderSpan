@@ -177,11 +177,11 @@ class DeviceSessionClientManager : KoinComponent {
     ) {
         val tlsFingerprint = connectDevice.normalizedTlsFingerprint()
         LogKit.i(
-            AppStrings.ui_device_session_connection_id_arg0_host_arg1.format(arg0 = (connectDevice.id).toString(), arg1 = (connectDevice.host).toString()) +
+            AppStrings.ui_device_session_connection_id_arg0_host_arg1.format(arg0 = (connectDevice.id), arg1 = (connectDevice.host)) +
                 "${connectDevice.httpsPortOrFallback()} accountAuth=$accountDeviceAuthorization"
         )
         if (tlsFingerprint.isBlank()) {
-            LogKit.w(AppStrings.ui_device_session_termination_missing_tls_certificate_fingerprint_arg0.format(arg0 = (connectDevice.id).toString()))
+            LogKit.w(AppStrings.ui_device_session_termination_missing_tls_certificate_fingerprint_arg0.format(arg0 = (connectDevice.id)))
             throw IllegalStateException(AppStrings.ui_device_lacks_tls_certificate_fingerprint_cannot_establish_session_connection)
         }
         if (shouldBlockChangedTrustedDeviceCertificate(
@@ -190,16 +190,16 @@ class DeviceSessionClientManager : KoinComponent {
                 allowChangedTrustedCertificate = allowChangedTrustedCertificate,
             )
         ) {
-            LogKit.w(AppStrings.ui_device_session_termination_certificate_fingerprint_does_not_match_id_arg0.format(arg0 = (connectDevice.id).toString()))
+            LogKit.w(AppStrings.ui_device_session_termination_certificate_fingerprint_does_not_match_id_arg0.format(arg0 = (connectDevice.id)))
             throw IllegalStateException(DEVICE_CERTIFICATE_FINGERPRINT_MISMATCH_MESSAGE)
         }
-        LogKit.i(AppStrings.ui_tls_handshake_host_arg0_port_arg1.format(arg0 = (connectDevice.host).toString(), arg1 = (connectDevice.httpsPortOrFallback()).toString()))
+        LogKit.i(AppStrings.ui_tls_handshake_host_arg0_port_arg1.format(arg0 = (connectDevice.host), arg1 = (connectDevice.httpsPortOrFallback()).toString()))
         val channel = connectPinnedDeviceSessionChannel(
             host = connectDevice.host,
             port = connectDevice.httpsPortOrFallback(),
             expectedFingerprintSha256 = tlsFingerprint,
         )
-        LogKit.i(AppStrings.ui_device_session_tls_complete_id_arg0_alpn_arg1.format(arg0 = (connectDevice.id).toString(), arg1 = (DEVICE_SESSION_ALPN).toString()))
+        LogKit.i(AppStrings.ui_device_session_tls_complete_id_arg0_alpn_arg1.format(arg0 = (connectDevice.id), arg1 = (DEVICE_SESSION_ALPN)))
         val sessionPlan = DeviceSessionWindowPlan.fromMemory()
         val transport = DeviceSessionTransport(
             channel = channel,
@@ -215,12 +215,12 @@ class DeviceSessionClientManager : KoinComponent {
             val sessionConnectResponse = performConnect(session, connectDevice, accountDeviceAuthorization)
             val connectResponse = sessionConnectResponse.connection
             LogKit.i(
-                AppStrings.ui_device_session_id_arg0_type_arg1.format(arg0 = (connectDevice.id).toString(), arg1 = (connectResponse.connectType).toString()) +
+                AppStrings.ui_device_session_id_arg0_type_arg1.format(arg0 = (connectDevice.id), arg1 = (connectResponse.connectType).toString()) +
                     "mode=${connectResponse.authorizationMode} tokenLen=${connectResponse.token.length}"
             )
             val resolvedConnectType = connectResponse.connectType.toHttpConnectType()
             if (connectResponse.connectType != DeviceConnectType.APPROVED) {
-                LogKit.w(AppStrings.ui_device_session_not_approved_id_arg0_type_arg1.format(arg0 = (connectDevice.id).toString(), arg1 = (connectResponse.connectType).toString()))
+                LogKit.w(AppStrings.ui_device_session_not_approved_id_arg0_type_arg1.format(arg0 = (connectDevice.id), arg1 = (connectResponse.connectType).toString()))
                 withContext(Dispatchers.Main) {
                     upsertSocketDevice(connectDevice, resolvedConnectType, token = "", manager = null)
                 }
@@ -237,7 +237,7 @@ class DeviceSessionClientManager : KoinComponent {
                 sampledAtMillis = Clock.System.now().toEpochMilliseconds(),
             )
             LogKit.i(
-                AppStrings.ui_device_session_transmission_parameters_id_arg0.format(arg0 = (connectDevice.id).toString()) +
+                AppStrings.ui_device_session_transmission_parameters_id_arg0.format(arg0 = (connectDevice.id)) +
                     "parallel=${negotiatedTransferStatus.maxParallelRequests} " +
                     "chunk=${negotiatedTransferStatus.maxChunkBytes} " +
                     "window=${sessionPlan.sessionWindowBytes}",
@@ -277,9 +277,9 @@ class DeviceSessionClientManager : KoinComponent {
                 upsertSocketDevice(connectDevice, resolvedConnectType, connectResponse.token, this@DeviceSessionClientManager)
             }
             deviceState.markHttpDeviceSeen(connectDevice.id)
-            LogKit.i(AppStrings.ui_device_session_is_bound_id_arg0.format(arg0 = (connectDevice.id).toString()))
+            LogKit.i(AppStrings.ui_device_session_is_bound_id_arg0.format(arg0 = (connectDevice.id)))
         } catch (error: Throwable) {
-            LogKit.e(AppStrings.ui_device_session_connection_failed_id_arg0_message_arg1.format(arg0 = (connectDevice.id).toString(), arg1 = (error.message).toString()), error)
+            LogKit.e(AppStrings.ui_device_session_connection_failed_id_arg0_message_arg1.format(arg0 = (connectDevice.id), arg1 = (error.message).toString()), error)
             cleanupMessageEndpoint()
             session.close()
             throw error
@@ -369,7 +369,7 @@ class DeviceSessionClientManager : KoinComponent {
         } else {
             null
         }
-        LogKit.i(AppStrings.ui_device_session_connect_rpc_target_arg0_mode_arg1.format(arg0 = (connectDevice.id).toString(), arg1 = (authorizationMode).toString()))
+        LogKit.i(AppStrings.ui_device_session_connect_rpc_target_arg0_mode_arg1.format(arg0 = (connectDevice.id), arg1 = (authorizationMode).toString()))
         return session.rpcValue(
             DEVICE_SESSION_RPC_CONNECT,
             unsignedRequest.copy(

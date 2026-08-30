@@ -42,9 +42,9 @@ class EditorSaveRollbackException(
     val rollbackFailure: Throwable?,
 ) : IllegalStateException(
     if (rollbackFailure == null) {
-        AppStrings.ui_range_write_failed_original_bytes_restored_arg0.format(arg0 = (cause.message ?: AppStrings.ui_unknown_error).toString())
+        AppStrings.ui_range_write_failed_original_bytes_restored_arg0.format(arg0 = (cause.message ?: AppStrings.ui_unknown_error))
     } else {
-        AppStrings.ui_rollback_not_completed_arg0.format(arg0 = (rollbackFailure.message ?: cause.message ?: AppStrings.ui_unknown_error).toString())
+        AppStrings.ui_rollback_not_completed_arg0.format(arg0 = (rollbackFailure.message ?: cause.message ?: AppStrings.ui_unknown_error))
     },
     cause,
 )

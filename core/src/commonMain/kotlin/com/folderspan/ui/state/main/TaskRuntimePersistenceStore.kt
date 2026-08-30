@@ -611,7 +611,7 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
             FileUtils.readFileLines(FileAccessPermission.Allowed, path)
         }.getOrElse { error ->
             LogKit.e(AppStrings.ui_failed_read_task_queue_shards_path_arg0_taskkey_arg1.format(arg0 = path, arg1 = (taskKey).toString()), error)
-            throw IllegalStateException(AppStrings.ui_read_task_queue_partition_failed_taskkey_arg0_path_arg1.format(arg0 = (taskKey).toString(), arg1 = (path).toString()), error)
+            throw IllegalStateException(AppStrings.ui_read_task_queue_partition_failed_taskkey_arg0_path_arg1.format(arg0 = (taskKey).toString(), arg1 = (path)), error)
         }.also { lines ->
             if (useCache) {
                 queueLineCache[key] = lines
@@ -629,7 +629,7 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
             decodeProtoLine<TaskRuntimeQueueEntry>(line)
         }.getOrElse { error ->
             throw IllegalStateException(
-                AppStrings.ui_parsing_task_queue_partition_failed_taskkey_arg0_stage_arg1_file_arg2.format(arg0 = (taskKey).toString(), arg1 = (stage).toString(), arg2 = (fileName).toString()),
+                AppStrings.ui_parsing_task_queue_partition_failed_taskkey_arg0_stage_arg1_file_arg2.format(arg0 = (taskKey).toString(), arg1 = (stage).toString(), arg2 = (fileName)),
                 error,
             )
         }

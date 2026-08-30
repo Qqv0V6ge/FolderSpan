@@ -43,7 +43,7 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient, C
             session = connection.authenticate(auth)
             val shareName = smbExtras.share.ifBlank { throw IllegalStateException(AppStrings.ui_smb_share_name_cannot_be_empty) }
             share = session.connectShare(shareName) as DiskShare
-            LogKit.i(AppStrings.ui_smb_connected_arg0_arg1_share_arg2.format(arg0 = (host).toString(), arg1 = (port).toString(), arg2 = (shareName).toString()))
+            LogKit.i(AppStrings.ui_smb_connected_arg0_arg1_share_arg2.format(arg0 = (host), arg1 = (port).toString(), arg2 = (shareName)))
             Result.success(block(share))
         } catch (e: Exception) {
             LogKit.w(AppStrings.ui_smb_operation_failed_arg0.format(arg0 = (e.message).toString()), e)

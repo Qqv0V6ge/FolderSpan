@@ -261,9 +261,9 @@ internal class DeviceSessionServer(
             boundToken = response.token
             boundDeviceId = body.device.id
             registerMessageEndpoint(body.device.id, response.token)
-            LogKit.i(AppStrings.ui_device_is_bound_to_token_device_arg0_remote_arg1.format(arg0 = (body.device.id).toString(), arg1 = (remoteHost).toString()))
+            LogKit.i(AppStrings.ui_device_is_bound_to_token_device_arg0_remote_arg1.format(arg0 = (body.device.id), arg1 = (remoteHost).toString()))
         } else {
-            LogKit.w(AppStrings.ui_device_session_connect_token_missing_device_arg0_type_arg1.format(arg0 = (body.device.id).toString(), arg1 = (response.connectType).toString()))
+            LogKit.w(AppStrings.ui_device_session_connect_token_missing_device_arg0_type_arg1.format(arg0 = (body.device.id), arg1 = (response.connectType).toString()))
         }
         val sessionResponse = DeviceSessionConnectResponse(
             connection = response,
@@ -299,11 +299,11 @@ internal class DeviceSessionServer(
         }
         val token = boundToken
         if (token.isNullOrBlank() || !dispatcher.deviceCertificateState.isTokenValid(token)) {
-            LogKit.w(AppStrings.ui_device_session_open_unauthorized_stream_arg0_kind_arg1.format(arg0 = (frame.streamId).toString(), arg1 = (open.kind).toString()))
+            LogKit.w(AppStrings.ui_device_session_open_unauthorized_stream_arg0_kind_arg1.format(arg0 = (frame.streamId).toString(), arg1 = (open.kind)))
             transport.connection.sendRst(frame.streamId)
             return
         }
-        LogKit.i(AppStrings.ui_device_session_stream_arg0_kind_arg1_path_arg2_size_arg3_offset_arg4.format(arg0 = (frame.streamId).toString(), arg1 = (open.kind).toString(), arg2 = (open.path).toString(), arg3 = (open.fileSize).toString(), arg4 = (open.startOffset).toString()))
+        LogKit.i(AppStrings.ui_device_session_stream_arg0_kind_arg1_path_arg2_size_arg3_offset_arg4.format(arg0 = (frame.streamId).toString(), arg1 = (open.kind), arg2 = (open.path), arg3 = (open.fileSize).toString(), arg4 = (open.startOffset).toString()))
         when (open.kind) {
             DEVICE_SESSION_STREAM_WRITE -> startFileStreamOrReject(frame.streamId, open.kind) {
                 startWrite(frame.streamId, token, open)
@@ -333,7 +333,7 @@ internal class DeviceSessionServer(
     ) {
         if (!fileStreamSlots.tryAcquire()) {
             LogKit.w(
-                AppStrings.ui_device_session_file_stream_concurrency_limit_exceeded_arg0_kind_arg1.format(arg0 = (streamId).toString(), arg1 = (kind).toString()) +
+                AppStrings.ui_device_session_file_stream_concurrency_limit_exceeded_arg0_kind_arg1.format(arg0 = (streamId).toString(), arg1 = (kind)) +
                     "limit=${sessionPlan.maxFileStreams}",
             )
             transport.connection.sendRst(streamId)
@@ -434,11 +434,11 @@ internal class DeviceSessionServer(
                         ),
                         maxBlockLength = Long.MAX_VALUE,
                     ).getOrElse { error ->
-                        LogKit.w(AppStrings.ui_device_session_write_stream_prepare_failed_arg0_path_arg1_message_arg2.format(arg0 = (streamId).toString(), arg1 = (open.path).toString(), arg2 = (error.message).toString()))
+                        LogKit.w(AppStrings.ui_device_session_write_stream_prepare_failed_arg0_path_arg1_message_arg2.format(arg0 = (streamId).toString(), arg1 = (open.path), arg2 = (error.message).toString()))
                         transport.connection.sendRst(streamId)
                         throw error
                     }
-                    LogKit.i(AppStrings.ui_device_session_write_stream_flush_arg0_path_arg1_offset_arg2_length_arg3.format(arg0 = (streamId).toString(), arg1 = (prepared.path).toString(), arg2 = (prepared.blockOffset).toString(), arg3 = (prepared.blockLength).toString()))
+                    LogKit.i(AppStrings.ui_device_session_write_stream_flush_arg0_path_arg1_offset_arg2_length_arg3.format(arg0 = (streamId).toString(), arg1 = (prepared.path), arg2 = (prepared.blockOffset).toString(), arg3 = (prepared.blockLength).toString()))
                     FileUtils.writeByteStream(
                         permission = FileAccessPermission.Allowed,
                         path = prepared.path,
@@ -461,14 +461,14 @@ internal class DeviceSessionServer(
                 incomingWrite.completed.complete(Unit)
                 incomingWritesMutex.withLock { incomingWrites.remove(streamId) }
                 transport.connection.sendTrailer(streamId)
-                LogKit.i(AppStrings.ui_device_session_write_stream_completed_arg0_path_arg1.format(arg0 = (streamId).toString(), arg1 = (open.path).toString()))
+                LogKit.i(AppStrings.ui_device_session_write_stream_completed_arg0_path_arg1.format(arg0 = (streamId).toString(), arg1 = (open.path)))
             } catch (error: CancellationException) {
                 incomingWritesMutex.withLock { incomingWrites.remove(streamId) }
                 incomingWrite.fail(error)
                 throw error
             } catch (error: Throwable) {
                 incomingWritesMutex.withLock { incomingWrites.remove(streamId) }
-                LogKit.e(AppStrings.ui_device_session_write_stream_failed_arg0_path_arg1_message_arg2.format(arg0 = (streamId).toString(), arg1 = (open.path).toString(), arg2 = (error.message).toString()), error)
+                LogKit.e(AppStrings.ui_device_session_write_stream_failed_arg0_path_arg1_message_arg2.format(arg0 = (streamId).toString(), arg1 = (open.path), arg2 = (error.message).toString()), error)
                 incomingWrite.fail(error)
                 runCatching { transport.connection.sendRst(streamId) }
             } finally {
@@ -492,7 +492,7 @@ internal class DeviceSessionServer(
                     ),
                     maxRangeLength = Long.MAX_VALUE,
                 ).getOrThrow()
-                LogKit.i(AppStrings.ui_device_session_read_stream_started_arg0_path_arg1_start_arg2_end_arg3.format(arg0 = (streamId).toString(), arg1 = (prepared.path).toString(), arg2 = (prepared.startOffset).toString(), arg3 = (prepared.endOffset).toString()))
+                LogKit.i(AppStrings.ui_device_session_read_stream_started_arg0_path_arg1_start_arg2_end_arg3.format(arg0 = (streamId).toString(), arg1 = (prepared.path), arg2 = (prepared.startOffset).toString(), arg3 = (prepared.endOffset).toString()))
                 FileUtils.readFileRangeChunks(
                     permission = FileAccessPermission.Allowed,
                     path = prepared.path,

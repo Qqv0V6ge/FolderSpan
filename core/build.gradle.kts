@@ -358,6 +358,10 @@ configurations.all {
 }
 
 kotlin {
+    compilerOptions {
+        freeCompilerArgs.add("-Xexpect-actual-classes")
+    }
+
     android {
         namespace = "com.folderspan.core"
         compileSdk = libs.versions.android.compileSdk.get().toInt()

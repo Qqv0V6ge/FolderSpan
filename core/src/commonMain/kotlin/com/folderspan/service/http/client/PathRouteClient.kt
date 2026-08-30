@@ -189,7 +189,7 @@ class PathRouteClient(
                         attempt++
                         continue
                     }
-                    LogKit.e(AppStrings.ui_list_path_exception_path_arg0_arg1.format(arg0 = (request.path).toString(), arg1 = (e.message).toString()), e)
+                    LogKit.e(AppStrings.ui_list_path_exception_path_arg0_arg1.format(arg0 = (request.path), arg1 = (e.message).toString()), e)
                     finalResult = Result.failure(e)
                 }
             }
@@ -213,7 +213,7 @@ class PathRouteClient(
 
             manager.requestRegistry.track(requestId, batchId) {
                 try {
-                    LogKit.i(AppStrings.ui_client_traversal_path_arg0.format(arg0 = (path).toString()))
+                    LogKit.i(AppStrings.ui_client_traversal_path_arg0.format(arg0 = (path)))
                     fun currentTransferStatus() = this@PathRouteClient
                         .transferStatus()
                         .clamped()
@@ -306,7 +306,7 @@ class PathRouteClient(
     ): Result<Boolean> {
         return manager.requestRegistry.trackResult(requestId, batchId) {
             try {
-            LogKit.i(AppStrings.ui_check_path_client_path_arg0.format(arg0 = (path).toString()))
+            LogKit.i(AppStrings.ui_check_path_client_path_arg0.format(arg0 = (path)))
             val request = PathExistsRequest(path)
             val response = httpClient.post("/api/paths/exists") {
                 setFolderSpanRequestBody(ProtoBufCodec.encode(request), manager.encryptedHttpTransport)
@@ -320,7 +320,7 @@ class PathRouteClient(
 
             val bytes = response.folderSpanBodyBytes()
             val exists = decodeHttpSuccessBody<Boolean>(bytes)
-            LogKit.d(AppStrings.ui_check_path_exists_successfully_path_arg0_exists_arg1.format(arg0 = (path).toString(), arg1 = (exists).toString()))
+            LogKit.d(AppStrings.ui_check_path_exists_successfully_path_arg0_exists_arg1.format(arg0 = (path), arg1 = (exists).toString()))
             Result.success(exists)
             } catch (e: Exception) {
             LogKit.e(AppStrings.ui_check_path_existence_error_arg0.format(arg0 = (e.message).toString()), e)
@@ -340,7 +340,7 @@ class PathRouteClient(
     ): Result<Boolean> {
         return manager.requestRegistry.trackResult(requestId, batchId) {
             try {
-            LogKit.i(AppStrings.ui_create_directory_client_path_arg0.format(arg0 = (path).toString()))
+            LogKit.i(AppStrings.ui_create_directory_client_path_arg0.format(arg0 = (path)))
             val request = CreateDirectoryRequest(path)
             val response = httpClient.post("/api/paths/create-directory") {
                 setFolderSpanRequestBody(ProtoBufCodec.encode(request), manager.encryptedHttpTransport)
@@ -354,7 +354,7 @@ class PathRouteClient(
 
             val bytes = response.folderSpanBodyBytes()
             val success = decodeHttpSuccessBody<Boolean>(bytes)
-            LogKit.d(AppStrings.ui_directory_created_successfully_path_arg0.format(arg0 = (path).toString()))
+            LogKit.d(AppStrings.ui_directory_created_successfully_path_arg0.format(arg0 = (path)))
             Result.success(success)
             } catch (e: Exception) {
             LogKit.e(AppStrings.ui_directory_creation_error_arg0.format(arg0 = (e.message).toString()), e)
@@ -374,7 +374,7 @@ class PathRouteClient(
     ): Result<Boolean> {
         return manager.requestRegistry.trackResult(requestId, batchId) {
             try {
-            LogKit.i(AppStrings.ui_remove_directory_client_path_arg0.format(arg0 = (path).toString()))
+            LogKit.i(AppStrings.ui_remove_directory_client_path_arg0.format(arg0 = (path)))
             val request = DeleteDirectoryRequest(path)
             val response = httpClient.post("/api/paths/delete-directory") {
                 setFolderSpanRequestBody(ProtoBufCodec.encode(request), manager.encryptedHttpTransport)
@@ -388,7 +388,7 @@ class PathRouteClient(
 
             val bytes = response.folderSpanBodyBytes()
             val success = decodeHttpSuccessBody<Boolean>(bytes)
-            LogKit.d(AppStrings.ui_deleted_directory_successfully_path_arg0.format(arg0 = (path).toString()))
+            LogKit.d(AppStrings.ui_deleted_directory_successfully_path_arg0.format(arg0 = (path)))
             Result.success(success)
             } catch (e: Exception) {
             LogKit.e(AppStrings.ui_remove_directory_error_arg0.format(arg0 = (e.message).toString()), e)

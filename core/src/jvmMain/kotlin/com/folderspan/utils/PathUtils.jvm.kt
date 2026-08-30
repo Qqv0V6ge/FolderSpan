@@ -181,7 +181,7 @@ actual object PathUtils {
         } catch (e: SecurityException) {
             Result.failure(AuthorityException(AppStrings.ui_no_permission_to_access_directory))
         } catch (e: Exception) {
-            Result.failure(Exception(AppStrings.ui_unable_to_retrieve_the_root_directory_arg0.format(arg0 = (e.message ?: AppStrings.ui_unknown_error).toString())))
+            Result.failure(Exception(AppStrings.ui_unable_to_retrieve_the_root_directory_arg0.format(arg0 = (e.message ?: AppStrings.ui_unknown_error))))
         }
     }
 

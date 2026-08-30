@@ -72,7 +72,7 @@ class WebRtcDevicePathClient(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Throwable) {
-                LogKit.e(AppStrings.ui_webrtc_traverses_the_path_failed_remote_arg0_msg_arg1.format(arg0 = (remoteId).toString(), arg1 = (error.message).toString()), error)
+                LogKit.e(AppStrings.ui_webrtc_traverses_the_path_failed_remote_arg0_msg_arg1.format(arg0 = (remoteId), arg1 = (error.message).toString()), error)
                 send(Result.failure(error))
             }
         }

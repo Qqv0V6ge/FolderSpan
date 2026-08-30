@@ -137,7 +137,7 @@ internal class KtorS3NetworkClient(
             } while (!continuationToken.isNullOrBlank())
 
             val entries = entriesByPath.values.toList()
-            LogKit.i(AppStrings.ui_s3_list_arg0_count_arg1.format(arg0 = (normalizedPath).toString(), arg1 = (entries.size).toString()))
+            LogKit.i(AppStrings.ui_s3_list_arg0_count_arg1.format(arg0 = (normalizedPath), arg1 = (entries.size).toString()))
             Result.success(entries)
         }
     }
@@ -156,7 +156,7 @@ internal class KtorS3NetworkClient(
             val existingSize = localExistingFileSize(localPath)
             if (existingSize > 0L && expectedTotal > 0L && existingSize >= expectedTotal) {
                 onProgress(expectedTotal, expectedTotal)
-                LogKit.i(AppStrings.ui_s3_download_skip_local_already_complete_arg0.format(arg0 = (key).toString()))
+                LogKit.i(AppStrings.ui_s3_download_skip_local_already_complete_arg0.format(arg0 = (key)))
                 return@runWithConfig Result.success(true)
             }
 
@@ -174,7 +174,7 @@ internal class KtorS3NetworkClient(
                     val remoteTotal = parseUnsatisfiedRangeTotal(response.headers[HttpHeaders.ContentRange])
                     if (remoteTotal != null && existingSize >= remoteTotal) {
                         onProgress(remoteTotal, remoteTotal)
-                        LogKit.i(AppStrings.ui_s3_download_service_end_range_not_satisfiable_considered_complete_arg0.format(arg0 = (key).toString()))
+                        LogKit.i(AppStrings.ui_s3_download_service_end_range_not_satisfiable_considered_complete_arg0.format(arg0 = (key)))
                         return@executeSignedRequest Result.success(true)
                     }
                 }
@@ -238,7 +238,7 @@ internal class KtorS3NetworkClient(
                 }
                 val progressTotal = if (totalBytes > 0L) totalBytes else offset
                 onProgress(offset, progressTotal)
-                LogKit.i(AppStrings.ui_s3_download_success_arg0.format(arg0 = (key).toString()))
+                LogKit.i(AppStrings.ui_s3_download_success_arg0.format(arg0 = (key)))
                 Result.success(true)
             }
         }
@@ -274,7 +274,7 @@ internal class KtorS3NetworkClient(
                         )
                     }
                 }
-                LogKit.i(AppStrings.ui_s3_stream_download_successful_arg0.format(arg0 = (key).toString()))
+                LogKit.i(AppStrings.ui_s3_stream_download_successful_arg0.format(arg0 = (key)))
                 Result.success(true)
             }
         }
@@ -291,7 +291,7 @@ internal class KtorS3NetworkClient(
 
         val localSize = resolveLocalFileSize(localPath, size)
         if (localSize < 0L) {
-            return Result.failure(IllegalArgumentException(AppStrings.ui_local_file_does_not_exist_arg0.format(arg0 = (localPath).toString())))
+            return Result.failure(IllegalArgumentException(AppStrings.ui_local_file_does_not_exist_arg0.format(arg0 = (localPath))))
         }
 
         return runWithConfig(operation = AppStrings.ui_upload, detail = key) {
@@ -304,7 +304,7 @@ internal class KtorS3NetworkClient(
             val remoteSize = remoteSizeResult.getOrNull()
             if (remoteSize != null && remoteSize == localSize) {
                 onProgress(localSize, localSize)
-                LogKit.i(AppStrings.ui_s3_upload_skip_server_complete_arg0.format(arg0 = (key).toString()))
+                LogKit.i(AppStrings.ui_s3_upload_skip_server_complete_arg0.format(arg0 = (key)))
                 return@runWithConfig Result.success(true)
             }
 
@@ -319,13 +319,13 @@ internal class KtorS3NetworkClient(
                     onProgress = onProgress
                 )
                 if (multipartResult.isFailure) return@runWithConfig multipartResult
-                LogKit.i(AppStrings.ui_s3_multipart_upload_complete_arg0.format(arg0 = (key).toString()))
+                LogKit.i(AppStrings.ui_s3_multipart_upload_complete_arg0.format(arg0 = (key)))
                 return@runWithConfig Result.success(true)
             }
 
             val singleUpload = uploadSingleObject(localPath, key, localSize, onProgress)
             if (singleUpload.isFailure) return@runWithConfig singleUpload
-            LogKit.i(AppStrings.ui_s3_upload_successful_arg0.format(arg0 = (key).toString()))
+            LogKit.i(AppStrings.ui_s3_upload_successful_arg0.format(arg0 = (key)))
             Result.success(true)
         }
     }
@@ -339,7 +339,7 @@ internal class KtorS3NetworkClient(
         return runWithConfig(operation = AppStrings.ui_copy_files, detail = "$sourceKey -> $targetKey") {
             val result = copyObject(sourceKey, targetKey)
             if (result.isFailure) return@runWithConfig result
-            LogKit.i(AppStrings.ui_s3_copy_file_success_arg0_arg1.format(arg0 = (sourceKey).toString(), arg1 = (targetKey).toString()))
+            LogKit.i(AppStrings.ui_s3_copy_file_success_arg0_arg1.format(arg0 = (sourceKey), arg1 = (targetKey)))
             Result.success(true)
         }
     }
@@ -363,7 +363,7 @@ internal class KtorS3NetworkClient(
                 val move = movePrefix(sourcePrefix, targetPrefix)
                 if (move.isFailure) return@runWithConfig move
             }
-            LogKit.i(AppStrings.ui_s3_rename_succeeded_arg0_arg1.format(arg0 = (sourceKey).toString(), arg1 = (targetKey).toString()))
+            LogKit.i(AppStrings.ui_s3_rename_succeeded_arg0_arg1.format(arg0 = (sourceKey), arg1 = (targetKey)))
             Result.success(true)
         }
     }
@@ -380,7 +380,7 @@ internal class KtorS3NetworkClient(
                 deleteObject(key.trimEnd('/'))
             }
             if (result.isFailure) return@runWithConfig result
-            LogKit.i(AppStrings.ui_s3_deleted_successfully_arg0.format(arg0 = (key).toString()))
+            LogKit.i(AppStrings.ui_s3_deleted_successfully_arg0.format(arg0 = (key)))
             Result.success(true)
         }
     }
@@ -392,7 +392,7 @@ internal class KtorS3NetworkClient(
         return runWithConfig(operation = AppStrings.ui_create_directory, detail = folderKey) {
             val ensureResult = ensureDirectoryMarkerHierarchy(folderKey)
             if (ensureResult.isFailure) return@runWithConfig ensureResult
-            LogKit.i(AppStrings.ui_s3_creates_a_directory_successfully_arg0.format(arg0 = (folderKey).toString()))
+            LogKit.i(AppStrings.ui_s3_creates_a_directory_successfully_arg0.format(arg0 = (folderKey)))
             Result.success(true)
         }
     }
@@ -410,7 +410,7 @@ internal class KtorS3NetworkClient(
                     response.exceptionOrNull() ?: Exception(AppStrings.ui_s3_creates_a_file_failure)
                 )
             }
-            LogKit.i(AppStrings.ui_s3_creates_the_file_successfully_arg0.format(arg0 = (key).toString()))
+            LogKit.i(AppStrings.ui_s3_creates_the_file_successfully_arg0.format(arg0 = (key)))
             Result.success(true)
         }
     }
@@ -747,7 +747,7 @@ internal class KtorS3NetworkClient(
 
             val createResult = putEmptyObject(directoryKey, failureMessage)
             if (createResult.isFailure) return createResult
-            LogKit.i(AppStrings.ui_s3_creates_a_directory_tag_successfully_arg0.format(arg0 = (directoryKey).toString()))
+            LogKit.i(AppStrings.ui_s3_creates_a_directory_tag_successfully_arg0.format(arg0 = (directoryKey)))
         }
         return Result.success(true)
     }
@@ -944,13 +944,13 @@ internal class KtorS3NetworkClient(
         if (endpointInput.isNullOrBlank()) return Result.failure(IllegalArgumentException(AppStrings.ui_endpoint_cannot_be_empty))
 
         val endpointLabel = endpointInput
-        LogKit.i(AppStrings.ui_s3_arg0_starts_arg1.format(arg0 = (operation).toString(), arg1 = (detail).toString()))
-        LogKit.i(AppStrings.ui_s3_connection_bucket_arg0_region_arg1_endpoint_arg2_forcepathstyle_arg3.format(arg0 = (bucketName).toString(), arg1 = (region).toString(), arg2 = (endpointLabel).toString(), arg3 = (forcePathStyle).toString()))
+        LogKit.i(AppStrings.ui_s3_arg0_starts_arg1.format(arg0 = (operation), arg1 = (detail)))
+        LogKit.i(AppStrings.ui_s3_connection_bucket_arg0_region_arg1_endpoint_arg2_forcepathstyle_arg3.format(arg0 = (bucketName), arg1 = (region), arg2 = (endpointLabel), arg3 = (forcePathStyle).toString()))
         return try {
             block()
         } catch (t: Throwable) {
             if (t is CancellationException) throw t
-            LogKit.w(AppStrings.ui_s3_arg0_fails_arg1.format(arg0 = (operation).toString(), arg1 = (t.message).toString()), t)
+            LogKit.w(AppStrings.ui_s3_arg0_fails_arg1.format(arg0 = (operation), arg1 = (t.message).toString()), t)
             Result.failure(t)
         }
     }
@@ -1446,7 +1446,7 @@ internal class KtorS3NetworkClient(
                 .joinToString(": ")
             return Exception(
                 if (suffix.isBlank()) AppStrings.ui_s3_copy_failed_server_returned_an_error_in_the_successful_state
-                else AppStrings.ui_s3_copy_failed_arg0.format(arg0 = (suffix).toString())
+                else AppStrings.ui_s3_copy_failed_arg0.format(arg0 = (suffix))
             )
         }
 
