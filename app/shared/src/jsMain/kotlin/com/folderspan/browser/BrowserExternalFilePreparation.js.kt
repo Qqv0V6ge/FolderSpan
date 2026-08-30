@@ -10,6 +10,7 @@ import com.folderspan.utils.WebInMemoryFileStore
 import kotlinx.coroutines.await
 import kotlin.io.encoding.Base64
 import kotlin.js.Promise
+import strings.AppStrings
 
 internal external interface BrowserExternalItem : JsAny {
     val relativePath: String?
@@ -101,7 +102,7 @@ private class BrowserExternalFileSource(
     private val source: JsAny,
 ) : WebExternalFileSource {
     override suspend fun readRange(start: Long, endExclusive: Long): Result<ByteArray> {
-        if (start !in 0L..endExclusive) return Result.failure(Exception("无效的范围"))
+        if (start !in 0L..endExclusive) return Result.failure(Exception(AppStrings.ui_invalid_range))
         val base64 = runCatching {
             readBrowserExternalFileRangeBase64(source, start.toDouble(), endExclusive.toDouble()).await()
         }.getOrElse { error -> return Result.failure(error) }

@@ -1,5 +1,7 @@
 package com.folderspan.service.http.server.templates
 
+import strings.AppStrings
+
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.service.http.server.LinkSharePageConfig
 import com.folderspan.service.http.server.templates.route.BreadcrumbItem
@@ -54,7 +56,7 @@ object HtmlTemplates {
      * 生成访问被拒绝页面
      */
     fun requestRejectedPage(
-        message: String = "当前设备的访问请求已被拒绝。",
+        message: String = AppStrings.ui_the_request_to_access_the_device_has_been_denied,
         assets: PageAssets = PageAssets()
     ): HTML.() -> Unit = TemplateFactory.requestRejectedTemplate.render(message, assets)
 }

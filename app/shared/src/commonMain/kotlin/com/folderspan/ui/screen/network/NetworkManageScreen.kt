@@ -785,7 +785,7 @@ private fun AddEntryFab(onClick: () -> Unit) {
     ExtendedFloatingActionButton(
         onClick = onClick,
         icon = { Icon(Icons.Default.Add, contentDescription = null) },
-        text = { Text(AppStrings.ui_new_2cd9e6ce) }
+        text = { Text(AppStrings.ui_create_new_action) }
     )
 }
 

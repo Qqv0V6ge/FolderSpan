@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.onboarding
 
+import strings.AppStrings
+
 import androidx.compose.ui.unit.dp
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.notification.RequestNotificationFactory
@@ -20,27 +22,27 @@ class OnboardingPagesTest : ChineseLocalizationTest() {
     fun guideContainsFourWidgetPages() {
         assertEquals(4, onboardingPages.size)
         assertEquals(
-            listOf("快捷分享", "设备分享", "跨设备操作文件", "第三方网盘"),
+            listOf(AppStrings.ui_quick_sharing, AppStrings.ui_device_sharing, AppStrings.ui_manipulate_files_across_devices, AppStrings.ui_third_party_network_disk),
             onboardingPages.map { item -> item.title }
         )
         assertEquals(3, onboardingPages.first().actions.size)
-        assertEquals("文件", onboardingPages.first().actions[0].target)
-        assertEquals("确认要分享的文件右侧显示菜单按钮", onboardingPages.first().actions[0].action)
-        assertEquals("文件菜单", onboardingPages.first().actions[1].target)
-        assertEquals("点击“分享”，进入快捷分享设置", onboardingPages.first().actions[1].action)
-        assertEquals("分享入口", onboardingPages.first().actions[2].target)
-        assertEquals("扫码或复制访问链接，在其他设备浏览器中打开分享页面", onboardingPages.first().actions[2].action)
-        assertEquals(false, onboardingPages.first().actions.any { action -> action.target.contains("条目") })
-        assertEquals(false, onboardingPages.first().actions.any { action -> action.action.contains("条目") })
-        assertEquals(false, onboardingPages.first().actions.any { action -> action.target == "分享结果" })
-        assertEquals(false, onboardingPages.first().actions.any { action -> action.action.contains("有效期") })
+        assertEquals(AppStrings.ui_file, onboardingPages.first().actions[0].target)
+        assertEquals(AppStrings.ui_confirm_that_menu_button_appears_right_file_you_want, onboardingPages.first().actions[0].action)
+        assertEquals(AppStrings.ui_file_menu, onboardingPages.first().actions[1].target)
+        assertEquals(AppStrings.ui_click_share_enter_quick_sharing_settings, onboardingPages.first().actions[1].action)
+        assertEquals(AppStrings.ui_share_entrance, onboardingPages.first().actions[2].target)
+        assertEquals(AppStrings.ui_scan_qr_code_copy_access_link_open_sharing_page, onboardingPages.first().actions[2].action)
+        assertEquals(false, onboardingPages.first().actions.any { action -> action.target.contains(AppStrings.ui_test_onboarding_pages_entry) })
+        assertEquals(false, onboardingPages.first().actions.any { action -> action.action.contains(AppStrings.ui_test_onboarding_pages_entry) })
+        assertEquals(false, onboardingPages.first().actions.any { action -> action.target == AppStrings.ui_test_onboarding_pages_share_results })
+        assertEquals(false, onboardingPages.first().actions.any { action -> action.action.contains(AppStrings.ui_test_onboarding_pages_effective_period) })
     }
 
     @Test
     fun guidePagesHaveStableUniqueKeysAndGuidedActions() {
         assertEquals(onboardingPages.size, onboardingPages.map { item -> item.key }.toSet().size)
         assertEquals(true, shouldShowOnboardingStepSection())
-        assertEquals("操作步骤", onboardingStepSectionTitle())
+        assertEquals(AppStrings.ui_operation_steps, onboardingStepSectionTitle())
         onboardingPages.forEach { page ->
             assertTrue(page.key.isNotBlank(), "key should not be blank")
             assertTrue(page.description.isNotBlank(), "description should not be blank")
@@ -222,19 +224,19 @@ class OnboardingPagesTest : ChineseLocalizationTest() {
     fun deviceShareGuideUsesShareToDeviceFlow() {
         val deviceSharePage = onboardingPages.first { page -> page.widgetType == OnboardingWidgetType.DeviceShare }
 
-        assertEquals("设备分享", deviceSharePage.title)
-        assertEquals("选择设备发送", deviceSharePage.label)
-        assertEquals("在同一网络中选择一个设备发送文件。", deviceSharePage.description)
-        assertEquals(false, deviceSharePage.description.contains("云端"))
+        assertEquals(AppStrings.ui_device_sharing, deviceSharePage.title)
+        assertEquals(AppStrings.ui_select_device_send, deviceSharePage.label)
+        assertEquals(AppStrings.ui_select_device_same_network_send_file, deviceSharePage.description)
+        assertEquals(false, deviceSharePage.description.contains(AppStrings.ui_test_onboarding_pages_cloud))
         assertEquals(4, deviceSharePage.actions.size)
-        assertEquals("文件", deviceSharePage.actions[0].target)
-        assertEquals("确认要分享的文件右侧显示菜单按钮", deviceSharePage.actions[0].action)
-        assertEquals("文件菜单", deviceSharePage.actions[1].target)
-        assertEquals("点击“分享”，进入分享页面", deviceSharePage.actions[1].action)
-        assertEquals("分享到其他设备", deviceSharePage.actions[2].target)
-        assertEquals("选择同一网络中的设备发送文件", deviceSharePage.actions[2].action)
-        assertEquals("接收方", deviceSharePage.actions[3].target)
-        assertEquals("对方同意设备分享请求", deviceSharePage.actions[3].action)
+        assertEquals(AppStrings.ui_file, deviceSharePage.actions[0].target)
+        assertEquals(AppStrings.ui_confirm_that_menu_button_appears_right_file_you_want, deviceSharePage.actions[0].action)
+        assertEquals(AppStrings.ui_file_menu, deviceSharePage.actions[1].target)
+        assertEquals(AppStrings.ui_click_share_enter_sharing_page, deviceSharePage.actions[1].action)
+        assertEquals(AppStrings.ui_share_other_devices, deviceSharePage.actions[2].target)
+        assertEquals(AppStrings.ui_select_device_same_network_send_files, deviceSharePage.actions[2].action)
+        assertEquals(AppStrings.ui_receiver, deviceSharePage.actions[3].target)
+        assertEquals(AppStrings.ui_other_party_agrees_device_sharing_request, deviceSharePage.actions[3].action)
     }
 
     @Test
@@ -248,8 +250,8 @@ class OnboardingPagesTest : ChineseLocalizationTest() {
         assertEquals(false, shouldShowDeviceShareToDeviceHeader())
         assertEquals(false, shouldShowDeviceShareReceiverBanner(selectedStepIndex))
         assertEquals(ConnectType.New, previewDevice.connectType)
-        assertEquals("新-未连接", shareToDeviceListItemConnectTypeLabel(previewDevice.connectType))
-        assertEquals("未连接", shareToDeviceListItemSupportingText(sendStatus = null, sendMessage = null))
+        assertEquals(AppStrings.ui_new_not_connected, shareToDeviceListItemConnectTypeLabel(previewDevice.connectType))
+        assertEquals(AppStrings.ui_not_connected, shareToDeviceListItemSupportingText(sendStatus = null, sendMessage = null))
     }
 
     @Test
@@ -264,24 +266,24 @@ class OnboardingPagesTest : ChineseLocalizationTest() {
         assertEquals(true, shouldShowDeviceShareReceiverBanner(selectedStepIndex))
         assertEquals(notification.title, deviceShareReceiverBannerTitle())
         assertEquals(notification.message, deviceShareReceiverBannerMessage())
-        assertEquals("同意", deviceShareReceiverBannerActionLabel())
-        assertEquals("拒绝", deviceShareReceiverBannerDismissLabel())
+        assertEquals(AppStrings.ui_agree, deviceShareReceiverBannerActionLabel())
+        assertEquals(AppStrings.ui_reject, deviceShareReceiverBannerDismissLabel())
     }
 
     @Test
     fun remoteFilesGuideUsesCopyFolderToLocalFlow() {
         val remoteFilesPage = onboardingPages.first { page -> page.widgetType == OnboardingWidgetType.RemoteFiles }
 
-        assertEquals("跨设备操作文件", remoteFilesPage.title)
+        assertEquals(AppStrings.ui_manipulate_files_across_devices, remoteFilesPage.title)
         assertEquals(4, remoteFilesPage.actions.size)
-        assertEquals("设备", remoteFilesPage.actions[0].target)
-        assertEquals("选择已连接设备进入远端文件", remoteFilesPage.actions[0].action)
-        assertEquals("远端文件夹", remoteFilesPage.actions[1].target)
-        assertEquals("选择要复制的文件夹", remoteFilesPage.actions[1].action)
-        assertEquals("文件夹菜单", remoteFilesPage.actions[2].target)
-        assertEquals("显示完整 Device Menu，并点击“复制”", remoteFilesPage.actions[2].action)
-        assertEquals("本地目录", remoteFilesPage.actions[3].target)
-        assertEquals("切换到本地并点击“粘贴”", remoteFilesPage.actions[3].action)
+        assertEquals(AppStrings.ui_equipment, remoteFilesPage.actions[0].target)
+        assertEquals(AppStrings.ui_select_connected_device_enter_remote_file, remoteFilesPage.actions[0].action)
+        assertEquals(AppStrings.ui_remote_folder, remoteFilesPage.actions[1].target)
+        assertEquals(AppStrings.ui_select_folder_copy, remoteFilesPage.actions[1].action)
+        assertEquals(AppStrings.ui_folder_menu, remoteFilesPage.actions[2].target)
+        assertEquals(AppStrings.ui_display_complete_device_menu_click_copy, remoteFilesPage.actions[2].action)
+        assertEquals(AppStrings.ui_local_directory, remoteFilesPage.actions[3].target)
+        assertEquals(AppStrings.ui_switch_local_click_paste, remoteFilesPage.actions[3].action)
     }
 
     @Test
@@ -289,13 +291,13 @@ class OnboardingPagesTest : ChineseLocalizationTest() {
         val remoteFilesPage = onboardingPages.first { page -> page.widgetType == OnboardingWidgetType.RemoteFiles }
         val cloudDrivePage = onboardingPages.first { page -> page.widgetType == OnboardingWidgetType.CloudDrive }
 
-        assertEquals("第三方网盘", cloudDrivePage.title)
+        assertEquals(AppStrings.ui_third_party_network_disk, cloudDrivePage.title)
         assertEquals(4, cloudDrivePage.actions.size)
-        assertEquals("网络位置", cloudDrivePage.actions[0].target)
-        assertEquals("选择网络位置进入网盘文件", cloudDrivePage.actions[0].action)
+        assertEquals(AppStrings.ui_network_location, cloudDrivePage.actions[0].target)
+        assertEquals(AppStrings.ui_select_network_location_enter_network_disk_file, cloudDrivePage.actions[0].action)
         assertEquals(remoteFilesPage.actions[1], cloudDrivePage.actions[1])
-        assertEquals("文件夹菜单", cloudDrivePage.actions[2].target)
-        assertEquals("显示完整网络菜单，并点击“复制”", cloudDrivePage.actions[2].action)
+        assertEquals(AppStrings.ui_folder_menu, cloudDrivePage.actions[2].target)
+        assertEquals(AppStrings.ui_display_full_network_menu_click_copy, cloudDrivePage.actions[2].action)
         assertEquals(remoteFilesPage.actions[3], cloudDrivePage.actions[3])
     }
 

@@ -137,7 +137,7 @@ fun EditCombinedDeviceDialog(
                 TextField(
                     value = editedDeviceName,
                     onValueChange = { value -> editedDeviceName = value },
-                    label = { Text(AppStrings.ui_device_name_4433eb13) },
+                    label = { Text(AppStrings.ui_device_name) },
                     isError = editedDeviceName.isEmpty(),
                     modifier = Modifier.fillMaxWidth()
                 )

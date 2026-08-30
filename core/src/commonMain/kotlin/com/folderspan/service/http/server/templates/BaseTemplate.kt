@@ -1,5 +1,7 @@
 package com.folderspan.service.http.server.templates
 
+import strings.AppStrings
+
 import kotlinx.html.*
 
 /**
@@ -57,7 +59,7 @@ abstract class BaseTemplate {
         a {
             href = "#$targetId"
             classes = setOf("skip-link")
-            +"跳转到主要内容"
+            +AppStrings.ui_jump_to_the_main_content
         }
     }
 }

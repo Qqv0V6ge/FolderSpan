@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.main
 
+import strings.AppStrings
+
 import com.folderspan.data.StatusEnum
 import com.folderspan.test.ChineseLocalizationTest
 import com.folderspan.test.runSuspendTest
@@ -48,7 +50,7 @@ class TaskRuntimeMetricModeTest : ChineseLocalizationTest() {
         assertEquals("items", storedTask.values["__runtime_metric_kind"])
         assertEquals("1", storedTask.values["__runtime_metric_completed"])
         assertEquals("4", storedTask.values["__runtime_metric_total"])
-        assertEquals(true, storedTask.runtimeMetricSpeedText()?.endsWith(" 项/s"))
+        assertEquals(true, storedTask.runtimeMetricSpeedText()?.endsWith(AppStrings.ui_test_task_runtime_metric_mode_item))
     }
 
     @Test
@@ -96,7 +98,7 @@ class TaskRuntimeMetricModeTest : ChineseLocalizationTest() {
         assertEquals("items", directoryTask.values["__runtime_metric_kind"])
         assertEquals("1", directoryTask.values["__runtime_metric_completed"])
         assertEquals("4", directoryTask.values["__runtime_metric_total"])
-        assertEquals(true, directoryTask.runtimeMetricSpeedText()?.endsWith(" 项/s"))
+        assertEquals(true, directoryTask.runtimeMetricSpeedText()?.endsWith(AppStrings.ui_test_task_runtime_metric_mode_item))
         assertNull(directoryTask.runtimeMetricRemainingText())
         assertEquals(taskStartedAt.toString(), directoryTask.values["__runtime_metric_started_at"])
 
@@ -109,7 +111,7 @@ class TaskRuntimeMetricModeTest : ChineseLocalizationTest() {
         val fileTask = taskState.tasks.first { item -> item.key == task.key }
         assertEquals("bytes", fileTask.values["__runtime_metric_kind"])
         assertEquals("10000", fileTask.values["__runtime_metric_total"])
-        assertTrue(fileTask.runtimeMetricSpeedText()?.endsWith(" 项/s") != true)
+        assertTrue(fileTask.runtimeMetricSpeedText()?.endsWith(AppStrings.ui_test_task_runtime_metric_mode_item) != true)
         assertEquals(taskStartedAt.toString(), fileTask.values["__runtime_metric_started_at"])
     }
 }

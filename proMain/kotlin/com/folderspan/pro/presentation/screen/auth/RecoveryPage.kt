@@ -126,9 +126,9 @@ private fun RecoveryFormSection(
         FeatureFormHeader(
             title = if (hasRequestedCode) AppStrings.ui_change_password else AppStrings.ui_retrieve_password,
             description = if (hasRequestedCode) {
-                AppStrings.ui_text_825309dc7c
+                AppStrings.ui_enter_the_verification_code_sent_to_your_email_and_set_a_new_sign_in_password
             } else {
-                AppStrings.ui_text_e0f26ed278
+                AppStrings.ui_enter_your_registered_email_to_receive_a_verification_code_then_set_a_new
             },
         )
 
@@ -145,7 +145,7 @@ private fun RecoveryFormSection(
             )
 
             FeatureSubmitButton(
-                text = if (isSendingCode) AppStrings.ui_sending_6ed7650f else AppStrings.ui_send_verification_code,
+                text = if (isSendingCode) AppStrings.auth_sending_verification_code else AppStrings.ui_send_verification_code,
                 onClick = onSendVerificationCode,
                 enabled = formEnabled,
             )

@@ -67,26 +67,25 @@
     <string name="developer_cleanup_application_data_category_cache_description">临时内容、设备日志、编辑器备份和任务结果</string>
     <string name="developer_cleanup_application_data_category_startup_title">登录时启动项</string>
     <string name="developer_cleanup_application_data_category_startup_description">从系统登录后的自动启动中移除 FolderSpan</string>
-    <string name="ui_text_a83b287c5c"> 吗？</string>
     <string name="ui_connection"> 的连接吗？</string>
     <string name="ui_choose_role"> 选择一个角色：</string>
     <string name="ui_statistical">(统计中)</string>
     <string name="ui_replace_list_clear_current_share_list_use_new_selections">- 替换列表：清空当前分享列表并使用新选择。</string>
     <string name="ui_append_files_append_only_files_that_do_not_exist">- 追加文件：仅追加列表中不存在的文件。</string>
-    <string name="ui_text_aaf48a90c7">0x00 字节</string>
-    <string name="ui_text_d34972554a">12.4k 下载</string>
-    <string name="ui_text_b9ec4a5eec">128 评分</string>
-    <string name="ui_text_2199244b4b">2.2k 下载</string>
-    <string name="ui_text_94894c90b1">24.6 KB（25,219 字节）</string>
-    <string name="ui_text_ce4109cc0d">31 评分</string>
-    <string name="ui_text_2f3db5f267">4.1k 下载</string>
-    <string name="ui_text_5dc0543fce">54 评分</string>
-    <string name="ui_text_b6f85e0beb">6.3k 下载</string>
-    <string name="ui_text_49f6d7b7cf">61 评分</string>
-    <string name="ui_text_ae0e5e3ac2">72 评分</string>
-    <string name="ui_text_9a98373978">8.2k 下载</string>
-    <string name="ui_text_97f8bce521">9.8k 下载</string>
-    <string name="ui_text_474acbae83">96 评分</string>
+    <string name="ui_0x00_bytes">0x00 字节</string>
+    <string name="ui_12_4k_downloads">12.4k 下载</string>
+    <string name="ui_128_ratings">128 评分</string>
+    <string name="ui_2_2k_downloads">2.2k 下载</string>
+    <string name="ui_24_6_kb_25_219_bytes">24.6 KB（25,219 字节）</string>
+    <string name="ui_31_ratings">31 评分</string>
+    <string name="ui_4_1k_downloads">4.1k 下载</string>
+    <string name="ui_54_ratings">54 评分</string>
+    <string name="ui_6_3k_downloads">6.3k 下载</string>
+    <string name="ui_61_ratings">61 评分</string>
+    <string name="ui_72_ratings">72 评分</string>
+    <string name="ui_8_2k_downloads">8.2k 下载</string>
+    <string name="ui_9_8k_downloads">9.8k 下载</string>
+    <string name="ui_96_ratings">96 评分</string>
     <string name="ui_auto_recommended">Auto (推荐)</string>
     <string name="ui_datacore_data_synchronization">DataCore · 数据同步</string>
     <string name="ui_endpoint_cannot_empty">Endpoint 不能为空</string>
@@ -244,7 +243,7 @@
     <string name="ui_personalized_signature">个性签名</string>
     <string name="ui_temporary_connection">临时连接</string>
     <string name="ui_theme_mode">主题模式</string>
-    <string name="ui_bookmark_820f5b64">书签</string>
+    <string name="ui_bookmark_label">书签</string>
     <string name="ui_bookmark_management">书签管理</string>
     <string name="ui_brightness">亮度</string>
     <string name="ui_back_up_only_modified_range">仅备份修改范围</string>
@@ -254,7 +253,7 @@
     <string name="ui_android_platform_support_only">仅限 Android 平台支持</string>
     <string name="ui_only_non_pinned">仅非置顶</string>
     <string name="ui_today">今天</string>
-    <string name="ui_today_af2b85af">今天 </string>
+    <string name="notification_today">今天 </string>
     <string name="ui_today_s_recommendation">今日推荐</string>
     <string name="ui_open_clipboard">从剪贴板打开</string>
     <string name="ui_pay">付费</string>
@@ -393,7 +392,7 @@
     <string name="ui_encryption_key">加密密钥</string>
     <string name="ui_encryption_algorithm">加密算法</string>
     <string name="ui_loading">加载中...</string>
-    <string name="ui_loading_300ee3de">加载中…</string>
+    <string name="ui_dialog_loading">加载中…</string>
     <string name="ui_loading_failed">加载失败</string>
     <string name="ui_load_more">加载更多</string>
     <string name="ui_failed_load_more">加载更多失败。</string>
@@ -412,7 +411,7 @@
     <string name="ui_discover_tools_that_work_you">发现适合你的工具</string>
     <string name="ui_send">发送</string>
     <string name="ui_sending">发送中</string>
-    <string name="ui_sending_6ed7650f">发送中...</string>
+    <string name="auth_sending_verification_code">发送中...</string>
     <string name="ui_sending_not_completed_please_try_again">发送未完成，请重试</string>
     <string name="ui_sending_device">发送设备</string>
     <string name="ui_send_verification_code">发送验证码</string>
@@ -440,7 +439,7 @@
     <string name="ui_sync_recent_searches_large_file_editors">同步大文件编辑器的最近搜索。</string>
     <string name="ui_sync_failed_please_try_again_later">同步失败，请稍后重试。</string>
     <string name="ui_synchronization_completed">同步完成</string>
-    <string name="ui_synchronization_completed_9f4ba471">同步完成。</string>
+    <string name="pro_sync_completed">同步完成。</string>
     <string name="ui_synchronize_saved_device_connection_configurations">同步已保存设备与连接配置。</string>
     <string name="ui_synchronize_file_collection_list">同步文件收藏列表。</string>
     <string name="ui_synchronize_empty_directories">同步空目录</string>
@@ -452,7 +451,6 @@
     <string name="ui_transmission_between_devices_same_network">同网设备传输</string>
     <string name="ui_name">名称</string>
     <string name="ui_name_cannot_empty">名称不能为空</string>
-    <string name="ui_text_5ee551493c">吗？</string>
     <string name="ui_start">启动</string>
     <string name="ui_enable_ftps">启用 FTPS</string>
     <string name="ui_after_enabling_password_you_can_clear_old_authorization_require">启用密码后，可以清理旧授权并要求设备重新验证；也可以保留旧授权，已授权设备将继续无需输入新密码。</string>
@@ -462,7 +460,7 @@
     <string name="ui_enable_regex">启用正则</string>
     <string name="ui_enable_editing">启用编辑</string>
     <string name="ui_enable_edit_mode">启用编辑模式</string>
-    <string name="ui_text_9a3eb34097">和</string>
+    <string name="ui_conjunction_and">和</string>
     <string name="ui_great_helper_teams_automate_tasks">团队自动处理任务的好帮手</string>
     <string name="ui_fixed">固定</string>
     <string name="ui_pictures">图片</string>
@@ -625,7 +623,7 @@
     <string name="ui_mcp_saved">MCP 设置已保存</string>
     <string name="ui_saved">已保存</string>
     <string name="ui_network_endpoint_saved_currently_unavailable">已保存网络端点（当前不可用）</string>
-    <string name="ui_closed_f628761b">已关闭</string>
+    <string name="ui_status_closed">已关闭</string>
     <string name="ui_scheduled_execution_closed">已关闭定时执行</string>
     <string name="ui_automatic_startup_turned_off_will_take_effect_after_restarting">已关闭自动启动，重启应用后生效</string>
     <string name="ui_canceled">已取消</string>
@@ -637,7 +635,7 @@
     <string name="ui_scheduled_execution_enabled">已开启定时执行</string>
     <string name="ui_automatic_startup_enabled_will_take_effect_after_restarting_application">已开启自动启动，重启应用后生效</string>
     <string name="ui_this_device_has_been_restored_its_original_settings">已恢复这台设备原来的设置。</string>
-    <string name="ui_text_b58b793d20">已成功同步 12 个文件</string>
+    <string name="ui_12_files_successfully_synced">已成功同步 12 个文件</string>
     <string name="ui_upload_rejected">已拒绝上传</string>
     <string name="ui_authorized">已授权</string>
     <string name="ui_share_list_updated_auto_update_disabled_devices_keep_previous_files">分享列表已更新；已关闭自动更新的设备仍保留原文件列表。</string>
@@ -793,7 +791,7 @@
     <string name="ui_summary_algorithm">摘要算法</string>
     <string name="ui_digest_algorithm_cannot_empty">摘要算法不能为空</string>
     <string name="ui_summary_algorithm_modifications_need_restart_application_take_effect">摘要算法修改需要重启应用才能生效</string>
-    <string name="ui_cancel_9fcefd8d">撤销</string>
+    <string name="editor_cancel_action">撤销</string>
     <string name="ui_operation">操作</string>
     <string name="ui_operation_failed">操作失败</string>
     <string name="ui_operation_steps">操作步骤</string>
@@ -816,7 +814,6 @@
     <string name="ui_file_sharing">文件共享</string>
     <string name="ui_file_creation_time">文件创建时间</string>
     <string name="ui_file_name">文件名</string>
-    <string name="ui_file_name_572c5cd9">文件名称</string>
     <string name="ui_file_size">文件大小</string>
     <string name="ui_folder">文件夹</string>
     <string name="ui_folder_menu">文件夹菜单</string>
@@ -845,7 +842,7 @@
     <string name="ui_new_products_shelves">新品上架</string>
     <string name="ui_new_product_launch">新品上线</string>
     <string name="ui_new_product_express">新品速递</string>
-    <string name="ui_new_2cd9e6ce">新增</string>
+    <string name="ui_create_new_action">新增</string>
     <string name="ui_add_bookmark">新增书签</string>
     <string name="ui_add_new_task">新增任务</string>
     <string name="ui_failed_add">新增失败</string>
@@ -858,7 +855,7 @@
     <string name="ui_new_password">新密码</string>
     <string name="ui_new_password_needs_least_6_characters_long">新密码至少需要 6 位。</string>
     <string name="ui_new_password_needs_least_8_characters_long">新密码至少需要 8 位。</string>
-    <string name="ui_new_0cda8d1c">新建</string>
+    <string name="ui_dialog_preview_new">新建</string>
     <string name="ui_create_new_folder">新建文件夹</string>
     <string name="ui_new_device_pending">新设备待处理</string>
     <string name="ui_none">无</string>
@@ -945,7 +942,7 @@
     <string name="ui_no_rooms_deleted">未删除任何房间</string>
     <string name="ui_unnamed">未命名</string>
     <string name="ui_unnamed_sync">未命名同步</string>
-    <string name="ui_device_not_found_6302de6c">未找到设备</string>
+    <string name="legacy_profile_device_not_found_marker">未找到设备</string>
     <string name="ui_unknown">未知</string>
     <string name="ui_unknown_address">未知地址</string>
     <string name="ui_unknown_permissions">未知权限</string>
@@ -972,7 +969,7 @@
     <string name="ui_source_endpoint_unavailable_path_cannot_selected">来源端点不可用，无法选择路径</string>
     <string name="ui_source_type">来源类型</string>
     <string name="ui_source_path">来源路径</string>
-    <string name="ui_source_64b3b59a">来源：</string>
+    <string name="webrtc_source_prefix">来源：</string>
     <string name="ui_other_apps">来自其他应用</string>
     <string name="ui_plugin_author">来自插件作者</string>
     <string name="ui_release_switch_previous_page">松开切换到上一页</string>
@@ -997,18 +994,17 @@
     <string name="ui_password_link_detected">检测到链接内密码</string>
     <string name="ui_welcome_folderspan">欢迎使用 FolderSpan</string>
     <string name="ui_regular_expression_error">正则表达式错误</string>
-    <string name="ui_deleting_ac8071a6">正在删除...</string>
-    <string name="ui_loading_30350f71">正在加载...</string>
+    <string name="profile_deleting">正在删除...</string>
     <string name="ui_loading_previous_page">正在加载上一页…</string>
     <string name="ui_loading_next_page">正在加载下一页…</string>
     <string name="ui_loading_plugin">正在加载插件...</string>
     <string name="ui_loading_more">正在加载更多...</string>
     <string name="ui_loading_data">正在加载资料</string>
-    <string name="ui_sending_a1121121">正在发送</string>
+    <string name="share_status_sending">正在发送</string>
     <string name="ui_synchronizing_data">正在同步资料</string>
     <string name="ui_indexing">正在建立索引</string>
     <string name="ui_opening_file">正在打开文件</string>
-    <string name="ui_opening_file_63991bce">正在打开文件…</string>
+    <string name="editor_opening_file">正在打开文件…</string>
     <string name="ui_updating_available_settings">正在更新可用设置...</string>
     <string name="ui_updating_login_device">正在更新登录设备...</string>
     <string name="ui_looking_available_settings">正在查找可用设置</string>
@@ -1025,7 +1021,7 @@
     <string name="ui_no_matching_sync_task">没有匹配的同步任务</string>
     <string name="ui_there_no_writable_byte_changes">没有可写入的字节变更。</string>
     <string name="ui_no_files_share">没有可分享的文件</string>
-    <string name="ui_device_not_found_5976abe1">没有找到设备</string>
+    <string name="legacy_profile_no_device_found_marker">没有找到设备</string>
     <string name="ui_registration_successful_you_have_automatically_logged">注册成功，已自动登录。</string>
     <string name="ui_registration_successful_please_return_log">注册成功，请返回登录。</string>
     <string name="ui_testing">测试中…</string>
@@ -1052,7 +1048,7 @@
     <string name="ui_clear_search_keywords">清空搜索关键字</string>
     <string name="ui_clear_recent_searches">清空最近搜索？</string>
     <string name="ui_clear_record">清空记录</string>
-    <string name="ui_clear_7b15e5e8">清除</string>
+    <string name="task_clear_action">清除</string>
     <string name="ui_tourists">游客</string>
     <string name="ui_lake_blue">湖蓝</string>
     <string name="ui_source_file_has_changed">源文件已经变化</string>
@@ -1080,7 +1076,7 @@
     <string name="ui_leave_blank_delete_matching_content">留空表示删除匹配内容</string>
     <string name="ui_login">登录</string>
     <string name="ui_tap_to_sign_in">点击登录</string>
-    <string name="ui_login_ec507ddf">登录中...</string>
+    <string name="auth_logging_in">登录中...</string>
     <string name="ui_login_successful">登录成功。</string>
     <string name="ui_login_was_successful_but_complete_login_information_has_not">登录成功，但还没拿到完整登录信息，请稍后重试。</string>
     <string name="ui_log_into_device">登录设备</string>
@@ -1120,15 +1116,15 @@
     <string name="ui_automatically_stop_quick_sharing_service_when_leaving_sharing_page">离开分享页面时自动停止快捷分享服务</string>
     <string name="ui_private_key">私钥</string>
     <string name="ui_move">移动</string>
-    <string name="ui_move_bbae5839">移动中</string>
+    <string name="task_status_moving">移动中</string>
     <string name="ui_remove">移除</string>
     <string name="ui_removing">移除中</string>
     <string name="ui_remove_shared_files">移除分享文件</string>
-    <string name="ui_remove_device_9064c223">移除设备</string>
+    <string name="profile_remove_device_action">移除设备</string>
     <string name="ui_stable_version_1_6_0">稳定版 1.6.0</string>
-    <string name="ui_space_816bea70">空格</string>
+    <string name="editor_whitespace_space">空格</string>
     <string name="ui_blank_line">空行</string>
-    <string name="ui_free_837e7a10">空闲</string>
+    <string name="sync_status_idle">空闲</string>
     <string name="ui_execute_immediately">立即执行</string>
     <string name="ui_register_now">立即注册</string>
     <string name="ui_port_number">端口号</string>
@@ -1228,7 +1224,6 @@
     <string name="ui_device_sharing">设备分享</string>
     <string name="ui_device_deletion_path">设备删除路径</string>
     <string name="ui_device_name">设备名</string>
-    <string name="ui_device_name_4433eb13">设备名称</string>
     <string name="ui_device_name_cannot_empty">设备名称不能为空</string>
     <string name="ui_device_removed">设备已移除。</string>
     <string name="ui_used_when_downloading_device_files_local_local_deletion_will">设备文件下载到本地时使用；本地删除也只删除该目录下推导出的测试目标。</string>
@@ -1309,15 +1304,15 @@
     <string name="ui_enter_name">输入名称</string>
     <string name="ui_enter_your_frequently_used_email_address">输入常用邮箱</string>
     <string name="ui_enter_current_password">输入当前密码</string>
-    <string name="ui_text_6fe948f2d1">输入当前密码后，就可以换成新的登录密码。</string>
+    <string name="ui_enter_your_current_password_to_set_a_new_sign_in_password">输入当前密码后，就可以换成新的登录密码。</string>
     <string name="ui_enter_search_keywords">输入搜索关键词</string>
     <string name="ui_enter_file_name">输入文件名</string>
     <string name="ui_enter_new_nickname">输入新的昵称</string>
-    <string name="ui_text_e0f26ed278">输入注册邮箱获取验证码，再设置新的登录密码。</string>
+    <string name="ui_enter_your_registered_email_to_receive_a_verification_code_then_set_a_new">输入注册邮箱获取验证码，再设置新的登录密码。</string>
     <string name="ui_enter_device_name">输入设备名称</string>
-    <string name="ui_text_bb0110439f">输入邮箱和密码，继续访问你的个人空间。</string>
-    <string name="ui_text_537d227290">输入邮箱和密码，马上就能创建你的新账号。</string>
-    <string name="ui_text_825309dc7c">输入邮箱收到的验证码，并设置新的登录密码。</string>
+    <string name="ui_enter_your_email_and_password_to_continue_to_your_personal_space">输入邮箱和密码，继续访问你的个人空间。</string>
+    <string name="ui_enter_your_email_and_password_to_create_a_new_account">输入邮箱和密码，马上就能创建你的新账号。</string>
+    <string name="ui_enter_the_verification_code_sent_to_your_email_and_set_a_new_sign_in_password">输入邮箱收到的验证码，并设置新的登录密码。</string>
     <string name="ui_filter_type">过滤类型</string>
     <string name="ui_file_filter_image">图片</string>
     <string name="ui_file_filter_audio">音乐</string>
@@ -1368,11 +1363,11 @@
     <string name="ui_no_plugin_yet">还没有插件</string>
     <string name="ui_don_t_have_account_yet">还没有账号？</string>
     <string name="ui_when_these_devices_actively_connect_other_devices">这些设备主动连接其他设备时</string>
-    <string name="ui_text_4a780512ed">这份设置暂时不能使用，请换一份设置再试。</string>
+    <string name="ui_this_settings_snapshot_cannot_be_used_try_another_one">这份设置暂时不能使用，请换一份设置再试。</string>
     <string name="ui_when_this_device_actively_connects_other_devices">这台设备主动连接其他设备时</string>
     <string name="ui_enter_personalization_page">进入个性化设置页</string>
     <string name="ui_enter_password_change_page">进入修改密码页</string>
-    <string name="ui_text_7205f14495">进入快捷分享页面时自动启动服务（与"自动启动"互斥）</string>
+    <string name="ui_start_the_service_when_opening_quick_share_mutually_exclusive_with_start">进入快捷分享页面时自动启动服务（与"自动启动"互斥）</string>
     <string name="ui_enter_independent_page_update_login_password">进入独立页面更新登录密码。</string>
     <string name="ui_enter_login_device_page">进入登录设备页</string>
     <string name="ui_enter_debugging_testing_tools">进入调试与测试工具</string>
@@ -1414,7 +1409,6 @@
     <string name="ui_select_room">选择房间</string>
     <string name="ui_select_receiving_directory">选择接收目录</string>
     <string name="ui_select_favorites">选择收藏</string>
-    <string name="ui_select_favorites_e72078f3">选择收藏项</string>
     <string name="ui_select_file">选择文件</string>
     <string name="ui_select_text_bytes_count_selection">选择文本或字节后可统计选区。</string>
     <string name="ui_select_text_encoding">选择文本编码</string>
@@ -1462,7 +1456,7 @@
     <string name="ui_share_link">链接方式分享</string>
     <string name="ui_link_based_file_sharing_service_still_running_do_you">链接方式分享文件服务仍在运行，是否继续？</string>
     <string name="ui_error">错误</string>
-    <string name="ui_error_43a2e1ab">错误：</string>
+    <string name="webrtc_error_prefix">错误：</string>
     <string name="ui_interval">间隔</string>
     <string name="ui_interval_minutes">间隔分钟</string>
     <string name="ui_descending_order">降序</string>
@@ -1477,7 +1471,7 @@
     <string name="ui_estimated_occupancy">预计占用</string>
     <string name="ui_verification_code">验证码</string>
     <string name="ui_verification_code_will_sent_email_address_you_used_when">验证码会发送到你注册时使用的邮箱。</string>
-    <string name="ui_text_768dda1579">验证码已发送，请查收邮箱邮件。</string>
+    <string name="ui_the_verification_code_was_sent_check_your_email">验证码已发送，请查收邮箱邮件。</string>
     <string name="ui_high_frequency_characters">高频字符</string>
     <string name="ui_fresh_orange">鲜橙</string>
     <string name="ui_allow_access_hidden_files_default">默认允许访问隐藏文件</string>
@@ -1487,7 +1481,6 @@
     <string name="ui_encryption_enabled_default">默认启用加密</string>
     <string name="ui_default_password_access">默认密码访问</string>
     <string name="ui_automatically_allowed_default">默认自动允许</string>
-    <string name="ui_failed_79e1b59b">（失败）</string>
     <string name="dialog_disconnect_device">确定要断开与设备“${deviceName}”的连接吗？</string>
     <string name="dialog_delete_device">确定要删除设备“${deviceName}”吗？</string>
     <string name="dialog_delete_bookmark">确定要删除书签“${bookmarkName}”吗？</string>
@@ -1513,15 +1506,15 @@
     <string name="ui_arg0_times">${arg0} 次</string>
     <string name="ui_arg0_target_directory">${arg0} 目标目录</string>
     <string name="ui_arg0_rating">${arg0} 评分</string>
-    <string name="ui_arg0_arg1_bytes_a57d3f82">${arg0}${arg1} 字节</string>
+    <string name="editor_signed_byte_delta_arg0_arg1">${arg0}${arg1} 字节</string>
     <string name="ui_arg0_still_not_authorized">${arg0}仍未授权</string>
     <string name="ui_arg0_devices">${arg0}台设备</string>
     <string name="ui_arg0_not_available_current_platform_runtime">${arg0}在当前平台或运行方式下不可用</string>
     <string name="ui_arg0_authorization_denied">${arg0}授权被拒绝</string>
     <string name="ui_arg0_items">${arg0}项</string>
-    <string name="ui_arg0_arg1_bytes_8f1bcf9c">${arg0}（${arg1} 字节）</string>
+    <string name="editor_file_size_and_bytes_arg0_arg1">${arg0}（${arg1} 字节）</string>
     <string name="ui_arg0_offline">${arg0}（离线）</string>
-    <string name="ui_text_276d357682">0x${arg0}–0x${arg1}（不含末端）</string>
+    <string name="ui_0x_arg0_0x_arg1_excluding_end">0x${arg0}–0x${arg1}（不含末端）</string>
     <string name="ui_arg0_has_arg1_unsaved_changes_there_no_way_recover">“${arg0}”有 ${arg1} 项未保存更改。放弃后无法恢复。</string>
     <string name="ui_last_connection_arg0">上次连接: ${arg0}</string>
     <string name="ui_task_arg0">任务(${arg0})</string>
@@ -1568,7 +1561,7 @@
     <string name="ui_sent_arg0_items">已发送${arg0}个项目</string>
     <string name="ui_arg0_items_unpinned">已取消置顶 ${arg0} 项</string>
     <string name="ui_arg0_copied">已复制 "${arg0}"</string>
-    <string name="ui_arg0_copied_3f93349a">已复制“${arg0}”。</string>
+    <string name="profile_value_copied_arg0">已复制“${arg0}”。</string>
     <string name="ui_scheduled_execution_arg0_tasks_has_been_enabled">已开启 ${arg0} 个任务的定时执行</string>
     <string name="ui_arg0_tasks_started">已开始执行 ${arg0} 个任务</string>
     <string name="ui_execution_has_started_arg0">已开始执行：${arg0}</string>
@@ -1590,7 +1583,7 @@
     <string name="ui_connected_arg0">已连接 "${arg0}"</string>
     <string name="ui_arg0_items_selected">已选 ${arg0} 项</string>
     <string name="ui_arg0_devices_selected">已选择 ${arg0} 台设备。</string>
-    <string name="ui_arg0_items_selected_eeeea2a7">已选择 ${arg0} 项</string>
+    <string name="ui_selected_item_count_arg0">已选择 ${arg0} 项</string>
     <string name="ui_arg0_permissions_configured">已配置${arg0}个权限</string>
     <string name="ui_parallel_arg0">并行 ${arg0}</string>
     <string name="ui_start_arg0_end_arg1">开始 ${arg0} · 结束 ${arg1}</string>
@@ -1616,7 +1609,7 @@
     <string name="ui_search_filter_current_arg0_conditions">搜索与筛选，当前${arg0}个条件</string>
     <string name="ui_search_progress_arg0">搜索进度 ${arg0}%</string>
     <string name="ui_file_arg0">文件${arg0}</string>
-    <string name="ui_file_arg0_92fcc6ae">文件(${arg0})</string>
+    <string name="ui_file_filter_arg0">文件(${arg0})</string>
     <string name="ui_folder_arg0">文件夹(${arg0})</string>
     <string name="ui_file_arg0_item">文件（${arg0} 项）</string>
     <string name="ui_new_selection_arg0_items">新选择: ${arg0} 项</string>
@@ -1660,9 +1653,9 @@
     <string name="ui_more_scan_errors_arg0">另有 ${arg0} 个错误未显示</string>
     <string name="ui_role_arg0">角色: ${arg0}</string>
     <string name="ui_device_arg0">设备(${arg0})</string>
-    <string name="ui_device_arg0_02329aa6">设备: ${arg0}</string>
+    <string name="ui_device_label_arg0">设备: ${arg0}</string>
     <string name="ui_device_id_arg0">设备ID: ${arg0}</string>
-    <string name="ui_device_arg0_22bb5ed2">设备（${arg0}）</string>
+    <string name="ui_device_reference_arg0">设备（${arg0}）</string>
     <string name="ui_access_password_arg0">访问密码：${arg0}</string>
     <string name="ui_request_path_arg0">请求路径 (${arg0}):</string>
     <string name="ui_scheduling_arg0">调度：${arg0}</string>
@@ -1862,7 +1855,7 @@
     <string name="ui_restored">已恢复</string>
     <string name="ui_suspended">已暂停</string>
     <string name="ui_skipped">已跳过</string>
-    <string name="ui_start_79cc871c">开始</string>
+    <string name="legacy_task_start_marker">开始</string>
     <string name="ui_start_transfer">开始传输</string>
     <string name="ui_failed_restore_remote_files">恢复远端文件失败</string>
     <string name="ui_me">我</string>
@@ -1891,7 +1884,7 @@
     <string name="ui_source_path_does_not_exist">来源路径不存在</string>
     <string name="ui_source_path_cannot_empty">来源路径不能为空</string>
     <string name="ui_automatically_switch_light_dark_themes_based_system_appearance">根据系统外观自动切换浅色/深色主题</string>
-    <string name="ui_text_eb1e6e551f">正在</string>
+    <string name="task_transient_progressive_prefix">正在</string>
     <string name="ui_creating_folder">正在创建文件夹中...</string>
     <string name="ui_creating_empty_file">正在创建空文件中...</string>
     <string name="ui_completing_zip_packaging">正在完成 ZIP 打包</string>
@@ -1942,10 +1935,10 @@
     <string name="ui_downgrading_long_term_downloads">长流下载降级</string>
     <string name="ui_queue">队列中</string>
     <string name="ui_music">音乐</string>
-    <string name="ui_error_87ea07dc">；错误：</string>
+    <string name="task_error_suffix">；错误：</string>
     <string name="ui_first_failed_item">；首个失败项：</string>
     <string name="ui_arg0_items_s">${arg0} 项/s</string>
-    <string name="ui_arg0_copy_a0f3ebbc">${arg0}-副本</string>
+    <string name="sync_copy_name_arg0">${arg0}-副本</string>
     <string name="ui_arg0_has_been_disconnected">${arg0}已断开连接</string>
     <string name="ui_arg0_connection_failed">${arg0}连接失败</string>
     <string name="ui_arg0_connection_failed_arg1">${arg0}连接失败：${arg1}</string>
@@ -2068,7 +2061,7 @@
     <string name="ui_cache_directory">Cache 目录</string>
     <string name="ui_compose_scaling_detection_currently_no_need_override_density">Compose 缩放检测: 当前无需覆盖 density</string>
     <string name="ui_ftp_server_copy_path_cannot_contain_newline_characters">FTP 服务端复制路径不能包含换行符</string>
-    <string name="ui_home_directory_78f0d337">Home 目录</string>
+    <string name="ui_home_directory_label">Home 目录</string>
     <string name="ui_httpsharefileserver_currently_not_available_js_platform">HttpShareFileServer 在 JS 平台暂不可用</string>
     <string name="ui_httpsharefileserver_already_running_skip_repeated_startup">HttpShareFileServer 已在运行，跳过重复启动</string>
     <string name="ui_httpsharefileserver_ios_raw_already_running_skip_repeated_startup">HttpShareFileServer(iOS raw) 已在运行，跳过重复启动</string>
@@ -2164,7 +2157,7 @@
     <string name="ui_user_home_directory">用户主目录</string>
     <string name="ui_system_temporary_directory">系统临时目录</string>
     <string name="ui_system_public_download_directory">系统公共下载目录</string>
-    <string name="ui_cache_directory_21128183">缓存目录</string>
+    <string name="ui_cache_directory_label">缓存目录</string>
     <string name="ui_encoding_android_tls_identity_failed">编码 Android TLS 身份失败</string>
     <string name="ui_encoding_desktop_tls_identity_failed">编码 Desktop TLS 身份失败</string>
     <string name="ui_encoding_newly_generated_ios_tls_identity_fails">编码新生成的 iOS TLS 身份失败</string>
@@ -2246,7 +2239,7 @@
     <string name="ui_foreground_service_startup_restricted_service_stopped_arg0">前台服务启动受限，停止服务: ${arg0}</string>
     <string name="ui_frontend_service_failed_start_arg0">前台服务启动失败: ${arg0}</string>
     <string name="ui_foreground_service_has_timed_out_ready_stop_startid_arg0">前台服务超时，准备停止: startId=${arg0}</string>
-    <string name="ui_foreground_service_has_timed_out_ready_stop_startid_arg0_1e9ef7e6">前台服务超时，准备停止: startId=${arg0}, fgsType=${arg1}</string>
+    <string name="ui_foreground_service_timeout_stop_start_id_arg0_fgs_type_arg1">前台服务超时，准备停止: startId=${arg0}, fgsType=${arg1}</string>
     <string name="ui_failed_start_httpsharefileserver_ios_raw_arg0">启动 HttpShareFileServer(iOS raw) 失败: ${arg0}</string>
     <string name="ui_start_httpsharefileserver_ios_raw_http_https_port_arg0">启动 HttpShareFileServer(iOS raw)，HTTP/HTTPS端口: ${arg0}</string>
     <string name="ui_failed_start_httpsharefileserver_raw_arg0">启动 HttpShareFileServer(raw) 失败: ${arg0}</string>
@@ -2263,7 +2256,7 @@
     <string name="ui_file_drag_drop_current_disk_type_does_not_support">文件拖拽: 当前磁盘类型不支持拖拽打开 (${arg0})</string>
     <string name="ui_file_drag_drop_open_path_arg0">文件拖拽: 打开路径 ${arg0}</string>
     <string name="ui_file_drag_drop_unable_identify_drag_target_arg0">文件拖拽: 无法识别拖拽目标 ${arg0}</string>
-    <string name="ui_file_drag_drop_unable_identify_drag_target_arg0_4a4ddb37">文件拖拽: 无法识别拖拽目标 (${arg0})</string>
+    <string name="ui_desktop_file_drag_drop_unable_identify_drag_target_arg0">文件拖拽: 无法识别拖拽目标 (${arg0})</string>
     <string name="ui_text_saved_arg0">文本已保存到: ${arg0}</string>
     <string name="ui_unable_open_file_arg0">无法打开文件: ${arg0}</string>
     <string name="ui_desktop_ui_scaling_auto_set_arg0">桌面 UI 缩放(自动) 设置为 ${arg0}</string>
@@ -2660,4 +2653,1347 @@
     <string name="device_message_character_count">${arg0} / 1,048,576 个字符</string>
     <string name="device_message_long_transfer">正在发送长消息…</string>
     <string name="device_message_copy">复制消息</string>
+    <string name="ui_device_renaming_failed_arg0">设备重命名失败: ${arg0}</string>
+    <string name="error_device_file_name_empty">文件名称不能为空</string>
+    <string name="ui_remote_device_id_cannot_be_empty">远端 Device ID 不能为空</string>
+    <string name="ui_remote_sharing_does_not_support_direct_query_of_file_information">远程共享不支持直接查询文件信息</string>
+    <string name="ui_remove_bookmark_error_arg0">删除书签异常: ${arg0}</string>
+    <string name="ui_remove_client_count_arg0">删除（客户端）: count=${arg0}</string>
+    <string name="ui_session_ends_role_arg0_message_arg1">设备会话写出结束: role=${arg0} message=${arg1}</string>
+    <string name="ui_get_device_theme_failed_http_arg0_arg1">获取设备主题失败: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_the_device_is_not_in_the_current_accounts_trusted_list">目标设备不在当前账号可信列表中</string>
+    <string name="ui_device_file_range_reading_failed_arg0">设备读取文件范围失败: ${arg0}</string>
+    <string name="ui_missing_metadata_for_archiving_uploads">缺少归档上传元数据</string>
+    <string name="ui_access_request_denied">访问请求已被拒绝</string>
+    <string name="ui_webrtc_signaling_arg0_payloadlen_arg1">WebRTC信令发送: ${arg0} payloadLen=${arg1}</string>
+    <string name="ui_read_data_with_length_exceeding_the_request_length">读取长度超过请求长度</string>
+    <string name="ui_upload_path_exceeds_shared_directory_or_contains_symbolic_links">上传路径越过共享目录或包含符号链接</string>
+    <string name="ui_get_bookmark_failed_arg0">获取书签失败: ${arg0}</string>
+    <string name="ui_reading_file_line_failed_arg0">读取文件行失败: ${arg0}</string>
+    <string name="ui_file_access_through_symbolic_links_was_rejected">拒绝通过符号链接访问文件</string>
+    <string name="ui_the_request_is_restricted_by_the_browsers_security_policy">请求受到浏览器安全策略限制</string>
+    <string name="ui_s3_copy_file_success_arg0_arg1">S3 复制文件成功: ${arg0} -&gt; ${arg1}</string>
+    <string name="ui_device_update_reminder_failed_arg0">设备更新书签失败: ${arg0}</string>
+    <string name="ui_restore_logs_include_the_removed_editing_types">恢复日志包含已移除的编辑类型</string>
+    <string name="ui_device_reading_file_line_failed_arg0">设备读取文件行失败: ${arg0}</string>
+    <string name="ui_unable_to_save_the_downloaded_content">无法暂存下载内容</string>
+    <string name="ui_device_session_heartbeat_failed_consecutive_arg0_message_arg1">设备会话心跳失败: consecutive=${arg0} message=${arg1}</string>
+    <string name="ui_shared_stream_reading_range_exceeds_long_stream_limit_arg0">共享流式读取范围超过长流限制: ${arg0}</string>
+    <string name="ui_invalid_segment_size_for_local_upload">本地上传分段大小无效</string>
+    <string name="ui_lan_beacon_listens_port_arg0">LAN beacon 监听启动: port=${arg0}</string>
+    <string name="ui_device_query_failed_arg0">设备查询文件失败: ${arg0}</string>
+    <string name="ui_remote_reject_issuing_access_token">远端拒绝签发访问令牌</string>
+    <string name="ui_device_session_write_stream_failed_arg0_path_arg1_message_arg2">设备会话写流失败: stream=${arg0} path=${arg1} message=${arg2}</string>
+    <string name="ui_remote_rejected_connection_request">远端拒绝了连接请求</string>
+    <string name="ui_webdav_creates_a_directory_arg0">WebDav 创建目录开始: ${arg0}</string>
+    <string name="ui_device_session_read_stream_completed_arg0_path_arg1">设备会话读流完成: stream=${arg0} path=${arg1}</string>
+    <string name="ui_send_file_stream_control_message_successfully_remote_arg0_transferid_arg1">发送文件流控制消息成功: remote=${arg0} transferId=${arg1} type=PayloadComplete</string>
+    <string name="ui_download_script">下载脚本</string>
+    <string name="ui_create_a_bookmark_error_arg0">创建书签异常: ${arg0}</string>
+    <string name="ui_device_session_open_unauthorized_stream_arg0_kind_arg1">设备会话 OPEN 未授权: stream=${arg0} kind=${arg1}</string>
+    <string name="ui_http_webrtc_signaling_connection_is_canceled_arg0">HTTP WebRTC 信令连接已取消: ${arg0}</string>
+    <string name="ui_cleanup_incomplete_uploads_failed">清理未完成上传失败</string>
+    <string name="ui_long_flow_upload_failed_preparing_to_rollback_slices_to_complete_arg0">长流上传分段失败，准备回退分片补齐: ${arg0}</string>
+    <string name="ui_backup_read_length_mismatch">备份读取长度不匹配</string>
+    <string name="ui_s3_upload_chunk_failed_response_missing_etag">S3 上传分片失败: 响应缺少 ETag</string>
+    <string name="ui_device_session_open_cannot_decode_stream_arg0">设备会话 OPEN 无法解码: stream=${arg0}</string>
+    <string name="ui_line_number_exceeds_file_range">行号超出文件范围</string>
+    <string name="ui_device_session_authentication_is_invalid_cleaning_connections">设备会话鉴权失效，清理连接</string>
+    <string name="ui_update_bookmark_failed_arg0">更新书签失败: ${arg0}</string>
+    <string name="ui_target_path_and_directory_conflict">目标路径与目录冲突</string>
+    <string name="ui_get_bookmark_failed_http_arg0_arg1">获取书签失败: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_batch_file_directory_plan_direction_arg0_arg1">小文件归档批次计划: direction=${arg0}-&gt;${arg1}, </string>
+    <string name="ui_select_folder">选择文件夹</string>
+    <string name="ui_remove_response_count_arg0">删除响应: count=${arg0}</string>
+    <string name="ui_access_verification">访问验证</string>
+    <string name="ui_total_file_count">总文件数:</string>
+    <string name="ui_the_disk_is_unavailable">当前共享磁盘不可用</string>
+    <string name="ui_revert_log_page_size_incompatibility">恢复日志分页大小不兼容</string>
+    <string name="ui_device_session_write_stream_finalize_failed_arg0_message_arg1">设备会话写流收尾失败: stream=${arg0} message=${arg1}</string>
+    <string name="ui_missing_return_data">缺少返回数据</string>
+    <string name="ui_delete_failed_http_arg0_message_arg1">删除失败: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_file_task_execution_failed_task_arg0_type_arg1">文件任务执行失败: task=${arg0} type=${arg1}</string>
+    <string name="ui_share_replication_request_exception">共享复制请求异常</string>
+    <string name="ui_failed_to_modify">修改失败</string>
+    <string name="ui_shared_conversation_cannot_read">共享会话不允许读取</string>
+    <string name="ui_search_results_do_not_match_the_current_editing_content_please_re_search">搜索结果与当前编辑内容不一致，请重新搜索</string>
+    <string name="ui_smb_operation_failed">SMB 操作失败</string>
+    <string name="ui_download_waiting_timeout">下载等待超时</string>
+    <string name="ui_device_conversation_ended_notifycancel_arg0">设备会话断开: notifyCancel=${arg0}</string>
+    <string name="ui_webdav_copy_successful_arg0_arg1">WebDav 复制成功: ${arg0} -&gt; ${arg1}</string>
+    <string name="ui_save_as">另存为</string>
+    <string name="ui_parameter_renaming_is_invalid">重命名参数无效</string>
+    <string name="ui_http_header_too_long">HTTP header 过长</string>
+    <string name="ui_device_session_write_stream_flush_arg0_path_arg1_offset_arg2_length_arg3">设备会话写流落盘: stream=${arg0} path=${arg1} offset=${arg2} length=${arg3}</string>
+    <string name="ui_read_the_network_path_failed">读取网络路径失败</string>
+    <string name="ui_get_file_by_path_arg0">按路径获取文件: ${arg0}</string>
+    <string name="ui_unknown_error">未知错误</string>
+    <string name="editor_statistics_keyword_length_exceeds_arg0_bytes">关键词总长度不能超过 ${arg0} 字节</string>
+    <string name="ui_remote_is_offline">远端已离线</string>
+    <string name="ui_invalid_range">无效的范围</string>
+    <string name="ui_no_permission_to_adjust_the_bookmark_order">没有权限调整书签顺序</string>
+    <string name="ui_insertion_range_exceeds_the_shared_block_limit">写入范围超过共享单块限制</string>
+    <string name="ui_the_file_cannot_be_shared_arg0">无权分享该磁盘文件: ${arg0}</string>
+    <string name="ui_the_device_has_been_disconnected_from_the_unknown_device">对方已关闭陌生设备连接</string>
+    <string name="ui_response_missing_file_information">响应缺少可用的文件信息</string>
+    <string name="ui_the_log_file_cannot_be_verified_corresponding_to_the_source_file">无法验证恢复日志对应的源文件</string>
+    <string name="ui_read_range_failed_http_arg0_arg1">读取范围失败: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_device_session_id_arg0_type_arg1">设备会话 Connect 结果: id=${arg0} type=${arg1} </string>
+    <string name="ui_automatic_receipt_of_target_path_retrieval_failed_arg0">自动接收目标路径获取失败: ${arg0}</string>
+    <string name="ui_shared_auto_save_copy_task_failed_task_arg0_dest_arg1">共享自动保存复制任务失败: task=${arg0}, dest=${arg1}, </string>
+    <string name="ui_search_keywords_cannot_exceed_arg0">搜索关键字不能超过 ${arg0} 个</string>
+    <string name="ui_no_permission_to_write_to_that_path">没有权限写入该路径</string>
+    <string name="network_s3_complete_multipart_upload_failed">S3 完成分片上传失败</string>
+    <string name="ui_shared_authorization_has_been_revoked">共享授权已撤销</string>
+    <string name="ui_no_recoverable_edit_records">没有可恢复的编辑记录</string>
+    <string name="ui_shared_root_directory_cannot_be_deleted">共享根目录不能删除</string>
+    <string name="ui_device_retrieves_bookmark_failure_arg0">设备获取书签失败: ${arg0}</string>
+    <string name="ui_webrtc_signaling_connection_is_canceled_arg0">WebRTC信令连接已取消: ${arg0}</string>
+    <string name="ui_directory_error">目录错误</string>
+    <string name="ui_long_flow_download_segment_stop_arg0">长流下载分段停止: ${arg0}</string>
+    <string name="ui_ftp_list_failed_arg0">FTP 列表失败: ${arg0}</string>
+    <string name="ui_preparing_files_api">文件准备中(API)</string>
+    <string name="ui_redirecting_to_a_location_that_does_not_comply_with_security_rules">重定向不符合安全规则</string>
+    <string name="ui_keywords_cannot_exceed_arg0">关键词不能超过 ${arg0} 个</string>
+    <string name="ui_file_size_has_changed_skip_upload_src_arg0">源文件大小已变化，跳过上传: src=${arg0}, </string>
+    <string name="ui_device_session_client_connection_host_arg0_port_arg1">设备会话客户端连接: host=${arg0} port=${arg1}</string>
+    <string name="ui_s3_upload_partition_does_not_exist">S3 分片上传不存在</string>
+    <string name="ui_device_session_heartbeat_stops_and_disconnects_consecutive_arg0">设备会话心跳停止并断开: consecutive=${arg0}</string>
+    <string name="ui_upload_completed_arg0_result_arg1">上传完成: ${arg0} 结果=${arg1}</string>
+    <string name="ui_streamed_download">流式下载</string>
+    <string name="ui_device_session_client_missing_alpn_arg0_host_arg1">设备会话客户端缺少 ALPN ${arg0}: host=${arg1}</string>
+    <string name="ui_directory_cannot_be_used_as_an_editor_content_source">目录不能作为编辑器内容源</string>
+    <string name="ui_no_visible_projects">没有可显示的项目</string>
+    <string name="ui_lan_beacon_udp_send_failed_dest_arg0_message_arg1">LAN beacon UDP 发送失败: dest=${arg0} message=${arg1}</string>
+    <string name="ui_device_copy_control_exception_arg0">设备复制控制异常: ${arg0}</string>
+    <string name="ui_s3_arg0_fails_arg1">S3 ${arg0} 失败: ${arg1}</string>
+    <string name="ui_batch_small_files_uploaded_and_returned_with_failure">批量小文件归档上传返回失败</string>
+    <string name="ui_file_information_retrieved_successfully_by_path_name_arg0">按路径+名称获取文件信息成功: ${arg0}</string>
+    <string name="ui_archive_directory_cannot_contain_data">归档目录不能包含数据</string>
+    <string name="ui_read_range_not_returned_data">读取范围未返回数据</string>
+    <string name="ui_archive_file_size_has_changed">归档读取文件大小已变化</string>
+    <string name="ui_failed_to_retrieve_file_information_by_path_http_arg0_arg1">按路径获取文件信息失败: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_shared_root_directory_cannot_be_renamed">共享根目录不能重命名</string>
+    <string name="ui_read_the_target_directory_failed">读取目标目录失败</string>
+    <string name="ui_the_webrtc_gateway_is_not_initialized">官方 WebRTC 网关未初始化。</string>
+    <string name="ui_search_range_exceeds_the_file">搜索范围超出文件</string>
+    <string name="ui_the_percentage_must_be_between_0_and_100">百分比必须在 0 到 100 之间</string>
+    <string name="ui_save_before_verifying_file_version">保存前无法验证文件版本</string>
+    <string name="ui_release_to_upload_current_directory">松开上传到当前目录</string>
+    <string name="ui_client_traversal_path_arg0">遍历路径（客户端）: path=${arg0}</string>
+    <string name="ui_adjusting_bookmark_order_failed_arg0">调整书签顺序异常: ${arg0}</string>
+    <string name="ui_failed_to_write_temporary_thumbnail_file">写入缩略图临时文件失败</string>
+    <string name="ui_switch_launcher_icon_failed">切换 Launcher 图标失败</string>
+    <string name="ui_endpoint_cannot_be_empty">S3 Endpoint 不能为空</string>
+    <string name="ui_shared_small_files_archive_download_failed_revert_incomplete_entries_to">共享小文件归档下载失败，回退未完成条目逐文件复制: ${arg0}</string>
+    <string name="ui_not_supported_for_archiving_and_reading_directories">不支持归档读取目录</string>
+    <string name="ui_request_to_share_device_was_denied_arg0">链接分享设备请求被拒绝：${arg0}</string>
+    <string name="ui_path_invalid">路径无效</string>
+    <string name="ui_same_directory_copy_must_be_executed_as_file_task">同一网络端点的目录复制必须按文件任务执行</string>
+    <string name="ui_insert_block_error_arg0">写入块异常: ${arg0}</string>
+    <string name="ui_path_cannot_be_empty">S3 路径不能为空</string>
+    <string name="ui_home">首页</string>
+    <string name="ui_not_supported_for_copying">不支持复制</string>
+    <string name="ui_s3_multipart_upload_complete_arg0">S3 分片续传上传成功: ${arg0}</string>
+    <string name="ui_unable_to_create_an_editor_backup">无法创建编辑器备份</string>
+    <string name="ui_list_of_paths_failed_http_arg0_arg1">列出路径失败: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_unable_to_access_hidden_file_arg0">无权访问隐藏文件: ${arg0}</string>
+    <string name="ui_link_download_error_arg0">链接分享下载异常: ${arg0}</string>
+    <string name="ui_start_long_stream_upload_arg0_size_arg1">开始长流上传: ${arg0} 大小=${arg1}</string>
+    <string name="ui_refresh_page_to_view_latest_file_description">刷新页面即可查看最新文件。</string>
+    <string name="ui_device_bookmark_creation_failed_arg0">设备创建书签失败: ${arg0}</string>
+    <string name="error_write_metadata_invalid">写入元数据无效</string>
+    <string name="ui_folder_creation_exception_arg0">创建文件夹异常: ${arg0}</string>
+    <string name="ui_stop_sharing_service_failed_arg0">停止简易分享服务失败: ${arg0}</string>
+    <string name="ui_file_size_cannot_be_negative">文件大小不能为负数</string>
+    <string name="ui_link_share_script_completed">完成!</string>
+    <string name="ui_shared_small_files_archive_files_arg0_remaining_arg1">共享小文件归档未命中: files=${arg0}, remaining=${arg1}, </string>
+    <string name="ui_read_file_range_length_mismatch_expect_arg0_actual_arg1_range_arg2_arg3">读取文件范围长度不匹配: expect=${arg0}, actual=${arg1}, range=${arg2}-${arg3}</string>
+    <string name="ui_webrtc_signaling_connection_ended_arg0">WebRTC信令连接结束: ${arg0}</string>
+    <string name="ui_the_file_is_being_loaded">正在加载文件</string>
+    <string name="ui_link_sharing_ticket_has_been_exchanged_clientid_arg0">链接分享 ticket 已兑换: clientId=${arg0}</string>
+    <string name="ui_device_session_receives_goaway">设备会话收到 GOAWAY</string>
+    <string name="ui_return_file_list">返回文件列表</string>
+    <string name="ui_shared_renaming_cannot_cross_the_authorization_directory">共享重命名不能跨越授权目录</string>
+    <string name="ui_download_zip">下载 ZIP</string>
+    <string name="ui_get_root_path_client">获取根路径（客户端）</string>
+    <string name="ui_path_traversal_exception_arg0">遍历路径异常: ${arg0}</string>
+    <string name="ui_current_search_results_have_expired_please_re_search">当前搜索结果已过期，请重新搜索</string>
+    <string name="ui_the_network_storage_connection_has_failed">网络存储连接已失效</string>
+    <string name="ui_device_tls_certificate_fingerprint_does_not_match">设备 TLS 证书指纹不匹配</string>
+    <string name="ui_insert_block_failed_path_arg0_idx_arg1">写入块返回失败: path=${arg0}, idx=${arg1}</string>
+    <string name="ui_the_connection_to_the_device_arg0_has_been_disconnected_please_manually">与设备 ${arg0} 的连接已断开，请手动重新连接</string>
+    <string name="legacy_task_progress_percent_pattern">(?:复制|上传|下载|传输)进度\s+([0-9]+(?:\.[0-9]+)?)%</string>
+    <string name="ui_open_arg0_in_the_browser">在浏览器中打开 ${arg0}</string>
+    <string name="ui_file_details">文件详情</string>
+    <string name="ui_remove_directory_error_arg0">删除目录异常: ${arg0}</string>
+    <string name="ui_line_conversion_is_invalid">换行转换目标无效</string>
+    <string name="ui_device_session_heartbeat_start_id_arg0">设备会话心跳启动: id=${arg0}</string>
+    <string name="ui_shared_styles_not_found_styles_shared_styles_css">共享样式资源未找到: styles/shared-styles.css</string>
+    <string name="ui_upload_target_exceeds_shared_directory_or_contains_symbolic_links">上传目标越过共享目录或包含符号链接</string>
+    <string name="ui_get_file_by_path_and_name_arg0_arg1">按路径+名称获取文件: ${arg0}/${arg1}</string>
+    <string name="ui_failed_to_retrieve">获取失败</string>
+    <string name="ui_file_does_not_exist_cannot_rename">原文件不存在，无法重命名</string>
+    <string name="ui_jump_to_the_main_content">跳转到主要内容</string>
+    <string name="ui_read_file_line_successfully_path_arg0_lines_arg1">读取文件行成功: path=${arg0}, lines=${arg1}</string>
+    <string name="ui_s3_download_success_arg0">S3 下载成功: ${arg0}</string>
+    <string name="ui_archive_file_length_invalid">归档文件长度无效</string>
+    <string name="ui_device_creation_directory_failed_arg0">设备创建目录失败: ${arg0}</string>
+    <string name="ui_the_latest_file_version_cannot_be_read">无法读取最新文件版本</string>
+    <string name="ui_shared_path_cannot_pass_through_symbolic_links">共享路径不能经过符号链接</string>
+    <string name="ui_not_supporting_file_recovery">不支持文件恢复</string>
+    <string name="ui_device_lacks_tls_certificate_fingerprint_cannot_establish_session_connection">设备缺少 TLS 证书指纹，无法建立会话连接</string>
+    <string name="ui_link_sharing_traversal_exception_arg0">链接分享遍历异常: ${arg0}</string>
+    <string name="ui_the_current_web_file_contains_only_metadata_which_cannot_be_read">当前 Web 文件仅有元数据，无法读取内容</string>
+    <string name="ui_port_d_is_already_occupied_please_change_the_port_in_the_settings_and_retry">^端口 (\d+) 已被占用，请在设置中更换端口后重试，或关闭占用端口的应用。$</string>
+    <string name="ui_list_the_path_request_for_a_sudden_connection_exception_preparing_retry">列出路径请求发生瞬时连接异常，准备重试: </string>
+    <string name="ui_api_request_file_does_not_exist_arg0">API 请求文件不存在: ${arg0}</string>
+    <string name="ui_empty_file_cannot_contain_data">空文件不能包含数据</string>
+    <string name="ui_single_read_of_large_data">单次读取数据过大</string>
+    <string name="ui_shared_read_range_failed_http_arg0_arg1">共享读取范围失败: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_only_metadata">仅有元数据</string>
+    <string name="ui_temporary_file_cannot_be_created">无法创建缩略图临时文件</string>
+    <string name="ui_total_success_rate">总成功率:</string>
+    <string name="ui_the_current_shared_directory_does_not_support_file_uploads">当前共享目录不支持网页上传</string>
+    <string name="ui_create_file_backup_failed">创建文件备份失败</string>
+    <string name="ui_shared_files_as_read_only">共享文件为只读</string>
+    <string name="ui_shared_read_range_exception_arg0">共享读取范围异常: ${arg0}</string>
+    <string name="ui_delete_the_remaining_task">删除尚未执行</string>
+    <string name="ui_s3_copy_failed_response_missing_copyobjectresult">S3 复制失败: 响应缺少完整的 CopyObjectResult</string>
+    <string name="ui_the_file_is_saved_locally_not_in_memory">文件仅保存在本地，不在内存中</string>
+    <string name="ui_text_editing_content_cannot_exceed_arg0_bytes">单页文本编辑内容不能超过 ${arg0} 字节</string>
+    <string name="ui_connection_closed">连接已关闭</string>
+    <string name="ui_close_the_upload_progress_dialog">关闭上传进度弹窗</string>
+    <string name="ui_shared_content">共享内容</string>
+    <string name="ui_shared_read_range_request_exception">共享读取范围请求异常</string>
+    <string name="ui_rename_information_cannot_be_empty">重命名信息不能为空</string>
+    <string name="ui_webdav_upload_failed_http_arg0_arg1">WebDav 上传失败: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_target_device_data_channel_not_opened">目标设备数据通道未打开</string>
+    <string name="ui_allowed_to_upload">已允许上传</string>
+    <string name="ui_the_current_page_boundary_contains_cross_page_characters_and_direct">当前页边界包含跨页字符，不能直接修改该边界</string>
+    <string name="ui_upload_target_is_not_a_directory">上传目标不是目录</string>
+    <string name="ui_archive_file_path_duplication_arg0">归档文件路径重复: ${arg0}</string>
+    <string name="ui_ftp_stream_download_failed_arg0">FTP 流式下载失败: ${arg0}</string>
+    <string name="ui_gbk_mapping_resources_contain_extra_data">GBK 映射资源包含多余数据</string>
+    <string name="ui_editing_tasks_cannot_be_empty">编辑事务不能为空</string>
+    <string name="ui_read_range_exceeds_single_block_limit_arg0">读取范围超过单块限制: ${arg0}</string>
+    <string name="ui_failed_to_retrieve_shared_list">获取共享列表失败</string>
+    <string name="ui_insert_range_exceeds_device_direct_block_limit_arg0">写入范围超过设备直连单块限制: ${arg0}</string>
+    <string name="ui_device_session_tls_complete_remote_arg0_alpn_arg1">设备会话 TLS 完成: remote=${arg0} alpn=${arg1}</string>
+    <string name="ui_share_connection_established_share_id_arg0">共享连接建立成功: shareId=${arg0}</string>
+    <string name="ui_no_permission_to_read_the_file">没有权限读取该文件</string>
+    <string name="legacy_service_failed_to_start_pattern">^(.+)启动失败$</string>
+    <string name="ui_link_share_break">链接分享断开</string>
+    <string name="ui_insert_bytes_must_be_a_positive_number">写入字节数必须为正数</string>
+    <string name="ui_directory_browsing_path_arg0">目录浏览: path=${arg0}</string>
+    <string name="ui_device_session_rpc_returns_method_arg0_status_arg1_payload_arg2">设备会话 RPC 返回: method=${arg0} status=${arg1} payload=${arg2}</string>
+    <string name="ui_file_path_invalid">文件路径无效</string>
+    <string name="legacy_symbolic_link_marker">符号链接</string>
+    <string name="ui_webdav_rename_start_arg0_arg1">WebDav 重命名开始: ${arg0} -&gt; ${arg1}</string>
+    <string name="ui_socket_write_failed">socket 写入失败</string>
+    <string name="ui_invalid_replacement_content">替换内容无效</string>
+    <string name="ui_ftp_connected_arg0_arg1">FTP 已连接: ${arg0}:${arg1}</string>
+    <string name="ui_file_does_not_exist">文件不存在</string>
+    <string name="ui_no_permission_to_read_the_directory">没有权限读取该目录</string>
+    <string name="ui_create_folder_failed">创建文件夹失败</string>
+    <string name="ui_enter_the_access_password">请输入访问密码</string>
+    <string name="ui_shared_small_file_batch_plan_files_arg0_archived_arg1">共享小文件归档批次计划: files=${arg0}, archived=${arg1}, </string>
+    <string name="ui_system_shares_should_be_processed_locally">系统分享应由本地下载处理</string>
+    <string name="ui_link_share_list_failed_http_arg0_arg1">链接分享列表失败: HTTP ${arg0} ${arg1}</string>
+    <string name="editor_search_keyword_length_exceeds_arg0_bytes">搜索关键字总长度不能超过 ${arg0} 字节</string>
+    <string name="ui_device_internal_copy_error_arg0">设备内复制异常: ${arg0}</string>
+    <string name="ui_source_file_disappeared_skip_remaining_chunks_path_arg0_index_arg1">源文件已消失，跳过后续分块写入: path=${arg0}, idx=${arg1}, </string>
+    <string name="ui_archive_relative_path_cannot_contain_parent_directory">归档相对路径不能包含上级目录</string>
+    <string name="ui_download_result_missing_published_path">下载结果缺少已发布路径</string>
+    <string name="ui_download_file">下载文件:</string>
+    <string name="ui_shared_devices_lack_tls_certificate_fingerprint_preventing_https_connection">共享设备缺少 TLS 证书指纹，无法建立 HTTPS 连接</string>
+    <string name="ui_s3_download_skip_local_already_complete_arg0">S3 下载跳过(本地已完整): ${arg0}</string>
+    <string name="ui_linkshare_does_not_support_creating_folders">LinkShare 不支持创建文件夹</string>
+    <string name="ui_task_details">工单详情</string>
+    <string name="ui_create_folder_request_for_temporary_connection_failure_retrying">创建文件夹请求发生瞬时连接异常，准备重试: </string>
+    <string name="ui_shared_endpoint_points_to_the_local_machine">共享端点指向本机</string>
+    <string name="ui_http_file_sharing_service_has_stopped">Raw HTTP 文件共享服务已停止</string>
+    <string name="ui_reading_range_error_arg0">读取范围异常: ${arg0}</string>
+    <string name="ui_shared_device_tls_certificate_fingerprint_mismatch">共享设备 TLS 证书指纹不匹配</string>
+    <string name="ui_failed_to_retrieve_file_information_by_path_and_name_http_arg0_arg1">按路径+名称获取文件信息失败: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_not_found_file">找不到文件</string>
+    <string name="ui_long_flow_download_range_failed_http_arg0_arg1">长流下载范围失败: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_device_session_read_stream_started_arg0_path_arg1_start_arg2_end_arg3">设备会话读流开始: stream=${arg0} path=${arg1} start=${arg2} end=${arg3}</string>
+    <string name="ui_s3_rename_succeeded_arg0_arg1">S3 重命名成功: ${arg0} -&gt; ${arg1}</string>
+    <string name="ui_long_flow_download_completed_arg0_results_true">长流下载完成: ${arg0} 结果=true</string>
+    <string name="ui_upload_chunk_missing_start_file">上传分片缺少起始文件</string>
+    <string name="ui_security_connection_failed">安全连接失败</string>
+    <string name="ui_upload_mismatched_chunk_length">上传分片长度不匹配</string>
+    <string name="legacy_share_file_save_failed_message_pattern">^来自 (.+) 的文件保存失败: (.+)\n保存路径: (.+)$</string>
+    <string name="ui_send_data_failed">发送数据失败</string>
+    <string name="ui_editor_saved_failed">编辑器保存失败</string>
+    <string name="ui_cancel_request_batch">取消请求批次</string>
+    <string name="ui_ios_raw_tls_file_sharing_service_stopped">iOS Raw TLS 文件共享服务已停止</string>
+    <string name="legacy_share_link_access_request_pattern">^(.+) 请求通过链接访问分享内容。$</string>
+    <string name="ui_invalid_block_size">无效的块大小</string>
+    <string name="ui_webdav_delete_failed_http_arg0_arg1">WebDav 删除失败: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_account_device_connection_failed_arg0">账号设备自动连接失败: ${arg0}</string>
+    <string name="ui_read_range_exceeds_device_direct_connection_block_arg0">读取范围超过设备直连单块限制: ${arg0}</string>
+    <string name="ui_warning_the_directory_is_empty_and_continuing_may_overwrite_files">警告: 目录非空，继续操作可能覆盖文件。</string>
+    <string name="ui_the_device_has_not_established_an_http_connection">当前设备未建立 HTTP 连接</string>
+    <string name="ui_source_file_disappeared_skip_upload_arg0_destination_arg1">源文件读取时消失，跳过上传: src=${arg0} dest=${arg1}</string>
+    <string name="ui_target_already_exists_arg0">目标已存在: ${arg0}</string>
+    <string name="ui_byte_offset_exceeds_file_range">字节偏移超出文件范围</string>
+    <string name="ui_download_canceled">下载已取消</string>
+    <string name="ui_file_retrieved_successfully_arg0">按路径获取文件成功: ${arg0}</string>
+    <string name="ui_please_enter_the_shared_password_provided_by_the_device_owner_the_password">请输入设备所有者提供的共享密码。密码不会被保存。</string>
+    <string name="ui_link_sharing_disk_unavailable_or_no_permissions_arg0">链接分享磁盘不可用或无权限: ${arg0}</string>
+    <string name="ui_raw_tls_file_sharing_service_has_stopped">Raw TLS 文件共享服务已停止</string>
+    <string name="ui_add_file_content_failed_http_arg0_arg1">追加文件内容失败: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_long_flow_download_failed_preparing_to_rollback_and_complete_arg0">长流下载分段失败，准备回退补齐: ${arg0}</string>
+    <string name="ui_read_task_queue_partition_failed_taskkey_arg0_path_arg1">读取任务队列分片失败: taskKey=${arg0}, path=${arg1}</string>
+    <string name="ui_no_account_device_connection_proof_can_be_generated">无法生成账号设备连接证明</string>
+    <string name="ui_link_share_script_create_directory">创建目录:</string>
+    <string name="ui_root_path_exception_arg0">获取根路径异常: ${arg0}</string>
+    <string name="ui_shared_connection_skipped_action_arg0_deviceid_arg1">共享连接已跳过: action=${arg0}, deviceId=${arg1}</string>
+    <string name="ui_s3_download_service_end_range_not_satisfiable_considered_complete_arg0">S3 下载跳过(服务端范围不可满足，视为已完成): ${arg0}</string>
+    <string name="ui_no_available_script">暂无可用脚本</string>
+    <string name="ui_the_file_has_changed_so_only_restore_for_review_or_save_as">源文件已变化，只能恢复供审阅或另存为</string>
+    <string name="ui_s3_copy_failed_server_returned_an_error_in_the_successful_state">S3 复制失败: 服务器在成功状态中返回错误</string>
+    <string name="ui_failed_to_add_file_content_arg0">追加文件内容失败: ${arg0}</string>
+    <string name="ui_download_failed_file">下载失败的文件:</string>
+    <string name="ui_ios_linksharerawhttpserver_arg0_has_stopped">iOS LinkShareRawHttpServer(${arg0}) 已停止</string>
+    <string name="ui_current_network_protocol_does_not_support_remote_single_file_replication">当前网络协议不支持远端单文件复制: ${arg0} -&gt; ${arg1}</string>
+    <string name="ui_local_file_reading_length_mismatch_path_arg0">本地文件读取长度不匹配: path=${arg0}, </string>
+    <string name="ui_cannot_create_a_line_index_cache">无法创建行索引缓存</string>
+    <string name="ui_shared_small_files_archive_download_failed_http_arg0_arg1">共享小文件归档下载失败: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_s3_creates_a_directory_tag_successfully_arg0">S3 创建目录标记成功: ${arg0}</string>
+    <string name="ui_tls_handshake_host_arg0_port_arg1">设备会话 TLS 握手: host=${arg0} port=${arg1}</string>
+    <string name="ui_device_conversation_read_end_role_arg0_message_arg1">设备会话读入结束: role=${arg0} message=${arg1}</string>
+    <string name="legacy_send_file_or_folder_request_pattern">^(.+) 请求向您发送文件或文件夹。$</string>
+    <string name="ui_not_allowed_to_read_write_symbolic_links_arg0">不允许读写符号链接: ${arg0}</string>
+    <string name="ui_file_retrieval_failed_http_arg0_arg1">按路径+名称获取文件失败: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_upload_request_missing_api_identifier">上传请求缺少 API 标识</string>
+    <string name="ui_regular_search_results_have_expired_please_re_search">正则搜索结果已过期，请重新搜索</string>
+    <string name="ui_archive_file_length_exceeds_the_threshold">归档文件长度超过小文件阈值</string>
+    <string name="ui_add_the_list_of_authorized_items_arg0">加入待授权列表: ${arg0}</string>
+    <string name="ui_http_header_too_many">HTTP header 过多</string>
+    <string name="ui_s3_copy_failed">S3 复制失败</string>
+    <string name="ui_archive_header_ends_before">归档头提前结束</string>
+    <string name="ui_timeout_for_file_stream_result">等待文件流结果超时</string>
+    <string name="ui_send_signal_failure_type_arg0_to_arg1_arg2">发送信令失败: type=${arg0} to=${arg1} ${arg2}</string>
+    <string name="ui_replace_the_length_mismatch">替换页读取长度不匹配</string>
+    <string name="ui_ignore_root_directory_arg0">忽略根目录：${arg0}</string>
+    <string name="ui_device_failed_to_retrieve_file_list_arg0">设备获取文件列表失败: ${arg0}</string>
+    <string name="ui_smb_is_connected_arg0_share_arg1">SMB 已连接: ${arg0} share=${arg1}</string>
+    <string name="ui_client_list_request_path_arg0">共享列表请求（客户端）: path=${arg0}</string>
+    <string name="ui_no_access_rights">没有权限访问</string>
+    <string name="ui_webdav_copy_start_arg0_arg1">WebDav 复制开始: ${arg0} -&gt; ${arg1}</string>
+    <string name="ui_adjust_the_length_of_the_content_to_match_the_size_of_the_declaration">编辑内容长度与声明大小不匹配</string>
+    <string name="ui_server_requires_authentication">服务器要求身份验证</string>
+    <string name="ui_the_selection_area_is_invalid">文本选区无效</string>
+    <string name="task_copy_request_ended">复制请求结束</string>
+    <string name="ui_start_long_stream_download_arg0_size_arg1">开始长流下载: ${arg0} 大小=${arg1}</string>
+    <string name="ui_remote_access_token_not_issued">远端未签发访问令牌</string>
+    <string name="legacy_upload_file_or_folder_request_pattern">^(.+) 请求上传文件或文件夹。$</string>
+    <string name="ui_directory_created_successfully_path_arg0">创建目录成功: path=${arg0}</string>
+    <string name="webrtc_signaling_not_connected">WebRTC信令未连接</string>
+    <string name="ui_room_id_invalid_base64_url_256_bit">Room ID 无效（需 base64url 256-bit）</string>
+    <string name="ui_create_a_folder">创建文件夹</string>
+    <string name="ui_initialization_of_ftp_client_failed">初始化 FTP 客户端失败</string>
+    <string name="ui_failed_to_delete_from_s3">S3 删除失败</string>
+    <string name="ui_there_is_no_such_thing">不存在</string>
+    <string name="ui_share_file_and_folder_lists">共享文件和文件夹列表</string>
+    <string name="ui_target_directory_arg0_target_dir_does_not_exist_creating">目标目录(${arg0}TARGET_DIR)不存在，将自动创建...</string>
+    <string name="ui_not_allowed_to_read_write_symbolic_links">不允许读写符号链接</string>
+    <string name="ui_unable_to_create_a_parent_directory">无法创建父目录</string>
+    <string name="ui_small_files_are_uploaded_and_failed_so_revert_to_file_copy_arg0">小文件归档上传失败，回退逐文件复制: ${arg0}</string>
+    <string name="ui_read_file_line_client_path_arg0">读取文件行（客户端）: path=${arg0}</string>
+    <string name="network_s3_stream_download_failed">S3 流式下载失败</string>
+    <string name="ui_archive_file_write_failure">归档文件写入失败</string>
+    <string name="ui_check_path_exists_http_arg0_arg1">检查路径存在失败: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_users_confirmed_that_the_file_will_be_continued_downloading">用户已确认，将覆盖文件继续下载...</string>
+    <string name="ui_webdav_creates_a_directory_successfully_arg0">WebDav 创建目录成功: ${arg0}</string>
+    <string name="ui_upload_permission_request_has_been_denied">上传权限请求已被拒绝</string>
+    <string name="ui_link_share_list_exception_arg0">链接分享列表异常: ${arg0}</string>
+    <string name="ui_s3_bucket_cannot_be_empty">S3 Bucket 不能为空</string>
+    <string name="ui_application_notification_is_visible_skip_system_notification_requestid_arg0">应用内通知已可见，跳过系统通知: requestId=${arg0}</string>
+    <string name="ui_webrtc_host_discovery_failed_arg0">WebRTC 主机发现失败: ${arg0}</string>
+    <string name="ui_ftp_server_does_not_support_server_replication_arg0">FTP 服务器不支持服务端复制: ${arg0}</string>
+    <string name="ui_this_content_requires_a_password_to_access">此内容需要密码才能访问</string>
+    <string name="ui_root_directory_list_count_arg0">根目录列表: count=${arg0}</string>
+    <string name="ui_insert_data_size_and_declaration_block_length_mismatch">写入数据大小与声明块长度不匹配</string>
+    <string name="ui_upload_completed">上传完成</string>
+    <string name="ui_pagesize_must_be_greater_than_0">pageSize 必须大于 0</string>
+    <string name="ui_no_permission_to_delete_bookmarks">没有权限删除书签</string>
+    <string name="ui_shared_byte_stream_ends_before">共享字节流提前结束</string>
+    <string name="webrtc_receiver_idle_request_retransmission_remote_arg0_transfer_id_arg1">接收空闲，主动请求缺块重传: remote=${arg0} transferId=${arg1} </string>
+    <string name="ui_heartbeat_failed_to_connect_multiple_times_within_arg0_seconds_stopping_arg1">心跳在 ${arg0} 秒内多次连接失败，停止: ${arg1}</string>
+    <string name="ui_enter_the_specific_shared_directory_and_upload">请进入具体共享目录后上传</string>
+    <string name="ui_device_session_transmission_close_role_arg0">设备会话传输关闭: role=${arg0}</string>
+    <string name="ui_webrtc_signaling_has_been_closed">WebRTC信令已关闭</string>
+    <string name="ui_webrtc_traverses_the_path_failed_remote_arg0_msg_arg1">WebRTC 遍历路径失败: remote=${arg0}, msg=${arg1}</string>
+    <string name="ui_remove_bookmark_failure_http_arg0_arg1">删除书签失败: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_to_switch_to_https">需要切换到 HTTPS</string>
+    <string name="ui_device_session_transmission_stop_role_arg0">设备会话传输停止: role=${arg0}</string>
+    <string name="ui_object_creation_failed">S3 创建对象失败</string>
+    <string name="ui_device_information_invalid">设备信息无效</string>
+    <string name="ui_smb_share_name_cannot_be_empty">SMB 共享名不能为空</string>
+    <string name="ui_device_creation_folder_failed_arg0">设备创建文件夹失败: ${arg0}</string>
+    <string name="ui_device_connection_error_arg0">设备连接异常: ${arg0}</string>
+    <string name="ui_the_session_limit_exceeds_arg0_mib">待保存修改超过 ${arg0} MiB 会话上限</string>
+    <string name="ui_device_session_denied_sending_goaway_remote_arg0">设备会话未授权，发送 GOAWAY: remote=${arg0}</string>
+    <string name="ui_device_auto_connected_id_arg0_policy_arg1_account_arg2">发现设备自动连接: id=${arg0} policy=${arg1} account=${arg2}</string>
+    <string name="legacy_share_connected_message_pattern">^已连接到 (.+) 的共享内容。$</string>
+    <string name="ui_no_permission_to_access_directory">没有权限访问目录</string>
+    <string name="ui_single_write_operation_for_large_data">单次写入数据过大</string>
+    <string name="ui_copy_progress_interruption">复制进度中断</string>
+    <string name="ui_device_tls_certificate_fingerprint_is_empty">设备 TLS 证书指纹为空</string>
+    <string name="ui_lan_beacon_port_arg0_sessionport_arg1">LAN beacon 广播启动: port=${arg0} sessionPort=${arg1}</string>
+    <string name="ui_start_missing_blocks_transferid_arg0_round_arg1_arg2">开始缺块重传: transferId=${arg0} round=${arg1}/${arg2} </string>
+    <string name="ui_start_download_arg0_size_arg1">开始下载: ${arg0} 大小=${arg1}</string>
+    <string name="ui_s3_stream_download_successful_arg0">S3 流式下载成功: ${arg0}</string>
+    <string name="ui_device_delete_directory_failed_arg0">设备删除目录失败: ${arg0}</string>
+    <string name="ui_device_connection_failed_arg0">设备连接失败: ${arg0}</string>
+    <string name="ui_s3_object_path_cannot_be_empty">S3 对象路径不能为空</string>
+    <string name="ui_webdav_creates_a_directory_failed_arg0">WebDav 创建目录失败: ${arg0}</string>
+    <string name="ui_failed_to_create_s3_bucket">S3 创建分片上传失败</string>
+    <string name="legacy_share_file_saved_message_pattern">^来自 (.+) 的文件已保存到: (.+)$</string>
+    <string name="ui_webdav_stream_download_successful_arg0">WebDav 流式下载成功: ${arg0}</string>
+    <string name="ui_archive_relative_path_cannot_be_empty">归档相对路径不能为空</string>
+    <string name="ui_long_flow_upload_stop_arg0">长流上传范围中止: ${arg0}</string>
+    <string name="ui_file_too_large">文件过大</string>
+    <string name="ui_not_allowed_to_read_symbolic_links">不允许读取符号链接</string>
+    <string name="ui_link_to_share_password_attempt_locked">链接分享密码尝试已锁定</string>
+    <string name="ui_connection_not_ready">连接未就绪</string>
+    <string name="ui_shared_list_successful_count_arg0">共享列表成功: count=${arg0}</string>
+    <string name="ui_no_permission_to_create_bookmarks">没有权限创建书签</string>
+    <string name="ui_archive_total_exceeds_limit">归档总长度超过限制</string>
+    <string name="ui_file_has_been_modified_externally_please_reload_save_as_or_confirm_overwrite">文件已被外部修改，请重新加载、另存为或确认覆盖</string>
+    <string name="ui_create_the_continuation_status_file_failed">创建续传状态文件失败</string>
+    <string name="ui_not_supported_reading_directories">不支持读取目录</string>
+    <string name="ui_list_path_exception_path_arg0_arg1">列出路径异常: path=${arg0}, ${arg1}</string>
+    <string name="ui_no_right_to_access_hidden_files">无权访问隐藏文件</string>
+    <string name="ui_s3_creates_the_file_successfully_arg0">S3 创建文件成功: ${arg0}</string>
+    <string name="ui_batch_download">批量下载</string>
+    <string name="ui_find_and_replace_failed_item">查找替换项失败</string>
+    <string name="ui_no_permission_to_create_a_directory">没有权限创建目录</string>
+    <string name="ui_webdav_copy_failed_http_arg0_arg1">WebDav 复制失败: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_generated_material_3_theme_variables_synchronized_with_compose">/* 自动生成的 Material 3 主题变量，与 Compose 主题保持同步 */</string>
+    <string name="ui_read_the_range_beyond_the_file_size">读取范围超过文件大小</string>
+    <string name="ui_current_content_source_does_not_support_saving">当前内容源不支持另存为</string>
+    <string name="ui_small_files_are_being_archived_and_downloaded_but_the_download_failed_the">小文件归档下载失败，回退未完成条目逐文件复制: ${arg0}</string>
+    <string name="ui_upload_files_and_folders">上传文件和文件夹</string>
+    <string name="ui_read_length_mismatch_expect_arg0_header_arg1">读取长度不匹配: expect=${arg0}, header=${arg1}</string>
+    <string name="ui_the_server_rejected_the_download_request">服务器拒绝了下载请求</string>
+    <string name="ui_permission_settings">权限设置</string>
+    <string name="ui_remove_exception_arg0">删除异常: ${arg0}</string>
+    <string name="ui_the_disk_does_not_support_link_downloads">当前磁盘不支持链接下载</string>
+    <string name="ui_maxpendingeditbytes_must_be_greater_than_0">maxPendingEditBytes 必须大于 0</string>
+    <string name="ui_flow_reading_exceeds_the_devices_direct_stream_limit_arg0">流式读取范围超过设备直连长流限制: ${arg0}</string>
+    <string name="ui_path_file_information_retrieval_failed_arg0">按路径获取文件信息异常: ${arg0}</string>
+    <string name="webrtc_http_signaling_not_connected">HTTP WebRTC 信令未连接</string>
+    <string name="ui_webdav_download_successful_arg0">WebDav 下载成功: ${arg0}</string>
+    <string name="ui_access_denied">访问被拒绝</string>
+    <string name="ui_task_path_src_arg0_dest_arg1">任务路径：src=${arg0} dest=${arg1}</string>
+    <string name="ui_check_access">验证访问</string>
+    <string name="ui_creating_webrtc_offer_failed_remote_arg0_arg1">创建 WebRTC offer 失败: remote=${arg0} ${arg1}</string>
+    <string name="ui_error_cannot_download_file">错误: 无法下载文件</string>
+    <string name="ui_download_range_write_failed_http_arg0_arg1">下载范围流写失败: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_webdav_stream_download_arg0">WebDav 流式下载开始: ${arg0}</string>
+    <string name="ui_local_file_does_not_exist_arg0">本地文件不存在: ${arg0}</string>
+    <string name="ui_device_delete_bookmark_failed_arg0">设备删除书签失败: ${arg0}</string>
+    <string name="ui_download_range_write_exception_arg0">下载范围流写异常: ${arg0}</string>
+    <string name="ui_the_image_size_cannot_be_read">无法读取图片尺寸</string>
+    <string name="ui_save_file_failed">保存文件失败</string>
+    <string name="ui_forbidden_to_open_symbolic_links">不允许打开符号链接</string>
+    <string name="error_delete_path_empty">删除路径不能为空</string>
+    <string name="ui_redirecting_to_root_directory_arg0">HTML 请求文件不存在，重定向到根目录: ${arg0}</string>
+    <string name="ui_file_stream_result_channel_closed">文件流结果通道已关闭</string>
+    <string name="ui_connection_not_approved">连接未获批准</string>
+    <string name="ui_file_task_queue_failed_task_arg0">文件任务队列失败: task=${arg0}</string>
+    <string name="ui_upload_chunk_reading_failed_path_arg0_idx_arg1">上传分块读取失败: path=${arg0}, idx=${arg1}, </string>
+    <string name="ui_share_historical_metadata">分享历史元数据</string>
+    <string name="ui_source_path_missing_skip_copy_arg0_destination_arg1">源路径不存在，跳过复制: src=${arg0} dest=${arg1}</string>
+    <string name="ui_device_rpc_frame_too_big_arg0_b_exceeding_control_channel_limit_arg1_b">设备 RPC 帧过大: ${arg0}B，超过控制通道上限 ${arg1}B</string>
+    <string name="ui_update_bookmark_error_arg0">更新书签异常: ${arg0}</string>
+    <string name="ui_maxcachedpages_must_be_greater_than_0">maxCachedPages 必须大于 0</string>
+    <string name="ui_unable_to_create_directory">错误: 无法创建目录</string>
+    <string name="ui_target_buffer_length_mismatch">目标缓冲区长度不匹配</string>
+    <string name="ui_check_network_connection_and_retry">请检查网络连接后重试</string>
+    <string name="ui_long_flow_upload_range_failed_http_arg0_arg1">长流上传范围失败: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_the_file_size_changes_after_saving_the_range">范围保存后文件大小发生变化</string>
+    <string name="ui_read_failed">读取失败</string>
+    <string name="ui_maxcommands_must_be_greater_than_0">maxCommands 必须大于 0</string>
+    <string name="ui_invalid_chunked_request_body">无效的 chunked 请求体</string>
+    <string name="ui_file_not_found_arg0">文件不存在: ${arg0}</string>
+    <string name="ui_search_failed">搜索失败</string>
+    <string name="ui_webdav_upload_start_arg0">WebDav 上传开始: ${arg0}</string>
+    <string name="ui_upload_read_length_mismatch_expected_arg0_actual_arg1">上传读取长度不匹配: expect=${arg0}, actual=${arg1}</string>
+    <string name="ui_unable_to_coordinate_reading_external_files">无法协调读取外部文件</string>
+    <string name="ui_reading_metadata_for_shared_history_failed_path_arg0">读取分享历史元数据失败: path=${arg0}</string>
+    <string name="ui_data_channel_empty_timeout">数据通道排空超时</string>
+    <string name="ui_shared_list_business_failed_path_arg0">共享列表业务失败: path=${arg0}, </string>
+    <string name="legacy_permission_unauthorized_marker">无权</string>
+    <string name="ui_no_trustworthy_metadata_for_remote_links_please_upgrade_the_remote_and_retry">远端未提供可信的符号链接元数据，请升级远端后重试</string>
+    <string name="ui_create_a_bookmark_failure_arg0">创建书签失败: ${arg0}</string>
+    <string name="ui_opponent_is_preparing_a_file_please_wait_a_moment">对方正在准备文件，请稍候片刻...</string>
+    <string name="ui_adjusting_bookmark_order_failed_http_arg0_arg1">调整书签顺序失败: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_device_endpoint_unavailable">设备端点不可用</string>
+    <string name="ui_the_request_body_is_too_large">请求体过大</string>
+    <string name="ui_ios_external_file_reading_failed_type_arg0">iOS 外部文件读取失败: type=${arg0}</string>
+    <string name="ui_cancel_request">取消请求</string>
+    <string name="ui_webrtc_signaling_receiver_loop_exception_arg0">WebRTC信令接收循环异常: ${arg0}</string>
+    <string name="ui_unable_to_write_to_local_file">无法写入本地文件</string>
+    <string name="ui_shared_copy_failed_arg0">共享复制失败: ${arg0}</string>
+    <string name="ui_webdav_stream_download_failed_arg0">WebDav 流式下载失败: ${arg0}</string>
+    <string name="ui_inserting_archive_file_failed_arg0">写入归档文件失败: ${arg0}</string>
+    <string name="ui_upload_file_size_does_not_match">上传文件大小不匹配</string>
+    <string name="ui_device_session_receives_rst_stream_arg0">设备会话收到 RST: stream=${arg0}</string>
+    <string name="ui_flow_download_failed">流式下载失败</string>
+    <string name="ui_device_connection_via_webrtc_id_arg0">设备连接走 WebRTC: id=${arg0}</string>
+    <string name="ui_the_current_platform_does_not_support_downloading_zip_files_you_can">当前平台暂不支持下载 ZIP，可使用脚本下载。</string>
+    <string name="ui_rename_response_count_arg0">重命名响应: count=${arg0}</string>
+    <string name="ui_read_path_failed">读取路径失败</string>
+    <string name="ui_cancel_packaging">取消打包</string>
+    <string name="ui_smb_connected_arg0_arg1_share_arg2">SMB 已连接: ${arg0}:${arg1} share=${arg2}</string>
+    <string name="ui_update_bookmark_successfully_id_arg0">更新书签成功: id=${arg0}</string>
+    <string name="ui_shared_list_failed_http_arg0_arg1">共享列表失败: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_file_session_missing_source_version_information_please_reload">文件会话缺少源版本信息，请重新加载</string>
+    <string name="ui_arg0_files">${arg0} 个文件</string>
+    <string name="ui_webdav_rename_failed_http_arg0_arg1">WebDav 重命名失败: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_search_history_storage_unavailable">搜索历史存储不可用</string>
+    <string name="ui_arg0_folders">${arg0} 个文件夹</string>
+    <string name="ui_create_directory_failure_http_arg0_arg1">创建目录失败: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_batch_staging_has_been_cleared">暂存批次已清理</string>
+    <string name="ui_do_not_support_sending_files_to_directories">暂不支持目录发送</string>
+    <string name="ui_content_snapshot_size_invalid">内容源快照大小无效</string>
+    <string name="ui_parse_history_failure_path_arg0">解析分享历史失败: path=${arg0}</string>
+    <string name="error_data_size_declared_block_length_mismatch">数据大小与声明的块长度不匹配</string>
+    <string name="ui_disconnected">已断开连接</string>
+    <string name="ui_official_webrtc_gateway_address_unavailable">官方 WebRTC 网关地址不可用。</string>
+    <string name="ui_read_the_chunk_failed">读取分片失败</string>
+    <string name="ui_s3_continuation_failed_the_server_returned_a_range_that_does_not_match_the">S3 续传失败: 服务端返回范围与本地偏移不一致</string>
+    <string name="ui_lan_beacon_broadcast_stop">LAN beacon 广播停止</string>
+    <string name="ui_shared_target_does_not_support_creating_empty_files">共享目标不支持创建空文件</string>
+    <string name="ui_a_regular_expression_cannot_exceed_arg0_bytes">单个正则匹配不能超过 ${arg0} 字节</string>
+    <string name="ui_device_is_bound_to_token_device_arg0_remote_arg1">设备会话已绑定 token: device=${arg0} remote=${arg1}</string>
+    <string name="ui_insert_edit_snapshot">写入编辑快照</string>
+    <string name="ui_archive_invalid_relative_path">归档相对路径无效</string>
+    <string name="ui_shared_list_returned_failure_arg0">共享列表返回失败: ${arg0}</string>
+    <string name="ui_heartbeat_first_connection_exceeds_arg0_seconds_and_fails_stopping_arg1">心跳首次连接超过 ${arg0} 秒仍失败，停止: ${arg1}</string>
+    <string name="ui_opponent_refuses_to_connect">对方拒绝连接</string>
+    <string name="ui_not_allowed_to_open_symbolic_links_arg0">不允许打开符号链接: ${arg0}</string>
+    <string name="ui_get_arg0_from_device_id_arg1_name_arg2_type_arg3">链接分享请求 GET ${arg0} 来自设备: id=${arg1}, name=${arg2}, type=${arg3}</string>
+    <string name="ui_batch_small_files_archive_and_download_error_arg0">批量小文件归档下载异常: ${arg0}</string>
+    <string name="error_local_file_write_permission_denied">没有权限写入文件</string>
+    <string name="ui_webdav_rename_succeeded_arg0_arg1">WebDav 重命名成功: ${arg0} -&gt; ${arg1}</string>
+    <string name="ui_s3_query_failed_to_upload_part">S3 查询分片上传失败</string>
+    <string name="ui_create_folder_not_executed">创建文件夹未执行</string>
+    <string name="ui_small_files_not_found_direction_arg0_arg1">小文件归档未命中: direction=${arg0}-&gt;${arg1}, </string>
+    <string name="ui_read_length_invalid">读取长度无效</string>
+    <string name="ui_link_download_failed_http_arg0_arg1">链接分享下载失败: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_added_file_content_successfully_path_arg0">追加文件内容成功: path=${arg0}</string>
+    <string name="ui_read_range_length_mismatch">读取范围长度不匹配</string>
+    <string name="ui_device_connection_via_browser_webrtc_id_arg0">设备连接走浏览器 WebRTC: id=${arg0}</string>
+    <string name="ui_insert_block_failed_http_arg0_arg1">写入块失败: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_unable_to_read_shared_files">无法读取分享文件</string>
+    <string name="ui_webdav_list_start_arg0">WebDav 列表开始: ${arg0}</string>
+    <string name="ui_no_changes_can_be_made">没有可重做的修改</string>
+    <string name="ui_final_checkpoint_not_persisted">最终传输 checkpoint 未持久化</string>
+    <string name="ui_arg0_has_been_used_to_revert_to_source_code_resources_arg1">${arg0} 已使用源码资源回退: ${arg1}</string>
+    <string name="ui_device_connection_id_arg0_transport_arg1">设备连接: id=${arg0} transport=${arg1} </string>
+    <string name="ui_create_temporary_files_failed">创建临时文件失败</string>
+    <string name="ui_random_data_arg0">随机数据 ${arg0}</string>
+    <string name="ui_webdav_list_arg0_count_arg1">WebDav 列表成功: ${arg0} count=${arg1}</string>
+    <string name="ui_redirect_to_root_directory_arg0">具体路径未授权访问，重定向到根目录: ${arg0}</string>
+    <string name="ui_http_request_line_invalid">HTTP 请求行无效</string>
+    <string name="ui_successfully_retrieved_file_information_by_path_arg0">按路径获取文件信息成功: ${arg0}</string>
+    <string name="ui_save_as_before_but_the_source_file_cannot_be_verified">另存为前无法验证源文件</string>
+    <string name="ui_read_the_range_too_large">读取范围过大</string>
+    <string name="legacy_service_start_failure_with_detail_pattern">^服务启动失败：(.+)$</string>
+    <string name="ui_s3_multipart_upload_failed_incomplete_partition">S3 分片上传失败: 分片不完整</string>
+    <string name="ui_batch_create_folder_response_quantity_insufficient">批量创建文件夹响应数量不足</string>
+    <string name="ui_directory_does_not_exist_arg0">目录不存在: ${arg0}</string>
+    <string name="ui_deleted_bookmarks_successfully_id_arg0">删除书签成功: id=${arg0}</string>
+    <string name="ui_link_to_share_password_error">链接分享密码错误</string>
+    <string name="ui_device_session_termination_missing_tls_certificate_fingerprint_arg0">设备会话连接中止: 缺少 TLS 证书指纹 id=${arg0}</string>
+    <string name="ui_do_not_support_directory_reading">暂不支持目录读取</string>
+    <string name="ui_share_traversal_client_request_path_arg0">共享遍历请求（客户端）: path=${arg0}</string>
+    <string name="ui_automatic_approval_of_link_sharing_and_session_signing_clientid_arg0">自动批准链接分享并签发会话: clientId=${arg0}</string>
+    <string name="ui_file_sharing_service_and_simple_sharing_service_cannot_use_the_same_port_arg0">文件共享服务与简易分享服务不能使用相同端口 ${arg0}</string>
+    <string name="ui_shared_small_files_archive_download_error_arg0">共享小文件归档下载异常: ${arg0}</string>
+    <string name="ui_device_internal_copy_failed_http_arg0_arg1">设备内复制失败: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_update_bookmark_failed_http_arg0_arg1">更新书签失败: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_clipboard_paste_task_failed">剪贴板粘贴任务失败</string>
+    <string name="ui_rename_file_name_invalid">重命名文件名无效</string>
+    <string name="ui_ftp_upload_failed_arg0">FTP 上传失败: ${arg0}</string>
+    <string name="ui_upload_range_invalid">上传范围无效</string>
+    <string name="ui_read_file_range_failed">读取文件范围失败</string>
+    <string name="ui_get_bookmarked_count_arg0">获取书签成功: count=${arg0}</string>
+    <string name="ui_device_creation_failed_arg0">设备创建文件失败: ${arg0}</string>
+    <string name="ui_archive_entry_length_does_not_match_or_ends_prematurely">归档条目长度不匹配或提前结束</string>
+    <string name="ui_operation_canceled">操作已取消。</string>
+    <string name="ui_failed_to_retrieve_s3_list">S3 列表失败</string>
+    <string name="ui_device_session_write_stream_opened_arg0_path_arg1_size_arg2">设备会话写流打开: stream=${arg0} path=${arg1} size=${arg2} </string>
+    <string name="ui_archive_relative_path_cannot_contain_backslash">归档相对路径不能包含反斜杠</string>
+    <string name="ui_webdav_deleted_successfully_arg0">WebDav 删除成功: ${arg0}</string>
+    <string name="ui_reload_will_discard_any_pending_modifications_please_confirm_before_reloading">重新加载会丢弃待保存修改，请先确认</string>
+    <string name="ui_received_401_response_triggering_onunauthorized_and_terminating_the_request">收到 401 响应，触发 onUnauthorized 并终止请求</string>
+    <string name="ui_auto_capture_logs_arg0">自动捕获日志: ${arg0}</string>
+    <string name="ui_device_session_write_stream_completed_arg0_path_arg1">设备会话写流完成: stream=${arg0} path=${arg1}</string>
+    <string name="ui_linkshare_does_not_support_renaming">LinkShare 不支持重命名</string>
+    <string name="ui_the_data_entered_exceeds_the_file_range">写入的数据超出文件范围</string>
+    <string name="ui_file_processing_failed_arg0">文件处理失败：${arg0}</string>
+    <string name="ui_continue_with_enter_cancel_with_any_other_key">按回车键继续，按任何其他键取消...</string>
+    <string name="ui_there_are_unsaved_changes_so_you_cannot_switch_to_read_only_mode">存在未保存更改，无法切换到只读模式</string>
+    <string name="ui_device_check_path_failed_arg0">设备检查路径存在失败: ${arg0}</string>
+    <string name="ui_s3_copy_failed_arg0">S3 复制失败: ${arg0}</string>
+    <string name="ui_initialization_of_smb_failed">初始化 SMB 失败</string>
+    <string name="ui_directory_creation_error_arg0">创建目录异常: ${arg0}</string>
+    <string name="ui_large_file_search_failed">大文件搜索失败</string>
+    <string name="ui_request_exception_for_shared_list">共享列表请求异常</string>
+    <string name="ui_work_order_uuid">工单 UUID</string>
+    <string name="ui_create_directory_client_path_arg0">创建目录（客户端）: path=${arg0}</string>
+    <string name="ui_webrtc_room_connection_is_closed_please_manually_reconnect">WebRTC 房间连接已关闭，请手动重新连接</string>
+    <string name="ui_create_backup_failed">创建备份失败</string>
+    <string name="ui_download_zip_requires_secure_context_folderspan_uses_the_local_self_signed">下载 ZIP 需要安全上下文。FolderSpan 使用本机自签名证书，浏览器提示证书风险是预期现象，当前局域网分享不涉及第三方服务。</string>
+    <string name="ui_append_file_content_error_arg0">追加文件内容异常: ${arg0}</string>
+    <string name="ui_handling_webrtc_offer_failure_remote_arg0_arg1">处理 WebRTC offer 失败: remote=${arg0} ${arg1}</string>
+    <string name="ui_inserting_block_stop_arg0">写入块中止: ${arg0}</string>
+    <string name="ui_upload_and_read_range_offset_discontinuous">上传读取范围偏移不连续</string>
+    <string name="ui_replace_with_save_as">流式替换，请改用另存为</string>
+    <string name="ui_package_and_save_zip">打包保存 ZIP</string>
+    <string name="ui_download_failed">下载失败</string>
+    <string name="ui_unable_to_write_a_complete_backup">无法写入完整备份</string>
+    <string name="ui_lan_beacon_stops_listening">LAN beacon 监听停止</string>
+    <string name="ui_download_file_arg0">下载文件: ${arg0}</string>
+    <string name="ui_parameter_connection_incomplete">连接参数不完整</string>
+    <string name="ui_remote_rejected_file_reception">远端拒绝接收文件</string>
+    <string name="ui_device_session_connect_token_missing_device_arg0_type_arg1">设备会话 Connect 未发放 token: device=${arg0} type=${arg1}</string>
+    <string name="ui_request_timeout">请求超时</string>
+    <string name="ui_too_many_attempts_try_again_later">尝试次数过多，请稍后再试</string>
+    <string name="ui_device_session_rejected_connection_missing_alpn_arg0_remote_arg1">设备会话拒绝连接: 缺少 ALPN ${arg0} remote=${arg1}</string>
+    <string name="ui_html_list_responsive_count_arg0">HTML 列表响应: count=${arg0}</string>
+    <string name="error_share_data_size_declared_block_length_mismatch">数据大小与声明块长度不匹配</string>
+    <string name="ui_not_found">找不到</string>
+    <string name="ui_create_bookmark_failure_http_arg0_arg1">创建书签失败: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_clear_file_failed">清空文件失败</string>
+    <string name="ui_create_bookmark_name_arg0_path_arg1">请求创建书签: name=${arg0}, path=${arg1}</string>
+    <string name="ui_file_retrieval_error_arg0">按路径获取文件异常: ${arg0}</string>
+    <string name="ui_http_https_download">HTTP/HTTPS 下载</string>
+    <string name="ui_target_size_validation_failed">另存为目标大小校验失败</string>
+    <string name="ui_file_editor_session_closed">文件编辑器会话已关闭</string>
+    <string name="ui_backup_space_is_insufficient_requiring_arg0_bytes_available_arg1_bytes">备份空间不足，需要 ${arg0} 字节，可用 ${arg1} 字节</string>
+    <string name="ui_device_session_read_stream_opened_arg0_path_arg1_start_arg2_end_arg3">设备会话读流打开: stream=${arg0} path=${arg1} start=${arg2} end=${arg3}</string>
+    <string name="ui_peerconnection_failed_arg0">创建 PeerConnection 失败: ${arg0}</string>
+    <string name="ui_current_content_source_does_not_support_arg0">当前内容源不支持${arg0}</string>
+    <string name="ui_shared_connection_result_type_arg0_token_length_arg1">共享连接结果: type=${arg0}, tokenLen=${arg1}</string>
+    <string name="ui_download_task_failed">下载任务未能完成</string>
+    <string name="ui_webrtc_connection_parameters_are_incomplete">浏览器 WebRTC 连接参数不完整</string>
+    <string name="ui_request_to_upload_permissions">请求上传权限</string>
+    <string name="legacy_cannot_connect_to_pattern">^无法连接到 (.+): (.+)$</string>
+    <string name="ui_s3_creates_a_directory_error">S3 创建目录失败</string>
+    <string name="ui_webdav_download_failed_arg0">WebDav 下载失败: ${arg0}</string>
+    <string name="ui_archive_file_length_exceeds_the_limit">归档文件长度超过限制</string>
+    <string name="ui_ftp_server_path_cannot_be_empty">FTP 服务端复制路径不能为空</string>
+    <string name="ui_device_session_stream_arg0_kind_arg1_path_arg2_size_arg3_offset_arg4">设备会话 OPEN: stream=${arg0} kind=${arg1} path=${arg2} size=${arg3} offset=${arg4}</string>
+    <string name="ui_device_delete_file_failed_arg0">设备删除文件失败: ${arg0}</string>
+    <string name="ui_file_retrieved_successfully_by_path_name_arg0">按路径+名称获取文件成功: ${arg0}</string>
+    <string name="ui_s3_file_path_cannot_be_empty">S3 文件路径不能为空</string>
+    <string name="ui_device_session_connection_failed_id_arg0_message_arg1">设备会话连接失败: id=${arg0} message=${arg1}</string>
+    <string name="ui_linksharerawhttpserver_arg0_has_stopped">LinkShareRawHttpServer(${arg0}) 已停止</string>
+    <string name="ui_write_application_internal_notification_failed_requestid_arg0_error_arg1">写入应用内通知失败: requestId=${arg0}, error=${arg1}</string>
+    <string name="ui_device_session_server_start_remote_arg0">设备会话服务端开始: remote=${arg0}</string>
+    <string name="ui_refresh_the_page">刷新页面</string>
+    <string name="ui_shared_write_target_parent_path_is_not_a_directory">共享写入目标的父路径不是目录</string>
+    <string name="ui_target_directory_arg0_target_dir_does_not_exist_creating_automatically">目标目录 (${arg0}TARGET_DIR) 不存在，将自动创建...</string>
+    <string name="ui_missing_metadata_writing">缺少写入元数据</string>
+    <string name="ui_webrtc_signaling_connection_arg0">WebRTC信令连接中: ${arg0}</string>
+    <string name="ui_s3_query_failed">S3 查询对象失败</string>
+    <string name="ui_device_session_server_ends_remote_arg0_device_arg1">设备会话服务端结束: remote=${arg0} device=${arg1}</string>
+    <string name="ui_unauthorized">未授权</string>
+    <string name="ui_target_exists">目标已存在</string>
+    <string name="ui_image_decoding_source_must_and_only_contain_paths_or_bytes">缩略图解码源必须且只能包含路径或字节</string>
+    <string name="ui_arg0_has_been_used_to_revert_to_source_code_resources_arg1_arg2">${arg0} 已使用源码资源回退: ${arg1}, ${arg2}</string>
+    <string name="ui_process_offer_failure">处理 offer 失败</string>
+    <string name="ui_keyword_search_cannot_be_empty">搜索关键字不能为空</string>
+    <string name="ui_request_to_update_bookmark_id_arg0_name_arg1_path_arg2">请求更新书签: id=${arg0}, name=${arg1}, path=${arg2}</string>
+    <string name="ui_tls_handshake_host_arg0">设备会话客户端 TLS 握手: host=${arg0}</string>
+    <string name="ui_webdav_copy_failed_arg0">WebDav 复制失败: ${arg0}</string>
+    <string name="ui_ignore_beacon_signature_invalid_host_arg0_id_arg1">忽略 beacon: 签名无效 host=${arg0} id=${arg1}</string>
+    <string name="ui_request_to_adjust_the_bookmark_order_count_arg0">请求调整书签顺序: count=${arg0}</string>
+    <string name="ui_please_select_the_content_to_be_counted">请先选择需要统计的内容</string>
+    <string name="ui_device_session_control_message_assembly_failed_arg0">设备会话控制消息组装失败: ${arg0}</string>
+    <string name="ui_file_path_cannot_be_empty">WebDav 文件路径不能为空</string>
+    <string name="ui_the_file_only_supports_reading">当前文件仅支持读取</string>
+    <string name="ui_device_session_transmission_parameters_id_arg0">设备会话传输参数: id=${arg0} </string>
+    <string name="ui_processing_answer_failed">处理 answer 失败</string>
+    <string name="ui_file_stream_ends_before_the_file_is_read">文件字节流提前结束</string>
+    <string name="ui_the_root_directory_cannot_be_used_as_a_write_target">共享根目录不能作为写入目标</string>
+    <string name="ui_file_size_validation_failed_after_saving">保存后文件大小校验失败</string>
+    <string name="ui_archive_and_download_entries_cannot_be_empty">归档下载条目不能为空</string>
+    <string name="ui_device_connection_response_missing_authorization_mode">设备连接响应缺少授权模式</string>
+    <string name="ui_batch_small_files_upload_failed_http_arg0_arg1">批量小文件归档上传失败: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_accept_client_connection_failure">接受客户端连接失败</string>
+    <string name="ui_file_loading_failed">无法加载文件</string>
+    <string name="ui_device_id_response_is_missing">设备 Identify 响应缺少设备 ID</string>
+    <string name="ui_shared_files_not_enabled_files_arg0_encrypted_arg1">共享小文件归档未启用: files=${arg0}, encrypted=${arg1}</string>
+    <string name="ui_unable_to_read_and_replace_page">无法读取替换页</string>
+    <string name="ui_maxstoredbytes_must_be_greater_than_0">maxStoredBytes 必须大于 0</string>
+    <string name="ui_successful_download">成功下载的文件:</string>
+    <string name="ui_device_replication_failed_http_arg0_arg1">设备复制控制失败: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_close_zip_download_window">关闭 ZIP 下载弹窗</string>
+    <string name="ui_archive_file_length_exceeds_memory_decoding_limit">归档文件长度超过内存解码限制</string>
+    <string name="ui_device_direct_copy_unsupported_http_arg0">当前设备不支持设备内直接复制: HTTP ${arg0}</string>
+    <string name="ui_text_decoder_not_initialized">文本编解码器尚未初始化</string>
+    <string name="ui_s3_deleted_successfully_arg0">S3 删除成功: ${arg0}</string>
+    <string name="ui_webdav_creates_file_failed_arg0">WebDav 创建文件失败: ${arg0}</string>
+    <string name="ui_webdav_creates_a_directory_failed_http_arg0_arg1">WebDav 创建目录失败: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_download_settings_or_address_invalid">下载设置或地址无效</string>
+    <string name="ui_device_session_not_approved_id_arg0_type_arg1">设备会话未被批准: id=${arg0} type=${arg1}</string>
+    <string name="ui_unable_to_retrieve_the_root_directory_arg0">无法获取根目录：${arg0}</string>
+    <string name="ui_send_file_stream_control_message_failed_remote_arg0_transferid_arg1_type">发送文件流控制消息失败: remote=${arg0} transferId=${arg1} type=PayloadComplete</string>
+    <string name="ui_input_keywords_and_press_enter_to_filter_the_file_list">输入关键词后按回车即可过滤文件列表</string>
+    <string name="ui_link_to_share_password_validation_and_session_issuance_clientid_arg0">链接分享密码验证通过并签发会话: clientId=${arg0}</string>
+    <string name="ui_the_request_body_is_incomplete">请求体不完整</string>
+    <string name="ui_simple_sharing_service_is_already_running_skip_repeated_startup">简易分享服务已在运行，跳过重复启动</string>
+    <string name="ui_file_descriptor_not_available">无法获取文件描述符</string>
+    <string name="ui_upload_target_path_invalid">上传目标路径无效</string>
+    <string name="ui_the_device_lacks_tls_certificate_fingerprint_preventing_https_connection">设备缺少 TLS 证书指纹，无法建立 HTTPS 连接</string>
+    <string name="ui_shell_template">Shell 模板</string>
+    <string name="ui_device_session_tls_complete_id_arg0_alpn_arg1">设备会话 TLS 完成: id=${arg0} alpn=${arg1}</string>
+    <string name="ui_long_stream_download_incomplete_falling_back_to_range_recovery_arg0">长流下载未完成，回退分片补齐: ${arg0}, remainingRanges=${arg1}</string>
+    <string name="ui_check_path_client_path_arg0">检查路径存在（客户端）: path=${arg0}</string>
+    <string name="ui_failed_to_rename_http_arg0_arg1">重命名失败: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_preparing_files_html">文件准备中(HTML)</string>
+    <string name="ui_shared_read_length_mismatch_expect_arg0_header_arg1">共享读取长度不匹配: expect=${arg0}, header=${arg1}</string>
+    <string name="ui_device_direct_copy_completed">设备内复制完成: success=true</string>
+    <string name="ui_no_image_source_available">缺少图片源</string>
+    <string name="ui_webdav_download_failed_http_arg0_arg1">WebDav 下载失败: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_a_single_search_keyword_cannot_exceed_arg0_bytes">单个搜索关键字不能超过 ${arg0} 字节</string>
+    <string name="ui_create_a_listener_socket_failure">创建监听 socket 失败</string>
+    <string name="ui_s3_list_arg0_count_arg1">S3 列表: ${arg0} count=${arg1}</string>
+    <string name="ui_path_error">路径错误</string>
+    <string name="ui_archive_file_reading_exceeds_the_threshold">归档读取文件超过小文件阈值</string>
+    <string name="ui_cancel_upload">取消上传</string>
+    <string name="ui_zip_file_chunk_caching_window_exceeds_limit_arg0">ZIP 文件分片缓存窗口超限: ${arg0}</string>
+    <string name="ui_create_offer_failure">创建 offer 失败</string>
+    <string name="ui_start_upload_arg0_size_arg1">开始上传: ${arg0} 大小=${arg1}</string>
+    <string name="ui_archive_flow_number_invalid">归档流魔数无效</string>
+    <string name="ui_create_file_failed_http_arg0_arg1">创建文件失败: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_get_root_path_succeeded_count_arg0">获取根路径成功: count=${arg0}</string>
+    <string name="ui_link_sharing_has_been_approved_and_issued_session_clientid_arg0">链接分享已批准并签发会话: clientId=${arg0}</string>
+    <string name="ui_listening_port_arg0_failed">监听端口 ${arg0} 失败</string>
+    <string name="ui_long_flow_upload_completed_arg0_result_true">长流上传完成: ${arg0} 结果=true</string>
+    <string name="ui_s3_connection_bucket_arg0_region_arg1_endpoint_arg2_forcepathstyle_arg3">S3 连接: bucket=${arg0} region=${arg1} endpoint=${arg2} forcePathStyle=${arg3}</string>
+    <string name="ui_unable_to_convert_a_screenshot">无法转换缩略图</string>
+    <string name="ui_upload_request_source_invalid">上传请求来源无效</string>
+    <string name="ui_device_connection_result_arg0_tokenlen_arg1">设备连接结果: ${arg0}, tokenLen=${arg1}</string>
+    <string name="ui_service_certificate_fingerprint_does_not_match">服务端证书指纹不匹配</string>
+    <string name="ui_device_traversal_failed_arg0">设备遍历路径失败: ${arg0}</string>
+    <string name="ui_the_device_cannot_be_written_into">目标设备不可写入</string>
+    <string name="ui_archive_relative_path_cannot_be_absolute_path">归档相对路径不能是绝对路径</string>
+    <string name="ui_network_transmission_interruption">网络传输中断</string>
+    <string name="ui_simple_share_service_start_failed_arg0">简易分享服务启动失败: ${arg0}</string>
+    <string name="ui_there_are_arg0_files_saved_unsuccessfully">共有${arg0}个文件保存失败</string>
+    <string name="ui_forbidden_to_write_symbolic_links">不允许写入符号链接</string>
+    <string name="ui_link_to_share_path_over_shared_root_or_containing_symbolic_link_arg0">链接分享路径越过共享根或包含符号链接: ${arg0}</string>
+    <string name="ui_backing_off_for_arg0_ms_reason_arg1">退避 ${arg0} ms，原因: ${arg1}</string>
+    <string name="ui_the_system_does_not_support_accessing_the_specified_path">系统分享不支持访问该路径</string>
+    <string name="ui_failed_to_save_s3_resume_state_arg0">S3 保存续传状态失败: ${arg0}</string>
+    <string name="ui_add_ice_failure_remote_arg0_arg1">添加 ICE 失败: remote=${arg0} ${arg1}</string>
+    <string name="ui_download_completed_arg0_result_arg1">下载完成: ${arg0} 结果=${arg1}</string>
+    <string name="ui_managed_by_browser">由浏览器管理</string>
+    <string name="ui_shared_target_does_not_support_replacement">共享目标不支持替换</string>
+    <string name="ui_download_statistics">========== 下载统计 ==========</string>
+    <string name="ui_no_permission_to_update_bookmarks">没有权限更新书签</string>
+    <string name="ui_the_current_network_endpoint_does_not_support_service_replication">当前网络端点不支持服务端复制</string>
+    <string name="error_share_upload_failed">共享上传失败</string>
+    <string name="ui_http_webrtc_signaling_connection_failed">HTTP WebRTC 信令连接失败</string>
+    <string name="ui_create_file_failure">创建文件失败</string>
+    <string name="ui_archive_directory_length_must_be_0">归档目录长度必须为 0</string>
+    <string name="ui_the_server_does_not_provide_the_total_file_size">服务器未提供文件总大小</string>
+    <string name="network_s3_upload_failed">S3 上传失败</string>
+    <string name="ui_the_disk_does_not_support_link_sharing">当前磁盘不支持链接分享</string>
+    <string name="ui_the_user_refuses_to_access_hidden_files_or_folders">对方拒绝访问隐藏文件或文件夹</string>
+    <string name="ui_current_session_does_not_support_arg0">当前共享会话不支持 ${arg0}</string>
+    <string name="ui_unsupported_image_format">不支持的图片格式</string>
+    <string name="ui_shared_upload_target_already_exists">共享上传目标已存在</string>
+    <string name="ui_bookmarking_failed_permission_arg0_msg_arg1">书签操作失败: permission=${arg0}, msg=${arg1}</string>
+    <string name="ui_file_is_read_only">文件为只读</string>
+    <string name="ui_get_file_information_by_path_arg0">按路径获取文件信息: ${arg0}</string>
+    <string name="ui_unable_to_create_an_editor_to_restore_logs">无法创建编辑器恢复日志</string>
+    <string name="ui_webdav_delete_arg0">WebDav 删除开始: ${arg0}</string>
+    <string name="ui_file_preparation_in_progress">文件准备中</string>
+    <string name="legacy_permission_insufficient_prefix">权限不足：</string>
+    <string name="ui_device_session_connection_id_arg0_host_arg1">设备会话连接开始: id=${arg0} host=${arg1}:</string>
+    <string name="ui_upload_data_length_mismatch">上传数据长度不匹配</string>
+    <string name="ui_archive_transmission_failed">归档传输失败</string>
+    <string name="ui_cannot_open_the_image">无法打开图片</string>
+    <string name="ui_save_path_unavailable">保存路径不可用</string>
+    <string name="ui_no_permission_to_read_the_path">没有权限读取该路径</string>
+    <string name="ui_device_write_file_range_failed_arg0">设备写入文件范围失败: ${arg0}</string>
+    <string name="ui_list">列表</string>
+    <string name="ui_shared_style_content_decoding_failed_arg0">共享样式内容解码失败: ${arg0}</string>
+    <string name="ui_file_information_is_retrieved_by_path_name_but_an_error_occurred_arg0">按路径+名称获取文件信息异常: ${arg0}</string>
+    <string name="ui_zip_file_split_missing_arg0">ZIP 文件分片缺失: ${arg0}</string>
+    <string name="ui_close_the_batch_download_pop_up">关闭批量下载弹窗</string>
+    <string name="ui_device_connection_via_tls_session_id_arg0">设备连接走 TLS 会话: id=${arg0}</string>
+    <string name="ui_create_file_response_count_arg0">创建文件响应: count=${arg0}</string>
+    <string name="ui_cannot_access_directory_arg0">无法访问目录: ${arg0}</string>
+    <string name="ui_device_session_heartbeat_successful">设备会话心跳成功</string>
+    <string name="ui_webdav_list_failed_http_arg0_arg1">WebDav 列表失败: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_warning_the_current_directory_is_not_an_empty_directory_and_downloading_may">警告: 当前目录不是空目录，下载操作可能会覆盖现有文件。</string>
+    <string name="ui_shared_connection_failed_http_arg0_arg1">共享连接失败: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_webdav_creates_a_file_arg0">WebDav 创建文件开始: ${arg0}</string>
+    <string name="ui_device_session_tls_complete_remote_arg0_alpn_folderspan_1">设备会话 TLS 完成: remote=${arg0} alpn=folderspan/1</string>
+    <string name="ui_write_to_remote_file_failed">写入远端文件失败</string>
+    <string name="ui_file_not_found_at_path_arg0">按路径+名称获取文件异常: ${arg0}</string>
+    <string name="ui_flowing_transmission_failed">流式传输失败</string>
+    <string name="ui_shared_list_exception_arg0">共享列表异常: ${arg0}</string>
+    <string name="ui_heartbeat_first_retry_arg0_after_failure_stop_arg1">心跳首次连接重试 ${arg0} 次后仍失败，停止: ${arg1}</string>
+    <string name="ui_webdav_list_failed_arg0">WebDav 列表失败: ${arg0}</string>
+    <string name="ui_no_reversible_changes">没有可撤销的修改</string>
+    <string name="webrtc_signaling_error">信令错误</string>
+    <string name="ui_request_to_delete_bookmark_id_arg0">请求删除书签: id=${arg0}</string>
+    <string name="ui_create_sharing_history_file_failure">创建分享历史文件失败</string>
+    <string name="ui_root_service_is_not_ready">Root 服务未就绪</string>
+    <string name="ui_shared_traversal_failed_arg0">共享遍历失败: ${arg0}</string>
+    <string name="ui_a_single_keyword_cannot_exceed_arg0_bytes">单个关键词不能超过 ${arg0} 字节</string>
+    <string name="ui_enter_the_correct_password">请输入正确密码！</string>
+    <string name="ui_source_file_does_not_exist_skip_upload_src_arg0_dest_arg1">源文件不存在，跳过上传: src=${arg0} dest=${arg1}</string>
+    <string name="ui_share_connection_established_successfully_you_are_now_added_to_the_desktop">共享连接建立成功，已加入桌面: shareId=${arg0}</string>
+    <string name="ui_device_session_client_certificate_fingerprint_mismatch_host_arg0">设备会话客户端证书指纹不匹配: host=${arg0}</string>
+    <string name="editor_content_source_validation_failed">校验内容源失败</string>
+    <string name="ui_long_flow_upload_range_returns_failure_path_arg0_offset_arg1">长流上传范围返回失败: path=${arg0}, offset=${arg1}</string>
+    <string name="ui_http_webrtc_signaling_connection_failed_arg0">HTTP WebRTC 信令连接失败: ${arg0}</string>
+    <string name="ui_region_cannot_be_empty">S3 Region 不能为空</string>
+    <string name="ui_webdav_rename_failed_arg0">WebDav 重命名失败: ${arg0}</string>
+    <string name="ui_request_to_retrieve_the_bookmark">请求获取书签</string>
+    <string name="ui_device_get_root_directory_failed_arg0">设备获取根目录失败: ${arg0}</string>
+    <string name="ui_write_block_timeout_retrying_path_arg0_idx_arg1">写入块超时，准备重试: path=${arg0}, idx=${arg1}, </string>
+    <string name="ui_target_device_connection_not_ready">目标设备连接未就绪</string>
+    <string name="ui_device_session_termination_certificate_fingerprint_does_not_match_id_arg0">设备会话连接中止: 证书指纹不匹配 id=${arg0}</string>
+    <string name="ui_invalid_range_for_editing_snapshot">编辑快照读取范围无效</string>
+    <string name="ui_room_connection_is_closed">房间连接已关闭</string>
+    <string name="ui_stay_on_http">留在 HTTP</string>
+    <string name="ui_download_failed_from_s3">S3 下载失败</string>
+    <string name="ui_ftp_creates_file_failed_arg0">FTP 创建文件失败: ${arg0}</string>
+    <string name="ui_device_adjustment_order_failed_arg0">设备调整书签顺序失败: ${arg0}</string>
+    <string name="ui_shared_conversation_is_not_allowed_arg0">共享会话不允许 ${arg0}</string>
+    <string name="ui_write_the_file_range_successfully">写入本地文件范围失败</string>
+    <string name="ui_s3_continuation_status_invalid_re_create_slices_upload_arg0">S3 续传状态失效，重新创建分片上传: ${arg0}</string>
+    <string name="ui_archive_the_flow_before_it_ends">归档流提前结束</string>
+    <string name="ui_insertion_of_device_file_range_failed">写入设备文件范围失败</string>
+    <string name="ui_download_from_browser_zip">浏览器 ZIP 下载</string>
+    <string name="ui_failed_to_retrieve_file_by_path_http_arg0_arg1">按路径获取文件失败: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_continue_using_https">继续使用 HTTPS</string>
+    <string name="ui_regular_expressions_cannot_be_used_for_precise_searches">正则不能使用精确搜索</string>
+    <string name="ui_no_permission_to_delete_directory">没有权限删除目录</string>
+    <string name="ui_device_identifies_the_certificate_fingerprint_and_tls_handshake_mismatch">设备 Identify 响应中的证书指纹与 TLS 握手不一致</string>
+    <string name="ui_refresh_page_to_view_latest_file_action">刷新页面查看最新文件</string>
+    <string name="ui_create_device_session_client_id_arg0">创建设备会话客户端: id=${arg0}</string>
+    <string name="ui_parsing_signaling_message_failed_arg0_payloadlen_arg1">解析信令消息失败: ${arg0} payloadLen=${arg1}</string>
+    <string name="ui_file_too_large_cannot_read_all_at_once_arg0_bytes_please_use_chunked_reading">文件过大，无法一次性读入内存：${arg0} bytes，请改用分块读取</string>
+    <string name="ui_enable_editing_before_confirming_changes">启用编辑前必须确认修改风险</string>
+    <string name="ui_s3_creates_a_directory_successfully_arg0">S3 创建目录成功: ${arg0}</string>
+    <string name="ui_shared_copy_end_exception_task_arg0_dest_arg1">共享复制收尾异常: task=${arg0}, dest=${arg1}, </string>
+    <string name="ui_s3_arg0_starts_arg1">S3 ${arg0} 开始: ${arg1}</string>
+    <string name="ui_parsing_task_queue_partition_failed_taskkey_arg0_stage_arg1_file_arg2">解析任务队列分片失败: taskKey=${arg0}, stage=${arg1}, file=${arg2}</string>
+    <string name="ui_file_size_invalid">文件大小无效</string>
+    <string name="ui_get_bookmark_error_arg0">获取书签异常: ${arg0}</string>
+    <string name="ui_empty_request_line">请求行为空</string>
+    <string name="ui_archive_entry_type_invalid">归档条目类型无效</string>
+    <string name="editor_statistics_range_exceeds_file">统计范围超出文件</string>
+    <string name="ui_folder_name_cannot_be_empty">文件夹名称不能为空</string>
+    <string name="ui_network_endpoint_unavailable">网络端点不可用</string>
+    <string name="ui_system_notification_not_established_requestid_arg0">系统通知未建立: requestId=${arg0}</string>
+    <string name="ui_folder_created_successfully">成功创建的文件夹:</string>
+    <string name="ui_archive_header_length_invalid">归档头长度无效</string>
+    <string name="settings_about_software_changelog_preview">- 新增插件市场&#10;- 优化通知中心性能&#10;- 修复部分崩溃问题</string>
+    <string name="ui_disconnect_shared_connection">断开共享连接</string>
+    <string name="ui_shared_traversal_exception_arg0">共享遍历异常: ${arg0}</string>
+    <string name="ui_the_file_has_changed_and_the_content_can_only_be_reviewed_or_saved">源文件已变化，恢复内容只能审阅或另存为</string>
+    <string name="ui_upload_range_exceeds_file_size">上传范围超过文件大小</string>
+    <string name="ui_open_in_the_browser">在浏览器中打开</string>
+    <string name="ui_ignore_files_on_the_current_disk">当前磁盘不支持读取 ignore 文件</string>
+    <string name="ui_upload_permission_request_is_waiting_for_processing">上传权限请求已在等待处理</string>
+    <string name="ui_share_file_in_browser_arg0">单文件分享，在浏览器中打开: ${arg0}</string>
+    <string name="ui_range_write_failed_original_bytes_restored_arg0">范围写入失败，已恢复原始字节：${arg0}</string>
+    <string name="ui_shared_long_flow_download_segment_failed_task_arg0_dest_arg1_error_arg2">共享长流下载分段失败: task=${arg0}, dest=${arg1}, error=${arg2}</string>
+    <string name="ui_shared_connection_exception_arg0">共享连接异常: ${arg0}</string>
+    <string name="ui_the_request_to_access_the_device_has_been_denied">当前设备的访问请求已被拒绝。</string>
+    <string name="ui_device_session_connect_rpc_target_arg0_mode_arg1">设备会话 Connect RPC: target=${arg0} mode=${arg1}</string>
+    <string name="ui_link_sharing_request_processing_exception_arg0">链接分享请求处理异常: ${arg0}</string>
+    <string name="ui_small_files_archived_not_enabled_direction_arg0_arg1">小文件归档未启用: direction=${arg0}-&gt;${arg1}, </string>
+    <string name="ui_linux_desktop_2_5_0_release">Linux 桌面端 2.5.0 发布</string>
+    <string name="ui_select_the_file_to_view_details">选择文件以查看详情</string>
+    <string name="ui_invalid_range_for_local_upload">本地上传范围无效</string>
+    <string name="ui_not_supported_for_deleting_s3_root_directory">不支持删除 S3 根目录</string>
+    <string name="ui_transmission_completed_arg0_result_arg1">传输完成: ${arg0} 结果=${arg1}</string>
+    <string name="ui_personal_settings">个人设置</string>
+    <string name="ui_webdav_stream_download_failed_http_arg0_arg1">WebDav 流式下载失败: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_unable_to_read_the_directory">无法读取目录</string>
+    <string name="ui_device_session_tls_handshake_remote_arg0">设备会话 TLS 握手开始: remote=${arg0}</string>
+    <string name="ui_unknown_error_arg0">未知错误：${arg0}</string>
+    <string name="ui_line_number_must_be_greater_than_or_equal_to_1">行号必须大于或等于 1</string>
+    <string name="ui_device_session_transmission_start_role_arg0_sendwindow_arg1">设备会话传输启动: role=${arg0} sendWindow=${arg1} </string>
+    <string name="ui_account_device_trust_list_expired">账号设备可信列表已过期</string>
+    <string name="ui_page_path">页面路径</string>
+    <string name="ui_read_length_does_not_match">编辑快照读取长度不匹配</string>
+    <string name="ui_link_sharing_without_authentication_html">链接分享未认证(HTML)</string>
+    <string name="ui_read_range_invalid">读取范围无效</string>
+    <string name="editor_snapshot_segment_read_length_mismatch">编辑快照分段读取长度不匹配</string>
+    <string name="ui_the_content_source_does_not_support_writing">当前内容源不支持写入</string>
+    <string name="ui_the_path_cannot_be_accessed">无权访问该路径</string>
+    <string name="ui_get_device_theme_anomaly_arg0">获取设备主题异常: ${arg0}</string>
+    <string name="ui_shared_session_exception_reverted_to_local_disk">共享会话异常，已回退至本地磁盘</string>
+    <string name="ui_webdav_delete_failed_arg0">WebDav 删除失败: ${arg0}</string>
+    <string name="ui_s3_server_does_not_support_copyobject_http_arg0">S3 服务器不支持 CopyObject: HTTP ${arg0}</string>
+    <string name="ui_webdav_created_the_file_successfully_arg0">WebDav 创建文件成功: ${arg0}</string>
+    <string name="ui_the_target_returns_the_webpage_content_and_does_not_save_it_as_a_file">目标返回网页内容，不会将其保存为文件</string>
+    <string name="ui_binding_port_arg0_failed">绑定端口 ${arg0} 失败</string>
+    <string name="ui_replace_the_range_that_exceeds_the_file">替换范围超出文件</string>
+    <string name="ui_the_editor_is_busy">文件编辑器正忙</string>
+    <string name="ui_s3_access_key_cannot_be_empty">S3 Access Key 不能为空</string>
+    <string name="ui_mcp_device_scan_failed_arg0">MCP 设备扫描失败: ${arg0}</string>
+    <string name="ui_get_from_device_id_arg0_name_arg1_type_arg2">链接分享请求 GET / 来自设备: id=${arg0}, name=${arg1}, type=${arg2}</string>
+    <string name="ui_length_of_the_read_data_does_not_match_the_request_range">读取的数据长度与请求范围不匹配</string>
+    <string name="ui_ftp_login_failed">FTP 登录失败</string>
+    <string name="ui_download_process_has_changed_server_content">下载过程中服务器内容发生变化</string>
+    <string name="ui_long_flow_upload_range_abnormal_arg0">长流上传范围异常: ${arg0}</string>
+    <string name="ui_check_path_existence_error_arg0">检查路径存在异常: ${arg0}</string>
+    <string name="ui_read_the_parameter_invalid">读取参数无效</string>
+    <string name="ui_heartbeat_failed_arg0_times">心跳连续失败 ${arg0} 次</string>
+    <string name="ui_device_session_client_tls_complete_host_arg0_alpn_arg1">设备会话客户端 TLS 完成: host=${arg0} alpn=${arg1}</string>
+    <string name="ui_users_have_confirmed_continuing_to_cover_the_download">用户已确认，将继续覆盖下载...</string>
+    <string name="ui_processing_webrtc_answer_failure_remote_arg0_arg1">处理 WebRTC answer 失败: remote=${arg0} ${arg1}</string>
+    <string name="ui_detecting_ios_libsmb2_as_a_stub_placeholder_replace_ios_native_xcframeworks">检测到 iOS libsmb2 是 stub 占位库，请替换 ~/ios-native-xcframeworks/libsmb2.xcframework 为真实 iOS 构建产物</string>
+    <string name="ui_connection_has_been_reset">连接已重置</string>
+    <string name="ui_arg0_loading_failed_arg1_arg2">${arg0} 加载失败: ${arg1}, ${arg2}</string>
+    <string name="ui_covered_old_files_failed">覆盖旧文件失败</string>
+    <string name="ui_insert_into_editor_cache_failed">写入编辑器缓存失败</string>
+    <string name="ui_upload_permission_request_has_been_submitted">上传权限请求已提交</string>
+    <string name="ui_link_share_traversal_failed_arg0">链接分享遍历失败: ${arg0}</string>
+    <string name="ui_remote_path_invalid">远程路径段无效</string>
+    <string name="ui_regular_expressions_cannot_exceed_arg0_characters">正则表达式不能超过 ${arg0} 个字符</string>
+    <string name="ui_webrtc_signaling_arg0">WebRTC信令主动关闭: ${arg0}</string>
+    <string name="ui_bookmark_operation_failed">书签操作失败</string>
+    <string name="ui_replace_range_exceeds_the_limit_for_undo_history_storage_please_reduce_the">本次替换超过撤销历史存储上限，请缩小替换范围</string>
+    <string name="ui_long_range_writing">等长范围写入</string>
+    <string name="ui_upload_of_the_slice_range_invalid">上传分片范围无效</string>
+    <string name="ui_batch_small_files_archive_and_download_failed_http_arg0_arg1">批量小文件归档下载失败: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_end_of_archive_marking_contains_extra_data">归档结束标记后存在多余数据</string>
+    <string name="ui_shared_write_target_already_exists">共享写入目标已存在</string>
+    <string name="ui_check_path_exists_successfully_path_arg0_exists_arg1">检查路径存在成功: path=${arg0}, exists=${arg1}</string>
+    <string name="ui_webdav_upload_failed_arg0">WebDav 上传失败: ${arg0}</string>
+    <string name="ui_webdav_uploaded_successfully_arg0">WebDav 上传成功: ${arg0}</string>
+    <string name="ui_unable_to_restore_logs_to_the_editor">无法写入编辑器恢复日志</string>
+    <string name="ui_send_service_start_failure_notification_arg0">发送服务启动失败通知失败: ${arg0}</string>
+    <string name="ui_file_version_information_cannot_be_read">无法读取文件版本信息</string>
+    <string name="ui_heartbeat_retry_attempt_arg0_arg1_consecutive_failures">心跳重试 (第 ${arg0} 次，连续失败 ${arg1} 次)，</string>
+    <string name="ui_rollback_not_completed_arg0">范围写入失败且回滚未完成：${arg0}</string>
+    <string name="ui_user_data">用户资料</string>
+    <string name="ui_total_folder_count">总文件夹数:</string>
+    <string name="ui_add_file_content_client_path_arg0_contentlength_arg1">追加文件内容（客户端）: path=${arg0}, contentLength=${arg1}</string>
+    <string name="ui_unable_to_create_a_cache_directory_for_thumbnails">无法创建缩略图缓存目录</string>
+    <string name="ui_wait_for_the_other_partys_agreement">等待对方同意</string>
+    <string name="ui_single_batch_read_of_large_data">单次流式读取过大</string>
+    <string name="ui_device_session_file_stream_concurrency_limit_exceeded_arg0_kind_arg1">设备会话文件流超过并发上限: stream=${arg0} kind=${arg1} </string>
+    <string name="ui_split_size_invalid">分片大小无效</string>
+    <string name="ui_gbk_mapping_resource_incomplete">GBK 映射资源不完整</string>
+    <string name="ui_the_device_is_offline">目标设备已离线</string>
+    <string name="ui_unauthorised_webrtc_connection_request">未获授权的 WebRTC 连接请求</string>
+    <string name="ui_the_range_backup_cannot_be_written">无法写入范围备份</string>
+    <string name="ui_device_query_file_information_failed_arg0">设备查询文件信息失败: ${arg0}</string>
+    <string name="ui_device_session_scheduling_starts">设备会话对端调度启动</string>
+    <string name="ui_missing_slice_size">缺少分片大小</string>
+    <string name="ui_download_editor_cache_failed">下载编辑器缓存失败</string>
+    <string name="ui_save_as_failed">另存为失败</string>
+    <string name="ui_shared_renaming_of_parameters_is_invalid">共享重命名参数无效</string>
+    <string name="ui_share_files_only_support_reading">分享文件仅支持读取</string>
+    <string name="ui_shared_file_download_error_task_arg0_dest_arg1_error_arg2">共享文件下载异常: task=${arg0}, dest=${arg1}, error=${arg2}</string>
+    <string name="ui_http_webrtc_signaling_failed">HTTP WebRTC 信令发送失败</string>
+    <string name="ui_shared_upload_target_does_not_exist_please_retry_from_the_first_block">共享上传临时目标不存在，请从首块重试</string>
+    <string name="ui_the_file_is_deleted_during_upload">源文件在上传过程中消失</string>
+    <string name="ui_continue_with_the_enter_key_or_press_any_other_key_to_cancel_the_operation">按回车键继续，或按任意其他键取消操作...</string>
+    <string name="ui_start_the_simple_sharing_server_port_arg0">启动简易分享服务端口 ${arg0}</string>
+    <string name="ui_file_not_initialized">文件尚未初始化</string>
+    <string name="ui_the_disk_does_not_support_range_reading">当前磁盘不支持范围读取</string>
+    <string name="ui_link_share_unauthenticated_api">链接分享未认证(API)</string>
+    <string name="ui_create_folder_failed_http_arg0_arg1">创建文件夹失败: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_remove_directory_client_path_arg0">删除目录（客户端）: path=${arg0}</string>
+    <string name="ui_device_session_closed">设备会话对端关闭</string>
+    <string name="ui_search_results_exceed_the_file_range">搜索结果已超出文件范围</string>
+    <string name="ui_read_file_line_failed_http_arg0_arg1">读取文件行失败: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_append_failed">追加失败</string>
+    <string name="ui_upload_path_invalid">上传路径无效</string>
+    <string name="ui_cannot_write_to_the_index_cache">无法写入行索引缓存</string>
+    <string name="ui_device_session_rejected_connection_missing_alpn_folderspan_1_remote_arg0">设备会话拒绝连接: 缺少 ALPN folderspan/1 remote=${arg0}</string>
+    <string name="ui_webrtc_connection_failed_arg0">WebRTC信令连接失败: ${arg0}</string>
+    <string name="ui_ignore_unauthorized_offer_remote_arg0">忽略未授权 offer: remote=${arg0}</string>
+    <string name="ui_smb_server_does_not_support_remote_replication_arg0">SMB 服务器不支持远程复制: ${arg0}</string>
+    <string name="ui_paths_and_file_names_cannot_be_empty">路径和文件名不能为空</string>
+    <string name="ui_upload_editing_content_failed">上传编辑内容失败</string>
+    <string name="ui_the_file_does_not_exist">源文件不存在</string>
+    <string name="ui_file_type_text">文本文件</string>
+    <string name="ui_process_path">处理路径:</string>
+    <string name="ui_device_session_receives_trailer_stream_arg0">设备会话收到 trailer: stream=${arg0}</string>
+    <string name="ui_s3_upload_skip_server_complete_arg0">S3 上传跳过(服务端已完整): ${arg0}</string>
+    <string name="ui_linkshare_does_not_support_deleting">LinkShare 不支持删除</string>
+    <string name="ui_replace_the_single_page_text_with_a_range_that_exceeds_the_safe_editing">替换后的单页文本超过安全编辑上限，请缩小替换范围</string>
+    <string name="ui_deleted_directory_successfully_path_arg0">删除目录成功: path=${arg0}</string>
+    <string name="ui_write_application_internal_notification_failed_arg0">写入应用内通知失败: ${arg0}</string>
+    <string name="ui_server_certificate_is_empty">服务端证书为空</string>
+    <string name="ui_linkshare_does_not_support_creating_files">LinkShare 不支持创建文件</string>
+    <string name="ui_no_files">暂无文件</string>
+    <string name="ui_get_file_information_by_path_and_name_arg0_arg1">按路径+名称获取文件信息: ${arg0}/${arg1}</string>
+    <string name="ui_missing_file_size">缺少文件大小</string>
+    <string name="legacy_connection_request_pattern">^(.+) 请求与您建立连接。$</string>
+    <string name="ui_unsupported_newline_conversion_target">不支持的换行转换目标</string>
+    <string name="ui_shared_traversal_request_exception">共享遍历请求异常</string>
+    <string name="ui_archive_files_exceeding_the_threshold">归档文件超过小文件阈值</string>
+    <string name="ui_api_list_response_count_arg0">API 列表响应: count=${arg0}</string>
+    <string name="ui_archive_source_path_cannot_be_empty">归档源路径不能为空</string>
+    <string name="ui_link_share_script_failed_directory_count">创建失败的文件夹:</string>
+    <string name="ui_download_path_exceeds_the_target_directory">下载路径超出目标目录</string>
+    <string name="ui_file_line_read_exception_arg0">读取文件行异常: ${arg0}</string>
+    <string name="ui_no_matching_file_or_folder_found">未找到匹配的文件或文件夹</string>
+    <string name="ui_create_a_bookmark_successfully">创建书签成功</string>
+    <string name="ui_shared_auto_save_get_root_list_failed_deviceid_arg0_message_arg1">共享自动保存获取根列表失败: deviceId=${arg0}, message=${arg1}</string>
+    <string name="ui_number_of_entries_exceeds_the_limit">归档条目数量超过限制</string>
+    <string name="ui_rename_request_client_count_arg0">重命名请求（客户端）: count=${arg0}</string>
+    <string name="ui_rename_failed">重命名失败</string>
+    <string name="ui_webrtc_signaling_receiver_arg0_payloadlen_arg1">WebRTC信令接收: ${arg0} payloadLen=${arg1}</string>
+    <string name="ui_shared_path_invalid">共享路径无效</string>
+    <string name="network_s3_multipart_upload_failed">S3 上传分片失败</string>
+    <string name="ui_no_image_decoding_is_possible">无法解码图片</string>
+    <string name="ui_arg0_folders_arg1_files">${arg0} 个文件夹 · ${arg1} 个文件</string>
+    <string name="ui_webrtc_signaling_is_connected_arg0">WebRTC信令已连接: ${arg0}</string>
+    <string name="ui_batch_small_files_uploaded_with_an_exception_arg0">批量小文件归档上传异常: ${arg0}</string>
+    <string name="ui_secret_key_cannot_be_empty">S3 Secret Key 不能为空</string>
+    <string name="ui_can_the_current_shared_content_be_saved_as_a_zip_file">可以将当前共享内容打包保存为 ZIP。</string>
+    <string name="ui_upload_of_chunk_data_length_mismatch">上传分片数据长度不匹配</string>
+    <string name="ui_failed_to_generate_theme_style_arg0">生成主题样式失败: ${arg0}</string>
+    <string name="ui_input_data_range_is_not_continuous">写入的数据范围不连续</string>
+    <string name="ui_401_unauthorized_request_terminated">401 Unauthorized，已终止该请求</string>
+    <string name="ui_remove_bookmark_failure_arg0">删除书签失败: ${arg0}</string>
+    <string name="ui_device_connection_request_failed_http_arg0_arg1">设备连接请求失败: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_rename_exception_arg0">重命名异常: ${arg0}</string>
+    <string name="ui_failed_to_create_parent_directory">S3 创建父目录失败</string>
+    <string name="ui_s3_upload_successful_arg0">S3 上传成功: ${arg0}</string>
+    <string name="ui_append_history_failure_id_arg0">追加分享历史失败: id=${arg0}</string>
+    <string name="ui_path_does_not_exist">路径不存在</string>
+    <string name="ui_reading_chunk_failed_expected_arg0_bytes_actual_arg1_bytes">读取分片失败: 期望 ${arg0} 字节，实际 ${arg1} 字节</string>
+    <string name="ui_long_flow_upload_not_completed_revert_to_chunk_upload_arg0">长流上传未完成，回退分片上传: ${arg0}</string>
+    <string name="ui_screen_is_on">屏幕常亮</string>
+    <string name="ui_web_thumbnail_requires_byte_source">Web 缩略图需要字节源</string>
+    <string name="ui_copy_path_cannot_be_empty">复制路径不能为空</string>
+    <string name="ui_bookmarks_do_not_exist">书签不存在</string>
+    <string name="ui_link_to_share_device_information_invalid_missing_user_agent">链接分享设备信息无效，缺少 User-Agent</string>
+    <string name="ui_service_handles_exceptions">服务处理异常</string>
+    <string name="ui_clear_folderspan_local_data_failed">清理 FolderSpan 本地数据失败</string>
+    <string name="ui_ftp_command_failed_arg0">FTP 命令失败: ${arg0}</string>
+    <string name="ui_webrtc_server_address_cannot_be_empty">浏览器 WebRTC 服务器地址不能为空</string>
+    <string name="ui_open_directory_arg0">单目录分享，打开目录: ${arg0}</string>
+    <string name="ui_unauthorized_access">未授权访问</string>
+    <string name="ui_static_resources">静态资源</string>
+    <string name="ui_read_failed_to_read_missing_blocks">读取缺块失败</string>
+    <string name="ui_start_downloading_files_and_creating_directories_to_the_current_folder">开始下载文件和创建目录到当前文件夹...</string>
+    <string name="ui_the_goal_is_not_the_directory_arg0">目标不是目录: ${arg0}</string>
+    <string name="ui_shared_long_flow_download_error_arg0">共享长流下载异常: ${arg0}</string>
+    <string name="ui_symbol_links_cannot_be_used_as_directory_access">符号链接不能作为目录访问</string>
+    <string name="ui_create_file_client_count_arg0">创建文件（客户端）: count=${arg0}</string>
+    <string name="ui_system_notification_failed_requestid_arg0_error_arg1">发送系统通知失败: requestId=${arg0}, error=${arg1}</string>
+    <string name="ui_log_file_recovery_failed">读取编辑器恢复日志失败</string>
+    <string name="ui_path_operation_failed">路径操作失败</string>
+    <string name="ui_device_session_tls_handshake_failed_remote_arg0">设备会话 TLS 握手失败: remote=${arg0}</string>
+    <string name="ui_batch_storage_cannot_be_written">暂存批次不可写</string>
+    <string name="ui_start_device_connection_id_arg0_name_arg1">发起设备连接: id=${arg0}, name=${arg1}</string>
+    <string name="ui_target_device_for_batch_creating_folders_is_inconsistent">批量创建文件夹的目标设备不一致</string>
+    <string name="ui_device_session_is_bound_id_arg0">设备会话已绑定: id=${arg0}</string>
+    <string name="ui_once_the_read_range_cannot_exceed_4_mib">单次读取范围不能超过 4 MiB</string>
+    <string name="ui_shared_read_range_exceeds_single_block_limit_arg0">共享读取范围超过单块限制: ${arg0}</string>
+    <string name="ui_upload_chunk_write_failed_path_arg0_idx_arg1">上传分块写入失败: path=${arg0}, idx=${arg1}, </string>
+    <string name="ui_keywords_cannot_be_empty">关键词不能为空</string>
+    <string name="ui_no_right_to_share_this_path">无权分享该路径</string>
+    <string name="ui_shared_break_notification_failed_arg0">共享断开通知失败: ${arg0}</string>
+    <string name="ui_start_shared_connection_deviceid_arg0_baseurl_arg1">发起共享连接: deviceId=${arg0}, baseUrl=${arg1}</string>
+    <string name="ui_replace_file_failed">替换文件失败</string>
+    <string name="ui_edit_content_over_the_declared_size">编辑内容超过声明大小</string>
+    <string name="ui_manual_ip_session_connection_host_arg0_port_arg1">手动 IP 会话连接: host=${arg0} port=${arg1}</string>
+    <string name="ui_the_target_content_source_does_not_support_streaming_write_operations">目标内容源不支持流式写入</string>
+    <string name="ui_target_path_cannot_be_empty">S3 目标路径不能为空</string>
+    <string name="ui_load_shared_styles_failed_arg0">加载共享样式失败: ${arg0}</string>
+    <string name="ui_the_goal_is_not_a_file">目标不是文件</string>
+    <string name="ui_no_target_device_selected">未选择已连接的目标设备</string>
+    <string name="ui_s3_continuation_failed_uploadid_is_empty">S3 续传失败: UploadId 为空</string>
+    <string name="ui_start_transmission_arg0_size_arg1">开始传输: ${arg0} 大小=${arg1}</string>
+    <string name="ui_read_range_too_large_for_editing_snapshot">编辑快照单次读取范围过大</string>
+    <string name="ui_download_completed_but_the_temporary_file_cannot_be_opened">下载完成，但无法打开临时文件</string>
+    <string name="ui_shared_upload_range_invalid">共享上传范围无效</string>
+    <string name="ui_device_session_read_stream_failed_arg0_path_arg1_message_arg2">设备会话读流失败: stream=${arg0} path=${arg1} message=${arg2}</string>
+    <string name="ui_linkshare_does_not_support_writing_files">LinkShare 不支持写入文件</string>
+    <string name="ui_write_failed">写入失败</string>
+    <string name="ui_ftp_download_failed_arg0">FTP 下载失败: ${arg0}</string>
+    <string name="ui_current_browser_does_not_support_zip_download">当前浏览器不支持 ZIP 下载</string>
+    <string name="ui_unable_to_execute_ftp_server_replication_arg0">无法执行 FTP 服务端复制，${arg0}</string>
+    <string name="ui_failed_to_delete_directory_http_arg0_arg1">删除目录失败: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_failed_to_traverse">遍历失败</string>
+    <string name="ui_the_directory_does_not_exist">该目录并不存在</string>
+    <string name="network_s3_copy_failed_incomplete_result">S3 复制失败: CopyObjectResult 不完整</string>
+    <string name="ui_device_copy_file_failed_arg0">设备复制文件失败: ${arg0}</string>
+    <string name="ui_item_count_arg0">${arg0} 项</string>
+    <string name="ui_gbk_mapping_resource_damaged">GBK 映射资源损坏</string>
+    <string name="ui_device_internal_copy_client_src_arg0_dest_arg1">设备内复制（客户端）: src=${arg0}, dest=${arg1}</string>
+    <string name="webrtc_join_room_required">请先加入房间</string>
+    <string name="ui_insert_block_failed">写入块失败</string>
+    <string name="ui_heartbeat_failed_consecutively_arg0_times_stopping_arg1">心跳连续失败 ${arg0} 次，停止: ${arg1}</string>
+    <string name="ui_error_cannot_parse_path">错误: 无法解析路径</string>
+    <string name="error_device_file_write_permission_denied">没有权限写入该文件</string>
+    <string name="ui_file_name_invalid">文件名不合法</string>
+    <string name="ui_no_permission_to_read_space_information">没有权限读取空间信息</string>
+    <string name="ui_shared_goals_do_not_support_creating_folders">共享目标不支持创建文件夹</string>
+    <string name="ui_webdav_creates_file_failed_http_arg0_arg1">WebDav 创建文件失败: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_device_session_receives_goaway_remote_arg0">设备会话收到 GOAWAY: remote=${arg0}</string>
+    <string name="ui_flow_write_range_exceeds_the_devices_direct_stream_limit_arg0">流式写入范围超过设备直连长流限制: ${arg0}</string>
+    <string name="ui_get_root_path_failed_http_arg0_arg1">获取根路径失败: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_webdav_download_start_arg0">WebDav 下载开始: ${arg0}</string>
+    <string name="error_share_upload_publish_failed">共享上传发布失败</string>
+    <string name="ui_shared_read_range_failed_arg0">共享读取范围失败: ${arg0}</string>
+    <string name="ui_unable_to_allocate_simplified_image_pixels">无法分配缩略图像素</string>
+    <string name="ui_device_session_write_stream_prepare_failed_arg0_path_arg1_message_arg2">设备会话写流准备失败: stream=${arg0} path=${arg1} message=${arg2}</string>
+    <string name="ui_s3_creates_a_file_failure">S3 创建文件失败</string>
+    <string name="ui_tls_write_error">TLS 写入失败</string>
+    <string name="ui_s3_create_partition_upload_failed_uploadid_is_empty">S3 创建分片上传失败: UploadId 为空</string>
+    <string name="ui_search_results_are_expired_please_re_search">文本搜索结果已过期，请重新搜索</string>
+    <string name="ui_the_path_does_not_exist_redirecting_to_the_root_directory_arg0">共享路径不存在，重定向到根目录: ${arg0}</string>
+    <string name="ui_heartbeat_request_failed_http_arg0_arg1">心跳请求失败: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_read_range_offset_discontinuous">读取范围偏移不连续</string>
+    <string name="ui_match_items_exceeding_arg0_count_please_adjust_the_replacement_range">匹配项超过 ${arg0} 个，请缩小替换范围</string>
+    <string name="ui_folder_request_terminated_arg0">创建文件夹请求已终止: ${arg0}</string>
+    <string name="ui_image_source_file_too_large">缩略图源文件过大</string>
+    <string name="ui_not_found_to_share_device_arg0">未找到分享设备: ${arg0}</string>
+    <string name="ui_flow_relay_failed">流式中继失败</string>
+    <string name="ui_account_device_auto_connect_is_disabled">账号设备自动连接已关闭</string>
+    <string name="ui_failed_to_generate_theme_configuration_style_arg0">生成主题配置样式失败: ${arg0}</string>
+    <string name="ui_shared_copy_arg0_arg1">共享复制: ${arg0} -&gt; ${arg1}</string>
+    <string name="ui_get_device_theme_isdark_arg0">获取设备主题 (isDark=${arg0})</string>
+    <string name="ui_device_session_rpc_send_method_arg0_payload_arg1">设备会话 RPC 发送: method=${arg0} payload=${arg1}</string>
+    <string name="ui_archive_upload_must_use_a_streaming_request_body">归档上传必须使用流式请求体</string>
+    <string name="ui_the_file_name_is_already_present_and_cannot_be_renamed">目标文件名已存在，无法重命名</string>
+    <string name="ui_clipboard_file_reading_failed_type_arg0">剪贴板文件读取失败: type=${arg0}</string>
+    <string name="ui_shared_long_flow_download_failed_http_arg0_arg1">共享长流下载失败: HTTP ${arg0} ${arg1}</string>
+    <string name="ui_archive_entry_length_does_not_match">归档条目长度不匹配</string>
+    <string name="ui_complete_backup_read_length_mismatch">完整备份读取长度不匹配</string>
+    <string name="ui_write_the_parameter_invalid">写入参数无效</string>
+    <string name="ui_http_webrtc_signaling_is_connected_arg0_client_arg1_role_arg2">HTTP WebRTC 信令已连接: ${arg0} client=${arg1} role=${arg2}</string>
+    <string name="error_web_file_name_empty">文件名不能为空</string>
+    <string name="ui_creating_file_error_arg0">创建文件异常: ${arg0}</string>
+    <string name="ui_heartbeat_failed_to_connect_multiple_times_within_arg0_seconds">心跳在 ${arg0} 秒内多次连接失败</string>
+    <string name="ui_download_arg0">下载 ${arg0}</string>
+    <string name="ui_archive_upload_target_path_cannot_be_empty">归档上传目标路径不能为空</string>
+    <string name="ui_long_flow_download_range_anomaly_arg0">长流下载范围异常: ${arg0}</string>
+    <string name="ui_heartbeat_first_retry_arg0_after_failure">心跳首次连接重试 ${arg0} 次后仍失败</string>
+    <string name="ui_test_user_facing_copy_plugin_cards_should_not_display_internal_plugin_numbers">插件卡片不应展示内部插件编号。</string>
+    <string name="ui_test_task_result_screen_first">第一条</string>
+    <string name="ui_test_file_bookmark_state_project_2">项目2</string>
+    <string name="ui_test_task_failure_support_batch_copy_failed_2_entries_failed_the_first">批量复制部分失败：2 个条目失败；首个失败项：/target/.codex；错误：权限不足：没有权限。请检查远端设备授权或系统文件权限。</string>
+    <string name="ui_test_task_result_screen_second_line">第二条</string>
+    <string name="ui_test_task_failure_support_downloading_file_storage_emulated_0_download_file">/storage/emulated/0/Download/file.txt: 正在打包</string>
+    <string name="ui_test_default_sync_snapshots_already_shared">已有分享</string>
+    <string name="ui_test_user_profile_state_widget_unable_to_read">暂时无法读取</string>
+    <string name="ui_test_task_state_completion_cleanup_completed_validation">完成校验</string>
+    <string name="ui_test_device_connection_failure_dialog_certificate_fingerprint_has_changed">证书指纹已变更</string>
+    <string name="ui_test_onboarding_pages_share_results">分享结果</string>
+    <string name="ui_test_task_progress_support_10_5_items_s">10.5 项/s</string>
+    <string name="ui_test_about_software_screen_optimize_the_performance_of_the_notification">优化通知中心性能</string>
+    <string name="ui_test_feedback_mapper_chinese_category_json">{&quot;data&quot;:{&quot;list&quot;:[{&quot;key&quot;:&quot;&quot;,&quot;label&quot;:&quot;ignored&quot;},{&quot;key&quot;:&quot;bug&quot;,&quot;label&quot;:&quot;问题&quot;}]}}</string>
+    <string name="ui_test_editor_text_codec_multilingual_emoji_sample">FolderSpan 中文 😀</string>
+    <string name="ui_test_task_failure_support_the_file_is_being_packed">正在打包 folder/file.txt</string>
+    <string name="ui_test_web_rtc_room_state_there_is_a_room">已存在房间</string>
+    <string name="ui_test_device_message_chinese_emoji">你🙂</string>
+    <string name="ui_test_localized_message_serialization_return_from_the_remote_e_custom">远端返回：E_CUSTOM</string>
+    <string name="ui_test_web_rtc_room_manage_screen_confirm_deleting_3_selected_rooms">确认删除已选 3 个房间吗？</string>
+    <string name="ui_test_network_copy_to_batch_upload_failed">批量上传部分失败</string>
+    <string name="ui_test_network_copy_to_batch_download_failed">批量下载部分失败</string>
+    <string name="ui_test_file_editor_content_source_fixtures_test_injection_range_written_failed">测试注入范围写入后失败</string>
+    <string name="ui_test_network_client_testing_protocol_unavailable">测试协议不可用</string>
+    <string name="ui_test_http_server_start_error_service_started_failed">服务启动失败</string>
+    <string name="ui_test_user_notification_mapper_view_tickets"> 查看工单 </string>
+    <string name="ui_test_file_state_property_summarizer_count_canceled">统计取消</string>
+    <string name="ui_test_user_profile_page_device_text_identifier">标识</string>
+    <string name="ui_test_file_runtime_task_executor_recovery_route_file_deletion_failed">单个源文件删除失败</string>
+    <string name="ui_test_user_facing_copy_network_failure_text_should_not_use_english_technical">网络失败文案不应使用英文技术描述。</string>
+    <string name="ui_test_web_rtc_room_state_common_room">普通房间</string>
+    <string name="ui_test_task_failure_support_transmission_progress_50_15_30_speed_1_mb_s">传输进度 50% (15/30), 速度 1 MB/s, 剩余 1 秒</string>
+    <string name="ui_test_file_task_directory_queue_executor_should_not_create_in_batches">不应逐项创建</string>
+    <string name="ui_test_user_profile_view_model_remove_device_should_not_request_device_list">不应该请求设备列表。</string>
+    <string name="ui_test_clipboard_url_download_policy_report_2026_pdf">报告 2026.pdf</string>
+    <string name="ui_test_personal_settings_view_model_clone_source_device_description">源设备描述</string>
+    <string name="ui_test_link_share_route_dispatcher_jvm_home">首页&lt;/a&gt;</string>
+    <string name="ui_test_device_settings_sync_service_local_document_remote_copy">本地文档远端副本</string>
+    <string name="ui_test_pro_api_cache_aes_gcm_not_found_proapicachecrypto_kt">找不到 ProApiCacheCrypto.kt</string>
+    <string name="ui_test_clipboard_url_download_engine_should_not_retry">不应重试</string>
+    <string name="ui_test_pro_snackbar_confirm_coverage">确认覆盖？</string>
+    <string name="ui_test_permission_reminder_notification_completed_3_synchronized_tasks">已完成 3 项同步任务</string>
+    <string name="ui_test_web_rtc_room_state_invalid_room">无效房间</string>
+    <string name="ui_test_onboarding_pages_cloud">云端</string>
+    <string name="ui_test_task_runtime_metric_mode_item"> 项/s</string>
+    <string name="ui_test_editor_text_codec_gbk_chinese_sample">A中文Z</string>
+    <string name="ui_test_notification_route_registry_pattern">模式</string>
+    <string name="ui_test_task_failure_support_1_sec">1 秒</string>
+    <string name="ui_test_request_notification_dispatcher_test_equipment_2">测试设备 2</string>
+    <string name="ui_test_share_download_script_resource_rem_declaration_of_global_variable">rem 声明全局变量</string>
+    <string name="ui_test_index_template_aria_label_in_the_browser_open_report_1_pdf">aria-label=&quot;在浏览器中打开 报告 1.pdf&quot;</string>
+    <string name="ui_test_multi_peer_web_rtc_controller_user_canceled_transmission">用户取消传输</string>
+    <string name="ui_test_file_endpoint_gateway_no_permission_to_access_the_file_system">没有权限访问文件系统</string>
+    <string name="ui_test_sync_state_target_device_not_connected">已跳过：目标设备未连接</string>
+    <string name="ui_test_localized_message_serialization_file_sharing_service_started_failed">File sharing service启动失败</string>
+    <string name="ui_test_file_state_property_summarizer_platform_refuses_to_recycle">平台拒绝回收</string>
+    <string name="ui_test_welcome_agreement_screen_local_file">本地文件</string>
+    <string name="ui_test_settings_sync_whitelist_not_found_docs_product_settings_sync_whitelist">找不到 docs/product/settings-sync-whitelist.md</string>
+    <string name="ui_test_task_progress_support_the_data_to_be_deleted_is_being_retrieved_64">正在获取需要删除的数据：已发现 64 项</string>
+    <string name="ui_test_file_editor_document_a">A&#10;中</string>
+    <string name="ui_test_notification_route_registry_type_routing">类型路由</string>
+    <string name="ui_test_ios_tls_identity_file_store_invalid_or_damaged">无效或已损坏</string>
+    <string name="ui_test_task_progress_support_creating_folder_target_new_folder">正在创建文件夹：/target/new-folder</string>
+    <string name="ui_test_network_copy_to_s3_query_failed_http_403">S3 查询对象失败: HTTP 403</string>
+    <string name="ui_test_sync_state_target_network_drive_not_connected">目标网络盘未连接</string>
+    <string name="ui_test_notification_route_registry_quantity">数量</string>
+    <string name="ui_test_localized_message_serialization_file_sharing_service_failed_to_start">文件共享服务启动失败</string>
+    <string name="ui_test_file_editor_document_insert_interrupt">写入中断</string>
+    <string name="ui_test_web_rtc_room_state_testing_room">测试房间</string>
+    <string name="ui_test_welcome_agreement_screen_do_not_automatically_upload">不会主动上传</string>
+    <string name="ui_test_profile_avatar_control_avatar_address">头像地址</string>
+    <string name="ui_test_device_path_service_restricted_role">受限角色</string>
+    <string name="ui_test_request_notification_dispatcher_this_notification_will_not_appear_in">这条通知不会显示在应用内，也不会发送系统通知</string>
+    <string name="ui_test_large_file_search_engine_hello">你好</string>
+    <string name="ui_test_clipboard_snapshot_dispatcher_https_example_com_file_zip">说明 https://example.com/file.zip</string>
+    <string name="ui_test_file_runtime_task_executor_recovery_route_server_replication_failed">服务端复制失败</string>
+    <string name="ui_test_webrtc_device_message_whitespace_html_chinese_emoji">  你好🙂&#10;&lt;em&gt;literal&lt;/em&gt;  </string>
+    <string name="ui_test_web_rtc_room_state_updated_room">更新后房间</string>
+    <string name="ui_test_link_share_file_presentation_test">测试</string>
+    <string name="ui_test_task_progress_support_the_data_to_be_copied_is_being_retrieved_128">正在获取需要复制的数据：已发现 128 项</string>
+    <string name="ui_test_device_settings_sync_service_local_download">本地下载</string>
+    <string name="ui_test_pro_snackbar_trimmed_saved_successfully_message">  保存成功  </string>
+    <string name="ui_test_editor_text_codec_a_b">A中B</string>
+    <string name="ui_test_task_progress_support_24_4_items_s">24.4 项/s</string>
+    <string name="ui_test_file_editor_document_read_the_interruption">读取中断</string>
+    <string name="ui_test_editor_text_codec_chinese_sample">中文</string>
+    <string name="ui_test_feedback_page_compose_first_ticket_detail_should_be_loaded_when">首条工单详情应在进入页面时加载</string>
+    <string name="ui_test_clipboard_url_download_engine_unknown_total_size_should_not_initiate">未知总大小时不应发起分段请求</string>
+    <string name="ui_test_default_sync_snapshots_share_files">分享文件</string>
+    <string name="ui_test_sync_state_ignore_discovery_jvm_source_directory_does_not_contain">来源目录中不存在 Ignore 文件：.dockerignore</string>
+    <string name="ui_test_device_settings_sync_service_log">日志</string>
+    <string name="ui_test_external_file_import_models_should_not_create_tasks">不应创建任务</string>
+    <string name="ui_test_welcome_agreement_screen_local_network">局域网</string>
+    <string name="ui_test_task_state_completion_cleanup_old_failure">旧失败</string>
+    <string name="ui_test_about_software_screen_new_plugin_market">新增插件市场</string>
+    <string name="ui_test_device_bookmark_service_first_item">第一项</string>
+    <string name="ui_test_device_connection_failure_dialog_confirm_this_is_the_same_trustworthy">确认这是同一台可信设备</string>
+    <string name="ui_test_web_rtc_room_manage_screen_confirm_deleting_office">确认删除“Office”吗？</string>
+    <string name="ui_test_device_session_batch_result_batch_request_failed">批量请求失败</string>
+    <string name="ui_test_task_failure_support_no_permissions_no_permissions_please_check_remote">权限不足：没有权限。请检查远端设备授权或系统文件权限。</string>
+    <string name="ui_test_index_template_aria_label_download_gradle_properties">aria-label=&quot;下载 gradle.properties&quot;</string>
+    <string name="ui_test_device_batch_selection_default_role">默认角色</string>
+    <string name="ui_test_device_messages_screen_you">A你😀</string>
+    <string name="ui_test_test_path_permissions_test_root_permission">测试根路径权限</string>
+    <string name="ui_test_network_copy_to_the_network_connection_has_been_interrupted">网络连接已中断</string>
+    <string name="ui_test_jvm_server_side_copy_support_the_test_will_not_read_sftp_client">测试不会读取 SFTP client</string>
+    <string name="ui_test_localized_message_serialization_connection_refused_to_laptop">无法连接到 Laptop: Connection refused</string>
+    <string name="ui_test_clipboard_file_paste_controller_should_not_import">不应导入</string>
+    <string name="ui_test_user_facing_copy_plugin_cards_should_not_display_internal_author_ids">插件卡片不应展示内部作者编号。</string>
+    <string name="ui_test_task_failure_support_no_permission_no_permission_to_write_to_that_path">权限不足：没有权限写入该路径。请检查远端设备授权或系统文件权限。</string>
+    <string name="ui_test_device_settings_sync_service_local_document">本地文档</string>
+    <string name="ui_test_task_failure_support_401_unauthorized_request_terminated">401 Unauthorized，已经终止该请求</string>
+    <string name="ui_test_about_software_screen_add_plugin_market_optimize_notification_center">- 新增插件市场&#10;* 优化通知中心性能&#10;• 修复部分崩溃问题</string>
+    <string name="ui_test_status_widget_retry">请稍后重试</string>
+    <string name="ui_test_onboarding_pages_effective_period">有效期</string>
+    <string name="ui_test_clipboard_url_download_engine_unexpected_range">意外范围</string>
+    <string name="ui_test_link_share_route_dispatcher_jvm_enter_the_correct_password">请输入正确密码</string>
+    <string name="ui_test_file_runtime_task_executor_recovery_route_file_copy_failed">单个文件复制失败</string>
+    <string name="ui_test_network_copy_to_this_is_skipped">已跳过此项</string>
+    <string name="ui_test_index_template_report_1_pdf">报告 1.pdf</string>
+    <string name="ui_test_request_notification_dispatcher_backend_equipment">后台设备</string>
+    <string name="ui_test_task_progress_support_0_0_items_s">0.0 项/s</string>
+    <string name="ui_test_http_server_start_error_port_1204_is_already_occupied_please_change">端口 1204 已被占用，请在设置中更换端口后重试，或关闭占用端口的应用。</string>
+    <string name="ui_test_task_failure_support_downloading_file_from_storage_emulated_0_download">正在打包 /storage/emulated/0/Download/file.txt</string>
+    <string name="ui_test_file_editor_document_disk_space_is_insufficient">磁盘空间不足</string>
+    <string name="ui_test_editor_file_statistics_analyzer_chinese">中</string>
+    <string name="ui_test_index_template_download_report_1_pdf">download=&quot;报告 1.pdf&quot;</string>
+    <string name="ui_test_file_editor_document_tail">aaa中tail</string>
+    <string name="ui_test_web_rtc_room_state_room_c">房间 C</string>
+    <string name="ui_test_device_settings_sync_service_remote_directory">远端目录</string>
+    <string name="ui_test_device_message_transfer_coordinator_literal">  你🙂&#10;&lt;em&gt;literal&lt;/em&gt;  </string>
+    <string name="ui_test_user_facing_copy_unknown_failure_message_should_not_use_english">未知失败文案不应使用英文技术描述。</string>
+    <string name="ui_test_task_state_completion_cleanup_upload_progress_100">上传进度 100%</string>
+    <string name="ui_test_device_bookmark_service_second_term">第二项</string>
+    <string name="ui_test_file_state_network_copy_fallback_the_server_does_not_support_direct">服务器不支持直接复制</string>
+    <string name="ui_test_device_connection_failure_dialog_testing_equipment">测试设备</string>
+    <string name="ui_test_task_failure_support_transmission_progress_50_1_2_speed_1_mb_s">传输进度 50% (1/2), 速度 1 MB/s, 剩余 1 秒</string>
+    <string name="ui_test_file_editor_content_source_fixtures_test_cancel_flow_replacement">测试取消流式替换</string>
+    <string name="ui_test_android_view_intent_security_process_drag_and_drop_import_across">&#10;    /**&#10;     * 处理跨应用拖拽导入</string>
+    <string name="ui_test_settings_sync_whitelist_is">是</string>
+    <string name="ui_test_device_path_service_test_path_permissions">测试路径权限</string>
+    <string name="ui_test_file_utils_jvm_after_writing_the_first_block_the_final_file_size">首块写入后不应把最终文件大小提前铺满</string>
+    <string name="ui_test_about_software_screen_fix_the_crash_issue">修复部分崩溃问题</string>
+    <string name="ui_test_editor_text_codec_unicode_chinese_emoji_sample">A中文😀Z</string>
+    <string name="ui_test_user_facing_copy_the_content_of_the_page_should_not_be_repeated_and">页面内容不应重复显示和标题相同的文案。</string>
+    <string name="ui_test_localized_message_serialization_port_12040_is_already_occupied_please">端口 12040 已被占用，请在设置中更换端口后重试，或关闭占用端口的应用。</string>
+    <string name="ui_test_task_failure_support_write_error">/storage/emulated/0/node_modules: 写入失败</string>
+    <string name="ui_test_link_share_route_dispatcher_jvm_hi_folderspan">你好，FolderSpan</string>
+    <string name="ui_test_device_bookmark_service_updated_bookmarks">已更新书签</string>
+    <string name="ui_test_request_notification_dispatcher_event_backend">后台事件</string>
+    <string name="ui_test_file_editor_document_a_b_c">A中B中C</string>
+    <string name="ui_test_link_share_route_dispatcher_jvm_already_completed_shard_uploads_should">已登记的未完成分片上传应被清理</string>
+    <string name="ui_test_welcome_agreement_screen_active">主动</string>
+    <string name="ui_test_feedback_api_service_creenshot_png">截图.png</string>
+    <string name="ui_test_pro_network_headers_chinese_message_json">{&quot;message&quot;:&quot;你好&quot;}</string>
+    <string name="ui_test_file_editor_content_source_fixtures_test_injection_of_stream">测试注入流式替换失败</string>
+    <string name="ui_test_index_template_data">资料</string>
+    <string name="ui_test_file_state_property_summarizer_ordinary_files_should_not_initiate">普通文件不应启动目录遍历</string>
+    <string name="ui_test_index_template_click_on_the_file_subject_to_download_and_cannot">点击文件主体必须下载，不能触发预览</string>
+    <string name="ui_test_clipboard_url_download_dialogs_https_example_test_file_bin">说明 https://example.test/file.bin</string>
+    <string name="ui_test_index_template_the_download_link_must_be_displayed_alongside_the">下载链接必须与预览链接并列，不能嵌套</string>
+    <string name="ui_test_web_rtc_room_state_room_a">房间 A</string>
+    <string name="ui_test_localized_message_serialization_remote_path_does_not_exist">远端路径不存在</string>
+    <string name="ui_test_share_download_script_resource_rem_parse_json_list_directory">rem 解析目录 JSON 列表</string>
+    <string name="ui_test_large_file_search_engine_hi_cd_hi">ab你好cd你好</string>
+    <string name="ui_test_network_copy_to_the_server_does_not_support_copying">服务端不支持复制</string>
+    <string name="ui_test_localized_message_serialization_phone_request_to_upload_file_or_folder">Phone 请求上传文件或文件夹。</string>
+    <string name="ui_test_file_bookmark_state_cache_directory">缓存主目录</string>
+    <string name="ui_test_file_editor_document_cannot_write_into">不能写入</string>
+    <string name="ui_test_file_editor_content_source_fixtures_flow_replacement">流式替换</string>
+    <string name="ui_test_editor_file_hash_analyzer_remove_hash_calculation">取消哈希计算</string>
+    <string name="ui_test_link_share_route_dispatcher_jvm_unregistered_cancellation_requests">未登记的取消请求不应删除已有文件</string>
+    <string name="ui_test_device_connection_failure_dialog_re_scan">重新扫描</string>
+    <string name="ui_test_request_notification_dispatcher_frontend_connection_to_device">前台连接设备</string>
+    <string name="ui_test_sync_state_target_device_is_offline">目标设备不在线</string>
+    <string name="ui_test_pro_snackbar_saved_successfully_message">保存成功</string>
+    <string name="ui_test_account_notification_action_row_view"> 查看 </string>
+    <string name="ui_test_web_rtc_room_state_http_signaling">HTTP 信令</string>
+    <string name="ui_test_task_failure_support_3_seconds">3 秒</string>
+    <string name="ui_test_web_rtc_room_state_top_room">待置顶房间</string>
+    <string name="ui_test_feedback_page_compose_load_the_second_order_detail_after_switching">切换选择后应加载第二条工单详情</string>
+    <string name="ui_test_feedback_api_file_upload_response_json">{&quot;code&quot;:0,&quot;msg&quot;:&quot;OK&quot;,&quot;data&quot;:{&quot;uuid&quot;:&quot;file&quot;,&quot;originalName&quot;:&quot;截图.png&quot;,&quot;contentType&quot;:&quot;image/png&quot;,&quot;size&quot;:4,&quot;url&quot;:&quot;https://objects.example.test/report/file.png?signature=test&quot;,&quot;expiresAt&quot;:&quot;2026-08-15T04:00:00Z&quot;}}</string>
+    <string name="ui_test_index_template_the_file_body_download_link_must_be_displayed_alongside">文件主体下载链接必须与操作图标并列，不能嵌套</string>
+    <string name="ui_test_file_state_copy_route_transmission_progress_50_0_2_4_speed_512_0_kb_s">传输进度 50.0% (2/4), 速度 512.0 KB/s, 剩余 00:01</string>
+    <string name="ui_test_link_share_route_dispatcher_jvm_try_too_many_times">尝试次数过多</string>
+    <string name="ui_test_user_profile_state_widget_please_retry">请稍后重试。</string>
+    <string name="ui_test_user_profile_view_model_remove_device_device_list_temporarily_cannot">设备列表暂时无法同步。</string>
+    <string name="ui_test_file_editor_content_access_jvm_simulate_stream_writing_interruption">模拟流式写入中断</string>
+    <string name="ui_test_account_notification_markdown_links_task_123">工单-123</string>
+    <string name="ui_test_device_settings_sync_service_remote_image">远端图片</string>
+    <string name="ui_test_task_failure_support_executing_deleting_file">执行中 · 删除文件</string>
+    <string name="ui_test_status_widget_unable_to_load">无法加载</string>
+    <string name="ui_test_notification_route_registry_enable">启用</string>
+    <string name="ui_test_file_editor_content_source_fixtures_test_injection_flow_replacement">测试注入流式替换校验失败</string>
+    <string name="ui_test_device_bookmark_service_test_bookmarks">测试书签</string>
+    <string name="ui_test_editor_text_codec_folderspan">FolderSpan 中文</string>
+    <string name="ui_test_user_profile_view_model_remove_device_should_not_request_materials">不应该请求资料。</string>
+    <string name="ui_test_web_rtc_room_state_room_b">房间 B</string>
+    <string name="ui_test_test_task_runtime_persistence_store_queue_file_damaged_taskkey_arg0">损坏的队列文件: taskKey=${arg0}, stage=${arg1}, category=${arg2}, file=${arg3}</string>
+    <string name="ui_test_index_template_aria_label_download_report_1_pdf">aria-label=&quot;下载 报告 1.pdf&quot;</string>
+    <string name="ui_test_device_transport_pipeline_length">长度</string>
+    <string name="ui_test_file_list_filter_backup">备用</string>
+    <string name="ui_test_device_settings_sync_service_remote_download">远端下载</string>
+    <string name="ui_test_onboarding_pages_entry">条目</string>
+    <string name="ui_test_http_share_file_server_engine_jvm_invalid_http_status_line_arg0">无效的 HTTP 状态行: ${arg0}</string>
 </resources>

@@ -309,7 +309,7 @@ private fun SyncRunRecordCard(
 
 private fun statusLabel(status: SyncRunStatus): String {
     return when (status) {
-        SyncRunStatus.Idle -> AppStrings.ui_free_837e7a10
+        SyncRunStatus.Idle -> AppStrings.sync_status_idle
         SyncRunStatus.Queued -> AppStrings.ui_queuing
         SyncRunStatus.Running -> AppStrings.ui_executing
         SyncRunStatus.Success -> AppStrings.ui_success

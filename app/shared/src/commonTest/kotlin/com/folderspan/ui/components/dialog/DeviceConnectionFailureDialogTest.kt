@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.dialog
 
+import strings.AppStrings
+
 import com.folderspan.data.main.device.DeviceType
 import com.folderspan.service.data.SocketDevice
 import com.folderspan.test.ChineseLocalizationTest
@@ -14,39 +16,39 @@ class DeviceConnectionFailureDialogTest : ChineseLocalizationTest() {
     fun savedFingerprintMismatchOffersTrustNewCertificateAction() {
         val dialog = buildHttpDeviceConnectionFailureDialogOrNull(
             testDevice(),
-            IllegalStateException("设备 TLS 证书指纹不匹配")
+            IllegalStateException(AppStrings.ui_device_tls_certificate_fingerprint_does_not_match)
         )
 
         assertNotNull(dialog)
-        assertEquals("信任并连接", dialog.confirmText)
-        assertContains(dialog.message, "证书指纹已变更")
-        assertContains(dialog.message, "确认这是同一台可信设备")
+        assertEquals(AppStrings.ui_trust_connect, dialog.confirmText)
+        assertContains(dialog.message, AppStrings.ui_test_device_connection_failure_dialog_certificate_fingerprint_has_changed)
+        assertContains(dialog.message, AppStrings.ui_test_device_connection_failure_dialog_confirm_this_is_the_same_trustworthy)
     }
 
     @Test
     fun fingerprintMismatchBuildsUserVisibleDialog() {
         val dialog = buildHttpDeviceConnectionFailureDialogOrNull(
             testDevice(),
-            IllegalStateException("服务端证书指纹不匹配")
+            IllegalStateException(AppStrings.ui_service_certificate_fingerprint_does_not_match)
         )
 
         assertNotNull(dialog)
-        assertEquals("设备身份验证失败", dialog.title)
-        assertContains(dialog.message, "测试设备")
+        assertEquals(AppStrings.ui_device_authentication_failed, dialog.title)
+        assertContains(dialog.message, AppStrings.ui_test_device_connection_failure_dialog_testing_equipment)
         assertContains(dialog.message, "127.0.0.1:12040")
-        assertContains(dialog.message, "服务端证书指纹不匹配")
-        assertContains(dialog.message, "重新扫描")
+        assertContains(dialog.message, AppStrings.ui_service_certificate_fingerprint_does_not_match)
+        assertContains(dialog.message, AppStrings.ui_test_device_connection_failure_dialog_re_scan)
     }
 
     @Test
     fun fingerprintMismatchCanBeDetectedFromNestedCause() {
         val dialog = buildHttpDeviceConnectionFailureDialogOrNull(
             testDevice(),
-            IllegalStateException("连接失败", IllegalArgumentException("服务端证书指纹不匹配"))
+            IllegalStateException(AppStrings.ui_connection_failed, IllegalArgumentException(AppStrings.ui_service_certificate_fingerprint_does_not_match))
         )
 
         assertNotNull(dialog)
-        assertEquals("设备身份验证失败", dialog.title)
+        assertEquals(AppStrings.ui_device_authentication_failed, dialog.title)
     }
 
     @Test
@@ -62,7 +64,7 @@ class DeviceConnectionFailureDialogTest : ChineseLocalizationTest() {
     private fun testDevice(): SocketDevice {
         return SocketDevice(
             id = "device-1",
-            name = "测试设备",
+            name = AppStrings.ui_test_device_connection_failure_dialog_testing_equipment,
             pathSeparator = "/",
             host = "127.0.0.1",
             port = 12040,

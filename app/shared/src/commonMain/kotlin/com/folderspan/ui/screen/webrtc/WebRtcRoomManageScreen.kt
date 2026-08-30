@@ -419,7 +419,7 @@ class WebRtcRoomManageScreen : AppScreenRoute {
                             append("Room ID：")
                             append(room.roomId)
                             append('\n')
-                            append(AppStrings.ui_source_64b3b59a)
+                            append(AppStrings.webrtc_source_prefix)
                             append(room.source.label)
                         }
                     )
@@ -476,7 +476,7 @@ private fun WebRtcRoomListContent(
         append(room.wssUrl)
         if (!lastError.isNullOrBlank()) {
             append('\n')
-            append(AppStrings.ui_error_43a2e1ab)
+            append(AppStrings.webrtc_error_prefix)
             append(lastError)
         }
     }

@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.file
 
+import strings.AppStrings
+
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
@@ -162,7 +164,7 @@ class FileEditorScreenTest : ChineseLocalizationTest() {
         )
         assertEquals(0.5f, previousPull.progress)
         assertEquals(EditorPageTurnPhase.Pulling, previousPull.phase)
-        assertEquals("下拉切换到上一页", editorPageTurnIndicatorMessage(previousPull))
+        assertEquals(AppStrings.ui_pull_down_switch_previous_page, editorPageTurnIndicatorMessage(previousPull))
 
         val nextPull = editorPageTurnIndicatorState(
             direction = EditorPageTurnDirection.Next,
@@ -171,10 +173,10 @@ class FileEditorScreenTest : ChineseLocalizationTest() {
         )
         assertEquals(1f, nextPull.progress)
         assertEquals(EditorPageTurnPhase.Ready, nextPull.phase)
-        assertEquals("松开切换到下一页", editorPageTurnIndicatorMessage(nextPull))
+        assertEquals(AppStrings.ui_release_switch_next_page, editorPageTurnIndicatorMessage(nextPull))
 
         val loading = nextPull.copy(phase = EditorPageTurnPhase.Loading)
-        assertEquals("正在加载下一页…", editorPageTurnIndicatorMessage(loading))
+        assertEquals(AppStrings.ui_loading_next_page, editorPageTurnIndicatorMessage(loading))
 
         val hidden = editorPageTurnIndicatorState(
             direction = null,
@@ -197,7 +199,7 @@ class FileEditorScreenTest : ChineseLocalizationTest() {
         tracker.pull(EditorPageTurnDirection.Previous, distance = 30f)
         val ready = tracker.pull(EditorPageTurnDirection.Previous, distance = 18f)
         assertEquals(EditorPageTurnPhase.Ready, ready.phase)
-        assertEquals("松开切换到上一页", editorPageTurnIndicatorMessage(ready))
+        assertEquals(AppStrings.ui_release_switch_previous_page, editorPageTurnIndicatorMessage(ready))
         assertEquals(EditorPageTurnDirection.Previous, tracker.release())
         assertEquals(EditorPageTurnIndicatorState(), tracker.indicatorState)
     }

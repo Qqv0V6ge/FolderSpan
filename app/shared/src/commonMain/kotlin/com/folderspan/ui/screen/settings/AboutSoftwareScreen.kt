@@ -675,8 +675,8 @@ internal fun aboutSoftwareChannelLabel(channel: AppUpdateChannel): String = when
 
 private val previewNewerUpdate = AppUpdate(
     id = 1L,
-    title = "Linux 桌面端 2.5.0 发布",
-    content = "- 新增插件市场\n- 优化通知中心性能\n- 修复部分崩溃问题",
+    title = AppStrings.ui_linux_desktop_2_5_0_release,
+    content = AppStrings.settings_about_software_changelog_preview,
     version = "2.5.0",
     platform = "linux",
     link = "https://example.test/app",

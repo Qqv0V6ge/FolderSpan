@@ -22,6 +22,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
 import kotlinx.io.IOException
 import kotlin.random.Random
+import strings.AppStrings
 
 sealed interface ClipboardUrlDownloadResult {
     data class Success(val staged: ClipboardStagedDownload) : ClipboardUrlDownloadResult
@@ -442,24 +443,24 @@ private fun Throwable.isTlsFailure(): Boolean {
 }
 
 private fun ClipboardUrlDownloadError.safeReason(): String = when (this) {
-    ClipboardUrlDownloadError.AuthenticationRequired -> "服务器要求身份验证"
-    ClipboardUrlDownloadError.HtmlContent -> "目标返回网页内容，不会将其保存为文件"
-    ClipboardUrlDownloadError.MissingFileIdentity -> "响应缺少可用的文件信息"
-    ClipboardUrlDownloadError.MissingFileSize -> "服务器未提供文件总大小"
+    ClipboardUrlDownloadError.AuthenticationRequired -> AppStrings.ui_server_requires_authentication
+    ClipboardUrlDownloadError.HtmlContent -> AppStrings.ui_the_target_returns_the_webpage_content_and_does_not_save_it_as_a_file
+    ClipboardUrlDownloadError.MissingFileIdentity -> AppStrings.ui_response_missing_file_information
+    ClipboardUrlDownloadError.MissingFileSize -> AppStrings.ui_the_server_does_not_provide_the_total_file_size
     ClipboardUrlDownloadError.RedirectLimit,
-    ClipboardUrlDownloadError.RedirectRejected -> "重定向不符合安全规则"
-    ClipboardUrlDownloadError.ReadTimeout -> "下载等待超时"
-    ClipboardUrlDownloadError.TlsFailure -> "安全连接失败"
+    ClipboardUrlDownloadError.RedirectRejected -> AppStrings.ui_redirecting_to_a_location_that_does_not_comply_with_security_rules
+    ClipboardUrlDownloadError.ReadTimeout -> AppStrings.ui_download_waiting_timeout
+    ClipboardUrlDownloadError.TlsFailure -> AppStrings.ui_security_connection_failed
     ClipboardUrlDownloadError.ResponseChanged,
-    ClipboardUrlDownloadError.RangeRejected -> "下载过程中服务器内容发生变化"
-    ClipboardUrlDownloadError.BrowserPolicy -> "请求受到浏览器安全策略限制"
-    ClipboardUrlDownloadError.Cancelled -> "下载已取消"
+    ClipboardUrlDownloadError.RangeRejected -> AppStrings.ui_download_process_has_changed_server_content
+    ClipboardUrlDownloadError.BrowserPolicy -> AppStrings.ui_the_request_is_restricted_by_the_browsers_security_policy
+    ClipboardUrlDownloadError.Cancelled -> AppStrings.ui_download_canceled
     ClipboardUrlDownloadError.InvalidSettings,
-    ClipboardUrlDownloadError.InvalidUrl -> "下载设置或地址无效"
-    ClipboardUrlDownloadError.HttpFailure -> "服务器拒绝了下载请求"
-    ClipboardUrlDownloadError.TransportInterrupted -> "网络传输中断"
-    ClipboardUrlDownloadError.StagingFailure -> "无法暂存下载内容"
-    ClipboardUrlDownloadError.Unknown -> "下载失败"
+    ClipboardUrlDownloadError.InvalidUrl -> AppStrings.ui_download_settings_or_address_invalid
+    ClipboardUrlDownloadError.HttpFailure -> AppStrings.ui_the_server_rejected_the_download_request
+    ClipboardUrlDownloadError.TransportInterrupted -> AppStrings.ui_network_transmission_interruption
+    ClipboardUrlDownloadError.StagingFailure -> AppStrings.ui_unable_to_save_the_downloaded_content
+    ClipboardUrlDownloadError.Unknown -> AppStrings.ui_download_failed
 }
 
 private const val SINGLE_PART_INDEX = 0

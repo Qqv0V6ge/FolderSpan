@@ -948,7 +948,7 @@ internal fun PasswordEditorCard(
     SettingsSectionCard(
         modifier = modifier,
         title = AppStrings.ui_set_new_password,
-        subtitle = AppStrings.ui_text_6fe948f2d1
+        subtitle = AppStrings.ui_enter_your_current_password_to_set_a_new_sign_in_password
     ) {
         SettingsPasswordField(
             label = AppStrings.ui_old_password,
@@ -1413,7 +1413,7 @@ internal fun DeleteTargetSettingsDialog(
                 onClick = onConfirm,
                 enabled = confirmationText == DeleteTargetConfirmationText && !isSubmitting
             ) {
-                Text(if (isSubmitting) AppStrings.ui_deleting_ac8071a6 else AppStrings.ui_confirm_deletion)
+                Text(if (isSubmitting) AppStrings.profile_deleting else AppStrings.ui_confirm_deletion)
             }
         },
         dismissButton = {

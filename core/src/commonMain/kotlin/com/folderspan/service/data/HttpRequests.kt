@@ -68,7 +68,7 @@ data class WriteBytesRequest(
         return if (parsedSize >= 0L) {
             Result.success(parsedSize)
         } else {
-            Result.failure(IllegalArgumentException("文件大小无效"))
+            Result.failure(IllegalArgumentException(AppStrings.ui_file_size_invalid))
         }
     }
 
@@ -98,7 +98,7 @@ data class WriteBytesStreamRequest(
         return if (parsedSize >= 0L) {
             Result.success(parsedSize)
         } else {
-            Result.failure(IllegalArgumentException("文件大小无效"))
+            Result.failure(IllegalArgumentException(AppStrings.ui_file_size_invalid))
         }
     }
 

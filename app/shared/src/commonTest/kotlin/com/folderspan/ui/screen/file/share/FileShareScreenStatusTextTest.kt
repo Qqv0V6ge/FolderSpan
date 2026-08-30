@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.file.share
 
+import strings.AppStrings
+
 import com.folderspan.service.data.ConnectType
 import com.folderspan.test.ChineseLocalizationTest
 import com.folderspan.ui.state.file.FileShareStatus
@@ -10,15 +12,15 @@ class FileShareScreenStatusTextTest : ChineseLocalizationTest() {
     @Test
     fun unansweredShareUsesNeutralCopyInsteadOfFailure() {
         assertEquals(
-            "等待对方接收",
+            AppStrings.ui_wait_other_party_receive,
             shareToDeviceListItemSupportingText(FileShareStatus.WAITING, null)
         )
         assertEquals(
-            "对方未接收",
+            AppStrings.ui_other_party_did_not_receive,
             shareToDeviceListItemSupportingText(FileShareStatus.REJECTED, null)
         )
         assertEquals(
-            "发送未完成，请重试",
+            AppStrings.ui_sending_not_completed_please_try_again,
             shareToDeviceListItemSupportingText(FileShareStatus.ERROR, null)
         )
     }
@@ -26,7 +28,7 @@ class FileShareScreenStatusTextTest : ChineseLocalizationTest() {
     @Test
     fun activeShareStatusTakesPrecedenceOverDeviceConnectionFailure() {
         assertEquals(
-            "等待接收",
+            AppStrings.ui_waiting_receive,
             shareToDeviceListItemStatusLabel(
                 sendStatus = FileShareStatus.WAITING,
                 sendMessage = null,
@@ -34,10 +36,10 @@ class FileShareScreenStatusTextTest : ChineseLocalizationTest() {
             )
         )
         assertEquals(
-            "未接收",
+            AppStrings.ui_not_received,
             shareToDeviceListItemStatusLabel(
                 sendStatus = FileShareStatus.REJECTED,
-                sendMessage = "对方未接收",
+                sendMessage = AppStrings.ui_other_party_did_not_receive,
                 connectType = ConnectType.Fail,
             )
         )
@@ -46,18 +48,18 @@ class FileShareScreenStatusTextTest : ChineseLocalizationTest() {
     @Test
     fun explicitRejectionRemainsDistinctFromNoResponse() {
         assertEquals(
-            "已拒绝",
+            AppStrings.ui_rejected,
             shareToDeviceListItemStatusLabel(
                 sendStatus = FileShareStatus.REJECTED,
-                sendMessage = "对方拒绝接收",
+                sendMessage = AppStrings.ui_other_party_refused_receive,
                 connectType = ConnectType.Fail,
             )
         )
         assertEquals(
-            "对方拒绝接收",
+            AppStrings.ui_other_party_refused_receive,
             shareToDeviceListItemSupportingText(
                 sendStatus = FileShareStatus.REJECTED,
-                sendMessage = "对方拒绝接收",
+                sendMessage = AppStrings.ui_other_party_refused_receive,
             )
         )
     }

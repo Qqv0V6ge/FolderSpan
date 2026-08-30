@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.onboarding
 
+import strings.AppStrings
+
 import androidx.compose.ui.unit.dp
 import com.folderspan.test.ChineseLocalizationTest
 import kotlin.test.Test
@@ -10,9 +12,9 @@ import kotlin.test.assertTrue
 class WelcomeAgreementScreenTest : ChineseLocalizationTest() {
     @Test
     fun welcomeAgreementIntroducesFolderSpanCapabilities() {
-        assertEquals("欢迎使用 FolderSpan", welcomeAgreementTitle())
+        assertEquals(AppStrings.ui_welcome_folderspan, welcomeAgreementTitle())
         assertEquals(
-            listOf("本地文件管理", "快捷链接分享", "同网设备传输", "远端与网盘连接"),
+            listOf(AppStrings.ui_local_file_management, AppStrings.ui_quick_link_sharing, AppStrings.ui_transmission_between_devices_same_network, AppStrings.ui_remote_connection_network_disk),
             welcomeAgreementFeatures.map { item -> item.title }
         )
         assertTrue(
@@ -30,13 +32,13 @@ class WelcomeAgreementScreenTest : ChineseLocalizationTest() {
         val privacyPolicy = welcomeAgreementDocument(WelcomeAgreementDocumentType.PrivacyPolicy)
         val combinedText = (userAgreement.paragraphs + privacyPolicy.paragraphs).joinToString()
 
-        assertEquals("用户协议", userAgreement.title)
-        assertEquals("隐私政策", privacyPolicy.title)
-        assertTrue(combinedText.contains("本地文件"))
-        assertTrue(combinedText.contains("局域网"))
-        assertTrue(combinedText.contains("第三方网盘"))
-        assertTrue(combinedText.contains("主动"))
-        assertTrue(combinedText.contains("不会主动上传"))
+        assertEquals(AppStrings.ui_user_agreement, userAgreement.title)
+        assertEquals(AppStrings.ui_privacy_policy, privacyPolicy.title)
+        assertTrue(combinedText.contains(AppStrings.ui_test_welcome_agreement_screen_local_file))
+        assertTrue(combinedText.contains(AppStrings.ui_test_welcome_agreement_screen_local_network))
+        assertTrue(combinedText.contains(AppStrings.ui_third_party_network_disk))
+        assertTrue(combinedText.contains(AppStrings.ui_test_welcome_agreement_screen_active))
+        assertTrue(combinedText.contains(AppStrings.ui_test_welcome_agreement_screen_do_not_automatically_upload))
     }
 
     @Test

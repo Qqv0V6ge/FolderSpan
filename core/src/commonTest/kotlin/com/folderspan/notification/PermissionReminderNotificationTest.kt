@@ -1,5 +1,7 @@
 package com.folderspan.notification
 
+import strings.AppStrings
+
 import com.folderspan.permission.PermissionAction
 import com.folderspan.permission.PlatformPermission
 import com.folderspan.test.ChineseLocalizationTest
@@ -17,19 +19,19 @@ class PermissionReminderNotificationTest : ChineseLocalizationTest() {
             PlatformPermission(
                 id = "notifications",
                 action = PermissionAction.Request,
-                title = "通知权限",
+                title = AppStrings.permission_notifications_title,
                 description = ""
             ),
             PlatformPermission(
                 id = "all_files_access",
                 action = PermissionAction.OpenSettings,
-                title = "所有文件访问",
+                title = AppStrings.permission_all_files_title,
                 description = ""
             ),
             PlatformPermission(
                 id = "notifications",
                 action = PermissionAction.Request,
-                title = "通知权限",
+                title = AppStrings.permission_notifications_title,
                 description = ""
             )
         )
@@ -42,7 +44,7 @@ class PermissionReminderNotificationTest : ChineseLocalizationTest() {
 
         assertEquals("permission_reminder:all_files_access,notifications", bundle.requestId)
         assertEquals(NotificationType.Warning, bundle.notification.type)
-        assertEquals("权限", bundle.notification.category)
+        assertEquals(AppStrings.ui_permissions, bundle.notification.category)
         assertEquals(
             RequestNotificationFactory.KIND_PERMISSION_REMINDER,
             bundle.notification.metadata[RequestNotificationFactory.META_NOTIFICATION_KIND]
@@ -56,7 +58,7 @@ class PermissionReminderNotificationTest : ChineseLocalizationTest() {
             bundle.notification.metadata[RequestNotificationFactory.META_MISSING_PERMISSION_IDS]
         )
         assertTrue(RequestNotificationFactory.isPermissionReminderMetadata(bundle.notification.metadata))
-        assertTrue(bundle.notification.message.contains("所有文件访问"))
+        assertTrue(bundle.notification.message.contains(AppStrings.permission_all_files_title))
         assertTrue(bundle.notification.shouldShowInBell())
         assertFalse(bundle.notification.shouldShowInBanner())
         assertFalse(bundle.notification.displayOptions.sendSystemNotification)
@@ -67,7 +69,7 @@ class PermissionReminderNotificationTest : ChineseLocalizationTest() {
     fun buildDeviceConnectNotificationUsesProvidedDisplayOptions() {
         val bundle = RequestNotificationFactory.buildDeviceConnectNotification(
             deviceId = "device-1",
-            deviceName = "测试设备",
+            deviceName = AppStrings.ui_test_device_connection_failure_dialog_testing_equipment,
             timestamp = 2000L,
             config = NotificationFactoryConfig(
                 showInBell = true,
@@ -86,8 +88,8 @@ class PermissionReminderNotificationTest : ChineseLocalizationTest() {
     fun buildCustomNotificationHonorsDisplayOverrides() {
         val bundle = RequestNotificationFactory.buildCustomNotification(
             kind = "sync_finished",
-            title = "同步完成",
-            message = "已完成 3 项同步任务",
+            title = AppStrings.ui_synchronization_completed,
+            message = AppStrings.ui_test_permission_reminder_notification_completed_3_synchronized_tasks,
             timestamp = 3000L,
             config = NotificationFactoryConfig(
                 showInBell = false,

@@ -205,7 +205,7 @@ internal class FilePasteTaskExecutor(
                 }
             }
         } catch (error: Throwable) {
-            LogKit.e("剪贴板粘贴任务失败", error)
+            LogKit.e(AppStrings.ui_clipboard_paste_task_failed, error)
             tasks.forEach { (task, _) -> taskState.delete(task) }
             lease?.let { item -> ExternalFileResourceLeaseRegistry.releaseProducer(item.id) }
             throw error
@@ -219,7 +219,7 @@ internal class FilePasteTaskExecutor(
     ): Result<Boolean> {
         if (target == null) return Result.success(true)
         if (!taskState.awaitIfPaused(task.key) || taskState.isTaskCancelled(task.key)) {
-            return Result.failure(CancellationException("任务已取消"))
+            return Result.failure(CancellationException(AppStrings.message_task_cancelled))
         }
 
         taskState.putResult(task, target.path, AppStrings.ui_replacing_existing_project)
@@ -257,7 +257,7 @@ internal class FilePasteTaskExecutor(
                 } else {
                     device.files.delete(listOf(target.path)).fold(
                         onSuccess = { results ->
-                            results.firstOrNull() ?: Result.failure(Exception("删除旧目标失败"))
+                            results.firstOrNull() ?: Result.failure(Exception(AppStrings.ui_failed_delete_old_target))
                         },
                         onFailure = { failure -> Result.failure(failure) },
                     )
@@ -272,7 +272,7 @@ internal class FilePasteTaskExecutor(
                 networkAccess.delete(target.path, target.isDirectory)
             }
 
-            FileProtocol.Share -> Result.failure(Exception("共享目标不支持替换"))
+            FileProtocol.Share -> Result.failure(Exception(AppStrings.ui_shared_target_does_not_support_replacement))
         }
     }
 }

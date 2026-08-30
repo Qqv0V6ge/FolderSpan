@@ -1,10 +1,13 @@
 package com.folderspan.clipboard
 
+import strings.AppStrings
+
+import com.folderspan.test.ChineseLocalizationTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 
-class ClipboardSnapshotDispatcherTest {
+class ClipboardSnapshotDispatcherTest : ChineseLocalizationTest() {
     @Test
     fun existingPathsTakePriorityOverStandaloneUrl() {
         val parsed = parseClipboardContent(
@@ -34,13 +37,13 @@ class ClipboardSnapshotDispatcherTest {
     @Test
     fun unresolvedOrMixedTextBecomesContentFallback() {
         val parsed = parseClipboardContent(
-            ClipboardContent(texts = listOf("说明 https://example.com/file.zip"))
+            ClipboardContent(texts = listOf(AppStrings.ui_test_clipboard_snapshot_dispatcher_https_example_com_file_zip))
         )
 
         val dispatch = dispatchClipboardTextSnapshot(parsed, resolvedPaths = emptyList())
 
         assertEquals(
-            "说明 https://example.com/file.zip",
+            AppStrings.ui_test_clipboard_snapshot_dispatcher_https_example_com_file_zip,
             assertIs<ClipboardTextDispatch.ShowContent>(dispatch).rawText,
         )
     }

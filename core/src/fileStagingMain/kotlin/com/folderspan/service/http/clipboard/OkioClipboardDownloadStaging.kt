@@ -7,6 +7,7 @@ import okio.FileSystem
 import okio.Path
 import okio.Path.Companion.toPath
 import okio.buffer
+import strings.AppStrings
 
 internal class OkioClipboardDownloadStagingFactory(
     private val fileSystem: FileSystem = FileSystem.SYSTEM,
@@ -99,6 +100,6 @@ private class OkioClipboardDownloadStagingBatch(
     private fun partPath(index: Int): Path = root / "download.part.$index"
 
     private fun ensureActive() {
-        check(!cleaned && !published) { "暂存批次不可写" }
+        check(!cleaned && !published) { AppStrings.ui_batch_storage_cannot_be_written }
     }
 }

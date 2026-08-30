@@ -24,6 +24,7 @@ import kotlinx.coroutines.withContext
 import org.koin.mp.KoinPlatformTools
 import platform.Foundation.NSArray
 import platform.Foundation.NSURL
+import strings.AppStrings
 
 private val openScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -78,7 +79,7 @@ private fun handleIosDocumentOpenSources(
                 IosSecurityScopeStore.register(source.url)
                 source.path to FileUtils.getFile(FileAccessPermission.Allowed, source.path)
                     .onFailure { error ->
-                        LogKit.e("iOS 外部文件读取失败: type=${error::class.simpleName.orEmpty()}")
+                        LogKit.e(AppStrings.ui_ios_external_file_reading_failed_type_arg0.format(arg0 = (error::class.simpleName.orEmpty()).toString()))
                     }
                     .getOrNull()
                     ?.withCopy(

@@ -38,7 +38,7 @@ internal suspend fun executeClipboardFilePaste(
         reader()
     } catch (error: Throwable) {
         if (error is CancellationException) throw error
-        LogKit.e("剪贴板文件读取失败: type=${error::class.simpleName.orEmpty()}")
+        LogKit.e(AppStrings.ui_clipboard_file_reading_failed_type_arg0.format(arg0 = (error::class.simpleName.orEmpty()).toString()))
         return ExternalFileImportResult(failure = ExternalFileImportFailure.ReadFailed)
     }
     return importBatch(target, batch)

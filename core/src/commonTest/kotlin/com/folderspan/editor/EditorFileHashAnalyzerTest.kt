@@ -1,5 +1,7 @@
 package com.folderspan.editor
 
+import strings.AppStrings
+
 import com.folderspan.test.runSuspendTest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -68,7 +70,7 @@ class EditorFileHashAnalyzerTest {
             content: Flow<ByteArray>,
             expectedSnapshot: FileEditorSourceSnapshot?,
             onProgress: suspend (Long, Long) -> Unit,
-        ): Result<Unit> = Result.failure(FileEditorUnsupportedOperationException("只读"))
+        ): Result<Unit> = Result.failure(FileEditorUnsupportedOperationException(AppStrings.ui_read_only))
     }
 
     private class CancellingSource : FileEditorContentSource {
@@ -78,7 +80,7 @@ class EditorFileHashAnalyzerTest {
 
         override suspend fun readRange(startOffset: Long, endOffsetExclusive: Long): Result<ByteArray> {
             readCount += 1
-            if (readCount == 2) throw CancellationException("取消哈希计算")
+            if (readCount == 2) throw CancellationException(AppStrings.ui_test_editor_file_hash_analyzer_remove_hash_calculation)
             return Result.success(ByteArray((endOffsetExclusive - startOffset).toInt()))
         }
 
@@ -87,6 +89,6 @@ class EditorFileHashAnalyzerTest {
             content: Flow<ByteArray>,
             expectedSnapshot: FileEditorSourceSnapshot?,
             onProgress: suspend (Long, Long) -> Unit,
-        ): Result<Unit> = Result.failure(FileEditorUnsupportedOperationException("只读"))
+        ): Result<Unit> = Result.failure(FileEditorUnsupportedOperationException(AppStrings.ui_read_only))
     }
 }

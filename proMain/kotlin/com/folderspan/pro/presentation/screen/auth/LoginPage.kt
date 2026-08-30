@@ -57,7 +57,7 @@ fun LoginPage(
         ) { contentModifier ->
             LoginFormSection(
                 modifier = contentModifier,
-                description = prompt ?: AppStrings.ui_text_bb0110439f,
+                description = prompt ?: AppStrings.ui_enter_your_email_and_password_to_continue_to_your_personal_space,
                 email = state.email,
                 password = state.password,
                 passwordVisible = state.passwordVisible,
@@ -132,7 +132,7 @@ private fun LoginFormSection(
         )
 
         FeatureSubmitButton(
-            text = if (isSubmitting) AppStrings.ui_login_ec507ddf else AppStrings.ui_login,
+            text = if (isSubmitting) AppStrings.auth_logging_in else AppStrings.ui_login,
             onClick = onSubmit,
             enabled = !isSubmitting,
         )

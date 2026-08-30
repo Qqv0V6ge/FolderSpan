@@ -1,5 +1,7 @@
 package com.folderspan.notification
 
+import strings.AppStrings
+
 import com.folderspan.ui.navigation.AppScreenRoute
 
 data class NotificationRouteDisplayName(
@@ -158,7 +160,7 @@ object NotificationRouteCatalog {
     val routes: List<NotificationRouteDeclaration> = listOf(
         NotificationRouteDeclaration(
             routeKey = "feedback_tickets",
-            displayName = NotificationRouteDisplayName(zhCn = "工单详情", enUs = "Ticket details"),
+            displayName = NotificationRouteDisplayName(zhCn = AppStrings.ui_task_details, enUs = "Ticket details"),
             group = "account",
             requiresAuth = true,
             parameters = listOf(
@@ -166,7 +168,7 @@ object NotificationRouteCatalog {
                     name = "ticketUuid",
                     type = NotificationRouteParameterType.String,
                     required = false,
-                    displayName = NotificationRouteDisplayName(zhCn = "工单 UUID", enUs = "Ticket UUID"),
+                    displayName = NotificationRouteDisplayName(zhCn = AppStrings.ui_work_order_uuid, enUs = "Ticket UUID"),
                 ),
             ),
             screenFactory = { factory, params ->
@@ -177,7 +179,7 @@ object NotificationRouteCatalog {
         ),
         NotificationRouteDeclaration(
             routeKey = "notification_center",
-            displayName = NotificationRouteDisplayName(zhCn = "通知中心", enUs = "Notification center"),
+            displayName = NotificationRouteDisplayName(zhCn = AppStrings.ui_notification_center, enUs = "Notification center"),
             group = "account",
             requiresAuth = false,
             parameters = emptyList(),
@@ -185,7 +187,7 @@ object NotificationRouteCatalog {
         ),
         NotificationRouteDeclaration(
             routeKey = "personal_settings",
-            displayName = NotificationRouteDisplayName(zhCn = "个人设置", enUs = "Personal settings"),
+            displayName = NotificationRouteDisplayName(zhCn = AppStrings.ui_personal_settings, enUs = "Personal settings"),
             group = "account",
             requiresAuth = true,
             parameters = emptyList(),
@@ -193,7 +195,7 @@ object NotificationRouteCatalog {
         ),
         NotificationRouteDeclaration(
             routeKey = "permission_settings",
-            displayName = NotificationRouteDisplayName(zhCn = "权限设置", enUs = "Permission settings"),
+            displayName = NotificationRouteDisplayName(zhCn = AppStrings.ui_permission_settings, enUs = "Permission settings"),
             group = "settings",
             requiresAuth = false,
             parameters = emptyList(),
@@ -201,7 +203,7 @@ object NotificationRouteCatalog {
         ),
         NotificationRouteDeclaration(
             routeKey = "settings",
-            displayName = NotificationRouteDisplayName(zhCn = "设置", enUs = "Settings"),
+            displayName = NotificationRouteDisplayName(zhCn = AppStrings.settings_title, enUs = "Settings"),
             group = "settings",
             requiresAuth = false,
             parameters = emptyList(),
@@ -209,7 +211,7 @@ object NotificationRouteCatalog {
         ),
         NotificationRouteDeclaration(
             routeKey = "user_profile",
-            displayName = NotificationRouteDisplayName(zhCn = "用户资料", enUs = "User profile"),
+            displayName = NotificationRouteDisplayName(zhCn = AppStrings.ui_user_data, enUs = "User profile"),
             group = "account",
             requiresAuth = true,
             parameters = emptyList(),

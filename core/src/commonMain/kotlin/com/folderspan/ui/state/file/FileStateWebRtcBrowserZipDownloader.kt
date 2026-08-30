@@ -177,7 +177,7 @@ internal class FileStateWebRtcBrowserZipDownloader(
                     directoryCount = directories.size,
                     fileCount = files.size,
                 ),
-            ) ?: return Result.failure(IllegalStateException("当前浏览器不支持 ZIP 下载"))
+            ) ?: return Result.failure(IllegalStateException(AppStrings.ui_current_browser_does_not_support_zip_download))
             var transferredFiles = 0
             val zipTotalBytes = webRtcZipTotalFileBytes(files)
             val transferChunkSize = resolveWebRtcRpcCopyPipelineConfig().chunkSize
@@ -334,7 +334,7 @@ internal class FileStateWebRtcBrowserZipDownloader(
                     directoryCount = directoryEntries.size,
                     fileCount = fileEntries.size,
                 ),
-            ) ?: return Result.failure(IllegalStateException("当前浏览器不支持 ZIP 下载"))
+            ) ?: return Result.failure(IllegalStateException(AppStrings.ui_current_browser_does_not_support_zip_download))
             var transferredFiles = 0
             val zipTotalBytes = webRtcZipTotalFileBytes(fileEntries.map { (source, _) -> source })
             val transferChunkSize = resolveWebRtcRpcCopyPipelineConfig().chunkSize

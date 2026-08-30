@@ -1,5 +1,7 @@
 package com.folderspan.service.session
 
+import strings.AppStrings
+
 import com.folderspan.exception.AuthorityException
 import com.folderspan.service.data.SerializableResult
 import com.folderspan.service.data.toResult
@@ -16,7 +18,7 @@ class DeviceSessionBatchResultTest {
         val operationResult = Result.success(
             listOf(
                 Result.success(true),
-                Result.failure<Boolean>(AuthorityException("没有权限")),
+                Result.failure<Boolean>(AuthorityException(AppStrings.message_task_permission_denied)),
                 Result.success(false),
             )
         )
@@ -32,16 +34,16 @@ class DeviceSessionBatchResultTest {
         assertEquals(3, restored.size)
         assertTrue(restored[0].getOrThrow())
         assertIs<AuthorityException>(restored[1].exceptionOrNull())
-        assertEquals("没有权限", restored[1].exceptionOrNull()?.message)
+        assertEquals(AppStrings.message_task_permission_denied, restored[1].exceptionOrNull()?.message)
         assertEquals(false, restored[2].getOrThrow())
     }
 
     @Test
     fun outerBatchFailureRemainsAnOuterFailure() {
-        val restored = Result.failure<List<Result<Boolean>>>(IllegalStateException("批量请求失败"))
+        val restored = Result.failure<List<Result<Boolean>>>(IllegalStateException(AppStrings.ui_test_device_session_batch_result_batch_request_failed))
             .toSerializableBooleanBatchResult()
 
         assertTrue(restored.isFailure)
-        assertEquals("批量请求失败", restored.exceptionOrNull()?.message)
+        assertEquals(AppStrings.ui_test_device_session_batch_result_batch_request_failed, restored.exceptionOrNull()?.message)
     }
 }

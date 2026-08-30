@@ -1,5 +1,7 @@
 package com.folderspan.notification
 
+import strings.AppStrings
+
 import com.folderspan.ui.state.main.NotificationState
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -20,7 +22,7 @@ class RequestNotificationDispatcherTest {
         val notificationState = NotificationState()
         val bundle = RequestNotificationFactory.buildDeviceConnectNotification(
             deviceId = "device-1",
-            deviceName = "测试设备",
+            deviceName = AppStrings.ui_test_device_connection_failure_dialog_testing_equipment,
             timestamp = 1000L,
             config = NotificationFactoryConfig(
                 showInBell = true,
@@ -49,7 +51,7 @@ class RequestNotificationDispatcherTest {
         val notificationState = NotificationState()
         val bundle = RequestNotificationFactory.buildDeviceShareNotification(
             deviceId = "device-2",
-            deviceName = "测试设备 2",
+            deviceName = AppStrings.ui_test_request_notification_dispatcher_test_equipment_2,
             timestamp = 1500L,
             config = NotificationFactoryConfig(
                 showInBell = true,
@@ -75,7 +77,7 @@ class RequestNotificationDispatcherTest {
         val notificationState = NotificationState()
         val bundle = RequestNotificationFactory.buildDeviceConnectNotification(
             deviceId = "device-connect-foreground",
-            deviceName = "前台连接设备",
+            deviceName = AppStrings.ui_test_request_notification_dispatcher_frontend_connection_to_device,
             timestamp = 1600L,
             config = NotificationFactoryConfig(
                 showInBell = true,
@@ -98,7 +100,7 @@ class RequestNotificationDispatcherTest {
         val notificationState = NotificationState()
         val bundle = RequestNotificationFactory.buildDeviceConnectNotification(
             deviceId = "device-background",
-            deviceName = "后台设备",
+            deviceName = AppStrings.ui_test_request_notification_dispatcher_backend_equipment,
             timestamp = 1750L,
             config = NotificationFactoryConfig(
                 showInBell = true,
@@ -120,8 +122,8 @@ class RequestNotificationDispatcherTest {
         val notificationState = NotificationState()
         val bundle = RequestNotificationFactory.buildCustomNotification(
             kind = "background_only",
-            title = "后台事件",
-            message = "这条通知不会显示在应用内，也不会发送系统通知",
+            title = AppStrings.ui_test_request_notification_dispatcher_event_backend,
+            message = AppStrings.ui_test_request_notification_dispatcher_this_notification_will_not_appear_in,
             timestamp = 2000L,
             config = NotificationFactoryConfig(
                 showInBell = false,

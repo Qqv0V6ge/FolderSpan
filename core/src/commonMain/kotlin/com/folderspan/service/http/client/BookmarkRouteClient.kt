@@ -9,6 +9,7 @@ import com.folderspan.utils.ProtoBufCodec
 import io.ktor.client.*
 import io.ktor.client.request.*
 import io.ktor.http.*
+import strings.AppStrings
 
 class BookmarkRouteClient(
     private val httpClient: HttpClient,
@@ -25,23 +26,23 @@ class BookmarkRouteClient(
     ): Result<List<DrawerBookmark>> {
         return manager.requestRegistry.trackResult(requestId, batchId) {
             try {
-            LogKit.i("请求获取书签")
+            LogKit.i(AppStrings.ui_request_to_retrieve_the_bookmark)
             val response = httpClient.post("/api/bookmarks/list") {
                 setFolderSpanRequestBody(ProtoBufCodec.encode(EmptyRequest()), manager.encryptedHttpTransport)
             }
 
             if (!response.status.isSuccess()) {
                 val error = readHttpResponseException(response)
-                LogKit.w("获取书签失败: HTTP ${response.status.value} ${error.message}")
+                LogKit.w(AppStrings.ui_get_bookmark_failed_http_arg0_arg1.format(arg0 = (response.status.value).toString(), arg1 = (error.message).toString()))
                 throw error
             }
 
             val bytes = response.folderSpanBodyBytes()
             val list = ProtoBufCodec.decode<List<DrawerBookmark>>(bytes)
-            LogKit.d("获取书签成功: count=${list.size}")
+            LogKit.d(AppStrings.ui_get_bookmarked_count_arg0.format(arg0 = (list.size).toString()))
             Result.success(list)
             } catch (e: Exception) {
-            LogKit.e("获取书签异常: ${e.message}", e)
+            LogKit.e(AppStrings.ui_get_bookmark_error_arg0.format(arg0 = (e.message).toString()), e)
             Result.failure(e)
         }
         }
@@ -73,7 +74,7 @@ class BookmarkRouteClient(
     ): Result<Boolean> {
         return manager.requestRegistry.trackResult(requestId, batchId) {
             try {
-            LogKit.i("请求创建书签: name=$name, path=$path")
+            LogKit.i(AppStrings.ui_create_bookmark_name_arg0_path_arg1.format(arg0 = (name).toString(), arg1 = (path).toString()))
             val request = CreateBookmarkRequest(name, path, iconType, iconPath)
             val response = httpClient.post("/api/bookmarks") {
                 setFolderSpanRequestBody(ProtoBufCodec.encode(request), manager.encryptedHttpTransport)
@@ -81,7 +82,7 @@ class BookmarkRouteClient(
 
             if (!response.status.isSuccess()) {
                 val error = readHttpResponseException(response)
-                LogKit.w("创建书签失败: HTTP ${response.status.value} ${error.message}")
+                LogKit.w(AppStrings.ui_create_bookmark_failure_http_arg0_arg1.format(arg0 = (response.status.value).toString(), arg1 = (error.message).toString()))
                 throw error
             }
 
@@ -89,14 +90,14 @@ class BookmarkRouteClient(
             val result = ProtoBufCodec.decode<SerializableResult>(bytes).toResult<Boolean>()
 
             if (result.isSuccess) {
-                LogKit.d("创建书签成功")
+                LogKit.d(AppStrings.ui_create_a_bookmark_successfully)
                 Result.success(true)
             } else {
-                LogKit.w("创建书签失败: ${result.exceptionOrNull()?.message}")
+                LogKit.w(AppStrings.ui_create_a_bookmark_failure_arg0.format(arg0 = (result.exceptionOrNull()?.message).toString()))
                 Result.failure(result.exceptionOrNull()!!)
             }
             } catch (e: Exception) {
-            LogKit.e("创建书签异常: ${e.message}", e)
+            LogKit.e(AppStrings.ui_create_a_bookmark_error_arg0.format(arg0 = (e.message).toString()), e)
             Result.failure(e)
         }
         }
@@ -131,7 +132,7 @@ class BookmarkRouteClient(
     ): Result<Boolean> {
         return manager.requestRegistry.trackResult(requestId, batchId) {
             try {
-            LogKit.i("请求更新书签: id=$id, name=$name, path=$path")
+            LogKit.i(AppStrings.ui_request_to_update_bookmark_id_arg0_name_arg1_path_arg2.format(arg0 = (id).toString(), arg1 = (name).toString(), arg2 = (path).toString()))
             val request = UpdateBookmarkRequest(id, name, path, iconType, iconPath)
             val response = httpClient.post("/api/bookmarks/update") {
                 setFolderSpanRequestBody(ProtoBufCodec.encode(request), manager.encryptedHttpTransport)
@@ -139,7 +140,7 @@ class BookmarkRouteClient(
 
             if (!response.status.isSuccess()) {
                 val error = readHttpResponseException(response)
-                LogKit.w("更新书签失败: HTTP ${response.status.value} ${error.message}")
+                LogKit.w(AppStrings.ui_update_bookmark_failed_http_arg0_arg1.format(arg0 = (response.status.value).toString(), arg1 = (error.message).toString()))
                 throw error
             }
 
@@ -147,14 +148,14 @@ class BookmarkRouteClient(
             val result = ProtoBufCodec.decode<SerializableResult>(bytes).toResult<Boolean>()
 
             if (result.isSuccess) {
-                LogKit.d("更新书签成功: id=$id")
+                LogKit.d(AppStrings.ui_update_bookmark_successfully_id_arg0.format(arg0 = (id).toString()))
                 Result.success(result.getOrThrow())
             } else {
-                LogKit.w("更新书签失败: ${result.exceptionOrNull()?.message}")
+                LogKit.w(AppStrings.ui_update_bookmark_failed_arg0.format(arg0 = (result.exceptionOrNull()?.message).toString()))
                 Result.failure(result.exceptionOrNull()!!)
             }
             } catch (e: Exception) {
-            LogKit.e("更新书签异常: ${e.message}", e)
+            LogKit.e(AppStrings.ui_update_bookmark_error_arg0.format(arg0 = (e.message).toString()), e)
             Result.failure(e)
         }
         }
@@ -171,14 +172,14 @@ class BookmarkRouteClient(
     ): Result<Boolean> {
         return manager.requestRegistry.trackResult(requestId, batchId) {
             try {
-            LogKit.i("请求删除书签: id=$id")
+            LogKit.i(AppStrings.ui_request_to_delete_bookmark_id_arg0.format(arg0 = (id).toString()))
             val response = httpClient.post("/api/bookmarks/delete") {
                 setFolderSpanRequestBody(ProtoBufCodec.encode(DeleteBookmarkRequest(id)), manager.encryptedHttpTransport)
             }
 
             if (!response.status.isSuccess()) {
                 val error = readHttpResponseException(response)
-                LogKit.w("删除书签失败: HTTP ${response.status.value} ${error.message}")
+                LogKit.w(AppStrings.ui_remove_bookmark_failure_http_arg0_arg1.format(arg0 = (response.status.value).toString(), arg1 = (error.message).toString()))
                 throw error
             }
 
@@ -186,14 +187,14 @@ class BookmarkRouteClient(
             val result = ProtoBufCodec.decode<SerializableResult>(bytes).toResult<Boolean>()
 
             if (result.isSuccess) {
-                LogKit.d("删除书签成功: id=$id")
+                LogKit.d(AppStrings.ui_deleted_bookmarks_successfully_id_arg0.format(arg0 = (id).toString()))
                 Result.success(result.getOrThrow())
             } else {
-                LogKit.w("删除书签失败: ${result.exceptionOrNull()?.message}")
+                LogKit.w(AppStrings.ui_remove_bookmark_failure_arg0.format(arg0 = (result.exceptionOrNull()?.message).toString()))
                 Result.failure(result.exceptionOrNull()!!)
             }
             } catch (e: Exception) {
-            LogKit.e("删除书签异常: ${e.message}", e)
+            LogKit.e(AppStrings.ui_remove_bookmark_error_arg0.format(arg0 = (e.message).toString()), e)
             Result.failure(e)
         }
         }
@@ -202,7 +203,7 @@ class BookmarkRouteClient(
     override suspend fun reorderBookmarks(orderedIds: List<Long>): Result<Boolean> {
         return manager.requestRegistry.trackResult(requestId = null, batchId = null) {
             try {
-                LogKit.i("请求调整书签顺序: count=${orderedIds.size}")
+                LogKit.i(AppStrings.ui_request_to_adjust_the_bookmark_order_count_arg0.format(arg0 = (orderedIds.size).toString()))
                 val response = httpClient.post("/api/bookmarks/reorder") {
                     setFolderSpanRequestBody(
                         ProtoBufCodec.encode(ReorderBookmarksRequest(orderedIds)),
@@ -212,7 +213,7 @@ class BookmarkRouteClient(
 
                 if (!response.status.isSuccess()) {
                     val error = readHttpResponseException(response)
-                    LogKit.w("调整书签顺序失败: HTTP ${response.status.value} ${error.message}")
+                    LogKit.w(AppStrings.ui_adjusting_bookmark_order_failed_http_arg0_arg1.format(arg0 = (response.status.value).toString(), arg1 = (error.message).toString()))
                     throw error
                 }
 
@@ -225,7 +226,7 @@ class BookmarkRouteClient(
                     Result.failure(result.exceptionOrNull()!!)
                 }
             } catch (e: Exception) {
-                LogKit.e("调整书签顺序异常: ${e.message}", e)
+                LogKit.e(AppStrings.ui_adjusting_bookmark_order_failed_arg0.format(arg0 = (e.message).toString()), e)
                 Result.failure(e)
             }
         }

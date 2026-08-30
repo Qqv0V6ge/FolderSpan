@@ -856,7 +856,7 @@ open class Network(
                                     allowNonExistentLeaf = true,
                                 )
                             ) {
-                                throw AuthorityException("下载路径超出目标目录")
+                                throw AuthorityException(AppStrings.ui_download_path_exceeds_the_target_directory)
                             }
                             SensitiveFileAccessPolicy.deniedException(localPath)?.let { error -> throw error }
                             return localPath

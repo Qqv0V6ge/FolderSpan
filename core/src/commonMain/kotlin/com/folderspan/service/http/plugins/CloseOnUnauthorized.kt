@@ -4,6 +4,7 @@ import com.folderspan.utils.LogKit
 import io.ktor.client.plugins.api.*
 import io.ktor.http.*
 import kotlinx.coroutines.CancellationException
+import strings.AppStrings
 
 /**
  * CloseOnUnauthorized 插件（客户端）
@@ -25,9 +26,9 @@ val CloseOnUnauthorized = createClientPlugin(
 
     onResponse { response ->
         if (response.status == HttpStatusCode.Unauthorized) {
-            LogKit.w("收到 401 响应，触发 onUnauthorized 并终止请求")
+            LogKit.w(AppStrings.ui_received_401_response_triggering_onunauthorized_and_terminating_the_request)
             onUnauthorized?.invoke()
-            throw CancellationException("401 Unauthorized，已终止该请求")
+            throw CancellationException(AppStrings.ui_401_unauthorized_request_terminated)
         }
     }
 }

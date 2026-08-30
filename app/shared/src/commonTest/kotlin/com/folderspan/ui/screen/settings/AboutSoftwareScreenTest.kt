@@ -16,6 +16,7 @@ import com.folderspan.pro.domain.model.AppUpdate
 import com.folderspan.pro.domain.model.AppUpdateChannel
 import com.folderspan.pro.domain.model.AppUpdateSnapshot
 import com.folderspan.pro.domain.model.AppUpdateStatus
+import com.folderspan.test.ChineseLocalizationTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -23,7 +24,7 @@ import kotlin.test.assertTrue
 import strings.AppStrings
 
 @OptIn(ExperimentalTestApi::class)
-class AboutSoftwareScreenTest {
+class AboutSoftwareScreenTest : ChineseLocalizationTest() {
     @Test
     fun versionIsVisibleOnEveryPlatform() = runComposeUiTest {
         setContent {
@@ -140,8 +141,8 @@ class AboutSoftwareScreenTest {
     @Test
     fun changelogStripsLeadingMarkers() {
         assertEquals(
-            listOf("新增插件市场", "优化通知中心性能", "修复部分崩溃问题"),
-            aboutSoftwareChangelogLines("- 新增插件市场\n* 优化通知中心性能\n• 修复部分崩溃问题"),
+            listOf(AppStrings.ui_test_about_software_screen_new_plugin_market, AppStrings.ui_test_about_software_screen_optimize_the_performance_of_the_notification, AppStrings.ui_test_about_software_screen_fix_the_crash_issue),
+            aboutSoftwareChangelogLines(AppStrings.ui_test_about_software_screen_add_plugin_market_optimize_notification_center),
         )
     }
 
@@ -213,8 +214,8 @@ class AboutSoftwareScreenTest {
                         status = AppUpdateStatus.Newer,
                         update = AppUpdate(
                             id = 1L,
-                            title = "Linux 桌面端 2.5.0 发布",
-                            content = "- 新增插件市场\n- 优化通知中心性能\n- 修复部分崩溃问题",
+                            title = AppStrings.ui_linux_desktop_2_5_0_release,
+                            content = AppStrings.settings_about_software_changelog_preview,
                             version = "2.5.0",
                             platform = "linux",
                             link = "https://example.test/app",
@@ -230,7 +231,7 @@ class AboutSoftwareScreenTest {
         onAllNodesWithTag("about-software-open-link").assertCountEquals(0)
         onNodeWithTag("about-software-newer").performClick()
         onNodeWithTag("about-software-open-link").assertIsDisplayed()
-        onNodeWithText("Got it").performClick()
+        onNodeWithText(AppStrings.ui_got_it).performClick()
         onAllNodesWithTag("about-software-open-link").assertCountEquals(0)
         onNodeWithTag("about-software-newer").performClick()
         onNodeWithTag("about-software-open-link").assertIsDisplayed()

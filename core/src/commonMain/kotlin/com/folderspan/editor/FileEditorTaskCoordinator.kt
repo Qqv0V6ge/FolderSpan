@@ -12,6 +12,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
+import strings.AppStrings
 
 private const val DEFAULT_FILE_EDITOR_BACKGROUND_PARALLELISM = 2
 private val sharedFileEditorBackgroundSlots =
@@ -79,7 +80,7 @@ class FileEditorTaskCoordinator(
     }
 
     fun close() {
-        scope.cancel("文件编辑器会话已关闭")
+        scope.cancel(AppStrings.ui_file_editor_session_closed)
     }
 }
 

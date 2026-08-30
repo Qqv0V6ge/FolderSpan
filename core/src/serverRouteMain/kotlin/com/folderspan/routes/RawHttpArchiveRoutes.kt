@@ -101,10 +101,10 @@ internal suspend fun RawHttpApiDispatcher.handleShareArchiveDownload(request: Ra
                 val fileInfo = runCatching {
                     resolveSharedFileInfo(token, entry.sourcePath, request.buildShareTokenFingerprint())
                 }.getOrElse { error -> throw error }
-                if (fileInfo.isDirectory) throw ParameterErrorException("不支持归档读取目录")
-                if (fileInfo.size != entry.size) throw ParameterErrorException("归档读取文件大小已变化")
+                if (fileInfo.isDirectory) throw ParameterErrorException(AppStrings.ui_not_supported_for_archiving_and_reading_directories)
+                if (fileInfo.size != entry.size) throw ParameterErrorException(AppStrings.ui_archive_file_size_has_changed)
                 if (fileInfo.size > FOLDER_SPAN_ARCHIVE_SMALL_FILE_THRESHOLD_BYTES) {
-                    throw ParameterErrorException("归档读取文件超过小文件阈值")
+                    throw ParameterErrorException(AppStrings.ui_archive_file_reading_exceeds_the_threshold)
                 }
                 writeArchiveHeader(
                     FolderSpanArchiveEntryHeader(
@@ -131,12 +131,12 @@ internal suspend fun RawHttpApiDispatcher.handleDeviceArchiveUpload(
     return withTransferStatus {
         val uploadRequest = request.archiveUploadRequestHeader()
             ?: return@withTransferStatus fileFailure(
-                Result.failure<Boolean>(IllegalArgumentException("缺少归档上传元数据")),
+                Result.failure<Boolean>(IllegalArgumentException(AppStrings.ui_missing_metadata_for_archiving_uploads)),
                 extraHeaders = deviceTransferStatusHeaders(),
             )
         val reader = request.bodyReader
             ?: return@withTransferStatus fileFailure(
-                Result.failure<Boolean>(IllegalArgumentException("归档上传必须使用流式请求体")),
+                Result.failure<Boolean>(IllegalArgumentException(AppStrings.ui_archive_upload_must_use_a_streaming_request_body)),
                 extraHeaders = deviceTransferStatusHeaders(),
             )
         val result = runCatching {
@@ -157,9 +157,9 @@ private suspend fun RawHttpApiDispatcher.extractArchiveUpload(
     destinationRootPath: String,
     reader: RawHttpRequestBodyReader,
 ) {
-    if (destinationRootPath.isBlank()) throw IllegalArgumentException("归档上传目标路径不能为空")
+    if (destinationRootPath.isBlank()) throw IllegalArgumentException(AppStrings.ui_archive_upload_target_path_cannot_be_empty)
     val magic = reader.readExactBytes(FolderSpanArchiveCodec.MAGIC.size)
-    if (!magic.contentEquals(FolderSpanArchiveCodec.MAGIC)) throw IllegalArgumentException("归档流魔数无效")
+    if (!magic.contentEquals(FolderSpanArchiveCodec.MAGIC)) throw IllegalArgumentException(AppStrings.ui_archive_flow_number_invalid)
     var entries = 0
     var totalPayloadBytes = 0L
     val filePaths = mutableSetOf<String>()
@@ -167,10 +167,10 @@ private suspend fun RawHttpApiDispatcher.extractArchiveUpload(
         val headerSize = FolderSpanArchiveCodec.readHeaderLength(reader.readExactBytes(4))
         if (headerSize == 0) return
         if (headerSize !in 0..FOLDER_SPAN_ARCHIVE_BUFFER_BYTES) {
-            throw IllegalArgumentException("归档头长度无效")
+            throw IllegalArgumentException(AppStrings.ui_archive_header_length_invalid)
         }
         entries++
-        if (entries > FOLDER_SPAN_ARCHIVE_MAX_ENTRIES) throw IllegalArgumentException("归档条目数量超过限制")
+        if (entries > FOLDER_SPAN_ARCHIVE_MAX_ENTRIES) throw IllegalArgumentException(AppStrings.ui_number_of_entries_exceeds_the_limit)
         val header = FolderSpanArchiveCodec.decodeHeader(reader.readExactBytes(headerSize))
         val targetPath = buildArchiveTargetPath(destinationRootPath, header.relativePath)
         when (header.kind) {
@@ -178,18 +178,18 @@ private suspend fun RawHttpApiDispatcher.extractArchiveUpload(
                 val result = fileService.createFolders(token, com.folderspan.service.data.CreateFolderRequest(listOf(targetPath)))
                 val created = result.getOrElse { error -> throw error }.firstOrNull()
                 if (created == null || created.isFailure || !created.getOrDefault(false)) {
-                    throw created?.exceptionOrNull() ?: IllegalStateException("文件夹创建失败")
+                    throw created?.exceptionOrNull() ?: IllegalStateException(AppStrings.ui_folder_creation_failed)
                 }
             }
 
             FolderSpanArchiveEntryKind.File -> {
-                if (!filePaths.add(targetPath)) throw IllegalArgumentException("归档文件路径重复: ${header.relativePath}")
+                if (!filePaths.add(targetPath)) throw IllegalArgumentException(AppStrings.ui_archive_file_path_duplication_arg0.format(arg0 = (header.relativePath).toString()))
                 if (header.size > FOLDER_SPAN_ARCHIVE_SMALL_FILE_THRESHOLD_BYTES) {
-                    throw IllegalArgumentException("归档文件超过小文件阈值")
+                    throw IllegalArgumentException(AppStrings.ui_archive_files_exceeding_the_threshold)
                 }
                 totalPayloadBytes += header.size
                 if (totalPayloadBytes > FOLDER_SPAN_ARCHIVE_MAX_PAYLOAD_BYTES) {
-                    throw IllegalArgumentException("归档总长度超过限制")
+                    throw IllegalArgumentException(AppStrings.ui_archive_total_exceeds_limit)
                 }
                 val prepared = fileService.prepareWriteBytes(
                     authToken = token,
@@ -210,7 +210,7 @@ private suspend fun RawHttpApiDispatcher.extractArchiveUpload(
                     bufferSize = rawRequestBodyBufferBytes(prepared.blockLength),
                 )
                 if (writeResult.isFailure || !writeResult.getOrDefault(false)) {
-                    throw writeResult.exceptionOrNull() ?: IllegalStateException("归档文件写入失败")
+                    throw writeResult.exceptionOrNull() ?: IllegalStateException(AppStrings.ui_archive_file_write_failure)
                 }
             }
         }
@@ -262,12 +262,12 @@ private fun RawHttpRequest.archiveUploadRequestHeader(): FolderSpanArchiveUpload
 }
 
 private suspend fun RawHttpRequestBodyReader.readExactBytes(length: Int): ByteArray {
-    if (length < 0) throw IllegalArgumentException("读取长度无效")
+    if (length < 0) throw IllegalArgumentException(AppStrings.ui_read_length_invalid)
     val bytes = ByteArray(length)
     var offset = 0
     while (offset < length) {
         val read = read(bytes, offset, length - offset)
-        if (read < 0) throw IllegalArgumentException("归档流提前结束")
+        if (read < 0) throw IllegalArgumentException(AppStrings.ui_archive_the_flow_before_it_ends)
         if (read == 0) continue
         offset += read
     }
@@ -275,6 +275,6 @@ private suspend fun RawHttpRequestBodyReader.readExactBytes(length: Int): ByteAr
 }
 
 private fun buildArchiveTargetPath(rootPath: String, relativePath: String): String {
-    if (rootPath.isBlank()) throw IllegalArgumentException("归档上传目标路径不能为空")
+    if (rootPath.isBlank()) throw IllegalArgumentException(AppStrings.ui_archive_upload_target_path_cannot_be_empty)
     return FolderSpanArchiveCodec.buildTargetPath(rootPath, relativePath, PathUtils.getPathSeparator().ifBlank { "/" })
 }

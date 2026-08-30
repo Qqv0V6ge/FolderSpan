@@ -1,5 +1,7 @@
 package com.folderspan.editor
 
+import strings.AppStrings
+
 enum class EditorNewlineKind {
     None,
     LF,
@@ -86,7 +88,7 @@ fun convertNewlines(text: String, target: EditorNewlineKind): String {
         EditorNewlineKind.CR -> normalized.replace('\n', '\r')
         EditorNewlineKind.None,
         EditorNewlineKind.Mixed,
-        -> error("不支持的换行转换目标")
+        -> error(AppStrings.ui_unsupported_newline_conversion_target)
     }
 }
 
@@ -146,7 +148,7 @@ class EditorNewlineByteTransformer(
                 EditorNewlineKind.CR -> "\r"
                 EditorNewlineKind.None,
                 EditorNewlineKind.Mixed,
-                -> error("不支持的换行转换目标")
+                -> error(AppStrings.ui_unsupported_newline_conversion_target)
             }
         )
     }

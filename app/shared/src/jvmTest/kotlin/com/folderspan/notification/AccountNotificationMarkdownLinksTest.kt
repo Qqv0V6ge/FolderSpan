@@ -1,6 +1,9 @@
 package com.folderspan.notification
 
+import strings.AppStrings
+
 import com.folderspan.pro.domain.model.NotificationActionKind
+import com.folderspan.test.ChineseLocalizationTest
 import com.folderspan.ui.navigation.AppScreenRoute
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -8,7 +11,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-class AccountNotificationMarkdownLinksTest {
+class AccountNotificationMarkdownLinksTest : ChineseLocalizationTest() {
     private val registry = NotificationRouteRegistry(TestScreenFactory())
 
     @Test
@@ -37,7 +40,7 @@ class AccountNotificationMarkdownLinksTest {
         assertEquals(emptyMap(), settings?.params)
         assertEquals("feedback_tickets", ticket?.route)
         assertEquals(
-            mapOf("ticketUuid" to "工单-123", "source" to "notification body"),
+            mapOf("ticketUuid" to AppStrings.ui_test_account_notification_markdown_links_task_123, "source" to "notification body"),
             ticket?.params,
         )
     }

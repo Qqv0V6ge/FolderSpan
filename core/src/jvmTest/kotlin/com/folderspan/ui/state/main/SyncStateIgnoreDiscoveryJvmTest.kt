@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.main
 
+import strings.AppStrings
+
 import com.folderspan.test.ChineseLocalizationTest
 import java.nio.file.Files
 import kotlinx.coroutines.runBlocking
@@ -55,7 +57,7 @@ class SyncStateIgnoreDiscoveryJvmTest : ChineseLocalizationTest() {
 
         assertTrue(saveResult.isFailure)
         assertEquals(
-            "来源目录中不存在 Ignore 文件：.dockerignore",
+            AppStrings.ui_test_sync_state_ignore_discovery_jvm_source_directory_does_not_contain,
             saveResult.exceptionOrNull()?.message,
         )
     }

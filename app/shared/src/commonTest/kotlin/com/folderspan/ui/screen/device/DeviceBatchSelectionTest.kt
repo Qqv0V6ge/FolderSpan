@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.device
 
+import strings.AppStrings
+
 import com.folderspan.data.device.DeviceJoinDeviceRole
 import com.folderspan.data.main.device.DeviceCategory
 import com.folderspan.data.main.device.DeviceConnectType
@@ -73,7 +75,7 @@ class DeviceBatchSelectionTest {
             lastConnection = 0L,
             category = category,
             roleId = 1L,
-            roleName = "默认角色"
+            roleName = AppStrings.ui_test_device_batch_selection_default_role
         )
     }
 }

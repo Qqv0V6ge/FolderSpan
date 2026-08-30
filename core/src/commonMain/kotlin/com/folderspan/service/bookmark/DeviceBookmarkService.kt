@@ -10,6 +10,7 @@ import com.folderspan.ui.state.file.DrawerBookmark
 import com.folderspan.utils.BookmarkManager
 import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.LogKit
+import strings.AppStrings
 
 class DeviceBookmarkService(
     private val deviceCertificateState: DeviceCertificateState,
@@ -18,7 +19,7 @@ class DeviceBookmarkService(
     suspend fun getBookmarks(authToken: String): Result<List<DrawerBookmark>> {
         val authResult = ensureAuthorized(authToken)
         if (authResult.isFailure) {
-            return Result.failure(authResult.exceptionOrNull() ?: AuthorityException("无效的认证令牌"))
+            return Result.failure(authResult.exceptionOrNull() ?: AuthorityException(AppStrings.ui_auth_token_invalid))
         }
         val denied = deviceCertificateState.checkPermission(
             FileAccessPermission.Allowed,
@@ -27,15 +28,15 @@ class DeviceBookmarkService(
             "read",
         )
         if (denied) {
-            return Result.failure(AuthorityException("没有权限访问"))
+            return Result.failure(AuthorityException(AppStrings.ui_no_access_rights))
         }
         return runCatching { BookmarkManager.getBookmarks() }.onFailure { error ->
-            LogKit.e("获取书签失败: ${error.message}", error)
+            LogKit.e(AppStrings.ui_get_bookmark_failed_arg0.format(arg0 = (error.message).toString()), error)
         }
     }
 
     suspend fun createBookmark(authToken: String, request: CreateBookmarkRequest): Result<Boolean> {
-        return executeMutation(authToken, "write", "没有权限创建书签") {
+        return executeMutation(authToken, "write", AppStrings.ui_no_permission_to_create_bookmarks) {
             BookmarkManager.createBookmark(
                 request.name,
                 request.path,
@@ -46,7 +47,7 @@ class DeviceBookmarkService(
     }
 
     suspend fun updateBookmark(authToken: String, request: UpdateBookmarkRequest): Result<Boolean> {
-        return executeMutation(authToken, "rename", "没有权限更新书签") {
+        return executeMutation(authToken, "rename", AppStrings.ui_no_permission_to_update_bookmarks) {
             BookmarkManager.updateBookmark(
                 request.id,
                 request.name,
@@ -58,13 +59,13 @@ class DeviceBookmarkService(
     }
 
     suspend fun deleteBookmark(authToken: String, request: DeleteBookmarkRequest): Result<Boolean> {
-        return executeMutation(authToken, "write", "没有权限删除书签") {
+        return executeMutation(authToken, "write", AppStrings.ui_no_permission_to_delete_bookmarks) {
             BookmarkManager.deleteBookmark(request.id)
         }
     }
 
     suspend fun reorderBookmarks(authToken: String, request: ReorderBookmarksRequest): Result<Boolean> {
-        return executeMutation(authToken, "write", "没有权限调整书签顺序") {
+        return executeMutation(authToken, "write", AppStrings.ui_no_permission_to_adjust_the_bookmark_order) {
             val currentBookmarks = BookmarkManager.getBookmarks()
             val currentById = currentBookmarks.associateBy { bookmark -> bookmark.id }
             val orderedIds = request.orderedIds
@@ -89,7 +90,7 @@ class DeviceBookmarkService(
     ): Result<Boolean> {
         val authResult = ensureAuthorized(authToken)
         if (authResult.isFailure) {
-            return Result.failure(authResult.exceptionOrNull() ?: AuthorityException("无效的认证令牌"))
+            return Result.failure(authResult.exceptionOrNull() ?: AuthorityException(AppStrings.ui_auth_token_invalid))
         }
         val denied = deviceCertificateState.checkPermission(
             FileAccessPermission.Allowed,
@@ -102,7 +103,7 @@ class DeviceBookmarkService(
         }
 
         val result = runCatching { block() }.getOrElse { error ->
-            LogKit.e("书签操作失败: permission=$permission, msg=${error.message}", error)
+            LogKit.e(AppStrings.ui_bookmarking_failed_permission_arg0_msg_arg1.format(arg0 = (permission).toString(), arg1 = (error.message).toString()), error)
             return Result.failure(error)
         }
         if (result.isSuccess) {
@@ -113,10 +114,10 @@ class DeviceBookmarkService(
 
     private fun ensureAuthorized(authToken: String): Result<Unit> {
         if (authToken.isBlank()) {
-            return Result.failure(AuthorityException("无效的认证令牌"))
+            return Result.failure(AuthorityException(AppStrings.ui_auth_token_invalid))
         }
         if (!deviceCertificateState.isTokenValid(authToken)) {
-            return Result.failure(AuthorityException("无效的认证令牌"))
+            return Result.failure(AuthorityException(AppStrings.ui_auth_token_invalid))
         }
         return Result.success(Unit)
     }

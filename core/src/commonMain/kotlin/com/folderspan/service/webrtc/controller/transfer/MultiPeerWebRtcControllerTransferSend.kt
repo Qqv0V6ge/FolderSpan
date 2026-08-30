@@ -18,6 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
+import strings.AppStrings
 
 abstract class MultiPeerWebRtcControllerTransferSend(
     scope: CoroutineScope,
@@ -39,11 +40,11 @@ abstract class MultiPeerWebRtcControllerTransferSend(
     fun sendFiles(files: List<FileSimpleInfo>) {
         if (files.isEmpty()) return
         val session = resolveActiveTransferSession() ?: run {
-            _lastError.value = "未选择已连接的目标设备"
+            _lastError.value = AppStrings.ui_no_target_device_selected
             return
         }
         val senderScope = sendScope ?: run {
-            _lastError.value = "连接未就绪"
+            _lastError.value = AppStrings.ui_connection_not_ready
             return
         }
         files.forEach { file ->
@@ -61,11 +62,11 @@ abstract class MultiPeerWebRtcControllerTransferSend(
     fun sendRandomData(sizeBytes: Long) {
         if (sizeBytes <= 0L) return
         val session = resolveActiveTransferSession() ?: run {
-            _lastError.value = "未选择已连接的目标设备"
+            _lastError.value = AppStrings.ui_no_target_device_selected
             return
         }
         val senderScope = sendScope ?: run {
-            _lastError.value = "连接未就绪"
+            _lastError.value = AppStrings.ui_connection_not_ready
             return
         }
         senderScope.launch(Dispatchers.Default) {
@@ -83,14 +84,14 @@ abstract class MultiPeerWebRtcControllerTransferSend(
         requestId: String = "",
     ): Result<Boolean> {
         if (source.isDirectory) {
-            return Result.failure(IllegalArgumentException("暂不支持目录流传输"))
+            return Result.failure(IllegalArgumentException(AppStrings.webrtc_directory_stream_not_supported))
         }
         val authToken = awaitPeerAccessToken(remoteId).getOrElse { error ->
             return Result.failure(error)
         }
         val session = peerSessions[remoteId]
             ?.takeIf { it.isConnected() }
-            ?: return Result.failure(IllegalStateException("目标设备未连接"))
+            ?: return Result.failure(IllegalStateException(AppStrings.webrtc_target_device_not_connected))
         val transferId = requestId.ifBlank { 12.randomString(includeSpecial = false) }
         val controlState = registerFileStreamTransferControl(
             transferId = transferId,
@@ -124,12 +125,12 @@ abstract class MultiPeerWebRtcControllerTransferSend(
                 cancelFileStreamTransferQuietly(
                     session = session,
                     transferId = transferId,
-                    reason = error.message ?: "等待文件流控制超时",
+                    reason = error.message ?: AppStrings.webrtc_file_stream_control_timeout,
                 )
                 return Result.failure(error)
             }
             if (!ready.success) {
-                return Result.failure(IllegalStateException(ready.errorMessage.ifBlank { "远端拒绝接收文件" }))
+                return Result.failure(IllegalStateException(ready.errorMessage.ifBlank { AppStrings.ui_remote_rejected_file_reception }))
             }
             session.sendSemaphore.withPermit {
                 beginOutgoingTransfer(session)

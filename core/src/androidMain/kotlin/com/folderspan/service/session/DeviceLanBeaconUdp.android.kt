@@ -12,6 +12,7 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
 import java.net.SocketTimeoutException
+import strings.AppStrings
 
 internal actual object DeviceLanBeaconUdp {
     actual suspend fun broadcast(payload: ByteArray, port: Int) {
@@ -22,7 +23,7 @@ internal actual object DeviceLanBeaconUdp {
                     runCatching {
                         socket.send(DatagramPacket(payload, payload.size, InetSocketAddress(address, port)))
                     }.onFailure { error ->
-                        LogKit.d("LAN beacon UDP 发送失败: dest=${address.hostAddress} message=${error.message}")
+                        LogKit.d(AppStrings.ui_lan_beacon_udp_send_failed_dest_arg0_message_arg1.format(arg0 = (address.hostAddress).toString(), arg1 = (error.message).toString()))
                     }
                 }
             }

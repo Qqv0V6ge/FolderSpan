@@ -1,5 +1,7 @@
 package com.folderspan.data.main.network
 
+import strings.AppStrings
+
 import com.folderspan.cleanup.resolveDesktopApplicationDataDirectory
 import com.folderspan.test.ChineseLocalizationTest
 import com.folderspan.data.StatusEnum
@@ -60,7 +62,7 @@ class NetworkCopyToTest : ChineseLocalizationTest() {
     fun sameNetworkNativeCopyReturnsUnsupportedToCoordinatorWithoutInternalFallback() = runBlocking {
         val localTaskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
         val fakeClient = FakeNetworkClient(
-            copyResult = Result.failure(NetworkUnsupportedException("服务端不支持复制"))
+            copyResult = Result.failure(NetworkUnsupportedException(AppStrings.ui_test_network_copy_to_the_server_does_not_support_copying))
         )
         val network = buildTestNetwork(fakeClient, localTaskState)
         val task = Task(
@@ -229,7 +231,7 @@ class NetworkCopyToTest : ChineseLocalizationTest() {
                 localTaskState.getFailedRetryEntries(storedTask)
                     .first { it.resultPath == "/remote-root/alias.txt" }
                     .failureMessage
-                    .contains("已跳过此项")
+                    .contains(AppStrings.ui_test_network_copy_to_this_is_skipped)
             )
         } finally {
             parent.deleteRecursively()
@@ -244,7 +246,7 @@ class NetworkCopyToTest : ChineseLocalizationTest() {
 
         val localTaskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
         val fakeClient = FakeNetworkClient(
-            uploadResult = Result.failure(Exception("S3 查询对象失败: HTTP 403"))
+            uploadResult = Result.failure(Exception(AppStrings.ui_test_network_copy_to_s3_query_failed_http_403))
         )
         val network = buildTestNetwork(fakeClient, localTaskState)
 
@@ -276,17 +278,17 @@ class NetworkCopyToTest : ChineseLocalizationTest() {
 
             assertTrue(result.isFailure)
             assertNotNull(result.exceptionOrNull())
-            assertTrue(result.exceptionOrNull()!!.message!!.contains("批量上传部分失败"))
+            assertTrue(result.exceptionOrNull()!!.message!!.contains(AppStrings.ui_test_network_copy_to_batch_upload_failed))
             assertEquals(listOf("/remote-root", "/remote-root/file.txt"), fakeClient.recordedPaths)
 
             val storedTask = localTaskState.tasks.first { it.key == task.key }
             assertEquals(
-                "S3 查询对象失败: HTTP 403",
+                AppStrings.ui_test_network_copy_to_s3_query_failed_http_403,
                 localTaskState.getFailedRetryEntries(storedTask)
                     .first { it.resultPath == "/remote-root/file.txt" }
                     .failureMessage
             )
-            assertTrue(storedTask.result["/remote-root"]!!.contains("批量上传部分失败"))
+            assertTrue(storedTask.result["/remote-root"]!!.contains(AppStrings.ui_test_network_copy_to_batch_upload_failed))
         } finally {
             sourceDir.deleteRecursively()
         }
@@ -391,7 +393,7 @@ class NetworkCopyToTest : ChineseLocalizationTest() {
                 )
             ),
             downloadResults = mapOf(
-                "/remote-root/file.txt" to Result.failure(Exception("网络连接已中断"))
+                "/remote-root/file.txt" to Result.failure(Exception(AppStrings.ui_test_network_copy_to_the_network_connection_has_been_interrupted))
             )
         )
         val network = buildTestNetwork(fakeClient, localTaskState)
@@ -426,12 +428,12 @@ class NetworkCopyToTest : ChineseLocalizationTest() {
             val storedTask = localTaskState.tasks.first { it.key == task.key }
             val childTargetPath = File(targetRoot, "file.txt").absolutePath
             assertEquals(
-                "网络连接已中断",
+                AppStrings.ui_test_network_copy_to_the_network_connection_has_been_interrupted,
                 localTaskState.getFailedRetryEntries(storedTask)
                     .first { it.resultPath == childTargetPath }
                     .failureMessage
             )
-            assertTrue(storedTask.result[targetRoot.absolutePath]!!.contains("批量下载部分失败"))
+            assertTrue(storedTask.result[targetRoot.absolutePath]!!.contains(AppStrings.ui_test_network_copy_to_batch_download_failed))
             assertFalse(File(childTargetPath).exists())
         } finally {
             targetRoot.deleteRecursively()

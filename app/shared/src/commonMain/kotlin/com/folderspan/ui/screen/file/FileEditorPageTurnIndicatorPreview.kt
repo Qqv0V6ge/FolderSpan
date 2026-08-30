@@ -1,6 +1,5 @@
 package com.folderspan.ui.screen.file
 
-import strings.AppStrings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column

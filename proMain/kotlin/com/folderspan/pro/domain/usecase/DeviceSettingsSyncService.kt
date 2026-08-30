@@ -261,7 +261,7 @@ class DeviceSettingsSyncService(
         token: String,
     ): JsonResult {
         val normalizedTargetId = targetId.trim().takeIf { it.isNotEmpty() }
-            ?: return ApiResult.Failure(AppStrings.ui_text_4a780512ed)
+            ?: return ApiResult.Failure(AppStrings.ui_this_settings_snapshot_cannot_be_used_try_another_one)
         return when (
             val result = repository.listDeviceSettings(
                 targetId = normalizedTargetId,

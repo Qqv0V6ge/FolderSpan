@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
+import strings.AppStrings
 
 class WebRtcSignalingClient(
     private val wssUrl: String,
@@ -38,7 +39,7 @@ class WebRtcSignalingClient(
 
     override fun connect(scope: CoroutineScope) {
         if (job != null) return
-        LogKit.i("WebRTC信令连接中: $wssUrl")
+        LogKit.i(AppStrings.ui_webrtc_signaling_connection_arg0.format(arg0 = (wssUrl).toString()))
         job = scope.launch {
             try {
                 client.webSocket(
@@ -49,7 +50,7 @@ class WebRtcSignalingClient(
                         }
                     }
                 ) {
-                    LogKit.i("WebRTC信令已连接: $wssUrl")
+                    LogKit.i(AppStrings.ui_webrtc_signaling_is_connected_arg0.format(arg0 = (wssUrl).toString()))
                     _openedEvents.tryEmit(Unit)
                     val sender = launch {
                         for (text in outgoingReceiver) {
@@ -63,46 +64,46 @@ class WebRtcSignalingClient(
                                 runCatching {
                                     json.decodeFromString(SignalingMessage.serializer(), payload)
                                 }.onSuccess { message ->
-                                    LogKit.d("WebRTC信令接收: ${summarize(message)} payloadLen=${payload.length}")
+                                    LogKit.d(AppStrings.ui_webrtc_signaling_receiver_arg0_payloadlen_arg1.format(arg0 = (summarize(message)).toString(), arg1 = (payload.length).toString()))
                                     _messages.tryEmit(message)
                                 }.onFailure { error ->
-                                    LogKit.w("解析信令消息失败: ${error.message} payloadLen=${payload.length}")
+                                    LogKit.w(AppStrings.ui_parsing_signaling_message_failed_arg0_payloadlen_arg1.format(arg0 = (error.message).toString(), arg1 = (payload.length).toString()))
                                 }
                             }
                         }
                     } catch (error: Throwable) {
-                        LogKit.w("WebRTC信令接收循环异常: ${error.message}", error)
+                        LogKit.w(AppStrings.ui_webrtc_signaling_receiver_loop_exception_arg0.format(arg0 = (error.message).toString()), error)
                     } finally {
                         sender.cancel()
                     }
                 }
             } catch (error: Throwable) {
                 if (error is CancellationException) {
-                    LogKit.i("WebRTC信令连接已取消: ${error.message}")
+                    LogKit.i(AppStrings.ui_webrtc_signaling_connection_is_canceled_arg0.format(arg0 = (error.message).toString()))
                 } else {
                     _failureEvents.tryEmit(error)
-                    LogKit.e("WebRTC信令连接失败: ${error.message}", error)
+                    LogKit.e(AppStrings.ui_webrtc_connection_failed_arg0.format(arg0 = (error.message).toString()), error)
                 }
             } finally {
                 job = null
                 _closedEvents.tryEmit(Unit)
-                LogKit.i("WebRTC信令连接结束: $wssUrl")
+                LogKit.i(AppStrings.ui_webrtc_signaling_connection_ended_arg0.format(arg0 = (wssUrl).toString()))
             }
         }
     }
 
     override suspend fun send(message: SignalingMessage) {
-        val currentJob = job ?: throw IllegalStateException("WebRTC信令未连接")
+        val currentJob = job ?: throw IllegalStateException(AppStrings.webrtc_signaling_not_connected)
         if (currentJob.isCompleted) {
-            throw IllegalStateException("WebRTC信令已关闭")
+            throw IllegalStateException(AppStrings.ui_webrtc_signaling_has_been_closed)
         }
         val payload = json.encodeToString(SignalingMessage.serializer(), message)
-        LogKit.d("WebRTC信令发送: ${summarize(message)} payloadLen=${payload.length}")
+        LogKit.d(AppStrings.ui_webrtc_signaling_arg0_payloadlen_arg1.format(arg0 = (summarize(message)).toString(), arg1 = (payload.length).toString()))
         outgoing.send(payload)
     }
 
     override suspend fun close() {
-        LogKit.i("WebRTC信令主动关闭: $wssUrl")
+        LogKit.i(AppStrings.ui_webrtc_signaling_arg0.format(arg0 = (wssUrl).toString()))
         job?.cancel()
         job = null
         outgoing.close()

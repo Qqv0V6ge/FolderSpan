@@ -91,21 +91,21 @@ internal suspend fun RawHttpApiDispatcher.handleShareReadBytes(request: RawHttpR
                 transferStatusHeaders()
             )
         if (body.startOffset < 0L || body.endOffset < 0L || body.path.isEmpty() || body.startOffset > body.endOffset) {
-            return@withTransferStatus shareFailure(ParameterErrorException("读取参数无效"), transferStatusHeaders())
+            return@withTransferStatus shareFailure(ParameterErrorException(AppStrings.ui_read_the_parameter_invalid), transferStatusHeaders())
         }
         val requestSize = body.endOffset - body.startOffset
         if (requestSize > MAX_LENGTH.toLong()) {
-            return@withTransferStatus shareFailure(ParameterErrorException("单次读取数据过大"), transferStatusHeaders())
+            return@withTransferStatus shareFailure(ParameterErrorException(AppStrings.ui_single_read_of_large_data), transferStatusHeaders())
         }
         val fileInfo = runCatching {
             resolveSharedFileInfo(token, body.path, request.buildShareTokenFingerprint())
         }.getOrElse { return@withTransferStatus shareFailure(it.asException(), transferStatusHeaders()) }
         if (fileInfo.isDirectory) return@withTransferStatus shareFailure(
-            ParameterErrorException("不支持读取目录"),
+            ParameterErrorException(AppStrings.ui_not_supported_reading_directories),
             transferStatusHeaders()
         )
         if (body.endOffset > fileInfo.size) return@withTransferStatus shareFailure(
-            ParameterErrorException("读取范围超过文件大小"),
+            ParameterErrorException(AppStrings.ui_read_the_range_beyond_the_file_size),
             transferStatusHeaders()
         )
         val data = withContext(Dispatchers.Default) {
@@ -118,7 +118,7 @@ internal suspend fun RawHttpApiDispatcher.handleShareReadBytes(request: RawHttpR
         }
         if (data.size.toLong() != requestSize) {
             return@withTransferStatus shareFailure(
-                IllegalStateException("读取的数据长度与请求范围不匹配"),
+                IllegalStateException(AppStrings.ui_length_of_the_read_data_does_not_match_the_request_range),
                 transferStatusHeaders()
             )
         }
@@ -139,21 +139,21 @@ internal suspend fun RawHttpApiDispatcher.handleShareStreamFile(request: RawHttp
                 transferStatusHeaders(),
             )
         if (body.path.isBlank() || body.startOffset < 0L || body.endOffset < 0L || body.startOffset > body.endOffset) {
-            return@withTransferStatus shareFailure(ParameterErrorException("读取参数无效"), transferStatusHeaders())
+            return@withTransferStatus shareFailure(ParameterErrorException(AppStrings.ui_read_the_parameter_invalid), transferStatusHeaders())
         }
         val requestSize = body.endOffset - body.startOffset
         if (requestSize > SHARE_STREAM_MAX_RANGE_BYTES) {
-            return@withTransferStatus shareFailure(ParameterErrorException("单次流式读取过大"), transferStatusHeaders())
+            return@withTransferStatus shareFailure(ParameterErrorException(AppStrings.ui_single_batch_read_of_large_data), transferStatusHeaders())
         }
         val fileInfo = runCatching {
             resolveSharedFileInfo(token, body.path, request.buildShareTokenFingerprint())
         }.getOrElse { return@withTransferStatus shareFailure(it.asException(), transferStatusHeaders()) }
         if (fileInfo.isDirectory) return@withTransferStatus shareFailure(
-            ParameterErrorException("不支持读取目录"),
+            ParameterErrorException(AppStrings.ui_not_supported_reading_directories),
             transferStatusHeaders()
         )
         if (body.endOffset > fileInfo.size) return@withTransferStatus shareFailure(
-            ParameterErrorException("读取范围超过文件大小"),
+            ParameterErrorException(AppStrings.ui_read_the_range_beyond_the_file_size),
             transferStatusHeaders()
         )
         val headers = commonHeaders() + transferStatusHeaders() + mapOf(
@@ -172,11 +172,11 @@ internal suspend fun RawHttpApiDispatcher.handleShareStreamFile(request: RawHttp
                 chunkSize = RAW_FILE_RESPONSE_CHUNK_BYTES.toLong()
             ).collect { chunkResult ->
                 val (offset, data) = chunkResult.getOrElse { error -> throw error }
-                if (offset != body.startOffset + bytesWritten) throw Exception("读取范围偏移不连续")
+                if (offset != body.startOffset + bytesWritten) throw Exception(AppStrings.ui_read_range_offset_discontinuous)
                 write(data)
                 bytesWritten += data.size
             }
-            if (bytesWritten != requestSize) throw Exception("读取的数据长度与请求范围不匹配")
+            if (bytesWritten != requestSize) throw Exception(AppStrings.ui_length_of_the_read_data_does_not_match_the_request_range)
         }
     }
 }
@@ -211,10 +211,10 @@ internal fun RawHttpApiDispatcher.validateShareAndGetFiles(
 ): Pair<Boolean, List<FileSimpleInfo>> {
     val deviceToken = validateShareSession(token, path, fingerprint)
     if (!fileShareState.resolveDeviceShareCapabilities(deviceToken.deviceId).normalized().read) {
-        throw AuthorityException("共享会话不允许读取")
+        throw AuthorityException(AppStrings.ui_shared_conversation_cannot_read)
     }
     return fileShareState.shareToDevices[deviceToken.deviceId]
-        ?: throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
+        ?: throw AuthorityException(AppStrings.ui_the_user_refuses_to_access_hidden_files_or_folders)
 }
 
 internal fun RawHttpApiDispatcher.validateShareSession(
@@ -223,17 +223,17 @@ internal fun RawHttpApiDispatcher.validateShareSession(
     fingerprint: ShareTokenFingerprint,
 ): ShareDeviceToken {
     val deviceToken = fileShareState.deviceToken[token]
-        ?: throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
+        ?: throw AuthorityException(AppStrings.ui_the_user_refuses_to_access_hidden_files_or_folders)
     if (!deviceToken.fingerprint.matches(fingerprint)) {
         fileShareState.deviceToken.remove(token)
         fileShareState.shareToDevices.remove(deviceToken.deviceId)
         fileShareState.clearDeviceShareCapabilities(deviceToken.deviceId)
-        throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
+        throw AuthorityException(AppStrings.ui_the_user_refuses_to_access_hidden_files_or_folders)
     }
     if (!fileShareState.shareToDevices.containsKey(deviceToken.deviceId)) {
-        throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
+        throw AuthorityException(AppStrings.ui_the_user_refuses_to_access_hidden_files_or_folders)
     }
-    if (path.isEmpty()) throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
+    if (path.isEmpty()) throw AuthorityException(AppStrings.ui_the_user_refuses_to_access_hidden_files_or_folders)
     return deviceToken
 }
 
@@ -246,27 +246,27 @@ internal suspend fun RawHttpApiDispatcher.validatePathAndCheckHiddenFileAccess(
     if (parentFile.path.startsWith("content://") && !parentFile.isDirectory) {
         if (normalizedRelativePath != "/${parentFile.name}") throw EmptyDataException()
         val fileInfo = FileUtils.getFile(FileAccessPermission.Allowed, parentFile.path).getOrNull() ?: throw EmptyDataException()
-        if (!accessPermission.first && fileInfo.isHidden) throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
+        if (!accessPermission.first && fileInfo.isHidden) throw AuthorityException(AppStrings.ui_the_user_refuses_to_access_hidden_files_or_folders)
         return@withContext fileInfo
     }
     val pathSegments = resolveSafeShareRelativeSegments(normalizedRelativePath, parentFile.name)
     val absolutePath = buildValidatedLocalSharePath(parentFile.path, pathSegments)
     val fileInfo = FileUtils.getFile(FileAccessPermission.Allowed, absolutePath).getOrNull() ?: throw EmptyDataException()
     if (!fileInfo.isSymbolicLinkKnown || fileInfo.isSymbolicLink) {
-        throw AuthorityException("共享路径不能经过符号链接")
+        throw AuthorityException(AppStrings.ui_shared_path_cannot_pass_through_symbolic_links)
     }
-    if (!accessPermission.first && fileInfo.isHidden) throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
+    if (!accessPermission.first && fileInfo.isHidden) throw AuthorityException(AppStrings.ui_the_user_refuses_to_access_hidden_files_or_folders)
     for (index in pathSegments.indices) {
         val intermediatePathToCheck = buildSafeSharePath(parentFile.path, pathSegments.subList(0, index + 1))
         val intermediateFileInfo = FileUtils.getFile(FileAccessPermission.Allowed, intermediatePathToCheck).getOrNull()
         if (intermediateFileInfo == null || !intermediateFileInfo.isSymbolicLinkKnown || intermediateFileInfo.isSymbolicLink) {
-            throw AuthorityException("共享路径不能经过符号链接")
+            throw AuthorityException(AppStrings.ui_shared_path_cannot_pass_through_symbolic_links)
         }
         if (
             !accessPermission.first &&
             intermediateFileInfo.isHidden
         ) {
-            throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
+            throw AuthorityException(AppStrings.ui_the_user_refuses_to_access_hidden_files_or_folders)
         }
     }
     fileInfo
@@ -300,7 +300,7 @@ internal fun resolveSafeShareRelativeSegments(
     }
     val relativeSegments = segments.drop(1)
     if (!relativeSegments.isSafeShareRelativeSegments()) {
-        throw ParameterErrorException("共享路径无效")
+        throw ParameterErrorException(AppStrings.ui_shared_path_invalid)
     }
     return relativeSegments
 }
@@ -310,7 +310,7 @@ internal fun buildSafeSharePath(
     relativeSegments: List<String>,
 ): String {
     if (!relativeSegments.isSafeShareRelativeSegments()) {
-        throw ParameterErrorException("共享路径无效")
+        throw ParameterErrorException(AppStrings.ui_shared_path_invalid)
     }
     if (relativeSegments.isEmpty()) return rootPath
     val separator = PathUtils.getPathSeparator()
@@ -323,7 +323,7 @@ internal fun buildValidatedLocalSharePath(
 ): String {
     val targetPath = buildSafeSharePath(rootPath, relativeSegments)
     if (!PathUtils.isPathWithinRoot(FileAccessPermission.Allowed, rootPath, targetPath, allowNonExistentLeaf = false)) {
-        throw AuthorityException("共享路径不能经过符号链接")
+        throw AuthorityException(AppStrings.ui_shared_path_cannot_pass_through_symbolic_links)
     }
     return targetPath
 }
@@ -366,7 +366,7 @@ internal suspend fun RawHttpApiDispatcher.handleShareHeartbeat(request: RawHttpR
         return protobuf(
             ShareRequestPollResponse(
                 status = if (isConnected) FileShareStatus.COMPLETED else FileShareStatus.ERROR,
-                message = if (isConnected) "已连接" else "未连接"
+                message = if (isConnected) AppStrings.ui_connected else AppStrings.ui_not_connected
             )
         )
     }
@@ -374,7 +374,7 @@ internal suspend fun RawHttpApiDispatcher.handleShareHeartbeat(request: RawHttpR
     val allowUnknownShare = settings.getBoolean(SettingsUtils.KEY_EASY_FILE_SHARE_ALLOW_DEVICE_SHARE, true)
     if (!allowUnknownShare && deviceReceiveShare == null) {
         deviceState.removeShareRequest(socketDevice.id)
-        return protobuf(ShareRequestPollResponse(FileShareStatus.REJECTED, "对方已关闭陌生设备连接"))
+        return protobuf(ShareRequestPollResponse(FileShareStatus.REJECTED, AppStrings.ui_the_device_has_been_disconnected_from_the_unknown_device))
     }
     when (deviceReceiveShare?.connectionType ?: WAITING) {
         AUTO_CONNECT -> {
@@ -383,7 +383,7 @@ internal suspend fun RawHttpApiDispatcher.handleShareHeartbeat(request: RawHttpR
         }
 
         PERMANENTLY_BANNED -> {
-            return protobuf(ShareRequestPollResponse(FileShareStatus.REJECTED, "对方拒绝接收"))
+            return protobuf(ShareRequestPollResponse(FileShareStatus.REJECTED, AppStrings.ui_other_party_refused_receive))
         }
         else -> Unit
     }
@@ -392,7 +392,7 @@ internal suspend fun RawHttpApiDispatcher.handleShareHeartbeat(request: RawHttpR
         return protobuf(ShareRequestPollResponse(connectionResult.status, connectionResult.message))
     }
     if (deviceState.shares.any { item -> item.id == socketDevice.id }) {
-        return protobuf(ShareRequestPollResponse(FileShareStatus.COMPLETED, "已连接"))
+        return protobuf(ShareRequestPollResponse(FileShareStatus.COMPLETED, AppStrings.ui_connected))
     }
     if (!deviceState.shareRequest.containsKey(socketDevice.id)) {
         deviceState.updateShareRequest(
@@ -402,7 +402,7 @@ internal suspend fun RawHttpApiDispatcher.handleShareHeartbeat(request: RawHttpR
             deviceName = socketDevice.name
         )
     }
-    return protobuf(ShareRequestPollResponse(FileShareStatus.WAITING, "等待对方同意"))
+    return protobuf(ShareRequestPollResponse(FileShareStatus.WAITING, AppStrings.ui_wait_for_the_other_partys_agreement))
 }
 
 internal fun resolveShareCallbackDevice(

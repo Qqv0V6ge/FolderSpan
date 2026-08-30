@@ -17,6 +17,7 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.decodeFromByteArray
 import kotlinx.serialization.encodeToByteArray
 import kotlinx.serialization.protobuf.ProtoBuf
+import strings.AppStrings
 
 @OptIn(ExperimentalSerializationApi::class)
 abstract class MultiPeerWebRtcControllerDeviceRpcSystem(
@@ -64,12 +65,12 @@ abstract class MultiPeerWebRtcControllerDeviceRpcSystem(
                 onProgress?.invoke(progress)
                 if (progress.done) {
                     if (!progress.success) {
-                        return Result.failure(Exception(progress.message.ifBlank { "复制失败" }))
+                        return Result.failure(Exception(progress.message.ifBlank { AppStrings.ui_copy_failed }))
                     }
                     return Result.success(true)
                 }
             }
-            Result.failure(IllegalStateException("复制进度中断"))
+            Result.failure(IllegalStateException(AppStrings.ui_copy_progress_interruption))
         } catch (error: Throwable) {
             Result.failure<Boolean>(error)
         } finally {

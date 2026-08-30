@@ -822,10 +822,10 @@ class FeedbackPageComposeTest {
         }
 
         waitForIdle()
-        assertTrue("one" in detailRequests, "首条工单详情应在进入页面时加载")
+        assertTrue("one" in detailRequests, AppStrings.ui_test_feedback_page_compose_first_ticket_detail_should_be_loaded_when)
         onAllNodesWithText("content-two").onFirst().performClick()
         waitForIdle()
-        assertTrue("two" in detailRequests, "切换选择后应加载第二条工单详情")
+        assertTrue("two" in detailRequests, AppStrings.ui_test_feedback_page_compose_load_the_second_order_detail_after_switching)
 
         onNode(hasText("content-two") and isHeading()).assertIsDisplayed()
     }

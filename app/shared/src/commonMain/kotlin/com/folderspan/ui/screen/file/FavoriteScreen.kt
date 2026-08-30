@@ -344,7 +344,7 @@ class FavoriteScreen : AppScreenRoute {
                 TopAppBar(
                     title = {
                         if (isSelectionMode) {
-                            Text(AppStrings.ui_arg0_items_selected_eeeea2a7.format(arg0 = (selectedIds.size).toString()))
+                            Text(AppStrings.ui_selected_item_count_arg0.format(arg0 = (selectedIds.size).toString()))
                         } else {
                             Text(AppStrings.ui_collection)
                         }
@@ -424,7 +424,7 @@ class FavoriteScreen : AppScreenRoute {
                     ExtendedFloatingActionButton(
                         onClick = { showAddDialog = true },
                         icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                        text = { Text(AppStrings.ui_new_2cd9e6ce) }
+                        text = { Text(AppStrings.ui_create_new_action) }
                     )
                 }
             }

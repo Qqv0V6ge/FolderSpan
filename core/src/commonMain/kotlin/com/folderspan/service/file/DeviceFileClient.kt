@@ -16,6 +16,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flow
+import strings.AppStrings
 
 private const val DEVICE_FILE_DOWNLOAD_BUFFER_BYTES = 256 * 1024
 private const val DEVICE_FILE_UPLOAD_BUFFER_BYTES = 256 * 1024
@@ -175,13 +176,13 @@ interface DeviceFileClient {
                     if (chunk.isEmpty()) return@readStream
                     val nextReceivedBytes = receivedBytes + chunk.size.toLong()
                     if (nextReceivedBytes > expectedBytes) {
-                        throw IllegalStateException("读取的数据长度与请求范围不匹配")
+                        throw IllegalStateException(AppStrings.ui_length_of_the_read_data_does_not_match_the_request_range)
                     }
                     chunks.send(chunk)
                     receivedBytes = nextReceivedBytes
                 }.getOrElse { error -> throw error }
                 if (!read) {
-                    throw IllegalStateException("读取失败")
+                    throw IllegalStateException(AppStrings.ui_read_failed)
                 }
                 Result.success(true)
             } catch (cancel: CancellationException) {
@@ -209,17 +210,17 @@ interface DeviceFileClient {
             source.cancel()
             source.join()
             return@coroutineScope Result.failure(
-                write.exceptionOrNull() ?: IllegalStateException("写入失败")
+                write.exceptionOrNull() ?: IllegalStateException(AppStrings.ui_write_failed)
             )
         }
         val read = source.await()
         if (read.isFailure || !read.getOrDefault(false)) {
             return@coroutineScope Result.failure(
-                read.exceptionOrNull() ?: IllegalStateException("读取失败")
+                read.exceptionOrNull() ?: IllegalStateException(AppStrings.ui_read_failed)
             )
         }
         if (receivedBytes != expectedBytes) {
-            return@coroutineScope Result.failure(IllegalStateException("读取的数据长度与请求范围不匹配"))
+            return@coroutineScope Result.failure(IllegalStateException(AppStrings.ui_length_of_the_read_data_does_not_match_the_request_range))
         }
         Result.success(true)
     }

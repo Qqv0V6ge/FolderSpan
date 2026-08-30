@@ -16,13 +16,14 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import java.io.File
 import java.io.File.separator
+import strings.AppStrings
 
 actual object PathUtils {
 
     actual fun getFileAndFolder(permission: FileAccessPermission, path: String): Result<List<FileSimpleInfo>> {
         if (!hasFileAccess(permission)) return deniedFileAccessResult()
         if (isSymbolicLink(permission, path)) {
-            return Result.failure(AuthorityException("符号链接不能作为目录访问"))
+            return Result.failure(AuthorityException(AppStrings.ui_symbol_links_cannot_be_used_as_directory_access))
         }
         return withPrivilegedFallback(
             primary = { localGetFileAndFolder(path) },
@@ -33,7 +34,7 @@ actual object PathUtils {
     actual fun getFileAndFolderWithIssues(permission: FileAccessPermission, path: String): Result<FileListingResult> {
         if (!hasFileAccess(permission)) return deniedFileAccessResult()
         if (isSymbolicLink(permission, path)) {
-            return Result.failure(AuthorityException("符号链接不能作为目录访问"))
+            return Result.failure(AuthorityException(AppStrings.ui_symbol_links_cannot_be_used_as_directory_access))
         }
         return withPrivilegedFallback(
             primary = { localGetFileAndFolderWithIssues(path) },
@@ -111,7 +112,7 @@ actual object PathUtils {
         pathInfoMap.putIfAbsent(SYSTEM_ROOT_PATH, localRootPathInfo)
 
         PrivilegedFileAccess.withFallback(
-            primary = { Result.failure(AuthorityException("没有权限读取空间信息")) },
+            primary = { Result.failure(AuthorityException(AppStrings.ui_no_permission_to_read_space_information)) },
             operation = { client ->
                 val currentRoot = pathInfoMap[SYSTEM_ROOT_PATH] ?: localRootPathInfo
                 val total = client.totalSpace(SYSTEM_ROOT_PATH).getOrDefault(currentRoot.totalSpace)
@@ -138,7 +139,7 @@ actual object PathUtils {
         PrivilegedFileBackends.beforeLocalIo()?.let { backend ->
             val client = backend.withClient { item -> Result.success(item) }.getOrNull()
             if (client == null) {
-                emit(Result.failure(AuthorityException("Root 服务未就绪")))
+                emit(Result.failure(AuthorityException(AppStrings.ui_root_service_is_not_ready)))
                 return@flow
             }
             traverseWithPrivilegedClient(path, client, this)
@@ -183,7 +184,7 @@ actual object PathUtils {
         PrivilegedFileBackends.beforeLocalIo()?.let { backend ->
             val created = backend.withClient { client -> client.createDirectory(path) }
                 .getOrElse { item -> throw item }
-            if (!created) throw Exception("创建目录失败")
+            if (!created) throw Exception(AppStrings.ui_failed_create_directory)
             return
         }
 
@@ -192,11 +193,11 @@ actual object PathUtils {
         try {
             if (dir.mkdirs() || dir.exists()) return
             val created = PrivilegedFileAccess.withFallback(
-                primary = { Result.failure(AuthorityException("没有权限创建目录")) },
+                primary = { Result.failure(AuthorityException(AppStrings.ui_no_permission_to_create_a_directory)) },
                 operation = { client -> client.createDirectory(path) }
             )
                 .getOrElse { item -> throw item }
-            if (!created) throw Exception("创建目录失败")
+            if (!created) throw Exception(AppStrings.ui_failed_create_directory)
         } catch (t: Throwable) {
             if (!t.isPermissionError()) throw t
             val created = PrivilegedFileAccess.withFallback(
@@ -204,7 +205,7 @@ actual object PathUtils {
                 operation = { client -> client.createDirectory(path) }
             )
                 .getOrElse { item -> throw item }
-            if (!created) throw Exception("创建目录失败")
+            if (!created) throw Exception(AppStrings.ui_failed_create_directory)
         }
     }
 
@@ -213,7 +214,7 @@ actual object PathUtils {
         PrivilegedFileBackends.beforeLocalIo()?.let { backend ->
             val deleted = backend.withClient { client -> client.deleteDirectory(path) }
                 .getOrElse { item -> throw item }
-            if (!deleted) throw Exception("删除目录失败")
+            if (!deleted) throw Exception(AppStrings.ui_failed_delete_directory)
             return
         }
 
@@ -222,11 +223,11 @@ actual object PathUtils {
         try {
             if (deleteLocalDirectoryNoFollow(dir, permission) || (!dir.exists() && !isSymbolicLink(permission, path))) return
             val deleted = PrivilegedFileAccess.withFallback(
-                primary = { Result.failure(AuthorityException("没有权限删除目录")) },
+                primary = { Result.failure(AuthorityException(AppStrings.ui_no_permission_to_delete_directory)) },
                 operation = { client -> client.deleteDirectory(path) }
             )
                 .getOrElse { item -> throw item }
-            if (!deleted) throw Exception("删除目录失败")
+            if (!deleted) throw Exception(AppStrings.ui_failed_delete_directory)
         } catch (t: Throwable) {
             if (!t.isPermissionError()) throw t
             val deleted = PrivilegedFileAccess.withFallback(
@@ -234,7 +235,7 @@ actual object PathUtils {
                 operation = { client -> client.deleteDirectory(path) }
             )
                 .getOrElse { item -> throw item }
-            if (!deleted) throw Exception("删除目录失败")
+            if (!deleted) throw Exception(AppStrings.ui_failed_delete_directory)
         }
     }
 

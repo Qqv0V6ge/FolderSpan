@@ -1,5 +1,7 @@
 package com.folderspan.pro.domain.usecase
 
+import strings.AppStrings
+
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.pro.core.common.ApiResult
 import com.folderspan.pro.core.common.JsonResult
@@ -388,7 +390,7 @@ class DeviceSettingsSyncServiceTest {
         val snapshots = RecordingSyncSnapshots(
             bookmarks = listOf(
                 SyncBookmarkSnapshotItem(
-                    name = "本地下载",
+                    name = AppStrings.ui_test_device_settings_sync_service_local_download,
                     type = DrawerBookmarkType.Download,
                     path = "/local/download",
                     icon = null,
@@ -397,7 +399,7 @@ class DeviceSettingsSyncServiceTest {
             ),
             favorites = listOf(
                 SyncFavoriteSnapshotItem(
-                    name = "本地文档",
+                    name = AppStrings.ui_test_device_settings_sync_service_local_document,
                     isDirectory = false,
                     isFixed = false,
                     path = "/local/doc.txt",
@@ -417,14 +419,14 @@ class DeviceSettingsSyncServiceTest {
                     value = Json.encodeToJsonElement(
                         listOf(
                             SyncBookmarkSnapshotItem(
-                                name = "远端下载",
+                                name = AppStrings.ui_test_device_settings_sync_service_remote_download,
                                 type = DrawerBookmarkType.Download,
                                 path = "/local/download",
                                 icon = null,
                                 sort = 1L,
                             ),
                             SyncBookmarkSnapshotItem(
-                                name = "远端图片",
+                                name = AppStrings.ui_test_device_settings_sync_service_remote_image,
                                 type = DrawerBookmarkType.Image,
                                 path = "/remote/pictures",
                                 icon = null,
@@ -439,7 +441,7 @@ class DeviceSettingsSyncServiceTest {
                     value = Json.encodeToJsonElement(
                         listOf(
                             SyncFavoriteSnapshotItem(
-                                name = "本地文档远端副本",
+                                name = AppStrings.ui_test_device_settings_sync_service_local_document_remote_copy,
                                 isDirectory = false,
                                 isFixed = true,
                                 path = "/local/doc.txt",
@@ -451,7 +453,7 @@ class DeviceSettingsSyncServiceTest {
                                 protocolId = null,
                             ),
                             SyncFavoriteSnapshotItem(
-                                name = "远端目录",
+                                name = AppStrings.ui_test_device_settings_sync_service_remote_directory,
                                 isDirectory = true,
                                 isFixed = false,
                                 path = "/remote/folder",
@@ -480,7 +482,7 @@ class DeviceSettingsSyncServiceTest {
             listOf("/local/download", "/remote/pictures"),
             snapshots.appliedBookmarks.map { item -> item.path },
         )
-        assertEquals("本地下载", snapshots.appliedBookmarks.first().name)
+        assertEquals(AppStrings.ui_test_device_settings_sync_service_local_download, snapshots.appliedBookmarks.first().name)
         assertEquals(
             listOf("/local/doc.txt", "/remote/folder"),
             snapshots.appliedFavorites.map { item -> item.path },
@@ -495,7 +497,7 @@ class DeviceSettingsSyncServiceTest {
         val snapshots = RecordingSyncSnapshots(
             bookmarks = listOf(
                 SyncBookmarkSnapshotItem(
-                    name = "图片",
+                    name = AppStrings.ui_pictures,
                     type = DrawerBookmarkType.Image,
                     path = "/pictures",
                     icon = null,
@@ -504,7 +506,7 @@ class DeviceSettingsSyncServiceTest {
             ),
             favorites = listOf(
                 SyncFavoriteSnapshotItem(
-                    name = "日志",
+                    name = AppStrings.ui_test_device_settings_sync_service_log,
                     isDirectory = false,
                     isFixed = true,
                     path = "/tmp/log.txt",
@@ -573,14 +575,14 @@ class DeviceSettingsSyncServiceTest {
         val snapshots = RecordingSyncSnapshots(
             bookmarks = listOf(
                 SyncBookmarkSnapshotItem(
-                    name = "图片",
+                    name = AppStrings.ui_pictures,
                     type = DrawerBookmarkType.Image,
                     path = "/pictures",
                 ),
             ),
             favorites = listOf(
                 SyncFavoriteSnapshotItem(
-                    name = "日志",
+                    name = AppStrings.ui_test_device_settings_sync_service_log,
                     isDirectory = false,
                     isFixed = true,
                     path = "/tmp/log.txt",
@@ -643,7 +645,7 @@ class DeviceSettingsSyncServiceTest {
         val snapshots = RecordingSyncSnapshots(
             bookmarks = listOf(
                 SyncBookmarkSnapshotItem(
-                    name = "图片",
+                    name = AppStrings.ui_pictures,
                     type = DrawerBookmarkType.Image,
                     path = "/pictures",
                 ),
@@ -704,7 +706,7 @@ class DeviceSettingsSyncServiceTest {
         val snapshots = RecordingSyncSnapshots(
             bookmarks = listOf(
                 SyncBookmarkSnapshotItem(
-                    name = "图片",
+                    name = AppStrings.ui_pictures,
                     type = DrawerBookmarkType.Image,
                     path = "/pictures",
                 ),

@@ -1,6 +1,7 @@
 package com.folderspan.editor
 
 import kotlinx.coroutines.flow.Flow
+import strings.AppStrings
 
 internal sealed interface EditorContentSnapshotSegment {
     val length: Long
@@ -70,10 +71,10 @@ internal class EditorContentSnapshotSource(
         endOffsetExclusive: Long,
     ): Result<ByteArray> = runCatching {
         require(startOffset >= 0L && endOffsetExclusive in startOffset..size) {
-            "编辑快照读取范围无效"
+            AppStrings.ui_invalid_range_for_editing_snapshot
         }
         val length = endOffsetExclusive - startOffset
-        require(length <= Int.MAX_VALUE) { "编辑快照单次读取范围过大" }
+        require(length <= Int.MAX_VALUE) { AppStrings.ui_read_range_too_large_for_editing_snapshot }
         if (length == 0L) return@runCatching byteArrayOf()
 
         val output = ByteArray(length.toInt())
@@ -92,14 +93,14 @@ internal class EditorContentSnapshotSource(
                     overlapEnd - logicalStart,
                 )
                 check(bytes.size.toLong() == overlapEnd - overlapStart) {
-                    "编辑快照分段读取长度不匹配"
+                    AppStrings.editor_snapshot_segment_read_length_mismatch
                 }
                 bytes.copyInto(output, outputOffset)
                 outputOffset += bytes.size
             }
             segmentIndex += 1
         }
-        check(outputOffset == output.size) { "编辑快照读取长度不匹配" }
+        check(outputOffset == output.size) { AppStrings.ui_read_length_does_not_match }
         output
     }
 
@@ -108,7 +109,7 @@ internal class EditorContentSnapshotSource(
         content: Flow<ByteArray>,
         expectedSnapshot: FileEditorSourceSnapshot?,
         onProgress: suspend (writtenBytes: Long, totalBytes: Long) -> Unit,
-    ): Result<Unit> = Result.failure(FileEditorUnsupportedOperationException("写入编辑快照"))
+    ): Result<Unit> = Result.failure(FileEditorUnsupportedOperationException(AppStrings.ui_insert_edit_snapshot))
 
     private fun firstOverlappingSegment(offset: Long): Int {
         var low = 0

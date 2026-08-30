@@ -227,7 +227,7 @@ fun FileInfoDialog(uiState: FileInfoDialogUiState, onCancel: () -> Unit) {
                             val info = uiState.fullInfo
                             if (info == null) {
                                 Text(
-                                    if (uiState.fullInfoError.isNotEmpty()) "-" else AppStrings.ui_loading_300ee3de,
+                                    if (uiState.fullInfoError.isNotEmpty()) "-" else AppStrings.ui_dialog_loading,
                                     Modifier.weight(0.7f),
                                 )
                             } else {

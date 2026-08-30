@@ -10,7 +10,7 @@ import androidx.compose.ui.tooling.preview.Preview
 private fun MaterialBannerPreview() {
     MaterialBanner(
         title = AppStrings.ui_synchronization_completed,
-        message = AppStrings.ui_text_b58b793d20,
+        message = AppStrings.ui_12_files_successfully_synced,
         onActionClick = {},
         onDismiss = {}
     )

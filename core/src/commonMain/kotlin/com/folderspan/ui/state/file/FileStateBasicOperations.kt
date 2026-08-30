@@ -10,6 +10,7 @@ import com.folderspan.utils.FileUtils
 import com.folderspan.utils.PathUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import strings.AppStrings
 
 internal class FileStateBasicOperations(
     private val currentDesk: () -> DiskBase,
@@ -23,7 +24,7 @@ internal class FileStateBasicOperations(
                     val renameResults = desk.files.rename(listOf(RenameInfo(path, oldName, newName)))
                     renameResults.fold(
                         onSuccess = { results ->
-                            results.firstOrNull() ?: Result.failure(Exception("重命名失败"))
+                            results.firstOrNull() ?: Result.failure(Exception(AppStrings.ui_rename_failed))
                         },
                         onFailure = { throwable -> Result.failure(throwable) },
                     )
@@ -31,7 +32,7 @@ internal class FileStateBasicOperations(
 
                 is NetworkAccess -> desk.rename(path, oldName, newName)
 
-                else -> Result.failure(Exception("修改失败"))
+                else -> Result.failure(Exception(AppStrings.ui_failed_to_modify))
             }
             if (result.getOrNull() == true) {
                 updateFileAndFolder()
@@ -51,7 +52,7 @@ internal class FileStateBasicOperations(
                     val createResults = desk.files.createFolders(listOf("$path${desk.pathSeparator}$name"))
                     createResults.fold(
                         onSuccess = { results ->
-                            results.firstOrNull() ?: Result.failure(Exception("创建文件夹失败"))
+                            results.firstOrNull() ?: Result.failure(Exception(AppStrings.ui_create_folder_failed))
                         },
                         onFailure = { throwable -> Result.failure(throwable) },
                     )
@@ -59,7 +60,7 @@ internal class FileStateBasicOperations(
 
                 is NetworkAccess -> desk.createFolder(path, name)
 
-                else -> Result.failure(Exception("创建文件夹失败"))
+                else -> Result.failure(Exception(AppStrings.ui_create_folder_failed))
             }
         }
     }
@@ -75,7 +76,7 @@ internal class FileStateBasicOperations(
                     val createResults = desk.files.createFiles(listOf("$path${desk.pathSeparator}$name"))
                     createResults.fold(
                         onSuccess = { results ->
-                            results.firstOrNull() ?: Result.failure(Exception("创建文件失败"))
+                            results.firstOrNull() ?: Result.failure(Exception(AppStrings.ui_create_file_failure))
                         },
                         onFailure = { throwable -> Result.failure(throwable) },
                     )
@@ -83,7 +84,7 @@ internal class FileStateBasicOperations(
 
                 is NetworkAccess -> desk.createFile(path, name)
 
-                else -> Result.failure(Exception("创建文件失败"))
+                else -> Result.failure(Exception(AppStrings.ui_create_file_failure))
             }
         }
     }

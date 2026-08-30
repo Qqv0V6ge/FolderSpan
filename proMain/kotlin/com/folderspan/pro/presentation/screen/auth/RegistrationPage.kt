@@ -108,7 +108,7 @@ private fun RegistrationFormSection(
     ) {
         FeatureFormHeader(
             title = AppStrings.ui_create_account,
-            description = AppStrings.ui_text_537d227290,
+            description = AppStrings.ui_enter_your_email_and_password_to_create_a_new_account,
         )
 
         FeatureTextField(

@@ -1,5 +1,7 @@
 package com.folderspan.editor
 
+import strings.AppStrings
+
 import com.folderspan.test.runSuspendTest
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
@@ -278,6 +280,6 @@ class FileEditorSaveSafetyTest {
             content: Flow<ByteArray>,
             expectedSnapshot: FileEditorSourceSnapshot?,
             onProgress: suspend (Long, Long) -> Unit,
-        ): Result<Unit> = Result.failure(FileEditorUnsupportedOperationException("流式替换"))
+        ): Result<Unit> = Result.failure(FileEditorUnsupportedOperationException(AppStrings.ui_test_file_editor_content_source_fixtures_flow_replacement))
     }
 }

@@ -35,11 +35,11 @@ internal suspend fun writeBufferedByteStream(
             val requested = minOf(readBuffer.size.toLong(), remaining).toInt()
             val read = readNext(readBuffer, requested)
             if (read < 0) {
-                throw IllegalStateException("文件字节流提前结束")
+                throw IllegalStateException(AppStrings.ui_file_stream_ends_before_the_file_is_read)
             }
             if (read == 0) continue
             if (read > requested) {
-                throw IllegalStateException("读取长度超过请求长度")
+                throw IllegalStateException(AppStrings.ui_read_data_with_length_exceeding_the_request_length)
             }
 
             var copied = 0

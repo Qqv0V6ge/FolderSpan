@@ -33,7 +33,7 @@ class TaskStateExecutionFailureTest : ChineseLocalizationTest() {
 
             taskState.addOrUpdate(failedTask)
             taskState.registerTaskHandler(failedTask) {
-                throw DeviceEndpointUnavailableException("目标设备已断开连接")
+                throw DeviceEndpointUnavailableException(AppStrings.message_task_target_device_disconnected)
             }
 
             taskState.addOrUpdate(nextTask)

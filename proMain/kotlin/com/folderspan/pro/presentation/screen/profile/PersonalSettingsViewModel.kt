@@ -137,7 +137,7 @@ class PersonalSettingsViewModel(
                         it.copy(
                             feedback = SectionFeedback(
                                 tone = AuthStatusTone.Success,
-                                text = AppStrings.ui_arg0_copied_3f93349a.format(arg0 = source.name),
+                                text = AppStrings.profile_value_copied_arg0.format(arg0 = source.name),
                             ),
                         )
                     }
@@ -170,7 +170,7 @@ class PersonalSettingsViewModel(
                 it.copy(
                     feedback = SectionFeedback(
                         tone = AuthStatusTone.Error,
-                        text = AppStrings.ui_text_4a780512ed,
+                        text = AppStrings.ui_this_settings_snapshot_cannot_be_used_try_another_one,
                     ),
                 )
             }
@@ -309,8 +309,8 @@ class PersonalSettingsViewModel(
 
 private fun String.isMissingDeviceTargetsMessage(): Boolean =
     contains(AppStrings.ui_device_not_found) ||
-        contains(AppStrings.ui_device_not_found_6302de6c) ||
-        contains(AppStrings.ui_device_not_found_5976abe1)
+        contains(AppStrings.legacy_profile_device_not_found_marker) ||
+        contains(AppStrings.legacy_profile_no_device_found_marker)
 
 private fun String?.normalizedTargetType(): String =
     normalizedOptionalText() ?: "device"

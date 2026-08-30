@@ -13,6 +13,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
+import strings.AppStrings
 
 private const val DEVICE_HEARTBEAT_INITIAL_MAX_RETRIES = 20
 private const val DEVICE_HEARTBEAT_INITIAL_STALE_DISCONNECT_MS = 120_000L
@@ -33,23 +34,23 @@ class DeviceRouteClient(
     ): Result<DeviceConnectResponse> {
         return manager.requestRegistry.trackResult(requestId, batchId) {
             try {
-            LogKit.i("发起设备连接: id=${request.device.id}, name=${request.device.name}")
+            LogKit.i(AppStrings.ui_start_device_connection_id_arg0_name_arg1.format(arg0 = (request.device.id).toString(), arg1 = (request.device.name).toString()))
             val response = httpClient.post("/api/devices/connect") {
                 setFolderSpanRequestBody(ProtoBufCodec.encode(request), manager.encryptedHttpTransport)
             }
 
             if (!response.status.isSuccess()) {
                 val error = readHttpResponseException(response)
-                LogKit.w("设备连接请求失败: HTTP ${response.status.value} ${error.message}")
+                LogKit.w(AppStrings.ui_device_connection_request_failed_http_arg0_arg1.format(arg0 = (response.status.value).toString(), arg1 = (error.message).toString()))
                 throw error
             }
 
             // 如果服务器没有设置正确的 Content-Type，手动解析
             val responseBody = decodeHttpSuccessBody<DeviceConnectResponse>(response.folderSpanBodyBytes())
-            LogKit.d("设备连接结果: ${responseBody.connectType}, tokenLen=${responseBody.token.length}")
+            LogKit.d(AppStrings.ui_device_connection_result_arg0_tokenlen_arg1.format(arg0 = (responseBody.connectType).toString(), arg1 = (responseBody.token.length).toString()))
             Result.success(responseBody)
             } catch (e: Exception) {
-            LogKit.e("设备连接异常: ${e.message}", e)
+            LogKit.e(AppStrings.ui_device_connection_error_arg0.format(arg0 = (e.message).toString()), e)
             Result.failure(e)
         }
         }
@@ -62,7 +63,7 @@ class DeviceRouteClient(
     ): Result<DeviceThemeResponse> {
         return manager.requestRegistry.trackResult(requestId, batchId) {
             try {
-            LogKit.i("获取设备主题 (isDark=$isDark)")
+            LogKit.i(AppStrings.ui_get_device_theme_isdark_arg0.format(arg0 = (isDark).toString()))
             val request = DeviceThemeRequest(isDark = isDark)
             val response = httpClient.post("/api/devices/theme") {
                 setFolderSpanRequestBody(ProtoBufCodec.encode(request), manager.encryptedHttpTransport)
@@ -70,14 +71,14 @@ class DeviceRouteClient(
 
             if (!response.status.isSuccess()) {
                 val error = readHttpResponseException(response)
-                LogKit.w("获取设备主题失败: HTTP ${response.status.value} ${error.message}")
+                LogKit.w(AppStrings.ui_get_device_theme_failed_http_arg0_arg1.format(arg0 = (response.status.value).toString(), arg1 = (error.message).toString()))
                 throw error
             }
 
             val responseBody = decodeHttpSuccessBody<DeviceThemeResponse>(response.folderSpanBodyBytes())
             Result.success(responseBody)
             } catch (e: Exception) {
-            LogKit.e("获取设备主题异常: ${e.message}", e)
+            LogKit.e(AppStrings.ui_get_device_theme_anomaly_arg0.format(arg0 = (e.message).toString()), e)
             Result.failure(e)
         }
         }
@@ -108,7 +109,7 @@ class DeviceRouteClient(
 
                 if (!response.status.isSuccess()) {
                     val error = readHttpResponseException(response)
-                    LogKit.w("心跳请求失败: HTTP ${response.status.value} ${error.message}")
+                    LogKit.w(AppStrings.ui_heartbeat_request_failed_http_arg0_arg1.format(arg0 = (response.status.value).toString(), arg1 = (error.message).toString()))
                     throw error
                 }
 
@@ -128,14 +129,14 @@ class DeviceRouteClient(
                 // 检查最大重试次数
                 if (!connectedOnce && retryCount >= DEVICE_HEARTBEAT_INITIAL_MAX_RETRIES) {
                     runCatching { manager.disconnect(notifyCancel = false) }
-                    LogKit.e("心跳首次连接重试 $retryCount 次后仍失败，停止: ${e.message}")
-                    throw Exception("心跳首次连接重试 $retryCount 次后仍失败")
+                    LogKit.e(AppStrings.ui_heartbeat_first_retry_arg0_after_failure_stop_arg1.format(arg0 = (retryCount).toString(), arg1 = (e.message).toString()))
+                    throw Exception(AppStrings.ui_heartbeat_first_retry_arg0_after_failure.format(arg0 = (retryCount).toString()))
                 }
 
                 if (!connectedOnce && now - start >= DEVICE_HEARTBEAT_INITIAL_STALE_DISCONNECT_MS) {
                     runCatching { manager.disconnect(notifyCancel = false) }
                     LogKit.e(
-                        "心跳首次连接超过 ${DEVICE_HEARTBEAT_INITIAL_STALE_DISCONNECT_MS / 1000} 秒仍失败，停止: ${e.message}"
+                        AppStrings.ui_heartbeat_first_connection_exceeds_arg0_seconds_and_fails_stopping_arg1.format(arg0 = (DEVICE_HEARTBEAT_INITIAL_STALE_DISCONNECT_MS / 1000).toString(), arg1 = (e.message).toString())
                     )
                     throw e
                 }
@@ -143,19 +144,19 @@ class DeviceRouteClient(
                 // 检查连续失败次数
                 if (connectedOnce && consecutiveFailures >= DEVICE_HEARTBEAT_CONNECTED_FAILURE_LIMIT) {
                     runCatching { manager.disconnect(notifyCancel = false) }
-                    LogKit.e("心跳连续失败 $consecutiveFailures 次，停止: ${e.message}")
-                    throw Exception("心跳连续失败 $consecutiveFailures 次")
+                    LogKit.e(AppStrings.ui_heartbeat_failed_consecutively_arg0_times_stopping_arg1.format(arg0 = (consecutiveFailures).toString(), arg1 = (e.message).toString()))
+                    throw Exception(AppStrings.ui_heartbeat_failed_arg0_times.format(arg0 = (consecutiveFailures).toString()))
                 }
 
                 if (now - lastSuccessTime >= DEVICE_HEARTBEAT_STALE_DISCONNECT_MS) {
                     runCatching { manager.disconnect(notifyCancel = false) }
-                    LogKit.e("心跳在 ${DEVICE_HEARTBEAT_STALE_DISCONNECT_MS / 1000} 秒内多次连接失败，停止: ${e.message}")
-                    throw Exception("心跳在 ${DEVICE_HEARTBEAT_STALE_DISCONNECT_MS / 1000} 秒内多次连接失败")
+                    LogKit.e(AppStrings.ui_heartbeat_failed_to_connect_multiple_times_within_arg0_seconds_stopping_arg1.format(arg0 = (DEVICE_HEARTBEAT_STALE_DISCONNECT_MS / 1000).toString(), arg1 = (e.message).toString()))
+                    throw Exception(AppStrings.ui_heartbeat_failed_to_connect_multiple_times_within_arg0_seconds.format(arg0 = (DEVICE_HEARTBEAT_STALE_DISCONNECT_MS / 1000).toString()))
                 }
 
                 LogKit.d(
-                    "心跳重试 (第 $retryCount 次，连续失败 $consecutiveFailures 次)，" +
-                        "退避 $backoffMs ms，原因: ${e.message.orEmpty()}"
+                    AppStrings.ui_heartbeat_retry_attempt_arg0_arg1_consecutive_failures.format(arg0 = (retryCount).toString(), arg1 = (consecutiveFailures).toString()) +
+                        AppStrings.ui_backing_off_for_arg0_ms_reason_arg1.format(arg0 = (backoffMs).toString(), arg1 = (e.message.orEmpty()).toString())
                 )
                 delay(backoffMs.milliseconds)
                 backoffMs = (backoffMs * 2).coerceAtMost(60_000L)

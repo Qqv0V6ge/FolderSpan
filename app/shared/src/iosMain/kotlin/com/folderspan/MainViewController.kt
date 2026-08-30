@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import org.koin.mp.KoinPlatformTools
+import strings.AppStrings
 
 private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 private var backgroundShareServicesStarted = false
@@ -20,7 +21,7 @@ private var loggingInitialized = false
 fun MainViewController() = run {
     initLoggingOnce()
     ApplicationDataCleanup.completePendingCleanup()
-        .onFailure { error -> LogKit.e("清理 FolderSpan 本地数据失败", error) }
+        .onFailure { error -> LogKit.e(AppStrings.ui_clear_folderspan_local_data_failed, error) }
     initKoin()
     ComposeUIViewController {
         App(onFirstFrameRendered = ::startBackgroundShareServicesOnce)

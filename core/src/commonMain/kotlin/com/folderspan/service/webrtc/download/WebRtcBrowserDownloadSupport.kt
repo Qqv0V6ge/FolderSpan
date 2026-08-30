@@ -1,6 +1,7 @@
 package com.folderspan.service.webrtc.download
 
 import com.folderspan.service.webrtc.controller.core.IncomingFileChunkWriter
+import strings.AppStrings
 
 private const val WEB_RTC_BROWSER_ZIP_PENDING_CHUNK_LIMIT = 256
 private const val WEB_RTC_BROWSER_ZIP_PENDING_BYTE_LIMIT = 32L * 1024L * 1024L
@@ -126,7 +127,7 @@ class WebRtcBrowserZipFileWriter(
         val flushResult = flushAvailable(fileSize)
         if (flushResult.isFailure || !flushResult.getOrDefault(false)) return flushResult
         if (nextOffset < fileSize) {
-            return Result.failure(IllegalStateException("ZIP 文件分片缺失: $relativePath"))
+            return Result.failure(IllegalStateException(AppStrings.ui_zip_file_split_missing_arg0.format(arg0 = (relativePath).toString())))
         }
         completed = true
         return session.writeFileChunk(
@@ -169,15 +170,15 @@ class WebRtcBrowserZipFileWriter(
 
     private fun validatePendingChunkWindow(data: ByteArray, offset: Long): IllegalStateException? {
         if (offset - nextOffset > WEB_RTC_BROWSER_ZIP_PENDING_OFFSET_WINDOW) {
-            return IllegalStateException("ZIP 文件分片缓存窗口超限: $relativePath")
+            return IllegalStateException(AppStrings.ui_zip_file_chunk_caching_window_exceeds_limit_arg0.format(arg0 = (relativePath).toString()))
         }
         val previousSize = pendingChunks[offset]?.size?.toLong() ?: 0L
         val nextPendingBytes = pendingBytes - previousSize + data.size.toLong()
         if (pendingChunks.size >= WEB_RTC_BROWSER_ZIP_PENDING_CHUNK_LIMIT && !pendingChunks.containsKey(offset)) {
-            return IllegalStateException("ZIP 文件分片缓存窗口超限: $relativePath")
+            return IllegalStateException(AppStrings.ui_zip_file_chunk_caching_window_exceeds_limit_arg0.format(arg0 = (relativePath).toString()))
         }
         if (nextPendingBytes > WEB_RTC_BROWSER_ZIP_PENDING_BYTE_LIMIT) {
-            return IllegalStateException("ZIP 文件分片缓存窗口超限: $relativePath")
+            return IllegalStateException(AppStrings.ui_zip_file_chunk_caching_window_exceeds_limit_arg0.format(arg0 = (relativePath).toString()))
         }
         return null
     }

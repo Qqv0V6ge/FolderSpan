@@ -44,6 +44,7 @@ import com.russhwolf.settings.Settings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.Json
+import strings.AppStrings
 
 /**
  * 设置页状态：设备信息
@@ -298,7 +299,7 @@ class SettingsState(
         settings.putBoolean(KEY_AUTO_CAPTURE_LOGS, enabled)
         _autoCaptureLogs.value = enabled
         LogCapture.setEnabled(enabled)
-        LogKit.i("自动捕获日志: $enabled")
+        LogKit.i(AppStrings.ui_auto_capture_logs_arg0.format(arg0 = (enabled).toString()))
     }
 
     // EasyFileShare 设置方法

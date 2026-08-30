@@ -28,7 +28,7 @@ object WebRtcOfficialGateway {
         override fun websocketUrl(): String = ""
 
         override fun websocketHeaders(): Result<Map<String, String>> =
-            Result.failure(IllegalStateException("官方 WebRTC 网关未初始化。"))
+            Result.failure(IllegalStateException(AppStrings.ui_the_webrtc_gateway_is_not_initialized))
     }
 
     fun websocketUrl(): String = provider.websocketUrl().trim()
@@ -122,7 +122,7 @@ fun WebRtcRoomInput.toWebRtcConfigResult(): Result<WebRtcConfig> {
 
     val officialUrl = WebRtcOfficialGateway.websocketUrl()
     if (officialUrl.isBlank()) {
-        return Result.failure(IllegalStateException("官方 WebRTC 网关地址不可用。"))
+        return Result.failure(IllegalStateException(AppStrings.ui_official_webrtc_gateway_address_unavailable))
     }
 
     return WebRtcOfficialGateway.websocketHeaders().map { headers ->

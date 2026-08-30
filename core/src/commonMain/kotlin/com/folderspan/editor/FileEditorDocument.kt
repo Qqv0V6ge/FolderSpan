@@ -17,6 +17,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+import strings.AppStrings
 
 const val DEFAULT_FILE_EDITOR_PAGE_SIZE: Int = 32 * 1024
 const val DEFAULT_FILE_EDITOR_CACHE_PAGES: Int = 3
@@ -122,10 +123,10 @@ class FileEditorDocument(
     private val maxPendingEditBytes: Long = DEFAULT_EDITOR_PENDING_EDIT_BYTES,
 ) {
     init {
-        require(pageSize > 0) { "pageSize 必须大于 0" }
-        require(maxCachedPages > 0) { "maxCachedPages 必须大于 0" }
-        require(source.size >= 0L) { "文件大小不能为负数" }
-        require(maxPendingEditBytes > 0L) { "maxPendingEditBytes 必须大于 0" }
+        require(pageSize > 0) { AppStrings.ui_pagesize_must_be_greater_than_0 }
+        require(maxCachedPages > 0) { AppStrings.ui_maxcachedpages_must_be_greater_than_0 }
+        require(source.size >= 0L) { AppStrings.ui_file_size_cannot_be_negative }
+        require(maxPendingEditBytes > 0L) { AppStrings.ui_maxpendingeditbytes_must_be_greater_than_0 }
     }
 
     private data class PageReplacement(
@@ -192,7 +193,7 @@ class FileEditorDocument(
         if (initialized) return@withLock Result.success(Unit)
         if (textCodec == null) textCodec = EditorTextCodec.load()
         val snapshot = source.currentSnapshot().getOrElse { error ->
-            return@withLock fail(error.message?.ifBlank { null } ?: "无法读取文件版本信息")
+            return@withLock fail(error.message?.ifBlank { null } ?: AppStrings.ui_file_version_information_cannot_be_read)
         }
         currentSize = snapshot.size
         sessionSnapshot = snapshot
@@ -212,9 +213,9 @@ class FileEditorDocument(
 
     fun unlockEditing(confirmed: Boolean): Result<Unit> {
         val current = _state.value
-        if (!current.sourceCanWrite) return fail("当前内容源不支持写入")
-        if (!confirmed) return fail("启用编辑前必须确认修改风险")
-        if (current.isLoading || current.isSaving) return fail("文件编辑器正忙")
+        if (!current.sourceCanWrite) return fail(AppStrings.ui_the_content_source_does_not_support_writing)
+        if (!confirmed) return fail(AppStrings.ui_enable_editing_before_confirming_changes)
+        if (current.isLoading || current.isSaving) return fail(AppStrings.ui_the_editor_is_busy)
         _state.value = current.copy(
             canWrite = true,
             accessMode = FileEditorAccessMode.Editable,
@@ -225,8 +226,8 @@ class FileEditorDocument(
 
     fun lockEditing(): Result<Unit> {
         val current = _state.value
-        if (current.dirty) return fail("存在未保存更改，无法切换到只读模式")
-        if (current.isLoading || current.isSaving) return fail("文件编辑器正忙")
+        if (current.dirty) return fail(AppStrings.ui_there_are_unsaved_changes_so_you_cannot_switch_to_read_only_mode)
+        if (current.isLoading || current.isSaving) return fail(AppStrings.ui_the_editor_is_busy)
         _state.value = current.copy(
             canWrite = false,
             accessMode = FileEditorAccessMode.ReadOnly,
@@ -237,8 +238,8 @@ class FileEditorDocument(
 
     suspend fun setEncoding(encoding: EditorTextEncoding): Result<Unit> = operationMutex.withLock {
         val current = _state.value
-        if (!initialized) return@withLock fail("文件尚未初始化")
-        if (current.isLoading || current.isSaving) return@withLock fail("文件编辑器正忙")
+        if (!initialized) return@withLock fail(AppStrings.ui_file_not_initialized)
+        if (current.isLoading || current.isSaving) return@withLock fail(AppStrings.ui_the_editor_is_busy)
         val codec = textCodec ?: EditorTextCodec.load().also { textCodec = it }
         encodingExplicitlySelected = true
         val page = decodePageWithLookahead(codec, encoding, current)
@@ -258,7 +259,7 @@ class FileEditorDocument(
 
     fun setNewlineConversion(target: EditorNewlineKind?): Result<Unit> {
         if (target != null && target !in setOf(EditorNewlineKind.LF, EditorNewlineKind.CRLF, EditorNewlineKind.CR)) {
-            return fail("换行转换目标无效")
+            return fail(AppStrings.ui_line_conversion_is_invalid)
         }
         _state.value = _state.value.copy(
             newlineConversion = target,
@@ -272,9 +273,9 @@ class FileEditorDocument(
     fun updateTextSelection(start: Int, end: Int): Result<Unit> {
         val current = _state.value
         if (start !in 0..current.text.length || end !in 0..current.text.length) {
-            return fail("文本选区无效")
+            return fail(AppStrings.ui_the_selection_area_is_invalid)
         }
-        val codec = textCodec ?: return fail("文本编解码器尚未初始化")
+        val codec = textCodec ?: return fail(AppStrings.ui_text_decoder_not_initialized)
         fun absoluteOffset(index: Int): Long = current.pageStartOffset + currentTextPrefix.size +
                 codec.encode(current.text.substring(0, index), current.encoding).bytes.size
 
@@ -318,7 +319,7 @@ class FileEditorDocument(
 
     suspend fun goToByteOffset(offset: Long): Result<Unit> = operationMutex.withLock {
         if (offset < 0L || offset > currentSize || (currentSize > 0L && offset == currentSize)) {
-            return@withLock fail("字节偏移超出文件范围")
+            return@withLock fail(AppStrings.ui_byte_offset_exceeds_file_range)
         }
         val target = if (currentSize == 0L) 0L else offset
         val page = if (currentSize == 0L) 0L else target / pageSize.toLong()
@@ -333,7 +334,7 @@ class FileEditorDocument(
 
     suspend fun goToPercentage(percentage: Double): Result<Unit> {
         if (!percentage.isFinite() || percentage !in 0.0..100.0) {
-            return fail("百分比必须在 0 到 100 之间")
+            return fail(AppStrings.ui_the_percentage_must_be_between_0_and_100)
         }
         val offset = if (currentSize <= 1L) {
             0L
@@ -344,9 +345,9 @@ class FileEditorDocument(
     }
 
     suspend fun startSearch(request: EditorSearchRequest): Result<Unit> = operationMutex.withLock {
-        if (!initialized) return@withLock fail("文件尚未初始化")
-        if (request.range.endOffsetExclusive > currentSize) return@withLock fail("搜索范围超出文件")
-        val codec = textCodec ?: return@withLock fail("文本编解码器尚未初始化")
+        if (!initialized) return@withLock fail(AppStrings.ui_file_not_initialized)
+        if (request.range.endOffsetExclusive > currentSize) return@withLock fail(AppStrings.ui_search_range_exceeds_the_file)
+        val codec = textCodec ?: return@withLock fail(AppStrings.ui_text_decoder_not_initialized)
         val contentSnapshot = currentContentSnapshot()
         val snapshotRequest = request.forCurrentContent(contentSnapshot)
         val searchHistory = searchHistoryStore?.record(request).orEmpty()
@@ -410,7 +411,7 @@ class FileEditorDocument(
                         _state.value = _state.value.copy(
                             isSearching = false,
                             searchCompleted = false,
-                            searchError = error.message ?: "搜索失败",
+                            searchError = error.message ?: AppStrings.ui_search_failed,
                         )
                     },
                 )
@@ -433,14 +434,14 @@ class FileEditorDocument(
     suspend fun deleteSearchHistory(entry: EditorSearchHistoryEntry): Result<Unit> =
         operationMutex.withLock {
             runCatching {
-                val store = searchHistoryStore ?: error("搜索历史存储不可用")
+                val store = searchHistoryStore ?: error(AppStrings.ui_search_history_storage_unavailable)
                 _state.value = _state.value.copy(searchHistory = store.remove(entry))
             }
         }
 
     suspend fun clearSearchHistory(): Result<Unit> = operationMutex.withLock {
         runCatching {
-            val store = searchHistoryStore ?: error("搜索历史存储不可用")
+            val store = searchHistoryStore ?: error(AppStrings.ui_search_history_storage_unavailable)
             _state.value = _state.value.copy(searchHistory = store.clear())
         }
     }
@@ -448,7 +449,7 @@ class FileEditorDocument(
     suspend fun goToSearchResult(result: EditorSearchResult): Result<Unit> =
         operationMutex.withLock {
             if (result.startOffset < 0L || result.endOffsetExclusive > currentSize) {
-                return@withLock fail("搜索结果已超出文件范围")
+                return@withLock fail(AppStrings.ui_search_results_exceed_the_file_range)
             }
             val page = if (currentSize == 0L) 0L else result.startOffset / pageSize.toLong()
             loadPageLocked(page).map {
@@ -471,7 +472,7 @@ class FileEditorDocument(
         if (result.startOffset < request.search.range.startOffset ||
             result.endOffsetExclusive > request.search.range.endOffsetExclusive
         ) {
-            return@withLock failValue("当前搜索结果已过期，请重新搜索")
+            return@withLock failValue(AppStrings.ui_current_search_results_have_expired_please_re_search)
         }
         applyReplacementResultsLocked(request, listOf(result), skippedOverlapping = 0)
     }
@@ -479,7 +480,7 @@ class FileEditorDocument(
     suspend fun replaceAll(request: EditorReplaceRequest): Result<EditorReplaceSummary> =
         operationMutex.withLock {
             validateReplaceLocked(request.search).getOrElse { return@withLock Result.failure(it) }
-            val codec = textCodec ?: return@withLock failValue("文本编解码器尚未初始化")
+            val codec = textCodec ?: return@withLock failValue(AppStrings.ui_text_decoder_not_initialized)
             val contentSnapshot = currentContentSnapshot()
             val snapshotRequest = request.search.forCurrentContent(contentSnapshot)
             val matches = mutableListOf<EditorSearchResult>()
@@ -489,7 +490,7 @@ class FileEditorDocument(
                     onBatch = { batch ->
                         if (matches.size + batch.size > EDITOR_SEARCH_RESULT_DETAIL_LIMIT) {
                             throw IllegalStateException(
-                                "匹配项超过 $EDITOR_SEARCH_RESULT_DETAIL_LIMIT 个，请缩小替换范围"
+                                AppStrings.ui_match_items_exceeding_arg0_count_please_adjust_the_replacement_range.format(arg0 = (EDITOR_SEARCH_RESULT_DETAIL_LIMIT).toString())
                             )
                         }
                         matches += batch.map { result ->
@@ -503,7 +504,7 @@ class FileEditorDocument(
                 )
             }
             searchResult.getOrElse { error ->
-                return@withLock failValue(error.message ?: "查找替换项失败")
+                return@withLock failValue(error.message ?: AppStrings.ui_find_and_replace_failed_item)
             }
             val (accepted, skipped) = nonOverlappingReplacementResults(matches)
             applyReplacementResultsLocked(request, accepted, skipped)
@@ -514,14 +515,14 @@ class FileEditorDocument(
 
     suspend fun startStatistics(request: EditorStatisticsRequest): Result<Unit> =
         operationMutex.withLock {
-            if (!initialized) return@withLock fail("文件尚未初始化")
-            val codec = textCodec ?: return@withLock fail("文本编解码器尚未初始化")
+            if (!initialized) return@withLock fail(AppStrings.ui_file_not_initialized)
+            val codec = textCodec ?: return@withLock fail(AppStrings.ui_text_decoder_not_initialized)
             val queries = request.keywordQueries.map(String::trim).filter(String::isNotEmpty).distinct()
             val contentSnapshot = currentContentSnapshot()
             val range = when (request.scope) {
                 EditorStatisticsScope.CurrentPage -> contentSnapshot.currentPageRange
                 EditorStatisticsScope.Selection -> contentSnapshot.selectionRange
-                    ?: return@withLock fail("请先选择需要统计的内容")
+                    ?: return@withLock fail(AppStrings.ui_please_select_the_content_to_be_counted)
 
                 EditorStatisticsScope.WholeFile -> EditorSearchRange(0L, contentSnapshot.source.size)
             }
@@ -556,7 +557,7 @@ class FileEditorDocument(
                     if (generation == analysisGeneration) {
                         _state.value = _state.value.copy(
                             isAnalyzing = false,
-                            analysisError = error.message ?: "统计失败",
+                            analysisError = error.message ?: AppStrings.ui_statistics_failed,
                         )
                     }
                     return@launch
@@ -585,7 +586,7 @@ class FileEditorDocument(
     }
 
     suspend fun goToLine(lineNumber: Long): Result<Unit> = operationMutex.withLock {
-        if (lineNumber < 1L) return@withLock fail("行号必须大于或等于 1")
+        if (lineNumber < 1L) return@withLock fail(AppStrings.ui_line_number_must_be_greater_than_or_equal_to_1)
         val current = _state.value
         _state.value = current.copy(isLineIndexing = true, lineIndexProgress = 0f, error = null)
         val indexer = EditorSparseLineIndexer(
@@ -657,19 +658,19 @@ class FileEditorDocument(
 
     fun updateText(value: String): Result<Unit> {
         val current = _state.value
-        if (!current.canWrite) return fail("当前文件仅支持读取")
-        if (current.isLoading || current.isSaving) return fail("文件编辑器正忙")
-        if (!initialized) return fail("文件尚未初始化")
+        if (!current.canWrite) return fail(AppStrings.ui_the_file_only_supports_reading)
+        if (current.isLoading || current.isSaving) return fail(AppStrings.ui_the_editor_is_busy)
+        if (!initialized) return fail(AppStrings.ui_file_not_initialized)
         if (currentTextUsesFollowingPageBytes) {
-            return fail("当前页边界包含跨页字符，不能直接修改该边界")
+            return fail(AppStrings.ui_the_current_page_boundary_contains_cross_page_characters_and_direct)
         }
 
-        val codec = textCodec ?: return fail("文本编解码器尚未初始化")
+        val codec = textCodec ?: return fail(AppStrings.ui_text_decoder_not_initialized)
         val encoded = codec.encode(value, current.encoding)
         val editedBytes = encoded.bytes
         val maxEditedPageBytes = pageSize.toLong() * MAX_TEXT_PAGE_SIZE_MULTIPLIER
         if (editedBytes.size.toLong() > maxEditedPageBytes) {
-            return fail("单页文本编辑内容不能超过 $maxEditedPageBytes 字节")
+            return fail(AppStrings.ui_text_editing_content_cannot_exceed_arg0_bytes.format(arg0 = (maxEditedPageBytes).toString()))
         }
         val replacement = currentTextPrefix + editedBytes + currentTextSuffix
         return applyCurrentPageEdit(
@@ -689,28 +690,28 @@ class FileEditorDocument(
 
     suspend fun undo(): Result<Unit> = operationMutex.withLock {
         val current = _state.value
-        if (current.isLoading || current.isSaving) return@withLock fail("文件编辑器正忙")
-        val command = editCommandLog.undo() ?: return@withLock fail("没有可撤销的修改")
+        if (current.isLoading || current.isSaving) return@withLock fail(AppStrings.ui_the_editor_is_busy)
+        val command = editCommandLog.undo() ?: return@withLock fail(AppStrings.ui_no_reversible_changes)
         applyHistoryTransactionLocked(command, useAfter = false)
     }
 
     suspend fun redo(): Result<Unit> = operationMutex.withLock {
         val current = _state.value
-        if (current.isLoading || current.isSaving) return@withLock fail("文件编辑器正忙")
-        val command = editCommandLog.redo() ?: return@withLock fail("没有可重做的修改")
+        if (current.isLoading || current.isSaving) return@withLock fail(AppStrings.ui_the_editor_is_busy)
+        val command = editCommandLog.redo() ?: return@withLock fail(AppStrings.ui_no_changes_can_be_made)
         applyHistoryTransactionLocked(command, useAfter = true)
     }
 
     suspend fun buildSavePreview(backupEnabled: Boolean = true): Result<EditorSavePreview> =
         operationMutex.withLock {
             val current = _state.value
-            if (!current.canWrite) return@withLock failValue("当前文件仅支持读取")
-            if (!current.dirty) return@withLock failValue("当前没有待保存修改")
-            if (current.isLoading || current.isSaving) return@withLock failValue("文件编辑器正忙")
+            if (!current.canWrite) return@withLock failValue(AppStrings.ui_the_file_only_supports_reading)
+            if (!current.dirty) return@withLock failValue(AppStrings.ui_there_currently_no_pending_changes_save)
+            if (current.isLoading || current.isSaving) return@withLock failValue(AppStrings.ui_the_editor_is_busy)
 
             val replacementSnapshot = snapshotReplacements()
             val baseNewSize = calculateBaseNewSize(currentSize, replacementSnapshot)
-            val codec = textCodec ?: return@withLock failValue("文本编解码器尚未初始化")
+            val codec = textCodec ?: return@withLock failValue(AppStrings.ui_text_decoder_not_initialized)
             val newSize = calculateOutputSize(
                 baseContent = createBaseContentFlow(replacementSnapshot, currentSize),
                 baseSize = baseNewSize,
@@ -754,16 +755,16 @@ class FileEditorDocument(
         backupEnabled: Boolean = true,
     ): Result<Unit> = operationMutex.withLock {
         val beforeSave = _state.value
-        if (!beforeSave.canWrite) return@withLock fail("当前文件仅支持读取")
+        if (!beforeSave.canWrite) return@withLock fail(AppStrings.ui_the_file_only_supports_reading)
         if (!beforeSave.dirty) return@withLock Result.success(Unit)
         if (beforeSave.recoveryReviewOnly) {
-            return@withLock fail("源文件已变化，恢复内容只能审阅或另存为")
+            return@withLock fail(AppStrings.ui_the_file_has_changed_and_the_content_can_only_be_reviewed_or_saved)
         }
 
         val expectedSnapshot = sessionSnapshot
-            ?: return@withLock fail("文件会话缺少源版本信息，请重新加载")
+            ?: return@withLock fail(AppStrings.ui_file_session_missing_source_version_information_please_reload)
         val actualSnapshot = source.currentSnapshot().getOrElse { error ->
-            return@withLock fail(error.message?.ifBlank { null } ?: "保存前无法验证文件版本")
+            return@withLock fail(error.message?.ifBlank { null } ?: AppStrings.ui_save_before_verifying_file_version)
         }
         if (actualSnapshot != expectedSnapshot && !forceOverwriteConfirmed) {
             val conflict = EditorSaveConflict(expectedSnapshot, actualSnapshot)
@@ -785,7 +786,7 @@ class FileEditorDocument(
         val baseNewSize = calculateBaseNewSize(oldSize, replacementSnapshot)
         val baseContent = createBaseContentFlow(replacementSnapshot, oldSize)
         val conversion = beforeSave.newlineConversion
-        val codec = textCodec ?: return@withLock fail("文本编解码器尚未初始化")
+        val codec = textCodec ?: return@withLock fail(AppStrings.ui_text_decoder_not_initialized)
         val newSize = calculateOutputSize(
             baseContent = baseContent,
             baseSize = baseNewSize,
@@ -808,8 +809,8 @@ class FileEditorDocument(
             oversized = beforeSave.isOversized,
         )
         if (backupResult.isFailure) {
-            val error = backupResult.exceptionOrNull() ?: IllegalStateException("创建备份失败")
-            _state.value = _state.value.copy(isSaving = false, error = error.message ?: "创建备份失败")
+            val error = backupResult.exceptionOrNull() ?: IllegalStateException(AppStrings.ui_create_backup_failed)
+            _state.value = _state.value.copy(isSaving = false, error = error.message ?: AppStrings.ui_create_backup_failed)
             return@withLock Result.failure(error)
         }
 
@@ -827,7 +828,7 @@ class FileEditorDocument(
             } else {
                 runCatching {
                     if (!source.capabilities.supportsStreamedReplace) {
-                        throw FileEditorUnsupportedOperationException("流式替换，请改用另存为")
+                        throw FileEditorUnsupportedOperationException(AppStrings.ui_replace_with_save_as)
                     }
                     source.replaceContent(
                         newSize = newSize,
@@ -838,7 +839,7 @@ class FileEditorDocument(
                         },
                     ).getOrThrow()
                     val savedSnapshot = source.currentSnapshot().getOrThrow()
-                    check(savedSnapshot.size == newSize) { "保存后文件大小校验失败" }
+                    check(savedSnapshot.size == newSize) { AppStrings.ui_file_size_validation_failed_after_saving }
                 }
             }
         }
@@ -883,7 +884,7 @@ class FileEditorDocument(
             onFailure = { error ->
                 _state.value = _state.value.copy(
                     isSaving = false,
-                    error = error.message?.ifBlank { null } ?: "保存文件失败",
+                    error = error.message?.ifBlank { null } ?: AppStrings.ui_save_file_failed,
                 )
                 Result.failure(error)
             },
@@ -896,15 +897,15 @@ class FileEditorDocument(
         sourceChangeConfirmed: Boolean = false,
     ): Result<Unit> = operationMutex.withLock {
         val current = _state.value
-        if (!current.dirty) return@withLock fail("当前没有待保存修改")
-        if (!source.capabilities.supportsSaveAs) return@withLock fail("当前内容源不支持另存为")
+        if (!current.dirty) return@withLock fail(AppStrings.ui_there_currently_no_pending_changes_save)
+        if (!source.capabilities.supportsSaveAs) return@withLock fail(AppStrings.ui_current_content_source_does_not_support_saving)
         if (!destination.canWrite || !destination.capabilities.supportsStreamedReplace) {
-            return@withLock fail("目标内容源不支持流式写入")
+            return@withLock fail(AppStrings.ui_the_target_content_source_does_not_support_streaming_write_operations)
         }
         val expectedSource = sessionSnapshot
-            ?: return@withLock fail("文件会话缺少源版本信息，请重新加载")
+            ?: return@withLock fail(AppStrings.ui_file_session_missing_source_version_information_please_reload)
         val actualSource = source.currentSnapshot().getOrElse { error ->
-            return@withLock fail(error.message?.ifBlank { null } ?: "另存为前无法验证源文件")
+            return@withLock fail(error.message?.ifBlank { null } ?: AppStrings.ui_save_as_before_but_the_source_file_cannot_be_verified)
         }
         if (actualSource != expectedSource && !sourceChangeConfirmed) {
             val conflict = EditorSaveConflict(expectedSource, actualSource)
@@ -916,7 +917,7 @@ class FileEditorDocument(
         _state.value = current.copy(isSaving = true, progress = 0f, error = null)
         val replacementSnapshot = snapshotReplacements()
         val baseSize = calculateBaseNewSize(currentSize, replacementSnapshot)
-        val codec = textCodec ?: return@withLock fail("文本编解码器尚未初始化")
+        val codec = textCodec ?: return@withLock fail(AppStrings.ui_text_decoder_not_initialized)
         val baseContent = createBaseContentFlow(replacementSnapshot, currentSize)
         val newSize = calculateOutputSize(
             baseContent = baseContent,
@@ -946,7 +947,7 @@ class FileEditorDocument(
                     onProgress = { completed, total -> updateSaveProgress(completed, total, newSize) },
                 ).getOrThrow()
                 val saved = destination.currentSnapshot().getOrThrow()
-                check(saved.size == newSize) { "另存为目标大小校验失败" }
+                check(saved.size == newSize) { AppStrings.ui_target_size_validation_failed }
             }
         }
         result.fold(
@@ -957,7 +958,7 @@ class FileEditorDocument(
             onFailure = { error ->
                 _state.value = _state.value.copy(
                     isSaving = false,
-                    error = error.message?.ifBlank { null } ?: "另存为失败",
+                    error = error.message?.ifBlank { null } ?: AppStrings.ui_save_as_failed,
                 )
                 Result.failure(error)
             },
@@ -974,10 +975,10 @@ class FileEditorDocument(
 
     suspend fun restoreRecovery(allowChangedSourceForReview: Boolean = false): Result<Unit> =
         operationMutex.withLock {
-            val journal = pendingRecoveryJournal ?: return@withLock fail("没有可恢复的编辑记录")
-            if (journal.pageSize != pageSize) return@withLock fail("恢复日志分页大小不兼容")
+            val journal = pendingRecoveryJournal ?: return@withLock fail(AppStrings.ui_no_recoverable_edit_records)
+            if (journal.pageSize != pageSize) return@withLock fail(AppStrings.ui_revert_log_page_size_incompatibility)
             val currentSnapshot = source.currentSnapshot().getOrElse { error ->
-                return@withLock fail(error.message?.ifBlank { null } ?: "无法验证恢复日志对应的源文件")
+                return@withLock fail(error.message?.ifBlank { null } ?: AppStrings.ui_the_log_file_cannot_be_verified_corresponding_to_the_source_file)
             }
             val journalSnapshot = FileEditorSourceSnapshot(
                 size = journal.sourceSize,
@@ -988,9 +989,9 @@ class FileEditorDocument(
             if (sourceChanged && !allowChangedSourceForReview) {
                 _state.value = _state.value.copy(
                     recoverySourceChanged = true,
-                    error = "源文件已变化，只能恢复供审阅或另存为",
+                    error = AppStrings.ui_the_file_has_changed_so_only_restore_for_review_or_save_as,
                 )
-                return@withLock Result.failure(IllegalStateException("源文件已变化，只能恢复供审阅或另存为"))
+                return@withLock Result.failure(IllegalStateException(AppStrings.ui_the_file_has_changed_so_only_restore_for_review_or_save_as))
             }
 
             replacements.clear()
@@ -999,7 +1000,7 @@ class FileEditorDocument(
             journal.pages.forEach { page ->
                 val kind = EditorModificationKind.entries.firstOrNull {
                     it.name == page.modificationKind
-                } ?: return@withLock fail("恢复日志包含已移除的编辑类型")
+                } ?: return@withLock fail(AppStrings.ui_restore_logs_include_the_removed_editing_types)
                 replacements[page.pageIndex] = PageReplacement(
                     originalBytes = page.originalBytes.copyOf(),
                     bytes = page.replacementBytes.copyOf(),
@@ -1058,13 +1059,13 @@ class FileEditorDocument(
         operationMutex.withLock {
             val beforeReload = _state.value
             if (beforeReload.dirty && !discardChangesConfirmed) {
-                return@withLock fail("重新加载会丢弃待保存修改，请先确认")
+                return@withLock fail(AppStrings.ui_reload_will_discard_any_pending_modifications_please_confirm_before_reloading)
             }
             if (beforeReload.isLoading || beforeReload.isSaving) {
-                return@withLock fail("文件编辑器正忙")
+                return@withLock fail(AppStrings.ui_the_editor_is_busy)
             }
             val snapshot = source.currentSnapshot().getOrElse { error ->
-                return@withLock fail(error.message?.ifBlank { null } ?: "无法读取最新文件版本")
+                return@withLock fail(error.message?.ifBlank { null } ?: AppStrings.ui_the_latest_file_version_cannot_be_read)
             }
 
             taskCoordinator.cancel(FileEditorTaskKind.Search)
@@ -1142,14 +1143,14 @@ class FileEditorDocument(
         return originalResult.fold(
             onSuccess = { loaded ->
                 if (loaded.size.toLong() != end - start) {
-                    val error = IllegalStateException("读取的数据长度与请求范围不匹配")
+                    val error = IllegalStateException(AppStrings.ui_length_of_the_read_data_does_not_match_the_request_range)
                     _state.value = _state.value.copy(isLoading = false, error = error.message)
                     return@fold Result.failure(error)
                 }
                 val original = loaded.copyOf()
                 currentOriginalPage = original.copyOf()
                 val bytes = replacements[normalizedIndex]?.bytes?.copyOf() ?: original.copyOf()
-                val codec = textCodec ?: error("文本编解码器尚未初始化")
+                val codec = textCodec ?: error(AppStrings.ui_text_decoder_not_initialized)
                 val detection = if (!encodingExplicitlySelected && normalizedIndex == 0L) {
                     codec.detect(bytes)
                 } else {
@@ -1200,7 +1201,7 @@ class FileEditorDocument(
                     text = "",
                     bytes = byteArrayOf(),
                     isLoading = false,
-                    error = error.message?.ifBlank { null } ?: "读取文件失败",
+                    error = error.message?.ifBlank { null } ?: AppStrings.file_read_failed,
                 )
                 Result.failure(error)
             },
@@ -1223,7 +1224,7 @@ class FileEditorDocument(
             },
             onFailure = { error ->
                 _state.value = _state.value.copy(
-                    error = error.message?.ifBlank { null } ?: "读取编辑器恢复日志失败",
+                    error = error.message?.ifBlank { null } ?: AppStrings.ui_log_file_recovery_failed,
                 )
             },
         )
@@ -1300,12 +1301,12 @@ class FileEditorDocument(
 
     private fun validateReplaceLocked(request: EditorSearchRequest): Result<Unit> {
         val current = _state.value
-        if (!initialized) return fail("文件尚未初始化")
-        if (!current.canWrite) return fail("当前文件仅支持读取")
+        if (!initialized) return fail(AppStrings.ui_file_not_initialized)
+        if (!current.canWrite) return fail(AppStrings.ui_the_file_only_supports_reading)
         if (current.isLoading || current.isSaving || current.isSearching || current.isAnalyzing) {
-            return fail("文件编辑器正忙")
+            return fail(AppStrings.ui_the_editor_is_busy)
         }
-        if (request.range.endOffsetExclusive > currentSize) return fail("替换范围超出文件")
+        if (request.range.endOffsetExclusive > currentSize) return fail(AppStrings.ui_replace_the_range_that_exceeds_the_file)
         return Result.success(Unit)
     }
 
@@ -1317,7 +1318,7 @@ class FileEditorDocument(
         if (results.isEmpty()) {
             return Result.success(EditorReplaceSummary(0, skippedOverlapping))
         }
-        val codec = textCodec ?: return failValue("文本编解码器尚未初始化")
+        val codec = textCodec ?: return failValue(AppStrings.ui_text_decoder_not_initialized)
         val originalPages = mutableMapOf<Long, ByteArray>()
         val workingPages = mutableMapOf<Long, ByteArray>()
 
@@ -1325,7 +1326,7 @@ class FileEditorDocument(
             originalPages[pageIndex]?.let { return it }
             val (start, end) = pageRange(pageIndex, currentSize)
             return source.readRange(start, end).getOrElse { throw it }.also { bytes ->
-                check(bytes.size.toLong() == end - start) { "替换页读取长度不匹配" }
+                check(bytes.size.toLong() == end - start) { AppStrings.ui_replace_the_length_mismatch }
                 originalPages[pageIndex] = bytes.copyOf()
             }
         }
@@ -1354,14 +1355,14 @@ class FileEditorDocument(
                 val relativeStart = (result.startOffset - combinedStartOffset).toInt()
                 val relativeEnd = (result.endOffsetExclusive - combinedStartOffset).toInt()
                 if (relativeStart !in 0..combined.size || relativeEnd !in relativeStart..combined.size) {
-                    return failValue("搜索结果与当前编辑内容不一致，请重新搜索")
+                    return failValue(AppStrings.ui_search_results_do_not_match_the_current_editing_content_please_re_search)
                 }
                 val matchedBytes = combined.copyOfRange(relativeStart, relativeEnd)
                 val replacementBytes = replacementBytes(
                     request = request,
                     matchedBytes = matchedBytes,
                     codec = codec,
-                ).getOrElse { error -> return failValue(error.message ?: "替换内容无效") }
+                ).getOrElse { error -> return failValue(error.message ?: AppStrings.ui_invalid_replacement_content) }
                 val updated = combined.copyOfRange(0, relativeStart) + replacementBytes +
                     combined.copyOfRange(relativeEnd, combined.size)
                 var cursor = 0
@@ -1379,9 +1380,9 @@ class FileEditorDocument(
         } catch (error: Throwable) {
             if (error is CancellationException) throw error
             if (error.message == "PAGE_NOT_LOADED") {
-                return failValue("无法读取替换页")
+                return failValue(AppStrings.ui_unable_to_read_and_replace_page)
             }
-            return failValue(error.message ?: "替换失败")
+            return failValue(error.message ?: AppStrings.ui_replacement_failed)
         }
 
         val kind = EditorModificationKind.TextReplacement
@@ -1410,17 +1411,17 @@ class FileEditorDocument(
         if (kind == EditorModificationKind.TextReplacement) {
             val maxEditedPageBytes = pageSize.toLong() * MAX_TEXT_PAGE_SIZE_MULTIPLIER
             if (commands.any { it.afterBytes.size.toLong() > maxEditedPageBytes }) {
-                return failValue("替换后的单页文本超过安全编辑上限，请缩小替换范围")
+                return failValue(AppStrings.ui_replace_the_single_page_text_with_a_range_that_exceeds_the_safe_editing)
             }
         }
         if (!editCommandLog.canRecord(commands)) {
-            return failValue("本次替换超过撤销历史存储上限，请缩小替换范围")
+            return failValue(AppStrings.ui_replace_range_exceeds_the_limit_for_undo_history_storage_please_reduce_the)
         }
         val stagedStoredBytes = replacements.values.sumOf(PageReplacement::storedBytes) -
             commands.sumOf { command -> replacements[command.pageIndex]?.storedBytes ?: 0L } +
             commands.sumOf { command -> command.originalBytes.size.toLong() + command.afterBytes.size.toLong() }
         if (stagedStoredBytes > maxPendingEditBytes) {
-            return failValue("待保存修改超过 ${maxPendingEditBytes / (1024L * 1024L)} MiB 会话上限")
+            return failValue(AppStrings.ui_the_session_limit_exceeds_arg0_mib.format(arg0 = (maxPendingEditBytes / (1024L * 1024L)).toString()))
         }
 
         editCommandLog.record(commands)
@@ -1466,7 +1467,7 @@ class FileEditorDocument(
                     request.search.queries.any { query ->
                         matchedText.equals(query, ignoreCase = !request.search.caseSensitive)
                     }
-                ) { "文本搜索结果已过期，请重新搜索" }
+                ) { AppStrings.ui_search_results_are_expired_please_re_search }
                 codec.encode(
                     request.replacement,
                     request.search.encoding,
@@ -1485,7 +1486,7 @@ class FileEditorDocument(
                     setOf(RegexOption.IGNORE_CASE)
                 }
                 val regex = Regex(request.search.queries.single(), options)
-                check(regex.containsMatchIn(matchedText)) { "正则搜索结果已过期，请重新搜索" }
+                check(regex.containsMatchIn(matchedText)) { AppStrings.ui_regular_search_results_have_expired_please_re_search }
                 val replaced = regex.replaceFirst(matchedText, request.replacement)
                 codec.encode(replaced, request.search.encoding).bytes
             }
@@ -1669,7 +1670,7 @@ class FileEditorDocument(
         }
         val available = store.availableBytes()
         if (available != null && available < estimatedBytes) {
-            return Result.failure(IllegalStateException("备份空间不足，需要 $estimatedBytes 字节，可用 $available 字节"))
+            return Result.failure(IllegalStateException(AppStrings.ui_backup_space_is_insufficient_requiring_arg0_bytes_available_arg1_bytes.format(arg0 = (estimatedBytes).toString(), arg1 = (available).toString())))
         }
         return if (oversized) {
             store.createRangeBackup(
@@ -1758,10 +1759,10 @@ class FileEditorDocument(
                 completedBytes += change.replacementBytes.size
                 expected = source.currentSnapshot().getOrThrow()
             }
-            check(expected.size == currentSize) { "范围保存后文件大小发生变化" }
+            check(expected.size == currentSize) { AppStrings.ui_the_file_size_changes_after_saving_the_range }
             return Result.success(Unit)
         } catch (saveFailure: Throwable) {
-            LogKit.e("编辑器保存失败", saveFailure)
+            LogKit.e(AppStrings.ui_editor_saved_failed, saveFailure)
             if (saveFailure is FileEditorSourceChangedException) {
                 _state.value = _state.value.copy(
                     saveConflict = EditorSaveConflict(saveFailure.expected, saveFailure.actual),
@@ -1821,7 +1822,7 @@ class FileEditorDocument(
                 } else {
                     readDocumentRange(start, end).getOrElse { throw it }.also { loaded ->
                         if (loaded.size.toLong() != end - start) {
-                            throw IllegalStateException("读取的数据长度与请求范围不匹配")
+                            throw IllegalStateException(AppStrings.ui_length_of_the_read_data_does_not_match_the_request_range)
                         }
                     }
                 }
@@ -1841,7 +1842,7 @@ class FileEditorDocument(
         while (offset < originalSize) {
             val end = minOf(offset + pageSize, originalSize)
             val bytes = source.readRange(offset, end).getOrElse { throw it }
-            check(bytes.size.toLong() == end - offset) { "备份读取长度不匹配" }
+            check(bytes.size.toLong() == end - offset) { AppStrings.ui_backup_read_length_mismatch }
             emit(bytes)
             offset = end
         }
@@ -1891,9 +1892,9 @@ class FileEditorDocument(
         encodingReplacementSamples: List<EditorEncodingReplacementSample> = emptyList(),
     ): Result<Unit> {
         val current = _state.value
-        if (!current.canWrite) return fail("当前文件仅支持读取")
-        if (current.isLoading || current.isSaving) return fail("文件编辑器正忙")
-        if (!initialized) return fail("文件尚未初始化")
+        if (!current.canWrite) return fail(AppStrings.ui_the_file_only_supports_reading)
+        if (current.isLoading || current.isSaving) return fail(AppStrings.ui_the_editor_is_busy)
+        if (!initialized) return fail(AppStrings.ui_file_not_initialized)
         val original = currentOriginalPage
         val nextReplacement = if (replacement.contentEquals(original)) {
             null
@@ -1910,7 +1911,7 @@ class FileEditorDocument(
         val pendingStoredBytes = replacements.values.sumOf(PageReplacement::storedBytes) -
                 currentStoredBytes + (nextReplacement?.storedBytes ?: 0L)
         if (pendingStoredBytes > maxPendingEditBytes) {
-            return fail("待保存修改超过 ${maxPendingEditBytes / (1024L * 1024L)} MiB 会话上限")
+            return fail(AppStrings.ui_the_session_limit_exceeds_arg0_mib.format(arg0 = (maxPendingEditBytes / (1024L * 1024L)).toString()))
         }
 
         val previousReplacement = replacements[current.currentPage]

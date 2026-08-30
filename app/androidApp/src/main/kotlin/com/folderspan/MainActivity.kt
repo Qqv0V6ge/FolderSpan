@@ -70,7 +70,7 @@ class AndroidApp : Application() {
         )
         LocalNotifier.initialize(askPermissionOnStart = false)
         ApplicationDataCleanup.completePendingCleanup()
-            .onFailure { error -> Napier.e("清理 FolderSpan 本地数据失败", error) }
+            .onFailure { error -> Napier.e(AppStrings.ui_clear_folderspan_local_data_failed, error) }
         initKoin()
         ShizukuManager.initialize(this)
         RootManager.initialize(this)

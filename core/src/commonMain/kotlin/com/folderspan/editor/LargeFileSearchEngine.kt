@@ -4,6 +4,7 @@ import com.folderspan.utils.LogKit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import strings.AppStrings
 
 const val EDITOR_SEARCH_REGEX_MAX_MATCH_BYTES: Int = 1024 * 1024
 const val EDITOR_SEARCH_RESULT_DETAIL_LIMIT: Int = 10_000
@@ -45,12 +46,12 @@ data class EditorSearchRequest(
     init {
         require(queries.isNotEmpty() && queries.all { it.isNotEmpty() })
         require(queries.size <= EDITOR_SEARCH_MAX_QUERY_COUNT) {
-            "搜索关键字不能超过 $EDITOR_SEARCH_MAX_QUERY_COUNT 个"
+            AppStrings.ui_search_keywords_cannot_exceed_arg0.format(arg0 = (EDITOR_SEARCH_MAX_QUERY_COUNT).toString())
         }
         if (mode == EditorSearchMode.Regex) {
             require(queries.size == 1)
             require(queries.single().length <= EDITOR_SEARCH_MAX_REGEX_PATTERN_CHARS) {
-                "正则表达式不能超过 $EDITOR_SEARCH_MAX_REGEX_PATTERN_CHARS 个字符"
+                AppStrings.ui_regular_expressions_cannot_exceed_arg0_characters.format(arg0 = (EDITOR_SEARCH_MAX_REGEX_PATTERN_CHARS).toString())
             }
         }
     }
@@ -81,7 +82,7 @@ data class EditorReplaceSummary(
 )
 
 class EditorRegexMatchLimitException(limitBytes: Int) :
-    IllegalArgumentException("单个正则匹配不能超过 $limitBytes 字节")
+    IllegalArgumentException(AppStrings.ui_a_regular_expression_cannot_exceed_arg0_bytes.format(arg0 = (limitBytes).toString()))
 
 class LargeFileSearchEngine(
     private val source: FileEditorContentSource,
@@ -99,7 +100,7 @@ class LargeFileSearchEngine(
         onBatch: suspend (List<EditorSearchResult>) -> Unit,
         onProgress: suspend (completedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> },
     ): Result<EditorSearchSummary> = try {
-        require(request.range.endOffsetExclusive <= source.size) { "搜索范围超出文件" }
+        require(request.range.endOffsetExclusive <= source.size) { AppStrings.ui_search_range_exceeds_the_file }
         val initialSnapshot = source.currentSnapshot().getOrThrow()
         var totalMatches = 0L
         val pending = ArrayList<EditorSearchResult>(batchSize)
@@ -131,7 +132,7 @@ class LargeFileSearchEngine(
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (error: Throwable) {
-        LogKit.e("大文件搜索失败", error)
+        LogKit.e(AppStrings.ui_large_file_search_failed, error)
         Result.failure(error)
     }
 
@@ -143,16 +144,16 @@ class LargeFileSearchEngine(
         val patterns = request.queries.map { query ->
             val bytes = when (request.mode) {
                 EditorSearchMode.Text -> codec.encode(query, request.encoding).bytes
-                EditorSearchMode.Regex -> error("正则不能使用精确搜索")
+                EditorSearchMode.Regex -> error(AppStrings.ui_regular_expressions_cannot_be_used_for_precise_searches)
             }
-            require(bytes.isNotEmpty()) { "搜索关键字不能为空" }
+            require(bytes.isNotEmpty()) { AppStrings.ui_keyword_search_cannot_be_empty }
             require(bytes.size <= EDITOR_SEARCH_MAX_TEXT_PATTERN_BYTES) {
-                "单个搜索关键字不能超过 $EDITOR_SEARCH_MAX_TEXT_PATTERN_BYTES 字节"
+                AppStrings.ui_a_single_search_keyword_cannot_exceed_arg0_bytes.format(arg0 = (EDITOR_SEARCH_MAX_TEXT_PATTERN_BYTES).toString())
             }
             ExactPattern(query, normalizeCase(bytes, request.encoding, 0L, request.caseSensitive))
         }
         require(patterns.sumOf { it.bytes.size } <= EDITOR_SEARCH_MAX_TOTAL_PATTERN_BYTES) {
-            "搜索关键字总长度不能超过 $EDITOR_SEARCH_MAX_TOTAL_PATTERN_BYTES 字节"
+            AppStrings.editor_search_keyword_length_exceeds_arg0_bytes.format(arg0 = (EDITOR_SEARCH_MAX_TOTAL_PATTERN_BYTES).toString())
         }
         val maxPatternSize = patterns.maxOf { it.bytes.size }
         val carryLimit = maxPatternSize + wordBoundaryByteWidth(request.encoding)

@@ -142,8 +142,8 @@ class LinkShareRouteDispatcher(
         } catch (error: CancellationException) {
             throw error
         } catch (error: Throwable) {
-            LogKit.e("链接分享请求处理异常: ${error.message}", error)
-            LinkShareHttpResponse.text(500, "服务处理异常").withCommonHeaders(request)
+            LogKit.e(AppStrings.ui_link_sharing_request_processing_exception_arg0.format(arg0 = (error.message).toString()), error)
+            LinkShareHttpResponse.text(500, AppStrings.ui_service_handles_exceptions).withCommonHeaders(request)
         }
     }
 
@@ -169,7 +169,7 @@ class LinkShareRouteDispatcher(
         val request = exchange.request
         val rawDevice = request.getClientDeviceInfo()
         if (rawDevice == null) {
-            LogKit.w("链接分享设备信息无效，缺少 User-Agent")
+            LogKit.w(AppStrings.ui_link_to_share_device_information_invalid_missing_user_agent)
             return LinkShareHttpResponse.bytes(statusCode = 403)
         }
 
@@ -184,9 +184,9 @@ class LinkShareRouteDispatcher(
         ))
 
         if (fileShareState.isRejectedLinkShareDevice(device)) {
-            LogKit.w("链接分享设备请求被拒绝：$device")
+            LogKit.w(AppStrings.ui_request_to_share_device_was_denied_arg0.format(arg0 = (device).toString()))
             return if (request.isApiRequest()) {
-                LinkShareHttpResponse.text(403, "访问请求已被拒绝")
+                LinkShareHttpResponse.text(403, AppStrings.ui_access_request_denied)
             } else {
                 val pageAssets = getPageAssets()
                 htmlResponse(403) {
@@ -217,7 +217,7 @@ class LinkShareRouteDispatcher(
             )
             exchange.put(LINK_SHARE_PENDING_SESSION_COOKIE_KEY, linkShareSessionCookie(request, session.token))
             fileShareState.removePendingLinkShareDevice(device.id)
-            LogKit.i("链接分享 ticket 已兑换: clientId=${device.id}")
+            LogKit.i(AppStrings.ui_link_sharing_ticket_has_been_exchanged_clientid_arg0.format(arg0 = (device.id).toString()))
             return LinkShareHttpResponse.redirect(sanitizeLinkShareRedirect(request.path))
         }
 
@@ -252,7 +252,7 @@ class LinkShareRouteDispatcher(
             exchange.put(LINK_SHARE_AUTHORIZATION_KEY, approvedSession.authorization())
             exchange.put(LINK_SHARE_SESSION_TOKEN_KEY, approvedSession.token)
             fileShareState.removePendingLinkShareDevice(device.id)
-            LogKit.i("链接分享已批准并签发会话: clientId=${device.id}")
+            LogKit.i(AppStrings.ui_link_sharing_has_been_approved_and_issued_session_clientid_arg0.format(arg0 = (device.id).toString()))
             return null
         }
 
@@ -276,17 +276,17 @@ class LinkShareRouteDispatcher(
             exchange.put(LINK_SHARE_PENDING_SESSION_COOKIE_KEY, linkShareSessionCookie(request, autoSession.token))
             exchange.put(LINK_SHARE_AUTHORIZATION_KEY, autoSession.authorization())
             exchange.put(LINK_SHARE_SESSION_TOKEN_KEY, autoSession.token)
-            LogKit.i("自动批准链接分享并签发会话: clientId=${device.id}")
+            LogKit.i(AppStrings.ui_automatic_approval_of_link_sharing_and_session_signing_clientid_arg0.format(arg0 = (device.id).toString()))
             return null
         }
 
         if (fileShareState.connectPassword.value.isNotEmpty()) {
             return if (request.isApiRequest()) {
-                LogKit.w("链接分享未认证(API)")
-                LinkShareHttpResponse.text(401, "请输入正确密码！")
+                LogKit.w(AppStrings.ui_link_share_unauthenticated_api)
+                LinkShareHttpResponse.text(401, AppStrings.ui_enter_the_correct_password)
             } else {
-                LogKit.w("链接分享未认证(HTML)")
-                respondPasswordPage("请输入正确密码！", request.path)
+                LogKit.w(AppStrings.ui_link_sharing_without_authentication_html)
+                respondPasswordPage(AppStrings.ui_enter_the_correct_password, request.path)
             }
         }
 
@@ -296,7 +296,7 @@ class LinkShareRouteDispatcher(
                 sourceHost = request.remoteHost,
                 fingerprint = fingerprint,
             )
-            LogKit.d("加入待授权列表: $device")
+            LogKit.d(AppStrings.ui_add_the_list_of_authorized_items_arg0.format(arg0 = (device).toString()))
         }
         return null
     }
@@ -317,18 +317,18 @@ class LinkShareRouteDispatcher(
             return LinkShareHttpResponse.text(403, AppStrings.error_auth_request_origin_invalid)
         }
         val clientRequest = exchange.getOrNull(LINK_SHARE_DEVICE_KEY)
-            ?: return LinkShareHttpResponse.text(403, "设备信息无效")
+            ?: return LinkShareHttpResponse.text(403, AppStrings.ui_device_information_invalid)
         val form = parseLinkShareQueryParameters(request.readBodyText())
         val redirectTo = sanitizeLinkShareRedirect(form["redirect"]?.firstOrNull())
         val password = form["pwd"]?.firstOrNull().orEmpty()
         val expectedPassword = fileShareState.connectPassword.value
         val clientKey = request.remoteHost.orEmpty()
         if (expectedPassword.isEmpty()) {
-            LogKit.w("链接分享密码错误")
-            return respondPasswordPage("请输入正确密码！", redirectTo)
+            LogKit.w(AppStrings.ui_link_to_share_password_error)
+            return respondPasswordPage(AppStrings.ui_enter_the_correct_password, redirectTo)
         }
         passwordAttemptLimiter.tryAcquireAttempt(clientKey)?.let { lockout ->
-            LogKit.w("链接分享密码尝试已锁定")
+            LogKit.w(AppStrings.ui_link_to_share_password_attempt_locked)
             return respondPasswordThrottled(request, redirectTo, lockout)
         }
         val passwordMatches = passwordAttemptLimiter.withAttemptSlot(clientKey) {
@@ -339,11 +339,11 @@ class LinkShareRouteDispatcher(
         } else {
             val lockout = passwordAttemptLimiter.lockoutOrNull(clientKey)
             if (lockout != null) {
-                LogKit.w("链接分享密码尝试已锁定")
+                LogKit.w(AppStrings.ui_link_to_share_password_attempt_locked)
                 return respondPasswordThrottled(request, redirectTo, lockout)
             }
-            LogKit.w("链接分享密码错误")
-            return respondPasswordPage("请输入正确密码！", redirectTo)
+            LogKit.w(AppStrings.ui_link_to_share_password_error)
+            return respondPasswordPage(AppStrings.ui_enter_the_correct_password, redirectTo)
         }
 
         val defaults = fileShareState.resolveLinkShareDefaults()
@@ -364,7 +364,7 @@ class LinkShareRouteDispatcher(
         )
         exchange.put(LINK_SHARE_PENDING_SESSION_COOKIE_KEY, linkShareSessionCookie(request, session.token))
         fileShareState.removePendingLinkShareDevice(clientRequest.id)
-        LogKit.d("链接分享密码验证通过并签发会话: clientId=${clientRequest.id}")
+        LogKit.d(AppStrings.ui_link_to_share_password_validation_and_session_issuance_clientid_arg0.format(arg0 = (clientRequest.id).toString()))
         return LinkShareHttpResponse.redirect(redirectTo)
     }
 
@@ -372,17 +372,17 @@ class LinkShareRouteDispatcher(
         val request = exchange.request
         val clientRequest = exchange.getOrNull(LINK_SHARE_DEVICE_KEY) ?: request.getClientDeviceInfo()
             ?: return LinkShareHttpResponse.bytes(statusCode = 403)
-        LogKit.i("链接分享请求 GET / 来自设备: id=${clientRequest.id}, name=${clientRequest.name}, type=${clientRequest.type}")
+        LogKit.i(AppStrings.ui_get_from_device_id_arg0_name_arg1_type_arg2.format(arg0 = (clientRequest.id).toString(), arg1 = (clientRequest.name).toString(), arg2 = (clientRequest.type).toString()))
         fileShareState.deviceRequestLogFor(clientRequest).addPath("/")
 
         val sharedFileInfo = exchange.getOrNull(LINK_SHARE_AUTHORIZATION_KEY)
         val files = sharedFileInfo?.files?.let { fileShareState.filterShareableFiles(it) } ?: listOf()
         if (files.isEmpty() && fileShareState.connectPassword.value.isEmpty()) {
             if (request.isApiRequest()) {
-                LogKit.d("文件准备中(API)")
-                return LinkShareHttpResponse.text(401, "文件准备中")
+                LogKit.d(AppStrings.ui_preparing_files_api)
+                return LinkShareHttpResponse.text(401, AppStrings.ui_file_preparation_in_progress)
             }
-            LogKit.d("文件准备中(HTML)")
+            LogKit.d(AppStrings.ui_preparing_files_html)
             val pageAssets = getPageAssets()
             return htmlResponse {
                 HtmlTemplates.waitingPage(assets = pageAssets)(this)
@@ -398,13 +398,13 @@ class LinkShareRouteDispatcher(
         if (!request.isApiRequest() && search.isNullOrEmpty() && visibleFiles.size == 1) {
             val sharedRoot = visibleFiles.first()
             if (sharedRoot.isDirectory) {
-                LogKit.d("单目录分享，打开目录: ${sharedRoot.path}")
+                LogKit.d(AppStrings.ui_open_directory_arg0.format(arg0 = (sharedRoot.path).toString()))
                 return LinkShareHttpResponse.redirect("/${sharedRoot.name}".urlPath())
             }
 
             val shareDisk = fileShareState.resolveLinkShareDisk(sharedRoot)
             if (shareDisk != null && fileShareState.isLinkShareFileAllowed(sharedRoot)) {
-                LogKit.i("单文件分享，在浏览器中打开: ${sharedRoot.path}")
+                LogKit.i(AppStrings.ui_share_file_in_browser_arg0.format(arg0 = (sharedRoot.path).toString()))
                 return downloadSharedFile(
                     root = sharedRoot,
                     disk = shareDisk,
@@ -416,7 +416,7 @@ class LinkShareRouteDispatcher(
             }
         }
 
-        LogKit.d("根目录列表: count=${visibleFiles.size}")
+        LogKit.d(AppStrings.ui_root_directory_list_count_arg0.format(arg0 = (visibleFiles.size).toString()))
         return respondByRequestType(
             exchange = exchange,
             search = search,
@@ -431,14 +431,14 @@ class LinkShareRouteDispatcher(
         val clientRequest = exchange.getOrNull(LINK_SHARE_DEVICE_KEY) ?: request.getClientDeviceInfo()
             ?: return LinkShareHttpResponse.bytes(statusCode = 403)
         val urlPath = request.path
-        LogKit.i("链接分享请求 GET $urlPath 来自设备: id=${clientRequest.id}, name=${clientRequest.name}, type=${clientRequest.type}")
+        LogKit.i(AppStrings.ui_get_arg0_from_device_id_arg1_name_arg2_type_arg3.format(arg0 = (urlPath).toString(), arg1 = (clientRequest.id).toString(), arg2 = (clientRequest.name).toString(), arg3 = (clientRequest.type).toString()))
         fileShareState.deviceRequestLogFor(clientRequest).addPath(urlPath)
 
         val authorizedFiles = exchange.getOrNull(LINK_SHARE_AUTHORIZATION_KEY)
         if (authorizedFiles == null) {
-            LogKit.w("具体路径未授权访问，重定向到根目录: $urlPath")
+            LogKit.w(AppStrings.ui_redirect_to_root_directory_arg0.format(arg0 = (urlPath).toString()))
             return if (request.isApiRequest()) {
-                LinkShareHttpResponse.text(403, "未授权访问")
+                LinkShareHttpResponse.text(403, AppStrings.ui_unauthorized_access)
             } else {
                 LinkShareHttpResponse.redirect("/")
             }
@@ -446,33 +446,33 @@ class LinkShareRouteDispatcher(
 
         val rawParentFileSimpleInfo = authorizedFiles.files.find { item -> urlPath.matchesSharedRoot(item) }
         if (rawParentFileSimpleInfo != null && !fileShareState.isLinkShareFileAllowed(rawParentFileSimpleInfo)) {
-            LogKit.w("无权分享该磁盘文件: $urlPath")
-            return respondShareForbidden("无权分享该路径")
+            LogKit.w(AppStrings.ui_the_file_cannot_be_shared_arg0.format(arg0 = (urlPath).toString()))
+            return respondShareForbidden(AppStrings.ui_no_right_to_share_this_path)
         }
 
         val files = fileShareState.filterShareableFiles(authorizedFiles.files)
         val parentFileSimpleInfo = files.find { item -> urlPath.matchesSharedRoot(item) }
         if (parentFileSimpleInfo == null) {
-            LogKit.w("共享路径不存在，重定向到根目录: $urlPath")
+            LogKit.w(AppStrings.ui_the_path_does_not_exist_redirecting_to_the_root_directory_arg0.format(arg0 = (urlPath).toString()))
             return if (request.isApiRequest()) {
-                LinkShareHttpResponse.text(404, "路径不存在")
+                LinkShareHttpResponse.text(404, AppStrings.ui_path_does_not_exist)
             } else {
                 LinkShareHttpResponse.redirect("/")
             }
         }
         val shareDisk = fileShareState.resolveLinkShareDisk(parentFileSimpleInfo)
         if (!fileShareState.isLinkShareFileAllowed(parentFileSimpleInfo) || shareDisk == null) {
-            LogKit.w("链接分享磁盘不可用或无权限: $urlPath")
-            return respondShareForbidden("无权分享该路径")
+            LogKit.w(AppStrings.ui_link_sharing_disk_unavailable_or_no_permissions_arg0.format(arg0 = (urlPath).toString()))
+            return respondShareForbidden(AppStrings.ui_no_right_to_share_this_path)
         }
 
         val pathSegments = urlPath.parsePath()
         val relativeSegments = resolveSharedRelativeSegments(parentFileSimpleInfo, pathSegments)
-            ?: return LinkShareHttpResponse.text(400, "路径无效")
+            ?: return LinkShareHttpResponse.text(400, AppStrings.ui_path_invalid)
         val path = buildSharedPath(parentFileSimpleInfo.path, relativeSegments, shareDisk.pathSeparator)
         if (!isSharedPathSafe(parentFileSimpleInfo, shareDisk, relativeSegments)) {
-            LogKit.w("链接分享路径越过共享根或包含符号链接: $path")
-            return respondShareForbidden("无权访问该路径")
+            LogKit.w(AppStrings.ui_link_to_share_path_over_shared_root_or_containing_symbolic_link_arg0.format(arg0 = (path).toString()))
+            return respondShareForbidden(AppStrings.ui_the_path_cannot_be_accessed)
         }
         val fileSimpleInfoResult = getSharedFileInfo(
             root = parentFileSimpleInfo,
@@ -483,10 +483,10 @@ class LinkShareRouteDispatcher(
 
         if (fileSimpleInfoResult == null) {
             if (request.isApiRequest()) {
-                LogKit.w("API 请求文件不存在: $path")
-                return LinkShareHttpResponse.text(404, "文件不存在")
+                LogKit.w(AppStrings.ui_api_request_file_does_not_exist_arg0.format(arg0 = (path).toString()))
+                return LinkShareHttpResponse.text(404, AppStrings.ui_file_does_not_exist)
             }
-            LogKit.w("HTML 请求文件不存在，重定向到根目录: $path")
+            LogKit.w(AppStrings.ui_redirecting_to_root_directory_arg0.format(arg0 = (path).toString()))
             return LinkShareHttpResponse.redirect("/")
         }
         val resolvedPath = fileSimpleInfoResult.path
@@ -497,12 +497,12 @@ class LinkShareRouteDispatcher(
                 relativeSegments = relativeSegments
             )
         ) {
-            LogKit.w("无权访问隐藏文件: $urlPath")
+            LogKit.w(AppStrings.ui_unable_to_access_hidden_file_arg0.format(arg0 = (urlPath).toString()))
             return respondHiddenFileForbidden(request)
         }
 
         if (!fileSimpleInfoResult.isDirectory) {
-            LogKit.i("下载文件: ${fileSimpleInfoResult.path}")
+            LogKit.i(AppStrings.ui_download_file_arg0.format(arg0 = (fileSimpleInfoResult.path).toString()))
             return downloadSharedFile(
                 root = parentFileSimpleInfo,
                 disk = shareDisk,
@@ -524,7 +524,7 @@ class LinkShareRouteDispatcher(
             .map { file -> file.withCopy(path = "$urlPath/${file.name}".urlPath()) }
             .sortedWith(compareByDescending<FileSimpleInfo> { item -> item.isDirectory }.then(NaturalOrderComparator()))
 
-        LogKit.d("目录浏览: path=$path")
+        LogKit.d(AppStrings.ui_directory_browsing_path_arg0.format(arg0 = (path).toString()))
         return respondByRequestType(exchange, search, fileSimpleInfos)
     }
 
@@ -556,7 +556,7 @@ class LinkShareRouteDispatcher(
                     headers = LinkShareHttpHeaderPolicies.staticResponseHeaders(staticPath),
                 )
             } catch (error: Throwable) {
-                LogKit.e("生成主题样式失败: ${error.message}", error)
+                LogKit.e(AppStrings.ui_failed_to_generate_theme_style_arg0.format(arg0 = (error.message).toString()), error)
                 LinkShareHttpResponse.bytes(statusCode = 500)
             }
         }
@@ -584,7 +584,7 @@ class LinkShareRouteDispatcher(
     ): LinkShareHttpResponse {
         val request = exchange.request
         return if (request.isApiRequest()) {
-            LogKit.d("API 列表响应: count=${files.size}")
+            LogKit.d(AppStrings.ui_api_list_response_count_arg0.format(arg0 = (files.size).toString()))
             LinkShareHttpResponse.text(
                 text = Json.encodeToString(files),
                 contentType = "application/json",
@@ -596,7 +596,7 @@ class LinkShareRouteDispatcher(
                 "PowerShell" to Pair("ps1", readShellFile(request, "files/share-file/shell/script.ps1", exchange)),
                 "CMD" to Pair("bat", readShellFile(request, "files/share-file/shell/script.bat", exchange))
             )
-            LogKit.d("HTML 列表响应: count=${files.size}")
+            LogKit.d(AppStrings.ui_html_list_responsive_count_arg0.format(arg0 = (files.size).toString()))
             val breadcrumbs = buildBreadcrumbs(
                 path = request.path,
                 language = resolveBrowserLanguage(request.header("Accept-Language")),
@@ -635,27 +635,27 @@ class LinkShareRouteDispatcher(
         val request = exchange.request
         ensureShareUploadApiRequest(request)?.let { response -> return response }
         val device = exchange.getOrNull(LINK_SHARE_DEVICE_KEY) ?: request.getClientDeviceInfo()
-            ?: return LinkShareHttpResponse.text(403, "设备信息无效")
+            ?: return LinkShareHttpResponse.text(403, AppStrings.ui_device_information_invalid)
         val authorization = exchange.getOrNull(LINK_SHARE_AUTHORIZATION_KEY)
-            ?: return LinkShareHttpResponse.text(403, "未授权访问")
+            ?: return LinkShareHttpResponse.text(403, AppStrings.ui_unauthorized_access)
         if (authorization.allowUpload) {
-            return LinkShareHttpResponse.text(200, "已允许上传")
+            return LinkShareHttpResponse.text(200, AppStrings.ui_allowed_to_upload)
         }
         return when (fileShareState.requestLinkShareUploadPermission(device)) {
             LinkShareUploadPermissionRequestResult.Accepted ->
-                LinkShareHttpResponse.text(202, "上传权限请求已提交")
+                LinkShareHttpResponse.text(202, AppStrings.ui_upload_permission_request_has_been_submitted)
 
             LinkShareUploadPermissionRequestResult.AlreadyPending ->
-                LinkShareHttpResponse.text(202, "上传权限请求已在等待处理")
+                LinkShareHttpResponse.text(202, AppStrings.ui_upload_permission_request_is_waiting_for_processing)
 
             LinkShareUploadPermissionRequestResult.AlreadyAllowed ->
-                LinkShareHttpResponse.text(200, "已允许上传")
+                LinkShareHttpResponse.text(200, AppStrings.ui_allowed_to_upload)
 
             LinkShareUploadPermissionRequestResult.Rejected ->
-                LinkShareHttpResponse.text(403, "上传权限请求已被拒绝")
+                LinkShareHttpResponse.text(403, AppStrings.ui_upload_permission_request_has_been_denied)
 
             LinkShareUploadPermissionRequestResult.NotAuthorized ->
-                LinkShareHttpResponse.text(403, "未授权访问")
+                LinkShareHttpResponse.text(403, AppStrings.ui_unauthorized_access)
         }
     }
 
@@ -665,14 +665,14 @@ class LinkShareRouteDispatcher(
         val hadExistingDestination = existing != null
         val isChunkContinuation = request.isChunkContinuation()
         if (isChunkContinuation && existing == null) {
-            return LinkShareHttpResponse.text(409, "上传分片缺少起始文件")
+            return LinkShareHttpResponse.text(409, AppStrings.ui_upload_chunk_missing_start_file)
         }
         if (existing != null) {
             if (isChunkContinuation && existing.isDirectory) {
-                return LinkShareHttpResponse.text(409, "目标已存在")
+                return LinkShareHttpResponse.text(409, AppStrings.ui_target_exists)
             }
             if (!request.overwrite && !isChunkContinuation) {
-                return LinkShareHttpResponse.text(409, "目标已存在")
+                return LinkShareHttpResponse.text(409, AppStrings.ui_target_exists)
             }
             if (!isChunkContinuation) {
                 val deleteResult = deleteUploadDestination(
@@ -681,7 +681,7 @@ class LinkShareRouteDispatcher(
                     isDirectory = existing.isDirectory
                 )
                 if (deleteResult.isFailure || !deleteResult.getOrDefault(false)) {
-                    return LinkShareHttpResponse.text(500, deleteResult.exceptionOrNull()?.message ?: "覆盖旧文件失败")
+                    return LinkShareHttpResponse.text(500, deleteResult.exceptionOrNull()?.message ?: AppStrings.ui_covered_old_files_failed)
                 }
             }
         }
@@ -692,7 +692,7 @@ class LinkShareRouteDispatcher(
         }
 
         if (writeResult.isFailure || !writeResult.getOrDefault(false)) {
-            return LinkShareHttpResponse.text(500, writeResult.exceptionOrNull()?.message ?: "上传失败")
+            return LinkShareHttpResponse.text(500, writeResult.exceptionOrNull()?.message ?: AppStrings.network_upload_failed)
         }
 
         updateUploadCleanupState(request, hadExistingDestination)
@@ -711,7 +711,7 @@ class LinkShareRouteDispatcher(
         val existing = getUploadExistingInfo(request.target.disk, request.destinationPath)
             ?: return LinkShareHttpResponse.text(text = """{"success":true}""", contentType = "application/json")
         if (existing.isDirectory) {
-            return LinkShareHttpResponse.text(409, "目标已存在")
+            return LinkShareHttpResponse.text(409, AppStrings.ui_target_exists)
         }
 
         val deleteResult = deleteUploadDestination(
@@ -720,7 +720,7 @@ class LinkShareRouteDispatcher(
             isDirectory = false
         )
         if (deleteResult.isFailure || !deleteResult.getOrDefault(false)) {
-            return LinkShareHttpResponse.text(500, deleteResult.exceptionOrNull()?.message ?: "清理未完成上传失败")
+            return LinkShareHttpResponse.text(500, deleteResult.exceptionOrNull()?.message ?: AppStrings.ui_cleanup_incomplete_uploads_failed)
         }
         return LinkShareHttpResponse.text(text = """{"success":true}""", contentType = "application/json")
     }
@@ -766,13 +766,13 @@ class LinkShareRouteDispatcher(
         }
         val authorization = exchange.getOrNull(LINK_SHARE_AUTHORIZATION_KEY)
         if (authorization?.allowUpload != true) {
-            exchange.put(LINK_SHARE_UPLOAD_REJECTION_KEY, LinkShareHttpResponse.text(403, "未允许上传"))
+            exchange.put(LINK_SHARE_UPLOAD_REJECTION_KEY, LinkShareHttpResponse.text(403, AppStrings.ui_upload_not_allowed))
             return null
         }
 
         val clientRequest = exchange.getOrNull(LINK_SHARE_DEVICE_KEY) ?: request.getClientDeviceInfo()
         if (clientRequest == null) {
-            exchange.put(LINK_SHARE_UPLOAD_REJECTION_KEY, LinkShareHttpResponse.text(403, "设备信息无效"))
+            exchange.put(LINK_SHARE_UPLOAD_REJECTION_KEY, LinkShareHttpResponse.text(403, AppStrings.ui_device_information_invalid))
             return null
         }
 
@@ -780,7 +780,7 @@ class LinkShareRouteDispatcher(
 
         val item = resolveShareUploadItem(request)
         if (item == null) {
-            exchange.put(LINK_SHARE_UPLOAD_REJECTION_KEY, LinkShareHttpResponse.text(400, "上传路径无效"))
+            exchange.put(LINK_SHARE_UPLOAD_REJECTION_KEY, LinkShareHttpResponse.text(400, AppStrings.ui_upload_path_invalid))
             return null
         }
 
@@ -796,7 +796,7 @@ class LinkShareRouteDispatcher(
                 allowNonExistentLeaf = true,
             )
         ) {
-            return reject(403, "上传路径越过共享目录或包含符号链接")
+            return reject(403, AppStrings.ui_upload_path_exceeds_shared_directory_or_contains_symbolic_links)
         }
         val overwrite = request.query("overwrite") == "true"
         val contentLength = request.header("Content-Length")?.toLongOrNull()
@@ -807,16 +807,16 @@ class LinkShareRouteDispatcher(
                 null
             } else {
                 val range = parseUploadContentRange(rangeHeader)
-                    ?: return reject(400, "上传分片范围无效")
+                    ?: return reject(400, AppStrings.ui_upload_of_the_slice_range_invalid)
                 if (contentLength == null || contentLength < 0L) {
-                    return reject(411, "缺少分片大小")
+                    return reject(411, AppStrings.ui_missing_slice_size)
                 }
                 if (contentLength != range.length) {
-                    return reject(400, "上传分片长度不匹配")
+                    return reject(400, AppStrings.ui_upload_mismatched_chunk_length)
                 }
                 val querySize = request.query("size")?.toLongOrNull()
                 if (querySize != null && querySize != range.totalSize) {
-                    return reject(400, "上传文件大小不匹配")
+                    return reject(400, AppStrings.ui_upload_file_size_does_not_match)
                 }
                 range
             }
@@ -830,7 +830,7 @@ class LinkShareRouteDispatcher(
                 ?: contentLength
         }
         if (item.type == ShareUploadItemType.File && (declaredSize == null || declaredSize < 0L)) {
-            exchange.put(LINK_SHARE_UPLOAD_REJECTION_KEY, LinkShareHttpResponse.text(411, "缺少文件大小"))
+            exchange.put(LINK_SHARE_UPLOAD_REJECTION_KEY, LinkShareHttpResponse.text(411, AppStrings.ui_missing_file_size))
             return null
         }
 
@@ -852,35 +852,35 @@ class LinkShareRouteDispatcher(
             return null
         }
         if (targetUrlPath == "/") {
-            return reject(400, "请进入具体共享目录后上传")
+            return reject(400, AppStrings.ui_enter_the_specific_shared_directory_and_upload)
         }
 
         val authorizedFiles = exchange.getOrNull(LINK_SHARE_AUTHORIZATION_KEY)
-            ?: return reject(403, "未授权访问")
+            ?: return reject(403, AppStrings.ui_unauthorized_access)
 
         val rawParentFileSimpleInfo = authorizedFiles.files.find { item -> targetUrlPath.matchesSharedRoot(item) }
         if (rawParentFileSimpleInfo != null && !fileShareState.isLinkShareFileAllowed(rawParentFileSimpleInfo)) {
-            return reject(403, "无权分享该路径")
+            return reject(403, AppStrings.ui_no_right_to_share_this_path)
         }
 
         val files = fileShareState.filterShareableFiles(authorizedFiles.files)
         val parentFileSimpleInfo = files.find { item -> targetUrlPath.matchesSharedRoot(item) }
-            ?: return reject(404, "路径不存在")
+            ?: return reject(404, AppStrings.ui_path_does_not_exist)
 
         val shareDisk = fileShareState.resolveLinkShareDisk(parentFileSimpleInfo)
         if (!fileShareState.isLinkShareFileAllowed(parentFileSimpleInfo) || shareDisk == null) {
-            return reject(403, "无权分享该路径")
+            return reject(403, AppStrings.ui_no_right_to_share_this_path)
         }
         if (!shareDisk.supportsHttpShareUpload()) {
-            return reject(403, "当前共享目录不支持网页上传")
+            return reject(403, AppStrings.ui_the_current_shared_directory_does_not_support_file_uploads)
         }
 
         val pathSegments = targetUrlPath.parsePath()
         val relativeSegments = resolveSharedRelativeSegments(parentFileSimpleInfo, pathSegments)
-            ?: return reject(400, "上传目标路径无效")
+            ?: return reject(400, AppStrings.ui_upload_target_path_invalid)
         val path = buildSharedPath(parentFileSimpleInfo.path, relativeSegments, shareDisk.pathSeparator)
         if (!isSharedPathSafe(parentFileSimpleInfo, shareDisk, relativeSegments)) {
-            return reject(403, "上传目标越过共享目录或包含符号链接")
+            return reject(403, AppStrings.ui_upload_target_exceeds_shared_directory_or_contains_symbolic_links)
         }
 
         if (!authorizedFiles.allowHidden && containsHiddenSharedPath(
@@ -889,7 +889,7 @@ class LinkShareRouteDispatcher(
                 relativeSegments = relativeSegments
             )
         ) {
-            return reject(403, "无权访问隐藏文件")
+            return reject(403, AppStrings.ui_no_right_to_access_hidden_files)
         }
 
         val targetInfo = getSharedFileInfo(
@@ -899,7 +899,7 @@ class LinkShareRouteDispatcher(
             relativeSegments = relativeSegments
         ).getOrNull()
         if (targetInfo == null || !targetInfo.isDirectory) {
-            return reject(400, "上传目标不是目录")
+            return reject(400, AppStrings.ui_upload_target_is_not_a_directory)
         }
 
         return ShareUploadTarget(parentFileSimpleInfo, shareDisk, targetInfo.path, relativeSegments)
@@ -907,7 +907,7 @@ class LinkShareRouteDispatcher(
 
     private fun ensureShareUploadApiRequest(request: LinkShareHttpRequest): LinkShareHttpResponse? {
         if (request.header("X-API-Request") != "true") {
-            return LinkShareHttpResponse.text(403, "上传请求缺少 API 标识")
+            return LinkShareHttpResponse.text(403, AppStrings.ui_upload_request_missing_api_identifier)
         }
         val origin = request.header("Origin")
         if (
@@ -920,7 +920,7 @@ class LinkShareRouteDispatcher(
                 advertisedHostProvider.get(),
             )
         ) {
-            return LinkShareHttpResponse.text(403, "上传请求来源无效")
+            return LinkShareHttpResponse.text(403, AppStrings.ui_upload_request_source_invalid)
         }
         return null
     }
@@ -975,7 +975,7 @@ class LinkShareRouteDispatcher(
                 onSuccess = { results -> results.firstOrNull() ?: Result.success(false) },
                 onFailure = { error -> Result.failure(error) }
             )
-            else -> Result.failure(Exception("当前共享目录不支持网页上传"))
+            else -> Result.failure(Exception(AppStrings.ui_the_current_shared_directory_does_not_support_file_uploads))
         }
     }
 
@@ -1001,7 +1001,7 @@ class LinkShareRouteDispatcher(
                     )
                 }
             }
-            else -> Result.failure(Exception("当前共享目录不支持网页上传"))
+            else -> Result.failure(Exception(AppStrings.ui_the_current_shared_directory_does_not_support_file_uploads))
         }
     }
 
@@ -1010,7 +1010,7 @@ class LinkShareRouteDispatcher(
         if (parentPath != null) {
             val parentResult = createUploadDirectory(uploadRequest.target.disk, parentPath)
             if (parentResult.isFailure || !parentResult.getOrDefault(false)) {
-                return Result.failure(parentResult.exceptionOrNull() ?: Exception("创建父目录失败"))
+                return Result.failure(parentResult.exceptionOrNull() ?: Exception(AppStrings.ui_failed_create_parent_directory))
             }
         }
 
@@ -1038,13 +1038,13 @@ class LinkShareRouteDispatcher(
                 blockIndex = offset / HTTP_SHARE_UPLOAD_CHUNK_SIZE.toLong()
             )
             if (writeResult.isFailure || !writeResult.getOrDefault(false)) {
-                return Result.failure(writeResult.exceptionOrNull() ?: Exception("写入失败"))
+                return Result.failure(writeResult.exceptionOrNull() ?: Exception(AppStrings.ui_write_failed))
             }
             offset += read.toLong()
         }
 
         if (offset != uploadRequest.declaredSize) {
-            return Result.failure(Exception("上传数据长度不匹配"))
+            return Result.failure(Exception(AppStrings.ui_upload_data_length_mismatch))
         }
         return Result.success(true)
     }
@@ -1061,7 +1061,7 @@ class LinkShareRouteDispatcher(
             val readLength = minOf(buffer.size.toLong(), remaining).toInt()
             val read = httpRequest.body.read(buffer, 0, readLength)
             if (read < 0) {
-                return Result.failure(Exception("上传分片数据长度不匹配"))
+                return Result.failure(Exception(AppStrings.ui_upload_of_chunk_data_length_mismatch))
             }
             if (read == 0) continue
             val bytes = buffer.copyOf(read)
@@ -1074,7 +1074,7 @@ class LinkShareRouteDispatcher(
                 blockIndex = offset / HTTP_SHARE_UPLOAD_CHUNK_SIZE.toLong()
             )
             if (writeResult.isFailure || !writeResult.getOrDefault(false)) {
-                return Result.failure(writeResult.exceptionOrNull() ?: Exception("写入失败"))
+                return Result.failure(writeResult.exceptionOrNull() ?: Exception(AppStrings.ui_write_failed))
             }
             offset += read.toLong()
             remaining -= read.toLong()
@@ -1089,7 +1089,7 @@ class LinkShareRouteDispatcher(
                 onSuccess = { results -> results.firstOrNull() ?: Result.success(false) },
                 onFailure = { error -> Result.failure(error) }
             )
-            else -> Result.failure(Exception("当前共享目录不支持网页上传"))
+            else -> Result.failure(Exception(AppStrings.ui_the_current_shared_directory_does_not_support_file_uploads))
         }
     }
 
@@ -1107,7 +1107,7 @@ class LinkShareRouteDispatcher(
             }
             is Device -> {
                 val client = disk.resolveUploadFileClient()
-                    ?: return Result.failure(Exception("目标设备不可写入"))
+                    ?: return Result.failure(Exception(AppStrings.ui_the_device_cannot_be_written_into))
                 client.writeBytes(
                     fileSize = fileSize,
                     blockIndex = blockIndex,
@@ -1117,7 +1117,7 @@ class LinkShareRouteDispatcher(
                     startOffset = offset
                 )
             }
-            else -> Result.failure(Exception("当前共享目录不支持网页上传"))
+            else -> Result.failure(Exception(AppStrings.ui_the_current_shared_directory_does_not_support_file_uploads))
         }
     }
 
@@ -1152,7 +1152,7 @@ class LinkShareRouteDispatcher(
                 request = request,
                 delivery = delivery,
             )
-            else -> LinkShareHttpResponse.text(400, "当前磁盘不支持链接下载")
+            else -> LinkShareHttpResponse.text(400, AppStrings.ui_the_disk_does_not_support_link_downloads)
         }
     }
 
@@ -1215,7 +1215,7 @@ class LinkShareRouteDispatcher(
             val bytes = readSharedFileRange(disk, path, offset, nextOffset).getOrElse { error -> throw error }
             val expectedSize = (nextOffset - offset).toInt()
             if (bytes.size != expectedSize) {
-                throw Exception("读取文件范围长度不匹配: expect=$expectedSize, actual=${bytes.size}, range=$offset-$nextOffset")
+                throw Exception(AppStrings.ui_read_file_range_length_mismatch_expect_arg0_actual_arg1_range_arg2_arg3.format(arg0 = (expectedSize).toString(), arg1 = (bytes.size).toString(), arg2 = (offset).toString(), arg3 = (nextOffset).toString()))
             }
             bytes
         }
@@ -1230,7 +1230,7 @@ class LinkShareRouteDispatcher(
 
         fillPrefetchWindow()
         while (nextWriteOffset < endOffset) {
-            val bytes = pendingReads.remove(nextWriteOffset)?.await() ?: throw Exception("读取文件范围失败")
+            val bytes = pendingReads.remove(nextWriteOffset)?.await() ?: throw Exception(AppStrings.ui_read_file_range_failed)
             write(bytes)
             nextWriteOffset += bytes.size
             fillPrefetchWindow()
@@ -1249,10 +1249,10 @@ class LinkShareRouteDispatcher(
                 if (disk.protocol == ShareProtocol.Remote) {
                     disk.readBytes(path, startOffset, endOffset)
                 } else {
-                    Result.failure(Exception("系统分享应由本地下载处理"))
+                    Result.failure(Exception(AppStrings.ui_system_shares_should_be_processed_locally))
                 }
             }
-            else -> Result.failure(Exception("当前磁盘不支持范围读取"))
+            else -> Result.failure(Exception(AppStrings.ui_the_disk_does_not_support_range_reading))
         }
     }
 
@@ -1309,21 +1309,21 @@ class LinkShareRouteDispatcher(
                 if (disk.protocol == ShareProtocol.System) {
                     withContext(Dispatchers.Default) { FileUtils.getFile(FileAccessPermission.Allowed, path) }
                 } else {
-                    Result.failure(Exception("远程共享不支持直接查询文件信息"))
+                    Result.failure(Exception(AppStrings.ui_remote_sharing_does_not_support_direct_query_of_file_information))
                 }
             }
             is NetworkAccess -> disk.getFile(path)
-            else -> Result.failure(Exception("当前磁盘不支持链接分享"))
+            else -> Result.failure(Exception(AppStrings.ui_the_disk_does_not_support_link_sharing))
         }
         return result.map { item -> item.withSharedProtocol(root) }
     }
 
     private suspend fun findSharedChildInfo(root: FileSimpleInfo, disk: DiskBase, relativeSegments: List<String>): Result<FileSimpleInfo> {
-        val childName = relativeSegments.lastOrNull() ?: return Result.failure(Exception("路径不存在"))
+        val childName = relativeSegments.lastOrNull() ?: return Result.failure(Exception(AppStrings.ui_path_does_not_exist))
         val parentPath = resolveSharedWalkPath(root, disk, relativeSegments.dropLast(1))
-            ?: return Result.failure(Exception("路径不存在"))
+            ?: return Result.failure(Exception(AppStrings.ui_path_does_not_exist))
         return getSharedFileList(root, disk, parentPath).mapCatching { children ->
-            children.firstOrNull { item -> item.name == childName } ?: throw Exception("路径不存在")
+            children.firstOrNull { item -> item.name == childName } ?: throw Exception(AppStrings.ui_path_does_not_exist)
         }
     }
 
@@ -1357,7 +1357,7 @@ class LinkShareRouteDispatcher(
                 }
             }
             is NetworkAccess -> disk.getList(path)
-            else -> Result.failure(Exception("当前磁盘不支持链接分享"))
+            else -> Result.failure(Exception(AppStrings.ui_the_disk_does_not_support_link_sharing))
         }
         return result.map { files -> files.map { item -> item.withSharedProtocol(root) } }
     }
@@ -1474,7 +1474,7 @@ class LinkShareRouteDispatcher(
 
     private fun respondHiddenFileForbidden(request: LinkShareHttpRequest): LinkShareHttpResponse {
         return if (request.isApiRequest()) {
-            LinkShareHttpResponse.text(403, "无权访问隐藏文件")
+            LinkShareHttpResponse.text(403, AppStrings.ui_no_right_to_access_hidden_files)
         } else {
             LinkShareHttpResponse.redirect("/")
         }
@@ -1482,10 +1482,10 @@ class LinkShareRouteDispatcher(
 
     private suspend fun getPageAssets(): PageAssets {
         val inlineStyles = runCatching { getSharedStyles() }
-            .onFailure { error -> LogKit.e("加载共享样式失败: ${error.message}", error) }
+            .onFailure { error -> LogKit.e(AppStrings.ui_load_shared_styles_failed_arg0.format(arg0 = (error.message).toString()), error) }
             .getOrNull()
         val themeConfigCss = runCatching { getThemeConfigCss() }
-            .onFailure { error -> LogKit.e("生成主题配置样式失败: ${error.message}", error) }
+            .onFailure { error -> LogKit.e(AppStrings.ui_failed_to_generate_theme_configuration_style_arg0.format(arg0 = (error.message).toString()), error) }
             .getOrNull()
         return PageAssets(inlineStyles = inlineStyles, themeConfigCss = themeConfigCss)
     }
@@ -1556,38 +1556,38 @@ class LinkShareRouteDispatcher(
 
     private fun translateShellTemplateToEnglish(template: String): String {
         val translations = linkedMapOf(
-            "目标目录 (${'$'}TARGET_DIR) 不存在，将自动创建..." to
+            AppStrings.ui_target_directory_arg0_target_dir_does_not_exist_creating_automatically.format(arg0 = ('$').toString()) to
                 "Target directory (${'$'}TARGET_DIR) does not exist. Creating it...",
-            "目标目录(${'$'}TARGET_DIR)不存在，将自动创建..." to
+            AppStrings.ui_target_directory_arg0_target_dir_does_not_exist_creating.format(arg0 = ('$').toString()) to
                 "Target directory (${'$'}TARGET_DIR) does not exist. Creating it...",
-            "警告: 当前目录不是空目录，下载操作可能会覆盖现有文件。" to
+            AppStrings.ui_warning_the_current_directory_is_not_an_empty_directory_and_downloading_may to
                 "Warning: the current directory is not empty. Existing files may be overwritten.",
-            "警告: 目录非空，继续操作可能覆盖文件。" to
+            AppStrings.ui_warning_the_directory_is_empty_and_continuing_may_overwrite_files to
                 "Warning: the directory is not empty. Existing files may be overwritten.",
-            "按回车键继续，或按任意其他键取消操作..." to
+            AppStrings.ui_continue_with_the_enter_key_or_press_any_other_key_to_cancel_the_operation to
                 "Press Enter to continue, or type any text then press Enter to cancel...",
-            "按回车键继续，按任何其他键取消..." to
+            AppStrings.ui_continue_with_enter_cancel_with_any_other_key to
                 "Press Enter to continue, or type any text then press Enter to cancel...",
-            "操作已取消。" to "Operation cancelled.",
-            "用户已确认，将继续覆盖下载..." to "Confirmed. Continuing download...",
-            "用户已确认，将覆盖文件继续下载..." to "Confirmed. Continuing download...",
-            "处理路径:" to "Processing path:",
-            "错误: 无法解析路径" to "Error: unable to parse the response for path",
-            "创建目录:" to "Creating directory:",
-            "错误: 无法创建目录" to "Error: unable to create directory",
-            "下载文件:" to "Downloading file:",
-            "错误: 无法下载文件" to "Error: unable to download file",
-            "开始下载文件和创建目录到当前文件夹..." to
+            AppStrings.ui_operation_canceled to "Operation cancelled.",
+            AppStrings.ui_users_have_confirmed_continuing_to_cover_the_download to "Confirmed. Continuing download...",
+            AppStrings.ui_users_confirmed_that_the_file_will_be_continued_downloading to "Confirmed. Continuing download...",
+            AppStrings.ui_process_path to "Processing path:",
+            AppStrings.ui_error_cannot_parse_path to "Error: unable to parse the response for path",
+            AppStrings.ui_link_share_script_create_directory to "Creating directory:",
+            AppStrings.ui_unable_to_create_directory to "Error: unable to create directory",
+            AppStrings.ui_download_file to "Downloading file:",
+            AppStrings.ui_error_cannot_download_file to "Error: unable to download file",
+            AppStrings.ui_start_downloading_files_and_creating_directories_to_the_current_folder to
                 "Starting recursive download into the current folder...",
-            "========== 下载统计 ==========" to "========== Download Summary ==========",
-            "总文件夹数:" to "Total directories:",
-            "成功创建的文件夹:" to "Created directories:",
-            "创建失败的文件夹:" to "Failed directories:",
-            "总文件数:" to "Total files:",
-            "成功下载的文件:" to "Downloaded files:",
-            "下载失败的文件:" to "Failed files:",
-            "总成功率:" to "Overall success rate:",
-            "完成!" to "Done!",
+            AppStrings.ui_download_statistics to "========== Download Summary ==========",
+            AppStrings.ui_total_folder_count to "Total directories:",
+            AppStrings.ui_folder_created_successfully to "Created directories:",
+            AppStrings.ui_link_share_script_failed_directory_count to "Failed directories:",
+            AppStrings.ui_total_file_count to "Total files:",
+            AppStrings.ui_successful_download to "Downloaded files:",
+            AppStrings.ui_download_failed_file to "Failed files:",
+            AppStrings.ui_total_success_rate to "Overall success rate:",
+            AppStrings.ui_link_share_script_completed to "Done!",
         )
         return translations.entries.fold(template) { output, (source, target) ->
             output.replace(source, target)
@@ -1600,7 +1600,7 @@ class LinkShareRouteDispatcher(
     ): List<BreadcrumbItem> {
         val homeLabel = when (language) {
             ResolvedAppLanguage.English -> "Home"
-            ResolvedAppLanguage.SimplifiedChinese -> "首页"
+            ResolvedAppLanguage.SimplifiedChinese -> AppStrings.ui_home
         }
         val normalizedPath = path.trim()
         if (normalizedPath.isEmpty() || normalizedPath == "/") return listOf(BreadcrumbItem(homeLabel))
@@ -1723,7 +1723,7 @@ class LinkShareRouteDispatcher(
         return if (request.isApiRequest()) {
             LinkShareHttpResponse.text(
                 statusCode = 429,
-                text = "尝试次数过多，请稍后再试",
+                text = AppStrings.ui_too_many_attempts_try_again_later,
                 headers = listOf(LinkShareHttpHeader("Cache-Control", "no-store"), retryAfter),
             )
         } else {
@@ -1732,7 +1732,7 @@ class LinkShareRouteDispatcher(
                 statusCode = 429,
                 headers = listOf(LinkShareHttpHeader("Cache-Control", "no-store"), retryAfter),
             ) {
-                HtmlTemplates.passwordPage("尝试次数过多，请稍后再试", redirectPath, assets = pageAssets)(this)
+                HtmlTemplates.passwordPage(AppStrings.ui_too_many_attempts_try_again_later, redirectPath, assets = pageAssets)(this)
             }
         }
     }
@@ -1760,7 +1760,7 @@ class LinkShareRouteDispatcher(
             ?: return null
         val bytes = readLinkShareResourceBytes(
             resourcePath = resourcePath,
-            logName = "静态资源",
+            logName = AppStrings.ui_static_resources,
             displayPath = staticPath
         ) ?: return null
         return StaticResource(
@@ -1775,7 +1775,7 @@ class LinkShareRouteDispatcher(
         val resourcePath = normalizeLinkShareBundledResourcePath(path) ?: return null
         return readLinkShareResourceBytes(
             resourcePath = resourcePath,
-            logName = "Shell 模板",
+            logName = AppStrings.ui_shell_template,
             displayPath = resourcePath
         )?.decodeToString()
     }
@@ -1795,15 +1795,15 @@ class LinkShareRouteDispatcher(
             val reason = bundledError?.message?.takeIf { message -> message.isNotBlank() }
             LogKit.i(
                 when (reason) {
-                    null -> "$logName 已使用源码资源回退: $displayPath"
-                    else -> "$logName 已使用源码资源回退: $displayPath, $reason"
+                    null -> AppStrings.ui_arg0_has_been_used_to_revert_to_source_code_resources_arg1.format(arg0 = (logName).toString(), arg1 = (displayPath).toString())
+                    else -> AppStrings.ui_arg0_has_been_used_to_revert_to_source_code_resources_arg1_arg2.format(arg0 = (logName).toString(), arg1 = (displayPath).toString(), arg2 = (reason).toString())
                 }
             )
             return developmentBytes
         }
 
         if (bundledError != null) {
-            LogKit.w("$logName 加载失败: $displayPath, ${bundledError.message}")
+            LogKit.w(AppStrings.ui_arg0_loading_failed_arg1_arg2.format(arg0 = (logName).toString(), arg1 = (displayPath).toString(), arg2 = (bundledError.message).toString()))
         }
         return null
     }
@@ -1846,11 +1846,11 @@ class LinkShareRouteDispatcher(
     private suspend fun getSharedStyles(): String? {
         val resource = loadStaticResource("styles/shared-styles.css")
         if (resource == null) {
-            LogKit.w("共享样式资源未找到: styles/shared-styles.css")
+            LogKit.w(AppStrings.ui_shared_styles_not_found_styles_shared_styles_css)
             return null
         }
         return runCatching { resource.bytes.decodeToString() }
-            .onFailure { error -> LogKit.e("共享样式内容解码失败: ${error.message}", error) }
+            .onFailure { error -> LogKit.e(AppStrings.ui_shared_style_content_decoding_failed_arg0.format(arg0 = (error.message).toString()), error) }
             .getOrNull()
     }
 

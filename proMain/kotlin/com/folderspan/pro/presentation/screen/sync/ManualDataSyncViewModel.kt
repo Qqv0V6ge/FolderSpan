@@ -81,7 +81,7 @@ class ManualDataSyncViewModel(
                             if (syncResult.failed.isEmpty()) {
                                 SectionFeedback(
                                     tone = AuthStatusTone.Success,
-                                    text = AppStrings.ui_synchronization_completed_9f4ba471,
+                                    text = AppStrings.pro_sync_completed,
                                 )
                             } else {
                                 SectionFeedback(
@@ -118,7 +118,7 @@ data class ManualDataSyncCategoryItem(
 ) {
     companion object {
         fun defaultItems(): List<ManualDataSyncCategoryItem> = listOf(
-            ManualDataSyncCategoryItem(ManualSyncCategory.Bookmarks, AppStrings.ui_bookmark_820f5b64, AppStrings.ui_sync_sidebar_bookmarks),
+            ManualDataSyncCategoryItem(ManualSyncCategory.Bookmarks, AppStrings.ui_bookmark_label, AppStrings.ui_sync_sidebar_bookmarks),
             ManualDataSyncCategoryItem(ManualSyncCategory.Favorites, AppStrings.ui_collection, AppStrings.ui_synchronize_file_collection_list),
             ManualDataSyncCategoryItem(
                 ManualSyncCategory.EditorSearchHistory,
@@ -138,7 +138,7 @@ data class ManualDataSyncCategoryItem(
 val ManualSyncCategory.label: String
     get() = when (this) {
         ManualSyncCategory.Settings -> AppStrings.settings_title
-        ManualSyncCategory.Bookmarks -> AppStrings.ui_bookmark_820f5b64
+        ManualSyncCategory.Bookmarks -> AppStrings.ui_bookmark_label
         ManualSyncCategory.Favorites -> AppStrings.ui_collection
         ManualSyncCategory.Devices -> AppStrings.ui_equipment
         ManualSyncCategory.Roles -> AppStrings.ui_role

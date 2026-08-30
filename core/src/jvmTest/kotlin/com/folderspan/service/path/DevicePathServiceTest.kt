@@ -1,5 +1,7 @@
 package com.folderspan.service.path
 
+import strings.AppStrings
+
 import app.cash.sqldelight.ColumnAdapter
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.folderspan.createSettings
@@ -365,7 +367,7 @@ private fun grantPathPermission(
     permissionId: Long,
     path: String,
 ) {
-    database.deviceRoleQueries.insertWithId(roleId, "受限角色", "测试", 0L)
+    database.deviceRoleQueries.insertWithId(roleId, AppStrings.ui_test_device_path_service_restricted_role, AppStrings.ui_test_link_share_file_presentation_test, 0L)
     database.devicePermissionQueries.insertWithId(
         permissionId,
         path,
@@ -375,7 +377,7 @@ private fun grantPathPermission(
         true,
         true,
         0L,
-        "测试路径权限",
+        AppStrings.ui_test_device_path_service_test_path_permissions,
     )
     database.deviceRoleDevicePermissionQueries.insert(roleId, permissionId)
 }

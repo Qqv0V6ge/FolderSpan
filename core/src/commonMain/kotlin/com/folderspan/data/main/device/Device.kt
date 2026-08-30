@@ -154,7 +154,7 @@ data class Device(
     private val taskState: TaskState by inject()
 
     private fun getConnect(): HttpRouteClientManager {
-        return host.values.firstOrNull() ?: throw IllegalStateException("当前设备未建立 HTTP 连接")
+        return host.values.firstOrNull() ?: throw IllegalStateException(AppStrings.ui_the_device_has_not_established_an_http_connection)
     }
 
     val paths: PathOperations = PathOperations()
@@ -178,7 +178,7 @@ data class Device(
             return try {
                 getPathClient().getRootPaths()
             } catch (e: Exception) {
-                LogKit.e("设备获取根目录失败: ${e.message}", e)
+                LogKit.e(AppStrings.ui_device_get_root_directory_failed_arg0.format(arg0 = (e.message).toString()), e)
                 Result.failure(e)
             }
         }
@@ -195,7 +195,7 @@ data class Device(
                     batchId = batchId,
                 )
             } catch (e: Exception) {
-                LogKit.e("设备获取文件列表失败: ${e.message}", e)
+                LogKit.e(AppStrings.ui_device_failed_to_retrieve_file_list_arg0.format(arg0 = (e.message).toString()), e)
                 Result.failure(e)
             }
         }
@@ -204,7 +204,7 @@ data class Device(
             return try {
                 getPathClient().traversePath(path)
             } catch (e: Exception) {
-                LogKit.e("设备遍历路径失败: ${e.message}", e)
+                LogKit.e(AppStrings.ui_device_traversal_failed_arg0.format(arg0 = (e.message).toString()), e)
                 flowOf(Result.failure(e))
             }
         }
@@ -213,7 +213,7 @@ data class Device(
             return try {
                 getPathClient().exists(path)
             } catch (e: Exception) {
-                LogKit.e("设备检查路径存在失败: ${e.message}", e)
+                LogKit.e(AppStrings.ui_device_check_path_failed_arg0.format(arg0 = (e.message).toString()), e)
                 Result.failure(e)
             }
         }
@@ -222,7 +222,7 @@ data class Device(
             return try {
                 getPathClient().createDirectory(path)
             } catch (e: Exception) {
-                LogKit.e("设备创建目录失败: ${e.message}", e)
+                LogKit.e(AppStrings.ui_device_creation_directory_failed_arg0.format(arg0 = (e.message).toString()), e)
                 Result.failure(e)
             }
         }
@@ -231,7 +231,7 @@ data class Device(
             return try {
                 getPathClient().deleteDirectory(path)
             } catch (e: Exception) {
-                LogKit.e("设备删除目录失败: ${e.message}", e)
+                LogKit.e(AppStrings.ui_device_delete_directory_failed_arg0.format(arg0 = (e.message).toString()), e)
                 Result.failure(e)
             }
         }
@@ -246,7 +246,7 @@ data class Device(
             return try {
                 getBookmarkClient().getBookmarks()
             } catch (e: Exception) {
-                LogKit.e("设备获取书签失败: ${e.message}", e)
+                LogKit.e(AppStrings.ui_device_retrieves_bookmark_failure_arg0.format(arg0 = (e.message).toString()), e)
                 Result.failure(e)
             }
         }
@@ -260,7 +260,7 @@ data class Device(
             try {
                 return getBookmarkClient().createBookmark(name, path, iconType, iconPath)
             } catch (e: Exception) {
-                LogKit.e("设备创建书签失败: ${e.message}", e)
+                LogKit.e(AppStrings.ui_device_bookmark_creation_failed_arg0.format(arg0 = (e.message).toString()), e)
                 return Result.failure(e)
             }
         }
@@ -275,7 +275,7 @@ data class Device(
             try {
                 return getBookmarkClient().updateBookmark(id, name, path, iconType, iconPath)
             } catch (e: Exception) {
-                LogKit.e("设备更新书签失败: ${e.message}", e)
+                LogKit.e(AppStrings.ui_device_update_reminder_failed_arg0.format(arg0 = (e.message).toString()), e)
                 return Result.failure(e)
             }
         }
@@ -284,7 +284,7 @@ data class Device(
             try {
                 return getBookmarkClient().deleteBookmark(id)
             } catch (e: Exception) {
-                LogKit.e("设备删除书签失败: ${e.message}", e)
+                LogKit.e(AppStrings.ui_device_delete_bookmark_failed_arg0.format(arg0 = (e.message).toString()), e)
                 return Result.failure(e)
             }
         }
@@ -293,7 +293,7 @@ data class Device(
             return try {
                 getBookmarkClient().reorderBookmarks(orderedIds)
             } catch (e: Exception) {
-                LogKit.e("设备调整书签顺序失败: ${e.message}", e)
+                LogKit.e(AppStrings.ui_device_adjustment_order_failed_arg0.format(arg0 = (e.message).toString()), e)
                 Result.failure(e)
             }
         }
@@ -791,7 +791,7 @@ data class Device(
                     }.mapCatching { bytes ->
                         val expectedBytes = (endOffset - startOffset).coerceAtLeast(0L)
                         if (bytes.size.toLong() != expectedBytes) {
-                            throw IllegalStateException("读取的数据长度与请求范围不匹配")
+                            throw IllegalStateException(AppStrings.ui_length_of_the_read_data_does_not_match_the_request_range)
                         }
                         bytes
                     }
@@ -1157,7 +1157,7 @@ data class Device(
             return try {
                 getFileClient().renames(renameInfos)
             } catch (e: Exception) {
-                LogKit.e("设备重命名失败: ${e.message}", e)
+                LogKit.e(AppStrings.ui_device_renaming_failed_arg0.format(arg0 = (e.message).toString()), e)
                 Result.failure(e)
             }
         }
@@ -1166,7 +1166,7 @@ data class Device(
             return try {
                 getFileClient().createFolders(paths)
             } catch (e: Exception) {
-                LogKit.e("设备创建文件夹失败: ${e.message}", e)
+                LogKit.e(AppStrings.ui_device_creation_folder_failed_arg0.format(arg0 = (e.message).toString()), e)
                 Result.failure(e)
             }
         }
@@ -1175,7 +1175,7 @@ data class Device(
             return try {
                 getFileClient().createFiles(paths)
             } catch (e: Exception) {
-                LogKit.e("设备创建文件失败: ${e.message}", e)
+                LogKit.e(AppStrings.ui_device_creation_failed_arg0.format(arg0 = (e.message).toString()), e)
                 Result.failure(e)
             }
         }
@@ -1184,7 +1184,7 @@ data class Device(
             return try {
                 getFileClient().deletes(paths)
             } catch (e: Exception) {
-                LogKit.e("设备删除文件失败: ${e.message}", e)
+                LogKit.e(AppStrings.ui_device_delete_file_failed_arg0.format(arg0 = (e.message).toString()), e)
                 Result.failure(e)
             }
         }
@@ -1312,7 +1312,7 @@ data class Device(
                 }
                 getConnect().pathRouteClient.copyTo(task, srcFileSimpleInfo, destFileSimpleInfo)
             } catch (e: Exception) {
-                LogKit.e("设备复制文件失败: ${e.message}", e)
+                LogKit.e(AppStrings.ui_device_copy_file_failed_arg0.format(arg0 = (e.message).toString()), e)
                 Result.failure(e)
             }
         }
@@ -1321,7 +1321,7 @@ data class Device(
             return try {
                 getFileClient().getFileByPath(path)
             } catch (e: Exception) {
-                LogKit.e("设备查询文件失败: ${e.message}", e)
+                LogKit.e(AppStrings.ui_device_query_failed_arg0.format(arg0 = (e.message).toString()), e)
                 Result.failure(e)
             }
         }
@@ -1330,7 +1330,7 @@ data class Device(
             return try {
                 getFileClient().getFileInfoByPath(path)
             } catch (e: Exception) {
-                LogKit.e("设备查询文件信息失败: ${e.message}", e)
+                LogKit.e(AppStrings.ui_device_query_file_information_failed_arg0.format(arg0 = (e.message).toString()), e)
                 Result.failure(e)
             }
         }
@@ -1339,7 +1339,7 @@ data class Device(
             return try {
                 getFileClient().readFileLines(path)
             } catch (e: Exception) {
-                LogKit.e("设备读取文件行失败: ${e.message}", e)
+                LogKit.e(AppStrings.ui_device_reading_file_line_failed_arg0.format(arg0 = (e.message).toString()), e)
                 Result.failure(e)
             }
         }
@@ -1352,7 +1352,7 @@ data class Device(
             return try {
                 getFileClient().readBytes(path, startOffset, endOffset)
             } catch (e: Exception) {
-                LogKit.e("设备读取文件范围失败: ${e.message}", e)
+                LogKit.e(AppStrings.ui_device_file_range_reading_failed_arg0.format(arg0 = (e.message).toString()), e)
                 Result.failure(e)
             }
         }
@@ -1374,7 +1374,7 @@ data class Device(
                     startOffset = offset,
                 )
             } catch (e: Exception) {
-                LogKit.e("设备写入文件范围失败: ${e.message}", e)
+                LogKit.e(AppStrings.ui_device_write_file_range_failed_arg0.format(arg0 = (e.message).toString()), e)
                 Result.failure(e)
             }
         }

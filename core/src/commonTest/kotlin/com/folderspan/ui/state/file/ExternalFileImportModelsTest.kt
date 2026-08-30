@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.file
 
+import strings.AppStrings
+
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.Local
@@ -157,7 +159,7 @@ class ExternalFileImportModelsTest {
         var releaseCount = 0
         val lease = ExternalFileResourceLease("empty-batch")
         ExternalFileResourceLeaseRegistry.register(lease) { releaseCount++ }
-        val coordinator = ExternalFileImportCoordinator { _, _, _, _ -> error("不应创建任务") }
+        val coordinator = ExternalFileImportCoordinator { _, _, _, _ -> error(AppStrings.ui_test_external_file_import_models_should_not_create_tasks) }
 
         val result = coordinator.import(
             target = target(),
@@ -172,7 +174,7 @@ class ExternalFileImportModelsTest {
 
     @Test
     fun coordinatorReportsAllSkippedWhenPreparationProducedOnlyDiagnostics() = runTest {
-        val coordinator = ExternalFileImportCoordinator { _, _, _, _ -> error("不应创建任务") }
+        val coordinator = ExternalFileImportCoordinator { _, _, _, _ -> error(AppStrings.ui_test_external_file_import_models_should_not_create_tasks) }
 
         val result = coordinator.import(
             target = target(),

@@ -894,7 +894,7 @@ private fun SyncFilterSheet(
 private enum class SyncEnabledFilter(val label: String) {
     All(AppStrings.ui_all),
     Enabled(AppStrings.ui_already_turned),
-    Disabled(AppStrings.ui_closed_f628761b)
+    Disabled(AppStrings.ui_status_closed)
 }
 
 private enum class SyncStatusFilter(val label: String) {
@@ -995,7 +995,7 @@ private fun statusSortRank(status: SyncRunStatus): Int {
 
 private fun statusLabel(status: SyncRunStatus): String {
     return when (status) {
-        SyncRunStatus.Idle -> AppStrings.ui_free_837e7a10
+        SyncRunStatus.Idle -> AppStrings.sync_status_idle
         SyncRunStatus.Queued -> AppStrings.ui_queuing
         SyncRunStatus.Running -> AppStrings.ui_executing
         SyncRunStatus.Success -> AppStrings.ui_success

@@ -1,11 +1,14 @@
 package com.folderspan.service.http.server.linkshare
 
+import strings.AppStrings
+
+import com.folderspan.test.ChineseLocalizationTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-class LinkShareFilePresentationTest {
+class LinkShareFilePresentationTest : ChineseLocalizationTest() {
     @Test
     fun previewQueryUsesPreviewDeliveryForBrowserRequest() {
         val request = request("/manual.pdf?preview=1")
@@ -133,7 +136,10 @@ class LinkShareFilePresentationTest {
 
     @Test
     fun contentDispositionEncodesUnicodeAndRemovesHeaderBreaks() {
-        val value = contentDisposition(LinkShareFileDelivery.Preview, "测试\r\nfile.pdf")
+        val value = contentDisposition(
+            LinkShareFileDelivery.Preview,
+            "${AppStrings.ui_test_link_share_file_presentation_test}\r\nfile.pdf",
+        )
 
         assertTrue(value.startsWith("inline; filename=\"____file.pdf\""))
         assertTrue(value.contains("filename*=UTF-8''%E6%B5%8B%E8%AF%95__file.pdf"))

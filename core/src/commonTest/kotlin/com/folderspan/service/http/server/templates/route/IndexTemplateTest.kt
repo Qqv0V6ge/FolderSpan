@@ -1,6 +1,9 @@
 package com.folderspan.service.http.server.templates.route
 
+import strings.AppStrings
+
 import com.folderspan.data.file.FileSimpleInfo
+import com.folderspan.test.ChineseLocalizationTest
 import kotlinx.html.div
 import kotlinx.html.stream.createHTML
 import kotlin.test.Test
@@ -8,11 +11,11 @@ import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-class IndexTemplateTest {
+class IndexTemplateTest : ChineseLocalizationTest() {
     @Test
     fun fileCardRendersSeparateBrowserPreviewAndDownloadLinks() {
         val file = file(
-            name = "报告 1.pdf",
+            name = AppStrings.ui_test_index_template_report_1_pdf,
             path = "/shared/%E6%8A%A5%E5%91%8A%201.pdf",
         )
         val html = createHTML(prettyPrint = false).div {
@@ -27,10 +30,10 @@ class IndexTemplateTest {
         assertContains(html, "rel=\"noopener\"")
         assertContains(html, "type=\"application/pdf\"")
         assertContains(html, "data-preview-mime=\"application/pdf\"")
-        assertContains(html, "aria-label=\"在浏览器中打开 报告 1.pdf\"")
+        assertContains(html, AppStrings.ui_test_index_template_aria_label_in_the_browser_open_report_1_pdf)
         assertContains(html, "href=\"/shared/%E6%8A%A5%E5%91%8A%201.pdf\"")
-        assertContains(html, "download=\"报告 1.pdf\"")
-        assertContains(html, "aria-label=\"下载 报告 1.pdf\"")
+        assertContains(html, AppStrings.ui_test_index_template_download_report_1_pdf)
+        assertContains(html, AppStrings.ui_test_index_template_aria_label_download_report_1_pdf)
 
         val contentStart = html.indexOf("class=\"file-card__content\"")
         val contentTagStart = html.lastIndexOf("<a", startIndex = contentStart)
@@ -42,14 +45,14 @@ class IndexTemplateTest {
         assertTrue(contentTagStart >= 0)
         assertTrue(contentStart >= 0)
         assertTrue(contentEnd > contentStart)
-        assertTrue(actionsStart > contentEnd, "文件主体下载链接必须与操作图标并列，不能嵌套")
+        assertTrue(actionsStart > contentEnd, AppStrings.ui_test_index_template_the_file_body_download_link_must_be_displayed_alongside)
         val contentLink = html.substring(contentTagStart, contentEnd)
         assertContains(contentLink, "href=\"/shared/%E6%8A%A5%E5%91%8A%201.pdf\"")
-        assertContains(contentLink, "download=\"报告 1.pdf\"")
-        assertTrue("preview=1" !in contentLink, "点击文件主体必须下载，不能触发预览")
+        assertContains(contentLink, AppStrings.ui_test_index_template_download_report_1_pdf)
+        assertTrue("preview=1" !in contentLink, AppStrings.ui_test_index_template_click_on_the_file_subject_to_download_and_cannot)
         assertTrue(previewStart >= 0)
         assertTrue(previewEnd > previewStart)
-        assertTrue(downloadStart > previewEnd, "下载链接必须与预览链接并列，不能嵌套")
+        assertTrue(downloadStart > previewEnd, AppStrings.ui_test_index_template_the_download_link_must_be_displayed_alongside_the)
         assertTrue("file-card__open ripple" !in html)
         assertTrue("file-card__download ripple" !in html)
     }
@@ -72,13 +75,13 @@ class IndexTemplateTest {
         assertTrue("file-card__open" !in html)
         assertContains(html, "href=\"/shared/gradle.properties\"")
         assertContains(html, "download=\"gradle.properties\"")
-        assertContains(html, "aria-label=\"下载 gradle.properties\"")
+        assertContains(html, AppStrings.ui_test_index_template_aria_label_download_gradle_properties)
     }
 
     @Test
     fun directoryCardKeepsNavigationBehavior() {
         val directory = file(
-            name = "资料",
+            name = AppStrings.ui_test_index_template_data,
             path = "/shared/%E8%B5%84%E6%96%99",
             isDirectory = true,
         )

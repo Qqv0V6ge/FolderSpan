@@ -25,7 +25,7 @@ class AccountNotificationActionRowTest {
         val actions = sampleActions()
         val layout = accountNotificationActionLayout(actions)
 
-        assertEquals(listOf(" 查看 ", "Unsupported"), layout.visible.map(NotificationAction::label))
+        assertEquals(listOf(AppStrings.ui_test_account_notification_action_row_view, "Unsupported"), layout.visible.map(NotificationAction::label))
         assertEquals(listOf("Third", "Hidden"), layout.overflow.map(NotificationAction::label))
         assertEquals(
             AccountNotificationActionLayout(visible = actions.take(2), overflow = emptyList()),
@@ -47,13 +47,13 @@ class AccountNotificationActionRowTest {
             }
         }
 
-        onNodeWithText(" 查看 ").assertIsDisplayed().assertIsEnabled().performClick()
+        onNodeWithText(AppStrings.ui_test_account_notification_action_row_view).assertIsDisplayed().assertIsEnabled().performClick()
         onNodeWithText("Unsupported").assertIsDisplayed().assertIsNotEnabled()
         onNodeWithText(AppStrings.ui_notification_destination_unsupported).assertIsDisplayed()
         onNodeWithText("Third").assertDoesNotExist()
         onNodeWithText("Hidden").assertDoesNotExist()
         onNodeWithContentDescription(AppStrings.ui_more_actions).assertIsDisplayed()
-        assertEquals(" 查看 ", clickedLabel)
+        assertEquals(AppStrings.ui_test_account_notification_action_row_view, clickedLabel)
     }
 
     @Test
@@ -88,13 +88,13 @@ class AccountNotificationActionRowTest {
             }
         }
 
-        onNodeWithText(" 查看 ").assertIsDisplayed()
+        onNodeWithText(AppStrings.ui_test_account_notification_action_row_view).assertIsDisplayed()
         onNodeWithText("Unsupported").assertIsDisplayed()
         onNodeWithContentDescription(AppStrings.ui_more_actions).assertDoesNotExist()
     }
 
     private fun sampleActions() = listOf(
-        urlAction(" 查看 ", NotificationActionStyle.Primary, "https://example.test/primary"),
+        urlAction(AppStrings.ui_test_account_notification_action_row_view, NotificationActionStyle.Primary, "https://example.test/primary"),
         urlAction("Unsupported", NotificationActionStyle.Secondary, "folderspan://settings"),
         urlAction("Third", NotificationActionStyle.Secondary, "http://example.test/third"),
         urlAction("Hidden", NotificationActionStyle.Secondary, "https://example.test/hidden"),

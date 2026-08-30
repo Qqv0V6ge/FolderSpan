@@ -131,7 +131,7 @@ private fun PermissionListItem(
                 if (permission.id == PermissionIds.Root) {
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = AppStrings.ui_request_root_startup_arg0.format(arg0 = if (rootStartupRequestEnabled) AppStrings.ui_already_turned else AppStrings.ui_closed_f628761b),
+                        text = AppStrings.ui_request_root_startup_arg0.format(arg0 = if (rootStartupRequestEnabled) AppStrings.ui_already_turned else AppStrings.ui_status_closed),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

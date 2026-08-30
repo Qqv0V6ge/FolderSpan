@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.main
 
+import strings.AppStrings
+
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.utils.PathUtils
 import java.io.File
@@ -27,9 +29,9 @@ class TaskFailureResultStoreTest {
         )
 
         try {
-            store.recordFailure(taskKey, entry, "复制失败")
+            store.recordFailure(taskKey, entry, AppStrings.ui_copy_failed)
             assertEquals(
-                listOf(entry.withState(TaskRetryState.FAILURE).withFailureMessage("复制失败")),
+                listOf(entry.withState(TaskRetryState.FAILURE).withFailureMessage(AppStrings.ui_copy_failed)),
                 store.loadFailures(taskKey).entries,
             )
 

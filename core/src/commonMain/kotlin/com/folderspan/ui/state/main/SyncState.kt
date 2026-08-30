@@ -309,7 +309,7 @@ class SyncState(
         val now = nowMillis()
         val duplicate = source.copy(
             id = 0,
-            name = AppStrings.ui_arg0_copy_a0f3ebbc.format(arg0 = source.name),
+            name = AppStrings.sync_copy_name_arg0.format(arg0 = source.name),
             lastRunAt = 0,
             nextRunAt = 0,
             lastStatus = SyncRunStatus.Idle,
@@ -562,10 +562,10 @@ class SyncState(
 
     private suspend fun ensureOperationRunning(taskKey: Long) {
         if (!taskState.awaitIfPaused(taskKey)) {
-            throw CancellationException("任务已取消")
+            throw CancellationException(AppStrings.message_task_cancelled)
         }
         if (taskState.isTaskCancelled(taskKey)) {
-            throw CancellationException("任务已取消")
+            throw CancellationException(AppStrings.message_task_cancelled)
         }
     }
 
@@ -623,7 +623,7 @@ class SyncState(
             return Result.failure(error)
         }
 
-        return Result.failure(error ?: IllegalStateException("复制失败"))
+        return Result.failure(error ?: IllegalStateException(AppStrings.ui_copy_failed))
     }
 
     private suspend fun collectSourceSnapshot(
@@ -665,7 +665,7 @@ class SyncState(
             )
             if (listResult.isFailure) {
                 return Result.failure(
-                    listResult.exceptionOrNull() ?: IllegalStateException("读取来源目录失败")
+                    listResult.exceptionOrNull() ?: IllegalStateException(AppStrings.ui_failed_read_source_directory)
                 )
             }
 
@@ -725,7 +725,7 @@ class SyncState(
         val targetSeparator = endpointFiles.endpointSeparator(task.targetType, targetDesk)
         val rootResult = endpointFiles.readPathInfo(task.targetType, task.targetRef, targetDesk, targetRootPath)
         if (rootResult.isFailure) {
-            return Result.failure(rootResult.exceptionOrNull() ?: IllegalStateException("读取目标路径失败"))
+            return Result.failure(rootResult.exceptionOrNull() ?: IllegalStateException(AppStrings.ui_failed_read_target_path))
         }
 
         val rootInfo = rootResult.getOrNull()
@@ -763,7 +763,7 @@ class SyncState(
                 path = currentPath,
             )
             if (listResult.isFailure) {
-                return Result.failure(listResult.exceptionOrNull() ?: IllegalStateException("读取目标目录失败"))
+                return Result.failure(listResult.exceptionOrNull() ?: IllegalStateException(AppStrings.ui_read_the_target_directory_failed))
             }
 
             val children = listResult.getOrDefault(emptyList())

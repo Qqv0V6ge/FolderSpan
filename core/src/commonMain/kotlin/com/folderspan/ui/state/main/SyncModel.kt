@@ -236,8 +236,8 @@ internal fun isNotFoundMessage(message: String?): Boolean {
     return text.contains("not found") ||
             text.contains("no such") ||
             text.contains("does not exist") ||
-            text.contains("不存在") ||
-            text.contains("找不到") ||
+            text.contains(AppStrings.ui_there_is_no_such_thing) ||
+            text.contains(AppStrings.ui_not_found) ||
             text.contains("enoent") ||
             text.contains("404")
 }

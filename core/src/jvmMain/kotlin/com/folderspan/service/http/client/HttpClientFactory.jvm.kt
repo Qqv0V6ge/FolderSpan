@@ -8,6 +8,7 @@ import java.security.MessageDigest
 import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
 import javax.net.ssl.X509TrustManager
+import strings.AppStrings
 
 /**
  * JVM 平台实现：发现与文件 API 都走 CIO。
@@ -86,7 +87,7 @@ private class FingerprintTrustManager(
 
     override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {
         val certificate = chain?.firstOrNull()
-            ?: throw CertificateException("服务端证书为空")
+            ?: throw CertificateException(AppStrings.ui_server_certificate_is_empty)
         val actual = certificate.encoded.sha256Hex()
         capture?.accept(actual)
         if (capture != null) return

@@ -1,5 +1,8 @@
 package com.folderspan.service.message
 
+import strings.AppStrings
+
+import com.folderspan.test.ChineseLocalizationTest
 import com.folderspan.utils.ProtoBufCodec
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -7,7 +10,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
-class DeviceMessageValidationTest {
+class DeviceMessageValidationTest : ChineseLocalizationTest() {
     @Test
     fun preservesLiteralTextAndNewlines() {
         val text = "  <b>literal</b>\nsecond line  "
@@ -29,7 +32,7 @@ class DeviceMessageValidationTest {
 
     @Test
     fun measuresMultibyteTextAsUtf8Bytes() {
-        val validated = prepareDeviceMessage("你🙂", MESSAGE_ID, NOW, NOW)
+        val validated = prepareDeviceMessage(AppStrings.ui_test_device_message_chinese_emoji, MESSAGE_ID, NOW, NOW)
 
         assertEquals(7, validated.metadata.utf8Length)
     }

@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.FlowCollector
 import java.io.File
 import java.util.*
 import kotlin.time.Clock
+import strings.AppStrings
 
 const val SYSTEM_ROOT_PATH = "/"
 
@@ -114,11 +115,11 @@ private fun localListDirectory(
     SharedUriFileRegistry.findByPath(path)?.let { item ->
         return Result.success(FileListingResult(entries = item))
     }
-    if (path.isEmpty()) return Result.failure(AuthorityException("目录错误"))
+    if (path.isEmpty()) return Result.failure(AuthorityException(AppStrings.ui_directory_error))
 
     val file = File(path)
-    if (!file.exists()) return Result.failure(AuthorityException("该目录并不存在"))
-    if (!file.canRead()) return Result.failure(AuthorityException("没有权限"))
+    if (!file.exists()) return Result.failure(AuthorityException(AppStrings.ui_the_directory_does_not_exist))
+    if (!file.canRead()) return Result.failure(AuthorityException(AppStrings.message_task_permission_denied))
 
     val listFiles = file.listFiles() ?: run {
         Napier.w { "localGetFileAndFolder listFiles=null: path=$path, isDirectory=${file.isDirectory}, exists=${file.exists()}, canRead=${file.canRead()}" }
@@ -205,7 +206,7 @@ fun localGetRootPaths(): Result<List<PathInfo>> = try {
 
     Result.success(discovered.values.toList())
 } catch (_: SecurityException) {
-    Result.failure(AuthorityException("没有权限访问目录"))
+    Result.failure(AuthorityException(AppStrings.ui_no_permission_to_access_directory))
 } catch (e: Exception) {
     Result.failure(Exception(e.message))
 }
@@ -216,7 +217,7 @@ suspend fun traverseLocally(
     collector: FlowCollector<Result<List<FileSimpleInfo>>>
 ) {
     if (path.isEmpty()) {
-        collector.emit(Result.failure(AuthorityException("路径错误")))
+        collector.emit(Result.failure(AuthorityException(AppStrings.ui_path_error)))
         return
     }
 
@@ -230,7 +231,7 @@ suspend fun traverseLocally(
 
         val isSymbolicLink = PathUtils.isSymbolicLink(permission, directory.path)
         if (!directory.exists() && !isSymbolicLink) {
-            collector.emit(Result.failure(AuthorityException("该目录并不存在")))
+            collector.emit(Result.failure(AuthorityException(AppStrings.ui_the_directory_does_not_exist)))
             continue
         }
         if (isSymbolicLink || !directory.isDirectory) {
@@ -239,14 +240,14 @@ suspend fun traverseLocally(
             continue
         }
         if (!directory.canRead()) {
-            collector.emit(Result.failure(AuthorityException("没有权限读取该目录")))
+            collector.emit(Result.failure(AuthorityException(AppStrings.ui_no_permission_to_read_the_directory)))
             continue
         }
 
-        val files = directory.listFiles() ?: throw AuthorityException("没有权限访问目录")
+        val files = directory.listFiles() ?: throw AuthorityException(AppStrings.ui_no_permission_to_access_directory)
         val fileList = files.mapNotNull { file ->
             runCatching { file.toFileSimpleInfo().getOrThrow() }
-                .onFailure { error -> Napier.e(error) { "文件处理失败：${error.message}" } }
+                .onFailure { error -> Napier.e(error) { AppStrings.ui_file_processing_failed_arg0.format(arg0 = (error.message).toString()) } }
                 .getOrNull()
         }
         collector.emit(Result.success(fileList))

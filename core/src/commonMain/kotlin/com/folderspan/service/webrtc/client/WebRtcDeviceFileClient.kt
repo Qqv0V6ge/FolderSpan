@@ -21,6 +21,7 @@ import com.folderspan.service.data.WriteBytesRequest
 import com.folderspan.service.file.DeviceFileClient
 import com.folderspan.service.webrtc.controller.MultiPeerWebRtcController
 import com.folderspan.service.webrtc.controller.core.IncomingFileChunkWriter
+import strings.AppStrings
 
 class WebRtcDeviceFileClient(
     private val controller: MultiPeerWebRtcController,
@@ -55,7 +56,7 @@ class WebRtcDeviceFileClient(
 
     suspend fun cancelTransfer(
         requestId: String,
-        reason: String = "任务已取消",
+        reason: String = AppStrings.message_task_cancelled,
     ): Result<Boolean> {
         return controller.cancelFileStreamTransfer(requestId, reason)
     }

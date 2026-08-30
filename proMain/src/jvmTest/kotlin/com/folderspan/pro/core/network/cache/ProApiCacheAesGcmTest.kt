@@ -1,5 +1,7 @@
 package com.folderspan.pro.core.network.cache
 
+import strings.AppStrings
+
 import kotlinx.coroutines.test.runTest
 import java.io.File
 import javax.crypto.Cipher
@@ -19,7 +21,7 @@ class ProApiCacheAesGcmTest {
             File("../proMain/kotlin/com/folderspan/pro/core/network/cache/ProApiCacheCrypto.kt"),
             File("kotlin/com/folderspan/pro/core/network/cache/ProApiCacheCrypto.kt"),
         ).firstOrNull { file -> file.exists() }
-            ?: error("找不到 ProApiCacheCrypto.kt")
+            ?: error(AppStrings.ui_test_pro_api_cache_aes_gcm_not_found_proapicachecrypto_kt)
         val text = source.readText()
         assertFalse("EMBEDDED_SECRET_KEY" in text)
         assertFalse(Regex("""byteArrayOf\s*\(\s*0x51\s*,\s*0x0d""").containsMatchIn(text))

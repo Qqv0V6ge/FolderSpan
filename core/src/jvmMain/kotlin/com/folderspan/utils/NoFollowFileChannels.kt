@@ -10,6 +10,7 @@ import java.nio.file.OpenOption
 import java.nio.file.Path
 import java.nio.file.Paths
 import java.nio.file.StandardOpenOption
+import strings.AppStrings
 
 internal object NoFollowFileChannels {
     fun openRead(path: String): FileChannel {
@@ -42,9 +43,9 @@ internal object NoFollowFileChannels {
     }
 
     private fun mapOpenError(nioPath: Path, path: String, error: Exception): Exception {
-        if (error is NoSuchFileException) return Exception("文件不存在")
+        if (error is NoSuchFileException) return Exception(AppStrings.ui_file_does_not_exist)
         if (isSymlinkRejection(nioPath, error)) {
-            return AuthorityException("不允许读写符号链接: $path")
+            return AuthorityException(AppStrings.ui_not_allowed_to_read_write_symbolic_links_arg0.format(arg0 = (path).toString()))
         }
         return error
     }

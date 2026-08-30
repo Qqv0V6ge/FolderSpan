@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.InputStream
 import java.io.OutputStream
+import strings.AppStrings
 
 private const val NETWORK_STREAM_BUFFER_SIZE = 64 * 1024
 
@@ -40,7 +41,7 @@ internal suspend fun relayStreamByChunks(
         if (read <= 0) break
         val chunkResult = onChunk(buffer.copyOf(read), totalBytes)
         if (chunkResult.isFailure) {
-            return Result.failure(chunkResult.exceptionOrNull() ?: Exception("流式传输失败"))
+            return Result.failure(chunkResult.exceptionOrNull() ?: Exception(AppStrings.ui_flowing_transmission_failed))
         }
     }
     return Result.success(true)

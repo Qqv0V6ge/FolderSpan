@@ -65,6 +65,7 @@ import com.folderspan.ui.components.status.StatusWidgetDefaults
 import com.folderspan.utils.WindowPaneMode
 import com.folderspan.utils.WindowSizeClass
 import com.folderspan.utils.calculateWindowSizeClass
+import strings.AppStrings
 
 internal data class ReferenceFileUiModel(
     val id: String,
@@ -612,20 +613,20 @@ private fun ReferenceEmptyDetailWidget(
 }
 
 private val previewText = PageDesignReferenceText(
-    pageTitle = "文件",
-    listTitle = "文件",
-    detailTitle = "文件详情",
-    selectFilePrompt = "选择文件以查看详情",
-    emptyFilesMessage = "暂无文件",
-    loadingDescription = "正在加载文件",
-    errorTitle = "无法加载文件",
-    retryLabel = "重试",
-    backDescription = "返回文件列表",
-    sizeLabel = "大小",
-    typeLabel = "类型",
-    modifiedLabel = "修改时间",
-    shareLabel = "分享",
-    deleteLabel = "删除",
+    pageTitle = AppStrings.ui_file,
+    listTitle = AppStrings.ui_file,
+    detailTitle = AppStrings.ui_file_details,
+    selectFilePrompt = AppStrings.ui_select_the_file_to_view_details,
+    emptyFilesMessage = AppStrings.ui_no_files,
+    loadingDescription = AppStrings.ui_the_file_is_being_loaded,
+    errorTitle = AppStrings.ui_file_loading_failed,
+    retryLabel = AppStrings.ui_try_again,
+    backDescription = AppStrings.ui_return_file_list,
+    sizeLabel = AppStrings.ui_size,
+    typeLabel = AppStrings.ui_type,
+    modifiedLabel = AppStrings.ui_modification_time,
+    shareLabel = AppStrings.ui_share,
+    deleteLabel = AppStrings.ui_delete,
 )
 
 private val previewFiles = listOf(
@@ -633,7 +634,7 @@ private val previewFiles = listOf(
         id = "documents",
         name = "Documents",
         path = "/Documents",
-        typeLabel = "文件夹",
+        typeLabel = AppStrings.ui_folder,
         sizeLabel = "—",
         modifiedLabel = "2026-08-09 10:30",
         isDirectory = true,
@@ -651,7 +652,7 @@ private val previewFiles = listOf(
         id = "release-notes",
         name = "release-notes.txt",
         path = "/Documents/release-notes.txt",
-        typeLabel = "文本文件",
+        typeLabel = AppStrings.ui_file_type_text,
         sizeLabel = "6 KB",
         modifiedLabel = "2026-08-08 18:45",
         isDirectory = false,

@@ -12,16 +12,17 @@ import javax.imageio.ImageIO
 import javax.imageio.stream.ImageInputStream
 import kotlin.math.max
 import kotlin.math.roundToInt
+import strings.AppStrings
 
 internal actual suspend fun decodeFileThumbnail(
     source: FileThumbnailDecodeSource,
     targetSizePx: Int,
 ): ImageBitmap = withContext(Dispatchers.IO) {
     val input = source.openImageInputStream()
-        ?: throw IllegalArgumentException("无法打开图片")
+        ?: throw IllegalArgumentException(AppStrings.ui_cannot_open_the_image)
     input.use {
         val reader = ImageIO.getImageReaders(input).asSequence().firstOrNull()
-            ?: throw IllegalArgumentException("不支持的图片格式")
+            ?: throw IllegalArgumentException(AppStrings.ui_unsupported_image_format)
         try {
             reader.setInput(input, true, true)
             val width = reader.getWidth(0)

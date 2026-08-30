@@ -1,5 +1,7 @@
 package com.folderspan.notification
 
+import strings.AppStrings
+
 import androidx.compose.runtime.Composable
 import com.folderspan.ui.navigation.AppScreenRoute
 import kotlin.test.Test
@@ -129,7 +131,7 @@ class NotificationRouteRegistryTest {
     private fun typedRoute(required: Boolean): NotificationRouteDeclaration =
         NotificationRouteDeclaration(
             routeKey = "typed_route",
-            displayName = NotificationRouteDisplayName(zhCn = "类型路由", enUs = "Typed route"),
+            displayName = NotificationRouteDisplayName(zhCn = AppStrings.ui_test_notification_route_registry_type_routing, enUs = "Typed route"),
             group = "test",
             requiresAuth = false,
             parameters = listOf(
@@ -137,25 +139,25 @@ class NotificationRouteRegistryTest {
                     name = "name",
                     type = NotificationRouteParameterType.String,
                     required = required,
-                    displayName = NotificationRouteDisplayName(zhCn = "名称", enUs = "Name"),
+                    displayName = NotificationRouteDisplayName(zhCn = AppStrings.ui_name, enUs = "Name"),
                 ),
                 NotificationRouteParameterDeclaration(
                     name = "count",
                     type = NotificationRouteParameterType.Long,
                     required = required,
-                    displayName = NotificationRouteDisplayName(zhCn = "数量", enUs = "Count"),
+                    displayName = NotificationRouteDisplayName(zhCn = AppStrings.ui_test_notification_route_registry_quantity, enUs = "Count"),
                 ),
                 NotificationRouteParameterDeclaration(
                     name = "enabled",
                     type = NotificationRouteParameterType.Boolean,
                     required = required,
-                    displayName = NotificationRouteDisplayName(zhCn = "启用", enUs = "Enabled"),
+                    displayName = NotificationRouteDisplayName(zhCn = AppStrings.ui_test_notification_route_registry_enable, enUs = "Enabled"),
                 ),
                 NotificationRouteParameterDeclaration(
                     name = "mode",
                     type = NotificationRouteParameterType.Enum,
                     required = required,
-                    displayName = NotificationRouteDisplayName(zhCn = "模式", enUs = "Mode"),
+                    displayName = NotificationRouteDisplayName(zhCn = AppStrings.ui_test_notification_route_registry_pattern, enUs = "Mode"),
                     options = listOf("compact", "expanded"),
                 ),
             ),

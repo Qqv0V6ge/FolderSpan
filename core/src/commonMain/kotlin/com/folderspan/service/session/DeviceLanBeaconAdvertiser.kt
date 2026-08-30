@@ -9,6 +9,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.seconds
+import strings.AppStrings
 
 internal class DeviceLanBeaconAdvertiser(
     private val scope: CoroutineScope,
@@ -17,7 +18,7 @@ internal class DeviceLanBeaconAdvertiser(
 
     fun start(sessionPort: Int) {
         if (job?.isActive == true) return
-        LogKit.i("LAN beacon 广播启动: port=$DEVICE_LAN_BEACON_PORT sessionPort=$sessionPort")
+        LogKit.i(AppStrings.ui_lan_beacon_port_arg0_sessionport_arg1.format(arg0 = (DEVICE_LAN_BEACON_PORT).toString(), arg1 = (sessionPort).toString()))
         job = scope.launch {
             while (isActive) {
                 runCatching {
@@ -34,7 +35,7 @@ internal class DeviceLanBeaconAdvertiser(
     }
 
     fun stop() {
-        LogKit.i("LAN beacon 广播停止")
+        LogKit.i(AppStrings.ui_lan_beacon_broadcast_stop)
         job?.cancel()
         job = null
     }

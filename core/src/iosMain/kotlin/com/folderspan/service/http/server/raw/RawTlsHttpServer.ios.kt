@@ -62,7 +62,7 @@ class RawTlsHttpServer {
                 while (isActive) {
                     val client = withContext(Dispatchers.Default) { acceptClient(fd) }
                     if (client.fd < 0) {
-                        if (isActive) throw posixException("接受客户端连接失败")
+                        if (isActive) throw posixException(AppStrings.ui_accept_client_connection_failure)
                         break
                     }
                     if (!clientSemaphore.tryAcquire()) {
@@ -79,7 +79,7 @@ class RawTlsHttpServer {
                     }
                 }
             } catch (_: CancellationException) {
-                throw CancellationException("iOS Raw TLS 文件共享服务已停止")
+                throw CancellationException(AppStrings.ui_ios_raw_tls_file_sharing_service_stopped)
             } catch (error: Throwable) {
                 if (isActive) {
                     LogKit.e(AppStrings.ui_ios_raw_tls_file_sharing_service_accept_exception_arg0.format(arg0 = (error.message).toString()), error)
@@ -112,16 +112,16 @@ class RawTlsHttpServer {
         var connection: RawHttpConnection? = null
         var idleDataKeepAlivePermit: RawHttpCapacityPermit? = null
         try {
-            LogKit.d("设备会话 TLS 握手开始: remote=$remoteHost")
+            LogKit.d(AppStrings.ui_device_session_tls_handshake_remote_arg0.format(arg0 = (remoteHost).toString()))
             if (SSL_set_fd(ssl, clientFd) != 1 || SSL_accept(ssl) != 1) {
-                LogKit.w("设备会话 TLS 握手失败: remote=$remoteHost")
+                LogKit.w(AppStrings.ui_device_session_tls_handshake_failed_remote_arg0.format(arg0 = (remoteHost).toString()))
                 return
             }
             if (fm_ssl_alpn_is_folderspan(ssl) != 1) {
-                LogKit.w("设备会话拒绝连接: 缺少 ALPN folderspan/1 remote=$remoteHost")
+                LogKit.w(AppStrings.ui_device_session_rejected_connection_missing_alpn_folderspan_1_remote_arg0.format(arg0 = (remoteHost).toString()))
                 return
             }
-            LogKit.i("设备会话 TLS 完成: remote=$remoteHost alpn=folderspan/1")
+            LogKit.i(AppStrings.ui_device_session_tls_complete_remote_arg0_alpn_folderspan_1.format(arg0 = (remoteHost).toString()))
             DeviceSessionServer(
                 dispatcher = dispatcher,
                 channel = IosAcceptedSessionByteChannel(ssl),
@@ -185,9 +185,9 @@ class RawTlsHttpServer {
 
     private fun parseRequest(connection: RawHttpConnection, remoteHost: String?): RawHttpRequest {
         val requestLine = readHttpLine(connection).takeIf { item -> item.isNotBlank() }
-            ?: throw RawTlsEofException("请求行为空")
+            ?: throw RawTlsEofException(AppStrings.ui_empty_request_line)
         val requestParts = requestLine.split(" ")
-        if (requestParts.size < 2) throw IllegalArgumentException("HTTP 请求行无效")
+        if (requestParts.size < 2) throw IllegalArgumentException(AppStrings.ui_http_request_line_invalid)
         val method = requestParts[0].trim()
         val target = requestParts[1].trim()
         val protocolVersion = requestParts.getOrNull(2)?.trim().orEmpty().ifBlank { "HTTP/1.0" }
@@ -202,7 +202,7 @@ class RawTlsHttpServer {
             headerCount++
             headerBytes += line.encodeToByteArray().size
             if (headerCount > MAX_HEADER_COUNT || headerBytes > MAX_HEADER_BYTES) {
-                throw IllegalArgumentException("HTTP header 过多")
+                throw IllegalArgumentException(AppStrings.ui_http_header_too_many)
             }
             val separator = line.indexOf(':')
             if (separator <= 0) continue
@@ -222,7 +222,7 @@ class RawTlsHttpServer {
             bufferedRequestBodyLimitBytes()
         }
         if (contentLength !in 0L..maxRequestBodyBytes) {
-            throw IllegalArgumentException("请求体过大")
+            throw IllegalArgumentException(AppStrings.ui_the_request_body_is_too_large)
         }
         val isEncryptedPayload = headers[HTTP_ENCRYPTED_PAYLOAD_HEADER.lowercase()] == HTTP_ENCRYPTED_PAYLOAD_VERSION
         val bodyReader = if (shouldStreamRawHttpRequestBody(path, contentLength, isChunked)) {
@@ -387,14 +387,14 @@ class RawTlsHttpServer {
             )
             while (remainingBytes > 0L) {
                 val read = read(buffer, 0, minOf(buffer.size.toLong(), remainingBytes).toInt())
-                if (read <= 0) throw RawTlsEofException("请求体不完整")
+                if (read <= 0) throw RawTlsEofException(AppStrings.ui_the_request_body_is_incomplete)
             }
         }
     }
 
     private fun createListeningSocket(port: Int): Int = memScoped {
         val fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)
-        if (fd < 0) throw posixException("创建监听 socket 失败")
+        if (fd < 0) throw posixException(AppStrings.ui_create_a_listener_socket_failure)
         try {
             val one = alloc<IntVar>()
             one.value = 1
@@ -406,10 +406,10 @@ class RawTlsHttpServer {
             address.sin_port = port.toNetworkOrderPort()
             address.sin_addr.s_addr = 0u
             if (bind(fd, address.ptr.reinterpret(), sizeOf<sockaddr_in>().convert()) != 0) {
-                throw posixException("绑定端口 $port 失败")
+                throw posixException(AppStrings.ui_binding_port_arg0_failed.format(arg0 = (port).toString()))
             }
             if (listen(fd, BACKLOG) != 0) {
-                throw posixException("监听端口 $port 失败")
+                throw posixException(AppStrings.ui_listening_port_arg0_failed.format(arg0 = (port).toString()))
             }
             fd
         } catch (error: Throwable) {
@@ -433,13 +433,13 @@ class RawTlsHttpServer {
         while (true) {
             val read = connection.read(one, 0, 1)
             if (read <= 0) {
-                if (bytes.isEmpty()) throw RawTlsEofException("连接已关闭")
+                if (bytes.isEmpty()) throw RawTlsEofException(AppStrings.ui_connection_closed)
                 break
             }
             val next = one[0].toInt() and 0xFF
             if (next == '\n'.code) break
             if (next != '\r'.code) bytes.add(one[0])
-            if (bytes.size > MAX_HEADER_LINE_BYTES) throw IllegalArgumentException("HTTP header 过长")
+            if (bytes.size > MAX_HEADER_LINE_BYTES) throw IllegalArgumentException(AppStrings.ui_http_header_too_long)
         }
         return bytes.toByteArray().decodeToString()
     }
@@ -449,7 +449,7 @@ class RawTlsHttpServer {
         var offset = 0
         while (offset < length) {
             val read = connection.read(result, offset, length - offset)
-            if (read <= 0) throw RawTlsEofException("请求体不完整")
+            if (read <= 0) throw RawTlsEofException(AppStrings.ui_the_request_body_is_incomplete)
             offset += read
         }
         return result
@@ -464,8 +464,8 @@ class RawTlsHttpServer {
                 .substringBefore(";")
                 .trim()
                 .toLongOrNull(16)
-                ?: throw IllegalArgumentException("无效的 chunked 请求体")
-            if (chunkSize < 0L) throw IllegalArgumentException("无效的 chunked 请求体")
+                ?: throw IllegalArgumentException(AppStrings.ui_invalid_chunked_request_body)
+            if (chunkSize < 0L) throw IllegalArgumentException(AppStrings.ui_invalid_chunked_request_body)
             if (chunkSize == 0L) {
                 while (readHttpLine(connection).isNotEmpty()) {
                     // 丢弃 trailer headers。
@@ -474,11 +474,11 @@ class RawTlsHttpServer {
             }
             totalBytes += chunkSize
             if (totalBytes > maxBodyBytes || chunkSize > Int.MAX_VALUE) {
-                throw IllegalArgumentException("请求体过大")
+                throw IllegalArgumentException(AppStrings.ui_the_request_body_is_too_large)
             }
             chunks.add(readExact(connection, chunkSize.toInt()))
             val terminator = readHttpLine(connection)
-            if (terminator.isNotEmpty()) throw IllegalArgumentException("无效的 chunked 请求体")
+            if (terminator.isNotEmpty()) throw IllegalArgumentException(AppStrings.ui_invalid_chunked_request_body)
         }
         val result = ByteArray(totalBytes.toInt())
         var offset = 0
@@ -622,7 +622,7 @@ private fun sslWriteFully(ssl: CPointer<SSL>, bytes: ByteArray, offset: Int, len
         var writtenTotal = 0
         while (writtenTotal < length) {
             val written = SSL_write(ssl, pinned.addressOf(offset + writtenTotal), length - writtenTotal)
-            if (written <= 0) throw Exception("TLS 写入失败")
+            if (written <= 0) throw Exception(AppStrings.ui_tls_write_error)
             writtenTotal += written
         }
     }

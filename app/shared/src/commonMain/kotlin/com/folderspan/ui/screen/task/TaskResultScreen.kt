@@ -863,7 +863,7 @@ private fun TaskResultSearchField(
                     IconButton(onClick = { onSearchInputChange("") }) {
                         Icon(
                             imageVector = Icons.Default.Close,
-                            contentDescription = AppStrings.ui_clear_7b15e5e8,
+                            contentDescription = AppStrings.task_clear_action,
                         )
                     }
                 }

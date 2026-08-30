@@ -798,7 +798,7 @@ private fun ShareDeviceEditDialog(
                 TextField(
                     value = deviceName,
                     onValueChange = { value -> deviceName = value },
-                    label = { Text(AppStrings.ui_device_name_4433eb13) },
+                    label = { Text(AppStrings.ui_device_name) },
                     isError = deviceName.isBlank(),
                     supportingText = {
                         if (deviceName.isBlank()) {

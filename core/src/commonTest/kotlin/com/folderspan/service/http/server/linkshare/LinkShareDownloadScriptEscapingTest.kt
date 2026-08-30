@@ -1,5 +1,7 @@
 package com.folderspan.service.http.server.linkshare
 
+import strings.AppStrings
+
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -50,7 +52,7 @@ class LinkShareDownloadScriptEscapingTest {
 
     @Test
     fun targetDirKeepsUnicodeButDropsSeparators() {
-        assertEquals("项目", sanitizeLinkShareScriptFileName("项目"))
+        assertEquals(AppStrings.ui_project, sanitizeLinkShareScriptFileName(AppStrings.ui_project))
         assertEquals("abc", sanitizeLinkShareScriptFileName("a/b\\c"))
         assertEquals("folderspan-download", sanitizeLinkShareScriptFileName(".."))
         assertEquals("folderspan-download", sanitizeLinkShareScriptFileName("."))

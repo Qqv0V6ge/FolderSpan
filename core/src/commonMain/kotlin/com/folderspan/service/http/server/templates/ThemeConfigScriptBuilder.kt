@@ -1,5 +1,7 @@
 package com.folderspan.service.http.server.templates
 
+import strings.AppStrings
+
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -22,7 +24,7 @@ object ThemeConfigScriptBuilder {
         val darkVariables = buildVariableAssignments(darkColorGroups(darkScheme))
 
         return buildString {
-            appendLine("/* 自动生成的 Material 3 主题变量，与 Compose 主题保持同步 */")
+            appendLine(AppStrings.ui_generated_material_3_theme_variables_synchronized_with_compose)
             appendLine(":root {")
             appendLine("    color-scheme: light;")
             lightVariables.forEach { (name, value) ->

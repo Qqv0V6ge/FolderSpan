@@ -1,11 +1,14 @@
 package com.folderspan.pro.core.ui.components
 
+import strings.AppStrings
+
+import com.folderspan.pro.test.ChineseLocalizationTest
 import androidx.compose.material3.SnackbarDuration
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
-class ProSnackbarTest {
+class ProSnackbarTest : ChineseLocalizationTest() {
     @Test
     fun blankMessageDoesNotCreatePrompt() {
         assertNull(proSnackbarPrompt("   "))
@@ -14,11 +17,11 @@ class ProSnackbarTest {
     @Test
     fun promptTrimsMessageAndKeepsTone() {
         val prompt = proSnackbarPrompt(
-            message = "  保存成功  ",
+            message = AppStrings.ui_test_pro_snackbar_trimmed_saved_successfully_message,
             tone = AuthStatusTone.Success,
         )
 
-        assertEquals("保存成功", prompt?.message)
+        assertEquals(AppStrings.ui_test_pro_snackbar_saved_successfully_message, prompt?.message)
         assertEquals(AuthStatusTone.Success, prompt?.tone)
         assertEquals(SnackbarDuration.Short, prompt?.duration)
     }
@@ -28,15 +31,15 @@ class ProSnackbarTest {
         assertEquals(
             SnackbarDuration.Long,
             proSnackbarPrompt(
-                message = "保存失败",
+                message = AppStrings.ui_save_failed,
                 tone = AuthStatusTone.Error,
             )?.duration,
         )
         assertEquals(
             SnackbarDuration.Long,
             proSnackbarPrompt(
-                message = "确认覆盖？",
-                actionLabel = "确认",
+                message = AppStrings.ui_test_pro_snackbar_confirm_coverage,
+                actionLabel = AppStrings.ui_confirm,
             )?.duration,
         )
     }

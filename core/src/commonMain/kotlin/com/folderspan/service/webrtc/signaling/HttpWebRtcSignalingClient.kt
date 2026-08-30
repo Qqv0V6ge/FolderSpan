@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.serialization.json.Json
 import kotlin.time.Duration.Companion.milliseconds
+import strings.AppStrings
 
 class HttpWebRtcSignalingClient(
     private val baseUrl: String,
@@ -58,7 +59,7 @@ class HttpWebRtcSignalingClient(
                 cursor = joinResponse.nextCursor
                 joinResponse.messages.forEach { message -> _messages.tryEmit(message) }
                 _openedEvents.tryEmit(Unit)
-                LogKit.i("HTTP WebRTC 信令已连接: $baseUrl client=$clientId role=$role")
+                LogKit.i(AppStrings.ui_http_webrtc_signaling_is_connected_arg0_client_arg1_role_arg2.format(arg0 = (baseUrl).toString(), arg1 = (clientId).toString(), arg2 = (role).toString()))
 
                 while (isActive) {
                     val pollResponse = getPoll(clientId, clientToken, cursor)
@@ -72,10 +73,10 @@ class HttpWebRtcSignalingClient(
                 }
             } catch (error: Throwable) {
                 if (error is CancellationException) {
-                    LogKit.i("HTTP WebRTC 信令连接已取消: ${error.message}")
+                    LogKit.i(AppStrings.ui_http_webrtc_signaling_connection_is_canceled_arg0.format(arg0 = (error.message).toString()))
                 } else {
                     _failureEvents.tryEmit(error)
-                    LogKit.e("HTTP WebRTC 信令连接失败: ${error.message}", error)
+                    LogKit.e(AppStrings.ui_http_webrtc_signaling_connection_failed_arg0.format(arg0 = (error.message).toString()), error)
                 }
             } finally {
                 job = null
@@ -86,7 +87,7 @@ class HttpWebRtcSignalingClient(
 
     override suspend fun send(message: SignalingMessage) {
         val currentClientId = clientId.takeIf { it.isNotBlank() }
-            ?: throw IllegalStateException("HTTP WebRTC 信令未连接")
+            ?: throw IllegalStateException(AppStrings.webrtc_http_signaling_not_connected)
         val response = postJson<HttpWebRtcSignalResponse>(
             path = "send",
             body = json.encodeToString(
@@ -98,7 +99,7 @@ class HttpWebRtcSignalingClient(
             )
         )
         if (!response.accepted) {
-            throw IllegalStateException(response.message ?: response.code ?: "HTTP WebRTC 信令发送失败")
+            throw IllegalStateException(response.message ?: response.code ?: AppStrings.ui_http_webrtc_signaling_failed)
         }
     }
 

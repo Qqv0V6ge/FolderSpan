@@ -74,7 +74,7 @@ data class Share(
     private fun handleError() {
         deviceState.shares.remove(this)
         fileState.updateDesk(FileProtocol.Local, Local())
-        LogKit.e("共享会话异常，已回退至本地磁盘")
+        LogKit.e(AppStrings.ui_shared_session_exception_reverted_to_local_disk)
     }
 
     private fun shouldDisconnect(error: Throwable?): Boolean {
@@ -105,17 +105,17 @@ data class Share(
                 if (error is CancellationException) {
                     return result
                 } else if (shouldDisconnect(error)) {
-                    LogKit.e("共享列表返回失败: ${error?.message}", error)
+                    LogKit.e(AppStrings.ui_shared_list_returned_failure_arg0.format(arg0 = (error?.message).toString()), error)
                     handleError()
                 } else {
-                    LogKit.w("共享列表返回失败: ${error?.message}", error)
+                    LogKit.w(AppStrings.ui_shared_list_returned_failure_arg0.format(arg0 = (error?.message).toString()), error)
                 }
             }
             result
         } catch (e: CancellationException) {
             Result.failure(e)
         } catch (e: Exception) {
-            LogKit.e("共享列表请求异常", e)
+            LogKit.e(AppStrings.ui_request_exception_for_shared_list, e)
             if (shouldDisconnect(e)) {
                 handleError()
             }
@@ -133,15 +133,15 @@ data class Share(
             if (result.isFailure) {
                 val error = result.exceptionOrNull()
                 if (shouldDisconnect(error)) {
-                    LogKit.e("共享复制失败: ${error?.message}", error)
+                    LogKit.e(AppStrings.ui_shared_copy_failed_arg0.format(arg0 = (error?.message).toString()), error)
                     handleError()
                 } else {
-                    LogKit.w("共享复制失败: ${error?.message}", error)
+                    LogKit.w(AppStrings.ui_shared_copy_failed_arg0.format(arg0 = (error?.message).toString()), error)
                 }
             }
             result
         } catch (e: Exception) {
-            LogKit.e("共享复制请求异常", e)
+            LogKit.e(AppStrings.ui_share_replication_request_exception, e)
             if (shouldDisconnect(e)) {
                 handleError()
             }
@@ -159,15 +159,15 @@ data class Share(
             if (result.isFailure) {
                 val error = result.exceptionOrNull()
                 if (shouldDisconnect(error)) {
-                    LogKit.e("共享读取范围失败: ${error?.message}", error)
+                    LogKit.e(AppStrings.ui_shared_read_range_failed_arg0.format(arg0 = (error?.message).toString()), error)
                     handleError()
                 } else {
-                    LogKit.w("共享读取范围失败: ${error?.message}", error)
+                    LogKit.w(AppStrings.ui_shared_read_range_failed_arg0.format(arg0 = (error?.message).toString()), error)
                 }
             }
             result
         } catch (e: Exception) {
-            LogKit.e("共享读取范围请求异常", e)
+            LogKit.e(AppStrings.ui_shared_read_range_request_exception, e)
             if (shouldDisconnect(e)) {
                 handleError()
             }
@@ -185,10 +185,10 @@ data class Share(
                 if (result.isFailure) {
                     val error = result.exceptionOrNull()
                     if (shouldDisconnect(error)) {
-                        LogKit.e("共享遍历失败: ${error?.message}", error)
+                        LogKit.e(AppStrings.ui_shared_traversal_failed_arg0.format(arg0 = (error?.message).toString()), error)
                         handleError()
                     } else {
-                        LogKit.w("共享遍历失败: ${error?.message}", error)
+                        LogKit.w(AppStrings.ui_shared_traversal_failed_arg0.format(arg0 = (error?.message).toString()), error)
                     }
                 }
                 emit(result)
@@ -196,7 +196,7 @@ data class Share(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            LogKit.e("共享遍历请求异常", e)
+            LogKit.e(AppStrings.ui_shared_traversal_request_exception, e)
             if (shouldDisconnect(e)) {
                 handleError()
             }

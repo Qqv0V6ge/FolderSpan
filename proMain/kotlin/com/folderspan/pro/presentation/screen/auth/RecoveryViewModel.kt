@@ -94,7 +94,7 @@ class RecoveryViewModel(
                         isSendingCode = false,
                         hasRequestedCode = true,
                         infoMessage = result.data.displaySuccessMessageOrNull()
-                            ?: AppStrings.ui_text_768dda1579,
+                            ?: AppStrings.ui_the_verification_code_was_sent_check_your_email,
                     )
                 }
 

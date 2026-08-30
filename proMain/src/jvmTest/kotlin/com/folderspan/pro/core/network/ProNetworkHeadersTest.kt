@@ -1,5 +1,8 @@
 package com.folderspan.pro.core.network
 
+import strings.AppStrings
+
+import com.folderspan.pro.test.ChineseLocalizationTest
 import com.folderspan.AppBuildConfig
 import com.folderspan.pro.data.remote.api.SettingApiService
 import com.folderspan.pro.data.remote.api.UserApiService
@@ -15,7 +18,7 @@ import java.io.ByteArrayOutputStream
 import java.io.PrintStream
 import kotlin.test.*
 
-class ProNetworkHeadersTest {
+class ProNetworkHeadersTest : ChineseLocalizationTest() {
     @Test
     fun commonConfigUsesCentralHeaderValuesAndInjectedDeviceIdentity() = runTest {
         var headers = Headers.Empty
@@ -60,12 +63,12 @@ class ProNetworkHeadersTest {
             path = "/api/v1/test",
             query = listOf(
                 "z" to "hello world",
-                "a" to "中文",
+                "a" to AppStrings.ui_test_editor_text_codec_chinese_sample,
                 "empty" to "",
                 "a" to "*!()'",
                 "a" to "a+b",
             ),
-            body = """{"message":"你好"}""".encodeToByteArray(),
+            body = AppStrings.ui_test_pro_network_headers_chinese_message_json.encodeToByteArray(),
             timestamp = "1700000000",
             nonce = "0123456789abcdef0123456789abcdef",
             secret = "access-token",

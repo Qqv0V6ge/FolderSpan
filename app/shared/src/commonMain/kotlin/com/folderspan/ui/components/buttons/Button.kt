@@ -60,7 +60,7 @@ fun SortButton(
             }
         ) {
             DropdownMenuItem(
-                text = { Text(AppStrings.ui_file_name_572c5cd9) },
+                text = { Text(AppStrings.ui_file_name) },
                 onClick = {
                     if (sortType == FileFilterSort.NameAsc) {
                         onUpdateSort(FileFilterSort.NameDesc)

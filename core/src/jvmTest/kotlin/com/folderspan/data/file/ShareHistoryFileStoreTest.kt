@@ -1,5 +1,7 @@
 package com.folderspan.data.file
 
+import strings.AppStrings
+
 import com.folderspan.data.main.device.DeviceType
 import com.folderspan.ui.state.file.FileShareStatus
 import java.nio.file.Files
@@ -71,10 +73,10 @@ class ShareHistoryFileStoreTest {
             fileSize = 12L,
             isDirectory = false,
             sourceDeviceId = "source-device",
-            sourceDeviceName = if (isOutgoing) "我" else "Source",
+            sourceDeviceName = if (isOutgoing) AppStrings.ui_me else "Source",
             sourceDeviceType = DeviceType.JS,
             targetDeviceId = "target-device",
-            targetDeviceName = if (isOutgoing) "Target" else "我",
+            targetDeviceName = if (isOutgoing) "Target" else AppStrings.ui_me,
             targetDeviceType = DeviceType.Android,
             isOutgoing = isOutgoing,
             timestamp = timestamp,

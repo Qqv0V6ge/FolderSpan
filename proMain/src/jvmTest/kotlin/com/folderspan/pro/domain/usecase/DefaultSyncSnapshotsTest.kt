@@ -1,5 +1,7 @@
 package com.folderspan.pro.domain.usecase
 
+import strings.AppStrings
+
 import app.cash.sqldelight.ColumnAdapter
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.folderspan.createSettings
@@ -40,14 +42,14 @@ class DefaultSyncSnapshotsTest {
             snapshots.replaceBookmarks(
                 listOf(
                     SyncBookmarkSnapshotItem(
-                        name = "图片",
+                        name = AppStrings.ui_pictures,
                         type = DrawerBookmarkType.Image,
                         path = "/pictures",
                         icon = null,
                         sort = 1L,
                     ),
                     SyncBookmarkSnapshotItem(
-                        name = "下载",
+                        name = AppStrings.ui_download,
                         type = DrawerBookmarkType.Download,
                         path = "/downloads",
                         icon = null,
@@ -68,7 +70,7 @@ class DefaultSyncSnapshotsTest {
         val database = createInMemoryDatabase()
         withTestKoin(database) {
             database.fileFavoriteQueries.insert(
-                name = "已有分享",
+                name = AppStrings.ui_test_default_sync_snapshots_already_shared,
                 isDirectory = false,
                 isFixed = false,
                 path = "/share/existing.txt",
@@ -84,7 +86,7 @@ class DefaultSyncSnapshotsTest {
             snapshots.replaceFavorites(
                 listOf(
                     SyncFavoriteSnapshotItem(
-                        name = "文档",
+                        name = AppStrings.ui_documentation,
                         isDirectory = false,
                         isFixed = false,
                         path = "/docs/a.txt",
@@ -96,7 +98,7 @@ class DefaultSyncSnapshotsTest {
                         protocolId = null,
                     ),
                     SyncFavoriteSnapshotItem(
-                        name = "分享文件",
+                        name = AppStrings.ui_test_default_sync_snapshots_share_files,
                         isDirectory = false,
                         isFixed = false,
                         path = "/share/a.txt",

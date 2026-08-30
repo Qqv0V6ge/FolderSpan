@@ -12,16 +12,17 @@ import com.folderspan.extensions.toFileSimpleInfo
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.io.FileNotFoundException
+import strings.AppStrings
 
 internal fun listFileChildrenForPrivilegedService(path: String): List<FileSimpleInfo> {
     val directory = File(path)
     if (!directory.exists() && !directory.isSymbolicLinkNoFollow()) {
-        throw FileNotFoundException("目录不存在: $path")
+        throw FileNotFoundException(AppStrings.ui_directory_does_not_exist_arg0.format(arg0 = (path).toString()))
     }
     if (directory.isSymbolicLinkNoFollow() || !directory.isDirectory) {
-        throw IllegalArgumentException("目标不是目录: $path")
+        throw IllegalArgumentException(AppStrings.ui_the_goal_is_not_the_directory_arg0.format(arg0 = (path).toString()))
     }
-    val files = directory.listFiles() ?: throw AuthorityException("无法访问目录: $path")
+    val files = directory.listFiles() ?: throw AuthorityException(AppStrings.ui_cannot_access_directory_arg0.format(arg0 = (path).toString()))
     return files.mapNotNull { file ->
         file.toFileSimpleInfo().getOrNull()
     }
@@ -271,7 +272,7 @@ class ShizukuFileService : Binder(), IInterface {
     private fun getFileSimple(path: String): FileSimpleInfo {
         val file = File(path)
         if (!file.exists() && !file.isSymbolicLinkNoFollow()) {
-            throw FileNotFoundException("文件不存在: $path")
+            throw FileNotFoundException(AppStrings.ui_file_not_found_arg0.format(arg0 = (path).toString()))
         }
         return file.toFileSimpleInfo().getOrElse { item ->  throw item }
     }
@@ -279,7 +280,7 @@ class ShizukuFileService : Binder(), IInterface {
     private fun getFileInDirectory(directory: String, name: String): FileSimpleInfo {
         val target = File(directory, name)
         if (!target.exists() && !target.isSymbolicLinkNoFollow()) {
-            throw FileNotFoundException("文件不存在: ${target.absolutePath}")
+            throw FileNotFoundException(AppStrings.ui_file_not_found_arg0.format(arg0 = (target.absolutePath).toString()))
         }
         return target.toFileSimpleInfo().getOrElse { item ->  throw item }
     }
@@ -287,7 +288,7 @@ class ShizukuFileService : Binder(), IInterface {
     private fun getFileInfo(path: String): FileInfo {
         val file = File(path)
         if (!file.exists() && !file.isSymbolicLinkNoFollow()) {
-            throw FileNotFoundException("文件不存在: $path")
+            throw FileNotFoundException(AppStrings.ui_file_not_found_arg0.format(arg0 = (path).toString()))
         }
         val simple = file.toFileSimpleInfo().getOrElse { item ->  throw item }
         var mode = 0
@@ -322,7 +323,7 @@ class ShizukuFileService : Binder(), IInterface {
     private fun deletePath(path: String): Boolean {
         val file = File(path)
         if (!file.exists() && !file.isSymbolicLinkNoFollow()) {
-            throw FileNotFoundException("文件不存在: $path")
+            throw FileNotFoundException(AppStrings.ui_file_not_found_arg0.format(arg0 = (path).toString()))
         }
         return deleteFileTreeNoFollow(file)
     }
@@ -350,11 +351,11 @@ class ShizukuFileService : Binder(), IInterface {
     private fun rename(path: String, oldName: String, newName: String): Boolean {
         val oldFile = File(path, oldName)
         if (!oldFile.exists()) {
-            throw FileNotFoundException("文件不存在: ${oldFile.absolutePath}")
+            throw FileNotFoundException(AppStrings.ui_file_not_found_arg0.format(arg0 = (oldFile.absolutePath).toString()))
         }
         val newFile = File(path, newName)
         if (newFile.exists()) {
-            throw IllegalStateException("目标已存在: ${newFile.absolutePath}")
+            throw IllegalStateException(AppStrings.ui_target_already_exists_arg0.format(arg0 = (newFile.absolutePath).toString()))
         }
         return oldFile.renameTo(newFile)
     }
@@ -384,7 +385,7 @@ class ShizukuFileService : Binder(), IInterface {
         val file = File(path)
         if (!file.exists() && !file.isSymbolicLinkNoFollow()) return true
         if (!file.isSymbolicLinkNoFollow() && !file.isDirectory) {
-            throw IllegalArgumentException("目标不是目录: $path")
+            throw IllegalArgumentException(AppStrings.ui_the_goal_is_not_the_directory_arg0.format(arg0 = (path).toString()))
         }
         return deleteFileTreeNoFollow(file)
     }
@@ -392,7 +393,7 @@ class ShizukuFileService : Binder(), IInterface {
     private fun openDescriptor(path: String, mode: Int): ParcelFileDescriptor {
         val file = File(path)
         if (file.isSymbolicLinkNoFollow()) {
-            throw AuthorityException("不允许打开符号链接: $path")
+            throw AuthorityException(AppStrings.ui_not_allowed_to_open_symbolic_links_arg0.format(arg0 = (path).toString()))
         }
         if (mode and ParcelFileDescriptor.MODE_CREATE != 0) {
             if (!file.exists()) {

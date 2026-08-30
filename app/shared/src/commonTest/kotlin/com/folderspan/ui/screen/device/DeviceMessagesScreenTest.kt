@@ -1,15 +1,18 @@
 package com.folderspan.ui.screen.device
 
+import strings.AppStrings
+
 import com.folderspan.service.message.DEVICE_MESSAGE_MAX_BODY_BYTES
 import com.folderspan.service.message.DeviceConversationSummary
 import com.folderspan.service.message.DeviceMessageEndpointIdentity
 import com.folderspan.service.message.DeviceMessageTransport
+import com.folderspan.test.ChineseLocalizationTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-class DeviceMessagesScreenTest {
+class DeviceMessagesScreenTest : ChineseLocalizationTest() {
     @Test
     fun conversationListIncludesOnlineAndOfflineHistoryPeers() {
         val summaries = listOf(
@@ -70,7 +73,7 @@ class DeviceMessagesScreenTest {
 
     @Test
     fun composerCountsUnicodeCharactersInsteadOfUtf8Bytes() {
-        assertEquals(3, deviceMessageCharacterCount("A你😀"))
+        assertEquals(3, deviceMessageCharacterCount(AppStrings.ui_test_device_messages_screen_you))
         assertEquals(0, deviceMessageCharacterCount(""))
     }
 

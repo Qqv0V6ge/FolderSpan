@@ -1,6 +1,7 @@
 package com.folderspan.pro.presentation.screen.profile
 
 import kotlin.test.*
+import strings.AppStrings
 
 class UserProfilePageDeviceTextTest {
     @Test
@@ -59,10 +60,10 @@ class UserProfilePageDeviceTextTest {
             ),
         )
 
-        assertEquals("登录时间：未知", text)
-        assertFalse(text.contains("类型"))
-        assertFalse(text.contains("标识"))
-        assertFalse(text.contains("创建时间"))
+        assertEquals(AppStrings.ui_login_time_arg0.format(arg0 = AppStrings.ui_unknown), text)
+        assertFalse(text.contains(AppStrings.ui_type))
+        assertFalse(text.contains(AppStrings.ui_test_user_profile_page_device_text_identifier))
+        assertFalse(text.contains(AppStrings.ui_creation_time))
     }
 
     @Test
@@ -78,9 +79,9 @@ class UserProfilePageDeviceTextTest {
             ),
         )
 
-        assertEquals("可复制到这台设备", text)
-        assertFalse(text.orEmpty().contains("类型"))
-        assertFalse(text.orEmpty().contains("标识"))
+        assertEquals(AppStrings.ui_can_copied_this_device, text)
+        assertFalse(text.orEmpty().contains(AppStrings.ui_type))
+        assertFalse(text.orEmpty().contains(AppStrings.ui_test_user_profile_page_device_text_identifier))
         assertFalse(text.orEmpty().contains("device-key"))
     }
 
@@ -103,7 +104,7 @@ class UserProfilePageDeviceTextTest {
     @Test
     fun personalSettingsTargetMenuLabelsShowUseOnlyWhenTargetIsNotActive() {
         assertEquals(
-            listOf("使用这份设置", "复制到这台设备", "删除这份设置"),
+            listOf(AppStrings.profile_use_settings, AppStrings.profile_copy_settings_to_device, AppStrings.profile_delete_settings),
             personalSettingsTargetMenuLabels(isTargetInUse = false),
         )
     }
@@ -111,7 +112,7 @@ class UserProfilePageDeviceTextTest {
     @Test
     fun personalSettingsTargetMenuLabelsShowCancelUseOnlyWhenTargetIsActive() {
         assertEquals(
-            listOf("恢复这台设备的设置", "复制到这台设备", "删除这份设置"),
+            listOf(AppStrings.profile_restore_device_settings, AppStrings.profile_copy_settings_to_device, AppStrings.profile_delete_settings),
             personalSettingsTargetMenuLabels(isTargetInUse = true),
         )
     }

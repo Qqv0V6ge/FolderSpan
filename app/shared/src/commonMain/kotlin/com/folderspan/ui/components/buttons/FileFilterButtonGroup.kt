@@ -139,7 +139,7 @@ fun FileFilterButtonGroup(
 
             FilterChip(
                 selected = uiState.fileSelected,
-                label = { Text(AppStrings.ui_file_arg0_92fcc6ae.format(arg0 = (uiState.fileCount).toString())) },
+                label = { Text(AppStrings.ui_file_filter_arg0.format(arg0 = (uiState.fileCount).toString())) },
                 leadingIcon = { GetFileFilterType(FileFilterType.File) },
                 shape = RoundedCornerShape(25.dp),
                 onClick = { onCheckedFileFilterTypeChange(uiState.fileSelected, FileFilterType.File) },

@@ -61,10 +61,10 @@ internal suspend fun copyLocalRangeToContinuousDevice(
     onBytesCommitted: suspend (offset: Long, bytesWritten: Int) -> Unit,
 ): Result<Boolean> {
     if (fileSize < 0L || startOffset < 0L || endOffset < startOffset || endOffset > fileSize) {
-        return Result.failure(IllegalArgumentException("本地上传范围无效"))
+        return Result.failure(IllegalArgumentException(AppStrings.ui_invalid_range_for_local_upload))
     }
     if (segmentSize <= 0) {
-        return Result.failure(IllegalArgumentException("本地上传分段大小无效"))
+        return Result.failure(IllegalArgumentException(AppStrings.ui_invalid_segment_size_for_local_upload))
     }
     return try {
         var segmentStart = startOffset
@@ -79,7 +79,7 @@ internal suspend fun copyLocalRangeToContinuousDevice(
                 remoteFileSize = fileSize,
                 remoteStartOffset = segmentStart,
             ).getOrElse { error -> throw error }
-            if (!uploaded) throw IllegalStateException("写入失败")
+            if (!uploaded) throw IllegalStateException(AppStrings.ui_write_failed)
             onBytesCommitted(segmentStart, (segmentEnd - segmentStart).toInt())
             segmentStart = segmentEnd
         }
@@ -366,7 +366,7 @@ internal class FileRuntimeTaskExecutor(
                     createDirectory = { entry ->
                         val result = executeCopyQueueEntry(task, entry)
                         if (taskState.isTaskCancelled(task.key)) {
-                            throw CancellationException("任务已取消")
+                            throw CancellationException(AppStrings.message_task_cancelled)
                         }
                         result
                     },
@@ -494,7 +494,7 @@ internal class FileRuntimeTaskExecutor(
                     createDirectory = { entry ->
                         val result = executeCopyQueueEntry(task, entry)
                         if (taskState.isTaskCancelled(task.key)) {
-                            throw CancellationException("任务已取消")
+                            throw CancellationException(AppStrings.message_task_cancelled)
                         }
                         result
                     },
@@ -643,7 +643,7 @@ internal class FileRuntimeTaskExecutor(
                                 throw failure
                             }
                             if (taskState.isTaskCancelled(task.key)) {
-                                throw CancellationException("任务已取消")
+                                throw CancellationException(AppStrings.message_task_cancelled)
                             }
                             if (result.getOrNull() != true) {
                                 val message = failure?.message ?: AppStrings.ui_task_execution_failed
@@ -727,7 +727,7 @@ internal class FileRuntimeTaskExecutor(
                     throw cancel
                 } catch (error: Throwable) {
                     val exception = error as? Exception ?: Exception(error)
-                    LogKit.e("文件任务队列失败: task=${task.key}", exception)
+                    LogKit.e(AppStrings.ui_file_task_queue_failed_task_arg0.format(arg0 = (task.key).toString()), exception)
                     return Result.failure(exception)
                 }
             }
@@ -806,7 +806,7 @@ internal class FileRuntimeTaskExecutor(
                             throw failure
                         }
                         if (taskState.isTaskCancelled(task.key)) {
-                            throw CancellationException("任务已取消")
+                            throw CancellationException(AppStrings.message_task_cancelled)
                         }
                         if (result.getOrNull() != true) {
                             val message = failure?.message ?: AppStrings.ui_task_execution_failed
@@ -856,7 +856,7 @@ internal class FileRuntimeTaskExecutor(
                     throw cancel
                 } catch (error: Throwable) {
                     val exception = error as? Exception ?: Exception(error)
-                    LogKit.e("文件任务队列失败: task=${task.key}", exception)
+                    LogKit.e(AppStrings.ui_file_task_queue_failed_task_arg0.format(arg0 = (task.key).toString()), exception)
                     return Result.failure(exception)
                 }
             }
@@ -992,7 +992,7 @@ internal class FileRuntimeTaskExecutor(
                     throw failure
                 }
                 if (taskState.isTaskCancelled(task.key)) {
-                    throw CancellationException("任务已取消")
+                    throw CancellationException(AppStrings.message_task_cancelled)
                 }
                 if (result.getOrNull() != true) {
                     val message = failure?.message ?: AppStrings.ui_task_execution_failed
@@ -1035,7 +1035,7 @@ internal class FileRuntimeTaskExecutor(
         } catch (cancel: CancellationException) {
             return Result.failure(cancel)
         } catch (error: Exception) {
-            LogKit.e("文件任务执行失败: task=${task.key} type=${runtimeMeta.taskType}", error)
+            LogKit.e(AppStrings.ui_file_task_execution_failed_task_arg0_type_arg1.format(arg0 = (task.key).toString(), arg1 = (runtimeMeta.taskType).toString()), error)
             runtimeMeta = runtimeMeta.copy(
                 currentPhase = TaskRuntimePhase.EXECUTING,
                 resumedFromRecovery = resumedFromRecovery || runtimeMeta.resumedFromRecovery,
@@ -1756,10 +1756,10 @@ internal class FileRuntimeTaskExecutor(
 
     suspend fun ensureQueuedTaskRunning(task: Task) {
         if (!taskState.awaitIfPaused(task.key)) {
-            throw CancellationException("任务已取消")
+            throw CancellationException(AppStrings.message_task_cancelled)
         }
         if (taskState.isTaskCancelled(task.key)) {
-            throw CancellationException("任务已取消")
+            throw CancellationException(AppStrings.message_task_cancelled)
         }
     }
 
@@ -1927,7 +1927,7 @@ internal class FileRuntimeTaskExecutor(
                     )
 
                 FileProtocol.Share,
-                FileProtocol.Network -> Result.failure(Exception("不支持文件恢复"))
+                FileProtocol.Network -> Result.failure(Exception(AppStrings.ui_not_supporting_file_recovery))
             }
         }
 
@@ -1957,7 +1957,7 @@ internal class FileRuntimeTaskExecutor(
                 )
 
                 FileProtocol.Share,
-                FileProtocol.Network -> Result.failure(Exception("不支持文件恢复"))
+                FileProtocol.Network -> Result.failure(Exception(AppStrings.ui_not_supporting_file_recovery))
             }
         }
 
@@ -2134,7 +2134,7 @@ internal class FileRuntimeTaskExecutor(
                         DeviceEndpointUnavailableException(AppStrings.message_task_target_device_disconnected)
                     )
                 device.files.createFolders(listOf(entry.destPath)).fold(
-                    onSuccess = { results -> results.firstOrNull() ?: Result.failure(Exception("文件夹创建失败")) },
+                    onSuccess = { results -> results.firstOrNull() ?: Result.failure(Exception(AppStrings.ui_folder_creation_failed)) },
                     onFailure = { failure -> Result.failure(failure) }
                 )
             }
@@ -2149,7 +2149,7 @@ internal class FileRuntimeTaskExecutor(
                 networkAccess.createFolder(parentPath, name)
             }
 
-            FileProtocol.Share -> Result.failure(Exception("共享目标不支持创建文件夹"))
+            FileProtocol.Share -> Result.failure(Exception(AppStrings.ui_shared_goals_do_not_support_creating_folders))
         }
     }
 
@@ -2165,7 +2165,7 @@ internal class FileRuntimeTaskExecutor(
                     entry.destProtocolId != protocolId
             }
         ) {
-            return Result.failure(IllegalArgumentException("批量创建文件夹的目标设备不一致"))
+            return Result.failure(IllegalArgumentException(AppStrings.ui_target_device_for_batch_creating_folders_is_inconsistent))
         }
         val device = resolveDevice(currentDesk(), protocolId)
             ?: return Result.failure(
@@ -2186,7 +2186,7 @@ internal class FileRuntimeTaskExecutor(
         }
         val normalizedResults = entries.indices.map { index ->
             rawResults.getOrNull(index)
-                ?: Result.failure(IllegalStateException("批量创建文件夹响应数量不足"))
+                ?: Result.failure(IllegalStateException(AppStrings.ui_batch_create_folder_response_quantity_insufficient))
         }
         normalizedResults.forEachIndexed { index, result ->
             val entry = entries[index]
@@ -2227,7 +2227,7 @@ internal class FileRuntimeTaskExecutor(
                         DeviceEndpointUnavailableException(AppStrings.message_task_target_device_disconnected)
                     )
                 device.files.createFiles(listOf(entry.destPath)).fold(
-                    onSuccess = { results -> results.firstOrNull() ?: Result.failure(Exception("创建空文件失败")) },
+                    onSuccess = { results -> results.firstOrNull() ?: Result.failure(Exception(AppStrings.ui_failed_create_empty_file)) },
                     onFailure = { failure -> Result.failure(failure) }
                 )
             }
@@ -2242,7 +2242,7 @@ internal class FileRuntimeTaskExecutor(
                 networkAccess.createFile(parentPath, name)
             }
 
-            FileProtocol.Share -> Result.failure(Exception("共享目标不支持创建空文件"))
+            FileProtocol.Share -> Result.failure(Exception(AppStrings.ui_shared_target_does_not_support_creating_empty_files))
         }
     }
 
@@ -2312,10 +2312,10 @@ internal class FileRuntimeTaskExecutor(
     ): Result<Boolean> {
         suspend fun ensureRunning() {
             if (!taskState.awaitIfPaused(task.key)) {
-                throw CancellationException("任务已取消")
+                throw CancellationException(AppStrings.message_task_cancelled)
             }
             if (taskState.isTaskCancelled(task.key)) {
-                throw CancellationException("任务已取消")
+                throw CancellationException(AppStrings.message_task_cancelled)
             }
         }
 
@@ -2344,7 +2344,7 @@ internal class FileRuntimeTaskExecutor(
                 } else {
                     device.files.delete(listOf(entry.srcPath)).fold(
                         onSuccess = { results ->
-                            results.firstOrNull() ?: Result.failure(Exception("删除失败"))
+                            results.firstOrNull() ?: Result.failure(Exception(AppStrings.ui_delete_failed))
                         },
                         onFailure = { failure -> Result.failure(failure) }
                     )
@@ -2359,7 +2359,7 @@ internal class FileRuntimeTaskExecutor(
                 networkAccess.delete(entry.srcPath, entry.isDirectory)
             }
 
-            else -> Result.failure(Exception("删除失败"))
+            else -> Result.failure(Exception(AppStrings.ui_delete_failed))
         }
     }
 

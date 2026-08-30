@@ -1,5 +1,7 @@
 package com.folderspan.data.main.webrtc
 
+import strings.AppStrings
+
 import com.folderspan.service.webrtc.signaling.generateRoomId
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -35,7 +37,7 @@ class WebRtcRoomConfigTest {
             override fun websocketUrl(): String = "wss://gateway.example/api/v1/webrtc/ws"
 
             override fun websocketHeaders(): Result<Map<String, String>> =
-                Result.failure(IllegalStateException("请先登录后再连接官方 WebRTC 房间。"))
+                Result.failure(IllegalStateException(AppStrings.ui_log_in_before_connecting_official_webrtc_room))
         }
         try {
             val room = webRtcRoomProfile(source = WebRtcRoomSource.Official)
@@ -43,7 +45,7 @@ class WebRtcRoomConfigTest {
             val result = room.toWebRtcConfigResult()
 
             assertTrue(result.isFailure)
-            assertEquals("请先登录后再连接官方 WebRTC 房间。", result.exceptionOrNull()?.message)
+            assertEquals(AppStrings.ui_log_in_before_connecting_official_webrtc_room, result.exceptionOrNull()?.message)
         } finally {
             WebRtcOfficialGateway.provider = previousProvider
         }

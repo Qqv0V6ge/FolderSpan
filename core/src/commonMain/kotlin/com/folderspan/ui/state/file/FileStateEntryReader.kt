@@ -73,7 +73,7 @@ internal class FileStateEntryReader(
                             )
                             path == "/" -> "content://".getFileAndFolder(FileAccessPermission.Allowed)
                             path.startsWith("content://") -> path.getFileAndFolder(FileAccessPermission.Allowed)
-                            else -> Result.failure(AuthorityException("系统分享不支持访问该路径"))
+                            else -> Result.failure(AuthorityException(AppStrings.ui_the_system_does_not_support_accessing_the_specified_path))
                         }
                     } else {
                         desk.getFileList(path, batchId = buildListRequestBatchId(desk))
@@ -123,13 +123,13 @@ internal class FileStateEntryReader(
                         )
 
                         path.startsWith("content://") -> FileUtils.getFileInfo(FileAccessPermission.Allowed, path)
-                        else -> Result.failure(AuthorityException("系统分享不支持访问该路径"))
+                        else -> Result.failure(AuthorityException(AppStrings.ui_the_system_does_not_support_accessing_the_specified_path))
                     }
                 } else {
-                    Result.failure(Exception("获取失败"))
+                    Result.failure(Exception(AppStrings.ui_failed_to_retrieve))
                 }
 
-                else -> Result.failure(Exception("获取失败"))
+                else -> Result.failure(Exception(AppStrings.ui_failed_to_retrieve))
             }
         }
     }
@@ -158,7 +158,7 @@ internal class FileStateEntryReader(
                 )
 
                 else -> {
-                    emit(Result.failure(Exception("获取失败")))
+                    emit(Result.failure(Exception(AppStrings.ui_failed_to_retrieve)))
                     return@flow
                 }
             }
@@ -201,14 +201,14 @@ internal class FileStateEntryReader(
                         )
 
                         path.startsWith("content://") -> FileUtils.getFile(FileAccessPermission.Allowed, path)
-                        else -> Result.failure(AuthorityException("系统分享不支持访问该路径"))
+                        else -> Result.failure(AuthorityException(AppStrings.ui_the_system_does_not_support_accessing_the_specified_path))
                     }
                 } else {
-                    Result.failure(Exception("获取失败"))
+                    Result.failure(Exception(AppStrings.ui_failed_to_retrieve))
                 }
 
                 is NetworkAccess -> desk.getFile(path)
-                else -> Result.failure(Exception("获取失败"))
+                else -> Result.failure(Exception(AppStrings.ui_failed_to_retrieve))
             }
         }
     }

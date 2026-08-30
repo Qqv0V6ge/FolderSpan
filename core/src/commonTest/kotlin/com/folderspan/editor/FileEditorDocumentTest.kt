@@ -1,5 +1,8 @@
 package com.folderspan.editor
 
+import strings.AppStrings
+
+import com.folderspan.test.ChineseLocalizationTest
 import com.folderspan.test.createInMemorySettings
 import com.folderspan.test.runSuspendTest
 import kotlinx.coroutines.flow.Flow
@@ -12,7 +15,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-class FileEditorDocumentTest {
+class FileEditorDocumentTest : ChineseLocalizationTest() {
     @Test
     fun writableDocumentStartsEditableAndCanReturnToEditing() = runSuspendTest {
         val source = ByteArrayContentSource("content".encodeToByteArray(), canWrite = true)
@@ -81,7 +84,7 @@ class FileEditorDocumentTest {
         document.initialize()
         assertFalse(document.state.value.canWrite)
         val loaded = document.state.value
-        document.updateText("不能写入")
+        document.updateText(AppStrings.ui_test_file_editor_document_cannot_write_into)
         val save = document.save()
 
         assertTrue(source.reads.isNotEmpty())
@@ -229,7 +232,7 @@ class FileEditorDocumentTest {
             Triple(EditorTextEncoding.UTF8, "aaa€tail", 4),
             Triple(EditorTextEncoding.UTF16_LE, "A😀tail", 4),
             Triple(EditorTextEncoding.UTF16_BE, "A😀tail", 4),
-            Triple(EditorTextEncoding.GBK, "aaa中tail", 4),
+            Triple(EditorTextEncoding.GBK, AppStrings.ui_test_file_editor_document_tail, 4),
         )
 
         samples.forEach { (encoding, expected, pageSize) ->
@@ -508,7 +511,7 @@ class FileEditorDocumentTest {
         assertTrue(document.initialize().isSuccess)
         assertTrue(document.unlockEditing(confirmed = true).isSuccess)
         assertTrue(document.setEncoding(EditorTextEncoding.ASCII).isSuccess)
-        assertTrue(document.updateText("A\n中").isSuccess)
+        assertTrue(document.updateText(AppStrings.ui_test_file_editor_document_a).isSuccess)
         assertTrue(document.setNewlineConversion(EditorNewlineKind.CRLF).isSuccess)
 
         val preview = document.buildSavePreview().getOrThrow()
@@ -622,7 +625,7 @@ class FileEditorDocumentTest {
     @Test
     fun failedSaveKeepsDirtyReplacementForRetry() = runSuspendTest {
         val source = ByteArrayContentSource("before".encodeToByteArray(), canWrite = true).apply {
-            replaceFailure = IllegalStateException("磁盘空间不足")
+            replaceFailure = IllegalStateException(AppStrings.ui_test_file_editor_document_disk_space_is_insufficient)
         }
         val document = FileEditorDocument(source)
 
@@ -633,7 +636,7 @@ class FileEditorDocumentTest {
 
         assertTrue(save.isFailure)
         assertTrue(document.state.value.isDirty)
-        assertEquals("磁盘空间不足", document.state.value.error)
+        assertEquals(AppStrings.ui_test_file_editor_document_disk_space_is_insufficient, document.state.value.error)
 
         source.replaceFailure = null
         val retry = document.save()
@@ -646,7 +649,7 @@ class FileEditorDocumentTest {
     @Test
     fun thrownReadFailureIsReportedWithoutLeavingLoadingStateStuck() = runSuspendTest {
         val source = ByteArrayContentSource("content".encodeToByteArray(), canWrite = true).apply {
-            readFailure = IllegalStateException("读取中断")
+            readFailure = IllegalStateException(AppStrings.ui_test_file_editor_document_read_the_interruption)
             throwReadFailure = true
         }
         val document = FileEditorDocument(source)
@@ -655,13 +658,13 @@ class FileEditorDocumentTest {
 
         assertTrue(result.isFailure)
         assertFalse(document.state.value.isLoading)
-        assertEquals("读取中断", document.state.value.error)
+        assertEquals(AppStrings.ui_test_file_editor_document_read_the_interruption, document.state.value.error)
     }
 
     @Test
     fun thrownSaveFailureKeepsEditsAndAllowsRetry() = runSuspendTest {
         val source = ByteArrayContentSource("before".encodeToByteArray(), canWrite = true).apply {
-            replaceFailure = IllegalStateException("写入中断")
+            replaceFailure = IllegalStateException(AppStrings.ui_test_file_editor_document_insert_interrupt)
             throwReplaceFailure = true
         }
         val document = FileEditorDocument(source)
@@ -674,7 +677,7 @@ class FileEditorDocumentTest {
         assertTrue(failure.isFailure)
         assertFalse(document.state.value.isSaving)
         assertTrue(document.state.value.dirty)
-        assertEquals("写入中断", document.state.value.error)
+        assertEquals(AppStrings.ui_test_file_editor_document_insert_interrupt, document.state.value.error)
 
         source.replaceFailure = null
         assertTrue(document.save().isSuccess)
@@ -683,7 +686,7 @@ class FileEditorDocumentTest {
 
     @Test
     fun advancedSearchPublishesResultsAndJumpsUsingAbsoluteByteOffsets() = runSuspendTest {
-        val source = ByteArrayContentSource("A中B中C".encodeToByteArray(), canWrite = false)
+        val source = ByteArrayContentSource(AppStrings.ui_test_file_editor_document_a_b_c.encodeToByteArray(), canWrite = false)
         val document = FileEditorDocument(source, pageSize = 4)
 
         assertTrue(document.initialize().isSuccess)
@@ -691,7 +694,7 @@ class FileEditorDocumentTest {
             document.startSearch(
                 EditorSearchRequest(
                     mode = EditorSearchMode.Text,
-                    queries = listOf("中"),
+                    queries = listOf(AppStrings.ui_test_editor_file_statistics_analyzer_chinese),
                     range = EditorSearchRange(0L, source.size),
                     encoding = EditorTextEncoding.UTF8,
                 ),
@@ -809,7 +812,7 @@ class FileEditorDocumentTest {
             content: Flow<ByteArray>,
             expectedSnapshot: FileEditorSourceSnapshot?,
             onProgress: suspend (Long, Long) -> Unit,
-        ): Result<Unit> = Result.failure(IllegalStateException("只读"))
+        ): Result<Unit> = Result.failure(IllegalStateException(AppStrings.ui_read_only))
     }
 
     private class ByteArrayContentSource(

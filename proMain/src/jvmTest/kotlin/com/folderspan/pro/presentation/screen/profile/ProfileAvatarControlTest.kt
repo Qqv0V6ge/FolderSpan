@@ -122,7 +122,7 @@ class ProfileAvatarControlTest {
         runOnIdle { assertIs<AvatarPictureOutcome.Cancelled>(outcome) }
         onNodeWithText(AppStrings.ui_profile_avatar_remove).assertIsDisplayed()
         onAllNodesWithText("Avatar address").assertCountEquals(0)
-        onAllNodesWithText("头像地址").assertCountEquals(0)
+        onAllNodesWithText(AppStrings.ui_test_profile_avatar_control_avatar_address).assertCountEquals(0)
     }
 
     @Test

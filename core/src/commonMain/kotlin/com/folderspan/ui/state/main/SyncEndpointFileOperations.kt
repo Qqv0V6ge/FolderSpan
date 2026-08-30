@@ -10,6 +10,7 @@ import com.folderspan.exception.EmptyDataException
 import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.PathUtils
+import strings.AppStrings
 
 internal class SyncEndpointFileOperations {
     fun endpointSeparator(type: SyncEndpointType, desk: DiskBase): String {
@@ -40,13 +41,13 @@ internal class SyncEndpointFileOperations {
 
             SyncEndpointType.Device -> {
                 val device = desk as? Device
-                    ?: return Result.failure(IllegalStateException("设备端点不可用"))
+                    ?: return Result.failure(IllegalStateException(AppStrings.ui_device_endpoint_unavailable))
                 wrapReadResult(device.files.get(normalized), FileProtocol.Device, ref)
             }
 
             SyncEndpointType.Network -> {
                 val network = desk as? NetworkAccess
-                    ?: return Result.failure(IllegalStateException("网络端点不可用"))
+                    ?: return Result.failure(IllegalStateException(AppStrings.ui_network_endpoint_unavailable))
                 readNetworkPathInfo(network, ref, normalized, separator)
             }
         }
@@ -62,19 +63,19 @@ internal class SyncEndpointFileOperations {
             SyncEndpointType.Local -> PathUtils.getFileAndFolder(FileAccessPermission.Allowed, path)
             SyncEndpointType.Device -> {
                 val device = desk as? Device
-                    ?: return Result.failure(IllegalStateException("设备端点不可用"))
+                    ?: return Result.failure(IllegalStateException(AppStrings.ui_device_endpoint_unavailable))
                 device.paths.getList(path)
             }
 
             SyncEndpointType.Network -> {
                 val network = desk as? NetworkAccess
-                    ?: return Result.failure(IllegalStateException("网络端点不可用"))
+                    ?: return Result.failure(IllegalStateException(AppStrings.ui_network_endpoint_unavailable))
                 network.getList(path)
             }
         }
 
         if (result.isFailure) {
-            val error = result.exceptionOrNull() ?: IllegalStateException("读取目录失败")
+            val error = result.exceptionOrNull() ?: IllegalStateException(AppStrings.ui_failed_read_directory)
             if (error is EmptyDataException) {
                 return Result.success(emptyList())
             }
@@ -103,13 +104,13 @@ internal class SyncEndpointFileOperations {
             SyncEndpointType.Local -> FileUtils.createFolder(FileAccessPermission.Allowed, normalized)
             SyncEndpointType.Device -> {
                 val device = desk as? Device
-                    ?: return Result.failure(IllegalStateException("设备端点不可用"))
+                    ?: return Result.failure(IllegalStateException(AppStrings.ui_device_endpoint_unavailable))
                 device.paths.createDirectory(normalized)
             }
 
             SyncEndpointType.Network -> {
                 val network = desk as? NetworkAccess
-                    ?: return Result.failure(IllegalStateException("网络端点不可用"))
+                    ?: return Result.failure(IllegalStateException(AppStrings.ui_network_endpoint_unavailable))
                 if (isRootPath(normalized, separator)) {
                     Result.success(true)
                 } else {
@@ -135,13 +136,13 @@ internal class SyncEndpointFileOperations {
             SyncEndpointType.Local -> FileUtils.deleteFile(FileAccessPermission.Allowed, path)
             SyncEndpointType.Device -> {
                 val device = desk as? Device
-                    ?: return Result.failure(IllegalStateException("设备端点不可用"))
+                    ?: return Result.failure(IllegalStateException(AppStrings.ui_device_endpoint_unavailable))
                 if (isDirectory) {
                     device.paths.deleteDirectory(path)
                 } else {
                     val result = device.files.delete(listOf(path))
                     if (result.isFailure) {
-                        Result.failure(result.exceptionOrNull() ?: IllegalStateException("删除失败"))
+                        Result.failure(result.exceptionOrNull() ?: IllegalStateException(AppStrings.ui_delete_failed))
                     } else {
                         val value = result.getOrDefault(emptyList()).firstOrNull()?.getOrDefault(false) ?: true
                         Result.success(value)
@@ -151,7 +152,7 @@ internal class SyncEndpointFileOperations {
 
             SyncEndpointType.Network -> {
                 val network = desk as? NetworkAccess
-                    ?: return Result.failure(IllegalStateException("网络端点不可用"))
+                    ?: return Result.failure(IllegalStateException(AppStrings.ui_network_endpoint_unavailable))
                 network.delete(path, isDirectory)
             }
         }
@@ -182,7 +183,7 @@ internal class SyncEndpointFileOperations {
 
         val existsResult = readPathInfo(type, ref, desk, normalized)
         if (existsResult.isFailure) {
-            return Result.failure(existsResult.exceptionOrNull() ?: IllegalStateException("读取目录失败"))
+            return Result.failure(existsResult.exceptionOrNull() ?: IllegalStateException(AppStrings.ui_failed_read_directory))
         }
 
         val existing = existsResult.getOrNull()
@@ -195,7 +196,7 @@ internal class SyncEndpointFileOperations {
         if (existing != null && !existing.isDirectory) {
             val deleteResult = deletePath(type, desk, normalized, false)
             if (deleteResult.isFailure || !deleteResult.getOrDefault(false)) {
-                val error = deleteResult.exceptionOrNull() ?: IllegalStateException("目标路径与目录冲突")
+                val error = deleteResult.exceptionOrNull() ?: IllegalStateException(AppStrings.ui_target_path_and_directory_conflict)
                 return Result.failure(error)
             }
         }
@@ -217,7 +218,7 @@ internal class SyncEndpointFileOperations {
 
         val createResult = createDirectory(type, desk, normalized)
         if (createResult.isFailure) {
-            return Result.failure(createResult.exceptionOrNull() ?: IllegalStateException("创建目录失败"))
+            return Result.failure(createResult.exceptionOrNull() ?: IllegalStateException(AppStrings.ui_failed_create_directory))
         }
 
         knownDirectories.add(normalized)
@@ -240,7 +241,7 @@ internal class SyncEndpointFileOperations {
             return Result.success(null)
         }
 
-        return Result.failure(error ?: IllegalStateException("读取路径失败"))
+        return Result.failure(error ?: IllegalStateException(AppStrings.ui_read_path_failed))
     }
 
     private suspend fun readNetworkPathInfo(
@@ -267,7 +268,7 @@ internal class SyncEndpointFileOperations {
             if (isNotFoundMessage(error?.message)) {
                 return Result.success(null)
             }
-            return Result.failure(error ?: IllegalStateException("读取网络路径失败"))
+            return Result.failure(error ?: IllegalStateException(AppStrings.ui_read_the_network_path_failed))
         }
 
         val list = listResult.getOrDefault(emptyList())

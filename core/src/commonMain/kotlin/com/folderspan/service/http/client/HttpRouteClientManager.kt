@@ -31,6 +31,7 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import kotlin.time.Clock
+import strings.AppStrings
 
 internal enum class HttpRouteDisconnectReason {
     Unauthorized,
@@ -187,7 +188,7 @@ class HttpRouteClientManager : KoinComponent {
     ) {
         val tlsFingerprint = connectDevice.normalizedTlsFingerprint()
         if (tlsFingerprint.isBlank()) {
-            throw IllegalStateException("设备缺少 TLS 证书指纹，无法建立 HTTPS 连接")
+            throw IllegalStateException(AppStrings.ui_the_device_lacks_tls_certificate_fingerprint_preventing_https_connection)
         }
         if (shouldBlockChangedTrustedDeviceCertificate(
                 deviceId = connectDevice.id,
@@ -230,9 +231,9 @@ class HttpRouteClientManager : KoinComponent {
             deviceId = selfDevice.id,
         )
         val accountProof = if (accountDeviceAuthorization) {
-            check(featureEnabled) { "账号设备自动连接已关闭" }
-            check(trustSnapshot.isFresh(nowEpochMillis)) { "账号设备可信列表已过期" }
-            check(trustSnapshot.devices.containsKey(connectDevice.id)) { "目标设备不在当前账号可信列表中" }
+            check(featureEnabled) { AppStrings.ui_account_device_auto_connect_is_disabled }
+            check(trustSnapshot.isFresh(nowEpochMillis)) { AppStrings.ui_account_device_trust_list_expired }
+            check(trustSnapshot.devices.containsKey(connectDevice.id)) { AppStrings.ui_the_device_is_not_in_the_current_accounts_trusted_list }
             val nonce = newAccountDeviceNonce()
             checkNotNull(createAccountDeviceProof(
                 AccountDeviceProofContext(
@@ -244,7 +245,7 @@ class HttpRouteClientManager : KoinComponent {
                     issuedAtEpochSeconds = nowEpochMillis / 1_000L,
                     payloadSha256 = unsignedPayloadSha256,
                 )
-            )) { "无法生成账号设备连接证明" }
+            )) { AppStrings.ui_no_account_device_connection_proof_can_be_generated }
         } else {
             null
         }
@@ -265,7 +266,7 @@ class HttpRouteClientManager : KoinComponent {
 
         val connectResponse = result.getOrThrow()
         check(connectResponse.authorizationMode != DeviceConnectAuthorizationMode.UNSPECIFIED) {
-            "设备连接响应缺少授权模式"
+            AppStrings.ui_device_connection_response_missing_authorization_mode
         }
         val resolvedConnectType = connectResponse.connectType.toHttpConnectType()
         if (connectResponse.connectType == DeviceConnectType.APPROVED) {
@@ -355,7 +356,7 @@ class HttpRouteClientManager : KoinComponent {
      * @param reason 取消原因，默认为"取消请求"
      * @return 是否成功取消该请求
      */
-    suspend fun cancelRequest(requestId: String, reason: String = "取消请求"): Boolean {
+    suspend fun cancelRequest(requestId: String, reason: String = AppStrings.ui_cancel_request): Boolean {
         return requestRegistry.cancelRequest(requestId, reason)
     }
 
@@ -366,7 +367,7 @@ class HttpRouteClientManager : KoinComponent {
      * @param reason 取消原因，默认为"取消请求批次"
      * @return 成功取消的请求数量
      */
-    suspend fun cancelBatch(batchId: String, reason: String = "取消请求批次"): Int {
+    suspend fun cancelBatch(batchId: String, reason: String = AppStrings.ui_cancel_request_batch): Int {
         return requestRegistry.cancelBatch(batchId, reason)
     }
 

@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import strings.AppStrings
 
 internal class DeviceSessionRpcException(
     val status: Int,
@@ -55,7 +56,7 @@ internal class DeviceSessionPeer(
         get() = transport.connection
 
     fun start(scope: CoroutineScope): Job {
-        LogKit.i("设备会话对端调度启动")
+        LogKit.i(AppStrings.ui_device_session_scheduling_starts)
         check(controlEndpoint == null) { "Device session peer already started" }
         controlEndpoint = DeviceSessionControlEndpoint(
             connection = connection,
@@ -83,9 +84,9 @@ internal class DeviceSessionPeer(
 
     suspend fun rpc(method: String, payload: ByteArray): DeviceSessionControlResponse {
         val endpoint = controlEndpoint ?: throw DeviceSessionClosedException("device session peer not started")
-        LogKit.d("设备会话 RPC 发送: method=$method payload=${payload.size}")
+        LogKit.d(AppStrings.ui_device_session_rpc_send_method_arg0_payload_arg1.format(arg0 = (method).toString(), arg1 = (payload.size).toString()))
         val response = endpoint.rpc(method, payload)
-        LogKit.d("设备会话 RPC 返回: method=$method status=${response.status} payload=${response.payload.size}")
+        LogKit.d(AppStrings.ui_device_session_rpc_returns_method_arg0_status_arg1_payload_arg2.format(arg0 = (method).toString(), arg1 = (response.status).toString(), arg2 = (response.payload.size).toString()))
         return response
     }
 
@@ -140,7 +141,7 @@ internal class DeviceSessionPeer(
             throw error
         }
         LogKit.i(
-            "设备会话写流打开: stream=$streamId path=$path size=$fileSize " +
+            AppStrings.ui_device_session_write_stream_opened_arg0_path_arg1_size_arg2.format(arg0 = (streamId).toString(), arg1 = (path).toString(), arg2 = (fileSize).toString()) +
                 "start=$startOffset end=$endOffset",
         )
         try {
@@ -161,9 +162,9 @@ internal class DeviceSessionPeer(
             }
             connection.sendTrailer(streamId)
             trailer.await()
-            LogKit.i("设备会话写流完成: stream=$streamId path=$path")
+            LogKit.i(AppStrings.ui_device_session_write_stream_completed_arg0_path_arg1.format(arg0 = (streamId).toString(), arg1 = (path).toString()))
         } catch (error: Throwable) {
-            LogKit.w("设备会话写流失败: stream=$streamId path=$path message=${error.message}")
+            LogKit.w(AppStrings.ui_device_session_write_stream_failed_arg0_path_arg1_message_arg2.format(arg0 = (streamId).toString(), arg1 = (path).toString(), arg2 = (error.message).toString()))
             runCatching { connection.sendRst(streamId) }
             val remoteFailure = if (trailer.isCompleted || error is DeviceSessionClosedException) {
                 runCatching { trailer.await() }.exceptionOrNull()
@@ -214,16 +215,16 @@ internal class DeviceSessionPeer(
             data.close(error)
             throw error
         }
-        LogKit.i("设备会话读流打开: stream=$streamId path=$path start=$startOffset end=$endOffset")
+        LogKit.i(AppStrings.ui_device_session_read_stream_opened_arg0_path_arg1_start_arg2_end_arg3.format(arg0 = (streamId).toString(), arg1 = (path).toString(), arg2 = (startOffset).toString(), arg3 = (endOffset).toString()))
         try {
             for (chunk in data) {
                 onChunk(chunk)
                 connection.sendWindowUpdate(streamId, chunk.size)
             }
             trailer.await()
-            LogKit.i("设备会话读流完成: stream=$streamId path=$path")
+            LogKit.i(AppStrings.ui_device_session_read_stream_completed_arg0_path_arg1.format(arg0 = (streamId).toString(), arg1 = (path).toString()))
         } catch (error: Throwable) {
-            LogKit.w("设备会话读流失败: stream=$streamId path=$path message=${error.message}")
+            LogKit.w(AppStrings.ui_device_session_read_stream_failed_arg0_path_arg1_message_arg2.format(arg0 = (streamId).toString(), arg1 = (path).toString(), arg2 = (error.message).toString()))
             runCatching { connection.sendRst(streamId) }
             throw error
         } finally {
@@ -260,7 +261,7 @@ internal class DeviceSessionPeer(
     suspend fun ping(payload: ByteArray): ByteArray = connection.ping(payload)
 
     suspend fun close() {
-        LogKit.i("设备会话对端关闭")
+        LogKit.i(AppStrings.ui_device_session_closed)
         notifyClosed()
         controlEndpoint?.close()
         failPendingStreams(DeviceSessionClosedException())
@@ -277,7 +278,7 @@ internal class DeviceSessionPeer(
                         val messages = try {
                             controlAssembler.push(frame.payload)
                         } catch (error: DeviceSessionIoException) {
-                            LogKit.w("设备会话控制消息组装失败: ${error.message}")
+                            LogKit.w(AppStrings.ui_device_session_control_message_assembly_failed_arg0.format(arg0 = (error.message).toString()))
                             emptyList()
                         }
                         messages.forEach { message -> handleControl(message) }
@@ -304,7 +305,7 @@ internal class DeviceSessionPeer(
                     handler?.onTrailer(frame.payload)
                 }
                 DeviceSessionFrameType.Rst -> {
-                    LogKit.w("设备会话收到 RST: stream=${frame.streamId}")
+                    LogKit.w(AppStrings.ui_device_session_receives_rst_stream_arg0.format(arg0 = (frame.streamId).toString()))
                     val channel = mutex.withLock { streamData.remove(frame.streamId) }
                     val trailer = mutex.withLock { streamTrailers.remove(frame.streamId) }
                     val handler = mutex.withLock { incomingStreams.remove(frame.streamId) }
@@ -314,7 +315,7 @@ internal class DeviceSessionPeer(
                     handler?.onReset()
                 }
                 DeviceSessionFrameType.GoAway -> {
-                    LogKit.w("设备会话收到 GOAWAY")
+                    LogKit.w(AppStrings.ui_device_session_receives_goaway)
                     close()
                     return
                 }
@@ -374,7 +375,7 @@ internal class DeviceSessionPeer(
     private fun rpcFailure(response: DeviceSessionControlResponse): Throwable {
         return when (response.status) {
             DEVICE_SESSION_RPC_UNAUTHORIZED, DEVICE_SESSION_RPC_FORBIDDEN ->
-                AuthorityException(response.errorMessage.ifBlank { "未授权" })
+                AuthorityException(response.errorMessage.ifBlank { AppStrings.ui_unauthorized })
             else -> DeviceSessionRpcException(response.status, response.errorMessage)
         }
     }

@@ -1,5 +1,7 @@
 package com.folderspan.pro.data.mapper
 
+import strings.AppStrings
+
 import com.folderspan.pro.core.common.ApiResult
 import com.folderspan.pro.data.remote.dto.UserNotificationActionDto
 import com.folderspan.pro.data.remote.dto.UserNotificationDto
@@ -57,7 +59,7 @@ class UserNotificationMapperTest {
             id = "notice-actions",
             actions = listOf(
                 UserNotificationActionDto(
-                    label = " 查看工单 ",
+                    label = AppStrings.ui_test_user_notification_mapper_view_tickets,
                     style = "primary",
                     kind = "route",
                     route = "feedback_tickets",
@@ -73,7 +75,7 @@ class UserNotificationMapperTest {
         ).toDomainOrNull()
 
         val actions = requireNotNull(notification).actions
-        assertEquals(listOf(" 查看工单 ", "Documentation"), actions.map { action -> action.label })
+        assertEquals(listOf(AppStrings.ui_test_user_notification_mapper_view_tickets, "Documentation"), actions.map { action -> action.label })
         assertEquals(NotificationActionStyle.Primary, actions[0].style)
         assertEquals(NotificationActionKind.Route, actions[0].kind)
         assertEquals("feedback_tickets", actions[0].route)

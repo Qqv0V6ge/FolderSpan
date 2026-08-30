@@ -1,5 +1,7 @@
 package com.folderspan.service.http.client
 
+import strings.AppStrings
+
 import com.folderspan.createSettings
 import com.folderspan.exception.AuthorityException
 import com.folderspan.exception.EmptyDataException
@@ -21,10 +23,10 @@ class HttpClientExceptionMapperTest {
 
     @Test
     fun forbiddenMapsToAuthorityException() {
-        val exception = httpStatusException(HttpStatusCode.Forbidden, "没有权限")
+        val exception = httpStatusException(HttpStatusCode.Forbidden, AppStrings.message_task_permission_denied)
 
         assertIs<AuthorityException>(exception)
-        assertEquals("没有权限", exception.message)
+        assertEquals(AppStrings.message_task_permission_denied, exception.message)
     }
 
     @Test
@@ -35,73 +37,73 @@ class HttpClientExceptionMapperTest {
 
     @Test
     fun badRequestMapsToIllegalArgumentException() {
-        val exception = httpStatusException(HttpStatusCode.BadRequest, "路径不能为空")
+        val exception = httpStatusException(HttpStatusCode.BadRequest, AppStrings.ui_path_empty)
 
         assertIs<IllegalArgumentException>(exception)
-        assertEquals("路径不能为空", exception.message)
+        assertEquals(AppStrings.ui_path_empty, exception.message)
     }
 
     @Test
     fun unauthorizedMapsToAuthorityException() {
-        val exception = httpStatusException(HttpStatusCode.Unauthorized, "无效的认证令牌")
+        val exception = httpStatusException(HttpStatusCode.Unauthorized, AppStrings.ui_auth_token_invalid)
 
         assertIs<AuthorityException>(exception)
-        assertEquals("无效的认证令牌", exception.message)
+        assertEquals(AppStrings.ui_auth_token_invalid, exception.message)
     }
 
     @Test
     fun notFoundMapsToEmptyDataException() {
-        val exception = httpStatusException(HttpStatusCode.NotFound, "文件不存在")
+        val exception = httpStatusException(HttpStatusCode.NotFound, AppStrings.ui_file_does_not_exist)
 
         assertIs<EmptyDataException>(exception)
-        assertEquals("文件不存在", exception.message)
+        assertEquals(AppStrings.ui_file_does_not_exist, exception.message)
     }
 
     @Test
     fun protobufFailureBodyRestoresAuthorityException() {
         val body = ProtoBufCodec.encode(
-            SerializableResult.failure(AuthorityException("没有权限访问该路径"))
+            SerializableResult.failure(AuthorityException(AppStrings.error_path_access_denied))
         )
 
         val exception = httpExceptionFromBody(HttpStatusCode.Forbidden, body)
 
         assertIs<AuthorityException>(exception)
-        assertEquals("没有权限访问该路径", exception.message)
+        assertEquals(AppStrings.error_path_access_denied, exception.message)
     }
 
     @Test
     fun protobufFailureBodyRestoresEmptyDataException() {
         val body = ProtoBufCodec.encode(
-            SerializableResult.failure(EmptyDataException("文件不存在"))
+            SerializableResult.failure(EmptyDataException(AppStrings.ui_file_does_not_exist))
         )
 
         val exception = httpExceptionFromBody(HttpStatusCode.NotFound, body)
 
         assertIs<EmptyDataException>(exception)
-        assertEquals("文件不存在", exception.message)
+        assertEquals(AppStrings.ui_file_does_not_exist, exception.message)
     }
 
     @Test
     fun protobufFailureBodyRestoresParameterErrorException() {
         val body = ProtoBufCodec.encode(
-            SerializableResult.failure(ParameterErrorException("读取参数无效"))
+            SerializableResult.failure(ParameterErrorException(AppStrings.ui_read_the_parameter_invalid))
         )
 
         val exception = httpExceptionFromBody(HttpStatusCode.BadRequest, body)
 
         assertIs<ParameterErrorException>(exception)
-        assertEquals("读取参数无效", exception.message)
+        assertEquals(AppStrings.ui_read_the_parameter_invalid, exception.message)
     }
 
     @Test
     fun plainTextBodyFallsBackToStatusMapping() {
         val exception = httpExceptionFromBody(
             HttpStatusCode.BadRequest,
-            "路径不能为空".encodeToByteArray()
+            AppStrings.ui_path_empty.encodeToByteArray()
         )
 
         assertIs<IllegalArgumentException>(exception)
-        assertEquals("路径不能为空", exception.message)
+        assertEquals(AppStrings.ui_path_empty, exception.message)
     }
 
     @Test

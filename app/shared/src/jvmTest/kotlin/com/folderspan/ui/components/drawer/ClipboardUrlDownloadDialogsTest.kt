@@ -108,7 +108,7 @@ class ClipboardUrlDownloadDialogsTest {
 
     @Test
     fun fallbackCopiesExactRawTextThroughInjectedClipboardAction() = runComposeUiTest {
-        val rawText = "说明 https://example.test/file.bin"
+        val rawText = AppStrings.ui_test_clipboard_url_download_dialogs_https_example_test_file_bin
         var copiedText: String? = null
         val coordinator = createCoordinator(RecordingDownloader(), NATIVE_CAPABILITIES)
 

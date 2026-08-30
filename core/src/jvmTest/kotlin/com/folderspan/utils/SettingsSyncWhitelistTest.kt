@@ -1,5 +1,8 @@
 package com.folderspan.utils
 
+import strings.AppStrings
+
+import com.folderspan.test.ChineseLocalizationTest
 import java.nio.file.Path
 import kotlin.io.path.exists
 import kotlin.io.path.readLines
@@ -8,7 +11,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-class SettingsSyncWhitelistTest {
+class SettingsSyncWhitelistTest : ChineseLocalizationTest() {
     @Test
     fun syncableSettingsMatchDocumentedUploadWhitelist() {
         val documentedKeys = readDocumentedUploadKeys()
@@ -70,13 +73,13 @@ class SettingsSyncWhitelistTest {
         val path = listOf(
             Path.of("docs/product/settings-sync-whitelist.md"),
             Path.of("../docs/product/settings-sync-whitelist.md"),
-        ).firstOrNull { it.exists() } ?: error("找不到 docs/product/settings-sync-whitelist.md")
+        ).firstOrNull { it.exists() } ?: error(AppStrings.ui_test_settings_sync_whitelist_not_found_docs_product_settings_sync_whitelist)
 
         return path.readLines()
             .asSequence()
             .filter { it.startsWith("| `") }
             .map { line -> line.split("|").map { it.trim() } }
-            .filter { columns -> columns.size >= 5 && columns[2] == "是" }
+            .filter { columns -> columns.size >= 5 && columns[2] == AppStrings.ui_test_settings_sync_whitelist_is }
             .map { columns -> columns[1].removeSurrounding("`") }
             .toSet()
     }

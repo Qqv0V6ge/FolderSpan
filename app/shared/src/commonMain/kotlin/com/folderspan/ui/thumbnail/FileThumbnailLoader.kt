@@ -27,6 +27,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlin.random.Random
 import kotlin.time.Clock
+import strings.AppStrings
 
 @Stable
 interface FileThumbnailLoader {
@@ -146,16 +147,16 @@ internal class DefaultFileThumbnailLoader(
 }
 
 private suspend fun FileEditorContentSource.stageToTemporaryFile(): String {
-    require(size in 1..REMOTE_THUMBNAIL_MAX_BYTES) { "缩略图源文件过大" }
+    require(size in 1..REMOTE_THUMBNAIL_MAX_BYTES) { AppStrings.ui_image_source_file_too_large }
     val separator = PathUtils.getPathSeparator()
     val cacheDirectory = PathUtils.getCachePath().trimEnd('/', '\\') + separator + "file-thumbnails"
     check(FileUtils.createFolder(FileAccessPermission.Allowed, cacheDirectory).getOrThrow()) {
-        "无法创建缩略图缓存目录"
+        AppStrings.ui_unable_to_create_a_cache_directory_for_thumbnails
     }
     val path = cacheDirectory + separator +
         "thumbnail-${Clock.System.now().toEpochMilliseconds()}-${Random.nextInt()}.tmp"
     check(FileUtils.createFile(FileAccessPermission.Allowed, path).getOrThrow()) {
-        "无法创建缩略图临时文件"
+        AppStrings.ui_temporary_file_cannot_be_created
     }
     try {
         var offset = 0L
@@ -171,7 +172,7 @@ private suspend fun FileEditorContentSource.stageToTemporaryFile(): String {
                     data = chunk,
                     offset = offset,
                 ).getOrThrow()
-            ) { "写入缩略图临时文件失败" }
+            ) { AppStrings.ui_failed_to_write_temporary_thumbnail_file }
             offset = end
         }
         return path
@@ -182,7 +183,7 @@ private suspend fun FileEditorContentSource.stageToTemporaryFile(): String {
 }
 
 private suspend fun FileEditorContentSource.readAllBytes(): ByteArray {
-    require(size in 1..REMOTE_THUMBNAIL_MAX_BYTES) { "缩略图源文件过大" }
+    require(size in 1..REMOTE_THUMBNAIL_MAX_BYTES) { AppStrings.ui_image_source_file_too_large }
     val result = ByteArray(size.toInt())
     var offset = 0L
     while (offset < size) {

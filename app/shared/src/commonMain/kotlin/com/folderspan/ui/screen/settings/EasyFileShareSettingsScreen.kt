@@ -227,7 +227,7 @@ class EasyFileShareSettingsScreen : AppScreenRoute {
                 item {
                     ListItem(
                         headlineContent = { Text(AppStrings.ui_automatically_start_when_opening_page) },
-                        supportingContent = { Text(AppStrings.ui_text_7205f14495) },
+                        supportingContent = { Text(AppStrings.ui_start_the_service_when_opening_quick_share_mutually_exclusive_with_start) },
                         trailingContent = {
                             Switch(
                                 checked = easyFileShareAutoStartOnOpen,

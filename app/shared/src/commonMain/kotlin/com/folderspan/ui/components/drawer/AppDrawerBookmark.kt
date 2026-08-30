@@ -105,7 +105,7 @@ internal fun LazyListScope.appDrawerBookmark(uiState: AppDrawerBookmarkUiState) 
                     deviceName = uiState.deskType.name.split("-").firstOrNull().orEmpty(),
                 )
             } else {
-                AppStrings.ui_bookmark_820f5b64
+                AppStrings.ui_bookmark_label
             },
             actions = { AppDrawerBookmarkActions(uiState) },
         )

@@ -527,7 +527,7 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
     }
 
     private fun joinPath(base: String, name: String): String {
-        require(!isUnsafeNetworkPathSegment(name)) { "远程路径段无效" }
+        require(!isUnsafeNetworkPathSegment(name)) { AppStrings.ui_remote_path_invalid }
         val normalized = if (base.endsWith("/")) base else "$base/"
         return normalized + name
     }

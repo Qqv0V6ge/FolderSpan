@@ -1,5 +1,7 @@
 package com.folderspan.service.bookmark
 
+import strings.AppStrings
+
 import app.cash.sqldelight.ColumnAdapter
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.folderspan.createSettings
@@ -42,7 +44,7 @@ class DeviceBookmarkServiceTest {
             val createResult = service.createBookmark(
                 token,
                 CreateBookmarkRequest(
-                    name = "测试书签",
+                    name = AppStrings.ui_test_device_bookmark_service_test_bookmarks,
                     path = "/tmp/demo",
                     iconType = DrawerBookmarkType.Custom,
                     iconPath = "demo"
@@ -51,14 +53,14 @@ class DeviceBookmarkServiceTest {
             assertTrue(createResult.isSuccess)
 
             val bookmarksAfterCreate = service.getBookmarks(token).getOrThrow()
-            val created = bookmarksAfterCreate.first { it.name == "测试书签" }
+            val created = bookmarksAfterCreate.first { it.name == AppStrings.ui_test_device_bookmark_service_test_bookmarks }
             assertEquals("/tmp/demo", created.path)
 
             val updateResult = service.updateBookmark(
                 token,
                 UpdateBookmarkRequest(
                     id = created.id,
-                    name = "已更新书签",
+                    name = AppStrings.ui_test_device_bookmark_service_updated_bookmarks,
                     path = "/tmp/updated",
                     iconType = DrawerBookmarkType.Home,
                     iconPath = ""
@@ -68,7 +70,7 @@ class DeviceBookmarkServiceTest {
 
             val bookmarksAfterUpdate = service.getBookmarks(token).getOrThrow()
             val updated = bookmarksAfterUpdate.first { it.id == created.id }
-            assertEquals("已更新书签", updated.name)
+            assertEquals(AppStrings.ui_test_device_bookmark_service_updated_bookmarks, updated.name)
             assertEquals("/tmp/updated", updated.path)
 
             val deleteResult = service.deleteBookmark(token, DeleteBookmarkRequest(created.id))
@@ -90,10 +92,10 @@ class DeviceBookmarkServiceTest {
 
             val createResult = service.createBookmark(
                 adminToken,
-                CreateBookmarkRequest("测试", "/tmp/guest", DrawerBookmarkType.Custom, "")
+                CreateBookmarkRequest(AppStrings.ui_test_link_share_file_presentation_test, "/tmp/guest", DrawerBookmarkType.Custom, "")
             )
             assertTrue(createResult.isSuccess)
-            val created = service.getBookmarks(adminToken).getOrThrow().first { it.name == "测试" }
+            val created = service.getBookmarks(adminToken).getOrThrow().first { it.name == AppStrings.ui_test_link_share_file_presentation_test }
 
             val result = service.deleteBookmark(guestToken, DeleteBookmarkRequest(created.id))
 
@@ -113,11 +115,11 @@ class DeviceBookmarkServiceTest {
             certificateState.setTokenPermission(token, 1L)
             service.createBookmark(
                 token,
-                CreateBookmarkRequest("第一项", "/tmp/first", DrawerBookmarkType.Custom, ""),
+                CreateBookmarkRequest(AppStrings.ui_test_device_bookmark_service_first_item, "/tmp/first", DrawerBookmarkType.Custom, ""),
             ).getOrThrow()
             service.createBookmark(
                 token,
-                CreateBookmarkRequest("第二项", "/tmp/second", DrawerBookmarkType.Custom, ""),
+                CreateBookmarkRequest(AppStrings.ui_test_device_bookmark_service_second_term, "/tmp/second", DrawerBookmarkType.Custom, ""),
             ).getOrThrow()
             val initial = service.getBookmarks(token).getOrThrow()
 
@@ -144,11 +146,11 @@ class DeviceBookmarkServiceTest {
             certificateState.setTokenPermission(token, 1L)
             service.createBookmark(
                 token,
-                CreateBookmarkRequest("第一项", "/tmp/first", DrawerBookmarkType.Custom, ""),
+                CreateBookmarkRequest(AppStrings.ui_test_device_bookmark_service_first_item, "/tmp/first", DrawerBookmarkType.Custom, ""),
             ).getOrThrow()
             service.createBookmark(
                 token,
-                CreateBookmarkRequest("第二项", "/tmp/second", DrawerBookmarkType.Custom, ""),
+                CreateBookmarkRequest(AppStrings.ui_test_device_bookmark_service_second_term, "/tmp/second", DrawerBookmarkType.Custom, ""),
             ).getOrThrow()
             val initial = service.getBookmarks(token).getOrThrow()
 

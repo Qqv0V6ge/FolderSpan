@@ -82,7 +82,7 @@ class FileEndpointGatewayTest {
 
     @Test
     fun deniedUtilityFailureMapsToMcpPermissionDenied() {
-        val mapped = AuthorityException("没有权限访问文件系统").toMcpAutomationException()
+        val mapped = AuthorityException(AppStrings.ui_test_file_endpoint_gateway_no_permission_to_access_the_file_system).toMcpAutomationException()
 
         assertEquals("permission_denied", mapped.code)
         assertFalse(mapped.message.orEmpty().contains("/"))

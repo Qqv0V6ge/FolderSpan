@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.webrtc
 
+import strings.AppStrings
+
 import com.folderspan.data.main.webrtc.WebRtcRoomSource
 import com.folderspan.test.ChineseLocalizationTest
 import kotlin.test.Test
@@ -33,8 +35,8 @@ class WebRtcRoomManageScreenTest : ChineseLocalizationTest() {
 
     @Test
     fun deleteConfirmationUsesSnackbarActionCopy() {
-        assertEquals("删除", WebRtcRoomDeleteActionLabel)
-        assertEquals("确认删除“Office”吗？", webRtcRoomDeleteConfirmMessage("Office"))
-        assertEquals("确认删除已选 3 个房间吗？", webRtcRoomBatchDeleteConfirmMessage(3))
+        assertEquals(AppStrings.ui_delete, WebRtcRoomDeleteActionLabel)
+        assertEquals(AppStrings.ui_test_web_rtc_room_manage_screen_confirm_deleting_office, webRtcRoomDeleteConfirmMessage("Office"))
+        assertEquals(AppStrings.ui_test_web_rtc_room_manage_screen_confirm_deleting_3_selected_rooms, webRtcRoomBatchDeleteConfirmMessage(3))
     }
 }

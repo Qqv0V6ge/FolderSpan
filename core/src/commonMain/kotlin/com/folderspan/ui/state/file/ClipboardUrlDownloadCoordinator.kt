@@ -23,6 +23,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import strings.AppStrings
 
 class ClipboardUrlDownloadCoordinator(
     private val engine: ClipboardUrlDownloader,
@@ -142,7 +143,7 @@ class ClipboardUrlDownloadCoordinator(
                     stateMachine.fallback(
                         rawText = confirmed.config.rawText,
                         error = ClipboardUrlDownloadError.Unknown,
-                        safeReason = "下载任务未能完成",
+                        safeReason = AppStrings.ui_download_task_failed,
                     )
                     activeJob = null
                 }
@@ -158,7 +159,7 @@ class ClipboardUrlDownloadCoordinator(
             stateMachine.fallback(
                 rawText = rawText,
                 error = ClipboardUrlDownloadError.StagingFailure,
-                safeReason = "下载完成，但无法打开临时文件",
+                safeReason = AppStrings.ui_download_completed_but_the_temporary_file_cannot_be_opened,
             )
             return
         }
@@ -170,7 +171,7 @@ class ClipboardUrlDownloadCoordinator(
                 stateMachine.fallback(
                     rawText = rawText,
                     error = ClipboardUrlDownloadError.StagingFailure,
-                    safeReason = "下载完成，但无法打开临时文件",
+                    safeReason = AppStrings.ui_download_completed_but_the_temporary_file_cannot_be_opened,
                 )
             }
     }

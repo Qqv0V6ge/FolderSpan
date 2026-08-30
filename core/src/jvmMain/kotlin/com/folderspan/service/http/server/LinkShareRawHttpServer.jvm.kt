@@ -74,7 +74,7 @@ internal class LinkShareRawHttpServer(
                     }
                 }
             } catch (_: CancellationException) {
-                throw CancellationException("LinkShareRawHttpServer($scheme) 已停止")
+                throw CancellationException(AppStrings.ui_linksharerawhttpserver_arg0_has_stopped.format(arg0 = (scheme).toString()))
             } catch (error: Throwable) {
                 if (isActive) {
                     LogKit.e(AppStrings.ui_linksharerawhttpserver_arg0_accept_exception_arg1.format(arg0 = scheme, arg1 = (error.message).toString()), error)
@@ -193,9 +193,9 @@ internal class LinkShareRawHttpServer(
     private fun parseRequest(socket: Socket): LinkShareHttpRequest {
         val input = socket.getInputStream()
         val requestLine = input.readHttpLine().takeIf { item -> item.isNotBlank() }
-            ?: throw EOFException("请求行为空")
+            ?: throw EOFException(AppStrings.ui_empty_request_line)
         val requestParts = requestLine.split(" ")
-        if (requestParts.size < 2) throw IllegalArgumentException("HTTP 请求行无效")
+        if (requestParts.size < 2) throw IllegalArgumentException(AppStrings.ui_http_request_line_invalid)
         val method = requestParts[0].trim()
         val target = requestParts[1].trim().ifBlank { "/" }
         val headers = linkedMapOf<String, MutableList<String>>()
@@ -207,7 +207,7 @@ internal class LinkShareRawHttpServer(
             headerCount++
             headerBytes += line.encodeToByteArray().size
             if (headerCount > MAX_HEADER_COUNT || headerBytes > MAX_HEADER_BYTES) {
-                throw IllegalArgumentException("HTTP header 过多")
+                throw IllegalArgumentException(AppStrings.ui_http_header_too_many)
             }
             val separator = line.indexOf(':')
             if (separator <= 0) continue
@@ -358,7 +358,7 @@ internal class LinkShareRawHttpServer(
             val buffer = ByteArray(minOf(REQUEST_BODY_DISCARD_BUFFER_BYTES.toLong(), remainingBytes).coerceAtLeast(1L).toInt())
             while (remainingBytes > 0L) {
                 val read = read(buffer, 0, minOf(buffer.size.toLong(), remainingBytes).toInt())
-                if (read < 0) throw EOFException("请求体不完整")
+                if (read < 0) throw EOFException(AppStrings.ui_the_request_body_is_incomplete)
             }
         }
     }
@@ -368,12 +368,12 @@ internal class LinkShareRawHttpServer(
         while (true) {
             val next = read()
             if (next < 0) {
-                if (bytes.isEmpty()) throw EOFException("连接已关闭")
+                if (bytes.isEmpty()) throw EOFException(AppStrings.ui_connection_closed)
                 break
             }
             if (next == '\n'.code) break
             if (next != '\r'.code) bytes.add(next.toByte())
-            if (bytes.size > MAX_HEADER_LINE_BYTES) throw IllegalArgumentException("HTTP header 过长")
+            if (bytes.size > MAX_HEADER_LINE_BYTES) throw IllegalArgumentException(AppStrings.ui_http_header_too_long)
         }
         return bytes.toByteArray().decodeToString()
     }
@@ -388,7 +388,7 @@ internal class LinkShareRawHttpServer(
             var offset = 0
             while (offset < readLength) {
                 val read = read(chunk, offset, readLength - offset)
-                if (read < 0) throw EOFException("请求体不完整")
+                if (read < 0) throw EOFException(AppStrings.ui_the_request_body_is_incomplete)
                 offset += read
             }
             chunks += if (offset == chunk.size) chunk else chunk.copyOf(offset)
@@ -410,8 +410,8 @@ internal class LinkShareRawHttpServer(
         while (true) {
             val sizeLine = readHttpLine()
             val chunkSize = sizeLine.substringBefore(";").trim().toLongOrNull(16)
-                ?: throw IllegalArgumentException("无效的 chunked 请求体")
-            if (chunkSize < 0L) throw IllegalArgumentException("无效的 chunked 请求体")
+                ?: throw IllegalArgumentException(AppStrings.ui_invalid_chunked_request_body)
+            if (chunkSize < 0L) throw IllegalArgumentException(AppStrings.ui_invalid_chunked_request_body)
             if (chunkSize == 0L) {
                 while (true) {
                     if (readHttpLine().isEmpty()) break
@@ -422,7 +422,7 @@ internal class LinkShareRawHttpServer(
             if (totalBytes > maxBodyBytes || chunkSize > Int.MAX_VALUE) throw LinkShareRequestBodyTooLargeException()
             chunks += readExactCapped(chunkSize.toInt(), maxBodyBytes)
             val terminator = readHttpLine()
-            if (terminator.isNotEmpty()) throw IllegalArgumentException("无效的 chunked 请求体")
+            if (terminator.isNotEmpty()) throw IllegalArgumentException(AppStrings.ui_invalid_chunked_request_body)
         }
         val result = ByteArray(totalBytes.toInt())
         var offset = 0
@@ -480,7 +480,7 @@ internal class LinkShareRawHttpServer(
     }
 }
 
-private class LinkShareRequestBodyTooLargeException : IllegalArgumentException("请求体过大")
+private class LinkShareRequestBodyTooLargeException : IllegalArgumentException(AppStrings.ui_the_request_body_is_too_large)
 
 private fun requestBodyTooLargeResponse(): LinkShareHttpResponse = LinkShareHttpResponse.bytes(
     statusCode = 413,

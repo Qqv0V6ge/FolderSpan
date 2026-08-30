@@ -3,6 +3,7 @@ package com.folderspan.editor
 import com.folderspan.shared.generated.resources.Res
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import strings.AppStrings
 
 enum class EditorTextEncoding {
     ASCII,
@@ -408,11 +409,11 @@ private fun decodeGbkDeltaMap(bytes: ByteArray): CharArray {
     var tableIndex = 0
     var previous = 0
     while (tableIndex < table.size) {
-        require(byteIndex < bytes.size) { "GBK 映射资源不完整" }
+        require(byteIndex < bytes.size) { AppStrings.ui_gbk_mapping_resource_incomplete }
         var token = 0
         var shift = 0
         while (true) {
-            require(byteIndex < bytes.size && shift <= 28) { "GBK 映射资源损坏" }
+            require(byteIndex < bytes.size && shift <= 28) { AppStrings.ui_gbk_mapping_resource_damaged }
             val value = bytes[byteIndex++].toInt() and 0xFF
             token = token or ((value and 0x7F) shl shift)
             if (value and 0x80 == 0) break
@@ -426,7 +427,7 @@ private fun decodeGbkDeltaMap(bytes: ByteArray): CharArray {
         }
         tableIndex += 1
     }
-    require(byteIndex == bytes.size) { "GBK 映射资源包含多余数据" }
+    require(byteIndex == bytes.size) { AppStrings.ui_gbk_mapping_resources_contain_extra_data }
     return table
 }
 

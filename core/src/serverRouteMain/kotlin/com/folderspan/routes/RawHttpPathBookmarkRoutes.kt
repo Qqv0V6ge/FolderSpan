@@ -3,6 +3,7 @@ package com.folderspan.routes
 import com.folderspan.exception.AuthorityException
 import com.folderspan.exception.EmptyDataException
 import com.folderspan.service.data.*
+import strings.AppStrings
 
 internal suspend fun RawHttpApiDispatcher.handlePath(request: RawHttpRequest): RawHttpResponse {
     requireProtobuf(request)?.let { return it }
@@ -28,7 +29,7 @@ internal suspend fun RawHttpApiDispatcher.handlePath(request: RawHttpRequest): R
             if (result.isSuccess) {
                 protobuf(result.toSerializableResult())
             } else {
-                protobufFailure(401, result.exceptionOrNull() ?: AuthorityException("无效的认证令牌"))
+                protobufFailure(401, result.exceptionOrNull() ?: AuthorityException(AppStrings.ui_auth_token_invalid))
             }
         }
 
@@ -54,7 +55,7 @@ internal fun pathFailure(
     return when (val error = result.exceptionOrNull()) {
         is AuthorityException -> protobufFailure(403, error, extraHeaders)
         is IllegalArgumentException -> protobufFailure(400, error, extraHeaders)
-        else -> protobufFailure(500, error ?: Exception("路径操作失败"), extraHeaders)
+        else -> protobufFailure(500, error ?: Exception(AppStrings.ui_path_operation_failed), extraHeaders)
     }
 }
 
@@ -100,6 +101,6 @@ internal fun bookmarkMutation(result: Result<Boolean>): RawHttpResponse {
 internal fun bookmarkFailure(result: Result<*>): RawHttpResponse {
     return when (val error = result.exceptionOrNull()) {
         is AuthorityException -> protobufFailure(403, error)
-        else -> protobufFailure(500, error ?: Exception("书签操作失败"))
+        else -> protobufFailure(500, error ?: Exception(AppStrings.ui_bookmark_operation_failed))
     }
 }

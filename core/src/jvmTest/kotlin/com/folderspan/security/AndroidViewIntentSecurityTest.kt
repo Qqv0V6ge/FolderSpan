@@ -1,12 +1,15 @@
 package com.folderspan.security
 
+import strings.AppStrings
+
+import com.folderspan.test.ChineseLocalizationTest
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-class AndroidViewIntentSecurityTest {
+class AndroidViewIntentSecurityTest : ChineseLocalizationTest() {
     @Test
     fun exportedViewIntentAcceptsAnyGrantedContentUriWithoutLoadingIt() {
         val manifest = Files.readString(
@@ -52,7 +55,7 @@ class AndroidViewIntentSecurityTest {
         )
         val externalReceivePath = shareHandler
             .substringAfter("fun prepareExternalSharedFiles(")
-            .substringBefore("\n    /**\n     * 处理跨应用拖拽导入")
+            .substringBefore(AppStrings.ui_test_android_view_intent_security_process_drag_and_drop_import_across)
         assertTrue("getFileInfoFromUri(activity.contentResolver, uri)" in externalReceivePath)
         assertFalse("openInputStream" in externalReceivePath)
     }

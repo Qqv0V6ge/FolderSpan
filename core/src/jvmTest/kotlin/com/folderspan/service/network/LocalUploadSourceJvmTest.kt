@@ -1,5 +1,7 @@
 package com.folderspan.service.network
 
+import strings.AppStrings
+
 import com.folderspan.exception.AuthorityException
 import org.apache.commons.net.ftp.FTPSClient
 import java.nio.file.Files
@@ -18,7 +20,7 @@ class LocalUploadSourceJvmTest {
             Files.write(secret, byteArrayOf(7, 7, 7))
             Files.createSymbolicLink(link, secret)
             val error = runCatching { openLocalSourceNoFollow(link.toString()) }.exceptionOrNull()
-            assertTrue(error is AuthorityException || error?.message.orEmpty().contains("符号链接"))
+            assertTrue(error is AuthorityException || error?.message.orEmpty().contains(AppStrings.legacy_symbolic_link_marker))
             assertContentEquals(byteArrayOf(7, 7, 7), Files.readAllBytes(secret))
         } finally {
             Files.deleteIfExists(link)
@@ -36,7 +38,7 @@ class LocalUploadSourceJvmTest {
             Files.write(secret, byteArrayOf(9, 9, 9))
             Files.createSymbolicLink(link, secret)
             val error = runCatching { openLocalSinkNoFollow(link.toString()) }.exceptionOrNull()
-            assertTrue(error is AuthorityException || error?.message.orEmpty().contains("符号链接"))
+            assertTrue(error is AuthorityException || error?.message.orEmpty().contains(AppStrings.legacy_symbolic_link_marker))
             assertContentEquals(byteArrayOf(9, 9, 9), Files.readAllBytes(secret))
         } finally {
             Files.deleteIfExists(link)

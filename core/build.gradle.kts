@@ -786,8 +786,8 @@ val validateAppStringCatalogs = tasks.register("validateAppStringCatalogs") {
         }
 
         val allowedLowercaseEnglishKeys = setOf(
-            "ui_text_9a3eb34097", // "and" is composed inside a sentence.
-            "ui_text_eb1e6e551f", // "are" is composed inside a sentence.
+            "ui_conjunction_and", // "and" is composed inside a sentence.
+            "task_transient_progressive_prefix", // "are" is composed inside a sentence.
         )
         val allowedLowercaseEnglishPrefixes = listOf(
             "iOS",

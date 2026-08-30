@@ -12,6 +12,7 @@ import io.ktor.client.statement.*
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CancellationException
 import kotlinx.io.EOFException
+import strings.AppStrings
 
 internal fun Throwable.isRetryableDeviceConnectionError(): Boolean {
     var current: Throwable? = this
@@ -57,7 +58,7 @@ internal fun httpStatusException(
     return when (status) {
         HttpStatusCode.BadRequest -> IllegalArgumentException(resolvedMessage)
         HttpStatusCode.Unauthorized -> AuthorityException(
-            message = message.ifBlank { "无效的认证令牌" }
+            message = message.ifBlank { AppStrings.ui_auth_token_invalid }
         )
 
         HttpStatusCode.Forbidden -> AuthorityException(resolvedMessage)

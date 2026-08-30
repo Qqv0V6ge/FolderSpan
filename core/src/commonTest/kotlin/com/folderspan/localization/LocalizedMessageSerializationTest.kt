@@ -1,5 +1,7 @@
 package com.folderspan.localization
 
+import strings.AppStrings
+
 import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.ui.state.main.Notification
@@ -33,7 +35,7 @@ class LocalizedMessageSerializationTest {
             taskType = TaskType.Copy,
             key = 7L,
             status = StatusEnum.FAILURE,
-            result = mapOf("/tmp/a" to "设备离线"),
+            result = mapOf("/tmp/a" to AppStrings.message_task_device_offline),
         )
 
         val decoded = ProtoBuf.decodeFromByteArray<Task>(
@@ -43,10 +45,10 @@ class LocalizedMessageSerializationTest {
         assertEquals(legacy.result, decoded.result)
         assertTrue(decoded.resultMessages.isEmpty())
         LibresSettings.languageCode = "en"
-        assertEquals("Device offline", decoded.resultMessage("/tmp/a", "设备离线"))
+        assertEquals("Device offline", decoded.resultMessage("/tmp/a", AppStrings.message_task_device_offline))
 
         LibresSettings.languageCode = "zhHans"
-        assertEquals("设备离线", decoded.resultMessage("/tmp/a", "设备离线"))
+        assertEquals(AppStrings.message_task_device_offline, decoded.resultMessage("/tmp/a", AppStrings.message_task_device_offline))
     }
 
     @Test
@@ -104,32 +106,33 @@ class LocalizedMessageSerializationTest {
         assertEquals("Service", decoded.displayCategory())
 
         LibresSettings.languageCode = "zhHans"
-        assertEquals("文件共享服务启动失败", decoded.displayTitle())
+        assertEquals(AppStrings.ui_test_localized_message_serialization_file_sharing_service_failed_to_start, decoded.displayTitle())
         assertEquals(
-            "端口 12040 已被占用，请在设置中更换端口后重试，或关闭占用端口的应用。",
+            AppStrings.ui_test_localized_message_serialization_port_12040_is_already_occupied_please,
             decoded.displayMessage(),
         )
-        assertEquals("服务", decoded.displayCategory())
+        assertEquals(AppStrings.notification_category_service, decoded.displayCategory())
     }
 
     @Test
     fun persistedLegacyServerFailureNotificationMigratesAtRenderTime() {
+        LibresSettings.languageCode = "en"
         val source = Notification(
             id = 3L,
-            title = "File sharing service启动失败",
-            message = "端口 12040 已被占用，请在设置中更换端口后重试，或关闭占用端口的应用。",
-            category = "服务",
+            title = AppStrings.ui_test_localized_message_serialization_file_sharing_service_started_failed,
+            message = AppStrings.ui_test_localized_message_serialization_port_12040_is_already_occupied_please,
+            category = AppStrings.notification_category_service,
             localizedTitle = LocalizedMessage(
                 key = "",
-                fallbackDetail = "File sharing service启动失败",
+                fallbackDetail = AppStrings.ui_test_localized_message_serialization_file_sharing_service_started_failed,
             ),
             localizedMessage = LocalizedMessage(
                 key = "",
-                fallbackDetail = "端口 12040 已被占用，请在设置中更换端口后重试，或关闭占用端口的应用。",
+                fallbackDetail = AppStrings.ui_test_localized_message_serialization_port_12040_is_already_occupied_please,
             ),
             localizedCategory = LocalizedMessage(
                 key = "",
-                fallbackDetail = "服务",
+                fallbackDetail = AppStrings.notification_category_service,
             ),
         )
         val decoded = ProtoBuf.decodeFromByteArray<Notification>(
@@ -163,8 +166,8 @@ class LocalizedMessageSerializationTest {
         assertEquals("Unable to connect to Laptop: Connection refused", message.render())
 
         LibresSettings.languageCode = "zhHans"
-        assertEquals("设备分享连接失败", title.render())
-        assertEquals("无法连接到 Laptop: Connection refused", message.render())
+        assertEquals(AppStrings.notification_device_share_view_failure_title, title.render())
+        assertEquals(AppStrings.ui_test_localized_message_serialization_connection_refused_to_laptop, message.render())
     }
 
     @Test
@@ -172,7 +175,7 @@ class LocalizedMessageSerializationTest {
         val source = Task(
             taskType = TaskType.Copy,
             status = StatusEnum.FAILURE,
-            result = mapOf("/tmp/a" to "设备离线"),
+            result = mapOf("/tmp/a" to AppStrings.message_task_device_offline),
             resultMessages = mapOf(
                 "/tmp/a" to LocalizedMessage(LocalizedMessageKeys.TASK_DEVICE_OFFLINE),
             ),
@@ -182,7 +185,7 @@ class LocalizedMessageSerializationTest {
         )
 
         LibresSettings.languageCode = "en"
-        assertEquals("Device offline", decoded.resultMessage("/tmp/a", "设备离线"))
+        assertEquals("Device offline", decoded.resultMessage("/tmp/a", AppStrings.message_task_device_offline))
     }
 
     @Test
@@ -196,7 +199,7 @@ class LocalizedMessageSerializationTest {
         )
 
         LibresSettings.languageCode = "zhHans"
-        assertEquals("Phone 请求上传文件或文件夹。", decoded.render())
+        assertEquals(AppStrings.ui_test_localized_message_serialization_phone_request_to_upload_file_or_folder, decoded.render())
     }
 
     @Test
@@ -213,13 +216,13 @@ class LocalizedMessageSerializationTest {
         assertTrue(message.render().contains("Notification permission"))
 
         LibresSettings.languageCode = "zhHans"
-        assertTrue(message.render().contains("所有文件访问"))
-        assertTrue(message.render().contains("通知权限"))
+        assertTrue(message.render().contains(AppStrings.permission_all_files_title))
+        assertTrue(message.render().contains(AppStrings.permission_notifications_title))
     }
 
     @Test
     fun recognizedLegacyMessageMigratesLazily() {
-        val migrated = assertNotNull(LocalizedMessage.fromLegacy("设备离线"))
+        val migrated = assertNotNull(LocalizedMessage.fromLegacy(AppStrings.message_task_device_offline))
 
         assertEquals(LocalizedMessageKeys.TASK_DEVICE_OFFLINE, migrated.key)
         LibresSettings.languageCode = "en"
@@ -228,10 +231,10 @@ class LocalizedMessageSerializationTest {
 
     @Test
     fun unknownLegacyMessageRetainsOriginalFallback() {
-        val migrated = assertNotNull(LocalizedMessage.fromLegacy("远端返回：E_CUSTOM"))
+        val migrated = assertNotNull(LocalizedMessage.fromLegacy(AppStrings.ui_test_localized_message_serialization_return_from_the_remote_e_custom))
 
         assertEquals("", migrated.key)
-        assertEquals("远端返回：E_CUSTOM", migrated.render())
+        assertEquals(AppStrings.ui_test_localized_message_serialization_return_from_the_remote_e_custom, migrated.render())
     }
 
     @Test
@@ -239,31 +242,45 @@ class LocalizedMessageSerializationTest {
         val task = Task(
             taskType = TaskType.Copy,
             status = StatusEnum.FAILURE,
-            result = mapOf("/tmp/a" to "创建父目录失败"),
+            result = mapOf("/tmp/a" to AppStrings.ui_failed_create_parent_directory),
         )
 
         LibresSettings.languageCode = "en"
-        assertEquals("创建父目录失败", task.resultMessage("/tmp/a", "创建父目录失败"))
+        assertEquals(AppStrings.ui_failed_create_parent_directory, task.resultMessage("/tmp/a", AppStrings.ui_failed_create_parent_directory))
 
         LibresSettings.languageCode = "zhHans"
-        assertEquals("创建父目录失败", task.resultMessage("/tmp/a", "创建父目录失败"))
+        assertEquals(AppStrings.ui_failed_create_parent_directory, task.resultMessage("/tmp/a", AppStrings.ui_failed_create_parent_directory))
     }
 
     @Test
     fun localizedNotificationPreservesFailureDetail() {
+        LibresSettings.languageCode = "zhHans"
+        val reason = AppStrings.ui_test_localized_message_serialization_remote_path_does_not_exist
         val message = LocalizedMessage(
             key = LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_VIEW_FAILURE_BODY_WITH_DETAIL,
             args = mapOf(
                 "deviceName" to "Laptop",
-                "reason" to "远端路径不存在",
+                "reason" to reason,
             ),
         )
 
         LibresSettings.languageCode = "en"
-        assertEquals("Unable to connect to Laptop: 远端路径不存在", message.render())
+        assertEquals(
+            AppStrings.notification_device_share_view_failure_body_with_detail.format(
+                deviceName = "Laptop",
+                reason = reason,
+            ),
+            message.render(),
+        )
 
         LibresSettings.languageCode = "zhHans"
-        assertEquals("无法连接到 Laptop: 远端路径不存在", message.render())
+        assertEquals(
+            AppStrings.notification_device_share_view_failure_body_with_detail.format(
+                deviceName = "Laptop",
+                reason = reason,
+            ),
+            message.render(),
+        )
     }
 
     @Test
@@ -272,12 +289,12 @@ class LocalizedMessageSerializationTest {
             entryKey = "retry",
             taskType = TaskType.Copy,
             stage = TaskRetryStage.COPY,
-        ).withFailureMessage("请求超时，请检查连接状态")
+        ).withFailureMessage(AppStrings.message_task_request_timeout)
         val decoded = ProtoBuf.decodeFromByteArray<TaskRetryEntry>(
             ProtoBuf.encodeToByteArray(source),
         )
 
-        assertEquals("请求超时，请检查连接状态", decoded.failureMessage)
+        assertEquals(AppStrings.message_task_request_timeout, decoded.failureMessage)
         assertEquals(
             LocalizedMessageKeys.TASK_REQUEST_TIMEOUT,
             decoded.localizedFailureMessage?.key,

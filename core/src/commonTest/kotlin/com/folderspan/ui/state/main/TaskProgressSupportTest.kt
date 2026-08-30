@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.main
 
+import strings.AppStrings
+
 import com.folderspan.data.StatusEnum
 import com.folderspan.service.operation.TraversalScanProgress
 import com.folderspan.test.runSuspendTest
@@ -68,13 +70,13 @@ class TaskProgressSupportTest : ChineseLocalizationTest() {
         val storedTask = taskState.tasks.first { it.key == task.key }
         assertEquals("/target/new-folder", storedTask.values["path"])
         assertEquals("", storedTask.transientResultPath())
-        assertEquals("正在创建文件夹：/target/new-folder", storedTask.transientResultMessage())
+        assertEquals(AppStrings.ui_test_task_progress_support_creating_folder_target_new_folder, storedTask.transientResultMessage())
         assertNull(storedTask.result[""])
     }
 
     @Test
     fun buildCreatingFolderMessageFallsBackWhenPathIsBlank() {
-        assertEquals("正在创建文件夹中...", buildCreatingFolderMessage(""))
+        assertEquals(AppStrings.ui_creating_folder, buildCreatingFolderMessage(""))
     }
 
     @Test
@@ -87,15 +89,15 @@ class TaskProgressSupportTest : ChineseLocalizationTest() {
         taskState.addOrUpdate(task)
 
         taskState.putCreatingFolderProgress(task, "/target/new-folder")
-        taskState.putResult(task, "/target/file.txt", "开始传输")
+        taskState.putResult(task, "/target/file.txt", AppStrings.ui_start_transfer)
 
         val storedTask = taskState.tasks.first { it.key == task.key }
         assertEquals("/target/file.txt", storedTask.transientResultPath())
-        assertEquals("开始传输", storedTask.transientResultMessage())
+        assertEquals(AppStrings.ui_start_transfer, storedTask.transientResultMessage())
         assertNull(storedTask.activeResults[""])
-        assertEquals("开始传输", storedTask.activeResults["/target/file.txt"])
+        assertEquals(AppStrings.ui_start_transfer, storedTask.activeResults["/target/file.txt"])
         assertEquals(
-            listOf("/target/file.txt" to "开始传输"),
+            listOf("/target/file.txt" to AppStrings.ui_start_transfer),
             taskState.loadTaskDisplayResults(task),
         )
     }
@@ -123,10 +125,10 @@ class TaskProgressSupportTest : ChineseLocalizationTest() {
         val storedTask = taskState.tasks.first { it.key == task.key }
         assertEquals(128, storedTask.currentProgressMax())
         assertEquals(
-            "正在获取需要复制的数据：已发现 128 项",
+            AppStrings.ui_test_task_progress_support_the_data_to_be_copied_is_being_retrieved_128,
             storedTask.transientResultMessage(),
         )
-        assertEquals("24.4 项/s", storedTask.runtimeMetricSpeedText())
+        assertEquals(AppStrings.ui_test_task_progress_support_24_4_items_s, storedTask.runtimeMetricSpeedText())
         assertNull(storedTask.runtimeMetricRemainingText())
         assertEquals(6, storedTask.activeParallelCount())
         assertNull(storedTask.result[""])
@@ -174,8 +176,8 @@ class TaskProgressSupportTest : ChineseLocalizationTest() {
         )
 
         val storedTask = taskState.tasks.first { it.key == task.key }
-        assertEquals("正在获取需要删除的数据：已发现 64 项", storedTask.transientResultMessage())
-        assertEquals("10.5 项/s", storedTask.runtimeMetricSpeedText())
+        assertEquals(AppStrings.ui_test_task_progress_support_the_data_to_be_deleted_is_being_retrieved_64, storedTask.transientResultMessage())
+        assertEquals(AppStrings.ui_test_task_progress_support_10_5_items_s, storedTask.runtimeMetricSpeedText())
         assertNull(storedTask.runtimeMetricRemainingText())
         assertEquals(4, storedTask.activeParallelCount())
         assertNull(storedTask.result[""])
@@ -195,8 +197,8 @@ class TaskProgressSupportTest : ChineseLocalizationTest() {
 
         val storedTask = taskState.tasks.first { it.key == task.key }
         assertEquals("/target/old-folder", storedTask.transientResultPath())
-        assertEquals("正在获取需要删除的数据", storedTask.transientResultMessage())
-        assertEquals("正在获取需要删除的数据", storedTask.activeResults["/target/old-folder"])
+        assertEquals(AppStrings.message_task_scanning_delete_data, storedTask.transientResultMessage())
+        assertEquals(AppStrings.message_task_scanning_delete_data, storedTask.activeResults["/target/old-folder"])
         assertNull(storedTask.activeResults[""])
     }
 
@@ -318,7 +320,7 @@ class TaskProgressSupportTest : ChineseLocalizationTest() {
 
         val storedTask = taskState.tasks.first { it.key == task.key }
         assertEquals("5", storedTask.values["__runtime_parallel_count"])
-        assertNotEquals("0.0 项/s", storedTask.runtimeMetricSpeedText())
+        assertNotEquals(AppStrings.ui_test_task_progress_support_0_0_items_s, storedTask.runtimeMetricSpeedText())
         assertNull(storedTask.result[""])
     }
 
@@ -331,7 +333,7 @@ class TaskProgressSupportTest : ChineseLocalizationTest() {
         )
         taskState.addOrUpdate(task)
 
-        taskState.putResult(task, "/target/a.txt", "开始传输")
+        taskState.putResult(task, "/target/a.txt", AppStrings.ui_start_transfer)
         taskState.removeResult(task, "/target/a.txt")
 
         val storedTask = taskState.tasks.first { it.key == task.key }
@@ -350,7 +352,7 @@ class TaskProgressSupportTest : ChineseLocalizationTest() {
 
         taskState.beginRuntimeByteMetrics(task, 1_000L)
         taskState.startRuntimeByteItem(task, "/target/a.txt", 1_000L)
-        taskState.putTransientResult(task, "/target/a.txt", "开始传输")
+        taskState.putTransientResult(task, "/target/a.txt", AppStrings.ui_start_transfer)
         delay(250.milliseconds)
         taskState.putRuntimeByteProgress(task, "/target/a.txt", 500L)
         taskState.updateRuntimeByteMetrics(task, 2_000L)

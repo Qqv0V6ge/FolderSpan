@@ -1,5 +1,7 @@
 package com.folderspan.ui.screen.webrtc
 
+import strings.AppStrings
+
 import androidx.compose.ui.unit.dp
 import com.folderspan.service.webrtc.models.WebRtcConnectionStatus
 import com.folderspan.service.webrtc.models.WebRtcPeerSessionDisplayStatus
@@ -16,7 +18,7 @@ class WebRtcRoomDevicesScreenTest : ChineseLocalizationTest() {
 
     @Test
     fun busyProgressActionDisconnectsPeer() {
-        assertEquals("断开连接", WebRtcRoomPeerDisconnectContentDescription)
+        assertEquals(AppStrings.ui_disconnect, WebRtcRoomPeerDisconnectContentDescription)
     }
 
     @Test

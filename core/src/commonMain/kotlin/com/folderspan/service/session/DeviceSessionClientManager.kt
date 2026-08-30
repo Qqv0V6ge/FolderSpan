@@ -88,6 +88,7 @@ import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
+import strings.AppStrings
 
 internal suspend fun identifyDeviceSessionEndpoint(host: String, port: Int): SocketDevice {
     return identifyDeviceSessionEndpoint(host, port) { targetHost, targetPort ->
@@ -106,7 +107,7 @@ internal suspend fun identifyDeviceSessionEndpoint(
     val fingerprint = normalizeTlsFingerprintSha256(bootstrap.peerFingerprintSha256)
     if (fingerprint.isBlank()) {
         bootstrap.channel.close()
-        throw IllegalStateException("设备 TLS 证书指纹为空")
+        throw IllegalStateException(AppStrings.ui_device_tls_certificate_fingerprint_is_empty)
     }
 
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -126,10 +127,10 @@ internal suspend fun identifyDeviceSessionEndpoint(
             DEVICE_SESSION_RPC_IDENTIFY,
             EmptyRequest(),
         )
-        check(device.id.isNotBlank()) { "设备 Identify 响应缺少设备 ID" }
+        check(device.id.isNotBlank()) { AppStrings.ui_device_id_response_is_missing }
         val advertisedFingerprint = device.normalizedTlsFingerprint()
         check(advertisedFingerprint.isBlank() || advertisedFingerprint == fingerprint) {
-            "设备 Identify 响应中的证书指纹与 TLS 握手不一致"
+            AppStrings.ui_device_identifies_the_certificate_fingerprint_and_tls_handshake_mismatch
         }
         device.withCopy(
             host = host,
@@ -176,12 +177,12 @@ class DeviceSessionClientManager : KoinComponent {
     ) {
         val tlsFingerprint = connectDevice.normalizedTlsFingerprint()
         LogKit.i(
-            "设备会话连接开始: id=${connectDevice.id} host=${connectDevice.host}:" +
+            AppStrings.ui_device_session_connection_id_arg0_host_arg1.format(arg0 = (connectDevice.id).toString(), arg1 = (connectDevice.host).toString()) +
                 "${connectDevice.httpsPortOrFallback()} accountAuth=$accountDeviceAuthorization"
         )
         if (tlsFingerprint.isBlank()) {
-            LogKit.w("设备会话连接中止: 缺少 TLS 证书指纹 id=${connectDevice.id}")
-            throw IllegalStateException("设备缺少 TLS 证书指纹，无法建立会话连接")
+            LogKit.w(AppStrings.ui_device_session_termination_missing_tls_certificate_fingerprint_arg0.format(arg0 = (connectDevice.id).toString()))
+            throw IllegalStateException(AppStrings.ui_device_lacks_tls_certificate_fingerprint_cannot_establish_session_connection)
         }
         if (shouldBlockChangedTrustedDeviceCertificate(
                 deviceId = connectDevice.id,
@@ -189,16 +190,16 @@ class DeviceSessionClientManager : KoinComponent {
                 allowChangedTrustedCertificate = allowChangedTrustedCertificate,
             )
         ) {
-            LogKit.w("设备会话连接中止: 证书指纹不匹配 id=${connectDevice.id}")
+            LogKit.w(AppStrings.ui_device_session_termination_certificate_fingerprint_does_not_match_id_arg0.format(arg0 = (connectDevice.id).toString()))
             throw IllegalStateException(DEVICE_CERTIFICATE_FINGERPRINT_MISMATCH_MESSAGE)
         }
-        LogKit.i("设备会话 TLS 握手: host=${connectDevice.host} port=${connectDevice.httpsPortOrFallback()}")
+        LogKit.i(AppStrings.ui_tls_handshake_host_arg0_port_arg1.format(arg0 = (connectDevice.host).toString(), arg1 = (connectDevice.httpsPortOrFallback()).toString()))
         val channel = connectPinnedDeviceSessionChannel(
             host = connectDevice.host,
             port = connectDevice.httpsPortOrFallback(),
             expectedFingerprintSha256 = tlsFingerprint,
         )
-        LogKit.i("设备会话 TLS 完成: id=${connectDevice.id} alpn=$DEVICE_SESSION_ALPN")
+        LogKit.i(AppStrings.ui_device_session_tls_complete_id_arg0_alpn_arg1.format(arg0 = (connectDevice.id).toString(), arg1 = (DEVICE_SESSION_ALPN).toString()))
         val sessionPlan = DeviceSessionWindowPlan.fromMemory()
         val transport = DeviceSessionTransport(
             channel = channel,
@@ -214,12 +215,12 @@ class DeviceSessionClientManager : KoinComponent {
             val sessionConnectResponse = performConnect(session, connectDevice, accountDeviceAuthorization)
             val connectResponse = sessionConnectResponse.connection
             LogKit.i(
-                "设备会话 Connect 结果: id=${connectDevice.id} type=${connectResponse.connectType} " +
+                AppStrings.ui_device_session_id_arg0_type_arg1.format(arg0 = (connectDevice.id).toString(), arg1 = (connectResponse.connectType).toString()) +
                     "mode=${connectResponse.authorizationMode} tokenLen=${connectResponse.token.length}"
             )
             val resolvedConnectType = connectResponse.connectType.toHttpConnectType()
             if (connectResponse.connectType != DeviceConnectType.APPROVED) {
-                LogKit.w("设备会话未被批准: id=${connectDevice.id} type=${connectResponse.connectType}")
+                LogKit.w(AppStrings.ui_device_session_not_approved_id_arg0_type_arg1.format(arg0 = (connectDevice.id).toString(), arg1 = (connectResponse.connectType).toString()))
                 withContext(Dispatchers.Main) {
                     upsertSocketDevice(connectDevice, resolvedConnectType, token = "", manager = null)
                 }
@@ -236,7 +237,7 @@ class DeviceSessionClientManager : KoinComponent {
                 sampledAtMillis = Clock.System.now().toEpochMilliseconds(),
             )
             LogKit.i(
-                "设备会话传输参数: id=${connectDevice.id} " +
+                AppStrings.ui_device_session_transmission_parameters_id_arg0.format(arg0 = (connectDevice.id).toString()) +
                     "parallel=${negotiatedTransferStatus.maxParallelRequests} " +
                     "chunk=${negotiatedTransferStatus.maxChunkBytes} " +
                     "window=${sessionPlan.sessionWindowBytes}",
@@ -276,9 +277,9 @@ class DeviceSessionClientManager : KoinComponent {
                 upsertSocketDevice(connectDevice, resolvedConnectType, connectResponse.token, this@DeviceSessionClientManager)
             }
             deviceState.markHttpDeviceSeen(connectDevice.id)
-            LogKit.i("设备会话已绑定: id=${connectDevice.id}")
+            LogKit.i(AppStrings.ui_device_session_is_bound_id_arg0.format(arg0 = (connectDevice.id).toString()))
         } catch (error: Throwable) {
-            LogKit.e("设备会话连接失败: id=${connectDevice.id} message=${error.message}", error)
+            LogKit.e(AppStrings.ui_device_session_connection_failed_id_arg0_message_arg1.format(arg0 = (connectDevice.id).toString(), arg1 = (error.message).toString()), error)
             cleanupMessageEndpoint()
             session.close()
             throw error
@@ -286,7 +287,7 @@ class DeviceSessionClientManager : KoinComponent {
     }
 
     fun disconnect(notifyCancel: Boolean = true): Boolean {
-        LogKit.i("设备会话断开: notifyCancel=$notifyCancel")
+        LogKit.i(AppStrings.ui_device_conversation_ended_notifycancel_arg0.format(arg0 = (notifyCancel).toString()))
         heartbeatJob?.cancel()
         if (notifyCancel) {
             scope.launch {
@@ -348,9 +349,9 @@ class DeviceSessionClientManager : KoinComponent {
             deviceId = selfDevice.id,
         )
         val accountProof = if (accountDeviceAuthorization) {
-            check(featureEnabled) { "账号设备自动连接已关闭" }
-            check(trustSnapshot.isFresh(nowEpochMillis)) { "账号设备可信列表已过期" }
-            check(trustSnapshot.devices.containsKey(connectDevice.id)) { "目标设备不在当前账号可信列表中" }
+            check(featureEnabled) { AppStrings.ui_account_device_auto_connect_is_disabled }
+            check(trustSnapshot.isFresh(nowEpochMillis)) { AppStrings.ui_account_device_trust_list_expired }
+            check(trustSnapshot.devices.containsKey(connectDevice.id)) { AppStrings.ui_the_device_is_not_in_the_current_accounts_trusted_list }
             val nonce = newAccountDeviceNonce()
             checkNotNull(
                 createAccountDeviceProof(
@@ -364,11 +365,11 @@ class DeviceSessionClientManager : KoinComponent {
                         payloadSha256 = unsignedPayloadSha256,
                     )
                 )
-            ) { "无法生成账号设备连接证明" }
+            ) { AppStrings.ui_no_account_device_connection_proof_can_be_generated }
         } else {
             null
         }
-        LogKit.i("设备会话 Connect RPC: target=${connectDevice.id} mode=$authorizationMode")
+        LogKit.i(AppStrings.ui_device_session_connect_rpc_target_arg0_mode_arg1.format(arg0 = (connectDevice.id).toString(), arg1 = (authorizationMode).toString()))
         return session.rpcValue(
             DEVICE_SESSION_RPC_CONNECT,
             unsignedRequest.copy(
@@ -379,7 +380,7 @@ class DeviceSessionClientManager : KoinComponent {
     }
 
     private suspend fun handleCancelConnect() {
-        LogKit.w("设备会话鉴权失效，清理连接")
+        LogKit.w(AppStrings.ui_device_session_authentication_is_invalid_cleaning_connections)
         try {
             cancelConnectCallback?.invoke(HttpRouteDisconnectReason.Unauthorized)
         } finally {
@@ -461,16 +462,16 @@ internal class DeviceSessionHeartbeatClient(
                 consecutiveFailures = 0
                 lastSuccess = Clock.System.now().toEpochMilliseconds()
                 onSuccess()
-                LogKit.d("设备会话心跳成功")
+                LogKit.d(AppStrings.ui_device_session_heartbeat_successful)
                 delay(3_000.milliseconds)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
                 consecutiveFailures++
-                LogKit.w("设备会话心跳失败: consecutive=$consecutiveFailures message=${error.message}")
+                LogKit.w(AppStrings.ui_device_session_heartbeat_failed_consecutive_arg0_message_arg1.format(arg0 = (consecutiveFailures).toString(), arg1 = (error.message).toString()))
                 val now = Clock.System.now().toEpochMilliseconds()
                 if (consecutiveFailures >= 5 || now - lastSuccess >= 120_000L) {
-                    LogKit.e("设备会话心跳停止并断开: consecutive=$consecutiveFailures", error)
+                    LogKit.e(AppStrings.ui_device_session_heartbeat_stops_and_disconnects_consecutive_arg0.format(arg0 = (consecutiveFailures).toString()), error)
                     onFailure()
                     throw error
                 }

@@ -1,5 +1,7 @@
 package com.folderspan.ui.state.file
 
+import strings.AppStrings
+
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.ui.state.main.TaskRuntimeEndpointRef
 import com.folderspan.ui.state.main.TaskRuntimeEntryKind
@@ -54,7 +56,7 @@ class FileRuntimeTaskExecutorRecoveryRouteTest {
             shouldContinueRuntimeQueueAfterFailure(
                 taskType = TaskType.Move,
                 stage = TaskRuntimeStage.COPY,
-                failure = Exception("服务端复制失败"),
+                failure = Exception(AppStrings.ui_test_file_runtime_task_executor_recovery_route_server_replication_failed),
             )
         )
     }
@@ -65,7 +67,7 @@ class FileRuntimeTaskExecutorRecoveryRouteTest {
             shouldContinueRuntimeQueueAfterFailure(
                 taskType = TaskType.Copy,
                 stage = TaskRuntimeStage.COPY,
-                failure = Exception("单个文件复制失败"),
+                failure = Exception(AppStrings.ui_test_file_runtime_task_executor_recovery_route_file_copy_failed),
             )
         )
     }
@@ -76,7 +78,7 @@ class FileRuntimeTaskExecutorRecoveryRouteTest {
             shouldContinueRuntimeQueueAfterFailure(
                 taskType = TaskType.Move,
                 stage = TaskRuntimeStage.DELETE_SOURCE,
-                failure = Exception("单个源文件删除失败"),
+                failure = Exception(AppStrings.ui_test_file_runtime_task_executor_recovery_route_file_deletion_failed),
             )
         )
     }

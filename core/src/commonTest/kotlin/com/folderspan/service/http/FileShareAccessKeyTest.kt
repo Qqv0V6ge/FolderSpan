@@ -1,5 +1,8 @@
 package com.folderspan.service.http
 
+import strings.AppStrings
+
+import com.folderspan.test.ChineseLocalizationTest
 import com.folderspan.test.createInMemorySettings
 import com.folderspan.utils.SettingsUtils
 import kotlin.test.Test
@@ -7,7 +10,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-class FileShareAccessKeyTest {
+class FileShareAccessKeyTest : ChineseLocalizationTest() {
     @Test
     fun accessKeyConfigDefaultsToDisabled() {
         val settings = createInMemorySettings()
@@ -45,7 +48,7 @@ class FileShareAccessKeyTest {
         assertTrue(isValidFileShareAccessKeyValue("a".repeat(FILE_SHARE_ACCESS_KEY_MAX_LENGTH)))
         assertFalse(isValidFileShareAccessKeyValue(""))
         assertFalse(isValidFileShareAccessKeyValue("line\nbreak"))
-        assertFalse(isValidFileShareAccessKeyValue("密钥"))
+        assertFalse(isValidFileShareAccessKeyValue(AppStrings.ui_key))
         assertFalse(isValidFileShareAccessKeyValue("a".repeat(FILE_SHARE_ACCESS_KEY_MAX_LENGTH + 1)))
     }
 

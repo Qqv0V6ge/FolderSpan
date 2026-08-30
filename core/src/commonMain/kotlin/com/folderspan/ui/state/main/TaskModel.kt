@@ -63,7 +63,7 @@ internal const val TASK_RUNTIME_METRIC_UPDATED_AT_VALUE_KEY = "__runtime_metric_
 internal const val TASK_RUNTIME_PARALLEL_COUNT_VALUE_KEY = "__runtime_parallel_count"
 internal const val TASK_RUNTIME_METRIC_KIND_BYTES = "bytes"
 internal const val TASK_RUNTIME_METRIC_KIND_ITEMS = "items"
-internal val TASK_PROGRESS_PERCENT_REGEX = Regex("""(?:复制|上传|下载|传输)进度\s+([0-9]+(?:\.[0-9]+)?)%""")
+internal val TASK_PROGRESS_PERCENT_REGEX = Regex(AppStrings.legacy_task_progress_percent_pattern)
 internal val COMPLETED_RUNTIME_VALUE_KEYS = setOf(
     TASK_PROGRESS_CUR_VALUE_KEY,
     TASK_PROGRESS_MAX_VALUE_KEY,
@@ -194,7 +194,7 @@ data class Task(
 
         return when (taskType) {
             TaskType.Copy -> Text(AppStrings.ui_copying, style = style)
-            TaskType.Move -> Text(AppStrings.ui_move_bbae5839, style = style)
+            TaskType.Move -> Text(AppStrings.task_status_moving, style = style)
             TaskType.Delete -> Text(AppStrings.ui_deleting, style = style)
         }
     }

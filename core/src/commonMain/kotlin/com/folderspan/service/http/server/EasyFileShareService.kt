@@ -10,6 +10,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import strings.AppStrings
 
 private val easyShareServiceLock = Mutex()
 private var easyShareServiceStartingOrRunning = false
@@ -52,7 +53,7 @@ suspend fun startEasyFileShareService(
         }
     }
     if (!shouldStart) {
-        LogKit.i("简易分享服务已在运行，跳过重复启动")
+        LogKit.i(AppStrings.ui_simple_sharing_service_is_already_running_skip_repeated_startup)
         return
     }
 
@@ -93,7 +94,7 @@ internal suspend fun runEasyFileShareService(
     if (!initializeIfNeeded()) return
 
     try {
-        LogKit.i("启动简易分享服务端口 $port")
+        LogKit.i(AppStrings.ui_start_the_simple_sharing_server_port_arg0.format(arg0 = (port).toString()))
         server.start(port)
         if (!server.isRunning()) {
             return
@@ -103,7 +104,7 @@ internal suspend fun runEasyFileShareService(
         throw error
     } catch (error: Throwable) {
         val message = error.toServerStartFailureMessage(port)
-        LogKit.e("简易分享服务启动失败: $message", error)
+        LogKit.e(AppStrings.ui_simple_share_service_start_failed_arg0.format(arg0 = (message).toString()), error)
         if (error.isPortInUseFailure()) {
             notifyServerPortInUse(ServerStartNotificationService.SimpleSharing, port)
         } else {
@@ -113,7 +114,7 @@ internal suspend fun runEasyFileShareService(
         try {
             server.stop()
         } catch (error: Throwable) {
-            LogKit.w("停止简易分享服务失败: ${error.message}", error)
+            LogKit.w(AppStrings.ui_stop_sharing_service_failed_arg0.format(arg0 = (error.message).toString()), error)
         }
     }
 }

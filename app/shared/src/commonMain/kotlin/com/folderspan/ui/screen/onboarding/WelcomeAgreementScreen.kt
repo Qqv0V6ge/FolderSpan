@@ -435,7 +435,7 @@ private fun AgreementConsent(
                     Text(AppStrings.ui_user_agreement)
                 }
                 Text(
-                    text = AppStrings.ui_text_9a3eb34097,
+                    text = AppStrings.ui_conjunction_and,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

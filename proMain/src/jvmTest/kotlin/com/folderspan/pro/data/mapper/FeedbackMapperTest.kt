@@ -1,5 +1,8 @@
 package com.folderspan.pro.data.mapper
 
+import strings.AppStrings
+
+import com.folderspan.pro.test.ChineseLocalizationTest
 import com.folderspan.pro.core.common.ApiResult
 import com.folderspan.pro.core.network.defaultJson
 import kotlin.test.Test
@@ -7,7 +10,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 
-class FeedbackMapperTest {
+class FeedbackMapperTest : ChineseLocalizationTest() {
     @Test
     fun listMapperAcceptsNumericDueAtAndPreservesUnknownValues() {
         val payload = defaultJson.parseToJsonElement(
@@ -65,7 +68,7 @@ class FeedbackMapperTest {
         assertNull(page.items.single().dueAt)
 
         val categoryPayload = defaultJson.parseToJsonElement(
-            """{"data":{"list":[{"key":"","label":"ignored"},{"key":"bug","label":"问题"}]}}""",
+            AppStrings.ui_test_feedback_mapper_chinese_category_json,
         )
         val categories = assertIs<ApiResult.Success<*>>(categoryPayload.toFeedbackCategoriesResult()).data as List<*>
         assertEquals("bug", (categories.single() as com.folderspan.pro.domain.model.FeedbackCategory).key)

@@ -40,6 +40,7 @@ import platform.posix.connect
 import platform.posix.memset
 import platform.posix.sockaddr_in
 import platform.posix.socket
+import strings.AppStrings
 
 @OptIn(ExperimentalForeignApi::class)
 internal actual fun connectPinnedDeviceSessionChannel(
@@ -64,7 +65,7 @@ private fun connectDeviceSessionChannel(
     port: Int,
     expectedFingerprintSha256: String?,
 ): DeviceSessionBootstrapConnection {
-    LogKit.d("设备会话客户端连接: host=$host port=$port")
+    LogKit.d(AppStrings.ui_device_session_client_connection_host_arg0_port_arg1.format(arg0 = (host).toString(), arg1 = (port).toString()))
     val ctx = fm_create_client_ctx() ?: throw DeviceSessionIoException("TLS client context failed")
     val fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)
     if (fd < 0) {
@@ -86,28 +87,28 @@ private fun connectDeviceSessionChannel(
             }
         }
         val ssl = SSL_new(ctx) ?: throw DeviceSessionIoException("SSL_new failed")
-        LogKit.d("设备会话客户端 TLS 握手: host=$host")
+        LogKit.d(AppStrings.ui_tls_handshake_host_arg0.format(arg0 = (host).toString()))
         if (SSL_set_fd(ssl, fd) != 1 || SSL_connect(ssl) != 1) {
             SSL_free(ssl)
             throw DeviceSessionIoException("TLS handshake failed")
         }
         if (fm_ssl_alpn_is_folderspan(ssl) != 1) {
-            LogKit.w("设备会话客户端缺少 ALPN $DEVICE_SESSION_ALPN: host=$host")
+            LogKit.w(AppStrings.ui_device_session_client_missing_alpn_arg0_host_arg1.format(arg0 = (DEVICE_SESSION_ALPN).toString(), arg1 = (host).toString()))
             SSL_free(ssl)
             throw DeviceSessionIoException("missing ALPN $DEVICE_SESSION_ALPN")
         }
         val actual = peerFingerprint(ssl)
         if (actual.isBlank()) {
             SSL_free(ssl)
-            throw DeviceSessionIoException("设备 TLS 证书指纹为空")
+            throw DeviceSessionIoException(AppStrings.ui_device_tls_certificate_fingerprint_is_empty)
         }
         val expected = expectedFingerprintSha256?.let(::normalizeTlsFingerprintSha256).orEmpty()
         if (expected.isNotBlank() && actual != expected) {
-            LogKit.w("设备会话客户端证书指纹不匹配: host=$host")
+            LogKit.w(AppStrings.ui_device_session_client_certificate_fingerprint_mismatch_host_arg0.format(arg0 = (host).toString()))
             SSL_free(ssl)
-            throw DeviceSessionIoException("设备 TLS 证书指纹不匹配")
+            throw DeviceSessionIoException(AppStrings.ui_device_tls_certificate_fingerprint_does_not_match)
         }
-        LogKit.i("设备会话客户端 TLS 完成: host=$host alpn=$DEVICE_SESSION_ALPN")
+        LogKit.i(AppStrings.ui_device_session_client_tls_complete_host_arg0_alpn_arg1.format(arg0 = (host).toString(), arg1 = (DEVICE_SESSION_ALPN).toString()))
         return DeviceSessionBootstrapConnection(
             channel = IosDeviceSessionByteChannel(ssl, ctx, fd),
             peerFingerprintSha256 = actual,

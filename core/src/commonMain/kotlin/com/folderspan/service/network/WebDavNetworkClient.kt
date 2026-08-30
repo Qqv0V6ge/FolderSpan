@@ -72,8 +72,8 @@ internal class WebDavNetworkClient(
         batchId: String?
     ): Result<List<NetworkFileEntry>> {
         val target = ensureDirectoryPath(normalizeRemotePath(path))
-        LogKit.i("WebDav 列表开始: $target")
-        val baseUrlValue = baseUrlParsed ?: return Result.failure(IllegalArgumentException("链接地址格式错误"))
+        LogKit.i(AppStrings.ui_webdav_list_start_arg0.format(arg0 = (target).toString()))
+        val baseUrlValue = baseUrlParsed ?: return Result.failure(IllegalArgumentException(AppStrings.ui_link_address_invalid))
         return try {
             val response = client.request {
                 method = HttpMethod("PROPFIND")
@@ -86,15 +86,15 @@ internal class WebDavNetworkClient(
             }
             if (!response.status.isSuccess()) {
                 val body = response.bodyAsText()
-                LogKit.w("WebDav 列表失败: HTTP ${response.status.value} $body")
+                LogKit.w(AppStrings.ui_webdav_list_failed_http_arg0_arg1.format(arg0 = (response.status.value).toString(), arg1 = (body).toString()))
                 return Result.failure(Exception(body))
             }
             val xml = response.bodyAsText()
             val entries = parsePropfindResponse(xml, target)
-            LogKit.i("WebDav 列表成功: $target count=${entries.size}")
+            LogKit.i(AppStrings.ui_webdav_list_arg0_count_arg1.format(arg0 = (target).toString(), arg1 = (entries.size).toString()))
             Result.success(entries)
         } catch (e: Exception) {
-            LogKit.w("WebDav 列表失败: ${e.message}", e)
+            LogKit.w(AppStrings.ui_webdav_list_failed_arg0.format(arg0 = (e.message).toString()), e)
             Result.failure(e)
         }
     }
@@ -106,8 +106,8 @@ internal class WebDavNetworkClient(
         onProgress: (Long, Long) -> Unit
     ): Result<Boolean> {
         val target = normalizeRemotePath(remotePath)
-        LogKit.i("WebDav 下载开始: $target")
-        val baseUrlValue = baseUrlParsed ?: return Result.failure(IllegalArgumentException("链接地址格式错误"))
+        LogKit.i(AppStrings.ui_webdav_download_start_arg0.format(arg0 = (target).toString()))
+        val baseUrlValue = baseUrlParsed ?: return Result.failure(IllegalArgumentException(AppStrings.ui_link_address_invalid))
         return try {
             client.prepareRequest {
                 method = HttpMethod.Get
@@ -116,14 +116,14 @@ internal class WebDavNetworkClient(
             }.execute { response ->
                 if (!response.status.isSuccess()) {
                     val body = response.bodyAsText()
-                    LogKit.w("WebDav 下载失败: HTTP ${response.status.value} $body")
+                    LogKit.w(AppStrings.ui_webdav_download_failed_http_arg0_arg1.format(arg0 = (response.status.value).toString(), arg1 = (body).toString()))
                     return@execute Result.failure(Exception(body))
                 }
                 val createResult = withContext(Dispatchers.Default) {
                     FileUtils.createFile(FileAccessPermission.Allowed, localPath)
                 }
                 if (createResult.isFailure) {
-                    return@execute Result.failure(createResult.exceptionOrNull() ?: Exception("创建文件失败"))
+                    return@execute Result.failure(createResult.exceptionOrNull() ?: Exception(AppStrings.ui_create_file_failure))
                 }
                 val channel = response.bodyAsChannel()
                 val buffer = ByteArray(WEBDAV_STREAM_BUFFER_SIZE)
@@ -141,7 +141,7 @@ internal class WebDavNetworkClient(
                         offset,
                     )
                     if (writeResult.isFailure) {
-                        return@execute Result.failure(writeResult.exceptionOrNull() ?: Exception("写入失败"))
+                        return@execute Result.failure(writeResult.exceptionOrNull() ?: Exception(AppStrings.ui_write_failed))
                     }
                     offset += read
                     val total = if (size > 0L) size else offset
@@ -149,11 +149,11 @@ internal class WebDavNetworkClient(
                 }
                 val total = if (size > 0L) size else offset
                 onProgress(offset, total)
-                LogKit.i("WebDav 下载成功: $target")
+                LogKit.i(AppStrings.ui_webdav_download_successful_arg0.format(arg0 = (target).toString()))
                 Result.success(true)
             }
         } catch (e: Exception) {
-            LogKit.w("WebDav 下载失败: ${e.message}", e)
+            LogKit.w(AppStrings.ui_webdav_download_failed_arg0.format(arg0 = (e.message).toString()), e)
             Result.failure(e)
         }
     }
@@ -164,8 +164,8 @@ internal class WebDavNetworkClient(
         onChunk: suspend (chunk: ByteArray, totalBytes: Long) -> Result<Unit>,
     ): Result<Boolean> {
         val target = normalizeRemotePath(remotePath)
-        LogKit.i("WebDav 流式下载开始: $target")
-        val baseUrlValue = baseUrlParsed ?: return Result.failure(IllegalArgumentException("链接地址格式错误"))
+        LogKit.i(AppStrings.ui_webdav_stream_download_arg0.format(arg0 = (target).toString()))
+        val baseUrlValue = baseUrlParsed ?: return Result.failure(IllegalArgumentException(AppStrings.ui_link_address_invalid))
         return try {
             client.prepareRequest {
                 method = HttpMethod.Get
@@ -174,7 +174,7 @@ internal class WebDavNetworkClient(
             }.execute { response ->
                 if (!response.status.isSuccess()) {
                     val body = response.bodyAsText()
-                    LogKit.w("WebDav 流式下载失败: HTTP ${response.status.value} $body")
+                    LogKit.w(AppStrings.ui_webdav_stream_download_failed_http_arg0_arg1.format(arg0 = (response.status.value).toString(), arg1 = (body).toString()))
                     return@execute Result.failure(Exception(body))
                 }
                 val totalBytes = response.contentLength()?.takeIf { it > 0L } ?: size.coerceAtLeast(0L)
@@ -185,14 +185,14 @@ internal class WebDavNetworkClient(
                     if (read <= 0) break
                     val chunkResult = onChunk(buffer.copyOf(read), totalBytes)
                     if (chunkResult.isFailure) {
-                        return@execute Result.failure(chunkResult.exceptionOrNull() ?: Exception("流式下载失败"))
+                        return@execute Result.failure(chunkResult.exceptionOrNull() ?: Exception(AppStrings.ui_flow_download_failed))
                     }
                 }
-                LogKit.i("WebDav 流式下载成功: $target")
+                LogKit.i(AppStrings.ui_webdav_stream_download_successful_arg0.format(arg0 = (target).toString()))
                 Result.success(true)
             }
         } catch (e: Exception) {
-            LogKit.w("WebDav 流式下载失败: ${e.message}", e)
+            LogKit.w(AppStrings.ui_webdav_stream_download_failed_arg0.format(arg0 = (e.message).toString()), e)
             Result.failure(e)
         }
     }
@@ -204,8 +204,8 @@ internal class WebDavNetworkClient(
         onProgress: (Long, Long) -> Unit
     ): Result<Boolean> {
         val target = normalizeRemotePath(remotePath)
-        LogKit.i("WebDav 上传开始: $target")
-        val baseUrlValue = baseUrlParsed ?: return Result.failure(IllegalArgumentException("链接地址格式错误"))
+        LogKit.i(AppStrings.ui_webdav_upload_start_arg0.format(arg0 = (target).toString()))
+        val baseUrlValue = baseUrlParsed ?: return Result.failure(IllegalArgumentException(AppStrings.ui_link_address_invalid))
         return try {
             val response = client.request {
                 method = HttpMethod.Put
@@ -238,13 +238,13 @@ internal class WebDavNetworkClient(
             }
             if (!response.status.isSuccess()) {
                 val body = response.bodyAsText()
-                LogKit.w("WebDav 上传失败: HTTP ${response.status.value} $body")
+                LogKit.w(AppStrings.ui_webdav_upload_failed_http_arg0_arg1.format(arg0 = (response.status.value).toString(), arg1 = (body).toString()))
                 return Result.failure(Exception(body))
             }
-            LogKit.i("WebDav 上传成功: $target")
+            LogKit.i(AppStrings.ui_webdav_uploaded_successfully_arg0.format(arg0 = (target).toString()))
             Result.success(true)
         } catch (e: Exception) {
-            LogKit.w("WebDav 上传失败: ${e.message}", e)
+            LogKit.w(AppStrings.ui_webdav_upload_failed_arg0.format(arg0 = (e.message).toString()), e)
             Result.failure(e)
         }
     }
@@ -253,10 +253,10 @@ internal class WebDavNetworkClient(
         val normalizedSource = normalizeRemotePath(sourcePath)
         val normalizedTarget = normalizeRemotePath(targetPath)
         if (normalizedSource == "/" || normalizedTarget == "/") {
-            return Result.failure(IllegalArgumentException("WebDav 文件路径不能为空"))
+            return Result.failure(IllegalArgumentException(AppStrings.ui_file_path_cannot_be_empty))
         }
-        LogKit.i("WebDav 复制开始: $normalizedSource -> $normalizedTarget")
-        val baseUrlValue = baseUrlParsed ?: return Result.failure(IllegalArgumentException("链接地址格式错误"))
+        LogKit.i(AppStrings.ui_webdav_copy_start_arg0_arg1.format(arg0 = (normalizedSource).toString(), arg1 = (normalizedTarget).toString()))
+        val baseUrlValue = baseUrlParsed ?: return Result.failure(IllegalArgumentException(AppStrings.ui_link_address_invalid))
         return try {
             val response = client.request {
                 method = HttpMethod("COPY")
@@ -267,7 +267,7 @@ internal class WebDavNetworkClient(
             }
             if (!response.status.isSuccess()) {
                 val body = response.bodyAsText()
-                LogKit.w("WebDav 复制失败: HTTP ${response.status.value} $body")
+                LogKit.w(AppStrings.ui_webdav_copy_failed_http_arg0_arg1.format(arg0 = (response.status.value).toString(), arg1 = (body).toString()))
                 val message = body.ifBlank {
                     "${AppStrings.ui_copy_failed}: HTTP ${response.status.value}"
                 }
@@ -279,10 +279,10 @@ internal class WebDavNetworkClient(
                 }
                 return Result.failure(error)
             }
-            LogKit.i("WebDav 复制成功: $normalizedSource -> $normalizedTarget")
+            LogKit.i(AppStrings.ui_webdav_copy_successful_arg0_arg1.format(arg0 = (normalizedSource).toString(), arg1 = (normalizedTarget).toString()))
             Result.success(true)
         } catch (e: Exception) {
-            LogKit.w("WebDav 复制失败: ${e.message}", e)
+            LogKit.w(AppStrings.ui_webdav_copy_failed_arg0.format(arg0 = (e.message).toString()), e)
             Result.failure(e)
         }
     }
@@ -290,8 +290,8 @@ internal class WebDavNetworkClient(
     override suspend fun rename(path: String, newPath: String): Result<Boolean> {
         val sourcePath = normalizeRemotePath(path)
         val destPath = normalizeRemotePath(newPath)
-        LogKit.i("WebDav 重命名开始: $sourcePath -> $destPath")
-        val baseUrlValue = baseUrlParsed ?: return Result.failure(IllegalArgumentException("链接地址格式错误"))
+        LogKit.i(AppStrings.ui_webdav_rename_start_arg0_arg1.format(arg0 = (sourcePath).toString(), arg1 = (destPath).toString()))
+        val baseUrlValue = baseUrlParsed ?: return Result.failure(IllegalArgumentException(AppStrings.ui_link_address_invalid))
         return try {
             val response = client.request {
                 method = HttpMethod("MOVE")
@@ -302,13 +302,13 @@ internal class WebDavNetworkClient(
             }
             if (!response.status.isSuccess()) {
                 val body = response.bodyAsText()
-                LogKit.w("WebDav 重命名失败: HTTP ${response.status.value} $body")
+                LogKit.w(AppStrings.ui_webdav_rename_failed_http_arg0_arg1.format(arg0 = (response.status.value).toString(), arg1 = (body).toString()))
                 return Result.failure(Exception(body))
             }
-            LogKit.i("WebDav 重命名成功: $sourcePath -> $destPath")
+            LogKit.i(AppStrings.ui_webdav_rename_succeeded_arg0_arg1.format(arg0 = (sourcePath).toString(), arg1 = (destPath).toString()))
             Result.success(true)
         } catch (e: Exception) {
-            LogKit.w("WebDav 重命名失败: ${e.message}", e)
+            LogKit.w(AppStrings.ui_webdav_rename_failed_arg0.format(arg0 = (e.message).toString()), e)
             Result.failure(e)
         }
     }
@@ -316,8 +316,8 @@ internal class WebDavNetworkClient(
     override suspend fun delete(path: String, isDirectory: Boolean): Result<Boolean> {
         val normalized = normalizeRemotePath(path)
         val target = if (isDirectory) ensureDirectoryPath(normalized) else normalized
-        LogKit.i("WebDav 删除开始: $target")
-        val baseUrlValue = baseUrlParsed ?: return Result.failure(IllegalArgumentException("链接地址格式错误"))
+        LogKit.i(AppStrings.ui_webdav_delete_arg0.format(arg0 = (target).toString()))
+        val baseUrlValue = baseUrlParsed ?: return Result.failure(IllegalArgumentException(AppStrings.ui_link_address_invalid))
         return try {
             val response = client.request {
                 method = HttpMethod.Delete
@@ -326,21 +326,21 @@ internal class WebDavNetworkClient(
             }
             if (!response.status.isSuccess()) {
                 val body = response.bodyAsText()
-                LogKit.w("WebDav 删除失败: HTTP ${response.status.value} $body")
+                LogKit.w(AppStrings.ui_webdav_delete_failed_http_arg0_arg1.format(arg0 = (response.status.value).toString(), arg1 = (body).toString()))
                 return Result.failure(Exception(body))
             }
-            LogKit.i("WebDav 删除成功: $target")
+            LogKit.i(AppStrings.ui_webdav_deleted_successfully_arg0.format(arg0 = (target).toString()))
             Result.success(true)
         } catch (e: Exception) {
-            LogKit.w("WebDav 删除失败: ${e.message}", e)
+            LogKit.w(AppStrings.ui_webdav_delete_failed_arg0.format(arg0 = (e.message).toString()), e)
             Result.failure(e)
         }
     }
 
     override suspend fun createFolder(path: String): Result<Boolean> {
         val target = ensureDirectoryPath(normalizeRemotePath(path))
-        LogKit.i("WebDav 创建目录开始: $target")
-        val baseUrlValue = baseUrlParsed ?: return Result.failure(IllegalArgumentException("链接地址格式错误"))
+        LogKit.i(AppStrings.ui_webdav_creates_a_directory_arg0.format(arg0 = (target).toString()))
+        val baseUrlValue = baseUrlParsed ?: return Result.failure(IllegalArgumentException(AppStrings.ui_link_address_invalid))
         return try {
             val response = client.request {
                 method = HttpMethod("MKCOL")
@@ -349,21 +349,21 @@ internal class WebDavNetworkClient(
             }
             if (!response.status.isSuccess()) {
                 val body = response.bodyAsText()
-                LogKit.w("WebDav 创建目录失败: HTTP ${response.status.value} $body")
+                LogKit.w(AppStrings.ui_webdav_creates_a_directory_failed_http_arg0_arg1.format(arg0 = (response.status.value).toString(), arg1 = (body).toString()))
                 return Result.failure(Exception(body))
             }
-            LogKit.i("WebDav 创建目录成功: $target")
+            LogKit.i(AppStrings.ui_webdav_creates_a_directory_successfully_arg0.format(arg0 = (target).toString()))
             Result.success(true)
         } catch (e: Exception) {
-            LogKit.w("WebDav 创建目录失败: ${e.message}", e)
+            LogKit.w(AppStrings.ui_webdav_creates_a_directory_failed_arg0.format(arg0 = (e.message).toString()), e)
             Result.failure(e)
         }
     }
 
     override suspend fun createFile(path: String): Result<Boolean> {
         val target = normalizeRemotePath(path)
-        LogKit.i("WebDav 创建文件开始: $target")
-        val baseUrlValue = baseUrlParsed ?: return Result.failure(IllegalArgumentException("链接地址格式错误"))
+        LogKit.i(AppStrings.ui_webdav_creates_a_file_arg0.format(arg0 = (target).toString()))
+        val baseUrlValue = baseUrlParsed ?: return Result.failure(IllegalArgumentException(AppStrings.ui_link_address_invalid))
         return try {
             val response = client.request {
                 method = HttpMethod.Put
@@ -374,13 +374,13 @@ internal class WebDavNetworkClient(
             }
             if (!response.status.isSuccess()) {
                 val body = response.bodyAsText()
-                LogKit.w("WebDav 创建文件失败: HTTP ${response.status.value} $body")
+                LogKit.w(AppStrings.ui_webdav_creates_file_failed_http_arg0_arg1.format(arg0 = (response.status.value).toString(), arg1 = (body).toString()))
                 return Result.failure(Exception(body))
             }
-            LogKit.i("WebDav 创建文件成功: $target")
+            LogKit.i(AppStrings.ui_webdav_created_the_file_successfully_arg0.format(arg0 = (target).toString()))
             Result.success(true)
         } catch (e: Exception) {
-            LogKit.w("WebDav 创建文件失败: ${e.message}", e)
+            LogKit.w(AppStrings.ui_webdav_creates_file_failed_arg0.format(arg0 = (e.message).toString()), e)
             Result.failure(e)
         }
     }

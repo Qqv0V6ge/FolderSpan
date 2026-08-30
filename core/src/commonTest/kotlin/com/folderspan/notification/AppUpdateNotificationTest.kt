@@ -1,5 +1,7 @@
 package com.folderspan.notification
 
+import strings.AppStrings
+
 import com.folderspan.test.ChineseLocalizationTest
 import com.folderspan.ui.state.main.NotificationState
 import kotlin.test.AfterTest
@@ -83,7 +85,7 @@ class AppUpdateNotificationTest : ChineseLocalizationTest() {
         )
         val actions = notificationActionsFor(https.notification.metadata)
         assertEquals(listOf(NotificationActionKeys.ACTION_OPEN), actions.map { action -> action.id })
-        assertEquals(listOf("打开下载页面"), actions.map { action -> action.title })
+        assertEquals(listOf(AppStrings.settings_about_software_open_link), actions.map { action -> action.title })
 
         val invalid = RequestNotificationFactory.buildAppUpdateNotification(
             version = "1.2.0",

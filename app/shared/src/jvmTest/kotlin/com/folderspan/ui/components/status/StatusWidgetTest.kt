@@ -1,5 +1,7 @@
 package com.folderspan.ui.components.status
 
+import strings.AppStrings
+
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.Icon
@@ -21,9 +23,9 @@ class StatusWidgetTest {
         setContent {
             MaterialTheme {
                 StatusWidget(
-                    title = "无法加载",
-                    supportingText = "请稍后重试",
-                    actionLabel = "重试",
+                    title = AppStrings.ui_test_status_widget_unable_to_load,
+                    supportingText = AppStrings.ui_test_status_widget_retry,
+                    actionLabel = AppStrings.ui_try_again,
                     onAction = { actionCount++ },
                 ) {
                     Icon(
@@ -34,9 +36,9 @@ class StatusWidgetTest {
             }
         }
 
-        onNodeWithText("无法加载").assertIsDisplayed()
-        onNodeWithText("请稍后重试").assertIsDisplayed()
-        onNodeWithText("重试").performClick()
+        onNodeWithText(AppStrings.ui_test_status_widget_unable_to_load).assertIsDisplayed()
+        onNodeWithText(AppStrings.ui_test_status_widget_retry).assertIsDisplayed()
+        onNodeWithText(AppStrings.ui_try_again).performClick()
 
         assertEquals(1, actionCount)
     }

@@ -175,7 +175,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
                     speedBytesPerSec = 0L,
                     direction = TransferDirection.Send,
                     status = TransferStatus.Failed,
-                    errorMessage = "暂不支持目录发送",
+                    errorMessage = AppStrings.ui_do_not_support_sending_files_to_directories,
                     peerId = session.remoteId,
                     peerName = session.peer.name
                 ),
@@ -212,7 +212,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
             cancelFileStreamTransferQuietly(
                 session = session,
                 transferId = transferId,
-                reason = reason.ifBlank { "发送失败" },
+                reason = reason.ifBlank { AppStrings.webrtc_send_failed },
             )
         }
         val activeTransferCount = session.outgoingTransferMutex.withLock {
@@ -467,7 +467,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
             }
 
             LogKit.w(
-                "开始缺块重传: transferId=$transferId round=${round + 1}/$fileStreamRecoveryMaxRounds " +
+                AppStrings.ui_start_missing_blocks_transferid_arg0_round_arg1_arg2.format(arg0 = (transferId).toString(), arg1 = (round + 1).toString(), arg2 = (fileStreamRecoveryMaxRounds).toString()) +
                     "ranges=${missingRanges.size}"
             )
             retransmitMissingRanges(
@@ -539,7 +539,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
                 ).collect { result ->
                     awaitFileStreamTransferRunning(controlState)
                     if (result.isFailure) {
-                        throw IllegalStateException(result.exceptionOrNull()?.message ?: "读取缺块失败")
+                        throw IllegalStateException(result.exceptionOrNull()?.message ?: AppStrings.ui_read_failed_to_read_missing_blocks)
                     }
                     val (offset, data) = result.getOrNull() ?: return@collect
                     emit(OutgoingChunk.Payload(offset = offset, data = data))
@@ -566,9 +566,9 @@ abstract class MultiPeerWebRtcControllerSendCore(
         )
         val sent = sendFrameWithBackpressure(control, frame)
         if (sent) {
-            LogKit.i("发送文件流控制消息成功: remote=${session.remoteId} transferId=$transferId type=PayloadComplete")
+            LogKit.i(AppStrings.ui_send_file_stream_control_message_successfully_remote_arg0_transferid_arg1.format(arg0 = (session.remoteId).toString(), arg1 = (transferId).toString()))
         } else {
-            LogKit.w("发送文件流控制消息失败: remote=${session.remoteId} transferId=$transferId type=PayloadComplete")
+            LogKit.w(AppStrings.ui_send_file_stream_control_message_failed_remote_arg0_transferid_arg1_type.format(arg0 = (session.remoteId).toString(), arg1 = (transferId).toString()))
         }
         return sent
     }
@@ -577,13 +577,13 @@ abstract class MultiPeerWebRtcControllerSendCore(
         val activeTransferCount = beginOutgoingTransfer(session)
         try {
             session.peerConnection ?: run {
-                _lastError.value = "目标设备连接未就绪"
+                _lastError.value = AppStrings.ui_target_device_connection_not_ready
                 return
             }
             val control = session.controlChannel?.takeIf { it.state == WebRtcDataChannelState.Open }
                 ?: session.primaryChannel()
                 ?: run {
-                    _lastError.value = "目标设备数据通道未打开"
+                    _lastError.value = AppStrings.ui_target_device_data_channel_not_opened
                     return
                 }
             val rawTransferId = 12.randomString(includeSpecial = false)
@@ -608,7 +608,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
             updateTransfer(
                 TransferProgress(
                     id = progressId,
-                    name = "随机数据 $displaySize",
+                    name = AppStrings.ui_random_data_arg0.format(arg0 = (displaySize).toString()),
                     totalBytes = sizeBytes,
                     transferredBytes = 0L,
                     speedBytesPerSec = 0L,
@@ -659,7 +659,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
                     session = session,
                     progressId = progressId,
                     transferId = rawTransferId,
-                    name = "随机数据 $displaySize",
+                    name = AppStrings.ui_random_data_arg0.format(arg0 = (displaySize).toString()),
                     totalBytes = sizeBytes,
                     channels = openChannels,
                     tuning = tuning,
@@ -792,7 +792,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
                     for (chunk in queues[index]) {
                         awaitFileStreamTransferRunning(controlState)
                         if (generation != session.generation) {
-                            throw IllegalStateException("连接已重置")
+                            throw IllegalStateException(AppStrings.ui_connection_has_been_reset)
                         }
                         val frame = buildStripedFrame(
                             chunk = chunk,
@@ -811,7 +811,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
                                 minimumBytes = frameBytes
                             )
                             if (leaseBytes == null) {
-                                throw IllegalStateException("数据通道已关闭")
+                                throw IllegalStateException(AppStrings.webrtc_data_channel_closed)
                             }
                             reservedWindowBytes += leaseBytes
                         }
@@ -828,11 +828,11 @@ abstract class MultiPeerWebRtcControllerSendCore(
                             }
                             FrameSendResult.Closed -> {
                                 reservedWindowBytes = (reservedWindowBytes - frameBytes).coerceAtLeast(0L)
-                                throw IllegalStateException("数据通道已关闭")
+                                throw IllegalStateException(AppStrings.webrtc_data_channel_closed)
                             }
                             FrameSendResult.Failed -> {
                                 reservedWindowBytes = (reservedWindowBytes - frameBytes).coerceAtLeast(0L)
-                                throw IllegalStateException("发送数据失败")
+                                throw IllegalStateException(AppStrings.ui_send_data_failed)
                             }
                         }
                     }
@@ -998,7 +998,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
                 controlState = controlState,
             )
         ) {
-            throw IllegalStateException("数据通道排空超时")
+            throw IllegalStateException(AppStrings.ui_data_channel_empty_timeout)
         }
     }
 
@@ -1269,10 +1269,10 @@ abstract class MultiPeerWebRtcControllerSendCore(
 
     override suspend fun sendSignaling(message: SignalingMessage) {
         runCatching {
-            val client = signalingClient ?: error("WebRTC信令未连接")
+            val client = signalingClient ?: error(AppStrings.webrtc_signaling_not_connected)
             client.send(message)
         }.onFailure { error ->
-            LogKit.w("发送信令失败: type=${message.type} to=${message.to?.id} ${error.message}")
+            LogKit.w(AppStrings.ui_send_signal_failure_type_arg0_to_arg1_arg2.format(arg0 = (message.type).toString(), arg1 = (message.to?.id).toString(), arg2 = (error.message).toString()))
             if (currentConfig?.roomId == message.roomId) {
                 handleUnexpectedRoomDisconnect("Send ${message.type} failed")
             }
@@ -1485,7 +1485,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
         return if (frame.size > WEB_RTC_MAX_DATA_CHANNEL_FRAME_BYTES) {
             Result.failure(
                 IllegalArgumentException(
-                    "设备 RPC 帧过大: ${frame.size}B，超过控制通道上限 ${WEB_RTC_MAX_DATA_CHANNEL_FRAME_BYTES}B"
+                    AppStrings.ui_device_rpc_frame_too_big_arg0_b_exceeding_control_channel_limit_arg1_b.format(arg0 = (frame.size).toString(), arg1 = (WEB_RTC_MAX_DATA_CHANNEL_FRAME_BYTES).toString())
                 )
             )
         } else {
@@ -1585,7 +1585,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
                 remainingMs -= sliceMs
             }
         }
-        throw IllegalStateException("等待文件流控制超时")
+        throw IllegalStateException(AppStrings.webrtc_file_stream_control_timeout)
     }
 
     internal suspend fun awaitFileStreamDeferredResult(
@@ -1641,7 +1641,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
             val result = withTimeoutOrNull(sliceMs.milliseconds) { channel.receiveCatching() }
             if (result != null) {
                 if (result.isClosed) {
-                    throw result.exceptionOrNull() ?: IllegalStateException("文件流结果通道已关闭")
+                    throw result.exceptionOrNull() ?: IllegalStateException(AppStrings.ui_file_stream_result_channel_closed)
                 }
                 return result.getOrThrow()
             }
@@ -1649,7 +1649,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
                 remainingMs -= sliceMs
             }
         }
-        throw IllegalStateException("等待文件流结果超时")
+        throw IllegalStateException(AppStrings.ui_timeout_for_file_stream_result)
     }
 
 }

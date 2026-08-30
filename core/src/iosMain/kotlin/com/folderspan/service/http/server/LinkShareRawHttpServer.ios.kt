@@ -119,7 +119,7 @@ internal class LinkShareRawHttpServer(
                 while (isActive) {
                     val client = withContext(Dispatchers.Default) { acceptClient(fd) }
                     if (client.fd < 0) {
-                        if (isActive) throw posixException("接受客户端连接失败")
+                        if (isActive) throw posixException(AppStrings.ui_accept_client_connection_failure)
                         break
                     }
                     if (!clientSemaphore.tryAcquire()) {
@@ -138,7 +138,7 @@ internal class LinkShareRawHttpServer(
                     }
                 }
             } catch (_: CancellationException) {
-                throw CancellationException("iOS LinkShareRawHttpServer($scheme) 已停止")
+                throw CancellationException(AppStrings.ui_ios_linksharerawhttpserver_arg0_has_stopped.format(arg0 = (scheme).toString()))
             } catch (error: Throwable) {
                 if (isActive) {
                     LogKit.e(AppStrings.ui_ios_linksharerawhttpserver_arg0_accept_exception_arg1.format(arg0 = scheme, arg1 = (error.message).toString()), error)
@@ -250,9 +250,9 @@ internal class LinkShareRawHttpServer(
         requestScheme: String,
     ): LinkShareHttpRequest {
         val requestLine = readHttpLine(connection).takeIf { item -> item.isNotBlank() }
-            ?: throw LinkShareRawEofException("请求行为空")
+            ?: throw LinkShareRawEofException(AppStrings.ui_empty_request_line)
         val requestParts = requestLine.split(" ")
-        if (requestParts.size < 2) throw IllegalArgumentException("HTTP 请求行无效")
+        if (requestParts.size < 2) throw IllegalArgumentException(AppStrings.ui_http_request_line_invalid)
         val method = requestParts[0].trim()
         val target = requestParts[1].trim().ifBlank { "/" }
         val headers = linkedMapOf<String, MutableList<String>>()
@@ -264,7 +264,7 @@ internal class LinkShareRawHttpServer(
             headerCount++
             headerBytes += line.encodeToByteArray().size
             if (headerCount > MAX_HEADER_COUNT || headerBytes > MAX_HEADER_BYTES) {
-                throw IllegalArgumentException("HTTP header 过多")
+                throw IllegalArgumentException(AppStrings.ui_http_header_too_many)
             }
             val separator = line.indexOf(':')
             if (separator <= 0) continue
@@ -434,14 +434,14 @@ internal class LinkShareRawHttpServer(
             val buffer = ByteArray(minOf(REQUEST_BODY_DISCARD_BUFFER_BYTES.toLong(), remainingBytes).coerceAtLeast(1L).toInt())
             while (remainingBytes > 0L) {
                 val read = read(buffer, 0, minOf(buffer.size.toLong(), remainingBytes).toInt())
-                if (read < 0) throw LinkShareRawEofException("请求体不完整")
+                if (read < 0) throw LinkShareRawEofException(AppStrings.ui_the_request_body_is_incomplete)
             }
         }
     }
 
     private fun createListeningSocket(port: Int, bindLoopback: Boolean): Int = memScoped {
         val fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)
-        if (fd < 0) throw posixException("创建监听 socket 失败")
+        if (fd < 0) throw posixException(AppStrings.ui_create_a_listener_socket_failure)
         try {
             val one = alloc<IntVar>()
             one.value = 1
@@ -452,9 +452,9 @@ internal class LinkShareRawHttpServer(
             address.sin_port = port.toNetworkOrderPort()
             address.sin_addr.s_addr = if (bindLoopback) IPV4_LOOPBACK_NETWORK_ORDER else 0u
             if (bind(fd, address.ptr.reinterpret(), sizeOf<sockaddr_in>().convert()) != 0) {
-                throw posixException("绑定端口 $port 失败")
+                throw posixException(AppStrings.ui_binding_port_arg0_failed.format(arg0 = (port).toString()))
             }
-            if (listen(fd, BACKLOG) != 0) throw posixException("监听端口 $port 失败")
+            if (listen(fd, BACKLOG) != 0) throw posixException(AppStrings.ui_listening_port_arg0_failed.format(arg0 = (port).toString()))
             fd
         } catch (error: Throwable) {
             close(fd)
@@ -506,13 +506,13 @@ internal class LinkShareRawHttpServer(
         while (true) {
             val read = connection.read(one, 0, 1)
             if (read <= 0) {
-                if (bytes.isEmpty()) throw LinkShareRawEofException("连接已关闭")
+                if (bytes.isEmpty()) throw LinkShareRawEofException(AppStrings.ui_connection_closed)
                 break
             }
             val next = one[0].toInt() and 0xFF
             if (next == '\n'.code) break
             if (next != '\r'.code) bytes.add(one[0])
-            if (bytes.size > MAX_HEADER_LINE_BYTES) throw IllegalArgumentException("HTTP header 过长")
+            if (bytes.size > MAX_HEADER_LINE_BYTES) throw IllegalArgumentException(AppStrings.ui_http_header_too_long)
         }
         return bytes.toByteArray().decodeToString()
     }
@@ -527,7 +527,7 @@ internal class LinkShareRawHttpServer(
             var offset = 0
             while (offset < readLength) {
                 val read = connection.read(chunk, offset, readLength - offset)
-                if (read < 0) throw LinkShareRawEofException("请求体不完整")
+                if (read < 0) throw LinkShareRawEofException(AppStrings.ui_the_request_body_is_incomplete)
                 offset += read
             }
             chunks.add(if (offset == chunk.size) chunk else chunk.copyOf(offset))
@@ -552,8 +552,8 @@ internal class LinkShareRawHttpServer(
                 .substringBefore(";")
                 .trim()
                 .toLongOrNull(16)
-                ?: throw IllegalArgumentException("无效的 chunked 请求体")
-            if (chunkSize < 0L) throw IllegalArgumentException("无效的 chunked 请求体")
+                ?: throw IllegalArgumentException(AppStrings.ui_invalid_chunked_request_body)
+            if (chunkSize < 0L) throw IllegalArgumentException(AppStrings.ui_invalid_chunked_request_body)
             if (chunkSize == 0L) {
                 while (readHttpLine(connection).isNotEmpty()) {
                     // 丢弃 trailer headers。
@@ -566,7 +566,7 @@ internal class LinkShareRawHttpServer(
             }
             chunks.add(readExactCapped(connection, chunkSize.toInt(), maxBodyBytes))
             val terminator = readHttpLine(connection)
-            if (terminator.isNotEmpty()) throw IllegalArgumentException("无效的 chunked 请求体")
+            if (terminator.isNotEmpty()) throw IllegalArgumentException(AppStrings.ui_invalid_chunked_request_body)
         }
         val result = ByteArray(totalBytes.toInt())
         var offset = 0
@@ -609,7 +609,8 @@ internal class LinkShareRawHttpServer(
                 message.contains("unknown certificate") ||
                 message.contains("bad_certificate") ||
                 message.contains("certificate verify failed") ||
-                message.contains("连接已关闭")
+                message.contains(AppStrings.ui_connection_closed.lowercase()) ||
+                message.contains(AppStrings.ui_connection_closed)
             ) {
                 return true
             }
@@ -639,7 +640,7 @@ internal class LinkShareRawHttpServer(
     }
 }
 
-private class LinkShareRequestBodyTooLargeException : IllegalArgumentException("请求体过大")
+private class LinkShareRequestBodyTooLargeException : IllegalArgumentException(AppStrings.ui_the_request_body_is_too_large)
 
 private fun requestBodyTooLargeResponse(): LinkShareHttpResponse = LinkShareHttpResponse.bytes(
     statusCode = 413,
@@ -694,7 +695,7 @@ private fun fdWriteFully(fd: Int, bytes: ByteArray, offset: Int, length: Int) {
         var writtenTotal = 0
         while (writtenTotal < length) {
             val written = write(fd, pinned.addressOf(offset + writtenTotal), (length - writtenTotal).convert()).toInt()
-            if (written <= 0) throw Exception("socket 写入失败")
+            if (written <= 0) throw Exception(AppStrings.ui_socket_write_failed)
             writtenTotal += written
         }
     }
@@ -715,7 +716,7 @@ private fun sslWriteFully(ssl: CPointer<SSL>, bytes: ByteArray, offset: Int, len
         var writtenTotal = 0
         while (writtenTotal < length) {
             val written = SSL_write(ssl, pinned.addressOf(offset + writtenTotal), length - writtenTotal)
-            if (written <= 0) throw Exception("TLS 写入失败")
+            if (written <= 0) throw Exception(AppStrings.ui_tls_write_error)
             writtenTotal += written
         }
     }
