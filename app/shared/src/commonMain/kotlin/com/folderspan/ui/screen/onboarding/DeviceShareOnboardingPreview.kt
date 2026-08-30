@@ -28,6 +28,7 @@ internal fun DeviceSharePageWidgetPreview(
     var fileItemMenuExpanded by remember(selectedStepIndex) {
         mutableStateOf(shouldExpandDeviceSharePreviewFileItemMenu(selectedStepIndex))
     }
+    val previewFile = remember { linkSharePreviewCardFileItem() }
 
     Column(
         modifier = modifier,
@@ -36,7 +37,7 @@ internal fun DeviceSharePageWidgetPreview(
     ) {
         if (shouldShowDeviceSharePreviewCardFileItem(selectedStepIndex)) {
             FileCard(
-                file = linkSharePreviewCardFileItem(),
+                file = previewFile,
                 isSelected = shouldSelectLinkSharePreviewFileItem(selectedStepIndex),
                 isSelectionMode = false,
                 modifier = Modifier.fillMaxWidth(),

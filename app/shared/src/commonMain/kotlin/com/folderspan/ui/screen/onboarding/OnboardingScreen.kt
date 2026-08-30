@@ -19,6 +19,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -264,6 +265,36 @@ private fun OnboardingCopy(
     }
 }
 
+@Immutable
+internal data class OnboardingActionColors(
+    val container: Color,
+    val title: Color,
+    val body: Color,
+)
+
+internal fun resolveOnboardingActionColors(
+    colorScheme: ColorScheme,
+    selected: Boolean,
+    enabled: Boolean,
+): OnboardingActionColors =
+    OnboardingActionColors(
+        container = if (selected) {
+            colorScheme.secondaryContainer
+        } else {
+            colorScheme.surfaceVariant.copy(alpha = 0.18f)
+        },
+        title = when {
+            selected -> colorScheme.onSecondaryContainer
+            enabled -> colorScheme.onSurface
+            else -> colorScheme.onSurface.copy(alpha = 0.38f)
+        },
+        body = when {
+            selected -> colorScheme.onSecondaryContainer
+            enabled -> colorScheme.onSurfaceVariant
+            else -> colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+        },
+    )
+
 @Composable
 private fun OnboardingActionTextRow(
     index: Int,
@@ -274,23 +305,18 @@ private fun OnboardingActionTextRow(
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(16.dp)
-    val containerColor =
-        if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(
-            alpha = 0.18f
-        )
-    val titleColor =
-        if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-    val bodyColor =
-        if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(
-            alpha = 0.38f
-        )
+    val colors = resolveOnboardingActionColors(
+        colorScheme = MaterialTheme.colorScheme,
+        selected = selected,
+        enabled = enabled,
+    )
 
     Surface(
         modifier = modifier
             .clip(shape)
             .clickable(enabled = enabled, onClick = onClick),
         shape = shape,
-        color = containerColor
+        color = colors.container,
     ) {
         Row(
             modifier = Modifier
@@ -319,12 +345,12 @@ private fun OnboardingActionTextRow(
                 Text(
                     text = action.target,
                     style = MaterialTheme.typography.titleSmall,
-                    color = titleColor
+                    color = colors.title,
                 )
                 Text(
                     text = action.action,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = bodyColor
+                    color = colors.body,
                 )
             }
         }

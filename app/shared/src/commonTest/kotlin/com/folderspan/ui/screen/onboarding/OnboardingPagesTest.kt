@@ -2,6 +2,8 @@ package com.folderspan.ui.screen.onboarding
 
 import strings.AppStrings
 
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.notification.RequestNotificationFactory
@@ -16,6 +18,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 
 class OnboardingPagesTest : ChineseLocalizationTest() {
     @Test
@@ -151,6 +154,26 @@ class OnboardingPagesTest : ChineseLocalizationTest() {
     }
 
     @Test
+    fun selectedActionUsesPairedSecondaryContainerColors() {
+        val colorScheme = lightColorScheme(
+            secondaryContainer = Color(0xFF102030),
+            onSecondaryContainer = Color(0xFFF0E0D0),
+            onSurface = Color(0xFF010203),
+            onSurfaceVariant = Color(0xFF040506),
+        )
+
+        val colors = resolveOnboardingActionColors(
+            colorScheme = colorScheme,
+            selected = true,
+            enabled = true,
+        )
+
+        assertEquals(colorScheme.secondaryContainer, colors.container)
+        assertEquals(colorScheme.onSecondaryContainer, colors.title)
+        assertEquals(colorScheme.onSecondaryContainer, colors.body)
+    }
+
+    @Test
     fun linkSharePreviewNodesUnlockBySelectedStep() {
         assertEquals(true, shouldShowLinkSharePreviewCardFileItem(selectedStepIndex = 0))
         assertEquals(false, shouldShowLinkSharePreviewInlineFileMenu(selectedStepIndex = 0))
@@ -196,6 +219,17 @@ class OnboardingPagesTest : ChineseLocalizationTest() {
         assertEquals(false, shouldUseRealLinkShareDeviceWidget())
         assertEquals(false, shouldUseRealShareToDeviceListWidget())
         assertEquals(false, shouldShowLinkSharePreviewDeviceList())
+    }
+
+    @Test
+    fun linkSharePreviewFileUsesCurrentTimestamp() {
+        val before = Clock.System.now().toEpochMilliseconds()
+
+        val previewFile = linkSharePreviewCardFileItem()
+
+        val after = Clock.System.now().toEpochMilliseconds()
+        assertTrue(previewFile.createdDate in before..after)
+        assertEquals(previewFile.createdDate, previewFile.updatedDate)
     }
 
     @Test

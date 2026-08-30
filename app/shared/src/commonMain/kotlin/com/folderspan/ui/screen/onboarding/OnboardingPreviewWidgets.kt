@@ -30,6 +30,8 @@ internal fun onboardingPreviewFile(
     isDirectory: Boolean = false,
     mineType: String = "",
     size: Long = 0L,
+    createdDate: Long = 0L,
+    updatedDate: Long = createdDate,
     protocol: FileProtocol = FileProtocol.Local,
 ): FileSimpleInfo =
     FileSimpleInfo(
@@ -40,8 +42,8 @@ internal fun onboardingPreviewFile(
         path = path,
         mineType = mineType,
         size = size,
-        createdDate = 0,
-        updatedDate = 0,
+        createdDate = createdDate,
+        updatedDate = updatedDate,
         protocol = protocol,
         protocolId = ""
     )

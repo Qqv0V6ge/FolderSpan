@@ -24,6 +24,7 @@ import com.folderspan.ui.screen.file.share.LinkShareDeviceStatusListItem
 import com.folderspan.ui.state.file.FileShareLikeCategory.WAITING
 import com.folderspan.ui.state.file.FileShareState
 import org.koin.compose.koinInject
+import kotlin.time.Clock
 
 @Composable
 internal fun LinkSharePageWidgetPreview(
@@ -37,6 +38,7 @@ internal fun LinkSharePageWidgetPreview(
     var fileItemMenuExpanded by remember(selectedStepIndex) {
         mutableStateOf(shouldExpandLinkSharePreviewFileItemMenu(selectedStepIndex))
     }
+    val previewFile = remember { linkSharePreviewCardFileItem() }
 
     Column(
         modifier = modifier,
@@ -45,7 +47,7 @@ internal fun LinkSharePageWidgetPreview(
     ) {
         if (shouldShowLinkSharePreviewCardFileItem(selectedStepIndex)) {
             FileCard(
-                file = linkSharePreviewCardFileItem(),
+                file = previewFile,
                 isSelected = shouldSelectLinkSharePreviewFileItem(selectedStepIndex),
                 isSelectionMode = false,
                 modifier = Modifier.fillMaxWidth(),
@@ -203,13 +205,17 @@ internal fun linkSharePreviewFileItemMenuPermission(): DiskMenuPermission =
         share = true
     )
 
-internal fun linkSharePreviewCardFileItem(): FileSimpleInfo =
+internal fun linkSharePreviewCardFileItem(
+    timestamp: Long = Clock.System.now().toEpochMilliseconds(),
+): FileSimpleInfo =
     onboardingPreviewFile(
         name = "report.pdf",
         path = "/Documents/report.pdf",
         isDirectory = false,
         mineType = "application/pdf",
-        size = 2_457_600L
+        size = 2_457_600L,
+        createdDate = timestamp,
+        updatedDate = timestamp,
     )
 
 internal fun linkSharePreviewCardServerRunningOverride(): Boolean = true
