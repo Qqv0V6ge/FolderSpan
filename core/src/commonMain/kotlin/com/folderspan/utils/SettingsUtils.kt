@@ -7,7 +7,6 @@ import kotlinx.serialization.json.Json
  * 设置工具类，用于快速读取设置值
  */
 object SettingsUtils {
-    const val KEY_DEVICE_NAME = "settings.deviceName"
     const val KEY_DEVICE_ID = "settings.deviceId"
     const val KEY_FILE_SHARE_ENABLED = "settings.fileShare.enabled"
     const val KEY_FILE_SHARE_PORT = "settings.fileShare.port"
@@ -99,7 +98,6 @@ object SettingsUtils {
     )
 
     val syncableSettings: List<SyncableSetting> = listOf(
-        SyncableSetting(KEY_DEVICE_NAME, SettingValueType.String, ""),
         SyncableSetting(KEY_FILE_SHARE_ENABLED, SettingValueType.Boolean, "true"),
         SyncableSetting(KEY_FILE_SHARE_PORT, SettingValueType.Int, "12040"),
         SyncableSetting(

@@ -7,12 +7,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import com.folderspan.currentDeviceName
 import com.folderspan.ui.components.grid.GridList
-import com.folderspan.ui.components.dialog.TextFieldDialog
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.state.settings.SettingsState
 import com.folderspan.ui.navigation.AppScreenRoute
@@ -30,11 +29,9 @@ class DeviceInfoScreen : AppScreenRoute {
         val navigator = LocalAppNavigator.currentOrThrow
         val settingsState = koinInject<SettingsState>()
 
-        val deviceName by settingsState.deviceName.collectAsState()
+        val deviceName = currentDeviceName()
         val deviceId by settingsState.deviceId.collectAsState()
         val deviceType by settingsState.deviceType.collectAsState()
-
-        val showEditNameDialog = remember { mutableStateOf(false) }
 
         AppScaffold(
             topBar = {
@@ -57,11 +54,6 @@ class DeviceInfoScreen : AppScreenRoute {
                     ListItem(
                         headlineContent = { Text(AppStrings.ui_device_name) },
                         supportingContent = { Text(deviceName) },
-                        trailingContent = {
-                            IconButton(onClick = { showEditNameDialog.value = true }) {
-                                Icon(Icons.Filled.Edit, contentDescription = AppStrings.ui_edit_device_name)
-                            }
-                        },
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -79,20 +71,6 @@ class DeviceInfoScreen : AppScreenRoute {
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
-            }
-        }
-
-        if (showEditNameDialog.value) {
-            TextFieldDialog(
-                title = AppStrings.ui_modify_device_name,
-                label = AppStrings.ui_device_name,
-                initText = deviceName,
-                verifyFun = { text ->
-                    if (text.isBlank()) Pair(true, AppStrings.ui_name_cannot_empty) else Pair(false, "")
-                }
-            ) { text ->
-                showEditNameDialog.value = false
-                if (text.isNotBlank()) settingsState.setDeviceName(text)
             }
         }
     }

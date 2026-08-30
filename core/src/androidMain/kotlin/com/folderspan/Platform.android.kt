@@ -26,10 +26,7 @@ actual fun createSettings(): Settings {
 
     val settings = DataStoreSettings(context, TinkEncryption.getAead())
 
-    // Initialize default values
-    if (!settings.hasKey(SettingsUtils.KEY_DEVICE_NAME)) {
-        settings.putString(SettingsUtils.KEY_DEVICE_NAME, "${Build.MODEL}-Android")
-    }
+    removeLegacyStoredDeviceName(settings)
     if (!settings.hasKey(SettingsUtils.KEY_DEVICE_ID)) {
         try {
             val secretKey: Key = SecretKeySpec("1234567890123456".toByteArray(), "AES")
@@ -49,11 +46,13 @@ actual val PlatformType: DeviceType = DeviceType.Android
 
 actual fun currentOsName(): String = ""
 
+actual fun currentDeviceName(): String = "${Build.MODEL}-Android"
+
 actual fun getSocketDevice(): SocketDevice {
     val settings = createSettings()
     return SocketDevice(
         id = settings.getString(SettingsUtils.KEY_DEVICE_ID, ""),
-        name = settings.getString(SettingsUtils.KEY_DEVICE_NAME, ""),
+        name = currentDeviceName(),
         pathSeparator = PathUtils.getPathSeparator(),
         host = getLocalHostAddress(),
         port = settings.getInt(SettingsUtils.KEY_FILE_SHARE_PORT, 12040),

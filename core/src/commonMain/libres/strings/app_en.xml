@@ -310,7 +310,6 @@
     <string name="ui_modification_time">Modification time</string>
     <string name="ui_modify_service_port">Modify service port</string>
     <string name="ui_modify_directory">Modify directory</string>
-    <string name="ui_modify_device_name">Modify device name</string>
     <string name="ui_modify_information">Modify information</string>
     <string name="ui_preferences">Preferences</string>
     <string name="ui_stop_statistics">Stop statistics</string>

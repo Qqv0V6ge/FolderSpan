@@ -310,7 +310,6 @@
     <string name="ui_modification_time">修改时间</string>
     <string name="ui_modify_service_port">修改服务端口</string>
     <string name="ui_modify_directory">修改目录</string>
-    <string name="ui_modify_device_name">修改设备名称</string>
     <string name="ui_modify_information">修改资料</string>
     <string name="ui_preferences">偏好设置</string>
     <string name="ui_stop_statistics">停止统计</string>

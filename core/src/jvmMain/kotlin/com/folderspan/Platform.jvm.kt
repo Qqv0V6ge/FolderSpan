@@ -37,12 +37,7 @@ private val desktopSettings: Settings by lazy {
         resolveDesktopApplicationDataDirectory().resolve(DESKTOP_SECURE_SETTINGS_DIRECTORY),
     )
     val settings = SensitiveSettings(PreferencesSettings(preferences), vault)
-    if (!settings.hasKey(SettingsUtils.KEY_DEVICE_NAME)) {
-        settings.putString(
-            SettingsUtils.KEY_DEVICE_NAME,
-            "${System.getProperty("user.name")}-${System.getProperty("os.name")}",
-        )
-    }
+    removeLegacyStoredDeviceName(settings)
     if (!settings.hasKey(SettingsUtils.KEY_DEVICE_ID)) {
         settings.putString(SettingsUtils.KEY_DEVICE_ID, generateDesktopDeviceId())
     }
@@ -55,6 +50,9 @@ actual val PlatformType: DeviceType = DeviceType.JVM
 
 actual fun currentOsName(): String = System.getProperty("os.name").orEmpty()
 
+actual fun currentDeviceName(): String =
+    "${System.getProperty("user.name")}-${System.getProperty("os.name")}"
+
 actual fun getSocketDevice(): SocketDevice {
     val settings = createSettings()
     val currentHost = runCatching { InetAddress.getLocalHost().hostAddress }.getOrDefault("127.0.0.1")
@@ -65,7 +63,7 @@ actual fun getSocketDevice(): SocketDevice {
     )
     return SocketDevice(
         id = settings.getString(SettingsUtils.KEY_DEVICE_ID, ""),
-        name = settings.getString(SettingsUtils.KEY_DEVICE_NAME, ""),
+        name = currentDeviceName(),
         pathSeparator = PathUtils.getPathSeparator(),
         host = host,
         port = settings.getInt(SettingsUtils.KEY_FILE_SHARE_PORT, 12040),

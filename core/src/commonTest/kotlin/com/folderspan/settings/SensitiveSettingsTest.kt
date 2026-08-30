@@ -13,7 +13,7 @@ class SensitiveSettingsTest {
     fun leftoverPlaintextSecretsAreScrubbedOnReadAndWrite() {
         val plaintext = createInMemorySettings(
             SettingsUtils.KEY_FILE_SHARE_ACCESS_KEY to "leftover-access-key",
-            SettingsUtils.KEY_DEVICE_NAME to "Desk",
+            SettingsUtils.KEY_APPEARANCE_THEME_MODE to "Dark",
         )
         val vault = MemoryStringSecretVault()
         val settings = SensitiveSettings(plaintext, vault)
@@ -22,8 +22,8 @@ class SensitiveSettingsTest {
         assertFalse(settings.hasKey(SettingsUtils.KEY_FILE_SHARE_ACCESS_KEY))
         assertNull(vault.get(SettingsUtils.KEY_FILE_SHARE_ACCESS_KEY))
         assertFalse(plaintext.hasKey(SettingsUtils.KEY_FILE_SHARE_ACCESS_KEY))
-        assertEquals("Desk", settings.getString(SettingsUtils.KEY_DEVICE_NAME, ""))
-        assertTrue(plaintext.hasKey(SettingsUtils.KEY_DEVICE_NAME))
+        assertEquals("Dark", settings.getString(SettingsUtils.KEY_APPEARANCE_THEME_MODE, ""))
+        assertTrue(plaintext.hasKey(SettingsUtils.KEY_APPEARANCE_THEME_MODE))
 
         settings.putString("auth.accessToken", "new-token")
         assertEquals("new-token", vault.get("auth.accessToken"))
@@ -69,7 +69,6 @@ class SensitiveSettingKeysTest {
         assertTrue(SensitiveSettingKeys.isSensitive(SettingsUtils.KEY_CRYPTO_KEY))
         assertTrue(SensitiveSettingKeys.isSensitive(SettingsUtils.KEY_DATA_ENCRYPTION_KEY_SYNC))
         assertTrue(SensitiveSettingKeys.isSensitive(SettingsUtils.KEY_DEVICE_TLS_PKCS12_PASSWORD))
-        assertFalse(SensitiveSettingKeys.isSensitive(SettingsUtils.KEY_DEVICE_NAME))
         assertFalse(SensitiveSettingKeys.isSensitive(SettingsUtils.KEY_FILE_SHARE_PORT))
         assertFalse(SensitiveSettingKeys.isSensitive("settings.web.secretVault.master"))
         assertFalse(SensitiveSettingKeys.isSensitive("settings.web.secretVault.values"))
@@ -80,7 +79,7 @@ class AesGcmSettingsSecretVaultTest {
     @Test
     fun encryptedVaultDoesNotLeavePlaintextSecretsInBackingStorage() {
         val plaintext = createInMemorySettings(
-            SettingsUtils.KEY_DEVICE_NAME to "Web",
+            SettingsUtils.KEY_APPEARANCE_THEME_MODE to "System",
         )
         val vault = AesGcmSettingsSecretVault(plaintext)
         val settings = SensitiveSettings(plaintext, vault)

@@ -2,6 +2,7 @@ package com.folderspan.pro.core.network
 
 import com.folderspan.PlatformType
 import com.folderspan.createSettings
+import com.folderspan.currentDeviceName
 import com.folderspan.getSocketDevice
 import com.folderspan.utils.SettingsUtils
 
@@ -19,6 +20,6 @@ internal fun runtimeDeviceIdentity(): DeviceIdentity {
         key = socketDevice?.id?.takeIf { it.isNotBlank() }
             ?: settings?.getString(SettingsUtils.KEY_DEVICE_ID, "").orEmpty(),
         name = socketDevice?.name?.takeIf { it.isNotBlank() }
-            ?: settings?.getString(SettingsUtils.KEY_DEVICE_NAME, "").orEmpty(),
+            ?: runCatching { currentDeviceName() }.getOrDefault(""),
     )
 }

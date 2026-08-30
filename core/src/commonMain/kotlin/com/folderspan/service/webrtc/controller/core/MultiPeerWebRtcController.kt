@@ -3,6 +3,7 @@ package com.folderspan.service.webrtc.controller.core
 import com.folderspan.utils.FileAccessPermission
 import com.folderspan.PlatformType
 import com.folderspan.createSettings
+import com.folderspan.currentDeviceName
 import com.folderspan.data.file.FileInfo
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.extensions.formatFileSize
@@ -30,7 +31,6 @@ import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.PathUtils
 import com.folderspan.utils.SettingsUtils.KEY_DEVICE_ID
-import com.folderspan.utils.SettingsUtils.KEY_DEVICE_NAME
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
@@ -1884,10 +1884,11 @@ abstract class MultiPeerWebRtcControllerCore(
         val device = runCatching { getSocketDevice() }.getOrNull()
         return device?.toSignalingDevice(overriddenId = localDeviceId)
             ?: run {
-                val settings = runCatching { createSettings() }.getOrNull()
                 SignalingDevice(
                     id = localDeviceId,
-                    name = settings?.getString(KEY_DEVICE_NAME, "")?.ifBlank { null } ?: PlatformType.name,
+                    name = runCatching { currentDeviceName() }.getOrNull()
+                        ?.ifBlank { null }
+                        ?: PlatformType.name,
                     pathSeparator = PathUtils.getPathSeparator(),
                     type = PlatformType.name
                 )

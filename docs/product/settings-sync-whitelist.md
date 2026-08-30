@@ -28,7 +28,6 @@
 
 | Key | 上传 | 类型 | 默认值 | 页面/功能 | 备注 |
 |---|---|---|---|---|---|
-| `settings.deviceName` | 是 | string | `""` | 设备信息 | 设备展示名称，不包含设备唯一标识。 |
 | `settings.fileShare.enabled` | 是 | boolean | `true` | 文件共享 | 文件共享开关。 |
 | `settings.fileShare.port` | 是 | int | `12040` | 文件共享 | 文件共享端口。 |
 | `settings.fileShare.accessKey` | 是 | string | `{"enabled":false,"value":""}` | 文件共享 | `X-FolderSpan-Key` 访问保护的开关和值；远端较新配置会整体覆盖本机配置。 |
@@ -68,6 +67,8 @@
 | `settings.drawer.show.sync` | 是 | boolean | `true` | 页面 | 显示同步页面入口。 |
 
 ## 不同步的设置
+
+本机设备名不是设置项：应用按平台实时读取或派生名称，不提供编辑入口，也不写入或同步 `settings.deviceName`。
 
 | Key/范围 | 原因 |
 |---|---|

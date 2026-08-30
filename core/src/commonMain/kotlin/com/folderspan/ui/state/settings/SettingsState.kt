@@ -12,7 +12,6 @@ import com.folderspan.utils.SettingsUtils.KEY_APPEARANCE_DYNAMIC_COLOR
 import com.folderspan.utils.SettingsUtils.KEY_APPEARANCE_THEME_MODE
 import com.folderspan.utils.SettingsUtils.KEY_AUTO_CAPTURE_LOGS
 import com.folderspan.utils.SettingsUtils.KEY_DEVICE_ID
-import com.folderspan.utils.SettingsUtils.KEY_DEVICE_NAME
 import com.folderspan.utils.SettingsUtils.KEY_EASY_FILE_SHARE_ALLOW_DEVICE_SHARE
 import com.folderspan.utils.SettingsUtils.KEY_EASY_FILE_SHARE_ALLOW_UPLOAD
 import com.folderspan.utils.SettingsUtils.KEY_EASY_FILE_SHARE_AUTO_APPROVE
@@ -54,9 +53,6 @@ class SettingsState(
     private val appLanguageController: AppLanguageController = AppLanguageController(settings),
 ) {
     private val json = Json { ignoreUnknownKeys = true }
-
-    private val _deviceName = MutableStateFlow(settings.getString(KEY_DEVICE_NAME, ""))
-    val deviceName = _deviceName.asStateFlow()
 
     private val _deviceId = MutableStateFlow(settings.getString(KEY_DEVICE_ID, ""))
     val deviceId = _deviceId.asStateFlow()
@@ -188,15 +184,7 @@ class SettingsState(
         LogCapture.setEnabled(_autoCaptureLogs.value)
     }
 
-    // 保存设备名称
-    fun setDeviceName(value: String) {
-        settings.putString(KEY_DEVICE_NAME, value)
-        _deviceName.value = value
-        notifySettingChanged(KEY_DEVICE_NAME)
-    }
-
     fun reloadFromSettings() {
-        _deviceName.value = settings.getString(KEY_DEVICE_NAME, "")
         _deviceId.value = settings.getString(KEY_DEVICE_ID, "")
         _fileShareEnabled.value = settings.getBoolean(KEY_FILE_SHARE_ENABLED, true)
         _fileSharePort.value = settings.getInt(KEY_FILE_SHARE_PORT, 12040)

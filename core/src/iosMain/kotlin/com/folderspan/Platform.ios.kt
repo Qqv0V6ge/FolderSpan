@@ -20,10 +20,7 @@ private val iosSettings: Settings by lazy {
         plaintext = NSUserDefaultsSettings.Factory().create("FolderSpan"),
         vault = IosKeychainStore,
     )
-    if (!settings.hasKey(SettingsUtils.KEY_DEVICE_NAME)) {
-        val name = UIDevice.currentDevice.name
-        settings.putString(SettingsUtils.KEY_DEVICE_NAME, name.ifEmpty { "iOS" })
-    }
+    removeLegacyStoredDeviceName(settings)
     if (!settings.hasKey(SettingsUtils.KEY_DEVICE_ID)) {
         settings.putString(SettingsUtils.KEY_DEVICE_ID, generateIosDeviceId())
     }
@@ -36,6 +33,8 @@ actual val PlatformType: DeviceType = DeviceType.IOS
 
 actual fun currentOsName(): String = ""
 
+actual fun currentDeviceName(): String = UIDevice.currentDevice.name.ifEmpty { "iOS" }
+
 actual fun getSocketDevice(): SocketDevice {
     val settings = createSettings()
     val host = selectPreferredAdvertisedIpv4Host(
@@ -44,7 +43,7 @@ actual fun getSocketDevice(): SocketDevice {
     )
     return SocketDevice(
         id = settings.getString(SettingsUtils.KEY_DEVICE_ID, ""),
-        name = settings.getString(SettingsUtils.KEY_DEVICE_NAME, ""),
+        name = currentDeviceName(),
         pathSeparator = PathUtils.getPathSeparator(),
         host = host,
         port = settings.getInt(SettingsUtils.KEY_FILE_SHARE_PORT, 12040),
