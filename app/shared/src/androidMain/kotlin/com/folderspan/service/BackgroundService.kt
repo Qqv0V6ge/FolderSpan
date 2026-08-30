@@ -11,6 +11,7 @@ import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import com.folderspan.privileged.PrivilegedFileAccess
+import com.folderspan.shared.R
 import com.folderspan.service.http.server.startBackgroundShareServices
 import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.utils.LogKit
@@ -154,7 +155,7 @@ class BackgroundService : Service() {
         return NotificationCompat.Builder(this, channelId)
             .setContentTitle(AppStrings.app_name)
             .setContentText(AppStrings.android_background_service_running)
-            .setSmallIcon(android.R.drawable.ic_menu_compass)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentIntent(pendingIntent)
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
