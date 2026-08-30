@@ -1,18 +1,6 @@
 package com.folderspan.ui.components.dialog
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.*
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -36,7 +24,7 @@ internal const val FULL_SIZE_FILE_SELECTOR_DIALOG_ACTIONS_TEST_TAG =
 /**
  * 可复用的全尺寸文件选择器弹窗壳。
  *
- * 标题和操作区固定，调用方应把 [com.folderspan.ui.components.file.FileSelector]
+ * 标题和操作区固定，调用方应把 [com.folderspan.ui.components.file.FileSelectorEntryRegion]
  * 放入 [content]；选择器只会滚动自身条目区。弹窗使用全部可用宽高，并应用安全绘制区与 IME 内边距。
  */
 @Composable

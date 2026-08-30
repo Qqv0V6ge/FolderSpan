@@ -28,7 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.device.Device
-import com.folderspan.ui.components.file.FileSelector
+import com.folderspan.ui.components.file.FileSelectorEntryRegion
 import com.folderspan.ui.components.model.FileSelectionUiState
 import com.folderspan.ui.components.model.StringListUiState
 import com.folderspan.utils.scrollToItemAfterFrame
@@ -48,18 +48,18 @@ fun FileShareSelectFilesDialog(
         }
     }
 
-    AlertDialog(
+    FullSizeFileSelectorDialog(
         onDismissRequest = onDismiss,
-        title = { Text(AppStrings.ui_choose_share_files) },
-        text = {
-            FileSelector(
-                openPath = openPath,
-                initialSelectionUiState = FileSelectionUiState(selectedFiles.toList()),
-                onFilesSelected = { selected ->
-                    selectedFiles.clear()
-                    selectedFiles.addAll(selected)
-                }
+        title = {
+            Text(
+                text = AppStrings.ui_choose_share_files,
+                style = MaterialTheme.typography.headlineSmall,
             )
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(AppStrings.ui_cancel)
+            }
         },
         confirmButton = {
             TextButton(
@@ -69,12 +69,16 @@ fun FileShareSelectFilesDialog(
                 Text(AppStrings.ui_add)
             }
         },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(AppStrings.ui_cancel)
-            }
-        }
-    )
+    ) {
+        FileSelectorEntryRegion(
+            openPath = openPath,
+            initialSelectionUiState = FileSelectionUiState(selectedFiles.toList()),
+            onFilesSelected = { selected ->
+                selectedFiles.clear()
+                selectedFiles.addAll(selected)
+            },
+        )
+    }
 }
 
 @Composable

@@ -26,7 +26,7 @@ import com.folderspan.pro.presentation.screen.feedback.LocalFeedbackAttachmentPi
 import com.folderspan.pro.presentation.screen.feedback.LocalFeedbackAttachmentTransferSaver
 import com.folderspan.pro.presentation.screen.feedback.LocalFeedbackDownloadDestinationPicker
 import com.folderspan.pro.presentation.screen.feedback.sanitizeFeedbackAttachmentFileName
-import com.folderspan.ui.components.file.FileSelector
+import com.folderspan.ui.components.file.FileSelectorEntryRegion
 import com.folderspan.ui.components.file.FileSelectorConstraints
 import com.folderspan.ui.components.file.FileSelectorEntryKind
 import com.folderspan.ui.components.model.FileFilterTypeListUiState
@@ -166,7 +166,7 @@ internal fun FeedbackDownloadDestinationPickerDialog(
             ) { Text(AppStrings.ui_confirm) }
         },
     ) {
-        FileSelector(
+        FileSelectorEntryRegion(
             openPath = openPath,
             initialSelectionUiState = FileSelectionUiState(
                 selectedDirectory?.let(::listOf).orEmpty(),
@@ -204,7 +204,7 @@ internal fun FeedbackAttachmentPickerDialog(
             ) { Text(AppStrings.ui_add) }
         },
     ) {
-        FileSelector(
+        FileSelectorEntryRegion(
             openPath = openPath,
             initialSelectionUiState = FileSelectionUiState(
                 selectedFile?.let(::listOf).orEmpty(),

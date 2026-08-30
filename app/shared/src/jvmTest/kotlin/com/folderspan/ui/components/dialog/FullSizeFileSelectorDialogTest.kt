@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.dp
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.ui.components.file.FILE_SELECTOR_GRID_TEST_TAG
 import com.folderspan.ui.components.file.FILE_SELECTOR_LIST_TEST_TAG
-import com.folderspan.ui.components.file.FileSelectorEntryRegion
+import com.folderspan.ui.components.file.FileSelectorEntriesRegion
 import com.folderspan.ui.components.file.FileSelectorEntryUiModel
 import kotlin.test.Test
 import kotlin.test.assertFalse
@@ -89,7 +89,7 @@ class FullSizeFileSelectorDialogTest {
 
     @Composable
     private fun TestSelectorEntries(count: Int) {
-        FileSelectorEntryRegion(
+        FileSelectorEntriesRegion(
             entries = (0 until count).map { index ->
                 val file = FileSimpleInfo(
                     name = "item-$index.txt",

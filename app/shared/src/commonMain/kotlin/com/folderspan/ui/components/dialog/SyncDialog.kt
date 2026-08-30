@@ -2,12 +2,12 @@ package com.folderspan.ui.components.dialog
 
 import strings.AppStrings
 
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import com.folderspan.data.main.DiskBase
-import com.folderspan.ui.components.file.FileSelector
+import com.folderspan.ui.components.file.FileSelectorEntryRegion
 
 @Composable
 fun SyncPathSelectorDialog(
@@ -24,21 +24,18 @@ fun SyncPathSelectorDialog(
         mutableStateOf<String?>(null)
     }
 
-    AlertDialog(
+    FullSizeFileSelectorDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            FileSelector(
-                deskType = deskType,
-                openPath = currentPath,
-                isSingleSelection = true,
-                onFilesSelected = { files ->
-                    selectedItemPath = files.lastOrNull()?.path
-                },
-                onPathChanged = { path ->
-                    currentPath = path
-                }
+        title = {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.headlineSmall,
             )
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(AppStrings.ui_cancel)
+            }
         },
         confirmButton = {
             TextButton(
@@ -48,10 +45,17 @@ fun SyncPathSelectorDialog(
                 Text(AppStrings.ui_complete)
             }
         },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(AppStrings.ui_cancel)
-            }
-        }
-    )
+    ) {
+        FileSelectorEntryRegion(
+            deskType = deskType,
+            openPath = currentPath,
+            isSingleSelection = true,
+            onFilesSelected = { files ->
+                selectedItemPath = files.lastOrNull()?.path
+            },
+            onPathChanged = { path ->
+                currentPath = path
+            },
+        )
+    }
 }

@@ -5,6 +5,7 @@ import strings.AppStrings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -15,7 +16,7 @@ import androidx.compose.ui.unit.dp
 import com.folderspan.data.file.FileFilterType
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.Local
-import com.folderspan.ui.components.file.FileSelector
+import com.folderspan.ui.components.file.FileSelectorEntryRegion
 import com.folderspan.ui.components.model.DeviceRoleOptionsUiState
 import com.folderspan.ui.components.model.FileFilterTypeListUiState
 import com.folderspan.ui.components.model.FileSelectionUiState
@@ -32,26 +33,19 @@ fun DeviceShareSavePathDialog(
     var selectedFolder by remember { mutableStateOf<FileSimpleInfo?>(null) }
     var currentPath by remember(openPath) { mutableStateOf(openPath) }
 
-    AlertDialog(
-        title = { Text(title) },
-        text = {
-            FileSelector(
-                deskType = Local(),
-                openPath = openPath,
-                initialSelectionUiState = FileSelectionUiState(
-                    selectedFolder?.let { folder -> listOf(folder) } ?: emptyList()
-                ),
-                isSingleSelection = true,
-                fileFilterTypesUiState = FileFilterTypeListUiState(listOf(FileFilterType.Folder)),
-                onFilesSelected = { files ->
-                    selectedFolder = files.lastOrNull()
-                },
-                onPathChanged = { path ->
-                    currentPath = path
-                }
+    FullSizeFileSelectorDialog(
+        onDismissRequest = onDismissRequest,
+        title = {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.headlineSmall,
             )
         },
-        onDismissRequest = onDismissRequest,
+        dismissButton = {
+            TextButton(onClick = onCancel) {
+                Text(AppStrings.ui_cancel)
+            }
+        },
         confirmButton = {
             TextButton(
                 onClick = {
@@ -63,12 +57,23 @@ fun DeviceShareSavePathDialog(
                 Text(AppStrings.ui_confirm)
             }
         },
-        dismissButton = {
-            TextButton(onClick = onCancel) {
-                Text(AppStrings.ui_cancel)
-            }
-        }
-    )
+    ) {
+        FileSelectorEntryRegion(
+            deskType = Local(),
+            openPath = openPath,
+            initialSelectionUiState = FileSelectionUiState(
+                selectedFolder?.let { folder -> listOf(folder) } ?: emptyList(),
+            ),
+            isSingleSelection = true,
+            fileFilterTypesUiState = FileFilterTypeListUiState(listOf(FileFilterType.Folder)),
+            onFilesSelected = { files ->
+                selectedFolder = files.lastOrNull()
+            },
+            onPathChanged = { path ->
+                currentPath = path
+            },
+        )
+    }
 }
 
 @Composable

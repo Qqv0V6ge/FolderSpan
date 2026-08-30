@@ -31,7 +31,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
-class FileSelectorEntryRegionTest {
+class FileSelectorEntriesRegionTest {
     @Test
     fun compactWidthUsesInformationDenseList() = runComposeUiTest {
         setContent {
@@ -99,7 +99,7 @@ class FileSelectorEntryRegionTest {
         setContent {
             MaterialTheme {
                 Box(Modifier.width(width).height(240.dp)) {
-                    FileSelectorEntryRegion(
+                    FileSelectorEntriesRegion(
                         entries = files.map { item ->
                             FileSelectorEntryUiModel(
                                 file = item,
@@ -143,7 +143,7 @@ class FileSelectorEntryRegionTest {
         setContent {
             MaterialTheme {
                 Box(Modifier.size(599.dp, 240.dp)) {
-                    FileSelectorEntryRegion(
+                    FileSelectorEntriesRegion(
                         entries = listOf(
                             FileSelectorEntryUiModel(
                                 file = file("large.log", size = 30),
@@ -181,7 +181,7 @@ class FileSelectorEntryRegionTest {
         setContent {
             MaterialTheme {
                 Box(Modifier.size(800.dp, 240.dp)) {
-                    FileSelectorEntryRegion(
+                    FileSelectorEntriesRegion(
                         entries = listOf(
                             FileSelectorEntryUiModel(
                                 file = file("large.log", size = 30),
@@ -215,7 +215,7 @@ class FileSelectorEntryRegionTest {
         setContent {
             MaterialTheme {
                 Box(Modifier.size(800.dp, 240.dp)) {
-                    FileSelectorEntryRegion(
+                    FileSelectorEntriesRegion(
                         entries = listOf(
                             FileSelectorEntryUiModel(
                                 file = directory,
@@ -238,7 +238,7 @@ class FileSelectorEntryRegionTest {
 
     @androidx.compose.runtime.Composable
     private fun TestEntryRegion(entries: List<FileSelectorEntryUiModel>) {
-        FileSelectorEntryRegion(
+        FileSelectorEntriesRegion(
             entries = entries,
             path = "/",
             onActivate = {},

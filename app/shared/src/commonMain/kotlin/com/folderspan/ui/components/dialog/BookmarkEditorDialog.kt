@@ -15,7 +15,7 @@ import com.folderspan.data.file.FileFilterType
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.DiskBase
 import com.folderspan.ui.components.menu.EditableExposedDropdownMenu
-import com.folderspan.ui.components.file.FileSelector
+import com.folderspan.ui.components.file.FileSelectorEntryRegion
 import com.folderspan.ui.components.model.FileFilterTypeListUiState
 import com.folderspan.ui.components.model.FileSelectionUiState
 import com.folderspan.ui.components.model.StringListUiState
@@ -153,31 +153,35 @@ fun PathSelectorDialog(
 ) {
     var selected by remember { mutableStateOf<FileSimpleInfo?>(null) }
 
-    AlertDialog(
+    FullSizeFileSelectorDialog(
         onDismissRequest = onDismiss,
-        title = { Text(AppStrings.ui_select_path) },
-        text = {
-            FileSelector(
-                deskType = deskType,
-                openPath = openPath,
-                initialSelectionUiState = FileSelectionUiState(
-                    selected?.let { item -> listOf(item) } ?: emptyList()
-                ),
-                fileFilterTypesUiState = FileFilterTypeListUiState(listOf(FileFilterType.Folder)),
-                onFilesSelected = { choices ->
-                    selected = choices.lastOrNull()
-                }
+        title = {
+            Text(
+                text = AppStrings.ui_select_path,
+                style = MaterialTheme.typography.headlineSmall,
             )
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(AppStrings.ui_cancel)
+            }
         },
         confirmButton = {
             TextButton(onClick = { onConfirm(selected) }, enabled = selected != null) {
                 Text(AppStrings.ui_ok)
             }
         },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(AppStrings.ui_cancel)
-            }
-        }
-    )
+    ) {
+        FileSelectorEntryRegion(
+            deskType = deskType,
+            openPath = openPath,
+            initialSelectionUiState = FileSelectionUiState(
+                selected?.let { item -> listOf(item) } ?: emptyList(),
+            ),
+            fileFilterTypesUiState = FileFilterTypeListUiState(listOf(FileFilterType.Folder)),
+            onFilesSelected = { choices ->
+                selected = choices.lastOrNull()
+            },
+        )
+    }
 }

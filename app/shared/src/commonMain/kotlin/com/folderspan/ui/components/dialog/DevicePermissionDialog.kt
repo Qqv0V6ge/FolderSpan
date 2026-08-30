@@ -16,7 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.folderspan.data.file.FileFilterType
 import com.folderspan.db.DevicePermission
-import com.folderspan.ui.components.file.FileSelector
+import com.folderspan.ui.components.file.FileSelectorEntryRegion
 import com.folderspan.ui.components.model.FileFilterTypeListUiState
 import com.folderspan.ui.components.model.FileSelectionUiState
 import com.folderspan.utils.FileUtils
@@ -140,28 +140,18 @@ private fun DevicePermissionPathSelectorDialog(
         mutableStateOf(selectedPath.takeIf { it.isNotEmpty() })
     }
 
-    AlertDialog(
+    FullSizeFileSelectorDialog(
         onDismissRequest = onDismiss,
-        title = { Text(AppStrings.ui_select_path) },
-        text = {
-            FileSelector(
-                openPath = currentPath,
-                initialSelectionUiState = FileSelectionUiState(
-                    selectedFolderPath
-                        ?.takeIf { path -> path.isNotEmpty() }
-                        ?.let { path -> FileUtils.getFile(FileAccessPermission.Allowed, path).getOrNull()?.let { file -> listOf(file) } }
-                        ?: emptyList()
-                ),
-                fileFilterTypesUiState = FileFilterTypeListUiState(listOf(FileFilterType.Folder)),
-                selectionFilterTypesUiState = FileFilterTypeListUiState(listOf(FileFilterType.Folder)),
-                isSingleSelection = true,
-                onFilesSelected = { files ->
-                    selectedFolderPath = files.lastOrNull()?.path
-                },
-                onPathChanged = { path ->
-                    currentPath = path
-                }
+        title = {
+            Text(
+                text = AppStrings.ui_select_path,
+                style = MaterialTheme.typography.headlineSmall,
             )
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(AppStrings.ui_cancel)
+            }
         },
         confirmButton = {
             TextButton(
@@ -175,10 +165,24 @@ private fun DevicePermissionPathSelectorDialog(
                 Text(AppStrings.ui_complete)
             }
         },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(AppStrings.ui_cancel)
-            }
-        }
-    )
+    ) {
+        FileSelectorEntryRegion(
+            openPath = currentPath,
+            initialSelectionUiState = FileSelectionUiState(
+                selectedFolderPath
+                    ?.takeIf { path -> path.isNotEmpty() }
+                    ?.let { path -> FileUtils.getFile(FileAccessPermission.Allowed, path).getOrNull()?.let { file -> listOf(file) } }
+                    ?: emptyList(),
+            ),
+            fileFilterTypesUiState = FileFilterTypeListUiState(listOf(FileFilterType.Folder)),
+            selectionFilterTypesUiState = FileFilterTypeListUiState(listOf(FileFilterType.Folder)),
+            isSingleSelection = true,
+            onFilesSelected = { files ->
+                selectedFolderPath = files.lastOrNull()?.path
+            },
+            onPathChanged = { path ->
+                currentPath = path
+            },
+        )
+    }
 }

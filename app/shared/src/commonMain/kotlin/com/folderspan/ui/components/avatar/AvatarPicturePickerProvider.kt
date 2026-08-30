@@ -18,7 +18,7 @@ import com.folderspan.pro.presentation.screen.profile.AvatarPictureOutcome
 import com.folderspan.pro.presentation.screen.profile.AvatarPicturePicker
 import com.folderspan.pro.presentation.screen.profile.LocalAvatarPicturePicker
 import com.folderspan.ui.components.dialog.FullSizeFileSelectorDialog
-import com.folderspan.ui.components.file.FileSelector
+import com.folderspan.ui.components.file.FileSelectorEntryRegion
 import com.folderspan.ui.components.file.FileSelectorConstraintResult
 import com.folderspan.ui.components.file.FileSelectorConstraints
 import com.folderspan.ui.components.file.FileSelectorEntryKind
@@ -249,7 +249,7 @@ internal fun AvatarSourcePickerDialog(
             ) { Text(AppStrings.ui_confirm) }
         },
     ) {
-        FileSelector(
+        FileSelectorEntryRegion(
             openPath = openPath,
             initialSelectionUiState = FileSelectionUiState(
                 selectedFile?.let(::listOf).orEmpty(),
