@@ -13,7 +13,7 @@ enum IosSharedImportCoordinator {
 
             DispatchQueue.main.async {
                 IosDocumentOpenHandlerKt.handleIosShareExtensionFiles(
-                    urls: urls as NSArray
+                    urls: urls
                 )
             }
         }
