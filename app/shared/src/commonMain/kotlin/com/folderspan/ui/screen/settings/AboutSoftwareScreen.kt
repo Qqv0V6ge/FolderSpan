@@ -69,10 +69,13 @@ import com.folderspan.pro.domain.model.AppUpdate
 import com.folderspan.pro.domain.model.AppUpdateChannel
 import com.folderspan.pro.domain.model.AppUpdateSnapshot
 import com.folderspan.pro.domain.model.AppUpdateStatus
+import com.folderspan.ui.components.agreement.AgreementDocumentDialog
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.LocalAppNavigator
 import com.folderspan.ui.navigation.currentOrThrow
+import com.folderspan.ui.screen.onboarding.WelcomeAgreementDocumentType
+import com.folderspan.ui.screen.onboarding.welcomeAgreementDocument
 import com.folderspan.ui.state.settings.SettingsState
 import com.folderspan.utils.currentAppVersion
 import com.folderspan.utils.httpOrHttpsUrlOrNull
@@ -169,9 +172,15 @@ internal fun AboutSoftwareContent(
     val update = snapshot.update
     val openLink = update?.let { httpOrHttpsUrlOrNull(it.link) }
     var showUpdateDialog by remember { mutableStateOf(false) }
+    var selectedDocumentType by remember { mutableStateOf<WelcomeAgreementDocumentType?>(null) }
     var wasChecking by remember { mutableStateOf(false) }
-    LaunchedEffect(snapshot.status, snapshot.update?.id, snapshot.update?.version) {
-        if (wasChecking && snapshot.status == AppUpdateStatus.Newer && snapshot.update != null) {
+    LaunchedEffect(snapshot.status, snapshot.update?.id, snapshot.update?.version, selectedDocumentType) {
+        if (
+            wasChecking &&
+            snapshot.status == AppUpdateStatus.Newer &&
+            snapshot.update != null &&
+            selectedDocumentType == null
+        ) {
             showUpdateDialog = true
         }
         wasChecking = snapshot.status == AppUpdateStatus.Checking
@@ -208,6 +217,10 @@ internal fun AboutSoftwareContent(
                 onOpenLink = onOpenLink,
                 autoCaptureLogs = autoCaptureLogs,
                 onAutoCaptureLogsChange = onAutoCaptureLogsChange,
+                onOpenDocument = { type ->
+                    showUpdateDialog = false
+                    selectedDocumentType = type
+                },
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -218,6 +231,14 @@ internal fun AboutSoftwareContent(
                 notesMaxHeight = if (maxHeight < 480.dp) 160.dp else 320.dp,
                 onOpenLink = onOpenLink,
                 onDismiss = { showUpdateDialog = false },
+            )
+        }
+        selectedDocumentType?.let { type ->
+            val document = welcomeAgreementDocument(type)
+            AgreementDocumentDialog(
+                title = document.title,
+                paragraphs = document.paragraphs,
+                onDismiss = { selectedDocumentType = null },
             )
         }
     }
@@ -235,6 +256,7 @@ private fun AboutSoftwareActionsSection(
     onOpenLink: (String) -> Unit,
     autoCaptureLogs: Boolean,
     onAutoCaptureLogsChange: (Boolean) -> Unit,
+    onOpenDocument: (WelcomeAgreementDocumentType) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier) {
@@ -278,6 +300,22 @@ private fun AboutSoftwareActionsSection(
         }
         AboutSoftwareHistoryItem(
             onOpenHistory = onOpenHistory,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        AboutSoftwareNavigationItem(
+            title = AppStrings.ui_user_agreement,
+            supportingText = AppStrings.settings_about_software_user_agreement_subtitle,
+            testTag = "about-software-user-agreement",
+            onClick = { onOpenDocument(WelcomeAgreementDocumentType.UserAgreement) },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        AboutSoftwareNavigationItem(
+            title = AppStrings.ui_privacy_policy,
+            supportingText = AppStrings.settings_about_software_privacy_policy_subtitle,
+            testTag = "about-software-privacy-policy",
+            onClick = { onOpenDocument(WelcomeAgreementDocumentType.PrivacyPolicy) },
             modifier = Modifier.fillMaxWidth(),
         )
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -356,17 +394,34 @@ internal fun AboutSoftwareHistoryItem(
     onOpenHistory: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    AboutSoftwareNavigationItem(
+        title = AppStrings.settings_about_software_history,
+        supportingText = AppStrings.settings_about_software_history_subtitle,
+        testTag = "about-software-history",
+        onClick = onOpenHistory,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun AboutSoftwareNavigationItem(
+    title: String,
+    supportingText: String,
+    testTag: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     ListItem(
-        headlineContent = { Text(AppStrings.settings_about_software_history) },
-        supportingContent = { Text(AppStrings.settings_about_software_history_subtitle) },
+        headlineContent = { Text(title) },
+        supportingContent = { Text(supportingText) },
         trailingContent = {
             Icon(Icons.Filled.ChevronRight, contentDescription = null)
         },
         colors = aboutSoftwareListItemColors(),
         modifier = modifier
             .heightIn(min = AboutSoftwareTouchTarget)
-            .clickable(onClick = onOpenHistory)
-            .testTag("about-software-history")
+            .clickable(onClick = onClick)
+            .testTag(testTag)
             .semantics { role = Role.Button },
     )
 }

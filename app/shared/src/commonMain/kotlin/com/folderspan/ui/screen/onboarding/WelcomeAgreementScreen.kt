@@ -22,6 +22,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.folderspan.composeapp.generated.resources.Res
+import com.folderspan.ui.components.agreement.AgreementDocumentDialog
 import com.folderspan.ui.components.scaffold.AppScaffold
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.utils.SettingsUtils
@@ -71,8 +72,10 @@ class WelcomeAgreementScreen(
         }
 
         selectedDocumentType?.let { type ->
-            WelcomeAgreementDocumentDialog(
-                document = welcomeAgreementDocument(type),
+            val document = welcomeAgreementDocument(type)
+            AgreementDocumentDialog(
+                title = document.title,
+                paragraphs = document.paragraphs,
                 onDismiss = { selectedDocumentType = null }
             )
         }
@@ -448,36 +451,4 @@ private fun AgreementConsent(
             }
         }
     }
-}
-
-@Composable
-private fun WelcomeAgreementDocumentDialog(
-    document: WelcomeAgreementDocument,
-    onDismiss: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(document.title) },
-        text = {
-            Column(
-                modifier = Modifier
-                    .heightIn(max = 320.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                document.paragraphs.forEachIndexed { index, paragraph ->
-                    Text(
-                        text = "${index + 1}. $paragraph",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(AppStrings.ui_got_it)
-            }
-        }
-    )
 }

@@ -34,11 +34,20 @@ class WelcomeAgreementScreenTest : ChineseLocalizationTest() {
 
         assertEquals(AppStrings.ui_user_agreement, userAgreement.title)
         assertEquals(AppStrings.ui_privacy_policy, privacyPolicy.title)
+        assertEquals(15, userAgreement.paragraphs.size)
+        assertEquals(20, privacyPolicy.paragraphs.size)
+        assertTrue(userAgreement.paragraphs.contains(AppStrings.agreement_user_instructions_and_automation))
+        assertTrue(userAgreement.paragraphs.contains(AppStrings.agreement_user_remote_services))
+        assertTrue(privacyPolicy.paragraphs.contains(AppStrings.agreement_privacy_mcp))
+        assertTrue(privacyPolicy.paragraphs.contains(AppStrings.agreement_privacy_logs))
         assertTrue(combinedText.contains(AppStrings.ui_test_welcome_agreement_screen_local_file))
         assertTrue(combinedText.contains(AppStrings.ui_test_welcome_agreement_screen_local_network))
-        assertTrue(combinedText.contains(AppStrings.ui_third_party_network_disk))
+        assertTrue(combinedText.contains("FTP"))
+        assertTrue(combinedText.contains("WebRTC"))
+        assertTrue(combinedText.contains("MCP"))
         assertTrue(combinedText.contains(AppStrings.ui_test_welcome_agreement_screen_active))
         assertTrue(combinedText.contains(AppStrings.ui_test_welcome_agreement_screen_do_not_automatically_upload))
+        assertFalse(combinedText.contains("proMain"))
     }
 
     @Test

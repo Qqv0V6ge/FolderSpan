@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.v2.runComposeUiTest
 import com.folderspan.data.main.device.DeviceType
 import com.folderspan.pro.domain.model.AppUpdate
@@ -45,7 +46,9 @@ class AboutSoftwareScreenTest : ChineseLocalizationTest() {
         onAllNodesWithTag("about-software-check").assertCountEquals(0)
         onAllNodesWithTag("about-software-channel").assertCountEquals(0)
         onNodeWithTag("about-software-history").assertIsDisplayed()
-        onNodeWithTag("about-software-auto-capture").assertIsDisplayed()
+        onNodeWithTag("about-software-user-agreement").assertIsDisplayed()
+        onNodeWithTag("about-software-privacy-policy").assertIsDisplayed()
+        onNodeWithTag("about-software-auto-capture").performScrollTo().assertIsDisplayed()
         onNodeWithTag("about-software-auto-capture-switch").assertIsDisplayed()
     }
 
@@ -197,7 +200,7 @@ class AboutSoftwareScreenTest : ChineseLocalizationTest() {
             }
         }
 
-        onNodeWithTag("about-software-auto-capture").assertIsDisplayed()
+        onNodeWithTag("about-software-auto-capture").performScrollTo().assertIsDisplayed()
         onNodeWithTag("about-software-auto-capture-switch").assertIsDisplayed().performClick()
         assertEquals(listOf(true), toggles)
         assertEquals(emptyList(), checks)
@@ -282,6 +285,28 @@ class AboutSoftwareScreenTest : ChineseLocalizationTest() {
             ),
             opened,
         )
+    }
+
+    @Test
+    fun legalDocumentsCanBeReviewedFromAboutSoftware() = runComposeUiTest {
+        setContent {
+            MaterialTheme {
+                AboutSoftwareContent(
+                    version = "1.2.3",
+                    showCheck = false,
+                    snapshot = AppUpdateSnapshot(),
+                    onCheck = {},
+                    onOpenLink = {},
+                )
+            }
+        }
+
+        onNodeWithTag("about-software-user-agreement").performClick()
+        onNodeWithText(AppStrings.agreement_user_scope, substring = true).assertIsDisplayed()
+        onNodeWithText(AppStrings.ui_got_it).performClick()
+
+        onNodeWithTag("about-software-privacy-policy").performClick()
+        onNodeWithText(AppStrings.agreement_privacy_scope, substring = true).assertIsDisplayed()
     }
 
     @Test
