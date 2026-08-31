@@ -35,6 +35,8 @@
 
 ## 共享审批短轮询
 - 设备共享审批使用 `/api/share/heartbeat` 的短轮询（约 1s），不再使用 SSE。
+- 原生端将该路由放在独立、证书钉扎的 TLS HTTP 审批监听器上（默认 `12042`），端口通过 LAN beacon / Session Identify 发布；禁止把 HTTP 心跳发往只接受 ALPN `folderspan/1` 的 Session 端口（默认 `12040`）。
+- 当前协议处于开发阶段，不保留旧端点兼容：审批端口缺失、非法或与 Session 端口相同时直接拒绝，禁止回退复用 Session 端口。
 - 客户端在收到 `COMPLETED`/`REJECTED`/`ERROR` 后停止轮询，`WAITING` 继续轮询。
 
 ## Protobuf 顶层响应约束（必须遵守）

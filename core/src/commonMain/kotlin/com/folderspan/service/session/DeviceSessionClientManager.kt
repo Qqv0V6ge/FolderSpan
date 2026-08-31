@@ -134,7 +134,6 @@ internal suspend fun identifyDeviceSessionEndpoint(
         }
         device.withCopy(
             host = host,
-            port = port,
             transportType = DeviceTransportType.Session,
             httpsPort = port,
             tlsFingerprintSha256 = fingerprint,
@@ -174,7 +173,7 @@ class DeviceSessionClientManager : KoinComponent {
         connectDevice: SocketDevice,
         allowChangedTrustedCertificate: Boolean = false,
         accountDeviceAuthorization: Boolean = false,
-    ) {
+    ): Boolean {
         val tlsFingerprint = connectDevice.normalizedTlsFingerprint()
         LogKit.i(
             AppStrings.ui_device_session_connection_id_arg0_host_arg1.format(arg0 = (connectDevice.id), arg1 = (connectDevice.host)) +
@@ -225,7 +224,7 @@ class DeviceSessionClientManager : KoinComponent {
                     upsertSocketDevice(connectDevice, resolvedConnectType, token = "", manager = null)
                 }
                 session.close()
-                return
+                return false
             }
             TrustedDeviceCertificateStore.save(connectDevice.id, tlsFingerprint)
             if (connectResponse.authorizationMode == DeviceConnectAuthorizationMode.ACCOUNT_DEVICE) {
@@ -278,6 +277,7 @@ class DeviceSessionClientManager : KoinComponent {
             }
             deviceState.markHttpDeviceSeen(connectDevice.id)
             LogKit.i(AppStrings.ui_device_session_is_bound_id_arg0.format(arg0 = (connectDevice.id)))
+            return true
         } catch (error: Throwable) {
             LogKit.e(AppStrings.ui_device_session_connection_failed_id_arg0_message_arg1.format(arg0 = (connectDevice.id), arg1 = (error.message).toString()), error)
             cleanupMessageEndpoint()
@@ -338,6 +338,7 @@ class DeviceSessionClientManager : KoinComponent {
         }
         val unsignedRequest = DeviceConnectRequest(
             device = selfDevice,
+            shareNonce = connectDevice.shareConnectNonce,
             authorizationMode = authorizationMode,
         )
         val unsignedPayloadSha256 = ProtoBufCodec.encode(unsignedRequest).accountDeviceSha256()

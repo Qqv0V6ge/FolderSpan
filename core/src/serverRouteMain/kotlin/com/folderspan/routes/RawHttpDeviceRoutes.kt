@@ -173,6 +173,16 @@ internal suspend fun RawHttpApiDispatcher.evaluateDeviceConnect(
         LogKit.w(AppStrings.ui_device_connection_rejected_authorization_mode_mismatch)
         return DeviceConnectResponse(REJECTED, "", DeviceConnectAuthorizationMode.STANDARD)
     }
+    if (body.shareNonce.isNotBlank()) {
+        val grant = deviceState.consumeAllowedDeviceShareConnection(device, body.shareNonce)
+            ?: return DeviceConnectResponse(REJECTED, "", DeviceConnectAuthorizationMode.STANDARD)
+        val roleId = resolveAutoAuthorizeRoleId(
+            SettingsUtils.getLong(SettingsUtils.KEY_FILE_SHARE_AUTO_AUTHORIZE_ROLE_ID, 2L)
+        ) ?: return DeviceConnectResponse(REJECTED, "", DeviceConnectAuthorizationMode.STANDARD)
+        issueDeviceToken(device, token, roleId, requestFingerprint, body.identityProof)
+        deviceCertificateState.setDeviceSharePathScope(token, grant.pathScope)
+        return DeviceConnectResponse(APPROVED, token, DeviceConnectAuthorizationMode.STANDARD)
+    }
     val proofVerification = if (!accountAuthorizationRequested || !accountFeatureEnabled) {
         AccountDeviceProofVerification.Missing
     } else {

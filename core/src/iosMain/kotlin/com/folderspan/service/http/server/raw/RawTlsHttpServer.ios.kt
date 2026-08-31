@@ -5,6 +5,8 @@ import strings.AppStrings
 import com.folderspan.routes.*
 import com.folderspan.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_HEADER
 import com.folderspan.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_VERSION
+import com.folderspan.service.http.server.LinkShareRawHttpServer
+import com.folderspan.service.http.server.defaultDeviceShareApprovalPort
 import com.folderspan.service.http.tls.DeviceTlsIdentity
 import com.folderspan.service.session.DeviceLanBeaconAdvertiser
 import com.folderspan.service.session.DeviceSessionByteChannel
@@ -29,6 +31,11 @@ import platform.posix.*
 class RawTlsHttpServer {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val dispatcher = RawHttpApiDispatcher()
+    private val shareApprovalServer = LinkShareRawHttpServer(
+        scheme = "https",
+        maxRequestBodyBytes = DEVICE_SHARE_APPROVAL_MAX_REQUEST_BODY_BYTES,
+        handler = dispatcher::dispatchDeviceShareApproval,
+    )
     private val clientSemaphore = Semaphore(MAX_CONCURRENT_CLIENTS)
     private val routeCapacity = RawHttpRouteCapacity(
         maxControlRequests = MAX_CONCURRENT_CONTROL_REQUESTS,
@@ -55,6 +62,7 @@ class RawTlsHttpServer {
         }
         serverContext = context
         serverFd = fd
+        shareApprovalServer.start(defaultDeviceShareApprovalPort(port))
         beaconAdvertiser.start(port)
         acceptJob = scope.launch {
             try {
@@ -91,6 +99,7 @@ class RawTlsHttpServer {
     }
 
     suspend fun stop() {
+        runCatching { shareApprovalServer.stop() }
         val fd = serverFd
         serverFd = INVALID_FD
         if (fd >= 0) close(fd)

@@ -17,6 +17,8 @@ import com.folderspan.service.data.CreateDirectoryRequest
 import com.folderspan.service.data.ListRequest
 import com.folderspan.testing.grantTestAdministratorAccess
 import com.folderspan.ui.state.device.DeviceCertificateState
+import com.folderspan.ui.state.device.DeviceSharePathGrant
+import com.folderspan.ui.state.device.DeviceSharePathScope
 import com.folderspan.ui.state.device.DeviceTokenFingerprint
 import com.folderspan.ui.state.file.DrawerBookmarkType
 import com.folderspan.utils.DatabaseReady
@@ -38,6 +40,43 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
 class DevicePathServiceTest {
+    @Test
+    fun deviceShareScopeFiltersParentListingAndExposesSharedRoots() = runBlocking {
+        val database = createInMemoryDatabase()
+        val certificateState = DeviceCertificateState(database)
+        val service = DevicePathService(certificateState) { "local-device" }
+        val token = "share-scope-token"
+        val parent = Files.createTempDirectory("device-share-path-scope")
+        val shared = Files.createDirectory(parent.resolve("shared"))
+        Files.writeString(shared.resolve("photo.jpg"), "photo")
+        Files.writeString(parent.resolve("private.txt"), "private")
+        try {
+            certificateState.setTokenPermission(token, 1L)
+            certificateState.setDeviceSharePathScope(
+                token,
+                DeviceSharePathScope(
+                    listOf(DeviceSharePathGrant(shared.absolutePathString(), isDirectory = true))
+                ),
+            )
+
+            val parentEntries = service.list(token, ListRequest(parent.absolutePathString()))
+                .getOrThrow()
+                .values
+                .flatten()
+            val sharedEntries = service.list(token, ListRequest(shared.absolutePathString()))
+                .getOrThrow()
+                .values
+                .flatten()
+            val roots = service.rootPaths(token).getOrThrow()
+
+            assertEquals(listOf("shared"), parentEntries.map { entry -> entry.name })
+            assertEquals(listOf("photo.jpg"), sharedEntries.map { entry -> entry.name })
+            assertEquals(listOf(shared.absolutePathString()), roots.map { root -> root.path })
+        } finally {
+            parent.toFile().deleteRecursively()
+        }
+    }
+
     @Test
     fun webRtcPeerTokenIsBoundToTheApprovedDevice() {
         val database = createInMemoryDatabase()

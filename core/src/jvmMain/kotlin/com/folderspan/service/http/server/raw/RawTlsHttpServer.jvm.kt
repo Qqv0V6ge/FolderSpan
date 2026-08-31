@@ -5,6 +5,8 @@ import strings.AppStrings
 import com.folderspan.routes.*
 import com.folderspan.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_HEADER
 import com.folderspan.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_VERSION
+import com.folderspan.service.http.server.LinkShareRawHttpServer
+import com.folderspan.service.http.server.defaultDeviceShareApprovalPort
 import com.folderspan.service.http.tls.DeviceTlsIdentity
 import com.folderspan.service.http.tls.restrictToModernTls
 import com.folderspan.service.session.DEVICE_SESSION_ALPN
@@ -28,6 +30,11 @@ import javax.net.ssl.SSLSocket
 class RawTlsHttpServer {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val dispatcher = RawHttpApiDispatcher()
+    private val shareApprovalServer = LinkShareRawHttpServer(
+        scheme = "https",
+        maxRequestBodyBytes = DEVICE_SHARE_APPROVAL_MAX_REQUEST_BODY_BYTES,
+        handler = dispatcher::dispatchDeviceShareApproval,
+    )
     private val clientSemaphore = Semaphore(MAX_CONCURRENT_CLIENTS)
     private val routeCapacity = RawHttpRouteCapacity(
         maxControlRequests = MAX_CONCURRENT_CONTROL_REQUESTS,
@@ -62,6 +69,7 @@ class RawTlsHttpServer {
                 )
                 startPlainHttpServer(internalHttpPort)
                 startTlsHttpServer(internalTlsPort)
+                shareApprovalServer.start(defaultDeviceShareApprovalPort(port), tls = true)
                 beaconAdvertiser.start(port)
                 LogKit.i(AppStrings.ui_raw_tls_http_file_sharing_service_starts_listening_arg0.format(arg0 = (port).toString()))
             }
@@ -146,6 +154,7 @@ class RawTlsHttpServer {
     suspend fun stop() {
         val jobs = withContext(NonCancellable + Dispatchers.IO) {
             runCatching { schemeSwitchingProxy.stop() }
+            runCatching { shareApprovalServer.stop() }
             beaconAdvertiser.stop()
             val plainSocket = plainServerSocket
             plainServerSocket = null

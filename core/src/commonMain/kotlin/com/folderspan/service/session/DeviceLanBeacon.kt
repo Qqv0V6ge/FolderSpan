@@ -30,17 +30,20 @@ internal data class DeviceLanBeacon(
     @ProtoNumber(8) val issuedAtEpochSeconds: Long,
     @ProtoNumber(9) val signature: String = "",
     @ProtoNumber(10) val pathSeparator: String = "/",
+    @ProtoNumber(11) val approvalPort: Int,
 )
 
 internal object DeviceLanBeacons {
     fun create(
         device: SocketDevice,
-        sessionPort: Int = device.httpsPort.takeIf { item -> item > 0 } ?: device.port,
+        sessionPort: Int = device.httpsPort,
         nowEpochSeconds: Long = Clock.System.now().epochSeconds,
     ): DeviceLanBeacon? {
         val fingerprint = currentDeviceTlsFingerprint()
         val publicKeyPem = DeviceTlsIdentity.publicKeyPem()?.trim().orEmpty()
         if (fingerprint.isBlank() || publicKeyPem.isBlank() || device.id.isBlank()) return null
+        val approvalPort = device.port
+        if (!validDistinctPorts(sessionPort = sessionPort, approvalPort = approvalPort)) return null
         val unsigned = DeviceLanBeacon(
             deviceId = device.id,
             name = device.name,
@@ -51,6 +54,7 @@ internal object DeviceLanBeacons {
             publicKeyPem = publicKeyPem,
             issuedAtEpochSeconds = nowEpochSeconds,
             pathSeparator = device.pathSeparator,
+            approvalPort = approvalPort,
         )
         val signature = DeviceTlsIdentity.signSha256WithRsa(unsigned.canonicalPayload())?.takeIf(String::isNotBlank)
             ?: return null
@@ -66,6 +70,7 @@ internal object DeviceLanBeacons {
     fun verify(beacon: DeviceLanBeacon, nowEpochSeconds: Long = Clock.System.now().epochSeconds): Boolean {
         if (beacon.protocol != DEVICE_SESSION_ALPN) return false
         if (beacon.deviceId.isBlank() || beacon.fingerprintSha256.isBlank() || beacon.publicKeyPem.isBlank()) return false
+        if (!validDistinctPorts(beacon.sessionPort, beacon.approvalPort)) return false
         if (kotlin.math.abs(nowEpochSeconds - beacon.issuedAtEpochSeconds) > DEVICE_LAN_BEACON_MAX_AGE_SECONDS) return false
         return DeviceTlsIdentity.verifySha256WithRsa(
             publicKeyPem = beacon.publicKeyPem,
@@ -75,12 +80,15 @@ internal object DeviceLanBeacons {
     }
 
     fun toSocketDevice(beacon: DeviceLanBeacon, host: String): SocketDevice {
+        require(validDistinctPorts(beacon.sessionPort, beacon.approvalPort)) {
+            "LAN beacon must advertise distinct valid Session and share approval ports"
+        }
         return SocketDevice(
             id = beacon.deviceId,
             name = beacon.name,
             pathSeparator = beacon.pathSeparator.ifBlank { "/" },
             host = host,
-            port = beacon.sessionPort,
+            port = beacon.approvalPort,
             type = beacon.type,
             transportType = DeviceTransportType.Session,
             httpsPort = beacon.sessionPort,
@@ -89,7 +97,7 @@ internal object DeviceLanBeacons {
     }
 
     private fun DeviceLanBeacon.canonicalPayload(): ByteArray = buildString {
-        append("folderspan-lan-beacon-v1\n")
+        append("folderspan-lan-beacon-v2\n")
         append("device=").append(deviceId.trim()).append('\n')
         append("name=").append(name.trim()).append('\n')
         append("type=").append(type.name).append('\n')
@@ -97,7 +105,12 @@ internal object DeviceLanBeacons {
         append("fingerprint=").append(normalizeTlsFingerprintSha256(fingerprintSha256)).append('\n')
         append("protocol=").append(protocol).append('\n')
         append("issuedAt=").append(issuedAtEpochSeconds).append('\n')
+        append("approvalPort=").append(approvalPort).append('\n')
     }.encodeToByteArray()
+
+    private fun validDistinctPorts(sessionPort: Int, approvalPort: Int): Boolean {
+        return sessionPort in 1..65535 && approvalPort in 1..65535 && sessionPort != approvalPort
+    }
 }
 
 internal fun isLinkOrSiteLocalHost(host: String): Boolean {

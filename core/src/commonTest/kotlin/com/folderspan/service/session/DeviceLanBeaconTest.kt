@@ -1,8 +1,16 @@
 package com.folderspan.service.session
 
 import com.folderspan.data.main.device.DeviceType
+import com.folderspan.service.http.server.defaultDeviceShareApprovalPort
+import com.folderspan.utils.ProtoBufCodec
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.protobuf.ProtoNumber
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class DeviceLanBeaconTest {
@@ -40,8 +48,68 @@ class DeviceLanBeaconTest {
             publicKeyPem = "pem",
             issuedAtEpochSeconds = 1L,
             signature = "sig",
+            approvalPort = 12042,
         )
         assertFalse(DeviceLanBeacons.verify(beacon, nowEpochSeconds = 1L))
+    }
+
+    @Test
+    fun beaconKeepsApprovalAndSessionPortsSeparate() {
+        val beacon = DeviceLanBeacon(
+            deviceId = "peer-1",
+            name = "Phone",
+            type = DeviceType.Android,
+            sessionPort = 12040,
+            fingerprintSha256 = "ABC",
+            publicKeyPem = "pem",
+            issuedAtEpochSeconds = 1L,
+            signature = "sig",
+            approvalPort = 12042,
+        )
+
+        val decoded = ProtoBufCodec.decode<DeviceLanBeacon>(DeviceLanBeacons.encode(beacon))
+        val device = DeviceLanBeacons.toSocketDevice(decoded, "192.168.10.20")
+
+        assertTrue(device.port != device.httpsPort)
+        assertEquals(12042, device.port)
+        assertEquals(12040, device.httpsPort)
+        assertEquals(12042, defaultDeviceShareApprovalPort(12040))
+    }
+
+    @Test
+    fun beaconWithoutApprovalPortIsRejectedInsteadOfFallingBackToSessionPort() {
+        val legacyBeacon = LegacyDeviceLanBeacon(
+            deviceId = "peer-1",
+            name = "Phone",
+            type = DeviceType.Android,
+            sessionPort = 12040,
+            fingerprintSha256 = "ABC",
+            publicKeyPem = "pem",
+            issuedAtEpochSeconds = 1L,
+            signature = "sig",
+        )
+
+        assertNull(DeviceLanBeacons.decode(ProtoBufCodec.encode(legacyBeacon)))
+    }
+
+    @Test
+    fun beaconReusingSessionPortAsApprovalPortIsRejected() {
+        val beacon = DeviceLanBeacon(
+            deviceId = "peer-1",
+            name = "Phone",
+            type = DeviceType.Android,
+            sessionPort = 12040,
+            fingerprintSha256 = "ABC",
+            publicKeyPem = "pem",
+            issuedAtEpochSeconds = 1L,
+            signature = "sig",
+            approvalPort = 12040,
+        )
+
+        assertFalse(DeviceLanBeacons.verify(beacon, nowEpochSeconds = 1L))
+        assertFailsWith<IllegalArgumentException> {
+            DeviceLanBeacons.toSocketDevice(beacon, "192.168.10.20")
+        }
     }
 
     @Test
@@ -90,3 +158,18 @@ class DeviceLanBeaconTest {
         )
     }
 }
+
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+private data class LegacyDeviceLanBeacon(
+    @ProtoNumber(1) val deviceId: String,
+    @ProtoNumber(2) val name: String,
+    @ProtoNumber(3) val type: DeviceType,
+    @ProtoNumber(4) val sessionPort: Int,
+    @ProtoNumber(5) val fingerprintSha256: String,
+    @ProtoNumber(6) val protocol: String = DEVICE_SESSION_ALPN,
+    @ProtoNumber(7) val publicKeyPem: String = "",
+    @ProtoNumber(8) val issuedAtEpochSeconds: Long,
+    @ProtoNumber(9) val signature: String = "",
+    @ProtoNumber(10) val pathSeparator: String = "/",
+)

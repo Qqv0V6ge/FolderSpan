@@ -6,6 +6,7 @@ import com.folderspan.data.main.device.DeviceType
 import com.folderspan.security.TinkEncryption
 import com.folderspan.service.data.ConnectType
 import com.folderspan.service.data.SocketDevice
+import com.folderspan.service.http.server.defaultDeviceShareApprovalPort
 import com.folderspan.service.http.tls.currentDeviceTlsFingerprint
 import com.folderspan.settings.DataStoreSettings
 import com.folderspan.utils.PathUtils
@@ -50,13 +51,14 @@ actual fun currentDeviceName(): String = "${Build.MODEL}-Android"
 
 actual fun getSocketDevice(): SocketDevice {
     val settings = createSettings()
+    val sessionPort = settings.getInt(SettingsUtils.KEY_FILE_SHARE_PORT, 12040)
     return SocketDevice(
         id = settings.getString(SettingsUtils.KEY_DEVICE_ID, ""),
         name = currentDeviceName(),
         pathSeparator = PathUtils.getPathSeparator(),
         host = getLocalHostAddress(),
-        port = settings.getInt(SettingsUtils.KEY_FILE_SHARE_PORT, 12040),
-        httpsPort = settings.getInt(SettingsUtils.KEY_FILE_SHARE_PORT, 12040),
+        port = defaultDeviceShareApprovalPort(sessionPort),
+        httpsPort = sessionPort,
         tlsFingerprintSha256 = currentDeviceTlsFingerprint(),
         type = PlatformType,
         connectType = ConnectType.UnConnect

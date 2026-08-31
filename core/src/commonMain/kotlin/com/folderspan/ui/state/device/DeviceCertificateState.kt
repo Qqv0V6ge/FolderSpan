@@ -3,6 +3,7 @@ package com.folderspan.ui.state.device
 import com.folderspan.utils.FileAccessPermission
 import strings.AppStrings
 
+import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.db.FolderSpanDatabase
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.PathUtils
@@ -21,7 +22,9 @@ class DeviceCertificateState(private val database: FolderSpanDatabase) {
         // Map<token, 设备ID>，避免并发遍历 map
         val tokenDeviceIds: Map<String, String> = emptyMap(),
         // Map<token, 鉴权指纹>
-        val tokenFingerprints: Map<String, DeviceTokenFingerprint> = emptyMap()
+        val tokenFingerprints: Map<String, DeviceTokenFingerprint> = emptyMap(),
+        // Map<token, 原生设备分享只读路径作用域>
+        val deviceSharePathScopes: Map<String, DeviceSharePathScope> = emptyMap(),
     )
 
     private val authState = MutableStateFlow(AuthState())
@@ -103,7 +106,8 @@ class DeviceCertificateState(private val database: FolderSpanDatabase) {
             val token = state.deviceTokens[deviceId] ?: return@update state
             state.copy(
                 permissions = state.permissions - token,
-                tokenFingerprints = state.tokenFingerprints - token
+                tokenFingerprints = state.tokenFingerprints - token,
+                deviceSharePathScopes = state.deviceSharePathScopes - token,
             )
         }
     }
@@ -122,7 +126,8 @@ class DeviceCertificateState(private val database: FolderSpanDatabase) {
                 nextState = nextState.copy(
                     permissions = nextState.permissions - token,
                     tokenDeviceIds = nextState.tokenDeviceIds - token,
-                    tokenFingerprints = nextState.tokenFingerprints - token
+                    tokenFingerprints = nextState.tokenFingerprints - token,
+                    deviceSharePathScopes = nextState.deviceSharePathScopes - token,
                 )
             }
             nextState
@@ -138,6 +143,17 @@ class DeviceCertificateState(private val database: FolderSpanDatabase) {
 
     fun hasTokenFingerprint(token: String): Boolean {
         return authState.value.tokenFingerprints.containsKey(token)
+    }
+
+    fun setDeviceSharePathScope(token: String, scope: DeviceSharePathScope) {
+        authState.update { state ->
+            if (!state.permissions.containsKey(token)) return@update state
+            state.copy(deviceSharePathScopes = state.deviceSharePathScopes + (token to scope))
+        }
+    }
+
+    fun getDeviceSharePathScope(token: String): DeviceSharePathScope? {
+        return authState.value.deviceSharePathScopes[token]
     }
 
     /**
@@ -186,7 +202,13 @@ class DeviceCertificateState(private val database: FolderSpanDatabase) {
         path: String,
         permission: String,
     ): Boolean {
-        val roleId = authState.value.permissions[token] ?: return true
+        val state = authState.value
+        val roleId = state.permissions[token] ?: return true
+        val shareScope = state.deviceSharePathScopes[token]
+        if (shareScope != null) {
+            if (permission != "read") return true
+            return !isSafeDeviceShareContentPath(fileAccessPermission, shareScope, path)
+        }
 
         val rolePermissions = withContext(Dispatchers.Default) {
             database.deviceRoleDevicePermissionQueries
@@ -244,6 +266,44 @@ class DeviceCertificateState(private val database: FolderSpanDatabase) {
         }
 
         return firstOrNull == null
+    }
+
+    fun isDeviceShareListingAllowed(token: String, path: String): Boolean {
+        val scope = authState.value.deviceSharePathScopes[token] ?: return true
+        return scope.allowsListingPath(path)
+    }
+
+    fun filterDeviceShareListing(token: String, entries: List<FileSimpleInfo>): List<FileSimpleInfo> {
+        val scope = authState.value.deviceSharePathScopes[token] ?: return entries
+        return scope.filterListing(entries)
+    }
+
+    fun deviceShareRootPaths(token: String): List<String>? {
+        val scope = authState.value.deviceSharePathScopes[token] ?: return null
+        return scope.grants.map { grant -> grant.path }.distinct()
+    }
+
+    private fun isSafeDeviceShareContentPath(
+        fileAccessPermission: FileAccessPermission,
+        scope: DeviceSharePathScope,
+        path: String,
+    ): Boolean {
+        val grant = scope.matchingContentGrant(path) ?: return false
+        if (PathUtils.isSymbolicLink(fileAccessPermission, path)) return false
+        val canonicalPath = PathUtils.resolveCanonicalPath(fileAccessPermission, path) ?: return false
+        if (normalizeDeviceSharePath(canonicalPath) != normalizeDeviceSharePath(path)) return false
+        return if (grant.isDirectory) {
+            val canonicalRoot = PathUtils.resolveCanonicalPath(fileAccessPermission, grant.path) ?: return false
+            if (normalizeDeviceSharePath(canonicalRoot) != grant.path) return false
+            PathUtils.isPathWithinRoot(
+                permission = fileAccessPermission,
+                rootPath = grant.path,
+                targetPath = path,
+                allowNonExistentLeaf = false,
+            )
+        } else {
+            normalizeDeviceSharePath(path) == grant.path
+        }
     }
 
     /**
@@ -370,7 +430,8 @@ class DeviceCertificateState(private val database: FolderSpanDatabase) {
             permissions = state.permissions - token,
             deviceTokens = if (deviceId == null) state.deviceTokens else state.deviceTokens - deviceId,
             tokenDeviceIds = state.tokenDeviceIds - token,
-            tokenFingerprints = state.tokenFingerprints - token
+            tokenFingerprints = state.tokenFingerprints - token,
+            deviceSharePathScopes = state.deviceSharePathScopes - token,
         )
     }
 

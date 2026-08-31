@@ -30,6 +30,8 @@ class DeviceSessionIdentityBootstrapTest {
                             id = "remote-device",
                             name = "Remote",
                             pathSeparator = "/",
+                            port = 12042,
+                            httpsPort = 12040,
                             type = DeviceType.JVM,
                             connectType = ConnectType.UnConnect,
                             tlsFingerprintSha256 = FINGERPRINT,
@@ -49,6 +51,7 @@ class DeviceSessionIdentityBootstrapTest {
 
                 assertEquals("remote-device", identified.id)
                 assertEquals("10.0.0.226", identified.host)
+                assertEquals(12042, identified.port)
                 assertEquals(12040, identified.httpsPort)
                 assertEquals(FINGERPRINT, identified.tlsFingerprintSha256)
             } finally {

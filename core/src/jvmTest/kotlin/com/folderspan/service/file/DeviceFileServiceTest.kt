@@ -17,6 +17,8 @@ import com.folderspan.service.http.client.HttpRouteClientManager
 import com.folderspan.service.operation.OperationParallelismConfig
 import com.folderspan.testing.grantTestAdministratorAccess
 import com.folderspan.ui.state.device.DeviceCertificateState
+import com.folderspan.ui.state.device.DeviceSharePathGrant
+import com.folderspan.ui.state.device.DeviceSharePathScope
 import com.folderspan.ui.state.file.DrawerBookmarkType
 import com.folderspan.utils.DatabaseReady
 import com.folderspan.utils.SettingsUtils
@@ -33,6 +35,44 @@ import kotlin.test.*
 import kotlin.time.Duration.Companion.milliseconds
 
 class DeviceFileServiceTest {
+    @Test
+    fun deviceShareScopeAllowsReadsOnlyAndRejectsUnsharedOrSymbolicLinkPaths() = runBlocking {
+        val database = createInMemoryDatabase()
+        val certificateState = DeviceCertificateState(database)
+        val service = DeviceFileService(certificateState) { "device-a" }
+        val token = "share-file-scope-token"
+        val parent = Files.createTempDirectory("device-share-file-scope")
+        val sharedDirectory = Files.createDirectory(parent.resolve("shared"))
+        val allowedFile = Files.writeString(sharedDirectory.resolve("allowed.txt"), "allowed")
+        val privateFile = Files.writeString(parent.resolve("private.txt"), "private")
+        val symbolicLink = sharedDirectory.resolve("private-link")
+        try {
+            runCatching { Files.createSymbolicLink(symbolicLink, privateFile) }
+            certificateState.setTokenPermission(token, 1L)
+            certificateState.setDeviceSharePathScope(
+                token,
+                DeviceSharePathScope(
+                    listOf(DeviceSharePathGrant(sharedDirectory.absolutePathString(), isDirectory = true))
+                ),
+            )
+
+            val allowed = service.getFileByPath(token, GetFileByPathRequest(allowedFile.absolutePathString()))
+            val unshared = service.getFileByPath(token, GetFileByPathRequest(privateFile.absolutePathString()))
+            val write = service.appendToFile(token, AppendToFileRequest(allowedFile.absolutePathString(), "changed"))
+
+            assertTrue(allowed.isSuccess)
+            assertIs<AuthorityException>(unshared.exceptionOrNull())
+            assertIs<AuthorityException>(write.exceptionOrNull())
+            if (Files.isSymbolicLink(symbolicLink)) {
+                val linked = service.getFileByPath(token, GetFileByPathRequest(symbolicLink.absolutePathString()))
+                assertIs<AuthorityException>(linked.exceptionOrNull())
+            }
+        } finally {
+            Files.deleteIfExists(symbolicLink)
+            parent.toFile().deleteRecursively()
+        }
+    }
+
     @Test
     fun defaultDeviceFileAdaptersAllowOrdinaryFileAccessForAdminToken() = runBlocking {
         val database = createInMemoryDatabase()

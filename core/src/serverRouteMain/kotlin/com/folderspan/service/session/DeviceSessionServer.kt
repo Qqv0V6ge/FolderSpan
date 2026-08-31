@@ -117,11 +117,7 @@ internal class DeviceSessionServer(
         } finally {
             LogKit.i(AppStrings.ui_device_session_server_ends_remote_arg0_device_arg1.format(arg0 = (remoteHost).toString(), arg1 = (boundDeviceId).toString()))
             cleanupMessageEndpoint()
-            boundToken?.let { token ->
-                boundDeviceId?.let { deviceId ->
-                    dispatcher.deviceCertificateState.removeDeviceToken(deviceId)
-                }
-            }
+            boundToken?.let(dispatcher.deviceCertificateState::removeToken)
             controlEndpoint.close()
             transport.close()
             job.cancel()

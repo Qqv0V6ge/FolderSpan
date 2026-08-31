@@ -62,12 +62,17 @@ class DevicePathService internal constructor(
         SensitiveFileAccessPolicy.deniedException(request.path)?.let { error ->
             return Result.failure(error)
         }
-        val denied = deviceCertificateState.checkPermission(
-            FileAccessPermission.Allowed,
-            authToken,
-            request.path,
-            "read",
-        )
+        val shareScope = deviceCertificateState.getDeviceSharePathScope(authToken)
+        val denied = if (shareScope != null) {
+            !deviceCertificateState.isDeviceShareListingAllowed(authToken, request.path)
+        } else {
+            deviceCertificateState.checkPermission(
+                FileAccessPermission.Allowed,
+                authToken,
+                request.path,
+                "read",
+            )
+        }
         if (denied) {
             return Result.failure(AuthorityException(AppStrings.error_path_access_denied))
         }
@@ -87,11 +92,18 @@ class DevicePathService internal constructor(
         }
 
         val localDeviceId = localDeviceIdProvider()
+        val visibleEntries = deviceCertificateState.filterDeviceShareListing(
+            authToken,
+            fileAndFolder.getOrDefault(emptyList()),
+        ).filterNot { entry ->
+            shareScope != null &&
+                (entry.isSymbolicLink || PathUtils.isSymbolicLink(FileAccessPermission.Allowed, entry.path))
+        }
         return Result.success(
             buildDevicePathEntries(
                 requestPath = request.path,
                 localDeviceId = localDeviceId,
-                fileSimpleInfos = fileAndFolder.getOrDefault(emptyList()).map { item ->
+                fileSimpleInfos = visibleEntries.map { item ->
                     val classification = SensitiveFileAccessPolicy.classify(item.path)
                     item.withCopy(
                         sensitivity = classification.sensitivity,
@@ -106,6 +118,10 @@ class DevicePathService internal constructor(
         val authResult = ensureAuthorized(authToken)
         if (authResult.isFailure) {
             return Result.failure(authResult.exceptionOrNull() ?: AuthorityException(AppStrings.ui_auth_token_invalid))
+        }
+        val sharedRootPaths = deviceCertificateState.deviceShareRootPaths(authToken)
+        if (sharedRootPaths != null) {
+            return Result.success(sharedRootPaths.map { path -> PathInfo(path, 0L, 0L) })
         }
         val rootPaths = withContext(Dispatchers.Default) {
             PathUtils.getRootPaths(FileAccessPermission.Allowed)

@@ -362,7 +362,11 @@ internal suspend fun RawHttpApiDispatcher.handleShareHeartbeat(request: RawHttpR
     ).withCopy(shareConnectNonce = body.connectNonce)
     deviceState.rememberShareRequestDevice(socketDevice, body.connectNonce)
     if (body.checkOnly) {
-        val isConnected = deviceState.shares.any { item -> item.id == socketDevice.id }
+        val connectionResult = deviceState.consumeShareConnectionResult(socketDevice.id)
+        if (connectionResult != null) {
+            return protobuf(ShareRequestPollResponse(connectionResult.status, connectionResult.message))
+        }
+        val isConnected = deviceState.hasActiveDeviceConnection(socketDevice.id)
         return protobuf(
             ShareRequestPollResponse(
                 status = if (isConnected) FileShareStatus.COMPLETED else FileShareStatus.ERROR,
@@ -461,7 +465,7 @@ private fun String.normalizedShareHost(): String {
 internal fun RawHttpApiDispatcher.handleShareConnect(request: RawHttpRequest): RawHttpResponse {
     val body = request.decodeProtobuf<DeviceConnectRequest>()
     val device = body.device
-    return if (deviceState.consumeAllowedDeviceShareConnection(device, body.shareNonce)) {
+    return if (deviceState.consumeAllowedDeviceShareConnection(device, body.shareNonce) != null) {
         val token = 32.randomString()
         fileShareState.deviceToken[token] = ShareDeviceToken(
             deviceId = device.id,

@@ -35,7 +35,11 @@ abstract class MultiPeerWebRtcControllerConnection(
     themeProvider = themeProvider,
     incomingFileChunkWriterFactory = incomingFileChunkWriterFactory,
 ) {
-    fun requestPeerConnection(remoteId: String) {
+    fun requestPeerConnection(
+        remoteId: String,
+        shareNonce: String = "",
+        tlsFingerprintSha256: String = "",
+    ) {
         val config = currentConfig ?: run {
             _lastError.value = AppStrings.webrtc_join_room_required
             return
@@ -67,6 +71,8 @@ abstract class MultiPeerWebRtcControllerConnection(
                     roomId = config.roomId,
                     from = resolveLocalDevice(config),
                     to = session.peer.asTargetDevice(),
+                    shareNonce = shareNonce.takeIf(String::isNotBlank),
+                    tlsFingerprintSha256 = tlsFingerprintSha256.takeIf(String::isNotBlank),
                     ts = nowMs()
                 )
             )

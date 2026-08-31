@@ -1,10 +1,12 @@
 package com.folderspan.service.http.client
 
 import com.folderspan.data.main.device.DeviceType
+import com.folderspan.service.data.DeviceTransportType
 import com.folderspan.service.data.SocketDevice
 import io.ktor.http.*
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 
 class HttpTransportUrlsTest {
@@ -37,6 +39,58 @@ class HttpTransportUrlsTest {
         )
 
         assertEquals("https://[fe80::1]:12040", device.deviceApiBaseUrl())
+    }
+
+    @Test
+    fun deviceShareApprovalBaseUrlUsesAdvertisedHttpPortInsteadOfSessionPort() {
+        val device = SocketDevice(
+            id = "device-share",
+            name = "Device",
+            pathSeparator = "/",
+            host = "192.168.1.20",
+            port = 12042,
+            httpsPort = 12040,
+            type = DeviceType.JVM,
+        )
+
+        assertEquals("https://192.168.1.20:12042", device.deviceShareApprovalBaseUrl())
+        assertEquals("https://192.168.1.20:12040", device.deviceApiBaseUrl())
+    }
+
+    @Test
+    fun deviceShareApprovalBaseUrlRejectsMissingApprovalPort() {
+        val device = SocketDevice(
+            id = "device-share",
+            name = "Device",
+            pathSeparator = "/",
+            host = "192.168.1.20",
+            port = 0,
+            httpsPort = 12040,
+            type = DeviceType.JVM,
+            transportType = DeviceTransportType.Session,
+        )
+
+        assertFailsWith<IllegalArgumentException> {
+            device.deviceShareApprovalBaseUrl()
+        }
+    }
+
+    @Test
+    fun deviceShareApprovalBaseUrlRejectsSessionPortReuse() {
+        val device = SocketDevice(
+            id = "device-share",
+            name = "Device",
+            pathSeparator = "/",
+            host = "192.168.1.20",
+            port = 12040,
+            httpsPort = 12040,
+            type = DeviceType.JVM,
+            transportType = DeviceTransportType.Session,
+        )
+
+        assertFailsWith<IllegalArgumentException> {
+            device.deviceShareApprovalBaseUrl()
+        }
     }
 
     @Test

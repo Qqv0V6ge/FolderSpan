@@ -2,6 +2,7 @@ package com.folderspan.service.http.client
 
 import com.folderspan.PlatformType
 import com.folderspan.data.main.device.DeviceType
+import com.folderspan.service.data.DeviceTransportType
 import com.folderspan.service.data.SocketDevice
 import com.folderspan.service.http.tls.normalizeTlsFingerprintSha256
 import io.ktor.http.*
@@ -32,6 +33,17 @@ fun useBrowserHttpDeviceTransport(): Boolean {
 
 fun SocketDevice.deviceApiBaseUrl(): String {
     return if (useBrowserHttpDeviceTransport()) httpBaseUrl() else httpsBaseUrl()
+}
+
+fun SocketDevice.deviceShareApprovalBaseUrl(): String {
+    val approvalPort = port
+    require(approvalPort in 1..65535) { "Device share approval port must be valid" }
+    if (transportType == DeviceTransportType.Session) {
+        require(httpsPort in 1..65535) { "Device Session port must be valid" }
+        require(approvalPort != httpsPort) { "Device share approval port must differ from Session port" }
+    }
+    val scheme = if (useBrowserHttpDeviceTransport()) "http" else "https"
+    return "$scheme://${hostForUrl(host)}:$approvalPort"
 }
 
 fun deviceApiProtocol(

@@ -3,7 +3,9 @@ package com.folderspan.ui.state.main
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import com.folderspan.PlatformType
+import com.folderspan.data.StatusEnum
 import com.folderspan.data.file.FileProtocol
+import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.file.ShareHistoryInput
 import com.folderspan.data.file.ShareHistoryStore
 import com.folderspan.data.main.Local
@@ -19,6 +21,8 @@ import com.folderspan.db.FolderSpanDatabase
 import com.folderspan.extensions.getSubnetIps
 import com.folderspan.extensions.randomString
 import com.folderspan.getSocketDevice
+import com.folderspan.localization.LocalizedMessage
+import com.folderspan.localization.LocalizedMessageKeys
 import com.folderspan.notification.*
 import com.folderspan.service.account.AccountDeviceAutomation
 import com.folderspan.service.account.AccountDeviceLanDecision
@@ -78,6 +82,8 @@ import com.folderspan.service.webrtc.signaling.SignalingDevice
 import com.folderspan.service.webrtc.signaling.buildBrowserWebRtcDeviceBaseUrl
 import com.folderspan.service.webrtc.signaling.canEnableBrowserWebRtcSignaling
 import com.folderspan.ui.state.device.DeviceCertificateState
+import com.folderspan.ui.state.device.DeviceSharePathGrant
+import com.folderspan.ui.state.device.DeviceSharePathScope
 import com.folderspan.ui.state.device.DeviceTokenFingerprint
 import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.ui.state.file.FileShareStatus
@@ -148,7 +154,6 @@ internal suspend fun resolveManualSessionDevice(
     }
     return knownDevice?.withCopy(
         host = normalizedHost,
-        port = port,
         httpsPort = port,
     ) ?: identify(normalizedHost, port)
 }
@@ -188,6 +193,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
     private val deviceCertificateState by inject<DeviceCertificateState>()
     private val fileShareState by inject<FileShareState>()
     private val notificationState by inject<NotificationState>()
+    private val taskState by inject<TaskState>()
     private val mainState by inject<MainState>()
     private val accountDeviceTrustRegistry by inject<AccountDeviceTrustRegistry>()
     private val accountDeviceTrustRefreshTrigger by inject<AccountDeviceTrustRefreshTrigger>()
@@ -1388,6 +1394,10 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
         }
     }
 
+    fun hasActiveDeviceConnection(deviceId: String): Boolean {
+        return socketDevices.any { device -> device.id == deviceId && device.hasActiveConnection() }
+    }
+
     private fun connectWebRtcDevice(connectDevice: SocketDevice) {
         val controller = resolveWebRtcControllerForPeer(connectDevice.id)
         if (controller.connectionStatus.value != WebRtcConnectionStatus.Connected) {
@@ -1396,7 +1406,11 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
         if (controller.peerSessionStates.value.none { item -> item.peer.id == connectDevice.id }) {
             throw IllegalStateException(AppStrings.ui_device_no_longer_in_current_room)
         }
-        controller.requestPeerConnection(connectDevice.id)
+        controller.requestPeerConnection(
+            remoteId = connectDevice.id,
+            shareNonce = connectDevice.shareConnectNonce,
+            tlsFingerprintSha256 = getSocketDevice().normalizedTlsFingerprint(),
+        )
     }
 
     private fun resolveWebRtcControllerForPeer(deviceId: String): MultiPeerWebRtcController {
@@ -1429,11 +1443,12 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
             }
 
             try {
-                sessionClientManager.connect(
+                val connected = sessionClientManager.connect(
                     connectDevice = connectDevice,
                     allowChangedTrustedCertificate = allowChangedTrustedCertificate,
                     accountDeviceAuthorization = accountDeviceAuthorization,
                 )
+                if (!connected) return@async
                 startSessionHeartbeat(connectDevice.id, sessionClientManager, fileState)
             } catch (error: Throwable) {
                 if (error !is CancellationException) {
@@ -1710,6 +1725,27 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
     ) {
         val peer = event.peer
         val requestedAt = Clock.System.now().toEpochMilliseconds()
+        if (event.shareNonce.isNotBlank()) {
+            val shareDevice = peer.toWebRtcSocketDevice(ConnectType.Loading).withCopy(
+                tlsFingerprintSha256 = event.tlsFingerprintSha256,
+            )
+            val grant = consumeAllowedDeviceShareConnection(shareDevice, event.shareNonce)
+            if (grant == null) {
+                controller.rejectConnectRequest(peer.id)
+                return
+            }
+            val authToken = issueWebRtcApprovalToken(
+                deviceId = peer.id,
+                allowDefaultRole = true,
+                sharePathScope = grant.pathScope,
+            )
+            if (authToken.isNullOrBlank()) {
+                controller.rejectConnectRequest(peer.id, AppStrings.ui_no_available_permissions_configured)
+            } else {
+                controller.approveConnectRequest(peer.id, authToken)
+            }
+            return
+        }
         pendingWebRtcConnectRequests[peer.id] = PendingWebRtcConnectRequest(peer, controller)
         val currentConnectType = controller.peerSessionStates.value
             .firstOrNull { item -> item.peer.id == peer.id }
@@ -1761,6 +1797,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
     private suspend fun issueWebRtcApprovalToken(
         deviceId: String,
         allowDefaultRole: Boolean = false,
+        sharePathScope: DeviceSharePathScope? = null,
     ): String? {
         val queriedDevice = database.deviceConnectQueries
             .queryByIdAndCategory(deviceId, DeviceCategory.SERVER)
@@ -1794,6 +1831,9 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
                 userAgent = null,
             ),
         )
+        if (sharePathScope != null) {
+            deviceCertificateState.setDeviceSharePathScope(token, sharePathScope)
+        }
         return token
     }
 
@@ -1888,6 +1928,8 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
 
     // 设备分享会话任务
     private val shareJobs = mutableMapOf<String, Job>()
+    private val shareGrantExpiryJobs = mutableMapOf<String, Job>()
+    private val shareViewLifecycleJobs = mutableMapOf<String, Job>()
 
     private fun resolveDeviceName(deviceId: String, deviceName: String?): String {
         return deviceName
@@ -1906,26 +1948,44 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
 
     private fun allowDeviceShareConnection(device: SocketDevice, nonce: String) {
         if (device.id.isBlank() || nonce.isBlank()) return
-        allowDeviceShareConnection[device.id] = DeviceShareConnectionGrant(
+        val allowedPaths = fileShareState.shareToDevices[device.id]
+            ?.second
+            .orEmpty()
+            .map { file -> DeviceSharePathGrant(file.path, file.isDirectory) }
+        if (allowedPaths.isEmpty()) return
+        val grant = DeviceShareConnectionGrant(
             deviceId = device.id,
             tlsFingerprintSha256 = device.normalizedTlsFingerprint(),
             nonce = nonce,
             expiresAtMillis = Clock.System.now().toEpochMilliseconds() + CONNECT_TIMEOUT * 1000L,
+            allowedPaths = allowedPaths,
         )
+        allowDeviceShareConnection[device.id] = grant
+        shareGrantExpiryJobs.remove(device.id)?.cancel()
+        shareGrantExpiryJobs[device.id] = mainScope.launch {
+            val remaining = (grant.expiresAtMillis - Clock.System.now().toEpochMilliseconds()).coerceAtLeast(0L)
+            delay(remaining.milliseconds)
+            if (allowDeviceShareConnection[device.id] == grant) {
+                allowDeviceShareConnection.remove(device.id)
+            }
+            shareGrantExpiryJobs.remove(device.id)
+        }
     }
 
-    fun consumeAllowedDeviceShareConnection(device: SocketDevice, nonce: String): Boolean {
-        val grant = allowDeviceShareConnection[device.id] ?: return false
+    fun consumeAllowedDeviceShareConnection(device: SocketDevice, nonce: String): DeviceShareConnectionGrant? {
+        val grant = allowDeviceShareConnection[device.id] ?: return null
         val now = Clock.System.now().toEpochMilliseconds()
         if (now > grant.expiresAtMillis) {
             allowDeviceShareConnection.remove(device.id)
-            return false
+            shareGrantExpiryJobs.remove(device.id)?.cancel()
+            return null
         }
         if (!grant.matches(device, nonce, now)) {
-            return false
+            return null
         }
         allowDeviceShareConnection.remove(device.id)
-        return true
+        shareGrantExpiryJobs.remove(device.id)?.cancel()
+        return grant
     }
 
     private fun postConnectionRequestNotification(
@@ -2038,7 +2098,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
                 )
                 val tlsFingerprint = device.normalizedTlsFingerprint()
                 val encryptedTransport = usePlainHttpDeviceTransport()
-                val baseUrl = device.deviceApiBaseUrl()
+                val baseUrl = device.deviceShareApprovalBaseUrl()
                 httpClient = createPinnedNoProxyHttpClient(tlsFingerprint) {
                     expectSuccess = false
                     install(HttpTimeout) {
@@ -2129,7 +2189,6 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
 
                         FileShareStatus.WAITING -> {
                             LogKit.d(AppStrings.ui_shared_short_polling_waiting_confirmation_other_party_deviceid_arg0.format(arg0 = device.id))
-                            allowDeviceShareConnection(device, shareConnectNonce)
                             if (!recordedWaiting) {
                                 recordedWaiting = true
                                 withContext(Dispatchers.Default) {
@@ -2186,6 +2245,9 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
         shareJobs.remove(deviceId)?.cancel()
         // 撤销允许连接标记，避免对方继续访问
         allowDeviceShareConnection.remove(deviceId)
+        shareGrantExpiryJobs.remove(deviceId)?.cancel()
+        deviceCertificateState.removeDeviceToken(deviceId)
+        revokeWebRtcApprovalToken(deviceId)
         shareRequestDevices.remove(deviceId)
         // 清理状态与数据，恢复为未开始
         val shareState = fileShareState
@@ -2225,13 +2287,276 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
         savePath: String? = null
     ) {
         mainScope.launch(Dispatchers.Default) {
+            if (action == DeviceShareRequestAction.Reject || action == DeviceShareRequestAction.AutoReject) return@launch
+            val shouldSave = action == DeviceShareRequestAction.Save || action == DeviceShareRequestAction.AutoSave
+            val resolvedSavePath = if (shouldSave) resolveDeviceShareSavePath(device.id, savePath) else ""
             try {
-                val clientManager = HttpShareRouteClientManager()
-                clientManager.share(device, action = action, savePath = savePath)
+                DeviceShareTransferCoordinator(
+                    connectDevice = ::connectShareGrantedDevice,
+                    loadSharedEntries = ::loadDeviceShareEntries,
+                    copyEntryToLocal = ::copyDeviceShareEntryToLocal,
+                    openDeviceDesk = ::openDeviceShareDesk,
+                    disconnectDevice = { connected -> disconnectDeviceShareConnection(connected.id) },
+                ).execute(
+                    device = device,
+                    action = action,
+                    savePath = resolvedSavePath,
+                )
+                if (shouldSave) {
+                    postDeviceShareSaveNotification(
+                        deviceName = device.name,
+                        savePath = resolvedSavePath,
+                        isAutoSave = action == DeviceShareRequestAction.AutoSave,
+                        success = true,
+                        errorMessage = null,
+                    )
+                } else {
+                    postDeviceShareViewNotification(device.name, success = true, errorMessage = null)
+                }
             } catch (e: Exception) {
+                publishShareConnectionResult(device.id, FileShareStatus.ERROR, e.message.orEmpty())
+                disconnectDeviceShareConnection(device.id)
+                if (shouldSave) {
+                    postDeviceShareSaveNotification(
+                        deviceName = device.name,
+                        savePath = resolvedSavePath,
+                        isAutoSave = action == DeviceShareRequestAction.AutoSave,
+                        success = false,
+                        errorMessage = e.message,
+                    )
+                } else {
+                    postDeviceShareViewNotification(device.name, success = false, errorMessage = e.message)
+                }
                 LogKit.e(AppStrings.ui_connection_sharing_failed_arg0.format(arg0 = (e.message).toString()), e)
             }
         }
+    }
+
+    private suspend fun connectShareGrantedDevice(device: SocketDevice): Device {
+        val sessionDevice = device.withCopy(
+            transportType = DeviceTransportType.Session,
+            shareConnectNonce = device.shareConnectNonce,
+        )
+        var sessionFailure: Throwable? = null
+        for (attempt in 0 until 12) {
+            try {
+                connect(sessionDevice)
+                resolveConnectedDevice(device.id)?.let { connected -> return connected }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                sessionFailure = error
+                break
+            }
+            if (attempt < 11) delay(250.milliseconds)
+        }
+
+        val webRtcPeer = (webRtcPeerSessionStates.value + browserWebRtcPeerSessionStates.value)
+            .firstOrNull { state -> state.peer.id == device.id }
+            ?.peer
+        if (webRtcPeer != null) {
+            if (sessionFailure != null) {
+                // 审批结果由 heartbeat 返回后，发送端才创建 scoped grant；LAN 立即失败时给该信令一次落地时间。
+                delay(1_250.milliseconds)
+            }
+            val webRtcDevice = webRtcPeer.toWebRtcSocketDevice(ConnectType.Loading).withCopy(
+                tlsFingerprintSha256 = device.tlsFingerprintSha256,
+                shareConnectNonce = device.shareConnectNonce,
+            )
+            connect(webRtcDevice)
+            return withTimeout((CONNECT_TIMEOUT * 1000L).milliseconds) {
+                while (true) {
+                    resolveConnectedDevice(device.id)?.let { connected -> return@withTimeout connected }
+                    delay(100.milliseconds)
+                }
+                error(AppStrings.ui_not_connected)
+            }
+        }
+        throw sessionFailure ?: IllegalStateException(AppStrings.ui_not_connected)
+    }
+
+    private suspend fun resolveDeviceShareSavePath(deviceId: String, preferredPath: String?): String {
+        val requested = preferredPath?.trim().orEmpty()
+        if (requested.isNotEmpty()) return requested
+        return database.deviceReceiveShareQueries.selectById(deviceId)
+            .executeAsOneOrNullAwait()
+            ?.path
+            .orEmpty()
+            .ifBlank { PathUtils.getHomePath() }
+    }
+
+    private suspend fun loadDeviceShareEntries(device: Device): List<FileSimpleInfo> {
+        val roots = device.paths.getRootPaths().getOrThrow()
+        return roots.map { root ->
+            device.files.get(root.path).getOrThrow().withCopy(
+                protocol = FileProtocol.Device,
+                protocolId = device.id,
+            )
+        }
+    }
+
+    private suspend fun copyDeviceShareEntryToLocal(
+        device: Device,
+        entry: FileSimpleInfo,
+        savePath: String,
+    ) {
+        val destinationRoot = withContext(Dispatchers.Default) {
+            FileUtils.getFile(FileAccessPermission.Allowed, savePath)
+        }.getOrThrow()
+        check(destinationRoot.isDirectory) { AppStrings.ui_save_path_unavailable }
+        val targetPath = joinDeviceShareSavePath(destinationRoot.path, entry.name)
+        val task = Task(
+            taskType = TaskType.Copy,
+            status = StatusEnum.LOADING,
+            values = mapOf("path" to entry.path),
+            protocol = FileProtocol.Device,
+            protocolId = device.id,
+        )
+        val completion = CompletableDeferred<Result<Boolean>>()
+        taskState.addOrUpdate(task)
+        taskState.registerTaskHandler(task) {
+            val source = entry.withCopy(protocol = FileProtocol.Device, protocolId = device.id)
+            val destination = destinationRoot.withCopy(
+                name = entry.name,
+                path = targetPath,
+                isDirectory = entry.isDirectory,
+                size = entry.size,
+                protocol = FileProtocol.Local,
+                protocolId = "",
+            )
+            val result = inject<FileState>().value.copyTo(task, source, destination)
+            if (result.isSuccess && result.getOrDefault(false)) {
+                taskState.delete(task)
+            } else {
+                taskState.updateStatus(task, StatusEnum.FAILURE)
+            }
+            if (!completion.isCompleted) completion.complete(result)
+        }
+        val result = completion.await()
+        if (!result.getOrElse { error -> throw error }) {
+            throw IllegalStateException(AppStrings.ui_copy_failed)
+        }
+    }
+
+    private fun joinDeviceShareSavePath(parent: String, name: String): String {
+        val separator = PathUtils.getPathSeparator()
+        val normalizedParent = if (parent == separator) parent else parent.trimEnd('/', '\\')
+        return if (normalizedParent.endsWith(separator)) normalizedParent + name else normalizedParent + separator + name
+    }
+
+    private fun openDeviceShareDesk(device: Device, entries: List<FileSimpleInfo>) {
+        val fileState = inject<FileState>().value
+        fileState.updateDesk(
+            protocol = FileProtocol.Device,
+            type = device,
+            pathOverride = resolveDeviceShareViewPath(entries, device.pathSeparator),
+        )
+        shareViewLifecycleJobs.remove(device.id)?.cancel()
+        shareViewLifecycleJobs[device.id] = mainScope.launch {
+            while (isActive) {
+                delay(500.milliseconds)
+                val currentDesk = fileState.deskType.value as? Device
+                if (currentDesk?.id != device.id) {
+                    disconnectDeviceShareConnection(device.id)
+                    break
+                }
+            }
+            shareViewLifecycleJobs.remove(device.id)
+        }
+    }
+
+    private fun resolveDeviceShareViewPath(entries: List<FileSimpleInfo>, separator: String): String? {
+        if (entries.isEmpty()) return null
+        val effectiveSeparator = separator.ifBlank { PathUtils.getPathSeparator() }
+        val candidateDirectories = entries.map { entry ->
+            if (entry.isDirectory) entry.path else entry.path.substringBeforeLast(effectiveSeparator, "")
+        }
+        var common = candidateDirectories.first()
+        candidateDirectories.drop(1).forEach { path ->
+            while (common.isNotEmpty() &&
+                path != common &&
+                !path.startsWith(common.trimEnd('/', '\\') + effectiveSeparator)
+            ) {
+                common = common.substringBeforeLast(effectiveSeparator, "")
+            }
+        }
+        return common.ifBlank { effectiveSeparator }
+    }
+
+    private fun disconnectDeviceShareConnection(deviceId: String) {
+        shareViewLifecycleJobs.remove(deviceId)?.cancel()
+        socketDevices
+            .filter { socket -> socket.id == deviceId && socket.hasActiveConnection() }
+            .toList()
+            .forEach(::disconnectSocketDevice)
+    }
+
+    private fun postDeviceShareSaveNotification(
+        deviceName: String,
+        savePath: String,
+        isAutoSave: Boolean,
+        success: Boolean,
+        errorMessage: String?,
+    ) {
+        val titleKey = if (success) {
+            if (isAutoSave) LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_AUTO_SAVE_SUCCESS_TITLE
+            else LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_SAVE_SUCCESS_TITLE
+        } else {
+            if (isAutoSave) LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_AUTO_SAVE_FAILURE_TITLE
+            else LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_SAVE_FAILURE_TITLE
+        }
+        val args = mapOf("deviceName" to deviceName, "savePath" to savePath)
+        val message = if (success) {
+            LocalizedMessage(LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_SAVE_SUCCESS_BODY, args)
+        } else {
+            errorMessage?.takeIf(String::isNotBlank)?.let { reason ->
+                LocalizedMessage(
+                    LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_SAVE_FAILURE_BODY_WITH_DETAIL,
+                    args + ("reason" to reason),
+                )
+            } ?: LocalizedMessage(LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_SAVE_FAILURE_BODY, args)
+        }
+        RequestNotificationDispatcher.post(
+            notificationState,
+            RequestNotificationFactory.buildLocalizedCustomNotification(
+                kind = if (isAutoSave) "device_share_auto_save" else "device_share_save",
+                localizedTitle = LocalizedMessage(titleKey),
+                localizedMessage = message,
+                type = if (success) NotificationType.Success else NotificationType.Error,
+                localizedCategory = LocalizedMessage(LocalizedMessageKeys.CATEGORY_SHARE),
+                config = NotificationFactoryConfig(sendSystemNotification = false),
+            ),
+        )
+    }
+
+    private fun postDeviceShareViewNotification(deviceName: String, success: Boolean, errorMessage: String?) {
+        val titleKey = if (success) {
+            LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_VIEW_SUCCESS_TITLE
+        } else {
+            LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_VIEW_FAILURE_TITLE
+        }
+        val args = mapOf("deviceName" to deviceName)
+        val message = if (success) {
+            LocalizedMessage(LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_VIEW_SUCCESS_BODY, args)
+        } else {
+            errorMessage?.takeIf(String::isNotBlank)?.let { reason ->
+                LocalizedMessage(
+                    LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_VIEW_FAILURE_BODY_WITH_DETAIL,
+                    args + ("reason" to reason),
+                )
+            } ?: LocalizedMessage(LocalizedMessageKeys.NOTIFICATION_DEVICE_SHARE_VIEW_FAILURE_BODY, args)
+        }
+        RequestNotificationDispatcher.post(
+            notificationState,
+            RequestNotificationFactory.buildLocalizedCustomNotification(
+                kind = "device_share_view",
+                localizedTitle = LocalizedMessage(titleKey),
+                localizedMessage = message,
+                type = if (success) NotificationType.Success else NotificationType.Error,
+                localizedCategory = LocalizedMessage(LocalizedMessageKeys.CATEGORY_SHARE),
+                config = notificationConfig,
+            ),
+        )
     }
 }
 
@@ -2240,7 +2565,10 @@ data class DeviceShareConnectionGrant(
     val tlsFingerprintSha256: String,
     val nonce: String,
     val expiresAtMillis: Long,
+    val allowedPaths: List<DeviceSharePathGrant> = emptyList(),
 ) {
+    val pathScope: DeviceSharePathScope = DeviceSharePathScope(allowedPaths)
+
     fun matches(device: SocketDevice, requestNonce: String, nowMillis: Long): Boolean {
         if (device.id != deviceId || nowMillis > expiresAtMillis) return false
         val expectedFingerprint = normalizeTlsFingerprintSha256(tlsFingerprintSha256)

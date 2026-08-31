@@ -1,10 +1,13 @@
 package com.folderspan.ui.state.main
 
 import com.folderspan.data.main.device.DeviceType
+import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.service.data.SocketDevice
+import com.folderspan.ui.state.device.DeviceSharePathGrant
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.test.assertEquals
 
 class DeviceShareConnectionGrantTest {
     @Test
@@ -36,6 +39,49 @@ class DeviceShareConnectionGrantTest {
         assertFalse(grant.matches(device, "nonce-1", nowMillis = 2_001L))
     }
 
+    @Test
+    fun pathScopeAllowsSharedFileAndDirectoryTreeOnly() {
+        val device = testDevice()
+        val grant = DeviceShareConnectionGrant(
+            deviceId = device.id,
+            tlsFingerprintSha256 = device.tlsFingerprintSha256,
+            nonce = "nonce-1",
+            expiresAtMillis = 2_000L,
+            allowedPaths = listOf(
+                DeviceSharePathGrant("/shared/file.txt", isDirectory = false),
+                DeviceSharePathGrant("/shared/photos", isDirectory = true),
+            ),
+        )
+
+        assertTrue(grant.pathScope.allowsContentPath("/shared/file.txt"))
+        assertFalse(grant.pathScope.allowsContentPath("/shared/file.txt/child"))
+        assertTrue(grant.pathScope.allowsContentPath("/shared/photos/2026/photo.jpg"))
+        assertFalse(grant.pathScope.allowsContentPath("/shared/private.txt"))
+        assertFalse(grant.pathScope.allowsContentPath("/shared/photos/../private.txt"))
+    }
+
+    @Test
+    fun parentListingIsAllowedButFiltersUnsharedChildren() {
+        val scope = DeviceShareConnectionGrant(
+            deviceId = "device-1",
+            tlsFingerprintSha256 = "AA:BB:CC",
+            nonce = "nonce-1",
+            expiresAtMillis = 2_000L,
+            allowedPaths = listOf(DeviceSharePathGrant("/shared/photos", isDirectory = true)),
+        ).pathScope
+
+        assertTrue(scope.allowsListingPath("/"))
+        assertTrue(scope.allowsListingPath("/shared"))
+        assertFalse(scope.allowsListingPath("/private"))
+        val visible = scope.filterListing(
+            listOf(
+                file("/shared/photos", isDirectory = true),
+                file("/shared/private", isDirectory = true),
+            )
+        )
+        assertEquals(listOf("/shared/photos"), visible.map { item -> item.path })
+    }
+
     private fun testDevice(): SocketDevice {
         return SocketDevice(
             id = "device-1",
@@ -46,6 +92,19 @@ class DeviceShareConnectionGrantTest {
             type = DeviceType.JVM,
             httpsPort = 12040,
             tlsFingerprintSha256 = "AA:BB:CC",
+        )
+    }
+
+    private fun file(path: String, isDirectory: Boolean): FileSimpleInfo {
+        return FileSimpleInfo(
+            name = path.substringAfterLast('/'),
+            isDirectory = isDirectory,
+            isHidden = false,
+            path = path,
+            mineType = "",
+            size = 0L,
+            createdDate = 0L,
+            updatedDate = 0L,
         )
     }
 }

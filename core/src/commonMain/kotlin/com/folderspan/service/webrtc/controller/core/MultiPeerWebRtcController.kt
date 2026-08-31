@@ -55,7 +55,9 @@ data class WebRtcPeerSessionSummary(
 
 data class WebRtcConnectRequestEvent(
     val peer: SignalingDevice,
-    val roomId: String
+    val roomId: String,
+    val shareNonce: String = "",
+    val tlsFingerprintSha256: String = "",
 )
 
 internal fun buildWebRtcTransferProgressId(peerId: String, transferId: String): String {
@@ -800,7 +802,9 @@ abstract class MultiPeerWebRtcControllerCore(
                 _connectRequests.tryEmit(
                     WebRtcConnectRequestEvent(
                         peer = remote,
-                        roomId = message.roomId ?: config.roomId
+                        roomId = message.roomId ?: config.roomId,
+                        shareNonce = message.shareNonce.orEmpty(),
+                        tlsFingerprintSha256 = message.tlsFingerprintSha256.orEmpty(),
                     )
                 )
             }
