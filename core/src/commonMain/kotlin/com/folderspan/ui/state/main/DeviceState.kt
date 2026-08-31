@@ -595,23 +595,36 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
         client = client,
         getProbeTargets = {
             withContext(Dispatchers.Main) {
-                socketDevices.filter { item ->
-                    item.transportType == DeviceTransportType.Session &&
-                        item.sessionClient == null &&
-                        item.httpClient != null
-                }
+                sessionPresenceProbeTargets(socketDevices)
             }
         },
         onStale = ::handleStaleHttpDevices,
+        getNetworkSignature = {
+            getAllIPAddresses(SocketClientIPEnum.IPV4_UP).toSet()
+        },
+        onNetworkChanged = ::handleLocalNetworkChanged,
     ).also { item -> item.start() }
 
     private suspend fun handleStaleHttpDevices(staleIds: Set<String>) {
+        removeSessionSocketDevices(candidateIds = staleIds)
+    }
+
+    private suspend fun handleLocalNetworkChanged() {
+        val removedIds = removeSessionSocketDevices(onlyInactive = true)
+        removedIds.forEach { deviceId -> presenceMonitor.forget(deviceId) }
+    }
+
+    private suspend fun removeSessionSocketDevices(
+        candidateIds: Set<String>? = null,
+        onlyInactive: Boolean = false,
+    ): Set<String> {
         val fileState = inject<FileState>().value
-        withContext(Dispatchers.Main) {
+        return withContext(Dispatchers.Main) {
             val staleDevices = socketDevices.filter { item ->
                 item.transportType == DeviceTransportType.Session &&
-                    item.id in staleIds &&
-                    item.sessionClient == null
+                    (candidateIds == null || item.id in candidateIds) &&
+                    item.sessionClient == null &&
+                    (!onlyInactive || !item.hasActiveConnection())
             }
             staleDevices.forEach { item ->
                 item.httpClient?.disconnect(notifyCancel = false)
@@ -620,11 +633,15 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
             socketDevices.removeAll { item ->
                 item.transportType == DeviceTransportType.Session && item.id in removableIds
             }
+            if (_pendingConnectNewDevice.value?.id in removableIds) {
+                _pendingConnectNewDevice.value = null
+            }
             removableIds.forEach { deviceId ->
                 heartbeatJobs.remove(deviceId)?.cancel()
                 replaceDisconnectedHttpDeviceWithWebRtc(deviceId)
                 syncCurrentDeskAfterHttpDisconnect(deviceId, fileState)
             }
+            removableIds
         }
     }
 
@@ -750,8 +767,20 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
             }
 
             currentCoroutineContext().ensureActive()
-            if (localDeviceId.isNotBlank()) {
-                withContext(Dispatchers.Main) {
+            withContext(Dispatchers.Main) {
+                val removedBrowserDeviceIds = removeUnavailableBrowserWebRtcDevices(
+                    socketDevices = socketDevices,
+                    probedHosts = ipAddresses,
+                    reachableHosts = scannedIps.toSet(),
+                )
+                if (_pendingConnectNewDevice.value?.id in removedBrowserDeviceIds) {
+                    _pendingConnectNewDevice.value = null
+                }
+                devices.removeAll { item ->
+                    item.id in removedBrowserDeviceIds &&
+                        socketDevices.none { socket -> socket.id == item.id && socket.hasActiveConnection() }
+                }
+                if (localDeviceId.isNotBlank()) {
                     socketDevices.removeAll { item -> item.id == localDeviceId }
                     devices.removeAll { item -> item.id == localDeviceId }
                 }

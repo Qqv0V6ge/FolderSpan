@@ -1,5 +1,6 @@
 package com.folderspan.ui.state.main
 
+import com.folderspan.service.data.DeviceTransportType
 import com.folderspan.service.data.SocketDevice
 import com.folderspan.service.http.client.DEVICE_HEARTBEAT_STALE_DISCONNECT_MS
 import io.ktor.client.*
@@ -13,6 +14,9 @@ internal const val REMOTE_DEVICE_CONNECTION_CHECK_INTERVAL_MS = 5_000L
 private const val REMOTE_DEVICE_CONNECTION_STALE_GRACE_MS = 60_000L
 internal const val REMOTE_DEVICE_CONNECTION_STALE_AFTER_MS =
     DEVICE_HEARTBEAT_STALE_DISCONNECT_MS + REMOTE_DEVICE_CONNECTION_STALE_GRACE_MS
+
+internal fun sessionPresenceProbeTargets(devices: List<SocketDevice>): List<SocketDevice> =
+    devices.filter { device -> device.transportType == DeviceTransportType.Session }
 
 internal fun findStaleRemoteDeviceConnectionIds(
     connections: Map<String, Long>,
@@ -72,6 +76,9 @@ class DevicePresenceMonitor(
     private val config: Config = Config(),
     private val getProbeTargets: suspend () -> List<SocketDevice>,
     private val onStale: suspend (Set<String>) -> Unit,
+    private val nowMs: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+    private val getNetworkSignature: suspend () -> Set<String>? = { null },
+    private val onNetworkChanged: suspend () -> Unit = {},
 ) {
     data class Config(
         val checkIntervalMs: Long = 10_000L,
@@ -82,6 +89,7 @@ class DevicePresenceMonitor(
     private val lastSeenAtMutex = Mutex()
     private val lastSeenAtMs = mutableMapOf<String, Long>()
     private var monitorJob: Job? = null
+    private var networkSignature: Set<String>? = null
 
     fun start() {
         monitorJob?.cancel()
@@ -98,7 +106,7 @@ class DevicePresenceMonitor(
         monitorJob = null
     }
 
-    suspend fun markSeen(deviceId: String, atMs: Long = Clock.System.now().toEpochMilliseconds()) {
+    suspend fun markSeen(deviceId: String, atMs: Long = nowMs()) {
         lastSeenAtMutex.withLock { lastSeenAtMs[deviceId] = atMs }
     }
 
@@ -107,7 +115,8 @@ class DevicePresenceMonitor(
     }
 
     internal suspend fun prune() {
-        val now = Clock.System.now().toEpochMilliseconds()
+        checkNetworkChange()
+        val now = nowMs()
         val devices = getProbeTargets()
         if (devices.isEmpty()) return
 
@@ -142,5 +151,20 @@ class DevicePresenceMonitor(
         if (staleIds.isEmpty()) return
         onStale(staleIds)
         lastSeenAtMutex.withLock { staleIds.forEach(lastSeenAtMs::remove) }
+    }
+
+    private suspend fun checkNetworkChange() {
+        val currentSignature = try {
+            getNetworkSignature()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            null
+        } ?: return
+        val previousSignature = networkSignature
+        networkSignature = currentSignature
+        if (previousSignature != null && previousSignature != currentSignature) {
+            onNetworkChanged()
+        }
     }
 }

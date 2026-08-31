@@ -53,6 +53,23 @@ internal fun upsertDiscoveredSocketDevice(
     return storedDevice
 }
 
+internal fun removeUnavailableBrowserWebRtcDevices(
+    socketDevices: MutableList<SocketDevice>,
+    probedHosts: Set<String>,
+    reachableHosts: Set<String>,
+): Set<String> {
+    if (probedHosts.isEmpty()) return emptySet()
+    val unavailableDevices = socketDevices.filter { device ->
+        device.transportType == DeviceTransportType.WebRtc &&
+            !device.hasActiveConnection() &&
+            device.host in probedHosts &&
+            device.host !in reachableHosts
+    }
+    val removedIds = unavailableDevices.mapTo(mutableSetOf()) { device -> device.id }
+    socketDevices.removeAll(unavailableDevices.toSet())
+    return removedIds
+}
+
 internal fun removeHttpDevicesForBrowserWebRtcPeers(
     socketDevices: MutableList<SocketDevice>,
     peerIds: Set<String>,

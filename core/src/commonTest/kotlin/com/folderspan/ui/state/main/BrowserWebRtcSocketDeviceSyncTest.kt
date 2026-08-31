@@ -259,4 +259,45 @@ class BrowserWebRtcSocketDeviceSyncTest {
             devices.map { item -> item.transportType }
         )
     }
+
+    @Test
+    fun browserRescanRemovesOnlyUnavailableInactiveWebRtcDevices() {
+        fun webRtcDevice(id: String, host: String, connectType: ConnectType) = SocketDevice(
+            id = id,
+            name = id,
+            pathSeparator = "/",
+            host = host,
+            port = 12040,
+            type = DeviceType.JVM,
+            connectType = connectType,
+            transportType = DeviceTransportType.WebRtc,
+        )
+
+        val devices = mutableListOf(
+            webRtcDevice("unavailable", "192.168.1.20", ConnectType.UnConnect),
+            webRtcDevice("reachable", "192.168.1.21", ConnectType.UnConnect),
+            webRtcDevice("connected", "192.168.1.22", ConnectType.Connect),
+            webRtcDevice("not-probed", "192.168.2.20", ConnectType.UnConnect),
+            SocketDevice(
+                id = "session",
+                name = "session",
+                pathSeparator = "/",
+                host = "192.168.1.23",
+                type = DeviceType.JVM,
+                transportType = DeviceTransportType.Session,
+            ),
+        )
+
+        val removedIds = removeUnavailableBrowserWebRtcDevices(
+            socketDevices = devices,
+            probedHosts = setOf("192.168.1.20", "192.168.1.21", "192.168.1.22", "192.168.1.23"),
+            reachableHosts = setOf("192.168.1.21"),
+        )
+
+        assertEquals(setOf("unavailable"), removedIds)
+        assertEquals(
+            listOf("reachable", "connected", "not-probed", "session"),
+            devices.map { device -> device.id },
+        )
+    }
 }
