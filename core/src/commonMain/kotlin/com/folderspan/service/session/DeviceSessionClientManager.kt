@@ -514,7 +514,7 @@ private class DeviceSessionClients(
         request: FolderSpanArchiveWriteRequest,
         chunks: Flow<ByteArray>,
     ): Result<FolderSpanArchiveTransferResult> = runCatching {
-        check(archiveCapabilities.versions.isNotEmpty()) { "archive streaming is not supported" }
+        check(archiveCapabilities.codecs.isNotEmpty()) { "archive streaming is not supported" }
         peer.openArchiveWriteStream(request, chunks)
     }
 

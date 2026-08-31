@@ -4,19 +4,7 @@ FSAR 是 FolderSpan 在设备复制与链接分享中使用的内部小文件装
 
 ## 版本与字节布局
 
-FSAR1 仅用于兼容旧链接分享客户端：
-
-```text
-"FSAR" + version(1)
-repeat {
-    u32 entryHeaderLength
-    protobuf FolderSpanArchiveEntryHeader
-    file bytes
-}
-u32(0)
-```
-
-FSAR2 在相同条目帧外增加未压缩的自描述 prelude：
+FSAR2 是当前唯一格式，在条目帧外使用未压缩的自描述 prelude：
 
 ```text
 "FSAR" + version(2)
@@ -37,13 +25,13 @@ codec stream {
 
 ## 协商与传输映射
 
-`FolderSpanArchiveStreamCapabilities` 声明 versions、codecs、最大条目数、单文件大小和批次大小。发送字节前必须取双方能力交集：
+`FolderSpanArchiveStreamCapabilities` 声明 codecs、最大条目数、单文件大小和批次大小。发送字节前必须取双方 codec 能力交集：
 
 - Session/LAN 默认 FSAR2 + `NONE`，收益来自用一条流承载一批文件；
 - WebRTC/WAN 在双方支持时默认 FSAR2 + `ZSTD`；
-- 不存在共同能力时保留 manifest、空目录 control RPC 和逐文件流；
-- JS/Wasm 只广告 `NONE`，不能流式处理时继续逐文件；
-- 旧链接分享请求未携带能力字段时返回 FSAR1；新客户端优先 FSAR2；
+- 不存在共同 codec 或对端缺失当前能力时直接报告协议错误；
+- JS/Wasm 只广告 `NONE`；
+- 链接分享请求必须携带 codec 能力，缺失或没有交集时直接拒绝；
 - 设备端口不提供 `/api/files/archive-download` 或 `/api/files/archive-upload`，唯一 HTTP FSAR 路由是 `/api/share/archive-download`。
 
 Device→Local、Local→Device 与不同设备间 Device→Device 共用 `SmallFileArchiveTransferCoordinator`。D→D 使用容量为 2 的 `Channel<ByteArray>`，本机只校验 FSAR prelude 并转发压缩区，不解压、不落临时树；目标 trailer 的完成路径是最终提交依据。同设备复制继续走 `copyPath`。
@@ -60,6 +48,6 @@ Device→Local、Local→Device 与不同设备间 Device→Device 共用 `Small
 
 Android、Desktop/JVM 与 iOS 通过独立 `zstdMain` 使用 `zstd-kmp`/`zstd-kmp-okio`；JS/Wasm source set 不解析原生 zstd artifact，并提供 `NONE` actual。
 
-回滚不需要迁移数据：让 `FolderSpanArchiveStreamCapabilities.local()` 停止广告 FSAR2（或在协调器入口关闭小文件批次选择）即可让设备复制回到逐文件路径；链接分享仍可继续提供 FSAR1。禁止以恢复设备 HTTP archive 路由作为回滚方式。
+回滚不需要迁移数据：在协调器入口关闭小文件批次选择即可让当前设备复制回到逐文件路径；链接分享 archive 端点应随当前客户端一起回滚，不提供 FSAR1。禁止以恢复设备 HTTP archive 路由作为回滚方式。
 
 性能验收命令、fixture、测量口径和最近一次结果见活跃 OpenSpec change 的 `benchmark-results.md`。

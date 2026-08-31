@@ -24,25 +24,21 @@ internal class SmallFileArchiveTransferCoordinator(
     private val targetClient: DeviceFileClient?,
     private val transportPreference: SmallFileArchiveTransportPreference,
 ) {
-    suspend fun negotiate(): FolderSpanArchiveStreamOptions? {
-        val sourceCapabilities = sourceClient?.archiveCapabilities() ?: FolderSpanArchiveStreamCapabilities.local()
-        val targetCapabilities = targetClient?.archiveCapabilities() ?: FolderSpanArchiveStreamCapabilities.local()
-        val commonVersions = sourceCapabilities.versions.intersect(targetCapabilities.versions.toSet())
-        val version = when {
-            FolderSpanArchiveVersion.V2 in commonVersions -> FolderSpanArchiveVersion.V2
-            FolderSpanArchiveVersion.V1 in commonVersions -> FolderSpanArchiveVersion.V1
-            else -> return null
-        }
+    suspend fun negotiate(): FolderSpanArchiveStreamOptions {
+        val sourceCapabilities = (
+            sourceClient?.archiveCapabilities() ?: FolderSpanArchiveStreamCapabilities.local()
+        ).normalized()
+        val targetCapabilities = (
+            targetClient?.archiveCapabilities() ?: FolderSpanArchiveStreamCapabilities.local()
+        ).normalized()
         val commonCodecs = sourceCapabilities.codecs.intersect(targetCapabilities.codecs.toSet())
         val codec = when {
-            version == FolderSpanArchiveVersion.V1 && FolderSpanArchiveCompressionCodec.NONE in commonCodecs ->
-                FolderSpanArchiveCompressionCodec.NONE
             transportPreference == SmallFileArchiveTransportPreference.WAN &&
                 FolderSpanArchiveCompressionCodec.ZSTD in commonCodecs -> FolderSpanArchiveCompressionCodec.ZSTD
             FolderSpanArchiveCompressionCodec.NONE in commonCodecs -> FolderSpanArchiveCompressionCodec.NONE
-            else -> return null
+            else -> throw FolderSpanArchiveUnsupportedException("archive codecs do not intersect")
         }
-        return FolderSpanArchiveStreamOptions(version, codec).validated()
+        return FolderSpanArchiveStreamOptions(codec).validated()
     }
 
     suspend fun <T> select(
@@ -54,7 +50,7 @@ internal class SmallFileArchiveTransferCoordinator(
         mimeType: (T) -> String = { "" },
         modifiedTimeMillis: (T) -> Long = { 0L },
     ): SmallFileArchiveSelection<T>? {
-        val options = negotiate() ?: return null
+        val options = negotiate()
         val sourceCapabilities = sourceClient?.archiveCapabilities() ?: FolderSpanArchiveStreamCapabilities.local()
         val targetCapabilities = targetClient?.archiveCapabilities() ?: FolderSpanArchiveStreamCapabilities.local()
         if (!sourceCapabilities.supports(options) || !targetCapabilities.supports(options)) return null
@@ -81,8 +77,11 @@ internal class SmallFileArchiveTransferCoordinator(
         destinationRootPath: String,
         onFileBytes: suspend (relativePath: String, bytes: Int) -> Unit = { _, _ -> },
     ): Result<FolderSpanArchiveTransferResult> {
-        val options = negotiate()
-            ?: return Result.failure(FolderSpanArchiveUnsupportedException("archive capabilities do not intersect"))
+        val options = try {
+            negotiate()
+        } catch (error: Throwable) {
+            return Result.failure(error)
+        }
         return when {
             sourceClient != null && targetClient == null ->
                 transferDeviceToLocal(entries, destinationRootPath, options, onFileBytes)
@@ -249,25 +248,19 @@ private fun validateArchiveRelayPrelude(
         }
         buffered += chunk
         if (buffered.size < FolderSpanArchiveCodec.MAGIC.size) return@collect
-        require(buffered.copyOf(4).contentEquals(FolderSpanArchiveCodec.MAGIC_PREFIX)) {
+        require(buffered.copyOf(FolderSpanArchiveCodec.MAGIC.size).contentEquals(FolderSpanArchiveCodec.MAGIC)) {
             "archive relay magic is invalid"
         }
-        val version = buffered[4].toInt() and 0xFF
-        require(version == expectedOptions.version) { "archive relay version changed" }
-        if (version == FolderSpanArchiveVersion.V1) {
-            validated = true
-        } else {
-            if (buffered.size < FolderSpanArchiveCodec.V2_MAGIC.size + 4) return@collect
-            val headerSize = FolderSpanArchiveCodec.readHeaderLength(buffered, FolderSpanArchiveCodec.V2_MAGIC.size)
-            require(headerSize in 1..FOLDER_SPAN_ARCHIVE_BUFFER_BYTES) { "archive relay header is invalid" }
-            val preludeSize = FolderSpanArchiveCodec.V2_MAGIC.size + 4 + headerSize
-            if (buffered.size < preludeSize) return@collect
-            val header = FolderSpanArchiveCodec.decodeStreamHeader(
-                buffered.copyOfRange(FolderSpanArchiveCodec.V2_MAGIC.size + 4, preludeSize)
-            )
-            require(header.codec == expectedOptions.codec) { "archive relay codec changed" }
-            validated = true
-        }
+        if (buffered.size < FolderSpanArchiveCodec.MAGIC.size + 4) return@collect
+        val headerSize = FolderSpanArchiveCodec.readHeaderLength(buffered, FolderSpanArchiveCodec.MAGIC.size)
+        require(headerSize in 1..FOLDER_SPAN_ARCHIVE_BUFFER_BYTES) { "archive relay header is invalid" }
+        val preludeSize = FolderSpanArchiveCodec.MAGIC.size + 4 + headerSize
+        if (buffered.size < preludeSize) return@collect
+        val header = FolderSpanArchiveCodec.decodeStreamHeader(
+            buffered.copyOfRange(FolderSpanArchiveCodec.MAGIC.size + 4, preludeSize)
+        )
+        require(header.codec == expectedOptions.codec) { "archive relay codec changed" }
+        validated = true
         emit(buffered)
         buffered = ByteArray(0)
     }

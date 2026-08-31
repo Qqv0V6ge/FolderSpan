@@ -4,16 +4,6 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.protobuf.ProtoNumber
 
-object FolderSpanArchiveVersion {
-    const val V1 = 1
-    const val V2 = 2
-
-    fun requireKnown(value: Int): Int {
-        require(value == V1 || value == V2) { "unsupported FSAR version: $value" }
-        return value
-    }
-}
-
 object FolderSpanArchiveCompressionCodec {
     const val NONE = 0
     const val ZSTD = 1
@@ -27,33 +17,33 @@ object FolderSpanArchiveCompressionCodec {
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class FolderSpanArchiveStreamCapabilities(
-    @ProtoNumber(1) val versions: List<Int> = emptyList(),
-    @ProtoNumber(2) val codecs: List<Int> = emptyList(),
-    @ProtoNumber(3) val maxEntries: Int = 0,
-    @ProtoNumber(4) val maxFileBytes: Long = 0L,
-    @ProtoNumber(5) val maxBatchBytes: Long = 0L,
+    @ProtoNumber(1) val codecs: List<Int>,
+    @ProtoNumber(2) val maxEntries: Int,
+    @ProtoNumber(3) val maxFileBytes: Long,
+    @ProtoNumber(4) val maxBatchBytes: Long,
 ) {
     fun normalized(): FolderSpanArchiveStreamCapabilities {
-        val knownVersions = versions.distinct().filter { value ->
-            value == FolderSpanArchiveVersion.V1 || value == FolderSpanArchiveVersion.V2
-        }
         val knownCodecs = codecs.distinct().filter { value ->
             value == FolderSpanArchiveCompressionCodec.NONE || value == FolderSpanArchiveCompressionCodec.ZSTD
         }
         require(maxEntries >= 0) { "archive maxEntries must be non-negative" }
         require(maxFileBytes >= 0L) { "archive maxFileBytes must be non-negative" }
         require(maxBatchBytes >= 0L) { "archive maxBatchBytes must be non-negative" }
-        return copy(versions = knownVersions, codecs = knownCodecs)
+        return copy(codecs = knownCodecs)
     }
 
     fun supports(options: FolderSpanArchiveStreamOptions): Boolean =
-        versions.contains(options.version) && codecs.contains(options.codec)
+        codecs.contains(options.codec)
 
     companion object {
-        fun unsupported(): FolderSpanArchiveStreamCapabilities = FolderSpanArchiveStreamCapabilities()
+        fun unsupported(): FolderSpanArchiveStreamCapabilities = FolderSpanArchiveStreamCapabilities(
+            codecs = emptyList(),
+            maxEntries = 0,
+            maxFileBytes = 0L,
+            maxBatchBytes = 0L,
+        )
 
         fun local(): FolderSpanArchiveStreamCapabilities = FolderSpanArchiveStreamCapabilities(
-            versions = listOf(FolderSpanArchiveVersion.V2),
             codecs = FolderSpanArchivePlatformCompression.supportedCodecs.toList().sorted(),
             maxEntries = FOLDER_SPAN_ARCHIVE_MAX_ENTRIES,
             maxFileBytes = FOLDER_SPAN_ARCHIVE_SMALL_FILE_THRESHOLD_BYTES,
@@ -65,15 +55,10 @@ data class FolderSpanArchiveStreamCapabilities(
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class FolderSpanArchiveStreamOptions(
-    @ProtoNumber(1) val version: Int = FolderSpanArchiveVersion.V2,
-    @ProtoNumber(2) val codec: Int = FolderSpanArchiveCompressionCodec.NONE,
+    @ProtoNumber(1) val codec: Int = FolderSpanArchiveCompressionCodec.NONE,
 ) {
     fun validated(): FolderSpanArchiveStreamOptions {
-        FolderSpanArchiveVersion.requireKnown(version)
         FolderSpanArchiveCompressionCodec.requireKnown(codec)
-        require(version == FolderSpanArchiveVersion.V2 || codec == FolderSpanArchiveCompressionCodec.NONE) {
-            "FSAR1 only supports uncompressed streams"
-        }
         return this
     }
 }

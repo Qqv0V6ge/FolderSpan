@@ -28,7 +28,6 @@ import com.folderspan.service.http.archive.FolderSpanArchiveReadRequest
 import com.folderspan.service.http.archive.FolderSpanArchiveRemoteWriteException
 import com.folderspan.service.http.archive.FolderSpanArchiveStreamOptions
 import com.folderspan.service.http.archive.FolderSpanArchiveTransferResult
-import com.folderspan.service.http.archive.FolderSpanArchiveVersion
 import com.folderspan.service.http.archive.FolderSpanArchiveWriteRequest
 import com.folderspan.service.message.prepareDeviceMessage
 import com.folderspan.test.runSuspendTest
@@ -162,7 +161,6 @@ class DeviceSessionFileStreamTest {
                 FolderSpanArchiveReadRequest(
                     entries = listOf(FolderSpanArchiveEntryRequest("/a", "a.txt", 4L)),
                     options = FolderSpanArchiveStreamOptions(
-                        FolderSpanArchiveVersion.V2,
                         FolderSpanArchiveCompressionCodec.NONE,
                     ),
                 ),

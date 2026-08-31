@@ -82,8 +82,7 @@ internal data class DeviceSessionConnectResponse(
     @ProtoNumber(1) val connection: DeviceConnectResponse,
     @ProtoNumber(2) val maxFileStreams: Int,
     @ProtoNumber(3) val recommendedChunkBytes: Int,
-    @ProtoNumber(4) val archiveCapabilities: FolderSpanArchiveStreamCapabilities =
-        FolderSpanArchiveStreamCapabilities.unsupported(),
+    @ProtoNumber(4) val archiveCapabilities: FolderSpanArchiveStreamCapabilities,
 ) {
     init {
         require(maxFileStreams > 0) { "maxFileStreams must be positive" }

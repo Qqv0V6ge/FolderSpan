@@ -61,7 +61,6 @@ class ArchiveStreamBenchmarkTest {
                 fixture = fixture.take(128),
                 targetRoot = fixtureRoot.resolve("warmup-zstd"),
                 options = FolderSpanArchiveStreamOptions(
-                    FolderSpanArchiveVersion.V2,
                     FolderSpanArchiveCompressionCodec.ZSTD,
                 ),
                 boundedRelay = false,
@@ -81,7 +80,6 @@ class ArchiveStreamBenchmarkTest {
                 fixture = fixture,
                 targetRoot = fixtureRoot.resolve("webrtc-target"),
                 options = FolderSpanArchiveStreamOptions(
-                    FolderSpanArchiveVersion.V2,
                     FolderSpanArchiveCompressionCodec.ZSTD,
                 ),
                 boundedRelay = false,
@@ -91,7 +89,6 @@ class ArchiveStreamBenchmarkTest {
                 fixture = fixture,
                 targetRoot = fixtureRoot.resolve("relay-target"),
                 options = FolderSpanArchiveStreamOptions(
-                    FolderSpanArchiveVersion.V2,
                     FolderSpanArchiveCompressionCodec.ZSTD,
                 ),
                 boundedRelay = true,
@@ -101,7 +98,6 @@ class ArchiveStreamBenchmarkTest {
                 fixture = fixture,
                 targetRoot = fixtureRoot.resolve("http-target"),
                 options = FolderSpanArchiveStreamOptions(
-                    FolderSpanArchiveVersion.V2,
                     FolderSpanArchiveCompressionCodec.ZSTD,
                 ),
                 boundedRelay = false,
@@ -226,7 +222,6 @@ class ArchiveStreamBenchmarkTest {
                     val stream = ArchiveStreamEncoder.encode(
                         entries = batch.requestEntries,
                         options = FolderSpanArchiveStreamOptions(
-                            FolderSpanArchiveVersion.V2,
                             FolderSpanArchiveCompressionCodec.NONE,
                         ),
                         readFileChunks = { request -> readFileChunks(Path.of(request.sourcePath)) },

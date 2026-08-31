@@ -39,8 +39,7 @@ internal interface FolderSpanArchiveEntrySink {
 
 internal object ArchiveFrameEncoder {
     fun plan(entries: List<FolderSpanArchiveEntryRequest>): FolderSpanArchiveFramePlan {
-        val request = FolderSpanArchiveDownloadRequest(entries)
-        FolderSpanArchiveCodec.validateDownloadRequest(request)
+        FolderSpanArchiveCodec.validateEntryRequests(entries)
         var fileBytes = 0L
         var frameBytes = 4L
         val plannedEntries = entries.map { entry ->
@@ -104,30 +103,21 @@ internal object ArchiveStreamEncoder {
         val plan = ArchiveFrameEncoder.plan(entries)
         val frames = ArchiveFrameEncoder.encode(plan, readFileChunks)
         return flow {
-            when (validatedOptions.version) {
-                FolderSpanArchiveVersion.V1 -> {
-                    emit(FolderSpanArchiveCodec.MAGIC)
-                    frames.collect { chunk -> emit(chunk) }
-                }
-
-                FolderSpanArchiveVersion.V2 -> {
-                    require(
-                        FolderSpanArchivePlatformCompression.supportedCodecs.contains(validatedOptions.codec)
-                    ) { "archive codec is unavailable on this platform: ${validatedOptions.codec}" }
-                    emit(
-                        FolderSpanArchiveCodec.encodeStreamPrelude(
-                            FolderSpanArchiveStreamHeader(
-                                codec = validatedOptions.codec,
-                                entryCount = plan.entries.size,
-                                declaredFileBytes = plan.declaredFileBytes,
-                                declaredFrameBytes = plan.declaredFrameBytes,
-                            )
-                        )
+            require(
+                FolderSpanArchivePlatformCompression.supportedCodecs.contains(validatedOptions.codec)
+            ) { "archive codec is unavailable on this platform: ${validatedOptions.codec}" }
+            emit(
+                FolderSpanArchiveCodec.encodeStreamPrelude(
+                    FolderSpanArchiveStreamHeader(
+                        codec = validatedOptions.codec,
+                        entryCount = plan.entries.size,
+                        declaredFileBytes = plan.declaredFileBytes,
+                        declaredFrameBytes = plan.declaredFrameBytes,
                     )
-                    FolderSpanArchivePlatformCompression.compress(validatedOptions.codec, frames)
-                        .collect { chunk -> emit(chunk) }
-                }
-            }
+                )
+            )
+            FolderSpanArchivePlatformCompression.compress(validatedOptions.codec, frames)
+                .collect { chunk -> emit(chunk) }
         }
     }
 }
@@ -141,32 +131,25 @@ internal object ArchiveStreamDecoder {
         val reader = ArchiveChunkReader(chunks.produceIn(this))
         try {
             val magic = reader.readExact(FolderSpanArchiveCodec.MAGIC.size)
-            require(magic.copyOf(FolderSpanArchiveCodec.MAGIC_PREFIX.size).contentEquals(FolderSpanArchiveCodec.MAGIC_PREFIX)) {
+            require(magic.contentEquals(FolderSpanArchiveCodec.MAGIC)) {
                 AppStrings.ui_archive_flow_number_invalid
             }
-            when (val version = magic.last().toInt() and 0xFF) {
-                FolderSpanArchiveVersion.V1 -> decodeFrames(reader, sink, null, onFileBytes)
-                FolderSpanArchiveVersion.V2 -> {
-                    val headerSize = FolderSpanArchiveCodec.readHeaderLength(reader.readExact(4))
-                    require(headerSize in 1..FOLDER_SPAN_ARCHIVE_BUFFER_BYTES) {
-                        AppStrings.ui_archive_header_length_invalid
-                    }
-                    val streamHeader = FolderSpanArchiveCodec.decodeStreamHeader(reader.readExact(headerSize))
-                    val decompressed = FolderSpanArchivePlatformCompression.decompress(
-                        streamHeader.codec,
-                        reader.remainingFlow(),
-                    )
-                    coroutineScope {
-                        val frameReader = ArchiveChunkReader(decompressed.produceIn(this))
-                        try {
-                            decodeFrames(frameReader, sink, streamHeader, onFileBytes)
-                        } finally {
-                            frameReader.cancel()
-                        }
-                    }
+            val headerSize = FolderSpanArchiveCodec.readHeaderLength(reader.readExact(4))
+            require(headerSize in 1..FOLDER_SPAN_ARCHIVE_BUFFER_BYTES) {
+                AppStrings.ui_archive_header_length_invalid
+            }
+            val streamHeader = FolderSpanArchiveCodec.decodeStreamHeader(reader.readExact(headerSize))
+            val decompressed = FolderSpanArchivePlatformCompression.decompress(
+                streamHeader.codec,
+                reader.remainingFlow(),
+            )
+            coroutineScope {
+                val frameReader = ArchiveChunkReader(decompressed.produceIn(this))
+                try {
+                    decodeFrames(frameReader, sink, streamHeader, onFileBytes)
+                } finally {
+                    frameReader.cancel()
                 }
-
-                else -> throw IllegalArgumentException("unsupported FSAR version: $version")
             }
         } finally {
             reader.cancel()
@@ -176,7 +159,7 @@ internal object ArchiveStreamDecoder {
     private suspend fun decodeFrames(
         reader: ArchiveChunkReader,
         sink: FolderSpanArchiveEntrySink,
-        expected: FolderSpanArchiveStreamHeader?,
+        expected: FolderSpanArchiveStreamHeader,
         onFileBytes: suspend (relativePath: String, bytes: Int) -> Unit,
     ): FolderSpanArchiveTransferResult {
         val completed = linkedSetOf<String>()
@@ -192,14 +175,12 @@ internal object ArchiveStreamDecoder {
                 val headerSize = FolderSpanArchiveCodec.readHeaderLength(headerLengthBytes)
                 if (headerSize == 0) {
                     require(!reader.hasRemaining()) { AppStrings.ui_end_of_archive_marking_contains_extra_data }
-                    expected?.let { header ->
-                        require(entryCount == header.entryCount) { "archive entry count does not match prelude" }
-                        require(decodedFileBytes == header.declaredFileBytes) {
-                            "archive file bytes do not match prelude"
-                        }
-                        require(frameBytes == header.declaredFrameBytes) {
-                            "archive frame bytes do not match prelude"
-                        }
+                    require(entryCount == expected.entryCount) { "archive entry count does not match prelude" }
+                    require(decodedFileBytes == expected.declaredFileBytes) {
+                        "archive file bytes do not match prelude"
+                    }
+                    require(frameBytes == expected.declaredFrameBytes) {
+                        "archive frame bytes do not match prelude"
                     }
                     return FolderSpanArchiveTransferResult(completed.toList(), committedFileBytes)
                 }

@@ -17,7 +17,7 @@ internal const val FOLDER_SPAN_ARCHIVE_MAX_FRAME_BYTES =
     FOLDER_SPAN_ARCHIVE_MAX_PAYLOAD_BYTES +
         FOLDER_SPAN_ARCHIVE_MAX_ENTRIES.toLong() * (FOLDER_SPAN_ARCHIVE_BUFFER_BYTES + 4L) +
         4L
-internal const val FOLDER_SPAN_ARCHIVE_UPLOAD_REQUEST_HEADER = "X-FolderSpan-Archive-Upload-Request"
+internal const val FOLDER_SPAN_ARCHIVE_VERSION = 2
 
 internal object FolderSpanArchiveEntryKind {
     const val File: Int = 1
@@ -40,14 +40,7 @@ data class FolderSpanArchiveEntryRequest(
 @Serializable
 internal data class FolderSpanArchiveDownloadRequest(
     @ProtoNumber(1) val entries: List<FolderSpanArchiveEntryRequest>,
-    @ProtoNumber(2) val acceptedVersions: List<Int> = emptyList(),
-    @ProtoNumber(3) val acceptedCodecs: List<Int> = emptyList(),
-)
-
-@OptIn(ExperimentalSerializationApi::class)
-@Serializable
-internal data class FolderSpanArchiveUploadRequest(
-    @ProtoNumber(1) val destinationRootPath: String,
+    @ProtoNumber(2) val acceptedCodecs: List<Int>,
 )
 
 @OptIn(ExperimentalSerializationApi::class)
@@ -61,70 +54,9 @@ internal data class FolderSpanArchiveEntryHeader(
     @ProtoNumber(6) val mimeType: String = "",
 )
 
-internal data class FolderSpanArchiveDecodedEntry(
-    val header: FolderSpanArchiveEntryHeader,
-    val data: ByteArray,
-) {
-    override fun equals(other: Any?): Boolean {
-        if (this === other) return true
-        if (other !is FolderSpanArchiveDecodedEntry) return false
-        return header == other.header && data.contentEquals(other.data)
-    }
-
-    override fun hashCode(): Int = 31 * header.hashCode() + data.contentHashCode()
-}
-
-internal data class FolderSpanArchiveEntry(
-    val header: FolderSpanArchiveEntryHeader,
-    val data: ByteArray,
-) {
-    companion object {
-        fun directory(
-            relativePath: String,
-            modifiedTimeMillis: Long = 0L,
-            hidden: Boolean = false,
-        ): FolderSpanArchiveEntry {
-            val normalizedPath = FolderSpanArchiveCodec.normalizeRelativePath(relativePath)
-            return FolderSpanArchiveEntry(
-                header = FolderSpanArchiveEntryHeader(
-                    relativePath = normalizedPath,
-                    kind = FolderSpanArchiveEntryKind.Directory,
-                    size = 0L,
-                    modifiedTimeMillis = modifiedTimeMillis,
-                    hidden = hidden,
-                ),
-                data = byteArrayOf(),
-            )
-        }
-
-        fun file(
-            relativePath: String,
-            data: ByteArray,
-            declaredSize: Long = data.size.toLong(),
-            modifiedTimeMillis: Long = 0L,
-            hidden: Boolean = false,
-            mimeType: String = "",
-        ): FolderSpanArchiveEntry {
-            val normalizedPath = FolderSpanArchiveCodec.normalizeRelativePath(relativePath)
-            return FolderSpanArchiveEntry(
-                header = FolderSpanArchiveEntryHeader(
-                    relativePath = normalizedPath,
-                    kind = FolderSpanArchiveEntryKind.File,
-                    size = declaredSize,
-                    modifiedTimeMillis = modifiedTimeMillis,
-                    hidden = hidden,
-                    mimeType = mimeType,
-                ),
-                data = data,
-            )
-        }
-    }
-}
-
 internal object FolderSpanArchiveCodec {
     val MAGIC_PREFIX: ByteArray = byteArrayOf('F'.code.toByte(), 'S'.code.toByte(), 'A'.code.toByte(), 'R'.code.toByte())
-    val MAGIC: ByteArray = MAGIC_PREFIX + FolderSpanArchiveVersion.V1.toByte()
-    val V2_MAGIC: ByteArray = MAGIC_PREFIX + FolderSpanArchiveVersion.V2.toByte()
+    val MAGIC: ByteArray = MAGIC_PREFIX + FOLDER_SPAN_ARCHIVE_VERSION.toByte()
 
     fun normalizeRelativePath(path: String): String {
         require(!path.contains('\\')) { AppStrings.ui_archive_relative_path_cannot_contain_backslash }
@@ -193,7 +125,7 @@ internal object FolderSpanArchiveCodec {
 
     fun encodeStreamPrelude(header: FolderSpanArchiveStreamHeader): ByteArray {
         val headerBytes = encodeStreamHeader(header)
-        return V2_MAGIC + headerLengthBytes(headerBytes.size) + headerBytes
+        return MAGIC + headerLengthBytes(headerBytes.size) + headerBytes
     }
 
     fun validateStreamHeader(header: FolderSpanArchiveStreamHeader) {
@@ -220,11 +152,17 @@ internal object FolderSpanArchiveCodec {
     }
 
     fun validateDownloadRequest(request: FolderSpanArchiveDownloadRequest) {
-        require(request.entries.isNotEmpty()) { AppStrings.ui_archive_and_download_entries_cannot_be_empty }
-        require(request.entries.size <= FOLDER_SPAN_ARCHIVE_MAX_ENTRIES) { AppStrings.ui_number_of_entries_exceeds_the_limit }
+        require(request.acceptedCodecs.isNotEmpty()) { "archive codecs must be declared" }
+        request.acceptedCodecs.forEach(FolderSpanArchiveCompressionCodec::requireKnown)
+        validateEntryRequests(request.entries)
+    }
+
+    fun validateEntryRequests(entries: List<FolderSpanArchiveEntryRequest>) {
+        require(entries.isNotEmpty()) { AppStrings.ui_archive_and_download_entries_cannot_be_empty }
+        require(entries.size <= FOLDER_SPAN_ARCHIVE_MAX_ENTRIES) { AppStrings.ui_number_of_entries_exceeds_the_limit }
         var totalBytes = 0L
         val relativePaths = mutableSetOf<String>()
-        request.entries.forEach { entry ->
+        entries.forEach { entry ->
             require(entry.sourcePath.isNotBlank()) { AppStrings.ui_archive_source_path_cannot_be_empty }
             val normalizedPath = normalizeRelativePath(entry.relativePath)
             if (!entry.directory) {
@@ -237,102 +175,6 @@ internal object FolderSpanArchiveCodec {
         }
     }
 
-    fun encodeForTests(
-        entries: List<FolderSpanArchiveEntry>,
-        validateBeforeEncode: Boolean = true,
-    ): ByteArray {
-        if (validateBeforeEncode) validateEntries(entries)
-        val output = ArchiveByteArrayBuilder(MAGIC.size + 4)
-        output.append(MAGIC)
-        entries.forEach { entry ->
-            val headerBytes = if (validateBeforeEncode) encodeHeader(entry.header) else ProtoBufCodec.encode(entry.header)
-            output.append(headerLengthBytes(headerBytes.size))
-            output.append(headerBytes)
-            output.append(entry.data)
-        }
-        output.append(headerLengthBytes(0))
-        return output.toByteArray()
-    }
-
-    fun decodeForTests(bytes: ByteArray): List<FolderSpanArchiveDecodedEntry> {
-        require(bytes.size >= MAGIC.size + 4) { AppStrings.ui_archive_the_flow_before_it_ends }
-        require(bytes.copyOf(MAGIC.size).contentEquals(MAGIC)) { AppStrings.ui_archive_flow_number_invalid }
-        var cursor = MAGIC.size
-        var totalPayloadBytes = 0L
-        val paths = mutableSetOf<String>()
-        val entries = mutableListOf<FolderSpanArchiveDecodedEntry>()
-        while (true) {
-            if (cursor + 4 > bytes.size) throw IllegalArgumentException(AppStrings.ui_archive_the_flow_before_it_ends)
-            val headerSize = readHeaderLength(bytes, cursor)
-            cursor += 4
-            if (headerSize == 0) {
-                require(cursor == bytes.size) { AppStrings.ui_end_of_archive_marking_contains_extra_data }
-                return entries
-            }
-            require(headerSize > 0) { AppStrings.ui_archive_header_length_invalid }
-            if (cursor + headerSize > bytes.size) throw IllegalArgumentException(AppStrings.ui_archive_header_ends_before)
-            val header = decodeHeader(
-                bytes.copyOfRange(cursor, cursor + headerSize)
-            )
-            cursor += headerSize
-            validateHeader(header)
-            require(entries.size < FOLDER_SPAN_ARCHIVE_MAX_ENTRIES) { AppStrings.ui_number_of_entries_exceeds_the_limit }
-            val normalizedPath = normalizeRelativePath(header.relativePath)
-            if (header.kind == FolderSpanArchiveEntryKind.File) {
-                require(paths.add(normalizedPath)) { AppStrings.ui_archive_file_path_duplication_arg0.format(arg0 = (normalizedPath)) }
-            }
-            totalPayloadBytes += header.size
-            require(totalPayloadBytes <= FOLDER_SPAN_ARCHIVE_MAX_PAYLOAD_BYTES) { AppStrings.ui_archive_total_exceeds_limit }
-            if (header.size > Int.MAX_VALUE.toLong()) throw IllegalArgumentException(AppStrings.ui_archive_file_length_exceeds_memory_decoding_limit)
-            val size = header.size.toInt()
-            if (cursor + size > bytes.size - 4) {
-                throw IllegalArgumentException(AppStrings.ui_archive_entry_length_does_not_match_or_ends_prematurely)
-            }
-            val data = if (size == 0) byteArrayOf() else bytes.copyOfRange(cursor, cursor + size)
-            cursor += size
-            entries += FolderSpanArchiveDecodedEntry(header.copy(relativePath = normalizedPath), data)
-        }
-    }
-
-    private fun validateEntries(entries: List<FolderSpanArchiveEntry>) {
-        require(entries.size <= FOLDER_SPAN_ARCHIVE_MAX_ENTRIES) { AppStrings.ui_number_of_entries_exceeds_the_limit }
-        var totalPayloadBytes = 0L
-        val paths = mutableSetOf<String>()
-        entries.forEach { entry ->
-            validateHeader(entry.header)
-            val normalizedPath = normalizeRelativePath(entry.header.relativePath)
-            if (entry.header.kind == FolderSpanArchiveEntryKind.File) {
-                require(paths.add(normalizedPath)) { AppStrings.ui_archive_file_path_duplication_arg0.format(arg0 = (normalizedPath)) }
-                require(entry.header.size == entry.data.size.toLong()) { AppStrings.ui_archive_entry_length_does_not_match }
-            } else {
-                require(entry.data.isEmpty()) { AppStrings.ui_archive_directory_cannot_contain_data }
-            }
-            totalPayloadBytes += entry.header.size
-            require(totalPayloadBytes <= FOLDER_SPAN_ARCHIVE_MAX_PAYLOAD_BYTES) { AppStrings.ui_archive_total_exceeds_limit }
-        }
-    }
-}
-
-private class ArchiveByteArrayBuilder(initialCapacity: Int) {
-    private var buffer = ByteArray(initialCapacity.coerceAtLeast(16))
-    private var size = 0
-
-    fun append(bytes: ByteArray) {
-        ensureCapacity(size + bytes.size)
-        bytes.copyInto(buffer, destinationOffset = size)
-        size += bytes.size
-    }
-
-    fun toByteArray(): ByteArray = buffer.copyOf(size)
-
-    private fun ensureCapacity(requiredCapacity: Int) {
-        if (requiredCapacity <= buffer.size) return
-        var nextCapacity = buffer.size
-        while (nextCapacity < requiredCapacity) {
-            nextCapacity = (nextCapacity * 2).coerceAtLeast(requiredCapacity)
-        }
-        buffer = buffer.copyOf(nextCapacity)
-    }
 }
 
 private fun Int.toIntBytes(): ByteArray = byteArrayOf(

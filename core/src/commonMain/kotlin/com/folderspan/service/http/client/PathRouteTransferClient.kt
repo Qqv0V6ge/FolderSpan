@@ -5,8 +5,6 @@ import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.extensions.*
 import com.folderspan.service.data.*
-import com.folderspan.service.http.archive.SmallFileArchiveBatch
-import com.folderspan.service.http.archive.selectSmallFileArchiveBatches
 import com.folderspan.service.operation.*
 import com.folderspan.ui.state.main.*
 import com.folderspan.utils.FileUtils
@@ -609,56 +607,6 @@ internal class PathRouteTransferClient(
             }
         }
 
-        suspend fun copyDeviceArchiveBatchToLocal(batch: SmallFileArchiveBatch<FileSimpleInfo>) {
-            ensureActive()
-            val result = manager.fileRouteClient.downloadArchiveToLocal(
-                requestEntries = batch.requestEntries,
-                destinationRootPath = destFileSimpleInfo.path,
-                batchId = "path-copy-archive-download:${task.key}",
-            )
-            if (result.isFailure) {
-                LogKit.w(AppStrings.ui_small_files_are_being_archived_and_downloaded_but_the_download_failed_the.format(arg0 = (result.exceptionOrNull()?.message.orEmpty())))
-            }
-            val completed = result.getOrDefault(emptySet()) +
-                result.exceptionOrNull()?.completedArchiveRelativePaths().orEmpty()
-            batch.items.forEach { file ->
-                ensureActive()
-                val relativePath = archiveRelativePath(file.path)
-                val targetPath = destFileSimpleInfo.path + file.path
-                if (relativePath in completed) {
-                    recordEntrySuccess(srcFileSimpleInfo.path + file.path, targetPath, false)
-                } else {
-                    copyFileEntry(file)
-                }
-            }
-        }
-
-        suspend fun copyLocalArchiveBatchToDevice(batch: SmallFileArchiveBatch<FileSimpleInfo>) {
-            ensureActive()
-            val result = manager.fileRouteClient.uploadArchiveFromLocal(
-                destinationRootPath = destFileSimpleInfo.path,
-                requestEntries = batch.requestEntries,
-                batchId = "path-copy-archive-upload:${task.key}",
-            )
-            val completed = result.getOrDefault(emptySet())
-            if (result.isSuccess) {
-                batch.items.forEach { file ->
-                    ensureActive()
-                    val relativePath = archiveRelativePath(file.path)
-                    val targetPath = destFileSimpleInfo.path + file.path
-                    if (relativePath in completed) {
-                        recordEntrySuccess(srcFileSimpleInfo.path + file.path, targetPath, false)
-                    } else {
-                        copyFileEntry(file)
-                    }
-                }
-                return
-            }
-
-            LogKit.w(AppStrings.ui_small_files_are_uploaded_and_failed_so_revert_to_file_copy_arg0.format(arg0 = (result.exceptionOrNull()?.message.orEmpty())))
-            batch.items.forEach { file -> copyFileEntry(file) }
-        }
-
         suspend fun enqueueTraversalBatch(
             rawEntries: List<FileSimpleInfo>,
         ) {
@@ -677,101 +625,13 @@ internal class PathRouteTransferClient(
             val files = normalizedEntries.filter { item -> !item.isDirectory }
 
             createDirectories(directories)
-            val shouldUseArchiveTransfer = shouldUseDevicePathArchiveTransfer(
-                sourceProtocol = srcFileSimpleInfo.protocol,
-                destinationProtocol = destFileSimpleInfo.protocol,
-                encryptedHttpTransport = manager.encryptedHttpTransport,
-            )
-            val archiveSelection = when {
-                shouldUseArchiveTransfer &&
-                    srcFileSimpleInfo.protocol == FileProtocol.Device &&
-                    destFileSimpleInfo.protocol == FileProtocol.Local ->
-                    selectSmallFileArchiveBatches(
-                        items = files,
-                        sourcePath = { file -> srcFileSimpleInfo.path + file.path },
-                        relativePath = { file -> archiveRelativePath(file.path) },
-                        size = { file -> file.size },
-                        hidden = { file -> file.isHidden },
-                        mimeType = { file -> file.mineType },
-                        modifiedTimeMillis = { file -> file.updatedDate },
-                    )
-
-                shouldUseArchiveTransfer &&
-                    srcFileSimpleInfo.protocol == FileProtocol.Local &&
-                    destFileSimpleInfo.protocol == FileProtocol.Device ->
-                    selectSmallFileArchiveBatches(
-                        items = files,
-                        sourcePath = { file -> srcFileSimpleInfo.path + file.path },
-                        relativePath = { file -> archiveRelativePath(file.path) },
-                        size = { file -> file.size },
-                        hidden = { file -> file.isHidden },
-                        mimeType = { file -> file.mineType },
-                        modifiedTimeMillis = { file -> file.updatedDate },
-                    )
-
-                else -> null
-            }
             val baseOperationConfig = resolveOperationParallelism(
                 endpointKind = TraversalEndpointKind.Device,
                 remoteRecommendedParallelism = currentOperationRemoteRecommended(),
                 remoteBusy = currentOperationRemoteBusy(),
             )
-            archiveSelection?.let { selection ->
-                val batchCount = selection.batches.size
-                if (batchCount > 0) {
-                    val archivedFileCount = selection.batches.sumOf { batch -> batch.items.size }
-                    val archivedBytes = selection.batches.sumOf { batch ->
-                        batch.items.sumOf { file -> file.size.coerceAtLeast(0L) }
-                    }
-                    val batchConfig = archiveTransferBatchOperationConfig(baseOperationConfig, batchCount)
-                    LogKit.i(
-                        AppStrings.ui_batch_file_directory_plan_direction_arg0_arg1.format(arg0 = (srcFileSimpleInfo.protocol).toString(), arg1 = (destFileSimpleInfo.protocol).toString()) +
-                            "files=${files.size}, archived=$archivedFileCount, remaining=${selection.remainingItems.size}, " +
-                            "batches=$batchCount, bytes=$archivedBytes, parallel=${batchConfig.initialParallelism}/${batchConfig.hardMaxParallelism}, " +
-                            "encrypted=${manager.encryptedHttpTransport}"
-                    )
-                    processItemsAdaptive(
-                        items = selection.batches,
-                        config = batchConfig,
-                        ensureRunning = { ensureActive() },
-                        dynamicMaxParallelismProvider = {
-                            archiveTransferBatchRuntimeMax(
-                                runtimeMaxParallelism = resolveOperationRuntimeMaxParallelism(
-                                    endpointKind = TraversalEndpointKind.Device,
-                                    remoteRecommendedParallelism = currentOperationRemoteRecommended(),
-                                    remoteBusy = currentOperationRemoteBusy(),
-                                ),
-                                batchCount = batchCount,
-                            )
-                        },
-                    ) { batch ->
-                        when (srcFileSimpleInfo.protocol) {
-                            FileProtocol.Device if destFileSimpleInfo.protocol == FileProtocol.Local ->
-                                copyDeviceArchiveBatchToLocal(batch)
-
-                            FileProtocol.Local if destFileSimpleInfo.protocol == FileProtocol.Device ->
-                                copyLocalArchiveBatchToDevice(batch)
-
-                            else -> Unit
-                        }
-                    }
-                } else if (files.size >= 2) {
-                    LogKit.i(
-                        AppStrings.ui_small_files_not_found_direction_arg0_arg1.format(arg0 = (srcFileSimpleInfo.protocol).toString(), arg1 = (destFileSimpleInfo.protocol).toString()) +
-                            "files=${files.size}, remaining=${selection.remainingItems.size}, encrypted=${manager.encryptedHttpTransport}"
-                    )
-                }
-            } ?: run {
-                if (files.size >= 2) {
-                    LogKit.i(
-                        AppStrings.ui_small_files_archived_not_enabled_direction_arg0_arg1.format(arg0 = (srcFileSimpleInfo.protocol).toString(), arg1 = (destFileSimpleInfo.protocol).toString()) +
-                            "files=${files.size}, encrypted=${manager.encryptedHttpTransport}"
-                    )
-                }
-            }
-            val remainingFiles = archiveSelection?.remainingItems ?: files
             processItemsAdaptive(
-                items = remainingFiles,
+                items = files,
                 config = baseOperationConfig,
                 ensureRunning = { ensureActive() },
                 dynamicMaxParallelismProvider = {

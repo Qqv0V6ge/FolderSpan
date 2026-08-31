@@ -1270,7 +1270,7 @@ internal class FileRuntimeTaskExecutor(
                 SmallFileArchiveTransportPreference.LAN
             },
         )
-        if (coordinator.negotiate() == null) return emptySet()
+        coordinator.negotiate()
         val destinationRootPath = taskState.loadRuntimeMeta(task.key)
             ?.target
             ?.path

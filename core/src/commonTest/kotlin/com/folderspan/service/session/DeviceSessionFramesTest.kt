@@ -6,7 +6,6 @@ import com.folderspan.service.data.DeviceConnectResponse
 import com.folderspan.service.operation.HttpTransferRuntimeMemoryStatus
 import com.folderspan.service.http.archive.FolderSpanArchiveCompressionCodec
 import com.folderspan.service.http.archive.FolderSpanArchiveStreamCapabilities
-import com.folderspan.service.http.archive.FolderSpanArchiveVersion
 import com.folderspan.test.runSuspendTest
 import com.folderspan.utils.ProtoBufCodec
 import kotlinx.coroutines.async
@@ -431,7 +430,6 @@ class DeviceSessionProtocolTest {
             maxFileStreams = 3,
             recommendedChunkBytes = 512 * 1024,
             archiveCapabilities = FolderSpanArchiveStreamCapabilities(
-                versions = listOf(FolderSpanArchiveVersion.V2),
                 codecs = listOf(FolderSpanArchiveCompressionCodec.NONE),
                 maxEntries = 512,
                 maxFileBytes = 1024 * 1024L,
@@ -446,11 +444,11 @@ class DeviceSessionProtocolTest {
         assertEquals(DeviceConnectType.APPROVED, restored.connection.connectType)
         assertEquals(3, restored.maxFileStreams)
         assertEquals(512 * 1024, restored.recommendedChunkBytes)
-        assertEquals(listOf(FolderSpanArchiveVersion.V2), restored.archiveCapabilities.versions)
+        assertEquals(listOf(FolderSpanArchiveCompressionCodec.NONE), restored.archiveCapabilities.codecs)
     }
 
     @Test
-    fun legacyConnectResponseDecodesWithArchiveUnsupported() {
+    fun connectResponseWithoutArchiveCapabilitiesIsRejected() {
         val legacy = LegacyDeviceSessionConnectResponse(
             connection = DeviceConnectResponse(
                 connectType = DeviceConnectType.APPROVED,
@@ -461,10 +459,9 @@ class DeviceSessionProtocolTest {
             recommendedChunkBytes = 512 * 1024,
         )
 
-        val restored = ProtoBufCodec.decode<DeviceSessionConnectResponse>(ProtoBufCodec.encode(legacy))
-
-        assertTrue(restored.archiveCapabilities.versions.isEmpty())
-        assertTrue(restored.archiveCapabilities.codecs.isEmpty())
+        assertFailsWith<Exception> {
+            ProtoBufCodec.decode<DeviceSessionConnectResponse>(ProtoBufCodec.encode(legacy))
+        }
     }
 
     @Test

@@ -1030,7 +1030,6 @@ class HttpShareRouteClientManager : KoinComponent {
             try {
                 val request = FolderSpanArchiveDownloadRequest(
                     entries = requestEntries,
-                    acceptedVersions = listOf(FolderSpanArchiveVersion.V2, FolderSpanArchiveVersion.V1),
                     acceptedCodecs = FolderSpanArchiveStreamCapabilities.local().codecs,
                 )
                 FolderSpanArchiveCodec.validateDownloadRequest(request)

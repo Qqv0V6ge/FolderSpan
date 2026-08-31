@@ -16,40 +16,29 @@ class ArchiveStreamCodecTest {
     @Test
     fun capabilityNormalizationIgnoresFutureValuesWithoutEnablingThem() {
         val normalized = FolderSpanArchiveStreamCapabilities(
-            versions = listOf(99, FolderSpanArchiveVersion.V2, FolderSpanArchiveVersion.V2),
             codecs = listOf(77, FolderSpanArchiveCompressionCodec.NONE),
             maxEntries = 2,
             maxFileBytes = 16L,
             maxBatchBytes = 32L,
         ).normalized()
 
-        assertEquals(listOf(FolderSpanArchiveVersion.V2), normalized.versions)
         assertEquals(listOf(FolderSpanArchiveCompressionCodec.NONE), normalized.codecs)
-        assertFailsWith<IllegalArgumentException> {
-            FolderSpanArchiveStreamOptions(version = 99).validated()
-        }
         assertFailsWith<IllegalArgumentException> {
             FolderSpanArchiveStreamOptions(codec = 77).validated()
         }
     }
 
     @Test
-    fun fsar1AndFsar2NoneMatchGoldenFixtures() = runTest {
+    fun fsar2NoneMatchesGoldenFixtureAndRejectsFsar1() = runTest {
         val entry = fileRequest("a", byteArrayOf(0x2A))
 
-        val fsar1 = encode(listOf(entry), FolderSpanArchiveStreamOptions(FolderSpanArchiveVersion.V1))
-        val fsar2 = encode(listOf(entry), FolderSpanArchiveStreamOptions(FolderSpanArchiveVersion.V2))
-
-        assertContentEquals(
-            "4653415201000000070a0161100118012a00000000".hexToBytes(),
-            fsar1,
-        )
+        val fsar2 = encode(listOf(entry), FolderSpanArchiveStreamOptions())
         assertContentEquals(
             "465341520200000006100118012010000000070a0161100118012a00000000".hexToBytes(),
             fsar2,
         )
-        assertDecodedEntries(fsar1, listOf(entry))
         assertDecodedEntries(fsar2, listOf(entry))
+        assertArchiveFailure("4653415201000000070a0161100118012a00000000".hexToBytes())
     }
 
     @Test
@@ -58,7 +47,6 @@ class ArchiveStreamCodecTest {
         val encoded = encode(
             listOf(entry),
             FolderSpanArchiveStreamOptions(
-                version = FolderSpanArchiveVersion.V2,
                 codec = FolderSpanArchiveCompressionCodec.ZSTD,
             ),
         )
@@ -83,7 +71,6 @@ class ArchiveStreamCodecTest {
         val encoded = encode(
             entries,
             FolderSpanArchiveStreamOptions(
-                version = FolderSpanArchiveVersion.V2,
                 codec = FolderSpanArchiveCompressionCodec.ZSTD,
             ),
             sourceChunkBytes = 7_919,
@@ -121,7 +108,7 @@ class ArchiveStreamCodecTest {
         selection.batches.forEach { batch ->
             val encoded = encode(
                 entries = batch.items,
-                options = FolderSpanArchiveStreamOptions(FolderSpanArchiveVersion.V2),
+                options = FolderSpanArchiveStreamOptions(),
             )
             completed += ArchiveStreamDecoder.decode(
                 chunks = encoded.arbitraryChunks(1, 64, 3, 511),
@@ -136,7 +123,7 @@ class ArchiveStreamCodecTest {
     fun decoderRejectsUnsafeDuplicateForgedTruncatedAndTrailingInputs() = runTest {
         val unsafePaths = listOf("/absolute", "slash\\path", ".", "..", "nested/../escape")
         unsafePaths.forEach { path ->
-            val bytes = rawFsar1(
+            val bytes = rawFsar2(
                 FolderSpanArchiveEntryHeader(path, FolderSpanArchiveEntryKind.File, 0L),
                 ByteArray(0),
             )
@@ -144,7 +131,7 @@ class ArchiveStreamCodecTest {
         }
 
         val duplicateHeader = FolderSpanArchiveEntryHeader("duplicate", FolderSpanArchiveEntryKind.File, 0L)
-        val duplicateBytes = rawFsar1(
+        val duplicateBytes = rawFsar2(
             duplicateHeader,
             ByteArray(0),
             duplicateHeader,
@@ -154,12 +141,12 @@ class ArchiveStreamCodecTest {
 
         val valid = encode(
             listOf(fileRequest("valid", byteArrayOf(1, 2, 3))),
-            FolderSpanArchiveStreamOptions(FolderSpanArchiveVersion.V2),
+            FolderSpanArchiveStreamOptions(),
         )
         assertArchiveFailure(valid.copyOf(valid.size - 1))
         assertArchiveFailure(valid + byteArrayOf(99))
 
-        val forged = rawFsar1(
+        val forged = rawFsar2(
             FolderSpanArchiveEntryHeader(
                 relativePath = "forged",
                 kind = FolderSpanArchiveEntryKind.File,
@@ -186,7 +173,7 @@ class ArchiveStreamCodecTest {
                 declaredFrameBytes = 4,
             )
         )
-        val unknownCodec = FolderSpanArchiveCodec.V2_MAGIC +
+        val unknownCodec = FolderSpanArchiveCodec.MAGIC +
             FolderSpanArchiveCodec.headerLengthBytes(header.size) + header + ByteArray(4)
         val codecFailure = runCatching {
             ArchiveStreamDecoder.decode(flowOf(unknownCodec), RecordingArchiveSink())
@@ -235,7 +222,7 @@ class ArchiveStreamCodecTest {
         val second = fileRequest("second", byteArrayOf(4, 5, 6))
         val encoded = encode(
             listOf(first, second),
-            FolderSpanArchiveStreamOptions(FolderSpanArchiveVersion.V1),
+            FolderSpanArchiveStreamOptions(),
         )
         val truncated = encoded.copyOf(encoded.size - 5)
 
@@ -307,20 +294,36 @@ class ArchiveStreamCodecTest {
         bytes = ByteArray(0),
     )
 
-    private fun rawFsar1(vararg values: Any): ByteArray {
-        val chunks = mutableListOf(FolderSpanArchiveCodec.MAGIC)
+    private fun rawFsar2(vararg values: Any): ByteArray {
+        val frameChunks = mutableListOf<ByteArray>()
+        var frameBytes = 4L
         var index = 0
         while (index < values.size) {
             val header = values[index] as FolderSpanArchiveEntryHeader
             val data = values[index + 1] as ByteArray
             val encodedHeader = ProtoBufCodec.encode(header)
-            chunks += FolderSpanArchiveCodec.headerLengthBytes(encodedHeader.size)
-            chunks += encodedHeader
-            chunks += data
+            frameChunks += FolderSpanArchiveCodec.headerLengthBytes(encodedHeader.size)
+            frameChunks += encodedHeader
+            frameChunks += data
+            frameBytes += 4L + encodedHeader.size + data.size
             index += 2
         }
-        chunks += FolderSpanArchiveCodec.headerLengthBytes(0)
-        return chunks.concatenate()
+        frameChunks += FolderSpanArchiveCodec.headerLengthBytes(0)
+        val streamHeader = ProtoBufCodec.encode(
+            FolderSpanArchiveStreamHeader(
+                codec = FolderSpanArchiveCompressionCodec.NONE,
+                entryCount = values.size / 2,
+                declaredFileBytes = values.filterIsInstance<ByteArray>().sumOf(ByteArray::size).toLong(),
+                declaredFrameBytes = frameBytes,
+            )
+        )
+        return (
+            listOf(
+                FolderSpanArchiveCodec.MAGIC,
+                FolderSpanArchiveCodec.headerLengthBytes(streamHeader.size),
+                streamHeader,
+            ) + frameChunks
+        ).concatenate()
     }
 
     private data class TestEntry(

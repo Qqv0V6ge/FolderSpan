@@ -25,7 +25,7 @@ The system SHALL apply the shared small-file batch planner to copy operations, g
 
 ### Requirement: Archive streams SHALL use one transport-neutral format
 
-The system SHALL use one self-describing FSAR stream format for archive batches carried over Session, WebRTC DataChannel, and link-share HTTP bodies, while preserving FSAR entry headers, relative paths, uncompressed sizes, and an explicit end marker.
+The system SHALL use only the current self-describing FSAR2 stream format for archive batches carried over Session, WebRTC DataChannel, and link-share HTTP bodies, with entry headers, relative paths, uncompressed sizes, and an explicit end marker.
 
 #### Scenario: Device and local endpoints exchange an archive stream
 - **WHEN** an eligible Device-to-Local or Local-to-Device batch is transferred over the selected Session or WebRTC device transport
@@ -62,10 +62,10 @@ The system SHALL negotiate `none` and supported stream compression codecs before
 - **THEN** the sender SHALL use the `none` codec by default
 - **AND** the batch SHALL still receive the fixed-cost reduction from shared framing.
 
-#### Scenario: Unsupported codec falls back safely
+#### Scenario: Platform codec negotiation selects a current codec
 - **WHEN** the endpoints have no common compressed codec or a JS/Wasm client cannot provide streaming compression
 - **THEN** they SHALL negotiate `none` when the client can stream FSAR
-- **AND** otherwise they SHALL use the existing per-file fallback.
+- **AND** an endpoint that does not implement the current archive protocol SHALL fail explicitly rather than emulate an older peer.
 
 #### Scenario: Stream identifies its codec independently of its pipe
 - **WHEN** a receiver opens an FSAR archive stream from Session, WebRTC, or HTTP
@@ -115,19 +115,19 @@ The system SHALL keep archive batching and compression transparent to file-opera
 - **THEN** the receiver SHALL return the completed relative paths
 - **AND** the coordinator SHALL preserve those entries and retry only uncommitted entries through the existing single-file path.
 
-### Requirement: Archive version negotiation SHALL preserve compatibility
+### Requirement: Archive protocol SHALL reject development-era legacy formats
 
-The system SHALL advertise supported FSAR versions and codecs, select a mutually supported combination before sending bytes, continue decoding existing FSAR1 link-share streams, and reject unknown versions or codecs without attempting extraction.
+The system SHALL use FSAR2 as the only archive version, negotiate only codecs and resource limits, and reject FSAR1, requests without current codec capabilities, unknown versions, and unknown codecs without attempting extraction.
 
-#### Scenario: New peers use the self-describing version
-- **WHEN** both endpoints advertise the new FSAR version
-- **THEN** they SHALL use that version with the negotiated codec on any supported transport.
+#### Scenario: Current peers use FSAR2
+- **WHEN** endpoints start an archive transfer
+- **THEN** they SHALL use FSAR2 with the negotiated codec on every supported transport.
 
-#### Scenario: Existing link-share stream remains readable
-- **WHEN** a client receives an existing uncompressed FSAR1 link-share body
-- **THEN** it SHALL continue decoding the body with existing entry semantics.
+#### Scenario: Legacy stream is rejected
+- **WHEN** a receiver obtains an FSAR1 stream or a link-share request omits current codec capabilities
+- **THEN** it SHALL reject the transfer before extracting entries.
 
-#### Scenario: Device peer does not support archive streams
-- **WHEN** a Session or WebRTC device peer does not advertise the archive capability
-- **THEN** the copy SHALL use the existing manifest, folder-control, and per-file stream path
+#### Scenario: Device peer omits current archive capabilities
+- **WHEN** a Session or WebRTC device peer does not provide valid current archive capabilities
+- **THEN** connection or archive negotiation SHALL fail explicitly
 - **AND** it SHALL NOT restore or call device HTTP archive routes.

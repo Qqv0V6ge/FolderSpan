@@ -13,7 +13,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class SmallFileArchiveTransferCoordinatorTest {
@@ -28,7 +28,7 @@ class SmallFileArchiveTransferCoordinatorTest {
                 source,
                 target,
                 SmallFileArchiveTransportPreference.LAN,
-            ).negotiate()?.codec,
+            ).negotiate().codec,
         )
         assertEquals(
             FolderSpanArchiveCompressionCodec.ZSTD,
@@ -36,22 +36,22 @@ class SmallFileArchiveTransferCoordinatorTest {
                 source,
                 target,
                 SmallFileArchiveTransportPreference.WAN,
-            ).negotiate()?.codec,
+            ).negotiate().codec,
         )
     }
 
     @Test
-    fun negotiationReturnsNullWhenArchiveCapabilitiesDoNotIntersect() = runTest {
+    fun negotiationRejectsPeersWithoutCurrentArchiveCapabilities() = runTest {
         val source = FakeArchiveDeviceClient(localCapabilities())
         val target = FakeArchiveDeviceClient(FolderSpanArchiveStreamCapabilities.unsupported())
 
-        assertNull(
+        assertFailsWith<FolderSpanArchiveUnsupportedException> {
             SmallFileArchiveTransferCoordinator(
                 source,
                 target,
                 SmallFileArchiveTransportPreference.LAN,
             ).negotiate()
-        )
+        }
     }
 
     @Test
@@ -96,7 +96,6 @@ class SmallFileArchiveTransferCoordinatorTest {
         assertEquals(listOf("a", "b"), result.completedRelativePaths)
         assertContentEquals(data.getValue("/source/a"), target.receivedFiles.getValue("a"))
         assertContentEquals(data.getValue("/source/b"), target.receivedFiles.getValue("b"))
-        assertEquals(FolderSpanArchiveVersion.V2, source.lastReadOptions?.version)
         assertEquals(FolderSpanArchiveCompressionCodec.ZSTD, source.lastReadOptions?.codec)
         assertEquals(FolderSpanArchiveCompressionCodec.ZSTD, target.lastPreludeCodec)
         assertEquals(2, SMALL_FILE_ARCHIVE_RELAY_CAPACITY)
@@ -135,7 +134,6 @@ class SmallFileArchiveTransferCoordinatorTest {
     }
 
     private fun localCapabilities() = FolderSpanArchiveStreamCapabilities(
-        versions = listOf(FolderSpanArchiveVersion.V2),
         codecs = listOf(FolderSpanArchiveCompressionCodec.NONE, FolderSpanArchiveCompressionCodec.ZSTD),
         maxEntries = FOLDER_SPAN_ARCHIVE_MAX_ENTRIES,
         maxFileBytes = FOLDER_SPAN_ARCHIVE_SMALL_FILE_THRESHOLD_BYTES,
@@ -171,13 +169,13 @@ private class FakeArchiveDeviceClient(
     ): Result<FolderSpanArchiveTransferResult> = runCatching {
         val monitored = kotlinx.coroutines.flow.flow {
             chunks.collect { chunk ->
-                if (lastPreludeCodec == null && chunk.size >= FolderSpanArchiveCodec.V2_MAGIC.size + 4) {
-                    val headerSize = FolderSpanArchiveCodec.readHeaderLength(chunk, FolderSpanArchiveCodec.V2_MAGIC.size)
-                    if (chunk.size >= FolderSpanArchiveCodec.V2_MAGIC.size + 4 + headerSize) {
+                if (lastPreludeCodec == null && chunk.size >= FolderSpanArchiveCodec.MAGIC.size + 4) {
+                    val headerSize = FolderSpanArchiveCodec.readHeaderLength(chunk, FolderSpanArchiveCodec.MAGIC.size)
+                    if (chunk.size >= FolderSpanArchiveCodec.MAGIC.size + 4 + headerSize) {
                         lastPreludeCodec = FolderSpanArchiveCodec.decodeStreamHeader(
                             chunk.copyOfRange(
-                                FolderSpanArchiveCodec.V2_MAGIC.size + 4,
-                                FolderSpanArchiveCodec.V2_MAGIC.size + 4 + headerSize,
+                                FolderSpanArchiveCodec.MAGIC.size + 4,
+                                FolderSpanArchiveCodec.MAGIC.size + 4 + headerSize,
                             )
                         ).codec
                     }

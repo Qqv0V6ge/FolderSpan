@@ -1,6 +1,5 @@
 package com.folderspan.service.http.client
 
-import com.folderspan.data.file.FileProtocol
 import com.folderspan.service.operation.OperationParallelismConfig
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -9,19 +8,7 @@ import kotlin.test.assertTrue
 
 class ArchiveTransferSelectionTest {
     @Test
-    fun enablesArchiveOnlyForSupportedDeviceLocalDirections() {
-        assertTrue(shouldUseDevicePathArchiveTransfer(FileProtocol.Device, FileProtocol.Local, encryptedHttpTransport = false))
-        assertTrue(shouldUseDevicePathArchiveTransfer(FileProtocol.Local, FileProtocol.Device, encryptedHttpTransport = false))
-
-        assertFalse(shouldUseDevicePathArchiveTransfer(FileProtocol.Device, FileProtocol.Device, encryptedHttpTransport = false))
-        assertFalse(shouldUseDevicePathArchiveTransfer(FileProtocol.Local, FileProtocol.Local, encryptedHttpTransport = false))
-        assertFalse(shouldUseDevicePathArchiveTransfer(FileProtocol.Share, FileProtocol.Local, encryptedHttpTransport = false))
-    }
-
-    @Test
-    fun disablesArchiveWhenHttpEnvelopeEncryptionIsActive() {
-        assertFalse(shouldUseDevicePathArchiveTransfer(FileProtocol.Device, FileProtocol.Local, encryptedHttpTransport = true))
-        assertFalse(shouldUseDevicePathArchiveTransfer(FileProtocol.Local, FileProtocol.Device, encryptedHttpTransport = true))
+    fun disablesShareArchiveWhenHttpEnvelopeEncryptionIsActive() {
         assertFalse(shouldUseShareArchiveTransfer(encryptedHttpTransport = true))
     }
 

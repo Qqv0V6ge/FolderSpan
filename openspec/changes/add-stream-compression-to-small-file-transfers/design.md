@@ -14,7 +14,7 @@ See `proposal.md` - Why。现有 `FolderSpanArchiveCodec` 定义 FSAR1：`FSAR` 
 - 在 Session、WebRTC 和链接分享 HTTP 上使用同一份自描述字节格式与协商模型。
 - 让 D→L、L→D 和跨设备 D→D 使用同一个批次规划器与条目结果模型；原生分享自然继承设备复制能力。
 - 在带宽受限链路提供整段快速 zstd，在 LAN 或不支持压缩的目标上保留无压缩装帧。
-- 兼容现有 FSAR1 链接分享，并始终保留单文件回退。
+- 仅保留当前 FSAR2 wire format；大文件和失败批次仍可使用单文件路径，但旧 peer/旧请求不触发兼容回退。
 
 **Non-Goals:**
 
@@ -26,7 +26,7 @@ See `proposal.md` - Why。现有 `FolderSpanArchiveCodec` 定义 FSAR1：`FSAR` 
 
 ## Decisions
 
-### 1. 新增 FSAR2 外层流头，保留 FSAR 条目帧
+### 1. FSAR2 是唯一归档格式
 
 FSAR2 采用以下线性布局：
 
@@ -48,7 +48,7 @@ codec stream {
 
 外层 stream header 始终不压缩，接收端在创建解压器前即可校验版本、codec 和声明上限。压缩层只包裹连续的条目帧区，所有小文件共享一个压缩上下文；`ArchiveEntryHeader`、相对路径格式和 0 长度结束符保持现有语义。`declaredFileBytes` 用于任务总进度和解压上限，`declaredFrameBytes` 用于限制 header 开销和验证解压后的完整帧区。
 
-FSAR1 解码器继续存在，仅处理旧的无压缩链接分享。发送端只有在对端明确接受 FSAR2 时才发新版；未知版本、未知 codec、声明长度越界、缺少结束符或结束符后仍有解压数据都直接失败。
+不保留 FSAR1 编解码器或版本协商。发送端始终产生 FSAR2；接收端必须完整匹配当前 magic/version。未知版本、未知 codec、声明长度越界、缺少结束符或结束符后仍有解压数据都直接失败。
 
 备选方案是给每个 entry header 增加 `compressed` 字段。它会为每个小文件重建压缩状态，压缩率和 CPU 开销都更差，也无法让 D→D 直接转发完整流，因此不采用。另一个方案是依赖 HTTP `Content-Encoding`，它无法覆盖 Session/WebRTC，且会让字节格式不再自描述，也不采用。
 
@@ -64,16 +64,16 @@ FSAR1 解码器继续存在，仅处理旧的无压缩链接分享。发送端�
 
 新增公共模型：
 
-- `ArchiveStreamCapabilities(versions, codecs, maxEntries, maxFileBytes, maxBatchBytes)`；
-- `ArchiveStreamOptions(version, codec)`；
+- `ArchiveStreamCapabilities(codecs, maxEntries, maxFileBytes, maxBatchBytes)`；
+- `ArchiveStreamOptions(codec)`；
 - `ArchiveTransferResult(completedRelativePaths, committedFileBytes)`；
-- archive read request 包含源根、已规范化条目和客户端可接受版本/codec；archive write request 包含目标根和批次声明。
+- archive read request 包含源根、已规范化条目和选定 codec；archive write request 包含目标根和批次声明。
 
 Session 在连接响应中广告能力，并增加 `ArchiveRead` / `ArchiveWrite` stream kind；具体请求放入 `DeviceSessionStreamOpen.payload`。WebRTC 设备文件 RPC 增加对偶的 archive stream 操作和分块 DataChannel 消息，不能经 `readBytes()` / `writeBytes()` 聚合成一个 `ByteArray`。`DeviceFileClient` 增加传输无关的 `archiveCapabilities()`、`readArchiveStream(...)` 和 `writeArchiveStream(...)`，Session 与 WebRTC 分别实现它们。
 
-链接分享沿用 `FolderSpanArchiveDownloadRequest`，以 protobuf 新字段携带可接受版本和 codec；未携带新字段的旧客户端得到 FSAR1。响应 body 的 FSAR prelude 是最终解码依据，HTTP header 只保留诊断用途，不参与正确性判断。
+链接分享的 `FolderSpanArchiveDownloadRequest` 必须携带可接受 codec；缺失或没有交集时直接拒绝。响应 body 的 FSAR prelude 是最终解码依据，HTTP header 只保留诊断用途，不参与正确性判断。
 
-这种方案让协商在发送前完成，避免已发出 body 后才发现不支持；同时即使字节流脱离原管道被 D→D 转发，接收端仍能独立解码。
+这种方案让 codec 协商在发送前完成，避免已发出 body 后才发现不支持；同时即使字节流脱离原管道被 D→D 转发，接收端仍能独立解码。版本固定为当前 FSAR2，不维护开发期版本矩阵。
 
 ### 4. 编解码器以有界 chunk 流为边界
 
@@ -106,7 +106,7 @@ API 使用 `Flow<ByteArray>` 或等价的挂起 source/sink，缓冲上限沿用
 
 跨设备中继在同一 coroutine scope 中启动目标 `writeArchiveStream` 和源 `readArchiveStream`，两者之间使用容量受限的 `Channel<ByteArray>`。目标消费速度形成反压；任一端失败或任务取消时关闭 channel 并取消另一端，不把源流继续读入内存。
 
-中继只解析并校验未压缩的 FSAR2 prelude，codec 区域按原字节转发，不在本机解压再压缩。目标设备负责验证解压后的 entry header、文件字节和结束符，并通过 stream trailer / `ArchiveTransferResult` 返回已提交相对路径。源端必须能够生成目标支持的版本/codec；没有交集时协调器直接走逐文件复制。
+中继只解析并校验未压缩的 FSAR2 prelude，codec 区域按原字节转发，不在本机解压再压缩。目标设备负责验证解压后的 entry header、文件字节和结束符，并通过 stream trailer / `ArchiveTransferResult` 返回已提交相对路径。源端必须能够生成目标支持的 codec；没有 codec 交集时直接报告协议错误。
 
 ### 7. 条目提交是进度、失败和恢复的唯一边界
 
@@ -129,7 +129,7 @@ FSAR2 prelude 的 entry 数、声明文件字节和声明帧字节先受硬上�
 ## Risks / Trade-offs
 
 - [zstd-kmp 不覆盖 JS/Wasm] → `NONE` 是强制 codec；浏览器不能流式 FSAR 时沿用逐文件回退，不阻塞 native 路径。
-- [FSAR2、Session 与 WebRTC 同时演进会扩大兼容矩阵] → 所有管道共享 golden byte fixtures，连接时显式协商版本/codec，未知值 fail closed。
+- [FSAR2、Session 与 WebRTC 同时演进可能产生协议漂移] → 所有管道共享 FSAR2 golden byte fixtures，只协商 codec，任何非当前版本 fail closed。
 - [压缩在高速 LAN 上消耗 CPU并降低吞吐] → Session/LAN 默认 `NONE`，只在带宽受限策略命中时启用快速 zstd。
 - [D→D 一端失败可能让另一端悬挂] → 使用结构化并发、有限 channel 和双向取消，并以目标 trailer 作为最终提交依据。
 - [部分条目已写入导致重试覆盖] → 完成列表是唯一提交记录；只回退未提交条目，当前部分文件在失败时清理或截断。
@@ -138,10 +138,14 @@ FSAR2 prelude 的 entry 数、声明文件字节和声明帧字节先受硬上�
 
 ## Migration Plan
 
-1. 先落 FSAR2 编解码、`NONE`/`ZSTD` codec、golden fixtures 与 FSAR1 回归；此时不广告设备 archive 能力。
+1. 先落唯一 FSAR2 编解码、`NONE`/`ZSTD` codec 与 golden fixtures；不保留 FSAR1 回归入口。
 2. 扩展 `DeviceFileClient`、Session 与 WebRTC 协议并完成 archive read/write 测试；双方能力齐全后才广告 FSAR2。
 3. 接入 D→L、L→D 和 D→D 协调器，保留单文件路径作为无能力与失败回退；确认同设备仍走 `copyPath`。
-4. 将原生分享复用验证纳入设备复制测试，再升级链接分享 HTTP 输出与 native 客户端协商；旧客户端继续得到 FSAR1。
+4. 将原生分享复用验证纳入设备复制测试，再让链接分享 HTTP 与 native 客户端同时切换到强制 FSAR2 请求。
 5. 跑真实小文件基准并记录各平台结果，再按结果启用默认策略和调节批次/并发参数。
 
-回滚不需要数据迁移：停止广告 FSAR2 或关闭规划器的 archive fast path 即可让设备复制回到 manifest + 单文件流；链接分享可继续发送 FSAR1。不得用恢复设备 HTTP archive 路由作为回滚方式。
+回滚不需要数据迁移：关闭规划器的 archive fast path 即可让当前客户端对普通设备复制回到 manifest + 单文件流；链接分享 archive 端点随当前客户端一起回滚，不发送 FSAR1。不得用恢复设备 HTTP archive 路由作为回滚方式。
+
+## 归档验收边界
+
+可重复基准入口为 `core/src/jvmTest/kotlin/com/folderspan/service/http/archive/ArchiveStreamBenchmarkTest.kt`，用 `FOLDERSPAN_RUN_ARCHIVE_BENCHMARK=1 ./gradlew --no-daemon :core:jvmTest --tests 'com.folderspan.service.http.archive.ArchiveStreamBenchmarkTest'` 显式执行。单机文本型 fixture 的压缩率和采样堆不代表物理网络、二进制文件或完整原生内存表现；真实 HTTP socket 与大批次 allocator 行为、iOS zstd 性能及实际 iOS 构建仍需对应环境验证。不能据 JVM 或 metadata 通过扩大为 iOS 真机通过，也不因旧测量放大既有批次上限。

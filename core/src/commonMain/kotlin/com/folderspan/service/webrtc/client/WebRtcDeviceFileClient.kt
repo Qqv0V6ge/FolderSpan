@@ -33,9 +33,7 @@ class WebRtcDeviceFileClient(
     private val remoteId: String,
 ) : DeviceFileClient {
     override suspend fun archiveCapabilities(): FolderSpanArchiveStreamCapabilities =
-        controller.archivePeerCapabilities(remoteId).getOrElse {
-            FolderSpanArchiveStreamCapabilities.unsupported()
-        }
+        controller.archivePeerCapabilities(remoteId).getOrThrow()
 
     override suspend fun readArchiveStream(
         request: FolderSpanArchiveReadRequest,

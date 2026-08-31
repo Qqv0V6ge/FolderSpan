@@ -6,6 +6,7 @@ import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.extensions.normalizeWebRtcRemoteProtocolId
 import com.folderspan.service.path.buildDevicePathEntries
 import com.folderspan.service.path.restoreDevicePathEntries
+import com.folderspan.service.webrtc.client.WebRtcDeviceFileClient
 import com.folderspan.service.webrtc.controller.MultiPeerWebRtcController
 import com.folderspan.service.webrtc.controller.core.*
 import com.folderspan.service.webrtc.download.WebRtcBrowserZipFileWriter
@@ -26,6 +27,20 @@ import strings.AppStrings
 import kotlin.test.*
 
 class MultiPeerWebRtcControllerTest {
+    @Test
+    fun missingArchiveCapabilityRpcIsNotDowngradedToUnsupportedCapabilities() = runSuspendTest {
+        val scope = CoroutineScope(SupervisorJob())
+        try {
+            val client = WebRtcDeviceFileClient(MultiPeerWebRtcController(scope), "missing-peer")
+
+            assertFailsWith<IllegalStateException> {
+                client.archiveCapabilities()
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
     @Test
     fun archiveFramesRoundTripWithoutAggregatingChunks() {
         val first = WebRtcArchiveFrame(

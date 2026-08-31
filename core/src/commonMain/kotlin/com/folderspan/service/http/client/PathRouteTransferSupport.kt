@@ -16,8 +16,6 @@ internal const val DEVICE_COPY_STREAM_MAX_CONCURRENT_REQUESTS = HttpRouteClientM
 internal const val DEVICE_COPY_MAX_IN_FLIGHT_BYTES = HttpRouteClientManager.DEVICE_DIRECT_MAX_IN_FLIGHT_BYTES
 internal const val DEVICE_COPY_PROGRESS_BYTES = 1024 * 1024
 
-internal fun archiveRelativePath(path: String): String = path.trimStart('/', '\\')
-
 internal enum class PathTransferLogKind {
     Upload,
     Download,

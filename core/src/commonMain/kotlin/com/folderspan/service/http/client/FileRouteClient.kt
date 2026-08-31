@@ -6,7 +6,6 @@ import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.exception.DeviceCopyUnsupportedException
 import com.folderspan.service.data.*
 import com.folderspan.service.file.DeviceFileClient
-import com.folderspan.service.http.archive.*
 import com.folderspan.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_LENGTH
 import com.folderspan.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_STREAM_BUFFER_BYTES
 import com.folderspan.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_STREAM_RANGE_BYTES
@@ -52,83 +51,6 @@ private fun Throwable.isRetryableWriteBlockError(): Boolean {
         current = current.cause
     }
     return false
-}
-
-private data class ArchiveUploadStreamItem(
-    val entry: FolderSpanArchiveEntryRequest,
-    val headerBytes: ByteArray,
-)
-
-private data class ArchiveUploadStreamPlan(
-    val items: List<ArchiveUploadStreamItem>,
-    val contentLength: Long,
-    val completedRelativePaths: Set<String>,
-) {
-    fun toOutgoingContent(): OutgoingContent.WriteChannelContent {
-        return object : OutgoingContent.WriteChannelContent() {
-            override val contentLength: Long = this@ArchiveUploadStreamPlan.contentLength
-
-            override suspend fun writeTo(channel: ByteWriteChannel) {
-                channel.writeFully(FolderSpanArchiveCodec.MAGIC)
-                items.forEach { item ->
-                    channel.writeFully(FolderSpanArchiveCodec.headerLengthBytes(item.headerBytes.size))
-                    channel.writeFully(item.headerBytes)
-                    if (!item.entry.directory) {
-                        var writtenBytes = 0L
-                        FileUtils.readFileRangeChunks(FileAccessPermission.Allowed,
-                            path = item.entry.sourcePath,
-                            start = 0L,
-                            end = item.entry.size,
-                            chunkSize = FOLDER_SPAN_ARCHIVE_BUFFER_BYTES.toLong(),
-                        ).collect { result ->
-                            val (_, chunk) = result.getOrElse { error -> throw error }
-                            if (chunk.isEmpty()) return@collect
-                            channel.writeFully(chunk)
-                            writtenBytes += chunk.size
-                        }
-                        if (writtenBytes != item.entry.size) {
-                            throw IllegalStateException(
-                                AppStrings.ui_local_file_reading_length_mismatch_path_arg0.format(arg0 = (item.entry.sourcePath)) +
-                                    "expect=${item.entry.size}, actual=$writtenBytes"
-                            )
-                        }
-                    }
-                }
-                channel.writeFully(FolderSpanArchiveCodec.headerLengthBytes(0))
-            }
-        }
-    }
-
-    companion object {
-        fun from(entries: List<FolderSpanArchiveEntryRequest>): ArchiveUploadStreamPlan {
-            var contentLength = FolderSpanArchiveCodec.MAGIC.size.toLong() + 4L
-            val completed = linkedSetOf<String>()
-            val items = entries.map { entry ->
-                val relativePath = FolderSpanArchiveCodec.normalizeRelativePath(entry.relativePath)
-                val headerBytes = FolderSpanArchiveCodec.encodeHeader(
-                    FolderSpanArchiveEntryHeader(
-                        relativePath = relativePath,
-                        kind = if (entry.directory) FolderSpanArchiveEntryKind.Directory else FolderSpanArchiveEntryKind.File,
-                        size = if (entry.directory) 0L else entry.size,
-                        modifiedTimeMillis = entry.modifiedTimeMillis,
-                        hidden = entry.hidden,
-                        mimeType = entry.mimeType,
-                    )
-                )
-                contentLength += 4L + headerBytes.size + if (entry.directory) 0L else entry.size
-                completed += relativePath
-                ArchiveUploadStreamItem(
-                    entry = entry.copy(relativePath = relativePath),
-                    headerBytes = headerBytes,
-                )
-            }
-            return ArchiveUploadStreamPlan(
-                items = items,
-                contentLength = contentLength,
-                completedRelativePaths = completed,
-            )
-        }
-    }
 }
 
 class FileRouteClient(
@@ -877,117 +799,6 @@ class FileRouteClient(
             }
             return result
         }
-
-        if (requestId.isNullOrBlank() && batchId.isNullOrBlank()) {
-            return execute()
-        }
-        return manager.requestRegistry.trackResult(requestId, batchId) {
-            execute()
-        }
-    }
-
-    internal suspend fun downloadArchiveToLocal(
-        requestEntries: List<FolderSpanArchiveEntryRequest>,
-        destinationRootPath: String,
-        requestId: String? = null,
-        batchId: String? = null,
-        onEntryWritten: suspend (String) -> Unit = {},
-    ): Result<Set<String>> {
-        suspend fun execute(): Result<Set<String>> =
-            try {
-                val request = FolderSpanArchiveDownloadRequest(requestEntries)
-                FolderSpanArchiveCodec.validateDownloadRequest(request)
-                val startedAt = getTimeMillis()
-                val expectedBytes = request.entries.sumOf { entry -> if (entry.directory) 0L else entry.size }
-                val response = httpClient.post("/api/files/archive-download") {
-                    timeout {
-                        requestTimeoutMillis = DEVICE_COPY_LONG_STREAM_TIMEOUT_MS
-                        connectTimeoutMillis = DEVICE_COPY_BLOCK_TIMEOUT_MS
-                        socketTimeoutMillis = DEVICE_COPY_LONG_STREAM_TIMEOUT_MS
-                    }
-                    accept(ContentType.Application.OctetStream)
-                    setFolderSpanRequestBody(
-                        ProtoBufCodec.encode(request),
-                        manager.encryptedHttpTransport,
-                    )
-                }
-
-                if (!response.status.isSuccess()) {
-                    updateTransferStatus(response)
-                    val error = readHttpResponseException(response)
-                    LogKit.w(AppStrings.ui_batch_small_files_archive_and_download_failed_http_arg0_arg1.format(arg0 = (response.status.value).toString(), arg1 = (error.message).toString()))
-                    throw error
-                }
-
-                updateTransferStatus(response)
-                val completed = extractFolderSpanArchiveToLocal(
-                    channel = response.bodyAsChannel(),
-                    destinationRootPath = destinationRootPath,
-                    onEntryWritten = onEntryWritten,
-                )
-                recordTransferSuccess(expectedBytes, getTimeMillis() - startedAt)
-                Result.success(completed)
-            } catch (e: Exception) {
-                recordTransferFailure(e)
-                LogKit.e(AppStrings.ui_batch_small_files_archive_and_download_error_arg0.format(arg0 = (e.message).toString()), e)
-                Result.failure(e)
-            }
-
-        if (requestId.isNullOrBlank() && batchId.isNullOrBlank()) {
-            return execute()
-        }
-        return manager.requestRegistry.trackResult(requestId, batchId) {
-            execute()
-        }
-    }
-
-    internal suspend fun uploadArchiveFromLocal(
-        destinationRootPath: String,
-        requestEntries: List<FolderSpanArchiveEntryRequest>,
-        requestId: String? = null,
-        batchId: String? = null,
-    ): Result<Set<String>> {
-        suspend fun execute(): Result<Set<String>> =
-            try {
-                val request = FolderSpanArchiveDownloadRequest(requestEntries)
-                FolderSpanArchiveCodec.validateDownloadRequest(request)
-                val uploadPlan = ArchiveUploadStreamPlan.from(request.entries)
-                val metadata = Base64.encode(
-                    ProtoBufCodec.encode(FolderSpanArchiveUploadRequest(destinationRootPath))
-                )
-                val startedAt = getTimeMillis()
-                val response = httpClient.post("/api/files/archive-upload") {
-                    timeout {
-                        requestTimeoutMillis = DEVICE_COPY_LONG_STREAM_TIMEOUT_MS
-                        connectTimeoutMillis = DEVICE_COPY_BLOCK_TIMEOUT_MS
-                        socketTimeoutMillis = DEVICE_COPY_LONG_STREAM_TIMEOUT_MS
-                    }
-                    contentType(ContentType.Application.OctetStream)
-                    accept(ContentType.Application.ProtoBuf)
-                    header(FOLDER_SPAN_ARCHIVE_UPLOAD_REQUEST_HEADER, metadata)
-                    setBody(uploadPlan.toOutgoingContent())
-                }
-
-                if (!response.status.isSuccess()) {
-                    updateTransferStatus(response)
-                    val error = readHttpResponseException(response)
-                    LogKit.w(AppStrings.ui_batch_small_files_upload_failed_http_arg0_arg1.format(arg0 = (response.status.value).toString(), arg1 = (error.message).toString()))
-                    throw error
-                }
-
-                updateTransferStatus(response)
-                val ok = decodeHttpSuccessBody<Boolean>(response.folderSpanBodyBytes())
-                if (!ok) throw Exception(AppStrings.ui_batch_small_files_uploaded_and_returned_with_failure)
-                recordTransferSuccess(
-                    bytesTransferred = request.entries.sumOf { entry -> if (entry.directory) 0L else entry.size },
-                    durationMillis = getTimeMillis() - startedAt,
-                )
-                Result.success(uploadPlan.completedRelativePaths)
-            } catch (e: Exception) {
-                recordTransferFailure(e)
-                LogKit.e(AppStrings.ui_batch_small_files_uploaded_with_an_exception_arg0.format(arg0 = (e.message).toString()), e)
-                Result.failure(e)
-            }
 
         if (requestId.isNullOrBlank() && batchId.isNullOrBlank()) {
             return execute()
