@@ -211,11 +211,6 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
     }
     var isScrollRestored by remember(scrollLocation) { mutableStateOf(false) }
     var menuTargetKey by remember(scrollLocation) { mutableStateOf<String?>(null) }
-    var autoShowHiddenApplied by remember(scrollLocation) { mutableStateOf(false) }
-    var userOverrideHideFile by remember(scrollLocation) { mutableStateOf(false) }
-
-    val hasEntries = displayEntries.isNotEmpty()
-    val allEntriesHidden = hasEntries && displayEntries.all { item -> item.isHidden }
 
     LaunchedEffect(
         scrollLocation,
@@ -294,34 +289,6 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
         homeState.syncAutoHighlightSelection(currentEntries)
     }
 
-    LaunchedEffect(
-        scrollLocation,
-        isCurrentLocationContent,
-        isLoading,
-        hasEntries,
-        allEntriesHidden,
-        isHideFile,
-        userOverrideHideFile,
-    ) {
-        if (!isCurrentLocationContent || isLoading || userOverrideHideFile) return@LaunchedEffect
-
-        if (allEntriesHidden) {
-            if (!isHideFile) {
-                fileFilterState.updateHideFile(true, persist = false)
-                autoShowHiddenApplied = true
-            }
-        } else {
-            if (autoShowHiddenApplied && isHideFile) {
-                fileFilterState.updateHideFile(false, persist = false)
-            }
-            autoShowHiddenApplied = false
-        }
-
-        if (!hasEntries) {
-            autoShowHiddenApplied = false
-        }
-    }
-
     val filterFileTypes = fileFilterState.filterFileTypes.toList()
     val selectedFilterTypes = fileFilterState.filterFileExtensions.toList()
     val fileFilterButtonGroupUiState = remember(
@@ -357,11 +324,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
             if (changed) fileFilterState.updateFilerKey()
         },
         onSortChange = fileFilterState::updateSortType,
-        onHideFileChange = { newValue ->
-            fileFilterState.updateHideFile(newValue)
-            userOverrideHideFile = true
-            autoShowHiddenApplied = false
-        },
+        onHideFileChange = fileFilterState::updateHideFile,
         onIgnoreFileToggle = fileFilterState::toggleIgnoreFile,
         onSearch = { query ->
             fileFilterState.updateSearchText(query)
