@@ -7,6 +7,16 @@ import com.folderspan.service.bookmark.DeviceBookmarkService
 import com.folderspan.service.data.*
 import com.folderspan.service.file.DeviceFileCopyService
 import com.folderspan.service.file.DeviceFileService
+import com.folderspan.service.http.archive.ArchiveEntryExtractor
+import com.folderspan.service.http.archive.ArchiveStreamDecoder
+import com.folderspan.service.http.archive.ArchiveStreamEncoder
+import com.folderspan.service.http.archive.FOLDER_SPAN_ARCHIVE_BUFFER_BYTES
+import com.folderspan.service.http.archive.FOLDER_SPAN_ARCHIVE_MAX_ENTRIES
+import com.folderspan.service.http.archive.FOLDER_SPAN_ARCHIVE_MAX_PAYLOAD_BYTES
+import com.folderspan.service.http.archive.FolderSpanArchiveEntryRequest
+import com.folderspan.service.http.archive.FolderSpanArchiveStreamCapabilities
+import com.folderspan.service.http.archive.FolderSpanArchiveStreamException
+import com.folderspan.service.http.archive.FolderSpanArchiveTransferResult
 import com.folderspan.service.message.DEVICE_MESSAGE_MAX_CHUNK_BYTES
 import com.folderspan.service.message.DeviceMessageBeginResult
 import com.folderspan.service.message.DeviceMessageMetadata
@@ -22,7 +32,12 @@ import com.folderspan.service.webrtc.transfer.*
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.PathUtils
+import com.folderspan.utils.ProtoBufCodec
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -67,7 +82,23 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
             frameTransport -> handleTransportFrame(session, payload, role, label)
             frameFileStreamControl -> handleFileStreamControlFrame(session, payload)
             frameDeviceMessageBody -> handleDeviceMessageBodyFrame(session, payload, role)
+            frameArchive -> handleArchiveFrame(session, payload)
         }
+    }
+
+    private suspend fun handleArchiveFrame(session: PeerSession, payload: ByteArray) {
+        val frame = runCatching {
+            decodeWebRtcArchiveFrame(payload.copyOfRange(1, payload.size))
+        }.getOrElse { return }
+        val key = webRtcArchiveTransferKey(session.remoteId, frame.transferId)
+        if (frame.type == WebRtcArchiveFrameType.Cancel) {
+            val channel = archiveFrameChannelMutex.withLock { archiveFrameChannels.remove(key) }
+            channel?.close(CancellationException(frame.errorMessage.ifBlank { "archive transfer cancelled" }))
+            archiveTransferJobMutex.withLock { archiveTransferJobs.remove(key) }?.cancel()
+            return
+        }
+        val channel = archiveFrameChannelMutex.withLock { archiveFrameChannels[key] } ?: return
+        channel.send(frame)
     }
 
     private suspend fun handleDeviceMessageBodyFrame(
@@ -653,6 +684,43 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
                     }
                 }
 
+                WebRtcDeviceRpcMethod.ArchiveCapabilities -> {
+                    fileService ?: return sendDeviceRpcError(session, envelope, AppStrings.ui_webrtc_file_rpc_disabled)
+                    WebRtcDeviceRpcEnvelope(
+                        requestId = envelope.requestId,
+                        method = envelope.method,
+                        isResponse = true,
+                        payload = ProtoBufCodec.encode(FolderSpanArchiveStreamCapabilities.local()),
+                    )
+                }
+
+                WebRtcDeviceRpcMethod.ArchiveRead -> {
+                    fileService ?: return sendDeviceRpcError(session, envelope, AppStrings.ui_webrtc_file_rpc_disabled)
+                    val open = ProtoBufCodec.decode<WebRtcArchiveReadOpen>(envelope.payload)
+                    require(open.transferId.isNotBlank()) { "archive transfer id is empty" }
+                    require(FolderSpanArchiveStreamCapabilities.local().supports(open.request.options)) {
+                        "requested archive options are unavailable"
+                    }
+                    startOutgoingArchiveRead(session, envelope.authToken, open)
+                    WebRtcDeviceRpcEnvelope(
+                        requestId = envelope.requestId,
+                        method = envelope.method,
+                        isResponse = true,
+                    )
+                }
+
+                WebRtcDeviceRpcMethod.ArchiveWrite -> {
+                    fileService ?: return sendDeviceRpcError(session, envelope, AppStrings.ui_webrtc_file_rpc_disabled)
+                    val open = ProtoBufCodec.decode<WebRtcArchiveWriteOpen>(envelope.payload)
+                    require(open.transferId.isNotBlank()) { "archive transfer id is empty" }
+                    startIncomingArchiveWrite(session, envelope.authToken, open)
+                    WebRtcDeviceRpcEnvelope(
+                        requestId = envelope.requestId,
+                        method = envelope.method,
+                        isResponse = true,
+                    )
+                }
+
                 WebRtcDeviceRpcMethod.GetFileByPath -> {
                     val service = fileService ?: return sendDeviceRpcError(session, envelope, AppStrings.ui_webrtc_file_rpc_disabled)
                     val request = ProtoBuf.decodeFromByteArray<GetFileByPathRequest>(envelope.payload)
@@ -786,6 +854,181 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
         }
 
         sendDeviceRpcEnvelope(session, response)
+    }
+
+    private suspend fun startOutgoingArchiveRead(
+        session: PeerSession,
+        authToken: String,
+        open: WebRtcArchiveReadOpen,
+    ) {
+        val key = webRtcArchiveTransferKey(session.remoteId, open.transferId)
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            var sequence = 0
+            var trailer = WebRtcArchiveTransferTrailer(FolderSpanArchiveTransferResult())
+            try {
+                ArchiveStreamEncoder.encode(
+                    entries = open.request.entries,
+                    options = open.request.options,
+                    readFileChunks = { entry -> webRtcArchiveFileChunks(authToken, entry) },
+                ).collect { chunk ->
+                    check(
+                        sendArchiveFrame(
+                            session.remoteId,
+                            WebRtcArchiveFrame(
+                                transferId = open.transferId,
+                                type = WebRtcArchiveFrameType.Chunk,
+                                sequence = sequence++,
+                                payload = chunk,
+                            ),
+                        )
+                    ) { "archive DataChannel closed" }
+                }
+                trailer = WebRtcArchiveTransferTrailer(
+                    FolderSpanArchiveTransferResult(
+                        completedRelativePaths = open.request.entries.map { it.relativePath },
+                        committedFileBytes = open.request.entries.filterNot { it.directory }.sumOf { it.size },
+                    )
+                )
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                trailer = WebRtcArchiveTransferTrailer(
+                    result = FolderSpanArchiveTransferResult(),
+                    errorMessage = error.message.orEmpty().ifBlank { "archive read failed" },
+                )
+            } finally {
+                runCatching {
+                    sendArchiveFrame(
+                        session.remoteId,
+                        WebRtcArchiveFrame(
+                            transferId = open.transferId,
+                            type = WebRtcArchiveFrameType.Result,
+                            sequence = sequence,
+                            payload = ProtoBufCodec.encode(trailer),
+                        ),
+                    )
+                }
+                archiveTransferJobMutex.withLock { archiveTransferJobs.remove(key) }
+            }
+        }
+        archiveTransferJobMutex.withLock {
+            check(archiveTransferJobs.put(key, job) == null) { "archive transfer already exists" }
+        }
+        job.start()
+    }
+
+    private suspend fun webRtcArchiveFileChunks(
+        authToken: String,
+        entry: FolderSpanArchiveEntryRequest,
+    ): Flow<ByteArray> {
+        if (entry.directory) return emptyFlow()
+        val service = checkNotNull(fileService) { "file service is unavailable" }
+        val prepared = service.prepareStreamRead(authToken, entry.sourcePath).getOrThrow()
+        require(!prepared.isDirectory && prepared.size == entry.size) {
+            "archive source changed while planning: ${entry.relativePath}"
+        }
+        return flow {
+            FileUtils.readFileChunks(
+                permission = FileAccessPermission.Allowed,
+                path = entry.sourcePath,
+                chunkSize = FOLDER_SPAN_ARCHIVE_BUFFER_BYTES.toLong(),
+            ).collect { item ->
+                val chunk = item.getOrThrow().second
+                if (chunk.isNotEmpty()) emit(chunk)
+            }
+        }
+    }
+
+    private suspend fun startIncomingArchiveWrite(
+        session: PeerSession,
+        authToken: String,
+        open: WebRtcArchiveWriteOpen,
+    ) {
+        val request = open.request
+        require(request.destinationRootPath.isNotBlank()) { "archive destination root is empty" }
+        require(request.expectedEntries in 1..FOLDER_SPAN_ARCHIVE_MAX_ENTRIES) {
+            "archive entry count exceeds limit"
+        }
+        require(request.expectedFileBytes in 0..FOLDER_SPAN_ARCHIVE_MAX_PAYLOAD_BYTES) {
+            "archive file bytes exceed limit"
+        }
+        val frames = registerArchiveFrameChannel(session.remoteId, open.transferId)
+        val key = webRtcArchiveTransferKey(session.remoteId, open.transferId)
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            var trailer = WebRtcArchiveTransferTrailer(FolderSpanArchiveTransferResult())
+            try {
+                val sequence = WebRtcArchiveFrameSequence()
+                val result = ArchiveStreamDecoder.decode(
+                    chunks = flow {
+                        while (true) {
+                            val frame = frames.receive()
+                            when (frame.type) {
+                                WebRtcArchiveFrameType.Chunk -> {
+                                    sequence.acceptChunk(frame)
+                                    emit(frame.payload)
+                                }
+                                WebRtcArchiveFrameType.Complete -> {
+                                    sequence.acceptTerminal(frame, WebRtcArchiveFrameType.Complete)
+                                    break
+                                }
+                                else -> throw IllegalArgumentException("unexpected archive upload frame")
+                            }
+                        }
+                    },
+                    sink = ArchiveEntryExtractor(
+                        scope = this,
+                        destinationRootPath = request.destinationRootPath,
+                        prepareDirectory = { path ->
+                            val service = checkNotNull(fileService)
+                            val created = service.createFolders(
+                                authToken,
+                                CreateFolderRequest(listOf(path)),
+                            ).getOrThrow().single().getOrThrow()
+                            check(created) { "archive directory creation failed: $path" }
+                        },
+                        prepareFile = { path, size ->
+                            checkNotNull(fileService).prepareStreamWrite(authToken, path, size).getOrThrow()
+                        },
+                    ),
+                )
+                require(result.completedRelativePaths.size == request.expectedEntries) {
+                    "archive committed entry count does not match request"
+                }
+                require(result.committedFileBytes == request.expectedFileBytes) {
+                    "archive committed bytes do not match request"
+                }
+                trailer = WebRtcArchiveTransferTrailer(result)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: FolderSpanArchiveStreamException) {
+                trailer = WebRtcArchiveTransferTrailer(
+                    result = error.partialResult,
+                    errorMessage = error.message.orEmpty().ifBlank { "archive extraction failed" },
+                )
+            } catch (error: Throwable) {
+                trailer = WebRtcArchiveTransferTrailer(
+                    result = FolderSpanArchiveTransferResult(),
+                    errorMessage = error.message.orEmpty().ifBlank { "archive extraction failed" },
+                )
+            } finally {
+                runCatching {
+                    sendArchiveFrame(
+                        session.remoteId,
+                        WebRtcArchiveFrame(
+                            transferId = open.transferId,
+                            type = WebRtcArchiveFrameType.Result,
+                            payload = ProtoBufCodec.encode(trailer),
+                        ),
+                    )
+                }
+                removeArchiveFrameChannel(session.remoteId, open.transferId)
+                archiveTransferJobMutex.withLock { archiveTransferJobs.remove(key) }
+            }
+        }
+        archiveTransferJobMutex.withLock {
+            check(archiveTransferJobs.put(key, job) == null) { "archive transfer already exists" }
+        }
+        job.start()
     }
 
     private fun encodeBooleanDeviceRpcResponse(

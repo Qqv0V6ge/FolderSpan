@@ -15,7 +15,11 @@ import com.folderspan.extensions.*
 import com.folderspan.service.file.*
 import com.folderspan.service.http.client.*
 import com.folderspan.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_LENGTH
+import com.folderspan.service.http.archive.SmallFileArchiveTransferCoordinator
+import com.folderspan.service.http.archive.SmallFileArchiveTransportPreference
+import com.folderspan.service.http.archive.completedArchiveTransferResult
 import com.folderspan.service.operation.*
+import com.folderspan.service.webrtc.client.WebRtcDeviceFileClient
 import com.folderspan.ui.state.main.*
 import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
@@ -1195,13 +1199,16 @@ internal class FileRuntimeTaskExecutor(
         if (queuedEntries.size < 2) return null
         val sourceProtocol = queueEntries.map { entry -> entry.srcProtocol }.distinct().singleOrNull() ?: return null
         val destinationProtocol = queueEntries.map { entry -> entry.destProtocol }.distinct().singleOrNull() ?: return null
-        if (!shouldUseDevicePathArchiveTransfer(
-                sourceProtocol = sourceProtocol,
-                destinationProtocol = destinationProtocol,
-                encryptedHttpTransport = isRuntimeDeviceArchiveTransportEncrypted(sourceProtocol, destinationProtocol, queueEntries),
-            )
+        if (sourceProtocol !in setOf(FileProtocol.Local, FileProtocol.Device) ||
+            destinationProtocol !in setOf(FileProtocol.Local, FileProtocol.Device) ||
+            sourceProtocol == FileProtocol.Local && destinationProtocol == FileProtocol.Local
         ) {
             return null
+        }
+        if (sourceProtocol == FileProtocol.Device && destinationProtocol == FileProtocol.Device) {
+            val sourceId = queueEntries.map { entry -> entry.srcProtocolId }.distinct().singleOrNull()
+            val targetId = queueEntries.map { entry -> entry.destProtocolId }.distinct().singleOrNull()
+            if (sourceId.isNullOrBlank() || targetId.isNullOrBlank() || sourceId == targetId) return null
         }
         val destinationRootPath = taskState.loadRuntimeMeta(task.key)
             ?.target
@@ -1217,41 +1224,6 @@ internal class FileRuntimeTaskExecutor(
             destinationRootPath = destinationRootPath,
             destinationSeparator = resolveProtocolPathSeparator(destinationProtocol, destinationProtocolId),
         )
-    }
-
-    private fun isRuntimeDeviceArchiveTransportEncrypted(
-        sourceProtocol: FileProtocol,
-        destinationProtocol: FileProtocol,
-        entries: List<TaskRuntimeQueueEntry>,
-    ): Boolean {
-        val deviceId = when {
-            sourceProtocol == FileProtocol.Device -> entries.map { entry -> entry.srcProtocolId }.distinct().singleOrNull()
-            destinationProtocol == FileProtocol.Device -> entries.map { entry -> entry.destProtocolId }.distinct().singleOrNull()
-            else -> null
-        } ?: return true
-        return resolveDevice(currentDesk(), deviceId)
-            ?.host
-            ?.values
-            ?.firstOrNull()
-            ?.encryptedHttpTransport
-            ?: true
-    }
-
-    private fun resolveRuntimeArchiveFileClient(
-        sourceProtocol: FileProtocol,
-        destinationProtocol: FileProtocol,
-        entries: List<TaskRuntimeQueueEntry>,
-    ): FileRouteClient? {
-        val deviceId = when {
-            sourceProtocol == FileProtocol.Device -> entries.map { entry -> entry.srcProtocolId }.distinct().singleOrNull()
-            destinationProtocol == FileProtocol.Device -> entries.map { entry -> entry.destProtocolId }.distinct().singleOrNull()
-            else -> null
-        } ?: return null
-        return resolveDevice(currentDesk(), deviceId)
-            ?.host
-            ?.values
-            ?.firstOrNull()
-            ?.fileRouteClient
     }
 
     private suspend fun processRuntimeCopyArchiveBatches(
@@ -1275,7 +1247,30 @@ internal class FileRuntimeTaskExecutor(
         val queueEntries = selection.batches.flatMap { batch -> batch.queuedEntries.map { item -> item.entry } }
         val sourceProtocol = queueEntries.map { entry -> entry.srcProtocol }.distinct().singleOrNull() ?: return emptySet()
         val destinationProtocol = queueEntries.map { entry -> entry.destProtocol }.distinct().singleOrNull() ?: return emptySet()
-        val fileClient = resolveRuntimeArchiveFileClient(sourceProtocol, destinationProtocol, queueEntries) ?: return emptySet()
+        val sourceClient = if (sourceProtocol == FileProtocol.Device) {
+            val sourceId = queueEntries.map { entry -> entry.srcProtocolId }.distinct().singleOrNull() ?: return emptySet()
+            resolveDeviceFileClient(currentDesk(), sourceId) ?: return emptySet()
+        } else {
+            null
+        }
+        val targetClient = if (destinationProtocol == FileProtocol.Device) {
+            val targetId = queueEntries.map { entry -> entry.destProtocolId }.distinct().singleOrNull() ?: return emptySet()
+            resolveDeviceFileClient(currentDesk(), targetId) ?: return emptySet()
+        } else {
+            null
+        }
+        val coordinator = SmallFileArchiveTransferCoordinator(
+            sourceClient = sourceClient,
+            targetClient = targetClient,
+            transportPreference = if (
+                sourceClient is WebRtcDeviceFileClient || targetClient is WebRtcDeviceFileClient
+            ) {
+                SmallFileArchiveTransportPreference.WAN
+            } else {
+                SmallFileArchiveTransportPreference.LAN
+            },
+        )
+        if (coordinator.negotiate() == null) return emptySet()
         val destinationRootPath = taskState.loadRuntimeMeta(task.key)
             ?.target
             ?.path
@@ -1302,28 +1297,29 @@ internal class FileRuntimeTaskExecutor(
             },
         ) { batch ->
             ensureRunning()
-            val result = when (sourceProtocol) {
-                FileProtocol.Device if destinationProtocol == FileProtocol.Local ->
-                    fileClient.downloadArchiveToLocal(
-                        requestEntries = batch.requestEntries,
-                        destinationRootPath = destinationRootPath,
-                        batchId = "runtime-copy-archive-download:${task.key}",
-                    )
-
-                FileProtocol.Local if destinationProtocol == FileProtocol.Device ->
-                    fileClient.uploadArchiveFromLocal(
-                        destinationRootPath = destinationRootPath,
-                        requestEntries = batch.requestEntries,
-                        batchId = "runtime-copy-archive-upload:${task.key}",
-                    )
-
-                else -> Result.success(emptySet())
-            }
+            val batchProgress = mutableMapOf<String, Long>()
+            val result = coordinator.transferBatch(
+                entries = batch.requestEntries,
+                destinationRootPath = destinationRootPath,
+                onFileBytes = { relativePath, bytes ->
+                    ensureRunning()
+                    val requestEntry = batch.requestEntries.firstOrNull { item -> item.relativePath == relativePath }
+                        ?: return@transferBatch
+                    val queuedEntry = batch.queuedEntries.firstOrNull { item -> item.entry.srcPath == requestEntry.sourcePath }
+                        ?: return@transferBatch
+                    val entry = queuedEntry.entry
+                    taskState.startRuntimeByteItem(task, entry.destPath, entry.size)
+                    val current = batchProgress.getOrElse(entry.entryId) { 0L }
+                    val updated = (current + bytes).coerceAtMost(entry.size)
+                    batchProgress[entry.entryId] = updated
+                    taskState.putRuntimeByteProgress(task, entry.destPath, updated)
+                },
+            )
             if (result.isFailure) {
                 LogKit.w(AppStrings.ui_archiving_small_files_runtime_queue_failed_unfinished_entries_were.format(arg0 = result.exceptionOrNull()?.message.orEmpty()))
             }
-            val completed = result.getOrDefault(emptySet()) +
-                result.exceptionOrNull()?.completedArchiveRelativePaths().orEmpty()
+            val completed = result.getOrNull()?.completedRelativePaths.orEmpty() +
+                result.exceptionOrNull()?.completedArchiveTransferResult()?.completedRelativePaths.orEmpty()
             batch.queuedEntries.forEachIndexed { index, queuedEntry ->
                 ensureRunning()
                 val requestEntry = batch.requestEntries.getOrNull(index) ?: return@forEachIndexed

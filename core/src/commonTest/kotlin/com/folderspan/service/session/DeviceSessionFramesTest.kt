@@ -4,6 +4,9 @@ import com.folderspan.data.main.device.DeviceConnectType
 import com.folderspan.service.data.DeviceConnectAuthorizationMode
 import com.folderspan.service.data.DeviceConnectResponse
 import com.folderspan.service.operation.HttpTransferRuntimeMemoryStatus
+import com.folderspan.service.http.archive.FolderSpanArchiveCompressionCodec
+import com.folderspan.service.http.archive.FolderSpanArchiveStreamCapabilities
+import com.folderspan.service.http.archive.FolderSpanArchiveVersion
 import com.folderspan.test.runSuspendTest
 import com.folderspan.utils.ProtoBufCodec
 import kotlinx.coroutines.async
@@ -14,6 +17,9 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.protobuf.ProtoNumber
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -424,6 +430,13 @@ class DeviceSessionProtocolTest {
             ),
             maxFileStreams = 3,
             recommendedChunkBytes = 512 * 1024,
+            archiveCapabilities = FolderSpanArchiveStreamCapabilities(
+                versions = listOf(FolderSpanArchiveVersion.V2),
+                codecs = listOf(FolderSpanArchiveCompressionCodec.NONE),
+                maxEntries = 512,
+                maxFileBytes = 1024 * 1024L,
+                maxBatchBytes = 32 * 1024 * 1024L,
+            ),
         )
 
         val restored = ProtoBufCodec.decode<DeviceSessionConnectResponse>(
@@ -433,6 +446,25 @@ class DeviceSessionProtocolTest {
         assertEquals(DeviceConnectType.APPROVED, restored.connection.connectType)
         assertEquals(3, restored.maxFileStreams)
         assertEquals(512 * 1024, restored.recommendedChunkBytes)
+        assertEquals(listOf(FolderSpanArchiveVersion.V2), restored.archiveCapabilities.versions)
+    }
+
+    @Test
+    fun legacyConnectResponseDecodesWithArchiveUnsupported() {
+        val legacy = LegacyDeviceSessionConnectResponse(
+            connection = DeviceConnectResponse(
+                connectType = DeviceConnectType.APPROVED,
+                token = "token",
+                authorizationMode = DeviceConnectAuthorizationMode.STANDARD,
+            ),
+            maxFileStreams = 2,
+            recommendedChunkBytes = 512 * 1024,
+        )
+
+        val restored = ProtoBufCodec.decode<DeviceSessionConnectResponse>(ProtoBufCodec.encode(legacy))
+
+        assertTrue(restored.archiveCapabilities.versions.isEmpty())
+        assertTrue(restored.archiveCapabilities.codecs.isEmpty())
     }
 
     @Test
@@ -505,6 +537,14 @@ class DeviceSessionProtocolTest {
         assertTrue(byteArrayOf(9, 8, 7).contentEquals(restored.single()))
     }
 }
+
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+private data class LegacyDeviceSessionConnectResponse(
+    @ProtoNumber(1) val connection: DeviceConnectResponse,
+    @ProtoNumber(2) val maxFileStreams: Int,
+    @ProtoNumber(3) val recommendedChunkBytes: Int,
+)
 
 class DeviceSessionConnectionControlTest {
     @Test

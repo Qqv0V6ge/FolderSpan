@@ -1028,7 +1028,11 @@ class HttpShareRouteClientManager : KoinComponent {
     ): Result<Set<String>> {
         suspend fun execute(): Result<Set<String>> =
             try {
-                val request = FolderSpanArchiveDownloadRequest(requestEntries)
+                val request = FolderSpanArchiveDownloadRequest(
+                    entries = requestEntries,
+                    acceptedVersions = listOf(FolderSpanArchiveVersion.V2, FolderSpanArchiveVersion.V1),
+                    acceptedCodecs = FolderSpanArchiveStreamCapabilities.local().codecs,
+                )
                 FolderSpanArchiveCodec.validateDownloadRequest(request)
                 val response = httpClient.post("/api/share/archive-download") {
                     timeout {

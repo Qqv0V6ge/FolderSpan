@@ -19,14 +19,34 @@ import com.folderspan.service.data.RenameInfo
 import com.folderspan.service.data.RenameRequest
 import com.folderspan.service.data.WriteBytesRequest
 import com.folderspan.service.file.DeviceFileClient
+import com.folderspan.service.http.archive.FolderSpanArchiveReadRequest
+import com.folderspan.service.http.archive.FolderSpanArchiveStreamCapabilities
+import com.folderspan.service.http.archive.FolderSpanArchiveTransferResult
+import com.folderspan.service.http.archive.FolderSpanArchiveWriteRequest
 import com.folderspan.service.webrtc.controller.MultiPeerWebRtcController
 import com.folderspan.service.webrtc.controller.core.IncomingFileChunkWriter
 import strings.AppStrings
+import kotlinx.coroutines.flow.Flow
 
 class WebRtcDeviceFileClient(
     private val controller: MultiPeerWebRtcController,
     private val remoteId: String,
 ) : DeviceFileClient {
+    override suspend fun archiveCapabilities(): FolderSpanArchiveStreamCapabilities =
+        controller.archivePeerCapabilities(remoteId).getOrElse {
+            FolderSpanArchiveStreamCapabilities.unsupported()
+        }
+
+    override suspend fun readArchiveStream(
+        request: FolderSpanArchiveReadRequest,
+        onChunk: suspend (ByteArray) -> Unit,
+    ): Result<Boolean> = controller.readPeerArchiveStream(remoteId, request, onChunk).map { true }
+
+    override suspend fun writeArchiveStream(
+        request: FolderSpanArchiveWriteRequest,
+        chunks: Flow<ByteArray>,
+    ): Result<FolderSpanArchiveTransferResult> = controller.writePeerArchiveStream(remoteId, request, chunks)
+
     suspend fun uploadLocalFile(
         source: FileSimpleInfo,
         destPath: String,

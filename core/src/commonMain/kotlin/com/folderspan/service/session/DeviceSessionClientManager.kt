@@ -60,6 +60,10 @@ import com.folderspan.service.message.DeviceMessageLiveEndpoint
 import com.folderspan.service.message.DeviceMessageTransport
 import com.folderspan.service.message.newDeviceMessageId
 import com.folderspan.service.operation.HttpTransferStatus
+import com.folderspan.service.http.archive.FolderSpanArchiveReadRequest
+import com.folderspan.service.http.archive.FolderSpanArchiveStreamCapabilities
+import com.folderspan.service.http.archive.FolderSpanArchiveTransferResult
+import com.folderspan.service.http.archive.FolderSpanArchiveWriteRequest
 import com.folderspan.service.path.DevicePathClient
 import com.folderspan.service.path.DevicePathEntries
 import com.folderspan.service.path.normalizeDeviceTraversePath
@@ -241,7 +245,11 @@ class DeviceSessionClientManager : KoinComponent {
                     "chunk=${negotiatedTransferStatus.maxChunkBytes} " +
                     "window=${sessionPlan.sessionWindowBytes}",
             )
-            val clients = DeviceSessionClients(session, negotiatedTransferStatus)
+            val clients = DeviceSessionClients(
+                peer = session,
+                transferStatus = negotiatedTransferStatus,
+                archiveCapabilities = sessionConnectResponse.archiveCapabilities.normalized(),
+            )
             fileRouteClient = clients
             pathRouteClient = clients
             bookmarkRouteClient = clients
@@ -485,10 +493,30 @@ internal class DeviceSessionHeartbeatClient(
 private class DeviceSessionClients(
     private val peer: DeviceSessionPeer,
     private val transferStatus: HttpTransferStatus,
+    private val archiveCapabilities: FolderSpanArchiveStreamCapabilities,
 ) : ContinuousRangeDeviceFileClient, DevicePathClient, DeviceBookmarkClient {
     override fun transferStatus(): HttpTransferStatus = transferStatus.copy(
         sampledAtMillis = Clock.System.now().toEpochMilliseconds(),
     )
+
+    override suspend fun archiveCapabilities(): FolderSpanArchiveStreamCapabilities = archiveCapabilities
+
+    override suspend fun readArchiveStream(
+        request: FolderSpanArchiveReadRequest,
+        onChunk: suspend (ByteArray) -> Unit,
+    ): Result<Boolean> = runCatching {
+        require(archiveCapabilities.supports(request.options)) { "archive stream options are not supported" }
+        peer.openArchiveReadStream(request, onChunk)
+        true
+    }
+
+    override suspend fun writeArchiveStream(
+        request: FolderSpanArchiveWriteRequest,
+        chunks: Flow<ByteArray>,
+    ): Result<FolderSpanArchiveTransferResult> = runCatching {
+        check(archiveCapabilities.versions.isNotEmpty()) { "archive streaming is not supported" }
+        peer.openArchiveWriteStream(request, chunks)
+    }
 
     override suspend fun renames(renameInfos: List<RenameInfo>): Result<List<Result<Boolean>>> {
         return batchBooleanRpcResult(DEVICE_SESSION_RPC_RENAME, RenameRequest(renameInfos))

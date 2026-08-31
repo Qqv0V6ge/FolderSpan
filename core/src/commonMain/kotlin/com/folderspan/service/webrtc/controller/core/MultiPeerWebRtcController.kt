@@ -342,6 +342,7 @@ abstract class MultiPeerWebRtcControllerCore(
     protected val frameCopyProgress: Byte = 5
     protected val frameFileStreamControl: Byte = 6
     protected val frameDeviceMessageBody: Byte = 7
+    protected val frameArchive: Byte = 8
     protected val keepAliveIntervalMs = 5000L
     protected val bufferedAmountLimitBytes = 4L * 1024L * 1024L
     protected val bufferedAmountDelayMs = 2L
@@ -369,6 +370,10 @@ abstract class MultiPeerWebRtcControllerCore(
     protected val peerDeviceAuthTokens = mutableMapOf<String, String>()
     protected val pendingDeviceRpcRequests = mutableMapOf<String, CompletableDeferred<WebRtcDeviceRpcEnvelope>>()
     protected val pendingDeviceRpcMutex = Mutex()
+    protected val archiveFrameChannels = mutableMapOf<String, Channel<WebRtcArchiveFrame>>()
+    protected val archiveFrameChannelMutex = Mutex()
+    protected val archiveTransferJobs = mutableMapOf<String, Job>()
+    protected val archiveTransferJobMutex = Mutex()
     protected val pendingCopyProgressChannels = mutableMapOf<String, Channel<CopyPathProgress>>()
     protected val pendingCopyProgressMutex = Mutex()
     internal val pendingFileStreamReady = mutableMapOf<String, CompletableDeferred<WebRtcFileStreamControlEnvelope>>()

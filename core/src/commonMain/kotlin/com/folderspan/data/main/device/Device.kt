@@ -20,6 +20,9 @@ import com.folderspan.service.file.*
 import com.folderspan.service.http.client.FileRouteClient
 import com.folderspan.service.http.client.HttpRouteClientManager
 import com.folderspan.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_LENGTH
+import com.folderspan.service.http.archive.SmallFileArchiveTransferCoordinator
+import com.folderspan.service.http.archive.SmallFileArchiveTransportPreference
+import com.folderspan.service.http.archive.completedArchiveTransferResult
 import com.folderspan.service.operation.HttpTransferStatus
 import com.folderspan.service.operation.HttpTransferRuntimeTuning
 import com.folderspan.service.operation.TraversalEndpointKind
@@ -1110,8 +1113,70 @@ data class Device(
                     processDirectoryEntry(entry)
                 }
                 val files = normalizedEntries.filterNot { it.isDirectory }
-                processItemsAdaptive(
+                val sourceArchiveClient = sourceDevice?.resolveTransferFileClient()
+                val targetArchiveClient = targetDevice?.resolveTransferFileClient()
+                val archiveCoordinator = SmallFileArchiveTransferCoordinator(
+                    sourceClient = sourceArchiveClient,
+                    targetClient = targetArchiveClient,
+                    transportPreference = if (
+                        sourceArchiveClient is WebRtcDeviceFileClient || targetArchiveClient is WebRtcDeviceFileClient
+                    ) {
+                        SmallFileArchiveTransportPreference.WAN
+                    } else {
+                        SmallFileArchiveTransportPreference.LAN
+                    },
+                )
+                val archiveSelection = archiveCoordinator.select(
                     items = files,
+                    sourcePath = { entry -> srcFileSimpleInfo.path + entry.path },
+                    relativePath = { entry -> entry.path.trimStart('/', '\\') },
+                    size = FileSimpleInfo::size,
+                    hidden = FileSimpleInfo::isHidden,
+                    mimeType = FileSimpleInfo::mineType,
+                    modifiedTimeMillis = FileSimpleInfo::updatedDate,
+                )
+                val fallbackFiles = mutableListOf<FileSimpleInfo>()
+                if (archiveSelection != null) {
+                    archiveSelection.batches.forEach { batch ->
+                        ensureRunning()
+                        val completedBytes = mutableMapOf<String, Long>()
+                        val result = archiveCoordinator.transferBatch(
+                            entries = batch.requestEntries,
+                            destinationRootPath = destFileSimpleInfo.path,
+                            onFileBytes = { relativePath, bytes ->
+                                ensureRunning()
+                                val targetPath = destFileSimpleInfo.path + "/" + relativePath
+                                val total = batch.requestEntries
+                                    .firstOrNull { request -> request.relativePath == relativePath }
+                                    ?.size
+                                    ?: 0L
+                                val done = (completedBytes.getOrElse(relativePath) { 0L } + bytes)
+                                    .coerceAtMost(total)
+                                completedBytes[relativePath] = done
+                                taskState.startRuntimeByteItem(task, targetPath, total)
+                                taskState.putRuntimeByteProgress(task, targetPath, done)
+                            },
+                        )
+                        val completed = result.getOrNull()?.completedRelativePaths.orEmpty() +
+                            result.exceptionOrNull()?.completedArchiveTransferResult()?.completedRelativePaths.orEmpty()
+                        batch.items.forEachIndexed { index, entry ->
+                            val relativePath = batch.requestEntries[index].relativePath
+                            val targetPath = destFileSimpleInfo.path + "/" + relativePath
+                            if (relativePath in completed) {
+                                taskState.finishRuntimeByteItem(task, targetPath, entry.size)
+                                recordEntryResult(true, targetPath)
+                            } else {
+                                taskState.clearRuntimeByteItem(task, targetPath)
+                                fallbackFiles += entry
+                            }
+                        }
+                    }
+                    fallbackFiles += archiveSelection.remainingItems
+                } else {
+                    fallbackFiles += files
+                }
+                processItemsAdaptive(
+                    items = fallbackFiles,
                     config = resolveOperationParallelism(
                         endpointKind = TraversalEndpointKind.Device,
                         remoteRecommendedParallelism = currentOperationRemoteRecommended(),

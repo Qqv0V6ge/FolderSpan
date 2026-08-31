@@ -6,6 +6,11 @@ import com.folderspan.service.data.CopyPathControlAction
 import com.folderspan.service.data.CopyPathProgress
 import com.folderspan.service.data.RenameInfo
 import com.folderspan.service.operation.HttpTransferStatus
+import com.folderspan.service.http.archive.FolderSpanArchiveReadRequest
+import com.folderspan.service.http.archive.FolderSpanArchiveStreamCapabilities
+import com.folderspan.service.http.archive.FolderSpanArchiveTransferResult
+import com.folderspan.service.http.archive.FolderSpanArchiveUnsupportedException
+import com.folderspan.service.http.archive.FolderSpanArchiveWriteRequest
 import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
 import kotlinx.coroutines.CancellationException
@@ -23,6 +28,19 @@ private const val DEVICE_FILE_UPLOAD_BUFFER_BYTES = 256 * 1024
 
 interface DeviceFileClient {
     fun transferStatus(): HttpTransferStatus = HttpTransferStatus.default()
+
+    suspend fun archiveCapabilities(): FolderSpanArchiveStreamCapabilities =
+        FolderSpanArchiveStreamCapabilities.unsupported()
+
+    suspend fun readArchiveStream(
+        request: FolderSpanArchiveReadRequest,
+        onChunk: suspend (ByteArray) -> Unit,
+    ): Result<Boolean> = Result.failure(FolderSpanArchiveUnsupportedException())
+
+    suspend fun writeArchiveStream(
+        request: FolderSpanArchiveWriteRequest,
+        chunks: Flow<ByteArray>,
+    ): Result<FolderSpanArchiveTransferResult> = Result.failure(FolderSpanArchiveUnsupportedException())
 
     suspend fun renames(renameInfos: List<RenameInfo>): Result<List<Result<Boolean>>>
 

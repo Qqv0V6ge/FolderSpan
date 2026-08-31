@@ -38,6 +38,9 @@ enum class WebRtcDeviceRpcMethod {
     ReorderBookmarks,
     BeginMessage,
     CommitMessage,
+    ArchiveCapabilities,
+    ArchiveRead,
+    ArchiveWrite,
 }
 
 @OptIn(ExperimentalSerializationApi::class)

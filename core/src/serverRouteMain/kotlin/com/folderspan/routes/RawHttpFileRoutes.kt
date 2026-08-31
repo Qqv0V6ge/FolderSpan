@@ -16,8 +16,7 @@ import strings.AppStrings
 
 internal suspend fun RawHttpApiDispatcher.handleFile(request: RawHttpRequest): RawHttpResponse {
     val isRawStreamBody = request.path == "/api/files/write-bytes" ||
-        request.path == "/api/files/stream-upload" ||
-        request.path == "/api/files/archive-upload"
+        request.path == "/api/files/stream-upload"
     requireProtobuf(request, allowOctetStream = isRawStreamBody)?.let { return it }
     requireAuth(request)?.let { return it }
     val token = request.authToken().orEmpty()
@@ -41,8 +40,6 @@ internal suspend fun RawHttpApiDispatcher.handleFile(request: RawHttpRequest): R
         "/api/files/read-bytes" -> handleReadBytes(request, token)
         "/api/files/stream-file" -> handleDeviceStreamFile(request, token)
         "/api/files/stream-upload" -> handleDeviceStreamUpload(request, token)
-        "/api/files/archive-download" -> handleDeviceArchiveDownload(request, token)
-        "/api/files/archive-upload" -> handleDeviceArchiveUpload(request, token)
         "/api/files/get-file-by-path" -> fileSimple(
             fileService.getFileByPath(token, request.decodeProtobuf()),
             AppStrings.ui_file_does_not_exist

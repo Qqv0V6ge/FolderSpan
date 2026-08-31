@@ -556,6 +556,9 @@ kotlin {
         val fileStagingMain = maybeCreate("fileStagingMain").apply {
             dependsOn(commonMain)
         }
+        val zstdMain = maybeCreate("zstdMain").apply {
+            dependsOn(commonMain)
+        }
         val skiaMain = maybeCreate("skiaMain").apply {
             dependsOn(commonMain)
         }
@@ -563,13 +566,16 @@ kotlin {
         androidMain.dependsOn(nonJvmMain)
         androidMain.dependsOn(serverRouteMain)
         androidMain.dependsOn(fileStagingMain)
+        androidMain.dependsOn(zstdMain)
         jvmMain.dependsOn(skiaMain)
         jvmMain.dependsOn(serverRouteMain)
         jvmMain.dependsOn(fileStagingMain)
+        jvmMain.dependsOn(zstdMain)
         iosMain.dependsOn(skiaMain)
         iosMain.dependsOn(nonJvmMain)
         iosMain.dependsOn(serverRouteMain)
         iosMain.dependsOn(fileStagingMain)
+        iosMain.dependsOn(zstdMain)
         jsMain.dependsOn(skiaMain)
         jsMain.dependsOn(nonJvmMain)
         wasmJsMain.dependsOn(skiaMain)
@@ -627,6 +633,10 @@ kotlin {
         }
         nonJvmMain.dependencies {
             implementation(libs.webrtc.kmp)
+        }
+        zstdMain.dependencies {
+            implementation(libs.zstd.kmp)
+            implementation(libs.zstd.kmp.okio)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)

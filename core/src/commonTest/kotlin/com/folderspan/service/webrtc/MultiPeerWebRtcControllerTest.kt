@@ -16,6 +16,8 @@ import com.folderspan.service.webrtc.models.*
 import com.folderspan.service.webrtc.signaling.SignalingDevice
 import com.folderspan.service.webrtc.signaling.buildBrowserWebRtcConfig
 import com.folderspan.service.webrtc.transfer.*
+import com.folderspan.service.http.archive.FolderSpanArchiveTransferResult
+import com.folderspan.utils.ProtoBufCodec
 import com.folderspan.test.createInMemorySettings
 import com.folderspan.test.runSuspendTest
 import com.folderspan.utils.SettingsUtils
@@ -24,6 +26,69 @@ import strings.AppStrings
 import kotlin.test.*
 
 class MultiPeerWebRtcControllerTest {
+    @Test
+    fun archiveFramesRoundTripWithoutAggregatingChunks() {
+        val first = WebRtcArchiveFrame(
+            transferId = "archive-1",
+            type = WebRtcArchiveFrameType.Chunk,
+            sequence = 0,
+            payload = ByteArray(64 * 1024) { 7 },
+        )
+        val restored = decodeWebRtcArchiveFrame(encodeWebRtcArchiveFrame(first))
+        val sequence = WebRtcArchiveFrameSequence()
+
+        sequence.acceptChunk(restored)
+        sequence.acceptTerminal(
+            WebRtcArchiveFrame("archive-1", WebRtcArchiveFrameType.Complete, sequence = 1),
+            WebRtcArchiveFrameType.Complete,
+        )
+
+        assertEquals(first.transferId, restored.transferId)
+        assertContentEquals(first.payload, restored.payload)
+        assertFailsWith<IllegalArgumentException> {
+            WebRtcArchiveFrameSequence().acceptChunk(first.copy(sequence = 2))
+        }
+    }
+
+    @Test
+    fun archiveResultTrailerPreservesPartialCommit() {
+        val trailer = WebRtcArchiveTransferTrailer(
+            result = FolderSpanArchiveTransferResult(listOf("done.txt"), 12L),
+            errorMessage = "truncated",
+        )
+
+        val restored = ProtoBufCodec.decode<WebRtcArchiveTransferTrailer>(ProtoBufCodec.encode(trailer))
+
+        assertEquals(listOf("done.txt"), restored.result.completedRelativePaths)
+        assertEquals(12L, restored.result.committedFileBytes)
+        assertEquals("truncated", restored.errorMessage)
+    }
+
+    @Test
+    fun archiveSequenceRejectsTruncatedTerminalAndRoundTripsCancellation() {
+        val sequence = WebRtcArchiveFrameSequence()
+        sequence.acceptChunk(
+            WebRtcArchiveFrame("archive-2", WebRtcArchiveFrameType.Chunk, sequence = 0, payload = byteArrayOf(1))
+        )
+
+        assertFailsWith<IllegalArgumentException> {
+            sequence.acceptTerminal(
+                WebRtcArchiveFrame("archive-2", WebRtcArchiveFrameType.Complete, sequence = 2),
+                WebRtcArchiveFrameType.Complete,
+            )
+        }
+        val cancel = WebRtcArchiveFrame(
+            transferId = "archive-2",
+            type = WebRtcArchiveFrameType.Cancel,
+            sequence = 1,
+            errorMessage = "cancelled",
+        )
+        val restored = decodeWebRtcArchiveFrame(encodeWebRtcArchiveFrame(cancel))
+        sequence.acceptTerminal(restored, WebRtcArchiveFrameType.Cancel)
+
+        assertEquals("cancelled", restored.errorMessage)
+    }
+
     @Test
     fun transferProgressIdIncludesPeerId() {
         assertEquals(

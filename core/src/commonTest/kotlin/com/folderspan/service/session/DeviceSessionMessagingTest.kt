@@ -22,6 +22,14 @@ import com.folderspan.service.message.ValidatedDeviceMessage
 import com.folderspan.service.message.chunkDeviceMessageBody
 import com.folderspan.service.message.DeviceMessageLiveEndpointRegistry
 import com.folderspan.service.message.DEVICE_MESSAGE_MAX_BODY_BYTES
+import com.folderspan.service.http.archive.FolderSpanArchiveCompressionCodec
+import com.folderspan.service.http.archive.FolderSpanArchiveEntryRequest
+import com.folderspan.service.http.archive.FolderSpanArchiveReadRequest
+import com.folderspan.service.http.archive.FolderSpanArchiveRemoteWriteException
+import com.folderspan.service.http.archive.FolderSpanArchiveStreamOptions
+import com.folderspan.service.http.archive.FolderSpanArchiveTransferResult
+import com.folderspan.service.http.archive.FolderSpanArchiveVersion
+import com.folderspan.service.http.archive.FolderSpanArchiveWriteRequest
 import com.folderspan.service.message.prepareDeviceMessage
 import com.folderspan.test.runSuspendTest
 import com.folderspan.utils.ProtoBufCodec
@@ -127,6 +135,136 @@ class DeviceSessionSymmetricControlTest {
 }
 
 class DeviceSessionFileStreamTest {
+    @Test
+    fun archiveReadUsesChunkedStreamAndResultTrailer() = runSuspendTest {
+        DeviceSessionPeerTestPair().use { client, server ->
+            server.setStreamOpenHandler { streamId, open ->
+                assertEquals(DEVICE_SESSION_STREAM_ARCHIVE_READ, open.kind)
+                val request = ProtoBufCodec.decode<FolderSpanArchiveReadRequest>(open.payload)
+                assertEquals(listOf("a.txt"), request.entries.map { it.relativePath })
+                server.connection.sendData(streamId, byteArrayOf(1, 2))
+                server.connection.sendData(streamId, byteArrayOf(3, 4))
+                server.connection.sendTrailer(
+                    streamId,
+                    ProtoBufCodec.encode(
+                        DeviceSessionArchiveTrailer(
+                            FolderSpanArchiveTransferResult(listOf("a.txt"), 4L)
+                        )
+                    ),
+                )
+                object : DeviceSessionIncomingStream {
+                    override suspend fun onData(chunk: ByteArray) = Unit
+                }
+            }
+            val chunks = mutableListOf<ByteArray>()
+
+            val result = client.openArchiveReadStream(
+                FolderSpanArchiveReadRequest(
+                    entries = listOf(FolderSpanArchiveEntryRequest("/a", "a.txt", 4L)),
+                    options = FolderSpanArchiveStreamOptions(
+                        FolderSpanArchiveVersion.V2,
+                        FolderSpanArchiveCompressionCodec.NONE,
+                    ),
+                ),
+            ) { chunk -> chunks += chunk }
+
+            assertEquals(listOf(2, 2), chunks.map { it.size })
+            assertEquals(listOf("a.txt"), result.completedRelativePaths)
+        }
+    }
+
+    @Test
+    fun archiveWriteWaitsForCommittedPathsTrailer() = runSuspendTest {
+        DeviceSessionPeerTestPair().use { client, server ->
+            val received = mutableListOf<ByteArray>()
+            server.setStreamOpenHandler { streamId, open ->
+                assertEquals(DEVICE_SESSION_STREAM_ARCHIVE_WRITE, open.kind)
+                object : DeviceSessionIncomingStream {
+                    override suspend fun onData(chunk: ByteArray) {
+                        received += chunk
+                    }
+
+                    override suspend fun onTrailer(payload: ByteArray) {
+                        server.connection.sendTrailer(
+                            streamId,
+                            ProtoBufCodec.encode(
+                                DeviceSessionArchiveTrailer(
+                                    FolderSpanArchiveTransferResult(listOf("a.txt"), 3L)
+                                )
+                            ),
+                        )
+                    }
+                }
+            }
+
+            val result = client.openArchiveWriteStream(
+                FolderSpanArchiveWriteRequest("/target", 1, 3L),
+                flowOf(byteArrayOf(1), byteArrayOf(2, 3)),
+            )
+
+            assertEquals(listOf(1, 2), received.map { it.size })
+            assertEquals(listOf("a.txt"), result.completedRelativePaths)
+        }
+    }
+
+    @Test
+    fun archiveWritePreservesPartialCommitWhenTargetRejectsLaterEntry() = runSuspendTest {
+        DeviceSessionPeerTestPair().use { client, server ->
+            server.setStreamOpenHandler { streamId, open ->
+                assertEquals(DEVICE_SESSION_STREAM_ARCHIVE_WRITE, open.kind)
+                object : DeviceSessionIncomingStream {
+                    override suspend fun onData(chunk: ByteArray) = Unit
+
+                    override suspend fun onTrailer(payload: ByteArray) {
+                        server.connection.sendTrailer(
+                            streamId,
+                            ProtoBufCodec.encode(
+                                DeviceSessionArchiveTrailer(
+                                    result = FolderSpanArchiveTransferResult(listOf("done.txt"), 4L),
+                                    errorMessage = "permission denied for pending.txt",
+                                )
+                            ),
+                        )
+                    }
+                }
+            }
+
+            val failure = assertFailsWith<FolderSpanArchiveRemoteWriteException> {
+                client.openArchiveWriteStream(
+                    FolderSpanArchiveWriteRequest("/target", 2, 8L),
+                    flowOf(byteArrayOf(1, 2, 3, 4)),
+                )
+            }
+
+            assertEquals(listOf("done.txt"), failure.partialResult.completedRelativePaths)
+            assertEquals(4L, failure.partialResult.committedFileBytes)
+        }
+    }
+
+    @Test
+    fun remoteResetCancelsArchiveWriteWaitingForCredit() = runSuspendTest {
+        DeviceSessionPeerTestPair().use { client, server ->
+            server.setStreamOpenHandler { _, _ -> null }
+
+            val result = runCatching {
+                withTimeout(2_000L) {
+                    client.openArchiveWriteStream(
+                        FolderSpanArchiveWriteRequest("/target", 1, DEVICE_SESSION_MAX_PAYLOAD_BYTES * 4L),
+                        flow {
+                            repeat(4) { emit(ByteArray(DEVICE_SESSION_MAX_PAYLOAD_BYTES)) }
+                        },
+                    )
+                }
+            }
+
+            assertTrue(result.isFailure)
+            assertTrue(
+                result.exceptionOrNull() is DeviceSessionIoException ||
+                    result.exceptionOrNull() is DeviceSessionClosedException
+            )
+        }
+    }
+
     @Test
     fun writeCompletesOnlyAfterReceiverAcknowledgesPersistence() = runSuspendTest {
         DeviceSessionPeerTestPair().use { client, server ->

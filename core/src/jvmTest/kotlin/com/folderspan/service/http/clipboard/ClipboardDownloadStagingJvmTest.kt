@@ -1,6 +1,5 @@
 package com.folderspan.service.http.clipboard
 
-import kotlinx.coroutines.runBlocking
 import java.nio.file.Files
 import kotlin.io.path.exists
 import kotlin.io.path.listDirectoryEntries
@@ -10,13 +9,18 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
+import okio.FileSystem
 
 class ClipboardDownloadStagingJvmTest {
     @Test
     fun partsAreMergedInOrderAndOnlyFinalFileIsPublished(): Unit = runBlocking {
         val cache = Files.createTempDirectory("clipboard-staging-test-")
         try {
-            val batch = OkioClipboardDownloadStagingFactory(cacheRoot = { cache.toString() }).create()
+            val batch = OkioClipboardDownloadStagingFactory(
+                fileSystem = FileSystem.SYSTEM,
+                cacheRoot = { cache.toString() },
+            ).create()
             batch.append(1, "CD".encodeToByteArray())
             batch.append(0, "AB".encodeToByteArray())
             val taskRoot = cache.listDirectoryEntries().single().listDirectoryEntries().single()
@@ -38,7 +42,10 @@ class ClipboardDownloadStagingJvmTest {
     fun resetAndCleanupLeaveNoOrphanedParts(): Unit = runBlocking {
         val cache = Files.createTempDirectory("clipboard-staging-cleanup-")
         try {
-            val batch = OkioClipboardDownloadStagingFactory(cacheRoot = { cache.toString() }).create()
+            val batch = OkioClipboardDownloadStagingFactory(
+                fileSystem = FileSystem.SYSTEM,
+                cacheRoot = { cache.toString() },
+            ).create()
             batch.append(0, byteArrayOf(1, 2))
             batch.resetPart(0)
             assertEquals(0L, batch.partSize(0))

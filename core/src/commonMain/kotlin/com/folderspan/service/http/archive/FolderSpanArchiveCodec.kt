@@ -13,6 +13,10 @@ internal const val FOLDER_SPAN_ARCHIVE_TARGET_BATCH_PAYLOAD_BYTES = 32L * 1024L 
 internal const val FOLDER_SPAN_ARCHIVE_MAX_ENTRIES = 512
 internal const val FOLDER_SPAN_ARCHIVE_MAX_PAYLOAD_BYTES = 32L * 1024L * 1024L
 internal const val FOLDER_SPAN_ARCHIVE_BUFFER_BYTES = 256 * 1024
+internal const val FOLDER_SPAN_ARCHIVE_MAX_FRAME_BYTES =
+    FOLDER_SPAN_ARCHIVE_MAX_PAYLOAD_BYTES +
+        FOLDER_SPAN_ARCHIVE_MAX_ENTRIES.toLong() * (FOLDER_SPAN_ARCHIVE_BUFFER_BYTES + 4L) +
+        4L
 internal const val FOLDER_SPAN_ARCHIVE_UPLOAD_REQUEST_HEADER = "X-FolderSpan-Archive-Upload-Request"
 
 internal object FolderSpanArchiveEntryKind {
@@ -22,7 +26,7 @@ internal object FolderSpanArchiveEntryKind {
 
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
-internal data class FolderSpanArchiveEntryRequest(
+data class FolderSpanArchiveEntryRequest(
     @ProtoNumber(1) val sourcePath: String,
     @ProtoNumber(2) val relativePath: String,
     @ProtoNumber(3) val size: Long = 0L,
@@ -36,6 +40,8 @@ internal data class FolderSpanArchiveEntryRequest(
 @Serializable
 internal data class FolderSpanArchiveDownloadRequest(
     @ProtoNumber(1) val entries: List<FolderSpanArchiveEntryRequest>,
+    @ProtoNumber(2) val acceptedVersions: List<Int> = emptyList(),
+    @ProtoNumber(3) val acceptedCodecs: List<Int> = emptyList(),
 )
 
 @OptIn(ExperimentalSerializationApi::class)
@@ -116,7 +122,9 @@ internal data class FolderSpanArchiveEntry(
 }
 
 internal object FolderSpanArchiveCodec {
-    val MAGIC: ByteArray = byteArrayOf('F'.code.toByte(), 'S'.code.toByte(), 'A'.code.toByte(), 'R'.code.toByte(), 1)
+    val MAGIC_PREFIX: ByteArray = byteArrayOf('F'.code.toByte(), 'S'.code.toByte(), 'A'.code.toByte(), 'R'.code.toByte())
+    val MAGIC: ByteArray = MAGIC_PREFIX + FolderSpanArchiveVersion.V1.toByte()
+    val V2_MAGIC: ByteArray = MAGIC_PREFIX + FolderSpanArchiveVersion.V2.toByte()
 
     fun normalizeRelativePath(path: String): String {
         require(!path.contains('\\')) { AppStrings.ui_archive_relative_path_cannot_contain_backslash }
@@ -170,6 +178,35 @@ internal object FolderSpanArchiveCodec {
         val header = ProtoBufCodec.decode<FolderSpanArchiveEntryHeader>(bytes)
         validateHeader(header)
         return header.copy(relativePath = normalizeRelativePath(header.relativePath))
+    }
+
+    fun encodeStreamHeader(header: FolderSpanArchiveStreamHeader): ByteArray {
+        validateStreamHeader(header)
+        return ProtoBufCodec.encode(header)
+    }
+
+    fun decodeStreamHeader(bytes: ByteArray): FolderSpanArchiveStreamHeader {
+        val header = ProtoBufCodec.decode<FolderSpanArchiveStreamHeader>(bytes)
+        validateStreamHeader(header)
+        return header
+    }
+
+    fun encodeStreamPrelude(header: FolderSpanArchiveStreamHeader): ByteArray {
+        val headerBytes = encodeStreamHeader(header)
+        return V2_MAGIC + headerLengthBytes(headerBytes.size) + headerBytes
+    }
+
+    fun validateStreamHeader(header: FolderSpanArchiveStreamHeader) {
+        FolderSpanArchiveCompressionCodec.requireKnown(header.codec)
+        require(header.entryCount in 1..FOLDER_SPAN_ARCHIVE_MAX_ENTRIES) {
+            AppStrings.ui_number_of_entries_exceeds_the_limit
+        }
+        require(header.declaredFileBytes in 0..FOLDER_SPAN_ARCHIVE_MAX_PAYLOAD_BYTES) {
+            AppStrings.ui_archive_total_exceeds_limit
+        }
+        require(header.declaredFrameBytes in 4..FOLDER_SPAN_ARCHIVE_MAX_FRAME_BYTES) {
+            AppStrings.ui_archive_total_exceeds_limit
+        }
     }
 
     fun headerLengthBytes(length: Int): ByteArray {

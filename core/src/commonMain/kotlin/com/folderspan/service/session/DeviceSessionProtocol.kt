@@ -5,6 +5,8 @@ import com.folderspan.service.data.SerializableResult
 import com.folderspan.service.data.toResult
 import com.folderspan.service.data.toSerializableResult
 import com.folderspan.service.message.DeviceMessageReceipt
+import com.folderspan.service.http.archive.FolderSpanArchiveStreamCapabilities
+import com.folderspan.service.http.archive.FolderSpanArchiveTransferResult
 import com.folderspan.utils.ProtoBufCodec
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
@@ -43,6 +45,8 @@ internal const val DEVICE_SESSION_STREAM_WRITE = "Write"
 internal const val DEVICE_SESSION_STREAM_READ = "Read"
 internal const val DEVICE_SESSION_STREAM_MANIFEST = "Manifest"
 internal const val DEVICE_SESSION_STREAM_MESSAGE_BODY = "MessageBody"
+internal const val DEVICE_SESSION_STREAM_ARCHIVE_READ = "ArchiveRead"
+internal const val DEVICE_SESSION_STREAM_ARCHIVE_WRITE = "ArchiveWrite"
 
 internal const val DEVICE_SESSION_CONTROL_REQUEST_PREFIX: Byte = 1
 internal const val DEVICE_SESSION_CONTROL_RESPONSE_PREFIX: Byte = 2
@@ -78,6 +82,8 @@ internal data class DeviceSessionConnectResponse(
     @ProtoNumber(1) val connection: DeviceConnectResponse,
     @ProtoNumber(2) val maxFileStreams: Int,
     @ProtoNumber(3) val recommendedChunkBytes: Int,
+    @ProtoNumber(4) val archiveCapabilities: FolderSpanArchiveStreamCapabilities =
+        FolderSpanArchiveStreamCapabilities.unsupported(),
 ) {
     init {
         require(maxFileStreams > 0) { "maxFileStreams must be positive" }
@@ -86,6 +92,13 @@ internal data class DeviceSessionConnectResponse(
         }
     }
 }
+
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+internal data class DeviceSessionArchiveTrailer(
+    @ProtoNumber(1) val result: FolderSpanArchiveTransferResult,
+    @ProtoNumber(2) val errorMessage: String = "",
+)
 
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable

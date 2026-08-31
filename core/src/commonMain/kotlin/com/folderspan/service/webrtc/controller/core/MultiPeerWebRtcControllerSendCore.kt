@@ -1354,6 +1354,44 @@ abstract class MultiPeerWebRtcControllerSendCore(
         }
     }
 
+    protected fun newArchiveTransferId(): String = "archive:${20.randomString(includeSpecial = false)}"
+
+    protected suspend fun registerArchiveFrameChannel(
+        remoteId: String,
+        transferId: String,
+    ): Channel<WebRtcArchiveFrame> {
+        val key = webRtcArchiveTransferKey(remoteId, transferId)
+        val channel = Channel<WebRtcArchiveFrame>(capacity = 4)
+        archiveFrameChannelMutex.withLock {
+            check(archiveFrameChannels.put(key, channel) == null) { "archive transfer already exists: $transferId" }
+        }
+        return channel
+    }
+
+    protected suspend fun removeArchiveFrameChannel(
+        remoteId: String,
+        transferId: String,
+        cause: Throwable? = null,
+    ) {
+        val channel = archiveFrameChannelMutex.withLock {
+            archiveFrameChannels.remove(webRtcArchiveTransferKey(remoteId, transferId))
+        }
+        channel?.close(cause)
+    }
+
+    protected suspend fun sendArchiveFrame(
+        remoteId: String,
+        frame: WebRtcArchiveFrame,
+    ): Boolean {
+        val session = peerSessions[remoteId]?.takeIf { it.isConnected() } ?: return false
+        val channel = session.primaryChannel() ?: return false
+        val encoded = wrapFrame(frameArchive, encodeWebRtcArchiveFrame(frame))
+        require(encoded.size <= WEB_RTC_MAX_DATA_CHANNEL_FRAME_BYTES) {
+            "archive frame exceeds WebRTC DataChannel limit"
+        }
+        return sendFrameWithBackpressure(channel, encoded)
+    }
+
     protected suspend fun requestBooleanDeviceRpc(
         remoteId: String,
         method: WebRtcDeviceRpcMethod,
@@ -1499,6 +1537,11 @@ abstract class MultiPeerWebRtcControllerSendCore(
         pending.forEach { deferred ->
             deferred.completeExceptionally(IllegalStateException(reason))
         }
+        val archiveError = IllegalStateException(reason)
+        archiveFrameChannels.values.forEach { channel -> channel.close(archiveError) }
+        archiveFrameChannels.clear()
+        archiveTransferJobs.values.forEach { job -> job.cancel(reason) }
+        archiveTransferJobs.clear()
     }
 
     override suspend fun failPendingFileStreamWaiters(reason: String) {

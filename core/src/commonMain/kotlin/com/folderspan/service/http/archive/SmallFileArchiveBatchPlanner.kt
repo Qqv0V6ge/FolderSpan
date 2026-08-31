@@ -20,10 +20,12 @@ internal fun <T> selectSmallFileArchiveBatches(
     modifiedTimeMillis: (T) -> Long = { 0L },
     minBatchEntries: Int = 2,
     maxBatchEntries: Int = FOLDER_SPAN_ARCHIVE_TARGET_BATCH_ENTRIES,
+    maxFileBytes: Long = FOLDER_SPAN_ARCHIVE_SMALL_FILE_THRESHOLD_BYTES,
     maxBatchPayloadBytes: Long = FOLDER_SPAN_ARCHIVE_TARGET_BATCH_PAYLOAD_BYTES,
 ): SmallFileArchiveSelection<T> {
     val safeMinBatchEntries = minBatchEntries.coerceAtLeast(1)
     val safeMaxBatchEntries = maxBatchEntries.coerceIn(safeMinBatchEntries, FOLDER_SPAN_ARCHIVE_MAX_ENTRIES)
+    val safeMaxFileBytes = maxFileBytes.coerceIn(0L, FOLDER_SPAN_ARCHIVE_SMALL_FILE_THRESHOLD_BYTES)
     val safeMaxBatchPayloadBytes = maxBatchPayloadBytes.coerceIn(1L, FOLDER_SPAN_ARCHIVE_MAX_PAYLOAD_BYTES)
     val batches = mutableListOf<SmallFileArchiveBatch<T>>()
     val remaining = mutableListOf<T>()
@@ -49,7 +51,7 @@ internal fun <T> selectSmallFileArchiveBatches(
         if (
             itemSourcePath.isBlank() ||
             itemSize < 0L ||
-            itemSize > FOLDER_SPAN_ARCHIVE_SMALL_FILE_THRESHOLD_BYTES
+            itemSize > safeMaxFileBytes
         ) {
             flushCurrent()
             remaining += item

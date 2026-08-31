@@ -11,7 +11,7 @@ import okio.use
 import strings.AppStrings
 
 internal class OkioClipboardDownloadStagingFactory(
-    private val fileSystem: FileSystem = FileSystem.SYSTEM,
+    private val fileSystem: FileSystem,
     private val cacheRoot: () -> String = PathUtils::getCachePath,
 ) : ClipboardDownloadStagingFactory {
     override suspend fun create(): ClipboardDownloadStagingBatch {

@@ -85,6 +85,16 @@ class RawHttpDeviceApiCorsTest {
     }
 
     @Test
+    fun deviceArchiveHttpEndpointsRemainUnavailable() = runBlocking {
+        val dispatcher = RawHttpApiDispatcher(settings = MapSettings())
+
+        listOf("/api/files/archive-download", "/api/files/archive-upload").forEach { path ->
+            val response = dispatcher.dispatch(RawHttpRequest(method = "POST", path = path))
+            assertEquals(404, response.statusCode, path)
+        }
+    }
+
+    @Test
     fun privateOriginCannotCallDeviceApi() = runBlocking {
         val origin = "https://10.0.0.122:8080"
         val response = RawHttpApiDispatcher().dispatch(

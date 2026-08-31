@@ -3,6 +3,10 @@ package com.folderspan.service.session
 import com.folderspan.exception.AuthorityException
 import com.folderspan.service.data.SerializableResult
 import com.folderspan.service.data.toResult
+import com.folderspan.service.http.archive.FolderSpanArchiveReadRequest
+import com.folderspan.service.http.archive.FolderSpanArchiveRemoteWriteException
+import com.folderspan.service.http.archive.FolderSpanArchiveTransferResult
+import com.folderspan.service.http.archive.FolderSpanArchiveWriteRequest
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.ProtoBufCodec
 import kotlinx.coroutines.CoroutineScope
@@ -232,6 +236,111 @@ internal class DeviceSessionPeer(
                 streamData.remove(streamId)
                 streamTrailers.remove(streamId)
             }
+        }
+    }
+
+    suspend fun openArchiveReadStream(
+        request: FolderSpanArchiveReadRequest,
+        onChunk: suspend (ByteArray) -> Unit,
+    ): FolderSpanArchiveTransferResult {
+        val data = Channel<ByteArray>(capacity = receivePlan.streamFrameQueueCapacity())
+        val trailer = CompletableDeferred<ByteArray>()
+        val streamId = openReceivingStream(
+            open = DeviceSessionStreamOpen(
+                kind = DEVICE_SESSION_STREAM_ARCHIVE_READ,
+                payload = ProtoBufCodec.encode(request),
+            ),
+            data = data,
+            trailer = trailer,
+        )
+        try {
+            for (chunk in data) {
+                onChunk(chunk)
+                connection.sendWindowUpdate(streamId, chunk.size)
+            }
+            val result = ProtoBufCodec.decode<DeviceSessionArchiveTrailer>(trailer.await())
+            if (result.errorMessage.isNotBlank()) {
+                throw FolderSpanArchiveRemoteWriteException(result.errorMessage, result.result)
+            }
+            return result.result
+        } catch (error: Throwable) {
+            runCatching { connection.sendRst(streamId) }
+            throw error
+        } finally {
+            mutex.withLock {
+                streamData.remove(streamId)
+                streamTrailers.remove(streamId)
+            }
+        }
+    }
+
+    suspend fun openArchiveWriteStream(
+        request: FolderSpanArchiveWriteRequest,
+        data: Flow<ByteArray>,
+    ): FolderSpanArchiveTransferResult {
+        val trailer = CompletableDeferred<ByteArray>()
+        var allocatedStreamId: Int? = null
+        val streamId = try {
+            connection.openStream(
+                payload = DeviceSessionProtocol.encodeStreamOpen(
+                    DeviceSessionStreamOpen(
+                        kind = DEVICE_SESSION_STREAM_ARCHIVE_WRITE,
+                        payload = ProtoBufCodec.encode(request),
+                    )
+                ),
+                onStreamAllocated = { allocated ->
+                    allocatedStreamId = allocated
+                    mutex.withLock { streamTrailers[allocated] = trailer }
+                },
+            )
+        } catch (error: Throwable) {
+            allocatedStreamId?.let { allocated -> mutex.withLock { streamTrailers.remove(allocated) } }
+            throw error
+        }
+        try {
+            data.collect { chunk ->
+                if (chunk.isNotEmpty()) connection.sendData(streamId, chunk)
+            }
+            connection.sendTrailer(streamId)
+            val response = ProtoBufCodec.decode<DeviceSessionArchiveTrailer>(trailer.await())
+            if (response.errorMessage.isNotBlank()) {
+                throw FolderSpanArchiveRemoteWriteException(response.errorMessage, response.result)
+            }
+            return response.result
+        } catch (error: Throwable) {
+            runCatching { connection.sendRst(streamId) }
+            throw error
+        } finally {
+            mutex.withLock { streamTrailers.remove(streamId) }
+        }
+    }
+
+    private suspend fun openReceivingStream(
+        open: DeviceSessionStreamOpen,
+        data: Channel<ByteArray>,
+        trailer: CompletableDeferred<ByteArray>,
+    ): Int {
+        var allocatedStreamId: Int? = null
+        return try {
+            connection.openStream(
+                payload = DeviceSessionProtocol.encodeStreamOpen(open),
+                onStreamAllocated = { allocated ->
+                    allocatedStreamId = allocated
+                    mutex.withLock {
+                        streamData[allocated] = data
+                        streamTrailers[allocated] = trailer
+                    }
+                },
+            )
+        } catch (error: Throwable) {
+            allocatedStreamId?.let { allocated ->
+                mutex.withLock {
+                    streamData.remove(allocated)
+                    streamTrailers.remove(allocated)
+                }
+            }
+            data.close(error)
+            throw error
         }
     }
 

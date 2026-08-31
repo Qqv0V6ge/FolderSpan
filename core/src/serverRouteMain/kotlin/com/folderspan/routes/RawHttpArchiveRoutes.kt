@@ -69,6 +69,7 @@ internal suspend fun RawHttpApiDispatcher.handleDeviceArchiveDownload(
 internal suspend fun RawHttpApiDispatcher.handleShareArchiveDownload(request: RawHttpRequest): RawHttpResponse {
     val body = request.decodeProtobuf<FolderSpanArchiveDownloadRequest>()
     FolderSpanArchiveCodec.validateDownloadRequest(body)
+    val options = selectShareArchiveStreamOptions(body)
     return withTransferStatus {
         val token = request.authToken()
             ?: return@withTransferStatus shareFailure(
@@ -82,45 +83,64 @@ internal suspend fun RawHttpApiDispatcher.handleShareArchiveDownload(request: Ra
                 "Cache-Control" to "no-cache",
             ),
         ) {
-            write(FolderSpanArchiveCodec.MAGIC)
-            body.entries.forEach { entry ->
-                val normalizedRelativePath = FolderSpanArchiveCodec.normalizeRelativePath(entry.relativePath)
-                if (entry.directory) {
-                    writeArchiveHeader(
-                        FolderSpanArchiveEntryHeader(
-                            relativePath = normalizedRelativePath,
-                            kind = FolderSpanArchiveEntryKind.Directory,
-                            size = 0L,
-                            modifiedTimeMillis = entry.modifiedTimeMillis,
-                            hidden = entry.hidden,
-                            mimeType = entry.mimeType,
-                        )
-                    )
-                    return@forEach
-                }
-                val fileInfo = runCatching {
-                    resolveSharedFileInfo(token, entry.sourcePath, request.buildShareTokenFingerprint())
-                }.getOrElse { error -> throw error }
-                if (fileInfo.isDirectory) throw ParameterErrorException(AppStrings.ui_not_supported_for_archiving_and_reading_directories)
-                if (fileInfo.size != entry.size) throw ParameterErrorException(AppStrings.ui_archive_file_size_has_changed)
-                if (fileInfo.size > FOLDER_SPAN_ARCHIVE_SMALL_FILE_THRESHOLD_BYTES) {
-                    throw ParameterErrorException(AppStrings.ui_archive_file_reading_exceeds_the_threshold)
-                }
-                writeArchiveHeader(
-                    FolderSpanArchiveEntryHeader(
-                        relativePath = normalizedRelativePath,
-                        kind = FolderSpanArchiveEntryKind.File,
-                        size = fileInfo.size,
-                        modifiedTimeMillis = entry.modifiedTimeMillis,
-                        hidden = entry.hidden,
-                        mimeType = entry.mimeType,
-                    )
-                )
-                writeFileRangeToArchive(fileInfo.path, 0L, fileInfo.size)
-            }
-            write(FolderSpanArchiveCodec.headerLengthBytes(0))
+            ArchiveStreamEncoder.encode(
+                entries = body.entries,
+                options = options,
+                readFileChunks = { entry ->
+                    val fileInfo = runCatching {
+                        resolveSharedFileInfo(token, entry.sourcePath, request.buildShareTokenFingerprint())
+                    }.getOrElse { error -> throw error }
+                    if (fileInfo.isDirectory) {
+                        throw ParameterErrorException(AppStrings.ui_not_supported_for_archiving_and_reading_directories)
+                    }
+                    if (fileInfo.size != entry.size) {
+                        throw ParameterErrorException(AppStrings.ui_archive_file_size_has_changed)
+                    }
+                    if (fileInfo.size > FOLDER_SPAN_ARCHIVE_SMALL_FILE_THRESHOLD_BYTES) {
+                        throw ParameterErrorException(AppStrings.ui_archive_file_reading_exceeds_the_threshold)
+                    }
+                    kotlinx.coroutines.flow.flow {
+                        FileUtils.readFileRangeChunks(
+                            FileAccessPermission.Allowed,
+                            path = fileInfo.path,
+                            start = 0L,
+                            end = fileInfo.size,
+                            chunkSize = FOLDER_SPAN_ARCHIVE_BUFFER_BYTES.toLong(),
+                        ).collect { chunk -> emit(chunk.getOrThrow().second) }
+                    }
+                },
+            ).collect { chunk -> write(chunk) }
             flush()
         }
+    }
+}
+
+internal fun selectShareArchiveStreamOptions(
+    request: FolderSpanArchiveDownloadRequest,
+): FolderSpanArchiveStreamOptions {
+    if (request.acceptedVersions.isEmpty() && request.acceptedCodecs.isEmpty()) {
+        return FolderSpanArchiveStreamOptions(FolderSpanArchiveVersion.V1, FolderSpanArchiveCompressionCodec.NONE)
+    }
+    val localCodecs = FolderSpanArchivePlatformCompression.supportedCodecs
+    return when {
+        FolderSpanArchiveVersion.V2 in request.acceptedVersions -> {
+            val codec = when {
+                FolderSpanArchiveCompressionCodec.ZSTD in request.acceptedCodecs &&
+                    FolderSpanArchiveCompressionCodec.ZSTD in localCodecs -> FolderSpanArchiveCompressionCodec.ZSTD
+                FolderSpanArchiveCompressionCodec.NONE in request.acceptedCodecs &&
+                    FolderSpanArchiveCompressionCodec.NONE in localCodecs -> FolderSpanArchiveCompressionCodec.NONE
+                else -> throw ParameterErrorException("no mutually supported archive codec")
+            }
+            FolderSpanArchiveStreamOptions(FolderSpanArchiveVersion.V2, codec)
+        }
+        FolderSpanArchiveVersion.V1 in request.acceptedVersions &&
+            FolderSpanArchiveCompressionCodec.NONE in request.acceptedCodecs &&
+            FolderSpanArchiveCompressionCodec.NONE in localCodecs ->
+            FolderSpanArchiveStreamOptions(
+                FolderSpanArchiveVersion.V1,
+                FolderSpanArchiveCompressionCodec.NONE,
+            )
+        else -> throw ParameterErrorException("no mutually supported archive version and codec")
     }
 }
 
