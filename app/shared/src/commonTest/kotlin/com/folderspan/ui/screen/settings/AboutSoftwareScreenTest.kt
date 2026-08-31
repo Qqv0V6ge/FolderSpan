@@ -275,12 +275,14 @@ class AboutSoftwareScreenTest : ChineseLocalizationTest() {
             }
         }
 
-        onNodeWithTag("about-software-website").performClick()
-        onNodeWithTag("about-software-download-other-platforms").performClick()
+        onNodeWithTag("about-software-website").performScrollTo().performClick()
+        onNodeWithTag("about-software-github").performScrollTo().assertIsDisplayed().performClick()
+        onNodeWithTag("about-software-download-other-platforms").performScrollTo().performClick()
 
         assertEquals(
             listOf(
                 "https://www.folderspan.com",
+                "https://github.com/Qqv0V6ge/FolderSpan",
                 "https://www.folderspan.com/download",
             ),
             opened,

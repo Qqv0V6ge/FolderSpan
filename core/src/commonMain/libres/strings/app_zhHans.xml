@@ -37,6 +37,7 @@
     <string name="settings_about_software_history_current">当前版本</string>
     <string name="settings_about_software_history_select">选择一个版本查看说明</string>
     <string name="settings_about_software_website">官网</string>
+    <string name="settings_about_software_github">GitHub</string>
     <string name="settings_about_software_download_other_platforms">下载其他平台</string>
     <string name="settings_about_software_user_agreement_subtitle">查看使用规则、用户责任与服务边界</string>
     <string name="settings_about_software_privacy_policy_subtitle">查看本地数据、网络传输与权限说明</string>

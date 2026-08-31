@@ -37,6 +37,7 @@
     <string name="settings_about_software_history_current">Current version</string>
     <string name="settings_about_software_history_select">Select a version to view its notes</string>
     <string name="settings_about_software_website">Official website</string>
+    <string name="settings_about_software_github">GitHub</string>
     <string name="settings_about_software_download_other_platforms">Download for other platforms</string>
     <string name="settings_about_software_user_agreement_subtitle">Review usage rules, user responsibilities, and service boundaries</string>
     <string name="settings_about_software_privacy_policy_subtitle">Review local data, network transfers, and permissions</string>

@@ -93,6 +93,7 @@ private val AboutSoftwareIconWellSize = 96.dp
 private val AboutSoftwareIconSize = 72.dp
 private val AboutSoftwareTouchTarget = 48.dp
 private const val ABOUT_SOFTWARE_WEBSITE_URL = "https://www.folderspan.com"
+private const val ABOUT_SOFTWARE_GITHUB_URL = "https://github.com/Qqv0V6ge/FolderSpan"
 private const val ABOUT_SOFTWARE_OTHER_PLATFORMS_URL = "https://www.folderspan.com/download"
 
 internal fun shouldShowAppUpdateCheck(platformType: DeviceType = PlatformType): Boolean =
@@ -323,6 +324,14 @@ private fun AboutSoftwareActionsSection(
             title = AppStrings.settings_about_software_website,
             url = ABOUT_SOFTWARE_WEBSITE_URL,
             testTag = "about-software-website",
+            onOpenLink = onOpenLink,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        AboutSoftwareExternalLinkItem(
+            title = AppStrings.settings_about_software_github,
+            url = ABOUT_SOFTWARE_GITHUB_URL,
+            testTag = "about-software-github",
             onOpenLink = onOpenLink,
             modifier = Modifier.fillMaxWidth(),
         )
