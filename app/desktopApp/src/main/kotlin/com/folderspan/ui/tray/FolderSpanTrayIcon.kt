@@ -19,6 +19,7 @@ import org.jetbrains.skia.FilterMode
 import org.jetbrains.skia.Image
 import org.jetbrains.skia.MipmapMode
 import java.io.File
+import java.net.URI
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -36,10 +37,15 @@ internal fun renderFolderSpanTrayIconFiles(fillColor: Color): FolderSpanTrayIcon
         bytes = pngBytes.toIco(renderProperties.targetWidth, renderProperties.targetHeight),
     )
     return FolderSpanTrayIconFiles(
-        iconPath = pngFile.absolutePath,
-        windowsIconPath = icoFile.absolutePath,
+        iconPath = pngFile.toComposeNativeTrayPath(),
+        windowsIconPath = icoFile.toComposeNativeTrayPath(),
     )
 }
+
+internal fun File.toComposeNativeTrayPath(): String = toURI().toString()
+
+internal fun composeNativeTrayPathToFile(path: String): File =
+    if (path.startsWith("file:")) File(URI(path)) else File(path)
 
 private fun renderFolderSpanTrayIconPng(
     fillColor: Color,

@@ -171,7 +171,7 @@ fun ApplicationScope.FolderSpanTray(
         }
     }
 
-    // The file-path overload avoids ComposeNativeTray's renderer, which is linked to an older Skia ABI.
+    // File-path overload avoids ComposeNativeTray's older Skia renderer; icon paths must be file URIs.
     @Suppress("DEPRECATION")
     Tray(
         iconPath = trayIconFiles.iconPath,

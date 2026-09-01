@@ -3,18 +3,38 @@ package com.folderspan.ui.tray
 import androidx.compose.ui.graphics.Color
 import org.jetbrains.skia.Image
 import java.io.File
+import java.net.URI
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class FolderSpanTrayIconTest {
     @Test
+    fun composeNativeTrayPathIsAFileUriJavaCanParse() {
+        val file = File.createTempFile("folderspan_tray_", ".png")
+        try {
+            val path = file.toComposeNativeTrayPath()
+            val resolved = File(URI(path.replace(" ", "%20")))
+
+            assertTrue(path.startsWith("file:"))
+            assertFalse(path.contains('\\'))
+            assertEquals(file.canonicalFile, resolved.canonicalFile)
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
     fun rendersPngAndWindowsIcoWithTheCurrentSkiaRuntime() {
         val iconFiles = renderFolderSpanTrayIconFiles(Color(0xFF6750A4))
+        val pngFile = composeNativeTrayPathToFile(iconFiles.iconPath)
+        val icoFile = composeNativeTrayPathToFile(iconFiles.windowsIconPath)
 
         try {
-            val pngBytes = File(iconFiles.iconPath).readBytes()
-            val icoBytes = File(iconFiles.windowsIconPath).readBytes()
+            val pngBytes = pngFile.readBytes()
+            val icoBytes = icoFile.readBytes()
 
             assertContentEquals(PNG_SIGNATURE, pngBytes.copyOfRange(0, PNG_SIGNATURE.size))
             Image.makeFromEncoded(pngBytes).use { image ->
@@ -27,9 +47,11 @@ class FolderSpanTrayIconTest {
                 PNG_SIGNATURE,
                 icoBytes.copyOfRange(ICO_DATA_OFFSET, ICO_DATA_OFFSET + PNG_SIGNATURE.size),
             )
+            assertTrue(iconFiles.iconPath.startsWith("file:"))
+            assertTrue(iconFiles.windowsIconPath.startsWith("file:"))
         } finally {
-            File(iconFiles.iconPath).delete()
-            File(iconFiles.windowsIconPath).delete()
+            pngFile.delete()
+            icoFile.delete()
         }
     }
 
