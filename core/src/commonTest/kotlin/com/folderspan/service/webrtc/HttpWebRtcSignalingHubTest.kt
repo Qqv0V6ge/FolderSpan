@@ -1,5 +1,7 @@
 package com.folderspan.service.webrtc
 
+import com.folderspan.service.data.DeviceSessionBootstrapAuthorization
+import com.folderspan.service.data.DeviceSessionBootstrapAuthorizationType
 import com.folderspan.service.webrtc.signaling.HttpWebRtcSignalingHub
 import com.folderspan.service.webrtc.signaling.HttpWebRtcSignalingRole
 import com.folderspan.service.webrtc.signaling.SignalingDevice
@@ -10,6 +12,46 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class HttpWebRtcSignalingHubTest {
+    @Test
+    fun `preapproved bootstrap authorization is routed only to its target`() {
+        val hub = HttpWebRtcSignalingHub()
+        val app = SignalingDevice(id = "app")
+        val browserA = SignalingDevice(id = "browser-a")
+        val browserB = SignalingDevice(id = "browser-b")
+        val hostJoin = hub.registerHost(app)
+        val browserAJoin = hub.join(HttpWebRtcSignalingRole.Browser, browserA)
+        val browserBJoin = hub.join(HttpWebRtcSignalingRole.Browser, browserB)
+        val authorization = DeviceSessionBootstrapAuthorization(
+            type = DeviceSessionBootstrapAuthorizationType.WEB_RTC_PREAPPROVED,
+            opaqueAuthorization = "opaque-authorization",
+            connectionAttemptId = "attempt-a",
+        )
+
+        val response = hub.send(
+            clientId = app.id,
+            clientToken = hostJoin.clientToken,
+            message = SignalingMessage(
+                type = "connect-approved",
+                from = app,
+                to = browserA,
+                connectionAttemptId = "attempt-a",
+                bootstrapAuthorization = authorization,
+            ),
+        )
+
+        assertTrue(response.accepted)
+        assertEquals(
+            authorization,
+            hub.poll(browserA.id, browserAJoin.clientToken, 0)
+                .messages.single { it.type == "connect-approved" }
+                .bootstrapAuthorization,
+        )
+        assertTrue(
+            hub.poll(browserB.id, browserBJoin.clientToken, 0)
+                .messages.none { it.bootstrapAuthorization != null },
+        )
+    }
+
     @Test
     fun `browser join exposes app host only`() {
         val hub = HttpWebRtcSignalingHub()
@@ -56,13 +98,23 @@ class HttpWebRtcSignalingHubTest {
             hub.send(
                 clientId = browser.id,
                 clientToken = browserJoin.clientToken,
-                message = SignalingMessage(type = "connect-request", from = browser, to = app)
+                message = SignalingMessage(
+                    type = "connect-request",
+                    from = browser,
+                    to = app,
+                    connectionAttemptId = "attempt-$it",
+                )
             )
         }
         val rejected = hub.send(
             clientId = browser.id,
             clientToken = browserJoin.clientToken,
-            message = SignalingMessage(type = "connect-request", from = browser, to = app)
+            message = SignalingMessage(
+                type = "connect-request",
+                from = browser,
+                to = app,
+                connectionAttemptId = "attempt-rate-limited",
+            )
         )
 
         assertTrue(accepted.all { response -> response.accepted })
@@ -85,7 +137,12 @@ class HttpWebRtcSignalingHubTest {
                 type = "connect-approved",
                 from = browser,
                 to = app,
-                authToken = "forged-device-token",
+                connectionAttemptId = "forged-attempt",
+                bootstrapAuthorization = DeviceSessionBootstrapAuthorization(
+                    type = DeviceSessionBootstrapAuthorizationType.WEB_RTC_PREAPPROVED,
+                    opaqueAuthorization = "forged-bootstrap-authorization",
+                    connectionAttemptId = "forged-attempt",
+                ),
             ),
         )
 
@@ -252,7 +309,8 @@ class HttpWebRtcSignalingHubTest {
                 type = "offer",
                 from = browserA,
                 to = browserB,
-                sdp = "v=0"
+                sdp = "v=0",
+                connectionAttemptId = "attempt-browser-routing",
             )
         )
 
@@ -278,7 +336,8 @@ class HttpWebRtcSignalingHubTest {
                 type = "answer",
                 from = app,
                 to = browserA,
-                sdp = "v=0"
+                sdp = "v=0",
+                connectionAttemptId = "attempt-browser-a",
             )
         )
 

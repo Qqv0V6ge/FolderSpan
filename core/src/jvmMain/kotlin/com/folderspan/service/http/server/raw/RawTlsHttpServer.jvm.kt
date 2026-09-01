@@ -11,7 +11,8 @@ import com.folderspan.service.http.tls.DeviceTlsIdentity
 import com.folderspan.service.http.tls.restrictToModernTls
 import com.folderspan.service.session.DEVICE_SESSION_ALPN
 import com.folderspan.service.session.DeviceLanBeaconAdvertiser
-import com.folderspan.service.session.DeviceSessionServer
+import com.folderspan.service.session.DeviceSessionServerApprovalContext
+import com.folderspan.service.session.DeviceSessionServerRuntimeLauncher
 import com.folderspan.service.session.JvmDeviceSessionByteChannel
 import com.folderspan.service.session.advertiseDeviceSessionAlpn
 import com.folderspan.service.session.hasDeviceSessionAlpn
@@ -190,12 +191,13 @@ class RawTlsHttpServer {
                             return@withContext
                         }
                         LogKit.i(AppStrings.ui_device_session_tls_complete_remote_arg0_alpn_arg1.format(arg0 = (client.inetAddress?.hostAddress).toString(), arg1 = (DEVICE_SESSION_ALPN)))
-                        DeviceSessionServer(
+                        DeviceSessionServerRuntimeLauncher.run(
                             dispatcher = dispatcher,
                             channel = JvmDeviceSessionByteChannel(client),
                             remoteHost = client.inetAddress?.hostAddress,
                             scope = scope,
-                        ).run()
+                            approvalContext = DeviceSessionServerApprovalContext.Standard,
+                        )
                         return@withContext
                     }
                     val output = client.getOutputStream()

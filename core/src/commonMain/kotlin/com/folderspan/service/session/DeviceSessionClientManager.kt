@@ -55,10 +55,6 @@ import com.folderspan.service.http.tls.TrustedDeviceCertificateStore
 import com.folderspan.service.http.tls.createDeviceIdentityProof
 import com.folderspan.service.http.tls.normalizeTlsFingerprintSha256
 import com.folderspan.service.message.DeviceMessageClient
-import com.folderspan.service.message.DeviceMessageEndpointIdentity
-import com.folderspan.service.message.DeviceMessageLiveEndpoint
-import com.folderspan.service.message.DeviceMessageTransport
-import com.folderspan.service.message.newDeviceMessageId
 import com.folderspan.service.operation.HttpTransferStatus
 import com.folderspan.service.http.archive.FolderSpanArchiveReadRequest
 import com.folderspan.service.http.archive.FolderSpanArchiveStreamCapabilities
@@ -87,6 +83,8 @@ import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -157,9 +155,7 @@ class DeviceSessionClientManager : KoinComponent {
     private val accountDeviceTrustRefreshTrigger by inject<AccountDeviceTrustRefreshTrigger>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var cancelConnectCallback: (suspend (HttpRouteDisconnectReason) -> Unit)? = null
-    private var peer: DeviceSessionPeer? = null
-    private var messageEndpointIdentity: DeviceMessageEndpointIdentity? = null
-    private var messageAuthorized = false
+    private var runtime: DeviceSessionClientRuntime? = null
     private var heartbeatJob: Job? = null
     internal var deviceMessageClient: DeviceMessageClient? = null
         private set
@@ -204,18 +200,36 @@ class DeviceSessionClientManager : KoinComponent {
         )
         LogKit.i(AppStrings.ui_device_session_tls_complete_id_arg0_alpn_arg1.format(arg0 = (connectDevice.id), arg1 = (DEVICE_SESSION_ALPN)))
         val sessionPlan = DeviceSessionWindowPlan.fromMemory()
-        val transport = DeviceSessionTransport(
-            channel = channel,
-            sendPlan = sessionPlan,
-            receivePlan = sessionPlan,
-            isClient = true,
-        )
-        val session = DeviceSessionPeer(transport, sessionPlan)
-        session.setCloseHandler { cleanupMessageEndpoint() }
-        session.start(scope)
-        peer = session
+        val sessionRuntime = try {
+            DeviceSessionClientRuntimeLauncher.start(
+                channel = channel,
+                scope = scope,
+                authentication = DeviceSessionClientAuthenticationContext(
+                    peerDeviceId = connectDevice.id,
+                    authenticate = { session ->
+                        performConnect(session, connectDevice, accountDeviceAuthorization)
+                    },
+                ),
+                messaging = DeviceSessionClientMessagingContext(
+                    endpointRegistry = deviceState.deviceMessageEndpointRegistry,
+                    incomingCoordinator = deviceState.incomingDeviceMessageCoordinator,
+                ),
+                sessionPlan = sessionPlan,
+            )
+        } catch (error: Throwable) {
+            LogKit.e(
+                AppStrings.ui_device_session_connection_failed_id_arg0_message_arg1.format(
+                    arg0 = connectDevice.id,
+                    arg1 = error.message.toString(),
+                ),
+                error,
+            )
+            throw error
+        }
+        runtime = sessionRuntime
+        val session = sessionRuntime.peer
         try {
-            val sessionConnectResponse = performConnect(session, connectDevice, accountDeviceAuthorization)
+            val sessionConnectResponse = sessionRuntime.connectResponse
             val connectResponse = sessionConnectResponse.connection
             LogKit.i(
                 AppStrings.ui_device_session_id_arg0_type_arg1.format(arg0 = (connectDevice.id), arg1 = (connectResponse.connectType).toString()) +
@@ -227,29 +241,21 @@ class DeviceSessionClientManager : KoinComponent {
                 withContext(Dispatchers.Main) {
                     upsertSocketDevice(connectDevice, resolvedConnectType, token = "", manager = null)
                 }
-                session.close()
+                sessionRuntime.close()
                 return false
             }
             TrustedDeviceCertificateStore.save(connectDevice.id, tlsFingerprint)
             if (connectResponse.authorizationMode == DeviceConnectAuthorizationMode.ACCOUNT_DEVICE) {
                 deviceState.markAccountDeviceAutoAuthorized(connectDevice.id)
             }
-            val negotiatedTransferStatus = sessionPlan.toTransferStatus(
-                remoteMaxFileStreams = sessionConnectResponse.maxFileStreams,
-                remoteRecommendedChunkBytes = sessionConnectResponse.recommendedChunkBytes,
-                sampledAtMillis = Clock.System.now().toEpochMilliseconds(),
-            )
+            val negotiatedTransferStatus = sessionRuntime.transferStatus
             LogKit.i(
                 AppStrings.ui_device_session_transmission_parameters_id_arg0.format(arg0 = (connectDevice.id)) +
                     "parallel=${negotiatedTransferStatus.maxParallelRequests} " +
                     "chunk=${negotiatedTransferStatus.maxChunkBytes} " +
                     "window=${sessionPlan.sessionWindowBytes}",
             )
-            val clients = DeviceSessionClients(
-                peer = session,
-                transferStatus = negotiatedTransferStatus,
-                archiveCapabilities = sessionConnectResponse.archiveCapabilities.normalized(),
-            )
+            val clients = sessionRuntime.clients
             fileRouteClient = clients
             pathRouteClient = clients
             bookmarkRouteClient = clients
@@ -258,28 +264,7 @@ class DeviceSessionClientManager : KoinComponent {
                 onSuccess = { deviceState.markHttpDeviceSeen(connectDevice.id) },
                 onFailure = { handleCancelConnect() },
             )
-            val endpointIdentity = DeviceMessageEndpointIdentity(
-                peerDeviceId = connectDevice.id,
-                transport = DeviceMessageTransport.Session,
-                connectionId = newDeviceMessageId(),
-            )
-            val messageHandler = DeviceSessionMessageHandler(
-                endpointIdentity = endpointIdentity,
-                coordinator = deviceState.incomingDeviceMessageCoordinator,
-            )
-            session.setRequestHandler(messageHandler)
-            session.setStreamOpenHandler(messageHandler)
-            val messageClient = SessionDeviceMessageClient(session, endpointIdentity)
-            messageAuthorized = true
-            messageEndpointIdentity = endpointIdentity
-            deviceMessageClient = messageClient
-            deviceState.deviceMessageEndpointRegistry.register(
-                DeviceMessageLiveEndpoint(
-                    identity = endpointIdentity,
-                    client = messageClient,
-                    isAuthorized = { messageAuthorized && peer === session },
-                ),
-            )
+            deviceMessageClient = sessionRuntime.messageClient
             withContext(Dispatchers.Main) {
                 upsertSocketDevice(connectDevice, resolvedConnectType, connectResponse.token, this@DeviceSessionClientManager)
             }
@@ -288,8 +273,8 @@ class DeviceSessionClientManager : KoinComponent {
             return true
         } catch (error: Throwable) {
             LogKit.e(AppStrings.ui_device_session_connection_failed_id_arg0_message_arg1.format(arg0 = (connectDevice.id), arg1 = (error.message).toString()), error)
-            cleanupMessageEndpoint()
-            session.close()
+            deviceMessageClient = null
+            sessionRuntime.close()
             throw error
         }
     }
@@ -302,17 +287,17 @@ class DeviceSessionClientManager : KoinComponent {
                 try {
                     cancelConnectCallback?.invoke(HttpRouteDisconnectReason.Explicit)
                 } finally {
-                    cleanupMessageEndpoint()
+                    deviceMessageClient = null
                     cleanupConnectedDevice(ConnectType.UnConnect)
-                    peer?.close()
+                    runtime?.close()
                     scope.cancel()
                 }
             }
         } else {
             scope.launch {
                 try {
-                    cleanupMessageEndpoint()
-                    peer?.close()
+                    deviceMessageClient = null
+                    runtime?.close()
                 } finally {
                     scope.cancel()
                 }
@@ -322,7 +307,7 @@ class DeviceSessionClientManager : KoinComponent {
     }
 
     suspend fun ping(): ByteArray {
-        return peer?.ping(byteArrayOf(1, 2, 3, 4)) ?: throw DeviceSessionClosedException()
+        return runtime?.peer?.ping(byteArrayOf(1, 2, 3, 4)) ?: throw DeviceSessionClosedException()
     }
 
     private suspend fun performConnect(
@@ -393,21 +378,10 @@ class DeviceSessionClientManager : KoinComponent {
         try {
             cancelConnectCallback?.invoke(HttpRouteDisconnectReason.Unauthorized)
         } finally {
-            cleanupMessageEndpoint()
-            cleanupConnectedDevice(ConnectType.UnConnect)
-            peer?.close()
-            scope.cancel()
-        }
-    }
-
-    private suspend fun cleanupMessageEndpoint() {
-        messageAuthorized = false
-        val identity = messageEndpointIdentity ?: return
-        deviceState.incomingDeviceMessageCoordinator.discardEndpoint(identity)
-        deviceState.deviceMessageEndpointRegistry.unregister(identity)
-        if (messageEndpointIdentity == identity) {
-            messageEndpointIdentity = null
             deviceMessageClient = null
+            cleanupConnectedDevice(ConnectType.UnConnect)
+            runtime?.close()
+            scope.cancel()
         }
     }
 
@@ -490,11 +464,28 @@ internal class DeviceSessionHeartbeatClient(
     }
 }
 
-private class DeviceSessionClients(
+internal fun createDeviceSessionClients(
+    peer: DeviceSessionPeer,
+    transferStatus: HttpTransferStatus,
+    archiveCapabilities: FolderSpanArchiveStreamCapabilities,
+): DeviceSessionClients = DeviceSessionClients(
+    peer = peer,
+    transferStatus = transferStatus,
+    archiveCapabilities = archiveCapabilities,
+)
+
+internal class DeviceSessionClients(
     private val peer: DeviceSessionPeer,
     private val transferStatus: HttpTransferStatus,
     private val archiveCapabilities: FolderSpanArchiveStreamCapabilities,
 ) : ContinuousRangeDeviceFileClient, DevicePathClient, DeviceBookmarkClient {
+    private data class CopyProgressSubscription(
+        val callback: (suspend (CopyPathProgress) -> Unit)?,
+    )
+
+    private val copyProgressMutex = Mutex()
+    private val copyProgressSubscriptions = mutableMapOf<String, CopyProgressSubscription>()
+
     override fun transferStatus(): HttpTransferStatus = transferStatus.copy(
         sampledAtMillis = Clock.System.now().toEpochMilliseconds(),
     )
@@ -640,9 +631,56 @@ private class DeviceSessionClients(
         onProgress: (suspend (CopyPathProgress) -> Unit)?,
         requestId: String?,
     ): Result<Boolean> {
-        return peer.rpcResult(
-            DEVICE_SESSION_RPC_COPY_PATH,
-            CopyPathRequest(srcPath, destPath, resolveRequiredCopyRequestId(requestId)),
+        val resolvedRequestId = resolveRequiredCopyRequestId(requestId)
+        val registered = copyProgressMutex.withLock {
+            if (copyProgressSubscriptions.containsKey(resolvedRequestId)) {
+                false
+            } else {
+                copyProgressSubscriptions[resolvedRequestId] = CopyProgressSubscription(onProgress)
+                true
+            }
+        }
+        if (!registered) {
+            return Result.failure(
+                IllegalStateException("device session copy request is already active: $resolvedRequestId"),
+            )
+        }
+        return try {
+            peer.rpcResult(
+                DEVICE_SESSION_RPC_COPY_PATH,
+                CopyPathRequest(srcPath, destPath, resolvedRequestId),
+            )
+        } finally {
+            copyProgressMutex.withLock {
+                copyProgressSubscriptions.remove(resolvedRequestId)
+            }
+        }
+    }
+
+    internal suspend fun handleIncomingRequest(
+        request: DeviceSessionControlRequest,
+    ): DeviceSessionControlResponse? {
+        if (request.method != DEVICE_SESSION_RPC_COPY_PROGRESS) return null
+        val event = runCatching {
+            ProtoBufCodec.decode<DeviceSessionCopyProgressEvent>(request.payload)
+        }.getOrElse { error ->
+            return DeviceSessionControlResponse(
+                requestId = request.requestId,
+                status = DEVICE_SESSION_RPC_BAD_REQUEST,
+                errorMessage = error.message.orEmpty(),
+            )
+        }
+        val subscription = copyProgressMutex.withLock {
+            copyProgressSubscriptions[event.requestId]
+        } ?: return DeviceSessionControlResponse(
+            requestId = request.requestId,
+            status = DEVICE_SESSION_RPC_NOT_FOUND,
+            errorMessage = "unknown device session copy request",
+        )
+        subscription.callback?.invoke(event.progress)
+        return DeviceSessionControlResponse(
+            requestId = request.requestId,
+            status = DEVICE_SESSION_RPC_OK,
         )
     }
 

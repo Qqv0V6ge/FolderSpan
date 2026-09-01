@@ -1,6 +1,7 @@
 package com.folderspan.service.session
 
 import com.folderspan.exception.AuthorityException
+import com.folderspan.extensions.randomString
 import com.folderspan.getSocketDevice
 import com.folderspan.routes.RawHttpApiDispatcher
 import com.folderspan.routes.evaluateDeviceConnect
@@ -16,6 +17,8 @@ import com.folderspan.service.data.DeleteDirectoryRequest
 import com.folderspan.service.data.DeleteRequest
 import com.folderspan.service.data.DeviceConnectRequest
 import com.folderspan.service.data.DeviceConnectResponse
+import com.folderspan.service.data.DeviceConnectAuthorizationMode
+import com.folderspan.data.main.device.DeviceConnectType
 import com.folderspan.service.data.DeviceThemeRequest
 import com.folderspan.service.data.DeviceThemeResponse
 import com.folderspan.service.data.EmptyRequest
@@ -53,7 +56,10 @@ import com.folderspan.ui.theme.toSerializable
 import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
+import com.folderspan.utils.PathUtils
 import com.folderspan.utils.ProtoBufCodec
+import com.folderspan.utils.SettingsUtils
+import com.folderspan.utils.executeAsOneOrNullAwait
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -73,14 +79,123 @@ import kotlin.concurrent.Volatile
 import kotlin.time.Duration
 import kotlin.time.TimeSource
 import strings.AppStrings
+import com.folderspan.data.main.device.DeviceCategory
+import com.folderspan.routes.resolveAutoAuthorizeRoleId
 
 private const val DEVICE_SESSION_FILE_READ_BLOCK_BYTES = 256 * 1024
+
+internal sealed interface DeviceSessionServerApprovalContext {
+    data object Standard : DeviceSessionServerApprovalContext
+
+    class Preapproved(
+        val authorize: suspend (
+            request: DeviceConnectRequest,
+            fingerprint: DeviceTokenFingerprint,
+        ) -> DeviceConnectResponse,
+    ) : DeviceSessionServerApprovalContext
+}
+
+internal object DeviceSessionServerRuntimeLauncher {
+    suspend fun run(
+        dispatcher: RawHttpApiDispatcher,
+        channel: DeviceSessionByteChannel,
+        remoteHost: String?,
+        scope: CoroutineScope,
+        approvalContext: DeviceSessionServerApprovalContext,
+        onAuthenticated: suspend () -> Unit = {},
+    ) {
+        DeviceSessionServer(
+            dispatcher = dispatcher,
+            channel = channel,
+            remoteHost = remoteHost,
+            scope = scope,
+            approvalContext = approvalContext,
+            onAuthenticated = onAuthenticated,
+        ).run()
+    }
+}
+
+internal actual fun createWebRtcDeviceSessionServerLauncher(): WebRtcDeviceSessionServerLauncher? =
+    WebRtcDeviceSessionServerLauncher { channel, remoteDeviceId, connectionAttemptId, scope, onAuthenticated ->
+        val dispatcher = RawHttpApiDispatcher()
+        DeviceSessionServerRuntimeLauncher.run(
+            dispatcher = dispatcher,
+            channel = channel,
+            remoteHost = null,
+            scope = scope,
+            approvalContext = DeviceSessionServerApprovalContext.Preapproved { request, fingerprint ->
+                dispatcher.authorizeWebRtcPreapprovedSession(
+                    request = request,
+                    fingerprint = fingerprint,
+                    expectedRemoteDeviceId = remoteDeviceId,
+                    expectedConnectionAttemptId = connectionAttemptId,
+                )
+            },
+            onAuthenticated = onAuthenticated,
+        )
+    }
+
+private suspend fun RawHttpApiDispatcher.authorizeWebRtcPreapprovedSession(
+    request: DeviceConnectRequest,
+    fingerprint: DeviceTokenFingerprint,
+    expectedRemoteDeviceId: String,
+    expectedConnectionAttemptId: String,
+): DeviceConnectResponse {
+    val authorization = request.bootstrapAuthorization ?: return rejectedWebRtcSessionConnect()
+    if (
+        request.authorizationMode != DeviceConnectAuthorizationMode.STANDARD ||
+        request.accountDeviceProof != null ||
+        request.device.id != expectedRemoteDeviceId
+    ) {
+        return rejectedWebRtcSessionConnect()
+    }
+    val configuredRoleId = database.deviceConnectQueries
+        .queryByIdAndCategory(request.device.id, DeviceCategory.SERVER)
+        .executeAsOneOrNullAwait()
+        ?.roleId
+        ?.takeIf { roleId -> roleId > 0L }
+    val currentRoleId = configuredRoleId ?: resolveAutoAuthorizeRoleId(
+        SettingsUtils.getLong(SettingsUtils.KEY_FILE_SHARE_AUTO_AUTHORIZE_ROLE_ID, 2L),
+    ) ?: return rejectedWebRtcSessionConnect()
+    val result = deviceState.deviceSessionBootstrapAuthorizationRegistry.consume(
+        authorization = authorization,
+        initiatorDeviceId = request.device.id,
+        targetDeviceId = getSocketDevice().id,
+        connectionAttemptId = expectedConnectionAttemptId,
+        currentRoleId = currentRoleId,
+    )
+    val grant = (result as? DeviceSessionBootstrapAuthorizationConsumeResult.Granted)?.grant
+        ?: return rejectedWebRtcSessionConnect()
+    val token = 32.randomString()
+    deviceState.registerRemoteDeviceConnection(
+        deviceId = request.device.id,
+        token = token,
+        roleId = grant.roleId,
+        fingerprint = fingerprint,
+    )
+    grant.sharePathScope?.let { scope ->
+        deviceCertificateState.setDeviceSharePathScope(token, scope)
+    }
+    return DeviceConnectResponse(
+        connectType = DeviceConnectType.APPROVED,
+        token = token,
+        authorizationMode = DeviceConnectAuthorizationMode.STANDARD,
+    )
+}
+
+private fun rejectedWebRtcSessionConnect() = DeviceConnectResponse(
+    connectType = DeviceConnectType.REJECTED,
+    token = "",
+    authorizationMode = DeviceConnectAuthorizationMode.STANDARD,
+)
 
 internal class DeviceSessionServer(
     private val dispatcher: RawHttpApiDispatcher,
     private val channel: DeviceSessionByteChannel,
     private val remoteHost: String?,
     private val scope: CoroutineScope,
+    private val approvalContext: DeviceSessionServerApprovalContext,
+    private val onAuthenticated: suspend () -> Unit,
 ) {
     private val sessionPlan = DeviceSessionWindowPlan.fromMemory()
     private val writeLocks = HashMap<String, Mutex>()
@@ -264,18 +379,23 @@ internal class DeviceSessionServer(
 
     private suspend fun handleConnect(request: DeviceSessionControlRequest): DeviceSessionControlResponse {
         val body = ProtoBufCodec.decode<DeviceConnectRequest>(request.payload)
-        val response = dispatcher.evaluateDeviceConnect(
-            body = body,
-            fingerprint = DeviceTokenFingerprint(
-                deviceId = body.device.id,
-                clientIp = remoteHost,
-                userAgent = DEVICE_SESSION_ALPN,
-            ),
+        val fingerprint = DeviceTokenFingerprint(
+            deviceId = body.device.id,
+            clientIp = remoteHost,
+            userAgent = DEVICE_SESSION_ALPN,
         )
+        val response = when (val context = approvalContext) {
+            DeviceSessionServerApprovalContext.Standard -> dispatcher.evaluateDeviceConnect(
+                body = body,
+                fingerprint = fingerprint,
+            )
+            is DeviceSessionServerApprovalContext.Preapproved -> context.authorize(body, fingerprint)
+        }
         if (response.token.isNotBlank()) {
             boundToken = response.token
             boundDeviceId = body.device.id
             registerMessageEndpoint(body.device.id, response.token)
+            onAuthenticated()
             LogKit.i(AppStrings.ui_device_is_bound_to_token_device_arg0_remote_arg1.format(arg0 = (body.device.id), arg1 = (remoteHost).toString()))
         } else {
             LogKit.w(AppStrings.ui_device_session_connect_token_missing_device_arg0_type_arg1.format(arg0 = (body.device.id), arg1 = (response.connectType).toString()))
@@ -303,7 +423,23 @@ internal class DeviceSessionServer(
 
     private suspend fun handleCopy(request: DeviceSessionControlRequest): DeviceSessionControlResponse {
         val body = ProtoBufCodec.decode<CopyPathRequest>(request.payload)
-        val result = dispatcher.fileCopyService.copyPath(requireToken(), body) { _ -> }
+        val result = dispatcher.fileCopyService.copyPath(requireToken(), body) { progress ->
+            val response = controlEndpoint.rpc(
+                DEVICE_SESSION_RPC_COPY_PROGRESS,
+                ProtoBufCodec.encode(
+                    DeviceSessionCopyProgressEvent(
+                        requestId = body.requestId,
+                        progress = progress,
+                    ),
+                ),
+            )
+            if (!response.isSuccess) {
+                throw DeviceSessionRpcException(
+                    status = response.status,
+                    message = response.errorMessage.ifBlank { DEVICE_SESSION_RPC_COPY_PROGRESS },
+                )
+            }
+        }
         return result(request, result)
     }
 
@@ -461,24 +597,30 @@ internal class DeviceSessionServer(
                         throw error
                     }
                     LogKit.i(AppStrings.ui_device_session_write_stream_flush_arg0_path_arg1_offset_arg2_length_arg3.format(arg0 = (streamId).toString(), arg1 = (prepared.path), arg2 = (prepared.blockOffset).toString(), arg3 = (prepared.blockLength).toString()))
-                    FileUtils.writeByteStream(
-                        permission = FileAccessPermission.Allowed,
+                    val targetExistedBefore = PathUtils.exists(FileAccessPermission.Allowed, prepared.path)
+                    withIncompleteDeviceSessionTargetCleanup(
                         path = prepared.path,
-                        fileSize = prepared.fileSize,
-                        startOffset = prepared.blockOffset,
-                        expectedBytes = prepared.blockLength,
-                        bufferSize = DEVICE_SESSION_MAX_PAYLOAD_BYTES,
-                        readNext = { buffer, length ->
-                            val chunk = incomingWrite.data.receiveCatching().getOrNull()
-                                ?: return@writeByteStream -1
-                            val copy = minOf(length, chunk.size)
-                            chunk.copyInto(buffer, endIndex = copy)
-                            copy
-                        },
-                        onBytesWritten = { _, bytesWritten ->
-                            incomingWrite.acknowledgePersisted(bytesWritten)
-                        },
-                    ).getOrThrow()
+                        targetExistedBefore = targetExistedBefore,
+                    ) {
+                        FileUtils.writeByteStream(
+                            permission = FileAccessPermission.Allowed,
+                            path = prepared.path,
+                            fileSize = prepared.fileSize,
+                            startOffset = prepared.blockOffset,
+                            expectedBytes = prepared.blockLength,
+                            bufferSize = DEVICE_SESSION_MAX_PAYLOAD_BYTES,
+                            readNext = { buffer, length ->
+                                val chunk = incomingWrite.data.receiveCatching().getOrNull()
+                                    ?: return@writeByteStream -1
+                                val copy = minOf(length, chunk.size)
+                                chunk.copyInto(buffer, endIndex = copy)
+                                copy
+                            },
+                            onBytesWritten = { _, bytesWritten ->
+                                incomingWrite.acknowledgePersisted(bytesWritten)
+                            },
+                        ).getOrThrow()
+                    }
                 }
                 incomingWrite.completed.complete(Unit)
                 incomingWritesMutex.withLock { incomingWrites.remove(streamId) }
@@ -774,5 +916,23 @@ internal class IncomingWrite(
     fun fail(error: Throwable) {
         closeInput(error)
         completed.completeExceptionally(error)
+    }
+}
+
+internal suspend fun <T> withIncompleteDeviceSessionTargetCleanup(
+    path: String,
+    targetExistedBefore: Boolean,
+    block: suspend () -> T,
+): T {
+    return try {
+        block()
+    } catch (error: Throwable) {
+        if (!targetExistedBefore && PathUtils.exists(FileAccessPermission.Allowed, path)) {
+            val deleted = FileUtils.deleteFile(FileAccessPermission.Allowed, path).getOrDefault(false)
+            if (!deleted) {
+                LogKit.w("Device Session could not remove incomplete receive target: $path")
+            }
+        }
+        throw error
     }
 }

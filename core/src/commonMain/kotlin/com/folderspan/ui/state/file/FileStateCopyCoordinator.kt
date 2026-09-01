@@ -18,10 +18,8 @@ import com.folderspan.extensions.formatDuration
 import com.folderspan.extensions.formatPercent
 import com.folderspan.extensions.formatSpeed
 import com.folderspan.service.file.DeviceTransportChunk
-import com.folderspan.service.file.resolveWebRtcRpcCopyPipelineConfig
 import com.folderspan.service.file.runDeviceTransportPipeline
 import com.folderspan.service.operation.delayForHttpTransferBackoff
-import com.folderspan.service.webrtc.client.WebRtcDeviceFileClient
 import com.folderspan.ui.state.main.*
 import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
@@ -584,9 +582,6 @@ internal class FileStateCopyCoordinator(
         if (source.isDirectory) {
             return null
         }
-        if (device.fileClient is WebRtcDeviceFileClient) {
-            return null
-        }
         val chunkReadable = networkAccess as? ChunkReadableNetworkAccess ?: return null
         val fileClient = device.fileClient ?: device.host.values.firstOrNull()?.fileRouteClient
         ?: return Result.failure(EmptyDataException())
@@ -778,96 +773,6 @@ internal class FileStateCopyCoordinator(
                 return Result.failure(createResult.exceptionOrNull() ?: Exception(AppStrings.ui_create_temporary_files_failed))
             }
             return Result.success(true)
-        }
-
-        val webRtcClient = fileClient as? WebRtcDeviceFileClient
-        if (webRtcClient != null) {
-            ensureRunning()
-            val startMs = Clock.System.now().toEpochMilliseconds()
-            val rateSampler = TaskProgressRateSampler(initialAt = startMs)
-            val streamRequestId = "webrtc-stream:${task.key}:${source.path.hashCode()}:${tempInfo.path.hashCode()}"
-            val controlMonitor = launchFileTaskControlMonitor {
-                var lastPaused: Boolean? = null
-                while (isActive) {
-                    if (taskState.isTaskCancelled(task.key)) {
-                        runCatching {
-                            webRtcClient.cancelTransfer(streamRequestId, AppStrings.message_task_cancelled)
-                        }
-                        break
-                    }
-                    val paused = taskState.isTaskPaused(task.key)
-                    if (lastPaused != paused) {
-                        if (paused) {
-                            taskState.putResult(task, displayPath, TASK_REMOTE_PAUSE_REQUEST_MESSAGE)
-                            val result = runCatching {
-                                webRtcClient.pauseTransfer(streamRequestId)
-                            }.getOrNull()
-                            if (result?.isSuccess == true && result.getOrDefault(false)) {
-                                taskState.putResult(task, displayPath, TASK_REMOTE_PAUSE_WAITING_MESSAGE)
-                            } else {
-                                taskState.putResult(
-                                    task,
-                                    displayPath,
-                                    result?.exceptionOrNull()?.message ?: TASK_REMOTE_PAUSE_FAILURE_MESSAGE
-                                )
-                            }
-                        } else if (lastPaused != null) {
-                            taskState.putResult(task, displayPath, TASK_REMOTE_RESUME_REQUEST_MESSAGE)
-                            val result = runCatching {
-                                webRtcClient.resumeTransfer(streamRequestId)
-                            }.getOrNull()
-                            if (result?.isSuccess == true && result.getOrDefault(false)) {
-                                taskState.putResult(task, displayPath, TASK_REMOTE_RESUME_WAITING_MESSAGE)
-                            } else {
-                                taskState.putResult(
-                                    task,
-                                    displayPath,
-                                    result?.exceptionOrNull()?.message ?: TASK_REMOTE_RESUME_FAILURE_MESSAGE
-                                )
-                            }
-                        }
-                        lastPaused = paused
-                    }
-                    delay(100.milliseconds)
-                }
-            }
-            val result = try {
-                webRtcClient.downloadRemoteFile(
-                    source,
-                    tempInfo.path,
-                    onProgress = { transferredBytes, totalBytes ->
-                        val now = Clock.System.now().toEpochMilliseconds()
-                        val rateSample = rateSampler.update(
-                            completed = transferredBytes,
-                            total = totalBytes,
-                            now = now,
-                            force = totalBytes in 1..transferredBytes,
-                        )
-                        val totalBlocks = totalRelayBlocks(totalBytes, resolveWebRtcRpcCopyPipelineConfig().chunkSize)
-                        val doneBlocks = if (transferredBytes <= 0L) 0 else
-                            (((transferredBytes + resolveWebRtcRpcCopyPipelineConfig().chunkSize - 1L) /
-                                    resolveWebRtcRpcCopyPipelineConfig().chunkSize).coerceAtMost(totalBlocks.toLong())).toInt()
-                        taskState.putValue(task, "progressCur", doneBlocks.toString())
-                        taskState.putValue(task, "progressMax", totalBlocks.toString())
-                        taskState.putResult(
-                            task,
-                            displayPath,
-                            AppStrings.ui_transfer_progress_arg0_arg1_arg2_speed_arg3_remaining_arg4.format(arg0 = transferredBytes.formatPercent(totalBytes), arg1 = (doneBlocks).toString(), arg2 = (totalBlocks).toString(), arg3 = rateSample.speedPerSecond.formatSpeed(), arg4 = rateSample.etaMs.formatDuration())
-                        )
-                    },
-                    requestId = streamRequestId,
-                )
-            } finally {
-                controlMonitor.cancel()
-            }
-            if (result.isSuccess && result.getOrDefault(false)) {
-                taskState.putValue(
-                    task,
-                    "progressCur",
-                    totalRelayBlocks(declaredSize, resolveWebRtcRpcCopyPipelineConfig().chunkSize).toString()
-                )
-            }
-            return result
         }
 
         val totalBlocks = totalRelayBlocks(declaredSize, pipelineConfig.chunkSize)

@@ -1,6 +1,7 @@
 package com.folderspan.service.webrtc.signaling
 
 import com.folderspan.service.data.SocketDevice
+import com.folderspan.service.data.DeviceSessionBootstrapAuthorization
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -33,7 +34,8 @@ data class SignalingMessage(
     val peers: List<SignalingDevice>? = null,
     val ts: Long? = null,
     val code: String? = null,
-    val authToken: String? = null,
+    val connectionAttemptId: String? = null,
+    val bootstrapAuthorization: DeviceSessionBootstrapAuthorization? = null,
     val shareNonce: String? = null,
     val tlsFingerprintSha256: String? = null,
     @SerialName("message")

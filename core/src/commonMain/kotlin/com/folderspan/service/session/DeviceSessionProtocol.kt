@@ -1,5 +1,6 @@
 package com.folderspan.service.session
 
+import com.folderspan.service.data.CopyPathProgress
 import com.folderspan.service.data.DeviceConnectResponse
 import com.folderspan.service.data.SerializableResult
 import com.folderspan.service.data.toResult
@@ -26,6 +27,7 @@ internal const val DEVICE_SESSION_RPC_RENAME = "Rename"
 internal const val DEVICE_SESSION_RPC_DELETE = "Delete"
 internal const val DEVICE_SESSION_RPC_COPY_PATH = "CopyPath"
 internal const val DEVICE_SESSION_RPC_COPY_CONTROL = "CopyControl"
+internal const val DEVICE_SESSION_RPC_COPY_PROGRESS = "CopyProgress"
 internal const val DEVICE_SESSION_RPC_GET_FILE_BY_PATH = "GetFileByPath"
 internal const val DEVICE_SESSION_RPC_GET_FILE_INFO_BY_PATH = "GetFileInfoByPath"
 internal const val DEVICE_SESSION_RPC_GET_FILE_BY_PATH_AND_NAME = "GetFileByPathAndName"
@@ -91,6 +93,13 @@ internal data class DeviceSessionConnectResponse(
         }
     }
 }
+
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+internal data class DeviceSessionCopyProgressEvent(
+    @ProtoNumber(1) val requestId: String,
+    @ProtoNumber(2) val progress: CopyPathProgress,
+)
 
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable

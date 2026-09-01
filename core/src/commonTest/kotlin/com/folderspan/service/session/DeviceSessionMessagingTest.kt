@@ -2,8 +2,14 @@ package com.folderspan.service.session
 
 import strings.AppStrings
 
+import com.folderspan.data.file.FileProtocol
+import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.exception.AuthorityException
+import com.folderspan.service.data.CopyPathProgress
+import com.folderspan.service.data.CopyPathRequest
+import com.folderspan.service.data.CreateBookmarkRequest
 import com.folderspan.service.data.EmptyRequest
+import com.folderspan.service.data.ListRequest
 import com.folderspan.service.data.SerializableResult
 import com.folderspan.service.data.toSerializableResult
 import com.folderspan.service.message.DeviceConversationSummary
@@ -22,15 +28,24 @@ import com.folderspan.service.message.ValidatedDeviceMessage
 import com.folderspan.service.message.chunkDeviceMessageBody
 import com.folderspan.service.message.DeviceMessageLiveEndpointRegistry
 import com.folderspan.service.message.DEVICE_MESSAGE_MAX_BODY_BYTES
+import com.folderspan.service.message.prepareDeviceMessage
 import com.folderspan.service.http.archive.FolderSpanArchiveCompressionCodec
 import com.folderspan.service.http.archive.FolderSpanArchiveEntryRequest
 import com.folderspan.service.http.archive.FolderSpanArchiveReadRequest
 import com.folderspan.service.http.archive.FolderSpanArchiveRemoteWriteException
+import com.folderspan.service.http.archive.FolderSpanArchiveStreamCapabilities
 import com.folderspan.service.http.archive.FolderSpanArchiveStreamOptions
 import com.folderspan.service.http.archive.FolderSpanArchiveTransferResult
 import com.folderspan.service.http.archive.FolderSpanArchiveWriteRequest
-import com.folderspan.service.message.prepareDeviceMessage
+import com.folderspan.service.operation.HttpTransferStatus
+import com.folderspan.service.path.DevicePathEntries
+import com.folderspan.service.webrtc.WEB_RTC_DEVICE_SESSION_CHANNEL_LABEL
+import com.folderspan.service.webrtc.WebRtcDeviceSessionByteChannel
+import com.folderspan.service.webrtc.models.WebRtcDataChannel
+import com.folderspan.service.webrtc.models.WebRtcDataChannelState
 import com.folderspan.test.runSuspendTest
+import com.folderspan.ui.state.file.DrawerBookmark
+import com.folderspan.ui.state.file.DrawerBookmarkType
 import com.folderspan.utils.ProtoBufCodec
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -39,13 +54,19 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.single
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -53,6 +74,356 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class DeviceSessionSymmetricControlTest {
+    @Test
+    fun publicClientBehaviorMatchesContinuousAndWebRtcCarriers() = runSuspendTest {
+        TestDeviceSessionCarrier.entries.forEach { carrier ->
+            DeviceSessionPeerTestPair(carrier).use { client, server ->
+                val clients = createDeviceSessionClients(
+                    peer = client,
+                    transferStatus = HttpTransferStatus.default(),
+                    archiveCapabilities = FolderSpanArchiveStreamCapabilities.local(),
+                )
+                val clientMessages = createTestSessionMessageSide(
+                    peer = client,
+                    peerDeviceId = "server-device",
+                    connectionId = "client-${carrier.name}",
+                )
+                val serverMessages = createTestSessionMessageSide(
+                    peer = server,
+                    peerDeviceId = "client-device",
+                    connectionId = "server-${carrier.name}",
+                )
+                val writtenFileBytes = mutableListOf<Byte>()
+                val writtenArchiveBytes = mutableListOf<Byte>()
+                val bookmark = DrawerBookmark(
+                    id = 9L,
+                    name = "Carrier",
+                    type = DrawerBookmarkType.Custom,
+                    path = "/carrier",
+                )
+
+                client.setRequestHandler { request ->
+                    clients.handleIncomingRequest(request) ?: clientMessages.handler.handle(request)
+                }
+                client.setStreamOpenHandler(clientMessages.handler)
+                server.setRequestHandler { request ->
+                    val result = when (request.method) {
+                        DEVICE_SESSION_RPC_LIST_PATH -> {
+                            val entries: DevicePathEntries = mapOf(
+                                Pair(FileProtocol.Local, "peer-device") to mutableListOf(
+                                    FileSimpleInfo(
+                                        name = "entry.txt",
+                                        isDirectory = false,
+                                        isHidden = false,
+                                        path = "/entry.txt",
+                                        mineType = "text/plain",
+                                        size = 3L,
+                                        createdDate = 1L,
+                                        updatedDate = 2L,
+                                    ),
+                                ),
+                            )
+                            Result.success(entries).toSerializableResult()
+                        }
+                        DEVICE_SESSION_RPC_BOOKMARK_LIST -> {
+                            Result.success(listOf(bookmark)).toSerializableResult()
+                        }
+                        DEVICE_SESSION_RPC_CREATE_FILES -> {
+                            Result.success(
+                                listOf(
+                                    Result.success(true),
+                                    Result.failure<Boolean>(
+                                        AuthorityException(AppStrings.message_task_permission_denied),
+                                    ),
+                                ),
+                            ).toSerializableBooleanBatchResult().toSerializableResult()
+                        }
+                        DEVICE_SESSION_RPC_COPY_PATH -> {
+                            val copy = ProtoBufCodec.decode<CopyPathRequest>(request.payload)
+                            val progressResponse = server.rpc(
+                                DEVICE_SESSION_RPC_COPY_PROGRESS,
+                                ProtoBufCodec.encode(
+                                    DeviceSessionCopyProgressEvent(
+                                        requestId = copy.requestId,
+                                        progress = CopyPathProgress(
+                                            progressCur = 1L,
+                                            progressMax = 1L,
+                                            path = copy.destPath,
+                                            done = true,
+                                            success = true,
+                                        ),
+                                    ),
+                                ),
+                            )
+                            assertEquals(DEVICE_SESSION_RPC_OK, progressResponse.status)
+                            Result.success(true).toSerializableResult()
+                        }
+                        else -> return@setRequestHandler serverMessages.handler.handle(request)
+                    }
+                    DeviceSessionControlResponse(
+                        requestId = request.requestId,
+                        status = DEVICE_SESSION_RPC_OK,
+                        payload = ProtoBufCodec.encode(result),
+                    )
+                }
+                server.setStreamOpenHandler { streamId, open ->
+                    when (open.kind) {
+                        DEVICE_SESSION_STREAM_WRITE -> object : DeviceSessionIncomingStream {
+                            override suspend fun onData(chunk: ByteArray) {
+                                writtenFileBytes += chunk.toList()
+                            }
+
+                            override suspend fun onTrailer(payload: ByteArray) {
+                                server.connection.sendTrailer(streamId)
+                            }
+                        }
+                        DEVICE_SESSION_STREAM_READ -> {
+                            server.connection.sendData(streamId, byteArrayOf(4, 5, 6))
+                            server.connection.sendTrailer(streamId)
+                            object : DeviceSessionIncomingStream {
+                                override suspend fun onData(chunk: ByteArray) = Unit
+                            }
+                        }
+                        DEVICE_SESSION_STREAM_ARCHIVE_READ -> {
+                            server.connection.sendData(streamId, byteArrayOf(7, 8))
+                            server.connection.sendTrailer(
+                                streamId,
+                                ProtoBufCodec.encode(
+                                    DeviceSessionArchiveTrailer(
+                                        FolderSpanArchiveTransferResult(listOf("entry.txt"), 2L),
+                                    ),
+                                ),
+                            )
+                            object : DeviceSessionIncomingStream {
+                                override suspend fun onData(chunk: ByteArray) = Unit
+                            }
+                        }
+                        DEVICE_SESSION_STREAM_ARCHIVE_WRITE -> object : DeviceSessionIncomingStream {
+                            override suspend fun onData(chunk: ByteArray) {
+                                writtenArchiveBytes += chunk.toList()
+                            }
+
+                            override suspend fun onTrailer(payload: ByteArray) {
+                                server.connection.sendTrailer(
+                                    streamId,
+                                    ProtoBufCodec.encode(
+                                        DeviceSessionArchiveTrailer(
+                                            FolderSpanArchiveTransferResult(listOf("entry.txt"), 2L),
+                                        ),
+                                    ),
+                                )
+                            }
+                        }
+                        else -> serverMessages.handler.open(streamId, open)
+                    }
+                }
+
+                assertTrue(
+                    clients.writeRangeStream(
+                        path = "/target.bin",
+                        fileSize = 3L,
+                        startOffset = 0L,
+                        endOffset = 3L,
+                        chunks = flowOf(byteArrayOf(1, 2, 3)),
+                    ).getOrThrow(),
+                )
+                assertContentEquals(byteArrayOf(1, 2, 3), writtenFileBytes.toByteArray())
+
+                val readBytes = mutableListOf<Byte>()
+                assertTrue(
+                    clients.readStream("/source.bin", 0L, 3L) { chunk ->
+                        readBytes += chunk.toList()
+                    }.getOrThrow(),
+                )
+                assertContentEquals(byteArrayOf(4, 5, 6), readBytes.toByteArray())
+
+                val listed = clients.traversePath("/root").single().getOrThrow().single()
+                assertEquals("/root/entry.txt", listed.path)
+                assertEquals(bookmark, clients.getBookmarks().getOrThrow().single())
+
+                val createResults = clients.createFiles(listOf("/allowed", "/denied")).getOrThrow()
+                assertTrue(createResults.first().getOrThrow())
+                assertIs<AuthorityException>(createResults.last().exceptionOrNull())
+
+                val progress = mutableListOf<CopyPathProgress>()
+                assertTrue(
+                    clients.copyPath(
+                        srcPath = "/source",
+                        destPath = "/target",
+                        onProgress = { item -> progress += item },
+                        requestId = "copy-${carrier.name}",
+                    ).getOrThrow(),
+                )
+                assertEquals(1L, progress.single().progressCur)
+
+                val archiveReadBytes = mutableListOf<Byte>()
+                assertTrue(
+                    clients.readArchiveStream(
+                        FolderSpanArchiveReadRequest(
+                            entries = listOf(FolderSpanArchiveEntryRequest("/entry.txt", "entry.txt", 2L)),
+                            options = FolderSpanArchiveStreamOptions(FolderSpanArchiveCompressionCodec.NONE),
+                        ),
+                    ) { chunk -> archiveReadBytes += chunk.toList() }.getOrThrow(),
+                )
+                assertContentEquals(byteArrayOf(7, 8), archiveReadBytes.toByteArray())
+                val archiveWrite = clients.writeArchiveStream(
+                    FolderSpanArchiveWriteRequest("/target", 1, 2L),
+                    flowOf(byteArrayOf(9, 10)),
+                ).getOrThrow()
+                assertEquals(listOf("entry.txt"), archiveWrite.completedRelativePaths)
+                assertContentEquals(byteArrayOf(9, 10), writtenArchiveBytes.toByteArray())
+
+                val prepared = prepareDeviceMessage(
+                    body = "carrier-message",
+                    messageId = "carrier-${carrier.name.lowercase()}-0001",
+                    sentAtEpochMillis = 1_700_000_000_000L,
+                    nowEpochMillis = 1_700_000_000_000L,
+                )
+                clientMessages.client.send(
+                    prepared.metadata,
+                    flowOf(prepared.bodyBytes),
+                ).getOrThrow()
+                assertEquals(
+                    "carrier-message",
+                    serverMessages.store.page("client-device", 10).single().body,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun pathAndBookmarkClientsPreservePublicResultsAcrossSessionRpc() = runSuspendTest {
+        DeviceSessionPeerTestPair().use { client, server ->
+            val clients = createDeviceSessionClients(
+                peer = client,
+                transferStatus = HttpTransferStatus.default(),
+                archiveCapabilities = FolderSpanArchiveStreamCapabilities.local(),
+            )
+            val bookmark = DrawerBookmark(
+                id = 7L,
+                name = "Work",
+                type = DrawerBookmarkType.Custom,
+                path = "/work",
+            )
+            server.setRequestHandler { request ->
+                val result = when (request.method) {
+                    DEVICE_SESSION_RPC_LIST_PATH -> {
+                        val listRequest = ProtoBufCodec.decode<ListRequest>(
+                            request.payload,
+                        )
+                        assertEquals("/root", listRequest.path)
+                        val entries: DevicePathEntries = mapOf(
+                            Pair(FileProtocol.Local, "peer-device") to mutableListOf(
+                                FileSimpleInfo(
+                                    name = "child.txt",
+                                    isDirectory = false,
+                                    isHidden = false,
+                                    path = "/child.txt",
+                                    mineType = "text/plain",
+                                    size = 3L,
+                                    createdDate = 1L,
+                                    updatedDate = 2L,
+                                ),
+                            ),
+                        )
+                        Result.success(entries).toSerializableResult()
+                    }
+                    DEVICE_SESSION_RPC_BOOKMARK_LIST -> {
+                        Result.success(listOf(bookmark)).toSerializableResult()
+                    }
+                    DEVICE_SESSION_RPC_BOOKMARK_CREATE -> {
+                        val create = ProtoBufCodec.decode<CreateBookmarkRequest>(
+                            request.payload,
+                        )
+                        assertEquals("New", create.name)
+                        assertEquals("/new", create.path)
+                        Result.success(true).toSerializableResult()
+                    }
+                    else -> error("unexpected method: ${request.method}")
+                }
+                DeviceSessionControlResponse(
+                    requestId = request.requestId,
+                    status = DEVICE_SESSION_RPC_OK,
+                    payload = ProtoBufCodec.encode(result),
+                )
+            }
+
+            val listed = clients.listPath(
+                request = ListRequest("/root"),
+            ).getOrThrow().single()
+            assertEquals("/root/child.txt", listed.path)
+            assertEquals("peer-device", listed.protocolId)
+            assertEquals(bookmark, clients.getBookmarks().getOrThrow().single())
+            assertTrue(
+                clients.createBookmark(
+                    name = "New",
+                    path = "/new",
+                    iconType = DrawerBookmarkType.Custom,
+                    iconPath = "",
+                ).getOrThrow(),
+            )
+        }
+    }
+
+    @Test
+    fun copyProgressIsRoutedToTheMatchingClientRequest() = runSuspendTest {
+        DeviceSessionPeerTestPair().use { client, server ->
+            val clients = createDeviceSessionClients(
+                peer = client,
+                transferStatus = HttpTransferStatus.default(),
+                archiveCapabilities = FolderSpanArchiveStreamCapabilities.local(),
+            )
+            client.setRequestHandler { request ->
+                clients.handleIncomingRequest(request)
+                    ?: DeviceSessionControlResponse(
+                        requestId = request.requestId,
+                        status = DEVICE_SESSION_RPC_NOT_FOUND,
+                        errorMessage = request.method,
+                    )
+            }
+            server.setRequestHandler { request ->
+                assertEquals(DEVICE_SESSION_RPC_COPY_PATH, request.method)
+                val copyRequest = ProtoBufCodec.decode<CopyPathRequest>(
+                    request.payload,
+                )
+                listOf(1L, 2L).forEach { current ->
+                    val progressResponse = server.rpc(
+                        DEVICE_SESSION_RPC_COPY_PROGRESS,
+                        ProtoBufCodec.encode(
+                            DeviceSessionCopyProgressEvent(
+                                requestId = copyRequest.requestId,
+                                progress = CopyPathProgress(
+                                    progressCur = current,
+                                    progressMax = 2L,
+                                    path = copyRequest.destPath,
+                                    done = current == 2L,
+                                    success = current == 2L,
+                                ),
+                            ),
+                        ),
+                    )
+                    assertEquals(DEVICE_SESSION_RPC_OK, progressResponse.status)
+                }
+                DeviceSessionControlResponse(
+                    requestId = request.requestId,
+                    status = DEVICE_SESSION_RPC_OK,
+                    payload = ProtoBufCodec.encode(Result.success(true).toSerializableResult()),
+                )
+            }
+            val progress = mutableListOf<Long>()
+
+            val copied = clients.copyPath(
+                srcPath = "/source",
+                destPath = "/target",
+                onProgress = { item -> progress += item.progressCur },
+                requestId = "copy-progress-test",
+            ).getOrThrow()
+
+            assertTrue(copied)
+            assertEquals(listOf(1L, 2L), progress)
+        }
+    }
+
     @Test
     fun batchBooleanRpcRoundTripsMixedItemResults() = runSuspendTest {
         DeviceSessionPeerTestPair().use { client, server ->
@@ -502,36 +873,58 @@ private data class SessionMessageSide(
     val handler: DeviceSessionMessageHandler,
 )
 
-private class DeviceSessionPeerTestPair {
-    private val clientToServer = Channel<ByteArray>(Channel.UNLIMITED)
-    private val serverToClient = Channel<ByteArray>(Channel.UNLIMITED)
+private suspend fun createTestSessionMessageSide(
+    peer: DeviceSessionPeer,
+    peerDeviceId: String,
+    connectionId: String,
+): SessionMessageSide {
+    val identity = DeviceMessageEndpointIdentity(
+        peerDeviceId = peerDeviceId,
+        transport = DeviceMessageTransport.Session,
+        connectionId = connectionId,
+    )
+    val registry = DeviceMessageLiveEndpointRegistry()
+    val store = SessionMemoryMessageStore()
+    val coordinator = IncomingDeviceMessageCoordinator(
+        store = store,
+        endpointRegistry = registry,
+        nowMillis = { 1_700_000_000_001L },
+    )
+    val client = SessionDeviceMessageClient(peer, identity)
+    registry.register(DeviceMessageLiveEndpoint(identity, client) { true })
+    return SessionMessageSide(
+        store = store,
+        client = client,
+        handler = DeviceSessionMessageHandler(identity, coordinator),
+    )
+}
+
+private enum class TestDeviceSessionCarrier {
+    ContinuousByteStream,
+    WebRtcDataChannel,
+}
+
+private class DeviceSessionPeerTestPair(
+    private val carrier: TestDeviceSessionCarrier = TestDeviceSessionCarrier.ContinuousByteStream,
+) {
     private val plan = DeviceSessionWindowPlan(
         sessionWindowBytes = 2 * 1024 * 1024,
         streamWindowBytes = DEVICE_SESSION_MAX_PAYLOAD_BYTES,
         maxFileStreams = 8,
     )
-    private val clientTransport = DeviceSessionTransport(
-        channel = TestDeviceSessionByteChannel(serverToClient, clientToServer),
-        sendPlan = plan,
-        isClient = true,
-    )
-    private val serverTransport = DeviceSessionTransport(
-        channel = TestDeviceSessionByteChannel(clientToServer, serverToClient),
-        sendPlan = plan,
-        isClient = false,
-    )
-    private val client = DeviceSessionPeer(
-        transport = clientTransport,
-        receivePlan = plan,
-        role = DeviceSessionEndpointRole.Client,
-    )
-    private val server = DeviceSessionPeer(
-        transport = serverTransport,
-        receivePlan = plan,
-        role = DeviceSessionEndpointRole.Server,
-    )
 
     suspend fun <T> use(block: suspend (DeviceSessionPeer, DeviceSessionPeer) -> T): T = coroutineScope {
+        val (clientChannel, serverChannel) = createChannels(this)
+        val client = DeviceSessionPeer(
+            transport = DeviceSessionTransport(clientChannel, plan, plan, isClient = true),
+            receivePlan = plan,
+            role = DeviceSessionEndpointRole.Client,
+        )
+        val server = DeviceSessionPeer(
+            transport = DeviceSessionTransport(serverChannel, plan, plan, isClient = false),
+            receivePlan = plan,
+            role = DeviceSessionEndpointRole.Server,
+        )
         client.start(this)
         server.start(this)
         try {
@@ -540,6 +933,67 @@ private class DeviceSessionPeerTestPair {
             client.close()
             server.close()
         }
+    }
+
+    private fun createChannels(scope: CoroutineScope): Pair<DeviceSessionByteChannel, DeviceSessionByteChannel> {
+        return when (carrier) {
+            TestDeviceSessionCarrier.ContinuousByteStream -> {
+                val clientToServer = Channel<ByteArray>(Channel.UNLIMITED)
+                val serverToClient = Channel<ByteArray>(Channel.UNLIMITED)
+                Pair(
+                    TestDeviceSessionByteChannel(serverToClient, clientToServer),
+                    TestDeviceSessionByteChannel(clientToServer, serverToClient),
+                )
+            }
+            TestDeviceSessionCarrier.WebRtcDataChannel -> {
+                val client = TestSessionDataChannel()
+                val server = TestSessionDataChannel()
+                client.connect(server)
+                server.connect(client)
+                Pair(
+                    WebRtcDeviceSessionByteChannel(client, scope),
+                    WebRtcDeviceSessionByteChannel(server, scope),
+                )
+            }
+        }
+    }
+}
+
+private class TestSessionDataChannel : WebRtcDataChannel {
+    private val incoming = Channel<ByteArray>(capacity = 512)
+    private val openEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    private val closeEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    private var peer: TestSessionDataChannel? = null
+    private var open = true
+
+    override val label: String = WEB_RTC_DEVICE_SESSION_CHANNEL_LABEL
+    override val state: WebRtcDataChannelState
+        get() = if (open) WebRtcDataChannelState.Open else WebRtcDataChannelState.Closed
+    override val bufferedAmount: Long = 0L
+    override val onOpen: Flow<Unit> = openEvents.asSharedFlow()
+    override val onClose: Flow<Unit> = closeEvents.asSharedFlow()
+    override val onMessage: Flow<ByteArray> = incoming.receiveAsFlow()
+
+    fun connect(peer: TestSessionDataChannel) {
+        this.peer = peer
+    }
+
+    override fun send(data: ByteArray): Boolean {
+        if (!open) return false
+        val target = peer?.takeIf { it.open } ?: return false
+        return target.incoming.trySend(data.copyOf()).isSuccess
+    }
+
+    override fun close() {
+        closeLocal(notifyPeer = true)
+    }
+
+    private fun closeLocal(notifyPeer: Boolean) {
+        if (!open) return
+        open = false
+        incoming.close()
+        closeEvents.tryEmit(Unit)
+        if (notifyPeer) peer?.closeLocal(notifyPeer = false)
     }
 }
 

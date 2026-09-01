@@ -23,6 +23,11 @@ class DeviceConnectProtocolTest {
                 type = DeviceType.JVM,
             ),
             authorizationMode = DeviceConnectAuthorizationMode.STANDARD,
+            bootstrapAuthorization = DeviceSessionBootstrapAuthorization(
+                type = DeviceSessionBootstrapAuthorizationType.WEB_RTC_PREAPPROVED,
+                opaqueAuthorization = "opaque-authorization",
+                connectionAttemptId = "attempt-1",
+            ),
             identityProof = DeviceIdentityProof(
                 version = DEVICE_IDENTITY_PROOF_VERSION,
                 purpose = DEVICE_CONNECT_IDENTITY_PURPOSE,
@@ -47,6 +52,12 @@ class DeviceConnectProtocolTest {
         assertEquals("device", decodedRequest.device.id)
         assertEquals("AABBCC", decodedRequest.identityProof?.fingerprintSha256)
         assertEquals(DEVICE_CONNECT_IDENTITY_PURPOSE, decodedRequest.identityProof?.purpose)
+        assertEquals(
+            DeviceSessionBootstrapAuthorizationType.WEB_RTC_PREAPPROVED,
+            decodedRequest.bootstrapAuthorization?.type,
+        )
+        assertEquals("opaque-authorization", decodedRequest.bootstrapAuthorization?.opaqueAuthorization)
+        assertEquals("attempt-1", decodedRequest.bootstrapAuthorization?.connectionAttemptId)
         assertEquals(DeviceConnectType.APPROVED, decodedResponse.connectType)
         assertEquals("token", decodedResponse.token)
         assertEquals(DeviceConnectAuthorizationMode.STANDARD, decodedResponse.authorizationMode)

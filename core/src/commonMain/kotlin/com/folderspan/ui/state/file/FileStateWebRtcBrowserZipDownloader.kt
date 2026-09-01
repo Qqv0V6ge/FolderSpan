@@ -9,9 +9,9 @@ import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.device.Device
 import com.folderspan.data.main.device.DeviceType
 import com.folderspan.extensions.pathLevel
-import com.folderspan.service.file.resolveWebRtcRpcCopyPipelineConfig
+import com.folderspan.service.file.DeviceFileClient
 import com.folderspan.service.operation.TraversalScanProgress
-import com.folderspan.service.webrtc.client.WebRtcDeviceFileClient
+import com.folderspan.service.webrtc.controller.core.IncomingFileChunkWriter
 import com.folderspan.service.webrtc.download.WebRtcBrowserDownloadRegistry
 import com.folderspan.service.webrtc.download.WebRtcBrowserZipFileWriter
 import com.folderspan.service.webrtc.download.webRtcBrowserZipExpectedEntryCount
@@ -32,7 +32,7 @@ internal class FileStateWebRtcBrowserZipDownloader(
     private fun findWebRtcDeviceForDownload(file: FileSimpleInfo): Device? {
         if (file.protocol != FileProtocol.Device || file.protocolId.isBlank()) return null
         return deviceForProtocolId(file.protocolId)
-            ?.takeIf { device -> device.fileClient is WebRtcDeviceFileClient }
+            ?.takeIf { device -> device.fileClient != null }
     }
 
     fun shouldUseBrowserZipDownload(file: FileSimpleInfo): Boolean =
@@ -151,7 +151,7 @@ internal class FileStateWebRtcBrowserZipDownloader(
             ?: return Result.failure(
                 DeviceEndpointUnavailableException(AppStrings.message_task_source_device_disconnected)
             )
-        val webRtcClient = device.fileClient as? WebRtcDeviceFileClient
+        val fileClient = device.fileClient
             ?: return Result.failure(
                 DeviceEndpointUnavailableException(AppStrings.message_task_source_device_webrtc_disabled)
             )
@@ -180,7 +180,7 @@ internal class FileStateWebRtcBrowserZipDownloader(
             ) ?: return Result.failure(IllegalStateException(AppStrings.ui_current_browser_does_not_support_zip_download))
             var transferredFiles = 0
             val zipTotalBytes = webRtcZipTotalFileBytes(files)
-            val transferChunkSize = resolveWebRtcRpcCopyPipelineConfig().chunkSize
+            val transferChunkSize = fileClient.transferStatus().recommendedChunkBytes
             taskState.beginRuntimeByteMetrics(task, zipTotalBytes)
             taskState.putRuntimeParallelCount(task, 1)
             taskState.putValue(task, "progressCur", "0")
@@ -205,13 +205,13 @@ internal class FileStateWebRtcBrowserZipDownloader(
                     val relativePath = webRtcZipRelativePath(root, source, separator).ifBlank { source.name }
                     taskState.putResult(task, source.path, AppStrings.ui_packing)
                     taskState.startRuntimeByteItem(task, source.path, source.size.coerceAtLeast(0L))
-                    val streamRequestId = "webrtc-zip:${task.key}:${source.path.hashCode()}"
                     val writer = WebRtcBrowserZipFileWriter(zipSession, relativePath)
                     val startMs = Clock.System.now().toEpochMilliseconds()
                     val rateSampler = TaskProgressRateSampler(initialAt = startMs)
-                    val result = webRtcClient.downloadRemoteFile(
+                    val result = downloadSessionFile(
+                        client = fileClient,
                         source = source,
-                        destPath = relativePath,
+                        writer = writer,
                         onProgress = { transferredBytes, totalBytes ->
                             val normalizedTotal = totalBytes.takeIf { bytes -> bytes > 0L }
                                 ?: source.size.coerceAtLeast(0L)
@@ -234,8 +234,6 @@ internal class FileStateWebRtcBrowserZipDownloader(
                                 )
                             )
                         },
-                        requestId = streamRequestId,
-                        writer = writer,
                     )
                     if (result.isFailure || !result.getOrDefault(false)) {
                         return result
@@ -272,7 +270,7 @@ internal class FileStateWebRtcBrowserZipDownloader(
             ?: return Result.failure(
                 DeviceEndpointUnavailableException(AppStrings.message_task_source_device_disconnected)
             )
-        val webRtcClient = device.fileClient as? WebRtcDeviceFileClient
+        val fileClient = device.fileClient
             ?: return Result.failure(
                 DeviceEndpointUnavailableException(AppStrings.message_task_source_device_webrtc_disabled)
             )
@@ -337,7 +335,7 @@ internal class FileStateWebRtcBrowserZipDownloader(
             ) ?: return Result.failure(IllegalStateException(AppStrings.ui_current_browser_does_not_support_zip_download))
             var transferredFiles = 0
             val zipTotalBytes = webRtcZipTotalFileBytes(fileEntries.map { (source, _) -> source })
-            val transferChunkSize = resolveWebRtcRpcCopyPipelineConfig().chunkSize
+            val transferChunkSize = fileClient.transferStatus().recommendedChunkBytes
             taskState.beginRuntimeByteMetrics(task, zipTotalBytes)
             taskState.putRuntimeParallelCount(task, 1)
             taskState.putValue(task, "progressCur", "0")
@@ -354,13 +352,13 @@ internal class FileStateWebRtcBrowserZipDownloader(
                     ensureTaskRunning(task)
                     taskState.putResult(task, source.path, AppStrings.ui_packing)
                     taskState.startRuntimeByteItem(task, source.path, source.size.coerceAtLeast(0L))
-                    val streamRequestId = "webrtc-zip:${task.key}:${source.path.hashCode()}:${relativePath.hashCode()}"
                     val writer = WebRtcBrowserZipFileWriter(zipSession, relativePath)
                     val startMs = Clock.System.now().toEpochMilliseconds()
                     val rateSampler = TaskProgressRateSampler(initialAt = startMs)
-                    val result = webRtcClient.downloadRemoteFile(
+                    val result = downloadSessionFile(
+                        client = fileClient,
                         source = source,
-                        destPath = relativePath,
+                        writer = writer,
                         onProgress = { transferredBytes, totalBytes ->
                             val normalizedTotal = totalBytes.takeIf { bytes -> bytes > 0L }
                                 ?: source.size.coerceAtLeast(0L)
@@ -383,8 +381,6 @@ internal class FileStateWebRtcBrowserZipDownloader(
                                 ),
                             )
                         },
-                        requestId = streamRequestId,
-                        writer = writer,
                     )
                     if (result.isFailure || !result.getOrDefault(false)) {
                         return result
@@ -412,5 +408,43 @@ internal class FileStateWebRtcBrowserZipDownloader(
         }
     }
 
-
+    private suspend fun downloadSessionFile(
+        client: DeviceFileClient,
+        source: FileSimpleInfo,
+        writer: IncomingFileChunkWriter,
+        onProgress: suspend (transferredBytes: Long, totalBytes: Long) -> Unit,
+    ): Result<Boolean> {
+        val totalBytes = source.size.coerceAtLeast(0L)
+        var offset = 0L
+        return runCatching {
+            val read = client.readStream(
+                path = source.path,
+                startOffset = 0L,
+                endOffset = totalBytes,
+            ) { chunk ->
+                if (chunk.isEmpty()) return@readStream
+                check(offset <= totalBytes - chunk.size.toLong()) {
+                    AppStrings.ui_length_of_the_read_data_does_not_match_the_request_range
+                }
+                val written = writer.writeChunk(
+                    path = source.path,
+                    fileSize = totalBytes,
+                    data = chunk,
+                    offset = offset,
+                ).getOrThrow()
+                check(written) { AppStrings.ui_write_failed }
+                offset += chunk.size
+                onProgress(offset, totalBytes)
+            }.getOrThrow()
+            check(read) { AppStrings.ui_read_failed }
+            check(offset == totalBytes) {
+                AppStrings.ui_length_of_the_read_data_does_not_match_the_request_range
+            }
+            val committed = writer.commit(source.path, totalBytes).getOrThrow()
+            check(committed) { AppStrings.ui_write_failed }
+            true
+        }.onFailure {
+            writer.cleanup(source.path)
+        }
+    }
 }

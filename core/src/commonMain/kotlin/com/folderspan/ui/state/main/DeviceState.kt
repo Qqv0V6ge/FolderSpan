@@ -64,13 +64,11 @@ import com.folderspan.service.path.DevicePathService
 import com.folderspan.service.session.DeviceLanBeaconListener
 import com.folderspan.service.session.DeviceLanBeacons
 import com.folderspan.service.session.DeviceSessionClientManager
+import com.folderspan.service.session.DeviceSessionBootstrapAuthorizationRegistry
 import com.folderspan.service.session.identifyDeviceSessionEndpoint
 import com.folderspan.service.session.resolveLanBeaconLocalHosts
 import com.folderspan.service.session.shouldAcceptLanBeacon
 import com.folderspan.service.session.usesTriggeredDeviceDiscovery
-import com.folderspan.service.webrtc.client.WebRtcDeviceBookmarkClient
-import com.folderspan.service.webrtc.client.WebRtcDeviceFileClient
-import com.folderspan.service.webrtc.client.WebRtcDevicePathClient
 import com.folderspan.service.webrtc.controller.MultiPeerWebRtcController
 import com.folderspan.service.webrtc.controller.core.WebRtcConnectRequestEvent
 import com.folderspan.service.webrtc.controller.core.WebRtcPeerSessionSummary
@@ -123,6 +121,7 @@ data class HttpDeviceConnectionFailure(
 private data class PendingWebRtcConnectRequest(
     val peer: SignalingDevice,
     val controller: MultiPeerWebRtcController,
+    val connectionAttemptId: String,
 )
 
 internal enum class DeviceAddressConnectMode {
@@ -263,12 +262,8 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
             .sortedWith(compareBy<DeviceMessageEndpointIdentity> { it.transport.name }.thenBy { it.connectionId })
 
     fun resolveDeviceMessageEndpoint(device: SocketDevice): DeviceMessageEndpointIdentity? {
-        val transport = when (device.transportType) {
-            DeviceTransportType.Session -> DeviceMessageTransport.Session
-            DeviceTransportType.WebRtc -> DeviceMessageTransport.WebRtc
-        }
         return deviceMessageLiveEndpoints.value.singleOrNull { identity ->
-            identity.peerDeviceId == device.id && identity.transport == transport
+            identity.peerDeviceId == device.id && identity.transport == DeviceMessageTransport.Session
         }
     }
 
@@ -361,37 +356,11 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
     private val httpWebRtcDiscoveryClient = HttpWebRtcDiscoveryClient(client)
     private val webRtcController = MultiPeerWebRtcController(
         scope = mainScope,
-        pathService = DevicePathService(deviceCertificateState),
-        bookmarkService = DeviceBookmarkService(deviceCertificateState),
-        fileService = DeviceFileService(deviceCertificateState),
-        fileCopyService = DeviceFileCopyService(deviceCertificateState),
-        themeProvider = { isDark ->
-            val colorScheme = mainState.currentColorSchemes.value?.let { schemes ->
-                if (isDark) schemes.dark else schemes.light
-            } ?: getDefaultColorScheme(isDark)
-            DeviceThemeResponse(colorScheme = colorScheme.toSerializable())
-        },
         deviceMessageEndpointRegistry = deviceMessageEndpointRegistry,
         incomingDeviceMessageCoordinator = incomingDeviceMessageCoordinator,
     )
     private val browserWebRtcController = MultiPeerWebRtcController(
         scope = mainScope,
-        pathService = DevicePathService(deviceCertificateState),
-        bookmarkService = DeviceBookmarkService(deviceCertificateState),
-        fileService = DeviceFileService(deviceCertificateState),
-        fileCopyService = DeviceFileCopyService(deviceCertificateState),
-        themeProvider = { isDark ->
-            val colorScheme = mainState.currentColorSchemes.value?.let { schemes ->
-                if (isDark) schemes.dark else schemes.light
-            } ?: getDefaultColorScheme(isDark)
-            DeviceThemeResponse(colorScheme = colorScheme.toSerializable())
-        },
-        incomingFileChunkWriterFactory = { finalPath, _, _, _ ->
-            WebRtcBrowserDownloadRegistry.createFileWriter(
-                fileName = finalPath.replace('\\', '/').substringAfterLast('/').ifBlank { "download.bin" },
-                mimeType = null,
-            )
-        },
         deviceMessageEndpointRegistry = deviceMessageEndpointRegistry,
         incomingDeviceMessageCoordinator = incomingDeviceMessageCoordinator,
     )
@@ -525,7 +494,9 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
     val connectionRequest = mutableStateMapOf<String, Pair<DeviceConnectType, Long>>()
     val connectionRequestsMissingNotification = mutableStateMapOf<String, Long>()
     private val pendingWebRtcConnectRequests = mutableMapOf<String, PendingWebRtcConnectRequest>()
-    private val webRtcIssuedTokens = mutableMapOf<String, String>()
+    internal val deviceSessionBootstrapAuthorizationRegistry =
+        DeviceSessionBootstrapAuthorizationRegistry()
+    private val webRtcIssuedBootstrapAuthorizations = mutableMapOf<String, String>()
 
     fun updateConnectionRequest(
         deviceId: String,
@@ -560,8 +531,11 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
                     DeviceConnectType.APPROVED,
                     DeviceConnectType.AUTO_CONNECT -> {
                         mainScope.launch {
-                            val authToken = issueWebRtcApprovalToken(peer.id)
-                            if (authToken.isNullOrBlank()) {
+                            val authorization = issueWebRtcBootstrapAuthorization(
+                                deviceId = peer.id,
+                                connectionAttemptId = request.connectionAttemptId,
+                            )
+                            if (authorization == null) {
                                 LogKit.w(AppStrings.ui_webrtc_connection_approval_failed_failed_generate_access_token_device.format(arg0 = peer.id))
                                 updateConnectionRequest(
                                     deviceId = peer.id,
@@ -571,7 +545,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
                                 )
                                 return@launch
                             }
-                            request.controller.approveConnectRequest(peer.id, authToken)
+                            request.controller.approveConnectRequest(peer.id, authorization)
                         }
                     }
 
@@ -929,7 +903,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
 
             DeviceTransportType.WebRtc -> {
                 disconnectWebRtcPeer(device.id)
-                revokeWebRtcApprovalToken(device.id)
+                revokeWebRtcBootstrapAuthorization(device.id)
                 updateSocketDeviceConnectType(device, ConnectType.UnConnect)
                 true
             }
@@ -1291,7 +1265,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
         withContext(Dispatchers.Main) {
             if (!accountAuthorizedDeviceIds.remove(deviceKey)) return@withContext
             deviceCertificateState.removeDeviceToken(deviceKey)
-            revokeWebRtcApprovalToken(deviceKey)
+            revokeWebRtcBootstrapAuthorization(deviceKey)
             remoteDeviceConnections.remove(deviceKey)
             if (disconnect) {
                 socketDevices.filter { item -> item.id == deviceKey }.toList().forEach(::disconnectSocketDevice)
@@ -1578,7 +1552,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
         if (removedIds.isNotEmpty()) {
             removedIds.forEach { deviceId ->
                 pendingWebRtcConnectRequests.remove(deviceId)
-                revokeWebRtcApprovalToken(deviceId)
+                revokeWebRtcBootstrapAuthorization(deviceId)
             }
             socketDevices.removeAll { item ->
                 item.transportType == DeviceTransportType.WebRtc && item.id !in peerIds
@@ -1643,6 +1617,9 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
     }
 
     private fun SocketDevice.toConnectedWebRtcDevice(controller: MultiPeerWebRtcController = webRtcController): Device {
+        val clients = checkNotNull(controller.deviceSessionClients(id)) {
+            "WebRTC Device Session clients are not ready for $id"
+        }
         return Device(
             id = id,
             name = name.ifBlank { id },
@@ -1650,9 +1627,9 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
             host = mutableMapOf(),
             type = type,
             token = token,
-            pathClient = WebRtcDevicePathClient(controller, id),
-            bookmarkClient = WebRtcDeviceBookmarkClient(controller, id),
-            fileClient = WebRtcDeviceFileClient(controller, id),
+            pathClient = clients,
+            bookmarkClient = clients,
+            fileClient = clients,
         )
     }
 
@@ -1660,7 +1637,10 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
         peerStates: List<WebRtcPeerSessionSummary>,
         controller: MultiPeerWebRtcController
     ) {
-        val connectedPeers = peerStates.filter { item -> item.status == WebRtcConnectionStatus.Connected }
+        val connectedPeers = peerStates.filter { item ->
+            item.status == WebRtcConnectionStatus.Connected &&
+                controller.deviceSessionClients(item.peer.id) != null
+        }
         val connectedIds = connectedPeers.mapTo(mutableSetOf()) { item -> item.peer.id }
 
         devices.removeAll { item ->
@@ -1711,12 +1691,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
     }
 
     private fun Device.isWebRtcDesk(): Boolean {
-        return host.isEmpty() &&
-            (
-                pathClient is WebRtcDevicePathClient ||
-                    bookmarkClient is WebRtcDeviceBookmarkClient ||
-                    fileClient is WebRtcDeviceFileClient
-                )
+        return host.isEmpty()
     }
 
     private suspend fun handleIncomingWebRtcConnectRequest(
@@ -1734,19 +1709,24 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
                 controller.rejectConnectRequest(peer.id)
                 return
             }
-            val authToken = issueWebRtcApprovalToken(
+            val authorization = issueWebRtcBootstrapAuthorization(
                 deviceId = peer.id,
+                connectionAttemptId = event.connectionAttemptId,
                 allowDefaultRole = true,
                 sharePathScope = grant.pathScope,
             )
-            if (authToken.isNullOrBlank()) {
+            if (authorization == null) {
                 controller.rejectConnectRequest(peer.id, AppStrings.ui_no_available_permissions_configured)
             } else {
-                controller.approveConnectRequest(peer.id, authToken)
+                controller.approveConnectRequest(peer.id, authorization)
             }
             return
         }
-        pendingWebRtcConnectRequests[peer.id] = PendingWebRtcConnectRequest(peer, controller)
+        pendingWebRtcConnectRequests[peer.id] = PendingWebRtcConnectRequest(
+            peer = peer,
+            controller = controller,
+            connectionAttemptId = event.connectionAttemptId,
+        )
         val currentConnectType = controller.peerSessionStates.value
             .firstOrNull { item -> item.peer.id == peer.id }
             ?.status
@@ -1758,12 +1738,15 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
         when (connectDecision) {
             WebRtcConnectDecision.Approve -> {
                 pendingWebRtcConnectRequests.remove(peer.id)
-                val authToken = issueWebRtcApprovalToken(peer.id)
-                if (authToken.isNullOrBlank()) {
+                val authorization = issueWebRtcBootstrapAuthorization(
+                    deviceId = peer.id,
+                    connectionAttemptId = event.connectionAttemptId,
+                )
+                if (authorization == null) {
                     LogKit.w(AppStrings.ui_webrtc_auto_approval_failed_failed_generate_access_token_device.format(arg0 = peer.id))
                     controller.rejectConnectRequest(peer.id, AppStrings.ui_no_available_permissions_configured)
                 } else {
-                    controller.approveConnectRequest(peer.id, authToken)
+                    controller.approveConnectRequest(peer.id, authorization)
                 }
             }
 
@@ -1791,14 +1774,25 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
         if (queriedDevice?.connectionType == DeviceConnectType.PERMANENTLY_BANNED) {
             return WebRtcConnectDecision.Reject
         }
+        if (
+            queriedDevice?.connectionType == DeviceConnectType.AUTO_CONNECT ||
+            deviceId in accountAuthorizedDeviceIds ||
+            SettingsUtils.getBoolean(
+                SettingsUtils.KEY_FILE_SHARE_AUTO_AUTHORIZE_DEVICE_CONNECT,
+                false,
+            )
+        ) {
+            return WebRtcConnectDecision.Approve
+        }
         return WebRtcConnectDecision.Waiting
     }
 
-    private suspend fun issueWebRtcApprovalToken(
+    private suspend fun issueWebRtcBootstrapAuthorization(
         deviceId: String,
+        connectionAttemptId: String,
         allowDefaultRole: Boolean = false,
         sharePathScope: DeviceSharePathScope? = null,
-    ): String? {
+    ): DeviceSessionBootstrapAuthorization? {
         val queriedDevice = database.deviceConnectQueries
             .queryByIdAndCategory(deviceId, DeviceCategory.SERVER)
             .executeAsOneOrNullAwait()
@@ -1810,6 +1804,10 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
                 )
             }
 
+            deviceId in accountAuthorizedDeviceIds -> resolveAutoAuthorizeRoleId(
+                SettingsUtils.getLong(SettingsUtils.KEY_FILE_SHARE_AUTO_AUTHORIZE_ROLE_ID, 2L)
+            )
+
             allowDefaultRole -> resolveAutoAuthorizeRoleId(
                 SettingsUtils.getLong(SettingsUtils.KEY_FILE_SHARE_AUTO_AUTHORIZE_ROLE_ID, 2L)
             )
@@ -1817,29 +1815,27 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
             else -> null
         } ?: return null
 
-        val token = 32.randomString()
-        webRtcIssuedTokens.put(deviceId, token)?.let { previous ->
-            deviceCertificateState.removeToken(previous)
-        }
-        deviceCertificateState.setDeviceTokenAndPermission(
-            deviceId = deviceId,
-            token = token,
+        val authorization = deviceSessionBootstrapAuthorizationRegistry.issue(
+            initiatorDeviceId = deviceId,
+            targetDeviceId = getSocketDevice().id,
+            connectionAttemptId = connectionAttemptId,
             roleId = roleId,
-            fingerprint = DeviceTokenFingerprint(
-                deviceId = deviceId,
-                clientIp = null,
-                userAgent = null,
-            ),
+            sharePathScope = sharePathScope,
         )
-        if (sharePathScope != null) {
-            deviceCertificateState.setDeviceSharePathScope(token, sharePathScope)
+        webRtcIssuedBootstrapAuthorizations.put(
+            deviceId,
+            authorization.opaqueAuthorization,
+        )?.let { previous ->
+            deviceSessionBootstrapAuthorizationRegistry.revoke(previous)
         }
-        return token
+        return authorization
     }
 
-    private fun revokeWebRtcApprovalToken(deviceId: String) {
-        webRtcIssuedTokens.remove(deviceId)?.let { token ->
-            deviceCertificateState.removeToken(token)
+    private fun revokeWebRtcBootstrapAuthorization(deviceId: String) {
+        webRtcIssuedBootstrapAuthorizations.remove(deviceId)?.let { authorization ->
+            mainScope.launch {
+                deviceSessionBootstrapAuthorizationRegistry.revoke(authorization)
+            }
         }
     }
 
@@ -2247,7 +2243,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
         allowDeviceShareConnection.remove(deviceId)
         shareGrantExpiryJobs.remove(deviceId)?.cancel()
         deviceCertificateState.removeDeviceToken(deviceId)
-        revokeWebRtcApprovalToken(deviceId)
+        revokeWebRtcBootstrapAuthorization(deviceId)
         shareRequestDevices.remove(deviceId)
         // 清理状态与数据，恢复为未开始
         val shareState = fileShareState

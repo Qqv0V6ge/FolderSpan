@@ -1,7 +1,6 @@
 package com.folderspan.data.main.device
 
 import com.folderspan.utils.FileAccessPermission
-import com.folderspan.PlatformType
 import com.folderspan.data.file.FileInfo
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
@@ -35,7 +34,6 @@ import com.folderspan.service.operation.resolveTraversalParallelism
 import com.folderspan.service.operation.resolveTraversalRuntimeMaxParallelism
 import com.folderspan.service.path.DevicePathClient
 import com.folderspan.service.session.DEVICE_SESSION_MAX_PAYLOAD_BYTES
-import com.folderspan.service.webrtc.client.WebRtcDeviceFileClient
 import com.folderspan.ui.state.file.DrawerBookmark
 import com.folderspan.ui.state.file.DrawerBookmarkType
 import com.folderspan.ui.state.main.*
@@ -329,65 +327,47 @@ data class Device(
             ?: throw DeviceEndpointUnavailableException(AppStrings.message_task_device_disconnected)
         }
 
-        private fun Device.requiresTransportAgnosticCopy(): Boolean {
-            return fileClient != null && (host.isEmpty() || fileClient !is FileRouteClient)
-        }
-
         private fun resolveTransportPipelineConfig(
             sourceDevice: Device?,
             targetDevice: Device?,
         ): DeviceTransportPipelineConfig {
-            val isWebRtcTransport = listOfNotNull(sourceDevice, targetDevice)
-                .any { it.requiresTransportAgnosticCopy() }
-            return if (isWebRtcTransport) {
-                resolveWebRtcRpcCopyPipelineConfig()
-            } else {
-                val sourceStatus = sourceDevice
-                    ?.peekTransferFileClient()
-                    ?.takeUnless { client -> client is WebRtcDeviceFileClient }
-                    ?.transferStatus()
-                    ?.clamped()
-                val targetStatus = targetDevice
-                    ?.peekTransferFileClient()
-                    ?.takeUnless { client -> client is WebRtcDeviceFileClient }
-                    ?.transferStatus()
-                    ?.clamped()
-                val statuses = listOfNotNull(sourceStatus, targetStatus)
-                val runtimePlan = HttpTransferRuntimeTuning.plan(
-                    maxChunkBytes = DEVICE_DIRECT_MAX_LENGTH,
-                    maxParallelRequests = HttpRouteClientManager.DEVICE_DIRECT_MAX_PARALLEL_REQUESTS,
-                )
-                val chunkSize = (
-                    statuses.map { status -> status.recommendedChunkBytes } +
-                        runtimePlan.recommendedChunkBytes
-                    ).minOrNull() ?: runtimePlan.recommendedChunkBytes
-                val safeChunkSize = chunkSize.coerceIn(1, DEVICE_DIRECT_MAX_LENGTH)
-                val memoryBound = (HttpRouteClientManager.DEVICE_DIRECT_MAX_IN_FLIGHT_BYTES / safeChunkSize.toLong())
-                    .coerceAtLeast(1L)
-                    .coerceAtMost(HttpRouteClientManager.DEVICE_DIRECT_MAX_PARALLEL_REQUESTS.toLong())
-                    .toInt()
-                fun boundedParallelism(requested: Int?): Int {
-                    val candidate = requested ?: HttpRouteClientManager.DEVICE_DIRECT_MAX_PARALLEL_REQUESTS
-                    return minOf(
-                        candidate.coerceAtLeast(1),
-                        memoryBound,
-                        runtimePlan.recommendedParallelRequests,
-                    )
-                }
-                val queueDepth = minOf(
-                    HttpRouteClientManager.DEVICE_DIRECT_PREFETCH_QUEUE_DEPTH,
+            val sourceStatus = sourceDevice?.peekTransferFileClient()?.transferStatus()?.clamped()
+            val targetStatus = targetDevice?.peekTransferFileClient()?.transferStatus()?.clamped()
+            val statuses = listOfNotNull(sourceStatus, targetStatus)
+            val runtimePlan = HttpTransferRuntimeTuning.plan(
+                maxChunkBytes = DEVICE_DIRECT_MAX_LENGTH,
+                maxParallelRequests = HttpRouteClientManager.DEVICE_DIRECT_MAX_PARALLEL_REQUESTS,
+            )
+            val chunkSize = (
+                statuses.map { status -> status.recommendedChunkBytes } +
+                    runtimePlan.recommendedChunkBytes
+                ).minOrNull() ?: runtimePlan.recommendedChunkBytes
+            val safeChunkSize = chunkSize.coerceIn(1, DEVICE_DIRECT_MAX_LENGTH)
+            val memoryBound = (HttpRouteClientManager.DEVICE_DIRECT_MAX_IN_FLIGHT_BYTES / safeChunkSize.toLong())
+                .coerceAtLeast(1L)
+                .coerceAtMost(HttpRouteClientManager.DEVICE_DIRECT_MAX_PARALLEL_REQUESTS.toLong())
+                .toInt()
+            fun boundedParallelism(requested: Int?): Int {
+                val candidate = requested ?: HttpRouteClientManager.DEVICE_DIRECT_MAX_PARALLEL_REQUESTS
+                return minOf(
+                    candidate.coerceAtLeast(1),
                     memoryBound,
                     runtimePlan.recommendedParallelRequests,
-                ).coerceAtLeast(1)
-                DeviceTransportPipelineConfig(
-                    chunkSize = safeChunkSize,
-                    readParallelism = boundedParallelism(sourceStatus?.recommendedParallelRequests),
-                    writeParallelism = sameTargetFileWriteParallelism(
-                        boundedParallelism(targetStatus?.recommendedParallelRequests)
-                    ),
-                    queueDepth = queueDepth,
                 )
             }
+            val queueDepth = minOf(
+                HttpRouteClientManager.DEVICE_DIRECT_PREFETCH_QUEUE_DEPTH,
+                memoryBound,
+                runtimePlan.recommendedParallelRequests,
+            ).coerceAtLeast(1)
+            return DeviceTransportPipelineConfig(
+                chunkSize = safeChunkSize,
+                readParallelism = boundedParallelism(sourceStatus?.recommendedParallelRequests),
+                writeParallelism = sameTargetFileWriteParallelism(
+                    boundedParallelism(targetStatus?.recommendedParallelRequests)
+                ),
+                queueDepth = queueDepth,
+            )
         }
 
         private suspend fun ensureTransportCopyActive(
@@ -492,202 +472,9 @@ data class Device(
                 }
             }
 
-            // For small files, skip stream-channel transfer and fall through to the RPC
-            // pipeline.  Creating / destroying dedicated SCTP streams for every small file
-            // in a folder copy causes delivery failures on some WebRTC stacks.
-            val sourceWebRtcClient = sourceDevice?.resolveTransferFileClient() as? WebRtcDeviceFileClient
-            val targetWebRtcClient = targetDevice?.resolveTransferFileClient() as? WebRtcDeviceFileClient
-            val webRtcStreamFileThreshold = if (PlatformType == DeviceType.JS && sourceWebRtcClient != null && targetDevice == null) {
-                1L
-            } else {
-                256L * 1024L
-            }
-            if (sourceWebRtcClient != null && targetDevice == null && file.size >= webRtcStreamFileThreshold) {
-                ensureRunning()
-                val startMs = Clock.System.now().toEpochMilliseconds()
-                val rateSampler = TaskProgressRateSampler(initialAt = startMs)
-                val streamRequestId = "webrtc-stream:${task.key}:${sourcePath.hashCode()}:${targetPath.hashCode()}"
-                val controlMonitor = launchDeviceControlMonitor {
-                    var lastPaused: Boolean? = null
-                    while (isActive) {
-                        if (taskState.isTaskCancelled(task.key)) {
-                            runCatching {
-                                sourceWebRtcClient.cancelTransfer(streamRequestId, AppStrings.message_task_cancelled)
-                            }
-                            break
-                        }
-                        val paused = taskState.isTaskPaused(task.key)
-                        if (lastPaused != paused) {
-                            if (paused) {
-                                taskState.putResult(task, targetPath, TASK_REMOTE_PAUSE_REQUEST_MESSAGE)
-                                val result = runCatching {
-                                    sourceWebRtcClient.pauseTransfer(streamRequestId)
-                                }.getOrNull()
-                                if (result?.isSuccess == true && result.getOrDefault(false)) {
-                                    taskState.putResult(task, targetPath, TASK_REMOTE_PAUSE_WAITING_MESSAGE)
-                                } else {
-                                    taskState.putResult(
-                                        task,
-                                        targetPath,
-                                        result?.exceptionOrNull()?.message ?: TASK_REMOTE_PAUSE_FAILURE_MESSAGE
-                                    )
-                                }
-                            } else if (lastPaused != null) {
-                                taskState.putResult(task, targetPath, TASK_REMOTE_RESUME_REQUEST_MESSAGE)
-                                val result = runCatching {
-                                    sourceWebRtcClient.resumeTransfer(streamRequestId)
-                                }.getOrNull()
-                                if (result?.isSuccess == true && result.getOrDefault(false)) {
-                                    taskState.putResult(task, targetPath, TASK_REMOTE_RESUME_WAITING_MESSAGE)
-                                } else {
-                                    taskState.putResult(
-                                        task,
-                                        targetPath,
-                                        result?.exceptionOrNull()?.message ?: TASK_REMOTE_RESUME_FAILURE_MESSAGE
-                                    )
-                                }
-                            }
-                            lastPaused = paused
-                        }
-                        delay(100.milliseconds)
-                    }
-                }
-                return try {
-                    sourceWebRtcClient.downloadRemoteFile(
-                        file.withCopy(path = sourcePath),
-                        targetPath,
-                        onProgress = { transferredBytes, totalBytes ->
-                            val now = Clock.System.now().toEpochMilliseconds()
-                            val rateSample = rateSampler.update(
-                                completed = transferredBytes,
-                                total = totalBytes,
-                                now = now,
-                                force = totalBytes in 1..transferredBytes,
-                            )
-                            val chunkCount = calculateDeviceTransportChunkCount(totalBytes, resolveWebRtcRpcCopyChunkSize())
-                            val completedChunks = if (transferredBytes <= 0L) 0 else
-                                calculateDeviceTransportChunkCount(transferredBytes, resolveWebRtcRpcCopyChunkSize())
-                                    .coerceAtMost(chunkCount)
-                            taskState.putValue(task, "path", targetPath)
-                            updateTaskChunkProgress(
-                                progressCur = completedChunks.toString(),
-                                progressMax = chunkCount.toString(),
-                            )
-                            taskState.putResult(
-                                task,
-                                targetPath,
-                                AppStrings.message_task_progress_with_metrics.format(
-                                    progress = AppStrings.ui_download_progress,
-                                    percent = transferredBytes.formatPercent(totalBytes),
-                                    current = completedChunks.toString(),
-                                    total = chunkCount.toString(),
-                                    speed = rateSample.speedPerSecond.formatSpeed(),
-                                    remaining = rateSample.etaMs.formatDuration(),
-                                )
-                            )
-                        },
-                        requestId = streamRequestId,
-                    )
-                } finally {
-                    controlMonitor.cancel()
-                }
-            }
-            if (targetWebRtcClient != null && sourceDevice == null && file.size >= webRtcStreamFileThreshold) {
-                ensureRunning()
-                val startMs = Clock.System.now().toEpochMilliseconds()
-                val rateSampler = TaskProgressRateSampler(initialAt = startMs)
-                val streamRequestId = "webrtc-stream:${task.key}:${sourcePath.hashCode()}:${targetPath.hashCode()}"
-                val controlMonitor = launchDeviceControlMonitor {
-                    var lastPaused: Boolean? = null
-                    while (isActive) {
-                        if (taskState.isTaskCancelled(task.key)) {
-                            runCatching {
-                                targetWebRtcClient.cancelTransfer(streamRequestId, AppStrings.message_task_cancelled)
-                            }
-                            break
-                        }
-                        val paused = taskState.isTaskPaused(task.key)
-                        if (lastPaused != paused) {
-                            if (paused) {
-                                taskState.putResult(task, targetPath, TASK_REMOTE_PAUSE_REQUEST_MESSAGE)
-                                val result = runCatching {
-                                    targetWebRtcClient.pauseTransfer(streamRequestId)
-                                }.getOrNull()
-                                if (result?.isSuccess == true && result.getOrDefault(false)) {
-                                    taskState.putResult(task, targetPath, TASK_REMOTE_PAUSE_WAITING_MESSAGE)
-                                } else {
-                                    taskState.putResult(
-                                        task,
-                                        targetPath,
-                                        result?.exceptionOrNull()?.message ?: TASK_REMOTE_PAUSE_FAILURE_MESSAGE
-                                    )
-                                }
-                            } else if (lastPaused != null) {
-                                taskState.putResult(task, targetPath, TASK_REMOTE_RESUME_REQUEST_MESSAGE)
-                                val result = runCatching {
-                                    targetWebRtcClient.resumeTransfer(streamRequestId)
-                                }.getOrNull()
-                                if (result?.isSuccess == true && result.getOrDefault(false)) {
-                                    taskState.putResult(task, targetPath, TASK_REMOTE_RESUME_WAITING_MESSAGE)
-                                } else {
-                                    taskState.putResult(
-                                        task,
-                                        targetPath,
-                                        result?.exceptionOrNull()?.message ?: TASK_REMOTE_RESUME_FAILURE_MESSAGE
-                                    )
-                                }
-                            }
-                            lastPaused = paused
-                        }
-                        delay(100.milliseconds)
-                    }
-                }
-                return try {
-                    targetWebRtcClient.uploadLocalFile(
-                        file.withCopy(path = sourcePath),
-                        targetPath,
-                        onProgress = { transferredBytes, totalBytes ->
-                            val now = Clock.System.now().toEpochMilliseconds()
-                            val rateSample = rateSampler.update(
-                                completed = transferredBytes,
-                                total = totalBytes,
-                                now = now,
-                                force = totalBytes in 1..transferredBytes,
-                            )
-                            val chunkCount = calculateDeviceTransportChunkCount(totalBytes, resolveWebRtcRpcCopyChunkSize())
-                            val completedChunks = if (transferredBytes <= 0L) 0 else
-                                calculateDeviceTransportChunkCount(transferredBytes, resolveWebRtcRpcCopyChunkSize())
-                                    .coerceAtMost(chunkCount)
-                            taskState.putValue(task, "path", targetPath)
-                            updateTaskChunkProgress(
-                                progressCur = completedChunks.toString(),
-                                progressMax = chunkCount.toString(),
-                            )
-                            taskState.putResult(
-                                task,
-                                targetPath,
-                                AppStrings.message_task_progress_with_metrics.format(
-                                    progress = AppStrings.ui_upload_progress,
-                                    percent = transferredBytes.formatPercent(totalBytes),
-                                    current = completedChunks.toString(),
-                                    total = chunkCount.toString(),
-                                    speed = rateSample.speedPerSecond.formatSpeed(),
-                                    remaining = rateSample.etaMs.formatDuration(),
-                                )
-                            )
-                        },
-                        requestId = streamRequestId,
-                    )
-                } finally {
-                    controlMonitor.cancel()
-                }
-            }
-
             val sourceClient = sourceDevice?.resolveTransferFileClient()
             val targetClient = targetDevice?.resolveTransferFileClient()
-            val useSessionStreams = sourceClient !is WebRtcDeviceFileClient &&
-                targetClient !is WebRtcDeviceFileClient &&
-                (sourceClient != null || targetClient != null) &&
+            val useSessionStreams = (sourceClient != null || targetClient != null) &&
                 listOfNotNull(sourceClient, targetClient).any { client -> client !is FileRouteClient }
             if (useSessionStreams) {
                 val startMs = Clock.System.now().toEpochMilliseconds()
@@ -1081,13 +868,11 @@ data class Device(
             fun currentOperationTransferStatuses() = listOfNotNull(
                 sourceDevice
                     ?.peekTransferFileClient()
-                    ?.takeUnless { client -> client is WebRtcDeviceFileClient }
                     ?.transferStatus()
                     ?.clamped()
                     ?.takeIf { status -> status.sampledAtMillis > 0L },
                 targetDevice
                     ?.peekTransferFileClient()
-                    ?.takeUnless { client -> client is WebRtcDeviceFileClient }
                     ?.transferStatus()
                     ?.clamped()
                     ?.takeIf { status -> status.sampledAtMillis > 0L },
@@ -1118,13 +903,7 @@ data class Device(
                 val archiveCoordinator = SmallFileArchiveTransferCoordinator(
                     sourceClient = sourceArchiveClient,
                     targetClient = targetArchiveClient,
-                    transportPreference = if (
-                        sourceArchiveClient is WebRtcDeviceFileClient || targetArchiveClient is WebRtcDeviceFileClient
-                    ) {
-                        SmallFileArchiveTransportPreference.WAN
-                    } else {
-                        SmallFileArchiveTransportPreference.LAN
-                    },
+                    transportPreference = SmallFileArchiveTransportPreference.LAN,
                 )
                 val archiveSelection = archiveCoordinator.select(
                     items = files,
@@ -1268,9 +1047,6 @@ data class Device(
                     FileProtocol.Device -> resolveTransferDevice(destFileSimpleInfo.protocolId)
                     else -> null
                 }
-                val requiresTransportAgnosticCopy = listOfNotNull(sourceDevice, targetDevice)
-                    .any { device -> device.requiresTransportAgnosticCopy() }
-
                 if (
                     srcFileSimpleInfo.protocol == FileProtocol.Device &&
                     destFileSimpleInfo.protocol == FileProtocol.Device &&
@@ -1366,7 +1142,7 @@ data class Device(
                     }
                     return copyResult
                 }
-                if (requiresTransportAgnosticCopy) {
+                if (sourceDevice != null || targetDevice != null) {
                     return copyViaTransportClients(
                         task = task,
                         srcFileSimpleInfo = srcFileSimpleInfo,

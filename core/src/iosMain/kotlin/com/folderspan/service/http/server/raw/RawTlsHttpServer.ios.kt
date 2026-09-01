@@ -10,7 +10,8 @@ import com.folderspan.service.http.server.defaultDeviceShareApprovalPort
 import com.folderspan.service.http.tls.DeviceTlsIdentity
 import com.folderspan.service.session.DeviceLanBeaconAdvertiser
 import com.folderspan.service.session.DeviceSessionByteChannel
-import com.folderspan.service.session.DeviceSessionServer
+import com.folderspan.service.session.DeviceSessionServerApprovalContext
+import com.folderspan.service.session.DeviceSessionServerRuntimeLauncher
 import com.folderspan.service.operation.HttpTransferRuntimeTuning
 import com.folderspan.utils.LogKit
 import kotlinx.cinterop.*
@@ -131,12 +132,13 @@ class RawTlsHttpServer {
                 return
             }
             LogKit.i(AppStrings.ui_device_session_tls_complete_remote_arg0_alpn_folderspan_1.format(arg0 = (remoteHost).toString()))
-            DeviceSessionServer(
+            DeviceSessionServerRuntimeLauncher.run(
                 dispatcher = dispatcher,
                 channel = IosAcceptedSessionByteChannel(ssl),
                 remoteHost = remoteHost,
                 scope = scope,
-            ).run()
+                approvalContext = DeviceSessionServerApprovalContext.Standard,
+            )
             return
             val activeConnection = SslRawHttpConnection(ssl)
             connection = activeConnection

@@ -10,6 +10,7 @@
 - docs/networking / HTTP 客户端请求取消说明：docs/networking/http-client-request-cancel.md
 - docs/networking / MCP Streamable HTTP 服务（含 Token Scope、本机默认监听与可选局域网、HTTP/HTTPS 端点、工具清单、四数据源跨源操作、4 MiB 范围读取、512 KiB 直接写入/追加、目录创建、乐观并发条件、敏感度标记与安全说明）：docs/networking/mcp-http-server.md
 - docs/networking / 同账号设备局域网自动连接（含本机默认关闭开关、五分钟可信快照、严格身份字段、显式授权模式、发现/连接签名证明、防重放与临时授权撤销）：docs/networking/account-device-lan-auto-connect.md
+- docs/networking / WebRTC 作为统一 Device Session 字节载体的建连审批、一次性授权、可靠有序通道、背压上限、关闭链路、平台装配及验证说明：docs/networking/device-session-over-webrtc.md
 - docs/networking / 唯一 FSAR2 小文件流格式、codec 能力协商、Session/WebRTC/链接分享映射、有界安全边界、任务回退与跨平台回滚说明：docs/networking/fsar-stream-transfer.md
 - docs/product / 权限需求与新增指引：docs/product/permissions.md
 - docs/product / 通知开发说明、跨平台系统通知与 Desktop 原生动作按钮、前后台与设备连接强提醒分发策略、账号通知 Markdown、链接与图片编写契约、路由目录、公开公告目录客户端及公告扇出边界、公开最新应用更新客户端（含 release/beta 渠道、打开关于页与切换渠道不请求、历史版本列表、本地页签 upsert、不发送系统通知）：docs/product/notifications.md
@@ -25,6 +26,17 @@
 - openspec/changes/share-to-device-via-device-copy/specs / Save、Auto-Save 与 View 请求处理规范：openspec/changes/share-to-device-via-device-copy/specs/handle-device-share-requests/spec.md
 - openspec/changes/share-to-device-via-device-copy/specs / 原生设备分享传输参数来源规范：openspec/changes/share-to-device-via-device-copy/specs/http-file-transfer-status/spec.md
 - openspec/changes/share-to-device-via-device-copy/specs / 原生设备分享升级为受限设备连接、无兼容回退的独立审批 TLS 端点与设备复制规范：openspec/changes/share-to-device-via-device-copy/specs/share-to-device-device-copy/spec.md
+- openspec/changes/reuse-device-session-over-webrtc / WebRTC 复用统一 Device Session 协议、客户端与文件处理逻辑并移除重复业务传输栈的变更提案：openspec/changes/reuse-device-session-over-webrtc/proposal.md
+- openspec/changes/reuse-device-session-over-webrtc / 基于可靠有序 DataChannel 字节通道、一次性审批授权、公共 Session 运行时及原子协议切换的技术设计：openspec/changes/reuse-device-session-over-webrtc/design.md
+- openspec/changes/reuse-device-session-over-webrtc / Session 公共运行时抽取、WebRTC 字节通道、审批绑定、业务迁移、旧协议删除及全平台验证任务：openspec/changes/reuse-device-session-over-webrtc/tasks.md
+- openspec/changes/reuse-device-session-over-webrtc/specs / 浏览器经 WebRTC 信令建立统一 Device Session 并使用公共设备客户端的连接规范：openspec/changes/reuse-device-session-over-webrtc/specs/connect-browser-device-webrtc/spec.md
+- openspec/changes/reuse-device-session-over-webrtc/specs / Device Session 在可靠有序 WebRTC DataChannel 上的分片重组、背压、审批绑定、生命周期与跨平台规范：openspec/changes/reuse-device-session-over-webrtc/specs/device-session-over-webrtc/spec.md
+- openspec/changes/reuse-device-session-over-webrtc/specs / WebRTC 测试页使用生产 Session 协议执行多对等文件传输并移除专用文件流信封的规范：openspec/changes/reuse-device-session-over-webrtc/specs/webrtc-data-channel-file-transfer/spec.md
+- openspec/changes/reuse-device-session-over-webrtc/specs / WebRTC-backed Session 远端书签管理及统一身份与权限语义规范：openspec/changes/reuse-device-session-over-webrtc/specs/webrtc-device-bookmark-rpc/spec.md
+- openspec/changes/reuse-device-session-over-webrtc/specs / WebRTC-backed Session 文件操作、权限与复制终态语义规范：openspec/changes/reuse-device-session-over-webrtc/specs/webrtc-device-file-rpc/spec.md
+- openspec/changes/reuse-device-session-over-webrtc/specs / WebRTC-backed Session 文件流安全能力、单通道并发、背压与任务控制规范：openspec/changes/reuse-device-session-over-webrtc/specs/webrtc-device-file-transfer-performance/spec.md
+- openspec/changes/reuse-device-session-over-webrtc/specs / WebRTC-backed Session 远端路径浏览、会话身份与权限语义规范：openspec/changes/reuse-device-session-over-webrtc/specs/webrtc-device-path-rpc/spec.md
+- openspec/changes/reuse-device-session-over-webrtc/specs / WebRTC 连接预审批、统一 Session RPC 与旧自定义 RPC 信封移除规范：openspec/changes/reuse-device-session-over-webrtc/specs/webrtc-device-rpc/spec.md
 - data/main / DiskMenuPermission：core/src/commonMain/kotlin/com/folderspan/data/main/DiskMenuPermission.md
 - ui/components/drawer / 抽屉展开/收起：app/shared/src/commonMain/kotlin/com/folderspan/ui/components/drawer/README.md
 - service/http / AGENTS 指南（HTTP 客户端、Raw HTTP 路由及无兼容回退的独立设备分享审批 TLS 端点规范）：core/src/commonMain/kotlin/com/folderspan/service/http/AGENTS.md

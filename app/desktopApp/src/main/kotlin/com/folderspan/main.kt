@@ -8,10 +8,14 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Window
-import androidx.compose.ui.window.WindowState
+import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.application
-import androidx.compose.ui.window.rememberWindowState
+import androidx.compose.ui.window.v2.Window
+import androidx.compose.ui.window.v2.WindowBoundsProvider
+import androidx.compose.ui.window.v2.WindowPositionProvider
+import androidx.compose.ui.window.v2.WindowSizeProvider
+import androidx.compose.ui.window.v2.WindowState
+import androidx.compose.ui.window.v2.rememberWindowState
 import com.folderspan.cleanup.ApplicationDataCleanup
 import com.folderspan.data.main.device.DeviceCategory
 import com.folderspan.data.main.device.DeviceConnectType
@@ -54,7 +58,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.painterResource
 import org.koin.core.context.GlobalContext
-import java.awt.Dimension
 import java.awt.EventQueue
 import java.awt.SystemTray
 import java.awt.event.ComponentAdapter
@@ -64,7 +67,6 @@ import java.awt.event.WindowEvent
 import java.beans.PropertyChangeListener
 import java.io.File
 import java.nio.file.Files
-import kotlin.math.roundToInt
 import strings.AppStrings
 import java.awt.Window as AwtWindow
 
@@ -89,6 +91,7 @@ fun main(args: Array<String>) {
         var platformRuntimeReady by remember { mutableStateOf(false) }
         var isWindowVisible by remember { mutableStateOf(true) }
         var appWindow: AwtWindow? by remember { mutableStateOf(null) }
+        var activeWindowScale by remember { mutableStateOf(startupSystemScale) }
         var trayConnectDevice by remember { mutableStateOf<SocketDevice?>(null) }
         val isTraySupported = remember { SystemTray.isSupported() }
         val openApp = {
@@ -104,15 +107,27 @@ fun main(args: Array<String>) {
 
         val initialWindowScale = startupSystemScale ?: 1f
         val windowState = rememberWindowState(
-            width = 800.dp * initialWindowScale,
-            height = 600.dp * initialWindowScale,
+            initialBoundsProvider = WindowBoundsProvider(
+                positionProvider = WindowPositionProvider.Default,
+                sizeProvider = WindowSizeProvider.Fixed(
+                    DpSize(
+                        width = 800.dp * initialWindowScale,
+                        height = 600.dp * initialWindowScale,
+                    )
+                ),
+            ),
         )
+        val minimumWindowScale = activeWindowScale ?: initialWindowScale
 
         Window(
             title = AppStrings.app_name,
             icon = painterResource(Res.drawable.app_icon),
             state = windowState,
             visible = isWindowVisible,
+            minSize = DpSize(
+                width = 350.dp * minimumWindowScale,
+                height = 600.dp * minimumWindowScale,
+            ),
             onCloseRequest = {
                 if (isTraySupported) {
                     isWindowVisible = false
@@ -125,8 +140,10 @@ fun main(args: Array<String>) {
                 window = window,
                 startupSystemScale = startupSystemScale
             )
+            SideEffect {
+                activeWindowScale = windowScale
+            }
             SynchronizeDesktopWindowScale(
-                window = window,
                 windowState = windowState,
                 systemScale = windowScale,
                 initialWindowScale = initialWindowScale
@@ -265,34 +282,36 @@ private fun initializeDesktopNotifications() {
     LocalNotifier.initialize(askPermissionOnStart = false)
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun SynchronizeDesktopWindowScale(
-    window: AwtWindow,
     windowState: WindowState,
     systemScale: Float?,
     initialWindowScale: Float
 ) {
     val targetScale = systemScale ?: initialWindowScale
-    var appliedScale by remember(window) { mutableFloatStateOf(initialWindowScale) }
+    var appliedScale by remember(windowState) { mutableFloatStateOf(initialWindowScale) }
+    val isWindowStateInitialized = windowState.isInitialized
+    val windowPlacement = if (isWindowStateInitialized) windowState.placement else null
 
-    LaunchedEffect(window, windowState, targetScale) {
+    LaunchedEffect(windowState, isWindowStateInitialized, windowPlacement, targetScale) {
+        if (!isWindowStateInitialized || windowPlacement != WindowPlacement.Floating) {
+            return@LaunchedEffect
+        }
         DesktopDpiSupport.resolveWindowResizeRatio(
             currentScale = appliedScale,
             targetScale = targetScale
         )?.let { resizeRatio ->
             val currentSize = windowState.size
             if (currentSize.width.value.isFinite() && currentSize.height.value.isFinite()) {
-                windowState.size = DpSize(
-                    width = currentSize.width * resizeRatio,
-                    height = currentSize.height * resizeRatio
+                windowState.requestSize(
+                    DpSize(
+                        width = currentSize.width * resizeRatio,
+                        height = currentSize.height * resizeRatio,
+                    )
                 )
             }
         }
-
-        window.minimumSize = Dimension(
-            (350 * targetScale).roundToInt(),
-            (600 * targetScale).roundToInt()
-        )
         appliedScale = targetScale
     }
 }

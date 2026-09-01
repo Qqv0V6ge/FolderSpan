@@ -11,7 +11,6 @@ const val DEVICE_MESSAGE_RATE_LIMIT_BURST = 10
 
 enum class DeviceMessageTransport {
     Session,
-    WebRtc,
 }
 
 data class DeviceMessageEndpointIdentity(

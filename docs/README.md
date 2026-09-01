@@ -21,6 +21,7 @@
 ### 网络与连接
 
 - [同账号设备局域网自动连接](networking/account-device-lan-auto-connect.md)
+- [Device Session over WebRTC](networking/device-session-over-webrtc.md)
 - [HTTP 客户端请求取消](networking/http-client-request-cancel.md)
 - [iOS 原生网络依赖](networking/ios-native-libs.md)
 - [MCP HTTP 服务](networking/mcp-http-server.md)

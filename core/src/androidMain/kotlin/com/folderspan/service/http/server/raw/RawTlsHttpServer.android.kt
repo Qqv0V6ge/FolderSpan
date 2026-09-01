@@ -13,7 +13,8 @@ import com.folderspan.service.http.tls.restrictToModernTls
 import com.folderspan.service.session.AndroidDeviceSessionByteChannel
 import com.folderspan.service.session.DEVICE_SESSION_ALPN
 import com.folderspan.service.session.DeviceLanBeaconAdvertiser
-import com.folderspan.service.session.DeviceSessionServer
+import com.folderspan.service.session.DeviceSessionServerApprovalContext
+import com.folderspan.service.session.DeviceSessionServerRuntimeLauncher
 import com.folderspan.service.session.advertiseDeviceSessionAlpn
 import com.folderspan.service.session.hasDeviceSessionAlpn
 import com.folderspan.service.operation.HttpTransferRuntimeTuning
@@ -180,12 +181,13 @@ class RawTlsHttpServer {
                         return
                     }
                     LogKit.i(AppStrings.ui_device_session_tls_complete_remote_arg0_alpn_arg1.format(arg0 = (client.inetAddress?.hostAddress).toString(), arg1 = (DEVICE_SESSION_ALPN).toString()))
-                    DeviceSessionServer(
+                    DeviceSessionServerRuntimeLauncher.run(
                         dispatcher = dispatcher,
                         channel = AndroidDeviceSessionByteChannel(client),
                         remoteHost = client.inetAddress?.hostAddress,
                         scope = scope,
-                    ).run()
+                        approvalContext = DeviceSessionServerApprovalContext.Standard,
+                    )
                     return
                 }
                 val output = client.getOutputStream()

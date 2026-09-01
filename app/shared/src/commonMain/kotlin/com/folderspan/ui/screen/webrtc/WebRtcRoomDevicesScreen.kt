@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import com.folderspan.data.main.device.DeviceType
 import com.folderspan.extensions.DeviceIcon
 import com.folderspan.service.webrtc.controller.core.WebRtcPeerSessionSummary
+import com.folderspan.service.webrtc.controller.core.WebRtcDeviceSessionPhase
 import com.folderspan.service.webrtc.models.WebRtcConnectionStatus
 import com.folderspan.service.webrtc.models.WebRtcPeerSessionDisplayStatus
 import com.folderspan.service.webrtc.models.toDisplayLabel
@@ -155,6 +156,9 @@ private fun RoomPeerCard(
                 overflow = TextOverflow.Ellipsis
             )
         },
+        supportingContent = {
+            Text(peerState.sessionPhase.toDisplayLabel())
+        },
         leadingContent = {
             val deviceType = peerState.peer.resolveDeviceType()
             if (deviceType != null) {
@@ -195,6 +199,15 @@ private fun RoomPeerCard(
             }
         }
     )
+}
+
+private fun WebRtcDeviceSessionPhase.toDisplayLabel(): String = when (this) {
+    WebRtcDeviceSessionPhase.Signaling -> AppStrings.ui_webrtc_phase_signaling
+    WebRtcDeviceSessionPhase.PeerConnection -> AppStrings.ui_webrtc_phase_peer_connection
+    WebRtcDeviceSessionPhase.DataChannel -> AppStrings.ui_webrtc_phase_data_channel
+    WebRtcDeviceSessionPhase.SessionAuthentication -> AppStrings.ui_webrtc_phase_session_authentication
+    WebRtcDeviceSessionPhase.Ready -> AppStrings.ui_webrtc_phase_ready
+    WebRtcDeviceSessionPhase.Failed -> AppStrings.ui_webrtc_phase_failed
 }
 
 private val busyPeerStatuses = setOf(

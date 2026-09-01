@@ -148,7 +148,6 @@
     <string name="ui_turn_username">TURN username</string>
     <string name="ui_token_header_name">Token header name</string>
     <string name="ui_token_prefix">Token prefix</string>
-    <string name="ui_webrtc_room">WebRTC room</string>
     <string name="ui_webrtc_connection_parameters_not_available">WebRTC connection parameters are not available</string>
     <string name="ui_websocket_address">WebSocket address</string>
     <string name="ui_websocket_address_cannot_empty">WebSocket address cannot be empty.</string>
@@ -158,32 +157,9 @@
     <string name="webrtc_test_connection_failed">Could not connect to the signaling server. Check the address or network.</string>
     <string name="webrtc_test_tls_failed">The TLS connection failed. Check the server certificate or address.</string>
     <string name="webrtc_test_failed">The connection test failed. Try again later.</string>
-    <string name="webrtc_read_file_failed">Failed to read the file</string>
-    <string name="webrtc_read_file_failed_with_detail">Failed to read the file: ${detail}</string>
-    <string name="webrtc_data_channel_not_open">The data channel is not open</string>
-    <string name="webrtc_send_file_info_failed">Failed to send file information</string>
-    <string name="webrtc_receiver_not_ready">The receiver is not ready</string>
-    <string name="webrtc_receiver_write_failed">The receiver failed to write the file</string>
-    <string name="webrtc_send_failed">Sending failed</string>
-    <string name="webrtc_completion_ack_failed">Failed to send the transfer completion confirmation</string>
-    <string name="webrtc_retransmission_incomplete">Retransmission is still incomplete (${count} missing ranges)</string>
-    <string name="webrtc_retransmission_limit_exceeded">The retransmission limit was exceeded</string>
-    <string name="webrtc_prepare_receive_failed">Failed to prepare for receiving</string>
-    <string name="webrtc_write_received_file_failed">Failed to write the received file</string>
-    <string name="webrtc_receive_file_failed">Failed to receive the file</string>
     <string name="webrtc_directory_stream_not_supported">Directory streaming is not supported</string>
-    <string name="webrtc_file_stream_control_timeout">Timed out waiting for file-stream control</string>
-    <string name="webrtc_remote_rejected_file">The remote device rejected the file transfer</string>
-    <string name="webrtc_file_receive_result_timeout">Timed out waiting for the file receive result</string>
-    <string name="webrtc_transfer_not_in_progress">The transfer is not in progress</string>
-    <string name="webrtc_control_result_type_missing">The control message has no result type</string>
-    <string name="webrtc_send_control_failed">Failed to send the control message</string>
-    <string name="webrtc_remote_rejected_control">The remote device rejected the control request</string>
-    <string name="webrtc_receiver_idle_retransmission_requested">The receiver is idle and requested retransmission of missing ranges</string>
     <string name="webrtc_target_device_not_connected">The target device is not connected</string>
     <string name="webrtc_connection_request_rejected">The connection request was rejected</string>
-    <string name="webrtc_access_authorization_timeout">Timed out waiting for remote access authorization</string>
-    <string name="webrtc_data_channel_closed">The data channel is closed</string>
     <string name="file_symbolic_link_read_not_supported">Reading symbolic links is not supported: ${path}</string>
     <string name="file_symbolic_link_copy_not_supported">Symbolic links cannot currently be copied or archived; this item was skipped.</string>
     <string name="file_write_incomplete">The file write did not complete</string>
@@ -2499,7 +2475,6 @@
     <string name="ui_invalid_discovery_device_id">Invalid discovery device ID</string>
     <string name="ui_sftp_known_hosts_unparseable_connection_rejected">Unable to parse known_hosts; connection rejected</string>
     <string name="ui_sftp_known_hosts_missing_connection_rejected">Missing known_hosts; SFTP connection rejected</string>
-    <string name="ui_webrtc_auth_token_peer_mismatch">The WebRTC authentication token does not match the remote device</string>
     <string name="ui_webrtc_only_host_can_approve_browser_connection">Only the app host can approve a browser connection</string>
     <string name="ui_webrtc_configured_file_share_access_key_required">A configured file-share access key is required</string>
     <string name="ui_webrtc_client_token_header_required">The signaling client token must be sent in a request header</string>
@@ -2570,35 +2545,7 @@
     <string name="ui_tls_identity_temp_file_sync_failed">Failed to synchronize the temporary TLS identity file</string>
     <string name="ui_tls_identity_temp_file_descriptor_close_failed">Failed to close the temporary TLS identity file descriptor</string>
     <string name="ui_tls_identity_temp_file_cleanup_after_write_failure_failed">The TLS identity write failed and the temporary file could not be removed</string>
-    <string name="ui_webrtc_copy_progress_frame_decode_failed">Failed to decode the copy-progress frame</string>
-    <string name="ui_webrtc_file_stream_control_frame_decode_failed">Failed to decode the file-stream control frame</string>
-    <string name="ui_webrtc_file_stream_control_frame_received">File-stream control frame received</string>
-    <string name="ui_webrtc_file_rpc_disabled">File RPC is not enabled on this device</string>
-    <string name="ui_webrtc_receive_preparation_succeeded">File receive preparation succeeded</string>
-    <string name="ui_webrtc_send_prepare_failed">Failed to prepare for sending</string>
-    <string name="ui_webrtc_remote_file_on_demand_send_failed">Failed to send the remote file on demand</string>
-    <string name="ui_webrtc_file_stream_control_type_unsupported">Unsupported file-stream control type</string>
-    <string name="ui_webrtc_file_missing_blocks_waiting_retransmission">Waiting to retransmit missing file blocks</string>
-    <string name="ui_webrtc_data_block_missing">A data block is missing</string>
-    <string name="ui_webrtc_rpc_frame_decode_failed">Failed to decode the RPC frame</string>
-    <string name="ui_webrtc_root_paths_fetch_failed">Failed to retrieve root paths</string>
-    <string name="ui_webrtc_bookmark_rpc_disabled">Bookmark RPC is not enabled on this device</string>
-    <string name="ui_webrtc_bookmarks_fetch_failed">Failed to retrieve bookmarks</string>
-    <string name="ui_webrtc_copy_rpc_disabled">Copy RPC is not enabled on this device</string>
-    <string name="ui_webrtc_theme_rpc_disabled">Theme RPC is not enabled on this device</string>
-    <string name="ui_webrtc_device_rpc_processing_failed">Device RPC processing failed</string>
     <string name="ui_webrtc_file_operation_failed">File operation failed</string>
-    <string name="ui_webrtc_file_info_fetch_failed">Failed to retrieve file information</string>
-    <string name="ui_webrtc_file_details_fetch_failed">Failed to retrieve file details</string>
-    <string name="ui_webrtc_file_lines_read_failed">Failed to read file lines</string>
-    <string name="ui_webrtc_oversized_device_rpc_response_dropped">Oversized device RPC response dropped</string>
-    <string name="ui_webrtc_device_rpc_response_send_failed">Failed to send the device RPC response</string>
-    <string name="ui_webrtc_copy_progress_send_failed">Failed to send copy progress</string>
-    <string name="ui_webrtc_file_stream_control_message_send_failed">Failed to send the file-stream control message</string>
-    <string name="ui_webrtc_file_stream_control_message_send_succeeded">File-stream control message sent</string>
-    <string name="ui_webrtc_cancelled_transfer_metadata_ignored">Metadata for a cancelled transfer was ignored</string>
-    <string name="ui_webrtc_file_metadata_received">File metadata received</string>
-    <string name="ui_webrtc_file_finalization_received">File finalization received</string>
     <string name="ui_browser_webrtc_connection_address_incomplete">The browser WebRTC connection address is incomplete</string>
     <string name="ui_browser_webrtc_secure_page_requires_http_signaling">The browser WebRTC page must be a secure context and the device signaling address must use HTTP</string>
     <string name="ui_join_webrtc_room_first">Join a WebRTC room first</string>
@@ -2663,7 +2610,6 @@
     <string name="device_message_offline">Offline · history only</string>
     <string name="device_message_choose_connection">Choose a connected transport before sending</string>
     <string name="device_message_session_connection">TLS Session</string>
-    <string name="device_message_webrtc_connection">WebRTC</string>
     <string name="device_message_input_placeholder">Message this device</string>
     <string name="device_message_body_too_large">Messages can contain at most 1 MiB of UTF-8 text</string>
     <string name="device_message_sending">Sending</string>
@@ -3056,12 +3002,10 @@
     <string name="ui_pagesize_must_be_greater_than_0">PageSize must be greater than 0</string>
     <string name="ui_no_permission_to_delete_bookmarks">No permission to delete bookmarks.</string>
     <string name="ui_shared_byte_stream_ends_before">Shared byte stream ends before</string>
-    <string name="webrtc_receiver_idle_request_retransmission_remote_arg0_transfer_id_arg1">Remote = ${arg0} transferId = ${arg1}</string>
     <string name="ui_heartbeat_failed_to_connect_multiple_times_within_arg0_seconds_stopping_arg1">Heartbeat failed to connect multiple times within ${arg0} seconds, stopping: ${arg1}</string>
     <string name="ui_enter_the_specific_shared_directory_and_upload">Enter the specific shared directory and upload</string>
     <string name="ui_device_session_transmission_close_role_arg0">Device session transmission close: role=${arg0}</string>
     <string name="ui_webrtc_signaling_has_been_closed">WebRTC signaling has been closed</string>
-    <string name="ui_webrtc_traverses_the_path_failed_remote_arg0_msg_arg1">WebRTC traverses the path failed: remote=${arg0}, msg=${arg1}</string>
     <string name="ui_remove_bookmark_failure_http_arg0_arg1">Remove bookmark failure: HTTP ${arg0} ${arg1}</string>
     <string name="ui_to_switch_to_https">To switch to HTTPS</string>
     <string name="ui_device_session_transmission_stop_role_arg0">Device session transmission stop: role=${arg0}</string>
@@ -3126,7 +3070,6 @@
     <string name="ui_access_denied">Access denied.</string>
     <string name="ui_task_path_src_arg0_dest_arg1">Task path: src=${arg0} dest=${arg1}</string>
     <string name="ui_check_access">Check access</string>
-    <string name="ui_creating_webrtc_offer_failed_remote_arg0_arg1">Creating WebRTC offer failed: remote = ${arg0} ${arg1}</string>
     <string name="ui_error_cannot_download_file">Error: cannot download file</string>
     <string name="ui_download_range_write_failed_http_arg0_arg1">Download range write failed: HTTP ${arg0} ${arg1}</string>
     <string name="ui_webdav_stream_download_arg0">WebDav stream download: ${arg0}</string>
@@ -3288,7 +3231,6 @@
     <string name="ui_create_backup_failed">Create backup failed.</string>
     <string name="ui_download_zip_requires_secure_context_folderspan_uses_the_local_self_signed">Download ZIP requires secure context. FolderSpan uses the local self-signed certificate, and the browser prompts for certificate risk as expected. The local network share does not involve third-party services.</string>
     <string name="ui_append_file_content_error_arg0">Append file content error: ${arg0}</string>
-    <string name="ui_handling_webrtc_offer_failure_remote_arg0_arg1">Handling WebRTC offer failure: remote = ${arg0} ${arg1}</string>
     <string name="ui_inserting_block_stop_arg0">Inserting block stop: ${arg0}</string>
     <string name="ui_upload_and_read_range_offset_discontinuous">Upload and read range offset discontinuous</string>
     <string name="ui_replace_with_save_as">Replace with save as</string>
@@ -3597,7 +3539,6 @@
     <string name="ui_heartbeat_failed_arg0_times">Heartbeat failed ${arg0} times</string>
     <string name="ui_device_session_client_tls_complete_host_arg0_alpn_arg1">Device session client TLS complete: host=${arg0} alpn=${arg1}</string>
     <string name="ui_users_have_confirmed_continuing_to_cover_the_download">Users have confirmed, continuing to cover the download...</string>
-    <string name="ui_processing_webrtc_answer_failure_remote_arg0_arg1">Processing WebRTC answer failure: remote = ${arg0} ${arg1}</string>
     <string name="ui_detecting_ios_libsmb2_as_a_stub_placeholder_replace_ios_native_xcframeworks">Detecting iOS libsmb2 as a stub placeholder. Replace ~/ios-native-xcframeworks/libsmb2.xcframework with the real iOS build product.</string>
     <string name="ui_connection_has_been_reset">Connection has been reset.</string>
     <string name="ui_arg0_loading_failed_arg1_arg2">${arg0} loading failed: ${arg1}, ${arg2}</string>
@@ -3876,7 +3817,6 @@
     <string name="ui_test_request_notification_dispatcher_test_equipment_2">Test equipment 2</string>
     <string name="ui_test_share_download_script_resource_rem_declaration_of_global_variable">Rem declaration of global variable</string>
     <string name="ui_test_index_template_aria_label_in_the_browser_open_report_1_pdf">Aria-label=&quot;In the browser, open report 1.pdf&quot;</string>
-    <string name="ui_test_multi_peer_web_rtc_controller_user_canceled_transmission">User canceled transmission.</string>
     <string name="ui_test_file_endpoint_gateway_no_permission_to_access_the_file_system">No permission to access the file system.</string>
     <string name="ui_test_sync_state_target_device_not_connected">Target device not connected</string>
     <string name="ui_test_localized_message_serialization_file_sharing_service_started_failed">File sharing service failed to start</string>
@@ -3901,7 +3841,6 @@
     <string name="ui_test_large_file_search_engine_hello">Hello.</string>
     <string name="ui_test_clipboard_snapshot_dispatcher_https_example_com_file_zip">Https://example.com/file.zip</string>
     <string name="ui_test_file_runtime_task_executor_recovery_route_server_replication_failed">Server replication failed</string>
-    <string name="ui_test_webrtc_device_message_whitespace_html_chinese_emoji">Hi 😊</string>
     <string name="ui_test_web_rtc_room_state_updated_room">Updated room</string>
     <string name="ui_test_link_share_file_presentation_test">Test</string>
     <string name="ui_test_task_progress_support_the_data_to_be_copied_is_being_retrieved_128">The data to be copied is being retrieved: 128 items found.</string>
@@ -4030,4 +3969,13 @@
     <string name="ui_test_device_settings_sync_service_remote_download">Remote download</string>
     <string name="ui_test_onboarding_pages_entry">Entry</string>
     <string name="ui_test_http_share_file_server_engine_jvm_invalid_http_status_line_arg0">Invalid HTTP status line: ${arg0}</string>
+    <string name="ui_webrtc_phase_signaling">Signaling and approval</string>
+    <string name="ui_webrtc_phase_peer_connection">PeerConnection negotiation</string>
+    <string name="ui_webrtc_phase_data_channel">Establishing Session DataChannel</string>
+    <string name="ui_webrtc_phase_session_authentication">Authenticating Device Session</string>
+    <string name="ui_webrtc_phase_ready">Device Session ready</string>
+    <string name="ui_webrtc_phase_failed">Device Session failed</string>
+    <string name="ui_webrtc_session_protocol_incompatible">The peer uses an incompatible Device Session over WebRTC protocol. Update both devices.</string>
+    <string name="ui_webrtc_session_authentication_timeout">Device Session over WebRTC authentication timed out.</string>
+    <string name="ui_webrtc_session_protocol_error_arg0">Device Session over WebRTC protocol error: ${arg0}</string>
 </resources>

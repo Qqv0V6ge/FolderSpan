@@ -3,7 +3,6 @@ package com.folderspan.service.webrtc
 import com.folderspan.service.webrtc.signaling.SignalingDevice
 import com.folderspan.service.webrtc.signaling.SignalingIceCandidate
 import com.folderspan.service.webrtc.signaling.SignalingMessage
-import com.folderspan.service.webrtc.transfer.SpeedTracker
 import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -37,23 +36,5 @@ class WebRtcSignalingTest {
         assertEquals(message.sdp, decoded.sdp)
         assertEquals(message.candidate?.candidate, decoded.candidate?.candidate)
         assertEquals(message.ts, decoded.ts)
-    }
-
-    @Test
-    fun speedTrackerComputesRate() {
-        var now = 0L
-        val tracker = SpeedTracker { now }
-
-        now = 1000L
-        val speed1 = tracker.update(1024L)
-        assertEquals(0L, speed1.instantBytesPerSec)
-        assertEquals(0L, speed1.averageBytesPerSec)
-        assertEquals(0L, speed1.elapsedMs)
-
-        now = 1500L
-        val speed2 = tracker.update(1536L)
-        assertEquals(1024L, speed2.instantBytesPerSec)
-        assertEquals(1024L, speed2.averageBytesPerSec)
-        assertEquals(500L, speed2.elapsedMs)
     }
 }

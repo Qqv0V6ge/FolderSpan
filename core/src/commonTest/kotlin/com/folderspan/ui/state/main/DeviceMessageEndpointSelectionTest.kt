@@ -11,12 +11,11 @@ class DeviceMessageEndpointSelectionTest {
     fun reconnectSelectsOnlyTheSameExplicitTransport() {
         val disconnected = endpoint(DeviceMessageTransport.Session, "old")
         val reconnected = endpoint(DeviceMessageTransport.Session, "new")
-        val webRtc = endpoint(DeviceMessageTransport.WebRtc, "web")
 
         val selected = resolveDeviceMessageEndpointSelection(
             selected = disconnected,
             preferred = PEER to DeviceMessageTransport.Session,
-            liveEndpoints = setOf(reconnected, webRtc),
+            liveEndpoints = setOf(reconnected),
         )
 
         assertEquals(reconnected, selected)

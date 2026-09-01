@@ -3,6 +3,7 @@ package com.folderspan.service.webrtc.signaling
 import strings.AppStrings
 
 import com.folderspan.extensions.randomString
+import com.folderspan.service.data.DeviceSessionBootstrapAuthorizationType
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
@@ -216,6 +217,13 @@ class HttpWebRtcSignalingHub {
                 message = AppStrings.ui_webrtc_only_host_can_approve_browser_connection,
             )
         }
+        if (!message.hasValidConnectionAttemptBinding()) {
+            return HttpWebRtcSignalResponse(
+                accepted = false,
+                code = "INVALID_CONNECTION_ATTEMPT",
+                message = "Missing or mismatched WebRTC connection attempt binding",
+            )
+        }
         if (!allowSend(normalizedClientId)) {
             return HttpWebRtcSignalResponse(
                 accepted = false,
@@ -363,12 +371,29 @@ class HttpWebRtcSignalingHub {
             candidate?.sdpMid.orEmpty().length <= MAX_DEVICE_FIELD_LENGTH &&
             candidate?.candidate.orEmpty().length <= MAX_CANDIDATE_LENGTH &&
             code.orEmpty().length <= MAX_DEVICE_FIELD_LENGTH &&
-            authToken.orEmpty().length <= MAX_AUTH_TOKEN_LENGTH &&
+            connectionAttemptId.orEmpty().length <= MAX_AUTHORIZATION_FIELD_LENGTH &&
+            bootstrapAuthorization?.opaqueAuthorization.orEmpty().length <= MAX_AUTHORIZATION_FIELD_LENGTH &&
+            bootstrapAuthorization?.connectionAttemptId.orEmpty().length <= MAX_AUTHORIZATION_FIELD_LENGTH &&
             errorMessage.orEmpty().length <= MAX_ERROR_MESSAGE_LENGTH &&
             peers.orEmpty().size <= MAX_BROWSER_PEERS &&
             from?.isWithinLimits() != false &&
             to?.isWithinLimits() != false &&
             peers.orEmpty().all { item -> item.isWithinLimits() }
+    }
+
+    private fun SignalingMessage.hasValidConnectionAttemptBinding(): Boolean {
+        val attemptId = connectionAttemptId?.takeIf(String::isNotBlank)
+        return when (type) {
+            "connect-request", "offer", "answer", "ice" -> attemptId != null
+            "connect-approved" -> {
+                val authorization = bootstrapAuthorization
+                attemptId != null &&
+                    authorization?.type == DeviceSessionBootstrapAuthorizationType.WEB_RTC_PREAPPROVED &&
+                    authorization.connectionAttemptId == attemptId &&
+                    authorization.opaqueAuthorization.isNotBlank()
+            }
+            else -> true
+        }
     }
 
     private fun SignalingDevice.asDiscoveredHost(): SignalingDevice {
@@ -421,7 +446,7 @@ class HttpWebRtcSignalingHub {
         private const val MAX_ROOM_ID_LENGTH = 128
         private const val MAX_SDP_LENGTH = 16 * 1024
         private const val MAX_CANDIDATE_LENGTH = 4 * 1024
-        private const val MAX_AUTH_TOKEN_LENGTH = 512
+        private const val MAX_AUTHORIZATION_FIELD_LENGTH = 512
         private const val MAX_ERROR_MESSAGE_LENGTH = 512
     }
 }

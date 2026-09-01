@@ -21,7 +21,7 @@ class DeviceMessagesScreenTest : ChineseLocalizationTest() {
         )
         val endpoints = setOf(
             endpoint("online-peer", DeviceMessageTransport.Session),
-            endpoint("both-peer", DeviceMessageTransport.WebRtc),
+            endpoint("both-peer", DeviceMessageTransport.Session),
         )
 
         assertEquals(
@@ -54,20 +54,24 @@ class DeviceMessagesScreenTest : ChineseLocalizationTest() {
 
     @Test
     fun conversationKeepsCurrentEndpointAndFallsBackWithoutASelector() {
-        val session = endpoint("peer", DeviceMessageTransport.Session)
-        val webRtc = endpoint("peer", DeviceMessageTransport.WebRtc)
+        val firstSession = endpoint("peer", DeviceMessageTransport.Session, "first")
+        val replacementSession = endpoint("peer", DeviceMessageTransport.Session, "replacement")
 
         assertEquals(
-            webRtc,
-            resolveDeviceMessageConversationEndpoint(webRtc, session, listOf(session, webRtc)),
+            firstSession,
+            resolveDeviceMessageConversationEndpoint(
+                firstSession,
+                replacementSession,
+                listOf(firstSession, replacementSession),
+            ),
         )
         assertEquals(
-            session,
-            resolveDeviceMessageConversationEndpoint(webRtc, session, listOf(session)),
+            replacementSession,
+            resolveDeviceMessageConversationEndpoint(firstSession, replacementSession, listOf(replacementSession)),
         )
         assertEquals(
-            webRtc,
-            resolveDeviceMessageConversationEndpoint(null, null, listOf(webRtc)),
+            firstSession,
+            resolveDeviceMessageConversationEndpoint(null, null, listOf(firstSession)),
         )
     }
 
@@ -83,10 +87,14 @@ class DeviceMessagesScreenTest : ChineseLocalizationTest() {
         assertTrue(shouldCollapseDeviceMessageBody("x".repeat(481)))
     }
 
-    private fun endpoint(peerId: String, transport: DeviceMessageTransport) =
+    private fun endpoint(
+        peerId: String,
+        transport: DeviceMessageTransport,
+        connectionId: String = "$peerId-${transport.name}",
+    ) =
         DeviceMessageEndpointIdentity(
             peerDeviceId = peerId,
             transport = transport,
-            connectionId = "$peerId-${transport.name}",
+            connectionId = connectionId,
         )
 }

@@ -11,7 +11,7 @@ import kotlin.coroutines.resumeWithException
 private class JvmDataChannel(private val channel: RTCDataChannel) : WebRtcDataChannel {
     private val _onOpen = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private val _onClose = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    private val _onMessage = Channel<ByteArray>(Channel.UNLIMITED)
+    private val _onMessage = Channel<ByteArray>(capacity = 512)
     private val safeLabel = runCatching { channel.label }.getOrDefault("unknown")
 
     @Volatile
@@ -41,7 +41,9 @@ private class JvmDataChannel(private val channel: RTCDataChannel) : WebRtcDataCh
                 val data = buffer.data
                 val bytes = ByteArray(data.remaining())
                 data.get(bytes)
-                _onMessage.trySend(bytes)
+                if (_onMessage.trySend(bytes).isFailure) {
+                    close()
+                }
             }
         })
     }

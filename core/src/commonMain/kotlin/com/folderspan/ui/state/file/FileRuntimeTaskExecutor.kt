@@ -19,7 +19,6 @@ import com.folderspan.service.http.archive.SmallFileArchiveTransferCoordinator
 import com.folderspan.service.http.archive.SmallFileArchiveTransportPreference
 import com.folderspan.service.http.archive.completedArchiveTransferResult
 import com.folderspan.service.operation.*
-import com.folderspan.service.webrtc.client.WebRtcDeviceFileClient
 import com.folderspan.ui.state.main.*
 import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.FileUtils
@@ -1262,13 +1261,7 @@ internal class FileRuntimeTaskExecutor(
         val coordinator = SmallFileArchiveTransferCoordinator(
             sourceClient = sourceClient,
             targetClient = targetClient,
-            transportPreference = if (
-                sourceClient is WebRtcDeviceFileClient || targetClient is WebRtcDeviceFileClient
-            ) {
-                SmallFileArchiveTransportPreference.WAN
-            } else {
-                SmallFileArchiveTransportPreference.LAN
-            },
+            transportPreference = SmallFileArchiveTransportPreference.LAN,
         )
         coordinator.negotiate()
         val destinationRootPath = taskState.loadRuntimeMeta(task.key)
@@ -2427,31 +2420,24 @@ internal class FileRuntimeTaskExecutor(
         sourceDesk: DiskBase,
         targetDesk: DiskBase,
     ): Int {
-        val usesWebRtc = listOf(sourceDesk, targetDesk)
+        val runtimePlan = HttpTransferRuntimeTuning.plan(
+            maxChunkBytes = DEVICE_DIRECT_MAX_LENGTH,
+            maxParallelRequests = HttpRouteClientManager.DEVICE_DIRECT_MAX_PARALLEL_REQUESTS,
+        )
+        val statusChunkSize = listOf(sourceDesk, targetDesk)
             .filterIsInstance<Device>()
-            .any { device -> device.usesWebRtcFileTransport() }
-        return if (usesWebRtc) {
-            resolveWebRtcRpcCopyChunkSize()
-        } else {
-            val runtimePlan = HttpTransferRuntimeTuning.plan(
-                maxChunkBytes = DEVICE_DIRECT_MAX_LENGTH,
-                maxParallelRequests = HttpRouteClientManager.DEVICE_DIRECT_MAX_PARALLEL_REQUESTS,
-            )
-            val statusChunkSize = listOf(sourceDesk, targetDesk)
-                .filterIsInstance<Device>()
-                .mapNotNull { device ->
-                    (device.fileClient ?: device.host.values.firstOrNull()?.fileRouteClient)
-                        ?.transferStatus()
-                        ?.clamped()
-                        ?.takeIf { status -> status.sampledAtMillis > 0L }
-                        ?.recommendedChunkBytes
-                }
-                .minOrNull()
-            minOf(
-                statusChunkSize ?: DEVICE_DIRECT_MAX_LENGTH,
-                runtimePlan.recommendedChunkBytes,
-            ).coerceIn(1, DEVICE_DIRECT_MAX_LENGTH)
-        }
+            .mapNotNull { device ->
+                (device.fileClient ?: device.host.values.firstOrNull()?.fileRouteClient)
+                    ?.transferStatus()
+                    ?.clamped()
+                    ?.takeIf { status -> status.sampledAtMillis > 0L }
+                    ?.recommendedChunkBytes
+            }
+            .minOrNull()
+        return minOf(
+            statusChunkSize ?: DEVICE_DIRECT_MAX_LENGTH,
+            runtimePlan.recommendedChunkBytes,
+        ).coerceIn(1, DEVICE_DIRECT_MAX_LENGTH)
     }
 
     private fun resolveDeviceFileClient(
