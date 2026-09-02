@@ -8,6 +8,7 @@ import com.folderspan.data.main.DiskBase
 import com.folderspan.data.main.device.Device
 import com.folderspan.data.main.network.Network
 import com.folderspan.data.main.network.NetworkAccess
+import com.folderspan.data.main.share.DeviceBackedShareSession
 import com.folderspan.service.operation.TraversalEndpointKind
 import com.folderspan.service.operation.TraversalScanProgress
 import com.folderspan.service.operation.collectDirectoryEntriesAdaptive
@@ -183,15 +184,40 @@ internal class FileStateDirectoryCollector(
                 ensureRunning()
                 val share = deviceState.shares.firstOrNull { item -> item.id == root.protocolId }
                     ?: throw ShareSessionUnavailableException()
+                val sharePathClient = (share.session as? DeviceBackedShareSession)?.devicePathClient
+                fun currentShareTransferStatus() = sharePathClient
+                    ?.transferStatus()
+                    ?.clamped()
+                    ?.takeIf { status -> status.sampledAtMillis > 0L }
+                fun currentShareTransferStatusBusy(): Boolean {
+                    val status = currentShareTransferStatus() ?: return false
+                    return status.busy ||
+                        (status.maxParallelRequests > 0 && status.activeRequests >= status.maxParallelRequests)
+                }
+                val shareTransferStatus = currentShareTransferStatus()
+                val shareEndpointKind = if (sharePathClient != null) {
+                    TraversalEndpointKind.Device
+                } else {
+                    TraversalEndpointKind.Share
+                }
                 collectDirectoryEntriesAdaptive(
                     root = root,
-                    config = resolveTraversalParallelism(TraversalEndpointKind.Share),
+                    config = resolveTraversalParallelism(
+                        endpointKind = shareEndpointKind,
+                        remoteRecommendedParallelism = shareTransferStatus?.recommendedParallelRequests,
+                        remoteBusy = currentShareTransferStatusBusy(),
+                    ),
                     pathSeparator = share.pathSeparator.ifBlank { "/" },
                     ensureRunning = ensureRunning,
                     onScanProgress = onScanProgress,
                     onEntriesDiscovered = onEntriesDiscovered,
                     dynamicMaxParallelismProvider = {
-                        resolveTraversalRuntimeMaxParallelism(TraversalEndpointKind.Share)
+                        val latestStatus = currentShareTransferStatus()
+                        resolveTraversalRuntimeMaxParallelism(
+                            endpointKind = shareEndpointKind,
+                            remoteRecommendedParallelism = latestStatus?.recommendedParallelRequests,
+                            remoteBusy = currentShareTransferStatusBusy(),
+                        )
                     },
                     maxParallelismLimit = maxParallelismLimit,
                     retainDiscoveredEntries = retainDiscoveredEntries,

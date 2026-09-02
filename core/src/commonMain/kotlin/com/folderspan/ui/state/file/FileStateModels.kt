@@ -12,6 +12,7 @@ import com.folderspan.data.main.share.Share
 import com.folderspan.extensions.*
 import com.folderspan.ignore.ResolvedIgnoreMatcher
 import com.folderspan.ignore.filterIgnoredOperationEntries
+import com.folderspan.service.data.DeviceTransportType
 import com.folderspan.service.file.*
 import com.folderspan.service.http.archive.FolderSpanArchiveEntryRequest
 import com.folderspan.service.http.archive.selectSmallFileArchiveBatches
@@ -131,7 +132,7 @@ internal fun uniqueZipRootName(rawName: String, usedNames: MutableSet<String>): 
 }
 
 fun Device.usesWebRtcFileTransport(): Boolean {
-    return host.isEmpty() && fileClient != null
+    return transportType == DeviceTransportType.WebRtc
 }
 
 internal fun resolveDeviceRelayPipelineConfig(device: Device): DeviceTransportPipelineConfig {
@@ -214,7 +215,12 @@ data class FilePropertySummary(
     }
 }
 
-internal val recoverableTransferProtocols = setOf(FileProtocol.Local, FileProtocol.Device)
+internal val recoverableTransferSourceProtocols = setOf(
+    FileProtocol.Local,
+    FileProtocol.Device,
+    FileProtocol.Share,
+)
+internal val recoverableTransferDestinationProtocols = setOf(FileProtocol.Local, FileProtocol.Device)
 
 internal const val TASK_RUNTIME_STATE_FLUSH_INTERVAL = 32
 internal const val TASK_RUNTIME_STATE_FLUSH_MAX_DELAY_MILLIS = 250L

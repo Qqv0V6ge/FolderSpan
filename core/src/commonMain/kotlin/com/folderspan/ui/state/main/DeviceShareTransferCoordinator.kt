@@ -8,7 +8,7 @@ import com.folderspan.service.data.SocketDevice
 internal class DeviceShareTransferCoordinator(
     private val connectShare: suspend (SocketDevice) -> Share,
     private val loadSharedEntries: suspend (Share) -> List<FileSimpleInfo>,
-    private val copyEntryToLocal: suspend (Share, FileSimpleInfo, String) -> Unit,
+    private val copyEntriesToLocal: suspend (Share, List<FileSimpleInfo>, String) -> Unit,
     private val openShareDesk: (Share, List<FileSimpleInfo>) -> Unit,
     private val disconnectShare: (Share) -> Unit,
 ) {
@@ -25,9 +25,7 @@ internal class DeviceShareTransferCoordinator(
         }
 
         try {
-            loadSharedEntries(connectedShare).forEach { entry ->
-                copyEntryToLocal(connectedShare, entry, savePath)
-            }
+            copyEntriesToLocal(connectedShare, loadSharedEntries(connectedShare), savePath)
         } finally {
             disconnectShare(connectedShare)
         }

@@ -87,6 +87,7 @@ import com.folderspan.ui.state.device.DeviceTokenFingerprint
 import com.folderspan.ui.state.file.FileShareState
 import com.folderspan.ui.state.file.FileShareStatus
 import com.folderspan.ui.state.file.FileState
+import com.folderspan.ui.state.file.usesWebRtcFileTransport
 import com.folderspan.ui.theme.getDefaultColorScheme
 import com.folderspan.ui.theme.toSerializable
 import com.folderspan.utils.*
@@ -1647,6 +1648,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
             pathClient = clients,
             bookmarkClient = clients,
             fileClient = clients,
+            transportType = DeviceTransportType.WebRtc,
         )
     }
 
@@ -1714,7 +1716,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
     }
 
     private fun Device.isWebRtcDesk(): Boolean {
-        return host.isEmpty()
+        return usesWebRtcFileTransport()
     }
 
     private suspend fun handleIncomingWebRtcConnectRequest(
@@ -2332,7 +2334,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
                 DeviceShareTransferCoordinator(
                     connectShare = ::connectShareGrantedSession,
                     loadSharedEntries = ::loadShareEntries,
-                    copyEntryToLocal = ::copyShareEntryToLocal,
+                    copyEntriesToLocal = ::copyShareEntriesToLocal,
                     openShareDesk = ::openShareDesk,
                     disconnectShare = ::disconnectShareConnection,
                 ).execute(
@@ -2469,53 +2471,39 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
         return share.getRootList().getOrThrow()
     }
 
-    private suspend fun copyShareEntryToLocal(
+    private suspend fun copyShareEntriesToLocal(
         share: Share,
-        entry: FileSimpleInfo,
+        entries: List<FileSimpleInfo>,
         savePath: String,
     ) {
         val destinationRoot = withContext(Dispatchers.Default) {
             FileUtils.getFile(FileAccessPermission.Allowed, savePath)
         }.getOrThrow()
         check(destinationRoot.isDirectory) { AppStrings.ui_save_path_unavailable }
-        val targetPath = joinDeviceShareSavePath(destinationRoot.path, entry.name)
-        val task = Task(
-            taskType = TaskType.Copy,
-            status = StatusEnum.LOADING,
-            values = mapOf("path" to entry.path),
-            protocol = FileProtocol.Share,
-            protocolId = share.id,
+        val sources = entries.map { entry ->
+            entry.withCopy(protocol = FileProtocol.Share, protocolId = share.id)
+        }
+        // 保存与查看后粘贴走同一条整批入队链路；runtime 要从 shares 解析源，但不打开桌面。
+        registerShareSession(share)
+        val destinationChildren = withContext(Dispatchers.Default) {
+            PathUtils.getFileAndFolder(FileAccessPermission.Allowed, destinationRoot.path)
+        }.getOrDefault(emptyList())
+        inject<FileState>().value.pasteCopyFilesWithReplace(
+            destFileInfo = destinationRoot.withCopy(protocol = FileProtocol.Local, protocolId = ""),
+            srcFiles = sources,
+            listDestinationChildren = { Result.success(destinationChildren) },
+            awaitCompletion = true,
         )
-        val completion = CompletableDeferred<Result<Boolean>>()
-        taskState.addOrUpdate(task)
-        taskState.registerTaskHandler(task) {
-            val source = entry.withCopy(protocol = FileProtocol.Share, protocolId = share.id)
-            val destination = destinationRoot.withCopy(
-                name = entry.name,
-                path = targetPath,
-                isDirectory = entry.isDirectory,
-                size = entry.size,
-                protocol = FileProtocol.Local,
-                protocolId = "",
-            )
-            val result = share.copyTo(task, source, destination)
-            if (result.isSuccess && result.getOrDefault(false)) {
-                taskState.delete(task)
-            } else {
-                taskState.updateStatus(task, StatusEnum.FAILURE)
-            }
-            if (!completion.isCompleted) completion.complete(result)
-        }
-        val result = completion.await()
-        if (!result.getOrElse { error -> throw error }) {
-            throw IllegalStateException(AppStrings.ui_copy_failed)
-        }
     }
 
-    private fun joinDeviceShareSavePath(parent: String, name: String): String {
-        val separator = PathUtils.getPathSeparator()
-        val normalizedParent = if (parent == separator) parent else parent.trimEnd('/', '\\')
-        return if (normalizedParent.endsWith(separator)) normalizedParent + name else normalizedParent + separator + name
+    private fun registerShareSession(share: Share) {
+        shares.filter { item -> item.id == share.id && item !== share }.forEach { existing ->
+            existing.disconnect()
+        }
+        if (shares.none { item -> item === share }) {
+            shares.removeAll { item -> item.id == share.id }
+            shares.add(share)
+        }
     }
 
     private fun openShareDesk(share: Share, entries: List<FileSimpleInfo>) {
@@ -2523,11 +2511,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
             AppStrings.ui_failed_to_retrieve
         }
         val fileState = inject<FileState>().value
-        shares.filter { item -> item.id == share.id && item !== share }.forEach { existing ->
-            existing.disconnect()
-        }
-        shares.removeAll { item -> item.id == share.id }
-        shares.add(share)
+        registerShareSession(share)
         fileState.updateDesk(
             protocol = FileProtocol.Share,
             type = share,

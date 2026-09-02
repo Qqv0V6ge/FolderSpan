@@ -5,9 +5,12 @@ import com.folderspan.service.data.DeviceConnectResponse
 import com.folderspan.service.data.SerializableResult
 import com.folderspan.service.data.toResult
 import com.folderspan.service.data.toSerializableResult
-import com.folderspan.service.message.DeviceMessageReceipt
+import com.folderspan.service.http.archive.FolderSpanArchiveCodec
+import com.folderspan.service.http.archive.FolderSpanArchiveReadRequest
 import com.folderspan.service.http.archive.FolderSpanArchiveStreamCapabilities
 import com.folderspan.service.http.archive.FolderSpanArchiveTransferResult
+import com.folderspan.service.message.DeviceMessageReceipt
+import com.folderspan.ui.state.device.DeviceSharePathScope
 import com.folderspan.utils.ProtoBufCodec
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
@@ -71,7 +74,38 @@ internal fun isDeviceShareSessionRpcAllowed(method: String): Boolean {
 }
 
 internal fun isDeviceShareSessionStreamAllowed(kind: String): Boolean {
-    return kind == DEVICE_SESSION_STREAM_READ
+    return kind == DEVICE_SESSION_STREAM_READ || kind == DEVICE_SESSION_STREAM_ARCHIVE_READ
+}
+
+internal fun resolveDeviceShareSessionStreamOpen(
+    open: DeviceSessionStreamOpen,
+    shareScope: DeviceSharePathScope,
+): DeviceSessionStreamOpen? {
+    if (!isDeviceShareSessionStreamAllowed(open.kind)) return null
+    return when (open.kind) {
+        DEVICE_SESSION_STREAM_READ -> {
+            shareScope.resolveVirtualContentPath(open.path)?.let { physicalPath ->
+                open.copy(path = physicalPath)
+            }
+        }
+        DEVICE_SESSION_STREAM_ARCHIVE_READ -> {
+            val request = runCatching {
+                ProtoBufCodec.decode<FolderSpanArchiveReadRequest>(open.payload).also { decoded ->
+                    decoded.options.validated()
+                    FolderSpanArchiveCodec.validateEntryRequests(decoded.entries)
+                }
+            }.getOrNull() ?: return null
+            val resolvedEntries = request.entries.map { entry ->
+                val physicalPath = shareScope.resolveVirtualContentPath(entry.sourcePath) ?: return null
+                entry.copy(sourcePath = physicalPath)
+            }
+            val resolvedPayload = runCatching {
+                ProtoBufCodec.encode(request.copy(entries = resolvedEntries))
+            }.getOrNull() ?: return null
+            open.copy(payload = resolvedPayload)
+        }
+        else -> null
+    }
 }
 
 internal fun Result<List<Result<Boolean>>>.toSerializableBooleanBatchResult(): Result<List<SerializableResult>> {

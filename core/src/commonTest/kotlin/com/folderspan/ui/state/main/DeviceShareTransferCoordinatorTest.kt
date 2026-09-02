@@ -16,7 +16,7 @@ import kotlin.test.assertTrue
 
 class DeviceShareTransferCoordinatorTest {
     @Test
-    fun saveCopiesThroughIndependentShareSessionAndDisconnects() = runTest {
+    fun saveCopiesThroughRuntimeShareSessionAndDisconnectsWithoutOpeningDesk() = runTest {
         val connected = connectedShare()
         val copiedProtocols = mutableListOf<FileProtocol>()
         var disconnected = false
@@ -25,10 +25,10 @@ class DeviceShareTransferCoordinatorTest {
             loadSharedEntries = {
                 listOf(file("/shared/report.txt", FileProtocol.Share, connected.id))
             },
-            copyEntryToLocal = { share, entry, savePath ->
+            copyEntriesToLocal = { share, entries, savePath ->
                 assertEquals(connected.id, share.id)
                 assertEquals("/downloads", savePath)
-                copiedProtocols += entry.protocol
+                copiedProtocols += entries.map { entry -> entry.protocol }
             },
             openShareDesk = { _, _ -> error("Save must not open a desk") },
             disconnectShare = { disconnected = true },
@@ -41,6 +41,34 @@ class DeviceShareTransferCoordinatorTest {
     }
 
     @Test
+    fun savePastesAllSharedEntriesInOneBatchThenDisconnects() = runTest {
+        val connected = connectedShare()
+        val copiedPaths = mutableListOf<List<String>>()
+        var disconnected = false
+        val coordinator = DeviceShareTransferCoordinator(
+            connectShare = { connected },
+            loadSharedEntries = {
+                listOf(
+                    file("/shared/report.txt", FileProtocol.Share, connected.id),
+                    file("/shared/photos", FileProtocol.Share, connected.id, isDirectory = true),
+                )
+            },
+            copyEntriesToLocal = { share, entries, savePath ->
+                assertEquals(connected.id, share.id)
+                assertEquals("/downloads", savePath)
+                copiedPaths += entries.map { entry -> entry.path }
+            },
+            openShareDesk = { _, _ -> error("Save must not open a desk") },
+            disconnectShare = { disconnected = true },
+        )
+
+        coordinator.execute(socketDevice(), DeviceShareRequestAction.Save, "/downloads")
+
+        assertEquals(listOf(listOf("/shared/report.txt", "/shared/photos")), copiedPaths)
+        assertTrue(disconnected)
+    }
+
+    @Test
     fun viewOpensShareDeskAndKeepsSessionInDrawer() = runTest {
         val connected = connectedShare()
         var openedProtocol: FileProtocol? = null
@@ -49,7 +77,7 @@ class DeviceShareTransferCoordinatorTest {
         val coordinator = DeviceShareTransferCoordinator(
             connectShare = { connected },
             loadSharedEntries = { listOf(file("/shared/report.txt", FileProtocol.Share, connected.id)) },
-            copyEntryToLocal = { _, _, _ -> error("View must not copy") },
+            copyEntriesToLocal = { _, _, _ -> error("View must not copy") },
             openShareDesk = { _, entries ->
                 openedProtocol = FileProtocol.Share
                 openedEntries = entries
@@ -70,7 +98,7 @@ class DeviceShareTransferCoordinatorTest {
         val coordinator = DeviceShareTransferCoordinator(
             connectShare = { connectedShare() },
             loadSharedEntries = { listOf(file("/shared/report.txt", FileProtocol.Share, it.id)) },
-            copyEntryToLocal = { _, _, _ -> error("copy failed") },
+            copyEntriesToLocal = { _, _, _ -> error("copy failed") },
             openShareDesk = { _, _ -> },
             disconnectShare = { disconnected = true },
         )
@@ -128,10 +156,15 @@ class DeviceShareTransferCoordinatorTest {
         )
     }
 
-    private fun file(path: String, protocol: FileProtocol, protocolId: String): FileSimpleInfo {
+    private fun file(
+        path: String,
+        protocol: FileProtocol,
+        protocolId: String,
+        isDirectory: Boolean = false,
+    ): FileSimpleInfo {
         return FileSimpleInfo(
             name = path.substringAfterLast('/'),
-            isDirectory = false,
+            isDirectory = isDirectory,
             isHidden = false,
             path = path,
             mineType = "text/plain",

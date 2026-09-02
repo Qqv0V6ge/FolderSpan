@@ -3,10 +3,15 @@ package com.folderspan.service.session
 import com.folderspan.data.main.device.DeviceConnectType
 import com.folderspan.service.data.DeviceConnectAuthorizationMode
 import com.folderspan.service.data.DeviceConnectResponse
-import com.folderspan.service.operation.HttpTransferRuntimeMemoryStatus
 import com.folderspan.service.http.archive.FolderSpanArchiveCompressionCodec
+import com.folderspan.service.http.archive.FolderSpanArchiveEntryRequest
+import com.folderspan.service.http.archive.FolderSpanArchiveReadRequest
 import com.folderspan.service.http.archive.FolderSpanArchiveStreamCapabilities
+import com.folderspan.service.http.archive.FolderSpanArchiveStreamOptions
+import com.folderspan.service.operation.HttpTransferRuntimeMemoryStatus
 import com.folderspan.test.runSuspendTest
+import com.folderspan.ui.state.device.DeviceSharePathGrant
+import com.folderspan.ui.state.device.DeviceSharePathScope
 import com.folderspan.utils.ProtoBufCodec
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
@@ -426,9 +431,116 @@ class DeviceSessionProtocolTest {
         assertFalse(isDeviceShareSessionRpcAllowed(DEVICE_SESSION_RPC_GET_FILE_BY_PATH))
         assertFalse(isDeviceShareSessionRpcAllowed(DEVICE_SESSION_RPC_CREATE_FILES))
         assertTrue(isDeviceShareSessionStreamAllowed(DEVICE_SESSION_STREAM_READ))
+        assertTrue(isDeviceShareSessionStreamAllowed(DEVICE_SESSION_STREAM_ARCHIVE_READ))
         assertFalse(isDeviceShareSessionStreamAllowed(DEVICE_SESSION_STREAM_WRITE))
-        assertFalse(isDeviceShareSessionStreamAllowed(DEVICE_SESSION_STREAM_ARCHIVE_READ))
         assertFalse(isDeviceShareSessionStreamAllowed(DEVICE_SESSION_STREAM_MESSAGE_BODY))
+    }
+
+    @Test
+    fun shareArchiveReadResolvesEveryVirtualSourcePath() {
+        val open = archiveReadOpen(
+            listOf(
+                FolderSpanArchiveEntryRequest(
+                    sourcePath = "/node_modules/pkg-a/index.js",
+                    relativePath = "pkg-a/index.js",
+                    size = 12L,
+                ),
+                FolderSpanArchiveEntryRequest(
+                    sourcePath = "/node_modules/pkg-b/package.json",
+                    relativePath = "pkg-b/package.json",
+                    size = 34L,
+                ),
+            ),
+        )
+
+        val resolved = resolveDeviceShareSessionStreamOpen(open, sharePathScope())
+
+        requireNotNull(resolved)
+        val request = ProtoBufCodec.decode<FolderSpanArchiveReadRequest>(resolved.payload)
+        assertEquals(
+            listOf(
+                "/shared/node_modules/pkg-a/index.js",
+                "/shared/node_modules/pkg-b/package.json",
+            ),
+            request.entries.map { entry -> entry.sourcePath },
+        )
+        assertEquals(
+            listOf("pkg-a/index.js", "pkg-b/package.json"),
+            request.entries.map { entry -> entry.relativePath },
+        )
+    }
+
+    @Test
+    fun shareReadStillResolvesVirtualSourcePath() {
+        val open = DeviceSessionStreamOpen(
+            kind = DEVICE_SESSION_STREAM_READ,
+            path = "/node_modules/pkg-a/index.js",
+        )
+
+        val resolved = resolveDeviceShareSessionStreamOpen(open, sharePathScope())
+
+        assertEquals("/shared/node_modules/pkg-a/index.js", resolved?.path)
+    }
+
+    @Test
+    fun shareArchiveReadRejectsWholeBatchWhenOnePathIsUnauthorized() {
+        val open = archiveReadOpen(
+            listOf(
+                FolderSpanArchiveEntryRequest(
+                    sourcePath = "/node_modules/pkg-a/index.js",
+                    relativePath = "pkg-a/index.js",
+                ),
+                FolderSpanArchiveEntryRequest(
+                    sourcePath = "/private/secret.txt",
+                    relativePath = "secret.txt",
+                ),
+            ),
+        )
+
+        assertEquals(null, resolveDeviceShareSessionStreamOpen(open, sharePathScope()))
+    }
+
+    @Test
+    fun shareArchiveReadRejectsMalformedPayload() {
+        val open = DeviceSessionStreamOpen(
+            kind = DEVICE_SESSION_STREAM_ARCHIVE_READ,
+            payload = byteArrayOf(0x7F),
+        )
+
+        assertEquals(null, resolveDeviceShareSessionStreamOpen(open, sharePathScope()))
+    }
+
+    @Test
+    fun shareArchiveReadRejectsInvalidRelativePath() {
+        val open = archiveReadOpen(
+            listOf(
+                FolderSpanArchiveEntryRequest(
+                    sourcePath = "/node_modules/pkg-a/index.js",
+                    relativePath = "../index.js",
+                ),
+            ),
+        )
+
+        assertEquals(null, resolveDeviceShareSessionStreamOpen(open, sharePathScope()))
+    }
+
+    private fun archiveReadOpen(entries: List<FolderSpanArchiveEntryRequest>): DeviceSessionStreamOpen {
+        return DeviceSessionStreamOpen(
+            kind = DEVICE_SESSION_STREAM_ARCHIVE_READ,
+            payload = ProtoBufCodec.encode(
+                FolderSpanArchiveReadRequest(
+                    entries = entries,
+                    options = FolderSpanArchiveStreamOptions(),
+                ),
+            ),
+        )
+    }
+
+    private fun sharePathScope(): DeviceSharePathScope {
+        return DeviceSharePathScope(
+            grants = listOf(DeviceSharePathGrant("/shared/node_modules", isDirectory = true)),
+            pathSeparator = "/",
+        )
     }
 
     @Test

@@ -35,7 +35,6 @@ import com.folderspan.service.session.usesTriggeredDeviceDiscovery
 import com.folderspan.ui.components.buttons.IpsButton
 import com.folderspan.ui.screen.device.DeviceScreen
 import com.folderspan.ui.state.file.FileState
-import com.folderspan.ui.state.file.usesWebRtcFileTransport
 import com.folderspan.ui.state.main.DeviceState
 import com.folderspan.ui.state.main.DrawerState
 import com.folderspan.ui.state.main.MainState
@@ -428,10 +427,7 @@ internal fun isSelectedDevice(
     device: SocketDevice
 ): Boolean {
     val currentDevice = currentDesk as? Device ?: return false
-    return currentDevice.id == device.id && when (device.transportType) {
-        DeviceTransportType.Session -> !currentDevice.usesWebRtcFileTransport()
-        DeviceTransportType.WebRtc -> currentDevice.usesWebRtcFileTransport()
-    }
+    return currentDevice.id == device.id && currentDevice.transportType == device.transportType
 }
 
 @Composable

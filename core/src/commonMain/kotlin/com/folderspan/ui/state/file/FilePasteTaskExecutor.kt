@@ -20,6 +20,7 @@ import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.PathUtils
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -64,6 +65,40 @@ internal class FilePasteTaskExecutor(
             taskType = TaskType.Copy,
             fallbackMessage = AppStrings.ui_file_copy_failed,
             execute = executeCopyTask,
+        )
+    }
+
+    suspend fun pasteCopyFilesWithReplace(
+        destFileInfo: FileSimpleInfo,
+        srcFiles: List<FileSimpleInfo>,
+        listDestinationChildren: suspend () -> Result<List<FileSimpleInfo>> = {
+            getFileAndFolder(destFileInfo.path)
+        },
+        awaitCompletion: Boolean = false,
+    ): List<Long> {
+        if (srcFiles.isEmpty()) return emptyList()
+        val fileAndFolders = listDestinationChildren().getOrDefault(emptyList())
+        val fileOperationState = FileOperationState()
+        pasteOperationPlanner.updateConflictOperations(
+            srcFileInfos = srcFiles,
+            destFileInfo = destFileInfo,
+            fileAndFolders = fileAndFolders,
+            fileOperationState = fileOperationState,
+        )
+        val selectedOperations = fileOperationState.files.map { operation ->
+            operation.copy(type = FileOperationType.Replace)
+        }
+        val fileOperations = pasteOperationPlanner.buildPendingOperations(
+            selectedOperations = selectedOperations,
+            destFileInfo = destFileInfo,
+            fileAndFolders = fileAndFolders,
+        )
+        return enqueuePasteOperations(
+            fileOperations = fileOperations,
+            taskType = TaskType.Copy,
+            fallbackMessage = AppStrings.ui_file_copy_failed,
+            execute = executeCopyTask,
+            awaitCompletion = awaitCompletion,
         )
     }
 
@@ -140,12 +175,13 @@ internal class FilePasteTaskExecutor(
         )
     }
 
-    private fun enqueuePasteOperations(
+    private suspend fun enqueuePasteOperations(
         fileOperations: List<PendingFileOperation>,
         taskType: TaskType,
         fallbackMessage: String,
         execute: suspend (Task, FileSimpleInfo, FileSimpleInfo) -> Result<Boolean>,
         lease: ExternalFileResourceLease? = null,
+        awaitCompletion: Boolean = false,
     ): List<Long> {
         val tasks = fileOperations.map { operation ->
             val taskValues = buildMap {
@@ -155,22 +191,27 @@ internal class FilePasteTaskExecutor(
                     lease.rootPath?.let { rootPath -> put(EXTERNAL_FILE_LEASE_ROOT_TASK_VALUE, rootPath) }
                 }
             }
-            Task(
-                taskType = taskType,
-                status = StatusEnum.LOADING,
-                values = taskValues,
-                protocol = operation.src.protocol,
-                protocolId = operation.src.protocolId,
-            ) to operation
+            Triple(
+                Task(
+                    taskType = taskType,
+                    status = StatusEnum.LOADING,
+                    values = taskValues,
+                    protocol = operation.src.protocol,
+                    protocolId = operation.src.protocolId,
+                ),
+                operation,
+                CompletableDeferred<Result<Boolean>>(),
+            )
         }
 
         try {
-            tasks.forEach { (task, _) -> taskState.addOrUpdate(task) }
+            tasks.forEach { (task, _, _) -> taskState.addOrUpdate(task) }
             if (lease != null) {
-                ExternalFileResourceLeaseRegistry.bindTasks(lease, tasks.map { (task, _) -> task.key })
+                ExternalFileResourceLeaseRegistry.bindTasks(lease, tasks.map { (task, _, _) -> task.key })
             }
-            tasks.forEach { (task, operation) ->
+            tasks.forEach { (task, operation, completion) ->
                 taskState.registerTaskHandler(task) {
+                    var completedResult: Result<Boolean>? = null
                     try {
                         val replaceResult = deleteReplaceTargetIfNeeded(task, operation.replaceTarget)
                         if (replaceResult.isFailure || !replaceResult.getOrDefault(true)) {
@@ -182,10 +223,15 @@ internal class FilePasteTaskExecutor(
                             )
                             taskState.updateStatus(task, StatusEnum.FAILURE)
                             taskState.putResult(task, operation.dest.path, message)
+                            completedResult = Result.failure(
+                                replaceResult.exceptionOrNull()
+                                    ?: IllegalStateException(AppStrings.ui_file_replacement_failed),
+                            )
                             return@registerTaskHandler
                         }
 
                         val result = execute(task, operation.src, operation.dest)
+                        completedResult = result
                         if (result.isSuccess && result.getOrDefault(false)) {
                             finishSuccessfulTask(task)
                             updateFileAndFolder()
@@ -199,18 +245,40 @@ internal class FilePasteTaskExecutor(
                             taskState.updateStatus(task, StatusEnum.FAILURE)
                             taskState.putResult(task, operation.dest.path, message)
                         }
+                    } catch (error: CancellationException) {
+                        completedResult = Result.failure(error)
+                        throw error
+                    } catch (error: Throwable) {
+                        completedResult = Result.failure(error)
+                        throw error
                     } finally {
                         taskState.clearSignals(task.key)
+                        if (!completion.isCompleted) {
+                            completion.complete(
+                                completedResult
+                                    ?: Result.failure(IllegalStateException(fallbackMessage)),
+                            )
+                        }
                     }
                 }
             }
         } catch (error: Throwable) {
             LogKit.e(AppStrings.ui_clipboard_paste_task_failed, error)
-            tasks.forEach { (task, _) -> taskState.delete(task) }
+            tasks.forEach { (task, _, completion) ->
+                taskState.delete(task)
+                if (!completion.isCompleted) completion.complete(Result.failure(error))
+            }
             lease?.let { item -> ExternalFileResourceLeaseRegistry.releaseProducer(item.id) }
             throw error
         }
-        return tasks.map { (task, _) -> task.key }
+        if (awaitCompletion) {
+            val results = tasks.map { (_, _, completion) -> completion.await() }
+            val failure = results.firstOrNull { result -> result.isFailure || !result.getOrDefault(false) }
+            if (failure != null) {
+                throw failure.exceptionOrNull() ?: IllegalStateException(fallbackMessage)
+            }
+        }
+        return tasks.map { (task, _, _) -> task.key }
     }
 
     private suspend fun deleteReplaceTargetIfNeeded(

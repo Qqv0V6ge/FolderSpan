@@ -3,6 +3,7 @@ package com.folderspan.ui.state.file
 import strings.AppStrings
 
 import com.folderspan.data.file.FileProtocol
+import com.folderspan.data.main.share.SYSTEM_SHARE_DESK_ID
 import com.folderspan.ui.state.main.TaskRuntimeEndpointRef
 import com.folderspan.ui.state.main.TaskRuntimeEntryKind
 import com.folderspan.ui.state.main.TaskRuntimeQueueEntry
@@ -36,6 +37,38 @@ class FileRuntimeTaskExecutorRecoveryRouteTest {
         )
 
         assertTrue(entry.shouldUseTransferRecoveryForCopyQueue())
+    }
+
+    @Test
+    fun largeFileFromShareToLocalUsesChunkRecovery() {
+        val entry = largeFileEntry(
+            srcProtocol = FileProtocol.Share,
+            srcProtocolId = "share-1",
+            destProtocol = FileProtocol.Local,
+            destProtocolId = "",
+        )
+
+        assertTrue(entry.shouldUseTransferRecoveryForCopyQueue())
+    }
+
+    @Test
+    fun systemShareAndShareToDeviceBypassChunkRecovery() {
+        assertFalse(
+            largeFileEntry(
+                srcProtocol = FileProtocol.Share,
+                srcProtocolId = SYSTEM_SHARE_DESK_ID,
+                destProtocol = FileProtocol.Local,
+                destProtocolId = "",
+            ).shouldUseTransferRecoveryForCopyQueue()
+        )
+        assertFalse(
+            largeFileEntry(
+                srcProtocol = FileProtocol.Share,
+                srcProtocolId = "share-1",
+                destProtocol = FileProtocol.Device,
+                destProtocolId = "device-1",
+            ).shouldUseTransferRecoveryForCopyQueue()
+        )
     }
 
     @Test

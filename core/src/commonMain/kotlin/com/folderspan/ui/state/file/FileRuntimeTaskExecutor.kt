@@ -10,7 +10,9 @@ import com.folderspan.data.main.Local
 import com.folderspan.data.main.device.Device
 import com.folderspan.data.main.network.Network
 import com.folderspan.data.main.network.NetworkAccess
+import com.folderspan.data.main.share.DeviceBackedShareSession
 import com.folderspan.data.main.share.SYSTEM_SHARE_DESK_ID
+import com.folderspan.data.main.share.Share
 import com.folderspan.extensions.*
 import com.folderspan.service.file.*
 import com.folderspan.service.http.client.*
@@ -33,6 +35,9 @@ internal fun TaskRuntimeQueueEntry.shouldUseTransferRecoveryForCopyQueue(): Bool
     if (kind != TaskRuntimeEntryKind.FILE_COPY || isDirectory) return false
     if (!shouldUseTaskFileRecovery(size)) return false
     if (destPath.isBlank() || srcPath.isBlank()) return false
+    if (srcProtocol == FileProtocol.Share && (destProtocol != FileProtocol.Local || srcProtocolId == SYSTEM_SHARE_DESK_ID)) {
+        return false
+    }
     if (
         srcProtocol == FileProtocol.Device &&
         destProtocol == FileProtocol.Device &&
@@ -41,8 +46,33 @@ internal fun TaskRuntimeQueueEntry.shouldUseTransferRecoveryForCopyQueue(): Bool
     ) {
         return false
     }
-    return srcProtocol in recoverableTransferProtocols &&
-        destProtocol in recoverableTransferProtocols
+    return srcProtocol in recoverableTransferSourceProtocols &&
+        destProtocol in recoverableTransferDestinationProtocols
+}
+
+internal fun shouldPlanRuntimeCopyArchive(
+    sourceProtocol: FileProtocol,
+    destinationProtocol: FileProtocol,
+    sourceProtocolId: String = "",
+    destinationProtocolId: String = "",
+): Boolean {
+    val archiveSource = sourceProtocol == FileProtocol.Local ||
+        sourceProtocol == FileProtocol.Device ||
+        sourceProtocol == FileProtocol.Share
+    val archiveDestination = destinationProtocol == FileProtocol.Local ||
+        destinationProtocol == FileProtocol.Device
+    if (!archiveSource || !archiveDestination) return false
+    if (sourceProtocol == FileProtocol.Local && destinationProtocol == FileProtocol.Local) return false
+    if (sourceProtocol == FileProtocol.Share) {
+        if (destinationProtocol != FileProtocol.Local) return false
+        if (sourceProtocolId == SYSTEM_SHARE_DESK_ID) return false
+    }
+    if (sourceProtocol == FileProtocol.Device && destinationProtocol == FileProtocol.Device) {
+        if (sourceProtocolId.isBlank() || destinationProtocolId.isBlank() || sourceProtocolId == destinationProtocolId) {
+            return false
+        }
+    }
+    return true
 }
 
 internal fun shouldContinueRuntimeQueueAfterFailure(
@@ -1110,6 +1140,15 @@ internal class FileRuntimeTaskExecutor(
             (status.maxParallelRequests > 0 && status.activeRequests >= status.maxParallelRequests)
     }
 
+    private fun currentCopyQueueFileTransferStatus(ref: TaskRuntimeEndpointRef) = when (ref.protocol) {
+        FileProtocol.Device -> currentDeviceFileTransferStatus(ref.protocolId)
+        FileProtocol.Share -> resolveShareFileClient(ref.protocolId)
+            ?.transferStatus()
+            ?.clamped()
+            ?.takeIf { status -> status.sampledAtMillis > 0L }
+        else -> null
+    }
+
     fun resolveOperationParallelismForEndpoint(
         endpointKind: TraversalEndpointKind,
         protocolId: String,
@@ -1145,9 +1184,8 @@ internal class FileRuntimeTaskExecutor(
     private fun resolveCopyQueueOperationEndpointKind(entries: List<TaskRuntimeQueueEntry>): TraversalEndpointKind {
         val protocols = entries.flatMap { entry -> entry.copyEndpointRefs() }.map { ref -> ref.protocol }.toSet()
         return when {
-            FileProtocol.Device in protocols -> TraversalEndpointKind.Device
+            FileProtocol.Device in protocols || FileProtocol.Share in protocols -> TraversalEndpointKind.Device
             FileProtocol.Network in protocols -> TraversalEndpointKind.Network
-            FileProtocol.Share in protocols -> TraversalEndpointKind.Share
             else -> TraversalEndpointKind.Local
         }
     }
@@ -1156,11 +1194,7 @@ internal class FileRuntimeTaskExecutor(
         return entries
             .asSequence()
             .flatMap { entry -> entry.copyEndpointRefs().asSequence() }
-            .filter { ref -> ref.protocol == FileProtocol.Device }
-            .map { ref -> ref.protocolId }
-            .filter { protocolId -> protocolId.isNotBlank() }
-            .distinct()
-            .mapNotNull { protocolId -> currentDeviceFileTransferStatus(protocolId) }
+            .mapNotNull { ref -> currentCopyQueueFileTransferStatus(ref) }
             .minOfOrNull { status -> status.recommendedParallelRequests }
     }
 
@@ -1168,11 +1202,7 @@ internal class FileRuntimeTaskExecutor(
         return entries
             .asSequence()
             .flatMap { entry -> entry.copyEndpointRefs().asSequence() }
-            .filter { ref -> ref.protocol == FileProtocol.Device }
-            .map { ref -> ref.protocolId }
-            .filter { protocolId -> protocolId.isNotBlank() }
-            .distinct()
-            .mapNotNull { protocolId -> currentDeviceFileTransferStatus(protocolId) }
+            .mapNotNull { ref -> currentCopyQueueFileTransferStatus(ref) }
             .any { status ->
                 status.busy ||
                     (status.maxParallelRequests > 0 && status.activeRequests >= status.maxParallelRequests)
@@ -1198,30 +1228,30 @@ internal class FileRuntimeTaskExecutor(
         if (queuedEntries.size < 2) return null
         val sourceProtocol = queueEntries.map { entry -> entry.srcProtocol }.distinct().singleOrNull() ?: return null
         val destinationProtocol = queueEntries.map { entry -> entry.destProtocol }.distinct().singleOrNull() ?: return null
-        if (sourceProtocol !in setOf(FileProtocol.Local, FileProtocol.Device) ||
-            destinationProtocol !in setOf(FileProtocol.Local, FileProtocol.Device) ||
-            sourceProtocol == FileProtocol.Local && destinationProtocol == FileProtocol.Local
+        val sourceProtocolId = queueEntries.map { entry -> entry.srcProtocolId }.distinct().singleOrNull().orEmpty()
+        val destinationProtocolId = queueEntries.map { entry -> entry.destProtocolId }.distinct().singleOrNull().orEmpty()
+        if (
+            !shouldPlanRuntimeCopyArchive(
+                sourceProtocol = sourceProtocol,
+                destinationProtocol = destinationProtocol,
+                sourceProtocolId = sourceProtocolId,
+                destinationProtocolId = destinationProtocolId,
+            )
         ) {
             return null
-        }
-        if (sourceProtocol == FileProtocol.Device && destinationProtocol == FileProtocol.Device) {
-            val sourceId = queueEntries.map { entry -> entry.srcProtocolId }.distinct().singleOrNull()
-            val targetId = queueEntries.map { entry -> entry.destProtocolId }.distinct().singleOrNull()
-            if (sourceId.isNullOrBlank() || targetId.isNullOrBlank() || sourceId == targetId) return null
         }
         val destinationRootPath = taskState.loadRuntimeMeta(task.key)
             ?.target
             ?.path
             ?.takeIf { path -> path.isNotBlank() }
             ?: return null
-        val destinationProtocolId = when (destinationProtocol) {
-            FileProtocol.Device -> queueEntries.map { entry -> entry.destProtocolId }.distinct().singleOrNull().orEmpty()
-            else -> ""
-        }
         return selectRuntimeSmallFileArchiveBatches(
             queuedEntries = queuedEntries,
             destinationRootPath = destinationRootPath,
-            destinationSeparator = resolveProtocolPathSeparator(destinationProtocol, destinationProtocolId),
+            destinationSeparator = resolveProtocolPathSeparator(
+                protocol = destinationProtocol,
+                protocolId = destinationProtocolId.takeIf { destinationProtocol == FileProtocol.Device }.orEmpty(),
+            ),
         )
     }
 
@@ -1246,11 +1276,16 @@ internal class FileRuntimeTaskExecutor(
         val queueEntries = selection.batches.flatMap { batch -> batch.queuedEntries.map { item -> item.entry } }
         val sourceProtocol = queueEntries.map { entry -> entry.srcProtocol }.distinct().singleOrNull() ?: return emptySet()
         val destinationProtocol = queueEntries.map { entry -> entry.destProtocol }.distinct().singleOrNull() ?: return emptySet()
-        val sourceClient = if (sourceProtocol == FileProtocol.Device) {
-            val sourceId = queueEntries.map { entry -> entry.srcProtocolId }.distinct().singleOrNull() ?: return emptySet()
-            resolveDeviceFileClient(currentDesk(), sourceId) ?: return emptySet()
-        } else {
-            null
+        val sourceClient = when (sourceProtocol) {
+            FileProtocol.Device -> {
+                val sourceId = queueEntries.map { entry -> entry.srcProtocolId }.distinct().singleOrNull() ?: return emptySet()
+                resolveDeviceFileClient(currentDesk(), sourceId) ?: return emptySet()
+            }
+            FileProtocol.Share -> {
+                val sourceId = queueEntries.map { entry -> entry.srcProtocolId }.distinct().singleOrNull() ?: return emptySet()
+                resolveShareFileClient(sourceId) ?: return emptySet()
+            }
+            else -> null
         }
         val targetClient = if (destinationProtocol == FileProtocol.Device) {
             val targetId = queueEntries.map { entry -> entry.destProtocolId }.distinct().singleOrNull() ?: return emptySet()
@@ -1859,7 +1894,8 @@ internal class FileRuntimeTaskExecutor(
                     DeviceEndpointUnavailableException(AppStrings.message_task_source_device_disconnected)
                 )
 
-            FileProtocol.Share,
+            FileProtocol.Share -> resolveShareFileClient(entry.srcProtocolId) ?: return null
+
             FileProtocol.Network -> return null
         }
         val targetClient = when (entry.destProtocol) {
@@ -1898,8 +1934,6 @@ internal class FileRuntimeTaskExecutor(
         taskState.putValue(task, "path", entry.destPath)
         if (useChunkOverallProgress) {
             taskState.putOverallProgress(task, 0, totalChunks)
-        } else {
-            taskState.putValue(task, "progressMax", totalChunks.toString())
         }
 
         suspend fun readChunk(startOffset: Long, endOffset: Long): Result<ByteArray> {
@@ -1915,7 +1949,11 @@ internal class FileRuntimeTaskExecutor(
                         DeviceEndpointUnavailableException(AppStrings.message_task_source_device_disconnected)
                     )
 
-                FileProtocol.Share,
+                FileProtocol.Share -> sourceClient?.readBytes(entry.srcPath, startOffset, endOffset)
+                    ?: Result.failure(
+                        ShareSessionUnavailableException(AppStrings.message_task_source_share_session_expired)
+                    )
+
                 FileProtocol.Network -> Result.failure(Exception(AppStrings.ui_not_supporting_file_recovery))
             }
         }
@@ -1951,7 +1989,11 @@ internal class FileRuntimeTaskExecutor(
         }
 
         val copyChunkDirectly: (suspend (chunkIndex: Int, startOffset: Long, endOffset: Long) -> Result<Boolean>)? =
-            if (entry.srcProtocol == FileProtocol.Device && entry.destProtocol == FileProtocol.Local && sourceClient != null) {
+            if (
+                entry.srcProtocol in setOf(FileProtocol.Device, FileProtocol.Share) &&
+                entry.destProtocol == FileProtocol.Local &&
+                sourceClient != null
+            ) {
                 { _, startOffset, endOffset ->
                     sourceClient.downloadRangeToFile(
                         remotePath = entry.srcPath,
@@ -1968,7 +2010,7 @@ internal class FileRuntimeTaskExecutor(
         val continuousSourceClient = sourceClient as? ContinuousRangeDeviceFileClient
         val continuousTargetClient = targetClient as? ContinuousRangeDeviceFileClient
         val copyRemainingDirectly: RemainingFileDirectCopy? = when {
-            entry.srcProtocol == FileProtocol.Device &&
+            entry.srcProtocol in setOf(FileProtocol.Device, FileProtocol.Share) &&
                 entry.destProtocol == FileProtocol.Local &&
                 continuousSourceClient != null -> {
                 { startOffset, endOffset, onBytesCommitted ->
@@ -2040,8 +2082,6 @@ internal class FileRuntimeTaskExecutor(
                 if (progressGate.shouldPublish(force = forceProgressUpdate)) {
                     if (useChunkOverallProgress) {
                         taskState.putOverallProgress(task, progress.completedChunks, progress.totalChunks)
-                    } else {
-                        taskState.putValue(task, "progressCur", progress.completedChunks.toString())
                     }
                     taskState.putRuntimeByteProgress(task, entry.destPath, progress.transferredBytes)
                 }
@@ -2277,7 +2317,7 @@ internal class FileRuntimeTaskExecutor(
             FileProtocol.Device -> resolveDevice(currentDesk(), protocolId)?.pathSeparator
                 ?: PathUtils.getPathSeparator()
 
-            FileProtocol.Share -> "/"
+            FileProtocol.Share -> resolveShare(protocolId)?.pathSeparator?.ifBlank { "/" } ?: "/"
             FileProtocol.Network -> (resolveNetworkAccess(currentDesk(), protocolId) as? Network)?.pathSeparator ?: "/"
         }
     }
@@ -2361,7 +2401,7 @@ internal class FileRuntimeTaskExecutor(
             FileProtocol.Device -> resolveDevice(currentDesk(), protocolId)
             FileProtocol.Share -> {
                 if (protocolId == SYSTEM_SHARE_DESK_ID) Local()
-                else deviceState.shares.firstOrNull { item -> item.id == protocolId }
+                else resolveShare(protocolId)
             }
 
             FileProtocol.Network -> resolveNetworkAccess(currentDesk(), protocolId) as? DiskBase
@@ -2424,13 +2464,22 @@ internal class FileRuntimeTaskExecutor(
             maxChunkBytes = DEVICE_DIRECT_MAX_LENGTH,
             maxParallelRequests = HttpRouteClientManager.DEVICE_DIRECT_MAX_PARALLEL_REQUESTS,
         )
-        val statusChunkSize = listOf(sourceDesk, targetDesk)
-            .filterIsInstance<Device>()
-            .mapNotNull { device ->
-                (device.fileClient ?: device.host.values.firstOrNull()?.fileRouteClient)
-                    ?.transferStatus()
-                    ?.clamped()
-                    ?.takeIf { status -> status.sampledAtMillis > 0L }
+        val statusChunkSize = buildList {
+            addAll(
+                listOf(sourceDesk, targetDesk).filterIsInstance<Device>().mapNotNull { device ->
+                    device.fileClient ?: device.host.values.firstOrNull()?.fileRouteClient
+                },
+            )
+            addAll(
+                listOf(sourceDesk, targetDesk).filterIsInstance<Share>().mapNotNull { share ->
+                    (share.session as? DeviceBackedShareSession)?.deviceFileClient
+                },
+            )
+        }
+            .mapNotNull { client ->
+                client.transferStatus()
+                    .clamped()
+                    .takeIf { status -> status.sampledAtMillis > 0L }
                     ?.recommendedChunkBytes
             }
             .minOrNull()
@@ -2446,6 +2495,16 @@ internal class FileRuntimeTaskExecutor(
     ): DeviceFileClient? {
         val device = resolveDevice(preferredDesk, deviceId) ?: return null
         return device.fileClient ?: device.host.values.firstOrNull()?.fileRouteClient
+    }
+
+    private fun resolveShare(shareId: String): Share? {
+        if (shareId.isBlank()) return null
+        return deviceState.shares.firstOrNull { item -> item.id == shareId }
+    }
+
+    private fun resolveShareFileClient(shareId: String): DeviceFileClient? {
+        val share = resolveShare(shareId) ?: return null
+        return (share.session as? DeviceBackedShareSession)?.deviceFileClient
     }
 
     private suspend fun loadTransferTargetSize(

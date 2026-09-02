@@ -53,7 +53,6 @@ internal fun <T> selectSmallFileArchiveBatches(
             itemSize < 0L ||
             itemSize > safeMaxFileBytes
         ) {
-            flushCurrent()
             remaining += item
             return@forEach
         }
@@ -68,7 +67,6 @@ internal fun <T> selectSmallFileArchiveBatches(
         val normalizedRelativePath = runCatching {
             FolderSpanArchiveCodec.normalizeRelativePath(relativePath(item))
         }.getOrElse {
-            flushCurrent()
             remaining += item
             return@forEach
         }

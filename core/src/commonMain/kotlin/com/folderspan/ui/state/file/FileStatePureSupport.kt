@@ -169,7 +169,11 @@ internal fun buildWebRtcTransferProgressText(
             .coerceIn(0L, totalBlocks.toLong())
     }
     return AppStrings.ui_transfer_progress_arg0.format(arg0 = transferredBytes.formatPercent(totalBytes)) +
-        AppStrings.ui_arg0_arg1_speed_arg2.format(arg0 = (doneBlocks).toString(), arg1 = (totalBlocks).toString(), arg2 = rateSample.speedPerSecond.formatSpeed()) +
+        AppStrings.ui_arg0_arg1_speed_arg2.format(
+            arg0 = doneBlocks.toString(),
+            arg1 = totalBlocks.toString(),
+            arg2 = rateSample.speedPerSecond.formatSpeed(),
+        ) +
         AppStrings.ui_remaining_arg0.format(arg0 = rateSample.etaMs.formatDuration())
 }
 

@@ -663,6 +663,24 @@ class FileState : KoinComponent {
         fileOperationState = fileOperationState,
     )
 
+    /**
+     * 将全部来源一次性按粘贴规划入队（默认覆盖、不弹冲突框）。
+     * 保存共享条目时与查看后粘贴走同一条复制链路。
+     */
+    internal suspend fun pasteCopyFilesWithReplace(
+        destFileInfo: FileSimpleInfo,
+        srcFiles: List<FileSimpleInfo>,
+        listDestinationChildren: suspend () -> Result<List<FileSimpleInfo>> = {
+            getFileAndFolder(destFileInfo.path)
+        },
+        awaitCompletion: Boolean = false,
+    ): List<Long> = pasteTaskExecutor.pasteCopyFilesWithReplace(
+        destFileInfo = destFileInfo,
+        srcFiles = srcFiles,
+        listDestinationChildren = listDestinationChildren,
+        awaitCompletion = awaitCompletion,
+    )
+
     suspend fun captureExternalFileImportTarget(): ExternalFileImportTargetCapture {
         val desk = _deskType.value
         if (desk.menuPermission?.paste != true) {

@@ -82,6 +82,7 @@ data class SocketDevice(
             pathClient = pathClient,
             bookmarkClient = bookmarkClient,
             fileClient = fileClient,
+            transportType = transportType,
         )
     }
 

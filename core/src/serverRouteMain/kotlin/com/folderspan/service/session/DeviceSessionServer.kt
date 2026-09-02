@@ -483,18 +483,11 @@ internal class DeviceSessionServer(
         }
         val shareScope = dispatcher.deviceCertificateState.getDeviceSharePathScope(token)
         val resolvedOpen = if (shareScope != null) {
-            if (!isDeviceShareSessionStreamAllowed(open.kind)) {
+            resolveDeviceShareSessionStreamOpen(open, shareScope) ?: run {
                 LogKit.w(AppStrings.ui_device_session_open_unauthorized_stream_arg0_kind_arg1.format(arg0 = (frame.streamId).toString(), arg1 = (open.kind)))
                 transport.connection.sendRst(frame.streamId)
                 return
             }
-            val physicalPath = shareScope.resolveVirtualContentPath(open.path)
-            if (physicalPath == null) {
-                LogKit.w(AppStrings.ui_device_session_open_unauthorized_stream_arg0_kind_arg1.format(arg0 = (frame.streamId).toString(), arg1 = (open.kind)))
-                transport.connection.sendRst(frame.streamId)
-                return
-            }
-            open.copy(path = physicalPath)
         } else {
             open
         }

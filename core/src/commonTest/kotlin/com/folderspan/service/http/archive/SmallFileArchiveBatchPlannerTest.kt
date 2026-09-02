@@ -36,7 +36,7 @@ class SmallFileArchiveBatchPlannerTest {
     }
 
     @Test
-    fun leavesLargeFilesOnOriginalPathAndContinuesBatching() {
+    fun mixedLargeFilesStayOnOriginalPathWithoutSplittingSmallFileBatch() {
         val largeSize = FOLDER_SPAN_ARCHIVE_SMALL_FILE_THRESHOLD_BYTES + 1L
         val selection = selectSmallFileArchiveBatches(
             items = listOf(
@@ -50,8 +50,31 @@ class SmallFileArchiveBatchPlannerTest {
             size = { it.size },
         )
 
-        assertEquals(listOf("a.txt", "large.bin"), selection.remainingItems.map { it.relativePath })
-        assertEquals(listOf("b.txt", "c.txt"), selection.batches.single().requestEntries.map { it.relativePath })
+        assertEquals(listOf("large.bin"), selection.remainingItems.map { it.relativePath })
+        assertEquals(
+            listOf("a.txt", "b.txt", "c.txt"),
+            selection.batches.single().requestEntries.map { it.relativePath },
+        )
+    }
+
+    @Test
+    fun invalidEntryDoesNotSplitEligibleFilesAcrossNestedDirectories() {
+        val selection = selectSmallFileArchiveBatches(
+            items = listOf(
+                TestItem("/src/a.txt", "folder-a/a.txt", 12L),
+                TestItem("/src/invalid.txt", "../invalid.txt", 16L),
+                TestItem("/src/b.txt", "folder-b/nested/b.txt", 32L),
+            ),
+            sourcePath = { it.sourcePath },
+            relativePath = { it.relativePath },
+            size = { it.size },
+        )
+
+        assertEquals(listOf("../invalid.txt"), selection.remainingItems.map { it.relativePath })
+        assertEquals(
+            listOf("folder-a/a.txt", "folder-b/nested/b.txt"),
+            selection.batches.single().requestEntries.map { it.relativePath },
+        )
     }
 
     @Test

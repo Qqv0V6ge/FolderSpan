@@ -58,6 +58,27 @@ class FilePasteOperationPlannerTest {
         assertEquals("/target/empty-folder", pending.dest.path)
     }
 
+    @Test
+    fun replacePlansAllFilesAndFoldersTogether() {
+        val sources = listOf(
+            file("report.txt", "/share/report.txt"),
+            file("photos", "/share/photos", isDirectory = true),
+        )
+        val destination = file("downloads", "/downloads", isDirectory = true)
+        val existing = file("report.txt", "/downloads/report.txt")
+        val operationState = FileOperationState()
+
+        planner.updateConflictOperations(sources, destination, listOf(existing), operationState)
+        val pending = planner.buildPendingOperations(
+            operationState.files.map { operation -> operation.copy(type = FileOperationType.Replace) },
+            destination,
+            listOf(existing),
+        )
+
+        assertEquals(listOf("/downloads/report.txt", "/downloads/photos"), pending.map { item -> item.dest.path })
+        assertEquals(listOf(false, true), pending.map { item -> item.dest.isDirectory })
+    }
+
     private fun file(
         name: String,
         path: String,

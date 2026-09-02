@@ -13,6 +13,7 @@ import com.folderspan.extensions.formatSpeed
 import com.folderspan.service.bookmark.DeviceBookmarkClient
 import com.folderspan.service.data.CopyPathControlAction
 import com.folderspan.service.data.CopyPathProgress
+import com.folderspan.service.data.DeviceTransportType
 import com.folderspan.service.data.ListRequest
 import com.folderspan.service.data.RenameInfo
 import com.folderspan.service.file.*
@@ -136,6 +137,7 @@ data class Device(
     val pathClient: DevicePathClient? = null,
     val bookmarkClient: DeviceBookmarkClient? = null,
     val fileClient: DeviceFileClient? = null,
+    val transportType: DeviceTransportType = DeviceTransportType.Session,
 ) : DiskBase(), KoinComponent {
     override val menuPermission: DiskMenuPermission = DiskMenuPermission(
         read = true,
