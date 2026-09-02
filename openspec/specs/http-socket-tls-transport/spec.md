@@ -1,14 +1,15 @@
 # http-socket-tls-transport Specification
-
 ## Purpose
 TBD - created by archiving change replace-http-transport-with-socket-tls. Update Purpose after archive.
+
 ## Requirements
+
 ### Requirement: Device Transport Security
-The system SHALL expose device HTTP APIs only over HTTPS with per-device certificate pinning, and SHALL NOT provide a plaintext HTTP compatibility path on the device API port.
+The system SHALL expose the native device API only over TLS with per-device certificate pinning and ALPN `folderspan/1`, and SHALL NOT provide a plaintext HTTP or HTTP/1.1 compatibility path on the device API port.
 
 #### Scenario: HTTPS request succeeds
-- **WHEN** a client connects to the device API over HTTPS and the certificate fingerprint matches the expected device fingerprint
-- **THEN** the server processes the HTTP/1.1 request and returns the matching API response
+- **WHEN** a client connects to the device API over TLS with a matching certificate fingerprint and ALPN `folderspan/1`
+- **THEN** the server accepts the session and processes device control or file streams on that connection
 
 #### Scenario: Plain HTTP request is not accepted
 - **WHEN** a client sends a plaintext HTTP request to the device API listener
@@ -19,43 +20,45 @@ The system SHALL expose device HTTP APIs only over HTTPS with per-device certifi
 - **THEN** the server rejects the request without decrypting or forwarding it to business handlers
 
 ### Requirement: Device Certificate Pinning
-The system SHALL include `httpsPort` and certificate SHA-256 fingerprint in discovered device information and SHALL persist the fingerprint after a connection is approved.
+The system SHALL include the device session port and certificate SHA-256 fingerprint in discovered device information and SHALL persist the fingerprint after a connection is approved.
 
 #### Scenario: Fingerprint matches saved trust
 - **WHEN** a device reconnects with the same saved fingerprint
-- **THEN** the client allows the HTTPS connection attempt
+- **THEN** the client allows the TLS session connection attempt
 
 #### Scenario: Fingerprint mismatch
 - **WHEN** a device reconnects with a fingerprint different from the saved fingerprint
 - **THEN** the client fails the connection without HTTP fallback
 
 ### Requirement: Protected File Byte Bodies
-Successful native file byte transfer bodies SHALL be plain `application/octet-stream` bytes inside TLS and SHALL NOT use the old encrypted stream frame headers. JS/Wasm HTTP file byte transfer bodies SHALL be carried inside the encrypted HTTP payload envelope. First-party archive stream download and upload bodies SHALL use the same native TLS protection model as file byte bodies, and clients that cannot stream protected archive request bodies SHALL fall back to existing per-file routes.
+Successful native device file transfer bodies SHALL be session data frames inside TLS and SHALL NOT use HTTP routes or the old encrypted stream frame headers. Link-share archive and byte bodies on the share HTTP/HTTPS listener SHALL remain raw `application/octet-stream` bytes protected by TLS when HTTPS is used, and SHALL NOT use legacy encrypted stream frame headers.
 
 #### Scenario: Read bytes
-- **WHEN** `/api/files/read-bytes` succeeds
-- **THEN** the response body contains exactly the requested file bytes and does not include `X-FolderSpan-Encrypted-Stream`
+- **WHEN** a native device file read stream succeeds
+- **THEN** the received bytes are exactly the requested file range
+- **AND** the transfer does not include `X-FolderSpan-Encrypted-Stream`
 
 #### Scenario: Write bytes
-- **WHEN** `/api/files/write-bytes` succeeds
-- **THEN** the request body is written as raw bytes protected by TLS and the response remains a protobuf boolean
+- **WHEN** a native device file write stream succeeds
+- **THEN** the request data is written as raw bytes protected by TLS
+- **AND** the write is not carried as an HTTP `/api/files/write-bytes` body
 
 #### Scenario: Archive stream bodies
-- **WHEN** `/api/files/archive-download`, `/api/files/archive-upload`, or `/api/share/archive-download` transfers archive data on a native TLS connection
+- **WHEN** `/api/share/archive-download` transfers archive data on a native TLS link-share connection
 - **THEN** the archive stream body SHALL be raw `application/octet-stream` bytes protected by TLS
 - **AND** the route SHALL NOT use legacy encrypted stream frame headers
-- **AND** JS/Wasm HTTP clients that cannot send or receive a protected archive stream SHALL use existing per-file routes.
+- **AND** JS/Wasm HTTP clients that cannot send or receive a protected archive stream SHALL use existing per-file share routes.
 
 ### Requirement: Protected Protobuf API Bodies
-Device HTTP API request and response bodies with `application/x-protobuf` SHALL be plain ProtoBuf bytes inside TLS and SHALL NOT be wrapped in application-level symmetric encryption.
+Device session control RPC payloads SHALL be plain ProtoBuf bytes inside TLS and SHALL NOT be wrapped in application-level symmetric encryption.
 
 #### Scenario: Request protobuf body
-- **WHEN** a client sends a device HTTP API request with `application/x-protobuf`
-- **THEN** the server decodes the request body directly as ProtoBuf after TLS has protected the transport
+- **WHEN** a client sends a device control RPC with a ProtoBuf payload
+- **THEN** the server decodes the payload directly as ProtoBuf after TLS has protected the transport
 
 #### Scenario: Response protobuf body
-- **WHEN** the server returns a device HTTP API response with `application/x-protobuf`
-- **THEN** the client decodes the response body directly as ProtoBuf after TLS has protected the transport
+- **WHEN** the server returns a device control RPC result with a ProtoBuf payload
+- **THEN** the client decodes the payload directly as ProtoBuf after TLS has protected the transport
 
 ### Requirement: File-backed TLS identity storage
 The system SHALL persist the local device HTTPS certificate/private-key identity in a dedicated app-private directory instead of app settings.
@@ -160,50 +163,3 @@ The first-party link-share server SHALL preserve the existing HTTP default entry
 - **WHEN** `HttpShareFileServer.start(port)` starts the link-share server
 - **THEN** the public `port` accepts both plaintext HTTP and TLS HTTPS link-share connections
 - **AND** the implementation does not start a second public link-share HTTPS port for the same share.
-
-### Requirement: Raw HTTP device server SHALL reserve control capacity
-The Raw HTTP device server SHALL classify incoming routes as control or data routes and SHALL reserve connection or execution capacity so control routes remain serviceable during bulk data activity.
-
-#### Scenario: Heartbeat remains admitted during data saturation
-- **GIVEN** data routes have reached their configured data capacity
-- **WHEN** a valid `/api/devices/heartbeat` request arrives
-- **THEN** the server SHALL admit and process the heartbeat using reserved control capacity
-- **AND** it SHALL NOT reject or delay the heartbeat solely because data routes are saturated.
-
-#### Scenario: Data route respects data capacity
-- **GIVEN** data routes have reached their configured data capacity
-- **WHEN** another data request arrives
-- **THEN** the server SHALL queue, reject, or close that data request according to the data admission policy
-- **AND** it SHALL preserve reserved control capacity.
-
-#### Scenario: Control-route classification covers transfer controls
-- **WHEN** the server classifies device routes
-- **THEN** heartbeat, connect, theme, and copy-control requests SHALL be treated as control traffic
-- **AND** path listing, read-bytes, write-bytes, stream-file, and copy requests SHALL be treated as data traffic.
-
-### Requirement: Data keep-alive SHALL be controlled by route class
-The Raw HTTP device server SHALL allow HTTP/1.1 keep-alive for data routes only when doing so cannot consume reserved control capacity.
-
-#### Scenario: Data keep-alive is allowed under capacity isolation
-- **GIVEN** control and data capacities are enforced independently
-- **WHEN** a data route completes successfully and data keep-alive is enabled
-- **THEN** the server MAY keep the data connection open for reuse
-- **AND** that open data connection SHALL count only against data capacity.
-
-#### Scenario: Control routes keep low-latency reuse
-- **WHEN** a control route completes successfully over HTTP/1.1
-- **THEN** the server SHALL continue to allow keep-alive unless the client or server explicitly requests close
-- **AND** later control requests SHALL NOT wait behind idle data keep-alive sockets.
-
-### Requirement: Raw HTTP data capacity SHALL cover archive routes
-Raw HTTP server admission SHALL classify bulk archive transfer routes as data routes so reserved control capacity remains available during archive downloads and uploads.
-
-#### Scenario: Archive routes use data capacity
-- **WHEN** a request targets `/api/files/archive-download`, `/api/files/archive-upload`, or `/api/share/archive-download`
-- **THEN** Raw HTTP route classification SHALL mark it as a data route
-- **AND** data route keep-alive and data request capacity accounting SHALL apply.
-
-#### Scenario: Archive upload body is streamed
-- **WHEN** a native client sends `/api/files/archive-upload` with a non-empty archive request body
-- **THEN** the platform Raw HTTP server SHALL expose the request through `RawHttpRequestBodyReader`
-- **AND** the dispatcher SHALL NOT require the whole archive body to be buffered in memory before extraction starts.

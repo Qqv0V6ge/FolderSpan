@@ -1,5 +1,4 @@
 # account-device-lan-connectivity Specification
-
 ## Purpose
 
 让已登录用户在开启一个简单设置后，能够通过现有局域网扫描自动连接并自动同意当前账号下的可信设备，同时在身份不可验证、会话失效或设备被移除时安全回退到原有人工流程。
@@ -31,14 +30,14 @@ The system MUST NOT use a long-lived profile-page cache as an authorization sour
 - **AND** does not reuse it for the new or missing session
 
 ### Requirement: LAN discovery drives account-device automatic connection
-The system SHALL evaluate each device returned by the existing LAN discovery flow against the current trusted account-device snapshot.
-It SHALL automatically start the existing direct device connection flow only when the discovered device is a remote device registered to the current account and its discovery identity proof is fresh and valid.
+The system SHALL evaluate each device returned by native LAN beacon discovery against the current trusted account-device snapshot.
+It SHALL automatically start the existing direct device session connection flow only when the discovered device is a remote device registered to the current account and its discovery identity proof is fresh and valid.
 It SHALL NOT create or modify a permanent per-device auto-connect preference as a result.
 
 #### Scenario: Trusted account device is discovered on the LAN
-- **WHEN** LAN discovery receives a device whose registered identity and fresh discovery proof match the trusted account-device snapshot
+- **WHEN** LAN beacon discovery receives a device whose registered identity and fresh discovery proof match the trusted account-device snapshot
 - **AND** the device is not connected or being connected
-- **THEN** the system starts one automatic direct connection attempt
+- **THEN** the system starts one automatic direct session connection attempt
 
 #### Scenario: Discovered device is the local device
 - **WHEN** LAN discovery receives the local device identity
@@ -49,7 +48,7 @@ It SHALL NOT create or modify a permanent per-device auto-connect preference as 
 - **THEN** the system does not automatically connect to that device
 
 #### Scenario: Discovery is repeated
-- **WHEN** repeated scans discover the same eligible device while it is connected or being connected
+- **WHEN** repeated beacons announce the same eligible device while it is connected or being connected
 - **THEN** the system does not start a duplicate connection attempt
 
 #### Scenario: Discovery identity proof is absent or invalid

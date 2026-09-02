@@ -1,74 +1,68 @@
 # http-file-transfer-status Specification
-
 ## Purpose
 TBD - created by archiving change add-http-transfer-status-headers. Update Purpose after archive.
+
 ## Requirements
+
 ### Requirement: HTTP file byte routes SHALL expose transfer status headers
-The system SHALL include transfer tuning status headers on HTTP responses for `/api/files/write-bytes`, `/api/files/read-bytes`, `/api/files/append-content`, and `/api/share/read-bytes` without changing the existing protobuf response body types.
+The system SHALL include transfer tuning status headers on HTTP responses for `/api/share/read-bytes` without changing the existing protobuf or octet-stream response body types. Native device file transfers SHALL NOT use these HTTP routes or headers.
 
 #### Scenario: Successful byte response includes status
-- **WHEN** a selected route completes successfully
+- **WHEN** a selected share route completes successfully
 - **THEN** the response body matches the previous route contract
 - **AND** the response includes `X-FolderSpan-Transfer-*` headers with recommended chunk size, recommended parallel requests, maximum limits, active request count, busy flag, retry delay, and sample time.
 
 #### Scenario: Older clients ignore status
-- **WHEN** a client decodes only the protobuf response body
-- **THEN** the selected routes remain decodable using the previous body type.
+- **WHEN** a client decodes only the protobuf or octet-stream response body
+- **THEN** the selected share routes remain decodable using the previous body type.
 
 ### Requirement: HTTP file clients SHALL adapt later requests from transfer status
-The HTTP file clients SHALL parse transfer status headers when present and use the latest valid values to tune later chunk requests. Device direct HTTP transfers SHALL keep byte-route file chunks no larger than the device-direct byte-route limit, SHALL use a bounded in-flight budget, SHALL allow Raw TLS HTTP/1.1 connections to be reused across sequential byte-route requests, SHALL allow device-to-device large file copies to overlap source reads and destination writes with bounded queue depth, SHALL allow device-to-local downloads to use bounded long range stream requests, and SHALL allow low-pressure recommendations up to `MAX_CONCURRENT_FILE_CHUNKS` while applying busy retry delays only to later chunk scheduling.
+Share HTTP file clients SHALL parse transfer status headers when present and use the latest valid values to tune later chunk requests. Native device session transfers SHALL instead tune later streams from session credit and local memory: they SHALL keep data frames no larger than 64 KiB, SHALL keep in-flight buffered bytes within the session receive window, SHALL copy distinct files over concurrent streams on one TLS session, and SHALL serialize writes to the same target file.
 
 #### Scenario: Valid status tunes later chunks
-- **WHEN** a client receives valid transfer status headers
+- **WHEN** a share HTTP client receives valid transfer status headers
 - **THEN** later HTTP chunk scheduling uses the recommended chunk size and parallel request count within safe local limits
-- **AND** device direct HTTP transfers do not exceed the advertised device-direct maximum chunk size
-- **AND** device direct HTTP transfers do not exceed their configured in-flight byte budget
-- **AND** sequential Raw TLS byte-route requests can reuse an existing HTTP/1.1 connection unless either side requests close
-- **AND** device-to-device large file copies may prefetch read chunks while previous chunks are being written within bounded queue depth
 - **AND** a busy response with a retry delay postpones scheduling only subsequent chunks.
 
-#### Scenario: Device direct routes can advertise larger chunks without changing Share limits
-- **WHEN** a device direct `/api/files/read-bytes` or `/api/files/write-bytes` response includes transfer status
-- **THEN** it MAY advertise a 16MB maximum chunk size for later device direct byte-route requests
-- **AND** clients still clamp actual concurrency by the 128MB in-flight budget
-- **AND** Share routes continue to advertise and enforce the generic 8MB range limit.
-
-#### Scenario: Device direct schedulers preserve larger chunks across copy flows
-- **WHEN** HTTP device direct clients receive a valid 16MB transfer status recommendation
-- **THEN** local-device, device-local, device-device, and recovery/relay schedulers SHALL preserve the 16MB device-direct protocol ceiling within local in-flight limits
-- **AND** Path copy schedulers MAY use a smaller aligned runtime chunk size when doing so increases usable request parallelism under the same in-flight byte budget
-- **AND** single-file device-device copies MAY use independent source-read and target-write request permits
-- **AND** multi-file directory copies still retain task-level request bounding.
+#### Scenario: Device session uses credit instead of HTTP chunks
+- **WHEN** a native device session is transferring files
+- **THEN** data frames do not exceed 64 KiB
+- **AND** in-flight buffered bytes do not exceed the session receive window
+- **AND** distinct files MAY use concurrent streams
+- **AND** writes to one destination path remain serial
 
 #### Scenario: Device downloads avoid per-fragment local writes
-- **WHEN** a device direct download writes a remote file range to a local target
-- **THEN** the client SHALL write each validated HTTP range to the target file using a bounded range buffer or platform streaming strategy
-- **AND** the default hot path SHALL avoid issuing local file writes for every HTTP/TLS network sub-fragment when that lowers throughput
-- **AND** it SHALL avoid routing each network sub-chunk through an intermediate `Flow<Pair<Long, ByteArray>>`
+- **WHEN** a device session download writes a remote file range to a local target
+- **THEN** the client SHALL write validated stream data to the target file using a bounded buffer or platform streaming strategy
+- **AND** the default hot path SHALL avoid assembling the whole range in a single `ByteArray` before writing
+- **AND** a resumed large-file download SHALL keep one Session read stream and one platform file writer open from the committed checkpoint offset through EOF
+- **AND** adjacent session frames MAY be coalesced into bounded writes no larger than the local stream buffer
+- **AND** fixed-size checkpoint boundaries SHALL be persisted after their local bytes are committed without reopening the Session stream
+- **AND** checkpoint persistence SHALL coalesce adjacent committed boundaries so synchronous metadata replacement does not run for every recovery chunk
+- **AND** the latest eligible boundary SHALL be scheduled after 64 MiB of additional committed data, after two seconds, or at EOF, whichever occurs first
+- **AND** eligible checkpoint replacement SHALL run on one bounded latest-wins background writer instead of blocking the Session receive callback
+- **AND** successful EOF SHALL wait for the final checkpoint write while cancellation SHALL NOT wait for a blocked metadata write
 - **AND** progress, cancellation, pause checks, and range validation remain enforced.
 
-#### Scenario: Device downloads can use long range streams
-- **WHEN** a device direct large file is downloaded to local storage
-- **THEN** the client MAY request `/api/files/stream-file` ranges larger than the byte-route chunk limit while staying within the device-direct stream range limit
-- **AND** it SHALL preserve enough stream parallelism to fill high-speed local network links while bounding per-stream buffers
-- **AND** it SHALL allow the client target stream range size to be lower than the server stream range limit when that improves request rolling and link utilization
-- **AND** the server SHALL enforce the same authorization and file range validation used by `/api/files/read-bytes`
-- **AND** if the long stream path fails or is unavailable, the client SHALL fall back to `/api/files/read-bytes` for unfinished ranges only
-- **AND** existing `/api/files/read-bytes` and `/api/files/write-bytes` payload semantics remain unchanged.
+#### Scenario: Device transfer speed display resists short stalls
+- **WHEN** a native device transfer has produced at least one complete speed sample
+- **THEN** subsequent displayed speed samples use a bounded short-window smoothing calculation
+- **AND** exact transferred-byte progress and checkpoint offsets remain unsmoothed
+- **AND** a single scheduler, filesystem, or checkpoint pause does not replace the displayed rate with the full one-second drop
 
 #### Scenario: Low pressure recommends high concurrency
-- **WHEN** the server observes low active byte-route pressure
-- **THEN** it MAY recommend parallel request counts up to `MAX_CONCURRENT_FILE_CHUNKS`
+- **WHEN** the local runtime has ample heap and the peer is not credit-blocked
+- **THEN** the session MAY open multiple file streams up to the stream limit
 - **AND** clients still clamp actual concurrency by local memory and task limits.
 
 #### Scenario: High pressure preserves busy retry
-- **WHEN** the server observes saturated active byte-route pressure or very slow recent requests
-- **THEN** it marks transfer status busy
-- **AND** it includes a bounded retry delay for later chunk scheduling.
+- **WHEN** the local runtime reports low memory or the peer advertises a closed window
+- **THEN** the sender pauses further data
+- **AND** it resumes only after credit or memory recovers.
 
 #### Scenario: Missing or invalid status falls back safely
-- **WHEN** transfer status headers are missing or invalid
-- **THEN** the client uses the existing fixed defaults for chunk size and concurrency.
+- **WHEN** share transfer status headers are missing or invalid
+- **THEN** the share HTTP client uses the existing fixed defaults for chunk size and concurrency.
 
 ### Requirement: HTTP share transfer routes SHALL expose transfer status headers
 The system SHALL include transfer tuning status headers on share byte-transfer responses so clients can adapt range size and parallelism.
@@ -188,3 +182,18 @@ The system SHALL provide first-party archive stream routes for eligible small-fi
 - **THEN** it SHALL include `X-FolderSpan-Transfer-*` headers where the existing transfer status model applies
 - **AND** clients SHALL parse those headers for later scheduling without changing archive frame semantics.
 
+### Requirement: Native App device-share Save SHALL tune from the device transport
+Save and Auto-Save of a native App device share SHALL take transfer chunk size and parallelism from the device Session credit plan or WebRTC transfer plan. They SHALL NOT require `/api/share/read-bytes` transfer-status headers for that copy.
+
+#### Scenario: Session share save uses session windows
+- **WHEN** a native App device-share Save runs over Session
+- **THEN** frame size and in-flight bytes follow the session receive window
+- **AND** distinct files MAY use concurrent streams within that window
+
+#### Scenario: WebRTC share save uses WebRTC transfer plan
+- **WHEN** a native App device-share Save runs over WebRTC
+- **THEN** chunk size and concurrency follow the negotiated WebRTC transfer plan
+
+#### Scenario: Link-share HTTP still exposes share transfer status
+- **WHEN** a browser or HTTP share client reads `/api/share/read-bytes`
+- **THEN** the response still includes `X-FolderSpan-Transfer-*` headers
