@@ -42,6 +42,13 @@
 - [2026-08-22 全仓安全审计报告（第四轮）](security/2026-08-22-security-audit-round-4.md)
 - [2026-08-23 全仓安全审计报告（第五轮）](security/2026-08-23-security-audit-round-5.md)（FS-21～FS-27 已修复）
 - [2026-08-23 全仓安全审计报告（第六轮）](security/2026-08-23-security-audit-round-6.md)（FS-28 已修复）
+- [2026-08-23 全仓安全审计报告（第七轮）](security/2026-08-23-security-audit-round-7.md)（FS-29～FS-31 已修复）
+- [2026-08-23 全仓安全审计报告（第八轮）](security/2026-08-23-security-audit-round-8.md)（FS-32～FS-37 已修复）
+- [2026-08-23 全仓安全审计报告（第九轮）](security/2026-08-23-security-audit-round-9.md)（FS-38～FS-44 已修复）
+- [2026-08-24 全仓安全审计报告（第十轮）](security/2026-08-24-security-audit-round-10.md)（技能面 CSRF/XSS 等无新登记）
+- [2026-08-24 全仓安全审计报告（第十一轮）](security/2026-08-24-security-audit-round-11.md)（FS-45 / FS-46 已修复）
+- [2026-08-24 全仓安全审计报告（第十二轮）](security/2026-08-24-security-audit-round-12.md)（整数溢出/拷贝 IDOR 等无新登记）
+- [2026-09-02 全仓安全审计报告（第十三轮）](security/2026-09-02-security-audit-round-13.md)（WebRTC Session 启动授权、分享路径隔离、FSAR2 落盘；Device/Share 流式复制到网盘路径穿越，FS-47 未修复）
 - [敏感与重要文件、目录清单](security/sensitive-files-and-directories.md)
 
 ## 维护约定
