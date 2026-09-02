@@ -18,6 +18,10 @@ import com.folderspan.service.network.ChunkReadableNetworkClient
 import com.folderspan.service.network.NetworkClient
 import com.folderspan.service.network.NetworkClientFactory
 import com.folderspan.service.network.NetworkFileEntry
+import com.folderspan.service.network.containsUnsafeNetworkPathSegment
+import com.folderspan.service.network.isRemotePathWithinRoot
+import com.folderspan.service.network.isUnsafeNetworkPathSegment
+import com.folderspan.service.network.unsafeNetworkWritePathError
 import com.folderspan.service.operation.TraversalEndpointKind
 import com.folderspan.service.operation.collectDirectoryEntriesAdaptive
 import com.folderspan.service.operation.processItemsAdaptive
@@ -110,12 +114,27 @@ open class Network(
     }
 
     private fun joinPath(parent: String, name: String): String {
+        require(!isUnsafeNetworkPathSegment(name)) { AppStrings.ui_remote_path_invalid }
         val normalizedParent = parent.ifBlank { pathSeparator }
         return if (normalizedParent.endsWith(pathSeparator)) {
             normalizedParent + name
         } else {
             normalizedParent + pathSeparator + name
         }
+    }
+
+    private fun joinRemoteRelative(parent: String, relative: String): String {
+        require(!containsUnsafeNetworkPathSegment(relative)) { AppStrings.ui_remote_path_invalid }
+        val normalizedParent = parent.ifBlank { pathSeparator }
+        val joined = if (normalizedParent.endsWith(pathSeparator)) {
+            normalizedParent + relative
+        } else {
+            normalizedParent + pathSeparator + relative
+        }
+        require(isRemotePathWithinRoot(parent, joined, pathSeparator)) {
+            AppStrings.ui_download_path_exceeds_the_target_directory
+        }
+        return joined
     }
 
     private fun buildEndpoint(): String {
@@ -500,10 +519,9 @@ open class Network(
 
                         fun buildRemotePath(entry: FileSimpleInfo): String {
                             val relative = entry.path.removePrefix(srcRoot)
-                            return joinPath(
-                                destFileSimpleInfo.path,
-                                relative.replace(localSeparator, pathSeparator)
-                            )
+                                .replace(localSeparator, pathSeparator)
+                            if (relative.isBlank()) return destFileSimpleInfo.path
+                            return joinRemoteRelative(destFileSimpleInfo.path, relative)
                         }
 
                         rejectedEntries.forEach { (entry, error) ->
@@ -1030,6 +1048,10 @@ open class Network(
     }
 
     override suspend fun rename(path: String, oldName: String, newName: String): Result<Boolean> {
+        if (isUnsafeNetworkPathSegment(oldName) || isUnsafeNetworkPathSegment(newName)) {
+            return Result.failure(AuthorityException(AppStrings.ui_remote_path_invalid))
+        }
+        unsafeNetworkWritePathError(path)?.let { error -> return Result.failure(error) }
         val oldPath = joinPath(path, oldName)
         val newPath = joinPath(path, newName)
         return client.rename(oldPath, newPath)
@@ -1072,6 +1094,7 @@ open class Network(
         )?.let { error ->
             return Result.failure(error)
         }
+        unsafeNetworkWritePathError(remotePath)?.let { error -> return Result.failure(error) }
         return client.upload(
             localPath = localPath,
             remotePath = remotePath,
@@ -1089,6 +1112,7 @@ open class Network(
         if (menuPermission.write.not()) {
             return Result.failure(NetworkUnsupportedException(AppStrings.network_protocol_write_not_supported))
         }
+        unsafeNetworkWritePathError(remotePath)?.let { error -> return Result.failure(error) }
         return client.uploadFromSource(
             remotePath = remotePath,
             size = size,
@@ -1112,10 +1136,18 @@ open class Network(
     }
 
     override suspend fun createFolder(path: String, name: String): Result<Boolean> {
+        if (isUnsafeNetworkPathSegment(name)) {
+            return Result.failure(AuthorityException(AppStrings.ui_remote_path_invalid))
+        }
+        unsafeNetworkWritePathError(path)?.let { error -> return Result.failure(error) }
         return client.createFolder(joinPath(path, name))
     }
 
     override suspend fun createFile(path: String, name: String): Result<Boolean> {
+        if (isUnsafeNetworkPathSegment(name)) {
+            return Result.failure(AuthorityException(AppStrings.ui_remote_path_invalid))
+        }
+        unsafeNetworkWritePathError(path)?.let { error -> return Result.failure(error) }
         return client.createFile(joinPath(path, name))
     }
 

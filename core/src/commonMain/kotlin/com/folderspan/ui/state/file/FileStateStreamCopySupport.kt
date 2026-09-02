@@ -5,6 +5,12 @@ import strings.AppStrings
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.network.NetworkAccess
 import com.folderspan.data.main.share.SYSTEM_SHARE_DESK_ID
+import com.folderspan.exception.AuthorityException
+import com.folderspan.service.http.archive.FolderSpanArchiveCodec
+import com.folderspan.service.network.containsUnsafeNetworkPathSegment
+import com.folderspan.service.network.isRemotePathWithinRoot
+import com.folderspan.service.network.isUnsafeNetworkPathSegment
+import com.folderspan.service.network.unsafeNetworkWritePathError
 import com.folderspan.service.operation.TraversalEndpointKind
 import com.folderspan.service.operation.collectDirectoryEntriesAdaptive
 import com.folderspan.service.operation.resolveTraversalParallelism
@@ -56,14 +62,47 @@ internal fun relativeRemotePath(
     sourceSeparator: String,
     destSeparator: String,
 ): String {
+    return resolveRemoteCopyPath(
+        sourceRoot = sourceRoot,
+        sourcePath = sourcePath,
+        destRoot = destRoot,
+        sourceSeparator = sourceSeparator,
+        destSeparator = destSeparator,
+    )
+}
+
+internal fun resolveRemoteCopyPath(
+    sourceRoot: String,
+    sourcePath: String,
+    destRoot: String,
+    sourceSeparator: String,
+    destSeparator: String,
+): String {
     val srcSeparator = sourceSeparator.ifBlank { "/" }
     val remoteSeparator = destSeparator.ifBlank { "/" }
+    if (containsUnsafeNetworkPathSegment(destRoot)) {
+        throw AuthorityException(AppStrings.ui_remote_path_invalid)
+    }
     val srcRoot = if (sourceRoot.endsWith(srcSeparator)) sourceRoot else sourceRoot + srcSeparator
-    val relative = sourcePath.removePrefix(srcRoot).replace(srcSeparator, remoteSeparator)
-    if (relative.isBlank() || relative == sourcePath) {
+    val relativeRaw = sourcePath.removePrefix(srcRoot).replace(srcSeparator, remoteSeparator)
+    if (relativeRaw.isBlank() || relativeRaw == sourcePath) {
         return destRoot
     }
-    return joinRemotePath(destRoot, relative, remoteSeparator)
+    if (containsUnsafeNetworkPathSegment(relativeRaw)) {
+        throw AuthorityException(AppStrings.ui_remote_path_invalid)
+    }
+    val relative = try {
+        FolderSpanArchiveCodec.normalizeRelativePath(
+            relativeRaw.replace(remoteSeparator, "/").replace('\\', '/').trim('/'),
+        )
+    } catch (_: IllegalArgumentException) {
+        throw AuthorityException(AppStrings.ui_remote_path_invalid)
+    }
+    val resolved = joinRemotePath(destRoot, relative.replace("/", remoteSeparator), remoteSeparator)
+    if (!isRemotePathWithinRoot(destRoot, resolved, remoteSeparator)) {
+        throw AuthorityException(AppStrings.ui_download_path_exceeds_the_target_directory)
+    }
+    return resolved
 }
 
 internal fun streamNetworkProgressBlocks(totalBytes: Long): Int {
@@ -186,10 +225,12 @@ internal suspend fun createRemoteEmptyFile(
     remotePath: String,
     destSeparator: String,
 ): Result<Boolean> {
+    unsafeNetworkWritePathError(remotePath)?.let { return Result.failure(it) }
     val (parent, name) = splitRemoteParentAndName(remotePath, destSeparator)
-    if (name.isBlank()) {
-        return Result.failure(IllegalArgumentException(AppStrings.ui_remote_path_invalid))
+    if (name.isBlank() || isUnsafeNetworkPathSegment(name)) {
+        return Result.failure(AuthorityException(AppStrings.ui_remote_path_invalid))
     }
+    unsafeNetworkWritePathError(parent)?.let { return Result.failure(it) }
     return networkAccess.createFile(parent, name)
 }
 
@@ -198,10 +239,12 @@ internal suspend fun createRemoteFolder(
     remotePath: String,
     destSeparator: String,
 ): Result<Boolean> {
+    unsafeNetworkWritePathError(remotePath)?.let { return Result.failure(it) }
     val (parent, name) = splitRemoteParentAndName(remotePath, destSeparator)
-    if (name.isBlank()) {
-        return Result.failure(IllegalArgumentException(AppStrings.ui_remote_path_invalid))
+    if (name.isBlank() || isUnsafeNetworkPathSegment(name)) {
+        return Result.failure(AuthorityException(AppStrings.ui_remote_path_invalid))
     }
+    unsafeNetworkWritePathError(parent)?.let { return Result.failure(it) }
     return networkAccess.createFolder(parent, name)
 }
 
@@ -242,6 +285,20 @@ internal suspend fun streamCopyDirectoryToNetwork(
         return Result.failure(error)
     }
 
+    val ordered = traversalEntries.sortedWith(
+        compareBy<FileSimpleInfo> { entry -> !entry.isDirectory }
+            .thenBy { entry -> entry.path.length },
+    )
+    for (entry in ordered) {
+        resolveDirectoryCopyRemotePath(
+            source = source,
+            entry = entry,
+            destination = destination,
+            sourceSeparator = sourceSeparator,
+            destSeparator = destSeparator,
+        ).getOrElse { error -> return Result.failure(error) }
+    }
+
     onCreateFolder(destination.path)
     val rootCreate = createRemoteFolder(networkAccess, destination.path, destSeparator)
     if (rootCreate.isFailure || !rootCreate.getOrDefault(false)) {
@@ -254,10 +311,6 @@ internal suspend fun streamCopyDirectoryToNetwork(
         return Result.success(true)
     }
 
-    val ordered = traversalEntries.sortedWith(
-        compareBy<FileSimpleInfo> { entry -> !entry.isDirectory }
-            .thenBy { entry -> entry.path.length },
-    )
     var processed = 0
     val total = plannedEntries.coerceAtLeast(1)
 
@@ -268,13 +321,13 @@ internal suspend fun streamCopyDirectoryToNetwork(
 
     for (entry in ordered.filter { item -> item.isDirectory }) {
         ensureRunning()
-        val remotePath = relativeRemotePath(
-            sourceRoot = source.path,
-            sourcePath = entry.path,
-            destRoot = destination.path,
+        val remotePath = resolveDirectoryCopyRemotePath(
+            source = source,
+            entry = entry,
+            destination = destination,
             sourceSeparator = sourceSeparator,
             destSeparator = destSeparator,
-        )
+        ).getOrElse { error -> return Result.failure(error) }
         if (remotePath.isBlank() || remotePath == destination.path) {
             markProcessed(remotePath)
             continue
@@ -289,13 +342,13 @@ internal suspend fun streamCopyDirectoryToNetwork(
 
     for (entry in ordered.filterNot { item -> item.isDirectory }) {
         ensureRunning()
-        val remotePath = relativeRemotePath(
-            sourceRoot = source.path,
-            sourcePath = entry.path,
-            destRoot = destination.path,
+        val remotePath = resolveDirectoryCopyRemotePath(
+            source = source,
+            entry = entry,
+            destination = destination,
             sourceSeparator = sourceSeparator,
             destSeparator = destSeparator,
-        )
+        ).getOrElse { error -> return Result.failure(error) }
         if (remotePath.isBlank() || remotePath == destination.path) {
             markProcessed(remotePath)
             continue
@@ -308,4 +361,22 @@ internal suspend fun streamCopyDirectoryToNetwork(
     }
 
     return Result.success(true)
+}
+
+private fun resolveDirectoryCopyRemotePath(
+    source: FileSimpleInfo,
+    entry: FileSimpleInfo,
+    destination: FileSimpleInfo,
+    sourceSeparator: String,
+    destSeparator: String,
+): Result<String> {
+    return runCatching {
+        resolveRemoteCopyPath(
+            sourceRoot = source.path,
+            sourcePath = entry.path,
+            destRoot = destination.path,
+            sourceSeparator = sourceSeparator,
+            destSeparator = destSeparator,
+        )
+    }
 }

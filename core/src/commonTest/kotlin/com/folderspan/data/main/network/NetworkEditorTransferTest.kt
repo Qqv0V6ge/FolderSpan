@@ -59,12 +59,86 @@ class NetworkEditorTransferTest {
         assertEquals(listOf(file.size / 2 to file.size, file.size to file.size), downloadProgress)
     }
 
+    @Test
+    fun uploadFromSourceRejectsParentDirectoryPathBeforeClientWrite() = runSuspendTest {
+        val client = RecordingNetworkClient()
+        val network = object : Network(
+            name = "S3",
+            pathSeparator = "/",
+            protocol = NetworkProtocol.S3.name,
+            host = "https://example.invalid",
+            username = "",
+            password = "",
+        ) {
+            override val client: NetworkClient = client
+        }
+
+        val result = network.uploadFromSource(
+            remotePath = "/dst/folder/../outside.bin",
+            size = 4L,
+            onProgress = { _, _ -> },
+            readChunk = { null },
+        )
+
+        assertTrue(result.isFailure)
+        assertTrue(client.uploadFromSourceCalls.isEmpty())
+    }
+
+    @Test
+    fun createFolderRejectsParentDirectoryName() = runSuspendTest {
+        val client = RecordingNetworkClient()
+        val network = object : Network(
+            name = "S3",
+            pathSeparator = "/",
+            protocol = NetworkProtocol.S3.name,
+            host = "https://example.invalid",
+            username = "",
+            password = "",
+        ) {
+            override val client: NetworkClient = client
+        }
+
+        val result = network.createFolder("/dst", "..")
+
+        assertTrue(result.isFailure)
+        assertTrue(client.createdFolders.isEmpty())
+    }
+
+    @Test
+    fun uploadFileFromLocalKeepsNestedSafeRelativePath() = runSuspendTest {
+        val client = RecordingNetworkClient()
+        val network = object : Network(
+            name = "S3",
+            pathSeparator = "/",
+            protocol = NetworkProtocol.S3.name,
+            host = "https://example.invalid",
+            username = "",
+            password = "",
+        ) {
+            override val client: NetworkClient = client
+        }
+
+        val result = network.uploadFileFromLocal(
+            localPath = "/cache/sub/b.txt",
+            remotePath = "/dst/folder/sub/b.txt",
+            size = 3L,
+        )
+
+        assertTrue(result.getOrThrow())
+        assertEquals(
+            UploadCall("/cache/sub/b.txt", "/dst/folder/sub/b.txt", 3L),
+            client.uploadCall,
+        )
+    }
+
     private data class DownloadCall(val remotePath: String, val localPath: String, val size: Long)
     private data class UploadCall(val localPath: String, val remotePath: String, val size: Long)
 
     private class RecordingNetworkClient : NetworkClient {
         var downloadCall: DownloadCall? = null
         var uploadCall: UploadCall? = null
+        val uploadFromSourceCalls = mutableListOf<String>()
+        val createdFolders = mutableListOf<String>()
 
         override suspend fun list(
             path: String,
@@ -100,6 +174,7 @@ class NetworkEditorTransferTest {
             onProgress: (Long, Long) -> Unit,
             readChunk: suspend () -> ByteArray?,
         ): Result<Boolean> {
+            uploadFromSourceCalls += remotePath
             while (readChunk() != null) {
                 // drain
             }
@@ -110,7 +185,10 @@ class NetworkEditorTransferTest {
 
         override suspend fun delete(path: String, isDirectory: Boolean): Result<Boolean> = Result.success(true)
 
-        override suspend fun createFolder(path: String): Result<Boolean> = Result.success(true)
+        override suspend fun createFolder(path: String): Result<Boolean> {
+            createdFolders += path
+            return Result.success(true)
+        }
 
         override suspend fun createFile(path: String): Result<Boolean> = Result.success(true)
     }

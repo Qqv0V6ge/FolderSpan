@@ -295,7 +295,9 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient {
 
     private fun normalizePath(path: String): String {
         if (path.isBlank()) return ""
-        return path.replace("\\", "/").trim('/')
+        val normalized = path.replace("\\", "/").trim('/')
+        requireSafeNetworkWritePath(normalized)
+        return normalized
     }
 
     private fun joinPath(base: String, name: String): String {

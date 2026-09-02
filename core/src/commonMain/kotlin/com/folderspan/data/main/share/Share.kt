@@ -10,6 +10,7 @@ import com.folderspan.data.main.device.Device
 import com.folderspan.data.main.device.DeviceType
 import com.folderspan.exception.AuthorityException
 import com.folderspan.exception.TimeoutException
+import com.folderspan.service.network.isUnsafeRemoteListEntry
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.main.DeviceState
 import com.folderspan.ui.state.main.Task
@@ -92,6 +93,8 @@ data class Share(
             val result = shareSession.list(path).map { entries ->
                 entries.map { entry ->
                     entry.withCopy(protocol = FileProtocol.Share, protocolId = id)
+                }.filterNot { entry ->
+                    isUnsafeRemoteListEntry(entry.name, entry.path)
                 }
             }
             if (result.isFailure) {
@@ -126,6 +129,8 @@ data class Share(
             val result = shareSession.listRoots().map { entries ->
                 entries.map { entry ->
                     entry.withCopy(protocol = FileProtocol.Share, protocolId = id)
+                }.filterNot { entry ->
+                    isUnsafeRemoteListEntry(entry.name, entry.path)
                 }
             }
             if (result.isFailure) {

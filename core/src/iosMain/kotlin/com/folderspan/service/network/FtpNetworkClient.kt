@@ -705,7 +705,9 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
 
     private fun normalizePath(path: String): String {
         if (path.isBlank()) return ""
-        return path.replace("\\", "/").trimStart('/')
+        val normalized = path.replace("\\", "/").trimStart('/')
+        requireSafeNetworkWritePath(normalized)
+        return normalized
     }
 
     private fun joinPath(base: String, name: String): String {

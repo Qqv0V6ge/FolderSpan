@@ -236,7 +236,9 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient, 
 
     private fun normalizePath(path: String): String {
         if (path.isBlank()) return network.pathSeparator
-        return path.replace("\\", "/")
+        val normalized = path.replace("\\", "/")
+        requireSafeNetworkWritePath(normalized)
+        return normalized
     }
 
     private fun joinPath(base: String, name: String): String {

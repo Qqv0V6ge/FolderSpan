@@ -31,7 +31,7 @@
 
 | ID | 严重度 | 类别 | 标题 | 状态 |
 | --- | --- | --- | --- | --- |
-| FS-47 | 高 | path_traversal / broken_access_control | Device / Share 目录流式复制到网盘时，`relativeRemotePath` 不折叠也不拒绝 `..`，文件上传走完整路径、不经 `joinPath` 单段检查，恶意 list 可把文件写到用户选定网盘目录之外 | 未修复 |
+| FS-47 | 高 | path_traversal / broken_access_control | Device / Share 目录流式复制到网盘时，`relativeRemotePath` 不折叠也不拒绝 `..`，文件上传走完整路径、不经 `joinPath` 单段检查，恶意 list 可把文件写到用户选定网盘目录之外 | 已修复 |
 
 ---
 
@@ -39,7 +39,7 @@
 
 * 严重度：高
 * 类别：path_traversal / broken_access_control
-* 修复状态：未修复
+* 修复状态：已修复
 * 位置：
   - `core/src/commonMain/kotlin/com/folderspan/ui/state/file/FileStateStreamCopySupport.kt`（`relativeRemotePath` 约 52–67 行；`joinRemotePath` 约 28–36 行；`streamCopyDirectoryToNetwork` 约 269–308 行）
   - `core/src/commonMain/kotlin/com/folderspan/ui/state/file/FileStateCopyCoordinator.kt`（`copyDeviceToNetwork` / `copyShareToNetwork` / `copySourceToNetwork`：目录遍历后把远端 path 交给 `relativeRemotePath`，再 `uploadFromSource`）

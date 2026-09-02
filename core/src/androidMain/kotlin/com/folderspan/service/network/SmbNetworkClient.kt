@@ -309,6 +309,7 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient, C
         if (path.isBlank()) return ""
         val normalized = path.replace("/", "\\")
         val trimmed = normalized.trim('\\')
+        requireSafeNetworkWritePath(trimmed)
         return trimmed
     }
 

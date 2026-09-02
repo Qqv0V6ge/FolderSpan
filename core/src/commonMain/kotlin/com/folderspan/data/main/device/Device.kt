@@ -33,6 +33,7 @@ import com.folderspan.service.operation.resolveOperationParallelism
 import com.folderspan.service.operation.resolveOperationRuntimeMaxParallelism
 import com.folderspan.service.operation.resolveTraversalParallelism
 import com.folderspan.service.operation.resolveTraversalRuntimeMaxParallelism
+import com.folderspan.service.network.isUnsafeRemoteListEntry
 import com.folderspan.service.path.DevicePathClient
 import com.folderspan.service.session.DEVICE_SESSION_MAX_PAYLOAD_BYTES
 import com.folderspan.ui.state.file.DrawerBookmark
@@ -196,7 +197,11 @@ data class Device(
                     request = ListRequest(path),
                     requestId = requestId,
                     batchId = batchId,
-                )
+                ).map { entries ->
+                    entries.filterNot { entry ->
+                        isUnsafeRemoteListEntry(entry.name, entry.path)
+                    }
+                }
             } catch (e: Exception) {
                 LogKit.e(AppStrings.ui_device_failed_to_retrieve_file_list_arg0.format(arg0 = (e.message).toString()), e)
                 Result.failure(e)

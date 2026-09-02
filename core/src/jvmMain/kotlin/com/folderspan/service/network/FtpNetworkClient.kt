@@ -204,6 +204,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient, C
 
     private fun normalizePath(path: String): String {
         if (path.isBlank()) return network.pathSeparator
+        requireSafeNetworkWritePath(path)
         return path
     }
 

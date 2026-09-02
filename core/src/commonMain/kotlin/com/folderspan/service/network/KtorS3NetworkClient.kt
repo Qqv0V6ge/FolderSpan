@@ -1459,7 +1459,9 @@ internal class KtorS3NetworkClient(
         } else {
             trimmed
         }
-        return if (normalized.startsWith('/')) normalized else "/$normalized"
+        val withSlash = if (normalized.startsWith('/')) normalized else "/$normalized"
+        requireSafeNetworkWritePath(withSlash)
+        return withSlash
     }
 
     private fun normalizeObjectKey(path: String, keepTrailingSlash: Boolean): String {

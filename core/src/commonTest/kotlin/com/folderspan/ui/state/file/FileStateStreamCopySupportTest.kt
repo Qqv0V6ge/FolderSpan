@@ -5,17 +5,20 @@ import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.file.PathInfo
 import com.folderspan.data.main.network.NetworkAccess
 import com.folderspan.data.main.share.SYSTEM_SHARE_DESK_ID
+import com.folderspan.exception.AuthorityException
 import com.folderspan.service.operation.TraversalEndpointKind
 import com.folderspan.test.runSuspendTest
 import com.folderspan.ui.state.main.Task
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import strings.AppStrings
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class FileStateStreamCopySupportTest {
@@ -208,6 +211,80 @@ class FileStateStreamCopySupportTest {
         assertEquals(3, streamNetworkProgressBlocks((2L * 1024L * 1024L) + 1L))
         assertEquals(1, streamNetworkProgressBlocks(0L))
         assertEquals(2, streamNetworkProgressCur(1024L * 1024L + 1L, 3L * 1024L * 1024L))
+    }
+
+    @Test
+    fun relativeRemotePathRejectsParentDirectorySegments() {
+        val error = assertFailsWith<AuthorityException> {
+            relativeRemotePath(
+                sourceRoot = "/src/folder",
+                sourcePath = "/src/folder/../outside.txt",
+                destRoot = "/dst/folder",
+                sourceSeparator = "/",
+                destSeparator = "/",
+            )
+        }
+        assertEquals(AppStrings.ui_remote_path_invalid, error.message)
+    }
+
+    @Test
+    fun relativeRemotePathKeepsNestedSafeRelativePaths() {
+        assertEquals(
+            "/dst/folder/sub/b.txt",
+            relativeRemotePath(
+                sourceRoot = "/src/folder",
+                sourcePath = "/src/folder/sub/b.txt",
+                destRoot = "/dst/folder",
+                sourceSeparator = "/",
+                destSeparator = "/",
+            ),
+        )
+    }
+
+    @Test
+    fun directoryCopyRejectsParentDirectoryEntriesBeforeWriting() = runSuspendTest {
+        val network = RecordingNetworkAccess()
+        val copied = mutableListOf<String>()
+        val result = streamCopyDirectoryToNetwork(
+            source = directory("/src/folder"),
+            destination = directory("/dst/folder"),
+            sourceSeparator = "/",
+            destSeparator = "/",
+            networkAccess = network,
+            ensureRunning = {},
+            traversalKind = TraversalEndpointKind.Device,
+            listChildren = { directory ->
+                Result.success(
+                    if (directory.path == "/src/folder") {
+                        listOf(file("/src/folder/../outside.txt", size = 4L))
+                    } else {
+                        emptyList()
+                    },
+                )
+            },
+            copyFile = { _, destPath ->
+                copied += destPath
+                Result.success(true)
+            },
+        )
+
+        assertTrue(result.isFailure)
+        assertIs<AuthorityException>(result.exceptionOrNull())
+        assertEquals(emptyList(), copied)
+        assertTrue(network.uploaded.isEmpty())
+        assertTrue(network.createdFolders.isEmpty())
+        assertTrue(network.createdFiles.isEmpty())
+        assertTrue(network.uploaded.none { item -> item.first.contains("outside") })
+    }
+
+    @Test
+    fun createRemoteFolderRejectsParentDirectoryPath() = runSuspendTest {
+        val network = RecordingNetworkAccess()
+        val result = createRemoteFolder(network, "/dst/folder/..", "/")
+
+        assertTrue(result.isFailure)
+        assertIs<AuthorityException>(result.exceptionOrNull())
+        assertTrue(network.createdFolders.isEmpty())
     }
 
     private fun directory(path: String): FileSimpleInfo = file(path, isDirectory = true, size = 0L)

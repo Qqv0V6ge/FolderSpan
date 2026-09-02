@@ -467,7 +467,9 @@ internal class WebDavNetworkClient(
         } else {
             trimmed
         }
-        return if (normalized.startsWith("/")) normalized else "/$normalized"
+        val withSlash = if (normalized.startsWith("/")) normalized else "/$normalized"
+        requireSafeNetworkWritePath(withSlash)
+        return withSlash
     }
 
     private fun ensureDirectoryPath(path: String): String {
