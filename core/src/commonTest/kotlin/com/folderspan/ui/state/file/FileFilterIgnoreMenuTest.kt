@@ -1,5 +1,6 @@
 package com.folderspan.ui.state.file
 
+import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.Local
 import com.folderspan.data.main.device.Device
 import com.folderspan.data.main.device.DeviceType
@@ -7,7 +8,7 @@ import com.folderspan.data.main.network.Network
 import com.folderspan.data.main.network.NetworkProtocol
 import com.folderspan.data.main.share.Share
 import com.folderspan.data.main.share.ShareProtocol
-import com.folderspan.service.http.client.HttpShareRouteClientManager
+import com.folderspan.data.main.share.ShareSession
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -57,7 +58,7 @@ class FileFilterIgnoreMenuTest {
                     id = "share",
                     name = "Share",
                     pathSeparator = "/",
-                    clientManager = HttpShareRouteClientManager(),
+                    session = TestShareSession,
                     protocol = ShareProtocol.Remote,
                     type = DeviceType.JVM,
                 )
@@ -76,4 +77,25 @@ class FileFilterIgnoreMenuTest {
             )
         )
     }
+}
+
+private object TestShareSession : ShareSession {
+    override val isActive: Boolean = true
+
+    override suspend fun list(path: String): Result<List<FileSimpleInfo>> = Result.success(emptyList())
+
+    override suspend fun readBytes(
+        path: String,
+        startOffset: Long,
+        endOffset: Long,
+    ): Result<ByteArray> = Result.success(ByteArray(0))
+
+    override suspend fun readStream(
+        path: String,
+        startOffset: Long,
+        endOffset: Long,
+        onChunk: suspend (ByteArray) -> Unit,
+    ): Result<Boolean> = Result.success(true)
+
+    override fun disconnect(): Boolean = true
 }

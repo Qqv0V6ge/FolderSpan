@@ -148,15 +148,14 @@ internal const val DEFAULT_MAX_PAIRING_REQUESTS = 4
 private val PAIRING_ROUTES = emptySet<String>()
 
 private val DATA_ROUTES = setOf(
-    "/api/share/list",
-    "/api/share/read-bytes",
-    "/api/share/stream-file",
-    "/api/share/stream-upload",
-    "/api/share/archive-download",
+    "/api/files/read-bytes",
+    "/api/files/stream-file",
+    "/api/files/stream-upload",
 )
 
 private val STREAMING_REQUEST_BODY_ROUTES = setOf(
-    "/api/share/stream-upload",
+    "/api/files/write-bytes",
+    "/api/files/stream-upload",
 )
 
 data class RawHttpResponse(

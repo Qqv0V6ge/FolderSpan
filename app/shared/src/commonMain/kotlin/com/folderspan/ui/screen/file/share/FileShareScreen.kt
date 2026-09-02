@@ -1142,21 +1142,18 @@ internal fun ShareToDeviceListItem(
             Text(shareToDeviceListItemSupportingText(sendStatus, sendMessage))
         },
         trailingContent = {
-            when (sendStatus) {
-                FileShareStatus.WAITING,
-                FileShareStatus.SENDING,
-                FileShareStatus.COMPLETED -> {
-                    IconButton(onClick = onCancel) {
-                        Icon(Icons.Default.Close, null)
-                    }
+            if (shareToDeviceListItemCanCancel(sendStatus)) {
+                IconButton(onClick = onCancel) {
+                    Icon(Icons.Default.Close, null)
                 }
-
-                else -> {}
             }
         },
         leadingContent = { device.type.DeviceIcon() },
     )
 }
+
+internal fun shareToDeviceListItemCanCancel(sendStatus: FileShareStatus?): Boolean =
+    sendStatus != null
 
 internal fun shareToDeviceListItemConnectTypeLabel(connectType: ConnectType): String =
     when (connectType) {

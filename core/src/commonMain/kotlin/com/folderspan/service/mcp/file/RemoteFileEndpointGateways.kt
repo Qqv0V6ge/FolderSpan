@@ -109,55 +109,33 @@ class ShareFileEndpointGateway(
     }
 
     override suspend fun rename(path: String, newName: String): Result<FileEndpointEntry> = runCatching {
-        if (!permissions.rename) throw FileEndpointException(FileEndpointErrorCode.Unsupported, "share rename capability is disabled")
-        validateEndpointLeafName(newName)
-        val (parent, oldName) = parentAndName(path, pathSeparator)
-        share.clientManager.renames(listOf(RenameInfo(parent, oldName, newName))).getOrThrow().single().getOrThrow()
-        info(joinEndpointPath(parent, newName, pathSeparator)).getOrThrow()
+        throw FileEndpointException(FileEndpointErrorCode.Unsupported, "share is read-only")
     }
 
     override suspend fun createDirectory(path: String): Result<FileEndpointEntry> = runCatching {
-        if (!permissions.write) throw FileEndpointException(FileEndpointErrorCode.Unsupported, "share upload capability is disabled")
-        val normalized = normalizeEndpointPath(path, pathSeparator)
-        share.clientManager.createFolders(listOf(normalized)).getOrThrow().single().getOrThrow()
-        info(normalized).getOrThrow()
+        throw FileEndpointException(FileEndpointErrorCode.Unsupported, "share is read-only")
     }
 
     override suspend fun createFile(path: String): Result<FileEndpointEntry> = runCatching {
-        if (!permissions.write) throw FileEndpointException(FileEndpointErrorCode.Unsupported, "share upload capability is disabled")
-        val normalized = normalizeEndpointPath(path, pathSeparator)
-        share.clientManager.createFiles(listOf(normalized)).getOrThrow().single().getOrThrow()
-        info(normalized).getOrThrow()
+        throw FileEndpointException(FileEndpointErrorCode.Unsupported, "share is read-only")
     }
 
     override suspend fun delete(path: String): Result<Boolean> = runCatching {
-        if (!permissions.delete) throw FileEndpointException(FileEndpointErrorCode.Unsupported, "share delete capability is disabled")
-        val normalized = normalizeEndpointPath(path, pathSeparator)
-        parentAndName(normalized, pathSeparator)
-        share.clientManager.deletes(listOf(normalized)).getOrThrow().single().getOrThrow()
+        throw FileEndpointException(FileEndpointErrorCode.Unsupported, "share is read-only")
     }
 
-    override suspend fun writeRange(path: String, fileSize: Long, offset: Long, bytes: ByteArray): Result<Boolean> {
-        if (!permissions.write) return Result.failure(
-            FileEndpointException(FileEndpointErrorCode.Unsupported, "share upload capability is disabled")
-        )
-        if (!isWriteRangeWithinFile(fileSize, offset, bytes.size.toLong())) {
-            return Result.failure(
-                FileEndpointException(FileEndpointErrorCode.InvalidArgument, AppStrings.error_write_range_invalid),
-            )
-        }
-        return share.clientManager.writeBytes(
-            fileSize = fileSize,
-            blockIndex = 0L,
-            blockLength = bytes.size.toLong(),
-            path = normalizeEndpointPath(path, pathSeparator),
-            byteArray = bytes,
-            startOffset = offset,
-        )
-    }
+    override suspend fun writeRange(
+        path: String,
+        fileSize: Long,
+        offset: Long,
+        bytes: ByteArray,
+    ): Result<Boolean> = Result.failure(
+        FileEndpointException(FileEndpointErrorCode.Unsupported, "share is read-only"),
+    )
 
-    override suspend fun abortWrite(path: String): Result<Boolean> =
-        share.clientManager.cancelUpload(normalizeEndpointPath(path, pathSeparator))
+    override suspend fun abortWrite(path: String): Result<Boolean> = Result.failure(
+        FileEndpointException(FileEndpointErrorCode.Unsupported, "share is read-only"),
+    )
 }
 
 class NetworkFileEndpointGateway(

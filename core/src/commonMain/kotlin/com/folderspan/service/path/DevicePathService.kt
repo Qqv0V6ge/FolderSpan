@@ -12,7 +12,9 @@ import com.folderspan.service.data.DeleteDirectoryRequest
 import com.folderspan.service.data.ListRequest
 import com.folderspan.service.data.PathExistsRequest
 import com.folderspan.ui.state.device.DeviceCertificateState
+import com.folderspan.ui.state.device.DeviceSharePathScope
 import com.folderspan.utils.FileAccessPermission
+import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
 import com.folderspan.utils.PathUtils
 import com.folderspan.utils.SensitiveFileAccessPolicy
@@ -59,20 +61,19 @@ class DevicePathService internal constructor(
         if (authResult.isFailure) {
             return Result.failure(authResult.exceptionOrNull() ?: AuthorityException(AppStrings.ui_auth_token_invalid))
         }
+        val shareScope = deviceCertificateState.getDeviceSharePathScope(authToken)
+        if (shareScope != null) {
+            return listDeviceSharePath(authToken, request.path, shareScope)
+        }
         SensitiveFileAccessPolicy.deniedException(request.path)?.let { error ->
             return Result.failure(error)
         }
-        val shareScope = deviceCertificateState.getDeviceSharePathScope(authToken)
-        val denied = if (shareScope != null) {
-            !deviceCertificateState.isDeviceShareListingAllowed(authToken, request.path)
-        } else {
-            deviceCertificateState.checkPermission(
-                FileAccessPermission.Allowed,
-                authToken,
-                request.path,
-                "read",
-            )
-        }
+        val denied = deviceCertificateState.checkPermission(
+            FileAccessPermission.Allowed,
+            authToken,
+            request.path,
+            "read",
+        )
         if (denied) {
             return Result.failure(AuthorityException(AppStrings.error_path_access_denied))
         }
@@ -95,10 +96,7 @@ class DevicePathService internal constructor(
         val visibleEntries = deviceCertificateState.filterDeviceShareListing(
             authToken,
             fileAndFolder.getOrDefault(emptyList()),
-        ).filterNot { entry ->
-            shareScope != null &&
-                (entry.isSymbolicLink || PathUtils.isSymbolicLink(FileAccessPermission.Allowed, entry.path))
-        }
+        )
         return Result.success(
             buildDevicePathEntries(
                 requestPath = request.path,
@@ -121,7 +119,7 @@ class DevicePathService internal constructor(
         }
         val sharedRootPaths = deviceCertificateState.deviceShareRootPaths(authToken)
         if (sharedRootPaths != null) {
-            return Result.success(sharedRootPaths.map { path -> PathInfo(path, 0L, 0L) })
+            return Result.success(listOf(PathInfo("/", 0L, 0L)))
         }
         val rootPaths = withContext(Dispatchers.Default) {
             PathUtils.getRootPaths(FileAccessPermission.Allowed)
@@ -136,6 +134,76 @@ class DevicePathService internal constructor(
                 )
             }
         }
+    }
+
+    private suspend fun listDeviceSharePath(
+        authToken: String,
+        virtualPath: String,
+        scope: DeviceSharePathScope,
+    ): Result<DevicePathEntries> {
+        if (virtualPath == "/") {
+            return runCatching {
+                val roots = scope.virtualRoots.map { root ->
+                    val physicalPath = root.grant.path
+                    SensitiveFileAccessPolicy.deniedException(physicalPath)?.let { throw it }
+                    if (deviceCertificateState.checkPermission(
+                            FileAccessPermission.Allowed,
+                            authToken,
+                            physicalPath,
+                            "read",
+                        )
+                    ) {
+                        throw AuthorityException(AppStrings.error_path_access_denied)
+                    }
+                    val entry = withContext(Dispatchers.Default) {
+                        FileUtils.getFile(FileAccessPermission.Allowed, physicalPath)
+                    }.getOrThrow()
+                    if (entry.isSymbolicLink || PathUtils.isSymbolicLink(FileAccessPermission.Allowed, physicalPath)) {
+                        throw AuthorityException(AppStrings.error_path_access_denied)
+                    }
+                    entry.withCopy(name = root.name)
+                }
+                buildProtocolPathEntries(
+                    localProtocol = FileProtocol.Share,
+                    localDeviceId = localDeviceIdProvider(),
+                    fileSimpleInfos = roots,
+                ) { entry -> entry.name }
+            }
+        }
+
+        val physicalPath = scope.resolveVirtualContentPath(virtualPath)
+            ?: return Result.failure(AuthorityException(AppStrings.error_path_access_denied))
+        SensitiveFileAccessPolicy.deniedException(physicalPath)?.let { error ->
+            return Result.failure(error)
+        }
+        if (!deviceCertificateState.isDeviceShareListingAllowed(authToken, physicalPath)) {
+            return Result.failure(AuthorityException(AppStrings.error_path_access_denied))
+        }
+        val children = listLimiter.withPermit { listDirectory(physicalPath) }
+        if (children.isFailure) {
+            val error = children.exceptionOrNull() ?: Exception(AppStrings.ui_path_lookup_failed)
+            if (error is EmptyDataException) return Result.success(emptyMap())
+            return Result.failure(error)
+        }
+        val visibleEntries = deviceCertificateState.filterDeviceShareListing(
+            authToken,
+            children.getOrDefault(emptyList()),
+        ).filterNot { entry ->
+            entry.isSymbolicLink || PathUtils.isSymbolicLink(FileAccessPermission.Allowed, entry.path)
+        }
+        return Result.success(
+            buildProtocolPathEntries(
+                localProtocol = FileProtocol.Share,
+                localDeviceId = localDeviceIdProvider(),
+                fileSimpleInfos = visibleEntries.map { entry ->
+                    val classification = SensitiveFileAccessPolicy.classify(entry.path)
+                    entry.withCopy(
+                        sensitivity = classification.sensitivity,
+                        sensitivityCategory = classification.category,
+                    )
+                },
+            ) { entry -> "/${entry.name}" }
+        )
     }
 
     suspend fun exists(authToken: String, request: PathExistsRequest): Result<Boolean> {

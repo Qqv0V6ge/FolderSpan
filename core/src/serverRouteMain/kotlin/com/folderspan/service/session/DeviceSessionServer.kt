@@ -334,6 +334,16 @@ internal class DeviceSessionServer(
                     errorMessage = AppStrings.ui_unauthorized,
                 )
             }
+            if (
+                dispatcher.deviceCertificateState.getDeviceSharePathScope(token) != null &&
+                !isDeviceShareSessionRpcAllowed(request.method)
+            ) {
+                return DeviceSessionControlResponse(
+                    requestId = request.requestId,
+                    status = DEVICE_SESSION_RPC_FORBIDDEN,
+                    errorMessage = AppStrings.error_path_access_denied,
+                )
+            }
             dispatcher.deviceState.markRemoteDeviceConnected(boundDeviceId.orEmpty())
         }
         return when (request.method) {
@@ -384,17 +394,33 @@ internal class DeviceSessionServer(
             clientIp = remoteHost,
             userAgent = DEVICE_SESSION_ALPN,
         )
-        val response = when (val context = approvalContext) {
+        val evaluatedResponse = when (val context = approvalContext) {
             DeviceSessionServerApprovalContext.Standard -> dispatcher.evaluateDeviceConnect(
                 body = body,
                 fingerprint = fingerprint,
+                allowShareSessionAuthorization = true,
             )
             is DeviceSessionServerApprovalContext.Preapproved -> context.authorize(body, fingerprint)
+        }
+        val response = if (
+            body.shareNonce.isNotBlank() &&
+            evaluatedResponse.token.isNotBlank() &&
+            dispatcher.deviceCertificateState.getDeviceSharePathScope(evaluatedResponse.token) == null
+        ) {
+            dispatcher.deviceCertificateState.removeToken(evaluatedResponse.token)
+            evaluatedResponse.copy(
+                connectType = DeviceConnectType.REJECTED,
+                token = "",
+            )
+        } else {
+            evaluatedResponse
         }
         if (response.token.isNotBlank()) {
             boundToken = response.token
             boundDeviceId = body.device.id
-            registerMessageEndpoint(body.device.id, response.token)
+            if (dispatcher.deviceCertificateState.getDeviceSharePathScope(response.token) == null) {
+                registerMessageEndpoint(body.device.id, response.token)
+            }
             onAuthenticated()
             LogKit.i(AppStrings.ui_device_is_bound_to_token_device_arg0_remote_arg1.format(arg0 = (body.device.id), arg1 = (remoteHost).toString()))
         } else {
@@ -455,25 +481,42 @@ internal class DeviceSessionServer(
             transport.connection.sendRst(frame.streamId)
             return
         }
-        LogKit.i(AppStrings.ui_device_session_stream_arg0_kind_arg1_path_arg2_size_arg3_offset_arg4.format(arg0 = (frame.streamId).toString(), arg1 = (open.kind), arg2 = (open.path), arg3 = (open.fileSize).toString(), arg4 = (open.startOffset).toString()))
-        when (open.kind) {
-            DEVICE_SESSION_STREAM_WRITE -> startFileStreamOrReject(frame.streamId, open.kind) {
-                startWrite(frame.streamId, token, open)
+        val shareScope = dispatcher.deviceCertificateState.getDeviceSharePathScope(token)
+        val resolvedOpen = if (shareScope != null) {
+            if (!isDeviceShareSessionStreamAllowed(open.kind)) {
+                LogKit.w(AppStrings.ui_device_session_open_unauthorized_stream_arg0_kind_arg1.format(arg0 = (frame.streamId).toString(), arg1 = (open.kind)))
+                transport.connection.sendRst(frame.streamId)
+                return
             }
-            DEVICE_SESSION_STREAM_READ -> startFileStreamOrReject(frame.streamId, open.kind) {
-                startRead(frame.streamId, token, open)
+            val physicalPath = shareScope.resolveVirtualContentPath(open.path)
+            if (physicalPath == null) {
+                LogKit.w(AppStrings.ui_device_session_open_unauthorized_stream_arg0_kind_arg1.format(arg0 = (frame.streamId).toString(), arg1 = (open.kind)))
+                transport.connection.sendRst(frame.streamId)
+                return
             }
-            DEVICE_SESSION_STREAM_ARCHIVE_READ -> startFileStreamOrReject(frame.streamId, open.kind) {
-                startArchiveRead(frame.streamId, token, open)
+            open.copy(path = physicalPath)
+        } else {
+            open
+        }
+        LogKit.i(AppStrings.ui_device_session_stream_arg0_kind_arg1_path_arg2_size_arg3_offset_arg4.format(arg0 = (frame.streamId).toString(), arg1 = (resolvedOpen.kind), arg2 = (resolvedOpen.path), arg3 = (resolvedOpen.fileSize).toString(), arg4 = (resolvedOpen.startOffset).toString()))
+        when (resolvedOpen.kind) {
+            DEVICE_SESSION_STREAM_WRITE -> startFileStreamOrReject(frame.streamId, resolvedOpen.kind) {
+                startWrite(frame.streamId, token, resolvedOpen)
             }
-            DEVICE_SESSION_STREAM_ARCHIVE_WRITE -> startFileStreamOrReject(frame.streamId, open.kind) {
-                startArchiveWrite(frame.streamId, token, open)
+            DEVICE_SESSION_STREAM_READ -> startFileStreamOrReject(frame.streamId, resolvedOpen.kind) {
+                startRead(frame.streamId, token, resolvedOpen)
+            }
+            DEVICE_SESSION_STREAM_ARCHIVE_READ -> startFileStreamOrReject(frame.streamId, resolvedOpen.kind) {
+                startArchiveRead(frame.streamId, token, resolvedOpen)
+            }
+            DEVICE_SESSION_STREAM_ARCHIVE_WRITE -> startFileStreamOrReject(frame.streamId, resolvedOpen.kind) {
+                startArchiveWrite(frame.streamId, token, resolvedOpen)
             }
             DEVICE_SESSION_STREAM_MANIFEST -> {
                 transport.connection.sendTrailer(frame.streamId)
             }
             DEVICE_SESSION_STREAM_MESSAGE_BODY -> {
-                val incoming = messageHandler?.open(frame.streamId, open)
+                val incoming = messageHandler?.open(frame.streamId, resolvedOpen)
                 if (incoming == null) {
                     transport.connection.sendRst(frame.streamId)
                 } else {

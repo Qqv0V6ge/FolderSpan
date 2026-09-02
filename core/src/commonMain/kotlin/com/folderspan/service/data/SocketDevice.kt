@@ -4,11 +4,11 @@ import com.folderspan.data.main.device.Device
 import com.folderspan.data.main.device.DeviceType
 import com.folderspan.data.main.share.Share
 import com.folderspan.data.main.share.ShareProtocol
+import com.folderspan.data.main.share.ShareSession
 import com.folderspan.service.bookmark.DeviceBookmarkClient
 import com.folderspan.service.file.DeviceFileClient
 import com.folderspan.service.http.client.HttpRouteClientManager
 import com.folderspan.service.http.client.HttpRouteClientManager.Companion.PORT
-import com.folderspan.service.http.client.HttpShareRouteClientManager
 import com.folderspan.service.http.tls.normalizeTlsFingerprintSha256
 import com.folderspan.service.path.DevicePathClient
 import com.folderspan.service.session.DeviceSessionClientManager
@@ -85,14 +85,14 @@ data class SocketDevice(
         )
     }
 
-    fun toShare(client: HttpShareRouteClientManager): Share {
+    fun toShare(session: ShareSession): Share {
         return Share(
             id = id,
             name = name,
-            pathSeparator = pathSeparator,
+            pathSeparator = "/",
             protocol = ShareProtocol.Remote,
             type = type,
-            clientManager = client,
+            session = session,
         )
     }
 

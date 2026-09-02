@@ -420,6 +420,18 @@ class DeviceSessionConnectionTest {
 
 class DeviceSessionProtocolTest {
     @Test
+    fun shareSessionAllowsOnlyVirtualPathListingAndReadStreams() {
+        assertTrue(isDeviceShareSessionRpcAllowed(DEVICE_SESSION_RPC_ROOT_PATHS))
+        assertTrue(isDeviceShareSessionRpcAllowed(DEVICE_SESSION_RPC_LIST_PATH))
+        assertFalse(isDeviceShareSessionRpcAllowed(DEVICE_SESSION_RPC_GET_FILE_BY_PATH))
+        assertFalse(isDeviceShareSessionRpcAllowed(DEVICE_SESSION_RPC_CREATE_FILES))
+        assertTrue(isDeviceShareSessionStreamAllowed(DEVICE_SESSION_STREAM_READ))
+        assertFalse(isDeviceShareSessionStreamAllowed(DEVICE_SESSION_STREAM_WRITE))
+        assertFalse(isDeviceShareSessionStreamAllowed(DEVICE_SESSION_STREAM_ARCHIVE_READ))
+        assertFalse(isDeviceShareSessionStreamAllowed(DEVICE_SESSION_STREAM_MESSAGE_BODY))
+    }
+
+    @Test
     fun connectResponseRoundTripRequiresExplicitSessionCapabilities() {
         val response = DeviceSessionConnectResponse(
             connection = DeviceConnectResponse(

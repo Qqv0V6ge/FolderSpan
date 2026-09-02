@@ -1,16 +1,16 @@
 package com.folderspan.ui.state.main
 
 import com.folderspan.data.file.FileSimpleInfo
-import com.folderspan.data.main.device.Device
+import com.folderspan.data.main.share.Share
 import com.folderspan.notification.DeviceShareRequestAction
 import com.folderspan.service.data.SocketDevice
 
 internal class DeviceShareTransferCoordinator(
-    private val connectDevice: suspend (SocketDevice) -> Device,
-    private val loadSharedEntries: suspend (Device) -> List<FileSimpleInfo>,
-    private val copyEntryToLocal: suspend (Device, FileSimpleInfo, String) -> Unit,
-    private val openDeviceDesk: (Device, List<FileSimpleInfo>) -> Unit,
-    private val disconnectDevice: (Device) -> Unit,
+    private val connectShare: suspend (SocketDevice) -> Share,
+    private val loadSharedEntries: suspend (Share) -> List<FileSimpleInfo>,
+    private val copyEntryToLocal: suspend (Share, FileSimpleInfo, String) -> Unit,
+    private val openShareDesk: (Share, List<FileSimpleInfo>) -> Unit,
+    private val disconnectShare: (Share) -> Unit,
 ) {
     suspend fun execute(
         device: SocketDevice,
@@ -18,18 +18,18 @@ internal class DeviceShareTransferCoordinator(
         savePath: String,
     ) {
         require(action != DeviceShareRequestAction.Reject && action != DeviceShareRequestAction.AutoReject)
-        val connectedDevice = connectDevice(device)
+        val connectedShare = connectShare(device)
         if (action == DeviceShareRequestAction.View) {
-            openDeviceDesk(connectedDevice, loadSharedEntries(connectedDevice))
+            openShareDesk(connectedShare, loadSharedEntries(connectedShare))
             return
         }
 
         try {
-            loadSharedEntries(connectedDevice).forEach { entry ->
-                copyEntryToLocal(connectedDevice, entry, savePath)
+            loadSharedEntries(connectedShare).forEach { entry ->
+                copyEntryToLocal(connectedShare, entry, savePath)
             }
         } finally {
-            disconnectDevice(connectedDevice)
+            disconnectShare(connectedShare)
         }
     }
 }

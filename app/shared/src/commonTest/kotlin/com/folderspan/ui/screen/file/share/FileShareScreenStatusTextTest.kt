@@ -7,6 +7,8 @@ import com.folderspan.test.ChineseLocalizationTest
 import com.folderspan.ui.state.file.FileShareStatus
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class FileShareScreenStatusTextTest : ChineseLocalizationTest() {
     @Test
@@ -62,5 +64,13 @@ class FileShareScreenStatusTextTest : ChineseLocalizationTest() {
                 sendMessage = AppStrings.ui_other_party_refused_receive,
             )
         )
+    }
+
+    @Test
+    fun everyStartedShareCanBeCancelledIncludingError() {
+        assertFalse(shareToDeviceListItemCanCancel(null))
+        FileShareStatus.entries.forEach { status ->
+            assertTrue(shareToDeviceListItemCanCancel(status), "status=$status")
+        }
     }
 }

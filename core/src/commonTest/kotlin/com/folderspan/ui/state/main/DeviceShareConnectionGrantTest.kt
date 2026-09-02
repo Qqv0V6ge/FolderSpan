@@ -82,6 +82,27 @@ class DeviceShareConnectionGrantTest {
         assertEquals(listOf("/shared/photos"), visible.map { item -> item.path })
     }
 
+    @Test
+    fun sharePathsUseSingleVirtualRootAndRejectPhysicalOrTraversalPaths() {
+        val scope = DeviceShareConnectionGrant(
+            deviceId = "device-1",
+            tlsFingerprintSha256 = "AA:BB:CC",
+            nonce = "nonce-1",
+            expiresAtMillis = 2_000L,
+            allowedPaths = listOf(
+                DeviceSharePathGrant("/private/report.txt", isDirectory = false),
+                DeviceSharePathGrant("/private/photos", isDirectory = true),
+            ),
+        ).pathScope
+
+        assertEquals(listOf("/report.txt", "/photos"), scope.virtualRoots.map { root -> root.path })
+        assertEquals("/private/report.txt", scope.resolveVirtualContentPath("/report.txt"))
+        assertEquals("/private/photos/2026/photo.jpg", scope.resolveVirtualContentPath("/photos/2026/photo.jpg"))
+        assertEquals(null, scope.resolveVirtualContentPath("/"))
+        assertEquals(null, scope.resolveVirtualContentPath("/private/photos"))
+        assertEquals(null, scope.resolveVirtualContentPath("/photos/../report.txt"))
+    }
+
     private fun testDevice(): SocketDevice {
         return SocketDevice(
             id = "device-1",

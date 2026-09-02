@@ -1,12 +1,9 @@
 package com.folderspan.routes
 
 import com.folderspan.data.main.device.DeviceType
-import com.folderspan.exception.AuthorityException
 import com.folderspan.service.data.SocketDevice
-import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 
 class RawHttpShareEndpointTest {
     @Test
@@ -51,48 +48,6 @@ class RawHttpShareEndpointTest {
         )
 
         assertEquals(12040, resolved.httpsPort)
-    }
-
-    @Test
-    fun rawSharePathRejectsIntermediateSymbolicLink() {
-        val root = Files.createTempDirectory("folderspan-raw-share-root-")
-        val outside = Files.createTempDirectory("folderspan-raw-share-outside-")
-        val link = root.resolve("escape")
-        try {
-            Files.writeString(outside.resolve("secret.txt"), "secret")
-            Files.createSymbolicLink(link, outside)
-
-            assertFailsWith<AuthorityException> {
-                buildValidatedLocalSharePath(
-                    rootPath = root.toString(),
-                    relativeSegments = listOf("escape", "secret.txt"),
-                )
-            }
-        } finally {
-            Files.deleteIfExists(link)
-            outside.toFile().deleteRecursively()
-            root.toFile().deleteRecursively()
-        }
-    }
-
-    @Test
-    fun rawSharePathRejectsSymbolicLinkRoot() {
-        val outside = Files.createTempDirectory("folderspan-raw-share-root-target-")
-        val link = outside.parent.resolve("folderspan-raw-share-link-${System.nanoTime()}")
-        try {
-            Files.writeString(outside.resolve("secret.txt"), "secret")
-            Files.createSymbolicLink(link, outside)
-
-            assertFailsWith<AuthorityException> {
-                buildValidatedLocalSharePath(
-                    rootPath = link.toString(),
-                    relativeSegments = listOf("secret.txt"),
-                )
-            }
-        } finally {
-            Files.deleteIfExists(link)
-            outside.toFile().deleteRecursively()
-        }
     }
 
     private fun device(

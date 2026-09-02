@@ -12,7 +12,6 @@ import com.folderspan.notification.NotificationFactoryConfig
 import com.folderspan.notification.RequestNotificationDispatcher
 import com.folderspan.notification.RequestNotificationFactory
 import com.folderspan.notification.RequestNotificationKind
-import com.folderspan.service.data.ShareCapabilities
 import com.folderspan.ui.state.main.DeviceState
 import com.folderspan.ui.state.main.NetworkState
 import com.folderspan.ui.state.main.NotificationState
@@ -544,21 +543,6 @@ class FileShareState : KoinComponent {
     // 已授权通过设备访问文件的设备
     // Map<设备id, Pair<是否允许访问隐藏文件, 分享文件列表>>
     val shareToDevices = mutableStateMapOf<String, Pair<Boolean, List<FileSimpleInfo>>>()
-    private val deviceShareCapabilities = mutableStateMapOf<String, ShareCapabilities>()
-
-    fun updateDeviceShareCapabilities(deviceId: String, capabilities: ShareCapabilities) {
-        require(deviceId.isNotBlank()) { "deviceId must not be blank" }
-        deviceShareCapabilities[deviceId] = capabilities.normalized().copy(version = 1)
-    }
-
-    fun resolveDeviceShareCapabilities(deviceId: String): ShareCapabilities {
-        if (!shareToDevices.containsKey(deviceId)) return ShareCapabilities.LegacyReadOnly
-        return deviceShareCapabilities[deviceId] ?: ShareCapabilities.Version1ReadOnly
-    }
-
-    fun clearDeviceShareCapabilities(deviceId: String) {
-        deviceShareCapabilities.remove(deviceId)
-    }
 
     fun syncAuthorizedLinkShareFiles(files: List<FileSimpleInfo>) {
         val filteredFiles = filterShareableFiles(files)
@@ -607,9 +591,6 @@ class FileShareState : KoinComponent {
             )
         }
     }
-
-    // Map<token, 设备信息及指纹>
-    val deviceToken = mutableStateMapOf<String, ShareDeviceToken>()
 
     // Map<设备id, 请求日志管理器>
     val deviceRequestLog = mutableStateMapOf<String, DeviceRequestLogUtils>()
@@ -699,11 +680,6 @@ class FileShareState : KoinComponent {
         RequestNotificationDispatcher.remove(notificationState, legacyLinkShareUploadRequestNotificationId(deviceId))
     }
 }
-
-data class ShareDeviceToken(
-    val deviceId: String,
-    val fingerprint: ShareTokenFingerprint
-)
 
 data class LinkShareDeviceAccess(
     val allowHidden: Boolean,

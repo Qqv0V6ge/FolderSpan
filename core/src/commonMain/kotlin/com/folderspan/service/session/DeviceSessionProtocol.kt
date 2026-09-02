@@ -66,6 +66,14 @@ internal fun isDeviceSessionRpcAllowedBeforeAuthorization(method: String): Boole
     return method == DEVICE_SESSION_RPC_CONNECT || method == DEVICE_SESSION_RPC_IDENTIFY
 }
 
+internal fun isDeviceShareSessionRpcAllowed(method: String): Boolean {
+    return method == DEVICE_SESSION_RPC_ROOT_PATHS || method == DEVICE_SESSION_RPC_LIST_PATH
+}
+
+internal fun isDeviceShareSessionStreamAllowed(kind: String): Boolean {
+    return kind == DEVICE_SESSION_STREAM_READ
+}
+
 internal fun Result<List<Result<Boolean>>>.toSerializableBooleanBatchResult(): Result<List<SerializableResult>> {
     return mapCatching { results ->
         results.map { result -> result.toSerializableResult() }

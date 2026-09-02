@@ -188,7 +188,6 @@ internal class FileStateDirectoryCollector(
                     config = resolveTraversalParallelism(TraversalEndpointKind.Share),
                     pathSeparator = share.pathSeparator.ifBlank { "/" },
                     ensureRunning = ensureRunning,
-                    onCancel = { cancelTaskScanRequests(root, requestBatchId) },
                     onScanProgress = onScanProgress,
                     onEntriesDiscovered = onEntriesDiscovered,
                     dynamicMaxParallelismProvider = {
@@ -204,7 +203,7 @@ internal class FileStateDirectoryCollector(
                     continueOnDirectoryError = continueOnDirectoryError,
                     onDirectoryError = reportDirectoryError,
                 ) { directory ->
-                    share.getFileList(directory.path, batchId = requestBatchId).map { entries ->
+                    share.getFileList(directory.path).map { entries ->
                         entries.map { entry -> entry.withCopy(protocol = FileProtocol.Share, protocolId = root.protocolId) }
                     }
                 }
@@ -253,10 +252,7 @@ internal class FileStateDirectoryCollector(
                 }
             }
 
-            FileProtocol.Share -> {
-                val share = deviceState.shares.firstOrNull { item -> item.id == root.protocolId } ?: return
-                runCatching { share.clientManager.cancelBatch(batchId, AppStrings.ui_cancel_task_traversal_list_request) }
-            }
+            FileProtocol.Share -> Unit
 
             FileProtocol.Network -> {
                 val networkAccess = resolveNetworkAccess(currentDesk(), root.protocolId) ?: return

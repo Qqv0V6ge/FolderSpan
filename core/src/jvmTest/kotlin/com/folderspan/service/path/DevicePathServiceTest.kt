@@ -41,7 +41,7 @@ import kotlin.time.Duration.Companion.milliseconds
 
 class DevicePathServiceTest {
     @Test
-    fun deviceShareScopeFiltersParentListingAndExposesSharedRoots() = runBlocking {
+    fun deviceShareScopeUsesSingleVirtualRootAndHidesPhysicalPaths() = runBlocking {
         val database = createInMemoryDatabase()
         val certificateState = DeviceCertificateState(database)
         val service = DevicePathService(certificateState) { "local-device" }
@@ -59,19 +59,23 @@ class DevicePathServiceTest {
                 ),
             )
 
-            val parentEntries = service.list(token, ListRequest(parent.absolutePathString()))
-                .getOrThrow()
-                .values
-                .flatten()
-            val sharedEntries = service.list(token, ListRequest(shared.absolutePathString()))
-                .getOrThrow()
-                .values
-                .flatten()
+            val rootEntries = restoreDevicePathEntries(
+                requestPath = "/",
+                entries = service.list(token, ListRequest("/")).getOrThrow(),
+            )
+            val sharedEntries = restoreDevicePathEntries(
+                requestPath = "/shared",
+                entries = service.list(token, ListRequest("/shared")).getOrThrow(),
+            )
+            val physicalListing = service.list(token, ListRequest(parent.absolutePathString()))
             val roots = service.rootPaths(token).getOrThrow()
 
-            assertEquals(listOf("shared"), parentEntries.map { entry -> entry.name })
+            assertEquals(listOf("shared"), rootEntries.map { entry -> entry.name })
+            assertEquals(listOf("/shared"), rootEntries.map { entry -> entry.path })
             assertEquals(listOf("photo.jpg"), sharedEntries.map { entry -> entry.name })
-            assertEquals(listOf(shared.absolutePathString()), roots.map { root -> root.path })
+            assertEquals(listOf("/shared/photo.jpg"), sharedEntries.map { entry -> entry.path })
+            assertIs<AuthorityException>(physicalListing.exceptionOrNull())
+            assertEquals(listOf("/"), roots.map { root -> root.path })
         } finally {
             parent.toFile().deleteRecursively()
         }

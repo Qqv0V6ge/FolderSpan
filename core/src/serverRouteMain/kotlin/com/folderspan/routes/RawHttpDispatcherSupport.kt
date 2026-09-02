@@ -404,9 +404,7 @@ internal fun Throwable.asException(): Exception = this as? Exception ?: Exceptio
 internal const val PROTOBUF_CONTENT_TYPE = "application/x-protobuf"
 internal val PROTOBUF_CONTENT_TYPES = setOf(PROTOBUF_CONTENT_TYPE, "application/protobuf")
 internal const val OCTET_STREAM_CONTENT_TYPE = "application/octet-stream"
-internal const val RAW_FILE_RESPONSE_CHUNK_BYTES = 1024 * 1024
 internal const val RAW_REQUEST_BODY_STREAM_BUFFER_BYTES = 64 * 1024
-internal const val SHARE_STREAM_MAX_RANGE_BYTES = 64L * 1024L * 1024L
 
 internal fun reasonPhrase(statusCode: Int): String = when (statusCode) {
     200 -> "OK"

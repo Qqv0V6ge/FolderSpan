@@ -2,8 +2,10 @@ package com.folderspan.ui.state.main
 
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
-import com.folderspan.data.main.device.Device
 import com.folderspan.data.main.device.DeviceType
+import com.folderspan.data.main.share.Share
+import com.folderspan.data.main.share.ShareProtocol
+import com.folderspan.data.main.share.ShareSession
 import com.folderspan.notification.DeviceShareRequestAction
 import com.folderspan.service.data.SocketDevice
 import kotlinx.coroutines.test.runTest
@@ -14,65 +16,63 @@ import kotlin.test.assertTrue
 
 class DeviceShareTransferCoordinatorTest {
     @Test
-    fun saveCopiesThroughConnectedDeviceAndDisconnectsWithoutShareHttpBytes() = runTest {
-        val connected = connectedDevice()
+    fun saveCopiesThroughIndependentShareSessionAndDisconnects() = runTest {
+        val connected = connectedShare()
         val copiedProtocols = mutableListOf<FileProtocol>()
         var disconnected = false
-        var shareHttpByteRouteCalls = 0
         val coordinator = DeviceShareTransferCoordinator(
-            connectDevice = { connected },
+            connectShare = { connected },
             loadSharedEntries = {
-                listOf(file("/shared/report.txt", FileProtocol.Device, connected.id))
+                listOf(file("/shared/report.txt", FileProtocol.Share, connected.id))
             },
-            copyEntryToLocal = { device, entry, savePath ->
-                assertEquals(connected.id, device.id)
+            copyEntryToLocal = { share, entry, savePath ->
+                assertEquals(connected.id, share.id)
                 assertEquals("/downloads", savePath)
                 copiedProtocols += entry.protocol
             },
-            openDeviceDesk = { _, _ -> error("Save must not open a desk") },
-            disconnectDevice = { disconnected = true },
+            openShareDesk = { _, _ -> error("Save must not open a desk") },
+            disconnectShare = { disconnected = true },
         )
 
         coordinator.execute(socketDevice(), DeviceShareRequestAction.Save, "/downloads")
 
-        assertEquals(listOf(FileProtocol.Device), copiedProtocols)
-        assertEquals(0, shareHttpByteRouteCalls)
+        assertEquals(listOf(FileProtocol.Share), copiedProtocols)
         assertTrue(disconnected)
     }
 
     @Test
-    fun viewOpensDeviceDeskAndKeepsConnection() = runTest {
-        val connected = connectedDevice()
+    fun viewOpensShareDeskAndKeepsSessionInDrawer() = runTest {
+        val connected = connectedShare()
         var openedProtocol: FileProtocol? = null
         var openedEntries: List<FileSimpleInfo> = emptyList()
         var disconnected = false
         val coordinator = DeviceShareTransferCoordinator(
-            connectDevice = { connected },
-            loadSharedEntries = { listOf(file("/shared/report.txt", FileProtocol.Device, connected.id)) },
+            connectShare = { connected },
+            loadSharedEntries = { listOf(file("/shared/report.txt", FileProtocol.Share, connected.id)) },
             copyEntryToLocal = { _, _, _ -> error("View must not copy") },
-            openDeviceDesk = { _, entries ->
-                openedProtocol = FileProtocol.Device
+            openShareDesk = { _, entries ->
+                openedProtocol = FileProtocol.Share
                 openedEntries = entries
             },
-            disconnectDevice = { disconnected = true },
+            disconnectShare = { disconnected = true },
         )
 
         coordinator.execute(socketDevice(), DeviceShareRequestAction.View, "")
 
-        assertEquals(FileProtocol.Device, openedProtocol)
+        assertEquals(FileProtocol.Share, openedProtocol)
         assertEquals(listOf("/shared/report.txt"), openedEntries.map { entry -> entry.path })
         assertFalse(disconnected)
     }
 
     @Test
-    fun failedSaveStillDisconnectsDeviceConnection() = runTest {
+    fun failedSaveStillDisconnectsShareSession() = runTest {
         var disconnected = false
         val coordinator = DeviceShareTransferCoordinator(
-            connectDevice = { connectedDevice() },
-            loadSharedEntries = { listOf(file("/shared/report.txt", FileProtocol.Device, it.id)) },
+            connectShare = { connectedShare() },
+            loadSharedEntries = { listOf(file("/shared/report.txt", FileProtocol.Share, it.id)) },
             copyEntryToLocal = { _, _, _ -> error("copy failed") },
-            openDeviceDesk = { _, _ -> },
-            disconnectDevice = { disconnected = true },
+            openShareDesk = { _, _ -> },
+            disconnectShare = { disconnected = true },
         )
 
         val result = runCatching {
@@ -83,14 +83,34 @@ class DeviceShareTransferCoordinatorTest {
         assertTrue(disconnected)
     }
 
-    private fun connectedDevice(): Device {
-        return Device(
+    private fun connectedShare(): Share {
+        return Share(
             id = "sender",
             name = "Sender",
             pathSeparator = "/",
-            host = mutableMapOf(),
             type = DeviceType.JVM,
-            token = "",
+            protocol = ShareProtocol.Remote,
+            session = object : ShareSession {
+                override val isActive = true
+
+                override suspend fun list(path: String): Result<List<FileSimpleInfo>> =
+                    Result.success(emptyList())
+
+                override suspend fun readBytes(
+                    path: String,
+                    startOffset: Long,
+                    endOffset: Long,
+                ): Result<ByteArray> = Result.success(ByteArray(0))
+
+                override suspend fun readStream(
+                    path: String,
+                    startOffset: Long,
+                    endOffset: Long,
+                    onChunk: suspend (ByteArray) -> Unit,
+                ): Result<Boolean> = Result.success(true)
+
+                override fun disconnect(): Boolean = true
+            },
         )
     }
 

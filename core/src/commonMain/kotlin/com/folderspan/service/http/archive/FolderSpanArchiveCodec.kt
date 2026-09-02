@@ -38,13 +38,6 @@ data class FolderSpanArchiveEntryRequest(
 
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
-internal data class FolderSpanArchiveDownloadRequest(
-    @ProtoNumber(1) val entries: List<FolderSpanArchiveEntryRequest>,
-    @ProtoNumber(2) val acceptedCodecs: List<Int>,
-)
-
-@OptIn(ExperimentalSerializationApi::class)
-@Serializable
 internal data class FolderSpanArchiveEntryHeader(
     @ProtoNumber(1) val relativePath: String,
     @ProtoNumber(2) val kind: Int,
@@ -149,12 +142,6 @@ internal object FolderSpanArchiveCodec {
     fun readHeaderLength(bytes: ByteArray, offset: Int = 0): Int {
         require(offset >= 0 && offset + 4 <= bytes.size) { AppStrings.ui_archive_the_flow_before_it_ends }
         return bytes.readInt(offset)
-    }
-
-    fun validateDownloadRequest(request: FolderSpanArchiveDownloadRequest) {
-        require(request.acceptedCodecs.isNotEmpty()) { "archive codecs must be declared" }
-        request.acceptedCodecs.forEach(FolderSpanArchiveCompressionCodec::requireKnown)
-        validateEntryRequests(request.entries)
     }
 
     fun validateEntryRequests(entries: List<FolderSpanArchiveEntryRequest>) {

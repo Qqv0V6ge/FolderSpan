@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.folderspan.data.file.FileProtocol
+import com.folderspan.data.main.DiskBase
 import com.folderspan.data.main.Local
 import com.folderspan.data.main.share.Share
 import com.folderspan.data.main.share.ShareProtocol
@@ -36,6 +37,7 @@ import com.folderspan.ui.state.main.DrawerState
 import org.koin.compose.koinInject
 
 internal data class AppDrawerShareUiState(
+    val currentDesk: DiskBase,
     val isExpanded: Boolean,
     val rows: List<AppDrawerShareRow>,
     val onToggleExpanded: () -> Unit,
@@ -77,6 +79,7 @@ private class AppDrawerShareKeyRegistry {
 internal fun rememberAppDrawerShareUiState(): AppDrawerShareUiState {
     val deviceState = koinInject<DeviceState>()
     val fileState = koinInject<FileState>()
+    val currentDesk by fileState.deskType.collectAsState()
     val drawerState = koinInject<DrawerState>()
     val isExpandShare by drawerState.isExpandShare.collectAsState()
     val shareSnapshot = deviceState.shares.toList()
@@ -84,6 +87,7 @@ internal fun rememberAppDrawerShareUiState(): AppDrawerShareUiState {
     val rows = remember(shareSnapshot) { keyRegistry.rows(shareSnapshot) }
 
     return AppDrawerShareUiState(
+        currentDesk = currentDesk,
         isExpanded = isExpandShare,
         rows = rows,
         onToggleExpanded = { drawerState.updateExpandShare(!isExpandShare) },
@@ -93,7 +97,7 @@ internal fun rememberAppDrawerShareUiState(): AppDrawerShareUiState {
             }
         },
         onDisconnectShare = { share ->
-            if (share.clientManager.disconnect()) {
+            if (share.disconnect()) {
                 deviceState.shares.remove(share)
                 fileState.updateDesk(FileProtocol.Local, Local())
             }
@@ -156,7 +160,7 @@ private fun AppDrawerShareItem(
             }
         },
         label = { Text(share.name) },
-        selected = false,
+        selected = isSelectedShare(uiState.currentDesk, share),
         badge = {
             Icon(
                 Icons.Default.Close,
@@ -170,3 +174,8 @@ private fun AppDrawerShareItem(
         modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
     )
 }
+
+internal fun isSelectedShare(
+    currentDesk: DiskBase,
+    share: Share,
+): Boolean = currentDesk === share

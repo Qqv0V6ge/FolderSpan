@@ -47,10 +47,6 @@ internal class FileStateEntryReader(
                 }
             }
 
-            is Share -> {
-                runCatching { desk.clientManager.cancelBatch(batchId, AppStrings.ui_cancel_list_request) }
-            }
-
             is NetworkAccess -> {
                 runCatching { desk.cancelBatch(batchId, AppStrings.ui_cancel_list_request) }
             }
@@ -76,7 +72,7 @@ internal class FileStateEntryReader(
                             else -> Result.failure(AuthorityException(AppStrings.ui_the_system_does_not_support_accessing_the_specified_path))
                         }
                     } else {
-                        desk.getFileList(path, batchId = buildListRequestBatchId(desk))
+                        desk.getFileList(path)
                     }
                 }
 

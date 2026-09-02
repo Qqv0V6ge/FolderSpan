@@ -1,5 +1,6 @@
 package com.folderspan.ui.state.file
 
+import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.Local
 import com.folderspan.data.main.device.Device
 import com.folderspan.data.main.device.DeviceType
@@ -8,8 +9,9 @@ import com.folderspan.data.main.network.NetworkDriveExtras
 import com.folderspan.data.main.network.S3DriveExtras
 import com.folderspan.data.main.network.SmbDriveExtras
 import com.folderspan.data.main.share.Share
+import com.folderspan.data.main.share.ShareProtocol
+import com.folderspan.data.main.share.ShareSession
 import com.folderspan.service.http.client.HttpRouteClientManager
-import com.folderspan.service.http.client.HttpShareRouteClientManager
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -31,7 +33,8 @@ class DiskPathMemoryTest {
             id = "share-1",
             name = "Share",
             pathSeparator = "/",
-            clientManager = HttpShareRouteClientManager(),
+            session = DiskPathTestShareSession,
+            protocol = ShareProtocol.Remote,
             type = DeviceType.Android
         )
         val network = Network(
@@ -130,4 +133,25 @@ class DiskPathMemoryTest {
             buildFileScrollLocation(local, "/storage/photos///"),
         )
     }
+}
+
+private object DiskPathTestShareSession : ShareSession {
+    override val isActive: Boolean = true
+
+    override suspend fun list(path: String): Result<List<FileSimpleInfo>> = Result.success(emptyList())
+
+    override suspend fun readBytes(
+        path: String,
+        startOffset: Long,
+        endOffset: Long,
+    ): Result<ByteArray> = Result.success(ByteArray(0))
+
+    override suspend fun readStream(
+        path: String,
+        startOffset: Long,
+        endOffset: Long,
+        onChunk: suspend (ByteArray) -> Unit,
+    ): Result<Boolean> = Result.success(true)
+
+    override fun disconnect(): Boolean = true
 }

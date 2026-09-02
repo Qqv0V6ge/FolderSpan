@@ -32,7 +32,7 @@ codec stream {
 - 不存在共同 codec 或对端缺失当前能力时直接报告协议错误；
 - JS/Wasm 只广告 `NONE`；
 - 链接分享请求必须携带 codec 能力，缺失或没有交集时直接拒绝；
-- 设备端口不提供 `/api/files/archive-download` 或 `/api/files/archive-upload`，唯一 HTTP FSAR 路由是 `/api/share/archive-download`。
+- 设备分享不提供 HTTP FSAR 路由，文件列表与读取统一通过只读 Session 完成。
 
 Device→Local、Local→Device 与不同设备间 Device→Device 共用 `SmallFileArchiveTransferCoordinator`。D→D 使用容量为 2 的 `Channel<ByteArray>`，本机只校验 FSAR prelude 并转发压缩区，不解压、不落临时树；目标 trailer 的完成路径是最终提交依据。同设备复制继续走 `copyPath`。
 
@@ -48,6 +48,6 @@ Device→Local、Local→Device 与不同设备间 Device→Device 共用 `Small
 
 Android、Desktop/JVM 与 iOS 通过独立 `zstdMain` 使用 `zstd-kmp`/`zstd-kmp-okio`；JS/Wasm source set 不解析原生 zstd artifact，并提供 `NONE` actual。
 
-回滚不需要迁移数据：在协调器入口关闭小文件批次选择即可让当前设备复制回到逐文件路径；链接分享 archive 端点应随当前客户端一起回滚，不提供 FSAR1。禁止以恢复设备 HTTP archive 路由作为回滚方式。
+回滚不需要迁移数据：在协调器入口关闭小文件批次选择即可让当前设备复制回到逐文件路径；不提供 FSAR1，也不以恢复设备分享 HTTP archive 路由作为回滚方式。
 
 性能验收命令、fixture、测量口径和最近一次结果见活跃 OpenSpec change 的 `benchmark-results.md`。

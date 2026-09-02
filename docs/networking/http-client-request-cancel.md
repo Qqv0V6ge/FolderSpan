@@ -4,7 +4,8 @@
 
 ## 适用范围
 - `HttpRouteClientManager` 下的路由客户端：`DeviceRouteClient` / `BookmarkRouteClient` / `FileRouteClient` / `PathRouteClient`
-- `HttpShareRouteClientManager`（共享相关的 HTTP 路由）
+
+Remote Share 的列表和读取使用 Session，不属于本文所述的 HTTP 请求取消机制。
 
 ## 概念
 - `requestId`：单个请求的标识。用于取消“这一条”请求；也可用于“同 ID 新请求替换旧请求”（旧请求会被自动取消）。
@@ -41,11 +42,6 @@ httpClientManager.cancelAllRequests()
 ## 取消 API（调用方入口）
 
 ### HttpRouteClientManager
-- `suspend fun cancelRequest(requestId: String, reason: String = "取消请求"): Boolean`
-- `suspend fun cancelBatch(batchId: String, reason: String = "取消请求批次"): Int`
-- `suspend fun cancelAllRequests(reason: String = "取消所有请求"): Int`
-
-### HttpShareRouteClientManager
 - `suspend fun cancelRequest(requestId: String, reason: String = "取消请求"): Boolean`
 - `suspend fun cancelBatch(batchId: String, reason: String = "取消请求批次"): Int`
 - `suspend fun cancelAllRequests(reason: String = "取消所有请求"): Int`

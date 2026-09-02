@@ -83,7 +83,7 @@ internal suspend fun createFileEditorContentSource(
                     ),
                     snapshotBlock = { Result.success(file.toEditorSourceSnapshot()) },
                     readBlock = { start, end ->
-                        resolvedShare.clientManager.readBytes(file.path, start, end)
+                        resolvedShare.readBytes(file.path, start, end)
                     },
                     replaceBlock = { _, _, _ ->
                         Result.failure(IllegalStateException(AppStrings.ui_shared_files_as_read_only))

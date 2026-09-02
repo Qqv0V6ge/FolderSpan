@@ -149,7 +149,10 @@ internal suspend fun identifyDeviceSessionEndpoint(
     }
 }
 
-class DeviceSessionClientManager : KoinComponent {
+class DeviceSessionClientManager(
+    private val registerInDeviceState: Boolean = true,
+    private val enableMessaging: Boolean = true,
+) : KoinComponent {
     private val deviceState by inject<DeviceState>()
     private val accountDeviceTrustRegistry by inject<AccountDeviceTrustRegistry>()
     private val accountDeviceTrustRefreshTrigger by inject<AccountDeviceTrustRefreshTrigger>()
@@ -157,6 +160,10 @@ class DeviceSessionClientManager : KoinComponent {
     private var cancelConnectCallback: (suspend (HttpRouteDisconnectReason) -> Unit)? = null
     private var runtime: DeviceSessionClientRuntime? = null
     private var heartbeatJob: Job? = null
+    @Volatile
+    private var active = false
+    val isActive: Boolean
+        get() = active
     internal var deviceMessageClient: DeviceMessageClient? = null
         private set
     lateinit var fileRouteClient: DeviceFileClient
@@ -210,10 +217,14 @@ class DeviceSessionClientManager : KoinComponent {
                         performConnect(session, connectDevice, accountDeviceAuthorization)
                     },
                 ),
-                messaging = DeviceSessionClientMessagingContext(
-                    endpointRegistry = deviceState.deviceMessageEndpointRegistry,
-                    incomingCoordinator = deviceState.incomingDeviceMessageCoordinator,
-                ),
+                messaging = if (enableMessaging) {
+                    DeviceSessionClientMessagingContext(
+                        endpointRegistry = deviceState.deviceMessageEndpointRegistry,
+                        incomingCoordinator = deviceState.incomingDeviceMessageCoordinator,
+                    )
+                } else {
+                    null
+                },
                 sessionPlan = sessionPlan,
             )
         } catch (error: Throwable) {
@@ -238,14 +249,17 @@ class DeviceSessionClientManager : KoinComponent {
             val resolvedConnectType = connectResponse.connectType.toHttpConnectType()
             if (connectResponse.connectType != DeviceConnectType.APPROVED) {
                 LogKit.w(AppStrings.ui_device_session_not_approved_id_arg0_type_arg1.format(arg0 = (connectDevice.id), arg1 = (connectResponse.connectType).toString()))
-                withContext(Dispatchers.Main) {
-                    upsertSocketDevice(connectDevice, resolvedConnectType, token = "", manager = null)
+                if (registerInDeviceState) {
+                    withContext(Dispatchers.Main) {
+                        upsertSocketDevice(connectDevice, resolvedConnectType, token = "", manager = null)
+                    }
                 }
                 sessionRuntime.close()
+                runtime = null
                 return false
             }
             TrustedDeviceCertificateStore.save(connectDevice.id, tlsFingerprint)
-            if (connectResponse.authorizationMode == DeviceConnectAuthorizationMode.ACCOUNT_DEVICE) {
+            if (registerInDeviceState && connectResponse.authorizationMode == DeviceConnectAuthorizationMode.ACCOUNT_DEVICE) {
                 deviceState.markAccountDeviceAutoAuthorized(connectDevice.id)
             }
             val negotiatedTransferStatus = sessionRuntime.transferStatus
@@ -261,19 +275,26 @@ class DeviceSessionClientManager : KoinComponent {
             bookmarkRouteClient = clients
             deviceRouteClient = DeviceSessionHeartbeatClient(
                 peer = session,
-                onSuccess = { deviceState.markHttpDeviceSeen(connectDevice.id) },
+                onSuccess = {
+                    if (registerInDeviceState) deviceState.markHttpDeviceSeen(connectDevice.id)
+                },
                 onFailure = { handleCancelConnect() },
             )
             deviceMessageClient = sessionRuntime.messageClient
-            withContext(Dispatchers.Main) {
-                upsertSocketDevice(connectDevice, resolvedConnectType, connectResponse.token, this@DeviceSessionClientManager)
+            if (registerInDeviceState) {
+                withContext(Dispatchers.Main) {
+                    upsertSocketDevice(connectDevice, resolvedConnectType, connectResponse.token, this@DeviceSessionClientManager)
+                }
+                deviceState.markHttpDeviceSeen(connectDevice.id)
             }
-            deviceState.markHttpDeviceSeen(connectDevice.id)
+            active = true
+            sessionRuntime.sessionJob.invokeOnCompletion { active = false }
             LogKit.i(AppStrings.ui_device_session_is_bound_id_arg0.format(arg0 = (connectDevice.id)))
             return true
         } catch (error: Throwable) {
             LogKit.e(AppStrings.ui_device_session_connection_failed_id_arg0_message_arg1.format(arg0 = (connectDevice.id), arg1 = (error.message).toString()), error)
             deviceMessageClient = null
+            active = false
             sessionRuntime.close()
             throw error
         }
@@ -281,6 +302,7 @@ class DeviceSessionClientManager : KoinComponent {
 
     fun disconnect(notifyCancel: Boolean = true): Boolean {
         LogKit.i(AppStrings.ui_device_conversation_ended_notifycancel_arg0.format(arg0 = (notifyCancel).toString()))
+        active = false
         heartbeatJob?.cancel()
         if (notifyCancel) {
             scope.launch {
@@ -288,8 +310,9 @@ class DeviceSessionClientManager : KoinComponent {
                     cancelConnectCallback?.invoke(HttpRouteDisconnectReason.Explicit)
                 } finally {
                     deviceMessageClient = null
-                    cleanupConnectedDevice(ConnectType.UnConnect)
+                    if (registerInDeviceState) cleanupConnectedDevice(ConnectType.UnConnect)
                     runtime?.close()
+                    runtime = null
                     scope.cancel()
                 }
             }
@@ -299,6 +322,7 @@ class DeviceSessionClientManager : KoinComponent {
                     deviceMessageClient = null
                     runtime?.close()
                 } finally {
+                    runtime = null
                     scope.cancel()
                 }
             }
@@ -375,12 +399,14 @@ class DeviceSessionClientManager : KoinComponent {
 
     private suspend fun handleCancelConnect() {
         LogKit.w(AppStrings.ui_device_session_authentication_is_invalid_cleaning_connections)
+        active = false
         try {
             cancelConnectCallback?.invoke(HttpRouteDisconnectReason.Unauthorized)
         } finally {
             deviceMessageClient = null
-            cleanupConnectedDevice(ConnectType.UnConnect)
+            if (registerInDeviceState) cleanupConnectedDevice(ConnectType.UnConnect)
             runtime?.close()
+            runtime = null
             scope.cancel()
         }
     }

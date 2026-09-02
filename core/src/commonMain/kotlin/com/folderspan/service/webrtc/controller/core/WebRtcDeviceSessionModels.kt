@@ -13,6 +13,7 @@ data class WebRtcPeerSessionSummary(
     val isSelectedTarget: Boolean,
     val isPreferredPeer: Boolean,
     val isAwaitingApproval: Boolean,
+    val isShareSession: Boolean,
     val sessionPhase: WebRtcDeviceSessionPhase,
 )
 

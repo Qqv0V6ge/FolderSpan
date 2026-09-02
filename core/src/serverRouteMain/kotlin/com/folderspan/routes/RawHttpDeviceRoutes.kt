@@ -128,6 +128,7 @@ internal suspend fun RawHttpApiDispatcher.handleDeviceConnect(request: RawHttpRe
         evaluateDeviceConnect(
             body = body,
             fingerprint = request.buildDeviceFingerprint(body.device.id),
+            allowShareSessionAuthorization = false,
         )
     )
 }
@@ -135,6 +136,7 @@ internal suspend fun RawHttpApiDispatcher.handleDeviceConnect(request: RawHttpRe
 internal suspend fun RawHttpApiDispatcher.evaluateDeviceConnect(
     body: DeviceConnectRequest,
     fingerprint: DeviceTokenFingerprint,
+    allowShareSessionAuthorization: Boolean,
 ): DeviceConnectResponse {
     val device = body.device
     val requestFingerprint = fingerprint
@@ -174,11 +176,14 @@ internal suspend fun RawHttpApiDispatcher.evaluateDeviceConnect(
         return DeviceConnectResponse(REJECTED, "", DeviceConnectAuthorizationMode.STANDARD)
     }
     if (body.shareNonce.isNotBlank()) {
+        if (!allowShareSessionAuthorization) {
+            return DeviceConnectResponse(REJECTED, "", DeviceConnectAuthorizationMode.STANDARD)
+        }
+        val roleId = resolveAutoAuthorizeRoleId(
+            settings.getLong(SettingsUtils.KEY_FILE_SHARE_AUTO_AUTHORIZE_ROLE_ID, 2L)
+        ) ?: return DeviceConnectResponse(REJECTED, "", DeviceConnectAuthorizationMode.STANDARD)
         val grant = deviceState.consumeAllowedDeviceShareConnection(device, body.shareNonce)
             ?: return DeviceConnectResponse(REJECTED, "", DeviceConnectAuthorizationMode.STANDARD)
-        val roleId = resolveAutoAuthorizeRoleId(
-            SettingsUtils.getLong(SettingsUtils.KEY_FILE_SHARE_AUTO_AUTHORIZE_ROLE_ID, 2L)
-        ) ?: return DeviceConnectResponse(REJECTED, "", DeviceConnectAuthorizationMode.STANDARD)
         issueDeviceToken(device, token, roleId, requestFingerprint, body.identityProof)
         deviceCertificateState.setDeviceSharePathScope(token, grant.pathScope)
         return DeviceConnectResponse(APPROVED, token, DeviceConnectAuthorizationMode.STANDARD)

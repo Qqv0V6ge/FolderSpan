@@ -6,17 +6,16 @@ import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.data.main.DiskBase
 import com.folderspan.data.main.DiskMenuPermission
 import com.folderspan.data.main.Local
+import com.folderspan.data.main.device.Device
 import com.folderspan.data.main.device.DeviceType
 import com.folderspan.exception.AuthorityException
 import com.folderspan.exception.TimeoutException
-import com.folderspan.service.http.client.HttpShareRouteClientManager
 import com.folderspan.ui.state.file.FileState
 import com.folderspan.ui.state.main.DeviceState
 import com.folderspan.ui.state.main.Task
 import com.folderspan.utils.LogKit
 import io.ktor.client.plugins.*
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.io.IOException
@@ -38,7 +37,6 @@ fun buildSystemShareDesk(): Share {
         id = SYSTEM_SHARE_DESK_ID,
         name = AppStrings.ui_other_apps,
         pathSeparator = "/",
-        clientManager = HttpShareRouteClientManager(),
         protocol = ShareProtocol.System,
         type = PlatformType,
     )
@@ -48,28 +46,27 @@ data class Share(
     val id: String,
     override val name: String,
     override val pathSeparator: String,
-    val clientManager: HttpShareRouteClientManager,
+    val session: ShareSession? = null,
     val protocol: ShareProtocol = ShareProtocol.Remote,
     val type: DeviceType,
-    val token: String = "",
 ) : DiskBase(), KoinComponent {
-    override val menuPermission: DiskMenuPermission
-        get() = clientManager.capabilities.let { capabilities ->
-            DiskMenuPermission(
-                read = capabilities.read,
-                write = capabilities.upload,
-                paste = capabilities.upload,
-                copy = capabilities.read,
-                move = capabilities.upload && capabilities.delete,
-                delete = capabilities.delete,
-                rename = capabilities.rename,
-                favorite = capabilities.read,
-                share = capabilities.read,
-                info = capabilities.read,
-            )
+    init {
+        require(protocol == ShareProtocol.System || session != null) {
+            "Remote Share requires a Session"
         }
+    }
+
+    override val menuPermission: DiskMenuPermission = DiskMenuPermission(
+        read = true,
+        copy = true,
+        favorite = true,
+        share = true,
+        info = true,
+    )
     private val fileState: FileState by inject()
     private val deviceState: DeviceState by inject()
+
+    fun disconnect(): Boolean = session?.disconnect() ?: false
 
     private fun handleError() {
         deviceState.shares.remove(this)
@@ -89,26 +86,26 @@ data class Share(
 
     suspend fun getFileList(
         path: String,
-        requestId: String? = null,
-        batchId: String? = null,
     ): Result<List<FileSimpleInfo>> {
         return try {
-            val deferred = CompletableDeferred<Result<List<FileSimpleInfo>>>()
-            clientManager.getList(path, requestId, batchId) { result ->
-                if (!deferred.isCompleted) {
-                    deferred.complete(result)
+            val shareSession = checkNotNull(session) { AppStrings.message_task_share_session_expired }
+            val result = shareSession.list(path).map { entries ->
+                entries.map { entry ->
+                    entry.withCopy(protocol = FileProtocol.Share, protocolId = id)
                 }
             }
-            val result = deferred.await()
             if (result.isFailure) {
                 val error = result.exceptionOrNull()
-                if (error is CancellationException) {
-                    return result
-                } else if (shouldDisconnect(error)) {
-                    LogKit.e(AppStrings.ui_shared_list_returned_failure_arg0.format(arg0 = (error?.message).toString()), error)
-                    handleError()
-                } else {
-                    LogKit.w(AppStrings.ui_shared_list_returned_failure_arg0.format(arg0 = (error?.message).toString()), error)
+                if (error !is CancellationException) {
+                    val message = AppStrings.ui_shared_list_returned_failure_arg0.format(
+                        arg0 = (error?.message).toString()
+                    )
+                    if (shouldDisconnect(error)) {
+                        LogKit.e(message, error)
+                        handleError()
+                    } else {
+                        LogKit.w(message, error)
+                    }
                 }
             }
             result
@@ -123,13 +120,70 @@ data class Share(
         }
     }
 
+    internal suspend fun getRootList(): Result<List<FileSimpleInfo>> {
+        val shareSession = checkNotNull(session) { AppStrings.message_task_share_session_expired }
+        return try {
+            val result = shareSession.listRoots().map { entries ->
+                entries.map { entry ->
+                    entry.withCopy(protocol = FileProtocol.Share, protocolId = id)
+                }
+            }
+            if (result.isFailure) {
+                val error = result.exceptionOrNull()
+                if (error !is CancellationException) {
+                    val message = AppStrings.ui_shared_list_returned_failure_arg0.format(
+                        arg0 = (error?.message).toString()
+                    )
+                    if (shouldDisconnect(error)) {
+                        LogKit.e(message, error)
+                        handleError()
+                    } else {
+                        LogKit.w(message, error)
+                    }
+                }
+            }
+            result
+        } catch (error: CancellationException) {
+            Result.failure(error)
+        } catch (error: Exception) {
+            LogKit.e(AppStrings.ui_request_exception_for_shared_list, error)
+            if (shouldDisconnect(error)) handleError()
+            Result.failure(error)
+        }
+    }
+
     suspend fun copyTo(
         task: Task,
         srcFileSimpleInfo: FileSimpleInfo,
         destFileSimpleInfo: FileSimpleInfo,
     ): Result<Boolean> {
         return try {
-            val result = clientManager.copyTo(task, srcFileSimpleInfo, destFileSimpleInfo)
+            val shareSession = checkNotNull(session) { AppStrings.message_task_share_session_expired }
+            require(destFileSimpleInfo.protocol == FileProtocol.Local) {
+                AppStrings.ui_shared_files_as_read_only
+            }
+            check(shareSession.isActive) { AppStrings.message_task_share_session_expired }
+            val copySource = checkNotNull(shareSession as? DeviceBackedShareSession) {
+                AppStrings.ui_copy_failed
+            }
+            // 只借用 Device -> Local 的复制引擎，不注册为 Device，也不复用 Device UI。
+            val result = Device(
+                id = id,
+                name = name,
+                pathSeparator = pathSeparator,
+                host = mutableMapOf(),
+                type = type,
+                token = "",
+                pathClient = copySource.devicePathClient,
+                fileClient = copySource.deviceFileClient,
+            ).files.copyTo(
+                task = task,
+                srcFileSimpleInfo = srcFileSimpleInfo.withCopy(
+                    protocol = FileProtocol.Device,
+                    protocolId = id,
+                ),
+                destFileSimpleInfo = destFileSimpleInfo,
+            )
             if (result.isFailure) {
                 val error = result.exceptionOrNull()
                 if (shouldDisconnect(error)) {
@@ -155,7 +209,8 @@ data class Share(
         endOffset: Long,
     ): Result<ByteArray> {
         return try {
-            val result = clientManager.readBytes(path, startOffset, endOffset)
+            val result = checkNotNull(session) { AppStrings.message_task_share_session_expired }
+                .readBytes(path, startOffset, endOffset)
             if (result.isFailure) {
                 val error = result.exceptionOrNull()
                 if (shouldDisconnect(error)) {
@@ -177,11 +232,14 @@ data class Share(
 
     fun traverse(
         path: String,
-        requestId: String? = null,
-        batchId: String? = null,
     ): Flow<Result<List<FileSimpleInfo>>> = flow {
         try {
-            clientManager.traversePath(path, requestId, batchId).collect { result ->
+            val results = traverseShareSession(
+                this@Share,
+                checkNotNull(session) { AppStrings.message_task_share_session_expired },
+                path,
+            )
+            results.collect { result ->
                 if (result.isFailure) {
                     val error = result.exceptionOrNull()
                     if (shouldDisconnect(error)) {

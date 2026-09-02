@@ -98,6 +98,7 @@ class MultiPeerWebRtcController(
         var connectionAttemptId: String = ""
         var bootstrapAuthorization: DeviceSessionBootstrapAuthorization? = null
         var isDeviceSessionClient: Boolean = false
+        var isShareSession: Boolean = false
         var peerConnection: WebRtcPeerConnection? = null
         var peerConnectionState: WebRtcPeerConnectionState? = null
         var sessionChannel: WebRtcDataChannel? = null
@@ -224,6 +225,7 @@ class MultiPeerWebRtcController(
         session.connectionAttemptId = newDeviceMessageId()
         session.bootstrapAuthorization = null
         session.isDeviceSessionClient = true
+        session.isShareSession = shareNonce.isNotBlank()
         session.manualDisconnect = false
         session.connectRequested = false
         session.status = WebRtcConnectionStatus.Connecting
@@ -325,6 +327,9 @@ class MultiPeerWebRtcController(
 
     internal fun deviceSessionClients(remoteId: String): DeviceSessionClients? =
         peerSessions[remoteId]?.clientRuntime?.clients
+
+    internal fun isShareSession(remoteId: String): Boolean =
+        peerSessions[remoteId]?.isShareSession == true
 
     suspend fun getPeerTheme(remoteId: String, isDark: Boolean): Result<DeviceThemeResponse> {
         val runtime = peerSessions[remoteId]?.clientRuntime
@@ -495,6 +500,7 @@ class MultiPeerWebRtcController(
                 session.connectionAttemptId = attemptId
                 session.bootstrapAuthorization = null
                 session.isDeviceSessionClient = false
+                session.isShareSession = !message.shareNonce.isNullOrBlank()
                 session.status = WebRtcConnectionStatus.Connecting
                 pendingInboundApprovalIds += remote.id
                 approvedPeerIds.remove(remote.id)
@@ -1070,6 +1076,7 @@ class MultiPeerWebRtcController(
                     isSelectedTarget = normalizedTarget == peer.id,
                     isPreferredPeer = preferred == peer.id,
                     isAwaitingApproval = awaitingApproval,
+                    isShareSession = session?.isShareSession == true,
                     sessionPhase = resolveDeviceSessionPhase(session, awaitingApproval),
                 )
             }

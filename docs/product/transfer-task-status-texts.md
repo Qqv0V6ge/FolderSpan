@@ -277,5 +277,6 @@
 - `core/src/commonMain/kotlin/com/folderspan/ui/state/main/TaskProgressSupport.kt`
 - `core/src/commonMain/kotlin/com/folderspan/service/http/client/PathRouteClient.kt`
 - `core/src/commonMain/kotlin/com/folderspan/data/main/network/Network.kt`
-- `core/src/commonMain/kotlin/com/folderspan/service/http/client/HttpShareRouteClientManager.kt`
+- `core/src/commonMain/kotlin/com/folderspan/data/main/share/Share.kt`
+- `core/src/commonMain/kotlin/com/folderspan/data/main/device/Device.kt`
 - `core/src/commonMain/kotlin/com/folderspan/service/http/client/ShareNetworkRouteClient.kt`

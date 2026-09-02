@@ -11,7 +11,7 @@ class RawHttpKeepAliveTest {
     fun http11DataRoutesCanKeepConnectionWhenCapacityIsIsolated() {
         val request = RawHttpRequest(
             method = "POST",
-            path = "/api/share/read-bytes",
+            path = "/api/files/read-bytes",
             protocolVersion = "HTTP/1.1",
         )
 
@@ -33,10 +33,9 @@ class RawHttpKeepAliveTest {
     @Test
     fun dataRouteClassificationCoversBulkTransferPaths() {
         val transferPaths = listOf(
-            "/api/share/list",
-            "/api/share/read-bytes",
-            "/api/share/stream-file",
-            "/api/share/archive-download",
+            "/api/files/read-bytes",
+            "/api/files/stream-file",
+            "/api/files/stream-upload",
         )
 
         transferPaths.forEach { path ->
@@ -53,11 +52,8 @@ class RawHttpKeepAliveTest {
     }
 
     @Test
-    fun controlRouteClassificationCoversHeartbeatThemeAndCopyControl() {
-        val controlPaths = listOf(
-            "/api/share/heartbeat",
-            "/api/share/connect",
-        )
+    fun controlRouteClassificationCoversShareHeartbeat() {
+        val controlPaths = listOf("/api/share/heartbeat")
 
         controlPaths.forEach { path ->
             val request = RawHttpRequest(
@@ -69,17 +65,6 @@ class RawHttpKeepAliveTest {
             assertEquals(RawHttpRouteClass.Control, request.routeClass(), "path=$path")
             assertTrue(request.shouldKeepAliveConnection(), "path=$path")
         }
-    }
-
-    @Test
-    fun pairingRouteClassificationCoversDeviceConnect() {
-        val request = RawHttpRequest(
-            method = "POST",
-            path = "/api/share/connect",
-            protocolVersion = "HTTP/1.1",
-        )
-        assertEquals(RawHttpRouteClass.Control, request.routeClass())
-        assertTrue(request.shouldKeepAliveConnection())
     }
 
     @Test
@@ -164,7 +149,7 @@ class RawHttpKeepAliveTest {
         val reader = TestBodyReader(contentLength = 16L)
         val request = RawHttpRequest(
             method = "POST",
-            path = "/api/share/stream-upload",
+            path = "/api/files/stream-upload",
             protocolVersion = "HTTP/1.1",
             bodyReader = reader,
         )
@@ -177,7 +162,7 @@ class RawHttpKeepAliveTest {
     fun discardUnreadBodyReturnsFalseWhenReaderFails() = runBlocking {
         val request = RawHttpRequest(
             method = "POST",
-            path = "/api/share/stream-upload",
+            path = "/api/files/stream-upload",
             protocolVersion = "HTTP/1.1",
             bodyReader = TestBodyReader(contentLength = 16L, failDiscard = true),
         )
@@ -186,38 +171,38 @@ class RawHttpKeepAliveTest {
     }
 
     @Test
-    fun archiveUploadRouteSupportsStreamingRequestBody() {
+    fun deviceUploadRouteSupportsStreamingRequestBody() {
         assertFalse(
             shouldStreamRawHttpRequestBody(
-                path = "/api/share/archive-download",
+                path = "/api/files/stream-file",
                 contentLength = 4096L,
                 isChunked = false,
             )
         )
         assertTrue(
             shouldStreamRawHttpRequestBody(
-                path = "/api/share/stream-upload",
+                path = "/api/files/stream-upload",
                 contentLength = 4096L,
                 isChunked = false,
             )
         )
         assertTrue(
             shouldStreamRawHttpRequestBody(
-                path = "/api/share/stream-upload",
+                path = "/api/files/write-bytes",
                 contentLength = 4096L,
                 isChunked = false,
             )
         )
         assertFalse(
             shouldStreamRawHttpRequestBody(
-                path = "/api/share/read-bytes",
+                path = "/api/files/read-bytes",
                 contentLength = 4096L,
                 isChunked = false,
             )
         )
         assertFalse(
             shouldStreamRawHttpRequestBody(
-                path = "/api/share/archive-download",
+                path = "/api/files/stream-file",
                 contentLength = 4096L,
                 isChunked = true,
             )
