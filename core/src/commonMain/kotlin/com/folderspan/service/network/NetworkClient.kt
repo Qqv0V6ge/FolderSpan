@@ -36,6 +36,18 @@ interface NetworkClient {
         onProgress: (Long, Long) -> Unit = { _, _ -> },
     ): Result<Boolean>
 
+    /**
+     * 按顺序消费源字节并上传到 [remotePath]。
+     *
+     * [size] ≥ 0 时作为 Content-Length / 进度总量；未知长度时传负数，需要长度的协议应失败而不是静默落地。
+     */
+    suspend fun uploadFromSource(
+        remotePath: String,
+        size: Long,
+        onProgress: (Long, Long) -> Unit = { _, _ -> },
+        readChunk: suspend () -> ByteArray?,
+    ): Result<Boolean>
+
     suspend fun copyFile(sourcePath: String, targetPath: String): Result<Boolean> =
         Result.failure(
             NetworkUnsupportedException(
@@ -84,6 +96,13 @@ class UnsupportedNetworkClient(
         remotePath: String,
         size: Long,
         onProgress: (Long, Long) -> Unit
+    ): Result<Boolean> = failure()
+
+    override suspend fun uploadFromSource(
+        remotePath: String,
+        size: Long,
+        onProgress: (Long, Long) -> Unit,
+        readChunk: suspend () -> ByteArray?,
     ): Result<Boolean> = failure()
 
     override suspend fun rename(path: String, newPath: String): Result<Boolean> = failure()

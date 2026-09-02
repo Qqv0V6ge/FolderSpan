@@ -287,6 +287,56 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
         }
     }
 
+    override suspend fun uploadFromSource(
+        remotePath: String,
+        size: Long,
+        onProgress: (Long, Long) -> Unit,
+        readChunk: suspend () -> ByteArray?,
+    ): Result<Boolean> {
+        return consumeUploadChunksBlocking(readChunk) { nextChunk ->
+            withSftp { sftp ->
+                val normalized = normalizePath(remotePath)
+                val handle = libssh2_sftp_open_ex(
+                    sftp,
+                    normalized,
+                    normalized.encodeToByteArray().size.toUInt(),
+                    (LIBSSH2_FXF_WRITE or LIBSSH2_FXF_CREAT or LIBSSH2_FXF_TRUNC).toULong(),
+                    0L,
+                    LIBSSH2_SFTP_OPENFILE
+                ) ?: return@withSftp Result.failure(
+                    Exception(AppStrings.ui_sftp_open_remote_file_failed)
+                )
+                var doneBytes = 0L
+                try {
+                    while (true) {
+                        val chunk = nextChunk() ?: break
+                        if (chunk.isEmpty()) continue
+                        var offset = 0
+                        while (offset < chunk.size) {
+                            val written = libssh2_sftp_write(
+                                handle,
+                                chunk.refTo(offset),
+                                (chunk.size - offset).toULong()
+                            )
+                            if (written < 0L) {
+                                return@withSftp Result.failure(
+                                    Exception(AppStrings.ui_sftp_upload_failed)
+                                )
+                            }
+                            offset += written.toInt()
+                            doneBytes += written
+                            val total = if (size >= 0L) size else doneBytes
+                            onProgress(doneBytes, total)
+                        }
+                    }
+                } finally {
+                    libssh2_sftp_close_handle(handle)
+                }
+                Result.success(true)
+            }
+        }
+    }
+
     override suspend fun rename(path: String, newPath: String): Result<Boolean> {
         return withSftp { sftp ->
             val source = normalizePath(path)

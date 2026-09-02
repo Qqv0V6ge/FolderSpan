@@ -69,6 +69,22 @@ class FileRuntimeTaskExecutorRecoveryRouteTest {
                 destProtocolId = "device-1",
             ).shouldUseTransferRecoveryForCopyQueue()
         )
+        assertFalse(
+            largeFileEntry(
+                srcProtocol = FileProtocol.Share,
+                srcProtocolId = "share-1",
+                destProtocol = FileProtocol.Network,
+                destProtocolId = "network-1",
+            ).shouldUseTransferRecoveryForCopyQueue()
+        )
+        assertFalse(
+            largeFileEntry(
+                srcProtocol = FileProtocol.Device,
+                srcProtocolId = "device-1",
+                destProtocol = FileProtocol.Network,
+                destProtocolId = "network-1",
+            ).shouldUseTransferRecoveryForCopyQueue()
+        )
     }
 
     @Test

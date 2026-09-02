@@ -269,6 +269,20 @@ class FileTaskArchiveQueuePlannerTest {
         )
         assertFalse(
             shouldPlanRuntimeCopyArchive(
+                sourceProtocol = FileProtocol.Share,
+                destinationProtocol = FileProtocol.Network,
+                sourceProtocolId = "share-1",
+            )
+        )
+        assertFalse(
+            shouldPlanRuntimeCopyArchive(
+                sourceProtocol = FileProtocol.Device,
+                destinationProtocol = FileProtocol.Network,
+                sourceProtocolId = "device-1",
+            )
+        )
+        assertFalse(
+            shouldPlanRuntimeCopyArchive(
                 sourceProtocol = FileProtocol.Local,
                 destinationProtocol = FileProtocol.Local,
             )

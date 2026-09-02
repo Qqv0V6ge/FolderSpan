@@ -521,10 +521,13 @@ class NetworkCopyToTest : ChineseLocalizationTest() {
     ) : NetworkClient {
         val recordedPaths = mutableListOf<String>()
         val uploadedLocalPaths = mutableListOf<String>()
+        val streamedUploads = mutableListOf<Pair<String, ByteArray>>()
         val copyRequests = mutableListOf<Pair<String, String>>()
         var downloadCalls = 0
             private set
         var uploadCalls = 0
+            private set
+        var streamUploadCalls = 0
             private set
 
         override suspend fun list(
@@ -555,6 +558,26 @@ class NetworkCopyToTest : ChineseLocalizationTest() {
             uploadProgressSteps.forEach { doneBytes ->
                 onProgress(doneBytes, size)
             }
+            return uploadResult
+        }
+
+        override suspend fun uploadFromSource(
+            remotePath: String,
+            size: Long,
+            onProgress: (Long, Long) -> Unit,
+            readChunk: suspend () -> ByteArray?,
+        ): Result<Boolean> {
+            streamUploadCalls++
+            recordedPaths += remotePath
+            val payload = ArrayList<Byte>()
+            var doneBytes = 0L
+            while (true) {
+                val chunk = readChunk() ?: break
+                payload += chunk.toList()
+                doneBytes += chunk.size
+                onProgress(doneBytes, if (size >= 0L) size else doneBytes)
+            }
+            streamedUploads += remotePath to payload.toByteArray()
             return uploadResult
         }
 

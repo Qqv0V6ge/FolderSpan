@@ -16,11 +16,14 @@ internal enum class CopyRoute {
     // 任一端为设备时，交给设备复制实现处理。
     DeviceRoute,
 
-    // 设备同步到网络存储，需要经过本地临时文件中转。
+    // 设备同步到网络存储，按块流式上传，不经过本地完整落地。
     DeviceToNetwork,
 
     // 远程分享内容保存到本地，走 Share 专用下载逻辑。
     ShareToLocal,
+
+    // 分享内容同步到网络存储，按块流式上传，不经过本地完整落地。
+    ShareToNetwork,
 
     // 系统分享内容保存到本地，直接复用本地文件复制。
     SystemShareToLocal,
@@ -54,6 +57,7 @@ internal fun resolveCopyRoute(
                 destProtocol == FileProtocol.Local &&
                 srcProtocolId == SYSTEM_SHARE_DESK_ID -> CopyRoute.SystemShareToLocal
         srcProtocol == FileProtocol.Share && destProtocol == FileProtocol.Local -> CopyRoute.ShareToLocal
+        srcProtocol == FileProtocol.Share && destProtocol == FileProtocol.Network -> CopyRoute.ShareToNetwork
         srcProtocol == FileProtocol.Network && destProtocol == FileProtocol.Local -> CopyRoute.NetworkToLocal
         srcProtocol == FileProtocol.Local && destProtocol == FileProtocol.Network -> CopyRoute.LocalToNetwork
         destProtocol == FileProtocol.Local -> CopyRoute.DirectToLocal

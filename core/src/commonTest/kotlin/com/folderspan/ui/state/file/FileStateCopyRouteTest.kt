@@ -59,6 +59,28 @@ class FileStateCopyRouteTest : ChineseLocalizationTest() {
     }
 
     @Test
+    fun remoteShareToNetworkUsesShareToNetworkRoute() {
+        val route = resolveCopyRoute(
+            srcProtocol = FileProtocol.Share,
+            destProtocol = FileProtocol.Network,
+            srcProtocolId = "remote-share-id"
+        )
+
+        assertEquals(CopyRoute.ShareToNetwork, route)
+    }
+
+    @Test
+    fun systemShareToNetworkUsesShareToNetworkRoute() {
+        val route = resolveCopyRoute(
+            srcProtocol = FileProtocol.Share,
+            destProtocol = FileProtocol.Network,
+            srcProtocolId = SYSTEM_SHARE_DESK_ID
+        )
+
+        assertEquals(CopyRoute.ShareToNetwork, route)
+    }
+
+    @Test
     fun networkToNetworkUsesNetworkRoute() {
         val route = resolveCopyRoute(
             srcProtocol = FileProtocol.Network,

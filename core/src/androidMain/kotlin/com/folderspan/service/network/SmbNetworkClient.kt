@@ -169,6 +169,39 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient, C
         }
     }
 
+    override suspend fun uploadFromSource(
+        remotePath: String,
+        size: Long,
+        onProgress: (Long, Long) -> Unit,
+        readChunk: suspend () -> ByteArray?,
+    ): Result<Boolean> {
+        return try {
+            withShare { share ->
+                val file = share.openFile(
+                    normalizePath(remotePath),
+                    EnumSet.of(AccessMask.GENERIC_WRITE),
+                    EnumSet.of(FileAttributes.FILE_ATTRIBUTE_NORMAL),
+                    SMB2ShareAccess.ALL,
+                    SMB2CreateDisposition.FILE_OVERWRITE_IF,
+                    EnumSet.noneOf(SMB2CreateOptions::class.java)
+                )
+                file.use { opened ->
+                    opened.outputStream.use { output ->
+                        pumpUploadChunks(
+                            size = size,
+                            onProgress = onProgress,
+                            readChunk = readChunk,
+                            writeChunk = { chunk -> output.write(chunk) },
+                        ).getOrElse { error -> throw error }
+                    }
+                }
+                true
+            }
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
+    }
+
     override suspend fun copyFile(sourcePath: String, targetPath: String): Result<Boolean> {
         return withShare { share ->
             val sourceFile = share.openFile(

@@ -10,6 +10,7 @@ import com.folderspan.data.main.device.Device
 import com.folderspan.data.main.network.ChunkReadableNetworkAccess
 import com.folderspan.data.main.network.Network
 import com.folderspan.data.main.network.NetworkAccess
+import com.folderspan.data.main.share.SYSTEM_SHARE_DESK_ID
 import com.folderspan.data.main.share.Share
 import com.folderspan.exception.DeviceCopyUnsupportedException
 import com.folderspan.exception.EmptyDataException
@@ -19,6 +20,8 @@ import com.folderspan.extensions.formatPercent
 import com.folderspan.extensions.formatSpeed
 import com.folderspan.service.file.DeviceTransportChunk
 import com.folderspan.service.file.runDeviceTransportPipeline
+import com.folderspan.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_LENGTH
+import com.folderspan.service.operation.TraversalEndpointKind
 import com.folderspan.service.operation.delayForHttpTransferBackoff
 import com.folderspan.ui.state.main.*
 import com.folderspan.utils.FileAccessPermission
@@ -139,6 +142,20 @@ internal class FileStateCopyCoordinator(
                             task = task,
                             srcFileSimpleInfo = srcFileSimpleInfo,
                             destFileSimpleInfo = destFileSimpleInfo
+                        )
+                    }
+
+                    CopyRoute.ShareToNetwork -> {
+                        ensureRunningOrThrow()
+                        val networkAccess = resolveNetworkAccess(
+                            preferredDesk = currentDesk(),
+                            protocolId = destFileSimpleInfo.protocolId,
+                        ) ?: return@withContext Result.failure(EmptyDataException())
+                        copyShareToNetwork(
+                            task = task,
+                            source = srcFileSimpleInfo,
+                            destination = destFileSimpleInfo,
+                            networkAccess = networkAccess,
                         )
                     }
 
@@ -314,6 +331,18 @@ internal class FileStateCopyCoordinator(
                             deviceState.shares.firstOrNull { item -> item.id == src.protocolId }
                                 ?: return@withContext Result.failure(EmptyDataException())
                         share.copyTo(task = task, srcFileSimpleInfo = src, destFileSimpleInfo = dest)
+                    }
+
+                    CopyRoute.ShareToNetwork -> {
+                        ensureRunningOrThrow()
+                        val networkAccess = resolveNetworkAccess(targetDesk, dest.protocolId)
+                            ?: return@withContext Result.failure(EmptyDataException())
+                        copyShareToNetwork(
+                            task = task,
+                            source = src,
+                            destination = dest,
+                            networkAccess = networkAccess,
+                        )
                     }
 
                     CopyRoute.NetworkToLocal -> {
@@ -542,33 +571,290 @@ internal class FileStateCopyCoordinator(
             label = AppStrings.ui_source_device,
             preferredPath = source.path,
         ) {
-            if (source.isDirectory) {
-                return@runWithDeviceDisconnectWatcher copyViaLocalTemp(
-                    source = source,
-                    copyToTemp = { tempInfo -> device.files.copyTo(task, source, tempInfo) },
-                    copyFromTemp = { tempInfo -> networkAccess.copyTo(task, tempInfo, destination) }
-                )
-            }
+            val fileClient = device.fileClient ?: device.host.values.firstOrNull()?.fileRouteClient
+                ?: return@runWithDeviceDisconnectWatcher Result.failure(EmptyDataException())
+            val destSeparator = (networkAccess as? Network)?.pathSeparator ?: "/"
+            copySourceToNetwork(
+                task = task,
+                source = source,
+                destination = destination,
+                networkAccess = networkAccess,
+                ensureRunning = ensureRunning,
+                sourceSeparator = device.pathSeparator.ifBlank { "/" },
+                destSeparator = destSeparator,
+                traversalKind = TraversalEndpointKind.Device,
+                listChildren = { directory ->
+                    device.paths.getList(directory.path).map { entries ->
+                        entries.map { entry ->
+                            entry.withCopy(protocol = FileProtocol.Device, protocolId = device.id)
+                        }
+                    }
+                },
+                chunkSize = resolveDeviceRelayPipelineConfig(device).chunkSize,
+                readRange = { path, startOffset, endOffset ->
+                    ensureRunning()
+                    ensureConnectedDevice(device.id, AppStrings.ui_source_device)
+                    delayForHttpTransferBackoff(fileClient.transferStatus())
+                    fileClient.readBytes(path, startOffset, endOffset)
+                },
+            )
+        }
+    }
 
-            val tempPath = buildSyncTempPath(source.name)
-            val tempInfo = buildSyncTempInfo(source, tempPath)
-            try {
-                val stageResult = stageDeviceFileToLocalForNetworkUpload(
-                    task = task,
-                    source = source,
-                    displayPath = destination.path,
-                    tempInfo = tempInfo,
-                    device = device,
-                    ensureRunning = ensureRunning,
-                )
-                if (stageResult.isFailure || !stageResult.getOrDefault(false)) {
-                    return@runWithDeviceDisconnectWatcher stageResult
-                }
-                networkAccess.copyTo(task, tempInfo, destination)
-            } finally {
-                runCatching { FileUtils.deleteFile(FileAccessPermission.Allowed, tempPath) }
+    private suspend fun copyShareToNetwork(
+        task: Task,
+        source: FileSimpleInfo,
+        destination: FileSimpleInfo,
+        networkAccess: NetworkAccess,
+    ): Result<Boolean> {
+        val cancellation = CancellationException(AppStrings.message_task_cancelled)
+
+        suspend fun ensureRunning() {
+            if (!taskState.awaitIfPaused(task.key)) {
+                throw cancellation
+            }
+            if (taskState.isTaskCancelled(task.key)) {
+                throw cancellation
             }
         }
+
+        val destSeparator = (networkAccess as? Network)?.pathSeparator ?: "/"
+        if (!shouldResolveRemoteShareSession(source.protocolId)) {
+            return copyLocalOrContentSourceToNetwork(
+                task = task,
+                source = source,
+                destination = destination,
+                networkAccess = networkAccess,
+                destSeparator = destSeparator,
+                ensureRunning = ::ensureRunning,
+            )
+        }
+
+        val share = resolveShare(source.protocolId) ?: return Result.failure(EmptyDataException())
+        return copySourceToNetwork(
+            task = task,
+            source = source,
+            destination = destination,
+            networkAccess = networkAccess,
+            ensureRunning = ::ensureRunning,
+            sourceSeparator = share.pathSeparator.ifBlank { "/" },
+            destSeparator = destSeparator,
+            traversalKind = TraversalEndpointKind.Share,
+            listChildren = { directory ->
+                share.getFileList(directory.path).map { entries ->
+                    entries.map { entry ->
+                        entry.withCopy(protocol = FileProtocol.Share, protocolId = share.id)
+                    }
+                }
+            },
+            chunkSize = DEVICE_DIRECT_MAX_LENGTH,
+            readRange = { path, startOffset, endOffset ->
+                ensureRunning()
+                share.readBytes(path, startOffset, endOffset)
+            },
+        )
+    }
+
+    private suspend fun copyLocalOrContentSourceToNetwork(
+        task: Task,
+        source: FileSimpleInfo,
+        destination: FileSimpleInfo,
+        networkAccess: NetworkAccess,
+        destSeparator: String,
+        ensureRunning: suspend () -> Unit,
+    ): Result<Boolean> {
+        val localSeparator = PathUtils.getPathSeparator()
+        return copySourceToNetwork(
+            task = task,
+            source = source,
+            destination = destination,
+            networkAccess = networkAccess,
+            ensureRunning = ensureRunning,
+            sourceSeparator = localSeparator,
+            destSeparator = destSeparator,
+            traversalKind = TraversalEndpointKind.Local,
+            listChildren = { directory ->
+                PathUtils.getFileAndFolder(FileAccessPermission.Allowed, directory.path).map { entries ->
+                    entries.map { entry ->
+                        entry.withCopy(protocol = FileProtocol.Share, protocolId = SYSTEM_SHARE_DESK_ID)
+                    }
+                }
+            },
+            chunkSize = STREAM_NETWORK_PROGRESS_BLOCK_SIZE.toInt(),
+            readRange = { path, startOffset, endOffset ->
+                ensureRunning()
+                FileUtils.readFileRange(FileAccessPermission.Allowed, path, startOffset, endOffset)
+            },
+            localPathFallback = { file, remotePath ->
+                if (isUsableLocalUploadPath(file.path) && file.size < 0L) {
+                    networkAccess.uploadFileFromLocal(
+                        localPath = file.path,
+                        remotePath = remotePath,
+                        size = file.size,
+                    )
+                } else {
+                    null
+                }
+            },
+        )
+    }
+
+    private suspend fun copySourceToNetwork(
+        task: Task,
+        source: FileSimpleInfo,
+        destination: FileSimpleInfo,
+        networkAccess: NetworkAccess,
+        ensureRunning: suspend () -> Unit,
+        sourceSeparator: String,
+        destSeparator: String,
+        traversalKind: TraversalEndpointKind,
+        listChildren: suspend (FileSimpleInfo) -> Result<List<FileSimpleInfo>>,
+        chunkSize: Int,
+        readRange: suspend (path: String, startOffset: Long, endOffset: Long) -> Result<ByteArray>,
+        localPathFallback: suspend (FileSimpleInfo, String) -> Result<Boolean>? = { _, _ -> null },
+    ): Result<Boolean> {
+        if (source.isDirectory) {
+            taskState.putCopyScanProgress(task)
+            return streamCopyDirectoryToNetwork(
+                source = source,
+                destination = destination,
+                sourceSeparator = sourceSeparator,
+                destSeparator = destSeparator,
+                networkAccess = networkAccess,
+                ensureRunning = ensureRunning,
+                traversalKind = traversalKind,
+                listChildren = listChildren,
+                copyFile = { sourceFile, destPath ->
+                    streamSingleFileToNetwork(
+                        task = task,
+                        source = sourceFile,
+                        destPath = destPath,
+                        networkAccess = networkAccess,
+                        destSeparator = destSeparator,
+                        chunkSize = chunkSize,
+                        ensureRunning = ensureRunning,
+                        reportChunkProgress = false,
+                        readRange = { startOffset, endOffset ->
+                            readRange(sourceFile.path, startOffset, endOffset)
+                        },
+                        localPathFallback = { file, remotePath ->
+                            localPathFallback(file, remotePath)
+                        },
+                    )
+                },
+                onScanProgress = { discovered ->
+                    taskState.putCopyScanProgress(task, discovered)
+                },
+                onCreateFolder = { path ->
+                    taskState.putCreatingFolderProgress(task, path)
+                },
+                onEntryProgress = { processed, total, path ->
+                    taskState.putValue(task, "path", path)
+                    taskState.putValue(task, "progressMax", total.toString())
+                    taskState.putValue(task, "progressCur", processed.toString())
+                },
+            )
+        }
+
+        return streamSingleFileToNetwork(
+            task = task,
+            source = source,
+            destPath = destination.path,
+            networkAccess = networkAccess,
+            destSeparator = destSeparator,
+            chunkSize = chunkSize,
+            ensureRunning = ensureRunning,
+            reportChunkProgress = true,
+            readRange = { startOffset, endOffset ->
+                readRange(source.path, startOffset, endOffset)
+            },
+            localPathFallback = localPathFallback,
+        )
+    }
+
+    private suspend fun streamSingleFileToNetwork(
+        task: Task,
+        source: FileSimpleInfo,
+        destPath: String,
+        networkAccess: NetworkAccess,
+        destSeparator: String,
+        chunkSize: Int,
+        ensureRunning: suspend () -> Unit,
+        reportChunkProgress: Boolean,
+        readRange: suspend (startOffset: Long, endOffset: Long) -> Result<ByteArray>,
+        localPathFallback: suspend (FileSimpleInfo, String) -> Result<Boolean>? = { _, _ -> null },
+    ): Result<Boolean> {
+        ensureRunning()
+        taskState.putValue(task, "path", destPath)
+        val declaredSize = source.size
+        if (declaredSize == 0L) {
+            return createRemoteEmptyFile(networkAccess, destPath, destSeparator)
+        }
+        localPathFallback(source, destPath)?.let { fallback ->
+            return fallback
+        }
+        val totalBytes = declaredSize.coerceAtLeast(0L)
+        val totalBlocks = streamNetworkProgressBlocks(totalBytes)
+        val startMs = Clock.System.now().toEpochMilliseconds()
+        var lastLogMs = startMs
+        val rateSampler = TaskProgressRateSampler(initialAt = startMs)
+        if (reportChunkProgress) {
+            taskState.putValue(task, "progressCur", "0")
+            taskState.putValue(task, "progressMax", totalBlocks.toString())
+        }
+        taskState.putResult(task, destPath, AppStrings.ui_start_transfer)
+
+        fun updateProgress(doneBytes: Long, total: Long, force: Boolean = false) {
+            val resolvedTotal = if (total > 0L) total else totalBytes
+            val now = Clock.System.now().toEpochMilliseconds()
+            if (!force && now - lastLogMs < 1000L && (resolvedTotal <= 0L || doneBytes < resolvedTotal)) {
+                return
+            }
+            val rateSample = rateSampler.update(
+                completed = doneBytes,
+                total = resolvedTotal,
+                now = now,
+                force = force || (resolvedTotal > 0L && doneBytes >= resolvedTotal),
+            )
+            val doneBlocks = streamNetworkProgressCur(doneBytes, resolvedTotal)
+            val resolvedBlocks = streamNetworkProgressBlocks(resolvedTotal)
+            if (reportChunkProgress) {
+                taskState.putValue(task, "progressCur", doneBlocks.toString())
+                taskState.putValue(task, "progressMax", resolvedBlocks.toString())
+            }
+            taskState.putResult(
+                task,
+                destPath,
+                AppStrings.ui_transfer_progress_arg0_arg1_arg2_speed_arg3_remaining_arg4.format(
+                    arg0 = doneBytes.formatPercent(resolvedTotal),
+                    arg1 = doneBlocks.toString(),
+                    arg2 = resolvedBlocks.toString(),
+                    arg3 = rateSample.speedPerSecond.formatSpeed(),
+                    arg4 = rateSample.etaMs.formatDuration(),
+                ),
+            )
+            lastLogMs = now
+        }
+
+        val result = streamUploadFileToNetwork(
+            networkAccess = networkAccess,
+            remotePath = destPath,
+            size = declaredSize,
+            onProgress = { doneBytes, total ->
+                updateProgress(doneBytes, total)
+            },
+            readChunk = sequentialRangeReadChunk(
+                size = declaredSize,
+                chunkSize = chunkSize,
+                ensureRunning = ensureRunning,
+                readRange = readRange,
+            ),
+        )
+        if (result.isSuccess && result.getOrDefault(false)) {
+            updateProgress(totalBytes, totalBytes, force = true)
+            taskState.removeResult(task, destPath)
+        }
+        return result
     }
 
     private suspend fun copyNetworkFileToDeviceDirect(
@@ -927,6 +1213,10 @@ internal class FileStateCopyCoordinator(
             deviceId = deviceId,
             preferredDevice = preferredDesk as? Device,
         )
+    }
+
+    private fun resolveShare(shareId: String): Share? {
+        return deviceState.shares.firstOrNull { item -> item.id == shareId }
     }
 
     private fun ensureConnectedDevice(deviceId: String, label: String) {

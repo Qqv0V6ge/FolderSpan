@@ -144,6 +144,24 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient, C
         }
     }
 
+    override suspend fun uploadFromSource(
+        remotePath: String,
+        size: Long,
+        onProgress: (Long, Long) -> Unit,
+        readChunk: suspend () -> ByteArray?,
+    ): Result<Boolean> {
+        return withClient { client ->
+            PullChunkInputStream(readChunk).use { input ->
+                val progressInput = ProgressInputStream(input, size, onProgress)
+                val success = client.storeFile(normalizePath(remotePath), progressInput)
+                if (!success) {
+                    throw IllegalStateException(AppStrings.ui_ftp_upload_failed_arg0.format(arg0 = (client.replyString).toString()))
+                }
+            }
+            true
+        }
+    }
+
     override suspend fun copyFile(sourcePath: String, targetPath: String): Result<Boolean> {
         return withClient { client ->
             copyFileWithFtpSiteCommands(

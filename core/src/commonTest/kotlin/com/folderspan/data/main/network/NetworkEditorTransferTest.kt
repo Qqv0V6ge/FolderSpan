@@ -94,6 +94,18 @@ class NetworkEditorTransferTest {
             return Result.success(true)
         }
 
+        override suspend fun uploadFromSource(
+            remotePath: String,
+            size: Long,
+            onProgress: (Long, Long) -> Unit,
+            readChunk: suspend () -> ByteArray?,
+        ): Result<Boolean> {
+            while (readChunk() != null) {
+                // drain
+            }
+            return Result.success(true)
+        }
+
         override suspend fun rename(path: String, newPath: String): Result<Boolean> = Result.success(true)
 
         override suspend fun delete(path: String, isDirectory: Boolean): Result<Boolean> = Result.success(true)

@@ -67,6 +67,20 @@ interface NetworkAccess {
         onProgress: (completedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> },
     ): Result<Boolean>
 
+    /**
+     * 按顺序消费源字节并上传到远端路径，不经过 [uploadFileFromLocal]。
+     *
+     * [size] ≥ 0 时作为进度与 Content-Length；未知长度时传负数。
+     */
+    suspend fun uploadFromSource(
+        remotePath: String,
+        size: Long,
+        onProgress: (completedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> },
+        readChunk: suspend () -> ByteArray?,
+    ): Result<Boolean> = Result.failure(
+        NetworkUnsupportedException(AppStrings.network_protocol_write_not_supported)
+    )
+
     suspend fun rename(path: String, oldName: String, newName: String): Result<Boolean>
 
     suspend fun delete(path: String, isDirectory: Boolean): Result<Boolean>

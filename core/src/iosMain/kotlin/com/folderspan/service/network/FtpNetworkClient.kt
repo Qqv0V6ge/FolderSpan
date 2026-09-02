@@ -19,6 +19,7 @@ import kotlinx.cinterop.alloc
 import kotlinx.cinterop.asStableRef
 import kotlinx.cinterop.cstr
 import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.plus
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.readBytes
 import kotlinx.cinterop.reinterpret
@@ -161,6 +162,40 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
                 }
             } finally {
                 fclose(file)
+            }
+        }
+    }
+
+    override suspend fun uploadFromSource(
+        remotePath: String,
+        size: Long,
+        onProgress: (Long, Long) -> Unit,
+        readChunk: suspend () -> ByteArray?,
+    ): Result<Boolean> {
+        return consumeUploadChunksBlocking(readChunk) { nextChunk ->
+            withCurl(AppStrings.ui_upload, buildUrl(remotePath)) { curl ->
+                curl_easy_setopt(curl, CURLOPT_UPLOAD, 1L)
+                if (size >= 0L) {
+                    curl_easy_setopt(curl, CURLOPT_INFILESIZE_LARGE, size)
+                }
+                val context = CurlMemoryReadContext(size, onProgress, nextChunk)
+                val ref = StableRef.create(context)
+                try {
+                    curl_easy_setopt(curl, CURLOPT_READFUNCTION, staticCFunction(::curlReadMemoryCallback))
+                    curl_easy_setopt(curl, CURLOPT_READDATA, ref.asCPointer())
+                    val res = curl_easy_perform(curl)
+                    when {
+                        context.failed -> Result.failure(
+                            context.failure ?: Exception(AppStrings.ui_ftp_upload_failed_arg0.format(arg0 = "read"))
+                        )
+                        res != CURLE_OK -> Result.failure(
+                            Exception(AppStrings.ui_ftp_upload_failed_arg0.format(arg0 = (curlError(res)).toString()))
+                        )
+                        else -> Result.success(true)
+                    }
+                } finally {
+                    ref.dispose()
+                }
             }
         }
     }
@@ -955,6 +990,23 @@ private class CurlTransferContext(
     var doneBytes: Long = 0L
 }
 
+private class CurlMemoryReadContext(
+    val totalBytes: Long,
+    val onProgress: (Long, Long) -> Unit,
+    val nextChunk: () -> ByteArray?,
+) {
+    var doneBytes: Long = 0L
+    var buffer: ByteArray = EmptyBytes
+    var position: Int = 0
+    var eof: Boolean = false
+    var failed: Boolean = false
+    var failure: Throwable? = null
+
+    private companion object {
+        val EmptyBytes = ByteArray(0)
+    }
+}
+
 private fun curlWriteFileCallback(
     buffer: CPointer<ByteVar>?,
     size: size_t,
@@ -1008,3 +1060,56 @@ private fun curlEmptyReadCallback(
     nmemb: size_t,
     userData: COpaquePointer?
 ): size_t = 0UL
+
+private val CURL_MEMORY_READ_ABORT: size_t = 0x10000000u
+
+private fun curlReadMemoryCallback(
+    buffer: CPointer<ByteVar>?,
+    size: size_t,
+    nmemb: size_t,
+    userData: COpaquePointer?
+): size_t {
+    if (buffer == null || userData == null) return CURL_MEMORY_READ_ABORT
+    val context = userData.asStableRef<CurlMemoryReadContext>().get()
+    val capacity = (size * nmemb).toInt()
+    if (capacity <= 0) return 0UL
+    if (context.failed) return CURL_MEMORY_READ_ABORT
+    var copied = 0
+    while (copied < capacity) {
+        if (context.position >= context.buffer.size) {
+            if (context.eof) break
+            val next = try {
+                context.nextChunk()
+            } catch (error: Throwable) {
+                context.failed = true
+                context.failure = error
+                return CURL_MEMORY_READ_ABORT
+            }
+            if (next == null) {
+                context.eof = true
+                context.buffer = ByteArray(0)
+                context.position = 0
+                break
+            }
+            context.buffer = next
+            context.position = 0
+            if (context.buffer.isEmpty()) continue
+        }
+        val available = context.buffer.size - context.position
+        if (available <= 0) continue
+        val copy = minOf(capacity - copied, available)
+        context.buffer.usePinned { pinned ->
+            memcpy(
+                buffer + copied.toLong(),
+                pinned.addressOf(context.position),
+                copy.toULong(),
+            )
+        }
+        context.position += copy
+        copied += copy
+        context.doneBytes += copy.toLong()
+        val totalBytes = if (context.totalBytes >= 0L) context.totalBytes else context.doneBytes
+        context.onProgress(context.doneBytes, totalBytes)
+    }
+    return copied.toULong()
+}

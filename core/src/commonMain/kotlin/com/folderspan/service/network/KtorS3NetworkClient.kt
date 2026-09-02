@@ -330,6 +330,41 @@ internal class KtorS3NetworkClient(
         }
     }
 
+    override suspend fun uploadFromSource(
+        remotePath: String,
+        size: Long,
+        onProgress: (Long, Long) -> Unit,
+        readChunk: suspend () -> ByteArray?,
+    ): Result<Boolean> {
+        requireKnownUploadSize(size)?.let { return it }
+        val key = normalizeObjectKey(remotePath, keepTrailingSlash = false)
+        if (key.isBlank()) return Result.failure(IllegalArgumentException(AppStrings.ui_s3_object_path_cannot_be_empty))
+        return runWithConfig(operation = AppStrings.ui_upload, detail = key) {
+            val ensureDirectories = ensureParentDirectoryMarkersForObject(key)
+            if (ensureDirectories.isFailure) return@runWithConfig ensureDirectories
+            if (size == 0L) {
+                val empty = putEmptyObject(key)
+                if (empty.isSuccess) onProgress(0L, 0L)
+                return@runWithConfig empty
+            }
+            if (size >= S3_SINGLE_UPLOAD_THRESHOLD) {
+                val multipartResult = uploadMultipartFromSource(
+                    key = key,
+                    size = size,
+                    onProgress = onProgress,
+                    readChunk = readChunk,
+                )
+                if (multipartResult.isFailure) return@runWithConfig multipartResult
+                LogKit.i(AppStrings.ui_s3_multipart_upload_complete_arg0.format(arg0 = (key)))
+                return@runWithConfig Result.success(true)
+            }
+            val singleUpload = uploadSingleObjectFromSource(key, size, onProgress, readChunk)
+            if (singleUpload.isFailure) return@runWithConfig singleUpload
+            LogKit.i(AppStrings.ui_s3_upload_successful_arg0.format(arg0 = (key)))
+            Result.success(true)
+        }
+    }
+
     override suspend fun copyFile(sourcePath: String, targetPath: String): Result<Boolean> {
         val sourceKey = normalizeObjectKey(sourcePath, keepTrailingSlash = false)
         val targetKey = normalizeObjectKey(targetPath, keepTrailingSlash = false)
@@ -455,6 +490,120 @@ internal class KtorS3NetworkClient(
             Result.success(true)
         } else {
             failureWithResponse(AppStrings.network_s3_upload_failed, response)
+        }
+    }
+
+    private suspend fun uploadSingleObjectFromSource(
+        key: String,
+        size: Long,
+        onProgress: (Long, Long) -> Unit,
+        readChunk: suspend () -> ByteArray?,
+    ): Result<Boolean> {
+        val response = signedRequest(
+            method = HttpMethod.Put,
+            key = key,
+            extraHeaders = mapOf(
+                HttpHeaders.ContentType to ContentType.Application.OctetStream.toString()
+            ),
+            bodyBuilder = {
+                setBody(object : OutgoingContent.WriteChannelContent() {
+                    override val contentLength: Long? = size.takeIf { it >= 0L }
+
+                    override suspend fun writeTo(channel: ByteWriteChannel) {
+                        pumpUploadChunks(
+                            size = size,
+                            onProgress = onProgress,
+                            readChunk = readChunk,
+                            writeChunk = { chunk -> channel.writeFully(chunk) },
+                        ).getOrElse { error -> throw error }
+                    }
+                })
+            }
+        )
+        return if (response.status.isSuccess()) {
+            Result.success(true)
+        } else {
+            failureWithResponse(AppStrings.network_s3_upload_failed, response)
+        }
+    }
+
+    private suspend fun uploadMultipartFromSource(
+        key: String,
+        size: Long,
+        onProgress: (Long, Long) -> Unit,
+        readChunk: suspend () -> ByteArray?,
+    ): Result<Boolean> {
+        val partSize = resolveMultipartPartSize(size)
+        val totalParts = ((size + partSize - 1L) / partSize).toInt()
+        if (totalParts <= 1) {
+            return uploadSingleObjectFromSource(key, size, onProgress, readChunk)
+        }
+        val createResult = createMultipartUpload(key)
+        if (createResult.isFailure) {
+            return Result.failure(createResult.exceptionOrNull() ?: Exception(AppStrings.ui_failed_to_create_s3_bucket))
+        }
+        val uploadId = createResult.getOrNull().orEmpty()
+        if (uploadId.isBlank()) {
+            return Result.failure(Exception(AppStrings.ui_s3_create_partition_upload_failed_uploadid_is_empty))
+        }
+        val partBuffer = ByteArray(partSize.toInt())
+        var filled = 0
+        var partNumber = 1
+        var doneBytes = 0L
+        val partEtags = linkedMapOf<Int, String>()
+        try {
+            suspend fun flushPart() {
+                if (filled <= 0) return
+                val payload = partBuffer.copyOf(filled)
+                val uploadPartResult = uploadMultipartPart(
+                    key = key,
+                    uploadId = uploadId,
+                    partNumber = partNumber,
+                    payload = payload,
+                )
+                if (uploadPartResult.isFailure) {
+                    throw uploadPartResult.exceptionOrNull() ?: Exception(AppStrings.network_s3_multipart_upload_failed)
+                }
+                val eTag = uploadPartResult.getOrNull()?.trim().orEmpty().trim('"')
+                if (eTag.isBlank()) {
+                    throw Exception(AppStrings.ui_s3_upload_chunk_failed_response_missing_etag)
+                }
+                partEtags[partNumber] = eTag
+                doneBytes += payload.size
+                onProgress(doneBytes.coerceAtMost(size), size)
+                partNumber++
+                filled = 0
+            }
+            while (true) {
+                val chunk = readChunk() ?: break
+                if (chunk.isEmpty()) continue
+                var offset = 0
+                while (offset < chunk.size) {
+                    val copySize = minOf(partBuffer.size - filled, chunk.size - offset)
+                    chunk.copyInto(partBuffer, filled, offset, offset + copySize)
+                    filled += copySize
+                    offset += copySize
+                    if (filled == partBuffer.size) {
+                        flushPart()
+                    }
+                }
+            }
+            flushPart()
+            if (partEtags.size < totalParts) {
+                throw Exception(AppStrings.ui_s3_multipart_upload_failed_incomplete_partition)
+            }
+            val completeResult = completeMultipartUpload(key, uploadId, partEtags)
+            if (completeResult.isFailure) {
+                throw completeResult.exceptionOrNull() ?: Exception(AppStrings.network_s3_complete_multipart_upload_failed)
+            }
+            onProgress(size, size)
+            return Result.success(true)
+        } catch (cancel: CancellationException) {
+            runCatching { abortMultipartUpload(key, uploadId) }
+            throw cancel
+        } catch (error: Exception) {
+            runCatching { abortMultipartUpload(key, uploadId) }
+            return Result.failure(error)
         }
     }
 
@@ -710,6 +859,19 @@ internal class KtorS3NetworkClient(
             return failureWithResponse(AppStrings.network_s3_complete_multipart_upload_failed, response)
         }
         return Result.success(true)
+    }
+
+    private suspend fun abortMultipartUpload(key: String, uploadId: String): Result<Boolean> {
+        val response = signedRequest(
+            method = HttpMethod.Delete,
+            key = key,
+            query = mapOf("uploadId" to uploadId),
+        )
+        return if (response.status.isSuccess() || response.status == HttpStatusCode.NotFound) {
+            Result.success(true)
+        } else {
+            failureWithResponse(AppStrings.network_s3_multipart_upload_failed, response)
+        }
     }
 
     private suspend fun headObjectSize(key: String): Result<Long?> {

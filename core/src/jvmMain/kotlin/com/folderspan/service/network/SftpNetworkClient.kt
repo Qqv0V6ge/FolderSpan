@@ -172,6 +172,25 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient, 
         }
     }
 
+    override suspend fun uploadFromSource(
+        remotePath: String,
+        size: Long,
+        onProgress: (Long, Long) -> Unit,
+        readChunk: suspend () -> ByteArray?,
+    ): Result<Boolean> {
+        return withClient { client ->
+            client.write(normalizePath(remotePath)).use { output ->
+                pumpUploadChunks(
+                    size = size,
+                    onProgress = onProgress,
+                    readChunk = readChunk,
+                    writeChunk = { chunk -> output.write(chunk) },
+                ).getOrElse { error -> throw error }
+            }
+            true
+        }
+    }
+
     override suspend fun copyFile(sourcePath: String, targetPath: String): Result<Boolean> {
         return withClient { client ->
             copyFileWithSftpExtension(

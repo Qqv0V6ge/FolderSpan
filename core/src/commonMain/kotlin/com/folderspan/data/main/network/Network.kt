@@ -1080,6 +1080,23 @@ open class Network(
         )
     }
 
+    override suspend fun uploadFromSource(
+        remotePath: String,
+        size: Long,
+        onProgress: (completedBytes: Long, totalBytes: Long) -> Unit,
+        readChunk: suspend () -> ByteArray?,
+    ): Result<Boolean> {
+        if (menuPermission.write.not()) {
+            return Result.failure(NetworkUnsupportedException(AppStrings.network_protocol_write_not_supported))
+        }
+        return client.uploadFromSource(
+            remotePath = remotePath,
+            size = size,
+            onProgress = onProgress,
+            readChunk = readChunk,
+        )
+    }
+
     private fun rejectUnsafeLocalUploadSource(entry: FileSimpleInfo): Throwable? {
         SensitiveFileAccessPolicy.deniedException(entry.path)?.let { error -> return error }
         if (entry.isSymbolicLink || PathUtils.isSymbolicLink(FileAccessPermission.Allowed, entry.path)) {

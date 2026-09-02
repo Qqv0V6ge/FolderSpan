@@ -175,6 +175,7 @@
     <string name="network_protocol_write_not_supported">The current protocol does not support writing files</string>
     <string name="network_directory_stream_relay_not_supported">Directory stream relay is not supported</string>
     <string name="network_protocol_stream_relay_not_supported">The current protocol does not support stream relay</string>
+    <string name="network_stream_upload_size_required">This protocol needs a known file size to stream the upload</string>
     <string name="message_task_device_disconnected">Device disconnected</string>
     <string name="message_task_source_device_disconnected">The source device disconnected</string>
     <string name="message_task_target_device_disconnected">The target device disconnected</string>

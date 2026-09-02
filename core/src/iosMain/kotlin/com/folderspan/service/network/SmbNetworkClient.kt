@@ -174,6 +174,48 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient {
         }
     }
 
+    override suspend fun uploadFromSource(
+        remotePath: String,
+        size: Long,
+        onProgress: (Long, Long) -> Unit,
+        readChunk: suspend () -> ByteArray?,
+    ): Result<Boolean> {
+        return consumeUploadChunksBlocking(readChunk) { nextChunk ->
+            withShare { ctx ->
+                val normalized = normalizePath(remotePath)
+                val fh = smb2_open(ctx, normalized, O_WRONLY or O_CREAT or O_TRUNC)
+                    ?: return@withShare Result.failure(Exception(smbError(ctx)))
+                var doneBytes = 0L
+                try {
+                    while (true) {
+                        val chunk = nextChunk() ?: break
+                        if (chunk.isEmpty()) continue
+                        val uBuffer = chunk.asUByteArray()
+                        var offset = 0
+                        while (offset < chunk.size) {
+                            val written = smb2_write(
+                                ctx,
+                                fh,
+                                uBuffer.refTo(offset),
+                                (chunk.size - offset).toUInt()
+                            )
+                            if (written < 0) {
+                                return@withShare Result.failure(Exception(smbError(ctx)))
+                            }
+                            offset += written
+                            doneBytes += written.toLong()
+                            val total = if (size >= 0L) size else doneBytes
+                            onProgress(doneBytes, total)
+                        }
+                    }
+                } finally {
+                    smb2_close(ctx, fh)
+                }
+                Result.success(true)
+            }
+        }
+    }
+
     override suspend fun rename(path: String, newPath: String): Result<Boolean> {
         return withShare { ctx ->
             val oldPath = normalizePath(path)

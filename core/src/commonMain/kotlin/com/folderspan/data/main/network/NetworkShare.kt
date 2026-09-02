@@ -128,6 +128,13 @@ class NetworkShare(
         onProgress: (completedBytes: Long, totalBytes: Long) -> Unit,
     ): Result<Boolean> = Result.failure(NetworkUnsupportedException(AppStrings.ui_linkshare_does_not_support_writing_files))
 
+    override suspend fun uploadFromSource(
+        remotePath: String,
+        size: Long,
+        onProgress: (completedBytes: Long, totalBytes: Long) -> Unit,
+        readChunk: suspend () -> ByteArray?,
+    ): Result<Boolean> = Result.failure(NetworkUnsupportedException(AppStrings.ui_linkshare_does_not_support_writing_files))
+
     override suspend fun downloadFileByChunks(
         task: Task,
         srcFileSimpleInfo: FileSimpleInfo,

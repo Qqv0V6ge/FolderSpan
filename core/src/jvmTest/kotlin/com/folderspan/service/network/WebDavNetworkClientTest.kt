@@ -10,12 +10,20 @@ import io.ktor.client.request.HttpRequestData
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.OutgoingContent
 import io.ktor.http.headersOf
+import io.ktor.utils.io.ByteChannel
 import io.ktor.utils.io.ByteReadChannel
+import io.ktor.utils.io.toByteArray
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
+import strings.AppStrings
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -168,6 +176,86 @@ class WebDavNetworkClientTest {
         assertFalse(entries.any { entry -> entry.path.contains("..") })
         assertFalse(entries.any { entry -> entry.path.contains("secret") })
         assertFalse(entries.any { entry -> entry.path.contains("other") })
+    }
+
+    @Test
+    fun uploadFromSourcePutsStreamingBodyFromChunks() = runBlocking {
+        var capturedMethod: HttpMethod? = null
+        var capturedPath: String? = null
+        var capturedLength: Long? = null
+        var capturedBody: ByteArray? = null
+        val engine = MockEngine { request ->
+            capturedMethod = request.method
+            capturedPath = request.url.encodedPath
+            val body = assertIs<OutgoingContent.WriteChannelContent>(request.body)
+            capturedLength = body.contentLength
+            capturedBody = body.collectBytes()
+            respond(
+                content = ByteReadChannel.Empty,
+                status = HttpStatusCode.Created,
+                headers = headersOf(),
+            )
+        }
+        val client = WebDavNetworkClient(
+            buildNetwork(WebDavDriveExtras()),
+            HttpClient(engine),
+        )
+        val payload = byteArrayOf(1, 2, 3, 4, 5, 6, 7)
+        val chunks = listOf(
+            payload.copyOfRange(0, 3),
+            payload.copyOfRange(3, 7),
+        )
+        var index = 0
+
+        val result = client.uploadFromSource(
+            remotePath = "/file.bin",
+            size = payload.size.toLong(),
+            onProgress = { _, _ -> },
+        ) {
+            chunks.getOrNull(index++)
+        }
+
+        assertTrue(result.isSuccess, result.exceptionOrNull()?.stackTraceToString().orEmpty())
+        assertEquals(HttpMethod.Put, capturedMethod)
+        assertEquals("/webdav/file.bin", capturedPath)
+        assertEquals(payload.size.toLong(), capturedLength)
+        assertContentEquals(payload, capturedBody)
+    }
+
+    @Test
+    fun uploadFromSourceFailsWhenSizeIsUnknown() = runBlocking {
+        val requests = mutableListOf<HttpRequestData>()
+        val engine = MockEngine { request ->
+            requests += request
+            respond(
+                content = ByteReadChannel.Empty,
+                status = HttpStatusCode.Created,
+                headers = headersOf(),
+            )
+        }
+        val client = WebDavNetworkClient(
+            buildNetwork(WebDavDriveExtras()),
+            HttpClient(engine),
+        )
+
+        val result = client.uploadFromSource(
+            remotePath = "/file.bin",
+            size = -1L,
+            onProgress = { _, _ -> },
+            readChunk = { byteArrayOf(1) },
+        )
+
+        assertTrue(result.isFailure)
+        assertEquals(AppStrings.network_stream_upload_size_required, result.exceptionOrNull()?.message)
+        assertTrue(requests.isEmpty())
+    }
+
+    private suspend fun OutgoingContent.WriteChannelContent.collectBytes(): ByteArray = coroutineScope {
+        val channel = ByteChannel(autoFlush = true)
+        val reader = async { channel.toByteArray() }
+        writeTo(channel)
+        channel.flushAndClose()
+        reader.await()
     }
 
     private fun buildNetwork(webdav: WebDavDriveExtras): Network {

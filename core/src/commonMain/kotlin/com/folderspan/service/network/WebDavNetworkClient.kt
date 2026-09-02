@@ -249,6 +249,48 @@ internal class WebDavNetworkClient(
         }
     }
 
+    override suspend fun uploadFromSource(
+        remotePath: String,
+        size: Long,
+        onProgress: (Long, Long) -> Unit,
+        readChunk: suspend () -> ByteArray?,
+    ): Result<Boolean> {
+        requireKnownUploadSize(size)?.let { return it }
+        val target = normalizeRemotePath(remotePath)
+        LogKit.i(AppStrings.ui_webdav_upload_start_arg0.format(arg0 = (target)))
+        val baseUrlValue = baseUrlParsed ?: return Result.failure(IllegalArgumentException(AppStrings.ui_link_address_invalid))
+        return try {
+            val response = client.request {
+                method = HttpMethod.Put
+                url(buildUrl(baseUrlValue, target))
+                headers.append(HttpHeaders.ContentType, ContentType.Application.OctetStream.toString())
+                applyWebDavHeaders(this)
+                setBody(object : OutgoingContent.WriteChannelContent() {
+                    override val contentLength: Long? = size.takeIf { it >= 0L }
+
+                    override suspend fun writeTo(channel: ByteWriteChannel) {
+                        pumpUploadChunks(
+                            size = size,
+                            onProgress = onProgress,
+                            readChunk = readChunk,
+                            writeChunk = { chunk -> channel.writeFully(chunk) },
+                        ).getOrElse { error -> throw error }
+                    }
+                })
+            }
+            if (!response.status.isSuccess()) {
+                val body = response.bodyAsText()
+                LogKit.w(AppStrings.ui_webdav_upload_failed_http_arg0_arg1.format(arg0 = (response.status.value).toString(), arg1 = (body)))
+                return Result.failure(Exception(body))
+            }
+            LogKit.i(AppStrings.ui_webdav_uploaded_successfully_arg0.format(arg0 = (target)))
+            Result.success(true)
+        } catch (e: Exception) {
+            LogKit.w(AppStrings.ui_webdav_upload_failed_arg0.format(arg0 = (e.message).toString()), e)
+            Result.failure(e)
+        }
+    }
+
     override suspend fun copyFile(sourcePath: String, targetPath: String): Result<Boolean> {
         val normalizedSource = normalizeRemotePath(sourcePath)
         val normalizedTarget = normalizeRemotePath(targetPath)

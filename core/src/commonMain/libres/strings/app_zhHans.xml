@@ -175,6 +175,7 @@
     <string name="network_protocol_write_not_supported">当前协议不支持写入文件</string>
     <string name="network_directory_stream_relay_not_supported">目录暂不支持流式中继</string>
     <string name="network_protocol_stream_relay_not_supported">当前协议暂不支持流式中继</string>
+    <string name="network_stream_upload_size_required">当前协议需要已知文件大小才能流式上传</string>
     <string name="message_task_device_disconnected">设备已断开连接</string>
     <string name="message_task_source_device_disconnected">源设备已断开连接</string>
     <string name="message_task_target_device_disconnected">目标设备已断开连接</string>
