@@ -567,6 +567,12 @@ class FileShareState : KoinComponent {
         }
     }
 
+    fun clearShareToDevice(deviceId: String) {
+        sendFileMessage.remove(deviceId)
+        shareToDevices.remove(deviceId)
+        sendFile.remove(deviceId)
+    }
+
     // 链接分享默认授权配置只在新授权时快照，避免设置变更覆盖已授权客户端。
     var linkShareDefaults by mutableStateOf<LinkShareDefaults?>(null)
         private set

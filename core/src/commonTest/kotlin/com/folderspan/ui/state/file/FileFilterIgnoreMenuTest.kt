@@ -9,6 +9,7 @@ import com.folderspan.data.main.network.NetworkProtocol
 import com.folderspan.data.main.share.Share
 import com.folderspan.data.main.share.ShareProtocol
 import com.folderspan.data.main.share.ShareSession
+import com.folderspan.data.main.share.buildSystemShareDesk
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -76,6 +77,25 @@ class FileFilterIgnoreMenuTest {
                 )
             )
         )
+    }
+
+    @Test
+    fun remoteShareDoesNotExposeFavorite() {
+        val share = Share(
+            id = "share",
+            name = "Share",
+            pathSeparator = "/",
+            session = TestShareSession,
+            protocol = ShareProtocol.Remote,
+            type = DeviceType.JVM,
+        )
+
+        assertFalse(share.menuPermission.favorite)
+        assertTrue(share.menuPermission.copy)
+        assertTrue(share.menuPermission.read)
+        assertTrue(share.menuPermission.share)
+        assertTrue(share.menuPermission.info)
+        assertTrue(buildSystemShareDesk().menuPermission.favorite)
     }
 }
 

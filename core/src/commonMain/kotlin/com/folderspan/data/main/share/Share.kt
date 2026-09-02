@@ -59,7 +59,7 @@ data class Share(
     override val menuPermission: DiskMenuPermission = DiskMenuPermission(
         read = true,
         copy = true,
-        favorite = true,
+        favorite = protocol != ShareProtocol.Remote,
         share = true,
         info = true,
     )

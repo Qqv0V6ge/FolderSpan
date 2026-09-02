@@ -2272,10 +2272,7 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
             } catch (e: Exception) {
                 LogKit.e(AppStrings.ui_shared_short_polling_session_exception_arg0.format(arg0 = (e.message).toString()), e)
                 if (completedOnce) {
-                    markShareDisconnected(
-                        deviceId = device.id,
-                        message = e.message.orEmpty().ifBlank { AppStrings.ui_user_disconnected },
-                    )
+                    markShareDisconnected(device.id)
                 } else {
                     fileShareState.sendFile[device.id] = FileShareStatus.ERROR
                 }
@@ -2297,17 +2294,12 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
         revokeWebRtcBootstrapAuthorization(deviceId)
         shareRequestDevices.remove(deviceId)
         // 清理状态与数据，恢复为未开始
-        val shareState = fileShareState
-        shareState.sendFileMessage.remove(deviceId)
-        shareState.shareToDevices.remove(deviceId)
-        shareState.sendFile.remove(deviceId)
+        fileShareState.clearShareToDevice(deviceId)
     }
 
-    fun markShareDisconnected(deviceId: String, message: String = AppStrings.ui_user_disconnected) {
+    fun markShareDisconnected(deviceId: String) {
+        // 对端断开后发送端恢复为未分享，不保留 ERROR / 文件列表残留。
         cancelShare(deviceId)
-        val shareState = fileShareState
-        shareState.sendFile[deviceId] = FileShareStatus.ERROR
-        shareState.sendFileMessage[deviceId] = message
     }
 
     fun markShareRejected(deviceId: String, message: String = AppStrings.ui_other_party_did_not_receive) {

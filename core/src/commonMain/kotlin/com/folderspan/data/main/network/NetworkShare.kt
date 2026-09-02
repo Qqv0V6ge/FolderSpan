@@ -36,7 +36,7 @@ class NetworkShare(
     override val menuPermission: DiskMenuPermission = DiskMenuPermission(
         read = true,
         copy = true,
-        favorite = true,
+        favorite = false,
         info = true,
     )
 

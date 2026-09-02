@@ -186,6 +186,24 @@ class FileShareStateJvmTest {
     }
 
     @Test
+    fun clearingShareToDeviceRemovesFilesStatusAndMessage() {
+        val state = FileShareState()
+        state.shareToDevices["device-a"] = true to listOf(file())
+        state.sendFile["device-a"] = FileShareStatus.ERROR
+        state.sendFileMessage["device-a"] = "disconnected"
+        state.shareToDevices["device-b"] = false to listOf(file())
+        state.sendFile["device-b"] = FileShareStatus.COMPLETED
+
+        state.clearShareToDevice("device-a")
+
+        assertFalse(state.shareToDevices.containsKey("device-a"))
+        assertFalse(state.sendFile.containsKey("device-a"))
+        assertFalse(state.sendFileMessage.containsKey("device-a"))
+        assertEquals(false, state.shareToDevices.getValue("device-b").first)
+        assertEquals(FileShareStatus.COMPLETED, state.sendFile["device-b"])
+    }
+
+    @Test
     fun manualApprovalCanOnlyBeResolvedByTheOriginalRequestFingerprint() = runBlocking {
         withTestKoin {
             val state = FileShareState()
