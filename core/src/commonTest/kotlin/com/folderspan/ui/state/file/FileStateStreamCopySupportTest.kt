@@ -6,6 +6,7 @@ import com.folderspan.data.file.PathInfo
 import com.folderspan.data.main.network.NetworkAccess
 import com.folderspan.data.main.share.SYSTEM_SHARE_DESK_ID
 import com.folderspan.exception.AuthorityException
+import com.folderspan.service.http.archive.selectSmallFileArchiveBatches
 import com.folderspan.service.operation.TraversalEndpointKind
 import com.folderspan.test.runSuspendTest
 import com.folderspan.ui.state.main.Task
@@ -239,6 +240,88 @@ class FileStateStreamCopySupportTest {
                 destSeparator = "/",
             ),
         )
+    }
+
+    @Test
+    fun resolveLocalCopyPathRejectsParentSegments() {
+        val parent = assertFailsWith<AuthorityException> {
+            resolveLocalCopyPath(
+                sourceRoot = "/src/folder",
+                sourcePath = "/src/folder/../outside.txt",
+                destRoot = "/dst/folder",
+                sourceSeparator = "/",
+            )
+        }
+        assertEquals(AppStrings.ui_remote_path_invalid, parent.message)
+
+        val nestedParent = assertFailsWith<AuthorityException> {
+            resolveLocalCopyPath(
+                sourceRoot = "/src/folder",
+                sourcePath = "/src/folder/sub/../../outside.txt",
+                destRoot = "/dst/folder",
+                sourceSeparator = "/",
+            )
+        }
+        assertEquals(AppStrings.ui_remote_path_invalid, nestedParent.message)
+    }
+
+    @Test
+    fun resolveLocalCopyPathKeepsNestedSafeRelativePaths() {
+        val destRoot = "/dst/folder"
+        val resolved = resolveLocalCopyPath(
+            sourceRoot = "/src/folder",
+            sourcePath = "/src/folder/sub/b.txt",
+            destRoot = destRoot,
+            sourceSeparator = "/",
+        )
+        assertTrue(resolved.startsWith(destRoot))
+        assertTrue(resolved.contains("sub"))
+        assertTrue(resolved.endsWith("b.txt"))
+        assertFalse(resolved.contains(".."))
+    }
+
+    @Test
+    fun resolveDirectoryCopyTargetPathRejectsParentOnDeviceDestination() {
+        val error = assertFailsWith<AuthorityException> {
+            resolveDirectoryCopyTargetPath(
+                sourceRoot = "/src/folder",
+                sourcePath = "/src/folder/../outside.txt",
+                destRoot = "/dst/folder",
+                sourceSeparator = "/",
+                destSeparator = "/",
+                destIsLocal = false,
+            )
+        }
+        assertEquals(AppStrings.ui_remote_path_invalid, error.message)
+    }
+
+    @Test
+    fun archivePlannerLeavesUnsafeRelativePathsOutOfBatchesAndCopyJailRejectsThem() {
+        val selection = selectSmallFileArchiveBatches(
+            items = listOf(
+                file("/src/folder/ok.txt", size = 8L),
+                file("/src/folder/../outside.txt", size = 8L),
+            ),
+            sourcePath = FileSimpleInfo::path,
+            relativePath = { entry -> entry.path.removePrefix("/src/folder").trimStart('/') },
+            size = FileSimpleInfo::size,
+        )
+        val batchPaths = selection.batches.flatMap { batch ->
+            batch.requestEntries.map { request -> request.relativePath }
+        }
+        assertTrue(batchPaths.none { path -> path.contains("..") })
+        val remainingUnsafe = selection.remainingItems.filter { entry -> entry.path.contains("..") }
+        assertTrue(remainingUnsafe.isNotEmpty())
+        remainingUnsafe.forEach { entry ->
+            assertFailsWith<AuthorityException> {
+                resolveLocalCopyPath(
+                    sourceRoot = "/src/folder",
+                    sourcePath = entry.path,
+                    destRoot = "/dst/folder",
+                    sourceSeparator = "/",
+                )
+            }
+        }
     }
 
     @Test

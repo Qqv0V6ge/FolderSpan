@@ -33,8 +33,10 @@ import com.folderspan.service.operation.resolveOperationParallelism
 import com.folderspan.service.operation.resolveOperationRuntimeMaxParallelism
 import com.folderspan.service.operation.resolveTraversalParallelism
 import com.folderspan.service.operation.resolveTraversalRuntimeMaxParallelism
+import com.folderspan.exception.AuthorityException
 import com.folderspan.service.network.isUnsafeRemoteListEntry
 import com.folderspan.service.path.DevicePathClient
+import com.folderspan.ui.state.file.resolveDirectoryCopyTargetPath
 import com.folderspan.service.session.DEVICE_SESSION_MAX_PAYLOAD_BYTES
 import com.folderspan.ui.state.file.DrawerBookmark
 import com.folderspan.ui.state.file.DrawerBookmarkType
@@ -667,10 +669,39 @@ data class Device(
                 taskState.putResult(task, targetPath, message.ifBlank { AppStrings.ui_copy_failed })
             }
 
+            fun sourceCopySeparator(): String {
+                return sourceDevice?.pathSeparator?.ifBlank { "/" }
+                    ?: PathUtils.getPathSeparator().ifBlank { "/" }
+            }
+
+            fun destCopySeparator(): String {
+                return targetDevice?.pathSeparator?.ifBlank { "/" }
+                    ?: PathUtils.getPathSeparator().ifBlank { "/" }
+            }
+
+            fun resolveCopyTarget(sourcePath: String): String {
+                return resolveDirectoryCopyTargetPath(
+                    sourceRoot = srcFileSimpleInfo.path,
+                    sourcePath = sourcePath,
+                    destRoot = destFileSimpleInfo.path,
+                    sourceSeparator = sourceCopySeparator(),
+                    destSeparator = destCopySeparator(),
+                    destIsLocal = destFileSimpleInfo.protocol == FileProtocol.Local,
+                )
+            }
+
+            fun rejectUnsafeListEntries(entries: List<FileSimpleInfo>) {
+                if (entries.any { entry -> isUnsafeRemoteListEntry(entry.name, entry.path) }) {
+                    throw AuthorityException(AppStrings.ui_remote_path_invalid)
+                }
+            }
+
             fun recordRejectedEntry(entry: FileSimpleInfo, error: Throwable) {
                 rejectedEntryCount++
+                val targetPath = runCatching { resolveCopyTarget(entry.path) }
+                    .getOrDefault(destFileSimpleInfo.path)
                 recordFailure(
-                    targetPath = destFileSimpleInfo.path + entry.path.removePrefix(srcFileSimpleInfo.path),
+                    targetPath = targetPath,
                     message = error.message.orEmpty(),
                 )
             }
@@ -798,6 +829,7 @@ data class Device(
                                 batchId = "device-copy-scan:${task.key}",
                             )
                             .map { entries ->
+                                rejectUnsafeListEntries(entries)
                                 entries.map { entry ->
                                     entry.withCopy(
                                         protocol = FileProtocol.Device,
@@ -810,7 +842,17 @@ data class Device(
             }
 
             taskState.putCopyScanProgress(task)
-            val traversalEntries = collectSourceTraversalEntries()
+            val traversalEntries = try {
+                collectSourceTraversalEntries().also { entries ->
+                    entries.forEach { entry ->
+                        resolveCopyTarget(entry.path)
+                    }
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (error: Exception) {
+                return Result.failure(error)
+            }
             val plannedEntries = traversalEntries.size + rejectedEntryCount
             val resolvedProgressMax = plannedEntries.coerceAtLeast(1)
             taskState.putValue(task, "progressMax", resolvedProgressMax.toString())
@@ -818,7 +860,7 @@ data class Device(
 
             suspend fun processDirectoryEntry(entry: FileSimpleInfo) {
                 ensureRunning()
-                val targetPath = destFileSimpleInfo.path + entry.path
+                val targetPath = resolveCopyTarget(entry.path)
                 taskState.putCreatingFolderProgress(task, targetPath)
                 val result = when {
                     targetDevice != null -> createRemoteDirectory(targetPath, targetDevice.resolveTransferFileClient())
@@ -843,8 +885,8 @@ data class Device(
 
             suspend fun copyFileEntry(entry: FileSimpleInfo) {
                 ensureRunning()
-                val targetPath = destFileSimpleInfo.path + entry.path
-                val sourcePath = srcFileSimpleInfo.path + entry.path
+                val targetPath = resolveCopyTarget(entry.path)
+                val sourcePath = entry.path
                 taskState.removeResult(task, "")
                 val result = transferSingleFileViaClients(
                     task = task,
@@ -897,9 +939,6 @@ data class Device(
             ) {
                 if (entries.isEmpty()) return
                 val normalizedEntries = entries
-                    .map { item ->
-                        item.withCopy(path = item.path.replaceFirst(srcFileSimpleInfo.path, ""))
-                    }
                     .sortedWith(compareBy<FileSimpleInfo> { !it.isDirectory }.thenBy { it.path.length })
                 normalizedEntries.filter { it.isDirectory }.forEach { entry ->
                     processDirectoryEntry(entry)
@@ -914,8 +953,16 @@ data class Device(
                 )
                 val archiveSelection = archiveCoordinator.select(
                     items = files,
-                    sourcePath = { entry -> srcFileSimpleInfo.path + entry.path },
-                    relativePath = { entry -> entry.path.trimStart('/', '\\') },
+                    sourcePath = { entry -> entry.path },
+                    relativePath = { entry ->
+                        val srcSeparator = sourceCopySeparator()
+                        val srcRoot = if (srcFileSimpleInfo.path.endsWith(srcSeparator)) {
+                            srcFileSimpleInfo.path
+                        } else {
+                            srcFileSimpleInfo.path + srcSeparator
+                        }
+                        entry.path.removePrefix(srcRoot).trimStart('/', '\\')
+                    },
                     size = FileSimpleInfo::size,
                     hidden = FileSimpleInfo::isHidden,
                     mimeType = FileSimpleInfo::mineType,
@@ -926,12 +973,15 @@ data class Device(
                     archiveSelection.batches.forEach { batch ->
                         ensureRunning()
                         val completedBytes = mutableMapOf<String, Long>()
+                        val targetByRelative = batch.requestEntries.mapIndexed { index, request ->
+                            request.relativePath to resolveCopyTarget(batch.items[index].path)
+                        }.toMap()
                         val result = archiveCoordinator.transferBatch(
                             entries = batch.requestEntries,
                             destinationRootPath = destFileSimpleInfo.path,
                             onFileBytes = { relativePath, bytes ->
                                 ensureRunning()
-                                val targetPath = destFileSimpleInfo.path + "/" + relativePath
+                                val targetPath = targetByRelative[relativePath] ?: destFileSimpleInfo.path
                                 val total = batch.requestEntries
                                     .firstOrNull { request -> request.relativePath == relativePath }
                                     ?.size
@@ -947,7 +997,7 @@ data class Device(
                             result.exceptionOrNull()?.completedArchiveTransferResult()?.completedRelativePaths.orEmpty()
                         batch.items.forEachIndexed { index, entry ->
                             val relativePath = batch.requestEntries[index].relativePath
-                            val targetPath = destFileSimpleInfo.path + "/" + relativePath
+                            val targetPath = targetByRelative[relativePath] ?: resolveCopyTarget(entry.path)
                             if (relativePath in completed) {
                                 taskState.finishRuntimeByteItem(task, targetPath, entry.size)
                                 recordEntryResult(true, targetPath)
@@ -957,7 +1007,10 @@ data class Device(
                             }
                         }
                     }
-                    fallbackFiles += archiveSelection.remainingItems
+                    archiveSelection.remainingItems.forEach { entry ->
+                        resolveCopyTarget(entry.path)
+                        fallbackFiles += entry
+                    }
                 } else {
                     fallbackFiles += files
                 }

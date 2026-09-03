@@ -3,9 +3,12 @@ package com.folderspan.service.http.client
 import com.folderspan.utils.FileAccessPermission
 import com.folderspan.data.file.FileProtocol
 import com.folderspan.data.file.FileSimpleInfo
+import com.folderspan.exception.AuthorityException
 import com.folderspan.extensions.*
 import com.folderspan.service.data.*
+import com.folderspan.service.network.isUnsafeRemoteListEntry
 import com.folderspan.service.operation.*
+import com.folderspan.ui.state.file.resolveDirectoryCopyTargetPath
 import com.folderspan.ui.state.main.*
 import com.folderspan.utils.FileUtils
 import com.folderspan.utils.LogKit
@@ -93,8 +96,42 @@ internal class PathRouteTransferClient(
             ensureCopyActive(task, srcFileSimpleInfo, destFileSimpleInfo)
         }
 
+        fun sourceCopySeparator(): String {
+            return if (srcFileSimpleInfo.protocol == FileProtocol.Local) {
+                PathUtils.getPathSeparator().ifBlank { "/" }
+            } else {
+                "/"
+            }
+        }
+
+        fun destCopySeparator(): String {
+            return if (destFileSimpleInfo.protocol == FileProtocol.Local) {
+                PathUtils.getPathSeparator().ifBlank { "/" }
+            } else {
+                "/"
+            }
+        }
+
+        fun resolveCopyTarget(sourcePath: String): String {
+            return resolveDirectoryCopyTargetPath(
+                sourceRoot = srcFileSimpleInfo.path,
+                sourcePath = sourcePath,
+                destRoot = destFileSimpleInfo.path,
+                sourceSeparator = sourceCopySeparator(),
+                destSeparator = destCopySeparator(),
+                destIsLocal = destFileSimpleInfo.protocol == FileProtocol.Local,
+            )
+        }
+
+        fun rejectUnsafeListEntries(entries: List<FileSimpleInfo>) {
+            if (entries.any { entry -> isUnsafeRemoteListEntry(entry.name, entry.path) }) {
+                throw AuthorityException(AppStrings.ui_remote_path_invalid)
+            }
+        }
+
         fun recordRejectedEntry(entry: FileSimpleInfo, error: Throwable) {
-            val targetPath = destFileSimpleInfo.path + entry.path.removePrefix(srcFileSimpleInfo.path)
+            val targetPath = runCatching { resolveCopyTarget(entry.path) }
+                .getOrDefault(destFileSimpleInfo.path)
             val message = error.message.orEmpty().ifBlank { AppStrings.file_symbolic_link_copy_not_supported }
             markCopyFailure(
                 srcPath = entry.path,
@@ -173,6 +210,7 @@ internal class PathRouteTransferClient(
                             request = ListRequest(directory.path),
                             batchId = "path-copy-scan:${task.key}",
                         ).map { entries ->
+                            rejectUnsafeListEntries(entries)
                             entries.map { entry ->
                                 entry.withCopy(protocol = FileProtocol.Device, protocolId = srcFileSimpleInfo.protocolId)
                             }
@@ -486,6 +524,9 @@ internal class PathRouteTransferClient(
 
         try {
             traversalEntries = collectSourceTraversalEntries()
+            traversalEntries.forEach { entry ->
+                resolveCopyTarget(entry.path)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -527,7 +568,7 @@ internal class PathRouteTransferClient(
                 }
 
                 val directoryTargets = directories.map { entry ->
-                    entry to (destFileSimpleInfo.path + entry.path)
+                    entry to resolveCopyTarget(entry.path)
                 }
                 for (chunk in directoryTargets.chunked(30)) {
                     ensureActive()
@@ -537,7 +578,7 @@ internal class PathRouteTransferClient(
                             taskState.putCreatingFolderProgress(task, targetPath)
                             val result = FileUtils.createFolder(FileAccessPermission.Allowed, targetPath)
                             if (result.isSuccess && result.getOrDefault(false)) {
-                                recordEntrySuccess(srcFileSimpleInfo.path + entry.path, targetPath, true)
+                                recordEntrySuccess(entry.path, targetPath, true)
                             } else {
                                 recordEntryFailure(
                                     targetPath,
@@ -557,7 +598,7 @@ internal class PathRouteTransferClient(
                                 ensureActive()
                                 val (entry, targetPath) = chunk.getOrNull(index) ?: return@forEachIndexed
                                 if (item.isSuccess && item.getOrDefault(false)) {
-                                    recordEntrySuccess(srcFileSimpleInfo.path + entry.path, targetPath, true)
+                                    recordEntrySuccess(entry.path, targetPath, true)
                                 } else {
                                     recordEntryFailure(
                                         targetPath,
@@ -583,16 +624,16 @@ internal class PathRouteTransferClient(
 
         suspend fun copyFileEntry(file: FileSimpleInfo) {
             ensureActive()
-            val targetPath = destFileSimpleInfo.path + file.path
+            val targetPath = resolveCopyTarget(file.path)
             val result = writeBytes(
                 task,
-                srcFileSimpleInfo,
-                destFileSimpleInfo,
-                file,
+                srcFileSimpleInfo.withCopy(path = file.path),
+                destFileSimpleInfo.withCopy(path = targetPath),
+                file.withCopy(path = ""),
                 sharedTransferSemaphore = deviceTransferSemaphore,
             )
             if (result.getOrNull() == true) {
-                recordEntrySuccess(srcFileSimpleInfo.path + file.path, targetPath, false)
+                recordEntrySuccess(file.path, targetPath, false)
             } else {
                 recordEntryFailure(
                     targetPath,
@@ -613,9 +654,6 @@ internal class PathRouteTransferClient(
             if (rawEntries.isEmpty()) return
 
             val normalizedEntries = rawEntries
-                .map { item ->
-                    item.withCopy(path = item.path.replaceFirst(srcFileSimpleInfo.path, ""))
-                }
                 .sortedWith(
                     compareBy<FileSimpleInfo> { item -> !item.isDirectory }
                         .thenBy { item -> item.path.pathLevel() }

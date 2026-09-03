@@ -17,6 +17,8 @@ import com.folderspan.service.operation.resolveTraversalParallelism
 import com.folderspan.service.operation.resolveTraversalRuntimeMaxParallelism
 import com.folderspan.utils.FileAccessPermission
 import com.folderspan.utils.PathUtils
+import com.folderspan.utils.SensitiveFileAccessPolicy
+import com.folderspan.utils.isPathInsideRootLexically
 import kotlinx.coroutines.CancellationException
 
 internal const val STREAM_NETWORK_PROGRESS_BLOCK_SIZE = 1024L * 1024L
@@ -103,6 +105,81 @@ internal fun resolveRemoteCopyPath(
         throw AuthorityException(AppStrings.ui_download_path_exceeds_the_target_directory)
     }
     return resolved
+}
+
+internal fun resolveLocalCopyPath(
+    sourceRoot: String,
+    sourcePath: String,
+    destRoot: String,
+    sourceSeparator: String,
+): String {
+    val srcSeparator = sourceSeparator.ifBlank { PathUtils.getPathSeparator() }
+    val localSeparator = PathUtils.getPathSeparator().ifBlank { "/" }
+    if (containsUnsafeNetworkPathSegment(destRoot.replace(localSeparator, "/").replace('\\', '/'))) {
+        throw AuthorityException(AppStrings.ui_remote_path_invalid)
+    }
+    val srcRoot = if (sourceRoot.endsWith(srcSeparator)) sourceRoot else sourceRoot + srcSeparator
+    val relativeRaw = sourcePath.removePrefix(srcRoot).replace(srcSeparator, "/")
+    if (relativeRaw.isBlank() || relativeRaw == sourcePath) {
+        throw AuthorityException(AppStrings.ui_remote_path_invalid)
+    }
+    if (containsUnsafeNetworkPathSegment(relativeRaw)) {
+        throw AuthorityException(AppStrings.ui_remote_path_invalid)
+    }
+    val relative = try {
+        FolderSpanArchiveCodec.normalizeRelativePath(
+            relativeRaw.replace('\\', '/').trim('/'),
+        )
+    } catch (_: IllegalArgumentException) {
+        throw AuthorityException(AppStrings.ui_remote_path_invalid)
+    }
+    val resolved = FolderSpanArchiveCodec.buildTargetPath(
+        rootPath = destRoot,
+        relativePath = relative,
+        separator = localSeparator,
+    )
+    if (!isPathInsideRootLexically(destRoot, resolved, localSeparator)) {
+        throw AuthorityException(AppStrings.ui_download_path_exceeds_the_target_directory)
+    }
+    if (
+        PathUtils.exists(FileAccessPermission.Allowed, destRoot) &&
+        !PathUtils.isPathWithinRoot(
+            FileAccessPermission.Allowed,
+            destRoot,
+            resolved,
+            allowNonExistentLeaf = true,
+        )
+    ) {
+        throw AuthorityException(AppStrings.ui_download_path_exceeds_the_target_directory)
+    }
+    SensitiveFileAccessPolicy.deniedException(resolved)?.let { error -> throw error }
+    return resolved
+}
+
+internal fun resolveDirectoryCopyTargetPath(
+    sourceRoot: String,
+    sourcePath: String,
+    destRoot: String,
+    sourceSeparator: String,
+    destSeparator: String,
+    destIsLocal: Boolean,
+): String {
+    return if (destIsLocal) {
+        resolveLocalCopyPath(
+            sourceRoot = sourceRoot,
+            sourcePath = sourcePath,
+            destRoot = destRoot,
+            sourceSeparator = sourceSeparator,
+        )
+    } else {
+        resolveRemoteCopyPath(
+            sourceRoot = sourceRoot,
+            sourcePath = sourcePath,
+            destRoot = destRoot,
+            sourceSeparator = sourceSeparator,
+            destSeparator = destSeparator,
+        )
+    }
 }
 
 internal fun streamNetworkProgressBlocks(totalBytes: Long): Int {
