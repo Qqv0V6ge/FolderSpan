@@ -166,7 +166,7 @@ private fun ZoomablePreviewImage(
 ) {
     var scale by remember { mutableFloatStateOf(IMAGE_PREVIEW_MIN_SCALE) }
     var offset by remember { mutableStateOf(Offset.Zero) }
-    val transformableState = rememberTransformableState { zoomChange, panChange, _ ->
+    val transformableState = rememberTransformableState { _, zoomChange, panChange, _ ->
         scale = coerceImagePreviewScale(scale * zoomChange)
         offset = imagePreviewOffsetAfterTransform(scale, offset, panChange)
     }
