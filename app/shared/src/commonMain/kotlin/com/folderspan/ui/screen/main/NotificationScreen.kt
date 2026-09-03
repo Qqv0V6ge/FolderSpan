@@ -31,6 +31,7 @@ import com.folderspan.extensions.timestampToLocalDateTime
 import com.folderspan.notification.*
 import com.folderspan.pro.domain.model.AccountNotification
 import com.folderspan.pro.domain.model.Announcement
+import com.folderspan.pro.presentation.screen.feedback.ErrorLogFeedbackLaunch
 import com.folderspan.service.data.SocketDevice
 import com.folderspan.service.http.client.HttpRouteClientManager.Companion.CONNECT_TIMEOUT
 import com.folderspan.ui.components.combinedClickableWithContextClick
@@ -90,7 +91,7 @@ private class LegacyNotificationScreen : AppScreenRoute {
                 notificationState.markAsRead(target.id)
             }
             notificationState.consumePendingOpenRequestId(requestId)
-            openNotificationDetail(navigator, target)
+            openLocalNotification(navigator, target)
         }
 
         val filteredNotifications = when (selectedFilter) {
@@ -415,7 +416,7 @@ private class LegacyNotificationScreen : AppScreenRoute {
                                             StartupPermissionReminderCoordinator.markReminderHandled()
                                             navigator.pushSafe(PermissionSettingsScreen())
                                         } else {
-                                            openNotificationDetail(navigator, notification)
+                                            openLocalNotification(navigator, notification)
                                         }
                                     }
                                 },
@@ -542,6 +543,25 @@ internal fun openNotificationDetail(
 ) {
     navigator.pushSafe(NotificationDetailScreen(notification))
 }
+
+internal fun openLocalNotification(
+    navigator: AppNavigator,
+    notification: Notification,
+) {
+    if (!shouldOpenLocalNotificationDirectly(notification)) {
+        openNotificationDetail(navigator, notification)
+        return
+    }
+    ErrorLogFeedbackLaunch.offer(
+        ErrorLogReporter.consumePendingFeedback(
+            RequestNotificationFactory.errorLogSummary(notification.metadata),
+        ),
+    )
+    navigator.pushSafe(AppNotificationRouteScreenFactory().feedbackForm())
+}
+
+internal fun shouldOpenLocalNotificationDirectly(notification: Notification): Boolean =
+    RequestNotificationFactory.isErrorLogMetadata(notification.metadata)
 
 internal fun openAccountNotificationDetail(
     navigator: AppNavigator,

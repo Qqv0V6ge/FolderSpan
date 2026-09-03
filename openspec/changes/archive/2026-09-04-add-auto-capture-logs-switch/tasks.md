@@ -40,6 +40,8 @@
 
 ## 6. Verification
 
-- [x] 6.1 `./gradlew :core:jvmTest :proMain:jvmTest :app:shared:jvmTest` — 本变更相关测试通过。全量 `:core:jvmTest` 另有既有失败 `AndroidViewIntentSecurityTest`（与本次无关）
+- [x] 6.1 `./gradlew :core:jvmTest :proMain:jvmTest :app:shared:jvmTest` — 本变更相关测试通过。全量 `:core:jvmTest` 另有既有失败 `AndroidViewIntentSecurityTest`；全量 `:proMain:jvmTest` 另有既有失败 `ProNetworkHeadersTest.gatewayBaseUrlComesFromBuildConfigAndUsesHttps` 与 `ProfileAvatarControlTest.editProfilePageDoesNotRepeatTheAccountSummaryCardOrAvatarHeading`（均与本次无关）
 - [x] 6.2 `openspec validate add-auto-capture-logs-switch --strict`
-- [ ] 6.3 Manual: About switch on → trigger a logged error → notification → Feedback → ticket has `.log`; switch off → error does not notify; crash with capture on shows Feedback
+- [x] 6.3 Manual: About switch on → trigger a logged error → notification → Feedback → ticket has `.log`; switch off → error does not notify; crash with capture on shows Feedback
+  - iPhone 17 Pro（iOS 26.5）模拟器实测：开启后 TLS 启动错误产生 `Error detected`，通知时间线点按直达 Feedback 的登录门；开启态崩溃页显示 Feedback；关闭后同一错误仅保留原业务通知，不再产生 `Error detected`，捕获日志文件也被清除；关闭态崩溃页不显示 Feedback。
+  - 未登录模拟器不向后端创建真实工单；提交后上传 `folderspan-error.log`（且不超过 10 MiB）由 `FeedbackViewModelTest.launchPayloadPrefillsContentAndUploadsLogAfterSubmit` 契约测试验证。

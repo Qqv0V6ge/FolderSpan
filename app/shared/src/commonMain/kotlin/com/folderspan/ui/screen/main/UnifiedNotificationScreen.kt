@@ -410,11 +410,13 @@ class NotificationScreen internal constructor(
             val target = notificationState.findByRequestId(requestId) ?: return@LaunchedEffect
             if (!target.isRead) notificationState.markAsRead(target.id)
             notificationState.consumePendingOpenRequestId(requestId)
-            if (splitPaneActive) {
+            if (shouldOpenLocalNotificationDirectly(target)) {
+                openLocalNotification(navigator, target)
+            } else if (splitPaneActive) {
                 selectedTab = NotificationTab.Local
                 detailKey = UnifiedNotificationKey.Local(target.id)
             } else {
-                openNotificationDetail(navigator, target)
+                openLocalNotification(navigator, target)
             }
         }
 
@@ -490,10 +492,12 @@ class NotificationScreen internal constructor(
                     if (RequestNotificationFactory.isPermissionReminderMetadata(notification.metadata)) {
                         StartupPermissionReminderCoordinator.markReminderHandled()
                         navigator.pushSafe(PermissionSettingsScreen())
+                    } else if (shouldOpenLocalNotificationDirectly(notification)) {
+                        openLocalNotification(navigator, notification)
                     } else if (showDetailPane) {
                         detailKey = item.key
                     } else {
-                        openNotificationDetail(navigator, notification)
+                        openLocalNotification(navigator, notification)
                     }
                 }
 

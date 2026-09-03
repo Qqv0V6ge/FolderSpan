@@ -5,7 +5,6 @@ import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.channels.ClosedReceiveChannelException
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.newSingleThreadContext
@@ -18,7 +17,6 @@ internal suspend fun <T> consumeUploadChunksBlocking(
 ): T {
     val producerContext = newSingleThreadContext("network-upload-source")
     val chunks = Channel<ByteArray>(capacity = 1)
-    @Volatile var producerError: Throwable? = null
     val producer = CoroutineScope(producerContext + SupervisorJob()).launch {
         try {
             while (isActive) {
@@ -28,19 +26,15 @@ internal suspend fun <T> consumeUploadChunksBlocking(
             }
             chunks.close()
         } catch (error: Throwable) {
-            producerError = error
             chunks.close(error)
         }
     }
     try {
         return block {
             runBlocking {
-                try {
-                    chunks.receive()
-                } catch (_: ClosedReceiveChannelException) {
-                    producerError?.let { throw it }
-                    null
-                }
+                val result = chunks.receiveCatching()
+                result.exceptionOrNull()?.let { throw it }
+                result.getOrNull()
             }
         }
     } finally {

@@ -5,8 +5,10 @@ import com.folderspan.notification.RequestNotificationFactory
 import com.folderspan.pro.domain.model.AccountNotification
 import com.folderspan.pro.domain.model.Announcement
 import com.folderspan.pro.domain.model.UserNotificationStatus
+import com.folderspan.pro.presentation.screen.feedback.ErrorLogFeedbackLaunch
 import com.folderspan.ui.navigation.AppRoute
 import com.folderspan.ui.navigation.AppRoutePayloadStore
+import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.navigation.MutableAppNavigator
 import com.folderspan.ui.navigation.pushSafe
 import com.folderspan.ui.state.main.Notification
@@ -233,6 +235,41 @@ class NotificationScreenNavigationTest {
         val screen = assertIs<NotificationDetailScreen>(AppRoutePayloadStore.resolve(route))
         assertEquals(notification, screen.notification)
         navigator.popToRoot()
+    }
+
+    @Test
+    fun openErrorLogNotificationFromTimelineStartsFeedbackWithPendingPayload() {
+        val notification = RequestNotificationFactory.buildErrorLogNotification(
+            summary = "Captured failure",
+        ).notification
+        val navigator = MutableAppNavigator(AppRoute.Home)
+        ErrorLogFeedbackLaunch.pending = null
+
+        try {
+            openLocalNotification(navigator, notification)
+
+            val route = assertIs<AppRoute.Payload>(navigator.currentRoute)
+            val screen = assertIs<AppScreenRoute>(AppRoutePayloadStore.resolve(route))
+            assertTrue(screen.routeKey.contains("ProFeedbackRoute"))
+            assertEquals("Captured failure", ErrorLogFeedbackLaunch.pending?.summary)
+        } finally {
+            navigator.popToRoot()
+            ErrorLogFeedbackLaunch.pending = null
+        }
+    }
+
+    @Test
+    fun errorLogNotificationBypassesSplitDetailPane() {
+        val notification = RequestNotificationFactory.buildErrorLogNotification(
+            summary = "Captured failure",
+        ).notification
+        val appUpdate = RequestNotificationFactory.buildAppUpdateNotification(
+            version = "1.4.0",
+            link = "https://example.test/download",
+        ).notification
+
+        assertTrue(shouldOpenLocalNotificationDirectly(notification))
+        assertFalse(shouldOpenLocalNotificationDirectly(appUpdate))
     }
 
     @Test
