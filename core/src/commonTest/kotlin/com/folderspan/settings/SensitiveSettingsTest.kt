@@ -56,6 +56,28 @@ class SensitiveSettingsTest {
         assertFalse(settings.hasKey(SettingsUtils.KEY_CRYPTO_KEY))
         assertFalse(vault.contains(SettingsUtils.KEY_CRYPTO_KEY))
     }
+
+    @Test
+    fun assignedDeviceIdIsWriteOnce() {
+        val plaintext = createInMemorySettings()
+        val vault = MemoryStringSecretVault()
+        val settings = SensitiveSettings(plaintext, vault)
+
+        settings.putString(SettingsUtils.KEY_DEVICE_ID, "  ")
+        assertNull(settings.getStringOrNull(SettingsUtils.KEY_DEVICE_ID))
+        assertFalse(settings.hasKey(SettingsUtils.KEY_DEVICE_ID))
+
+        settings.putString(SettingsUtils.KEY_DEVICE_ID, "device-a")
+        settings.putString(SettingsUtils.KEY_DEVICE_ID, "device-b")
+        settings.putString(SettingsUtils.KEY_DEVICE_ID, "device-a")
+        settings.remove(SettingsUtils.KEY_DEVICE_ID)
+        settings.clear()
+
+        assertEquals("device-a", settings.getString(SettingsUtils.KEY_DEVICE_ID, ""))
+        assertEquals("device-a", vault.get(SettingsUtils.KEY_DEVICE_ID))
+        assertTrue(settings.hasKey(SettingsUtils.KEY_DEVICE_ID))
+        assertFalse(plaintext.hasKey(SettingsUtils.KEY_DEVICE_ID))
+    }
 }
 
 class SensitiveSettingKeysTest {
@@ -72,6 +94,60 @@ class SensitiveSettingKeysTest {
         assertFalse(SensitiveSettingKeys.isSensitive(SettingsUtils.KEY_FILE_SHARE_PORT))
         assertFalse(SensitiveSettingKeys.isSensitive("settings.web.secretVault.master"))
         assertFalse(SensitiveSettingKeys.isSensitive("settings.web.secretVault.values"))
+    }
+
+    @Test
+    fun assignedDeviceIdWritesAreIgnoredAfterFirstValue() {
+        assertNull(SensitiveSettingKeys.assignedDeviceId("  "))
+        assertEquals("device-a", SensitiveSettingKeys.assignedDeviceId(" device-a "))
+
+        assertFalse(
+            SensitiveSettingKeys.shouldIgnoreDeviceIdWrite(
+                SettingsUtils.KEY_DEVICE_ID,
+                existing = null,
+                incoming = "device-a",
+            ),
+        )
+        assertTrue(
+            SensitiveSettingKeys.shouldIgnoreDeviceIdWrite(
+                SettingsUtils.KEY_DEVICE_ID,
+                existing = null,
+                incoming = "  ",
+            ),
+        )
+        assertTrue(
+            SensitiveSettingKeys.shouldIgnoreDeviceIdWrite(
+                SettingsUtils.KEY_DEVICE_ID,
+                existing = "device-a",
+                incoming = "device-b",
+            ),
+        )
+        assertTrue(
+            SensitiveSettingKeys.shouldIgnoreDeviceIdWrite(
+                SettingsUtils.KEY_DEVICE_ID,
+                existing = "device-a",
+                incoming = "device-a",
+            ),
+        )
+        assertFalse(
+            SensitiveSettingKeys.shouldIgnoreDeviceIdWrite(
+                SettingsUtils.KEY_CRYPTO_KEY,
+                existing = "device-a",
+                incoming = "other",
+            ),
+        )
+        assertTrue(
+            SensitiveSettingKeys.shouldPreserveAssignedDeviceId(
+                SettingsUtils.KEY_DEVICE_ID,
+                "device-a",
+            ),
+        )
+        assertFalse(
+            SensitiveSettingKeys.shouldPreserveAssignedDeviceId(
+                SettingsUtils.KEY_DEVICE_ID,
+                "  ",
+            ),
+        )
     }
 }
 

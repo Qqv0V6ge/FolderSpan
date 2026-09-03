@@ -1,5 +1,6 @@
 package com.folderspan.settings
 
+import com.folderspan.utils.SettingsUtils
 import com.russhwolf.settings.Settings
 
 /**
@@ -20,11 +21,20 @@ internal class SensitiveSettings(
         get() = keys.size
 
     override fun clear() {
+        val deviceId = SensitiveSettingKeys.assignedDeviceId(
+            getStringOrNull(SettingsUtils.KEY_DEVICE_ID),
+        )
         vault.clear()
         plaintext.clear()
+        if (deviceId != null) {
+            vault.put(SettingsUtils.KEY_DEVICE_ID, deviceId)
+        }
     }
 
     override fun remove(key: String) {
+        if (SensitiveSettingKeys.shouldPreserveAssignedDeviceId(key, getStringOrNull(key))) {
+            return
+        }
         if (SensitiveSettingKeys.isSensitive(key)) {
             vault.remove(key)
         }
@@ -40,6 +50,9 @@ internal class SensitiveSettings(
     }
 
     override fun putString(key: String, value: String) {
+        if (SensitiveSettingKeys.shouldIgnoreDeviceIdWrite(key, getStringOrNull(key), value)) {
+            return
+        }
         if (SensitiveSettingKeys.isSensitive(key)) {
             vault.put(key, value)
             plaintext.remove(key)

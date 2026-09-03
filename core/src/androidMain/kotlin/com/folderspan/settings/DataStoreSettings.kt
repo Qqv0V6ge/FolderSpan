@@ -6,10 +6,12 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.folderspan.utils.SettingsUtils
 import com.google.crypto.tink.Aead
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import java.util.Base64
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "secure_settings")
 
@@ -28,21 +30,27 @@ class DataStoreSettings internal constructor(
 
     private fun encrypt(plaintext: String): String {
         val encrypted = aead.encrypt(plaintext.toByteArray(), null)
-        return android.util.Base64.encodeToString(encrypted, android.util.Base64.NO_WRAP)
+        return Base64.getEncoder().encodeToString(encrypted)
     }
 
     private fun decrypt(ciphertext: String): String {
-        val encrypted = android.util.Base64.decode(ciphertext, android.util.Base64.NO_WRAP)
+        val encrypted = Base64.getDecoder().decode(ciphertext)
         val decrypted = aead.decrypt(encrypted, null)
         return String(decrypted)
     }
 
     override fun clear() {
+        val deviceId = SensitiveSettingKeys.assignedDeviceId(
+            getStringOrNull(SettingsUtils.KEY_DEVICE_ID),
+        )
         synchronized(cacheLock) {
             runBlocking {
                 dataStore.edit { item -> item.clear() }
             }
             encryptedValues.clear()
+        }
+        if (deviceId != null) {
+            putString(SettingsUtils.KEY_DEVICE_ID, deviceId)
         }
     }
 
@@ -120,6 +128,9 @@ class DataStoreSettings internal constructor(
     }
 
     override fun putString(key: String, value: String) {
+        if (SensitiveSettingKeys.shouldIgnoreDeviceIdWrite(key, getStringOrNull(key), value)) {
+            return
+        }
         val encryptedValue = encrypt(value)
         synchronized(cacheLock) {
             runBlocking {
@@ -133,6 +144,9 @@ class DataStoreSettings internal constructor(
     }
 
     override fun remove(key: String) {
+        if (SensitiveSettingKeys.shouldPreserveAssignedDeviceId(key, getStringOrNull(key))) {
+            return
+        }
         synchronized(cacheLock) {
             runBlocking {
                 val prefKey = stringPreferencesKey(key)

@@ -72,7 +72,7 @@
 
 | Key/范围 | 原因 |
 |---|---|
-| `settings.deviceId` | 设备唯一标识，本机态。 |
+| `settings.deviceId` | 设备唯一标识，本机态。首次非空写入后写一次，覆盖、删除、清空设置都不能改掉已分配 ID。 |
 | `settings.crypto.*` | 本机金库中的凭据包装密钥副本；不以普通设置项同步。跨设备共用配置时走 `app.secrets.dataEncryptionKey`。 |
 | `settings.app.lastCrash`、`settings.app.lastSessionForeground` | 运行状态和诊断信息，不属于用户偏好。 |
 | `settings.file.remoteOpenDownloadDir` | 本机绝对路径，跨设备不可移植。 |
