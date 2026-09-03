@@ -40,6 +40,7 @@ import com.folderspan.service.http.server.SocketClientIPEnum
 import com.folderspan.service.http.server.getAllIPAddresses
 import com.folderspan.ui.components.dialog.TextFieldDialog
 import com.folderspan.ui.components.dialog.TaskInfoDialogContainer
+import com.folderspan.ui.components.model.StringListUiState
 import com.folderspan.ui.navigation.AppScreenRoute
 import com.folderspan.ui.screen.main.NotificationScreen
 import com.folderspan.ui.screen.main.ToolboxScreen
@@ -93,6 +94,13 @@ fun AppDrawerContainer() {
                 addresses = runCatching {
                     getAllIPAddresses(type = SocketClientIPEnum.ALL)
                 }.getOrDefault(emptyList()),
+                subnetOptions = StringListUiState(
+                    runCatching {
+                        appDrawerDeviceAddressInputPrefixes(
+                            getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP)
+                        )
+                    }.getOrDefault(emptyList())
+                ),
             )
         }
     }
@@ -287,6 +295,8 @@ fun AppDrawerContainer() {
     if (isDeviceAdd) {
         TextFieldDialog(
             AppStrings.ui_add_device, label = AppStrings.ui_ip_address_ip_address_port,
+            initText = localIpAddressState.subnetOptions.items.firstOrNull().orEmpty(),
+            optionsUiState = localIpAddressState.subnetOptions,
             verifyFun = { text ->
                 if (text.isEmpty()) {
                     Pair(true, AppStrings.ui_please_enter_ip_address_ip_address_port)
@@ -383,6 +393,7 @@ fun AppDrawerContainer() {
 private data class LocalIpAddressState(
     val isLoaded: Boolean = false,
     val addresses: List<String> = emptyList(),
+    val subnetOptions: StringListUiState = StringListUiState(),
 )
 
 data class AppDrawerAccountHeader(

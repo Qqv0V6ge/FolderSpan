@@ -929,6 +929,13 @@ class DeviceState : KoinComponent, AccountDeviceAutomation {
                     knownDevices = snapshotSocketDevices(DeviceTransportType.Session),
                     identify = ::identifyDeviceSessionEndpoint,
                 )
+                withContext(Dispatchers.Main) {
+                    upsertDiscoveredSocketDevice(
+                        socketDevices = socketDevices,
+                        device = socketDevice,
+                        browserWebRtcTransport = false,
+                    )
+                }
                 connect(socketDevice)
                 socketDevice
             }

@@ -7,7 +7,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.window.PopupProperties
 import com.folderspan.ui.components.model.StringListUiState
@@ -44,6 +46,14 @@ fun EditableExposedDropdownMenu(
 ) {
     var expanded by remember { mutableStateOf(false) }
     var shouldFilter by remember { mutableStateOf(false) }
+    var textFieldValue by remember {
+        mutableStateOf(TextFieldValue(text = value, selection = TextRange(value.length)))
+    }
+    LaunchedEffect(value) {
+        if (textFieldValue.text != value) {
+            textFieldValue = TextFieldValue(text = value, selection = TextRange(value.length))
+        }
+    }
     val menuAnchorType = if (readOnly) {
         ExposedDropdownMenuAnchorType.PrimaryNotEditable
     } else {
@@ -64,10 +74,12 @@ fun EditableExposedDropdownMenu(
         TextField(
             label = label,
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-            value = value,
+            value = textFieldValue,
             onValueChange = { newValue ->
+                textFieldValue = newValue
                 shouldFilter = true
-                onValueChange(newValue)
+                expanded = true
+                onValueChange(newValue.text)
             },
             modifier = modifier.menuAnchor(menuAnchorType, enabled),
             enabled = enabled,
@@ -104,6 +116,10 @@ fun EditableExposedDropdownMenu(
                         onClick = {
                             if (!isOptionEnabled) return@DropdownMenuItem
                             shouldFilter = false
+                            textFieldValue = TextFieldValue(
+                                text = selectionOption,
+                                selection = TextRange(selectionOption.length),
+                            )
                             onValueChange(selectionOption)
                             expanded = false
                         },

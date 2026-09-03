@@ -32,6 +32,8 @@ import com.folderspan.data.file.FileInfo
 import com.folderspan.data.file.FileSimpleInfo
 import com.folderspan.extensions.*
 import com.folderspan.ui.components.file.FileIcon
+import com.folderspan.ui.components.menu.EditableExposedDropdownMenu
+import com.folderspan.ui.components.model.StringListUiState
 import com.folderspan.ui.state.file.FileOperation
 import com.folderspan.ui.state.file.FileOperationType
 import com.folderspan.ui.state.file.FilePropertyScanIssue
@@ -689,61 +691,72 @@ fun TextFieldDialog(
     title: String,
     label: String = "",
     initText: String = "",
+    optionsUiState: StringListUiState? = null,
     leadingIcon: @Composable (() -> Unit)? = null,
     verifyFun: (String) -> Pair<Boolean, String> = { _ -> Pair(false, "") },
     onCancel: (String) -> Unit
 ) {
-    var textFieldValue by remember {
-        mutableStateOf(
-            TextFieldValue(
-                text = initText,
-                selection = TextRange(initText.length) // 光标位置在文本末尾
-            )
-        )
-    }
+    var text by remember(initText) { mutableStateOf(initText) }
     val focusRequester = remember { FocusRequester() }
-    val verify = remember(textFieldValue.text, verifyFun) {
-        verifyFun(textFieldValue.text)
+    val verify = remember(text, verifyFun) {
+        verifyFun(text)
     }
 
     AlertDialog(
         title = { Text(title) },
         text = {
-            TextField(
-                value = textFieldValue,
-                onValueChange = { item ->  textFieldValue = item },
-                label = { Text(label) },
-                isError = verify.first,
-                modifier = Modifier.focusRequester(focusRequester),
-                leadingIcon = leadingIcon,
-                trailingIcon = {
-                    if (textFieldValue.text.isNotEmpty()) {
-                        IconButton({
-                            textFieldValue = TextFieldValue(
-                                text = "",
-                                selection = TextRange(0)
-                            )
-                        }) {
-                            Icon(Icons.Default.Close, null)
+            if (optionsUiState == null) {
+                TextField(
+                    value = text,
+                    onValueChange = { item -> text = item },
+                    label = { Text(label) },
+                    isError = verify.first,
+                    modifier = Modifier.focusRequester(focusRequester),
+                    leadingIcon = leadingIcon,
+                    trailingIcon = {
+                        if (text.isNotEmpty()) {
+                            IconButton({ text = "" }) {
+                                Icon(Icons.Default.Close, null)
+                            }
                         }
-                    }
-                },
-                supportingText = {
-                    if (verify.first) {
-                        Text(
-                            modifier = Modifier.fillMaxWidth(),
-                            text = verify.second,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
-                },
-            )
+                    },
+                    supportingText = {
+                        if (verify.first) {
+                            Text(
+                                modifier = Modifier.fillMaxWidth(),
+                                text = verify.second,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    },
+                )
+            } else {
+                EditableExposedDropdownMenu(
+                    optionsUiState = optionsUiState,
+                    value = text,
+                    onValueChange = { item -> text = item },
+                    label = { Text(label) },
+                    isError = verify.first,
+                    modifier = Modifier.focusRequester(focusRequester),
+                    leadingIcon = leadingIcon,
+                    supportingText = {
+                        if (verify.first) {
+                            Text(
+                                modifier = Modifier.fillMaxWidth(),
+                                text = verify.second,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    },
+                    singleLine = true,
+                )
+            }
         },
         onDismissRequest = {},
         confirmButton = {
             TextButton(
-                { onCancel(textFieldValue.text) },
-                enabled = textFieldValue.text.isNotEmpty() && !verify.first
+                { onCancel(text) },
+                enabled = text.isNotEmpty() && !verify.first
             ) {
                 Text(AppStrings.ui_confirm)
             }

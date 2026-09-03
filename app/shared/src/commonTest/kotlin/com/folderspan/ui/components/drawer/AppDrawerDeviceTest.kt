@@ -6,6 +6,7 @@ import com.folderspan.service.data.ConnectType
 import com.folderspan.service.data.DeviceTransportType
 import com.folderspan.service.data.SocketDevice
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -24,6 +25,16 @@ class AppDrawerDeviceTest {
     @Test
     fun appDrawerDeviceNetworkActionsVisible_returnsTrueForBrowserWithIpAddresses() {
         assertTrue(appDrawerDeviceNetworkActionsVisible(DeviceType.JS, listOf("192.168.1.8")))
+    }
+
+    @Test
+    fun deviceAddressSuggestionsShowAllIpv4Subnets() {
+        assertEquals(
+            listOf("192.168.1.", "10.0.0."),
+            appDrawerDeviceAddressInputPrefixes(
+                listOf("192.168.1.8", "[2001:db8::1]", "10.0.0.4", "192.168.1.20")
+            )
+        )
     }
 
     @Test

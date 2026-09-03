@@ -64,6 +64,13 @@ internal fun appDrawerDeviceNetworkActionsVisible(
     return platformType.usesTriggeredDeviceDiscovery() && ipAddresses.any { item -> item.isNotBlank() }
 }
 
+internal fun appDrawerDeviceAddressInputPrefixes(addresses: List<String>): List<String> =
+    addresses.mapNotNull { address ->
+        address.takeIf { item -> item.count { char -> char == '.' } == 3 }
+            ?.substringBeforeLast('.')
+            ?.plus(".")
+    }.distinct()
+
 // 通用的设备状态更新函数
 private fun updateDeviceStateAndConnect(
     deviceState: DeviceState,
