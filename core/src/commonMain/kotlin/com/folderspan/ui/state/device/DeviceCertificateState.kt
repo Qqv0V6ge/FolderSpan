@@ -244,6 +244,8 @@ class DeviceCertificateState(private val database: FolderSpanDatabase) {
             if (item.useAll != true || !isChildPermissionPath(normalizedPath, permissionPath)) {
                 return@firstOrNull false
             }
+            val boundaryRoot = permissionBoundaryRoot(normalizedPath, permissionPath)
+                ?: return@firstOrNull false
 
             // Denied 仅用于调用方明确禁止文件系统探测的场景；授权后的普通外部路径使用
             // Allowed，以便校验根目录边界和符号链接安全性。
@@ -254,12 +256,12 @@ class DeviceCertificateState(private val database: FolderSpanDatabase) {
             val terminalLinkOperation =
                 permission in setOf("remove", "rename") && PathUtils.isSymbolicLink(fileAccessPermission, normalizedPath)
             val terminalLinkParentIsSafe = terminalLinkOperation && PathUtils.isPathWithinRoot(fileAccessPermission,
-                rootPath = permissionPath,
+                rootPath = boundaryRoot,
                 targetPath = parentPermissionPath(normalizedPath),
                 allowNonExistentLeaf = false,
             )
             terminalLinkParentIsSafe || PathUtils.isPathWithinRoot(fileAccessPermission,
-                rootPath = permissionPath,
+                rootPath = boundaryRoot,
                 targetPath = normalizedPath,
                 allowNonExistentLeaf = permission == "write" || permission == "rename",
             )
@@ -374,9 +376,8 @@ class DeviceCertificateState(private val database: FolderSpanDatabase) {
     }
 
     private fun isChildPermissionPath(path: String, permissionPath: String): Boolean {
-        if (permissionPath == "/" || permissionPath == "\\") {
-            return path.startsWith(permissionPath)
-        }
+        if (permissionPath == "/") return path.startsWith(permissionPath)
+        if (permissionPath == "\\") return permissionBoundaryRoot(path, permissionPath) != null
         val separator = if (permissionPath.contains('\\')) "\\" else "/"
         val root = permissionPath.trimEnd('/', '\\')
         return path.startsWith(root + separator)
@@ -446,6 +447,14 @@ class DeviceCertificateState(private val database: FolderSpanDatabase) {
         }
         return currentFingerprints + (token to fingerprint.copy(deviceId = deviceId))
     }
+}
+
+internal fun permissionBoundaryRoot(path: String, permissionPath: String): String? {
+    if (permissionPath != "\\") return permissionPath
+    if (path.length >= 3 && path[0].isLetter() && path[1] == ':' && path[2] == '\\') {
+        return path.substring(0, 3)
+    }
+    return "\\".takeIf { path.startsWith(it) }
 }
 
 data class DeviceTokenFingerprint(
