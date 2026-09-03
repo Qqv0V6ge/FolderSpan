@@ -9,19 +9,20 @@
 - `app/iosApp/iosApp`：iOS 入口工程（用 Xcode 管理）。
 - `core/`：共享领域/数据逻辑。核心代码在 `core/src/commonMain/kotlin`，SQLDelight schema 在 `core/src/commonMain/sqldelight`，资源在 `core/src/commonMain/composeResources`。
 - `proMain/`：独立的 Pro Kotlin Multiplatform 模块。共享源码位于 `proMain/kotlin`，并依赖 `:core`。
-- `server/`：保留的服务端模块骨架，包含相关文档与配置；当前不包含源码实现。
 - 构建产物位于 `build/`、各模块 `build/` 和 `kotlin-js-store/`（自动生成）。
 
 ## 构建、测试与开发命令
-使用 Gradle Wrapper（macOS/Linux 为 `./gradlew`，Windows 为 `gradlew.bat`）。
+使用 Gradle Wrapper（macOS/Linux 为 `./gradlew`，Windows 为 `gradlew.bat`）。Agent 执行 Gradle 命令时必须添加 `--no-daemon`，避免任务结束后保留 Gradle 守护进程。
 ```bash
-./gradlew :app:androidApp:assembleDebug                # Android debug APK
-./gradlew :app:desktopApp:run                          # Desktop (JVM) app
-./gradlew :app:webApp:wasmJsBrowserDevelopmentRun      # Web (Wasm)
-./gradlew :app:webApp:jsBrowserDevelopmentRun          # Web (JS)
-./gradlew :core:jvmTest                                # Core JVM tests
-./gradlew :app:shared:jvmTest                          # Shared UI JVM tests
+./gradlew --no-daemon :app:androidApp:assembleDebug                # Android debug APK
+./gradlew --no-daemon :app:desktopApp:run                          # Desktop (JVM) app
+./gradlew --no-daemon :app:webApp:wasmJsBrowserDevelopmentRun      # Web (Wasm)
+./gradlew --no-daemon :app:webApp:jsBrowserDevelopmentRun          # Web (JS)
+./gradlew --no-daemon :core:jvmTest                                # Core JVM tests
+./gradlew --no-daemon :app:shared:jvmTest                          # Shared UI JVM tests
 ```
+- 每次 Gradle 任务完成、失败或被中断后，必须等待并确认本次启动的 `gradlew` 及其子进程已经退出；对于 `run`、浏览器开发服务器等常驻任务，结束验证后先发送 `SIGINT`，必要时再发送 `SIGTERM`，不得遗留应用、开发服务器或 Gradle 进程。
+- 仅清理本次命令对应的进程树；禁止使用无范围限制的 `pkill`、`killall` 等命令，以免终止用户或其他 Agent 正在执行的构建。
 iOS 通过 Xcode 打开 `app/iosApp/` 并运行。
 
 ## 编码风格与命名规范
