@@ -109,10 +109,10 @@ object SettingsUtils {
         SyncableSetting(KEY_FILE_SHARE_AUTO_AUTHORIZE_ROLE_ID, SettingValueType.Long, "2"),
         SyncableSetting(KEY_EASY_FILE_SHARE_PORT, SettingValueType.Int, "1204"),
         SyncableSetting(KEY_EASY_FILE_SHARE_AUTO_START, SettingValueType.Boolean, "false"),
-        SyncableSetting(KEY_EASY_FILE_SHARE_AUTO_START_ON_OPEN, SettingValueType.Boolean, "false"),
+        SyncableSetting(KEY_EASY_FILE_SHARE_AUTO_START_ON_OPEN, SettingValueType.Boolean, "true"),
         SyncableSetting(KEY_EASY_FILE_SHARE_SHARE_PATHS, SettingValueType.StringList, "[]"),
         SyncableSetting(KEY_EASY_FILE_SHARE_AUTO_STOP_ON_EXIT, SettingValueType.Boolean, "false"),
-        SyncableSetting(KEY_EASY_FILE_SHARE_AUTO_APPROVE, SettingValueType.Boolean, "false"),
+        SyncableSetting(KEY_EASY_FILE_SHARE_AUTO_APPROVE, SettingValueType.Boolean, "true"),
         SyncableSetting(KEY_EASY_FILE_SHARE_PASSWORD_ACCESS, SettingValueType.Boolean, "false"),
         SyncableSetting(KEY_EASY_FILE_SHARE_ENCRYPTION, SettingValueType.Boolean, "false"),
         SyncableSetting(KEY_EASY_FILE_SHARE_HIDE_FILE, SettingValueType.Boolean, "false"),
@@ -388,7 +388,7 @@ object EasyFileShareSettings {
      * 检查打开页面时是否自动启动
      */
     fun isAutoStartOnOpen(): Boolean {
-        return settings.getBoolean(SettingsUtils.KEY_EASY_FILE_SHARE_AUTO_START_ON_OPEN, false)
+        return settings.getBoolean(SettingsUtils.KEY_EASY_FILE_SHARE_AUTO_START_ON_OPEN, true)
     }
 
     /**
@@ -405,7 +405,7 @@ object EasyFileShareSettings {
      * 获取自动允许设置
      */
     fun getAutoApprove(): Boolean {
-        return settings.getBoolean(SettingsUtils.KEY_EASY_FILE_SHARE_AUTO_APPROVE, false)
+        return settings.getBoolean(SettingsUtils.KEY_EASY_FILE_SHARE_AUTO_APPROVE, true)
     }
 
     /**

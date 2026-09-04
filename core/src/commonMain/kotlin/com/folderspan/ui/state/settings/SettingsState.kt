@@ -108,7 +108,7 @@ class SettingsState(
     val easyFileShareAutoStart = _easyFileShareAutoStart.asStateFlow()
 
     private val _easyFileShareAutoStartOnOpen =
-        MutableStateFlow(settings.getBoolean(KEY_EASY_FILE_SHARE_AUTO_START_ON_OPEN, false))
+        MutableStateFlow(settings.getBoolean(KEY_EASY_FILE_SHARE_AUTO_START_ON_OPEN, true))
     val easyFileShareAutoStartOnOpen = _easyFileShareAutoStartOnOpen.asStateFlow()
 
     private val _easyFileShareSharePaths =
@@ -120,7 +120,7 @@ class SettingsState(
     val easyFileShareAutoStopOnExit = _easyFileShareAutoStopOnExit.asStateFlow()
 
     private val _easyFileShareAutoApprove =
-        MutableStateFlow(settings.getBoolean(KEY_EASY_FILE_SHARE_AUTO_APPROVE, false))
+        MutableStateFlow(settings.getBoolean(KEY_EASY_FILE_SHARE_AUTO_APPROVE, true))
     val easyFileShareAutoApprove = _easyFileShareAutoApprove.asStateFlow()
 
     private val _easyFileSharePasswordAccess =
@@ -201,10 +201,10 @@ class SettingsState(
         LogCapture.setEnabled(_autoCaptureLogs.value)
         _easyFileSharePort.value = settings.getInt(KEY_EASY_FILE_SHARE_PORT, 1204)
         _easyFileShareAutoStart.value = settings.getBoolean(KEY_EASY_FILE_SHARE_AUTO_START, false)
-        _easyFileShareAutoStartOnOpen.value = settings.getBoolean(KEY_EASY_FILE_SHARE_AUTO_START_ON_OPEN, false)
+        _easyFileShareAutoStartOnOpen.value = settings.getBoolean(KEY_EASY_FILE_SHARE_AUTO_START_ON_OPEN, true)
         _easyFileShareSharePaths.value = parseSharePaths(settings.getString(KEY_EASY_FILE_SHARE_SHARE_PATHS, "[]"))
         _easyFileShareAutoStopOnExit.value = settings.getBoolean(KEY_EASY_FILE_SHARE_AUTO_STOP_ON_EXIT, false)
-        _easyFileShareAutoApprove.value = settings.getBoolean(KEY_EASY_FILE_SHARE_AUTO_APPROVE, false)
+        _easyFileShareAutoApprove.value = settings.getBoolean(KEY_EASY_FILE_SHARE_AUTO_APPROVE, true)
         _easyFileSharePasswordAccess.value = settings.getBoolean(KEY_EASY_FILE_SHARE_PASSWORD_ACCESS, false)
         _easyFileShareEncryption.value = settings.getBoolean(KEY_EASY_FILE_SHARE_ENCRYPTION, false)
         _easyFileShareHideFile.value = settings.getBoolean(KEY_EASY_FILE_SHARE_HIDE_FILE, false)
