@@ -20,9 +20,15 @@ env:
 
 jobs:
   quality:
-    name: Test shared code
+    name: Test shared code (${{ matrix.edition }})
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        edition: [pro, no-pro]
+    env:
+      ORG_GRADLE_PROJECT_includeProMain: ${{ matrix.edition == 'pro' }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
@@ -42,16 +48,22 @@ jobs:
       - name: Upload notification route catalog
         uses: actions/upload-artifact@v7
         with:
-          name: notification-routes-release
+          name: notification-routes-release-${{ matrix.edition }}
           path: notification-routes.json
           if-no-files-found: error
           retention-days: 30
 
   android:
-    name: Package Android
+    name: Package Android (${{ matrix.edition }})
     needs: quality
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        edition: [pro, no-pro]
+    env:
+      ORG_GRADLE_PROJECT_includeProMain: ${{ matrix.edition == 'pro' }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
@@ -118,7 +130,7 @@ jobs:
       - name: Upload Android release packages
         uses: actions/upload-artifact@v7
         with:
-          name: release-android
+          name: release-android-${{ matrix.edition }}
           path: release-artifacts/android/*
           if-no-files-found: error
           retention-days: 30
@@ -132,10 +144,16 @@ jobs:
           fi
 
   web:
-    name: Package Web
+    name: Package Web (${{ matrix.edition }})
     needs: quality
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        edition: [pro, no-pro]
+    env:
+      ORG_GRADLE_PROJECT_includeProMain: ${{ matrix.edition == 'pro' }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
@@ -162,20 +180,21 @@ jobs:
       - name: Upload Web package
         uses: actions/upload-artifact@v7
         with:
-          name: release-web
+          name: release-web-${{ matrix.edition }}
           path: folderspan-web-*.zip
           if-no-files-found: error
           retention-days: 30
 
   desktop:
-    name: Package Desktop (${{ matrix.label }})
+    name: Package Desktop (${{ matrix.platform.label }}, ${{ matrix.edition }})
     needs: quality
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.platform.os }}
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        include:
+        edition: [pro, no-pro]
+        platform:
           - os: ubuntu-24.04
             label: linux-x64
             tasks: :app:desktopApp:packageReleaseDistributionForCurrentOS :app:desktopApp:packageReleaseTarGz
@@ -215,6 +234,8 @@ jobs:
             paths: |
               app/desktopApp/build/compose/binaries/main-release/**/*.dmg
               app/desktopApp/build/compose/binaries/main-release/**/*.pkg
+    env:
+      ORG_GRADLE_PROJECT_includeProMain: ${{ matrix.edition == 'pro' }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
@@ -222,14 +243,14 @@ jobs:
       - name: Set up Java
         uses: actions/setup-java@v5
         with:
-          distribution: ${{ matrix.java_distribution || 'temurin' }}
+          distribution: ${{ matrix.platform.java_distribution || 'temurin' }}
           java-version: ${{ env.JAVA_VERSION }}
 
       - name: Install Linux packaging tools
         if: runner.os == 'Linux'
         shell: bash
         env:
-          BUILD_LINUX_NATIVE_INSTALLERS: ${{ startsWith(matrix.label, 'linux-') }}
+          BUILD_LINUX_NATIVE_INSTALLERS: ${{ startsWith(matrix.platform.label, 'linux-') }}
         run: |
           sudo apt-get update
           packages=(
@@ -258,7 +279,7 @@ jobs:
 
       - name: Build native installers
         run: >-
-          ./gradlew ${{ matrix.tasks }}
+          ./gradlew ${{ matrix.platform.tasks }}
           -Dorg.gradle.jvmargs=-Xmx3g
           -Pkotlin.daemon.jvmargs=-Xmx2g
           --stacktrace
@@ -298,7 +319,7 @@ jobs:
             com.folderspan.FolderSpan
 
       - name: Package Windows ARM64 portable archive
-        if: matrix.label == 'windows-arm64'
+        if: matrix.platform.label == 'windows-arm64'
         shell: pwsh
         run: |
           $version = $env:ORG_GRADLE_PROJECT_releaseVersion -replace '^v', ''
@@ -310,8 +331,8 @@ jobs:
       - name: Upload Desktop packages
         uses: actions/upload-artifact@v7
         with:
-          name: release-desktop-${{ matrix.label }}
-          path: ${{ matrix.paths }}
+          name: release-desktop-${{ matrix.platform.label }}-${{ matrix.edition }}
+          path: ${{ matrix.platform.paths }}
           if-no-files-found: error
           retention-days: 30
 
